@@ -10,7 +10,7 @@ Rules:
 - **Functions come in thin slices.** A function can start with fewer options, but its format is final.
 - **Highest risk first.** Phase 0 tests the assumptions about Nebula.
 - Platform order (ADR-0013): Linux first (Phase 1), Android second (Phase 5), all other platforms after that
-  (Phase 8). The order of the other platforms is not yet decided.
+  (Phase 8) in the order of ADR-0030: macOS, Windows, FreeBSD, then OpenBSD and NetBSD.
 
 ## Phase 0 – Spikes (risk reduction)
 - [ ] Run Nebula as a library in a child process. Do a hot reload of `pki.cert`, `pki.ca` and the firewall.
@@ -139,7 +139,9 @@ Rules:
 - **Exit:** An organization with SSO adds users without join files.
 
 ## Phase 8 – Other platforms (stage 3)
-- Agent on macOS, Windows (wintun), FreeBSD, OpenBSD and NetBSD. The order is not yet decided.
+- Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed
+  until the purchase.
+- Optional self-update from the cluster for tarball installations (refer to 09).
 - External mode for Nebula from distribution packages.
 - Channels from [09-build-and-distribution.md](09-build-and-distribution.md): Homebrew tap, Scoop, FreeBSD
   ports. Hosted package repositories (deb/rpm/apk) and AUR.
@@ -151,7 +153,7 @@ Rules:
 - Review of the telemetry for secrets and personal data.
 
 ## Later: MDM investigation
-- Investigate Android Enterprise, Apple configuration profiles and Intune (refer to 10, ADR-0018).
+- Investigate Android Enterprise first, then Apple configuration profiles and Intune (refer to 10, ADR-0018).
 
 ## Delayed: platforms that need a purchase
 - Start these only after the purchase (refer to 09, ADR-0011): notarized macOS `.pkg`, signed MSI + winget,

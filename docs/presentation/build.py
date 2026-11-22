@@ -676,7 +676,7 @@ add_text(s, MARGIN, BODY_TOP, Inches(4.6), Inches(5.3), [
     "AppImage, Flatpak, Snap: no system service, no TUN.",
     "DMG: only for a later macOS .app.",
 ], size=15)
-order = [("1", "Linux"), ("2", "Android"), ("3", "others (order open)")]
+order = [("1", "Linux"), ("2", "Android"), ("3", "macOS, Windows, BSD")]
 for i, (n, name) in enumerate(order):
     box(s, Inches(5.5) + i * Inches(2.45), BODY_TOP, Inches(2.3), Inches(0.75), [f"Platform stage {n}", name],
         fill=CORAL_LIGHT if n == "1" else TEAL_LIGHT, line=CORAL if n == "1" else TEAL, size=14)
@@ -716,7 +716,7 @@ phases = [
     ("5", "Android", "platform 2: client, F-Droid"),
     ("6", "Frontends", "web GUI, passkeys, approver app, debug"),
     ("7", "Public + OIDC", "join link, .well-known, MCP HTTP"),
-    ("8", "Other platforms", "macOS, Windows, BSD … (order open)"),
+    ("8", "Other platforms", "macOS, Windows, FreeBSD, Open/NetBSD"),
     ("9", "Hardening", "TPM/HSM, backup, review"),
 ]
 cols = 5
@@ -769,12 +769,9 @@ for i, part in enumerate((rows[:half], rows[half:])):
 # 17 Open questions
 s = new_slide("Open questions", "plans/06")
 add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
-    "Desktop URL handler for join links?",
 ], size=14)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
-    "Which package hosting service? Self-update?",
-    "Order of the other platforms after Android?",
-    "MDM: which platform first?",
+    "Which package hosting service?",
 ], size=14)
 
 # 18 Current state

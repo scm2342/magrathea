@@ -33,3 +33,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0027](0027-security-hardening-of-the-concept.md) | Security hardening of the concept | Proposed |
 | [ADR-0028](0028-smaller-phases.md) | Smaller phases | Accepted |
 | [ADR-0029](0029-license-mit-or-apache-2.0.md) | License: MIT or Apache-2.0 | Accepted |
+| [ADR-0030](0030-order-of-the-stage-3-platforms.md) | Order of the stage 3 platforms | Accepted |

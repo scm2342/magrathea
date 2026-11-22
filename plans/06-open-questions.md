@@ -27,17 +27,14 @@
 16. ~~Signing accounts~~: **Decision:** plan these platforms, but delay them until the purchase (refer to 09,
     ADR-0011).
 17. **Repository hosting**: **Decision:** a hosted service at a later stage (ADR-0012). Open: which service?
-18. **Self-update from the cluster** (refer to 09): Do we want it for tarball installations? **Recommendation:**
-    only if the offline root key or the release key signs the binaries. A compromised node must not be able to
-    send code to the fleet. If this is too difficult, do not include self-update.
-19. **Order of the stage 3 platforms**: macOS, Windows, FreeBSD, OpenBSD, NetBSD, iOS. Which order? Refer to 09
-    and ADR-0013.
+18. ~~Self-update from the cluster~~: **Decision:** yes, for tarball installations. Only the release key signs the
+    binaries (refer to 09).
+19. ~~Order of the stage 3 platforms~~: **Decision:** macOS, Windows, FreeBSD, then OpenBSD and NetBSD (ADR-0030).
 20. ~~Default overlay DNS zone~~: **Decision:** `<network>.internal` (refer to 10).
 21. ~~Kill switch default~~: **Decision:** off for `default-on`, on for `required`. The admin can change both.
 22. ~~Override rules~~: **Decision:** the defaults in 10. The admin can set each overridable setting, also DNS.
-23. **MDM**: Which platform first, when we start the investigation?
-24. **Desktop URL handler**: Do we register a URL handler on desktops, so that a join link opens the agent? This
-    needs a local privileged action (for example, polkit). Or do we keep the command on the landing page?
+23. ~~MDM~~: **Decision:** Android Enterprise first (refer to 05).
+24. ~~Desktop URL handler~~: **Decision:** no. The landing page shows the command (refer to 03).
 25. ~~Join host~~: **Decision:** only join hosts of the organizations. No central page (refer to 03).
 26. ~~Risk classes~~: **Decision:** the defaults in 11 apply. No automatic approval for any class.
 27. ~~MCP over the public endpoint~~: **Decision:** off by default; the admin can turn it on, with DPoP (refer to 11).

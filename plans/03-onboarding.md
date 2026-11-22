@@ -117,8 +117,8 @@ user opens the link (click or QR scan)
 - **No deferred deep link.** We do not send the link through an app store (for example, the Google Play Install
   Referrer). That would give the token to the store. Instead, the landing page stays open. After the
   installation, the user taps "Continue in app". The user can also scan the QR code again.
-- On desktops, there is no app link. The landing page shows the command. At a later time, a desktop URL handler
-  is possible (refer to 06).
+- On desktops, there is no app link and no URL handler. The landing page shows the command. A URL handler would
+  need a privileged local action, and websites could call it.
 
 ### Confirmation before the enrollment
 
