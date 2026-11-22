@@ -180,3 +180,15 @@ func OperationalGroups(profile, device, owner []string, ownerLogin string) ([]st
 
 // BootstrapGroups returns the groups of a bootstrap certificate (ADR-0007).
 func BootstrapGroups() []string { return []string{GroupBootstrap} }
+
+// RenewalDue reports whether a certificate should be renewed at now: after the fraction of its lifetime from the
+// time of issue (plans/18: 1/4 for operational, 1/2 for bootstrap certificates). The issue time is NotBefore plus
+// ClockTolerance (Issue backdates NotBefore); without this, a short lifetime would always look due.
+func RenewalDue(c cert.Certificate, now time.Time, fraction float64) bool {
+	issued := c.NotBefore().Add(ClockTolerance)
+	if issued.After(c.NotAfter()) {
+		issued = c.NotBefore() // not issued by Issue
+	}
+	life := c.NotAfter().Sub(issued)
+	return now.Sub(issued) > time.Duration(float64(life)*fraction)
+}

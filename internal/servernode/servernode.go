@@ -329,7 +329,7 @@ func (rt *runtime) refreshNebula(ctx context.Context, force bool) error {
 	renew := err != nil
 	if err == nil {
 		c, _, perr := cert.UnmarshalCertificateFromPEM(certPEM)
-		renew = perr != nil || time.Since(c.NotBefore()) > c.NotAfter().Sub(c.NotBefore())/4
+		renew = perr != nil || pki.RenewalDue(c, time.Now(), 0.25)
 	}
 	oldHash, _ := rt.gens.Read("bundle.hash")
 	changed := hex.EncodeToString(b.GetConfigHash()) != string(oldHash)

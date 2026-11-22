@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/slackhq/nebula/cert"
 )
 
@@ -112,7 +113,7 @@ func (a *Agent) report(ctx context.Context, c *client, version uint64) {
 	}
 }
 
-// due reports whether a certificate is missing, or older than the fraction of its lifetime.
+// due reports whether a certificate is missing, or older than the fraction of its lifetime (from its issue time).
 func due(pemBytes []byte, now time.Time, fraction float64) bool {
 	if len(pemBytes) == 0 {
 		return true
@@ -121,8 +122,7 @@ func due(pemBytes []byte, now time.Time, fraction float64) bool {
 	if err != nil {
 		return true
 	}
-	life := c.NotAfter().Sub(c.NotBefore())
-	return now.Sub(c.NotBefore()) > time.Duration(float64(life)*fraction)
+	return pki.RenewalDue(c, now, fraction)
 }
 
 // renew renews the operational certificate after 1/4 of its lifetime and the bootstrap certificate after 1/2

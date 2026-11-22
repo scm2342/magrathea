@@ -167,3 +167,29 @@ func TestCAPEMRoundTrip(t *testing.T) {
 		t.Fatalf("certificate of the loaded CA: %v", err)
 	}
 }
+
+func TestRenewalDue(t *testing.T) {
+	now := time.Now()
+	ca, err := NewCA("ca", 24*time.Hour, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, _, err := NewNebulaKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := ca.Issue(HostCertRequest{Name: "h", Networks: []netip.Prefix{netip.MustParsePrefix("10.1.0.16/16")},
+		PublicKey: pub, Lifetime: 8 * time.Minute}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An 8-minute certificate (NotBefore 1 hour back) is due after 2 minutes, not at once.
+	for _, tc := range []struct {
+		at   time.Duration
+		want bool
+	}{{0, false}, {time.Minute, false}, {2*time.Minute + 2*time.Second, true}} {
+		if got := RenewalDue(c, now.Add(tc.at), 0.25); got != tc.want {
+			t.Errorf("at +%v: due = %v, want %v", tc.at, got, tc.want)
+		}
+	}
+}
