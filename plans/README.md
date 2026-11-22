@@ -20,7 +20,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [12-monitoring.md](12-monitoring.md) | Prometheus, logs, OpenTelemetry, `magrathea monitor` |
 | [13-frontends-and-users.md](13-frontends-and-users.md) | TUI, local web GUI, client library, local users, OIDC, deployments without a public web presence |
 
-Decisions are in [`../adr/`](../adr/README.md). The presentation is in [`../docs/`](../docs/README.md).
+Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md). The presentation is in [`../docs/`](../docs/README.md).
 
 Status: **draft** (2026-11-22).
 

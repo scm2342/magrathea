@@ -1,0 +1,22 @@
+# Ideas
+
+This directory keeps ideas that we possibly examine at a later time. An idea is not a plan and not a decision.
+
+| Idea | Title | Status | Related ADRs |
+|------|-------|--------|--------------|
+| [IDEA-0001](0001-gitops-import-of-the-configuration.md) | GitOps import of the configuration | Parked | ADR-0021 |
+| [IDEA-0002](0002-shared-policy-compiler-in-wasm.md) | Shared policy compiler in WASM | Parked | ADR-0004, ADR-0025 |
+| [IDEA-0003](0003-group-check-for-lighthouse-queries-upstream.md) | Group check for lighthouse queries (upstream Nebula) | Parked | ADR-0027 |
+| [IDEA-0004](0004-constrained-node-cas.md) | Constrained node CAs | Parked | ADR-0006, ADR-0027 |
+
+## Rules (ADR-0031)
+
+- Use `template.md`. Give each idea a number with four digits. Do not use a number again.
+- Status values: `New`, `Parked`, `Promoted` (to an ADR or to the roadmap), `Rejected`.
+- An idea must not change an ADR or a plan implicitly. An ADR decides only from its own context.
+- Each ADR has the section "Related ideas". It names each idea that the decision makes easier, more difficult or
+  impossible. If there is no relation, write "None".
+- Each idea lists its related ADRs. Keep the two lists the same.
+- When an ADR blocks an idea, write this in the idea file. Do not delete the idea.
+- To start work on an idea, promote it: write an ADR or add it to `plans/05-roadmap.md`. Then set the status to
+  `Promoted` and add the reference.

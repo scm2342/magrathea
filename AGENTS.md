@@ -1,0 +1,79 @@
+# AGENTS.md
+
+Instructions for AI agents (and humans) who work in this repository.
+
+## Project
+
+Magrathea is a management system for [Nebula](https://github.com/slackhq/nebula) overlay networks: CA and
+certificates, central firewall policy, onboarding, DNS, routing. It runs on the lighthouses and has the same
+resilience as Nebula.
+
+**Status: concept.** There is no code yet. The next step is the Phase 0 spikes (`plans/05-roadmap.md`).
+
+## Layout
+
+| Path | Content |
+|------|---------|
+| `plans/` | The current design. `plans/README.md` lists the documents. |
+| `plans/06-open-questions.md` | Questions without a decision. Decided questions are struck through, with the decision. |
+| `adr/` | Architecture Decision Records (ADR-0001). |
+| `ideas/` | Ideas for a later time (ADR-0031). |
+| `docs/` | The presentation (`docs/README.md`). |
+
+## Writing rules
+
+- Write plans, ADRs, ideas and the presentation in **ASD-STE100 Simplified Technical English** (ADR-0003). The
+  rules are in `plans/README.md`. Technical names and code are permitted.
+- Prose lines have a maximum of 120 characters (tables can be longer).
+- Refer to other documents by number (for example, "refer to 08") or by ADR number.
+
+## Design rules
+
+- Priorities (ADR-0002): security and resilience first, ease of use very close, then all other properties. If
+  security and resilience conflict, the default is the secure option, and the admin can select the other one.
+  Write each conflict down.
+- Security does not depend on the client (ADR-0014). Each control is on a host that the client does not control.
+- Do not change core concepts or requirements without the agreement of the user.
+
+## How we work
+
+### Decisions
+
+- A decision goes into the plans. An important decision also gets an ADR.
+- Do not change the decision of an **Accepted** ADR. Write a new ADR, and set the old one to "Superseded by …".
+  A **Proposed** ADR can change.
+- Each new ADR has the section "Related ideas" (ADR-0031).
+- When a question is decided, strike it through in `plans/06-open-questions.md` and add the decision and a
+  reference. Do not renumber the questions.
+
+### Open questions
+
+- Put each unclear point into `plans/06-open-questions.md`, with the document that has the context.
+- Ask the user in **batches, phase by phase**, in the order of the roadmap. Each question must stand alone and
+  give a recommendation.
+- Decide small technical defaults yourself, write them into the plans, and tell the user.
+- Record the answers immediately, then commit the batch.
+
+### Ideas
+
+- Put possible later work into `ideas/` (template: `ideas/template.md`). Do not put it into the plans.
+- Ideas must not change a decision implicitly. Flag the relation in the ADR and in the idea (ADR-0031).
+
+### Presentation
+
+- Edit `docs/presentation/build.py`, then run `docs/presentation/build.sh` (needs Nix and LibreOffice).
+- Commit `build.py`, `magrathea.odp` and `magrathea.pdf` together.
+- Keep the slides up to date with the decisions (lifetimes, roadmap, open questions, ADR list).
+
+### Git
+
+- There is no remote. Commit on `main`.
+- One commit for each logical change. The subject says what was decided or changed; the body lists the
+  question numbers or ADRs.
+- Do not commit temporary reports (for example, assessments in Typst or PDF) unless the user asks.
+
+## Implementation (when the code starts)
+
+- Go, one module, one `magrathea` binary, no cgo (ADR-0004, `plans/04-language-decision.md`).
+- Nix flake with flake-parts and devshell (ADR-0005, `plans/09-build-and-distribution.md`).
+- Phase 0 spike results go into `plans/spikes/`.

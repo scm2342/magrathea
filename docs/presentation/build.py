@@ -757,13 +757,23 @@ rows = [
     ["0020", "Embedded MCP server", "Accepted"],
     ["0021", "Change proposals, versioned audited config", "Accepted"],
     ["0022", "Opt-in debug mode for clients", "Accepted"],
-    ["0023", "Monitoring: Prometheus, logs, OpenTelemetry", "Accepted"],
+    ["0023", "Monitoring: Prometheus, logs, OTel", "Accepted"],
+    ["0024", "Public web presence is optional", "Proposed"],
+    ["0025", "Frontends in the binary", "Proposed"],
+    ["0026", "Local users first, OIDC optional", "Proposed"],
+    ["0027", "Security hardening of the concept", "Proposed"],
+    ["0028", "Smaller phases", "Accepted"],
+    ["0029", "License: MIT or Apache-2.0", "Accepted"],
+    ["0030", "Order of the stage 3 platforms", "Accepted"],
+    ["0031", "Ideas register", "Accepted"],
 ]
-half = (len(rows) + 1) // 2
-col_w = (W - 2 * MARGIN - Inches(0.3)) / 2
-for i, part in enumerate((rows[:half], rows[half:])):
-    table(s, MARGIN + i * (col_w + Inches(0.3)), BODY_TOP, col_w, ["ADR", "Title", "Status"], part,
-          [0.8, 4.6, 1.3], size=12, row_h=0.4,
+ncol = 3
+per = (len(rows) + ncol - 1) // ncol
+col_w = (W - 2 * MARGIN - Inches(0.2) * (ncol - 1)) / ncol
+for i in range(ncol):
+    part = rows[i * per:(i + 1) * per]
+    table(s, MARGIN + i * (col_w + Inches(0.2)), BODY_TOP, col_w, ["ADR", "Title", "Status"], part,
+          [0.55, 2.6, 0.95], size=9, row_h=0.4,
           highlight={j: (TEAL_LIGHT if r[2] == "Accepted" else SAND_LIGHT) for j, r in enumerate(part)})
 
 # 17 Open questions

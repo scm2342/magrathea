@@ -14,3 +14,8 @@
 ## Consequences
 
 <the results: advantages, disadvantages, risks, follow-up tasks.>
+
+## Related ideas
+
+<each idea in `ideas/` that this decision makes easier, more difficult or impossible, with the effect.
+Write "None" if there is no relation. Ideas must not change the decision (ADR-0031).>
