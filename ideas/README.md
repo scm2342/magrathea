@@ -8,6 +8,8 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0002](0002-shared-policy-compiler-in-wasm.md) | Shared policy compiler in WASM | Parked | ADR-0004, ADR-0025 |
 | [IDEA-0003](0003-group-check-for-lighthouse-queries-upstream.md) | Group check for lighthouse queries (upstream Nebula) | Parked | ADR-0027 |
 | [IDEA-0004](0004-constrained-node-cas.md) | Constrained node CAs | Parked | ADR-0006, ADR-0027 |
+| [IDEA-0005](0005-kubernetes-hosting-of-the-public-parts.md) | Kubernetes hosting of the public parts | New | ADR-0006, ADR-0019, ADR-0024, ADR-0027 |
+| [IDEA-0006](0006-kubernetes-network-integration.md) | Kubernetes network integration (CNI, Cilium, Multus) | New | ADR-0009, ADR-0014, ADR-0016, ADR-0027 |
 
 ## Rules (ADR-0031)
 
