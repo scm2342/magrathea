@@ -75,6 +75,15 @@ NodeCert { body: { node_id, node_pubkey, network_fingerprint, not_after }, signa
   node TLS certificates then carry a `NodeCert`).
 - `node_cert` is present when the network has an offline root (question 65). Then the client verifies the
   organization before the enrollment.
+- **Verification before the enrollment** (Phase 1 step 7a, `internal/joindesc`): the client reads the endpoints,
+  the pins and the fingerprint from the descriptor without trust, and gets the manifest chain from an endpoint
+  (`EnrollService.GetNetworkManifests`, without a signature; TLS with the pins). Version 1 must match the
+  fingerprint. The issuer must be a node of the current manifest, and its node key must have signed the
+  descriptor. With a root, the `NodeCert` must be signed by the root of the manifest, for the issuer node and its
+  key, and not expired. Only then does the client show the confirmation screen and send the token.
+- Phase 1: the pins are always the SPKI hashes of the TLS keys of the nodes, also with a root (one node). The pin
+  of the root key (TLS certificates with a `NodeCert`) comes with more nodes (Phase 3). The `NodeCert` of a node
+  is valid as long as its CA.
 - Encodings: join link `https://<host>/j#v1.<base64url(SignedDescriptor)>`; QR code and file (`.mgjoin`):
   `MGJ1:<base45(SignedDescriptor)>`. The file contains the same text as the QR code. (Plan 13 said CBOR; one
   encoding is simpler.)

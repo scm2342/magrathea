@@ -8,10 +8,19 @@ import "magrathea/sign/v1/sign.proto";
 option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
 
 service EnrollService {
-  // Enroll a new device with a token. The request has a proof of possession for both public keys.
+  // Enroll a new device with a token. The request has a proof of possession of the signing key.
   rpc Enroll(EnrollRequest) returns (EnrollResponse);
   // The state of a pending or quarantined device, or of an access request (signed request, plans/16).
   rpc GetEnrollmentStatus(GetEnrollmentStatusRequest) returns (GetEnrollmentStatusResponse);
+  // The manifest chain from version 1, without a signature: a client verifies a join descriptor with it before
+  // it uses the token (version 1 must match the network fingerprint of the descriptor, plans/16).
+  rpc GetNetworkManifests(GetNetworkManifestsRequest) returns (GetNetworkManifestsResponse);
+}
+
+message GetNetworkManifestsRequest {}
+
+message GetNetworkManifestsResponse {
+  repeated magrathea.sign.v1.Signed manifests = 1;
 }
 
 enum DeviceState {

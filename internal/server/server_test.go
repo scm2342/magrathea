@@ -27,6 +27,7 @@ import (
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/raftnode"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -228,6 +229,27 @@ func TestNewNetwork(t *testing.T) {
 	}
 	if p.GetDnsZone() != "home.internal" {
 		t.Errorf("zone %s", p.GetDnsZone())
+	}
+	if n.NodeCert != nil {
+		t.Error("NodeCert without root")
+	}
+	// With an offline root: the root signs manifest version 1 and the NodeCert; a descriptor verifies.
+	root, _, _ := sign.GenerateEd25519()
+	nr, err := NewNetwork(NetworkParams{Name: "home", NodeName: "n1", OwnerLogin: "alice", Root: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	chain, err := manifest.New(nr.Manifest, nr.Fingerprint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd, err := joindesc.Make(joindesc.Params{NetworkName: "home", Fingerprint: nr.Fingerprint, Token: nr.OwnerToken,
+		Expires: time.Now().Add(time.Hour), IssuerNodeID: nr.NodeID}, sign.NewEd25519Signer(nr.NodeKey), nr.NodeCert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := joindesc.Verify(sd, chain, time.Now()); err != nil || v.RootKey == nil {
+		t.Errorf("descriptor with root: %v", err)
 	}
 }
 

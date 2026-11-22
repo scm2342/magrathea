@@ -69,7 +69,10 @@ Implementation order (each step with tests, one commit or more):
 5. [x] Policy compiler (plan 17) with golden and property tests.
 6. [x] Server API: EnrollService, AgentService (Connect, signed requests). Library `internal/server`; the CLI comes
        with step 7 (plan 18).
-7. [ ] Agent (plan 18) and NixOS module; first end-to-end VM test: init, join, renew, revoke.
+7. [ ] Agent (plan 18) and NixOS module; first end-to-end VM test: init, join, renew, revoke. Sub-steps: 7a join
+       descriptor (plan 16); 7b CLI `server init` and `server run`; 7c agent (`join`, `agent`); 7d minimal admin path
+       (`SubmitChangeSet`, `admin token create`, `admin device revoke`, `admin policy set`); 7e NixOS module and the
+       VM test.
 8. [ ] Local users, sessions, change sets and review in the CLI.
 9. [ ] Rate limits, monitoring basics, dead-man rollback; replication of the issue log (`RecordIssuedCerts`, with
        the later `reuse_after_ms`, plan 15); key rotation (`RotateDeviceKeys`); remaining Phase 1 items below.

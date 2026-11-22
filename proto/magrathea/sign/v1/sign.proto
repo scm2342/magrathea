@@ -38,7 +38,7 @@ message Descriptor {
 }
 
 message SignedDescriptor {
-  Signed descriptor = 1;
+  Signed body = 1; // Descriptor, signed by the node key (purpose "descriptor")
   Signed node_cert = 2; // NodeCert, signed by the offline root (purpose "node-cert"); optional
 }
 

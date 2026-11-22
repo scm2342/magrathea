@@ -99,7 +99,8 @@ func (s *Server) TLSConfig() (*tls.Config, error) {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	path, h := apiv1connect.NewEnrollServiceHandler(&enrollService{s})
-	mux.Handle(path, s.authenticate(h, apiv1connect.EnrollServiceEnrollProcedure))
+	mux.Handle(path, s.authenticate(h, apiv1connect.EnrollServiceEnrollProcedure,
+		apiv1connect.EnrollServiceGetNetworkManifestsProcedure))
 	path, h = apiv1connect.NewAgentServiceHandler(&agentService{s})
 	mux.Handle(path, s.authenticate(h))
 	return http.MaxBytesHandler(mux, maxRequestBody)

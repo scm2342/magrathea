@@ -40,14 +40,20 @@ const (
 	// EnrollServiceGetEnrollmentStatusProcedure is the fully-qualified name of the EnrollService's
 	// GetEnrollmentStatus RPC.
 	EnrollServiceGetEnrollmentStatusProcedure = "/magrathea.api.v1.EnrollService/GetEnrollmentStatus"
+	// EnrollServiceGetNetworkManifestsProcedure is the fully-qualified name of the EnrollService's
+	// GetNetworkManifests RPC.
+	EnrollServiceGetNetworkManifestsProcedure = "/magrathea.api.v1.EnrollService/GetNetworkManifests"
 )
 
 // EnrollServiceClient is a client for the magrathea.api.v1.EnrollService service.
 type EnrollServiceClient interface {
-	// Enroll a new device with a token. The request has a proof of possession for both public keys.
+	// Enroll a new device with a token. The request has a proof of possession of the signing key.
 	Enroll(context.Context, *connect.Request[v1.EnrollRequest]) (*connect.Response[v1.EnrollResponse], error)
 	// The state of a pending or quarantined device, or of an access request (signed request, plans/16).
 	GetEnrollmentStatus(context.Context, *connect.Request[v1.GetEnrollmentStatusRequest]) (*connect.Response[v1.GetEnrollmentStatusResponse], error)
+	// The manifest chain from version 1, without a signature: a client verifies a join descriptor with it before
+	// it uses the token (version 1 must match the network fingerprint of the descriptor, plans/16).
+	GetNetworkManifests(context.Context, *connect.Request[v1.GetNetworkManifestsRequest]) (*connect.Response[v1.GetNetworkManifestsResponse], error)
 }
 
 // NewEnrollServiceClient constructs a client for the magrathea.api.v1.EnrollService service. By
@@ -73,6 +79,12 @@ func NewEnrollServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(enrollServiceMethods.ByName("GetEnrollmentStatus")),
 			connect.WithClientOptions(opts...),
 		),
+		getNetworkManifests: connect.NewClient[v1.GetNetworkManifestsRequest, v1.GetNetworkManifestsResponse](
+			httpClient,
+			baseURL+EnrollServiceGetNetworkManifestsProcedure,
+			connect.WithSchema(enrollServiceMethods.ByName("GetNetworkManifests")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -80,6 +92,7 @@ func NewEnrollServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 type enrollServiceClient struct {
 	enroll              *connect.Client[v1.EnrollRequest, v1.EnrollResponse]
 	getEnrollmentStatus *connect.Client[v1.GetEnrollmentStatusRequest, v1.GetEnrollmentStatusResponse]
+	getNetworkManifests *connect.Client[v1.GetNetworkManifestsRequest, v1.GetNetworkManifestsResponse]
 }
 
 // Enroll calls magrathea.api.v1.EnrollService.Enroll.
@@ -92,12 +105,20 @@ func (c *enrollServiceClient) GetEnrollmentStatus(ctx context.Context, req *conn
 	return c.getEnrollmentStatus.CallUnary(ctx, req)
 }
 
+// GetNetworkManifests calls magrathea.api.v1.EnrollService.GetNetworkManifests.
+func (c *enrollServiceClient) GetNetworkManifests(ctx context.Context, req *connect.Request[v1.GetNetworkManifestsRequest]) (*connect.Response[v1.GetNetworkManifestsResponse], error) {
+	return c.getNetworkManifests.CallUnary(ctx, req)
+}
+
 // EnrollServiceHandler is an implementation of the magrathea.api.v1.EnrollService service.
 type EnrollServiceHandler interface {
-	// Enroll a new device with a token. The request has a proof of possession for both public keys.
+	// Enroll a new device with a token. The request has a proof of possession of the signing key.
 	Enroll(context.Context, *connect.Request[v1.EnrollRequest]) (*connect.Response[v1.EnrollResponse], error)
 	// The state of a pending or quarantined device, or of an access request (signed request, plans/16).
 	GetEnrollmentStatus(context.Context, *connect.Request[v1.GetEnrollmentStatusRequest]) (*connect.Response[v1.GetEnrollmentStatusResponse], error)
+	// The manifest chain from version 1, without a signature: a client verifies a join descriptor with it before
+	// it uses the token (version 1 must match the network fingerprint of the descriptor, plans/16).
+	GetNetworkManifests(context.Context, *connect.Request[v1.GetNetworkManifestsRequest]) (*connect.Response[v1.GetNetworkManifestsResponse], error)
 }
 
 // NewEnrollServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -119,12 +140,20 @@ func NewEnrollServiceHandler(svc EnrollServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(enrollServiceMethods.ByName("GetEnrollmentStatus")),
 		connect.WithHandlerOptions(opts...),
 	)
+	enrollServiceGetNetworkManifestsHandler := connect.NewUnaryHandler(
+		EnrollServiceGetNetworkManifestsProcedure,
+		svc.GetNetworkManifests,
+		connect.WithSchema(enrollServiceMethods.ByName("GetNetworkManifests")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.EnrollService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case EnrollServiceEnrollProcedure:
 			enrollServiceEnrollHandler.ServeHTTP(w, r)
 		case EnrollServiceGetEnrollmentStatusProcedure:
 			enrollServiceGetEnrollmentStatusHandler.ServeHTTP(w, r)
+		case EnrollServiceGetNetworkManifestsProcedure:
+			enrollServiceGetNetworkManifestsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -140,4 +169,8 @@ func (UnimplementedEnrollServiceHandler) Enroll(context.Context, *connect.Reques
 
 func (UnimplementedEnrollServiceHandler) GetEnrollmentStatus(context.Context, *connect.Request[v1.GetEnrollmentStatusRequest]) (*connect.Response[v1.GetEnrollmentStatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.EnrollService.GetEnrollmentStatus is not implemented"))
+}
+
+func (UnimplementedEnrollServiceHandler) GetNetworkManifests(context.Context, *connect.Request[v1.GetNetworkManifestsRequest]) (*connect.Response[v1.GetNetworkManifestsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.EnrollService.GetNetworkManifests is not implemented"))
 }

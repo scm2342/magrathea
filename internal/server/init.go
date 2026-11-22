@@ -16,6 +16,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -56,8 +57,9 @@ type Network struct {
 	Manifest    *signv1.Signed     // version 1
 	Fingerprint []byte             // SHA-256 of the body of manifest version 1: the trust anchor
 	TLSPin      []byte
-	InitEntry   []byte // the InitNetwork envelope for Raft
-	OwnerToken  string // the owner invitation: shown once, only its hash is stored
+	InitEntry   []byte         // the InitNetwork envelope for Raft
+	NodeCert    *signv1.Signed // the root signs the node key (with an offline root; plans/16), else nil
+	OwnerToken  string         // the owner invitation: shown once, only its hash is stored
 }
 
 // NewNetwork makes the keys, the CA, manifest version 1 and the InitNetwork command of a new network.
@@ -128,6 +130,13 @@ func NewNetwork(p NetworkParams) (*Network, error) {
 		return nil, err
 	}
 	n.Fingerprint = manifest.Fingerprint(n.Manifest)
+	if p.Root != nil {
+		// The NodeCert is valid as long as the node CA (a new node key needs a new NodeCert).
+		if n.NodeCert, err = joindesc.MakeNodeCert(p.Root, n.NodeID, n.NodeKey.Public().(ed25519.PublicKey), n.Fingerprint,
+			n.CA.Cert.NotAfter()); err != nil {
+			return nil, err
+		}
+	}
 
 	userID, err := newID(ids.User)
 	if err != nil {

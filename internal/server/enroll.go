@@ -156,6 +156,16 @@ func (e *enrollService) GetEnrollmentStatus(ctx context.Context, req *connect.Re
 	return connect.NewResponse(resp), nil
 }
 
+// GetNetworkManifests returns the manifest chain without a signed request. The chain is public: version 1 is
+// anchored by the network fingerprint, and each later version is signed (plans/16).
+func (e *enrollService) GetNetworkManifests(ctx context.Context, _ *connect.Request[apiv1.GetNetworkManifestsRequest]) (*connect.Response[apiv1.GetNetworkManifestsResponse], error) {
+	m, err := e.s.manifests(ctx, 0)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&apiv1.GetNetworkManifestsResponse{Manifests: m}), nil
+}
+
 // VerificationCode is the code that the device and the approver compare (plans/03): 6 Crockford base32 digits of
 // SHA-256(nebula key || signing key), as XXX-XXX.
 func VerificationCode(nebulaPub, signingPub []byte) string {

@@ -346,7 +346,7 @@ func (x *Descriptor) GetIssuerNodeId() string {
 
 type SignedDescriptor struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Descriptor_   *Signed                `protobuf:"bytes,1,opt,name=descriptor,proto3" json:"descriptor,omitempty"`
+	Body          *Signed                `protobuf:"bytes,1,opt,name=body,proto3" json:"body,omitempty"`                         // Descriptor, signed by the node key (purpose "descriptor")
 	NodeCert      *Signed                `protobuf:"bytes,2,opt,name=node_cert,json=nodeCert,proto3" json:"node_cert,omitempty"` // NodeCert, signed by the offline root (purpose "node-cert"); optional
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -382,9 +382,9 @@ func (*SignedDescriptor) Descriptor() ([]byte, []int) {
 	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *SignedDescriptor) GetDescriptor_() *Signed {
+func (x *SignedDescriptor) GetBody() *Signed {
 	if x != nil {
-		return x.Descriptor_
+		return x.Body
 	}
 	return nil
 }
@@ -892,11 +892,9 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\foidc_display\x18\a \x01(\tR\voidcDisplay\x12\x1d\n" +
 	"\n" +
 	"expires_ms\x18\b \x01(\x03R\texpiresMs\x12$\n" +
-	"\x0eissuer_node_id\x18\t \x01(\tR\fissuerNodeId\"\x85\x01\n" +
-	"\x10SignedDescriptor\x129\n" +
-	"\n" +
-	"descriptor\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\n" +
-	"descriptor\x126\n" +
+	"\x0eissuer_node_id\x18\t \x01(\tR\fissuerNodeId\"y\n" +
+	"\x10SignedDescriptor\x12-\n" +
+	"\x04body\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\x04body\x126\n" +
 	"\tnode_cert\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\bnodeCert\"\xb1\x01\n" +
 	"\bNodeCert\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x17\n" +
@@ -988,7 +986,7 @@ var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	0, // 0: magrathea.sign.v1.Signature.algorithm:type_name -> magrathea.sign.v1.Algorithm
 	2, // 1: magrathea.sign.v1.Signed.signatures:type_name -> magrathea.sign.v1.Signature
-	3, // 2: magrathea.sign.v1.SignedDescriptor.descriptor:type_name -> magrathea.sign.v1.Signed
+	3, // 2: magrathea.sign.v1.SignedDescriptor.body:type_name -> magrathea.sign.v1.Signed
 	3, // 3: magrathea.sign.v1.SignedDescriptor.node_cert:type_name -> magrathea.sign.v1.Signed
 	8, // 4: magrathea.sign.v1.Manifest.nodes:type_name -> magrathea.sign.v1.ManifestNode
 	1, // 5: magrathea.sign.v1.ManifestNode.role:type_name -> magrathea.sign.v1.ManifestNode.Role
