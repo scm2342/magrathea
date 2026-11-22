@@ -62,8 +62,8 @@ Rules for conflicts:
   make a fork of Nebula.
 - Magrathea is not an identity provider. It has a full local user store, and OIDC is optional (ADR-0026).
 - Magrathea does not need a public web presence. The join link and `.well-known` are optional (ADR-0024).
-- Magrathea is not a multi-tenant SaaS. It is self-hosted. One Magrathea cluster can manage more than one
-  Nebula network.
+- Magrathea is not a multi-tenant SaaS. It is self-hosted. The data model permits more than one Nebula network for
+  each cluster. v1 manages one network.
 
 ## Domain model (first draft)
 

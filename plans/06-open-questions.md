@@ -9,13 +9,10 @@
    devices.
 4. **Must each lighthouse run Magrathea?** Or can the admin put Magrathea on other hosts, with the lighthouses
    as the default?
-5. **Offline root key**: Is it mandatory, optional, or not in v1? It prevents the join of an unauthorized node.
-   But it adds work for the admin. **Recommendation (security first): mandatory.** `server init` makes it and
-   tells the admin to keep it offline (for example, on a hardware key). It is necessary only to add or remove
-   nodes.
-   **Inconsistency:** ADR-0006 (Proposed) says "mandatory". 02 says "optional". Without the root,
-   the agents trust the cluster manifest only through trust on first use (refer to question 37).
-6. **More than one network for each cluster** in v1? Or only one network at the start?
+5. ~~Offline root key~~: **Decision:** default on. `server init` makes it. The admin can opt out with
+   `--no-offline-root` and then uses trust on first use (ADR-0006).
+6. ~~More than one network~~: **Decision:** the data model has a network ID from Phase 1. The CLI and the UIs
+   manage only one network in v1.
 7. **Outbound firewall**: Do we keep the Nebula convention ("outbound any")? Or do we also make strict outbound
    rules?
 8. ~~Local users~~: **Decision:** local users are a full function (password, TOTP, passkeys). OIDC is optional
@@ -24,7 +21,7 @@
 10. **Web frontend**: SvelteKit or React? Or htmx + server templates, because they are simpler? The local web
     server (ADR-0025) makes htmx possible. But a later desktop app (Wails) and the Android app cannot use
     server templates directly.
-11. **License**: Nebula uses MIT. Do we use MIT/Apache-2.0, or AGPL?
+11. ~~License~~: **Decision:** MIT or Apache-2.0, at the choice of the user (ADR-0029).
 12. **Names in certificates**: Is the certificate `name` `<user>/<device>` or the FQDN of the device? The
     lighthouse DNS of Nebula uses this name.
 13. **Storage**: hashicorp/raft + SQLite state machine (proposal, refer to 07), or embedded etcd?
@@ -82,9 +79,8 @@ with the context.
 38. **Lighthouse queries from quarantined devices** (02): Nebula lighthouses answer host queries without a
     firewall check. A device with only `mg:bootstrap` can thus learn the underlay addresses of all hosts. Do we
     accept this? Alternatives: separate lighthouses for bootstrap devices, or a change in upstream Nebula.
-39. **Device signing key** (02): An X25519 Nebula key cannot sign. Do we use a separate Ed25519 key (proposal),
-    or only P-256 certificates (one key for ECDH and ECDSA)? Where is each key on Android (the Nebula key must be
-    in process memory)? The old roadmap item "Nebula key in the Android Keystore" is possibly not feasible.
+39. ~~Device signing key~~: **Decision:** a separate Ed25519 signing key, next to the X25519 Nebula key. Where
+    a keystore does not support Ed25519, the signing key is P-256 ECDSA. The Nebula key stays in process memory.
 40. **App Links for join hosts of organizations** (03): App Links need the host name in the app manifest. Do we
     operate a central join host (refer to question 25) for direct app opening? Or do we accept the "Continue in
     app" button for all other hosts?

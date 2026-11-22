@@ -22,7 +22,8 @@ of the requirements. Each item below closes one gap. The plans contain the detai
 4. **Limits for `mg:bootstrap`.** The server authorizes each API request also by the groups of the peer. A peer
    with only `mg:bootstrap` can use only enrollment status, renewal, configuration download and OIDC login.
    (02, 08)
-5. **Signed requests.** A device has a Nebula key and a separate signing key. Signed requests contain a
+5. **Signed requests.** A device has a Nebula key (X25519) and a separate signing key (Ed25519, or P-256 ECDSA
+   in a keystore without Ed25519). Signed requests contain a
    timestamp, a nonce and the target node. Servers refuse replays. (02)
 6. **Rate limits from Phase 1** on enrollment, login, TOTP and fallback renewal. (02, 05)
 7. **Enrollment.** Access requests without a credential get no IP and no certificate before approval. All join

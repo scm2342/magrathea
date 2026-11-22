@@ -64,9 +64,10 @@ bundle). Magrathea uses this function:
 - If an attacker gets access to a node, remove the CA of that node from the bundle. Then send the new bundle to
   all hosts. The devices then receive new certificates from the other nodes. Policies use *groups* and not
   `ca_name`. Thus, the policies stay valid.
-- Optional **offline root**: An admin keeps a root key. This root key signs the list of cluster members (node
+- **Offline root** (default on): An admin keeps a root key. This root key signs the list of cluster members (node
   CAs and API keys). The agents verify this signature. Thus, an unauthorized node cannot add itself to the
-  cluster. (ADR-0006 says "mandatory", but this document and 05 say "optional". Refer to 06, question 5.)
+  cluster. The offline root is on by default. The admin can opt out with `server init --no-offline-root`
+  (ADR-0006).
 - **Cluster manifest** (ADR-0027): The CA bundle, the node list, the node API keys, the TLS pins and the
   endpoints are one signed document with a version number that only increases. The agent refuses a manifest
   with a lower version than its current manifest. Thus, a stale or compromised node cannot send an old bundle
@@ -120,7 +121,7 @@ Each device has two types of certificate. Both use the **same** identity key and
 - The Nebula key is an X25519 (or P-256) key for key agreement. An X25519 key cannot make signatures. Thus, the
   device has a second key: an Ed25519 **device signing key** (or P-256 ECDSA in a keystore). The device makes
   it at enrollment. The enrollment request contains the two public keys and a proof of possession. The server
-  binds the two keys to the device. "Identity key" in these plans means this pair. Refer to 06, question 39.
+  binds the two keys to the device. "Identity key" in these plans means this pair.
 - Revocation: If you suspend a device, Magrathea stops the renewals. The device loses access when its
   certificate expires. For immediate revocation, Magrathea adds the certificate fingerprint to `pki.blocklist`.
   Magrathea sends the blocklist to all hosts. It removes the entry after the certificate expires.
