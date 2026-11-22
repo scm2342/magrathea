@@ -16,7 +16,7 @@ Rules:
 ## Phase 0 – Spikes (risk reduction)
 
 Preparation (before the first spike):
-- [ ] Remote on the private Gitea, only for git hosting. Checks run locally (`check`, `install-hooks`). Module
+- [x] Remote on the private Gitea, only for git hosting. Checks run locally (`check`, `install-hooks`). Module
       path `github.com/scm2342/magrathea` (ADR-0034).
 - [x] `LICENSE-MIT` and `LICENSE-APACHE` (ADR-0029).
 - [x] Minimal Nix flake: flake-parts, devshell with Go, `nebula`, `nebula-cert`; `checks` for VM tests (ADR-0032).
