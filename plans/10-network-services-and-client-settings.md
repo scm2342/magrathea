@@ -77,7 +77,7 @@ The agent configures the operating system:
 - The client accepts DNS answers from the overlay only from the Nebula IPs of known DNS hosts. Nebula makes sure
   that a source IP belongs to a valid certificate. Thus, other hosts cannot send false answers.
 - The admin controls who can query a DNS host, through a policy rule (for example,
-  `allow from group:all to group:dns-servers udp/53,tcp/53`). The compiler adds this rule for the Magrathea DNS
+  `allow from any to group:dns-servers udp/53,tcp/53`). The compiler adds this rule for the Magrathea DNS
   as an invariant.
 - DNS is not a security control. A user with an override can use a different resolver. The firewall rules do not
   change.

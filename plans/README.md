@@ -22,6 +22,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [14-testing.md](14-testing.md) | Test levels, environments, tests for each phase, tests in a sandbox |
 | [15-data-model.md](15-data-model.md) | Entities, IDs, IP allocation, network defaults, Raft commands |
 | [16-wire-formats.md](16-wire-formats.md) | Keys, signatures, signed requests, join descriptor, manifest, change sets, sessions |
+| [17-policy-language.md](17-policy-language.md) | Policy language, selectors, compiler output, effects |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).
 The presentation is in [`../docs/`](../docs/README.md). Rules for agents are in [`../AGENTS.md`](../AGENTS.md).

@@ -196,7 +196,7 @@ The admin writes rules. Examples:
 ```
 allow  from group:developers  to group:staging-servers  tcp/22,443
 allow  from user:alice        to device:nas             any
-allow  from group:all         to group:lighthouses      icmp
+allow  from any               to group:lighthouses      icmp
 allow  from group:developers  to route:office-lan       tcp/443
 allow  from group:remote      to exit:eu-1              any
 ```
@@ -205,23 +205,9 @@ Destinations `route:` and `exit:` give rules on the gateway, with `local_cidr` (
 
 ### Policy language
 
-- One rule on each line, in a text file (`.mgpolicy`). `#` starts a comment. The review screen and the YAML
-  export show the same text.
-- Only `allow` rules. The default is deny, the same as in Nebula. A rule can only add access. Thus, the order of
-  the rules has no effect, and the reachability diff is the difference of two sets.
-- First draft of the grammar (Phase 1 makes it final):
-
-```
-rule      = "allow" "from" selectors "to" selectors ports
-selectors = selector { "," selector }
-selector  = "group:" name | "user:" name | "device:" name | "tag:" name | "any"
-          | "route:" name | "exit:" name          (only after "to")
-ports     = "any" | "icmp" | proto "/" port { "," port }
-proto     = "tcp" | "udp"
-port      = number | number "-" number
-```
-
-- `any` as ports is the same as Nebula `port: any, proto: any`.
+The language and the compiler are in [17-policy-language.md](17-policy-language.md). Summary: one `allow` rule on
+each line, default deny, selectors `group:`, `user:`, `device:`, `any`. `any` means "each device with an
+operational certificate" (group `mg:member`), never Nebula `host: any`.
 
 The compiler makes this output for each host:
 - `firewall.inbound`: one rule for each policy rule where the `to` selector matches the host. The rules use

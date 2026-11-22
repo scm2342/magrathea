@@ -15,7 +15,8 @@ commands for Phase 1. It is the base for the database schema and for `proto/magr
 - **Names** (devices, users, groups, profiles) are DNS labels: `[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?`. They are
   unique in their scope. Display names are separate and free text.
 - **Reserved group prefixes**: `mg:` (Magrathea system groups, for example `mg:bootstrap`, `mg:gateway`,
-  `mg:new-device`, `mg:monitoring`) and `u:` (per-user groups, `u:<login>`). Admins cannot make or change them.
+  `mg:new-device`, `mg:monitoring`, and `mg:member` on each operational certificate) and `u:` (per-user groups,
+  `u:<login>`). Admins cannot make or change them.
 - **Secrets in the state** (07): credential records are encrypted with the credential key. Token values are not
   stored; only SHA-256 hashes.
 - **Deleted rows** stay as tombstones when other data refers to them (audit, issue log, IP reuse).
