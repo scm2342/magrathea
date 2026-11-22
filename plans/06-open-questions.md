@@ -3,10 +3,9 @@
 1. ~~Language~~: **Decision: Go.**
 2. ~~Default outage budget~~: **Decision:** 1 day for laptops and phones, 3 days for servers. The admin can
    change B for each profile (refer to 08).
-3. **Bootstrap path**: Do we accept "bootstrap certificate through Nebula + public HTTPS as the last fallback"?
-   Or is the public endpoint optional, with enrollment only on a separate public host? **Partly decided
-   (ADR-0024):** the endpoint does not need a public certificate or the internet. It must be reachable from new
-   devices.
+3. ~~Bootstrap path~~: **Decision:** the bootstrap certificate through Nebula first. HTTPS with pins to the
+   enrollment endpoint is the last fallback. The endpoint must be reachable from new devices, but not necessarily
+   from the internet (ADR-0024).
 4. **Must each lighthouse run Magrathea?** Or can the admin put Magrathea on other hosts, with the lighthouses
    as the default?
 5. ~~Offline root key~~: **Decision:** default on. `server init` makes it. The admin can opt out with
@@ -106,11 +105,10 @@ with the context.
     Renewal after 1/2 of the lifetime. No renewal for suspended or revoked devices (refer to 02).
 50. ~~Rotation of the device keys~~: **Decision:** rotation in place, and automatic rotation every 12 months
     (configurable for each profile). Refer to 02.
-51. **Lifetime and rotation of node CAs** (02, 08): Which lifetime do node CAs have? Who starts a CA rotation:
-    the node automatically or the admin? 08 says "add the new CA one lifetime L before removal". Which L, when
-    profiles have different B values?
-52. **Certificates of server nodes** (08): "No limit" is not a Nebula value. Which lifetime does a node give to
-    its own certificate, and when does it renew it?
+51. ~~Lifetime and rotation of node CAs~~: **Decision:** 2 years. The node starts the rotation 6 months before
+    the expiry. L for the overlap is the largest lifetime of all profiles (refer to 08).
+52. ~~Certificates of server nodes~~: **Decision:** lifetime 30 days, renewal after 1/4 of the lifetime (refer to
+    08).
 53. **Sessions in the cluster** (07, 13): The session cache is in memory on one node. Is a session valid on all
     nodes? Can a user log in without quorum? TOTP replay protection needs a write: does a TOTP login thus need
     quorum?
@@ -123,10 +121,10 @@ with the context.
 57. **IP allocation** (07): How large is a pool lease? What happens with a burst of enrollments (autoscaling)
     without quorum, when the pool is empty? How does allocation work for IPv6 and v2 certificates with more than
     one network?
-58. **Clock source of the nodes** (08): Nodes issue certificates with their local time. Does a node refuse to
-    issue when its clock is not synchronized?
-59. **Audit log retention** (11, 12): How long does Magrathea keep audit logs and issue logs? The audit log has
-    personal data. Which retention is the default?
+58. ~~Clock source of the nodes~~: **Decision:** a node stops issuing when its clock differs by more than 5
+    minutes from the other nodes (refer to 08).
+59. ~~Audit log retention~~: **Decision:** 1 year for the audit log; issue logs until 90 days after the expiry
+    of the certificate; revisions for the life of the network (refer to 11).
 60. ~~Phase 1 scope~~: **Decision:** smaller phases (ADR-0028, refer to 05).
 61. ~~Policy language~~: **Decision:** a line DSL (`.mgpolicy`), only allow rules (refer to 02). The final
     grammar comes in Phase 1.

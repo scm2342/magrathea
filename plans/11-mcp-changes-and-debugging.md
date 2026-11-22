@@ -139,6 +139,9 @@ who gets which groups.
   repository. Import of text through a change set (GitOps) is a later option.
 - The audit log also records approvals, rejections, logins, debug queries and MCP sessions. Each node keeps the
   audit log locally and replicates it (refer to 07).
+- **Retention**: Magrathea keeps the audit log for 1 year and the issue logs until 90 days after the expiry of the
+  certificate. The admin can change these values (high-risk change set). Revisions stay for the life of the
+  network, because the hash chain needs them. For a longer retention, export the audit log (syslog, OTLP).
 - Revisions and change sets are replicated state. Thus, approval and application need quorum (refer to 08, G3).
   Reads of revisions and of the audit log use the local replica.
 

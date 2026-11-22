@@ -40,7 +40,8 @@ worst case:       a host renews immediately before the outage → it operates fo
 |---------|-------------|---|--------|
 | laptop, phone | 1 day | 32 hours | Expiry revokes access in less than 2 days. For urgent cases, use the blocklist. |
 | server | 3 days | 4 days | Servers must operate during a weekend with control-plane problems. |
-| lighthouse, relay, Magrathea node | no limit | issued by the node itself | A server node signs its own certificates with its own CA. Thus, its certificate does not expire while the node runs. |
+| Magrathea node (also its lighthouse and relay) | 22 days | 30 days | A server node signs its own certificate with its own CA. It renews it after 1/4 of the lifetime. Thus, the Nebula process of the node operates for more than 3 weeks when `magrathea server` does not run. |
+| lighthouse, relay without Magrathea | 3 days | 4 days | the same as servers |
 
 The admin can change B for each profile (ADR-0007). The values above are the defaults.
 
@@ -48,6 +49,10 @@ Notes:
 - Magrathea sets `notBefore` to 1 hour before the time of issue. This prevents problems from small clock errors.
 - At each renewal, the agent compares its clock with the server clock. If the difference is large, the agent
   shows a warning.
+- **Clock of the nodes**: Each node compares its clock with the other nodes (Raft messages). If the difference
+  is more than 5 minutes, the node stops issuing certificates and shows an alert. A node with one voter checks
+  the synchronization state of the operating system (for example, `timedatectl`). If the clock is not
+  synchronized, it shows a warning but continues.
 - Devices without an RTC (for example, Raspberry Pi) are a known risk. On these devices, start NTP before
   Nebula.
 - After an outage, the agents renew with a random delay and with exponential backoff. This prevents a large
@@ -97,7 +102,11 @@ mode. Magrathea uses these countermeasures:
 2. **Safe CA bundle changes.** Magrathea removes a CA from the bundle only when no valid certificate from that CA
    is in use. The exception is a "compromised" removal. In this case, Magrathea first issues new certificates
    from the other CAs to all affected hosts. For a CA rotation, Magrathea adds the new CA one lifetime L before
-   it removes the old CA.
+   it removes the old CA. L is the largest lifetime of all profiles.
+   - **Node CAs** have a lifetime of 2 years. 6 months before the expiry, the node makes a new CA and proposes a
+     new cluster manifest. Without an offline root, the voters sign it automatically. With an offline root, the
+     admin must sign it. Magrathea shows an alert and repeats it each week until the admin signs.
+   - The node starts to sign with the new CA only after all hosts have the new manifest, or after the time L.
 3. **Validation and dead-man rollback in the agent.** The agent validates a new configuration and applies it.
    Then it must connect to one or more Magrathea nodes and one or more lighthouses in N seconds. If this fails,
    the agent goes back to the last-known-good configuration. It then reports the failure.

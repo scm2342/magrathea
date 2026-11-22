@@ -769,7 +769,6 @@ for i, part in enumerate((rows[:half], rows[half:])):
 # 17 Open questions
 s = new_slide("Open questions", "plans/06")
 add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
-    "Bootstrap path: public HTTPS as last fallback?",
     "Must each lighthouse run Magrathea?",
     "Default overlay DNS zone?",
     "Kill switch default for exit nodes?",
