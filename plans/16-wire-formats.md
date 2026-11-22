@@ -105,9 +105,20 @@ ApplyChangeSet (Raft) { change_set: { body, author signature "change-set" },
 4. The roles of the approvers satisfy the risk class (11).
 5. `webauthn_assertion` (if present) is verified with the passkey public key in the state.
 
-**Step-up** with a passkey is in the approval and each node verifies it. Step-up with a password or TOTP can be
-verified only by a credential node (07); the node checks it when it accepts the approval and does not put it into
-the log. Thus, a compromised credential node could fake a TOTP step-up, but not the device signature of the user.
+**Step-up** with a passkey is in the approval, and each node verifies it. Step-up with a password or TOTP can be
+verified only by a credential node (07, question 41):
+- A node without credentials forwards the step-up check of an approval to a credential node, as it forwards
+  logins. The result is not in the log.
+- A TOTP code for a step-up uses the same replay protection as a login (`RecordTOTPSteps`, question 53). The
+  accepted risk of question 53 also applies: during a partition, a code that an attacker saw can be used one more
+  time on a different credential node in the same 30-second step.
+- A compromised credential node has all TOTP seeds (07). It can thus make valid TOTP codes for each user. A TOTP
+  step-up protects against a stolen session, but **not** against a compromised credential node. Only a passkey
+  step-up does, because each node verifies it and the private key stays with the user.
+- The device signature of the approver is always necessary, and each node verifies it. A compromised node cannot
+  make it.
+- Passkeys come with the local web GUI (Phase 6; questions 33 and 34). Until then, step-up is password + TOTP.
+  Refer to question 69.
 
 ## Sessions (13)
 

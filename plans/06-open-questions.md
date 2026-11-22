@@ -144,3 +144,7 @@ with the context.
 
 68. ~~Default IPv4 network~~: **Decision:** a random /16 in 10.0.0.0/8, without 10.0–10.15, 10.23 and 10.42, and
     without networks in the routes of the host (refer to 15).
+69. **Passkey step-up for critical changes** (11, 16; from Phase 6): Only a passkey step-up protects against a
+    compromised credential node (16). When passkeys are available, do we require a passkey step-up for the risk
+    class `critical` (CA bundle, nodes, RBAC)? Until Phase 6, password + TOTP is the only step-up.
+
