@@ -61,9 +61,11 @@ message Approval {
   bytes webauthn_assertion = 8; // optional step-up
 }
 
+// The envelope signer is the author user ID; the signatures are in change_set and approvals.
 message ApplyChangeSet {
   magrathea.sign.v1.Signed change_set = 1;
   repeated magrathea.sign.v1.Signed approvals = 2;
+  int64 time_ms = 3; // set by the leader: expiry check and revision time
 }
 
 // Domain operations in a change set. Each change of the replicated configuration is one of these.

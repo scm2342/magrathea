@@ -1,0 +1,525 @@
+package fsm
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/pki"
+)
+
+// Roles of the operations in Phase 1 (plans/11, plans/13; risk classes and four-eyes come in Phase 2):
+//   - RBAC (roles of users, users with roles): owner.
+//   - other administration: owner or admin.
+//   - approval of a pending or quarantined device with the permissions of its owner: also approver.
+//   - rename of a device: also the user that owns the device.
+var (
+	rolesRBAC     = []string{"owner"}
+	rolesAdmin    = []string{"owner", "admin"}
+	rolesApprover = []string{"owner", "admin", "approver"}
+)
+
+const (
+	maxDescription = 1000
+	maxPolicyText  = 1 << 20
+)
+
+func (c *changeSet) require(roles []string, what string) error {
+	for _, r := range roles {
+		if c.roles[r] {
+			return nil
+		}
+	}
+	return reject("%s needs one of the roles %v", what, roles)
+}
+
+// operation applies one operation of the change set.
+func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
+	switch o := op.GetOp().(type) {
+	case *raftv1.Operation_CreateUser:
+		return c.createUser(ctx, o.CreateUser)
+	case *raftv1.Operation_SetUserRoles:
+		return c.setUserRoles(ctx, o.SetUserRoles)
+	case *raftv1.Operation_SetUserState:
+		return c.setUserState(ctx, o.SetUserState)
+	case *raftv1.Operation_CreateGroup:
+		return c.createGroup(ctx, o.CreateGroup)
+	case *raftv1.Operation_DeleteGroup:
+		return c.deleteGroup(ctx, o.DeleteGroup)
+	case *raftv1.Operation_SetGroupMembers:
+		return c.setGroupMembers(ctx, o.SetGroupMembers)
+	case *raftv1.Operation_PutProfile:
+		return c.putProfile(ctx, o.PutProfile)
+	case *raftv1.Operation_SetPolicy:
+		return c.setPolicy(ctx, o.SetPolicy)
+	case *raftv1.Operation_CreateToken:
+		return c.createToken(ctx, o.CreateToken)
+	case *raftv1.Operation_RevokeToken:
+		return c.revokeToken(ctx, o.RevokeToken)
+	case *raftv1.Operation_ApproveDevice:
+		return c.approveDevice(ctx, o.ApproveDevice)
+	case *raftv1.Operation_SetDeviceGroups:
+		return c.setDeviceGroups(ctx, o.SetDeviceGroups)
+	case *raftv1.Operation_SetDeviceState:
+		return c.setDeviceState(ctx, o.SetDeviceState)
+	case *raftv1.Operation_RenameDevice:
+		return c.renameDevice(ctx, o.RenameDevice)
+	}
+	// An operation of a newer binary is unknown here. It must not be skipped: reject the whole change set.
+	return reject("unknown operation")
+}
+
+func (c *changeSet) exec(ctx context.Context, q string, args ...any) error {
+	_, err := c.tx.ExecContext(ctx, q, args...)
+	return err
+}
+
+// exists reports whether a row matches the query. The query selects 1.
+func (c *changeSet) exists(ctx context.Context, q string, args ...any) (bool, error) {
+	var one int
+	err := c.tx.QueryRowContext(ctx, q, args...).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (c *changeSet) mustExist(ctx context.Context, what, id, q string) error {
+	ok, err := c.exists(ctx, q, id, c.net.id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return reject("%s %q does not exist", what, id)
+	}
+	return nil
+}
+
+const (
+	qUser          = `SELECT 1 FROM users WHERE id = ? AND network_id = ?`
+	qActiveUser    = `SELECT 1 FROM users WHERE id = ? AND network_id = ? AND state <> 'disabled'`
+	qGroup         = `SELECT 1 FROM groups WHERE id = ? AND network_id = ? AND deleted_ms IS NULL`
+	qProfile       = `SELECT 1 FROM profiles WHERE id = ? AND network_id = ? AND deleted_ms IS NULL`
+	qLiveDevice    = `SELECT 1 FROM devices WHERE id = ? AND network_id = ? AND state <> 'revoked'`
+	qUnrevokedTok  = `SELECT 1 FROM tokens WHERE id = ? AND network_id = ? AND revoked_ms IS NULL`
+	qNameOfDevice  = `SELECT 1 FROM devices WHERE network_id = ? AND name = ? AND state <> 'revoked' AND id <> ?`
+	qNameOfGroup   = `SELECT 1 FROM groups WHERE network_id = ? AND name = ? AND deleted_ms IS NULL`
+	qNameOfProfile = `SELECT 1 FROM profiles WHERE network_id = ? AND name = ? AND deleted_ms IS NULL AND id <> ?`
+	qLoginOfUser   = `SELECT 1 FROM users WHERE network_id = ? AND login = ?`
+)
+
+// checkIDs checks that each ID exists (query q) and appears once.
+func (c *changeSet) checkIDs(ctx context.Context, what string, list []string, q string) error {
+	seen := map[string]bool{}
+	for _, id := range list {
+		if seen[id] {
+			return reject("%s %q twice", what, id)
+		}
+		seen[id] = true
+		if err := c.mustExist(ctx, what, id, q); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *changeSet) createUser(ctx context.Context, o *raftv1.CreateUser) error {
+	if err := c.require(rolesAdmin, "CreateUser"); err != nil {
+		return err
+	}
+	if len(o.GetRoles()) > 0 {
+		if err := c.require(rolesRBAC, "a user with roles"); err != nil {
+			return err
+		}
+	}
+	if err := checkUser(o); err != nil {
+		return err
+	}
+	if taken, err := c.exists(ctx, qLoginOfUser, c.net.id, o.GetLogin()); err != nil || taken {
+		if err != nil {
+			return err
+		}
+		return reject("login %q is in use", o.GetLogin())
+	}
+	if err := c.exec(ctx, `INSERT INTO users VALUES (?, ?, ?, ?, ?, 'local', 'invited', ?)`, o.GetId(), c.net.id,
+		o.GetLogin(), o.GetDisplayName(), nullString(o.GetEmail()), c.now); err != nil {
+		return err
+	}
+	return c.insertRoles(ctx, o.GetId(), o.GetRoles())
+}
+
+func (c *changeSet) insertRoles(ctx context.Context, userID string, roles []string) error {
+	for _, r := range roles {
+		if err := c.exec(ctx, `INSERT INTO user_roles VALUES (?, ?)`, userID, r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *changeSet) setUserRoles(ctx context.Context, o *raftv1.SetUserRoles) error {
+	if err := c.require(rolesRBAC, "SetUserRoles"); err != nil {
+		return err
+	}
+	if err := c.mustExist(ctx, "user", o.GetUserId(), qUser); err != nil {
+		return err
+	}
+	if err := checkRoles(o.GetRoles()); err != nil {
+		return err
+	}
+	if err := c.exec(ctx, `DELETE FROM user_roles WHERE user_id = ?`, o.GetUserId()); err != nil {
+		return err
+	}
+	return c.insertRoles(ctx, o.GetUserId(), o.GetRoles())
+}
+
+func (c *changeSet) setUserState(ctx context.Context, o *raftv1.SetUserState) error {
+	if err := c.require(rolesAdmin, "SetUserState"); err != nil {
+		return err
+	}
+	if o.GetState() != "active" && o.GetState() != "disabled" {
+		return reject("user state %q (active or disabled)", o.GetState())
+	}
+	if err := c.mustExist(ctx, "user", o.GetUserId(), qUser); err != nil {
+		return err
+	}
+	if isOwner, err := c.exists(ctx, `SELECT 1 FROM user_roles WHERE user_id = ? AND role = 'owner'`, o.GetUserId()); err != nil {
+		return err
+	} else if isOwner {
+		if err := c.require(rolesRBAC, "a change of the state of an owner"); err != nil {
+			return err
+		}
+	}
+	return c.exec(ctx, `UPDATE users SET state = ? WHERE id = ?`, o.GetState(), o.GetUserId())
+}
+
+func (c *changeSet) createGroup(ctx context.Context, o *raftv1.CreateGroup) error {
+	if err := c.require(rolesAdmin, "CreateGroup"); err != nil {
+		return err
+	}
+	if !ids.Valid(ids.Group, o.GetId()) {
+		return reject("group ID %q invalid", o.GetId())
+	}
+	// DNS label: the reserved prefixes mg: and u: (plans/15) can not match, because ':' is not permitted.
+	if err := pki.CheckGroupName(o.GetName()); err != nil {
+		return reject("group name %q: %v", o.GetName(), err)
+	}
+	if len(o.GetDescription()) > maxDescription {
+		return reject("description too long")
+	}
+	if taken, err := c.exists(ctx, qNameOfGroup, c.net.id, o.GetName()); err != nil {
+		return err
+	} else if taken {
+		return reject("group name %q is in use", o.GetName())
+	}
+	return c.exec(ctx, `INSERT INTO groups VALUES (?, ?, ?, ?, ?, NULL)`, o.GetId(), c.net.id, o.GetName(),
+		o.GetDescription(), c.now)
+}
+
+func (c *changeSet) deleteGroup(ctx context.Context, o *raftv1.DeleteGroup) error {
+	if err := c.require(rolesAdmin, "DeleteGroup"); err != nil {
+		return err
+	}
+	if err := c.mustExist(ctx, "group", o.GetGroupId(), qGroup); err != nil {
+		return err
+	}
+	for _, q := range []string{`DELETE FROM user_groups WHERE group_id = ?`, `DELETE FROM device_groups WHERE group_id = ?`,
+		`DELETE FROM profile_groups WHERE group_id = ?`} {
+		if err := c.exec(ctx, q, o.GetGroupId()); err != nil {
+			return err
+		}
+	}
+	return c.exec(ctx, `UPDATE groups SET deleted_ms = ? WHERE id = ?`, c.now, o.GetGroupId())
+}
+
+func (c *changeSet) setGroupMembers(ctx context.Context, o *raftv1.SetGroupMembers) error {
+	if err := c.require(rolesAdmin, "SetGroupMembers"); err != nil {
+		return err
+	}
+	g := o.GetGroupId()
+	if err := c.mustExist(ctx, "group", g, qGroup); err != nil {
+		return err
+	}
+	if err := c.checkIDs(ctx, "user", o.GetUserIds(), qUser); err != nil {
+		return err
+	}
+	if err := c.checkIDs(ctx, "device", o.GetDeviceIds(), qLiveDevice); err != nil {
+		return err
+	}
+	if err := c.exec(ctx, `DELETE FROM user_groups WHERE group_id = ?`, g); err != nil {
+		return err
+	}
+	if err := c.exec(ctx, `DELETE FROM device_groups WHERE group_id = ?`, g); err != nil {
+		return err
+	}
+	for _, u := range o.GetUserIds() {
+		if err := c.exec(ctx, `INSERT INTO user_groups VALUES (?, ?)`, u, g); err != nil {
+			return err
+		}
+	}
+	for _, d := range o.GetDeviceIds() {
+		if err := c.exec(ctx, `INSERT INTO device_groups VALUES (?, ?)`, d, g); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var profileFlags = map[string]bool{"lighthouse": true, "relay": true, "gateway": true}
+
+func (c *changeSet) putProfile(ctx context.Context, o *raftv1.PutProfile) error {
+	if err := c.require(rolesAdmin, "PutProfile"); err != nil {
+		return err
+	}
+	switch {
+	case !ids.Valid(ids.Profile, o.GetId()):
+		return reject("profile ID %q invalid", o.GetId())
+	case !validName(o.GetName()):
+		return reject("profile name %q is not a DNS label", o.GetName())
+	case o.GetOutageBudgetMs() <= 0 || o.GetBootstrapLifetimeMs() <= 0:
+		return reject("outage budget and bootstrap lifetime must be positive")
+	case o.GetKeyRotationMs() < 0 || o.GetMaxReplicaStalenessMs() < 0:
+		return reject("key rotation and replica staleness must not be negative")
+	case !approvalModes[o.GetApprovalMode()]:
+		return reject("approval mode %q unknown", o.GetApprovalMode())
+	}
+	flags := map[string]bool{}
+	for _, f := range o.GetFlags() {
+		if !profileFlags[f] || flags[f] {
+			return reject("profile flag %q unknown or twice", f)
+		}
+		flags[f] = true
+	}
+	if err := c.checkIDs(ctx, "group", o.GetGroupIds(), qGroup); err != nil {
+		return err
+	}
+	if taken, err := c.exists(ctx, qNameOfProfile, c.net.id, o.GetName(), o.GetId()); err != nil {
+		return err
+	} else if taken {
+		return reject("profile name %q is in use", o.GetName())
+	}
+	var deleted sql.NullInt64
+	err := c.tx.QueryRowContext(ctx, `SELECT deleted_ms FROM profiles WHERE id = ? AND network_id = ?`, o.GetId(), c.net.id).
+		Scan(&deleted)
+	isNew := errors.Is(err, sql.ErrNoRows)
+	if err != nil && !isNew {
+		return err
+	}
+	if deleted.Valid {
+		return reject("profile %s is deleted", o.GetId())
+	}
+	vals := []any{o.GetName(), o.GetOutageBudgetMs(), o.GetBootstrapLifetimeMs(), o.GetApprovalMode(),
+		flags["lighthouse"], flags["relay"], flags["gateway"], o.GetKeyRotationMs(), o.GetMaxReplicaStalenessMs(),
+		o.GetStrictOutbound(), o.GetEnrollWithoutQuorum()}
+	if isNew {
+		err = c.exec(ctx, `INSERT INTO profiles VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+			append(append([]any{o.GetId(), c.net.id}, vals...), c.now)...)
+	} else {
+		err = c.exec(ctx, `UPDATE profiles SET name = ?, outage_budget_ms = ?, bootstrap_lifetime_ms = ?,
+			approval_mode = ?, lighthouse = ?, relay = ?, gateway = ?, key_rotation_ms = ?, max_replica_staleness_ms = ?,
+			strict_outbound = ?, enroll_without_quorum = ? WHERE id = ?`, append(vals, o.GetId())...)
+	}
+	if err != nil {
+		return err
+	}
+	if err := c.exec(ctx, `DELETE FROM profile_groups WHERE profile_id = ?`, o.GetId()); err != nil {
+		return err
+	}
+	for _, g := range o.GetGroupIds() {
+		if err := c.exec(ctx, `INSERT INTO profile_groups VALUES (?, ?)`, o.GetId(), g); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// setPolicy stores the policy text. The compiler (step 5) adds the check of the text.
+func (c *changeSet) setPolicy(ctx context.Context, o *raftv1.SetPolicy) error {
+	if err := c.require(rolesAdmin, "SetPolicy"); err != nil {
+		return err
+	}
+	if len(o.GetText()) > maxPolicyText {
+		return reject("policy text longer than %d bytes", maxPolicyText)
+	}
+	return c.exec(ctx, `UPDATE policies SET text = ?, revision = ? WHERE network_id = ?`, o.GetText(), c.revision, c.net.id)
+}
+
+func (c *changeSet) createToken(ctx context.Context, o *raftv1.CreateToken) error {
+	if err := c.require(rolesAdmin, "CreateToken"); err != nil {
+		return err
+	}
+	switch {
+	case !ids.Valid(ids.Token, o.GetId()):
+		return reject("token ID %q invalid", o.GetId())
+	case len(o.GetHash()) != 32:
+		return reject("token hash: %d bytes, want 32", len(o.GetHash()))
+	case o.GetExpiresMs() <= c.now:
+		return reject("token expires before time_ms")
+	}
+	if _, ok := deviceStateOf[o.GetApprovalMode()]; !ok {
+		return reject("approval mode %q is not supported for tokens in this version", o.GetApprovalMode())
+	}
+	var userID, profileID any
+	switch o.GetKind() {
+	case "user":
+		if o.GetProfileId() != "" {
+			return reject("a user token has no profile")
+		}
+		if err := c.mustExist(ctx, "user", o.GetUserId(), qActiveUser); err != nil {
+			return err
+		}
+		userID = o.GetUserId()
+	case "profile":
+		if o.GetUserId() != "" {
+			return reject("a profile token has no user")
+		}
+		if err := c.mustExist(ctx, "profile", o.GetProfileId(), qProfile); err != nil {
+			return err
+		}
+		profileID = o.GetProfileId()
+	default:
+		return reject("token kind %q (user or profile)", o.GetKind())
+	}
+	return c.exec(ctx, `INSERT INTO tokens VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NULL)`, o.GetId(), c.net.id,
+		o.GetHash(), o.GetKind(), userID, profileID, o.GetApprovalMode(), o.GetMaxUses(), o.GetExpiresMs(), c.author, c.now)
+}
+
+func (c *changeSet) revokeToken(ctx context.Context, o *raftv1.RevokeToken) error {
+	if err := c.require(rolesAdmin, "RevokeToken"); err != nil {
+		return err
+	}
+	if err := c.mustExist(ctx, "token that is not revoked", o.GetTokenId(), qUnrevokedTok); err != nil {
+		return err
+	}
+	return c.exec(ctx, `UPDATE tokens SET revoked_ms = ? WHERE id = ?`, c.now, o.GetTokenId())
+}
+
+func (c *changeSet) deviceState(ctx context.Context, id string) (string, error) {
+	var state string
+	err := c.tx.QueryRowContext(ctx, `SELECT state FROM devices WHERE id = ? AND network_id = ?`, id, c.net.id).Scan(&state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", reject("device %q does not exist", id)
+	}
+	return state, err
+}
+
+func (c *changeSet) setDeviceGroupRows(ctx context.Context, deviceID string, groups []string) error {
+	if err := c.checkIDs(ctx, "group", groups, qGroup); err != nil {
+		return err
+	}
+	if err := c.exec(ctx, `DELETE FROM device_groups WHERE device_id = ?`, deviceID); err != nil {
+		return err
+	}
+	for _, g := range groups {
+		if err := c.exec(ctx, `INSERT INTO device_groups VALUES (?, ?)`, deviceID, g); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// approveDevice makes a pending or quarantined device active. An approver gives the device the permissions of its
+// owner. An owner or admin can also make a profile the owner of the device, and set its groups.
+func (c *changeSet) approveDevice(ctx context.Context, o *raftv1.ApproveDevice) error {
+	if o.GetProfileId() != "" || len(o.GetGroupIds()) > 0 {
+		if err := c.require(rolesAdmin, "ApproveDevice with a profile or groups"); err != nil {
+			return err
+		}
+	} else if err := c.require(rolesApprover, "ApproveDevice"); err != nil {
+		return err
+	}
+	state, err := c.deviceState(ctx, o.GetDeviceId())
+	if err != nil {
+		return err
+	}
+	if state != "pending" && state != "quarantined" {
+		return reject("device %s is %s, not pending or quarantined", o.GetDeviceId(), state)
+	}
+	if p := o.GetProfileId(); p != "" {
+		if err := c.mustExist(ctx, "profile", p, qProfile); err != nil {
+			return err
+		}
+		if err := c.exec(ctx, `UPDATE devices SET owner_user_id = NULL, owner_profile_id = ? WHERE id = ?`,
+			p, o.GetDeviceId()); err != nil {
+			return err
+		}
+	}
+	if len(o.GetGroupIds()) > 0 {
+		if err := c.setDeviceGroupRows(ctx, o.GetDeviceId(), o.GetGroupIds()); err != nil {
+			return err
+		}
+	}
+	return c.exec(ctx, `UPDATE devices SET state = 'active' WHERE id = ?`, o.GetDeviceId())
+}
+
+func (c *changeSet) setDeviceGroups(ctx context.Context, o *raftv1.SetDeviceGroups) error {
+	if err := c.require(rolesAdmin, "SetDeviceGroups"); err != nil {
+		return err
+	}
+	if err := c.mustExist(ctx, "device", o.GetDeviceId(), qLiveDevice); err != nil {
+		return err
+	}
+	return c.setDeviceGroupRows(ctx, o.GetDeviceId(), o.GetGroupIds())
+}
+
+// setDeviceState suspends, reactivates or revokes a device. Pending and quarantined devices become active only
+// through ApproveDevice. Revoked is final: the address is released and is free again after all known
+// certificates of the device expired, plus the clock tolerance (plans/15).
+func (c *changeSet) setDeviceState(ctx context.Context, o *raftv1.SetDeviceState) error {
+	if err := c.require(rolesAdmin, "SetDeviceState"); err != nil {
+		return err
+	}
+	state, err := c.deviceState(ctx, o.GetDeviceId())
+	if err != nil {
+		return err
+	}
+	to := o.GetState()
+	switch {
+	case state == "revoked":
+		return reject("device %s is revoked", o.GetDeviceId())
+	case to == "active" && state != "suspended", to == "suspended" && state != "active":
+		return reject("device %s: no change from %s to %s", o.GetDeviceId(), state, to)
+	case to != "active" && to != "suspended" && to != "revoked":
+		return reject("device state %q (active, suspended or revoked)", to)
+	}
+	if err := c.exec(ctx, `UPDATE devices SET state = ? WHERE id = ?`, to, o.GetDeviceId()); err != nil {
+		return err
+	}
+	if to != "revoked" {
+		return nil
+	}
+	var lastNotAfter int64
+	if err := c.tx.QueryRowContext(ctx, `SELECT coalesce(max(not_after_ms), 0) FROM issued_certs WHERE device_id = ?`,
+		o.GetDeviceId()).Scan(&lastNotAfter); err != nil {
+		return err
+	}
+	reuse := max(lastNotAfter, c.now) + pki.ClockTolerance.Milliseconds()
+	return c.exec(ctx, `UPDATE ip_allocations SET device_id = NULL, reuse_after_ms = ? WHERE device_id = ?`,
+		reuse, o.GetDeviceId())
+}
+
+func (c *changeSet) renameDevice(ctx context.Context, o *raftv1.RenameDevice) error {
+	own, err := c.exists(ctx, `SELECT 1 FROM devices WHERE id = ? AND owner_user_id = ?`, o.GetDeviceId(), c.author)
+	if err != nil {
+		return err
+	}
+	if !own {
+		if err := c.require(rolesAdmin, "RenameDevice of a device of another owner"); err != nil {
+			return err
+		}
+	}
+	if err := c.mustExist(ctx, "device", o.GetDeviceId(), qLiveDevice); err != nil {
+		return err
+	}
+	if !validName(o.GetName()) {
+		return reject("device name %q is not a DNS label", o.GetName())
+	}
+	if taken, err := c.exists(ctx, qNameOfDevice, c.net.id, o.GetName(), o.GetDeviceId()); err != nil {
+		return err
+	} else if taken {
+		return reject("device name %q is in use", o.GetName())
+	}
+	return c.exec(ctx, `UPDATE devices SET name = ? WHERE id = ?`, o.GetName(), o.GetDeviceId())
+}

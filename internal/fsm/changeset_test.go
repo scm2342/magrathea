@@ -1,0 +1,479 @@
+package fsm
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"testing"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
+)
+
+// party is a user that acts through one device signing key.
+type party struct {
+	user   string
+	key    sign.Signer
+	device string
+}
+
+// adminNet is an initialized network where the owner enrolled one active device.
+type adminNet struct {
+	*testNet
+	owner party
+}
+
+func newAdminNet(t testing.TB) *adminNet {
+	t.Helper()
+	n := newNet(t)
+	key, _, err := sign.GenerateEd25519()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dev string
+	mustApply(t, n.apply(n.enroll("token value", "owner-laptop", func(p *raftv1.EnrollDevice) {
+		p.SigningPubkey = key.Public().Key
+		dev = p.DeviceId
+	})))
+	return &adminNet{testNet: n, owner: party{n.f.payload.GetOwner().GetId(), key, dev}}
+}
+
+// csBuild is one ApplyChangeSet. The hooks change it before the next layer is signed.
+type csBuild struct {
+	cs        *raftv1.ChangeSet
+	author    party
+	approvers []party
+	editAppr  func(i int, a *raftv1.Approval)
+	purpose   sign.Purpose // of the author signature
+	timeMs    int64
+	signer    string // envelope signer
+}
+
+func (n *adminNet) revision() uint64 {
+	n.t.Helper()
+	var r uint64
+	if err := n.db.QueryRow(`SELECT max(number) FROM revisions`).Scan(&r); err != nil {
+		n.t.Fatal(err)
+	}
+	return r
+}
+
+// changeSet returns a valid ApplyChangeSet of author with the operations, self-approved, on the current revision.
+func (n *adminNet) changeSet(author party, ops []*raftv1.Operation, edit func(*csBuild)) []byte {
+	t := n.t
+	t.Helper()
+	b := &csBuild{
+		cs: &raftv1.ChangeSet{
+			Version: 1, Id: newID(t, ids.ChangeSet, n.f.now), NetworkId: n.f.payload.GetNetworkId(),
+			BaseRevision: n.revision(), Operations: ops, AuthorUserId: author.user,
+			CreatedMs: n.now, ExpiresMs: n.now + 7*24*3600_000,
+		},
+		author: author, approvers: []party{author}, purpose: sign.PurposeChangeSet, timeMs: n.now, signer: author.user,
+	}
+	if edit != nil {
+		edit(b)
+	}
+	scs, err := sign.SignMessage(b.purpose, b.cs, b.author.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(scs.GetBody())
+	p := &raftv1.ApplyChangeSet{ChangeSet: scs, TimeMs: b.timeMs}
+	for i, ap := range b.approvers {
+		a := &raftv1.Approval{Version: 1, ChangeSetHash: h[:], BaseRevision: b.cs.GetBaseRevision(),
+			Decision: raftv1.Approval_DECISION_APPROVE, UserId: ap.user, TimeMs: b.timeMs}
+		if b.editAppr != nil {
+			b.editAppr(i, a)
+		}
+		sa, err := sign.SignMessage(sign.PurposeApproval, a, ap.key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Approvals = append(p.Approvals, sa)
+	}
+	payload, err := proto.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_APPLY_CHANGE_SET,
+		Payload: payload, Signer: b.signer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func ops(list ...any) []*raftv1.Operation {
+	var out []*raftv1.Operation
+	for _, o := range list {
+		var op *raftv1.Operation
+		switch v := o.(type) {
+		case *raftv1.CreateUser:
+			op = &raftv1.Operation{Op: &raftv1.Operation_CreateUser{CreateUser: v}}
+		case *raftv1.SetUserRoles:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetUserRoles{SetUserRoles: v}}
+		case *raftv1.SetUserState:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetUserState{SetUserState: v}}
+		case *raftv1.CreateGroup:
+			op = &raftv1.Operation{Op: &raftv1.Operation_CreateGroup{CreateGroup: v}}
+		case *raftv1.DeleteGroup:
+			op = &raftv1.Operation{Op: &raftv1.Operation_DeleteGroup{DeleteGroup: v}}
+		case *raftv1.SetGroupMembers:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetGroupMembers{SetGroupMembers: v}}
+		case *raftv1.PutProfile:
+			op = &raftv1.Operation{Op: &raftv1.Operation_PutProfile{PutProfile: v}}
+		case *raftv1.SetPolicy:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetPolicy{SetPolicy: v}}
+		case *raftv1.CreateToken:
+			op = &raftv1.Operation{Op: &raftv1.Operation_CreateToken{CreateToken: v}}
+		case *raftv1.RevokeToken:
+			op = &raftv1.Operation{Op: &raftv1.Operation_RevokeToken{RevokeToken: v}}
+		case *raftv1.ApproveDevice:
+			op = &raftv1.Operation{Op: &raftv1.Operation_ApproveDevice{ApproveDevice: v}}
+		case *raftv1.SetDeviceGroups:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetDeviceGroups{SetDeviceGroups: v}}
+		case *raftv1.SetDeviceState:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetDeviceState{SetDeviceState: v}}
+		case *raftv1.RenameDevice:
+			op = &raftv1.Operation{Op: &raftv1.Operation_RenameDevice{RenameDevice: v}}
+		case *raftv1.Operation:
+			op = v
+		default:
+			panic("unknown operation type")
+		}
+		out = append(out, op)
+	}
+	return out
+}
+
+func (n *adminNet) group(name string) *raftv1.CreateGroup {
+	return &raftv1.CreateGroup{Id: newID(n.t, ids.Group, n.f.now), Name: name}
+}
+
+func (n *adminNet) profile(name string, groups ...string) *raftv1.PutProfile {
+	return &raftv1.PutProfile{Id: newID(n.t, ids.Profile, n.f.now), Name: name, OutageBudgetMs: 3600_000,
+		BootstrapLifetimeMs: 600_000, ApprovalMode: "auto", GroupIds: groups, Flags: []string{"relay"}}
+}
+
+func (n *adminNet) token(value, kind, owner, mode string, maxUses uint32) *raftv1.CreateToken {
+	t := &raftv1.CreateToken{Id: newID(n.t, ids.Token, n.f.now), Hash: tokenHash(value), Kind: kind,
+		ApprovalMode: mode, MaxUses: maxUses, ExpiresMs: n.now + 3600_000}
+	if kind == "user" {
+		t.UserId = owner
+	} else {
+		t.ProfileId = owner
+	}
+	return t
+}
+
+// addUser makes a user with roles (by the owner) and enrolls one active device for it.
+func (n *adminNet) addUser(login string, roles ...string) party {
+	t := n.t
+	t.Helper()
+	u := &raftv1.CreateUser{Id: newID(t, ids.User, n.f.now), Login: login, DisplayName: login, Roles: roles}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(u, n.token("t-"+login, "user", u.Id, "auto", 1)), nil)))
+	key, _, err := sign.GenerateEd25519()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dev string
+	mustApply(t, n.apply(n.enroll("t-"+login, login+"-pc", func(p *raftv1.EnrollDevice) {
+		p.SigningPubkey = key.Public().Key
+		dev = p.DeviceId
+	})))
+	return party{u.Id, key, dev}
+}
+
+func TestChangeSetApplied(t *testing.T) {
+	n := newAdminNet(t)
+	g := n.group("developers")
+	prf := n.profile("build", g.Id)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(
+		g,
+		&raftv1.SetGroupMembers{GroupId: g.Id, UserIds: []string{n.owner.user}, DeviceIds: []string{n.owner.device}},
+		prf,
+		n.token("build token", "profile", prf.Id, "holding", 0),
+		&raftv1.SetPolicy{Text: "from group:developers to any allow tcp/22\n"},
+	), nil)))
+	for table, want := range map[string]int{"groups": 1, "user_groups": 1, "device_groups": 1, "profiles": 1,
+		"profile_groups": 1, "tokens": 2, "change_sets": 1, "change_set_approvals": 1, "revisions": 2} {
+		if got := count(t, n.db, table); got != want {
+			t.Errorf("%s: %d rows, want %d", table, got, want)
+		}
+	}
+	var prev, hash, rev0 []byte
+	var polRev int
+	if err := n.db.QueryRow(`SELECT prev_hash, hash FROM revisions WHERE number = 1`).Scan(&prev, &hash); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.db.QueryRow(`SELECT hash FROM revisions WHERE number = 0`).Scan(&rev0); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(prev, rev0) || len(hash) != 32 {
+		t.Error("revision 1 is not chained to revision 0")
+	}
+	if err := n.db.QueryRow(`SELECT revision FROM policies`).Scan(&polRev); err != nil || polRev != 1 {
+		t.Errorf("policy revision %d, %v", polRev, err)
+	}
+	// The profile token made by the change set enrolls a quarantined device of the profile.
+	mustApply(t, n.apply(n.enroll("build token", "build-1", nil)))
+	if s, _, _, _ := n.device("build-1"); s != "quarantined" {
+		t.Errorf("state %s", s)
+	}
+	// The next change set chains to revision 1.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(n.group("ops")), nil)))
+	var prev2 []byte
+	if err := n.db.QueryRow(`SELECT prev_hash FROM revisions WHERE number = 2`).Scan(&prev2); err != nil ||
+		!bytes.Equal(prev2, hash) {
+		t.Error("revision 2 is not chained to revision 1")
+	}
+}
+
+func TestChangeSetRejections(t *testing.T) {
+	stranger, _, _ := sign.GenerateEd25519()
+	cases := map[string]struct {
+		edit  func(n *adminNet, b *csBuild)
+		setup func(n *adminNet)
+		want  string
+	}{
+		"stale base": {
+			setup: func(n *adminNet) { mustApply(n.t, n.apply(n.changeSet(n.owner, ops(n.group("x")), nil))) },
+			edit:  func(n *adminNet, b *csBuild) { b.cs.BaseRevision = 0 },
+			want:  "rebase",
+		},
+		"future base":          {edit: func(n *adminNet, b *csBuild) { b.cs.BaseRevision = 5 }, want: "rebase"},
+		"author key unknown":   {edit: func(n *adminNet, b *csBuild) { b.author.key = stranger }, want: "signature of user"},
+		"author signs request": {edit: func(n *adminNet, b *csBuild) { b.purpose = sign.PurposeRequest }, want: "signature of user"},
+		"envelope signer":      {edit: func(n *adminNet, b *csBuild) { b.signer = "usr_x" }, want: "not the author"},
+		"no approval":          {edit: func(n *adminNet, b *csBuild) { b.approvers = nil }, want: "did not approve"},
+		"approval twice": {
+			edit: func(n *adminNet, b *csBuild) { b.approvers = []party{b.author, b.author} }, want: "approved twice",
+		},
+		"approval of other hash": {
+			edit: func(n *adminNet, b *csBuild) {
+				b.editAppr = func(_ int, a *raftv1.Approval) { a.ChangeSetHash = bytes.Repeat([]byte{1}, 32) }
+			},
+			want: "another change set",
+		},
+		"approval of other base": {
+			edit: func(n *adminNet, b *csBuild) { b.editAppr = func(_ int, a *raftv1.Approval) { a.BaseRevision++ } },
+			want: "another change set",
+		},
+		"approval is reject": {
+			edit: func(n *adminNet, b *csBuild) {
+				b.editAppr = func(_ int, a *raftv1.Approval) { a.Decision = raftv1.Approval_DECISION_REJECT }
+			},
+			want: "not approve",
+		},
+		"approval by stranger key": {
+			edit: func(n *adminNet, b *csBuild) { b.approvers = []party{{n.owner.user, stranger, ""}} },
+			want: "approval 0: signature",
+		},
+		"author device suspended": {
+			setup: func(n *adminNet) { n.exec(`UPDATE devices SET state = 'suspended'`) },
+			want:  "no active device",
+		},
+		"author disabled": {
+			setup: func(n *adminNet) { n.exec(`UPDATE users SET state = 'disabled'`) },
+			want:  "disabled",
+		},
+		"expired":      {edit: func(n *adminNet, b *csBuild) { b.cs.ExpiresMs = b.timeMs }, want: "expired"},
+		"from future":  {edit: func(n *adminNet, b *csBuild) { b.cs.CreatedMs = b.timeMs + 1 }, want: "not yet created"},
+		"no time":      {edit: func(n *adminNet, b *csBuild) { b.timeMs = 0 }, want: "time_ms"},
+		"other net":    {edit: func(n *adminNet, b *csBuild) { b.cs.NetworkId = newID(n.t, ids.Network, n.f.now) }, want: "network"},
+		"body version": {edit: func(n *adminNet, b *csBuild) { b.cs.Version = 2 }, want: "body version"},
+		"no ops":       {edit: func(n *adminNet, b *csBuild) { b.cs.Operations = nil }, want: "0 operations"},
+		"unknown op": {
+			edit: func(n *adminNet, b *csBuild) { b.cs.Operations = append(b.cs.Operations, &raftv1.Operation{}) },
+			want: "operation 1: unknown operation",
+		},
+		"second op fails (atomic)": {
+			edit: func(n *adminNet, b *csBuild) {
+				b.cs.Operations = append(b.cs.Operations, ops(&raftv1.DeleteGroup{GroupId: "grp_x"})...)
+			},
+			want: "operation 1: group",
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			n := newAdminNet(t)
+			if c.setup != nil {
+				c.setup(n)
+			}
+			before := dumpWithout(t, n.db, "command_rejections", "fsm_state")
+			data := n.changeSet(n.owner, ops(n.group("new-group")), func(b *csBuild) {
+				if c.edit != nil {
+					c.edit(n, b)
+				}
+			})
+			wantReject(t, n.apply(data), c.want)
+			if dumpWithout(t, n.db, "command_rejections", "fsm_state") != before {
+				t.Error("rejected change set changed the state")
+			}
+		})
+	}
+}
+
+func TestChangeSetReplay(t *testing.T) {
+	n := newAdminNet(t)
+	data := n.changeSet(n.owner, ops(n.group("x")), nil)
+	mustApply(t, n.apply(data))
+	wantReject(t, n.apply(data), "rebase")
+	// The same change set ID on the current base: also refused.
+	var id string
+	if err := n.db.QueryRow(`SELECT id FROM change_sets`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	again := n.changeSet(n.owner, ops(n.group("y")), func(b *csBuild) { b.cs.Id = id })
+	wantReject(t, n.apply(again), "constraint")
+}
+
+func TestRoles(t *testing.T) {
+	n := newAdminNet(t)
+	admin := n.addUser("ann", "admin")
+	appr := n.addUser("abe", "approver")
+	plain := n.addUser("pat")
+
+	// admin: administration yes, RBAC no.
+	mustApply(t, n.apply(n.changeSet(admin, ops(n.group("by-admin")), nil)))
+	newUser := &raftv1.CreateUser{Id: newID(t, ids.User, n.f.now), Login: "x", DisplayName: "X", Roles: []string{"admin"}}
+	wantReject(t, n.apply(n.changeSet(admin, ops(newUser), nil)), "roles [owner]")
+	wantReject(t, n.apply(n.changeSet(admin, ops(&raftv1.SetUserRoles{UserId: plain.user, Roles: []string{"admin"}}), nil)), "roles [owner]")
+	wantReject(t, n.apply(n.changeSet(admin, ops(&raftv1.SetUserState{UserId: n.owner.user, State: "disabled"}), nil)), "owner")
+	mustApply(t, n.apply(n.changeSet(admin, ops(&raftv1.SetUserState{UserId: plain.user, State: "disabled"}), nil)))
+	mustApply(t, n.apply(n.changeSet(admin, ops(&raftv1.SetUserState{UserId: plain.user, State: "active"}), nil)))
+
+	// approver: only plain approval of a pending device.
+	n.addProfileToken("ask", "approval", 0)
+	mustApply(t, n.apply(n.enroll("ask", "kiosk", nil)))
+	var kiosk string
+	if err := n.db.QueryRow(`SELECT id FROM devices WHERE name = 'kiosk'`).Scan(&kiosk); err != nil {
+		t.Fatal(err)
+	}
+	wantReject(t, n.apply(n.changeSet(appr, ops(n.group("no")), nil)), "CreateGroup needs")
+	g := n.group("kiosks")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(g), nil)))
+	wantReject(t, n.apply(n.changeSet(appr, ops(&raftv1.ApproveDevice{DeviceId: kiosk, GroupIds: []string{g.Id}}), nil)), "with a profile or groups")
+	mustApply(t, n.apply(n.changeSet(appr, ops(&raftv1.ApproveDevice{DeviceId: kiosk}), nil)))
+	if s, _, _, _ := n.device("kiosk"); s != "active" {
+		t.Errorf("kiosk %s", s)
+	}
+	wantReject(t, n.apply(n.changeSet(appr, ops(&raftv1.ApproveDevice{DeviceId: kiosk}), nil)), "not pending")
+
+	// A user without roles can rename the own device, not other devices.
+	mustApply(t, n.apply(n.changeSet(plain, ops(&raftv1.RenameDevice{DeviceId: plain.device, Name: "pat-laptop"}), nil)))
+	wantReject(t, n.apply(n.changeSet(plain, ops(&raftv1.RenameDevice{DeviceId: kiosk, Name: "mine"}), nil)), "another owner")
+	wantReject(t, n.apply(n.changeSet(plain, ops(&raftv1.RenameDevice{DeviceId: plain.device, Name: "kiosk"}), nil)), "in use")
+}
+
+func TestOwnerInvariant(t *testing.T) {
+	n := newAdminNet(t)
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserState{UserId: n.owner.user, State: "disabled"}), nil)), "invariant")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserRoles{UserId: n.owner.user, Roles: []string{"admin"}}), nil)), "invariant")
+	// With a second owner, the first can step down.
+	second := n.addUser("bob", "owner")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserRoles{UserId: n.owner.user, Roles: []string{"admin"}}), nil)))
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserRoles{UserId: n.owner.user, Roles: []string{"owner"}}), nil)), "roles [owner]")
+	mustApply(t, n.apply(n.changeSet(second, ops(&raftv1.SetUserRoles{UserId: n.owner.user, Roles: []string{"owner"}}), nil)))
+}
+
+func TestDeviceLifecycle(t *testing.T) {
+	n := newAdminNet(t)
+	n.addProfileToken("srv", "holding", 0)
+	mustApply(t, n.apply(n.enroll("srv", "db", nil)))
+	var dev string
+	if err := n.db.QueryRow(`SELECT id FROM devices WHERE name = 'db'`).Scan(&dev); err != nil {
+		t.Fatal(err)
+	}
+	set := func(state string) []byte {
+		return n.changeSet(n.owner, ops(&raftv1.SetDeviceState{DeviceId: dev, State: state}), nil)
+	}
+	wantReject(t, n.apply(set("active")), "no change from quarantined")
+	g := n.group("db")
+	prf := n.profile("database")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(g, prf, &raftv1.ApproveDevice{DeviceId: dev, ProfileId: prf.Id,
+		GroupIds: []string{g.Id}}), nil)))
+	var owner string
+	if err := n.db.QueryRow(`SELECT owner_profile_id FROM devices WHERE id = ?`, dev).Scan(&owner); err != nil || owner != prf.Id {
+		t.Errorf("owner %q, %v", owner, err)
+	}
+	mustApply(t, n.apply(set("suspended")))
+	wantReject(t, n.apply(set("suspended")), "no change")
+	mustApply(t, n.apply(set("active")))
+	n.exec(`INSERT INTO issued_certs VALUES (x'01', ?, ?, ?, 'operational', 1, ?)`, n.f.payload.GetNetworkId(), dev,
+		n.f.manifest.GetNodes()[0].GetId(), n.now+5000)
+	mustApply(t, n.apply(set("revoked")))
+	var reuse int64
+	if err := n.db.QueryRow(`SELECT reuse_after_ms FROM ip_allocations WHERE host_number = 17`).Scan(&reuse); err != nil {
+		t.Fatal(err)
+	}
+	if want := n.now + 5000 + pki.ClockTolerance.Milliseconds(); reuse != want {
+		t.Errorf("reuse_after %d, want %d", reuse, want)
+	}
+	wantReject(t, n.apply(set("active")), "revoked")
+	// The name is free again, the address is not.
+	n.addProfileToken("srv2", "auto", 0)
+	mustApply(t, n.apply(n.enroll("srv2", "db", nil)))
+	if _, ip4, _, _ := n.device("db"); ip4 != "10.87.0.18" {
+		t.Errorf("new db device got %s", ip4)
+	}
+}
+
+func TestGroupsAndTokens(t *testing.T) {
+	n := newAdminNet(t)
+	g := n.group("eng")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(g,
+		&raftv1.SetDeviceGroups{DeviceId: n.owner.device, GroupIds: []string{g.Id}}), nil)))
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(n.group("eng")), nil)), "in use")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.CreateGroup{Id: newID(t, ids.Group, n.f.now), Name: "mg:member"}), nil)), "reserved")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.DeleteGroup{GroupId: g.Id}, n.group("eng")), nil)))
+	if count(t, n.db, "device_groups") != 0 {
+		t.Error("memberships of the deleted group remain")
+	}
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDeviceGroups{DeviceId: n.owner.device, GroupIds: []string{g.Id}}), nil)), "does not exist")
+
+	prf := n.profile("kiosk")
+	tok := n.token("kiosk token", "profile", prf.Id, "auto", 5)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(prf, tok), nil)))
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(n.token("r", "profile", prf.Id, "auto-restricted", 0)), nil)), "not supported")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(n.token("u", "user", "usr_x", "auto", 1)), nil)), "does not exist")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RevokeToken{TokenId: tok.Id}), nil)))
+	wantReject(t, n.apply(n.enroll("kiosk token", "k1", nil)), "revoked")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RevokeToken{TokenId: tok.Id}), nil)), "does not exist")
+
+	// PutProfile updates in place.
+	prf.Name = "kiosk2"
+	prf.Flags = []string{"gateway", "gateway"}
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(prf), nil)), "twice")
+	prf.Flags = nil
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(prf), nil)))
+	var name string
+	if err := n.db.QueryRow(`SELECT name FROM profiles WHERE id = ?`, prf.Id).Scan(&name); err != nil || name != "kiosk2" {
+		t.Errorf("profile name %q, %v", name, err)
+	}
+}
+
+// TestChangeSetDeterministic replays the whole log (with rejected entries) on a second node.
+func TestChangeSetDeterministic(t *testing.T) {
+	n := newAdminNet(t)
+	ann := n.addUser("ann", "admin")
+	g := n.group("eng")
+	n.apply(n.changeSet(n.owner, ops(g, &raftv1.SetPolicy{Text: "x"}), nil))
+	n.apply(n.changeSet(ann, ops(n.group("eng")), nil)) // rejected: name in use
+	n.apply(n.changeSet(n.owner, ops(&raftv1.SetDeviceState{DeviceId: ann.device, State: "revoked"}), nil))
+
+	b, db := newFSM(t, n.m.cfg.NetworkFingerprint)
+	for i, e := range n.log {
+		if _, err := b.Apply(ctx, uint64(i+1), 1, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count(t, db, "command_rejections") != 1 {
+		t.Errorf("%d rejections, want 1", count(t, db, "command_rejections"))
+	}
+	if dump(t, n.db) != dump(t, db) {
+		t.Error("states differ")
+	}
+}

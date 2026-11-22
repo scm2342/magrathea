@@ -1,0 +1,251 @@
+package fsm
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"errors"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
+)
+
+// Limits of a change set.
+const (
+	maxOperations = 1000
+	maxApprovals  = 16
+)
+
+// changeSet is the context of the operations of one change set.
+type changeSet struct {
+	*apply
+	net      *network
+	id       string
+	author   string
+	roles    map[string]bool // roles of the author at this index
+	now      int64
+	revision uint64 // the revision that this change set makes
+}
+
+// applyChangeSet applies an approved change set as one revision (plans/11, plans/16). Version 1 checks:
+//  1. The author and each approver signed with the signing key of an active device that the user owns.
+//  2. Each approval approves exactly this change set (hash) at its base revision. The base revision is the current
+//     revision: a change set on an older base must be rebased, signed and approved again.
+//  3. The author approved the change set (Phase 1: self-approval). Other valid approvals are recorded.
+//  4. The roles of the author permit each operation (see ops.go). The invariants hold after all operations.
+//
+// Version 1 does not check effects_hash: the effects come with the compiler (Phase 2 makes version 2).
+func applyChangeSet(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	p := &raftv1.ApplyChangeSet{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed ApplyChangeSet")
+	}
+	now := p.GetTimeMs()
+	if now <= 0 {
+		return reject("time_ms not set")
+	}
+
+	// The author is named in the body; the signature must be checked before the body is used. The body is parsed
+	// once to find the author, and trusted only after the signature of one of the author's devices is valid.
+	signedCS := p.GetChangeSet()
+	cs := &raftv1.ChangeSet{}
+	if err := proto.Unmarshal(signedCS.GetBody(), cs); err != nil {
+		return reject("malformed change set")
+	}
+	author := cs.GetAuthorUserId()
+	if a.env.GetSigner() != author {
+		return reject("envelope signer %q is not the author", a.env.GetSigner())
+	}
+	if err := verifyUserSignature(ctx, a, net.id, author, sign.PurposeChangeSet, signedCS); err != nil {
+		return err
+	}
+
+	// Content of the change set.
+	if cs.GetVersion() != 1 {
+		return reject("change set body version %d unknown", cs.GetVersion())
+	}
+	if !ids.Valid(ids.ChangeSet, cs.GetId()) || cs.GetNetworkId() != net.id {
+		return reject("change set ID %q invalid or for another network", cs.GetId())
+	}
+	if cs.GetCreatedMs() > now || cs.GetExpiresMs() <= now {
+		return reject("change set is expired or not yet created at time_ms")
+	}
+	if n := len(cs.GetOperations()); n == 0 || n > maxOperations {
+		return reject("change set has %d operations (1 to %d)", n, maxOperations)
+	}
+	current, prevHash, err := currentRevision(ctx, a, net.id)
+	if err != nil {
+		return err
+	}
+	if cs.GetBaseRevision() != current {
+		return reject("base revision %d is not the current revision %d: rebase, then approve again", cs.GetBaseRevision(), current)
+	}
+
+	// Approvals.
+	csHash := sha256.Sum256(signedCS.GetBody())
+	if len(p.GetApprovals()) > maxApprovals {
+		return reject("more than %d approvals", maxApprovals)
+	}
+	type approval struct {
+		user   string
+		signed []byte
+		time   int64
+	}
+	var approvals []approval
+	seen := map[string]bool{}
+	for i, s := range p.GetApprovals() {
+		ap := &raftv1.Approval{}
+		if err := proto.Unmarshal(s.GetBody(), ap); err != nil {
+			return reject("approval %d: malformed", i)
+		}
+		if err := verifyUserSignature(ctx, a, net.id, ap.GetUserId(), sign.PurposeApproval, s); err != nil {
+			if r := asRejection(err); r != nil {
+				return reject("approval %d: %s", i, r.reason)
+			}
+			return err
+		}
+		switch {
+		case ap.GetVersion() != 1:
+			return reject("approval %d: body version %d unknown", i, ap.GetVersion())
+		case !bytes.Equal(ap.GetChangeSetHash(), csHash[:]) || ap.GetBaseRevision() != cs.GetBaseRevision():
+			return reject("approval %d: for another change set or base revision", i)
+		case ap.GetDecision() != raftv1.Approval_DECISION_APPROVE:
+			return reject("approval %d: decision is not approve", i)
+		case seen[ap.GetUserId()]:
+			return reject("approval %d: user %s approved twice", i, ap.GetUserId())
+		}
+		seen[ap.GetUserId()] = true
+		raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(s)
+		if err != nil {
+			return err
+		}
+		approvals = append(approvals, approval{ap.GetUserId(), raw, ap.GetTimeMs()})
+	}
+	if !seen[author] {
+		return reject("the author did not approve the change set")
+	}
+
+	// Operations, in order. Each operation sees the result of the operations before it.
+	roles, err := userRoles(ctx, a, author)
+	if err != nil {
+		return err
+	}
+	c := &changeSet{apply: a, net: net, id: cs.GetId(), author: author, roles: roles, now: now, revision: current + 1}
+	for i, op := range cs.GetOperations() {
+		if err := c.operation(ctx, op); err != nil {
+			if r := asRejection(err); r != nil {
+				return reject("operation %d: %s", i, r.reason)
+			}
+			return err
+		}
+	}
+	if err := checkInvariants(ctx, a, net.id); err != nil {
+		return err
+	}
+
+	// Records: the change set, its approvals and the revision.
+	signedRaw, err := proto.MarshalOptions{Deterministic: true}.Marshal(signedCS)
+	if err != nil {
+		return err
+	}
+	if _, err := a.tx.ExecContext(ctx, `INSERT INTO change_sets VALUES (?, ?, ?, ?, 'applied', NULL, ?, ?, ?, ?)`,
+		cs.GetId(), net.id, cs.GetBaseRevision(), author, signedRaw, csHash[:], cs.GetCreatedMs(), cs.GetExpiresMs()); err != nil {
+		return err
+	}
+	for _, ap := range approvals {
+		if _, err := a.tx.ExecContext(ctx, `INSERT INTO change_set_approvals VALUES (?, ?, 'approve', ?, ?)`,
+			cs.GetId(), ap.user, ap.signed, ap.time); err != nil {
+			return err
+		}
+	}
+	_, err = a.tx.ExecContext(ctx, `INSERT INTO revisions VALUES (?, ?, ?, ?, ?, ?)`, net.id, c.revision, cs.GetId(),
+		RevisionHash(net.id, c.revision, prevHash, a.env.GetPayload()), prevHash, now)
+	return err
+}
+
+// verifyUserSignature checks that the signing key of an active device of the user signed s for purpose p. A user
+// acts only through a device (plans/16). The user must exist in the network and must not be disabled.
+func verifyUserSignature(ctx context.Context, a *apply, networkID, userID string, p sign.Purpose, s *signv1.Signed) error {
+	var state string
+	err := a.tx.QueryRowContext(ctx, `SELECT state FROM users WHERE id = ? AND network_id = ?`, userID, networkID).Scan(&state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return reject("unknown user %q", userID)
+	}
+	if err != nil {
+		return err
+	}
+	if state == "disabled" {
+		return reject("user %s is disabled", userID)
+	}
+	rows, err := a.tx.QueryContext(ctx, `SELECT signing_pubkey FROM devices WHERE owner_user_id = ? AND state = 'active'`, userID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var keys []sign.PublicKey
+	for rows.Next() {
+		var k []byte
+		if err := rows.Scan(&k); err != nil {
+			return err
+		}
+		keys = append(keys, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: k})
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(keys) == 0 {
+		return reject("user %s has no active device", userID)
+	}
+	if err := sign.VerifyThreshold(p, s, keys, 1); err != nil {
+		return reject("signature of user %s: %v", userID, err)
+	}
+	return nil
+}
+
+// currentRevision returns the number and the hash of the newest revision.
+func currentRevision(ctx context.Context, a *apply, networkID string) (uint64, []byte, error) {
+	var n uint64
+	var h []byte
+	err := a.tx.QueryRowContext(ctx, `SELECT number, hash FROM revisions WHERE network_id = ? ORDER BY number DESC LIMIT 1`,
+		networkID).Scan(&n, &h)
+	return n, h, err
+}
+
+func userRoles(ctx context.Context, a *apply, userID string) (map[string]bool, error) {
+	rows, err := a.tx.QueryContext(ctx, `SELECT role FROM user_roles WHERE user_id = ?`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	roles := map[string]bool{}
+	for rows.Next() {
+		var r string
+		if err := rows.Scan(&r); err != nil {
+			return nil, err
+		}
+		roles[r] = true
+	}
+	return roles, rows.Err()
+}
+
+// checkInvariants checks the rules that must hold after each change set (plans/13): at least one local user with
+// the role owner that is not disabled.
+func checkInvariants(ctx context.Context, a *apply, networkID string) error {
+	var n int
+	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM users u JOIN user_roles r ON r.user_id = u.id
+		WHERE u.network_id = ? AND u.kind = 'local' AND u.state <> 'disabled' AND r.role = 'owner'`, networkID).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return reject("invariant: at least one local owner that is not disabled")
+	}
+	return nil
+}

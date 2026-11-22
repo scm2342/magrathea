@@ -22,6 +22,7 @@ type testNet struct {
 	db    *sql.DB
 	index uint64
 	now   int64
+	log   [][]byte // all applied entries, in order
 }
 
 func newNet(t testing.TB) *testNet {
@@ -39,6 +40,7 @@ func newNet(t testing.TB) *testNet {
 func (n *testNet) apply(data []byte) Result {
 	n.t.Helper()
 	n.index++
+	n.log = append(n.log, data)
 	res, err := n.m.Apply(ctx, n.index, 1, data)
 	if err != nil {
 		n.t.Fatalf("Apply: %v", err)

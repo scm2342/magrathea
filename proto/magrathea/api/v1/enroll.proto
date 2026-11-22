@@ -31,7 +31,7 @@ message EnrollRequest {
   string platform = 4;
   bytes nebula_pubkey = 5;
   bytes signing_pubkey = 6;
-  // Signature of the signing key over (token hash, nebula_pubkey, signing_pubkey, time), purpose "request".
+  // Signature of the signing key over (token hash, nebula_pubkey, signing_pubkey, time), purpose "enroll".
   magrathea.sign.v1.Signature proof_of_possession = 7;
   int64 time_ms = 8;
 }

@@ -431,10 +431,12 @@ func (x *Approval) GetWebauthnAssertion() []byte {
 	return nil
 }
 
+// The envelope signer is the author user ID; the signatures are in change_set and approvals.
 type ApplyChangeSet struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ChangeSet     *v1.Signed             `protobuf:"bytes,1,opt,name=change_set,json=changeSet,proto3" json:"change_set,omitempty"`
 	Approvals     []*v1.Signed           `protobuf:"bytes,2,rep,name=approvals,proto3" json:"approvals,omitempty"`
+	TimeMs        int64                  `protobuf:"varint,3,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"` // set by the leader: expiry check and revision time
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -481,6 +483,13 @@ func (x *ApplyChangeSet) GetApprovals() []*v1.Signed {
 		return x.Approvals
 	}
 	return nil
+}
+
+func (x *ApplyChangeSet) GetTimeMs() int64 {
+	if x != nil {
+		return x.TimeMs
+	}
+	return 0
 }
 
 // Domain operations in a change set. Each change of the replicated configuration is one of these.
@@ -2290,11 +2299,12 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\bDecision\x12\x18\n" +
 	"\x14DECISION_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10DECISION_APPROVE\x10\x01\x12\x13\n" +
-	"\x0fDECISION_REJECT\x10\x02\"\x83\x01\n" +
+	"\x0fDECISION_REJECT\x10\x02\"\x9c\x01\n" +
 	"\x0eApplyChangeSet\x128\n" +
 	"\n" +
 	"change_set\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\tchangeSet\x127\n" +
-	"\tapprovals\x18\x02 \x03(\v2\x19.magrathea.sign.v1.SignedR\tapprovals\"\x80\b\n" +
+	"\tapprovals\x18\x02 \x03(\v2\x19.magrathea.sign.v1.SignedR\tapprovals\x12\x17\n" +
+	"\atime_ms\x18\x03 \x01(\x03R\x06timeMs\"\x80\b\n" +
 	"\tOperation\x12@\n" +
 	"\vcreate_user\x18\x01 \x01(\v2\x1d.magrathea.raft.v1.CreateUserH\x00R\n" +
 	"createUser\x12G\n" +

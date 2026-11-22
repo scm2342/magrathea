@@ -93,7 +93,7 @@ type EnrollRequest struct {
 	Platform           string                 `protobuf:"bytes,4,opt,name=platform,proto3" json:"platform,omitempty"`
 	NebulaPubkey       []byte                 `protobuf:"bytes,5,opt,name=nebula_pubkey,json=nebulaPubkey,proto3" json:"nebula_pubkey,omitempty"`
 	SigningPubkey      []byte                 `protobuf:"bytes,6,opt,name=signing_pubkey,json=signingPubkey,proto3" json:"signing_pubkey,omitempty"`
-	// Signature of the signing key over (token hash, nebula_pubkey, signing_pubkey, time), purpose "request".
+	// Signature of the signing key over (token hash, nebula_pubkey, signing_pubkey, time), purpose "enroll".
 	ProofOfPossession *v1.Signature `protobuf:"bytes,7,opt,name=proof_of_possession,json=proofOfPossession,proto3" json:"proof_of_possession,omitempty"`
 	TimeMs            int64         `protobuf:"varint,8,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
 	unknownFields     protoimpl.UnknownFields

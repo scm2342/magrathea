@@ -96,7 +96,8 @@ ApplyChangeSet (Raft) { change_set: { body, author signature "change-set" },
                         approvals: [ { body, signature "approval" } ] }
 ```
 
-`FSM.Apply` checks, in this order:
+The envelope signer is the author. The leader sets `time_ms` in `ApplyChangeSet`. `FSM.Apply` checks, in this
+order (Phase 1 checks 1, 2 and the roles of the author; refer to 15):
 1. Each signature belongs to the device signing key of an **active device of the signing user**, at this log
    index.
 2. `change_set_hash` and `base_revision` of each approval match. A rebase makes the approvals invalid (11).

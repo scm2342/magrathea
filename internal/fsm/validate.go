@@ -85,7 +85,8 @@ func hostAddrs(p4, p6 netip.Prefix, n uint32) (netip.Addr, netip.Addr, error) {
 
 // RevisionHash returns the hash of a revision in the hash chain (plans/11):
 // SHA-256("magrathea/v1/revision" 0x00 network_id 0x00 uint64be(number) uint8(len(prev)) prev SHA-256(content)).
-// content is the signed change set (sign.v1.Signed, as in the log), or for revision 0 the InitNetwork payload.
+// content is the payload of the command that makes the revision, as in the log: ApplyChangeSet (the signed change
+// set, the approvals and the time), or InitNetwork for revision 0.
 func RevisionHash(networkID string, number uint64, prev, content []byte) []byte {
 	h := sha256.New()
 	h.Write([]byte("magrathea/v1/revision\x00"))

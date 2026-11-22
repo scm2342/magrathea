@@ -97,8 +97,8 @@ Rules of `Apply` (Phase 1 step 4b, `internal/fsm`):
 - Network prefixes: `cidr4` is a masked IPv4 prefix from /8 to /24; `cidr6` is a masked IPv6 /64.
 - Roles that the FSM knows: `owner`, `admin`, `approver`, `viewer` (11, 13).
 - **Revision hash**: SHA-256 of `"magrathea/v1/revision" 0x00 network_id 0x00 uint64be(number) uint8(len(prev))
-  prev SHA-256(content)`. `content` is the signed change set as it is in the log; for revision 0, it is the
-  `InitNetwork` payload.
+  prev SHA-256(content)`. `content` is the payload of the command as it is in the log: `ApplyChangeSet` (signed
+  change set, approvals, time), or `InitNetwork` for revision 0.
 - **`EnrollDevice`** (step 4c): the signer is an active node, and its API key signs the payload. The node checked
   the proof of possession and the rate limits before. The FSM checks the token (known by its hash, not revoked,
   `expires_ms` after `time_ms`, uses left; then `uses` + 1), the owner (a user that is not disabled, or a profile
@@ -110,6 +110,32 @@ Rules of `Apply` (Phase 1 step 4b, `internal/fsm`):
   `Apply` does not require the lowest number (IP pool leases in Phase 3), but it requires host number 16 or
   higher, the same host number in `ip6`, and a free address: never used, or released with `reuse_after_ms` at or
   before `time_ms`. The state has the canonical text of the addresses.
+- **`ApplyChangeSet` version 1** (step 4d; Phase 1 scope: only self-approval, refer to 05):
+  - The envelope signer is the author. The leader sets `time_ms` (expiry check, revision time).
+  - The author signs the change set, and each approver signs the approval, with the signing key of an active
+    device that the user owns. The user is not disabled. (An `invited` user can act: the first owner sets the
+    credentials later, and the session check is in the API, not in the log.)
+  - **Rebase rule**: `base_revision` must be the current revision. Each approval must have the hash of the change
+    set body and the same base revision. A change set on an older base must be rebased; the author signs it
+    again and the approvers approve it again (16). A change set ID can be applied only once.
+  - The author must approve (self-approval). Other approvals must also be valid, and are recorded.
+  - Version 1 does not check `effects_hash`. The effects come with the compiler; Phase 2 makes version 2.
+  - The operations apply in order, and each sees the result of the operations before it. One rejected
+    operation rejects the whole change set. An unknown operation (from a newer binary) also rejects it.
+  - Roles (Phase 1; risk classes and four-eyes come in Phase 2): RBAC (`SetUserRoles`, a new user with roles, a
+    state change of an owner) needs `owner`. All other operations need `owner` or `admin`, with two exceptions:
+    `approver` can approve a pending or quarantined device without a profile and without groups, and the user
+    that owns a device can rename it.
+  - Invariant after each change set: at least one local user with the role `owner` that is not disabled (13).
+  - `ApproveDevice` with a profile makes the profile the owner of the device (a service device).
+  - `SetDeviceState`: `active` ↔ `suspended`; each state except `revoked` → `revoked`; `revoked` is final.
+    Pending and quarantined devices become active only through `ApproveDevice`. At revocation, the address is
+    released with `reuse_after_ms` = max(the latest known `not_after` of the device, `time_ms`) + the clock
+    tolerance. `RecordIssuedCerts` must make `reuse_after_ms` later when a node reports a certificate of the
+    device that expires later (issue logs replicate asynchronously, 02).
+  - `CreateToken` accepts only the modes that `EnrollDevice` version 1 supports (`auto`, `holding`, `approval`).
+  - `SetPolicy` stores the text. The compiler (step 5) adds the check of the text to this version, before the
+    first release. After the first release, a change of a command version is not permitted.
 - **IDs** (`internal/ids`): prefixes `net`, `nod`, `usr`, `dev`, `grp`, `prf`, `tok`, `chg`, `crd`, `aud`, `ses`.
   The 128 bits are encoded as 26 Crockford base32 digits in upper case (as ULID).
 
