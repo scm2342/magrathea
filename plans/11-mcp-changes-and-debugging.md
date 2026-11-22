@@ -56,7 +56,9 @@ The MCP server also supplies:
   - The MCP server marks data from clients as untrusted (ADR-0014).
 - **No approval through MCP elicitation.** The MCP client (the AI tool) controls the elicitation UI. Magrathea
   cannot trust that UI. Approval is possible only in a Magrathea UI.
-- **Data minimization**: The admin can hide some fields from MCP (for example, email addresses, underlay IPs).
+- **Data minimization**: By default, MCP hides email addresses and the real names of users. MCP shows users by
+  login name and ID. The admin can hide more fields (for example, underlay IPs, posture details) or show these
+  fields again.
 - All MCP calls that propose or debug go into the audit log, with the session, the user and the MCP client name.
 - **OAuth for Streamable HTTP** (ADR-0027):
   - PKCE (S256) is mandatory. Redirect URIs must match exactly. Without a public web presence, only loopback
@@ -124,6 +126,8 @@ Reasons for the new entries (ADR-0027): A multi-use `auto` token adds devices wi
 who gets which groups.
 
 - The admin can make the rules stricter. To make them less strict, the admin needs a critical change set.
+- **No automatic approval.** Each change set needs the approval of a human in a Magrathea UI. This applies to all
+  risk classes and all sources (MCP, CLI scripts, integrations). A low-risk change is one click.
 - A user without an admin role can propose changes only to the own devices (settings, names). The user approves
   them in the own UI.
 - Four-eyes: the second approver must be a different user with a role that can approve this class. A second

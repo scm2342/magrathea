@@ -24,7 +24,8 @@ of the user less convenient or less protected. It cannot give access that the ad
 
 ### Overlay DNS zone
 
-- Each network has an overlay DNS zone. Examples: `acme.internal` or `n.acme.org`.
+- Each network has an overlay DNS zone. Examples: `acme.internal` or `n.acme.org`. `server init` proposes
+  `<network>.internal`. The admin can change it.
   - `.internal` is reserved for private use. Thus, it does not conflict with public names.
   - A subdomain of a domain that the organization owns is also correct.
 - Magrathea makes the records from the replicated state:
@@ -40,7 +41,8 @@ of the user less convenient or less protected. It cannot give access that the ad
   - The admin can reserve names. Each name is unique in its zone. The server refuses a name that already exists.
 - **Zone view for each host**: The zone cache on a client contains only the records of the hosts that the
   client can reach under the policy, plus the admin records. Thus, a device cannot list all users and devices of
-  the organization. Refer to 06, question 43.
+  the organization. This is the default. The admin can turn on the full zone for each network (for example, for
+  troubleshooting).
 - Magrathea does not use the lighthouse DNS of Nebula (`lighthouse.serve_dns`). That DNS knows only the hosts
   that the lighthouse knows, and it has no admin records.
 

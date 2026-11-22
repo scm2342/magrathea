@@ -770,10 +770,8 @@ for i, part in enumerate((rows[:half], rows[half:])):
 s = new_slide("Open questions", "plans/06")
 add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "Must each lighthouse run Magrathea?",
-    "Default overlay DNS zone?",
     "Kill switch default for exit nodes?",
     "Desktop URL handler for join links?",
-    "Risk classes and approval rules correct?",
     "MCP also on the public endpoint?",
 ], size=14)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
@@ -786,7 +784,6 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "Default override rules correct?",
     "MDM: which platform first?",
     "Public join page, or only own join hosts?",
-    "Which fields does MCP hide by default?",
     "Debug mode for service devices without a human?",
     "Metrics for each device: default off?",
     "Credentials on non-voter nodes?",

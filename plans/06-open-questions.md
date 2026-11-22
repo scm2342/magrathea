@@ -36,7 +36,7 @@
     send code to the fleet. If this is too difficult, do not include self-update.
 19. **Order of the stage 3 platforms**: macOS, Windows, FreeBSD, OpenBSD, NetBSD, iOS. Which order? Refer to 09
     and ADR-0013.
-20. **Default overlay DNS zone**: `<network>.internal`, or a subdomain of a domain of the organization?
+20. ~~Default overlay DNS zone~~: **Decision:** `<network>.internal` (refer to 10).
 21. **Kill switch default** for `default-on` exit nodes: off (ease of use) or on?
 22. **Override rules**: Are the defaults in 10 correct? Must the admin be able to set `simple` for DNS?
 23. **MDM**: Which platform first, when we start the investigation?
@@ -46,10 +46,9 @@
     (static, the token stays in the fragment)? A public page adds a central dependency. **Partly decided
     (ADR-0024):** the join host is optional. Without it, use a file or an `MGJ1:` QR code. Open: do we also
     offer a central page?
-26. **Risk classes**: Are the default approval rules in 11 correct? Do we permit auto-approval for some
-    operation classes (default: no)?
+26. ~~Risk classes~~: **Decision:** the defaults in 11 apply. No automatic approval for any class.
 27. **MCP over the public endpoint**: Only through Nebula (default), or also public, if the admin selects it?
-28. **MCP data minimization**: Which fields does the MCP server hide by default (email addresses, underlay IPs)?
+28. ~~MCP data minimization~~: **Decision:** hide email addresses and real names by default (refer to 11).
 29. **Debug mode for service devices**: May the admin enable it without a human, if the profile permits it?
 30. **Metrics for each device** on the servers: off by default (cardinality)? For which fleet size is "on"
     acceptable?
@@ -86,8 +85,8 @@ with the context.
 42. **Upgrades and revocation** (08): A node that cannot apply a new command type stops at that index. It
     continues to renew, but it does not see later revocations. Is `max_replica_staleness` sufficient? Or does the
     node stop renewals immediately when it cannot apply a command?
-43. **Zone view for each host** (10): Is a filtered zone (only reachable hosts) the default? What about admin
-    records and names that a user needs before a policy permits access?
+43. ~~Zone view for each host~~: **Decision:** filtered by default. The admin can turn on the full zone (refer
+    to 10).
 44. **Traffic from site networks into the overlay** (10): Do we permit it at all with real routing? If yes, how
     does the admin give these hosts groups that are different from the gateway groups?
 45. **Remote MCP and bearer tokens** (11): OAuth access tokens are not bound to the device key. Do we use DPoP? Do
