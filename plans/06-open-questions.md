@@ -132,3 +132,12 @@ with the context.
     signature over the node key if an offline root exists (refer to 03).
 66. ~~Code hosting, CI and the Go module path~~: **Decision:** private Gitea only for git hosting, local checks,
     GitHub later. Module path `github.com/scm2342/magrathea` (ADR-0034).
+
+### Questions from the Phase 0 spikes
+
+67. **Service layout on systemd** (08 G1, ADR-0009, spike re-adopt): With the default `KillMode`, systemd stops
+    Nebula together with the agent. Option a: one unit with `KillMode=process`, and the agent re-adopts Nebula
+    through the control socket (verified). Option b: two units, `magrathea-nebula.service` and
+    `magrathea-agent.service`; systemd supervises Nebula, and the agent controls it only through the control
+    socket. Re-adoption stays necessary on platforms without such a service manager.
+

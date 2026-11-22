@@ -1,6 +1,6 @@
 # ADR-0006: One Nebula CA for each Magrathea node
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-22
 
 ## Context
@@ -26,3 +26,5 @@ increases the risk (security). Nebula has no intermediate CAs, but it can trust 
 - A network without the root cannot stop a rogue node through the manifest. It depends on the user check of the
   fingerprint at the join.
 - Phase 0 must verify the multi-CA behavior of Nebula.
+- Verified by the spike pki-reload (2026-11-22, `plans/spikes/pki-reload.md`): hosts of different CAs communicate,
+  and a removal of one CA closes only its tunnels.

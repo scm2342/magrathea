@@ -61,7 +61,8 @@ resilience as Nebula.
 
 ### Testing
 
-- `nix develop` gives the devshell (Go, gopls, golangci-lint, the pinned `nebula` and `nebula-cert`). Commands:
+- `nix develop` gives the devshell (Go, gopls, golangci-lint, the pinned `nebula` and `nebula-cert`). The Go
+  caches are in `.cache/` (ignored by git), so that Go also operates in the sandbox. Commands:
   `check` (all checks), `vm-test <name>` (one VM test), `install-hooks` (pre-push hook that runs `check`).
 - The test plan is `plans/14-testing.md`. Network tests run in NixOS VM tests (ADR-0032).
 - Do not weaken the sandbox (for example, nono) to run tests. The Nix daemon runs the VM tests:

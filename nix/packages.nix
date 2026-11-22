@@ -8,5 +8,9 @@
       packages.nebula = pkgs.callPackage ./nebula.nix {
         buildGoModule = pkgs.buildGoModule.override { go = pkgs.go_1_27; };
       };
+      packages.spike-readopt =
+        (pkgs.callPackage ./spikes.nix {
+          buildGoModule = pkgs.buildGoModule.override { go = pkgs.go_1_27; };
+        }).readopt;
     };
 }

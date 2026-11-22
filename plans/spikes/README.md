@@ -22,6 +22,7 @@ nix develop                      # devshell: Go, gopls, golangci-lint, nebula, n
 vm-test netns-smoke              # one VM test (or: nix build -L .#checks.x86_64-linux.netns-smoke)
 check                            # all checks (nix flake check -L)
 install-hooks                    # optional: run check before each git push (ADR-0034)
+nix build .#spike-readopt        # throwaway spike programs (spikes/, nix/spikes.nix)
 ```
 
 ## Spikes
@@ -34,7 +35,7 @@ install-hooks                    # optional: run check before each git push (ADR
 | two-certs | Bootstrap and operational certificate with the same key and IP: change during operation (ADR-0007) | **done**: feasible ([report](two-certs.md)) | `spike-two-certs` |
 | v1-v2 | Mixed v1 and v2 certificates; default version | open | |
 | gomobile | Minimal Nebula core for Android through gomobile | open | |
-| re-adopt | Re-adopt a running `magrathea nebula` child process after an agent restart (ADR-0009) | open | |
+| re-adopt | Re-adopt a running `magrathea nebula` child process after an agent restart (ADR-0009) | **done**: feasible; open question 67 ([report](re-adopt.md)) | `spike-readopt` |
 | gateway | `unsafe_routes` with `local_cidr` rules; more than one gateway for each route | open | |
 | exit-node | Exit node on Linux and Android without routing loops | open | |
 | cross | Static builds without cgo for all targets | open | |

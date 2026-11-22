@@ -12,12 +12,33 @@
           golangci-lint
           config.packages.nebula
         ];
+        # Go caches in the project (.cache/, ignored by git). Thus, Go also operates in a sandbox (for example,
+        # nono) that does not permit writes to ~/.cache or reads from /tmp.
         env = [
           {
             name = "CGO_ENABLED";
             value = "0";
           }
+          {
+            name = "GOTOOLCHAIN";
+            value = "local";
+          }
+          {
+            name = "GOCACHE";
+            eval = "$PRJ_ROOT/.cache/go-build";
+          }
+          {
+            name = "GOMODCACHE";
+            eval = "$PRJ_ROOT/.cache/go-mod";
+          }
+          {
+            name = "GOTMPDIR";
+            eval = "$PRJ_ROOT/.cache/go-tmp";
+          }
         ];
+        devshell.startup.go-cache-dirs.text = ''
+          mkdir -p "$PRJ_ROOT/.cache/go-build" "$PRJ_ROOT/.cache/go-mod" "$PRJ_ROOT/.cache/go-tmp"
+        '';
         commands = [
           {
             name = "check";
