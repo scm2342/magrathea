@@ -1,0 +1,68 @@
+// The agent of an enrolled device (plans/18). All calls are signed requests (plans/16).
+syntax = "proto3";
+
+package magrathea.api.v1;
+
+import "magrathea/api/v1/enroll.proto";
+import "magrathea/sign/v1/sign.proto";
+
+option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
+
+service AgentService {
+  // Long-poll: returns when the configuration version is higher than known_version, or after a timeout.
+  rpc WatchConfig(WatchConfigRequest) returns (WatchConfigResponse);
+  rpc Renew(RenewRequest) returns (RenewResponse);
+  rpc GetManifests(GetManifestsRequest) returns (GetManifestsResponse);
+  rpc RotateKeys(RotateKeysRequest) returns (RotateKeysResponse);
+  rpc ReportStatus(ReportStatusRequest) returns (ReportStatusResponse);
+}
+
+message WatchConfigRequest {
+  uint64 known_version = 1;
+  uint64 known_manifest_version = 2;
+}
+
+message WatchConfigResponse {
+  ConfigBundle config = 1; // empty if no change
+  uint64 latest_manifest_version = 2;
+  int64 server_time_ms = 3; // clock check (plans/08)
+}
+
+message RenewRequest {
+  bool operational = 1;
+  bool bootstrap = 2;
+}
+
+message RenewResponse {
+  CertBundle certs = 1;
+  DeviceState state = 2;
+  int64 server_time_ms = 3;
+}
+
+message GetManifestsRequest {
+  uint64 since_version = 1;
+}
+
+message GetManifestsResponse {
+  repeated magrathea.sign.v1.Signed manifests = 1;
+}
+
+message RotateKeysRequest {
+  magrathea.sign.v1.Signed rotation = 1; // RotateDeviceKeys, signed by the old and the new key
+}
+
+message RotateKeysResponse {
+  CertBundle certs = 1;
+}
+
+// Posture and the result of applying a configuration. Informational only (ADR-0014).
+message ReportStatusRequest {
+  uint64 applied_config_version = 1;
+  bool rollback = 2;
+  string rollback_reason = 3;
+  string agent_version = 4;
+  string nebula_version = 5;
+  bytes posture = 6;
+}
+
+message ReportStatusResponse {}

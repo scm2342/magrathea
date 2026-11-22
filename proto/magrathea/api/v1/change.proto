@@ -1,0 +1,97 @@
+// Change sets, review and revisions (plans/11, plans/16).
+syntax = "proto3";
+
+package magrathea.api.v1;
+
+import "magrathea/raft/v1/raft.proto";
+import "magrathea/sign/v1/sign.proto";
+
+option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
+
+service ChangeService {
+  // Calculate the effects of operations at the current revision, without a change.
+  rpc PreviewChangeSet(PreviewChangeSetRequest) returns (PreviewChangeSetResponse);
+  // Submit a change set signed by the author, with zero or more approvals.
+  // With enough approvals for its risk class, the node applies it (Raft command ApplyChangeSet).
+  rpc SubmitChangeSet(SubmitChangeSetRequest) returns (SubmitChangeSetResponse);
+  rpc ApproveChangeSet(ApproveChangeSetRequest) returns (ApproveChangeSetResponse);
+  rpc GetChangeSet(GetChangeSetRequest) returns (GetChangeSetResponse);
+  rpc ListChangeSets(ListChangeSetsRequest) returns (ListChangeSetsResponse);
+}
+
+enum RiskClass {
+  RISK_CLASS_UNSPECIFIED = 0;
+  RISK_CLASS_LOW = 1;
+  RISK_CLASS_MEDIUM = 2;
+  RISK_CLASS_HIGH = 3;
+  RISK_CLASS_CRITICAL = 4;
+}
+
+enum ChangeSetState {
+  CHANGE_SET_STATE_UNSPECIFIED = 0;
+  CHANGE_SET_STATE_PROPOSED = 1;
+  CHANGE_SET_STATE_APPLIED = 2;
+  CHANGE_SET_STATE_REJECTED = 3;
+  CHANGE_SET_STATE_EXPIRED = 4;
+  CHANGE_SET_STATE_CONFLICT = 5;
+}
+
+message Effects {
+  bytes effects_hash = 1;
+  RiskClass risk_class = 2;
+  repeated string reachability_diff = 3; // lines for the review (plans/17)
+  repeated string changed_hosts = 4;
+  repeated string new_certificates = 5;
+  repeated string warnings = 6;
+}
+
+message PreviewChangeSetRequest {
+  repeated magrathea.raft.v1.Operation operations = 1;
+}
+
+message PreviewChangeSetResponse {
+  uint64 base_revision = 1;
+  Effects effects = 2;
+}
+
+message SubmitChangeSetRequest {
+  magrathea.sign.v1.Signed change_set = 1;
+  repeated magrathea.sign.v1.Signed approvals = 2;
+}
+
+message SubmitChangeSetResponse {
+  string change_set_id = 1;
+  ChangeSetState state = 2;
+  uint64 revision = 3; // when applied
+}
+
+message ApproveChangeSetRequest {
+  magrathea.sign.v1.Signed approval = 1;
+}
+
+message ApproveChangeSetResponse {
+  ChangeSetState state = 1;
+  uint64 revision = 2;
+}
+
+message GetChangeSetRequest {
+  string change_set_id = 1;
+}
+
+message GetChangeSetResponse {
+  magrathea.sign.v1.Signed change_set = 1;
+  ChangeSetState state = 2;
+  Effects effects = 3;
+  repeated magrathea.sign.v1.Signed approvals = 4;
+}
+
+message ListChangeSetsRequest {
+  ChangeSetState state = 1;
+  string page_token = 2;
+  uint32 page_size = 3;
+}
+
+message ListChangeSetsResponse {
+  repeated GetChangeSetResponse change_sets = 1;
+  string next_page_token = 2;
+}

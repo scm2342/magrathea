@@ -1,0 +1,102 @@
+// Signed objects (plans/16-wire-formats.md). Rule: verify the signatures over the exact body bytes, then parse.
+syntax = "proto3";
+
+package magrathea.sign.v1;
+
+option go_package = "github.com/scm2342/magrathea/gen/magrathea/sign/v1;signv1";
+
+enum Algorithm {
+  ALGORITHM_UNSPECIFIED = 0;
+  ALGORITHM_ED25519 = 1;
+  ALGORITHM_ECDSA_P256_SHA256 = 2;
+}
+
+// A signature over "magrathea/v1/" + purpose + 0x00 + body.
+message Signature {
+  bytes key_id = 1; // first 16 bytes of SHA-256 of the public key
+  Algorithm algorithm = 2;
+  bytes signature = 3;
+}
+
+// A body (serialized message) with its signatures.
+message Signed {
+  bytes body = 1;
+  repeated Signature signatures = 2;
+}
+
+// Join descriptor (plans/03, plans/16). Signed by the node key (purpose "descriptor").
+message Descriptor {
+  uint32 version = 1;
+  string network_name = 2;
+  bytes network_fingerprint = 3; // SHA-256 of the body of manifest version 1
+  repeated string endpoints = 4; // https://host:port
+  repeated bytes pins = 5; // SHA-256 of SPKI
+  string token = 6; // empty: OIDC or access request
+  string oidc_display = 7; // display only
+  int64 expires_ms = 8;
+  string issuer_node_id = 9;
+}
+
+message SignedDescriptor {
+  Signed descriptor = 1;
+  Signed node_cert = 2; // NodeCert, signed by the offline root (purpose "node-cert"); optional
+}
+
+message NodeCert {
+  uint32 version = 1;
+  string node_id = 2;
+  bytes node_pubkey = 3;
+  bytes network_fingerprint = 4;
+  int64 not_after_ms = 5;
+}
+
+// Cluster manifest (plans/16). Signed by the offline root or a majority of the previous voters.
+message Manifest {
+  uint32 version_format = 1;
+  uint64 version = 2;
+  string network_id = 3;
+  bytes prev_hash = 4;
+  int64 created_ms = 5;
+  bytes root_pubkey = 6; // optional
+  repeated ManifestNode nodes = 7;
+  repeated bytes removed_ca_fingerprints = 8;
+}
+
+message ManifestNode {
+  enum Role {
+    ROLE_UNSPECIFIED = 0;
+    ROLE_VOTER = 1;
+    ROLE_NONVOTER = 2;
+  }
+  string id = 1;
+  string name = 2;
+  Role role = 3;
+  bytes api_pubkey = 4;
+  bytes tls_spki_hash = 5;
+  bytes ca_certificate = 6; // Nebula CA certificate (PEM); empty if the node has no CA
+  repeated string endpoints = 7;
+}
+
+// Session (plans/13, plans/16). Signed by the node key of the issuer (purpose "session").
+message Session {
+  uint32 version = 1;
+  string session_id = 2;
+  string user_id = 3;
+  string device_id = 4;
+  string os_user = 5;
+  string issuer_node_id = 6;
+  int64 issued_ms = 7;
+  int64 expires_ms = 8;
+  repeated string auth = 9; // password, totp, webauthn, oidc
+  int64 step_up_until_ms = 10;
+}
+
+// Key rotation (plans/16). Signed by the old and the new signing key (purpose "rotate").
+message RotateDeviceKeys {
+  uint32 version = 1;
+  string device_id = 2;
+  uint64 key_epoch = 3;
+  bytes new_nebula_pubkey = 4;
+  bytes new_signing_pubkey = 5;
+  int64 time_ms = 6;
+}

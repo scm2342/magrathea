@@ -1,0 +1,240 @@
+// Raft log entries (plans/15-data-model.md, plans/16-wire-formats.md).
+syntax = "proto3";
+
+package magrathea.raft.v1;
+
+import "magrathea/sign/v1/sign.proto";
+
+option go_package = "github.com/scm2342/magrathea/gen/magrathea/raft/v1;raftv1";
+
+// One Raft log entry. Signatures are over payload (purpose "raft-command").
+message Envelope {
+  uint32 version = 1; // version of the command type
+  CommandType type = 2;
+  bytes payload = 3;
+  string signer = 4; // node ID, user ID or device ID
+  repeated magrathea.sign.v1.Signature signatures = 5;
+}
+
+enum CommandType {
+  COMMAND_TYPE_UNSPECIFIED = 0;
+  COMMAND_TYPE_INIT_NETWORK = 1;
+  COMMAND_TYPE_APPLY_CHANGE_SET = 2;
+  COMMAND_TYPE_PROPOSE_CHANGE_SET = 3;
+  COMMAND_TYPE_APPROVE_CHANGE_SET = 4;
+  COMMAND_TYPE_REJECT_CHANGE_SET = 5;
+  COMMAND_TYPE_SET_OWN_CREDENTIAL = 6;
+  COMMAND_TYPE_ENROLL_DEVICE = 7;
+  COMMAND_TYPE_ROTATE_DEVICE_KEYS = 8;
+  COMMAND_TYPE_RECORD_ISSUED_CERTS = 9;
+  COMMAND_TYPE_RECORD_AUDIT_EVENTS = 10;
+  COMMAND_TYPE_RECORD_TOTP_STEPS = 11;
+  COMMAND_TYPE_PUBLISH_MANIFEST = 12;
+}
+
+// A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
+message ChangeSet {
+  uint32 version = 1;
+  string id = 2;
+  string network_id = 3;
+  uint64 base_revision = 4;
+  repeated Operation operations = 5;
+  string author_user_id = 6;
+  int64 created_ms = 7;
+  int64 expires_ms = 8;
+}
+
+// An approval or a rejection. Signed by the approver (purpose "approval").
+message Approval {
+  enum Decision {
+    DECISION_UNSPECIFIED = 0;
+    DECISION_APPROVE = 1;
+    DECISION_REJECT = 2;
+  }
+  uint32 version = 1;
+  bytes change_set_hash = 2;
+  uint64 base_revision = 3;
+  bytes effects_hash = 4;
+  Decision decision = 5;
+  string user_id = 6;
+  int64 time_ms = 7;
+  bytes webauthn_assertion = 8; // optional step-up
+}
+
+message ApplyChangeSet {
+  magrathea.sign.v1.Signed change_set = 1;
+  repeated magrathea.sign.v1.Signed approvals = 2;
+}
+
+// Domain operations in a change set. Each change of the replicated configuration is one of these.
+message Operation {
+  oneof op {
+    CreateUser create_user = 1;
+    SetUserRoles set_user_roles = 2;
+    SetUserState set_user_state = 3;
+    CreateGroup create_group = 4;
+    DeleteGroup delete_group = 5;
+    SetGroupMembers set_group_members = 6;
+    PutProfile put_profile = 7;
+    SetPolicy set_policy = 8;
+    CreateToken create_token = 9;
+    RevokeToken revoke_token = 10;
+    ApproveDevice approve_device = 11;
+    SetDeviceGroups set_device_groups = 12;
+    SetDeviceState set_device_state = 13;
+    RenameDevice rename_device = 14;
+  }
+}
+
+message CreateUser {
+  string id = 1;
+  string login = 2;
+  string display_name = 3;
+  string email = 4;
+  repeated string roles = 5;
+}
+
+message SetUserRoles {
+  string user_id = 1;
+  repeated string roles = 2;
+}
+
+message SetUserState {
+  string user_id = 1;
+  string state = 2; // active, disabled
+}
+
+message CreateGroup {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+}
+
+message DeleteGroup {
+  string group_id = 1;
+}
+
+message SetGroupMembers {
+  string group_id = 1;
+  repeated string user_ids = 2;
+  repeated string device_ids = 3;
+}
+
+message PutProfile {
+  string id = 1;
+  string name = 2;
+  int64 outage_budget_ms = 3;
+  int64 bootstrap_lifetime_ms = 4;
+  string approval_mode = 5;
+  repeated string group_ids = 6;
+  repeated string flags = 7; // lighthouse, relay, gateway
+  int64 key_rotation_ms = 8;
+  int64 max_replica_staleness_ms = 9;
+  bool strict_outbound = 10;
+  bool enroll_without_quorum = 11;
+}
+
+message SetPolicy {
+  string text = 1; // .mgpolicy (plans/17)
+}
+
+message CreateToken {
+  string id = 1;
+  bytes hash = 2; // SHA-256 of the token value
+  string kind = 3; // user, profile
+  string user_id = 4;
+  string profile_id = 5;
+  string approval_mode = 6;
+  uint32 max_uses = 7;
+  int64 expires_ms = 8;
+}
+
+message RevokeToken {
+  string token_id = 1;
+}
+
+message ApproveDevice {
+  string device_id = 1;
+  string profile_id = 2; // optional
+  repeated string group_ids = 3;
+}
+
+message SetDeviceGroups {
+  string device_id = 1;
+  repeated string group_ids = 2;
+}
+
+message SetDeviceState {
+  string device_id = 1;
+  string state = 2; // active, suspended, revoked
+}
+
+message RenameDevice {
+  string device_id = 1;
+  string name = 2;
+}
+
+// Enrollment, made by the node that handled the request.
+message EnrollDevice {
+  string device_id = 1;
+  bytes token_hash = 2;
+  string name = 3;
+  bytes nebula_pubkey = 4;
+  bytes signing_pubkey = 5;
+  string ip4 = 6;
+  string ip6 = 7;
+  int64 time_ms = 8;
+}
+
+message IssuedCert {
+  bytes fingerprint = 1;
+  string device_id = 2;
+  string node_id = 3;
+  string kind = 4; // bootstrap, operational
+  repeated string groups = 5;
+  int64 not_before_ms = 6;
+  int64 not_after_ms = 7;
+}
+
+message RecordIssuedCerts {
+  repeated IssuedCert certs = 1;
+}
+
+message AuditEvent {
+  string id = 1;
+  int64 time_ms = 2;
+  string node_id = 3;
+  string actor = 4;
+  string action = 5;
+  string target = 6;
+  bytes details = 7;
+}
+
+message RecordAuditEvents {
+  repeated AuditEvent events = 1;
+}
+
+message TotpStep {
+  string credential_id = 1;
+  uint64 step = 2;
+}
+
+message RecordTOTPSteps {
+  repeated TotpStep steps = 1;
+}
+
+message PublishManifest {
+  magrathea.sign.v1.Signed manifest = 1;
+}
+
+message InitNetwork {
+  string network_id = 1;
+  string name = 2;
+  string cidr4 = 3;
+  string cidr6 = 4;
+  string dns_zone = 5;
+  magrathea.sign.v1.Signed manifest = 6; // version 1
+  CreateUser owner = 7;
+  CreateToken owner_invitation = 8;
+  int64 time_ms = 9;
+}

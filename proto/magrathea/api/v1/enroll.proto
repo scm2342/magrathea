@@ -1,0 +1,69 @@
+// Enrollment (plans/03). Reachable through the enrollment endpoint (HTTPS with pins) and through the overlay.
+syntax = "proto3";
+
+package magrathea.api.v1;
+
+import "magrathea/sign/v1/sign.proto";
+
+option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
+
+service EnrollService {
+  // Enroll a new device with a token. The request has a proof of possession for both public keys.
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+  // The state of a pending or quarantined device, or of an access request (signed request, plans/16).
+  rpc GetEnrollmentStatus(GetEnrollmentStatusRequest) returns (GetEnrollmentStatusResponse);
+}
+
+enum DeviceState {
+  DEVICE_STATE_UNSPECIFIED = 0;
+  DEVICE_STATE_PENDING = 1;
+  DEVICE_STATE_QUARANTINED = 2;
+  DEVICE_STATE_ACTIVE = 3;
+  DEVICE_STATE_SUSPENDED = 4;
+  DEVICE_STATE_REVOKED = 5;
+  DEVICE_STATE_REQUESTED = 6; // access request without credential: no IP, no certificate (plans/03)
+}
+
+message EnrollRequest {
+  string token = 1;
+  bytes network_fingerprint = 2;
+  string device_name = 3;
+  string platform = 4;
+  bytes nebula_pubkey = 5;
+  bytes signing_pubkey = 6;
+  // Signature of the signing key over (token hash, nebula_pubkey, signing_pubkey, time), purpose "request".
+  magrathea.sign.v1.Signature proof_of_possession = 7;
+  int64 time_ms = 8;
+}
+
+message EnrollResponse {
+  string device_id = 1;
+  DeviceState state = 2;
+  string verification_code = 3; // from the hash of the public keys (plans/03)
+  CertBundle certs = 4; // bootstrap always; operational if active
+  repeated magrathea.sign.v1.Signed manifests = 5; // chain from version 1
+  ConfigBundle config = 6;
+}
+
+message GetEnrollmentStatusRequest {
+  string device_id = 1;
+}
+
+message GetEnrollmentStatusResponse {
+  DeviceState state = 1;
+  string verification_code = 2;
+  CertBundle certs = 3; // when the device became active
+}
+
+message CertBundle {
+  bytes bootstrap_cert = 1; // Nebula certificate (PEM)
+  bytes operational_cert = 2; // empty if not active
+}
+
+message ConfigBundle {
+  uint64 config_version = 1;
+  bytes config_hash = 2;
+  bytes nebula_config = 3; // YAML without pki file paths; the agent adds them (plans/18)
+  bytes ca_bundle = 4; // PEM
+  repeated bytes blocklist = 5; // certificate fingerprints
+}

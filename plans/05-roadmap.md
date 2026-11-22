@@ -53,7 +53,7 @@ Design tasks at the start of the phase. Each task gives a short document in `pla
 the code:
 - [x] Wire formats and signatures: join descriptor, cluster manifest, signed requests, change sets and approvals,
       sessions (plan 16).
-- [ ] API definition (`.proto`, Connect) for the services of Phase 1.
+- [x] API definition (`.proto`, Connect) for the services of Phase 1 (`proto/`, checked by `buf lint`).
 - [x] Data model and Raft command catalog (plan 15).
 - [x] Final grammar and semantics of the policy language (plan 17).
 - [x] Agent local state, processes, interface to Nebula, control loop (plan 18).

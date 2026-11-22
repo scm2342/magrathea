@@ -4,7 +4,15 @@
     { pkgs, config, ... }:
     {
       # VM tests need Linux and KVM. The Nix daemon runs them (ADR-0032).
-      checks = lib.optionalAttrs pkgs.stdenv.isLinux {
+      checks = {
+        buf-lint = pkgs.runCommand "buf-lint" { nativeBuildInputs = [ pkgs.buf ]; } ''
+          cp -r ${../proto} proto && chmod -R u+w proto && cd proto
+          HOME=$TMPDIR buf lint
+          HOME=$TMPDIR buf build -o /dev/null
+          touch $out
+        '';
+      }
+      // lib.optionalAttrs pkgs.stdenv.isLinux {
         netns-smoke = pkgs.testers.runNixOSTest (
           import ./tests/netns-smoke.nix { inherit (config.packages) nebula; }
         );

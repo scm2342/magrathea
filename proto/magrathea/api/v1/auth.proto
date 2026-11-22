@@ -1,0 +1,58 @@
+// Local users and sessions (plans/13, plans/16). The device of the frontend signs each request.
+syntax = "proto3";
+
+package magrathea.api.v1;
+
+import "magrathea/sign/v1/sign.proto";
+
+option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
+
+service AuthService {
+  rpc Login(LoginRequest) returns (LoginResponse);
+  rpc StepUp(StepUpRequest) returns (StepUpResponse);
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+  // Set a credential of the own user (needs a session and a step-up).
+  rpc SetOwnCredential(SetOwnCredentialRequest) returns (SetOwnCredentialResponse);
+}
+
+message LoginRequest {
+  string login = 1;
+  string password = 2;
+  string totp_code = 3;
+  string recovery_code = 4;
+  string invitation_token = 5; // first login of an invited user
+}
+
+message LoginResponse {
+  magrathea.sign.v1.Signed session = 1;
+}
+
+message StepUpRequest {
+  string password = 1;
+  string totp_code = 2;
+}
+
+message StepUpResponse {
+  magrathea.sign.v1.Signed session = 1;
+}
+
+message LogoutRequest {}
+
+message LogoutResponse {}
+
+message SetOwnCredentialRequest {
+  oneof credential {
+    string password = 1;
+    TotpEnrollment totp = 2;
+    bool new_recovery_codes = 3;
+  }
+}
+
+message TotpEnrollment {
+  bytes seed = 1;
+  string confirmation_code = 2;
+}
+
+message SetOwnCredentialResponse {
+  repeated string recovery_codes = 1; // only when new codes were made
+}

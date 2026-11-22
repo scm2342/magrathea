@@ -1,0 +1,114 @@
+// Read access for admins and users (plans/11, plans/13). Writes go through ChangeService.
+syntax = "proto3";
+
+package magrathea.api.v1;
+
+import "magrathea/api/v1/enroll.proto";
+
+option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
+
+service AdminService {
+  rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
+  rpc ListGroups(ListGroupsRequest) returns (ListGroupsResponse);
+  rpc GetPolicy(GetPolicyRequest) returns (GetPolicyResponse);
+  rpc ListAuditEvents(ListAuditEventsRequest) returns (ListAuditEventsResponse);
+  rpc GetClusterStatus(GetClusterStatusRequest) returns (GetClusterStatusResponse);
+}
+
+message Device {
+  string id = 1;
+  string name = 2;
+  string owner = 3;
+  DeviceState state = 4;
+  string ip4 = 5;
+  string ip6 = 6;
+  repeated string groups = 7;
+  int64 operational_not_after_ms = 8;
+  string verification_code = 9;
+}
+
+message ListDevicesRequest {
+  DeviceState state = 1; // optional filter
+  string owner = 2;
+  string page_token = 3;
+  uint32 page_size = 4;
+}
+
+message ListDevicesResponse {
+  repeated Device devices = 1;
+  string next_page_token = 2;
+}
+
+message User {
+  string id = 1;
+  string login = 2;
+  string display_name = 3;
+  repeated string roles = 4;
+  string state = 5;
+}
+
+message ListUsersRequest {
+  string page_token = 1;
+  uint32 page_size = 2;
+}
+
+message ListUsersResponse {
+  repeated User users = 1;
+  string next_page_token = 2;
+}
+
+message Group {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  uint32 member_count = 4;
+}
+
+message ListGroupsRequest {}
+
+message ListGroupsResponse {
+  repeated Group groups = 1;
+}
+
+message GetPolicyRequest {
+  uint64 revision = 1; // 0: current
+}
+
+message GetPolicyResponse {
+  string text = 1;
+  uint64 revision = 2;
+}
+
+message AuditEvent {
+  string id = 1;
+  int64 time_ms = 2;
+  string node_id = 3;
+  string actor = 4;
+  string action = 5;
+  string target = 6;
+  string details_json = 7;
+}
+
+message ListAuditEventsRequest {
+  int64 since_ms = 1;
+  string page_token = 2;
+  uint32 page_size = 3;
+}
+
+message ListAuditEventsResponse {
+  repeated AuditEvent events = 1;
+  string next_page_token = 2;
+}
+
+message GetClusterStatusRequest {}
+
+message GetClusterStatusResponse {
+  string node_id = 1;
+  bool leader = 2;
+  bool quorum = 3;
+  uint64 applied_index = 4;
+  int64 replica_age_ms = 5; // staleness (plans/08)
+  uint64 revision = 6;
+  uint64 manifest_version = 7;
+}

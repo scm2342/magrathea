@@ -10,6 +10,7 @@
           gopls
           gotools
           golangci-lint
+          buf
           config.packages.nebula
         ];
         # Go caches in the project (.cache/, ignored by git). Thus, Go also operates in a sandbox (for example,
@@ -34,6 +35,10 @@
           {
             name = "GOTMPDIR";
             eval = "$PRJ_ROOT/.cache/go-tmp";
+          }
+          {
+            name = "BUF_CACHE_DIR";
+            eval = "$PRJ_ROOT/.cache/buf";
           }
         ];
         devshell.startup.go-cache-dirs.text = ''

@@ -19,6 +19,9 @@ resilience as Nebula.
 | `adr/` | Architecture Decision Records (ADR-0001). |
 | `ideas/` | Ideas for a later time (ADR-0031). |
 | `docs/` | The presentation (`docs/README.md`). |
+| `proto/` | API and wire formats (protobuf; `buf lint` in `checks`). |
+| `nix/` | Flake modules, pinned Nebula, VM tests (`nix/tests/`). |
+| `spikes/` | Throwaway code of the Phase 0 spikes. Not part of Magrathea. |
 
 ## Writing rules
 
