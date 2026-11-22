@@ -30,7 +30,8 @@ internet, a LAN or a VPN.
 - `magrathea admin token create … --format file|qr|link`. Without a join host, `link` gives an error with a
   clear message. `qr` then gives the `MGJ1:` format.
 - The `MGJ1:` QR code contains the compact binary descriptor (CBOR) in base45. Typical size: 250–300 bytes of
-  data, approximately QR version 12. A screen or a printout can show it.
+  data (approximately 400 bytes with the root signature over the node key, refer to 03), approximately QR
+  version 12 to 15. A screen or a printout can show it.
 - `magrathea join` accepts a file, a join link or the `MGJ1:` text. The Android app accepts a file (open with,
   share) and scans both QR formats with its own scanner.
 - Magrathea signs each file and each `MGJ1:` QR code (refer to ADR-0024). The confirmation screen shows the

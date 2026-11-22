@@ -1,6 +1,6 @@
 # ADR-0026: Local users first, OIDC optional
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-22
 
 ## Context

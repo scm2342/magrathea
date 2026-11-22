@@ -1,6 +1,6 @@
 # ADR-0019: One join URL for installation and onboarding
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-22
 
 ## Context

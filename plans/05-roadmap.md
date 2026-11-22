@@ -16,8 +16,9 @@ Rules:
 ## Phase 0 – Spikes (risk reduction)
 
 Preparation (before the first spike):
-- [ ] Code hosting, CI and the Go module path (refer to 06, question 66).
-- [ ] `LICENSE-MIT` and `LICENSE-APACHE` (ADR-0029).
+- [ ] Remote on the private Gitea, Gitea Actions with a KVM runner. Module path `github.com/scm2342/magrathea`
+      (ADR-0033).
+- [x] `LICENSE-MIT` and `LICENSE-APACHE` (ADR-0029).
 - [ ] Minimal Nix flake: flake-parts, devshell with Go, `nebula`, `nebula-cert`; `checks` for VM tests (ADR-0032).
 - [ ] Pin the Nebula version (the newest stable release at the start). Record it in `plans/spikes/README.md`.
 - [ ] Spike template in `plans/spikes/`: question, method, result, decision, effect on the ADRs. Each spike is a
@@ -54,7 +55,7 @@ Spikes:
 
 Design tasks at the start of the phase. Each task gives a short document in `plans/` or a `.proto` file, before
 the code:
-- [ ] Wire formats and signatures: join descriptor (CBOR, signer, refer to 06, question 65), cluster manifest,
+- [ ] Wire formats and signatures: join descriptor (CBOR, signed by the node key, refer to 03), cluster manifest,
       signed request envelope, change set and approval signatures, session token. Signatures are over the exact
       bytes that are sent (protobuf has no canonical encoding).
 - [ ] API definition (`.proto`, Connect) for the services of Phase 1.

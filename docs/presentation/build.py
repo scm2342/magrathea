@@ -745,29 +745,30 @@ rows = [
     ["0007", "Bootstrap + operational certificates, outage budget", "Proposed"],
     ["0008", "Storage: hashicorp/raft + SQLite", "Accepted"],
     ["0009", "Two processes: control plane and Nebula", "Proposed"],
-    ["0010", "Package formats", "Proposed"],
+    ["0010", "Package formats", "Accepted"],
     ["0011", "Delay platforms that need a purchase", "Accepted"],
     ["0012", "Hosted service for package repositories", "Accepted"],
     ["0013", "Order of platform support", "Accepted"],
     ["0014", "Security does not depend on the client", "Accepted"],
-    ["0015", "DNS service in the Nebula network", "Proposed"],
+    ["0015", "DNS service in the Nebula network", "Accepted"],
     ["0016", "Routing: subnet gateways and exit nodes", "Proposed"],
     ["0017", "Client settings with user overrides", "Accepted"],
     ["0018", "MDM support at a later time", "Accepted"],
-    ["0019", "One join URL for installation and onboarding", "Proposed"],
+    ["0019", "One join URL for installation and onboarding", "Accepted"],
     ["0020", "Embedded MCP server", "Accepted"],
     ["0021", "Change proposals, versioned audited config", "Accepted"],
     ["0022", "Opt-in debug mode for clients", "Accepted"],
     ["0023", "Monitoring: Prometheus, logs, OTel", "Accepted"],
-    ["0024", "Public web presence is optional", "Proposed"],
-    ["0025", "Frontends in the binary", "Proposed"],
-    ["0026", "Local users first, OIDC optional", "Proposed"],
-    ["0027", "Security hardening of the concept", "Proposed"],
+    ["0024", "Public web presence is optional", "Accepted"],
+    ["0025", "Frontends in the binary", "Accepted"],
+    ["0026", "Local users first, OIDC optional", "Accepted"],
+    ["0027", "Security hardening of the concept", "Accepted"],
     ["0028", "Smaller phases", "Accepted"],
     ["0029", "License: MIT or Apache-2.0", "Accepted"],
     ["0030", "Order of the stage 3 platforms", "Accepted"],
     ["0031", "Ideas register", "Accepted"],
     ["0032", "Network tests in NixOS VMs", "Accepted"],
+    ["0033", "Private development first, then GitHub", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -781,10 +782,8 @@ for i in range(ncol):
 # 17 Open questions
 s = new_slide("Open questions", "plans/06")
 add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
-    "!Before Phase 0",
-    "Code hosting, CI and Go module path (66)",
-    "!Before Phase 1",
-    "Signer of join descriptors (65)",
+    "!Before Phase 0 and Phase 1",
+    "None. All questions for these phases are answered.",
 ], size=16)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Later",
@@ -801,17 +800,15 @@ box(s, MARGIN, BODY_TOP, Inches(3.7), Inches(1.0), ["Phase", "Concept – no cod
     fill=CORAL_LIGHT, line=CORAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
-    "Plans 01–14, ADR-0001 to ADR-0032, ideas, AGENTS.md",
+    "Plans 01–14, ADR-0001 to ADR-0033, ideas, AGENTS.md",
     "Security review: hardening in ADR-0027",
     "Roadmap in 10 small phases (ADR-0028)",
-    "Open questions 1–64 answered, except 17, 63, 64",
+    "Open questions answered, except 17, 63, 64 (later phases)",
     "Test plan; network tests in NixOS VMs (ADR-0032)",
 ], size=14)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "Decide hosting and CI (66), descriptor signer (65).",
-    "Accept the proposed ADRs that do not wait for spikes.",
-    "Phase 0 preparation: license files, flake, spike template.",
+    "Phase 0 preparation: Gitea remote and CI, flake, spike template.",
     "Start the Phase 0 spikes.",
     "!Risks to verify in Phase 0",
     "Multi-CA bundle and CA removal",

@@ -145,7 +145,12 @@ exit node, the attacker could then see the traffic of the device. Thus:
 ### Signatures on join links
 
 The join link contains the same signed descriptor as the file and the `MGJ1:` QR code. All channels have a
-signature. The client refuses a descriptor without a valid signature. The `.well-known` descriptor is the
+signature. The client refuses a descriptor without a valid signature.
+
+The node that makes the token signs the descriptor with its node key. With an offline root, the descriptor also
+contains a short root signature over this node key. Thus, the client can verify the organization before the
+enrollment. Without an offline root, the client verifies the node key after the enrollment, through the chain of
+manifests (trust on first use). The `.well-known` descriptor is the
 exception: HTTPS with a public certificate on the domain of the organization protects it.
 
 ## Tokens

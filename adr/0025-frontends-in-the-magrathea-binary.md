@@ -1,6 +1,6 @@
 # ADR-0025: Frontends in the Magrathea binary
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-22
 
 ## Context

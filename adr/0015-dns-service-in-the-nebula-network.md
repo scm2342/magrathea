@@ -1,6 +1,6 @@
 # ADR-0015: DNS service in the Nebula network
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-22
 
 ## Context

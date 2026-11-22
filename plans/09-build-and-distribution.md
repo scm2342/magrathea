@@ -105,6 +105,9 @@ Nebula code for each platform does not need cgo (Phase 0 spike).
 
 ## Delivery channels
 
+Until the move to GitHub, development is private and there are no public releases (ADR-0033). The channels
+below start with the move.
+
 | Platform | Channel | Stage | Notes |
 |----------|---------|-------|-------|
 | all | GitHub Releases (all artifacts + checksums + signatures) | start | source for all other channels |

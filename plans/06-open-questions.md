@@ -128,13 +128,7 @@ with the context.
 
 ### Questions from the readiness review
 
-65. **Signer of join descriptors** (03): Magrathea signs each descriptor. The offline root is offline, so it
-    cannot sign each token. Proposal: the node that makes the token signs the descriptor with its node key. With
-    an offline root, the descriptor also contains a short root signature over the node key. Thus, the client
-    verifies the organization before the enrollment. Without an offline root, the client can verify the node key
-    only after the enrollment, through the manifest chain (trust on first use). The QR code becomes larger
-    (approximately 100–150 bytes).
-66. **Code hosting, CI and the Go module path** (09): The plans use GitHub (Releases, `ghcr.io`, Actions, keyless
-    cosign through CI OIDC). The repository has no remote. Where is the code hosted? Which CI? The module path
-    (for example, `github.com/<org>/magrathea`) is necessary for the first `go mod init`.
-
+65. ~~Signer of join descriptors~~: **Decision:** the node key of the node that makes the token, plus a root
+    signature over the node key if an offline root exists (refer to 03).
+66. ~~Code hosting, CI and the Go module path~~: **Decision:** private Gitea with Gitea Actions first, GitHub later.
+    Module path `github.com/scm2342/magrathea` (ADR-0033).

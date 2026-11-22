@@ -75,13 +75,14 @@ resilience as Nebula.
 
 ### Git
 
-- There is no remote. Commit on `main`.
+- Development is private on a Gitea instance until the move to GitHub (ADR-0033). Commit on `main`. Push only
+  when the user asks.
 - One commit for each logical change. The subject says what was decided or changed; the body lists the
   question numbers or ADRs.
 - Do not commit temporary reports (for example, assessments in Typst or PDF) unless the user asks.
 
 ## Implementation (when the code starts)
 
-- Go, one module, one `magrathea` binary, no cgo (ADR-0004, `plans/04-language-decision.md`).
+- Go, one module `github.com/scm2342/magrathea`, one `magrathea` binary, no cgo (ADR-0004, ADR-0033).
 - Nix flake with flake-parts and devshell (ADR-0005, `plans/09-build-and-distribution.md`).
 - Phase 0 spike results go into `plans/spikes/`.

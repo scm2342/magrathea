@@ -1,6 +1,6 @@
 # ADR-0027: Security hardening of the concept
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-22
 
 ## Context

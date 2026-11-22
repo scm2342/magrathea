@@ -1,6 +1,6 @@
 # ADR-0024: Public web presence is optional
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-22
 
 ## Context
