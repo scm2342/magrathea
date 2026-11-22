@@ -59,7 +59,7 @@ Later phases add: IPLease and token counters (Phase 3), Route and Exit (Phase 4)
 
 | Setting | Default | Notes |
 |---------|---------|-------|
-| `cidr4` | refer to question 68 | The admin can set it at `server init`. |
+| `cidr4` | a random /16 in 10.0.0.0/8 (for example, 10.87.0.0/16) | Skip 10.0–10.15 (frequent LANs), 10.23 and 10.42 (frequent in hacker spaces). `server init` also skips networks in the routes of the host. The admin can set another network. |
 | `cidr6` | a random ULA /64 (RFC 4193: `fd` + 40 random bits + subnet 0) | Collisions are very improbable. |
 | `dns_zone` | `<network>.internal` | Question 20. |
 | Certificate version | v2 only | Spike v1-v2. |
@@ -101,6 +101,3 @@ Commands signed by a node are limited to these types (ADR-0027). A node signatur
 - Node-local data (07) is in a separate SQLite file: local queue, local audit log before replication, rate-limit
   data is in memory.
 
-## Open points
-
-- Question 68: default IPv4 network (`plans/06-open-questions.md`).

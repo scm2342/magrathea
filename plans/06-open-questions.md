@@ -142,6 +142,5 @@ with the context.
 
 ### Questions from the Phase 1 design
 
-68. **Default IPv4 network** (15): Which `cidr4` does `server init` propose? The overlay addresses must not
-    collide with the LANs and VPNs of the devices.
-
+68. ~~Default IPv4 network~~: **Decision:** a random /16 in 10.0.0.0/8, without 10.0–10.15, 10.23 and 10.42, and
+    without networks in the routes of the host (refer to 15).
