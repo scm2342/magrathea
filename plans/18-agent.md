@@ -43,6 +43,21 @@ re-adopt.
   directory, make the symlink `current.new`, `rename` it to `current` (atomic), then `ctl reload`. A crash at any
   step leaves a valid `current`.
 
+Phase 1 step 7c (`internal/agent`, `magrathea join`, `magrathea agent`):
+- The agent state is the file `agent.json` (device ID and name, network, fingerprint, node ID, endpoints, pins,
+  manifest version, device state), not `state.db`: Phase 1 needs only these values. A local database comes when
+  the agent needs a history or a queue.
+- Each generation has `nebula.yml`, `host.crt` (the operational certificate while it is valid for more than 2
+  minutes, else the bootstrap certificate), `bootstrap.crt`, `operational.crt`, `ca.crt` and `bundle.pb` (the
+  configuration bundle of the server; its hash is the known hash of the long-poll).
+- `join` verifies the descriptor against the manifest chain (16) and asks for a confirmation (`-yes` for
+  automation) **before** it makes keys or sends the token.
+- The agent calls the API first through the overlay (the lighthouse addresses of its configuration; Phase 1: the
+  server nodes, same port as the underlay endpoint), then through the underlay endpoints of the descriptor. It
+  tries the next address when the connection fails (connect timeout 5 seconds), not when a node answers.
+- At the start, the stored manifest chain is verified again from version 1 against the fingerprint.
+- Not yet (step 9): the dead-man rollback, the random delay of the renewal, key rotation.
+
 ## Changes that need a restart of Nebula
 
 From the spikes: a reload accepts a new certificate only with the same networks and curve, and new groups,

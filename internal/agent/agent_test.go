@@ -1,0 +1,206 @@
+package agent
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/nebularun"
+	"github.com/scm2342/magrathea/internal/server"
+	"github.com/scm2342/magrathea/internal/servernode"
+	"github.com/slackhq/nebula/cert"
+	"google.golang.org/protobuf/proto"
+)
+
+var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+func TestMain(m *testing.M) {
+	// The overlay address of the node does not exist in this test: fail fast to the underlay endpoint.
+	apiclient.DialTimeout = 200 * time.Millisecond
+	os.Exit(m.Run())
+}
+
+// node runs a server node in this process. stop ends it.
+type node struct {
+	joinText string
+	stop     func()
+}
+
+func startNode(t *testing.T) *node {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+	dir := t.TempDir()
+	res, err := servernode.Init(context.Background(), servernode.InitOptions{Dir: dir, Logger: quiet,
+		Network: server.NetworkParams{Name: "home", NodeName: "n1", OwnerLogin: "alice", Endpoints: []string{"192.0.2.1:4242"},
+			Cidr4: netip.MustParsePrefix("10.87.0.0/16")},
+		NodeConfig: servernode.NodeConfig{Listen: addr, APIEndpoints: []string{"https://" + addr},
+			NebulaSocket: filepath.Join(dir, "neb.sock")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- servernode.Run(ctx, dir, quiet) }()
+	// Wait for the listener.
+	for i := 0; i < 100; i++ {
+		if c, err := net.Dial("tcp", addr); err == nil {
+			c.Close()
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	n := &node{joinText: res.JoinText}
+	stopped := false
+	n.stop = func() {
+		if !stopped {
+			stopped = true
+			cancel()
+			if err := <-done; err != nil {
+				t.Errorf("server: %v", err)
+			}
+		}
+	}
+	t.Cleanup(n.stop)
+	return n
+}
+
+func newAgent(dir string, now func() time.Time) *Agent {
+	return New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet, Now: now})
+}
+
+func readCert(t *testing.T, path string) cert.Certificate {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _, err := cert.UnmarshalCertificateFromPEM(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestJoinAndLoop(t *testing.T) {
+	n := startNode(t)
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	if _, err := newAgent(dir, nil).Join(ctx, n.joinText, "laptop", "linux", func(Confirmation) bool { return false }); !errors.Is(err, ErrNotConfirmed) {
+		t.Fatalf("join without confirmation: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "keys")); err == nil {
+		t.Error("keys written before the confirmation")
+	}
+	var seen Confirmation
+	resp, err := newAgent(dir, nil).Join(ctx, n.joinText, "laptop", "linux", func(c Confirmation) bool { seen = c; return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seen.NetworkName != "home" || len(seen.Fingerprint) != 32 || resp.GetDeviceId() == "" {
+		t.Errorf("confirmation %+v", seen)
+	}
+	for file, mode := range map[string]os.FileMode{"keys/signing.key": 0o600, "keys/nebula.key": 0o640, "agent.json": 0o640,
+		"trust/manifests/1.pb": 0o640} {
+		if fi, err := os.Stat(filepath.Join(dir, file)); err != nil || fi.Mode().Perm() != mode {
+			t.Errorf("%s: %v %v", file, fi, err)
+		}
+	}
+	host := readCert(t, filepath.Join(dir, "current", "host.crt"))
+	if host.Name() != "laptop.alice.home.internal" {
+		t.Errorf("host certificate %s, want the operational certificate", host.Name())
+	}
+	if code := nebularun.Main([]string{"-config", filepath.Join(dir, "current", "nebula.yml"), "-test"}, "test"); code != 0 {
+		t.Errorf("magrathea nebula -test of the agent generation: %d", code)
+	}
+	if _, err := newAgent(dir, nil).Join(ctx, n.joinText, "laptop", "linux", func(Confirmation) bool { return true }); err == nil {
+		t.Error("second join accepted")
+	}
+
+	// The loop: no change, then a renewal after 1/4 of the lifetime (8 hours of 32).
+	a := newAgent(dir, nil)
+	if err := a.Load(); err != nil {
+		t.Fatal(err)
+	}
+	gen, _ := a.gens.Current()
+	if err := a.Step(ctx, a.newClient(), 500*time.Millisecond); err != nil {
+		t.Fatalf("step: %v", err)
+	}
+	if g, _ := a.gens.Current(); g != gen {
+		t.Errorf("new generation %d without a change", g)
+	}
+	time.Sleep(1100 * time.Millisecond) // a renewal in the same second gives the same certificate
+	later := newAgent(dir, func() time.Time { return time.Now().Add(9 * time.Hour) })
+	if err := later.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if err := later.Step(ctx, later.newClient(), 500*time.Millisecond); err != nil {
+		t.Fatalf("step with renewal: %v", err)
+	}
+	renewed := readCert(t, filepath.Join(dir, "current", "host.crt"))
+	if fp1, _ := host.Fingerprint(); func() bool { fp2, _ := renewed.Fingerprint(); return fp1 == fp2 }() {
+		t.Error("the operational certificate was not renewed")
+	}
+
+	// The server is down shortly before the expiry: the agent installs the bootstrap certificate.
+	n.stop()
+	end := renewed.NotAfter()
+	late := newAgent(dir, func() time.Time { return end.Add(-time.Minute) })
+	if err := late.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if err := late.Step(ctx, late.newClient(), 500*time.Millisecond); err == nil {
+		t.Error("step without a server succeeded")
+	}
+	hostNow, _ := os.ReadFile(filepath.Join(dir, "current", "host.crt"))
+	boot, _ := os.ReadFile(filepath.Join(dir, "current", "bootstrap.crt"))
+	if !bytes.Equal(hostNow, boot) {
+		t.Error("the bootstrap certificate was not installed")
+	}
+}
+
+func TestLoadRefusesChangedManifest(t *testing.T) {
+	n := startNode(t)
+	dir := t.TempDir()
+	if _, err := newAgent(dir, nil).Join(context.Background(), n.joinText, "laptop", "linux", func(Confirmation) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, "trust", "manifests", "1.pb")
+	b, _ := os.ReadFile(p)
+	b[len(b)-1] ^= 1
+	if err := os.WriteFile(p, b, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := newAgent(dir, nil).Load(); err == nil {
+		t.Error("changed manifest accepted")
+	}
+	// A valid manifest of another network: the fingerprint in agent.json refuses it.
+	other, err := server.NewNetwork(server.NetworkParams{Name: "evil", NodeName: "n1", OwnerLogin: "mallory"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := proto.Marshal(other.Manifest)
+	if err := os.WriteFile(p, raw, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := newAgent(dir, nil).Load(); err == nil {
+		t.Error("manifest of another network accepted")
+	}
+	if err := newAgent(t.TempDir(), nil).Load(); !errors.Is(err, ErrNotEnrolled) {
+		t.Errorf("empty directory: %v", err)
+	}
+}

@@ -26,6 +26,9 @@ import (
 	"github.com/scm2342/magrathea/internal/fsm"
 )
 
+// leaderWait is the longest wait of Apply for the leadership.
+const leaderWait = 5 * time.Second
+
 // Errors of Node.
 var (
 	ErrNotLeader = errors.New("raftnode: this node is not the leader")
@@ -166,7 +169,13 @@ func (n *Node) Apply(ctx context.Context, entry []byte) (fsm.Result, error) {
 		return fsm.Result{}, fmt.Errorf("%w: %v", ErrHalted, err)
 	}
 	if n.raft.State() != raft.Leader {
-		return fsm.Result{}, ErrNotLeader
+		// After a start, a single voter needs about one election timeout to become the leader.
+		wctx, cancel := context.WithTimeout(ctx, leaderWait)
+		err := n.WaitLeader(wctx)
+		cancel()
+		if err != nil {
+			return fsm.Result{}, ErrNotLeader
+		}
 	}
 	timeout := 10 * time.Second
 	if d, ok := ctx.Deadline(); ok {

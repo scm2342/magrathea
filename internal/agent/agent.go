@@ -1,0 +1,276 @@
+// Package agent is the agent of an enrolled device (plans/18): `magrathea join` and `magrathea agent`.
+//
+//	<dir>/keys/nebula.key        Nebula key (X25519), 0640 (Nebula reads it)
+//	<dir>/keys/signing.key       device signing key (Ed25519, PKCS#8 PEM), 0600
+//	<dir>/trust/manifests/<v>.pb the verified manifest chain (plans/16); the fingerprint is in agent.json
+//	<dir>/agent.json             device ID, network, node, endpoints, pins, last state
+//	<dir>/generations/<n>/       nebula.yml host.crt bootstrap.crt operational.crt ca.crt bundle.pb
+//	<dir>/current, previous      symlinks (internal/generation)
+package agent
+
+import (
+	"crypto/ed25519"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"time"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/generation"
+	"github.com/scm2342/magrathea/internal/manifest"
+	"github.com/scm2342/magrathea/internal/nebulactl"
+	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/slackhq/nebula/cert"
+	"google.golang.org/protobuf/proto"
+)
+
+// State is the content of agent.json.
+type State struct {
+	DeviceID        string   `json:"device_id"`
+	DeviceName      string   `json:"device_name"`
+	NetworkName     string   `json:"network_name"`
+	Fingerprint     string   `json:"network_fingerprint"` // hex: the trust anchor (plans/16)
+	NodeID          string   `json:"node_id"`             // target of the signed requests (Phase 1: one node)
+	Endpoints       []string `json:"endpoints"`           // https://host:port on the underlay
+	Pins            [][]byte `json:"pins"`
+	ManifestVersion uint64   `json:"manifest_version"`
+	DeviceState     string   `json:"device_state"`
+	APIPort         int      `json:"api_port"` // port of the API on the overlay address of the node
+}
+
+// Options configure the agent.
+type Options struct {
+	Dir          string
+	NebulaSocket string // control socket of magrathea-nebula; default /run/magrathea/nebula.sock
+	NebulaGroup  string // group of the control socket
+	TunDev       string // default "mg0"
+	LogLevel     string
+	Log          *slog.Logger
+	Now          func() time.Time
+}
+
+// Agent is an enrolled (or new) device.
+type Agent struct {
+	opt   Options
+	gens  generation.Store
+	state *State
+	sign  sign.Signer
+	chain *manifest.Chain
+	log   *slog.Logger
+}
+
+// New returns the agent of the directory. Load reads an existing enrollment.
+func New(opt Options) *Agent {
+	if opt.NebulaSocket == "" {
+		opt.NebulaSocket = "/run/magrathea/nebula.sock"
+	}
+	if opt.TunDev == "" {
+		opt.TunDev = "mg0"
+	}
+	if opt.Log == nil {
+		opt.Log = slog.Default()
+	}
+	if opt.Now == nil {
+		opt.Now = time.Now
+	}
+	return &Agent{opt: opt, gens: generation.Store{Base: opt.Dir}, log: opt.Log}
+}
+
+func (a *Agent) path(p ...string) string { return filepath.Join(append([]string{a.opt.Dir}, p...)...) }
+
+// ErrNotEnrolled means that the directory has no enrollment.
+var ErrNotEnrolled = errors.New("agent: not enrolled; use magrathea join")
+
+// Load reads the state, the signing key and the manifest chain, and verifies the chain against the fingerprint.
+func (a *Agent) Load() error {
+	b, err := os.ReadFile(a.path("agent.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrNotEnrolled
+	}
+	if err != nil {
+		return err
+	}
+	st := &State{}
+	if err := json.Unmarshal(b, st); err != nil {
+		return fmt.Errorf("agent.json: %w", err)
+	}
+	keyPEM, err := os.ReadFile(a.path("keys", "signing.key"))
+	if err != nil {
+		return err
+	}
+	blk, _ := pem.Decode(keyPEM)
+	if blk == nil {
+		return errors.New("agent: keys/signing.key is not PEM")
+	}
+	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
+	if err != nil {
+		return err
+	}
+	priv, ok := k.(ed25519.PrivateKey)
+	if !ok {
+		return errors.New("agent: keys/signing.key is not Ed25519")
+	}
+	fp, err := hex.DecodeString(st.Fingerprint)
+	if err != nil {
+		return err
+	}
+	chain, err := a.loadChain(fp)
+	if err != nil {
+		return err
+	}
+	a.state, a.sign, a.chain = st, sign.NewEd25519Signer(priv), chain
+	return nil
+}
+
+// loadChain verifies the stored manifests from version 1 (plans/16: the agent refuses an older manifest).
+func (a *Agent) loadChain(fp []byte) (*manifest.Chain, error) {
+	entries, err := os.ReadDir(a.path("trust", "manifests"))
+	if err != nil {
+		return nil, err
+	}
+	var versions []int
+	for _, e := range entries {
+		var v int
+		if _, err := fmt.Sscanf(e.Name(), "%d.pb", &v); err == nil {
+			versions = append(versions, v)
+		}
+	}
+	sort.Ints(versions)
+	var chain *manifest.Chain
+	for i, v := range versions {
+		b, err := os.ReadFile(a.path("trust", "manifests", strconv.Itoa(v)+".pb"))
+		if err != nil {
+			return nil, err
+		}
+		s := &signv1.Signed{}
+		if err := proto.Unmarshal(b, s); err != nil {
+			return nil, err
+		}
+		if i == 0 {
+			chain, err = manifest.New(s, fp)
+		} else {
+			err = chain.Append(s)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("agent: stored manifest %d: %w", v, err)
+		}
+	}
+	if chain == nil {
+		return nil, errors.New("agent: no stored manifest")
+	}
+	return chain, nil
+}
+
+// addManifests verifies and stores new manifests.
+func (a *Agent) addManifests(ms []*signv1.Signed) error {
+	for _, s := range ms {
+		m := &signv1.Manifest{}
+		if err := proto.Unmarshal(s.GetBody(), m); err != nil {
+			return err
+		}
+		if m.GetVersion() <= a.chain.Current().GetVersion() {
+			continue
+		}
+		if err := a.chain.Append(s); err != nil {
+			return err
+		}
+		b, err := proto.Marshal(s)
+		if err != nil {
+			return err
+		}
+		if err := generation.WriteFileAtomic(a.path("trust", "manifests", fmt.Sprintf("%d.pb", m.GetVersion())), b, 0o640); err != nil {
+			return err
+		}
+		a.state.ManifestVersion = m.GetVersion()
+	}
+	return a.saveState()
+}
+
+func (a *Agent) saveState() error {
+	b, err := json.MarshalIndent(a.state, "", "  ")
+	if err != nil {
+		return err
+	}
+	return generation.WriteFileAtomic(a.path("agent.json"), b, 0o640)
+}
+
+// certs are the certificates of the current generation.
+type certs struct {
+	bootstrap, operational []byte
+}
+
+func (a *Agent) currentCerts() certs {
+	var c certs
+	c.bootstrap, _ = a.gens.Read("bootstrap.crt")
+	c.operational, _ = a.gens.Read("operational.crt")
+	return c
+}
+
+func (a *Agent) currentBundle() *apiv1.ConfigBundle {
+	b, err := a.gens.Read("bundle.pb")
+	if err != nil {
+		return nil
+	}
+	cb := &apiv1.ConfigBundle{}
+	if proto.Unmarshal(b, cb) != nil {
+		return nil
+	}
+	return cb
+}
+
+// usable reports whether a certificate is valid at now for at least margin.
+func usable(pemBytes []byte, now time.Time, margin time.Duration) bool {
+	if len(pemBytes) == 0 {
+		return false
+	}
+	c, _, err := cert.UnmarshalCertificateFromPEM(pemBytes)
+	return err == nil && now.After(c.NotBefore()) && now.Add(margin).Before(c.NotAfter())
+}
+
+// bootstrapMargin: the agent installs the bootstrap certificate this long before the operational certificate
+// expires (plans/18: 2 minutes, plus the known clock error).
+const bootstrapMargin = 2 * time.Minute
+
+// writeGeneration makes a new generation from a configuration bundle and certificates, and reloads Nebula. The
+// host certificate is the operational certificate while it is usable, else the bootstrap certificate (spike
+// two-certs).
+func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
+	host := c.operational
+	if !usable(c.operational, a.opt.Now(), bootstrapMargin) {
+		host = c.bootstrap
+	}
+	yml, err := generation.Complete(b.GetNebulaConfig(), generation.Local{
+		CA: a.gens.CurrentPath("ca.crt"), Cert: a.gens.CurrentPath("host.crt"), Key: a.path("keys", "nebula.key"),
+		ControlSocket: a.opt.NebulaSocket, ControlGroup: a.opt.NebulaGroup, TunDev: a.opt.TunDev, LogLevel: a.opt.LogLevel})
+	if err != nil {
+		return 0, err
+	}
+	raw, err := proto.Marshal(b)
+	if err != nil {
+		return 0, err
+	}
+	files := map[string][]byte{"nebula.yml": yml, "host.crt": host, "bootstrap.crt": c.bootstrap, "ca.crt": b.GetCaBundle(),
+		"bundle.pb": raw}
+	if len(c.operational) > 0 {
+		files["operational.crt"] = c.operational
+	}
+	n, err := a.gens.Write(files)
+	if err != nil {
+		return 0, err
+	}
+	if err := nebulactl.New(a.opt.NebulaSocket, 5*time.Second).Reload(); err != nil {
+		a.log.Info("nebula not reloaded (not running?)", "error", err)
+	}
+	a.log.Info("generation written", "generation", n, "config_version", b.GetConfigVersion(),
+		"operational", len(c.operational) > 0 && string(host) == string(c.operational))
+	return n, nil
+}

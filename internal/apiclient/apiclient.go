@@ -4,6 +4,7 @@ package apiclient
 import (
 	"bytes"
 	"io"
+	"net"
 	"net/http"
 	"time"
 
@@ -45,9 +46,20 @@ func (t *SigningTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	return t.Base.RoundTrip(r)
 }
 
+// DialTimeout is the connect timeout of the API clients.
+var DialTimeout = 5 * time.Second
+
 // New returns an HTTP client for a node: TLS with the pins, and signed requests if signer is not nil.
 func New(pins [][]byte, signer sign.Signer, node string) *http.Client {
-	var rt http.RoundTripper = &http.Transport{TLSClientConfig: tlspin.ClientConfig(pins), ForceAttemptHTTP2: true}
+	// Short connect timeouts: the agent tries the next endpoint (overlay, then underlay) when a node does not
+	// answer; the OS default of minutes would block the fallback.
+	var rt http.RoundTripper = &http.Transport{
+		TLSClientConfig:     tlspin.ClientConfig(pins),
+		ForceAttemptHTTP2:   true,
+		DialContext:         (&net.Dialer{Timeout: DialTimeout, KeepAlive: 30 * time.Second}).DialContext,
+		TLSHandshakeTimeout: 10 * time.Second,
+		IdleConnTimeout:     90 * time.Second,
+	}
 	if signer != nil {
 		rt = &SigningTransport{Base: rt, Signer: signer, Node: node}
 	}
