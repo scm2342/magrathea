@@ -9,7 +9,7 @@
   between security and resilience: a firmware update changes the measurements and can lock out devices),
   ADR-0008 (reference values are replicated state; each node verifies alone, without quorum), ADR-0027 (the
   device signing key can be in the TPM and bound to the measurements), ADR-0005 (a NixOS module can supply the
-  boot setup), ADR-0013 (Linux first; Android key attestation second)
+  boot setup), ADR-0013 (Linux first; Android key attestation second), ADR-0032 (makes tests easier: swtpm in VM tests)
 
 ## Idea
 

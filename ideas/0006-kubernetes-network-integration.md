@@ -5,7 +5,7 @@
 - Related ADRs: ADR-0016 (makes it easier: routes and gateways are the base), ADR-0027 (makes it more difficult:
   traffic from a site network into the overlay is off by default, gateways have minimal groups, and an exit node
   blocks its local networks), ADR-0014 (sets the rule: the controls must be on hosts that the client does not
-  control), ADR-0009 (the two-process model applies also in a pod)
+  control), ADR-0009 (the two-process model applies also in a pod), ADR-0032 (makes tests easier: k3s in a VM test)
 
 ## Idea
 

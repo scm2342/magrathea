@@ -59,6 +59,14 @@ resilience as Nebula.
 - Put possible later work into `ideas/` (template: `ideas/template.md`). Do not put it into the plans.
 - Ideas must not change a decision implicitly. Flag the relation in the ADR and in the idea (ADR-0031).
 
+### Testing
+
+- The test plan is `plans/14-testing.md`. Network tests run in NixOS VM tests (ADR-0032).
+- Do not weaken the sandbox (for example, nono) to run tests. The Nix daemon runs the VM tests:
+  `nix build -L .#checks.x86_64-linux.<test>` or `nix flake check -L`.
+- Print diagnostic data into the test log. The log is the only output of a VM test.
+- Write the tests that ran into the commit message (`Tested: …`). A bug fix includes a failing test first.
+
 ### Presentation
 
 - Edit `docs/presentation/build.py`, then run `docs/presentation/build.sh` (needs Nix and LibreOffice).

@@ -9,6 +9,7 @@ Rules:
   of these items needs a migration of networks that operate.
 - **Functions come in thin slices.** A function can start with fewer options, but its format is final.
 - **Highest risk first.** Phase 0 tests the assumptions about Nebula.
+- Each phase also adds the tests in [14-testing.md](14-testing.md).
 - Platform order (ADR-0013): Linux first (Phase 1), Android second (Phase 5), all other platforms after that
   (Phase 8) in the order of ADR-0030: macOS, Windows, FreeBSD, then OpenBSD and NetBSD.
 
@@ -65,7 +66,8 @@ Rules:
 - CLI admin commands (`magrathea admin device approve …`).
 - Go client library. The CLI uses it first (refer to 13).
 - Monitoring basics: structured logs, Prometheus on server and agent, `/healthz` and `/readyz` (refer to 12).
-- Integration test harness: N network namespaces with agents. Compare the reachability matrix with the policy.
+- Integration test harness: N network namespaces with agents, inside one NixOS VM (ADR-0032). Compare the
+  reachability matrix with the policy. Unit, property, golden and fuzz tests. Negative tests for ADR-0027.
   The resilience tests that apply to one node.
 - **Exit:** A network with approximately 10 hosts operates for 2 weeks without manual certificate work. The
   resilience tests for one node pass.

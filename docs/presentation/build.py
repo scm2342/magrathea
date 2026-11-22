@@ -766,6 +766,7 @@ rows = [
     ["0029", "License: MIT or Apache-2.0", "Accepted"],
     ["0030", "Order of the stage 3 platforms", "Accepted"],
     ["0031", "Ideas register", "Accepted"],
+    ["0032", "Network tests in NixOS VMs", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol

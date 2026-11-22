@@ -41,7 +41,8 @@ Rules:
 
 ### NixOS VM tests
 
-`nixosTest` starts more than one VM with a virtual network. This is the test environment for the resilience
+`nixosTest` starts one or more VMs with a virtual network. The Nix daemon runs them, so no test needs root on
+the host (ADR-0032, refer to 14). This is the test environment for the resilience
 test matrix in [08-resilience.md](08-resilience.md). Examples: three server nodes and four agents; stop nodes,
 partition the network, and do `kill -9` on the agent. `nix flake check` runs these tests.
 

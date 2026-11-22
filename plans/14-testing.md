@@ -1,0 +1,81 @@
+# 14 – Testing
+
+This document describes how we test Magrathea: the test levels, the environments, the tests for each phase, and
+how a developer or an AI agent runs the tests. Refer to ADR-0032.
+
+## Principles
+
+- **Test at the lowest level that can find the error.** Unit tests for logic, VM tests for the network.
+- **One command for each test, everywhere.** Developers, CI and agents use the same `nix build` or `nix flake check`
+  commands (ADR-0005).
+- **No test needs root on the host.** Tests that need network namespaces, TUN devices or more than one host run in
+  NixOS VMs. The Nix daemon builds and runs these VMs (ADR-0032).
+- **Deterministic tests.** The code reads the time through a clock interface and random values through a source
+  that tests can set. Tests use fixed seeds, a test CA and a fake clock. A flaky test is a bug.
+- **Each security control has a negative test.** Each item of ADR-0027 has a test that shows the rejection (for
+  example, an older manifest, a replayed request, a change set without a valid signature).
+- **The resilience guarantees are tests.** Each guarantee in 08 has one or more tests in the matrix.
+
+## Test levels
+
+| Level | What | Tools | Where |
+|-------|------|-------|-------|
+| Unit | Functions and packages | `go test` | host |
+| Property | Invariants with random inputs: the compiler always adds the invariants; the reachability diff is the difference of two sets; `FSM.Apply` gives the same state on each node | `testing/quick` or `rapid` | host |
+| Golden | Compiler output (`config.yml` for each host) for example networks; review texts | golden files in the repository | host |
+| Fuzz | All parsers of untrusted input: join descriptor, `MGJ1:`, policy language, signed requests, cluster manifest, API messages | Go native fuzzing | host; CI runs each target for a fixed time |
+| Integration | Server and agents with real Nebula in network namespaces, in **one** VM. Fast tests: enrollment, renewal, revocation, reachability matrix against the policy | Go test driver + `ip netns`, inside a NixOS VM test | Nix daemon (VM) |
+| System | More than one VM with a virtual network: clusters, partitions, recovery, upgrades | `nixosTest` | Nix daemon (VM) |
+| Consistency | Linearizability of the replicated state under partitions and crashes: unique IPs, single-use tokens, revocations, change sets | Jepsen-style history check (for example, `porcupine`) in a system test | Nix daemon (VM) |
+| Upgrade | Version N-1 and N in one cluster; a node that cannot apply a command stops after B (08) | system test with two builds | Nix daemon (VM) |
+| Compatibility | The pinned Nebula version; v1 and v2 certificates together; external mode with the Nebula package of the distribution | integration and system tests | Nix daemon (VM) |
+| Scale | Renewal storm after an outage; 10,000 and 100,000 simulated devices (agent simulator without Nebula); size of the CA bundle and the blocklist | load generator + metrics (12) | VM or a large CI runner |
+| Security | `govulncheck`, license check (ADR-0029), `golangci-lint` with security rules, negative tests of ADR-0027 | Nix checks | host and VM |
+| Android | Core library through gomobile; app on an emulator: join, VPN, renewal | Gradle tests, Android emulator | CI runner with KVM (Phase 5) |
+| Platform | Builds of all targets; tests by tier (09) | Nix cross builds, platform runners | CI |
+
+## Environments
+
+| Environment | Needs | Use |
+|-------------|-------|-----|
+| Host | Go toolchain from the devshell | unit, property, golden, fuzz |
+| One VM with namespaces | Nix daemon with the `kvm` and `nixos-test` features | integration tests (fast: approximately 40 seconds for a cold start of a small test) |
+| More than one VM | the same | system, consistency, upgrade, resilience matrix (08) |
+| Local test cluster (`run-cluster`) | root or KVM in the session of the developer | interactive work with MCP (11). Not available in a sandboxed agent session |
+
+### Tests in a sandbox (AI agents)
+
+An agent can run in a sandbox (for example, nono) that does not permit user namespaces or `/dev/kvm`. Do not
+weaken the sandbox for tests. The Nix daemon runs outside the sandbox and runs the VM tests. Thus, an agent runs
+all levels except the interactive test cluster:
+
+```
+nix build -L .#checks.x86_64-linux.<test>       # one test, with the log
+nix flake check -L                               # all checks
+nix log <derivation>                             # log of an earlier run
+```
+
+- Put diagnostic output into the test log (for example, `print(machine.succeed("magrathea debug …"))`). The log is
+  the only output of a VM test.
+- To run a test again without a change of its inputs, use `nix build --rebuild`.
+
+## Tests for each phase
+
+| Phase | Tests that start in this phase |
+|-------|--------------------------------|
+| 0 | The spikes as VM tests in `plans/spikes/`. A smoke test for namespaces and TUN in a VM. |
+| 1 | Unit, property, golden and fuzz tests for the core. Integration harness in one VM. Negative tests for ADR-0027. Resilience tests for one node. Security checks in CI. |
+| 2 | Golden tests for the review texts and the reachability diff. DNS tests (split mode, stub resolver cache without nodes). MCP tool tests. |
+| 3 | System tests with 3 and 5 nodes, the full resilience matrix (08), consistency tests, upgrade tests, scale tests for renewals. |
+| 4 | Gateway and exit node tests: reachability through routes, no access to the local networks of the exit node, kill switch, routing loops. |
+| 5 | Android core tests and emulator tests. |
+| 6 | Web GUI tests (component tests and browser tests against the local web server). WebAuthn with a virtual authenticator. |
+| 7 | OIDC tests against a local IdP in a VM (for example, Keycloak or Dex): device grant, browser flow, phishing countermeasure. MCP OAuth and DPoP tests. |
+| 8 | Platform tests by tier (09). |
+| 9 | External security review; long fuzz runs. |
+
+## Records
+
+- The commit message says which tests ran for the change (line `Tested: …`).
+- A bug fix includes a test that fails without the fix.
+- CI keeps the logs of the VM tests and the fuzz corpus.
