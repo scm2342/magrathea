@@ -95,8 +95,9 @@ must contain this CIDR (`unsafe_networks`, in v1 `subnets`). Magrathea uses this
 - Magrathea puts `tun.unsafe_routes` into the configuration of each device that can use the route.
 - Policies can use the route as a destination: `allow from group:developers to route:office-lan tcp/443`. The
   compiler makes the inbound rules **on the gateway**, with `local_cidr`. Thus, the gateway enforces the access.
-- More than one gateway for each route gives high availability. Phase 0 must verify the Nebula support for more
-  than one gateway (`via` as a list with weights).
+- More than one gateway for each route gives high availability (`via` as a list with weights). Nebula
+  distributes the flows. When a gateway fails, its flows move to the other gateways in approximately 7 seconds
+  (spike routing).
 - On the gateway, the agent turns on IP forwarding. The admin selects NAT (masquerade) or real routing in the
   site network.
 - **Groups of a gateway** (ADR-0027): With real routing, hosts in the site network can send traffic into the
@@ -121,7 +122,10 @@ must contain this CIDR (`unsafe_networks`, in v1 `subnets`). Magrathea uses this
 
 - **Routing loops**: The encrypted Nebula packets must not go into the tunnel. The agent must keep the underlay
   traffic on the physical interface:
-  - Linux: policy routing with a fwmark, or exceptions for each underlay address.
+  - Linux (verified, spike routing): Nebula gets `unsafe_routes` 0.0.0.0/0 and ::/0 with `install: false` and
+    `listen.so_mark`. The agent makes a route table with the default route through the tunnel, and the rules
+    `table main suppress_prefixlength 0` and `not fwmark <mark> lookup <table>`. Without the mark rule, the
+    traffic of Nebula goes into the tunnel, and the full overlay stops.
   - Android: `VpnService.protect()` on the Nebula UDP socket (all API levels; `mobile_nebula` uses it), or
     `excludeRoute` (API 33 or later), or app exclusion.
   - Phase 0 must verify a method for each platform.

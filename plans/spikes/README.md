@@ -36,8 +36,8 @@ nix build .#spike-readopt        # throwaway spike programs (spikes/, nix/spikes
 | v1-v2 | Mixed v1 and v2 certificates; default version | open | |
 | gomobile | Minimal Nebula core for Android through gomobile | open | |
 | re-adopt | Re-adopt a running `magrathea nebula` child process after an agent restart (ADR-0009) | **done**: feasible; two systemd units ([report](re-adopt.md)) | `spike-readopt` |
-| gateway | `unsafe_routes` with `local_cidr` rules; more than one gateway for each route | open | |
-| exit-node | Exit node on Linux and Android without routing loops | open | |
+| gateway | `unsafe_routes` with `local_cidr` rules; more than one gateway for each route | **done**: operates ([report](routing.md)) | `spike-routing` |
+| exit-node | Exit node on Linux and Android without routing loops | **Linux done** ([report](routing.md)); Android with gomobile | `spike-routing` |
 | cross | Static builds without cgo for all targets | open | |
 | sqlite | Platforms of `modernc.org/sqlite` and `raft-boltdb` for `magrathea server` | open | |
 | mcp-tls | Do MCP clients accept Streamable HTTP with a certificate that browsers do not trust? | open | |
