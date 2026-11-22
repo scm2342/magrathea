@@ -35,20 +35,15 @@ Spikes:
       new design before Phase 1.**
 - [x] Compare v1 and v2 certificates. Select the default (v2 for IPv6 and more than one network). Examine the
       compatibility. Result: v2 only (spike v1-v2).
-- [ ] Make a gomobile build of a minimal Nebula core for Android.
 - [x] Re-adopt a running `magrathea nebula` child process after a restart of the agent.
 - [x] Subnet gateway with `unsafe_routes` and `local_cidr` rules. Verify more than one gateway for each route.
-- [ ] Exit node on Linux and Android: find a method that prevents routing loops (fwmark, `protect()`,
-      `excludeRoute`). Linux: done (spike routing). Open: Android (with the gomobile spike).
 - [x] Cross-compile a static binary with Nebula for all targets of all stages (refer to 09). Make sure that no
       target needs cgo.
 - [x] Check the platforms of `modernc.org/sqlite` and of the Raft log store (now `raft-wal`). Make a list of the
       platforms that can run `magrathea server`. Result: not on mips and NetBSD arm64 (spike cross-sqlite).
-- [ ] Check the MCP clients: do they accept a Streamable HTTP endpoint with a TLS certificate that browsers do
-      not trust? If not, `magrathea mcp` (stdio) is the main path without a public web presence.
-- [ ] Check the "Continue in app" intent URL from the landing page in the main Android browsers (refer to 03).
-- [ ] Check that a device can have an X25519 Nebula key and a separate signing key in all keystores (Android
-      Keystore, TPM). The Nebula key must be in process memory for Nebula (refer to 02).
+- Moved to later phases (2026-11-22): the gomobile core and the exit node on Android (Phase 5), the "Continue in
+  app" intent URL (Phase 7), the signing key in the keystores (Phase 5 for Android, Phase 9 for TPM), the MCP
+  clients with non-public TLS (Phase 7). They do not block Phase 1 (Linux only).
 - **Exit:** The findings are in `plans/spikes/`. A go/no-go decision for ADR-0007 and ADR-0009. The architecture
   is updated where necessary.
 
@@ -139,6 +134,8 @@ Implementation:
   policy.
 
 ## Phase 5 – Android client
+- Spikes first: gomobile build of the Nebula core; exit node with `VpnService.protect()`; the signing key in the
+  Android Keystore (refer to `plans/spikes/README.md`).
 - Kotlin/Compose app with a gomobile core (Go client library): join with a file or an `MGJ1:` QR code.
   VpnService, automatic renewal.
 - DNS, routes and exit nodes through VpnService. Simple mode and advanced mode.
@@ -157,6 +154,8 @@ Implementation:
 - **Exit:** An admin can do all tasks without the CLI.
 
 ## Phase 7 – Optional public parts and OIDC
+- Spikes first: "Continue in app" intent URL in the main Android browsers; MCP clients with a TLS certificate that
+  browsers do not trust.
 - OIDC: the server is the OIDC client. Login for admins and MCP. Enrollment through the device grant (with the
   phishing countermeasure, refer to 03) and the browser flow. "Enroll first, log in later". Rules from claims to
   profiles (ADR-0026). Enrollment without quorum for OIDC rules.

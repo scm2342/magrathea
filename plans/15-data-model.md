@@ -1,0 +1,106 @@
+# 15 – Data model and Raft commands
+
+This document defines the replicated data, the IDs, the IP allocation, the network defaults and the Raft
+commands for Phase 1. It is the base for the database schema and for `proto/magrathea/raft/v1`. Refer to 01
+(domain model), 07 (storage) and 16 (wire formats and signatures).
+
+## Rules
+
+- **Each row belongs to one network** (`network_id`), also when v1 manages only one network (question 6).
+- **IDs** have a type prefix and 128 bits: 48 bits of time (milliseconds) and 80 random bits, in Crockford
+  base32. Example: `dev_01JD8Z4K6Q3M9X2V7T5R8N1B0C`. IDs sort by the time of creation. The **leader** makes the ID
+  before the command goes into the log (07).
+- **Time** is Unix time in milliseconds (`int64`). The leader sets it in the command. `FSM.Apply` never reads the
+  clock and never makes random values (07).
+- **Names** (devices, users, groups, profiles) are DNS labels: `[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?`. They are
+  unique in their scope. Display names are separate and free text.
+- **Reserved group prefixes**: `mg:` (Magrathea system groups, for example `mg:bootstrap`, `mg:gateway`,
+  `mg:new-device`, `mg:monitoring`) and `u:` (per-user groups, `u:<login>`). Admins cannot make or change them.
+- **Secrets in the state** (07): credential records are encrypted with the credential key. Token values are not
+  stored; only SHA-256 hashes.
+- **Deleted rows** stay as tombstones when other data refers to them (audit, issue log, IP reuse).
+
+## Entities (Phase 1)
+
+| Entity | Main fields | Notes |
+|--------|-------------|-------|
+| **Network** | id, name, cidr4, cidr6, dns_zone, cert_version (2), created | Created by `server init`. |
+| **Node** | id, name, role (voter, nonvoter), overlay IPs, underlay endpoints, api_pubkey (Ed25519), tls_spki, credentials (bool), state | Phase 1: one voter. |
+| **NodeCA** | fingerprint, node_id, certificate (public part), not_after, state (active, retiring, removed, compromised) | The private key is only on the node (07). |
+| **Manifest** | version, body (bytes), signatures | Refer to 16. The newest version is the current manifest. |
+| **User** | id, login, display_name, email (optional), roles, kind (local, oidc), state (invited, active, disabled) | Invariant: at least one active local `owner`. |
+| **Credential** | id, user_id, type (password, totp, webauthn, recovery), data (encrypted), created, last_totp_step | `last_totp_step` replicates asynchronously (13). |
+| **Group** | id, name, description | Membership: `user_groups`, `device_groups`. |
+| **Profile** | id, name, outage_budget, bootstrap_lifetime, approval_mode, groups, flags (lighthouse, relay, gateway), key_rotation, max_replica_staleness, strict_outbound, enroll_without_quorum | Defaults from 08 and 02. |
+| **Device** | id, name, owner (user_id or profile_id), state, nebula_pubkey (X25519), signing_pubkey (Ed25519), key_epoch, ip4, ip6, groups, created | States: pending, quarantined, active, suspended, revoked (01). |
+| **Token** | id, hash, kind (user, profile), user_id or profile_id, approval_mode, max_uses, uses, expires, created_by | The value is only in the descriptor (03). |
+| **Policy** | network_id, text, revision | One `.mgpolicy` text for each network (17). |
+| **ChangeSet** | id, base_revision, operations, author, state, effects_hash, signatures, created, expires | Refer to 11 and 16. |
+| **Revision** | number, change_set_id, hash, prev_hash, applied_at | Hash chain (11). |
+| **IssuedCert** | fingerprint, device_id, node_id, kind (bootstrap, operational), groups, not_before, not_after | Issue log. Replicated asynchronously in batches (02). |
+| **AuditEvent** | id, time, node_id, actor, action, target, details | Node-local first, then replicated in batches. |
+| **SessionRevocation** | session_id, revoked_at, expires | Sessions are signed tokens (13); only revocations are state. |
+
+Later phases add: IPLease and token counters (Phase 3), Route and Exit (Phase 4), DNS records and settings
+(Phase 2 and 4), OIDC rules (Phase 7).
+
+## IP allocation
+
+- `cidr4` and `cidr6` are set at `server init` (see *Network defaults*).
+- Each device gets one IPv4 address and one IPv6 address. The IPv6 address has the same host number as the IPv4
+  address (`cidr6` prefix + host number). Thus, the two addresses are easy to relate.
+- Host numbers 1–15 are for Magrathea nodes and lighthouses. Devices get the lowest free host number from 16.
+- The leader selects the address and puts it into the command. `Apply` refuses the command if the address is not
+  free. Thus, all nodes get the same result.
+- **No early reuse**: an address becomes free only when all certificates with this address have expired
+  (`reuse_after` = the latest `not_after` in the issue log, plus the clock tolerance of 08).
+
+## Network defaults
+
+| Setting | Default | Notes |
+|---------|---------|-------|
+| `cidr4` | refer to question 68 | The admin can set it at `server init`. |
+| `cidr6` | a random ULA /64 (RFC 4193: `fd` + 40 random bits + subnet 0) | Collisions are very improbable. |
+| `dns_zone` | `<network>.internal` | Question 20. |
+| Certificate version | v2 only | Spike v1-v2. |
+| Curve | Curve25519 | Nebula default. P-256 only with a PKCS#11 key (later). |
+
+## Raft commands
+
+Each log entry is one envelope (protobuf, `proto/magrathea/raft/v1`):
+
+```
+Envelope { version, type, payload (bytes), signer, signatures[] }
+```
+
+- `version` is the version of the command type. A node that does not know a version stops at this entry (08).
+- `signatures` are over the exact `payload` bytes (16). `FSM.Apply` verifies them first.
+- `Apply` either applies the command completely or rejects it with a reason. A rejection is recorded (no state
+  change), so all nodes have the same result.
+
+| Command | Signed by | Effect |
+|---------|-----------|--------|
+| `InitNetwork` | the first node (key in the first manifest) | First entry: network, first node, first NodeCA, first manifest, first `owner` invitation. |
+| `ApplyChangeSet` | author + approvers (device signing keys of users) | All domain changes: users, roles, groups, profiles, policy, tokens, device approval, suspension, revocation, renames. One revision. |
+| `ProposeChangeSet` / `ApproveChangeSet` / `RejectChangeSet` | user device keys | Workflow of change sets that wait for review (11). |
+| `SetOwnCredential` | the user (device key) + step-up proof | Password, TOTP, passkey, recovery codes of the own user. |
+| `EnrollDevice` | the node that handled the enrollment | Checks the token (hash, expiry, uses) and the approval mode; makes the device; uses the IP. |
+| `RotateDeviceKeys` | the device (old and new signing key), forwarded by a node | New keys, same device and IP; the old certificates go to the blocklist (02). |
+| `RecordIssuedCerts` | a node | Batch of the issue log of that node. |
+| `RecordAuditEvents` | a node | Batch of the local audit log. |
+| `RecordTOTPSteps` | a node | Batch of the last used TOTP steps. |
+| `PublishManifest` | the offline root, or a majority of the voters of the previous manifest (16) | New cluster manifest. |
+
+Commands signed by a node are limited to these types (ADR-0027). A node signature never authorizes a change set.
+
+## Database
+
+- SQLite with one table for each entity and the membership tables. Migrations are Go code with a schema version.
+  The binary contains all migrations. A node applies them at the start, before it applies log entries.
+- Indexes for the frequent queries of the UIs: devices by state, by owner and by group; certificates by expiry.
+- Node-local data (07) is in a separate SQLite file: local queue, local audit log before replication, rate-limit
+  data is in memory.
+
+## Open points
+
+- Question 68: default IPv4 network (`plans/06-open-questions.md`).

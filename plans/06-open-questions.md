@@ -139,3 +139,9 @@ with the context.
 
 67. ~~Service layout on systemd~~: **Decision:** two units, `magrathea-nebula.service` and `magrathea-agent.service`.
     The agent controls Nebula through the control socket. Re-adoption only without a service manager (ADR-0009).
+
+### Questions from the Phase 1 design
+
+68. **Default IPv4 network** (15): Which `cidr4` does `server init` propose? The overlay addresses must not
+    collide with the LANs and VPNs of the devices.
+
