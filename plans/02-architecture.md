@@ -55,6 +55,12 @@ Nebula has no intermediate CAs. But Nebula can trust **more than one CA** at the
 bundle). Magrathea uses this function:
 
 - Each Magrathea node has **its own Nebula CA**. The CA key never leaves its node (at a later time: TPM/HSM).
+- The bundle has a maximum of 16 CAs (configurable). Voters always get a CA. Non-voters get a CA while the bundle
+  has space. A node without a CA forwards renewals to a node with a CA. It still supplies configurations, DNS and
+  API reads.
+- **Placement**: By default, `server init` and a node join put Magrathea on a lighthouse. The admin can also run
+  lighthouses without Magrathea (as managed devices) and put nodes on other hosts. Example: keep the CA keys off
+  the hosts that the internet can reach.
 - The **CA bundle** of the network contains the CAs of all nodes. It is replicated state. Magrathea sends it to
   all hosts.
 - Each node can sign certificates for all devices without other nodes. There is no shared secret, and no quorum

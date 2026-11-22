@@ -6,8 +6,8 @@
 3. ~~Bootstrap path~~: **Decision:** the bootstrap certificate through Nebula first. HTTPS with pins to the
    enrollment endpoint is the last fallback. The endpoint must be reachable from new devices, but not necessarily
    from the internet (ADR-0024).
-4. **Must each lighthouse run Magrathea?** Or can the admin put Magrathea on other hosts, with the lighthouses
-   as the default?
+4. ~~Must each lighthouse run Magrathea?~~ **Decision:** no. By default, nodes run on the lighthouses. Other
+   placements are possible (refer to 02).
 5. ~~Offline root key~~: **Decision:** default on. `server init` makes it. The admin can opt out with
    `--no-offline-root` and then uses trust on first use (ADR-0006).
 6. ~~More than one network~~: **Decision:** the data model has a network ID from Phase 1. The CLI and the UIs
@@ -23,11 +23,9 @@
 11. ~~License~~: **Decision:** MIT or Apache-2.0, at the choice of the user (ADR-0029).
 12. ~~Names in certificates~~: **Decision:** the FQDN of the device in the overlay zone (refer to 02 and 10).
 13. ~~Storage~~: **Decision:** hashicorp/raft + SQLite state machine (ADR-0008). Embedded etcd stays the fallback.
-14. **`max_replica_staleness`**: This is a conflict between security and resilience. Refer to 08, G3.
-    **Recommendation:** default on, with a long value (for example, equal to the outage budget B). Thus, a
-    node that is isolated for a long time stops new issues of revoked devices. Normal outages do not have an
-    effect.
-15. **Enrollment without quorum**: Do we accept it for profile tokens and OIDC, with IP pool leases? Refer to 07.
+14. ~~`max_replica_staleness`~~: **Decision:** on, equal to B of each profile, configurable (refer to 08).
+15. ~~Enrollment without quorum~~: **Decision:** permitted for profile tokens and OIDC rules by default. The admin
+    can turn it off (refer to 03).
 16. ~~Signing accounts~~: **Decision:** plan these platforms, but delay them until the purchase (refer to 09,
     ADR-0011).
 17. **Repository hosting**: **Decision:** a hosted service at a later stage (ADR-0012). Open: which service?
@@ -115,8 +113,8 @@ with the context.
     03.
 55. **`auto-restricted`** (03): The example group `mg:new-device` gives "only internet and DNS". Internet through
     which exit node? Does Magrathea make these rules, or must the admin write them?
-56. **CA bundle size** (02, 07): Each node has a CA. Do non-voters also have a CA? With many small lighthouses,
-    the bundle and the blocklist become large. Is there a maximum?
+56. ~~CA bundle size~~: **Decision:** maximum 16 CAs (configurable). Voters always have a CA; non-voters while the
+    bundle has space (refer to 02).
 57. **IP allocation** (07): How large is a pool lease? What happens with a burst of enrollments (autoscaling)
     without quorum, when the pool is empty? How does allocation work for IPv6 and v2 certificates with more than
     one network?

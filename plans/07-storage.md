@@ -45,7 +45,8 @@
 - **One node is a cluster with one voter.** There is no separate "single-node mode". All installations use the
   same code from the start. To add a node, use `raft.AddVoter`.
 - **Non-voters**: Some nodes join as read-only replicas (Raft non-voters). They renew certificates, but they do
-  not change the quorum. Use them for many small lighthouses.
+  not change the quorum. Use them for many small lighthouses. A non-voter has its own CA only while the bundle
+  has space (refer to 02).
 - **Change notifications**: `Apply` increments a configuration revision for each affected host. The long-poll or
   stream of the agent operates on all nodes. All nodes have the same revision.
 - **Change sets and revisions** (refer to 11): Change sets are replicated state. The application of an approved

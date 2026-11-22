@@ -228,7 +228,8 @@ Enrollment must also operate when the Raft cluster has no quorum. Refer to
 [08-resilience.md](08-resilience.md), G3, and [07-storage.md](07-storage.md).
 
 - Profile tokens and OIDC rules operate without quorum. The node uses its leased IP pool and its local token
-  counter.
+  counter. This is on by default. The admin can turn it off for each profile or OIDC rule. A leaked multi-use
+  token can then be used on each node up to the part of the limit of that node.
 - Single-use user tokens require quorum. Without quorum, Magrathea cannot make sure that a token is used only
   one time. The client then shows a clear error message.
 

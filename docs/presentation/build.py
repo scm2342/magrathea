@@ -769,15 +769,12 @@ for i, part in enumerate((rows[:half], rows[half:])):
 # 17 Open questions
 s = new_slide("Open questions", "plans/06")
 add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
-    "Must each lighthouse run Magrathea?",
     "Kill switch default for exit nodes?",
     "Desktop URL handler for join links?",
     "MCP also on the public endpoint?",
 ], size=14)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "Web frontend: SvelteKit, React or htmx?",
-    "max_replica_staleness = B (recommended)?",
-    "Enrollment without quorum with IP pool leases?",
     "Which package hosting service? Self-update?",
     "Order of the other platforms after Android?",
     "Default override rules correct?",

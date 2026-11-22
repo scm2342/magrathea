@@ -79,7 +79,7 @@ has an effect only on the hosts that receive it.
 The optional setting `max_replica_staleness` changes this behavior. Assume that a node has no contact with the
 leader for longer than this time. The node then renews only the certificates that existed at its last
 synchronization. This is a conflict between security and resilience (refer to 01, *Design priorities*).
-Proposed default: on, with a value equal to the outage budget B. Normal outages thus have no effect. Only a node
+Default: on, with a value equal to the outage budget B of each profile. The admin can change it. Normal outages thus have no effect. Only a node
 that is isolated for a long time stops new issues for revoked devices.
 
 The node measures the staleness from the time of its **last applied** log entry that the leader confirmed. It
