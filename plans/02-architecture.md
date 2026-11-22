@@ -116,6 +116,10 @@ Each device has two types of certificate. Both use the **same** identity key and
 - The agent renews the bootstrap certificate after 1/2 of its lifetime, together with a normal renewal.
   Magrathea does not renew it for a suspended or revoked device. A device that is offline for longer than the
   lifetime uses the public HTTPS fallback.
+- **Key rotation**: The agent makes new keys. It sends a rotation request with signatures from the old and the
+  new signing key. The device and its IP stay the same. Magrathea issues new certificates and puts the old
+  certificates on the blocklist. The agent rotates automatically every 12 months (configurable for each
+  profile). If the old key is lost or possibly compromised, an admin starts a new enrollment of the device.
 - The certificate `name` is the FQDN of the device in the overlay zone (for example,
   `laptop.alice.acme.internal`, refer to 10). Each name is unique. The name is visible to all peers.
 - The agent renews the operational certificate after 1/4 of its lifetime, with a random delay. If the

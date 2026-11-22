@@ -1,6 +1,6 @@
 # ADR-0008: Storage: hashicorp/raft with a SQLite state machine
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-22
 
 ## Context

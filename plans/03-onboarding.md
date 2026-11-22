@@ -192,6 +192,13 @@ OIDC rules map claims to results. Examples:
 A device in the mode `holding` can also log in through OIDC after the enrollment ("enroll first, log in
 later"). The OIDC rules then give the groups or the profile (refer to 13).
 
+A pending or quarantined device expires after 30 days (configurable). Magrathea then deletes the device and puts
+its bootstrap certificate on the blocklist. The IP becomes free when that certificate expires.
+
+**Approval by the user:** A user can approve an own new device (for example, from an "add device" token), if the
+mode of the token permits it. With the mode `approval`, only approvers decide. The user needs a step-up and must
+compare the verification code.
+
 During the wait, the client shows the state. Example: "Approval by IT is necessary – device code K7Q-2LM". The
 client uses its bootstrap connection to find the approval. A new join is not necessary.
 

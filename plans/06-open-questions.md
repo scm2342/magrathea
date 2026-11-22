@@ -23,7 +23,7 @@
     server templates directly.
 11. ~~License~~: **Decision:** MIT or Apache-2.0, at the choice of the user (ADR-0029).
 12. ~~Names in certificates~~: **Decision:** the FQDN of the device in the overlay zone (refer to 02 and 10).
-13. **Storage**: hashicorp/raft + SQLite state machine (proposal, refer to 07), or embedded etcd?
+13. ~~Storage~~: **Decision:** hashicorp/raft + SQLite state machine (ADR-0008). Embedded etcd stays the fallback.
 14. **`max_replica_staleness`**: This is a conflict between security and resilience. Refer to 08, G3.
     **Recommendation:** default on, with a long value (for example, equal to the outage budget B). Thus, a
     node that is isolated for a long time stops new issues of revoked devices. Normal outages do not have an
@@ -104,9 +104,8 @@ with the context.
 
 49. ~~Bootstrap certificate renewal~~: **Decision:** default lifetime 90 days, configurable for each profile.
     Renewal after 1/2 of the lifetime. No renewal for suspended or revoked devices (refer to 02).
-50. **Rotation of the device keys** (01, 02): The identity key has a long life and never changes. How does a
-    device change its keys (for example, after a suspected compromise) without a new enrollment? Does the IP
-    stay the same?
+50. ~~Rotation of the device keys~~: **Decision:** rotation in place, and automatic rotation every 12 months
+    (configurable for each profile). Refer to 02.
 51. **Lifetime and rotation of node CAs** (02, 08): Which lifetime do node CAs have? Who starts a CA rotation:
     the node automatically or the admin? 08 says "add the new CA one lifetime L before removal". Which L, when
     profiles have different B values?
@@ -115,8 +114,8 @@ with the context.
 53. **Sessions in the cluster** (07, 13): The session cache is in memory on one node. Is a session valid on all
     nodes? Can a user log in without quorum? TOTP replay protection needs a write: does a TOTP login thus need
     quorum?
-54. **Life of pending and quarantined devices** (03): When does a pending or quarantined device expire? When
-    does Magrathea reclaim its IP?
+54. ~~Life of pending and quarantined devices~~: **Decision:** they expire after 30 days (configurable). Refer to
+    03.
 55. **`auto-restricted`** (03): The example group `mg:new-device` gives "only internet and DNS". Internet through
     which exit node? Does Magrathea make these rules, or must the admin write them?
 56. **CA bundle size** (02, 07): Each node has a CA. Do non-voters also have a CA? With many small lighthouses,
@@ -131,6 +130,5 @@ with the context.
 60. ~~Phase 1 scope~~: **Decision:** smaller phases (ADR-0028, refer to 05).
 61. ~~Policy language~~: **Decision:** a line DSL (`.mgpolicy`), only allow rules (refer to 02). The final
     grammar comes in Phase 1.
-62. **Approval of a new device by the user** (03, 11): Can a user approve the own pending devices, or only an
-    approver? The risk class table says "approve a pending device" is `medium` (the user with step-up).
-
+62. ~~Approval of a new device by the user~~: **Decision:** yes, if the mode of the token permits it. With the
+    mode `approval`, only approvers decide. Step-up and the verification code are necessary (refer to 03).
