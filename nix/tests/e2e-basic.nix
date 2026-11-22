@@ -1,0 +1,131 @@
+# Phase 1 step 7e: the first end-to-end test (plans/05, plans/14): init, join, renew, revoke with the NixOS
+# module. Three machines on one network: a server node (also the lighthouse), the owner's laptop, and a server db.
+{ magratheaModule, magrathea }:
+let
+  common = {
+    imports = [ magratheaModule ];
+    services.magrathea.package = magrathea;
+  };
+in
+{
+  name = "e2e-basic";
+
+  nodes = {
+    server = {
+      imports = [ common ];
+      services.magrathea.server.enable = true;
+    };
+    laptop = {
+      imports = [ common ];
+      services.magrathea.agent.enable = true;
+    };
+    db = {
+      imports = [ common ];
+      services.magrathea.agent.enable = true;
+    };
+  };
+
+  testScript = ''
+    import re
+
+    start_all()
+    for m in (server, laptop, db):
+        m.wait_for_unit("multi-user.target")
+
+    def show(title, text):
+        print(f"===== {title} =====\n{text}\n=====")
+
+    def diagnose():
+        for m in (server, laptop, db):
+            for unit in ("magrathea-nebula", "magrathea-agent", "magrathea-server", "magrathea-server-nebula"):
+                _, out = m.execute(f"journalctl -u {unit} --no-pager | tail -n 25")
+                show(f"{m.name} {unit}", out)
+            _, out = m.execute("ls -la /run/magrathea /run/magrathea-server 2>&1")
+            show(f"{m.name} sockets", out)
+
+    found = re.search(r"inet (\S+)/", server.succeed("ip -4 -o addr show dev eth1"))
+    assert found is not None, "no address on eth1"
+    server_ip = found.group(1)
+    show("server underlay address", server_ip)
+
+    try:
+        with subtest("server init with an offline root"):
+            server.succeed("echo 'correct horse battery staple' > /tmp/pass && chmod 0644 /tmp/pass")
+            out = server.succeed(
+                "magrathea-server-init -network home -owner alice -node-name n1 "
+                f"-endpoint {server_ip} -cidr4 10.87.0.0/16 -root-key /tmp/root.key -root-passphrase-file /tmp/pass"
+            )
+            show("server init", out)
+            assert "MGJ1:" in out
+            server.wait_for_unit("magrathea-server.service")
+            server.wait_for_unit("magrathea-server-nebula.service")
+            server.wait_for_open_port(4242)
+            show("server files", server.succeed("ls -lR /var/lib/magrathea-server | head -n 60"))
+            show("server nebula.yml", server.succeed("cat /var/lib/magrathea-server/nebula/current/nebula.yml"))
+
+        def copy_join(text, machine, path):
+            text = text.strip()
+            assert "'" not in text
+            machine.succeed(f"echo '{text}' > {path}")
+
+        with subtest("owner joins with the invitation"):
+            copy_join(server.succeed("cat /var/lib/magrathea-server/owner.mgjoin"), laptop, "/tmp/owner.mgjoin")
+            out = laptop.succeed("magrathea-join -yes -name laptop /tmp/owner.mgjoin")
+            show("laptop join", out)
+            assert "State: active" in out and "Offline root: " in out and "none" not in out
+            laptop.wait_for_unit("magrathea-nebula.service")
+            laptop.wait_for_unit("magrathea-agent.service")
+            show("laptop files", laptop.succeed("ls -lR /var/lib/magrathea | head -n 40"))
+            # The API of the node through the overlay (tcp/4242 is open for mg:member).
+            laptop.wait_until_succeeds("curl -sk -o /dev/null https://10.87.0.1:4242/", timeout=60)
+            laptop.wait_until_succeeds("test -S /run/magrathea/nebula.sock", timeout=30)
+            show("laptop hostmap", laptop.succeed("magrathea nebula -config /var/lib/magrathea/current/nebula.yml ctl list-hostmap"))
+
+        with subtest("admin: profile and token; db joins quarantined"):
+            show("profile", laptop.succeed("magrathea-admin profile put -name server -mode holding -outage-budget 6m"))
+            out = laptop.succeed("magrathea-admin token create -profile server -mode holding -uses 0 -out /tmp/db.mgjoin")
+            show("token", out)
+            copy_join(laptop.succeed("cat /tmp/db.mgjoin"), db, "/tmp/db.mgjoin")
+            out = db.succeed("magrathea-join -yes -name db /tmp/db.mgjoin")
+            show("db join", out)
+            assert "State: quarantined" in out
+            db.wait_for_unit("magrathea-nebula.service")
+            # The bootstrap certificate reaches only the API of the node.
+            db.wait_until_succeeds("curl -sk -o /dev/null https://10.87.0.1:4242/", timeout=60)
+            laptop.fail("ping -c 2 -W 2 10.87.0.17")
+            show("device list", laptop.succeed("magrathea-admin device list"))
+
+        with subtest("approve and policy: the laptop reaches db"):
+            laptop.succeed("magrathea-admin device approve db")
+            laptop.succeed("echo 'allow from user:alice to device:db icmp, tcp/22' > /tmp/policy.mgpolicy")
+            laptop.succeed("magrathea-admin policy set /tmp/policy.mgpolicy")
+            db.wait_until_succeeds("test -s /var/lib/magrathea/current/operational.crt", timeout=90)
+            laptop.wait_until_succeeds("ping -c 1 -W 1 10.87.0.17", timeout=90)
+            show("db nebula.yml", db.succeed("cat /var/lib/magrathea/current/nebula.yml"))
+            show("db certificate", db.succeed("magrathea nebula -config /var/lib/magrathea/current/nebula.yml ctl print-cert || true"))
+
+        with subtest("renewal after 1/4 of the lifetime (outage budget 6 min: lifetime 8 min, renewal after 2 min)"):
+            before = db.succeed("sha256sum /var/lib/magrathea/current/operational.crt").split()[0]
+            # Not before 1/4 of the lifetime from the issue time (the certificate is backdated by 1 hour, 08).
+            db.sleep(60)
+            same = db.succeed("sha256sum /var/lib/magrathea/current/operational.crt").split()[0]
+            assert same == before, "the operational certificate was renewed too early"
+            db.wait_until_succeeds(
+                f"test \"$(sha256sum /var/lib/magrathea/current/operational.crt | cut -d' ' -f1)\" != {before}",
+                timeout=300,
+            )
+            laptop.succeed("ping -c 1 -W 2 10.87.0.17")
+            show("db agent", db.succeed("journalctl -u magrathea-agent --no-pager | tail -n 30"))
+
+        with subtest("revoke: the tunnel closes"):
+            laptop.succeed("magrathea-admin device revoke db")
+            laptop.wait_until_succeeds("grep -A3 blocklist /var/lib/magrathea/current/nebula.yml | grep -q '[0-9a-f]\\{64\\}'", timeout=90)
+            laptop.wait_until_fails("ping -c 1 -W 1 10.87.0.17", timeout=60)
+            show("laptop nebula.yml after revoke", laptop.succeed("cat /var/lib/magrathea/current/nebula.yml"))
+            show("device list", laptop.succeed("magrathea-admin device list"))
+            show("server journal", server.succeed("journalctl -u magrathea-server --no-pager | tail -n 40"))
+    except Exception:
+        diagnose()
+        raise
+  '';
+}

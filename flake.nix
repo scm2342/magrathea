@@ -22,6 +22,7 @@
         ./nix/packages.nix
         ./nix/devshells.nix
         ./nix/checks.nix
+        ./nix/nixos.nix
       ];
     };
 }

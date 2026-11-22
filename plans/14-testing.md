@@ -64,7 +64,7 @@ nix log <derivation>                             # log of an earlier run
 | Phase | Tests that start in this phase |
 |-------|--------------------------------|
 | 0 | The spikes as VM tests (`plans/spikes/`, `nix/tests/`). Smoke test `netns-smoke`: namespaces, TUN and Nebula in one VM (done). |
-| 1 | Unit, property, golden and fuzz tests for the core. Integration harness in one VM. Negative tests for ADR-0027. Resilience tests for one node. Security checks in CI. |
+| 1 | Unit, property, golden and fuzz tests for the core. Integration harness in one VM. Negative tests for ADR-0027. Resilience tests for one node. Security checks in CI. Module test `e2e-basic` (3 VMs with the NixOS module: init, join, quarantine, approve, policy, renewal after 1/4 of the lifetime and not earlier, revocation closes the tunnel; done in step 7e). The netns harness with the reachability matrix follows (step 9). |
 | 2 | Golden tests for the review texts and the reachability diff. DNS tests (split mode, stub resolver cache without nodes). MCP tool tests. |
 | 3 | System tests with 3 and 5 nodes, the full resilience matrix (08), consistency tests, upgrade tests, scale tests for renewals. |
 | 4 | Gateway and exit node tests: reachability through routes, no access to the local networks of the exit node, kill switch, routing loops. |

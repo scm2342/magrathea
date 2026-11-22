@@ -175,3 +175,20 @@ Phase 1 step 7b (`internal/servernode`, `magrathea server init|run`):
 
 `services.magrathea.agent` and `services.magrathea.server` make the users, the directories, the two units each,
 and the polkit rule. The integration tests (14) use this module.
+
+Phase 1 step 7e (`nix/module.nix`, flake output `nixosModules.magrathea`):
+- Users: `magrathea` (agent, server) and `magrathea-nebula` (Nebula; member of the group `magrathea`, so that it
+  can give the control socket to that group). Nebula has only `CAP_NET_ADMIN`.
+- The data directories are setgid with the group `magrathea-nebula` (mode 2750): the files that the agent or the
+  server writes with mode 0640 are readable by Nebula; the signing key and the CA key stay 0600.
+- The socket directories `/run/magrathea` and `/run/magrathea-server` have mode 0750 (owner `magrathea-nebula`,
+  group `magrathea`): Nebula refuses a socket directory that a group can write, because a member could replace
+  the socket.
+- Path units start Nebula when `current/nebula.yml` exists and the agent or the server when `agent.json` or
+  `node.json` exists. After that, Nebula starts at boot without Magrathea (08 G5).
+- The NixOS firewall trusts the Nebula interface (`mg0`, `mg-server`): the Nebula firewall enforces the policy.
+  A server node opens 4242/tcp (API) and 4242/udp (Nebula).
+- Wrappers for root: `magrathea-join`, `magrathea-admin`, `magrathea-server-init` run as the user `magrathea`
+  with the flags of the units. A polkit rule is not necessary yet (no restart of Nebula in Phase 1).
+- Renewal times count from the time of issue (`NotBefore` + 1 hour, 08), not from `NotBefore`; else a short
+  lifetime is always due (`pki.RenewalDue`).

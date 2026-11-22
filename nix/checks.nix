@@ -63,6 +63,13 @@
         spike-v1v2 = pkgs.testers.runNixOSTest (
           import ./tests/spike-v1v2.nix { inherit (config.packages) nebula; }
         );
+        # Phase 1 step 7e: init, join, renew, revoke with the NixOS module.
+        e2e-basic = pkgs.testers.runNixOSTest (
+          import ./tests/e2e-basic.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         spike-readopt = pkgs.testers.runNixOSTest (
           import ./tests/spike-readopt.nix {
             inherit (config.packages) nebula;

@@ -1,0 +1,178 @@
+# NixOS module of Magrathea (plans/18, plans/09): services.magrathea.agent and services.magrathea.server.
+# Each makes two units (ADR-0009): Nebula (`magrathea nebula`, user magrathea-nebula, CAP_NET_ADMIN) and the
+# Magrathea process (user magrathea). Nebula starts from the current generation without Magrathea (08 G5).
+#
+# Phase 1: the enrollment, the server init and the admin CLI run as the user magrathea through the wrappers
+# magrathea-join, magrathea-server-init and magrathea-admin (as root). The agent socket for frontends comes later
+# (plans/13).
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  cfg = config.services.magrathea;
+  bin = "${cfg.package}/bin/magrathea";
+  runAs = "${pkgs.util-linux}/bin/runuser -u magrathea --";
+
+  agentFlags = lib.escapeShellArgs [
+    "-dir"
+    cfg.agent.dataDir
+    "-nebula-socket"
+    "/run/magrathea/nebula.sock"
+    "-nebula-socket-group"
+    "magrathea"
+    "-tun-dev"
+    cfg.agent.tunDev
+  ];
+
+  # Nebula of a generation directory: started by a path unit when the first generation exists.
+  nebulaUnit = description: base: socketDir: {
+    inherit description;
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    serviceConfig = {
+      ExecStart = "${bin} nebula -config ${base}/current/nebula.yml";
+      ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
+      User = "magrathea-nebula";
+      Group = "magrathea-nebula";
+      SupplementaryGroups = [ "magrathea" ];
+      AmbientCapabilities = [ "CAP_NET_ADMIN" ];
+      CapabilityBoundingSet = [ "CAP_NET_ADMIN" ];
+      Restart = "always";
+      RestartSec = 2;
+      Type = "notify";
+      NotifyAccess = "main";
+      ReadWritePaths = [ socketDir ];
+    };
+  };
+
+  magratheaUnit = description: exec: {
+    inherit description;
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    serviceConfig = {
+      ExecStart = exec;
+      User = "magrathea";
+      Group = "magrathea";
+      UMask = "0027";
+      Restart = "always";
+      RestartSec = 5;
+    };
+  };
+
+  pathUnit = file: unit: {
+    wantedBy = [ "multi-user.target" ];
+    pathConfig = {
+      PathExists = file;
+      Unit = unit;
+    };
+  };
+in
+{
+  options.services.magrathea = {
+    package = lib.mkOption {
+      type = lib.types.package;
+      description = "The magrathea package.";
+    };
+    agent = {
+      enable = lib.mkEnableOption "the Magrathea agent and its Nebula";
+      dataDir = lib.mkOption {
+        type = lib.types.str;
+        default = "/var/lib/magrathea";
+      };
+      tunDev = lib.mkOption {
+        type = lib.types.str;
+        default = "mg0";
+      };
+      trustInterface = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Trust the Nebula interface in the NixOS firewall: the Nebula firewall enforces the policy.";
+      };
+    };
+    server = {
+      enable = lib.mkEnableOption "a Magrathea server node and its Nebula (lighthouse)";
+      dataDir = lib.mkOption {
+        type = lib.types.str;
+        default = "/var/lib/magrathea-server";
+      };
+      apiPort = lib.mkOption {
+        type = lib.types.port;
+        default = 4242;
+      };
+      nebulaPort = lib.mkOption {
+        type = lib.types.port;
+        default = 4242;
+      };
+      openFirewall = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+      };
+    };
+  };
+
+  config = lib.mkIf (cfg.agent.enable || cfg.server.enable) (
+    lib.mkMerge [
+      {
+        users.groups.magrathea = { };
+        users.groups.magrathea-nebula = { };
+        users.users.magrathea = {
+          isSystemUser = true;
+          group = "magrathea";
+        };
+        users.users.magrathea-nebula = {
+          isSystemUser = true;
+          group = "magrathea-nebula";
+          extraGroups = [ "magrathea" ];
+        };
+        environment.systemPackages = [ cfg.package ];
+      }
+
+      (lib.mkIf cfg.agent.enable {
+        # setgid: the files of the agent (0640) get the group of Nebula.
+        systemd.tmpfiles.rules = [
+          "d ${cfg.agent.dataDir} 2750 magrathea magrathea-nebula -"
+          "d /run/magrathea 0750 magrathea-nebula magrathea -"
+        ];
+        systemd.services.magrathea-nebula = nebulaUnit "Magrathea Nebula" cfg.agent.dataDir "/run/magrathea";
+        systemd.paths.magrathea-nebula = pathUnit "${cfg.agent.dataDir}/current/nebula.yml" "magrathea-nebula.service";
+        systemd.services.magrathea-agent = magratheaUnit "Magrathea agent" "${bin} agent ${agentFlags}";
+        systemd.paths.magrathea-agent = pathUnit "${cfg.agent.dataDir}/agent.json" "magrathea-agent.service";
+        networking.firewall.trustedInterfaces = lib.mkIf cfg.agent.trustInterface [ cfg.agent.tunDev ];
+        environment.systemPackages = [
+          (pkgs.writeShellScriptBin "magrathea-join" ''exec ${runAs} ${bin} join ${agentFlags} "$@"'')
+          (pkgs.writeShellScriptBin "magrathea-admin" ''exec ${runAs} ${bin} admin -dir ${cfg.agent.dataDir} "$@"'')
+        ];
+      })
+
+      (lib.mkIf cfg.server.enable {
+        systemd.tmpfiles.rules = [
+          "d ${cfg.server.dataDir} 2750 magrathea magrathea-nebula -"
+          "d /run/magrathea-server 0750 magrathea-nebula magrathea -"
+        ];
+        systemd.services.magrathea-server-nebula =
+          nebulaUnit "Magrathea server node Nebula (lighthouse)" "${cfg.server.dataDir}/nebula"
+            "/run/magrathea-server";
+        systemd.paths.magrathea-server-nebula =
+          pathUnit "${cfg.server.dataDir}/nebula/current/nebula.yml"
+            "magrathea-server-nebula.service";
+        systemd.services.magrathea-server = magratheaUnit "Magrathea server node" "${bin} server run -dir ${cfg.server.dataDir}";
+        systemd.paths.magrathea-server = pathUnit "${cfg.server.dataDir}/node.json" "magrathea-server.service";
+        networking.firewall = lib.mkIf cfg.server.openFirewall {
+          allowedTCPPorts = [ cfg.server.apiPort ];
+          allowedUDPPorts = [ cfg.server.nebulaPort ];
+          trustedInterfaces = [ "mg-server" ];
+        };
+        environment.systemPackages = [
+          (pkgs.writeShellScriptBin "magrathea-server-init" ''
+            exec ${runAs} ${bin} server init -dir ${cfg.server.dataDir} \
+              -api-port ${toString cfg.server.apiPort} -nebula-port ${toString cfg.server.nebulaPort} \
+              -nebula-socket /run/magrathea-server/nebula.sock -nebula-socket-group magrathea "$@"
+          '')
+        ];
+      })
+    ]
+  );
+}
