@@ -179,7 +179,7 @@ Set the approval mode on each token, each OIDC rule or each profile.
 | Mode | Result after enrollment |
 |------|-------------------------|
 | `auto` | The device becomes active immediately. It receives the groups of the owner or the profile. |
-| `auto-restricted` | The device becomes active with a restricted set of groups (for example, `mg:new-device`: only internet and DNS). This continues for N days or until an admin promotes the device. |
+| `auto-restricted` | The device becomes active with a restricted set of groups (`mg:new-device`). The compiler gives this group only the overlay DNS and the Magrathea API. The admin can give it more with normal policy rules, for example an exit node. This continues for N days or until an admin promotes the device. |
 | `holding` | The device becomes **quarantined**. It receives only the bootstrap certificate: it can connect to Magrathea and to nothing else. An admin must assign groups or a profile. |
 | `approval` | The device becomes **pending**. This is the same as `holding`, but Magrathea notifies an approver (web, Android push, TUI). With one click, the approver gives the device the permissions of the owner or the profile. |
 | `deny` | Magrathea records the request but issues nothing. Use this mode, for example, for unknown OIDC users on `.well-known`. |

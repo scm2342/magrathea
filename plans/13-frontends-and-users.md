@@ -63,7 +63,8 @@ internet, a LAN or a VPN.
 - **Web GUI on the server nodes**: optional. Only with a TLS certificate that the browsers trust. By default,
   only through Nebula.
 - **Android app**: the Kotlin UI uses the same library through gomobile.
-- **Desktop apps** (later): use the same library. A Wails app can show the same SPA.
+- **Desktop apps** (after Phase 8): a Wails tray app with the same SPA and the same library. Native toolkits only
+  if Wails is not sufficient.
 
 The local web server does not need the device to be an admin device. Each user can use it for their own status,
 settings and "add device".

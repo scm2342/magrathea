@@ -47,14 +47,14 @@
 28. ~~MCP data minimization~~: **Decision:** configurable. Defaults hide email addresses and real names. The admin
     sets a maximum, and each user can show more for an own session (refer to 11).
 29. ~~Debug mode for service devices~~: **Decision:** yes, if the profile permits it (refer to 11).
-30. **Metrics for each device** on the servers: off by default (cardinality)? For which fleet size is "on"
-    acceptable?
-31. **Telemetry of service devices**: Is "export through OTLP if the profile permits it" sufficient?
+30. ~~Metrics for each device~~: **Decision:** off by default; the admin can turn them on (refer to 12).
+31. ~~Telemetry of service devices~~: **Decision:** OTLP export and optional `/metrics` on the Nebula IP, if the
+    profile permits it (refer to 12).
 32. ~~Pins~~: **Decision:** the offline root key if it exists, else the TLS keys of all current nodes (ADR-0024).
 33. ~~Security keys in the TUI and the CLI~~: **Decision:** password + TOTP in the TUI and the CLI. Passkeys and
     security keys through the local web GUI (refer to 13).
 34. ~~Passkeys with the RP ID `localhost`~~: **Decision:** permitted, with the mitigations in 13.
-35. **Desktop apps**: Wails with the same SPA, or a native toolkit? When?
+35. ~~Desktop apps~~: **Decision:** Wails, after Phase 8 (refer to 13).
 36. **Push without Google**: Do we support UnifiedPush for Android (for example, for F-Droid users)?
 
 ## Questions from the concept review (2026-11-22)
@@ -104,8 +104,8 @@ with the context.
     local and replicates asynchronously (refer to 13).
 54. ~~Life of pending and quarantined devices~~: **Decision:** they expire after 30 days (configurable). Refer to
     03.
-55. **`auto-restricted`** (03): The example group `mg:new-device` gives "only internet and DNS". Internet through
-    which exit node? Does Magrathea make these rules, or must the admin write them?
+55. ~~`auto-restricted`~~: **Decision:** the group gets only the overlay DNS and the Magrathea API. The admin adds
+    more with policy rules (refer to 03).
 56. ~~CA bundle size~~: **Decision:** maximum 16 CAs (configurable). Voters always have a CA; non-voters while the
     bundle has space (refer to 02).
 57. ~~IP allocation~~: **Decision:** lease of 64 addresses for each node, configurable (refer to 07). IPv6 and v2

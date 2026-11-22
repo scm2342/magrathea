@@ -777,7 +777,6 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "Order of the other platforms after Android?",
     "MDM: which platform first?",
     "Public join page, or only own join hosts?",
-    "Metrics for each device: default off?",
 ], size=14)
 
 # 18 Current state

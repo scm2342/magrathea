@@ -18,7 +18,8 @@ Admins can start one command on their workstation. This command shows the teleme
 - **Privacy:** Labels and log fields do not contain email addresses or user names by default. They use device
   IDs and user IDs. The admin can turn on names.
 - **Clients are not monitored centrally by default.** The telemetry of user devices is available only through the
-  debug mode (ADR-0022). Service devices can export telemetry if their profile permits it.
+  debug mode (ADR-0022). Service devices can export telemetry if their profile permits it: OTLP to the
+  endpoints of the network, and optionally `/metrics` on the Nebula IP for the group `mg:monitoring`.
 
 ## Signals
 
@@ -41,8 +42,9 @@ Important server metrics:
 - **DNS**: queries by zone and result.
 - **MCP and API**: calls by tool or method, latency, errors, sessions.
 - **Audit log**: replication lag.
-- **Devices**: count by state and platform, last contact (histogram). Metrics for each device are optional,
-  because they give high cardinality.
+- **Devices**: count by state and platform, last contact (histogram). Metrics for each device are off by default,
+  because they give high cardinality. The admin can turn them on. They are usually acceptable up to some
+  thousand devices.
 
 Important agent metrics: time to certificate expiry, last renewal result, configuration generation, rollbacks,
 tunnels, handshakes, lighthouse and relay state, DNS stub cache hits.
