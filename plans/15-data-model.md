@@ -99,6 +99,17 @@ Rules of `Apply` (Phase 1 step 4b, `internal/fsm`):
 - **Revision hash**: SHA-256 of `"magrathea/v1/revision" 0x00 network_id 0x00 uint64be(number) uint8(len(prev))
   prev SHA-256(content)`. `content` is the signed change set as it is in the log; for revision 0, it is the
   `InitNetwork` payload.
+- **`EnrollDevice`** (step 4c): the signer is an active node, and its API key signs the payload. The node checked
+  the proof of possession and the rate limits before. The FSM checks the token (known by its hash, not revoked,
+  `expires_ms` after `time_ms`, uses left; then `uses` + 1), the owner (a user that is not disabled, or a profile
+  that is not deleted), the name and the keys (not used by a device that is not revoked), and the address.
+- The approval mode of the token gives the device state: `auto` → `active`, `holding` → `quarantined`,
+  `approval` → `pending`. Version 1 rejects `auto-restricted` (Phase 6). **A change of the meaning of a command
+  is always a new command version**, else old and new nodes get different states.
+- Address check: the leader selects the address (normally the lowest free host number, `NextDeviceAddrs`).
+  `Apply` does not require the lowest number (IP pool leases in Phase 3), but it requires host number 16 or
+  higher, the same host number in `ip6`, and a free address: never used, or released with `reuse_after_ms` at or
+  before `time_ms`. The state has the canonical text of the addresses.
 - **IDs** (`internal/ids`): prefixes `net`, `nod`, `usr`, `dev`, `grp`, `prf`, `tok`, `chg`, `crd`, `aud`, `ses`.
   The 128 bits are encoded as 26 Crockford base32 digits in upper case (as ULID).
 

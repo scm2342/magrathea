@@ -1,0 +1,148 @@
+package fsm
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"google.golang.org/protobuf/proto"
+)
+
+// deviceStateOf maps the approval mode of a token to the state of a new device (plans/03). auto-restricted
+// (Phase 6) needs a new command version: a change of the meaning of a command version would make old and new
+// nodes disagree.
+var deviceStateOf = map[string]string{"auto": "active", "holding": "quarantined", "approval": "pending"}
+
+// applyEnrollDevice makes a device with a token (plans/15). The node that handled the enrollment signs it. The
+// node checked the proof of possession of the signing key and the rate limits before; the FSM checks the token,
+// the keys, the name and the address against the state at this index.
+func applyEnrollDevice(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.EnrollDevice{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed EnrollDevice")
+	}
+	now := p.GetTimeMs()
+	if now <= 0 {
+		return reject("time_ms not set")
+	}
+	if !ids.Valid(ids.Device, p.GetDeviceId()) {
+		return reject("device ID %q invalid", p.GetDeviceId())
+	}
+	if !validName(p.GetName()) {
+		return reject("device name %q is not a DNS label", p.GetName())
+	}
+	if err := checkLen("nebula_pubkey", p.GetNebulaPubkey(), 32); err != nil {
+		return err
+	}
+	if err := checkLen("signing_pubkey", p.GetSigningPubkey(), 32); err != nil {
+		return err
+	}
+	if err := checkLen("token hash", p.GetTokenHash(), 32); err != nil {
+		return err
+	}
+
+	// Token: known, not revoked, not expired, uses left.
+	var (
+		tokID, kind, mode string
+		userID, profileID sql.NullString
+		maxUses, uses     int64
+		expires           int64
+		revoked           sql.NullInt64
+	)
+	err = a.tx.QueryRowContext(ctx, `SELECT id, kind, user_id, profile_id, approval_mode, max_uses, uses, expires_ms,
+		revoked_ms FROM tokens WHERE network_id = ? AND hash = ?`, net.id, p.GetTokenHash()).
+		Scan(&tokID, &kind, &userID, &profileID, &mode, &maxUses, &uses, &expires, &revoked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return reject("unknown token")
+	}
+	if err != nil {
+		return err
+	}
+	switch {
+	case revoked.Valid:
+		return reject("token %s is revoked", tokID)
+	case expires <= now:
+		return reject("token %s is expired", tokID)
+	case maxUses != 0 && uses >= maxUses:
+		return reject("token %s has no uses left", tokID)
+	}
+	state, ok := deviceStateOf[mode]
+	if !ok {
+		return reject("approval mode %q is not supported by EnrollDevice version 1", mode)
+	}
+
+	// Owner: a user that is not disabled, or a profile that is not deleted.
+	if kind == "user" {
+		var userState string
+		if err := a.tx.QueryRowContext(ctx, `SELECT state FROM users WHERE id = ?`, userID.String).Scan(&userState); err != nil {
+			return err
+		}
+		if userState == "disabled" {
+			return reject("user %s is disabled", userID.String)
+		}
+	} else {
+		var deleted sql.NullInt64
+		if err := a.tx.QueryRowContext(ctx, `SELECT deleted_ms FROM profiles WHERE id = ?`, profileID.String).
+			Scan(&deleted); err != nil {
+			return err
+		}
+		if deleted.Valid {
+			return reject("profile %s is deleted", profileID.String)
+		}
+	}
+
+	// Name and keys must be free. The schema checks them again.
+	var n int
+	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM devices WHERE network_id = ? AND name = ? AND state <> 'revoked'`,
+		net.id, p.GetName()).Scan(&n); err != nil {
+		return err
+	}
+	if n != 0 {
+		return reject("device name %q is in use", p.GetName())
+	}
+	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM devices WHERE nebula_pubkey = ? OR signing_pubkey = ?`,
+		p.GetNebulaPubkey(), p.GetSigningPubkey()).Scan(&n); err != nil {
+		return err
+	}
+	if n != 0 {
+		return reject("a key of the device is in use")
+	}
+
+	// Address.
+	p4, err := parseCIDR4(net.cidr4)
+	if err != nil {
+		return err
+	}
+	p6, err := parseCIDR6(net.cidr6)
+	if err != nil {
+		return err
+	}
+	host, ip4, ip6, err := hostNumber(p4, p6, p.GetIp4(), p.GetIp6())
+	if err != nil {
+		return err
+	}
+	if host < FirstDeviceHost {
+		return reject("host number %d is for nodes", host)
+	}
+
+	// Writes. The device row comes first: the allocation refers to it.
+	if _, err := a.tx.ExecContext(ctx, `INSERT INTO devices VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+		p.GetDeviceId(), net.id, p.GetName(), userID, profileID, state, p.GetNebulaPubkey(), p.GetSigningPubkey(),
+		host, ip4.String(), ip6.String(), now); err != nil {
+		return err
+	}
+	if err := allocateDeviceHost(ctx, a, net.id, host, p.GetDeviceId(), now); err != nil {
+		return err
+	}
+	_, err = a.tx.ExecContext(ctx, `UPDATE tokens SET uses = uses + 1 WHERE id = ?`, tokID)
+	return err
+}
