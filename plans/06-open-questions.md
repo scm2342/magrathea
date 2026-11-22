@@ -4,7 +4,9 @@
 2. **Default outage budget**: Is 3 days for laptops and 7 days for servers correct (refer to 08)? A longer budget
    gives more resilience. A shorter budget gives faster revocation through expiry.
 3. **Bootstrap path**: Do we accept "bootstrap certificate through Nebula + public HTTPS as the last fallback"?
-   Or is the public endpoint optional, with enrollment only on a separate public host?
+   Or is the public endpoint optional, with enrollment only on a separate public host? **Partly decided
+   (ADR-0024):** the endpoint does not need a public certificate or the internet. It must be reachable from new
+   devices.
 4. **Must each lighthouse run Magrathea?** Or can the admin put Magrathea on other hosts, with the lighthouses
    as the default?
 5. **Offline root key**: Is it mandatory, optional, or not in v1? It prevents the join of an unauthorized node.
@@ -14,9 +16,12 @@
 6. **More than one network for each cluster** in v1? Or only one network at the start?
 7. **Outbound firewall**: Do we keep the Nebula convention ("outbound any")? Or do we also make strict outbound
    rules?
-8. **Local users**: Do we support password and WebAuthn users? Or is OIDC mandatory, with one break-glass admin?
+8. ~~Local users~~: **Decision:** local users are a full function (password, TOTP, passkeys). OIDC is optional
+   (ADR-0026).
 9. **Android scope**: Only a client at the start? Or also approver and admin functions?
-10. **Web frontend**: SvelteKit or React? Or htmx + server templates, because they are simpler?
+10. **Web frontend**: SvelteKit or React? Or htmx + server templates, because they are simpler? The local web
+    server (ADR-0025) makes htmx possible. But a later desktop app (Wails) and the Android app cannot use
+    server templates directly.
 11. **License**: Nebula uses MIT. Do we use MIT/Apache-2.0, or AGPL?
 12. **Names in certificates**: Is the certificate `name` `<user>/<device>` or the FQDN of the device? The
     lighthouse DNS of Nebula uses this name.
@@ -41,7 +46,9 @@
 24. **Desktop URL handler**: Do we register a URL handler on desktops, so that a join link opens the agent? This
     needs a local privileged action (for example, polkit). Or do we keep the command on the landing page?
 25. **Join host**: Does each organization use its own join host? Or do we also offer a public landing page
-    (static, the token stays in the fragment)? A public page adds a central dependency.
+    (static, the token stays in the fragment)? A public page adds a central dependency. **Partly decided
+    (ADR-0024):** the join host is optional. Without it, use a file or an `MGJ1:` QR code. Open: do we also
+    offer a central page?
 26. **Risk classes**: Are the default approval rules in 11 correct? Do we permit auto-approval for some
     operation classes (default: no)?
 27. **MCP over the public endpoint**: Only through Nebula (default), or also public, if the admin selects it?
@@ -50,3 +57,11 @@
 30. **Metrics for each device** on the servers: off by default (cardinality)? For which fleet size is "on"
     acceptable?
 31. **Telemetry of service devices**: Is "export through OTLP if the profile permits it" sufficient?
+32. **Pins**: Do the pins contain the TLS keys of all server nodes, or only the key of the offline cluster root?
+    The root key is stable, but it needs the offline root (question 5). Refer to ADR-0024.
+33. **Security keys in the TUI and the CLI**: CTAP through USB HID usually needs cgo (libfido2). Do we use a
+    pure-Go HID implementation, only on Linux? Or only password + TOTP in the TUI?
+34. **Passkeys with the RP ID `localhost`**: Are the mitigations in 13 sufficient? Or do we permit passkeys only
+    for the web GUI on the nodes with a real domain?
+35. **Desktop apps**: Wails with the same SPA, or a native toolkit? When?
+36. **Push without Google**: Do we support UnifiedPush for Android (for example, for F-Droid users)?

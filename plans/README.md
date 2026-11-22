@@ -18,6 +18,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [10-network-services-and-client-settings.md](10-network-services-and-client-settings.md) | DNS, subnet gateways, exit nodes, user overrides, MDM |
 | [11-mcp-changes-and-debugging.md](11-mcp-changes-and-debugging.md) | MCP server, change proposals and review, revisions, debug mode |
 | [12-monitoring.md](12-monitoring.md) | Prometheus, logs, OpenTelemetry, `magrathea monitor` |
+| [13-frontends-and-users.md](13-frontends-and-users.md) | TUI, local web GUI, client library, local users, OIDC, deployments without a public web presence |
 
 Decisions are in [`../adr/`](../adr/README.md). The presentation is in [`../docs/`](../docs/README.md).
 

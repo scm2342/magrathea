@@ -14,14 +14,14 @@
                 └─────────┼───────────────────────┼───────────────────────┼──────────┘
                           │ API through Nebula (primary) / public HTTPS (bootstrap, fallback)
       ┌───────────────────┼───────────────────┬───────────────────┐
-  magrathea agent    magrathea agent     Android app        TUI / web GUI (admin)
+  magrathea agent    magrathea agent     Android app        magrathea tui / gui
   + nebula child     + external nebula   (VpnService +
   process            (distro package)    Nebula library)
 ```
 
 - **`magrathea server`** contains the API, the signer, the policy compiler, the replicated state store, the
   enrollment endpoints, the overlay DNS server, the MCP endpoint (Streamable HTTP), the monitoring endpoints (Prometheus, OTLP export,
-  monitoring stream for `magrathea monitor`; refer to 12) and the web GUI files.
+  monitoring stream for `magrathea monitor`; refer to 12) and, optionally, the web GUI files.
 - **`magrathea agent`** (client) keeps the device identity key. It enrolls the device, renews the certificates
   and receives the configuration. It also configures DNS (stub resolver) and routes, and keeps the user
   overrides (refer to 10). It operates in one of two modes:
@@ -30,13 +30,16 @@
   - *External mode*: The agent writes `config.yml` and the certificates for a `nebula` from a distribution
     package. Then it sends SIGHUP to `nebula`.
 - **TUI** (`magrathea tui`) is a frontend for admins and users. It also shows the status of the local client.
-- **Web GUI** is an SPA. Each server node supplies it. By default, the admin functions are available only
-  through Nebula.
+- **Local web GUI** (`magrathea gui`) is a local web server on `127.0.0.1` with the SPA. It has the same
+  functions as the TUI. It connects to the cluster API through Nebula (ADR-0025).
+- **Web GUI on the server nodes** is optional. It needs a TLS certificate that the browsers trust. By default,
+  the admin functions are available only through Nebula.
 - **Android app** is a client (VpnService + Nebula through gomobile). It also has some admin functions: it can
   approve pending devices, and it can scan and show join QR codes.
 
 All frontends use one API (proposal: Connect/gRPC with a JSON mapping). Thus, the web GUI, the TUI, the mobile
-app and the MCP server use the same schema. The MCP server is one more frontend (refer to 11).
+app and the MCP server use the same schema. The MCP server is one more frontend (refer to 11). The CLI, the TUI,
+the local web GUI, the Android core and later desktop apps use one **Go client library** (refer to 13).
 
 All changes to the configuration are change sets. The user reviews and approves them. Each applied change set
 makes a revision (refer to 11).
@@ -148,7 +151,9 @@ They then download the differences.
 
 - Through Nebula: Magrathea identifies the caller from its Nebula IP and its certificate. The agent also signs
   each request with its identity key. Thus, a false source IP is not sufficient for an attack.
-- Admin API: A user session is necessary (local password + WebAuthn, or OIDC). RBAC roles control the access:
-  `owner`, `admin`, `approver`, `viewer` and `user` (manages only own devices).
-- Public endpoint (only for enrollment and fallback renewal): HTTPS with a public certificate (ACME), or a
-  certificate that the join token pins.
+- Admin API: A user session is necessary (local user with password + TOTP or passkey, or OIDC; refer to 13).
+  The session is bound to the device identity key. RBAC roles control the access: `owner`, `admin`,
+  `approver`, `viewer` and `user` (manages only own devices).
+- Enrollment endpoint (only for enrollment and fallback renewal): HTTPS with a public certificate (ACME), or a
+  certificate that the join descriptor pins. Without a public certificate, pins are mandatory (ADR-0024). The
+  endpoint must be reachable from new devices, but not necessarily from the internet.

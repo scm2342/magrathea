@@ -34,17 +34,29 @@ All channels use the same data structure. QR, file and link are only different e
 The descriptor contains more than one endpoint. Thus, enrollment operates when one server node is not
 available.
 
+The endpoints can be IP addresses. If an endpoint has no public TLS certificate, `pins` are mandatory
+(ADR-0024). The configuration after the enrollment contains the lighthouses. Thus, the descriptor contains only
+the enrollment endpoints. Usually these are the same hosts.
+
+### Without a public web presence
+
+Only the file and the QR code are available. The join link, the landing page and `.well-known` need a public
+web presence. The QR code then contains `MGJ1:` and the descriptor (refer to 13). Only the Magrathea app and
+`magrathea join` read this format. We do not use a custom URL scheme, because other apps can register it and
+get the token. Magrathea signs each file and each `MGJ1:` QR code.
+
 | Channel | Encoding | Typical use |
 |---------|----------|-------------|
-| **QR code** | the join link (refer to *Join link*) | phones, or a laptop that shows a QR code for a headless machine |
+| **QR code** | the join link (refer to *Join link*), or `MGJ1:<base45 descriptor>` without a join host | phones, or a laptop that shows a QR code for a headless machine |
 | **File** | `acme.mgjoin` (JSON; the cluster root can sign it) | MDM, provisioning scripts, USB stick |
 | **Join link** | `https://join.acme.org/j#<descriptor>` (refer to *Join link*) | invitation to a user by email or chat |
 | **Domain** | The user types `acme.org`. The client downloads `https://acme.org/.well-known/magrathea`. This descriptor has no token (OIDC or "request access") | self-service for an organization |
-| **OIDC** | The descriptor names an issuer. GUI clients use the browser with PKCE. TUI and headless clients use the **device authorization grant** (they show a code and a URL, or a QR code) | organizations with SSO |
+| **OIDC** | The descriptor names an issuer. The server is the OIDC client (ADR-0026). GUI clients use the browser with a loopback redirect to the agent. TUI and headless clients use the **device authorization grant** (they show a code and a URL, or a QR code). The new device does not need access to the IdP | organizations with SSO |
 
 CLI examples:
 ```
 magrathea join ./acme.mgjoin
+magrathea join 'MGJ1:6BFOXN*TS0BI$ZD…'   # text from an MGJ1 QR code
 magrathea join 'https://join.acme.org/j#v1.eyJu…'
 magrathea join acme.org            # .well-known + OIDC device flow
 magrathea join --qr                # desktop: shows a QR code; the phone app scans it and approves this device
@@ -142,6 +154,9 @@ OIDC rules map claims to results. Examples:
 - `groups contains "eng"` → profile `developer`, mode `auto`.
 - `email ends with @acme.org` → mode `approval`.
 - All other users → `deny`.
+
+A device in the mode `holding` can also log in through OIDC after the enrollment ("enroll first, log in
+later"). The OIDC rules then give the groups or the profile (refer to 13).
 
 During the wait, the client shows the state. Example: "Approval by IT is necessary – device code K7Q-2LM". The
 client uses its bootstrap connection to find the approval. A new join is not necessary.

@@ -34,7 +34,8 @@ Nebula is a good overlay network, but it has no management system.
    can opt in to a debug mode. Refer to [11-mcp-changes-and-debugging.md](11-mcp-changes-and-debugging.md).
 7. **Monitoring.** Prometheus, structured logs and OpenTelemetry. `magrathea monitor` shows the telemetry of all
    server nodes on the workstation of the admin. Refer to [12-monitoring.md](12-monitoring.md).
-8. **Three frontends:** a TUI, a web GUI and an Android app. The client supports the same platforms as Nebula.
+8. **Frontends in the binary:** a TUI, a local web GUI and an Android app. They use one Go client library. No
+   central web service is necessary (ADR-0025). The client supports the same platforms as Nebula.
    The order of support is: Linux, then Android, then all other platforms (ADR-0013).
 
 ## Design priorities
@@ -59,7 +60,8 @@ Rules for conflicts:
 
 - Magrathea does not replace the Nebula data plane. Magrathea configures Nebula and embeds it. It does not
   make a fork of Nebula.
-- Magrathea is not an identity provider. It uses OIDC. It has only a small local user store.
+- Magrathea is not an identity provider. It has a full local user store, and OIDC is optional (ADR-0026).
+- Magrathea does not need a public web presence. The join link and `.well-known` are optional (ADR-0024).
 - Magrathea is not a multi-tenant SaaS. It is self-hosted. One Magrathea cluster can manage more than one
   Nebula network.
 

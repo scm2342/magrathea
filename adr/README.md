@@ -27,3 +27,6 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0021](0021-change-proposals-and-a-versioned-audited-configuration.md) | Change proposals and a versioned, audited configuration | Accepted |
 | [ADR-0022](0022-opt-in-debug-mode-for-clients.md) | Opt-in debug mode for clients | Accepted |
 | [ADR-0023](0023-monitoring-with-prometheus-logs-and-opentelemetry.md) | Monitoring with Prometheus, logs and OpenTelemetry | Accepted |
+| [ADR-0024](0024-public-web-presence-is-optional.md) | Public web presence is optional | Proposed |
+| [ADR-0025](0025-frontends-in-the-magrathea-binary.md) | Frontends in the Magrathea binary | Proposed |
+| [ADR-0026](0026-local-users-first-oidc-optional.md) | Local users first, OIDC optional | Proposed |

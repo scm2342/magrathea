@@ -26,4 +26,6 @@ not leak.
 - On Android without a deferred deep link, the user must tap "Continue in app" after the installation.
 - Each node supplies the landing page and `assetlinks.json`. The join host name points to more than one node.
 - The confirmation screen protects against join links from attackers.
+- The join link needs a join host. Without a public web presence, use a join file or an `MGJ1:` QR code
+  (ADR-0024).
 - Refer to `plans/03-onboarding.md`.

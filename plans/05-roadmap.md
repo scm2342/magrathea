@@ -27,7 +27,9 @@ Platform order (ADR-0013): Linux first (Phase 1), Android second (Phase 5), all 
 - `magrathea server init` makes a network and a CA. The storage is a Raft cluster with one voter and a SQLite
   state machine (refer to 07).
 - Domain model: users, devices, groups, profiles, policies.
-- Enrollment with user tokens and profile tokens (file + join link in the CLI). Modes `auto` and `holding`.
+- Enrollment with user tokens and profile tokens (file, `MGJ1:` text, join link in the CLI). Modes `auto` and
+  `holding`. TLS with pins on the enrollment endpoint. No public web presence is necessary (ADR-0024).
+- Signed join descriptors. The confirmation screen shows the organization or the network fingerprint.
 - Confirmation screen before the enrollment (CLI).
 - Agent in embedded mode with the two-process model: enrollment, renewal, configuration download, bootstrap
   fallback.
@@ -38,6 +40,9 @@ Platform order (ADR-0013): Linux first (Phase 1), Android second (Phase 5), all 
 - Outage budget per profile. Calculate the lifetime from it.
 - Agent-side validation and dead-man rollback of configurations.
 - CLI admin commands (`magrathea admin device approve …`).
+- Go client library for all frontends. The CLI uses it first (refer to 13).
+- Local users: password (argon2id), TOTP, recovery codes, invitation through a user token. Invariant: at least
+  one local `owner`. Sessions bound to the device identity key (ADR-0026).
 - Change sets, revisions (hash chain), audit log. Review in the CLI (`magrathea change show/approve`) with the
   diff and the reachability effects. Risk classes and step-up (refer to 11).
 - MCP server: stdio (`magrathea mcp`, `magrathea mcp --local`) and Streamable HTTP with OAuth 2.1 for local
@@ -51,7 +56,7 @@ Platform order (ADR-0013): Linux first (Phase 1), Android second (Phase 5), all 
 ## Phase 2 – TUI and exit nodes
 - Admin views: devices (pending devices first), users, groups, policies, certificate expiry, audit log, cluster
   health.
-- Client view: own status, peers, "add device" QR code in the terminal.
+- Client view: own status, peers, "add device" QR code in the terminal (join link or `MGJ1:`).
 - Client view: simple mode and advanced mode for the settings (refer to 10).
 - Review screen for change proposals, with notifications. Debug mode control on the client.
 - Exit nodes on Linux: modes, allow local network, kill switch. DNS mode `full`.
@@ -68,19 +73,27 @@ Platform order (ADR-0013): Linux first (Phase 1), Android second (Phase 5), all 
 - Grafana dashboards and Prometheus alert rules for the cluster.
 - Add the resilience test matrix from [08-resilience.md](08-resilience.md) to CI as NixOS VM tests.
 
-## Phase 4 – Web GUI + OIDC
-- Each node supplies the SPA. By default, the admin functions are available only through Nebula.
-- Review screen for change proposals in the web GUI. MCP OAuth login through OIDC.
-- OIDC login for admins. OIDC enrollment (browser and device flow). Rules from claims to profiles.
-- `.well-known/magrathea` discovery, QR join, modes `approval` and `auto-restricted`, notifications.
-- Static landing page for join links (platform detection, install instructions) on each node (ADR-0019).
+## Phase 4 – Local web GUI, OIDC and public web presence
+The local web GUI does not depend on OIDC or on a public web presence. It can start earlier, after Phase 2.
+- Local web GUI: `magrathea gui` (local web server on `127.0.0.1` + SPA), with the admin and client functions
+  of the TUI (ADR-0025).
+- Passkeys and security keys for local users in the local web GUI.
+- Review screen for change proposals in the web GUI. Modes `approval` and `auto-restricted`, notifications.
+- Optional: the web GUI on the server nodes, with a TLS certificate that the browsers trust.
+- Optional: OIDC. The server is the OIDC client. Login for admins and MCP. Enrollment through the device grant and
+  the browser flow. "Enroll first, log in later". Rules from claims to profiles (ADR-0026).
+- Optional public web presence: ACME, `.well-known/magrathea` discovery, static landing page for join links on
+  each node (ADR-0019, ADR-0024).
 
 ## Phase 5 – Android
-- Kotlin/Compose app with a gomobile core: join with QR, link or OIDC, VpnService, automatic renewal.
+- Kotlin/Compose app with a gomobile core (Go client library): join with a file, a QR code (join link or
+  `MGJ1:`), a link or OIDC. VpnService, automatic renewal.
 - DNS, routes and exit nodes through VpnService. Simple mode and advanced mode.
 - Android App Links for the join URL (`assetlinks.json`), "Continue in app" on the landing page.
 - Approver functions: list of pending devices, approve or deny, show "add device" QR codes.
-- Review and approval of change proposals (push notification). Debug mode control.
+- Review and approval of change proposals. Optional push notification; without push, the app uses the overlay.
+  Debug mode control.
+- Passkeys through the Android Credential Manager.
 
 ## Phase 6 – Other platforms (stage 3)
 - Agent on macOS, Windows (wintun), FreeBSD, OpenBSD and NetBSD. The order is not yet decided.
