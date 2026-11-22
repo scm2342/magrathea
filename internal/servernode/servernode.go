@@ -280,6 +280,10 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	if rt.nebPub, err = x25519Public(priv); err != nil {
 		return nil, err
 	}
+	nodeCert, err := ReadNodeCert(dir)
+	if err != nil {
+		return nil, err
+	}
 	fp, err := hex.DecodeString(cfg.Fingerprint)
 	if err != nil {
 		return nil, fmt.Errorf("servernode: network fingerprint: %w", err)
@@ -305,7 +309,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	}
 	rt.closers = append(rt.closers, rt.raft.Close)
 	rt.srv, err = server.New(server.Config{NodeID: cfg.NodeID, NodeKey: rt.nodeKey, CA: ca, State: state, Local: local,
-		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log})
+		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert})
 	if err != nil {
 		return nil, err
 	}

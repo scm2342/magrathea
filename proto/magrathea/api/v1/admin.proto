@@ -14,6 +14,34 @@ service AdminService {
   rpc GetPolicy(GetPolicyRequest) returns (GetPolicyResponse);
   rpc ListAuditEvents(ListAuditEventsRequest) returns (ListAuditEventsResponse);
   rpc GetClusterStatus(GetClusterStatusRequest) returns (GetClusterStatusResponse);
+  rpc ListProfiles(ListProfilesRequest) returns (ListProfilesResponse);
+  // The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
+  // token value; only its hash is in the state. The value is not stored and not logged.
+  rpc MakeJoinDescriptor(MakeJoinDescriptorRequest) returns (MakeJoinDescriptorResponse);
+}
+
+message Profile {
+  string id = 1;
+  string name = 2;
+  int64 outage_budget_ms = 3;
+  int64 bootstrap_lifetime_ms = 4;
+  string approval_mode = 5;
+  repeated string groups = 6;
+}
+
+message ListProfilesRequest {}
+
+message ListProfilesResponse {
+  repeated Profile profiles = 1;
+}
+
+message MakeJoinDescriptorRequest {
+  string token = 1;
+}
+
+message MakeJoinDescriptorResponse {
+  string text = 1; // MGJ1:<base45> (QR code and join file)
+  string link = 2; // https://<join host>/j#v1.… (empty without a join host)
 }
 
 message Device {

@@ -58,6 +58,17 @@ Phase 1 step 7c (`internal/agent`, `magrathea join`, `magrathea agent`):
 - At the start, the stored manifest chain is verified again from version 1 against the fingerprint.
 - Not yet (step 9): the dead-man rollback, the random delay of the renewal, key rotation.
 
+Phase 1 step 7d (minimal admin path, `internal/admin`, `magrathea admin`):
+- The CLI uses the signing key of the agent of the same host (`-dir`, Phase 1: as root or the agent user). It makes
+  a change set on the current revision (`PreviewChangeSet` returns the base), signs and approves it (self-approval,
+  05), and submits it (`ChangeService.SubmitChangeSet`). The FSM checks the signatures and the roles. Sessions with
+  password and TOTP, and the agent socket for frontends (13), come in step 8.
+- `admin token create`: the CLI makes the token value; the change set has only its hash. Then the node signs the
+  descriptor (`AdminService.MakeJoinDescriptor`: only for a valid token of the state, only for `owner` or `admin`),
+  with its endpoints, its pin and its `NodeCert`. The token value is never in the Raft log.
+- Commands: `token create`, `profile put`, `group create`, `device list|approve|groups|suspend|activate|revoke`,
+  `policy set|show`.
+
 ## Changes that need a restart of Nebula
 
 From the spikes: a reload accepts a new certificate only with the same networks and curve, and new groups,

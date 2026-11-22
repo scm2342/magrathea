@@ -1,0 +1,247 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/generation"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/server"
+)
+
+const adminUsage = `usage: magrathea admin [-dir <agent dir>] <command>
+
+Commands (Phase 1; each change is a change set, signed with the key of this device and self-approved):
+  token create (-profile <name> | -user <login>) [-mode auto|holding|approval] [-uses N] [-valid 24h] [-out <file>]
+  profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b] [-strict-outbound]
+  group create <name>
+  device list
+  device approve <name>
+  device groups <name> [<group> …]
+  device suspend|activate|revoke <name>
+  policy set <file>
+  policy show
+`
+
+func adminMain(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("magrathea admin", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dir := fs.String("dir", defaultAgentDir, "state directory of the agent of this device")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	rest := fs.Args()
+	if len(rest) < 2 {
+		fmt.Fprint(stderr, adminUsage)
+		return 2
+	}
+	a := agent.New(agent.Options{Dir: *dir, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err := a.Load(); err != nil {
+		fmt.Fprintf(stderr, "magrathea admin: %v\n", err)
+		return 1
+	}
+	c := admin.New(a)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	err := adminCommand(ctx, c, rest[0], rest[1], rest[2:], stdout, stderr)
+	if err == errUsage {
+		fmt.Fprint(stderr, adminUsage)
+		return 2
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "magrathea admin: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+var errUsage = fmt.Errorf("usage")
+
+func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args []string, stdout, stderr io.Writer) error {
+	applied := func(rev uint64, err error) error {
+		if err == nil {
+			fmt.Fprintf(stdout, "Applied: revision %d\n", rev)
+		}
+		return err
+	}
+	switch noun + " " + verb {
+	case "token create":
+		return tokenCreate(ctx, c, args, stdout, stderr)
+	case "profile put":
+		return profilePut(ctx, c, args, stdout, stderr)
+	case "group create":
+		if len(args) != 1 {
+			return errUsage
+		}
+		id, err := c.NewID(ids.Group)
+		if err != nil {
+			return err
+		}
+		return applied(c.Submit(ctx, admin.Op(&raftv1.CreateGroup{Id: id, Name: args[0]})))
+	case "device list":
+		var resp *connect.Response[apiv1.ListDevicesResponse]
+		if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+			var err error
+			resp, err = s.ListDevices(ctx, connect.NewRequest(&apiv1.ListDevicesRequest{}))
+			return err
+		}); err != nil {
+			return err
+		}
+		for _, d := range resp.Msg.GetDevices() {
+			fmt.Fprintf(stdout, "%-20s %-12s %-15s %-8s %-20s %s\n", d.GetName(),
+				strings.ToLower(strings.TrimPrefix(d.GetState().String(), "DEVICE_STATE_")), d.GetIp4(),
+				d.GetVerificationCode(), d.GetOwner(), strings.Join(d.GetGroups(), ","))
+		}
+		return nil
+	case "device approve", "device suspend", "device activate", "device revoke", "device groups":
+		if len(args) < 1 || (verb != "groups" && len(args) != 1) {
+			return errUsage
+		}
+		d, err := c.Device(ctx, args[0])
+		if err != nil {
+			return err
+		}
+		switch verb {
+		case "approve":
+			return applied(c.Submit(ctx, admin.Op(&raftv1.ApproveDevice{DeviceId: d.GetId()})))
+		case "groups":
+			var gids []string
+			for _, g := range args[1:] {
+				id, err := c.GroupID(ctx, g)
+				if err != nil {
+					return err
+				}
+				gids = append(gids, id)
+			}
+			return applied(c.Submit(ctx, admin.Op(&raftv1.SetDeviceGroups{DeviceId: d.GetId(), GroupIds: gids})))
+		}
+		state := map[string]string{"suspend": "suspended", "activate": "active", "revoke": "revoked"}[verb]
+		return applied(c.Submit(ctx, admin.Op(&raftv1.SetDeviceState{DeviceId: d.GetId(), State: state})))
+	case "policy set":
+		if len(args) != 1 {
+			return errUsage
+		}
+		text, err := os.ReadFile(args[0])
+		if err != nil {
+			return err
+		}
+		return applied(c.Submit(ctx, admin.Op(&raftv1.SetPolicy{Text: string(text)})))
+	case "policy show":
+		return c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+			resp, err := s.GetPolicy(ctx, connect.NewRequest(&apiv1.GetPolicyRequest{}))
+			if err == nil {
+				fmt.Fprintf(stdout, "# revision %d\n%s", resp.Msg.GetRevision(), resp.Msg.GetText())
+			}
+			return err
+		})
+	}
+	return errUsage
+}
+
+func tokenCreate(ctx context.Context, c *admin.Client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("token create", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	profile := fs.String("profile", "", "profile of the new devices")
+	user := fs.String("user", "", "login of the owner of the new device")
+	mode := fs.String("mode", "auto", "approval mode: auto, holding or approval")
+	uses := fs.Uint("uses", 1, "number of devices (0: no limit)")
+	valid := fs.Duration("valid", 24*time.Hour, "validity of the token")
+	out := fs.String("out", "", "write the join file (MGJ1 text) to this file")
+	if err := fs.Parse(args); err != nil || (*profile == "") == (*user == "") {
+		return errUsage
+	}
+	value, err := server.NewToken(rand.Reader)
+	if err != nil {
+		return err
+	}
+	id, err := c.NewID(ids.Token)
+	if err != nil {
+		return err
+	}
+	h := sha256.Sum256([]byte(value))
+	t := &raftv1.CreateToken{Id: id, Hash: h[:], ApprovalMode: *mode, MaxUses: uint32(*uses),
+		ExpiresMs: time.Now().Add(*valid).UnixMilli()}
+	if *profile != "" {
+		p, err := c.Profile(ctx, *profile)
+		if err != nil {
+			return err
+		}
+		if p == nil {
+			return fmt.Errorf("no profile %q (make it with: magrathea admin profile put -name %s)", *profile, *profile)
+		}
+		t.Kind, t.ProfileId = "profile", p.GetId()
+	} else {
+		if t.UserId, err = c.UserID(ctx, *user); err != nil {
+			return err
+		}
+		t.Kind = "user"
+	}
+	if _, err := c.Submit(ctx, admin.Op(t)); err != nil {
+		return err
+	}
+	text, err := c.JoinDescriptor(ctx, value)
+	if err != nil {
+		return err
+	}
+	if *out != "" {
+		if err := generation.WriteFileAtomic(*out, []byte(text+"\n"), 0o600); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Join file: %s\n", *out)
+	}
+	fmt.Fprintln(stdout, text)
+	return nil
+}
+
+func profilePut(ctx context.Context, c *admin.Client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("profile put", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	name := fs.String("name", "", "name of the profile")
+	budget := fs.Duration("outage-budget", 24*time.Hour, "outage budget B (plans/08): certificate lifetime 4/3 B")
+	boot := fs.Duration("bootstrap-lifetime", 90*24*time.Hour, "lifetime of the bootstrap certificate")
+	mode := fs.String("mode", "auto", "approval mode of the profile")
+	groups := fs.String("groups", "", "groups of the profile, separated by commas")
+	strict := fs.Bool("strict-outbound", false, "outbound rules only from the inbound rules of the peers")
+	if err := fs.Parse(args); err != nil || *name == "" {
+		return errUsage
+	}
+	p := &raftv1.PutProfile{Name: *name, OutageBudgetMs: budget.Milliseconds(), BootstrapLifetimeMs: boot.Milliseconds(),
+		ApprovalMode: *mode, StrictOutbound: *strict}
+	old, err := c.Profile(ctx, *name)
+	if err != nil {
+		return err
+	}
+	if old != nil {
+		p.Id = old.GetId()
+	} else if p.Id, err = c.NewID(ids.Profile); err != nil {
+		return err
+	}
+	for _, g := range strings.Split(*groups, ",") {
+		if g = strings.TrimSpace(g); g != "" {
+			id, err := c.GroupID(ctx, g)
+			if err != nil {
+				return err
+			}
+			p.GroupIds = append(p.GroupIds, id)
+		}
+	}
+	rev, err := c.Submit(ctx, admin.Op(p))
+	if err == nil {
+		fmt.Fprintf(stdout, "Applied: revision %d\n", rev)
+	}
+	return err
+}

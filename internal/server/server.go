@@ -47,6 +47,9 @@ type Config struct {
 	Now     func() time.Time // default time.Now
 	Logger  *slog.Logger     // default slog.Default
 	MaxWait time.Duration    // longest WatchConfig long-poll, default 55 s
+
+	APIEndpoints []string       // https://host:port of this node, for join descriptors
+	NodeCert     *signv1.Signed // NodeCert of the offline root (nil without a root)
 }
 
 // Server implements EnrollService and AgentService.
@@ -95,13 +98,18 @@ func (s *Server) TLSConfig() (*tls.Config, error) {
 	return tlspin.ServerConfig(cert), nil
 }
 
-// Handler returns the HTTP handler of the API. All calls except Enroll must be signed requests of a device.
+// Handler returns the HTTP handler of the API. All calls except Enroll and GetNetworkManifests must be signed
+// requests of a device.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	path, h := apiv1connect.NewEnrollServiceHandler(&enrollService{s})
 	mux.Handle(path, s.authenticate(h, apiv1connect.EnrollServiceEnrollProcedure,
 		apiv1connect.EnrollServiceGetNetworkManifestsProcedure))
 	path, h = apiv1connect.NewAgentServiceHandler(&agentService{s})
+	mux.Handle(path, s.authenticate(h))
+	path, h = apiv1connect.NewAdminServiceHandler(&adminService{s})
+	mux.Handle(path, s.authenticate(h))
+	path, h = apiv1connect.NewChangeServiceHandler(&changeService{s})
 	mux.Handle(path, s.authenticate(h))
 	return http.MaxBytesHandler(mux, maxRequestBody)
 }

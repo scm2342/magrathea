@@ -1,0 +1,233 @@
+// Package admin is the client side of the administration in the CLI (Phase 1): it makes change sets, signs them
+// with the device signing key, approves them (self-approval, plans/05) and submits them. The FSM checks the
+// signatures and the roles (plans/15, plans/16).
+package admin
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/sign"
+)
+
+// Client acts for the user of this device.
+type Client struct {
+	a         *agent.Agent
+	signer    sign.Signer
+	deviceID  string
+	networkID string
+	userID    string
+	Now       func() time.Time
+}
+
+// New returns a client for the enrolled agent a (loaded).
+func New(a *agent.Agent) *Client {
+	s, dev, net := a.Identity()
+	return &Client{a: a, signer: s, deviceID: dev, networkID: net, Now: time.Now}
+}
+
+// Admin calls the AdminService.
+func (c *Client) Admin(ctx context.Context, fn func(apiv1connect.AdminServiceClient) error) error {
+	return c.a.Call(ctx, func(h *http.Client, base string) error { return fn(apiv1connect.NewAdminServiceClient(h, base)) })
+}
+
+func (c *Client) change(ctx context.Context, fn func(apiv1connect.ChangeServiceClient) error) error {
+	return c.a.Call(ctx, func(h *http.Client, base string) error { return fn(apiv1connect.NewChangeServiceClient(h, base)) })
+}
+
+// User returns the user ID of this device (the owner).
+func (c *Client) User(ctx context.Context) (string, error) {
+	if c.userID != "" {
+		return c.userID, nil
+	}
+	var devs *connect.Response[apiv1.ListDevicesResponse]
+	var users *connect.Response[apiv1.ListUsersResponse]
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		var err error
+		if devs, err = s.ListDevices(ctx, connect.NewRequest(&apiv1.ListDevicesRequest{})); err != nil {
+			return err
+		}
+		users, err = s.ListUsers(ctx, connect.NewRequest(&apiv1.ListUsersRequest{}))
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	login := ""
+	for _, d := range devs.Msg.GetDevices() {
+		if d.GetId() == c.deviceID {
+			login = d.GetOwner()
+		}
+	}
+	for _, u := range users.Msg.GetUsers() {
+		if u.GetLogin() == login {
+			c.userID = u.GetId()
+			return c.userID, nil
+		}
+	}
+	return "", errors.New("admin: the owner of this device is not a user")
+}
+
+// NewID makes an ID for a new object.
+func (c *Client) NewID(prefix string) (string, error) { return ids.New(prefix, c.Now()) }
+
+// Submit makes a change set with the operations on the current revision, signs and approves it, and submits it.
+// It returns the new revision.
+func (c *Client) Submit(ctx context.Context, ops ...*raftv1.Operation) (uint64, error) {
+	user, err := c.User(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var prev *connect.Response[apiv1.PreviewChangeSetResponse]
+	if err := c.change(ctx, func(s apiv1connect.ChangeServiceClient) error {
+		var err error
+		prev, err = s.PreviewChangeSet(ctx, connect.NewRequest(&apiv1.PreviewChangeSetRequest{Operations: ops}))
+		return err
+	}); err != nil {
+		return 0, err
+	}
+	now := c.Now()
+	id, err := c.NewID(ids.ChangeSet)
+	if err != nil {
+		return 0, err
+	}
+	base := prev.Msg.GetBaseRevision()
+	cs, err := sign.SignMessage(sign.PurposeChangeSet, &raftv1.ChangeSet{Version: 1, Id: id, NetworkId: c.networkID,
+		BaseRevision: base, Operations: ops, AuthorUserId: user, CreatedMs: now.UnixMilli(),
+		ExpiresMs: now.Add(time.Hour).UnixMilli()}, c.signer)
+	if err != nil {
+		return 0, err
+	}
+	h := sha256.Sum256(cs.GetBody())
+	ap, err := sign.SignMessage(sign.PurposeApproval, &raftv1.Approval{Version: 1, ChangeSetHash: h[:], BaseRevision: base,
+		Decision: raftv1.Approval_DECISION_APPROVE, UserId: user, TimeMs: now.UnixMilli()}, c.signer)
+	if err != nil {
+		return 0, err
+	}
+	var resp *connect.Response[apiv1.SubmitChangeSetResponse]
+	if err := c.change(ctx, func(s apiv1connect.ChangeServiceClient) error {
+		var err error
+		resp, err = s.SubmitChangeSet(ctx, connect.NewRequest(&apiv1.SubmitChangeSetRequest{ChangeSet: cs, Approvals: []*signv1.Signed{ap}}))
+		return err
+	}); err != nil {
+		return 0, fmt.Errorf("admin: change set: %w", err)
+	}
+	return resp.Msg.GetRevision(), nil
+}
+
+// Device returns the device with the name (not revoked).
+func (c *Client) Device(ctx context.Context, name string) (*apiv1.Device, error) {
+	var resp *connect.Response[apiv1.ListDevicesResponse]
+	if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		var err error
+		resp, err = s.ListDevices(ctx, connect.NewRequest(&apiv1.ListDevicesRequest{}))
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	for _, d := range resp.Msg.GetDevices() {
+		if d.GetName() == name && d.GetState() != apiv1.DeviceState_DEVICE_STATE_REVOKED {
+			return d, nil
+		}
+	}
+	return nil, fmt.Errorf("admin: no device %q", name)
+}
+
+// Profile returns the profile with the name, or nil.
+func (c *Client) Profile(ctx context.Context, name string) (*apiv1.Profile, error) {
+	var resp *connect.Response[apiv1.ListProfilesResponse]
+	if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		var err error
+		resp, err = s.ListProfiles(ctx, connect.NewRequest(&apiv1.ListProfilesRequest{}))
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	for _, p := range resp.Msg.GetProfiles() {
+		if p.GetName() == name {
+			return p, nil
+		}
+	}
+	return nil, nil
+}
+
+// UserID returns the ID of the user with the login.
+func (c *Client) UserID(ctx context.Context, login string) (string, error) {
+	var resp *connect.Response[apiv1.ListUsersResponse]
+	if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		var err error
+		resp, err = s.ListUsers(ctx, connect.NewRequest(&apiv1.ListUsersRequest{}))
+		return err
+	}); err != nil {
+		return "", err
+	}
+	for _, u := range resp.Msg.GetUsers() {
+		if u.GetLogin() == login {
+			return u.GetId(), nil
+		}
+	}
+	return "", fmt.Errorf("admin: no user %q", login)
+}
+
+// GroupID returns the ID of the group with the name.
+func (c *Client) GroupID(ctx context.Context, name string) (string, error) {
+	var resp *connect.Response[apiv1.ListGroupsResponse]
+	if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		var err error
+		resp, err = s.ListGroups(ctx, connect.NewRequest(&apiv1.ListGroupsRequest{}))
+		return err
+	}); err != nil {
+		return "", err
+	}
+	for _, g := range resp.Msg.GetGroups() {
+		if g.GetName() == name {
+			return g.GetId(), nil
+		}
+	}
+	return "", fmt.Errorf("admin: no group %q", name)
+}
+
+// JoinDescriptor asks the node to sign a join descriptor for the token value.
+func (c *Client) JoinDescriptor(ctx context.Context, token string) (string, error) {
+	var resp *connect.Response[apiv1.MakeJoinDescriptorResponse]
+	if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		var err error
+		resp, err = s.MakeJoinDescriptor(ctx, connect.NewRequest(&apiv1.MakeJoinDescriptorRequest{Token: token}))
+		return err
+	}); err != nil {
+		return "", err
+	}
+	return resp.Msg.GetText(), nil
+}
+
+// Op wraps a domain operation.
+func Op(m any) *raftv1.Operation {
+	switch v := m.(type) {
+	case *raftv1.CreateGroup:
+		return &raftv1.Operation{Op: &raftv1.Operation_CreateGroup{CreateGroup: v}}
+	case *raftv1.SetDeviceGroups:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetDeviceGroups{SetDeviceGroups: v}}
+	case *raftv1.SetPolicy:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetPolicy{SetPolicy: v}}
+	case *raftv1.PutProfile:
+		return &raftv1.Operation{Op: &raftv1.Operation_PutProfile{PutProfile: v}}
+	case *raftv1.CreateToken:
+		return &raftv1.Operation{Op: &raftv1.Operation_CreateToken{CreateToken: v}}
+	case *raftv1.ApproveDevice:
+		return &raftv1.Operation{Op: &raftv1.Operation_ApproveDevice{ApproveDevice: v}}
+	case *raftv1.SetDeviceState:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetDeviceState{SetDeviceState: v}}
+	}
+	panic(fmt.Sprintf("admin: no operation for %T", m))
+}

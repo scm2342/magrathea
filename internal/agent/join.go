@@ -268,3 +268,23 @@ func retryable(ctx context.Context, err error) bool {
 	}
 	return false
 }
+
+// Call runs fn with an HTTP client (pinned TLS, signed requests of this device) for each address of the node,
+// until one answers (the same order and fallback as the agent).
+func (a *Agent) Call(ctx context.Context, fn func(h *http.Client, base string) error) error {
+	c := a.newClient()
+	var err error
+	for _, base := range c.bases() {
+		err = fn(c.http(base), base)
+		if !retryable(ctx, err) {
+			return err
+		}
+	}
+	return err
+}
+
+// Identity is the identity of the enrolled device: its signing key, its device ID and the network ID of the
+// verified manifest chain.
+func (a *Agent) Identity() (signer sign.Signer, deviceID, networkID string) {
+	return a.sign, a.state.DeviceID, a.chain.Current().GetNetworkId()
+}

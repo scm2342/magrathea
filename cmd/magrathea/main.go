@@ -1,5 +1,5 @@
-// Command magrathea is the single binary of Magrathea (plans/04). Subcommands: nebula, server, join, agent (more
-// follow in Phase 1).
+// Command magrathea is the single binary of Magrathea (plans/04). Subcommands: nebula, server, join, agent, admin
+// (more follow in Phase 1).
 package main
 
 import (
@@ -45,6 +45,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return joinMain(args[1:], os.Stdin, stdout, stderr)
 	case "agent":
 		return agentMain(args[1:], stderr)
+	case "admin":
+		return adminMain(args[1:], stdout, stderr)
 	case "version":
 		fmt.Fprintf(stdout, "magrathea %s (nebula %s)\n", Version, nebulaVersion)
 		return 0
@@ -66,6 +68,7 @@ Commands:
   server    init: make a network with this node; run: run the node
   join      enroll this device with a join file, MGJ1 text or join link
   agent     run the agent of this device
+  admin     administration with the key of this device (tokens, profiles, devices, policy)
   version   print the version
 `)
 }
