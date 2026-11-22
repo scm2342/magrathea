@@ -41,8 +41,8 @@ Spikes:
       `excludeRoute`).
 - [x] Cross-compile a static binary with Nebula for all targets of all stages (refer to 09). Make sure that no
       target needs cgo.
-- [x] Check the platforms of `modernc.org/sqlite` and `raft-boltdb` (now `raft-wal`). Make a list of the platforms that can run
-      `magrathea server` (for example, mips is possibly not available). Agents do not need SQLite replication.
+- [x] Check the platforms of `modernc.org/sqlite` and of the Raft log store (now `raft-wal`). Make a list of the
+      platforms that can run `magrathea server`. Result: not on mips and NetBSD arm64 (spike cross-sqlite).
 - [ ] Check the MCP clients: do they accept a Streamable HTTP endpoint with a TLS certificate that browsers do
       not trust? If not, `magrathea mcp` (stdio) is the main path without a public web presence.
 - [ ] Check the "Continue in app" intent URL from the landing page in the main Android browsers (refer to 03).
