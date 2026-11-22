@@ -56,8 +56,7 @@ the code:
 - [ ] API definition (`.proto`, Connect) for the services of Phase 1.
 - [x] Data model and Raft command catalog (plan 15).
 - [x] Final grammar and semantics of the policy language (plan 17).
-- [ ] Agent local state: directories, file modes, generations; the interface between the agent and the Nebula
-      child process (ADR-0009).
+- [x] Agent local state, processes, interface to Nebula, control loop (plan 18).
 - [x] Network defaults: plan 15 (question 68). Certificates: v2 (spike v1-v2).
 
 Implementation:
