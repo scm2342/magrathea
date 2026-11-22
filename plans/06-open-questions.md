@@ -116,3 +116,12 @@ with the context.
     false endpoints. Do we also sign this descriptor (offline root, or the network fingerprint as in the other
     channels)? A client without a known fingerprint still depends on the web PKI at the first join. Refer to
     IDEA-0007.
+64. **Routers** (09, 10): Nebula runs on routers, and we build Linux binaries for mips and arm. But the plans have
+    no router support:
+    - Which routers: OpenWrt, OPNsense and pfSense (FreeBSD), VyOS (Debian), MikroTik RouterOS (only containers)?
+    - Packages: OpenWrt uses its own package format and the UCI configuration. Do we make a package and a LuCI
+      page?
+    - Size: one Go binary with Nebula, the server, the TUI, the GUI and MCP is possibly larger than the free flash
+      of small routers. Do we make a small build (build tag `agent`: only the agent and Nebula)? Or do we use
+      the external mode with the Nebula package of the router?
+    - The main use is a router as a subnet gateway or an exit node (10). Which phase?
