@@ -20,9 +20,11 @@
 ```
 
 - **`magrathea server`** contains the API, the signer, the policy compiler, the replicated state store, the
-  enrollment endpoints and the web GUI files.
+  enrollment endpoints, the overlay DNS server, the MCP endpoint (Streamable HTTP), the monitoring endpoints (Prometheus, OTLP export,
+  monitoring stream for `magrathea monitor`; refer to 12) and the web GUI files.
 - **`magrathea agent`** (client) keeps the device identity key. It enrolls the device, renews the certificates
-  and receives the configuration. It operates in one of two modes:
+  and receives the configuration. It also configures DNS (stub resolver) and routes, and keeps the user
+  overrides (refer to 10). It operates in one of two modes:
   - *Embedded mode*: The agent starts `magrathea nebula` as a child process. This child process contains the
     `slackhq/nebula` library.
   - *External mode*: The agent writes `config.yml` and the certificates for a `nebula` from a distribution
@@ -33,8 +35,11 @@
 - **Android app** is a client (VpnService + Nebula through gomobile). It also has some admin functions: it can
   approve pending devices, and it can scan and show join QR codes.
 
-All frontends use one API (proposal: Connect/gRPC with a JSON mapping). Thus, the web GUI, the TUI and the
-mobile app use the same schema.
+All frontends use one API (proposal: Connect/gRPC with a JSON mapping). Thus, the web GUI, the TUI, the mobile
+app and the MCP server use the same schema. The MCP server is one more frontend (refer to 11).
+
+All changes to the configuration are change sets. The user reviews and approves them. Each applied change set
+makes a revision (refer to 11).
 
 ### Process model
 
@@ -116,14 +121,19 @@ The admin writes rules. Examples:
 allow  from group:developers  to group:staging-servers  tcp/22,443
 allow  from user:alice        to device:nas             any
 allow  from group:all         to group:lighthouses      icmp
+allow  from group:developers  to route:office-lan       tcp/443
+allow  from group:remote      to exit:eu-1              any
 ```
+
+Destinations `route:` and `exit:` give rules on the gateway, with `local_cidr` (refer to 10).
 
 The compiler makes this output for each host:
 - `firewall.inbound`: one rule for each policy rule where the `to` selector matches the host. The rules use
   `groups`, `host` or `cidr`, as Nebula supports them.
 - `firewall.outbound`: by default, all traffic (the Nebula convention). Strict outbound rules are optional.
-- `static_host_map`, `lighthouse.hosts`, `relay.relays`, `unsafe_routes`, `pki.blocklist`, tun settings and
-  DNS settings.
+- `static_host_map`, `lighthouse.hosts`, `relay.relays`, `tun.unsafe_routes`, `pki.blocklist` and tun
+  settings.
+- The Magrathea settings for the agent: DNS mode and zones, exit nodes, override rules (refer to 10).
 
 The compiler also adds **invariants**. The admin cannot remove them. Refer to
 [08-resilience.md](08-resilience.md), G7.

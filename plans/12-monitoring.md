@@ -1,0 +1,114 @@
+# 12 – Monitoring
+
+Magrathea supplies metrics, logs and traces. It supports at a minimum:
+- Prometheus (metrics, pull);
+- structured logs;
+- OpenTelemetry (OTLP: traces, metrics, logs, push).
+
+Admins can start one command on their workstation. This command shows the telemetry of all server nodes
+(ADR-0023).
+
+## Principles
+
+- **Monitoring must not affect the data plane or the control plane.** Exporters use bounded queues. If a
+  collector is slow or not available, the exporter drops data. It does not block.
+- **No central dependency.** Each node exports its own telemetry. A failure of one node does not stop the
+  telemetry of the other nodes.
+- **No secrets in telemetry.** Keys, tokens and request signatures never go into metrics, logs or traces.
+- **Privacy:** Labels and log fields do not contain email addresses or user names by default. They use device
+  IDs and user IDs. The admin can turn on names.
+- **Clients are not monitored centrally by default.** The telemetry of user devices is available only through the
+  debug mode (ADR-0022). Service devices can export telemetry if their profile permits it.
+
+## Signals
+
+### Metrics (Prometheus)
+
+| Location | Endpoint | Access |
+|----------|----------|--------|
+| `magrathea server` | `/metrics` on the Nebula IP of the node | Nebula firewall: only group `mg:monitoring` (an invariant if monitoring is on) + bearer token |
+| `magrathea agent` | `/metrics` on `127.0.0.1` | local only. Service devices: optionally on the Nebula IP for `mg:monitoring` |
+| Nebula child process | Nebula `stats` (Prometheus) on a local socket | the agent or server reads it and exports it with the prefix `nebula_` |
+
+Important server metrics:
+- **Raft**: leader, term, commit index, apply lag, voters, non-voters, quorum (0/1).
+- **Replica**: staleness (seconds since the last contact with the leader), revision number.
+- **PKI**: certificates issued (by type and result), renewals (by result), CA expiry (seconds), the shortest
+  remaining validity of the fleet in relation to the outage budget B.
+- **Enrollment**: requests by channel, approval mode and result. Pending devices. Tokens used.
+- **Change sets**: by state, age of the oldest proposal, revisions applied.
+- **IP pool leases**: free addresses for each node.
+- **DNS**: queries by zone and result.
+- **MCP and API**: calls by tool or method, latency, errors, sessions.
+- **Audit log**: replication lag.
+- **Devices**: count by state and platform, last contact (histogram). Metrics for each device are optional,
+  because they give high cardinality.
+
+Important agent metrics: time to certificate expiry, last renewal result, configuration generation, rollbacks,
+tunnels, handshakes, lighthouse and relay state, DNS stub cache hits.
+
+### Logs
+
+- Structured logs with Go `log/slog`. Format: JSON or text. Output: stdout/journald, and OTLP if configured.
+- Log levels for each component (api, raft, pki, enroll, dns, mcp, agent, nebula). The admin can change them
+  through a change set. The user of a device can change them in advanced mode.
+- Each node keeps a **ring buffer** of the recent logs in memory (bounded). `magrathea monitor` reads it. Thus,
+  log tailing is possible without a collector.
+- The **audit log** is separate from the operational logs (refer to 11). It can also go to OTLP or syslog.
+
+### Traces (OpenTelemetry)
+
+- Spans for API calls, enrollment, renewal, signing, Raft apply, policy compile, change set review and apply,
+  MCP calls and DNS queries (sampled).
+- The trace context goes from the agent to the server and from a follower to the leader. Thus, one trace shows a
+  full enrollment or a forwarded write.
+- Each node keeps a ring buffer of recent spans in memory (bounded, sampled). `magrathea monitor` reads it.
+
+### OTLP export
+
+- The admin configures OTLP endpoints in the network settings (change set). All server nodes then export to
+  them (gRPC or HTTP, with TLS).
+- Service devices export to the same endpoints if their profile permits it.
+- Use the OpenTelemetry Go SDK.
+
+### Health
+
+- `/healthz` (the process runs) and `/readyz` (the node can serve renewals) on each server node. Use them for
+  systemd, containers and load balancers.
+
+## `magrathea monitor` (cluster-wide command)
+
+The admin starts this command on a workstation. It works like `magrathea mcp`: it uses the session of the admin
+and connects to all server nodes through Nebula. It needs the `monitor` permission.
+
+```
+magrathea monitor serve                 # expose the telemetry of all servers locally
+  --prometheus 127.0.0.1:9464           #   /metrics: metrics of all nodes, with the label node=<name>
+                                        #   /sd: Prometheus HTTP service discovery for the nodes (through this proxy)
+  --otlp-forward http://localhost:4317  #   send the logs and spans of all nodes to a local collector
+magrathea monitor logs  [--node all] [--level warn] [--component raft] [--follow] [--json]
+magrathea monitor traces [--node all] [--operation enroll] [--follow]
+magrathea monitor top                   # live summary in the terminal: nodes, quorum, renewals, errors
+```
+
+- The command reads from the monitoring API of each node (a Connect stream). It does not need an external
+  collector.
+- If a node is not reachable, the command shows this and continues with the other nodes.
+- The command does not open a port on a public interface. The default bind address is `127.0.0.1`.
+- The server records each monitoring session in the audit log.
+- MCP has read tools for the same data (for example, `get_metrics`, `tail_logs`, `get_traces`).
+
+## Content that we supply
+
+- **Grafana dashboards**: cluster health, PKI and renewals, enrollment, change sets, devices, Nebula.
+- **Prometheus alert rules**:
+  - no quorum; a node is down;
+  - the replica staleness is too high;
+  - a CA expires soon;
+  - the shortest validity in the fleet is less than 50 % of B;
+  - renewal failures increase;
+  - an IP pool lease is almost empty;
+  - a proposal is old.
+- **Nix**: `nix run .#monitoring-stack` starts a local stack (Prometheus, Grafana, Loki, Tempo or an OTel
+  collector) with the dashboards. Use it with `magrathea monitor serve` and with the devshell command
+  `run-cluster`. A NixOS module option `services.magrathea.monitoring` configures the same for servers.

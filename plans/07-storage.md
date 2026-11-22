@@ -48,6 +48,8 @@
   not change the quorum. Use them for many small lighthouses.
 - **Change notifications**: `Apply` increments a configuration revision for each affected host. The long-poll or
   stream of the agent operates on all nodes. All nodes have the same revision.
+- **Change sets and revisions** (refer to 11): Change sets are replicated state. The application of an approved
+  change set is one Raft command. It makes a revision with a hash of the previous revision.
 - **Write forwarding**: Followers send writes to the leader through the internal API (Nebula). rqlite and Consul
   use the same method.
 

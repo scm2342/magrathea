@@ -17,3 +17,13 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0011](0011-delay-platforms-that-need-a-purchase.md) | Delay platforms that need a purchase | Accepted |
 | [ADR-0012](0012-hosted-service-for-package-repositories.md) | Hosted service for package repositories | Accepted |
 | [ADR-0013](0013-order-of-platform-support.md) | Order of platform support | Accepted |
+| [ADR-0014](0014-security-does-not-depend-on-the-client.md) | Security does not depend on the client | Accepted |
+| [ADR-0015](0015-dns-service-in-the-nebula-network.md) | DNS service in the Nebula network | Proposed |
+| [ADR-0016](0016-routing-subnet-gateways-and-exit-nodes.md) | Routing: subnet gateways and exit nodes | Proposed |
+| [ADR-0017](0017-client-settings-with-user-overrides-in-advanced-mode.md) | Client settings with user overrides in advanced mode | Accepted |
+| [ADR-0018](0018-mdm-support-at-a-later-time.md) | MDM support at a later time | Accepted |
+| [ADR-0019](0019-one-join-url-for-installation-and-onboarding.md) | One join URL for installation and onboarding | Proposed |
+| [ADR-0020](0020-embedded-mcp-server.md) | Embedded MCP server | Accepted |
+| [ADR-0021](0021-change-proposals-and-a-versioned-audited-configuration.md) | Change proposals and a versioned, audited configuration | Accepted |
+| [ADR-0022](0022-opt-in-debug-mode-for-clients.md) | Opt-in debug mode for clients | Accepted |
+| [ADR-0023](0023-monitoring-with-prometheus-logs-and-opentelemetry.md) | Monitoring with Prometheus, logs and OpenTelemetry | Accepted |

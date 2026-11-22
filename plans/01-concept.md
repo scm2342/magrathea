@@ -26,7 +26,15 @@ Nebula is a good overlay network, but it has no management system.
 4. **Easy onboarding.** The user installs the client. Then the user joins with a QR code, a join file, a join
    link, a domain (`.well-known`) or an OIDC login. The admin sets the result for new devices: automatic approval
    with the permissions of the user, a holding zone, or manual approval.
-5. **Three frontends:** a TUI, a web GUI and an Android app. The client supports the same platforms as Nebula.
+5. **Network services.** Magrathea supplies DNS for the overlay, subnet gateways and exit nodes. The admin
+   configures them. The user can override some settings in an advanced mode. Refer to
+   [10-network-services-and-client-settings.md](10-network-services-and-client-settings.md).
+6. **MCP server, change review and debug mode.** An embedded MCP server offers what the user can do. Changes
+   from MCP are proposals. The user reviews them in a Magrathea UI. All changes make audited revisions. Clients
+   can opt in to a debug mode. Refer to [11-mcp-changes-and-debugging.md](11-mcp-changes-and-debugging.md).
+7. **Monitoring.** Prometheus, structured logs and OpenTelemetry. `magrathea monitor` shows the telemetry of all
+   server nodes on the workstation of the admin. Refer to [12-monitoring.md](12-monitoring.md).
+8. **Three frontends:** a TUI, a web GUI and an Android app. The client supports the same platforms as Nebula.
    The order of support is: Linux, then Android, then all other platforms (ADR-0013).
 
 ## Design priorities
@@ -42,6 +50,8 @@ Rules for conflicts:
   key.
 - If security and resilience conflict, the default is the secure option. The admin can select the resilient
   option explicitly, and the documentation tells the risk. Each conflict is in the relevant document.
+- Security must not depend on the client (ADR-0014). Each security control is on a host that the client does
+  not control.
 - Ease of use must not decrease security or resilience. Instead, make the secure and resilient path the easy
   path. Examples: automatic renewal, QR join, invariants that the admin cannot break.
 
@@ -67,6 +77,11 @@ Network         one Nebula overlay (CIDRs, certificate version v1/v2, settings)
  │    └─ state          pending | quarantined | active | suspended | revoked
  ├─ Group       a named set; it is in the `groups` field of the certificate
  ├─ Policy      rules: "from <selector> to <selector> allow <protocol/port>"
+ ├─ Route       a CIDR behind gateway devices, or an exit node (0.0.0.0/0, ::/0)
+ ├─ DNS zone    overlay zone with device records and admin records
+ ├─ Setting     a client setting with a value for each layer and an override rule
+ ├─ ChangeSet   typed operations with a base revision; state draft | proposed | approved | applied | …
+ ├─ Revision    an applied change set; hash chain; author, approvers, origin
  ├─ Profile     a template for new devices (groups, outage budget, lighthouse/relay flags, unsafe_routes)
  └─ Enrollment  a join token, a join link or an OIDC rule, with its approval mode
 ```

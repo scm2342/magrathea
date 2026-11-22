@@ -20,6 +20,7 @@ Magrathea and the countermeasures.
 | G3 | There is no consensus between lighthouses. Thus, split brain cannot occur. | Each partition continues to operate alone. | Renewals use the local replica (AP). Only admin writes use Raft (CP). |
 | G4 | The CA can be offline. Each host verifies certificates offline. Certificates have a long life. | The fleet operates during a **total** Magrathea outage, for a known **outage budget**. | Lifetime = outage budget + renewal interval. Lighthouses and server nodes renew themselves. |
 | G5 | A host starts from its local configuration. It does not need the network for this. | The same. No Magrathea node is necessary to start a host. | The agent keeps the last-known-good certificate, configuration, CA bundle and endpoint list. It starts Nebula from them **before** it connects to Magrathea. |
+| G5a | (new) Names in the overlay resolve. | Names resolve when no Magrathea node is reachable. | The agent stub resolver answers from a local cache of the overlay zone (refer to 10). |
 | G6 | Hosts with entries in `static_host_map` connect without lighthouses. | The agent connects to Magrathea without lighthouses and without DNS. | Each host has the underlay addresses of all server nodes in its `static_host_map` and in the endpoint list of the agent. |
 | G7 | A bad configuration on one host has an effect only on that host. | **A central error must not stop the fleet.** | Validation, invariants, rollback in the agent, staged rollout (refer to G7 below). |
 | G8 | You can replace a lighthouse without coordination. | You can lose a node permanently. You can also lose the quorum permanently. | Non-voters, `recover --from-local` on each node, rules for the placement of voters (refer to G8 below). |
@@ -91,10 +92,12 @@ mode. Magrathea uses these countermeasures:
 3. **Validation and dead-man rollback in the agent.** The agent validates a new configuration and applies it.
    Then it must connect to one or more Magrathea nodes and one or more lighthouses in N seconds. If this fails,
    the agent goes back to the last-known-good configuration. It then reports the failure.
-4. **Staged rollout.** Some policy changes have an effect on more than X hosts. Magrathea sends these changes
+4. **Review and revisions.** Each change is a change set with a review of its effects. A rollback to an older
+   revision is one change set (refer to 11).
+5. **Staged rollout.** Some policy changes have an effect on more than X hosts. Magrathea sends these changes
    first to a canary set. It waits for the health reports of the canaries. Then it sends the change to all
    hosts. The admin can skip this with `--now`.
-5. **Atomic local state.** The agent writes to a temporary file, does fsync, and then renames the file. It keeps
+6. **Atomic local state.** The agent writes to a temporary file, does fsync, and then renames the file. It keeps
    the last 3 known-good generations.
 
 ## G1: process model

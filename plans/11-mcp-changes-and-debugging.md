@@ -1,0 +1,160 @@
+# 11 – MCP server, change review and debug mode
+
+This document describes three related parts:
+1. the embedded MCP server (ADR-0020);
+2. change proposals with review, and the versioned, audited configuration (ADR-0021);
+3. the debug mode for clients (ADR-0022).
+
+## 1. MCP server
+
+### Transports
+
+| Transport | Command / endpoint | Authentication | Use |
+|-----------|--------------------|----------------|-----|
+| stdio | `magrathea mcp` | the session of the local CLI user (same as `magrathea admin …`) | AI tools on the workstation of the admin or user |
+| stdio, local agent | `magrathea mcp --local` | permission on the local agent socket | state of the own device; no network access necessary |
+| Streamable HTTP | `https://<node>/mcp` on each server node | OAuth 2.1 (MCP authorization). Magrathea is the authorization server. Login through local users or OIDC. | remote AI tools and agents |
+
+- Use the official Go SDK (`github.com/modelcontextprotocol/go-sdk`). It supports the two transports.
+- By default, the Streamable HTTP endpoint is available **only through Nebula**. The admin can also make it
+  available on the public endpoint.
+- Each node supplies the MCP endpoint. Read tools use the local replica. Thus, the MCP server has the same
+  resilience as the API (refer to 08).
+
+### Principle: the MCP server offers what the user can do
+
+- The MCP server is one more frontend on the same API, like the TUI, the web GUI and the app.
+- An MCP session has **the permissions of its user, or fewer**. It never has more permissions.
+- The user can give a session a smaller scope. Examples: read-only, only one group of devices.
+- The admin can set a maximum MCP scope for each role. Example: MCP sessions of `viewer` are always read-only.
+- The tools come from the API definition (protobuf). Each tool has MCP annotations (`readOnlyHint`,
+  `destructiveHint`, `idempotentHint`).
+
+### Tool classes
+
+| Class | Examples | Approval |
+|-------|----------|----------|
+| **Read** | list devices, users, groups, routes; show policy; show certificate expiry; show cluster health; show the audit log; show revisions | none |
+| **Analyze** | "can A reach B on tcp/22?" (explain with the rules); simulate a policy change; compare two revisions; find unused rules; diagnose a device | none |
+| **Propose** | change policy, groups, routes, DNS records, settings, profiles; approve a pending device; revoke a device; make a join token | **a change proposal**. Nothing changes until the user approves it in a Magrathea UI (refer to part 2). |
+| **Debug** | state, logs and metrics of a client in debug mode (refer to part 3) | the debug mode of the client must be active |
+| **Never** | read private keys, CA keys, tokens in clear text; approve a proposal; enable the debug mode of a client | not available through MCP |
+
+The MCP server also supplies:
+- **Resources**: the network map, the policy as text, the documentation of the policy language.
+- **Prompts**: for example, "diagnose the connection between A and B" or "review my policy for problems".
+
+### Security of the MCP server
+
+- **Secrets never go through MCP.** The LLM provider can see all MCP data. Thus, the MCP server never returns
+  private keys, CA keys, join tokens or OIDC secrets. A join token from a proposal goes only to the Magrathea UI.
+- **Prompt injection**: Data in the network (device names, user names, posture reports, logs) can contain text
+  that tries to control the AI. Thus:
+  - An MCP session can only propose changes. A human approves them in a Magrathea UI.
+  - The review shows the diff and the effects that **Magrathea** calculates. It does not show a summary from the
+    AI.
+  - The MCP server marks data from clients as untrusted (ADR-0014).
+- **No approval through MCP elicitation.** The MCP client (the AI tool) controls the elicitation UI. Magrathea
+  cannot trust that UI. Approval is possible only in a Magrathea UI.
+- **Data minimization**: The admin can hide some fields from MCP (for example, email addresses, underlay IPs).
+- All MCP calls that propose or debug go into the audit log, with the session, the user and the MCP client name.
+
+## 2. Change proposals, review and revisions
+
+### All changes go through change sets
+
+Each change to the replicated configuration is a **change set**, from all frontends: TUI, web GUI, app, CLI,
+MCP. This gives one path for review, audit and rollback.
+
+```
+draft ──► proposed ──► approved ──► applied (new revision)
+              │             │
+              ├─► rejected  └─► (canary rollout, refer to 08 G7)
+              ├─► expired
+              └─► conflict ──► rebased ──► proposed (review again)
+```
+
+- A change set contains typed operations (the same domain commands as the Raft log, refer to 07). It has a base
+  revision.
+- **Proposed by MCP**: The change set waits for the user. The UIs of the user show a notification (TUI badge, web
+  GUI, Android push).
+- **Made in a UI**: The user makes and approves the change set in one step. High-risk changes still need a
+  step-up (see below).
+- If the base revision changes before the approval, Magrathea rebases the change set automatically. If there is a
+  conflict, the user must review it again.
+- A proposal expires after a time (default: 7 days).
+
+### Review
+
+The review screen (TUI, web GUI, app, and `magrathea change show` in the CLI) shows:
+- the diff of the configuration (as text, in the policy language);
+- the **effects** that the compiler calculates:
+  - the reachability diff (example: "group:developers gets tcp/22 to 14 hosts");
+  - the hosts that get a new configuration, and the devices that get new certificates;
+  - the risk class;
+- the origin: user, frontend, MCP client name and session.
+
+### Risk classes and approval rules
+
+| Risk class | Examples | Default approval |
+|------------|----------|------------------|
+| low | DNS record, description, rename, narrower rule | the user (self-approval) |
+| medium | new rule, new group membership, approve a pending device, new route | the user, with step-up (WebAuthn or new login) |
+| high | wider access to many hosts, exit node changes, revoke many devices, settings with `locked` | step-up; four-eyes if the network has two or more admins |
+| critical | CA bundle, node membership, offline-root operations, RBAC changes | four-eyes (another admin) + step-up; node membership also needs the offline root key |
+
+- The admin can make the rules stricter. To make them less strict, the admin needs a critical change set.
+- A user without an admin role can propose changes only to the own devices (settings, names). The user approves
+  them in the own UI.
+
+### Versioned, audited configuration
+
+- Each applied change set makes a new **revision** with a number that increases by one.
+- Each revision contains: the operations, the author, the approvers, the origin, the time, the base revision and
+  the hash of the previous revision (**hash chain**). Thus, a change of old revisions is visible.
+- **Rollback**: Make a new change set that reverts a revision. The history stays complete.
+- The full configuration of a revision can be exported as text (YAML). Use this for backups and for a Git
+  repository. Import of text through a change set (GitOps) is a later option.
+- The audit log also records approvals, rejections, logins, debug queries and MCP sessions. Each node keeps the
+  audit log locally and replicates it (refer to 07).
+- Revisions and change sets are replicated state. Thus, approval and application need quorum (refer to 08, G3).
+  Reads of revisions and of the audit log use the local replica.
+
+## 3. Debug mode
+
+### Development
+
+During development, the MCP server helps to examine the system:
+- The devshell command `run-cluster` starts a local test cluster (server nodes and agents in network namespaces
+  or NixOS VMs). An MCP client connects to all nodes.
+- Debug tools on servers: Raft state, FSM revision, replication lag, IP pool leases, compiler output for each
+  host.
+- Debug tools on agents: certificate metadata, configuration generations and rollbacks, Nebula host map,
+  tunnels, relays, lighthouse queries, routes, DNS cache, logs, metrics.
+- **Dev builds only**: A build with the Go build tag `dev` can apply change sets without review on a network that
+  `server init --dev` made. A release build does not contain this code. Thus, a production network cannot use
+  this function.
+
+### Debug mode on clients in a running network
+
+A client can **opt in** to a debug mode. Admins (and their MCP sessions) can then examine the state and the shape
+of the client.
+
+| Property | Design |
+|----------|--------|
+| Who enables it | The **user of the device**, on the device (UI in advanced mode, or `magrathea debug enable`). An admin can **request** it; the user confirms on the device. |
+| Service devices | Devices without a human owner (servers): the admin can enable debug mode, if the profile permits it. |
+| Duration | limited, default 4 hours, maximum 7 days. Then it stops automatically. The user can stop it at any time. |
+| Scope | the user selects: `state` (configuration, settings, overrides, certificate metadata, versions, platform), `network` (host map, tunnels, relays, routes, DNS), `logs` (with level), `metrics`. |
+| Never included | private keys, tokens, traffic content, packet capture, remote commands. Debug mode is **read-only**. It never lets an admin change the client. |
+| Transport | The agent already has a connection to Magrathea (long-poll or stream). The debug queries go through this connection. No new inbound firewall rule is necessary. |
+| Visibility | The client shows "debug mode active until …" and a list of all queries. The server records each query in the audit log. |
+| Who can query | admins with the `debugger` permission, and their MCP sessions with the debug scope |
+| Admin policy | The admin can forbid debug mode for a profile. The admin cannot enable it on a user device without the user. |
+
+- The client signs its debug answers with its identity key. But the data is untrusted (ADR-0014). Use it for
+  diagnosis, not for security decisions.
+- MCP tools: `debug_list_clients`, `debug_get_state`, `debug_get_network`, `debug_get_logs`,
+  `debug_get_metrics`, `debug_compare_with_expected` (compares the client state with the compiled
+  configuration).
+- Without debug mode, Magrathea knows only the posture report of the client (refer to 10).

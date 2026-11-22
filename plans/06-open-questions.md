@@ -34,3 +34,19 @@
     send code to the fleet. If this is too difficult, do not include self-update.
 19. **Order of the stage 3 platforms**: macOS, Windows, FreeBSD, OpenBSD, NetBSD, iOS. Which order? Refer to 09
     and ADR-0013.
+20. **Default overlay DNS zone**: `<network>.internal`, or a subdomain of a domain of the organization?
+21. **Kill switch default** for `default-on` exit nodes: off (ease of use) or on?
+22. **Override rules**: Are the defaults in 10 correct? Must the admin be able to set `simple` for DNS?
+23. **MDM**: Which platform first, when we start the investigation?
+24. **Desktop URL handler**: Do we register a URL handler on desktops, so that a join link opens the agent? This
+    needs a local privileged action (for example, polkit). Or do we keep the command on the landing page?
+25. **Join host**: Does each organization use its own join host? Or do we also offer a public landing page
+    (static, the token stays in the fragment)? A public page adds a central dependency.
+26. **Risk classes**: Are the default approval rules in 11 correct? Do we permit auto-approval for some
+    operation classes (default: no)?
+27. **MCP over the public endpoint**: Only through Nebula (default), or also public, if the admin selects it?
+28. **MCP data minimization**: Which fields does the MCP server hide by default (email addresses, underlay IPs)?
+29. **Debug mode for service devices**: May the admin enable it without a human, if the profile permits it?
+30. **Metrics for each device** on the servers: off by default (cardinality)? For which fleet size is "on"
+    acceptable?
+31. **Telemetry of service devices**: Is "export through OTLP if the profile permits it" sufficient?

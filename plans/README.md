@@ -15,6 +15,9 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [07-storage.md](07-storage.md) | Database: requirements, options, decision |
 | [08-resilience.md](08-resilience.md) | How Magrathea keeps the resilience guarantees of Nebula |
 | [09-build-and-distribution.md](09-build-and-distribution.md) | Nix build, targets, package formats, delivery channels |
+| [10-network-services-and-client-settings.md](10-network-services-and-client-settings.md) | DNS, subnet gateways, exit nodes, user overrides, MDM |
+| [11-mcp-changes-and-debugging.md](11-mcp-changes-and-debugging.md) | MCP server, change proposals and review, revisions, debug mode |
+| [12-monitoring.md](12-monitoring.md) | Prometheus, logs, OpenTelemetry, `magrathea monitor` |
 
 Decisions are in [`../adr/`](../adr/README.md). The presentation is in [`../docs/`](../docs/README.md).
 

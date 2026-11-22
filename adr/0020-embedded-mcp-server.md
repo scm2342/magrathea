@@ -1,0 +1,26 @@
+# ADR-0020: Embedded MCP server
+
+- Status: Accepted
+- Date: 2026-11-22
+
+## Context
+
+Users and admins work more and more with AI tools. Developers also need a good way to examine the system. An MCP
+server gives AI tools access to Magrathea.
+
+## Decision
+
+- Embed an MCP server from the start, with the official Go SDK.
+- Transports: stdio (`magrathea mcp`, `magrathea mcp --local`) and Streamable HTTP (`/mcp` on each server node,
+  by default only through Nebula, OAuth 2.1).
+- The MCP server offers what the user can do. A session has the permissions of its user, or fewer.
+- Read and analyze tools need no approval. Tools that change something only make a change proposal (ADR-0021).
+- Secrets never go through MCP. Approval and enabling the debug mode are not available through MCP.
+
+## Consequences
+
+- AI tools can explain and diagnose the network without risk.
+- A human must review each change. Prompt injection cannot change the network directly.
+- The MCP tools come from the API definition. Thus, they stay the same as the API.
+- MCP data goes to the LLM provider of the user. The admin can hide some fields.
+- Refer to `plans/11-mcp-changes-and-debugging.md`.

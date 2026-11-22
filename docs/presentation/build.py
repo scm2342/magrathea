@@ -8,7 +8,7 @@ import sys
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
@@ -143,7 +143,11 @@ def box(slide, left, top, width, height, lines, fill=TEAL_LIGHT, line=TEAL, size
 
 
 def arrow(slide, x1, y1, x2, y2, color=GREY, both=False, width=1.75):
-    c = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, x1, y1, x2, y2)
+    # A freeform line, not a connector: LibreOffice turns pptx connectors into elbow connectors.
+    fb = slide.shapes.build_freeform(int(x1), int(y1), scale=1.0)
+    fb.add_line_segments([(int(x2), int(y2))], close=False)
+    c = fb.convert_to_shape()
+    c.fill.background()
     c.line.color.rgb = color
     c.line.width = Pt(width)
     ln = c.line._get_or_add_ln()
@@ -251,7 +255,7 @@ add_text(s, Inches(7.7), BODY_TOP, Inches(5.1), Inches(5), [
 ], size=17)
 
 # 4 Requirements -> solutions
-s = new_slide("Requirements and solutions", "plans/01–03")
+s = new_slide("Requirements and solutions", "plans/01–03, 10–12")
 table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Requirement", "Solution", "Reference"], [
     ["Central certificate management", "Magrathea issues all certificates. Groups are in the certificate.", "02, ADR-0006"],
     ["Central firewall: who talks to whom", "A policy compiler makes firewall.inbound for each host.", "02"],
@@ -263,7 +267,12 @@ table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Requirement", "Solution", "Referenc
     ["Admin controls new devices", "Approval modes: auto, auto-restricted, holding, approval, deny.", "03"],
     ["TUI, web GUI, Android app", "One API (Connect/gRPC) for all frontends.", "02, 05"],
     ["Same platforms as Nebula", "Static Go binary. Nix builds all targets. Order: Linux, Android, others.", "09, ADR-0013"],
-], [3.2, 6.2, 1.8], size=13, row_h=0.46)
+    ["DNS in the network", "Overlay DNS on each node + stub resolver with a local cache on each client.", "10, ADR-0015"],
+    ["Standard gateway, routing", "Subnet gateways and exit nodes through unsafe_routes. The gateway enforces.", "10, ADR-0016"],
+    ["User overrides, security not on client", "Override rules: simple / advanced / locked. Controls only on other hosts.", "10, ADR-0014/17"],
+    ["MCP server, review of changes, debugging", "MCP offers what the user can do. Changes are proposals. Opt-in debug mode.", "11, ADR-0020–22"],
+    ["Monitoring", "Prometheus, logs, OpenTelemetry. magrathea monitor for all servers.", "12, ADR-0023"],
+], [3.2, 6.2, 1.8], size=11, row_h=0.335)
 
 # 5 Architecture overview
 s = new_slide("Architecture overview", "plans/02")
@@ -295,7 +304,7 @@ for i in range(2):
 
 cli_top = cl_top + cl_h + Inches(1.0)
 clients = [("magrathea agent", "+ nebula child process"), ("magrathea agent", "+ external nebula (distro)"),
-           ("Android app", "VpnService + Nebula library"), ("TUI / web GUI", "admin and user")]
+           ("Android app", "VpnService + Nebula library"), ("TUI / web GUI / MCP", "admin, user, AI tools")]
 cw = Inches(2.75)
 cgap = (cl_w - 4 * cw) / 3
 for i, (a, b) in enumerate(clients):
@@ -378,7 +387,7 @@ s = new_slide("Onboarding", "plans/03")
 table(s, MARGIN, BODY_TOP, Inches(6.0), ["Channel", "Typical use"], [
     ["QR code", "phones; headless machines"],
     ["Join file (.mgjoin)", "MDM, scripts, USB stick"],
-    ["Join link (full URL)", "invitation by email or chat"],
+    ["Join link = QR code (one HTTPS URL)", "invitation; works without the app"],
     ["Domain (.well-known)", "self-service for an organization"],
     ["OIDC (browser / device flow)", "organizations with SSO"],
 ], [2.8, 3.2], size=14, row_h=0.5)
@@ -400,6 +409,191 @@ add_text(s, Inches(7.0), BODY_TOP + Inches(3.2), Inches(5.73), Inches(2), [
     "'Add device' on a known device makes a QR code.",
 ], size=15)
 
+# 8b Join link
+s = new_slide("Join link: with or without Magrathea installed", "ADR-0019")
+box(s, MARGIN, BODY_TOP, W - 2 * MARGIN, Inches(0.65),
+    ["https://join.acme.org/j#v1.<descriptor + token>   –   the same URL is in the QR code"],
+    fill=WHITE, line=NAVY, size=16)
+top = BODY_TOP + Inches(1.05)
+box(s, MARGIN, top + Inches(0.9), Inches(2.4), Inches(0.9), ["User opens link", "click or QR scan"],
+    fill=SAND_LIGHT, line=SAND, size=15)
+branches = [
+    ("App installed (Android)", "App Link opens the app with the full URL", TEAL_LIGHT, TEAL),
+    ("Not installed: Android", "landing page → F-Droid / APK → 'Continue in app'", TEAL_LIGHT, TEAL),
+    ("Not installed: desktop", "landing page → install steps → magrathea join '<link>'", TEAL_LIGHT, TEAL),
+]
+bx = MARGIN + Inches(3.3)
+for i, (a, b, f, l) in enumerate(branches):
+    yy = top + i * Inches(0.95)
+    box(s, bx, yy, Inches(4.2), Inches(0.8), [a, b], fill=f, line=l, size=14)
+    arrow(s, MARGIN + Inches(2.45), top + Inches(1.35), bx - Inches(0.05), yy + Inches(0.4), color=NAVY)
+box(s, bx + Inches(4.6), top + Inches(0.75), Inches(3.75), Inches(1.2),
+    ["Confirmation screen", "organization, network, effects (DNS, exit node). Never automatic."],
+    fill=CORAL_LIGHT, line=CORAL, size=15)
+for i in range(3):
+    arrow(s, bx + Inches(4.25), top + i * Inches(0.95) + Inches(0.4), bx + Inches(4.55), top + Inches(1.35),
+          color=NAVY)
+add_text(s, MARGIN, top + Inches(3.05), W - 2 * MARGIN, Inches(1.6), [
+    "The token is in the URL fragment (#). Servers, logs, proxies and link previews do not see it.",
+    "The landing page is static. Each node supplies it and assetlinks.json. A GET never consumes a token.",
+    "No deferred deep link through app stores: the store does not get the token.",
+], size=15)
+
+# 9a DNS and routing
+s = new_slide("DNS and routing", "ADR-0015, ADR-0016")
+add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
+    "!DNS",
+    "Overlay zone, for example acme.internal: device and admin records.",
+    "Each Magrathea node answers from its local replica.",
+    "The agent stub resolver has a local cache. Names resolve when no node is reachable.",
+    "Modes: split (default), full, off.",
+    "Answers only from the Nebula IPs of known DNS hosts.",
+    "!Subnet gateways",
+    "Route = CIDR + gateways. The CIDR is in the certificate of the gateway.",
+    "Policy: allow from group:dev to route:office-lan tcp/443. The gateway enforces it.",
+], size=15)
+add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(0.5), ["!Exit nodes (0.0.0.0/0, ::/0)"],
+         size=15, bullets=False)
+table(s, Inches(6.9), BODY_TOP + Inches(0.5), Inches(5.83), ["Mode", "Effect"], [
+    ["off", "no exit node"],
+    ["optional", "the user selects an exit node or none"],
+    ["default-on", "on; the user can turn it off"],
+    ["required", "on; locked in the UI (compliance, not security)"],
+], [1.6, 4.2], size=13, row_h=0.45)
+add_text(s, Inches(6.9), BODY_TOP + Inches(2.9), Inches(5.83), Inches(2.4), [
+    "Settings: allow local network (default on), kill switch (default off).",
+    "The agent must prevent routing loops (fwmark, excludeRoute). Phase 0 spike.",
+    "Policy: allow from group:remote to exit:eu-1 any.",
+], size=15)
+
+# 9b Client settings
+s = new_slide("Client settings and user overrides", "ADR-0014, ADR-0017")
+layers = ["network", "profile / group", "device", "user override"]
+for i, name in enumerate(layers):
+    x = MARGIN + i * Inches(3.1)
+    fill, line = (SAND_LIGHT, SAND) if i == 3 else (TEAL_LIGHT, TEAL)
+    box(s, x, BODY_TOP, Inches(2.6), Inches(0.7), [name], fill=fill, line=line, size=16)
+    if i < 3:
+        arrow(s, x + Inches(2.65), BODY_TOP + Inches(0.35), x + Inches(3.05), BODY_TOP + Inches(0.35), color=NAVY)
+table(s, MARGIN, BODY_TOP + Inches(1.05), Inches(6.6), ["Override rule", "Meaning"], [
+    ["simple", "normal UI (for example, select an exit node)"],
+    ["advanced", "only in advanced mode (off by default, with a warning)"],
+    ["locked", "not in the UI; compliance, not security"],
+    ["never", "certificates, CA bundle, blocklist, lighthouses, inbound firewall"],
+], [1.6, 5.0], size=13, row_h=0.48)
+add_text(s, MARGIN, BODY_TOP + Inches(3.6), Inches(6.6), Inches(1.8), [
+    "The UI shows 'custom settings' and a button to remove all overrides.",
+    "The agent reports its effective settings (informational only).",
+    "MDM as a source of settings: later investigation (ADR-0018).",
+], size=14)
+callout(s, Inches(7.7), BODY_TOP + Inches(1.05), Inches(5.0), Inches(2.6),
+        "Security does not depend on the client",
+        "Each control is on a host that the client does not control: the certificate, the inbound firewall of "
+        "the destination or the gateway, the blocklist on other hosts, the server checks.\n\n"
+        "Thus, an override can only make the device of the user less convenient. It cannot give access.",
+        fill=CORAL_LIGHT, line=CORAL, size=15)
+
+# 9c MCP server
+s = new_slide("MCP server", "ADR-0020")
+table(s, MARGIN, BODY_TOP, Inches(7.2), ["Tool class", "Examples", "Approval"], [
+    ["!Read", "devices, policy, expiry, cluster health, audit log", "none"],
+    ["!Analyze", "can A reach B on tcp/22? simulate a change", "none"],
+    ["!Propose", "policy, groups, routes, revoke, join token", "review in a Magrathea UI"],
+    ["!Debug", "state, logs of a client in debug mode", "client opt-in"],
+    ["!Never", "keys, tokens, approve, enable debug mode", "not available"],
+], [1.3, 3.9, 2.0], size=13, row_h=0.55,
+      highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: SAND_LIGHT, 4: CORAL_LIGHT})
+add_text(s, MARGIN, BODY_TOP + Inches(3.5), Inches(7.2), Inches(1.9), [
+    "stdio: magrathea mcp, magrathea mcp --local (own device).",
+    "Streamable HTTP: /mcp on each node, only through Nebula by default, OAuth 2.1.",
+    "Official Go SDK. Tools come from the API definition.",
+], size=15)
+callout(s, Inches(8.2), BODY_TOP, Inches(4.53), Inches(3.9),
+        "The MCP server offers what the user can do",
+        "A session has the permissions of its user, or fewer. The user can make the scope smaller.\n\n"
+        "Prompt injection: data from the network can try to control the AI. Thus, MCP can only propose. A human "
+        "approves the diff that Magrathea calculates, not a summary from the AI.\n\n"
+        "No approval through MCP elicitation: Magrathea cannot trust the UI of the AI tool.",
+        fill=TEAL_LIGHT, line=TEAL, size=14)
+
+# 9d Change review
+s = new_slide("Change proposals, review and revisions", "ADR-0021")
+states = [("draft", GREY_LIGHT, GREY), ("proposed", SAND_LIGHT, SAND), ("approved", TEAL_LIGHT, TEAL),
+          ("applied = revision N+1", TEAL_LIGHT, TEAL)]
+for i, (name, f, l) in enumerate(states):
+    x = MARGIN + i * Inches(3.1)
+    box(s, x, BODY_TOP, Inches(2.6) if i < 3 else Inches(2.9), Inches(0.65), [name], fill=f, line=l, size=15)
+    if i < 3:
+        arrow(s, x + Inches(2.65), BODY_TOP + Inches(0.33), x + Inches(3.05), BODY_TOP + Inches(0.33), color=NAVY)
+add_text(s, MARGIN, BODY_TOP + Inches(0.8), W - 2 * MARGIN, Inches(0.4),
+         ["Each change from each frontend (TUI, web GUI, app, CLI, MCP) is a change set. Other states: rejected, expired, conflict → rebase."],
+         size=13, color=GREY, bullets=False)
+table(s, MARGIN, BODY_TOP + Inches(1.35), Inches(6.6), ["Risk class", "Default approval"], [
+    ["low", "self-approval"],
+    ["medium", "self-approval + step-up (WebAuthn)"],
+    ["high", "step-up; four-eyes with ≥ 2 admins"],
+    ["critical (CA, nodes, RBAC)", "four-eyes + step-up (+ offline root)"],
+], [2.6, 4.0], size=13, row_h=0.48)
+add_text(s, Inches(7.6), BODY_TOP + Inches(1.35), Inches(5.13), Inches(4.0), [
+    "!Review shows",
+    "the diff in the policy language",
+    "the reachability diff from the compiler",
+    "affected hosts and new certificates",
+    "the origin: user, frontend, MCP client",
+    "!Revisions",
+    "hash chain: old revisions cannot change unseen",
+    "rollback = a new change set",
+    "export as YAML (backup, Git)",
+], size=14)
+
+# 9e Debug mode
+s = new_slide("Debug mode", "ADR-0022")
+add_text(s, MARGIN, BODY_TOP, Inches(6.0), Inches(5.3), [
+    "!Clients in a running network (opt-in)",
+    "The user of the device enables it. An admin can only request it.",
+    "Service devices: the admin can enable it, if the profile permits it.",
+    "Time limit: default 4 hours, maximum 7 days.",
+    "Scope: state, network, logs, metrics.",
+    "Read-only. Never keys, tokens, traffic content or remote commands.",
+    "Uses the existing agent connection. No new inbound rule.",
+    "The client shows each query. The server records it in the audit log.",
+], size=15)
+add_text(s, Inches(6.9), BODY_TOP, Inches(5.83), Inches(5.3), [
+    "!Development",
+    "Devshell run-cluster: test cluster in namespaces or NixOS VMs.",
+    "MCP connects to all nodes and agents.",
+    "Server: Raft state, replication lag, IP leases, compiler output.",
+    "Agent: certificates, config generations, host map, tunnels, routes, DNS cache, logs.",
+    "!Dev builds only",
+    "Build tag dev: apply changes without review on a dev network. Release builds do not contain this code.",
+], size=15)
+
+# 9f Monitoring
+s = new_slide("Monitoring", "ADR-0023")
+table(s, MARGIN, BODY_TOP, Inches(6.6), ["Signal", "How"], [
+    ["!Prometheus", "/metrics on each server (Nebula IP, mg:monitoring, token); agent on 127.0.0.1; Nebula stats included"],
+    ["!Logs", "log/slog, JSON or text, stdout/journald, OTLP; ring buffer on each node"],
+    ["!OpenTelemetry", "OTLP traces, metrics, logs; trace context agent → server → leader"],
+    ["!Health", "/healthz, /readyz"],
+], [1.6, 5.0], size=13, row_h=0.75)
+add_text(s, MARGIN, BODY_TOP + Inches(3.95), Inches(6.6), Inches(1.5), [
+    "Exporters never block. Each node exports itself.",
+    "No secrets; no names or emails in labels by default.",
+    "User devices: only in debug mode.",
+], size=14)
+box(s, Inches(7.5), BODY_TOP, Inches(5.23), Inches(2.3),
+    ["magrathea monitor (admin workstation)",
+     "serve: Prometheus of all nodes on 127.0.0.1:9464, service discovery, OTLP forwarding",
+     "logs / traces: tail all nodes, with filters",
+     "top: live summary in the terminal"],
+    fill=WHITE, line=NAVY, size=15, align=PP_ALIGN.LEFT)
+add_text(s, Inches(7.5), BODY_TOP + Inches(2.55), Inches(5.23), Inches(2.8), [
+    "Uses the admin session through Nebula, like magrathea mcp.",
+    "Continues when a node is not reachable.",
+    "We supply Grafana dashboards and alert rules.",
+    "nix run .#monitoring-stack: local Prometheus, Grafana, Loki, Tempo.",
+], size=14)
+
 # 10 Resilience
 s = new_slide("Resilience: the guarantees of Nebula", "plans/08")
 table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["#", "Guarantee", "Mechanism in Magrathea"], [
@@ -416,41 +610,60 @@ add_text(s, MARGIN, BODY_TOP + Inches(4.75), W - 2 * MARGIN, Inches(0.6), [
     "NixOS VM tests in CI: kill nodes, partition the cluster, kill -9 the agent, laptop offline > L, clock error."],
     size=14, color=GREY, bullets=False)
 
-# 11 Security
-s = new_slide("Security", "always on the agenda")
+# 11 Security (1/2)
+s = new_slide("Security (1/2): infrastructure", "always on the agenda")
 table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Threat", "Countermeasure", "State"], [
     ["Attacker gets access to a node / CA key", "One CA for each node. Remove it from the bundle. Later: TPM/HSM.", "proposed"],
     ["Unauthorized node joins the cluster", "Mandatory offline root key signs the membership.", "proposed"],
-    ["Stolen device", "Short lifetime, suspend, blocklist. Later: key in TPM / Keystore.", "proposed"],
-    ["Leaked join token", "Hash only, expiry, single use, approval modes, rate limits, audit.", "proposed"],
     ["False API caller", "Nebula certificate + request signature with the identity key.", "proposed"],
-    ["Admin error or stolen admin account", "RBAC, WebAuthn/OIDC, invariants, canary rollout, audit log.", "proposed"],
+    ["Admin error or stolen admin account", "Change review, risk classes, step-up, four-eyes, revisions, audit log.", "accepted"],
+    ["Change of the audit history", "Hash chain of the revisions.", "accepted"],
     ["Supply chain", "Reproducible Nix builds, cosign, SLSA, SBOM. No unsigned self-update.", "planned"],
     ["Attack on the public endpoint", "Only enrollment + fallback renewal. Rate limits. Security review.", "planned"],
     ["Isolated node issues to revoked devices", "max_replica_staleness = B (secure default).", "proposed"],
+    ["Telemetry leaks data", "Only through Nebula + token; no secrets; no names in labels by default.", "accepted"],
+], [3.6, 6.8, 1.4], size=13, row_h=0.47)
+
+# 11b Security (2/2)
+s = new_slide("Security (2/2): clients, users and AI", "always on the agenda")
+table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Threat", "Countermeasure", "State"], [
+    ["Stolen device", "Short lifetime, suspend, blocklist. Later: key in TPM / Keystore.", "proposed"],
+    ["Leaked join token", "Token in the URL fragment, hash only, expiry, single use, rate limits, audit.", "proposed"],
+    ["Join link from an attacker", "Confirmation screen: organization, network, effects. Never automatic.", "proposed"],
+    ["Malicious client or user override", "No control on the client: certificates, gateways, other hosts (ADR-0014).", "accepted"],
+    ["False DNS answers in the overlay", "Answers only from Nebula IPs of known DNS hosts.", "proposed"],
+    ["Prompt injection through MCP", "MCP only proposes. A human approves the diff from Magrathea in a Magrathea UI.", "accepted"],
+    ["Secrets go to the LLM provider", "Keys and tokens never go through MCP. Admin can hide fields.", "accepted"],
+    ["Abuse of the debug mode", "Opt-in by the user, time limit, read-only, visible queries, audit log.", "accepted"],
 ], [3.6, 6.8, 1.4], size=13, row_h=0.5)
 
 # 12 Ease of use
 s = new_slide("Ease of use", "always on the agenda")
 left = [
     "!For users",
-    "Install the client. Scan a QR code. Done in less than one minute.",
+    "Scan one QR code: it installs Magrathea or joins. Done in less than one minute.",
     "No manual certificate work. Renewal is automatic.",
     "The client shows its state, for example 'approval by IT is necessary'.",
     "'Add device' from a known device.",
+    "Simple mode by default. Advanced mode only after a warning.",
+    "Names instead of IPs: device.acme.internal.",
+    "Ask an AI tool: 'why can my laptop not reach the NAS?'",
     "Packages for each platform: Nix, Homebrew, Scoop, F-Droid, OCI.",
 ]
 right = [
     "!For admins",
     "One location for users, devices, groups and policies.",
-    "Policies with selectors (group:, user:, device:), not IP lists.",
+    "Policies with selectors (group:, user:, device:, route:, exit:), not IP lists.",
+    "Central DNS, subnet gateways and exit nodes.",
+    "Each change shows its real effects. Rollback is one step.",
+    "One command shows metrics and logs of all servers.",
     "Approval modes and a holding zone for new devices.",
     "Invariants prevent a lockout. Rollback is automatic.",
     "Start with one node. Add a node with one command.",
     "Same API for TUI, web GUI and Android app.",
 ]
-add_text(s, MARGIN, BODY_TOP, Inches(5.8), Inches(5.2), left, size=17)
-add_text(s, Inches(6.9), BODY_TOP, Inches(5.8), Inches(5.2), right, size=17)
+add_text(s, MARGIN, BODY_TOP, Inches(5.8), Inches(5.3), left, size=15)
+add_text(s, Inches(6.9), BODY_TOP, Inches(5.8), Inches(5.3), right, size=15)
 
 # 13 Build and distribution
 s = new_slide("Platforms, build and distribution", "ADR-0005, 0010–0013")
@@ -486,14 +699,18 @@ table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Trade-off / deficiency", "Effect", 
     ["Own Raft state machine", "More code to test", "NixOS VM tests; etcd as fallback"],
     ["Delayed platforms", "Warnings on macOS/Windows; no iOS, no Play", "Homebrew, Scoop, F-Droid"],
     ["Nebula assumptions not verified", "The design can change", "Phase 0 spikes"],
-], [3.8, 4.3, 3.9], size=13, row_h=0.5)
+    ["Locked settings are not enforceable", "A modified client can ignore them", "controls on gateways and hosts (ADR-0014)"],
+    ["DNS and routing for each OS", "Much platform-specific code", "interfaces; Linux and Android first"],
+    ["Review for all changes", "More steps for admins", "risk classes; low risk = one step"],
+    ["MCP data goes to an LLM provider", "Network data leaves the organization", "no secrets; field hiding; local LLM possible"],
+], [3.8, 4.3, 3.9], size=12, row_h=0.37)
 
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
     ("0", "Spikes", "verify Nebula assumptions"),
-    ("1", "MVP, one node", "platform 1: Linux"),
-    ("2", "TUI", "admin and client views"),
+    ("1", "MVP, one node", "Linux; DNS, MCP, review, monitoring"),
+    ("2", "TUI + exit nodes", "simple and advanced mode"),
     ("3", "Distribution", "Raft cluster, CA per node, chaos tests"),
     ("4", "Web GUI + OIDC", ".well-known, QR, approval"),
     ("5", "Android", "platform 2: F-Droid, approver"),
@@ -510,30 +727,42 @@ for i, (n, name, desc) in enumerate(phases):
     fill, line = (CORAL_LIGHT, CORAL) if n == "0" else (TEAL_LIGHT, TEAL)
     box(s, x, yy, bw, bh, [f"Phase {n}", name, desc], fill=fill, line=line, size=17)
 add_text(s, MARGIN, BODY_TOP + Inches(4.45), W - 2 * MARGIN, Inches(0.6), [
-    "Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
+    "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
 # 16 Decisions
 s = new_slide("Decisions (ADRs)", "adr/")
-acc, prop = SAND_LIGHT, WHITE
 rows = [
     ["0001", "Record architecture decisions", "Accepted"],
     ["0002", "Design priorities", "Accepted"],
     ["0003", "ASD-STE100 for documentation", "Accepted"],
     ["0004", "Go as the implementation language", "Accepted"],
     ["0005", "Nix flakes as the build tool", "Accepted"],
-    ["0006", "One Nebula CA for each Magrathea node", "Proposed"],
-    ["0007", "Bootstrap and operational certificates with an outage budget", "Proposed"],
-    ["0008", "Storage: hashicorp/raft with a SQLite state machine", "Proposed"],
+    ["0006", "One Nebula CA for each node", "Proposed"],
+    ["0007", "Bootstrap + operational certificates, outage budget", "Proposed"],
+    ["0008", "Storage: hashicorp/raft + SQLite", "Proposed"],
     ["0009", "Two processes: control plane and Nebula", "Proposed"],
     ["0010", "Package formats", "Proposed"],
     ["0011", "Delay platforms that need a purchase", "Accepted"],
     ["0012", "Hosted service for package repositories", "Accepted"],
     ["0013", "Order of platform support", "Accepted"],
+    ["0014", "Security does not depend on the client", "Accepted"],
+    ["0015", "DNS service in the Nebula network", "Proposed"],
+    ["0016", "Routing: subnet gateways and exit nodes", "Proposed"],
+    ["0017", "Client settings with user overrides", "Accepted"],
+    ["0018", "MDM support at a later time", "Accepted"],
+    ["0019", "One join URL for installation and onboarding", "Proposed"],
+    ["0020", "Embedded MCP server", "Accepted"],
+    ["0021", "Change proposals, versioned audited config", "Accepted"],
+    ["0022", "Opt-in debug mode for clients", "Accepted"],
+    ["0023", "Monitoring: Prometheus, logs, OpenTelemetry", "Accepted"],
 ]
-table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["ADR", "Title", "Status"], rows, [1, 8.5, 1.8],
-      size=12, row_h=0.38, highlight={i: (TEAL_LIGHT if r[2] == "Accepted" else SAND_LIGHT)
-                                      for i, r in enumerate(rows)})
+half = (len(rows) + 1) // 2
+col_w = (W - 2 * MARGIN - Inches(0.3)) / 2
+for i, part in enumerate((rows[:half], rows[half:])):
+    table(s, MARGIN + i * (col_w + Inches(0.3)), BODY_TOP, col_w, ["ADR", "Title", "Status"], part,
+          [0.8, 4.6, 1.3], size=12, row_h=0.4,
+          highlight={j: (TEAL_LIGHT if r[2] == "Accepted" else SAND_LIGHT) for j, r in enumerate(part)})
 
 # 17 Open questions
 s = new_slide("Open questions", "plans/06")
@@ -545,7 +774,12 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "More than one network for each cluster in v1?",
     "Strict outbound firewall rules?",
     "Local users or OIDC only?",
-], size=16)
+    "Default overlay DNS zone?",
+    "Kill switch default for exit nodes?",
+    "Desktop URL handler for join links?",
+    "Risk classes and approval rules correct?",
+    "MCP also on the public endpoint?",
+], size=14)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "Android scope at the start?",
     "Web frontend: SvelteKit, React or htmx?",
@@ -555,24 +789,32 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "Enrollment without quorum with IP pool leases?",
     "Which package hosting service? Self-update?",
     "Order of the other platforms after Android?",
-], size=16)
+    "Default override rules correct?",
+    "MDM: which platform first?",
+    "Public join page, or only own join hosts?",
+    "Which fields does MCP hide by default?",
+    "Debug mode for service devices without a human?",
+    "Metrics for each device: default off?",
+], size=14)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
 box(s, MARGIN, BODY_TOP, Inches(3.7), Inches(1.0), ["Phase", "Concept – no code"],
     fill=CORAL_LIGHT, line=CORAL, size=18)
-add_text(s, MARGIN, BODY_TOP + Inches(1.3), Inches(5.9), Inches(4.2), [
+add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
-    "Plans 01–09 in plans/",
-    "ADR-0001 to ADR-0013 in adr/",
+    "Plans 01–12 in plans/",
+    "ADR-0001 to ADR-0023 in adr/",
     "This presentation in docs/",
     "Git repository",
     "!Accepted",
     "Go, Nix, design priorities, STE, platform order (Linux → Android → others), delayed platforms, hosted repositories later",
-], size=16)
+    "Security not on the client, user overrides in advanced mode, MDM later",
+    "MCP server, change review with revisions, opt-in debug mode, monitoring",
+], size=14)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "Review the proposed ADRs 0006–0010.",
+    "Review the proposed ADRs 0006–0010, 0015, 0016, 0019.",
     "Answer the open questions.",
     "Make the Nix flake skeleton.",
     "Start the Phase 0 spikes.",
@@ -582,7 +824,8 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Hot reload without loss of tunnels",
     "Re-adoption of the Nebula child process",
     "Static builds without cgo for all targets",
-], size=16)
+    "Exit nodes without routing loops; more than one gateway",
+], size=14)
 
 out = sys.argv[1] if len(sys.argv) > 1 else "magrathea.pptx"
 prs.save(out)

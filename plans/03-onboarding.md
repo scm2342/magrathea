@@ -36,19 +36,85 @@ available.
 
 | Channel | Encoding | Typical use |
 |---------|----------|-------------|
-| **QR code** | `magrathea://join?d=<base64url(descriptor)>` | phones, or a laptop that shows a QR code for a headless machine |
+| **QR code** | the join link (refer to *Join link*) | phones, or a laptop that shows a QR code for a headless machine |
 | **File** | `acme.mgjoin` (JSON; the cluster root can sign it) | MDM, provisioning scripts, USB stick |
-| **Join link** | `https://join.acme.org/j/<token>`. The page shows install instructions and a deep link. The client can also download the descriptor from this URL | invitation to a user by email or chat |
+| **Join link** | `https://join.acme.org/j#<descriptor>` (refer to *Join link*) | invitation to a user by email or chat |
 | **Domain** | The user types `acme.org`. The client downloads `https://acme.org/.well-known/magrathea`. This descriptor has no token (OIDC or "request access") | self-service for an organization |
 | **OIDC** | The descriptor names an issuer. GUI clients use the browser with PKCE. TUI and headless clients use the **device authorization grant** (they show a code and a URL, or a QR code) | organizations with SSO |
 
 CLI examples:
 ```
 magrathea join ./acme.mgjoin
-magrathea join https://join.acme.org/j/mgj_abc123
+magrathea join 'https://join.acme.org/j#v1.eyJu…'
 magrathea join acme.org            # .well-known + OIDC device flow
 magrathea join --qr                # desktop: shows a QR code; the phone app scans it and approves this device
 ```
+
+## Join link (with or without Magrathea installed)
+
+The join link and the QR code are **one HTTPS URL**. The URL has two functions:
+- It continues the onboarding when Magrathea is installed.
+- It shows the installation when Magrathea is not installed.
+
+The QR code contains the same URL. Thus, the camera app of a phone can open it.
+
+### Format
+
+```
+https://join.acme.org/j#v1.<base64url(compact join descriptor, with token)>
+```
+
+- **The token and the descriptor are in the URL fragment (`#…`).** A browser does not send the fragment to the
+  server. It also does not send the fragment in the `Referer` header. Thus:
+  - The web server, proxies and logs never see the token.
+  - Link previews in chat and email apps, and link scanners, do not see the token.
+- The descriptor in the fragment contains all endpoints and pins. Thus, the enrollment does not depend on the
+  join host. The join host only supplies the landing page.
+- A GET request on the join URL never consumes a token. Only the enrollment API call consumes a token. This call
+  includes the public key of the device.
+
+### Flow
+
+```
+user opens the link (click or QR scan)
+ ├─ Magrathea installed, Android      → Android App Link opens the app directly with the full URL
+ ├─ Magrathea installed, iOS (later)  → Universal Link opens the app directly
+ └─ otherwise                          → browser opens the landing page
+       landing page detects the platform (User-Agent Client Hints; the user can change the selection)
+        ├─ Android → buttons: F-Droid, APK download (Google Play when available)
+        │            after the installation: button "Continue in app" (intent URL with the full link)
+        ├─ Linux   → install instructions (Nix, later deb/rpm), then:  magrathea join '<full link>'
+        ├─ macOS   → brew install …, then the same command
+        ├─ Windows → scoop install …, then the same command
+        └─ other   → link to the documentation
+```
+
+- The landing page is a **static page**. It reads the fragment in the browser (JavaScript) and puts the full link
+  into the commands and the "Continue" button. Without JavaScript, the page shows the instructions and tells the
+  user to copy the link.
+- Each Magrathea node supplies the landing page and the files for App Links
+  (`/.well-known/assetlinks.json`, later `/.well-known/apple-app-site-association`). The join host name points
+  to more than one node. The admin can also put the static page on a different web server.
+- `assetlinks.json` contains the fingerprints of all signing keys of the app (our key, and the F-Droid key if
+  F-Droid signs).
+- **No deferred deep link.** We do not send the link through an app store (for example, the Google Play Install
+  Referrer). That would give the token to the store. Instead, the landing page stays open. After the
+  installation, the user taps "Continue in app". The user can also scan the QR code again.
+- On desktops, there is no app link. The landing page shows the command. At a later time, a desktop URL handler
+  is possible (refer to 06).
+
+### Confirmation before the enrollment
+
+A link from an attacker can connect a device to the network of the attacker. With `full` DNS or a `required`
+exit node, the attacker could then see the traffic of the device. Thus:
+
+- Before the enrollment, the client always shows a confirmation screen with:
+  - the name of the organization and the network;
+  - the join host and the endpoints;
+  - the effects: "This network can use your DNS" or "This network sends all your internet traffic through …".
+- The user must confirm. The client never enrolls automatically from a link.
+- If the device is already in a different network, the client shows a clear warning.
+- If the cluster root signs the descriptor, the client shows the organization as verified.
 
 ## Tokens
 
