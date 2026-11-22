@@ -1,6 +1,6 @@
 # ADR-0016: Routing: subnet gateways and exit nodes
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-22
 
 ## Context
@@ -22,3 +22,6 @@ the network (exit node). Nebula supports this with `unsafe_routes` and `unsafe_n
 - The gateway enforces the access (ADR-0014).
 - The agent must prevent routing loops for exit nodes on each platform. Phase 0 must verify a method.
 - Phase 0 must verify the support for more than one gateway for each route.
+- Verified on Linux by the spike routing (2026-11-22, `plans/spikes/routing.md`): gateways with `local_cidr`,
+  more than one gateway, exit node with `listen.so_mark` and policy routing. Android (`VpnService.protect()`) is
+  still open (spike gomobile).

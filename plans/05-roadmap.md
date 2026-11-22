@@ -39,9 +39,9 @@ Spikes:
 - [ ] Subnet gateway with `unsafe_routes` and `local_cidr` rules. Verify more than one gateway for each route.
 - [ ] Exit node on Linux and Android: find a method that prevents routing loops (fwmark, `protect()`,
       `excludeRoute`).
-- [ ] Cross-compile a static binary with Nebula for all targets of all stages (refer to 09). Make sure that no
+- [x] Cross-compile a static binary with Nebula for all targets of all stages (refer to 09). Make sure that no
       target needs cgo.
-- [ ] Check the platforms of `modernc.org/sqlite` and `raft-boltdb`. Make a list of the platforms that can run
+- [x] Check the platforms of `modernc.org/sqlite` and `raft-boltdb` (now `raft-wal`). Make a list of the platforms that can run
       `magrathea server` (for example, mips is possibly not available). Agents do not need SQLite replication.
 - [ ] Check the MCP clients: do they accept a Streamable HTTP endpoint with a TLS certificate that browsers do
       not trust? If not, `magrathea mcp` (stdio) is the main path without a public web presence.

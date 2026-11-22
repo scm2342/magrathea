@@ -39,7 +39,7 @@ and agent, and one core for desktop and Android.
   binary with subcommands (`server`, `agent`, `nebula`, `tui`, `join`, `admin …`)
 - One binary, but two processes on desktops and servers: `agent`/`server` and `nebula` (refer to 08)
 - `slackhq/nebula` as a library (a pinned version; we do upgrades deliberately)
-- `hashicorp/raft` + `raft-boltdb`, SQLite (`modernc.org/sqlite`, without cgo) as the state machine (refer to 07)
+- `hashicorp/raft` + `raft-wal` (spike cross-sqlite), SQLite (`modernc.org/sqlite`, without cgo) as the state machine (refer to 07)
 - connect-go + protobuf (buf) for the API → TypeScript client for the web GUI, Kotlin client for Android
 - bubbletea for the TUI
 - Web: SvelteKit (static adapter, SPA), embedded through `embed.FS`

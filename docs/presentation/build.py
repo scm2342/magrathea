@@ -751,7 +751,7 @@ rows = [
     ["0013", "Order of platform support", "Accepted"],
     ["0014", "Security does not depend on the client", "Accepted"],
     ["0015", "DNS service in the Nebula network", "Accepted"],
-    ["0016", "Routing: subnet gateways and exit nodes", "Proposed"],
+    ["0016", "Routing: subnet gateways and exit nodes", "Accepted"],
     ["0017", "Client settings with user overrides", "Accepted"],
     ["0018", "MDM support at a later time", "Accepted"],
     ["0019", "One join URL for installation and onboarding", "Accepted"],

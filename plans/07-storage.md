@@ -7,7 +7,7 @@
 | R1 | Strongly consistent writes | Each IP must be unique. Each single-use join token must be used only one time. Policy changes must not conflict. |
 | R2 | **Local reads without quorum** (old data is permitted) | Each node must renew certificates and supply configurations alone (refer to 08). |
 | R3 | Embedded in the `magrathea` binary, no other daemon | A lighthouse must run only one binary. |
-| R4 | No cgo; cross-compilation to all lighthouse targets (Linux on all architectures, FreeBSD …) | Magrathea must run on the same platforms as Nebula. |
+| R4 | No cgo; cross-compilation to all lighthouse targets (Linux on all architectures, FreeBSD …) | Magrathea must run on the same platforms as Nebula. Verified exceptions: no server on the mips family and on NetBSD arm64 (no modernc.org/sqlite; spike cross-sqlite). |
 | R5 | Dynamic membership (add and remove nodes) | Nodes come and go with the lighthouses. |
 | R6 | Change notifications | Magrathea tells the agents about new configuration versions. |
 | R7 | Small data set (≤ approximately 100,000 devices), low write rate | Only admins write. Traffic does not write. |
@@ -40,7 +40,8 @@
   the command goes into the log. Thus, all nodes have the same data. Schema migrations are part of the code.
 - **SQLite as the state store** gives real queries and indexes for the GUI and the TUI. Examples: filter devices,
   join users and groups. `VACUUM INTO` makes snapshots and backups.
-- **Raft storage**: `raft-boltdb` (bbolt, only Go) for the log and the stable store. File snapshots come from the
+- **Raft storage**: `hashicorp/raft-wal` (only Go) for the log and the stable store. `raft-boltdb` does not build
+  on riscv64 and loong64 (spike cross-sqlite). File snapshots come from the
   SQLite backup.
 - **One node is a cluster with one voter.** There is no separate "single-node mode". All installations use the
   same code from the start. To add a node, use `raft.AddVoter`.

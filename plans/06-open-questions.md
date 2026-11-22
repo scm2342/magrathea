@@ -125,6 +125,8 @@ with the context.
       of small routers. Do we make a small build (build tag `agent`: only the agent and Nebula)? Or do we use
       the external mode with the Nebula package of the router?
     - The main use is a router as a subnet gateway or an exit node (10). Which phase?
+    - Facts (spike cross-sqlite): the agent with Nebula is approximately 8 MiB (stripped). On mips, a router can
+      be an agent, a gateway or a lighthouse, but not a Magrathea node (no SQLite).
 
 ### Questions from the readiness review
 

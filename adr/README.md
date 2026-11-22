@@ -19,7 +19,7 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0013](0013-order-of-platform-support.md) | Order of platform support | Accepted |
 | [ADR-0014](0014-security-does-not-depend-on-the-client.md) | Security does not depend on the client | Accepted |
 | [ADR-0015](0015-dns-service-in-the-nebula-network.md) | DNS service in the Nebula network | Accepted |
-| [ADR-0016](0016-routing-subnet-gateways-and-exit-nodes.md) | Routing: subnet gateways and exit nodes | Proposed |
+| [ADR-0016](0016-routing-subnet-gateways-and-exit-nodes.md) | Routing: subnet gateways and exit nodes | Accepted |
 | [ADR-0017](0017-client-settings-with-user-overrides-in-advanced-mode.md) | Client settings with user overrides in advanced mode | Accepted |
 | [ADR-0018](0018-mdm-support-at-a-later-time.md) | MDM support at a later time | Accepted |
 | [ADR-0019](0019-one-join-url-for-installation-and-onboarding.md) | One join URL for installation and onboarding | Accepted |

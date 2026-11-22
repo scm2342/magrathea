@@ -76,8 +76,14 @@ them until their stage starts.
 - Android arm64 is Tier 1 from stage 2. Android armv7 and amd64 are Tier 2.
 - In stage 3, each new platform starts at Tier 2. It becomes Tier 1 when CI can test it.
 
-The Go cross-compilation is pure (no cgo). Thus, a Linux CI host builds all binary targets. Make sure that the
-Nebula code for each platform does not need cgo (Phase 0 spike).
+The Go cross-compilation is pure (no cgo). Thus, a Linux CI host builds all binary targets (verified, spike
+cross-sqlite):
+- **Agent**: all targets in the table. OpenBSD binaries use the system libc (a Go requirement); all others are
+  static. Size approximately 8 MiB (stripped, with Nebula, without frontends).
+- **Server** (`magrathea server`): all targets except the mips family and NetBSD arm64, because
+  `modernc.org/sqlite` does not support them. These hosts can be agents, gateways and lighthouses, but not
+  Magrathea nodes.
+- Android uses gomobile with cgo (Phase 5).
 
 ## Formats
 
