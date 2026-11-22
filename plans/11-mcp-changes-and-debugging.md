@@ -125,7 +125,7 @@ The review screen (TUI, web GUI, app, and `magrathea change show` in the CLI) sh
 | low | DNS record, description, rename, narrower rule, single-use user token for the own user | the user (self-approval) |
 | medium | new rule, new group membership, approve a pending device, new route, user token for a different user, profile with debug mode permitted | the user, with step-up (WebAuthn or new login) |
 | high | wider access to many hosts, exit node changes, revoke many devices, settings with `locked`, multi-use profile token with mode `auto`, DNS servers for `full` mode, OTLP endpoints, OIDC rules, gateway with more groups | step-up; four-eyes if the network has two or more admins |
-| critical | CA bundle, node membership, offline-root operations, RBAC changes, OIDC issuer, less strict approval rules, permitted authentication methods (for example, `auth.totp`) | four-eyes (another admin) + step-up; node membership also needs the offline root key |
+| critical | CA bundle, node membership, offline-root operations, RBAC changes, OIDC issuer, less strict approval rules, permitted authentication methods (`auth.methods`) | four-eyes (another admin) + step-up; node membership also needs the offline root key |
 
 Reasons for the new entries (ADR-0027): A multi-use `auto` token adds devices with real groups. DNS servers in
 `full` mode and OTLP endpoints can see traffic metadata or logs of the fleet. OIDC rules and the issuer decide

@@ -119,8 +119,8 @@ verified only by a credential node (07, question 41):
   make it.
 - Passkeys come with the local web GUI (Phase 6; questions 33 and 34). Until then, step-up is password + TOTP.
   Refer to question 69.
-- The admin can turn TOTP off for the network (13). Then the state contains no TOTP seeds, and this risk does not
-  exist.
+- The admin selects the permitted authentication methods (13). Without `totp`, the state contains no TOTP seeds,
+  and this risk does not exist.
 
 ## Sessions (13)
 
