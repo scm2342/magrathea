@@ -13,8 +13,8 @@
    `--no-offline-root` and then uses trust on first use (ADR-0006).
 6. ~~More than one network~~: **Decision:** the data model has a network ID from Phase 1. The CLI and the UIs
    manage only one network in v1.
-7. **Outbound firewall**: Do we keep the Nebula convention ("outbound any")? Or do we also make strict outbound
-   rules?
+7. ~~Outbound firewall~~: **Decision:** `outbound: any` by default. Strict outbound is an option for each profile
+   (refer to 02).
 8. ~~Local users~~: **Decision:** local users are a full function (password, TOTP, passkeys). OIDC is optional
    (ADR-0026).
 9. **Android scope**: Only a client at the start? Or also approver and admin functions?
@@ -71,10 +71,8 @@ with the context.
 
 ### Security
 
-37. **Trust anchor without the offline root** (02, 03): The client keeps the network fingerprint from the
-    descriptor. What is the fingerprint exactly: the key that signs the descriptors and manifests, or a hash of
-    the first CA bundle? Which key signs the manifest without an offline root, and how does it change when that
-    node goes away? How does a client that joins through `.well-known` (no signed descriptor) get the anchor?
+37. ~~Trust anchor without the offline root~~: **Decision:** the fingerprint is the hash of the first manifest.
+    Each new manifest needs the signatures of a majority of the voters in the previous manifest (refer to 02).
 38. **Lighthouse queries from quarantined devices** (02): Nebula lighthouses answer host queries without a
     firewall check. A device with only `mg:bootstrap` can thus learn the underlay addresses of all hosts. Do we
     accept this? Alternatives: separate lighthouses for bootstrap devices, or a change in upstream Nebula.
@@ -131,9 +129,8 @@ with the context.
 59. **Audit log retention** (11, 12): How long does Magrathea keep audit logs and issue logs? The audit log has
     personal data. Which retention is the default?
 60. ~~Phase 1 scope~~: **Decision:** smaller phases (ADR-0028, refer to 05).
-61. **Policy language** (02): The grammar, the selectors (for example, `user:`, `device:`, tags), the protocol
-    syntax and the order of evaluation are not defined. Is `any` the same as Nebula `any`? Are deny rules
-    possible (Nebula has only allow rules)?
+61. ~~Policy language~~: **Decision:** a line DSL (`.mgpolicy`), only allow rules (refer to 02). The final
+    grammar comes in Phase 1.
 62. **Approval of a new device by the user** (03, 11): Can a user approve the own pending devices, or only an
     approver? The risk class table says "approve a pending device" is `medium` (the user with step-up).
 

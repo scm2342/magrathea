@@ -770,10 +770,7 @@ for i, part in enumerate((rows[:half], rows[half:])):
 s = new_slide("Open questions", "plans/06")
 add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "Bootstrap path: public HTTPS as last fallback?",
-    "Trust anchor without the offline root?",
-    "Policy language: grammar and selectors?",
     "Must each lighthouse run Magrathea?",
-    "Strict outbound firewall rules?",
     "Default overlay DNS zone?",
     "Kill switch default for exit nodes?",
     "Desktop URL handler for join links?",

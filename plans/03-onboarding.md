@@ -135,8 +135,10 @@ exit node, the attacker could then see the traffic of the device. Thus:
 - If the device is already in a different network, the client shows a clear warning.
 - If the cluster root signs the descriptor, the client shows the organization as verified.
 - The client stores the network fingerprint from the descriptor as the trust anchor of the network. After the
-  enrollment, the client verifies that the cluster manifest (refer to 02) has a signature from this anchor. If
-  not, the client stops and deletes the enrollment (ADR-0027).
+  enrollment, the client verifies the cluster manifest (refer to 02): with an offline root, the root key must
+  sign it. Without an offline root, the chain of manifests must start at the fingerprint, and each manifest must
+  have the signatures of a majority of the voters in the manifest before it. If not, the client stops and
+  deletes the enrollment (ADR-0027).
 - The `oidc` field in the descriptor is only a display value. The server configuration decides the IdP. The
   client opens only the URLs that the server sends through the pinned connection.
 

@@ -16,7 +16,8 @@ of the requirements. Each item below closes one gap. The plans contain the detai
    Other nodes compare them with the state and alert on a difference. (02, 05)
 2. **Cluster manifest.** The CA bundle, the node list, the node keys, the pins and the endpoints are one signed
    manifest with a version that only increases. Agents refuse an older version. The network fingerprint from the
-   join descriptor is the trust anchor. (02, 03)
+   join descriptor is the trust anchor. Without the offline root, each new manifest needs the signatures of a
+   majority of the voters in the previous manifest. (02, 03)
 3. **Revocation of devices.** Revocation applies to all certificates of a device, also the bootstrap certificate
    and certificates from other nodes. `pki.disconnect_invalid` is an invariant. (02, 08)
 4. **Limits for `mg:bootstrap`.** The server authorizes each API request also by the groups of the peer. A peer

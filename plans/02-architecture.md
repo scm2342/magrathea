@@ -72,8 +72,9 @@ bundle). Magrathea uses this function:
   endpoints are one signed document with a version number that only increases. The agent refuses a manifest
   with a lower version than its current manifest. Thus, a stale or compromised node cannot send an old bundle
   that contains a removed CA. With the offline root, the root signs the manifest. Without the offline root, the
-  agent uses trust on first use: the network fingerprint from the join descriptor is the trust anchor (refer
-  to 06, question 37).
+  agent uses trust on first use: the network fingerprint is the hash of the first manifest. Each new manifest
+  must have the signatures of a majority of the voters in the previous manifest. Thus, one compromised node
+  cannot change the manifest. A network with one node signs alone.
 
 ### What a compromised node can do
 
@@ -180,10 +181,32 @@ allow  from group:remote      to exit:eu-1              any
 
 Destinations `route:` and `exit:` give rules on the gateway, with `local_cidr` (refer to 10).
 
+### Policy language
+
+- One rule on each line, in a text file (`.mgpolicy`). `#` starts a comment. The review screen and the YAML
+  export show the same text.
+- Only `allow` rules. The default is deny, the same as in Nebula. A rule can only add access. Thus, the order of
+  the rules has no effect, and the reachability diff is the difference of two sets.
+- First draft of the grammar (Phase 1 makes it final):
+
+```
+rule      = "allow" "from" selectors "to" selectors ports
+selectors = selector { "," selector }
+selector  = "group:" name | "user:" name | "device:" name | "tag:" name | "any"
+          | "route:" name | "exit:" name          (only after "to")
+ports     = "any" | "icmp" | proto "/" port { "," port }
+proto     = "tcp" | "udp"
+port      = number | number "-" number
+```
+
+- `any` as ports is the same as Nebula `port: any, proto: any`.
+
 The compiler makes this output for each host:
 - `firewall.inbound`: one rule for each policy rule where the `to` selector matches the host. The rules use
   `groups`, `host` or `cidr`, as Nebula supports them.
-- `firewall.outbound`: by default, all traffic (the Nebula convention). Strict outbound rules are optional.
+- `firewall.outbound`: by default, all traffic (the Nebula convention). A profile can turn on **strict
+  outbound**. The compiler then makes outbound rules from the inbound rules of the peers. Strict outbound
+  protects only the device itself (ADR-0014).
 - `static_host_map`, `lighthouse.hosts`, `relay.relays`, `tun.unsafe_routes`, `pki.blocklist` and tun
   settings.
 - The Magrathea settings for the agent: DNS mode and zones, exit nodes, override rules (refer to 10).
