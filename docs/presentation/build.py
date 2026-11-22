@@ -744,7 +744,7 @@ rows = [
     ["0006", "One Nebula CA for each node", "Accepted"],
     ["0007", "Bootstrap + operational certificates, outage budget", "Accepted"],
     ["0008", "Storage: hashicorp/raft + SQLite", "Accepted"],
-    ["0009", "Two processes: control plane and Nebula", "Proposed"],
+    ["0009", "Two processes: control plane and Nebula", "Accepted"],
     ["0010", "Package formats", "Accepted"],
     ["0011", "Delay platforms that need a purchase", "Accepted"],
     ["0012", "Hosted service for package repositories", "Accepted"],

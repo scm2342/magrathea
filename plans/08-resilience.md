@@ -127,13 +127,18 @@ mode. Magrathea uses these countermeasures:
 On desktops and servers, Magrathea and Nebula are **two processes from one binary**:
 
 ```
-magrathea agent            (supervisor and control loop: enrollment, renewal, configuration)
-  └─ magrathea nebula      (child process: slackhq/nebula; reads only local files;
-                             reload through SIGHUP or a local socket)
+systemd:   magrathea-agent.service    (control loop: enrollment, renewal, configuration)
+           magrathea-nebula.service   (slackhq/nebula; reads only local files; Restart=always)
+           agent ──control socket──► nebula   (find, reload, state)
+
+other:     magrathea agent
+             └─ magrathea nebula      (child process in a new session; re-adopted after an agent restart)
 ```
 
-- A crash, a deadlock or a panic in the control plane does not stop the tunnels. The child process continues to
-  run. After a restart, the agent re-adopts the child process.
+- A crash, a deadlock or a panic in the control plane does not stop the tunnels. With systemd, Nebula is a
+  separate unit. Without systemd, the child process continues to run, and the new agent re-adopts it through
+  the control socket (spike re-adopt: 0 packets lost).
+- The output of Nebula goes to journald or to a file, never through a pipe of the agent (ADR-0009).
 - In Go, a goroutine cannot recover a panic of a different goroutine. Thus, isolation in one process is not
   sufficient.
 - Server nodes use the same model. `magrathea server` and the `magrathea nebula` of the lighthouse are separate

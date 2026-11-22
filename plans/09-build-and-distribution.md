@@ -85,7 +85,7 @@ Nebula code for each platform does not need cgo (Phase 0 spike).
 |----------|--------|-----------|-------|
 | NixOS / Nix | flake package + NixOS module | Nix | primary Linux format |
 | Linux | `.tar.gz` (static binary) | Nix | for all architectures |
-| Linux | `.deb`, `.rpm`, Alpine `.apk`, Arch `.pkg.tar.zst` | `nfpm` in a Nix derivation | contains systemd units and the default directories |
+| Linux | `.deb`, `.rpm`, Alpine `.apk`, Arch `.pkg.tar.zst` | `nfpm` in a Nix derivation | contains the systemd units (`magrathea-agent`, `magrathea-nebula`; ADR-0009) and the default directories |
 | Linux (servers) | OCI image | `dockerTools.buildLayeredImage` | for `magrathea server`; needs `NET_ADMIN` and `/dev/net/tun` |
 | macOS | `.tar.gz` (universal binary) | Nix (`lipo` from cctools, or a two-architecture tarball) | for Homebrew |
 | macOS | signed and notarized `.pkg` | `rcodesign` (operates on Linux) + pkg tools | delayed: purchase; for MDM; installs the launchd daemon |

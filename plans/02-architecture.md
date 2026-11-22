@@ -48,7 +48,8 @@ makes a revision (refer to 11).
 ### Process model
 
 On desktops and servers, Magrathea and Nebula are **two processes from one binary**. A failure of the control
-plane thus does not stop the tunnels. Refer to [08-resilience.md](08-resilience.md), G1.
+plane thus does not stop the tunnels. With systemd, they are two units. The agent controls Nebula through the
+local control socket of Nebula (ADR-0009). Refer to [08-resilience.md](08-resilience.md), G1.
 
 ## PKI: one CA for each node
 

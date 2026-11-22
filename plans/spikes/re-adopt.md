@@ -46,11 +46,11 @@ Facts for ADR-0009:
 4. A supervisor that is not the parent detects a crash only through the socket (here: 3 s). With option b,
    systemd restarts Nebula at once.
 
-ADR-0009 (two processes) is feasible. The choice between 3a and 3b is a question for the user (refer to
-`plans/06-open-questions.md`, question 67).
+ADR-0009 (two processes) is feasible. **Decision (question 67): option b, two units on systemd.** ADR-0009 is
+Accepted.
 
 ## Effect on ADRs and ideas
 
 - ADR-0009: verified; its "local interface" is the Nebula control socket. Add: no pipe for the output of Nebula.
-- Plan 08 G1 and plan 09 (NixOS module, packages with systemd units): depend on question 67.
+- Plan 08 G1: updated (two units). Plan 09: the packages and the NixOS module contain two systemd units.
 - No effect on ideas.
