@@ -102,9 +102,10 @@ must contain this CIDR (`unsafe_networks`, in v1 `subnets`). Magrathea uses this
 - **Groups of a gateway** (ADR-0027): With real routing, hosts in the site network can send traffic into the
   overlay through the gateway. Other Nebula hosts see this traffic with the certificate of the gateway. Thus,
   each host in the site network gets the groups of the gateway. The default profile for gateways has only the
-  group `mg:gateway`. The agent on the gateway blocks traffic from the site network into the overlay, unless the
-  admin permits it for the route. The review screen shows a warning when a gateway gets more groups. Refer to
-  06, question 44.
+  group `mg:gateway`. By default, the agent on the gateway blocks new connections from the site network into the
+  overlay. Replies to connections from the overlay always pass. The admin can permit new connections for each
+  route (high-risk change set). The review screen then shows that the hosts of the site network act with the
+  groups of the gateway. Hosts that need their own access must run their own agent.
 
 ### Exit nodes (default route)
 
@@ -127,7 +128,8 @@ must contain this CIDR (`unsafe_networks`, in v1 `subnets`). Magrathea uses this
 - **LAN access**: Setting "allow local network" (default: on). The local network does not go through the exit
   node. Thus, printers and similar devices continue to operate.
 - **Kill switch**: Setting for `required` and `default-on`. If no exit node is reachable, the device blocks the
-  internet traffic. Default: off (ease of use). A compliance profile can turn it on.
+  internet traffic. Default: off for `default-on` (ease of use), on for `required` (no leak of traffic). The admin
+  can change both.
 - The admin must permit access to the exit node with a policy rule (for example,
   `allow from group:remote-workers to exit:eu-1 any`). The compiler puts this rule on the exit node.
 - **Local networks of the exit node** (ADR-0027): `0.0.0.0/0` also contains the LAN of the exit node, its
@@ -170,6 +172,8 @@ the admin sets:
 | Inbound firewall | — | **no, never** | the admin controls the access to the device |
 
 Notes:
+- The admin can set each overridable setting to `simple`, `advanced` or `locked`, also the DNS settings. The
+  table shows the defaults.
 - Advanced mode is off by default. To turn it on, the user must confirm a warning. The UI shows a mark
   ("custom settings") on the device. The UI also shows a button to remove all overrides.
 - The agent keeps the overrides locally, separately from the managed configuration. A new configuration from

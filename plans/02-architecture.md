@@ -115,7 +115,8 @@ Each device has two types of certificate. Both use the **same** identity key and
   the groups in the peer certificate. A peer with only `mg:bootstrap` can call only these functions: enrollment
   status, renewal, configuration download and OIDC login. It cannot query the overlay DNS (ADR-0027).
 - Nebula lighthouses answer host queries without a firewall check. Thus, a device with only a bootstrap
-  certificate can learn the underlay addresses of other hosts. Refer to 06, question 38.
+  certificate can learn the underlay addresses of other hosts. This is an accepted risk with a low effect: the
+  firewall still blocks all traffic. We propose a group check for lighthouse queries to upstream Nebula.
 - The admin does not set the lifetime directly. The admin sets the **outage budget B** in the profile. B is the
   time that the fleet must operate when no Magrathea node is reachable. The lifetime is B plus the renewal
   interval. Refer to [08-resilience.md](08-resilience.md), G4.

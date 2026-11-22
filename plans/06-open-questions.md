@@ -35,8 +35,8 @@
 19. **Order of the stage 3 platforms**: macOS, Windows, FreeBSD, OpenBSD, NetBSD, iOS. Which order? Refer to 09
     and ADR-0013.
 20. ~~Default overlay DNS zone~~: **Decision:** `<network>.internal` (refer to 10).
-21. **Kill switch default** for `default-on` exit nodes: off (ease of use) or on?
-22. **Override rules**: Are the defaults in 10 correct? Must the admin be able to set `simple` for DNS?
+21. ~~Kill switch default~~: **Decision:** off for `default-on`, on for `required`. The admin can change both.
+22. ~~Override rules~~: **Decision:** the defaults in 10. The admin can set each overridable setting, also DNS.
 23. **MDM**: Which platform first, when we start the investigation?
 24. **Desktop URL handler**: Do we register a URL handler on desktops, so that a join link opens the agent? This
     needs a local privileged action (for example, polkit). Or do we keep the command on the landing page?
@@ -69,9 +69,8 @@ with the context.
 
 37. ~~Trust anchor without the offline root~~: **Decision:** the fingerprint is the hash of the first manifest.
     Each new manifest needs the signatures of a majority of the voters in the previous manifest (refer to 02).
-38. **Lighthouse queries from quarantined devices** (02): Nebula lighthouses answer host queries without a
-    firewall check. A device with only `mg:bootstrap` can thus learn the underlay addresses of all hosts. Do we
-    accept this? Alternatives: separate lighthouses for bootstrap devices, or a change in upstream Nebula.
+38. ~~Lighthouse queries from quarantined devices~~: **Decision:** accepted risk, documented in 02. Propose a group
+    check to upstream Nebula.
 39. ~~Device signing key~~: **Decision:** a separate Ed25519 signing key, next to the X25519 Nebula key. Where
     a keystore does not support Ed25519, the signing key is P-256 ECDSA. The Nebula key stays in process memory.
 40. **App Links for join hosts of organizations** (03): App Links need the host name in the app manifest. Do we
@@ -83,8 +82,8 @@ with the context.
     then stops all device renewals (refer to 08).
 43. ~~Zone view for each host~~: **Decision:** filtered by default. The admin can turn on the full zone (refer
     to 10).
-44. **Traffic from site networks into the overlay** (10): Do we permit it at all with real routing? If yes, how
-    does the admin give these hosts groups that are different from the gateway groups?
+44. ~~Traffic from site networks into the overlay~~: **Decision:** off by default; the admin can permit it for each
+    route (refer to 10).
 45. **Remote MCP and bearer tokens** (11): OAuth access tokens are not bound to the device key. Do we use DPoP? Do
     we permit Streamable HTTP without a browser-trusted certificate (many MCP clients refuse it)?
 46. ~~Four-eyes roles~~: **Decision:** `owner` and `admin` count for four-eyes. `approver` decides only on pending
