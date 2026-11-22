@@ -88,6 +88,29 @@ After the agent applies a new generation (except when it only changes a certific
 instance (lighthouse, relay). Its Nebula certificate comes from its own CA (02). The node keys (16) are in
 `keys/`; the node CA key in `keys/ca.key` (0600, owner `magrathea`); the offline root key is not on the node.
 
+Phase 1 step 7b (`internal/servernode`, `magrathea server init|run`):
+
+```
+/var/lib/magrathea-server/
+  node.json                 node and network IDs, fingerprint, API listen address and endpoints, Nebula settings
+  keys/node.key             node key (Ed25519, PKCS#8 PEM), 0600
+  keys/ca.crt ca.key        node CA (ca.key 0600)
+  keys/nebula.key           Nebula key of the node's own Nebula, 0640
+  keys/node-cert.pb         NodeCert of the offline root (only with a root)
+  state.db local.db raft/   replicated state, node-local data, Raft (07)
+  nebula/generations/<n>/   nebula.yml host.crt ca.crt bundle.hash; nebula/current -> generations/<n>
+  owner.mgjoin              the owner invitation (0600; valid 24 hours)
+```
+
+- `server init -network <name> -owner <login> -endpoint <host> [-endpoint …] -root-key <file>`: makes the network
+  (offline root by default, question 5; `-no-offline-root` to opt out), applies `InitNetwork`, writes the first
+  generation of the node's Nebula, and prints the owner invitation (MGJ1 text, also in `owner.mgjoin`). Each
+  `-endpoint` is a host: the Nebula endpoint is `<host>:4242/udp`, the API endpoint `https://<host>:4242`. The
+  passphrase of the root comes from `-root-passphrase-file` or the first line of stdin. `node.json` is written
+  last: a node without it is incomplete.
+- `server run`: serves the API, and writes a new Nebula generation for the node when its configuration changes or
+  its certificate is older than 1/4 of its lifetime (30 days, 08 G4), then runs `ctl reload`.
+
 ## Server API (Phase 1 step 6, `internal/server`)
 
 - **Listener**: one HTTPS listener, default port **4242/tcp**, on the underlay (enrollment, HTTPS fallback) and on

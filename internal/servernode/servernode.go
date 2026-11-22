@@ -1,0 +1,424 @@
+// Package servernode runs a Magrathea server node from its data directory (plans/18): `magrathea server init` and
+// `magrathea server run`.
+//
+//	<dir>/node.json             configuration of the node (IDs, listen address, endpoints, Nebula settings)
+//	<dir>/keys/node.key         node key (Ed25519, PKCS#8 PEM), 0600
+//	<dir>/keys/ca.crt, ca.key   node CA (Nebula PEM); the key 0600, it never leaves the node (plans/02)
+//	<dir>/keys/nebula.key       Nebula key of the node's own Nebula (X25519), 0640
+//	<dir>/keys/node-cert.pb     NodeCert of the offline root (only with a root)
+//	<dir>/state.db, local.db    replicated state and node-local data (plans/07)
+//	<dir>/raft/                 Raft log and snapshots
+//	<dir>/nebula/               generations of the node's own Nebula (lighthouse), read by `magrathea nebula`
+package servernode
+
+import (
+	"context"
+	"crypto/ecdh"
+	"crypto/ed25519"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/generation"
+	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/nebulactl"
+	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/raftnode"
+	"github.com/scm2342/magrathea/internal/server"
+	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/store"
+	"github.com/slackhq/nebula/cert"
+	"google.golang.org/protobuf/proto"
+)
+
+// NodeConfig is the content of node.json.
+type NodeConfig struct {
+	NodeID       string   `json:"node_id"`
+	NetworkID    string   `json:"network_id"`
+	NetworkName  string   `json:"network_name"`
+	Fingerprint  string   `json:"network_fingerprint"` // hex: the trust anchor (plans/16)
+	Listen       string   `json:"listen"`              // API listen address, for example [::]:4242
+	APIPort      uint16   `json:"api_port"`
+	APIEndpoints []string `json:"api_endpoints"`  // https://host:port, for join descriptors
+	NebulaSocket string   `json:"nebula_socket"`  // control socket of the node's own Nebula
+	NebulaGroup  string   `json:"nebula_group"`   // group of the control socket; empty: only the owner
+	TunDev       string   `json:"tun_dev"`        // TUN device of the node's own Nebula
+	LogLevel     string   `json:"nebula_logging"` // logging.level of the node's own Nebula
+}
+
+// InitOptions are the inputs of `server init`.
+type InitOptions struct {
+	Dir     string
+	Network server.NetworkParams
+	NodeConfig
+	Logger *slog.Logger
+}
+
+// InitResult is the output of `server init`.
+type InitResult struct {
+	JoinText string // MGJ1 text of the owner invitation (also in <dir>/owner.mgjoin)
+	JoinFile string
+	Network  *server.Network
+}
+
+func (o *InitOptions) defaults() {
+	if o.Listen == "" {
+		o.Listen = fmt.Sprintf("[::]:%d", server.DefaultAPIPort)
+	}
+	if o.APIPort == 0 {
+		o.APIPort = server.DefaultAPIPort
+	}
+	if o.NebulaSocket == "" {
+		o.NebulaSocket = "/run/magrathea-server/nebula.sock"
+	}
+	if o.TunDev == "" {
+		o.TunDev = "mg-server"
+	}
+	if o.Logger == nil {
+		o.Logger = slog.Default()
+	}
+}
+
+// Init makes a new network with this node as the only voter.
+func Init(ctx context.Context, o InitOptions) (*InitResult, error) {
+	o.defaults()
+	if _, err := os.Stat(filepath.Join(o.Dir, "node.json")); err == nil {
+		return nil, fmt.Errorf("servernode: %s already has a node", o.Dir)
+	}
+	for _, d := range []string{"", "keys", "nebula"} {
+		if err := os.MkdirAll(filepath.Join(o.Dir, d), 0o750); err != nil {
+			return nil, err
+		}
+	}
+	if err := os.Chmod(filepath.Join(o.Dir, "keys"), 0o750); err != nil {
+		return nil, err
+	}
+	n, err := server.NewNetwork(o.Network)
+	if err != nil {
+		return nil, err
+	}
+	o.NodeID, o.NetworkID, o.NetworkName = n.NodeID, n.NetworkID, o.Network.Name
+	o.Fingerprint = hex.EncodeToString(n.Fingerprint)
+	if err := writeKeys(o.Dir, n); err != nil {
+		return nil, err
+	}
+	nb, err := json.MarshalIndent(o.NodeConfig, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+
+	rt, err := open(ctx, o.Dir, o.NodeConfig, true, o.Logger)
+	if err != nil {
+		return nil, err
+	}
+	defer rt.close()
+	wctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := rt.raft.WaitLeader(wctx); err != nil {
+		return nil, err
+	}
+	res, err := rt.raft.Apply(ctx, n.InitEntry)
+	if err != nil {
+		return nil, err
+	}
+	if res.Rejected() {
+		return nil, fmt.Errorf("servernode: InitNetwork rejected: %s", res.Reason)
+	}
+	if err := rt.refreshNebula(ctx, true); err != nil {
+		return nil, err
+	}
+	// node.json last: its presence means a complete node.
+	if err := generation.WriteFileAtomic(filepath.Join(o.Dir, "node.json"), nb, 0o640); err != nil {
+		return nil, err
+	}
+
+	sd, err := joindesc.Make(joindesc.Params{NetworkName: o.Network.Name, Fingerprint: n.Fingerprint,
+		Endpoints: o.APIEndpoints, Pins: [][]byte{n.TLSPin}, Token: n.OwnerToken,
+		Expires: n.OwnerTokenExpires, IssuerNodeID: n.NodeID},
+		sign.NewEd25519Signer(n.NodeKey), n.NodeCert)
+	if err != nil {
+		return nil, err
+	}
+	text, err := joindesc.EncodeText(sd)
+	if err != nil {
+		return nil, err
+	}
+	file := filepath.Join(o.Dir, "owner.mgjoin")
+	if err := generation.WriteFileAtomic(file, []byte(text+"\n"), 0o600); err != nil {
+		return nil, err
+	}
+	return &InitResult{JoinText: text, JoinFile: file, Network: n}, nil
+}
+
+func writeKeys(dir string, n *server.Network) error {
+	der, err := x509.MarshalPKCS8PrivateKey(n.NodeKey)
+	if err != nil {
+		return err
+	}
+	caCert, caKey, err := n.CA.MarshalPEM()
+	if err != nil {
+		return err
+	}
+	_, nebPriv, err := pki.NewNebulaKey()
+	if err != nil {
+		return err
+	}
+	files := []struct {
+		name    string
+		content []byte
+		mode    os.FileMode
+	}{
+		{"node.key", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600},
+		{"ca.crt", caCert, 0o640},
+		{"ca.key", caKey, 0o600},
+		{"nebula.key", pki.MarshalNebulaPrivateKeyPEM(nebPriv), 0o640},
+	}
+	if n.NodeCert != nil {
+		b, err := proto.Marshal(n.NodeCert)
+		if err != nil {
+			return err
+		}
+		files = append(files, struct {
+			name    string
+			content []byte
+			mode    os.FileMode
+		}{"node-cert.pb", b, 0o640})
+	}
+	for _, f := range files {
+		if err := generation.WriteFileAtomic(filepath.Join(dir, "keys", f.name), f.content, f.mode); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// runtime is an open node.
+type runtime struct {
+	dir     string
+	cfg     NodeConfig
+	log     *slog.Logger
+	srv     *server.Server
+	raft    *raftnode.Node
+	nodeKey ed25519.PrivateKey
+	gens    generation.Store
+	nebPub  []byte
+	closers []func() error
+}
+
+func (rt *runtime) close() {
+	for i := len(rt.closers) - 1; i >= 0; i-- {
+		if err := rt.closers[i](); err != nil {
+			rt.log.Warn("close", "error", err)
+		}
+	}
+}
+
+// LoadConfig reads node.json.
+func LoadConfig(dir string) (NodeConfig, error) {
+	var c NodeConfig
+	b, err := os.ReadFile(filepath.Join(dir, "node.json"))
+	if err != nil {
+		return c, err
+	}
+	return c, json.Unmarshal(b, &c)
+}
+
+func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *slog.Logger) (*runtime, error) {
+	rt := &runtime{dir: dir, cfg: cfg, log: log, gens: generation.Store{Base: filepath.Join(dir, "nebula")}}
+	ok := false
+	defer func() {
+		if !ok {
+			rt.close()
+		}
+	}()
+	keyPEM, err := os.ReadFile(filepath.Join(dir, "keys", "node.key"))
+	if err != nil {
+		return nil, err
+	}
+	blk, _ := pem.Decode(keyPEM)
+	if blk == nil {
+		return nil, errors.New("servernode: keys/node.key is not PEM")
+	}
+	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	var isEd bool
+	if rt.nodeKey, isEd = k.(ed25519.PrivateKey); !isEd {
+		return nil, errors.New("servernode: keys/node.key is not an Ed25519 key")
+	}
+	caCert, err := os.ReadFile(filepath.Join(dir, "keys", "ca.crt"))
+	if err != nil {
+		return nil, err
+	}
+	caKey, err := os.ReadFile(filepath.Join(dir, "keys", "ca.key"))
+	if err != nil {
+		return nil, err
+	}
+	ca, err := pki.LoadCA(caCert, caKey)
+	if err != nil {
+		return nil, err
+	}
+	nebKey, err := os.ReadFile(filepath.Join(dir, "keys", "nebula.key"))
+	if err != nil {
+		return nil, err
+	}
+	priv, _, curve, err := cert.UnmarshalPrivateKeyFromPEM(nebKey)
+	if err != nil || curve != cert.Curve_CURVE25519 {
+		return nil, fmt.Errorf("servernode: keys/nebula.key: %v", err)
+	}
+	if rt.nebPub, err = x25519Public(priv); err != nil {
+		return nil, err
+	}
+	fp, err := hex.DecodeString(cfg.Fingerprint)
+	if err != nil {
+		return nil, fmt.Errorf("servernode: network fingerprint: %w", err)
+	}
+	state, err := store.Open(ctx, filepath.Join(dir, "state.db"), store.KindState)
+	if err != nil {
+		return nil, err
+	}
+	rt.closers = append(rt.closers, state.Close)
+	local, err := store.Open(ctx, filepath.Join(dir, "local.db"), store.KindLocal)
+	if err != nil {
+		return nil, err
+	}
+	rt.closers = append(rt.closers, local.Close)
+	f, err := fsm.New(state, fsm.Config{NetworkFingerprint: fp})
+	if err != nil {
+		return nil, err
+	}
+	rt.raft, err = raftnode.Open(ctx, raftnode.Config{NodeID: cfg.NodeID, DataDir: dir, FSM: f, DB: state,
+		Bootstrap: bootstrap, LogOutput: os.Stderr})
+	if err != nil {
+		return nil, err
+	}
+	rt.closers = append(rt.closers, rt.raft.Close)
+	rt.srv, err = server.New(server.Config{NodeID: cfg.NodeID, NodeKey: rt.nodeKey, CA: ca, State: state, Local: local,
+		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log})
+	if err != nil {
+		return nil, err
+	}
+	ok = true
+	return rt, nil
+}
+
+// refreshNebula writes a new generation for the node's own Nebula when its configuration changed or its
+// certificate needs a renewal (after 1/4 of the lifetime), then reloads Nebula. force writes a generation also
+// without a change.
+func (rt *runtime) refreshNebula(ctx context.Context, force bool) error {
+	b, err := rt.srv.NodeConfig(ctx)
+	if err != nil {
+		return err
+	}
+	certPEM, err := rt.gens.Read("host.crt")
+	renew := err != nil
+	if err == nil {
+		c, _, perr := cert.UnmarshalCertificateFromPEM(certPEM)
+		renew = perr != nil || time.Since(c.NotBefore()) > c.NotAfter().Sub(c.NotBefore())/4
+	}
+	oldHash, _ := rt.gens.Read("bundle.hash")
+	changed := hex.EncodeToString(b.GetConfigHash()) != string(oldHash)
+	if !force && !renew && !changed {
+		return nil
+	}
+	if renew {
+		if certPEM, err = rt.srv.NodeCertificate(ctx, rt.nebPub); err != nil {
+			return err
+		}
+	}
+	yml, err := generation.Complete(b.GetNebulaConfig(), generation.Local{
+		CA: rt.gens.CurrentPath("ca.crt"), Cert: rt.gens.CurrentPath("host.crt"),
+		Key: filepath.Join(rt.dir, "keys", "nebula.key"), ControlSocket: rt.cfg.NebulaSocket,
+		ControlGroup: rt.cfg.NebulaGroup, TunDev: rt.cfg.TunDev, LogLevel: rt.cfg.LogLevel})
+	if err != nil {
+		return err
+	}
+	n, err := rt.gens.Write(map[string][]byte{"nebula.yml": yml, "host.crt": certPEM, "ca.crt": b.GetCaBundle(),
+		"bundle.hash": []byte(hex.EncodeToString(b.GetConfigHash()))})
+	if err != nil {
+		return err
+	}
+	rt.log.Info("node nebula generation written", "generation", n, "renewed_cert", renew, "config_changed", changed)
+	cl := nebulactl.New(rt.cfg.NebulaSocket, 5*time.Second)
+	if err := cl.Reload(); err != nil {
+		rt.log.Info("node nebula not reloaded (not running?)", "error", err)
+	}
+	return nil
+}
+
+// Run serves the API of the node until ctx ends or the state machine stops.
+func Run(ctx context.Context, dir string, log *slog.Logger) error {
+	cfg, err := LoadConfig(dir)
+	if err != nil {
+		return err
+	}
+	rt, err := open(ctx, dir, cfg, false, log)
+	if err != nil {
+		return err
+	}
+	defer rt.close()
+	tlsCfg, err := rt.srv.TLSConfig()
+	if err != nil {
+		return err
+	}
+	hs := &http.Server{Addr: cfg.Listen, Handler: rt.srv.Handler(), TLSConfig: tlsCfg,
+		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
+	errc := make(chan error, 1)
+	go func() { errc <- hs.ListenAndServeTLS("", "") }()
+	log.Info("magrathea server running", "node", cfg.NodeID, "listen", cfg.Listen)
+
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		changed := rt.raft.Changed() // before the refresh: no change is lost
+		if err := rt.refreshNebula(ctx, false); err != nil {
+			log.Error("node nebula", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			return hs.Shutdown(sctx)
+		case err := <-errc:
+			return err
+		case <-rt.raft.Fatal():
+			hs.Close()
+			return rt.raft.Err()
+		case <-changed:
+		case <-ticker.C:
+		}
+	}
+}
+
+// ReadNodeCert reads the NodeCert of the root (nil without a root).
+func ReadNodeCert(dir string) (*signv1.Signed, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "keys", "node-cert.pb"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s := &signv1.Signed{}
+	return s, proto.Unmarshal(b, s)
+}
+
+// x25519Public returns the public key of an X25519 private key.
+func x25519Public(priv []byte) ([]byte, error) {
+	k, err := ecdh.X25519().NewPrivateKey(priv)
+	if err != nil {
+		return nil, err
+	}
+	return k.PublicKey().Bytes(), nil
+}

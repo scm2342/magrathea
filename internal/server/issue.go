@@ -180,3 +180,40 @@ func (s *Server) recordIssued(ctx context.Context, deviceID, kind string, groups
 		now.UnixMilli())
 	return err
 }
+
+// NodeCertLifetime is the lifetime of the certificate of a node (plans/08 G4: 30 days; the node renews it after
+// 1/4 of the lifetime with its own CA).
+const NodeCertLifetime = 30 * 24 * time.Hour
+
+// NodeCertificate issues the Nebula certificate of this node from its own CA (plans/02): name = node ID, the
+// addresses of the node, group mg:member.
+func (s *Server) NodeCertificate(ctx context.Context, nebulaPub []byte) ([]byte, error) {
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ip4, ip6 string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT ip4, ip6 FROM nodes WHERE id = ?`, s.cfg.NodeID).Scan(&ip4, &ip6); err != nil {
+		return nil, err
+	}
+	a4, err := netip.ParseAddr(ip4)
+	if err != nil {
+		return nil, err
+	}
+	a6, err := netip.ParseAddr(ip6)
+	if err != nil {
+		return nil, err
+	}
+	now := s.cfg.Now()
+	groups := []string{pki.GroupMember}
+	c, err := s.cfg.CA.Issue(pki.HostCertRequest{Name: s.cfg.NodeID, Groups: groups, PublicKey: nebulaPub,
+		Networks: []netip.Prefix{netip.PrefixFrom(a4, n.cidr4.Bits()), netip.PrefixFrom(a6, n.cidr6.Bits())},
+		Lifetime: min(NodeCertLifetime, s.cfg.CA.Cert.NotAfter().Sub(now)-time.Minute)}, now)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.recordIssued(ctx, "", "operational", groups, c.Fingerprint, c.NotBefore(), c.NotAfter(), now); err != nil {
+		return nil, err
+	}
+	return c.MarshalPEM()
+}

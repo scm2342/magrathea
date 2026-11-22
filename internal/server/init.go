@@ -50,16 +50,17 @@ type NetworkParams struct {
 
 // Network is the result of NewNetwork: the secrets of the first node, and the first Raft entry.
 type Network struct {
-	NetworkID   string
-	NodeID      string
-	NodeKey     ed25519.PrivateKey // node key: API, Raft commands, TLS (plans/16)
-	CA          *pki.CA            // node CA; the private key stays on the node
-	Manifest    *signv1.Signed     // version 1
-	Fingerprint []byte             // SHA-256 of the body of manifest version 1: the trust anchor
-	TLSPin      []byte
-	InitEntry   []byte         // the InitNetwork envelope for Raft
-	NodeCert    *signv1.Signed // the root signs the node key (with an offline root; plans/16), else nil
-	OwnerToken  string         // the owner invitation: shown once, only its hash is stored
+	NetworkID         string
+	NodeID            string
+	NodeKey           ed25519.PrivateKey // node key: API, Raft commands, TLS (plans/16)
+	CA                *pki.CA            // node CA; the private key stays on the node
+	Manifest          *signv1.Signed     // version 1
+	Fingerprint       []byte             // SHA-256 of the body of manifest version 1: the trust anchor
+	TLSPin            []byte
+	InitEntry         []byte         // the InitNetwork envelope for Raft
+	NodeCert          *signv1.Signed // the root signs the node key (with an offline root; plans/16), else nil
+	OwnerToken        string         // the owner invitation: shown once, only its hash is stored
+	OwnerTokenExpires time.Time
 }
 
 // NewNetwork makes the keys, the CA, manifest version 1 and the InitNetwork command of a new network.
@@ -150,12 +151,13 @@ func NewNetwork(p NetworkParams) (*Network, error) {
 		return nil, err
 	}
 	hash := sha256.Sum256([]byte(n.OwnerToken))
+	n.OwnerTokenExpires = p.Now.Add(DefaultInvitationLifetime)
 	cmd := &raftv1.InitNetwork{
 		NetworkId: n.NetworkID, Name: p.Name, Cidr4: p.Cidr4.String(), Cidr6: p.Cidr6.String(), DnsZone: p.DNSZone,
 		Manifest: n.Manifest, TimeMs: p.Now.UnixMilli(),
 		Owner: &raftv1.CreateUser{Id: userID, Login: p.OwnerLogin, DisplayName: p.OwnerName, Roles: []string{"owner"}},
 		OwnerInvitation: &raftv1.CreateToken{Id: tokenID, Hash: hash[:], Kind: "user", UserId: userID,
-			ApprovalMode: "auto", MaxUses: 1, ExpiresMs: p.Now.Add(DefaultInvitationLifetime).UnixMilli()},
+			ApprovalMode: "auto", MaxUses: 1, ExpiresMs: n.OwnerTokenExpires.UnixMilli()},
 	}
 	if n.InitEntry, err = nodeCommand(nodeSigner, n.NodeID, raftv1.CommandType_COMMAND_TYPE_INIT_NETWORK, cmd); err != nil {
 		return nil, err

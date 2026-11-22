@@ -1,4 +1,5 @@
-// Command magrathea is the single binary of Magrathea (plans/04). Subcommands: nebula (more follow in Phase 1).
+// Command magrathea is the single binary of Magrathea (plans/04). Subcommands: nebula, server (more follow in
+// Phase 1).
 package main
 
 import (
@@ -38,6 +39,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "nebula":
 		return nebularun.Main(args[1:], nebulaVersion)
+	case "server":
+		return serverMain(args[1:], os.Stdin, stdout, stderr)
 	case "version":
 		fmt.Fprintf(stdout, "magrathea %s (nebula %s)\n", Version, nebulaVersion)
 		return 0
@@ -56,6 +59,7 @@ func usage(w io.Writer) {
 
 Commands:
   nebula    run the Nebula data plane (-config <file>), or control it (-config <file> ctl <command>)
+  server    init: make a network with this node; run: run the node
   version   print the version
 `)
 }

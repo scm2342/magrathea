@@ -1,0 +1,74 @@
+package generation
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestWriteRollbackPrune(t *testing.T) {
+	s := Store{Base: t.TempDir()}
+	if _, err := s.Current(); !errors.Is(err, ErrNone) {
+		t.Fatalf("Current of an empty store: %v", err)
+	}
+	for i := 1; i <= 5; i++ {
+		n, err := s.Write(map[string][]byte{"nebula.yml": []byte{byte('0' + i)}})
+		if err != nil || n != i {
+			t.Fatalf("Write %d: %d, %v", i, n, err)
+		}
+		if b, err := s.Read("nebula.yml"); err != nil || string(b) != string(rune('0'+i)) {
+			t.Fatalf("Read after Write %d: %q, %v", i, b, err)
+		}
+	}
+	entries, _ := os.ReadDir(filepath.Join(s.Base, "generations"))
+	if len(entries) != 3 {
+		t.Errorf("%d generations kept, want 3", len(entries))
+	}
+	if n, err := s.Rollback(); err != nil || n != 4 {
+		t.Fatalf("Rollback: %d, %v", n, err)
+	}
+	if b, _ := s.Read("nebula.yml"); string(b) != "4" {
+		t.Errorf("after rollback: %q", b)
+	}
+	if p, _ := s.target("previous"); p != 5 {
+		t.Errorf("previous after rollback: %d", p)
+	}
+	// The next generation gets a new number, also after a rollback.
+	if n, err := s.Write(map[string][]byte{"nebula.yml": []byte("6")}); err != nil || n != 6 {
+		t.Errorf("Write after rollback: %d, %v", n, err)
+	}
+	if _, err := s.Write(map[string][]byte{"../x": nil}); err == nil {
+		t.Error("file name with a slash accepted")
+	}
+}
+
+func TestComplete(t *testing.T) {
+	out, err := Complete([]byte("pki:\n  disconnect_invalid: true\nfirewall:\n  inbound: []\n"), Local{
+		CA: "/s/current/ca.crt", Cert: "/s/current/host.crt", Key: "/s/keys/nebula.key", ControlSocket: "/run/x.sock",
+		ControlGroup: "magrathea", TunDev: "mg0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"disconnect_invalid: true", "ca: /s/current/ca.crt", "cert: /s/current/host.crt",
+		"key: /s/keys/nebula.key", "socket: /run/x.sock", "group: magrathea", "dev: mg0", "inbound: []"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("without %q:\n%s", want, out)
+		}
+	}
+	if _, err := Complete([]byte("- a list, not a map\n"), Local{}); err == nil {
+		t.Error("bad YAML accepted")
+	}
+}
+
+func TestWriteFileAtomic(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "key")
+	if err := WriteFileAtomic(p, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(p)
+	if err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v, %v", fi.Mode(), err)
+	}
+}

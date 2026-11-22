@@ -1,0 +1,185 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/netip"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+
+	"github.com/scm2342/magrathea/internal/generation"
+	"github.com/scm2342/magrathea/internal/rootkey"
+	"github.com/scm2342/magrathea/internal/server"
+	"github.com/scm2342/magrathea/internal/servernode"
+	"github.com/scm2342/magrathea/internal/sign"
+)
+
+const defaultServerDir = "/var/lib/magrathea-server"
+
+// listFlag is a flag that can be given more than once.
+type listFlag []string
+
+func (l *listFlag) String() string     { return strings.Join(*l, ",") }
+func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }
+
+func serverMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprintln(stderr, "usage: magrathea server init|run [flags]")
+		return 2
+	}
+	switch args[0] {
+	case "init":
+		return serverInit(args[1:], stdin, stdout, stderr)
+	case "run":
+		return serverRun(args[1:], stderr)
+	}
+	fmt.Fprintf(stderr, "magrathea server: unknown command %q\n", args[0])
+	return 2
+}
+
+func serverInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("magrathea server init", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dir := fs.String("dir", defaultServerDir, "data directory of the node")
+	network := fs.String("network", "", "name of the network (DNS label)")
+	owner := fs.String("owner", "", "login of the first owner (DNS label)")
+	nodeName := fs.String("node-name", "", "name of this node (DNS label; default: the host name)")
+	var endpoints listFlag
+	fs.Var(&endpoints, "endpoint", "public host name or address of this node (more than once possible)")
+	cidr4 := fs.String("cidr4", "", "IPv4 network of the overlay (default: a random /16 in 10.0.0.0/8)")
+	cidr6 := fs.String("cidr6", "", "IPv6 network of the overlay (default: a random ULA /64)")
+	zone := fs.String("zone", "", "DNS zone of the overlay (default: <network>.internal)")
+	apiPort := fs.Int("api-port", server.DefaultAPIPort, "TCP port of the Magrathea API")
+	nebulaPort := fs.Int("nebula-port", 4242, "UDP port of the Nebula lighthouse of this node")
+	noRoot := fs.Bool("no-offline-root", false, "make no offline root key (trust on first use, ADR-0006)")
+	rootFile := fs.String("root-key", "", "file for the encrypted offline root key (keep it offline)")
+	passFile := fs.String("root-passphrase-file", "", "file with the passphrase of the root key (default: read stdin)")
+	socket := fs.String("nebula-socket", "/run/magrathea-server/nebula.sock", "control socket of the node's Nebula")
+	socketGroup := fs.String("nebula-socket-group", "", "group of the control socket")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	fail := func(format string, a ...any) int {
+		fmt.Fprintf(stderr, "magrathea server init: "+format+"\n", a...)
+		return 1
+	}
+	if *network == "" || *owner == "" || len(endpoints) == 0 {
+		return fail("-network, -owner and -endpoint are necessary")
+	}
+	if *nodeName == "" {
+		h, _ := os.Hostname()
+		*nodeName = strings.ToLower(strings.Split(h, ".")[0])
+	}
+	params := server.NetworkParams{Name: *network, NodeName: *nodeName, OwnerLogin: *owner, DNSZone: *zone}
+	var apiEndpoints []string
+	for _, e := range endpoints {
+		params.Endpoints = append(params.Endpoints, net.JoinHostPort(e, strconv.Itoa(*nebulaPort)))
+		apiEndpoints = append(apiEndpoints, "https://"+net.JoinHostPort(e, strconv.Itoa(*apiPort)))
+	}
+	var err error
+	if *cidr4 != "" {
+		if params.Cidr4, err = netip.ParsePrefix(*cidr4); err != nil {
+			return fail("-cidr4: %v", err)
+		}
+	}
+	if *cidr6 != "" {
+		if params.Cidr6, err = netip.ParsePrefix(*cidr6); err != nil {
+			return fail("-cidr6: %v", err)
+		}
+	}
+	params.Avoid = hostNetworks()
+	if !*noRoot {
+		if *rootFile == "" {
+			return fail("-root-key <file> is necessary (or -no-offline-root)")
+		}
+		if _, err := os.Stat(*rootFile); err == nil {
+			return fail("%s exists", *rootFile)
+		}
+		pass, err := readPassphrase(*passFile, stdin, stderr)
+		if err != nil {
+			return fail("%v", err)
+		}
+		_, priv, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			return fail("%v", err)
+		}
+		enc, err := rootkey.Encrypt(priv, pass, 0)
+		if err != nil {
+			return fail("%v", err)
+		}
+		if err := generation.WriteFileAtomic(*rootFile, enc, 0o600); err != nil {
+			return fail("%v", err)
+		}
+		params.Root = sign.NewEd25519Signer(priv)
+	}
+	res, err := servernode.Init(context.Background(), servernode.InitOptions{Dir: *dir, Network: params,
+		NodeConfig: servernode.NodeConfig{Listen: fmt.Sprintf("[::]:%d", *apiPort), APIPort: uint16(*apiPort),
+			APIEndpoints: apiEndpoints, NebulaSocket: *socket, NebulaGroup: *socketGroup},
+		Logger: slog.New(slog.NewTextHandler(stderr, nil))})
+	if err != nil {
+		return fail("%v", err)
+	}
+	fmt.Fprintf(stdout, "Network %s made. Node %s. Network fingerprint: %x\n", *network, res.Network.NodeID, res.Network.Fingerprint)
+	if !*noRoot {
+		fmt.Fprintf(stdout, "Offline root key: %s (move it to an offline place)\n", *rootFile)
+	}
+	fmt.Fprintf(stdout, "Join the first device of %s (valid 24 hours, single use) with the file %s or:\n%s\n", *owner, res.JoinFile, res.JoinText)
+	return 0
+}
+
+// readPassphrase reads the passphrase from a file or from the first line of stdin.
+func readPassphrase(file string, stdin io.Reader, stderr io.Writer) (string, error) {
+	if file != "" {
+		b, err := os.ReadFile(file)
+		return strings.TrimRight(string(b), "\r\n"), err
+	}
+	fmt.Fprintf(stderr, "Passphrase for the offline root key (at least %d characters): ", rootkey.MinPassphraseLength)
+	line, err := bufio.NewReader(stdin).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", err
+	}
+	return strings.TrimRight(line, "\r\n"), nil
+}
+
+// hostNetworks returns the networks of the interfaces of the host; the random cidr4 avoids them (plans/15).
+func hostNetworks() []netip.Prefix {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	var out []netip.Prefix
+	for _, a := range addrs {
+		if p, err := netip.ParsePrefix(a.String()); err == nil {
+			out = append(out, p.Masked())
+		}
+	}
+	return out
+}
+
+func serverRun(args []string, stderr io.Writer) int {
+	fs := flag.NewFlagSet("magrathea server run", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dir := fs.String("dir", defaultServerDir, "data directory of the node")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	log := slog.New(slog.NewJSONHandler(stderr, nil))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := servernode.Run(ctx, *dir, log); err != nil {
+		log.Error("server stopped", "error", err)
+		return 1
+	}
+	return 0
+}

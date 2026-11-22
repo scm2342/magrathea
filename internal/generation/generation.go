@@ -1,0 +1,250 @@
+// Package generation keeps the configuration generations of a Nebula instance (plans/18, plans/08 G7):
+//
+//	<base>/generations/<n>/   the files of generation n
+//	<base>/current  -> generations/<n>   Nebula reads only through this symlink
+//	<base>/previous -> generations/<m>   for a rollback
+//
+// A change is atomic: write and fsync the new directory, then rename a new symlink over current. A crash at any
+// step leaves a valid current. The last Keep generations stay (and always the targets of current and previous).
+package generation
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+)
+
+// Store is the generation directory of one Nebula instance.
+type Store struct {
+	Base string
+	Keep int // default 3
+}
+
+// ErrNone means that there is no current generation.
+var ErrNone = errors.New("generation: no current generation")
+
+func (s Store) dir(n int) string { return filepath.Join(s.Base, "generations", strconv.Itoa(n)) }
+
+// CurrentPath is the path through the current symlink. Configuration files refer to their files with it.
+func (s Store) CurrentPath(file string) string { return filepath.Join(s.Base, "current", file) }
+
+// list returns the generation numbers, sorted.
+func (s Store) list() ([]int, error) {
+	entries, err := os.ReadDir(filepath.Join(s.Base, "generations"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []int
+	for _, e := range entries {
+		if n, err := strconv.Atoi(e.Name()); err == nil && e.IsDir() {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+func (s Store) target(link string) (int, error) {
+	t, err := os.Readlink(filepath.Join(s.Base, link))
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, ErrNone
+	}
+	if err != nil {
+		return 0, err
+	}
+	n, err := strconv.Atoi(filepath.Base(t))
+	if err != nil || !strings.HasPrefix(t, "generations/") {
+		return 0, fmt.Errorf("generation: %s points to %q", link, t)
+	}
+	return n, nil
+}
+
+// Current returns the number of the current generation.
+func (s Store) Current() (int, error) { return s.target("current") }
+
+// Read returns a file of the current generation.
+func (s Store) Read(file string) ([]byte, error) { return os.ReadFile(s.CurrentPath(file)) }
+
+// Write makes a new generation with the files (name → content, mode 0640) and makes it current. The old current
+// becomes previous.
+func (s Store) Write(files map[string][]byte) (int, error) {
+	list, err := s.list()
+	if err != nil {
+		return 0, err
+	}
+	n := 1
+	if len(list) > 0 {
+		n = list[len(list)-1] + 1
+	}
+	tmp := s.dir(n) + ".tmp"
+	if err := os.RemoveAll(tmp); err != nil {
+		return 0, err
+	}
+	if err := os.MkdirAll(tmp, 0o750); err != nil {
+		return 0, err
+	}
+	for name, content := range files {
+		if strings.ContainsRune(name, '/') {
+			return 0, fmt.Errorf("generation: file name %q", name)
+		}
+		if err := writeSync(filepath.Join(tmp, name), content, 0o640); err != nil {
+			return 0, err
+		}
+	}
+	if err := syncDir(tmp); err != nil {
+		return 0, err
+	}
+	if err := os.Rename(tmp, s.dir(n)); err != nil {
+		return 0, err
+	}
+	if err := syncDir(filepath.Dir(tmp)); err != nil {
+		return 0, err
+	}
+	if cur, err := s.Current(); err == nil {
+		if err := s.link("previous", cur); err != nil {
+			return 0, err
+		}
+	} else if !errors.Is(err, ErrNone) {
+		return 0, err
+	}
+	if err := s.link("current", n); err != nil {
+		return 0, err
+	}
+	return n, s.prune()
+}
+
+// Rollback makes previous the current generation (dead-man rollback, plans/18). The failed generation becomes
+// previous, so that it stays for the report.
+func (s Store) Rollback() (int, error) {
+	prev, err := s.target("previous")
+	if err != nil {
+		return 0, err
+	}
+	cur, err := s.Current()
+	if err != nil {
+		return 0, err
+	}
+	if err := s.link("current", prev); err != nil {
+		return 0, err
+	}
+	return prev, s.link("previous", cur)
+}
+
+// link points <Base>/<name> to generation n atomically: a new symlink, renamed over the old one.
+func (s Store) link(name string, n int) error {
+	tmp := filepath.Join(s.Base, name+".new")
+	os.Remove(tmp)
+	if err := os.Symlink(filepath.Join("generations", strconv.Itoa(n)), tmp); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, filepath.Join(s.Base, name)); err != nil {
+		return err
+	}
+	return syncDir(s.Base)
+}
+
+func (s Store) prune() error {
+	keep := s.Keep
+	if keep == 0 {
+		keep = 3
+	}
+	list, err := s.list()
+	if err != nil {
+		return err
+	}
+	cur, _ := s.target("current")
+	prev, _ := s.target("previous")
+	for i, n := range list {
+		if i < len(list)-keep && n != cur && n != prev {
+			if err := os.RemoveAll(s.dir(n)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func writeSync(path string, content []byte, mode os.FileMode) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(content); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
+}
+
+// WriteFileAtomic writes a file (for example a key) through a temporary file and a rename.
+func WriteFileAtomic(path string, content []byte, mode os.FileMode) error {
+	tmp := path + ".tmp"
+	if err := writeSync(tmp, content, mode); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(path))
+}
+
+// Local are the local parts of a Nebula configuration (plans/18): the server leaves them out.
+type Local struct {
+	CA, Cert, Key string // absolute paths (through current for CA and Cert)
+	ControlSocket string
+	ControlGroup  string // group that can use the control socket; empty: only the owner
+	TunDev        string
+	LogLevel      string
+}
+
+// Complete adds the local parts to the Nebula configuration of the server (YAML) and returns the file.
+func Complete(serverYAML []byte, l Local) ([]byte, error) {
+	cfg := map[string]any{}
+	if err := yaml.Unmarshal(serverYAML, &cfg); err != nil {
+		return nil, fmt.Errorf("generation: configuration of the server: %w", err)
+	}
+	section := func(name string) map[string]any {
+		m, ok := cfg[name].(map[string]any)
+		if !ok {
+			m = map[string]any{}
+			cfg[name] = m
+		}
+		return m
+	}
+	pki := section("pki")
+	pki["ca"], pki["cert"], pki["key"] = l.CA, l.Cert, l.Key
+	control := map[string]any{"socket": l.ControlSocket}
+	if l.ControlGroup != "" {
+		control["group"] = l.ControlGroup
+	}
+	section("local_api")["control"] = control
+	if l.TunDev != "" {
+		section("tun")["dev"] = l.TunDev
+	}
+	if l.LogLevel != "" {
+		section("logging")["level"] = l.LogLevel
+	}
+	return yaml.Marshal(cfg)
+}

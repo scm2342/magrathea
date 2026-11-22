@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net"
 	"slices"
 	"strconv"
@@ -288,4 +289,17 @@ func column(ctx context.Context, q querier, query string, args ...any) ([]string
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+// NodeConfig returns the configuration bundle of this node (its own Nebula: lighthouse; plans/18).
+func (s *Server) NodeConfig(ctx context.Context) (*apiv1.ConfigBundle, error) {
+	snap, err := s.config(ctx)
+	if err != nil {
+		return nil, err
+	}
+	b := snap.bundles[s.cfg.NodeID]
+	if b == nil {
+		return nil, errors.New("server: this node is not an active node of the network")
+	}
+	return b, nil
 }
