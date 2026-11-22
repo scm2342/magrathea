@@ -56,6 +56,10 @@ internet, a LAN or a VPN.
   `127.0.0.1` with a random port. It opens the browser with a random secret in the URL fragment. The SPA
   changes the secret into a session cookie. The server refuses requests without this cookie. It also checks the
   `Host` and `Origin` headers.
+  - The command that opens the browser (for example, `xdg-open`) has the URL in its arguments. Other local users
+    can read process arguments. Thus, the secret is **single-use** and expires after 60 seconds (ADR-0027).
+  - The cookie is `HttpOnly`, `SameSite=Strict` and has the path of the GUI. The server also sets a strict
+    Content Security Policy and `X-Frame-Options: DENY`.
 - **Web GUI on the server nodes**: optional. Only with a TLS certificate that the browsers trust. By default,
   only through Nebula.
 - **Android app**: the Kotlin UI uses the same library through gomobile.
@@ -73,7 +77,9 @@ settings and "add device".
 | OIDC | device grant | browser flow (loopback) | browser flow | browser flow |
 | recovery codes | yes | yes | yes | yes |
 
-- Local users: Magrathea keeps them in the replicated state. It keeps only hashes (argon2id) and public keys.
+- Local users: Magrathea keeps them in the replicated state. It keeps hashes (argon2id), public keys (passkeys)
+  and TOTP seeds. A TOTP seed is a secret, not a hash. Each node has a copy (refer to 07). The server records the
+  last used TOTP time step for each user. It refuses a code that it already accepted.
 - Invitation: The admin makes a user and a user token. The user enrolls the first device with the token. Then
   the user sets a password and TOTP, or a passkey, on this device.
 - Reset: An admin makes a new user token. The old credentials stay valid until the user sets new ones. An admin
@@ -81,6 +87,16 @@ settings and "add device".
 - Invariant: at least one local user with the role `owner`.
 - Sessions: The frontend signs the session requests with the device identity key. The server binds the session
   to this key. A stolen session cookie or token does not operate on a different device.
+- **The agent socket** (ADR-0027): The device key belongs to the agent (root or a service user). A frontend
+  (`tui`, `gui`, `mcp --local`) runs as a normal user. It asks the agent through the local Unix socket to sign.
+  Thus:
+  - Only the members of a local group (for example, `magrathea`) can use the socket. The installer adds the user
+    of the device to this group.
+  - The agent reads the operating-system user of the caller (`SO_PEERCRED`). It puts this user into each
+    signature. The server binds the session to the device **and** to the local user. Thus, a different local
+    user on the same device cannot use the session.
+  - The agent signs only session requests in a fixed format. It never signs data that it does not know.
+  - Refer to 06, question 47 (devices with more than one user).
 - Step-up for risky changes uses the same credentials (refer to 11).
 
 ### Passkeys with the RP ID `localhost`
@@ -102,5 +118,9 @@ Mitigations:
   the login on any device with a browser, for example a phone.
 - Browser flow: The IdP sends the code to `http://127.0.0.1:<port>` of the local agent. The agent gives it to
   the server through the bootstrap connection.
+  - The server makes the `state` value and the PKCE verifier. It binds `state` to the device keys. The server
+    refuses a code with a `state` value from a different device (ADR-0027). Thus, an attacker cannot inject a
+    code from a different login.
+- Device authorization grant: refer to 03, *OIDC device authorization grant: phishing*.
 - Enroll first, log in later: A device with a token in the mode `holding` can then log in through OIDC. The
   OIDC rules (refer to 03) then give the groups or the profile.

@@ -58,6 +58,18 @@ The MCP server also supplies:
   cannot trust that UI. Approval is possible only in a Magrathea UI.
 - **Data minimization**: The admin can hide some fields from MCP (for example, email addresses, underlay IPs).
 - All MCP calls that propose or debug go into the audit log, with the session, the user and the MCP client name.
+- **OAuth for Streamable HTTP** (ADR-0027):
+  - PKCE (S256) is mandatory. Redirect URIs must match exactly. Without a public web presence, only loopback
+    redirect URIs are permitted.
+  - Access tokens have an audience (RFC 8707 resource indicators) and a short life (default: 1 hour). Refresh
+    tokens rotate.
+  - Dynamic client registration is off by default. If the admin turns it on, the consent screen shows the
+    client name as "not verified" and shows the redirect URI.
+  - The consent screen shows the scope, the role and the expiry. The user can revoke each MCP grant in each
+    Magrathea UI.
+  - OAuth tokens are bearer tokens. They are not bound to the device key. Thus, the maximum MCP scope for each
+    role is read-and-propose. Refer to 06, question 45.
+- The MCP client name is a value from the client. It is not verified. The review screen shows it as such.
 
 ## 2. Change proposals, review and revisions
 
@@ -82,6 +94,10 @@ draft ──► proposed ──► approved ──► applied (new revision)
   step-up (see below).
 - If the base revision changes before the approval, Magrathea rebases the change set automatically. If there is a
   conflict, the user must review it again.
+- **Approval binds to the effects** (ADR-0027). Each approval is a signature over the hash of the operations, the
+  base revision and the effects that the compiler calculated. After a rebase, the compiler calculates the
+  effects again. If the effects change, all approvals become invalid, and the approvers must review again. This
+  also applies to approvals that wait for a second approver (four-eyes).
 - A proposal expires after a time (default: 7 days).
 
 ### Review
@@ -98,14 +114,20 @@ The review screen (TUI, web GUI, app, and `magrathea change show` in the CLI) sh
 
 | Risk class | Examples | Default approval |
 |------------|----------|------------------|
-| low | DNS record, description, rename, narrower rule | the user (self-approval) |
-| medium | new rule, new group membership, approve a pending device, new route | the user, with step-up (WebAuthn or new login) |
-| high | wider access to many hosts, exit node changes, revoke many devices, settings with `locked` | step-up; four-eyes if the network has two or more admins |
-| critical | CA bundle, node membership, offline-root operations, RBAC changes | four-eyes (another admin) + step-up; node membership also needs the offline root key |
+| low | DNS record, description, rename, narrower rule, single-use user token for the own user | the user (self-approval) |
+| medium | new rule, new group membership, approve a pending device, new route, user token for a different user, profile with debug mode permitted | the user, with step-up (WebAuthn or new login) |
+| high | wider access to many hosts, exit node changes, revoke many devices, settings with `locked`, multi-use profile token with mode `auto`, DNS servers for `full` mode, OTLP endpoints, OIDC rules, gateway with more groups | step-up; four-eyes if the network has two or more admins |
+| critical | CA bundle, node membership, offline-root operations, RBAC changes, OIDC issuer, less strict approval rules | four-eyes (another admin) + step-up; node membership also needs the offline root key |
+
+Reasons for the new entries (ADR-0027): A multi-use `auto` token adds devices with real groups. DNS servers in
+`full` mode and OTLP endpoints can see traffic metadata or logs of the fleet. OIDC rules and the issuer decide
+who gets which groups.
 
 - The admin can make the rules stricter. To make them less strict, the admin needs a critical change set.
 - A user without an admin role can propose changes only to the own devices (settings, names). The user approves
   them in the own UI.
+- Four-eyes: the second approver must be a different user with a role that can approve this class. A second
+  session of the same user is not sufficient. Refer to 06, question 46 (which roles count as "admin").
 
 ### Versioned, audited configuration
 

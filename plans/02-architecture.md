@@ -66,7 +66,28 @@ bundle). Magrathea uses this function:
   `ca_name`. Thus, the policies stay valid.
 - Optional **offline root**: An admin keeps a root key. This root key signs the list of cluster members (node
   CAs and API keys). The agents verify this signature. Thus, an unauthorized node cannot add itself to the
-  cluster.
+  cluster. (ADR-0006 says "mandatory", but this document and 05 say "optional". Refer to 06, question 5.)
+- **Cluster manifest** (ADR-0027): The CA bundle, the node list, the node API keys, the TLS pins and the
+  endpoints are one signed document with a version number that only increases. The agent refuses a manifest
+  with a lower version than its current manifest. Thus, a stale or compromised node cannot send an old bundle
+  that contains a removed CA. With the offline root, the root signs the manifest. Without the offline root, the
+  agent uses trust on first use: the network fingerprint from the join descriptor is the trust anchor (refer
+  to 06, question 37).
+
+### What a compromised node can do
+
+Each node CA can sign a certificate with **any** groups and **any** IP. Raft does not tolerate a malicious
+member. Thus, a compromised node is a compromise of the network until the admin removes its CA. The per-node CA
+limits the exposure of keys and makes removal possible. It does not limit the effect of a compromised node.
+Countermeasures (ADR-0027):
+- Each change set in the Raft log contains the signatures of its author and its approvers. Each node verifies
+  these signatures in `FSM.Apply`. A node rejects a command without valid signatures. Thus, a compromised
+  follower cannot forward false admin changes. Commands that nodes make themselves (IP leases, renewal logs,
+  token counters) have a node signature. The FSM accepts only these command types from a node signature.
+- Each node records each certificate that it issues (fingerprint, device, groups, IP, expiry) and replicates
+  this log. Other nodes compare the log with the replicated state. A difference causes an alert.
+- Treat each node, voters and non-voters, as a host with the highest protection level. Each node has a CA key,
+  the credential database (refer to 13) and the full state.
 
 Do these tests in the Phase 0 spikes: multi-CA bundles, a mix of v1 and v2 certificates, and the hot reload of
 `pki.ca` and `pki.cert` without loss of tunnels.
@@ -82,6 +103,11 @@ Each device has two types of certificate. Both use the **same** identity key and
 
 - The firewall rules from Magrathea accept `mg:bootstrap` only at the Magrathea API port of the server nodes.
   Thus, the bootstrap certificate lets the device do only one thing: renew its certificates.
+- The API port also has admin, MCP and monitoring functions. Thus, the server authorizes each request also by
+  the groups in the peer certificate. A peer with only `mg:bootstrap` can call only these functions: enrollment
+  status, renewal, configuration download and OIDC login. It cannot query the overlay DNS (ADR-0027).
+- Nebula lighthouses answer host queries without a firewall check. Thus, a device with only a bootstrap
+  certificate can learn the underlay addresses of other hosts. Refer to 06, question 38.
 - The admin does not set the lifetime directly. The admin sets the **outage budget B** in the profile. B is the
   time that the fleet must operate when no Magrathea node is reachable. The lifetime is B plus the renewal
   interval. Refer to [08-resilience.md](08-resilience.md), G4.
@@ -89,9 +115,23 @@ Each device has two types of certificate. Both use the **same** identity key and
   certificate expires, the agent uses the bootstrap certificate to connect to Magrathea. Then the agent renews.
 - If the bootstrap certificate is also expired, or if the overlay does not operate, the agent uses **public
   HTTPS** to a server node. The agent signs the request with its identity key.
+- Each signed request contains a timestamp, a random nonce and the name of the target node. The server refuses
+  old requests and nonces that it already saw. Thus, an attacker cannot replay a captured request (ADR-0027).
+- The Nebula key is an X25519 (or P-256) key for key agreement. An X25519 key cannot make signatures. Thus, the
+  device has a second key: an Ed25519 **device signing key** (or P-256 ECDSA in a keystore). The device makes
+  it at enrollment. The enrollment request contains the two public keys and a proof of possession. The server
+  binds the two keys to the device. "Identity key" in these plans means this pair. Refer to 06, question 39.
 - Revocation: If you suspend a device, Magrathea stops the renewals. The device loses access when its
   certificate expires. For immediate revocation, Magrathea adds the certificate fingerprint to `pki.blocklist`.
   Magrathea sends the blocklist to all hosts. It removes the entry after the certificate expires.
+- **Revocation applies to the device, not to one certificate** (ADR-0027). A device can have more than one
+  valid certificate: the bootstrap certificate, and operational certificates from different nodes. Renewals
+  replicate asynchronously. Thus, one node does not always know all fingerprints. The replicated state records
+  "device revoked". Each node adds to its blocklist all fingerprints of that device that it knows: from the
+  replicated state and from its own local issue log. Each node also sends its local issue log for that device to
+  the cluster immediately.
+- The compiler always sets `pki.disconnect_invalid: true` (invariant). Thus, a blocklist change or a CA removal
+  closes the existing tunnels.
 - Magrathea issues certificates to lighthouses and relays in the same way. Server nodes issue their own
   certificates.
 
@@ -111,7 +151,11 @@ Result: Without quorum, admins cannot make changes. But the fleet continues to r
 [08-resilience.md](08-resilience.md) for all guarantees.
 
 Cluster transport: Raft and replication use **Nebula** between server nodes. As a fallback, they use public
-mTLS.
+mTLS. The mTLS keys are the node API keys in the cluster manifest.
+
+Write forwarding: A follower forwards a change set to the leader with the original signatures of the users.
+The leader does not trust the follower. The FSM verifies the signatures on all nodes (refer to *What a
+compromised node can do*).
 
 Small installations: A single node is a Raft cluster with one voter. The code is the same. To add nodes at a
 later time, use `AddVoter`.
@@ -157,3 +201,6 @@ They then download the differences.
 - Enrollment endpoint (only for enrollment and fallback renewal): HTTPS with a public certificate (ACME), or a
   certificate that the join descriptor pins. Without a public certificate, pins are mandatory (ADR-0024). The
   endpoint must be reachable from new devices, but not necessarily from the internet.
+- Rate limits from Phase 1 (ADR-0027): for each source address, each token and each user, on enrollment,
+  login, TOTP and fallback renewal. Login attempts have an increasing delay. The server limits the number of
+  parallel argon2id operations. Thus, password guessing and CPU exhaustion are difficult.

@@ -107,6 +107,13 @@ user opens the link (click or QR scan)
 - Each Magrathea node supplies the landing page and the files for App Links
   (`/.well-known/assetlinks.json`, later `/.well-known/apple-app-site-association`). The join host name points
   to more than one node. The admin can also put the static page on a different web server.
+- **Limit:** Android App Links (and iOS Universal Links) operate only for host names in the manifest of the app.
+  One app for all organizations cannot list the join hosts of all organizations. Thus, App Links operate only
+  for a join host that we control. For other join hosts, the landing page uses the "Continue in app" button (an
+  intent URL with the package name). Refer to 06, questions 25 and 40.
+- The landing page reads the token in the browser. Thus, the operator of the landing page and each script on
+  the page can read the token. The page must not load scripts from other hosts. It has a strict Content Security
+  Policy.
 - `assetlinks.json` contains the fingerprints of all signing keys of the app (our key, and the F-Droid key if
   F-Droid signs).
 - **No deferred deep link.** We do not send the link through an app store (for example, the Google Play Install
@@ -127,6 +134,17 @@ exit node, the attacker could then see the traffic of the device. Thus:
 - The user must confirm. The client never enrolls automatically from a link.
 - If the device is already in a different network, the client shows a clear warning.
 - If the cluster root signs the descriptor, the client shows the organization as verified.
+- The client stores the network fingerprint from the descriptor as the trust anchor of the network. After the
+  enrollment, the client verifies that the cluster manifest (refer to 02) has a signature from this anchor. If
+  not, the client stops and deletes the enrollment (ADR-0027).
+- The `oidc` field in the descriptor is only a display value. The server configuration decides the IdP. The
+  client opens only the URLs that the server sends through the pinned connection.
+
+### Signatures on join links
+
+The join link contains the same signed descriptor as the file and the `MGJ1:` QR code. All channels have a
+signature. The client refuses a descriptor without a valid signature. The `.well-known` descriptor is the
+exception: HTTPS with a public certificate on the domain of the organization protects it.
 
 ## Tokens
 
@@ -137,6 +155,20 @@ exit node, the attacker could then see the traffic of the device. Thus:
   autoscaling. They have a rate limit.
 - Magrathea keeps only a hash of each token. The QR codes and links contain the token. Magrathea records each
   use of a token in the audit log.
+- Tokens have at least 128 bits of random data. Thus, a fast hash (SHA-256) is sufficient.
+- The creation of a token is a change set. Its risk class depends on the token (refer to 11): a single-use user
+  token is `low` for the own user. A multi-use profile token with the mode `auto` is `high`.
+
+## Access requests without a credential
+
+The `.well-known` descriptor has no token. Without OIDC, the user can only "request access". Anybody who knows
+the domain can do this. Thus (ADR-0027):
+- The server records the request with the public keys of the device. It allocates **no IP** and issues **no
+  certificate**.
+- The client asks for the result through the enrollment endpoint, with signed requests (refer to 02).
+- When an approver approves the request, the server allocates the IP and issues the certificates.
+- Requests without a credential have a strict rate limit and expire after 7 days. The approver sees the device
+  code (refer to *Verification codes*).
 
 ## Approval modes
 
@@ -160,6 +192,26 @@ later"). The OIDC rules then give the groups or the profile (refer to 13).
 
 During the wait, the client shows the state. Example: "Approval by IT is necessary – device code K7Q-2LM". The
 client uses its bootstrap connection to find the approval. A new join is not necessary.
+
+### Verification codes
+
+The device code comes from a hash of the public keys of the device. The approver UI shows the same code. The
+approver must compare the code with the code on the device, or with the code that the user tells through a
+different channel. This also applies to `magrathea join --qr`: the desktop and the phone show the same code, and
+the user confirms on the phone. Thus, an attacker cannot get approval for a different device with a false QR
+code (ADR-0027).
+
+### OIDC device authorization grant: phishing
+
+An attacker can start a device grant and send the user code to a victim. If the victim logs in, the device of
+the attacker gets the groups of the victim. This is a known attack on the device grant. Thus (ADR-0027):
+- After a device-grant login, the server shows the device name, the platform and the verification code on all
+  other enrolled devices of the user. If the user has another device, the user must confirm there.
+- If the user has no other device, the mode of the OIDC rule applies. The admin can set `approval` for these
+  first devices.
+- The device grant has a short lifetime (default: 10 minutes). The server records each device-grant login in
+  the audit log.
+- The admin can turn off the confirmation for each OIDC rule. This is the less secure option (ADR-0002).
 
 ## Enrollment without quorum
 

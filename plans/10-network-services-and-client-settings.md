@@ -32,6 +32,15 @@ of the user less convenient or less protected. It cannot give access that the ad
   - `<user>.<zone>` → the primary device of the user, if the user selects one.
   - Records that the admin adds (A, AAAA, CNAME, SRV, TXT). Examples: hosts in an unsafe network, services.
 - The admin can add more zones. Example: `office.acme.org`, with the hosts of the office LAN.
+- **Names and squatting** (ADR-0027): Users select the names of their devices. A short name `<device>.<zone>`
+  could thus take a name that a service needs (for example, `gitlab.<zone>`). Thus:
+  - Devices of users get only `<device>.<user>.<zone>`. Only service devices and names that an admin assigns
+    get `<device>.<zone>`.
+  - Admin records always have priority over device records.
+  - The admin can reserve names. Each name is unique in its zone. The server refuses a name that already exists.
+- **Zone view for each host**: The zone cache on a client contains only the records of the hosts that the
+  client can reach under the policy, plus the admin records. Thus, a device cannot list all users and devices of
+  the organization. Refer to 06, question 43.
 - Magrathea does not use the lighthouse DNS of Nebula (`lighthouse.serve_dns`). That DNS knows only the hosts
   that the lighthouse knows, and it has no admin records.
 
@@ -88,6 +97,12 @@ must contain this CIDR (`unsafe_networks`, in v1 `subnets`). Magrathea uses this
   than one gateway (`via` as a list with weights).
 - On the gateway, the agent turns on IP forwarding. The admin selects NAT (masquerade) or real routing in the
   site network.
+- **Groups of a gateway** (ADR-0027): With real routing, hosts in the site network can send traffic into the
+  overlay through the gateway. Other Nebula hosts see this traffic with the certificate of the gateway. Thus,
+  each host in the site network gets the groups of the gateway. The default profile for gateways has only the
+  group `mg:gateway`. The agent on the gateway blocks traffic from the site network into the overlay, unless the
+  admin permits it for the route. The review screen shows a warning when a gateway gets more groups. Refer to
+  06, question 44.
 
 ### Exit nodes (default route)
 
@@ -104,7 +119,8 @@ must contain this CIDR (`unsafe_networks`, in v1 `subnets`). Magrathea uses this
 - **Routing loops**: The encrypted Nebula packets must not go into the tunnel. The agent must keep the underlay
   traffic on the physical interface:
   - Linux: policy routing with a fwmark, or exceptions for each underlay address.
-  - Android: `excludeRoute` (API 33 or later), or app exclusion.
+  - Android: `VpnService.protect()` on the Nebula UDP socket (all API levels; `mobile_nebula` uses it), or
+    `excludeRoute` (API 33 or later), or app exclusion.
   - Phase 0 must verify a method for each platform.
 - **LAN access**: Setting "allow local network" (default: on). The local network does not go through the exit
   node. Thus, printers and similar devices continue to operate.
@@ -112,6 +128,11 @@ must contain this CIDR (`unsafe_networks`, in v1 `subnets`). Magrathea uses this
   internet traffic. Default: off (ease of use). A compliance profile can turn it on.
 - The admin must permit access to the exit node with a policy rule (for example,
   `allow from group:remote-workers to exit:eu-1 any`). The compiler puts this rule on the exit node.
+- **Local networks of the exit node** (ADR-0027): `0.0.0.0/0` also contains the LAN of the exit node, its
+  private networks (RFC 1918, ULA), link-local addresses and the metadata service of the cloud
+  (`169.254.169.254`). An `exit:` rule does not give access to these networks. The compiler makes the
+  `local_cidr` rules for the public address ranges only. The agent on the exit node also blocks forwarded
+  traffic to these networks. To permit them, the admin uses a `route:` rule.
 
 ## Client settings and user overrides (ADR-0017)
 

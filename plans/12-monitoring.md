@@ -95,6 +95,12 @@ magrathea monitor top                   # live summary in the terminal: nodes, q
   collector.
 - If a node is not reachable, the command shows this and continues with the other nodes.
 - The command does not open a port on a public interface. The default bind address is `127.0.0.1`.
+- `127.0.0.1` is open to all local users and to all processes of the workstation. Thus (ADR-0027):
+  - The local endpoints supply only telemetry. They do not forward other API calls to the nodes. The `/sd`
+    targets point to the local proxy paths for metrics only.
+  - By default, the local endpoint requires a bearer token that the command writes to a file with mode 0600.
+    Prometheus reads this file. On Linux, a Unix socket is also available.
+  - The session of the admin stays in the process. The local endpoints never give it out.
 - The server records each monitoring session in the audit log.
 - MCP has read tools for the same data (for example, `get_metrics`, `tail_logs`, `get_traces`).
 

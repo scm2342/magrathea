@@ -20,6 +20,13 @@ Platform order (ADR-0013): Linux first (Phase 1), Android second (Phase 5), all 
 - [ ] Exit node on Linux and Android: find a method that prevents routing loops (fwmark, `excludeRoute`).
 - [ ] Cross-compile a static binary with Nebula for all targets of all stages (refer to 09). Make sure that no
       target needs cgo.
+- [ ] Check the platforms of `modernc.org/sqlite` and `raft-boltdb`. Make a list of the platforms that can run
+      `magrathea server` (for example, mips is possibly not available). Agents do not need SQLite replication.
+- [ ] Check the MCP clients: do they accept a Streamable HTTP endpoint with a TLS certificate that browsers do
+      not trust? If not, `magrathea mcp` (stdio) is the main path without a public web presence.
+- [ ] Check Android App Links with join hosts that are not in the app manifest (refer to 03).
+- [ ] Check that a device can have an X25519 Nebula key and a separate signing key in all keystores (Android
+      Keystore, TPM). The Nebula key must be in process memory for Nebula (refer to 02).
 - Result: Write the findings in `plans/spikes/`. Update the architecture if necessary.
 
 ## Phase 1 – MVP with one node (Linux)
@@ -34,7 +41,10 @@ Platform order (ADR-0013): Linux first (Phase 1), Android second (Phase 5), all 
 - Agent in embedded mode with the two-process model: enrollment, renewal, configuration download, bootstrap
   fallback.
 - Local state: last-known-good generations, atomic writes, start of Nebula before contact with Magrathea.
-- Policy compiler with invariants. Revocation through the blocklist.
+- Policy compiler with invariants. Revocation of devices (all certificates) through the blocklist.
+- Rate limits on enrollment, login, TOTP and fallback renewal. Replay protection on signed requests (ADR-0027).
+- Signed cluster manifest with a version that only increases. The agent refuses an older manifest (ADR-0027).
+- Change sets with signatures of the authors and approvers. The FSM verifies them (ADR-0027).
 - Overlay DNS (split mode) with the agent stub resolver and systemd-resolved. Subnet gateways (refer to 10).
 - Settings with layers and override rules. Overrides through the CLI.
 - Outage budget per profile. Calculate the lifetime from it.
@@ -68,7 +78,10 @@ Platform order (ADR-0013): Linux first (Phase 1), Android second (Phase 5), all 
 - Renewals from the local replica without quorum. Asynchronous replication of the audit logs.
 - IP pool leases for each node. Enrollment without quorum for profile tokens and OIDC.
 - `magrathea server recover --from-local`.
-- Optional offline cluster root.
+- Optional offline cluster root (refer to 06, question 5).
+- Issue logs of all nodes: each node compares the certificates of the other nodes with the replicated state, and
+  alerts on a difference (ADR-0027).
+- `max_replica_staleness` from the last applied log entry (refer to 08).
 - Staged rollout (canary) of policy changes.
 - Grafana dashboards and Prometheus alert rules for the cluster.
 - Add the resilience test matrix from [08-resilience.md](08-resilience.md) to CI as NixOS VM tests.
@@ -112,5 +125,6 @@ The local web GUI does not depend on OIDC or on a public web presence. It can st
 ## Phase 7 – Hardening
 - Keep the device identity keys in a TPM, the Secure Enclave or the Android Keystore. Keep the node CA keys in
   an HSM or a TPM.
-- Backup and restore, disaster recovery documentation, rate limits, security review of the enrollment endpoints.
+- Backup and restore (encrypted backups), disaster recovery documentation, security review of the enrollment
+  endpoints. (Basic rate limits start in Phase 1.)
 - Review of the telemetry for secrets and personal data.

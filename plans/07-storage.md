@@ -77,6 +77,9 @@ Enrollment of a device needs an IP. Without quorum, the cluster cannot allocate 
 it supplies to the agents. It also adds the revocation to its local queue. When quorum is available, the node
 sends the revocation to the cluster as a Raft command.
 
+The command needs an admin session with step-up (refer to 11), or root access on the node. The node records it
+in the local audit log. A local revocation can only remove access. Thus, it does not need four-eyes.
+
 ### Recovery from loss of quorum
 
 `magrathea server recover --from-local` makes a new cluster with one voter from the local replica of a node.
@@ -91,6 +94,13 @@ Voters and non-voters can do this. The other nodes then join the new cluster. Te
 | Nebula key and certificate of the node | local file | They are specific to the node. |
 | Renewal events, audit log, local queue | **local** SQLite, append-only. The node sends them to the cluster later (batched Raft command) | Renewals must not need quorum. |
 | Rate-limit counters, session cache | memory | temporary data |
+
+The replicated database contains secrets: argon2id hashes, **TOTP seeds** (a TOTP seed is a shared secret, not a
+hash), the hashes of tokens, and the OIDC client secret. Each node, also each non-voter, has a full copy. Snapshots
+and backups (`VACUUM INTO`) contain the same secrets. Thus:
+- Encrypt backups. Keep them with the same protection as a node CA key.
+- Use the highest protection level for each node (refer to 02, *What a compromised node can do*).
+- Refer to 06, question 41 (credentials on non-voters).
 
 The device identity keys are only on the devices: in the local state directory of the agent, or in the
 Android Keystore.

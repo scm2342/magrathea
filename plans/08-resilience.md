@@ -75,6 +75,11 @@ synchronization. This is a conflict between security and resilience (refer to 01
 Proposed default: on, with a value equal to the outage budget B. Normal outages thus have no effect. Only a node
 that is isolated for a long time stops new issues for revoked devices.
 
+The node measures the staleness from the time of its **last applied** log entry that the leader confirmed. It
+does not measure it from the last contact (ADR-0027). Example: an old node that cannot apply a new command type
+(refer to *Upgrades*) has contact with the leader. But its data is old. It must not ignore revocations that came
+after that log index.
+
 ## G7: a central error must not stop the fleet
 
 Central management adds a new failure mode: one bad change goes to all hosts. Nebula does not have this failure
@@ -84,7 +89,9 @@ mode. Magrathea uses these countermeasures:
    - accepts traffic from all Magrathea certificates (also `mg:bootstrap`) at the Magrathea API port of the
      server nodes;
    - contains one or more lighthouses, and all server nodes in `static_host_map`;
-   - contains a CA bundle that includes the CA of the current certificate of the host.
+   - contains a CA bundle that includes the CA of the current certificate of the host;
+   - sets `pki.disconnect_invalid: true` (ADR-0027);
+   - accepts `mg:bootstrap` at no port other than the Magrathea API port.
 2. **Safe CA bundle changes.** Magrathea removes a CA from the bundle only when no valid certificate from that CA
    is in use. The exception is a "compromised" removal. In this case, Magrathea first issues new certificates
    from the other CAs to all affected hosts. For a CA rotation, Magrathea adds the new CA one lifetime L before
@@ -127,6 +134,12 @@ magrathea agent            (supervisor and control loop: enrollment, renewal, co
   `magrathea server recover --from-local` on a node that continues to operate. This node can be a voter or a
   non-voter. It becomes a new cluster with one voter. The other nodes then join this cluster.
 - This recovery is a normal, tested procedure. It is not an emergency hack.
+- Security of the recovery (ADR-0027): `recover --from-local` needs root access on the node. With an offline
+  root, it also needs the root key. The new cluster publishes a new cluster manifest with a higher version.
+  Other nodes and agents accept the new cluster only through this manifest. The local replica can be old. Thus,
+  the other nodes send their local revocation queues and issue logs to the new cluster when they join. The
+  command shows the index of the last applied entry and the age of the replica. The admin should select the
+  node with the newest replica.
 - You can replace server nodes freely. The agents receive the node list in the configuration and keep it.
   One entry in this list is sufficient.
 
@@ -134,7 +147,10 @@ magrathea agent            (supervisor and control loop: enrollment, renewal, co
 
 - Do rolling upgrades without downtime. Servers and agents are compatible with version N-1.
 - Raft commands have a version. A node does not apply commands that it does not know. It stops at that log index
-  until you upgrade it. But it **continues to renew certificates** from its replica.
+  until you upgrade it. But it **continues to renew certificates** from its replica. `max_replica_staleness`
+  also applies to this node (refer to G3). Thus, after the time `max_replica_staleness`, the node stops new
+  issues for devices that it does not know. Revocations after that log index have no effect on this node until
+  you upgrade it. Refer to 06, question 42.
 
 ## Test matrix (in CI from Phase 3)
 

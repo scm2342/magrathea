@@ -13,6 +13,8 @@
    But it adds work for the admin. **Recommendation (security first): mandatory.** `server init` makes it and
    tells the admin to keep it offline (for example, on a hardware key). It is necessary only to add or remove
    nodes.
+   **Inconsistency:** ADR-0006 (Proposed) says "mandatory". 02 and 05 (Phase 3) say "optional". Without the root,
+   the agents trust the cluster manifest only through trust on first use (refer to question 37).
 6. **More than one network for each cluster** in v1? Or only one network at the start?
 7. **Outbound firewall**: Do we keep the Nebula convention ("outbound any")? Or do we also make strict outbound
    rules?
@@ -65,3 +67,81 @@
     for the web GUI on the nodes with a real domain?
 35. **Desktop apps**: Wails with the same SPA, or a native toolkit? When?
 36. **Push without Google**: Do we support UnifiedPush for Android (for example, for F-Droid users)?
+
+## Questions from the concept review (2026-11-22)
+
+The security review added these questions. The security fixes are in ADR-0027. Each question names the document
+with the context.
+
+### Security
+
+37. **Trust anchor without the offline root** (02, 03): The client keeps the network fingerprint from the
+    descriptor. What is the fingerprint exactly: the key that signs the descriptors and manifests, or a hash of
+    the first CA bundle? Which key signs the manifest without an offline root, and how does it change when that
+    node goes away? How does a client that joins through `.well-known` (no signed descriptor) get the anchor?
+38. **Lighthouse queries from quarantined devices** (02): Nebula lighthouses answer host queries without a
+    firewall check. A device with only `mg:bootstrap` can thus learn the underlay addresses of all hosts. Do we
+    accept this? Alternatives: separate lighthouses for bootstrap devices, or a change in upstream Nebula.
+39. **Device signing key** (02): An X25519 Nebula key cannot sign. Do we use a separate Ed25519 key (proposal),
+    or only P-256 certificates (one key for ECDH and ECDSA)? Where is each key on Android (the Nebula key must be
+    in process memory)? The Phase 7 item "Nebula key in the Android Keystore" is possibly not feasible.
+40. **App Links for join hosts of organizations** (03): App Links need the host name in the app manifest. Do we
+    operate a central join host (refer to question 25) for direct app opening? Or do we accept the "Continue in
+    app" button for all other hosts?
+41. **Credentials on non-voters** (07, 13): Each node has the TOTP seeds and the password hashes. Many small
+    lighthouses (non-voters) thus increase the attack surface. Do non-voters get a replica without credentials
+    (for example, encrypted with a key that only voters have)? Or must each node have the same protection?
+42. **Upgrades and revocation** (08): A node that cannot apply a new command type stops at that index. It
+    continues to renew, but it does not see later revocations. Is `max_replica_staleness` sufficient? Or does the
+    node stop renewals immediately when it cannot apply a command?
+43. **Zone view for each host** (10): Is a filtered zone (only reachable hosts) the default? What about admin
+    records and names that a user needs before a policy permits access?
+44. **Traffic from site networks into the overlay** (10): Do we permit it at all with real routing? If yes, how
+    does the admin give these hosts groups that are different from the gateway groups?
+45. **Remote MCP and bearer tokens** (11): OAuth access tokens are not bound to the device key. Do we use DPoP? Do
+    we permit Streamable HTTP without a browser-trusted certificate (many MCP clients refuse it)?
+46. **Four-eyes roles** (11): Which roles count as "admin" for four-eyes: `owner`, `admin`, `approver`? Can an
+    `approver` approve high-risk changes?
+47. **Devices with more than one user** (13): Who owns the device? Can each local user log in with a different
+    Magrathea user? Which user does a debug-mode request go to?
+48. **Rate limits and lockout** (02): Lockout after N failures makes a denial of service against a known user
+    possible. Do we use only delays, or also lockout? Which values?
+
+### Unclear parts of the concept
+
+49. **Bootstrap certificate renewal** (02): When does the agent renew the bootstrap certificate? Which lifetime
+    is the default (90 or 365 days)? Is it renewed for a suspended device? Does the device keep the old
+    bootstrap certificate after a renewal?
+50. **Rotation of the device keys** (01, 02): The identity key has a long life and never changes. How does a
+    device change its keys (for example, after a suspected compromise) without a new enrollment? Does the IP
+    stay the same?
+51. **Lifetime and rotation of node CAs** (02, 08): Which lifetime do node CAs have? Who starts a CA rotation:
+    the node automatically or the admin? 08 says "add the new CA one lifetime L before removal". Which L, when
+    profiles have different B values?
+52. **Certificates of server nodes** (08): "No limit" is not a Nebula value. Which lifetime does a node give to
+    its own certificate, and when does it renew it?
+53. **Sessions in the cluster** (07, 13): The session cache is in memory on one node. Is a session valid on all
+    nodes? Can a user log in without quorum? TOTP replay protection needs a write: does a TOTP login thus need
+    quorum?
+54. **Life of pending and quarantined devices** (03): When does a pending or quarantined device expire? When
+    does Magrathea reclaim its IP?
+55. **`auto-restricted`** (03): The example group `mg:new-device` gives "only internet and DNS". Internet through
+    which exit node? Does Magrathea make these rules, or must the admin write them?
+56. **CA bundle size** (02, 07): Each node has a CA. Do non-voters also have a CA? With many small lighthouses,
+    the bundle and the blocklist become large. Is there a maximum?
+57. **IP allocation** (07): How large is a pool lease? What happens with a burst of enrollments (autoscaling)
+    without quorum, when the pool is empty? How does allocation work for IPv6 and v2 certificates with more than
+    one network?
+58. **Clock source of the nodes** (08): Nodes issue certificates with their local time. Does a node refuse to
+    issue when its clock is not synchronized?
+59. **Audit log retention** (11, 12): How long does Magrathea keep audit logs and issue logs? The audit log has
+    personal data. Which retention is the default?
+60. **Phase 1 scope** (05): Phase 1 contains many large parts (Raft, compiler with reachability diff, DNS, local
+    users with TOTP, change sets, MCP with OAuth 2.1, debug mode, monitoring). Which parts can move to a later
+    phase?
+61. **Policy language** (02): The grammar, the selectors (for example, `user:`, `device:`, tags), the protocol
+    syntax and the order of evaluation are not defined. Is `any` the same as Nebula `any`? Are deny rules
+    possible (Nebula has only allow rules)?
+62. **Approval of a new device by the user** (03, 11): Can a user approve the own pending devices, or only an
+    approver? The risk class table says "approve a pending device" is `medium` (the user with step-up).
+
