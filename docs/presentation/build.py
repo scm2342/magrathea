@@ -709,23 +709,25 @@ table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Trade-off / deficiency", "Effect", 
 s = new_slide("Roadmap", "plans/05")
 phases = [
     ("0", "Spikes", "verify Nebula assumptions"),
-    ("1", "MVP, one node", "Linux; DNS, MCP, review, monitoring"),
-    ("2", "TUI + exit nodes", "simple and advanced mode"),
-    ("3", "Distribution", "Raft cluster, CA per node, chaos tests"),
-    ("4", "Web GUI + OIDC", ".well-known, QR, approval"),
-    ("5", "Android", "platform 2: F-Droid, approver"),
-    ("6", "Other platforms", "macOS, Windows, BSD … (order open)"),
-    ("7", "Hardening", "TPM/HSM, backup, review"),
+    ("1", "One node", "Linux, CLI; replaces nebula-cert"),
+    ("2", "Daily admin", "TUI, users, review, DNS, MCP stdio"),
+    ("3", "More nodes", "Raft cluster, CA per node, chaos tests"),
+    ("4", "Routing", "gateways, exit nodes, settings"),
+    ("5", "Android", "platform 2: client, F-Droid"),
+    ("6", "Frontends", "web GUI, passkeys, approver app, debug"),
+    ("7", "Public + OIDC", "join link, .well-known, MCP HTTP"),
+    ("8", "Other platforms", "macOS, Windows, BSD … (order open)"),
+    ("9", "Hardening", "TPM/HSM, backup, review"),
 ]
-cols = 4
-bw, bh = Inches(2.85), Inches(1.75)
+cols = 5
+bw, bh = Inches(2.3), Inches(1.75)
 gx = (W - 2 * MARGIN - cols * bw) / (cols - 1)
 for i, (n, name, desc) in enumerate(phases):
     r, c = divmod(i, cols)
     x = MARGIN + c * (bw + gx)
     yy = BODY_TOP + Inches(0.1) + r * (bh + Inches(0.4))
     fill, line = (CORAL_LIGHT, CORAL) if n == "0" else (TEAL_LIGHT, TEAL)
-    box(s, x, yy, bw, bh, [f"Phase {n}", name, desc], fill=fill, line=line, size=17)
+    box(s, x, yy, bw, bh, [f"Phase {n}", name, desc], fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.45), W - 2 * MARGIN, Inches(0.6), [
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)

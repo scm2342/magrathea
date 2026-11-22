@@ -1,9 +1,16 @@
 # 05 – Roadmap
 
-Each phase gives a result that you can use. The first phases test the assumptions that have the highest risk.
+Each phase gives a result that you can use. Each phase has an exit criterion. Refer to ADR-0028 for the rules of
+the phases.
 
-Platform order (ADR-0013): Linux first (Phase 1), Android second (Phase 5), all other platforms after that
-(Phase 6). The order of the other platforms is not yet decided.
+Rules:
+- **Hard to change later → early.** Data formats and trust anchors start in Phase 1: the device signing key,
+  versioned Raft commands, signed change sets, the cluster manifest, the hash chain of revisions. A later change
+  of these items needs a migration of networks that operate.
+- **Functions come in thin slices.** A function can start with fewer options, but its format is final.
+- **Highest risk first.** Phase 0 tests the assumptions about Nebula.
+- Platform order (ADR-0013): Linux first (Phase 1), Android second (Phase 5), all other platforms after that
+  (Phase 8). The order of the other platforms is not yet decided.
 
 ## Phase 0 – Spikes (risk reduction)
 - [ ] Run Nebula as a library in a child process. Do a hot reload of `pki.cert`, `pki.ca` and the firewall.
@@ -11,13 +18,15 @@ Platform order (ADR-0013): Linux first (Phase 1), Android second (Phase 5), all 
 - [ ] Test a multi-CA bundle. Hosts with certificates from CA_A and CA_B must communicate. Remove CA_B from the
       bundle. Make sure that Nebula rejects its certificates and closes the tunnels (`pki.disconnect_invalid`).
 - [ ] Use a bootstrap certificate and an operational certificate with the same IP and key. Change between them
-      during operation. Examine the behavior of the lighthouse and the peers.
+      during operation. Examine the behavior of the lighthouse and the peers. **If this fails, ADR-0007 needs a
+      new design before Phase 1.**
 - [ ] Compare v1 and v2 certificates. Select the default (v2 for IPv6 and more than one network). Examine the
       compatibility.
 - [ ] Make a gomobile build of a minimal Nebula core for Android.
 - [ ] Re-adopt a running `magrathea nebula` child process after a restart of the agent.
 - [ ] Subnet gateway with `unsafe_routes` and `local_cidr` rules. Verify more than one gateway for each route.
-- [ ] Exit node on Linux and Android: find a method that prevents routing loops (fwmark, `excludeRoute`).
+- [ ] Exit node on Linux and Android: find a method that prevents routing loops (fwmark, `protect()`,
+      `excludeRoute`).
 - [ ] Cross-compile a static binary with Nebula for all targets of all stages (refer to 09). Make sure that no
       target needs cgo.
 - [ ] Check the platforms of `modernc.org/sqlite` and `raft-boltdb`. Make a list of the platforms that can run
@@ -27,93 +36,119 @@ Platform order (ADR-0013): Linux first (Phase 1), Android second (Phase 5), all 
 - [ ] Check Android App Links with join hosts that are not in the app manifest (refer to 03).
 - [ ] Check that a device can have an X25519 Nebula key and a separate signing key in all keystores (Android
       Keystore, TPM). The Nebula key must be in process memory for Nebula (refer to 02).
-- Result: Write the findings in `plans/spikes/`. Update the architecture if necessary.
+- **Exit:** The findings are in `plans/spikes/`. A go/no-go decision for ADR-0007 and ADR-0009. The architecture
+  is updated where necessary.
 
-## Phase 1 – MVP with one node (Linux)
-- Nix flake (flake-parts, devshell, treefmt, checks), static Linux binary, NixOS module (refer to 09).
+## Phase 1 – One node replaces `nebula-cert` (Linux, CLI)
+- Nix flake (flake-parts, devshell, treefmt, checks), static Linux binary, tarball, NixOS module (refer to 09).
+  GitHub Releases with signatures.
 - `magrathea server init` makes a network and a CA. The storage is a Raft cluster with one voter and a SQLite
-  state machine (refer to 07).
+  state machine (refer to 07). Raft commands have a version.
 - Domain model: users, devices, groups, profiles, policies.
-- Enrollment with user tokens and profile tokens (file, `MGJ1:` text, join link in the CLI). Modes `auto` and
-  `holding`. TLS with pins on the enrollment endpoint. No public web presence is necessary (ADR-0024).
-- Signed join descriptors. The confirmation screen shows the organization or the network fingerprint.
-- Confirmation screen before the enrollment (CLI).
+- Device keys: the Nebula key and a separate signing key, with a proof of possession (refer to 02).
+- Enrollment with user tokens and profile tokens: join file and `MGJ1:` text in the CLI. Modes `auto` and
+  `holding`. TLS with mandatory pins. Signed join descriptors. Confirmation screen in the CLI (organization or
+  network fingerprint). No public web presence is necessary (ADR-0024).
 - Agent in embedded mode with the two-process model: enrollment, renewal, configuration download, bootstrap
   fallback.
 - Local state: last-known-good generations, atomic writes, start of Nebula before contact with Magrathea.
-- Policy compiler with invariants. Revocation of devices (all certificates) through the blocklist.
-- Rate limits on enrollment, login, TOTP and fallback renewal. Replay protection on signed requests (ADR-0027).
-- Signed cluster manifest with a version that only increases. The agent refuses an older manifest (ADR-0027).
-- Change sets with signatures of the authors and approvers. The FSM verifies them (ADR-0027).
-- Overlay DNS (split mode) with the agent stub resolver and systemd-resolved. Subnet gateways (refer to 10).
-- Settings with layers and override rules. Overrides through the CLI.
+  Agent-side validation and dead-man rollback of configurations.
 - Outage budget per profile. Calculate the lifetime from it.
-- Agent-side validation and dead-man rollback of configurations.
+- Policy compiler for groups, users and devices, with all invariants (refer to 08, G7).
+- Revocation of devices (all certificates) through the blocklist. `pki.disconnect_invalid` is an invariant.
+- Signed cluster manifest with a version that only increases. The agent refuses an older manifest (ADR-0027).
+- One local user with the role `owner`: password (argon2id), TOTP, recovery codes. Sessions bound to the device
+  key and the local user (ADR-0026, ADR-0027).
+- Rate limits on enrollment, login, TOTP and fallback renewal. Replay protection on signed requests (ADR-0027).
+- Change sets with the signatures of the authors. The FSM verifies them. Only self-approval in this phase.
+  Revisions (hash chain), audit log, `magrathea change show/approve`, rollback (refer to 11).
 - CLI admin commands (`magrathea admin device approve …`).
-- Go client library for all frontends. The CLI uses it first (refer to 13).
-- Local users: password (argon2id), TOTP, recovery codes, invitation through a user token. Invariant: at least
-  one local `owner`. Sessions bound to the device identity key (ADR-0026).
-- Change sets, revisions (hash chain), audit log. Review in the CLI (`magrathea change show/approve`) with the
-  diff and the reachability effects. Risk classes and step-up (refer to 11).
-- MCP server: stdio (`magrathea mcp`, `magrathea mcp --local`) and Streamable HTTP with OAuth 2.1 for local
-  users. Read, analyze and propose tools.
-- Debug mode for clients (opt-in) and debug tools for development. Devshell `run-cluster` with MCP.
-- Monitoring: structured logs, Prometheus on server and agent, OTLP export, `/healthz` and `/readyz`,
-  `magrathea monitor` (serve, logs, traces, top). `nix run .#monitoring-stack` (refer to 12).
-- Integration test harness: N network namespaces or containers with agents. Compare the reachability matrix with
-  the policy.
+- Go client library. The CLI uses it first (refer to 13).
+- Monitoring basics: structured logs, Prometheus on server and agent, `/healthz` and `/readyz` (refer to 12).
+- Integration test harness: N network namespaces with agents. Compare the reachability matrix with the policy.
+  The resilience tests that apply to one node.
+- **Exit:** A network with approximately 10 hosts operates for 2 weeks without manual certificate work. The
+  resilience tests for one node pass.
 
-## Phase 2 – TUI and exit nodes
-- Admin views: devices (pending devices first), users, groups, policies, certificate expiry, audit log, cluster
-  health.
-- Client view: own status, peers, "add device" QR code in the terminal (join link or `MGJ1:`).
-- Client view: simple mode and advanced mode for the settings (refer to 10).
-- Review screen for change proposals, with notifications. Debug mode control on the client.
-- Exit nodes on Linux: modes, allow local network, kill switch. DNS mode `full`.
+## Phase 2 – Daily administration
+- TUI: admin views (devices with pending devices first, users, groups, policies, certificate expiry, audit log)
+  and the client view (own status, peers, "add device" QR code with `MGJ1:`).
+- More than one user: RBAC roles, invitation through a user token.
+- Mode `approval` with notification in the TUI. Verification codes (refer to 03).
+- Risk classes and step-up (refer to 11). Approvals bound to the effects.
+- Review screen with the reachability diff that the compiler calculates.
+- Overlay DNS in the mode `split`: DNS server on the node, agent stub resolver, systemd-resolved, name rules
+  (refer to 10).
+- MCP server through stdio (`magrathea mcp`, `magrathea mcp --local`): read, analyze and propose tools.
+  Devshell `run-cluster` with MCP.
+- **Exit:** A small team operates one network. Each change has a review with the effects.
 
-## Phase 3 – Distribution
+## Phase 3 – More than one node
 - Raft with more than one node (voters + non-voters) and one CA for each node. Nodes join with a signed
   invitation.
+- Write forwarding with the original signatures. The FSM verifies them on each node (refer to 02).
 - Lighthouse on the same host: `magrathea server` and `magrathea nebula` (lighthouse, relay) as two processes.
-- Renewals from the local replica without quorum. Asynchronous replication of the audit logs.
-- IP pool leases for each node. Enrollment without quorum for profile tokens and OIDC.
-- `magrathea server recover --from-local`.
-- Optional offline cluster root (refer to 06, question 5).
-- Issue logs of all nodes: each node compares the certificates of the other nodes with the replicated state, and
-  alerts on a difference (ADR-0027).
+- Renewals from the local replica without quorum. Asynchronous replication of the audit logs and issue logs.
+- Each node compares the issue logs of the other nodes with the replicated state, and alerts on a difference.
+- IP pool leases for each node. Enrollment without quorum for profile tokens.
 - `max_replica_staleness` from the last applied log entry (refer to 08).
-- Staged rollout (canary) of policy changes.
-- Grafana dashboards and Prometheus alert rules for the cluster.
+- `magrathea server recover --from-local` with the security rules from 08.
+- Offline cluster root (refer to 06, question 5).
+- Staged rollout (canary) of policy changes. Four-eyes approval.
+- `magrathea monitor` (serve, logs, traces, top), OTLP export, ring buffers. Grafana dashboards, Prometheus alert
+  rules, `nix run .#monitoring-stack` (refer to 12).
 - Add the resilience test matrix from [08-resilience.md](08-resilience.md) to CI as NixOS VM tests.
+- **Exit:** All tests of the matrix in 08 pass in CI. This includes the 2/1 partition and the loss of 2 of 3
+  voters.
 
-## Phase 4 – Local web GUI, OIDC and public web presence
-The local web GUI does not depend on OIDC or on a public web presence. It can start earlier, after Phase 2.
-- Local web GUI: `magrathea gui` (local web server on `127.0.0.1` + SPA), with the admin and client functions
-  of the TUI (ADR-0025).
-- Passkeys and security keys for local users in the local web GUI.
-- Review screen for change proposals in the web GUI. Modes `approval` and `auto-restricted`, notifications.
-- Optional: the web GUI on the server nodes, with a TLS certificate that the browsers trust.
-- Optional: OIDC. The server is the OIDC client. Login for admins and MCP. Enrollment through the device grant and
-  the browser flow. "Enroll first, log in later". Rules from claims to profiles (ADR-0026).
-- Optional public web presence: ACME, `.well-known/magrathea` discovery, static landing page for join links on
-  each node (ADR-0019, ADR-0024).
+## Phase 4 – Routing and client settings
+- Subnet gateways with minimal default groups (refer to 10).
+- Exit nodes on Linux: modes, allow local network, kill switch. No access to the local networks of the exit node.
+- Settings with layers and override rules. Simple mode and advanced mode in the CLI and the TUI.
+- DNS mode `full`.
+- **Exit:** Traffic to an office LAN and through an exit node operates. The reachability tests agree with the
+  policy.
 
-## Phase 5 – Android
-- Kotlin/Compose app with a gomobile core (Go client library): join with a file, a QR code (join link or
-  `MGJ1:`), a link or OIDC. VpnService, automatic renewal.
+## Phase 5 – Android client
+- Kotlin/Compose app with a gomobile core (Go client library): join with a file or an `MGJ1:` QR code.
+  VpnService, automatic renewal.
 - DNS, routes and exit nodes through VpnService. Simple mode and advanced mode.
-- Android App Links for the join URL (`assetlinks.json`), "Continue in app" on the landing page.
-- Approver functions: list of pending devices, approve or deny, show "add device" QR codes.
-- Review and approval of change proposals. Optional push notification; without push, the app uses the overlay.
-  Debug mode control.
-- Passkeys through the Android Credential Manager.
+- Signing key in the Android Keystore.
+- Delivery: our F-Droid repository and the APK from GitHub Releases. Then the F-Droid main repository.
+- **Exit:** Android devices pass the same test scenarios as Linux clients.
 
-## Phase 6 – Other platforms (stage 3)
+## Phase 6 – Frontends on more devices
+- Local web GUI: `magrathea gui` (local web server on `127.0.0.1` + SPA), with the admin and client functions of
+  the TUI (ADR-0025).
+- Passkeys and security keys for local users in the local web GUI. Passkeys on Android (Credential Manager).
+- Review screen for change proposals in the web GUI and the Android app.
+- Android approver functions: list of pending devices, approve or deny, show "add device" QR codes.
+- Debug mode for clients (opt-in), with control in all UIs and MCP debug tools (refer to 11).
+- Mode `auto-restricted`.
+- **Exit:** An admin can do all tasks without the CLI.
+
+## Phase 7 – Optional public parts and OIDC
+- OIDC: the server is the OIDC client. Login for admins and MCP. Enrollment through the device grant (with the
+  phishing countermeasure, refer to 03) and the browser flow. "Enroll first, log in later". Rules from claims to
+  profiles (ADR-0026). Enrollment without quorum for OIDC rules.
+- Public web presence: ACME, join link with the static landing page, Android App Links where possible,
+  `.well-known/magrathea` discovery, access requests without a credential (ADR-0019, ADR-0024).
+- MCP through Streamable HTTP with OAuth 2.1 (refer to 11).
+- Optional: the web GUI on the server nodes, with a TLS certificate that the browsers trust.
+- Optional: Android push (FCM, UnifiedPush).
+- **Exit:** An organization with SSO adds users without join files.
+
+## Phase 8 – Other platforms (stage 3)
 - Agent on macOS, Windows (wintun), FreeBSD, OpenBSD and NetBSD. The order is not yet decided.
 - External mode for Nebula from distribution packages.
-- Channels for these platforms from [09-build-and-distribution.md](09-build-and-distribution.md): Homebrew tap,
-  Scoop, FreeBSD ports. (GitHub Releases, the flake and the OCI image start in Phase 1. F-Droid starts in Phase 5.)
-- Hosted package repositories (deb/rpm/apk) and AUR.
+- Channels from [09-build-and-distribution.md](09-build-and-distribution.md): Homebrew tap, Scoop, FreeBSD
+  ports. Hosted package repositories (deb/rpm/apk) and AUR.
+
+## Phase 9 – Hardening
+- Keep the device signing keys in a TPM or the Secure Enclave. Keep the node CA keys in an HSM or a TPM.
+- Encrypted backup and restore, disaster recovery documentation.
+- External security review of the enrollment endpoints, the credential storage, TOTP and WebAuthn (ADR-0026).
+- Review of the telemetry for secrets and personal data.
 
 ## Later: MDM investigation
 - Investigate Android Enterprise, Apple configuration profiles and Intune (refer to 10, ADR-0018).
@@ -121,10 +156,3 @@ The local web GUI does not depend on OIDC or on a public web presence. It can st
 ## Delayed: platforms that need a purchase
 - Start these only after the purchase (refer to 09, ADR-0011): notarized macOS `.pkg`, signed MSI + winget,
   Google Play, iOS (NetworkExtension).
-
-## Phase 7 – Hardening
-- Keep the device identity keys in a TPM, the Secure Enclave or the Android Keystore. Keep the node CA keys in
-  an HSM or a TPM.
-- Backup and restore (encrypted backups), disaster recovery documentation, security review of the enrollment
-  endpoints. (Basic rate limits start in Phase 1.)
-- Review of the telemetry for secrets and personal data.

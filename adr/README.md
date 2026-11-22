@@ -31,3 +31,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0025](0025-frontends-in-the-magrathea-binary.md) | Frontends in the Magrathea binary | Proposed |
 | [ADR-0026](0026-local-users-first-oidc-optional.md) | Local users first, OIDC optional | Proposed |
 | [ADR-0027](0027-security-hardening-of-the-concept.md) | Security hardening of the concept | Proposed |
+| [ADR-0028](0028-smaller-phases.md) | Smaller phases | Accepted |

@@ -36,7 +36,7 @@ provider (IdP) is only in the overlay or in an internal network, the new device 
 - User management operates without OIDC and without a public web presence.
 - The IdP can be an internal service. Only the server nodes and one browser of the user must reach it.
 - Magrathea must implement credential storage, TOTP and WebAuthn securely. This is more work and a larger
-  attack surface. The security review in Phase 7 must include it.
+  attack surface. The security review in Phase 9 must include it.
 - A stolen session token is not sufficient on a different device.
 - This decision answers question 8 in `plans/06-open-questions.md`.
 - Refer to `plans/03-onboarding.md` and `plans/13-frontends-and-users.md`.

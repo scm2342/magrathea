@@ -13,7 +13,7 @@
    But it adds work for the admin. **Recommendation (security first): mandatory.** `server init` makes it and
    tells the admin to keep it offline (for example, on a hardware key). It is necessary only to add or remove
    nodes.
-   **Inconsistency:** ADR-0006 (Proposed) says "mandatory". 02 and 05 (Phase 3) say "optional". Without the root,
+   **Inconsistency:** ADR-0006 (Proposed) says "mandatory". 02 says "optional". Without the root,
    the agents trust the cluster manifest only through trust on first use (refer to question 37).
 6. **More than one network for each cluster** in v1? Or only one network at the start?
 7. **Outbound firewall**: Do we keep the Nebula convention ("outbound any")? Or do we also make strict outbound
@@ -84,7 +84,7 @@ with the context.
     accept this? Alternatives: separate lighthouses for bootstrap devices, or a change in upstream Nebula.
 39. **Device signing key** (02): An X25519 Nebula key cannot sign. Do we use a separate Ed25519 key (proposal),
     or only P-256 certificates (one key for ECDH and ECDSA)? Where is each key on Android (the Nebula key must be
-    in process memory)? The Phase 7 item "Nebula key in the Android Keystore" is possibly not feasible.
+    in process memory)? The old roadmap item "Nebula key in the Android Keystore" is possibly not feasible.
 40. **App Links for join hosts of organizations** (03): App Links need the host name in the app manifest. Do we
     operate a central join host (refer to question 25) for direct app opening? Or do we accept the "Continue in
     app" button for all other hosts?
@@ -136,9 +136,7 @@ with the context.
     issue when its clock is not synchronized?
 59. **Audit log retention** (11, 12): How long does Magrathea keep audit logs and issue logs? The audit log has
     personal data. Which retention is the default?
-60. **Phase 1 scope** (05): Phase 1 contains many large parts (Raft, compiler with reachability diff, DNS, local
-    users with TOTP, change sets, MCP with OAuth 2.1, debug mode, monitoring). Which parts can move to a later
-    phase?
+60. ~~Phase 1 scope~~: **Decision:** smaller phases (ADR-0028, refer to 05).
 61. **Policy language** (02): The grammar, the selectors (for example, `user:`, `device:`, tags), the protocol
     syntax and the order of evaluation are not defined. Is `any` the same as Nebula `any`? Are deny rules
     possible (Nebula has only allow rules)?
