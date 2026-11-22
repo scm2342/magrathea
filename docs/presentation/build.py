@@ -791,7 +791,6 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "Signature on the .well-known descriptor (63)",
     "Routers: OpenWrt, size, packages (64)",
     "Which package hosting service (17)",
-    "Approvals after a rebase (70, Phase 2)",
     "!Ideas",
     "8 ideas in ideas/ (ADR-0031)",
 ], size=16)
@@ -805,7 +804,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "Plans 01–14, ADR-0001 to ADR-0034, ideas, AGENTS.md",
     "Security review: hardening in ADR-0027",
     "Roadmap in 10 small phases (ADR-0028)",
-    "Open questions answered, except 17, 63, 64, 70 (later phases)",
+    "Open questions answered, except 17, 63, 64 (later phases)",
     "Test plan; network tests in NixOS VMs (ADR-0032)",
     "Nix flake, Nebula 1.12.0 pinned, smoke VM test",
 ], size=14)

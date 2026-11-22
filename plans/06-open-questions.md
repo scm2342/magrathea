@@ -149,9 +149,7 @@ with the context.
     class `critical` (CA bundle, nodes, RBAC)? Until Phase 6, password + TOTP is the only step-up.
     Decided now (2026-11-22): keep TOTP until Phase 6; no earlier public-key step-up. The admin selects the permitted
     authentication methods for the network (`auth.methods`, 13); a method that is off has no data in the state.
-70. **Approvals after a rebase** (11, 16; Phase 2): Plan 11 says that a rebase makes the approvals invalid only if
-    the effects change. Plan 16 and the `Approval` body bind each approval to the base revision, so each rebase
-    makes them invalid. Phase 1 uses the strict rule of 16 (secure default; with one owner, a new approval is one
-    click). Question for Phase 2: do approvals stay valid after a rebase with the same effects? That needs an
-    approval that does not contain the base revision, but the effects hash and the hash of the operations.
-    Recommendation: keep the strict rule; the server rebases automatically and asks again only for the approval.
+70. ~~Approvals after a rebase~~ (11, 16): **Decision (2026-11-22):** the strict rule of 16. Each approval
+    contains the base revision, so each rebase makes all approvals invalid, also when the effects do not change.
+    The server rebases automatically; the author signs the rebased change set again, and the approvers approve
+    again (one click if the effects did not change). Plan 11 is updated.

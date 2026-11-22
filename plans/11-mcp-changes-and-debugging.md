@@ -100,12 +100,15 @@ draft ──► proposed ──► approved ──► applied (new revision)
   GUI, Android push).
 - **Made in a UI**: The user makes and approves the change set in one step. High-risk changes still need a
   step-up (see below).
-- If the base revision changes before the approval, Magrathea rebases the change set automatically. If there is a
-  conflict, the user must review it again.
-- **Approval binds to the effects** (ADR-0027). Each approval is a signature over the hash of the operations, the
-  base revision and the effects that the compiler calculated. After a rebase, the compiler calculates the
-  effects again. If the effects change, all approvals become invalid, and the approvers must review again. This
-  also applies to approvals that wait for a second approver (four-eyes).
+- If the base revision changes before the change set is applied, Magrathea rebases the change set
+  automatically. The rebased change set is a new body: the author signs it again. If there is a conflict, the
+  user must review it again.
+- **Approval binds to the effects** (ADR-0027). Each approval is a signature over the hash of the change set (with
+  the operations and the base revision), the base revision and the effects that the compiler calculated.
+- **Each rebase makes all approvals invalid** (question 70, plan 16), also when the effects do not change. The
+  compiler calculates the effects again, and the approvers must approve again. This also applies to approvals
+  that wait for a second approver (four-eyes). If the effects did not change, the UI says so; then the new
+  approval is one click (with the step-up of the risk class).
 - A proposal expires after a time (default: 7 days).
 
 ### Review

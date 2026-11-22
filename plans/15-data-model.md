@@ -117,7 +117,7 @@ Rules of `Apply` (Phase 1 step 4b, `internal/fsm`):
     credentials later, and the session check is in the API, not in the log.)
   - **Rebase rule**: `base_revision` must be the current revision. Each approval must have the hash of the change
     set body and the same base revision. A change set on an older base must be rebased; the author signs it
-    again and the approvers approve it again (16). A change set ID can be applied only once.
+    again and the approvers approve it again (16, question 70). A change set ID can be applied only once.
   - The author must approve (self-approval). Other approvals must also be valid, and are recorded.
   - Version 1 does not check `effects_hash`. The effects come with the compiler; Phase 2 makes version 2.
   - The operations apply in order, and each sees the result of the operations before it. One rejected
