@@ -17,8 +17,9 @@ import (
 
 // Limits of a change set.
 const (
-	maxOperations = 1000
-	maxApprovals  = 16
+	maxClockSkewMs = 5 * 60 * 1000 // ±5 minutes, as for signed requests (plans/16)
+	maxOperations  = 1000
+	maxApprovals   = 16
 )
 
 // changeSet is the context of the operations of one change set.
@@ -78,7 +79,8 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 	if !ids.Valid(ids.ChangeSet, cs.GetId()) || cs.GetNetworkId() != net.id {
 		return reject("change set ID %q invalid or for another network", cs.GetId())
 	}
-	if cs.GetCreatedMs() > now || cs.GetExpiresMs() <= now {
+	// The device of the author can have a clock ahead of the leader, within the permitted difference (plans/16).
+	if cs.GetCreatedMs() > now+maxClockSkewMs || cs.GetExpiresMs() <= now {
 		return reject("change set is expired or not yet created at time_ms")
 	}
 	if n := len(cs.GetOperations()); n == 0 || n > maxOperations {

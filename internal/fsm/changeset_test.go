@@ -280,7 +280,7 @@ func TestChangeSetRejections(t *testing.T) {
 			want:  "disabled",
 		},
 		"expired":      {edit: func(n *adminNet, b *csBuild) { b.cs.ExpiresMs = b.timeMs }, want: "expired"},
-		"from future":  {edit: func(n *adminNet, b *csBuild) { b.cs.CreatedMs = b.timeMs + 1 }, want: "not yet created"},
+		"from future":  {edit: func(n *adminNet, b *csBuild) { b.cs.CreatedMs = b.timeMs + 6*60_000 }, want: "not yet created"},
 		"no time":      {edit: func(n *adminNet, b *csBuild) { b.timeMs = 0 }, want: "time_ms"},
 		"other net":    {edit: func(n *adminNet, b *csBuild) { b.cs.NetworkId = newID(n.t, ids.Network, n.f.now) }, want: "network"},
 		"body version": {edit: func(n *adminNet, b *csBuild) { b.cs.Version = 2 }, want: "body version"},
@@ -314,6 +314,13 @@ func TestChangeSetRejections(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestClockDifference: the clock of the author's device can be ahead of the leader (within the permitted clock
+// difference of plans/16); found by the VM test e2e-basic.
+func TestClockDifference(t *testing.T) {
+	n := newAdminNet(t)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(n.group("x")), func(b *csBuild) { b.cs.CreatedMs = b.timeMs + 1000 })))
 }
 
 func TestChangeSetReplay(t *testing.T) {

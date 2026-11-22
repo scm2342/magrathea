@@ -111,7 +111,8 @@ Rules of `Apply` (Phase 1 step 4b, `internal/fsm`):
   higher, the same host number in `ip6`, and a free address: never used, or released with `reuse_after_ms` at or
   before `time_ms`. The state has the canonical text of the addresses.
 - **`ApplyChangeSet` version 1** (step 4d; Phase 1 scope: only self-approval, refer to 05):
-  - The envelope signer is the author. The leader sets `time_ms` (expiry check, revision time).
+  - The envelope signer is the author. The leader sets `time_ms` (expiry check, revision time). `created_ms` of the
+    author's device can be up to 5 minutes after `time_ms` (clock difference, 16).
   - The author signs the change set, and each approver signs the approval, with the signing key of an active
     device that the user owns. The user is not disabled. (An `invited` user can act: the first owner sets the
     credentials later, and the session check is in the API, not in the log.)
