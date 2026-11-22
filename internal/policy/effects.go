@@ -20,7 +20,7 @@ type Grant struct {
 }
 
 func (g Grant) String() string {
-	return g.Host + " accepts " + g.Principal + " " + g.Proto + "/" + g.Port
+	return g.Host + " accepts " + g.Principal + " " + portText(g.Proto, g.Port)
 }
 
 // Effects is the reachability diff of a change (plans/11, plans/17).
@@ -141,7 +141,7 @@ func (e *Effects) Summary() []string {
 	}{{"gets", e.Added}, {"loses", e.Removed}} {
 		count := map[string]int{}
 		for _, g := range part.gs {
-			count[g.Principal+" "+part.verb+" "+g.Proto+"/"+g.Port]++
+			count[g.Principal+" "+part.verb+" "+portText(g.Proto, g.Port)]++
 		}
 		var lines []string
 		for k, n := range count {

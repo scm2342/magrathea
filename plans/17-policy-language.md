@@ -71,6 +71,7 @@ one Nebula inbound rule:
 
 - One Nebula rule for each source selector and each port item. (Nebula `groups: [a, b]` means "a **and** b"; a
   list of selectors means "or".)
+- An ICMP rule has no `port` (Nebula 1.12 warns about a port in an ICMP rule).
 - `firewall.outbound`: `any` (Nebula convention), or the strict outbound rules of the profile (02).
 - The compiler adds the **invariants** of 08 G7 last. Examples: the Magrathea API port of the server nodes for
   `mg:bootstrap` and `mg:member`; `pki.disconnect_invalid: true`; the lighthouses and the server nodes in

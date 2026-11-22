@@ -177,7 +177,7 @@ func portMatches(rule FirewallRule, pr probe) bool {
 	if rule.Proto != ProtoAny && rule.Proto != pr.proto {
 		return false
 	}
-	if rule.Port == "any" {
+	if rule.Port == "any" || rule.Port == "" {
 		return true
 	}
 	a, b, isRange := strings.Cut(rule.Port, "-")

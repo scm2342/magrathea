@@ -63,10 +63,13 @@ func (p PortItem) String() string {
 	return p.Proto + "/" + p.Range()
 }
 
-// Range returns the port range in the Nebula format: "22", "20-30" or "any".
+// Range returns the port range in the Nebula format: "22", "20-30" or "any". ICMP has no port: Nebula 1.12 warns
+// about a port in an ICMP rule, so the rule has none ("").
 func (p PortItem) Range() string {
 	switch {
-	case p.Proto == ProtoAny || p.Proto == ProtoICMP:
+	case p.Proto == ProtoICMP:
+		return ""
+	case p.Proto == ProtoAny:
 		return "any"
 	case p.From == p.To:
 		return strconv.Itoa(int(p.From))

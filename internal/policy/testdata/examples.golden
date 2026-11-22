@@ -7,8 +7,7 @@ firewall:
           proto: any
           host: any
     inbound:
-        - port: any
-          proto: icmp
+        - proto: icmp
           group: ops
         - port: "5432"
           proto: tcp

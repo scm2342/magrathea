@@ -80,7 +80,7 @@ type Model struct {
 
 // FirewallRule is one Nebula firewall rule. Exactly one of Host and Group is set.
 type FirewallRule struct {
-	Port  string `yaml:"port"`
+	Port  string `yaml:"port,omitempty"` // empty for ICMP
 	Proto string `yaml:"proto"`
 	Host  string `yaml:"host,omitempty"`
 	Group string `yaml:"group,omitempty"`
@@ -93,7 +93,15 @@ func (r FirewallRule) principal() string {
 	return "group:" + r.Group
 }
 
-func (r FirewallRule) String() string { return r.principal() + " " + r.Proto + "/" + r.Port }
+func (r FirewallRule) String() string { return r.principal() + " " + portText(r.Proto, r.Port) }
+
+// portText is proto/port, or only the protocol for ICMP.
+func portText(proto, port string) string {
+	if port == "" {
+		return proto
+	}
+	return proto + "/" + port
+}
 
 // Firewall is the Nebula firewall section.
 type Firewall struct {

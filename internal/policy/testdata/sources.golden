@@ -7,8 +7,7 @@ firewall:
           proto: any
           host: any
     inbound:
-        - port: any
-          proto: icmp
+        - proto: icmp
           group: mg:member
         - port: "22"
           proto: tcp
@@ -75,8 +74,7 @@ firewall:
           proto: any
           host: any
     inbound:
-        - port: any
-          proto: icmp
+        - proto: icmp
           group: mg:member
 
 ## dev_nas
@@ -84,8 +82,7 @@ pki:
     disconnect_invalid: true
 firewall:
     outbound:
-        - port: any
-          proto: icmp
+        - proto: icmp
           host: db.home.internal
         - port: "22"
           proto: tcp
@@ -102,24 +99,19 @@ firewall:
         - port: "500"
           proto: udp
           host: db.home.internal
-        - port: any
-          proto: icmp
+        - proto: icmp
           host: laptop.alice.home.internal
-        - port: any
-          proto: icmp
+        - proto: icmp
           host: n1.home.internal
         - port: "4242"
           proto: tcp
           host: n1.home.internal
-        - port: any
-          proto: icmp
+        - proto: icmp
           host: ops-pc.bob.home.internal
-        - port: any
-          proto: icmp
+        - proto: icmp
           host: stage-1.home.internal
     inbound:
-        - port: any
-          proto: icmp
+        - proto: icmp
           group: mg:member
 
 ## dev_ops
@@ -131,8 +123,7 @@ firewall:
           proto: any
           host: any
     inbound:
-        - port: any
-          proto: icmp
+        - proto: icmp
           group: mg:member
 
 ## dev_stage
@@ -144,8 +135,7 @@ firewall:
           proto: any
           host: any
     inbound:
-        - port: any
-          proto: icmp
+        - proto: icmp
           group: mg:member
 
 ## nod_1
@@ -160,8 +150,7 @@ firewall:
         - port: "4242"
           proto: tcp
           group: mg:bootstrap
-        - port: any
-          proto: icmp
+        - proto: icmp
           group: mg:member
         - port: "4242"
           proto: tcp
