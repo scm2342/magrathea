@@ -5,6 +5,18 @@
     {
       # VM tests need Linux and KVM. The Nix daemon runs them (ADR-0032).
       checks = {
+        # All Go unit tests of the main module, with the vendored dependencies of the package build.
+        go-test = config.packages.magrathea.overrideAttrs (old: {
+          pname = "magrathea-go-test";
+          doCheck = true;
+          checkPhase = ''
+            runHook preCheck
+            go vet ./...
+            go test ./...
+            runHook postCheck
+          '';
+          installPhase = "touch $out";
+        });
         buf-lint = pkgs.runCommand "buf-lint" { nativeBuildInputs = [ pkgs.buf ]; } ''
           cp -r ${../proto} proto && chmod -R u+w proto && cd proto
           HOME=$TMPDIR buf lint
