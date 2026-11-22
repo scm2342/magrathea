@@ -773,12 +773,10 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "MCP also on the public endpoint?",
 ], size=14)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
-    "Web frontend: SvelteKit, React or htmx?",
     "Which package hosting service? Self-update?",
     "Order of the other platforms after Android?",
     "MDM: which platform first?",
     "Public join page, or only own join hosts?",
-    "Debug mode for service devices without a human?",
     "Metrics for each device: default off?",
 ], size=14)
 

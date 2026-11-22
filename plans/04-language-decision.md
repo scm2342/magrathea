@@ -42,7 +42,7 @@ and agent, and one core for desktop and Android.
 - `hashicorp/raft` + `raft-boltdb`, SQLite (`modernc.org/sqlite`, without cgo) as the state machine (refer to 07)
 - connect-go + protobuf (buf) for the API → TypeScript client for the web GUI, Kotlin client for Android
 - bubbletea for the TUI
-- Web: SvelteKit or React SPA, embedded through `embed.FS`
+- Web: SvelteKit (static adapter, SPA), embedded through `embed.FS`
 - Android: Kotlin + Jetpack Compose UI, Go core through gomobile (VpnService)
 - Build: Nix flake with flake-parts and numtide/devshell (refer to 09)
 - OIDC: `coreos/go-oidc` + `golang.org/x/oauth2` (with device flow)

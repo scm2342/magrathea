@@ -17,9 +17,7 @@
 8. ~~Local users~~: **Decision:** local users are a full function (password, TOTP, passkeys). OIDC is optional
    (ADR-0026).
 9. ~~Android scope~~: **Decision:** client in Phase 5, approver functions in Phase 6 (ADR-0028).
-10. **Web frontend**: SvelteKit or React? Or htmx + server templates, because they are simpler? The local web
-    server (ADR-0025) makes htmx possible. But a later desktop app (Wails) and the Android app cannot use
-    server templates directly.
+10. ~~Web frontend~~: **Decision:** SvelteKit as a static SPA (refer to 04).
 11. ~~License~~: **Decision:** MIT or Apache-2.0, at the choice of the user (ADR-0029).
 12. ~~Names in certificates~~: **Decision:** the FQDN of the device in the overlay zone (refer to 02 and 10).
 13. ~~Storage~~: **Decision:** hashicorp/raft + SQLite state machine (ADR-0008). Embedded etcd stays the fallback.
@@ -48,15 +46,14 @@
 27. **MCP over the public endpoint**: Only through Nebula (default), or also public, if the admin selects it?
 28. ~~MCP data minimization~~: **Decision:** configurable. Defaults hide email addresses and real names. The admin
     sets a maximum, and each user can show more for an own session (refer to 11).
-29. **Debug mode for service devices**: May the admin enable it without a human, if the profile permits it?
+29. ~~Debug mode for service devices~~: **Decision:** yes, if the profile permits it (refer to 11).
 30. **Metrics for each device** on the servers: off by default (cardinality)? For which fleet size is "on"
     acceptable?
 31. **Telemetry of service devices**: Is "export through OTLP if the profile permits it" sufficient?
 32. ~~Pins~~: **Decision:** the offline root key if it exists, else the TLS keys of all current nodes (ADR-0024).
-33. **Security keys in the TUI and the CLI**: CTAP through USB HID usually needs cgo (libfido2). Do we use a
-    pure-Go HID implementation, only on Linux? Or only password + TOTP in the TUI?
-34. **Passkeys with the RP ID `localhost`**: Are the mitigations in 13 sufficient? Or do we permit passkeys only
-    for the web GUI on the nodes with a real domain?
+33. ~~Security keys in the TUI and the CLI~~: **Decision:** password + TOTP in the TUI and the CLI. Passkeys and
+    security keys through the local web GUI (refer to 13).
+34. ~~Passkeys with the RP ID `localhost`~~: **Decision:** permitted, with the mitigations in 13.
 35. **Desktop apps**: Wails with the same SPA, or a native toolkit? When?
 36. **Push without Google**: Do we support UnifiedPush for Android (for example, for F-Droid users)?
 

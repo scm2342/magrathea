@@ -73,7 +73,7 @@ settings and "add device".
 | Credential | TUI / CLI | local web GUI | web GUI on nodes | Android |
 |------------|-----------|---------------|------------------|---------|
 | password + TOTP | yes | yes | yes | yes |
-| passkey / security key | open (refer to 06, question 33) | yes (RP ID `localhost`) | yes (RP ID of the domain) | yes (Credential Manager) |
+| passkey / security key | through the local web GUI (see below) | yes (RP ID `localhost`) | yes (RP ID of the domain) | yes (Credential Manager) |
 | OIDC | device grant | browser flow (loopback) | browser flow | browser flow |
 | recovery codes | yes | yes | yes | yes |
 
@@ -109,7 +109,14 @@ settings and "add device".
   step. This is an accepted risk. Passkeys do not have this risk.
 - Step-up for risky changes uses the same credentials (refer to 11).
 
+Security keys in the TUI and the CLI: The binary has no cgo, and CTAP through USB HID usually needs cgo. Thus,
+the TUI and the CLI use password + TOTP. For a passkey or a security key, `magrathea login --webauthn` opens the
+login of the local web GUI in the browser. The local web server gives the session back to the TUI or the CLI.
+
 ### Passkeys with the RP ID `localhost`
+
+Decision: passkeys with the RP ID `localhost` are permitted, with the mitigations below. They are weaker against
+phishing than passkeys on a real domain, but much stronger than password + TOTP.
 
 All local web GUIs on all devices use the same RP ID `localhost`. A different local web page on
 `localhost` can thus ask for an assertion for Magrathea. This is weaker than a passkey for a real domain.
