@@ -1,0 +1,311 @@
+package raftnode
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/hashicorp/raft"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/store"
+	"google.golang.org/protobuf/proto"
+)
+
+var fingerprint = bytes.Repeat([]byte{1}, 32)
+
+// testWriter sends the raft log to the test log.
+type testWriter struct{ t *testing.T }
+
+func (w testWriter) Write(p []byte) (int, error) {
+	w.t.Helper()
+	w.t.Log(strings.TrimSpace(string(p)))
+	return len(p), nil
+}
+
+// node is a node with its own state database, in dir.
+type node struct {
+	*Node
+	db  *sql.DB
+	dir string
+}
+
+func fast(c *raft.Config) {
+	c.HeartbeatTimeout = 50 * time.Millisecond
+	c.ElectionTimeout = 50 * time.Millisecond
+	c.LeaderLeaseTimeout = 50 * time.Millisecond
+	c.CommitTimeout = 5 * time.Millisecond
+}
+
+func start(t *testing.T, dir string, bootstrap bool, tune func(*raft.Config)) (*node, error) {
+	t.Helper()
+	ctx := context.Background()
+	db, err := store.Open(ctx, filepath.Join(dir, "state.db"), store.KindState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := fsm.New(db, fsm.Config{NetworkFingerprint: fingerprint})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := Open(ctx, Config{NodeID: "nod_test", DataDir: dir, FSM: f, DB: db, Bootstrap: bootstrap,
+		LogOutput: testWriter{t}, Tune: func(c *raft.Config) {
+			fast(c)
+			if tune != nil {
+				tune(c)
+			}
+		}})
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := n.WaitLeader(wctx); err != nil {
+		t.Fatalf("leader: %v", err)
+	}
+	return &node{Node: n, db: db, dir: dir}, nil
+}
+
+func mustStart(t *testing.T, dir string, bootstrap bool, tune func(*raft.Config)) *node {
+	t.Helper()
+	n, err := start(t, dir, bootstrap, tune)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func (n *node) stop(t *testing.T) {
+	t.Helper()
+	if err := n.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// junk returns an entry that the state machine rejects deterministically (malformed envelope). It is enough to
+// see that each entry is applied exactly once: each makes one row in command_rejections.
+func junk(i int) []byte { return []byte(fmt.Sprintf("\xff junk %d", i)) }
+
+func unknownCommand() []byte {
+	b, _ := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType(99)})
+	return b
+}
+
+func (n *node) apply(t *testing.T, entry []byte) fsm.Result {
+	t.Helper()
+	res, err := n.Apply(context.Background(), entry)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	return res
+}
+
+func rejections(t *testing.T, db *sql.DB) int {
+	t.Helper()
+	var c int
+	if err := db.QueryRow(`SELECT count(*) FROM command_rejections`).Scan(&c); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func applied(t *testing.T, db *sql.DB) uint64 {
+	t.Helper()
+	var i uint64
+	if err := db.QueryRow(`SELECT applied_index FROM fsm_state`).Scan(&i); err != nil {
+		t.Fatal(err)
+	}
+	return i
+}
+
+func TestSingleVoter(t *testing.T) {
+	n := mustStart(t, t.TempDir(), true, nil)
+	defer n.stop(t)
+	var last uint64
+	for i := range 3 {
+		res := n.apply(t, junk(i))
+		if !res.Rejected() || res.Index <= last {
+			t.Fatalf("result %+v after index %d", res, last)
+		}
+		last = res.Index
+	}
+	if got := applied(t, n.db); got != last {
+		t.Errorf("applied index %d, want %d", got, last)
+	}
+	if rejections(t, n.db) != 3 {
+		t.Errorf("rejections %d", rejections(t, n.db))
+	}
+}
+
+func TestNoStateWithoutBootstrap(t *testing.T) {
+	if _, err := start(t, t.TempDir(), false, nil); !errors.Is(err, ErrNoState) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// TestRestart: the node keeps its state and its log, does not bootstrap again, and applies no entry twice.
+func TestRestart(t *testing.T) {
+	dir := t.TempDir()
+	n := mustStart(t, dir, true, nil)
+	for i := range 3 {
+		n.apply(t, junk(i))
+	}
+	n.stop(t)
+	n = mustStart(t, dir, true, nil) // Bootstrap is ignored when state exists
+	defer n.stop(t)
+	n.apply(t, junk(3))
+	if rejections(t, n.db) != 4 {
+		t.Errorf("rejections %d, want 4", rejections(t, n.db))
+	}
+}
+
+// TestDatabaseBehindSnapshot: the state database lost its newest transactions (here: all of them), and the log
+// before the snapshot is compacted. The node restores the snapshot, then raft applies the entries after it.
+func TestDatabaseBehindSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	compact := func(c *raft.Config) { c.TrailingLogs = 0 }
+	n := mustStart(t, dir, true, compact)
+	for i := range 5 {
+		n.apply(t, junk(i))
+	}
+	if err := n.Snapshot(); err != nil {
+		t.Fatal(err)
+	}
+	for i := 5; i < 8; i++ {
+		n.apply(t, junk(i))
+	}
+	want := dumpState(t, n.db)
+	n.stop(t)
+
+	for _, s := range []string{"", "-wal", "-shm"} {
+		os.Remove(filepath.Join(dir, "state.db"+s))
+	}
+	n = mustStart(t, dir, false, compact)
+	defer n.stop(t)
+	waitApplied(t, n, 8)
+	if got := dumpState(t, n.db); got != want {
+		t.Errorf("state after restore differs:\n%s\n---\n%s", got, want)
+	}
+}
+
+// waitApplied waits until the state machine applied n rejections (raft applies the log after the start).
+func waitApplied(t *testing.T, n *node, want int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for rejections(t, n.db) < want {
+		if time.Now().After(deadline) {
+			t.Fatalf("rejections %d, want %d", rejections(t, n.db), want)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func dumpState(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	rows, err := db.Query(`SELECT raft_index, reason FROM command_rejections ORDER BY raft_index`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var b strings.Builder
+	for rows.Next() {
+		var i int
+		var r string
+		if err := rows.Scan(&i, &r); err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&b, "%d %s\n", i, r)
+	}
+	fmt.Fprintf(&b, "applied %d\n", applied(t, db))
+	return b.String()
+}
+
+// TestHaltOnUnknownCommand: the node stops at an entry that it does not know. It applies no later entry, takes no
+// snapshot, and applies the entry again after a restart (here it stops again, as the binary is the same).
+func TestHaltOnUnknownCommand(t *testing.T) {
+	dir := t.TempDir()
+	n := mustStart(t, dir, true, nil)
+	n.apply(t, junk(0))
+	before := applied(t, n.db)
+	_, err := n.Apply(context.Background(), unknownCommand())
+	if !errors.Is(err, fsm.ErrUnknownCommand) {
+		t.Fatalf("err = %v", err)
+	}
+	select {
+	case <-n.Fatal():
+	default:
+		t.Fatal("Fatal not closed")
+	}
+	if !errors.Is(n.Err(), fsm.ErrUnknownCommand) {
+		t.Errorf("Err = %v", n.Err())
+	}
+	if _, err := n.Apply(context.Background(), junk(1)); !errors.Is(err, ErrHalted) {
+		t.Errorf("Apply after halt: %v", err)
+	}
+	if err := n.Snapshot(); err == nil {
+		t.Error("snapshot after halt")
+	}
+	if applied(t, n.db) != before {
+		t.Error("applied index moved")
+	}
+	n.stop(t)
+
+	// Restart: raft applies the entry again, and the node stops again at the same index.
+	ctx := context.Background()
+	db, err := store.Open(ctx, filepath.Join(dir, "state.db"), store.KindState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	f, _ := fsm.New(db, fsm.Config{NetworkFingerprint: fingerprint})
+	n2, err := Open(ctx, Config{NodeID: "nod_test", DataDir: dir, FSM: f, DB: db, LogOutput: testWriter{t}, Tune: fast})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n2.Close()
+	select {
+	case <-n2.Fatal():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the node did not stop at the unknown entry after the restart")
+	}
+	if applied(t, db) != before {
+		t.Errorf("applied index %d, want %d", applied(t, db), before)
+	}
+}
+
+// TestRestoreRefusesOtherFiles: a snapshot that is not a state database is refused.
+func TestRestoreRefusesOtherFiles(t *testing.T) {
+	n := mustStart(t, t.TempDir(), true, nil)
+	defer n.stop(t)
+	local := filepath.Join(t.TempDir(), "local.db")
+	ldb, err := store.Open(context.Background(), local, store.KindLocal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ldb.Close()
+	f, err := os.Open(local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := n.adapter.Restore(f); !errors.Is(err, store.ErrWrongFile) {
+		t.Errorf("err = %v", err)
+	}
+	if err := n.adapter.Restore(ioNopCloser{strings.NewReader("not sqlite")}); err == nil {
+		t.Error("garbage restored")
+	}
+}
+
+type ioNopCloser struct{ *strings.Reader }
+
+func (ioNopCloser) Close() error { return nil }

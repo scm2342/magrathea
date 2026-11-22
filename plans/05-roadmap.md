@@ -63,9 +63,9 @@ Implementation order (each step with tests, one commit or more):
 1. [x] `magrathea nebula`: Nebula as a library; check `embedded-pki-reload`.
 2. [x] Code generation (`gen/`) and `internal/sign` (plan 16): signatures, signed requests, replay protection.
 3. [x] PKI (`internal/pki`), manifest chain (`internal/manifest`), offline root key (`internal/rootkey`).
-4. [ ] Storage, in sub-steps: 4a SQLite schema and migrations (done); 4b FSM with `InitNetwork` (done; deterministic
+4. [x] Storage, in sub-steps: 4a SQLite schema and migrations (done); 4b FSM with `InitNetwork` (done; deterministic
        Apply, signature checks of plan 16); 4c `EnrollDevice` with IP allocation (done; plan 15); 4d `ApplyChangeSet`
-       (done; signatures, rebase rule, roles); 4e Raft with one voter (hashicorp/raft + raft-wal) around the FSM.
+       (done; signatures, rebase rule, roles); 4e Raft with one voter (hashicorp/raft + raft-wal) around the FSM (done).
 5. [ ] Policy compiler (plan 17) with golden and property tests.
 6. [ ] Server API: EnrollService, AgentService (Connect, signed requests).
 7. [ ] Agent (plan 18) and NixOS module; first end-to-end VM test: init, join, renew, revoke.

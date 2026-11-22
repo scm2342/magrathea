@@ -55,6 +55,25 @@
 - **Write forwarding**: Followers send writes to the leader through the internal API (Nebula). rqlite and Consul
   use the same method.
 
+### Implementation (Phase 1 step 4e, `internal/raftnode`)
+
+- Data directory: `raft/wal` (raft-wal: log and stable store), `raft/snapshots` (file snapshots, 2 are kept),
+  `raft/tmp`. The state database is a separate file (15).
+- **Snapshot**: a copy of the state database (`VACUUM INTO`). Raft takes it in the goroutine of `Apply`, so the copy
+  has exactly the state at the last applied index.
+- **Restore**: the snapshot file is opened as a state database (the kind is checked; an older schema is migrated;
+  a newer schema is refused). Then all tables are copied into the live database in one transaction.
+- **Start**: the state database is persistent. Thus raft does not restore a snapshot at the start
+  (`NoSnapshotRestoreOnStart`), and the FSM skips the entries that it applied before. Exception: if the database
+  is older than the newest snapshot (a power loss with `synchronous=NORMAL`), the node restores that snapshot
+  before raft starts.
+- **Stop**: after a fatal error of the FSM (unknown command, database failure; 15), the node applies no later
+  entry and takes no snapshot, and it signals the server to stop. After the restart (or the upgrade), raft
+  applies the entry again.
+- **Bootstrap** only at `server init`. A start without Raft state and without bootstrap is an error.
+- **Transport**: Phase 1 has one voter and an in-memory transport. The Raft server address is the node ID. The
+  network transport of Phase 3 resolves node IDs to addresses; thus the stored configuration stays valid.
+
 ## Operation without quorum
 
 ### IP pool leases
