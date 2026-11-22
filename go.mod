@@ -2,7 +2,11 @@ module github.com/scm2342/magrathea
 
 go 1.27.4
 
-require github.com/slackhq/nebula v1.12.0
+require (
+	connectrpc.com/connect v1.21.1
+	github.com/slackhq/nebula v1.12.0
+	google.golang.org/protobuf v1.36.12
+)
 
 require (
 	dario.cat/mergo v1.0.2 // indirect
@@ -35,6 +39,5 @@ require (
 	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2 // indirect
 	golang.zx2c4.com/wireguard v0.0.0-20230325221338-052af4a8072b // indirect
 	golang.zx2c4.com/wireguard/windows v1.1.1 // indirect
-	google.golang.org/protobuf v1.36.12 // indirect
 	gvisor.dev/gvisor v0.0.0-20261014193016-04d31b385980 // indirect
 )

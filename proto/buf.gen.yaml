@@ -1,0 +1,10 @@
+# Code generation (devshell command: gen-proto). The output in gen/ is committed; the check gen-up-to-date
+# makes sure that it matches the .proto files.
+version: v2
+plugins:
+  - local: protoc-gen-go
+    out: ../gen
+    opt: paths=source_relative
+  - local: protoc-gen-connect-go
+    out: ../gen
+    opt: paths=source_relative

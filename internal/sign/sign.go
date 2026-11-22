@@ -1,0 +1,240 @@
+// Package sign implements the signatures of plans/16-wire-formats.md:
+// one signed object = body bytes + signatures; each signature covers "magrathea/v1/<purpose>\x00<body>";
+// the receiver verifies the exact body bytes first and parses them only after that.
+package sign
+
+import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"fmt"
+
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"google.golang.org/protobuf/proto"
+)
+
+// Purpose separates the signature domains. A signature for one purpose is never valid for another purpose.
+type Purpose string
+
+// The purposes of plans/16.
+const (
+	PurposeRequest     Purpose = "request"
+	PurposeRaftCommand Purpose = "raft-command"
+	PurposeChangeSet   Purpose = "change-set"
+	PurposeApproval    Purpose = "approval"
+	PurposeDescriptor  Purpose = "descriptor"
+	PurposeNodeCert    Purpose = "node-cert"
+	PurposeManifest    Purpose = "manifest"
+	PurposeSession     Purpose = "session"
+	PurposeRotate      Purpose = "rotate"
+	PurposeDebugAnswer Purpose = "debug-answer"
+	PurposeEnroll      Purpose = "enroll" // proof of possession at enrollment
+)
+
+// Limits against resource exhaustion by large or malformed objects.
+const (
+	MaxBodySize   = 16 << 20
+	MaxSignatures = 64
+)
+
+// Message returns the bytes that a signature for purpose p over body covers.
+func Message(p Purpose, body []byte) []byte {
+	m := make([]byte, 0, len("magrathea/v1/")+len(p)+1+len(body))
+	m = append(m, "magrathea/v1/"...)
+	m = append(m, p...)
+	m = append(m, 0)
+	return append(m, body...)
+}
+
+// KeyID is the first 16 bytes of the SHA-256 of a public key.
+type KeyID [16]byte
+
+func (id KeyID) String() string { return base64.RawURLEncoding.EncodeToString(id[:]) }
+
+// PublicKey is a public signing key: Ed25519 (32 bytes) or ECDSA P-256 (uncompressed point, 65 bytes).
+type PublicKey struct {
+	Algorithm signv1.Algorithm
+	Key       []byte
+}
+
+// ID returns the key ID of k.
+func (k PublicKey) ID() KeyID {
+	sum := sha256.Sum256(k.Key)
+	var id KeyID
+	copy(id[:], sum[:16])
+	return id
+}
+
+func (k PublicKey) verify(msg, sig []byte) bool {
+	switch k.Algorithm {
+	case signv1.Algorithm_ALGORITHM_ED25519:
+		return len(k.Key) == ed25519.PublicKeySize && ed25519.Verify(ed25519.PublicKey(k.Key), msg, sig)
+	case signv1.Algorithm_ALGORITHM_ECDSA_P256_SHA256:
+		pub, err := ecdsa.ParseUncompressedPublicKey(p256(), k.Key)
+		if err != nil {
+			return false
+		}
+		sum := sha256.Sum256(msg)
+		return ecdsa.VerifyASN1(pub, sum[:], sig)
+	default:
+		return false
+	}
+}
+
+// Signer makes signatures with a private key.
+type Signer interface {
+	Public() PublicKey
+	Sign(msg []byte) ([]byte, error)
+}
+
+type ed25519Signer struct {
+	priv ed25519.PrivateKey
+	pub  PublicKey
+}
+
+// NewEd25519Signer returns a signer for an Ed25519 private key.
+func NewEd25519Signer(priv ed25519.PrivateKey) Signer {
+	return &ed25519Signer{
+		priv: priv,
+		pub:  PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: bytes.Clone(priv.Public().(ed25519.PublicKey))},
+	}
+}
+
+// GenerateEd25519 makes a new Ed25519 key and returns its signer.
+func GenerateEd25519() (Signer, ed25519.PrivateKey, error) {
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, nil, err
+	}
+	return NewEd25519Signer(priv), priv, nil
+}
+
+func (s *ed25519Signer) Public() PublicKey               { return s.pub }
+func (s *ed25519Signer) Sign(msg []byte) ([]byte, error) { return ed25519.Sign(s.priv, msg), nil }
+
+// Sign signs body for purpose p with each signer.
+func Sign(p Purpose, body []byte, signers ...Signer) (*signv1.Signed, error) {
+	if len(body) > MaxBodySize {
+		return nil, ErrTooLarge
+	}
+	out := &signv1.Signed{Body: bytes.Clone(body)}
+	msg := Message(p, body)
+	for _, s := range signers {
+		sig, err := s.Sign(msg)
+		if err != nil {
+			return nil, err
+		}
+		pub := s.Public()
+		id := pub.ID()
+		out.Signatures = append(out.Signatures, &signv1.Signature{KeyId: id[:], Algorithm: pub.Algorithm, Signature: sig})
+	}
+	return out, nil
+}
+
+// SignMessage serializes msg and signs it.
+func SignMessage(p Purpose, msg proto.Message, signers ...Signer) (*signv1.Signed, error) {
+	body, err := proto.Marshal(msg)
+	if err != nil {
+		return nil, err
+	}
+	return Sign(p, body, signers...)
+}
+
+// Errors of Verify.
+var (
+	ErrTooLarge          = errors.New("sign: object too large")
+	ErrBadSignature      = errors.New("sign: invalid signature of a known key")
+	ErrMissingSignatures = errors.New("sign: required signatures missing")
+)
+
+// KeySet is a set of public keys, indexed by key ID.
+type KeySet map[KeyID]PublicKey
+
+// NewKeySet returns a key set with keys.
+func NewKeySet(keys ...PublicKey) KeySet {
+	ks := make(KeySet, len(keys))
+	for _, k := range keys {
+		ks[k.ID()] = k
+	}
+	return ks
+}
+
+// Verify returns the IDs of the keys of ks with a valid signature for purpose p on s, each ID once.
+// Signatures of unknown keys are ignored. An invalid signature of a known key is an error: it means a change of
+// the body or of the signature.
+func Verify(p Purpose, s *signv1.Signed, ks KeySet) ([]KeyID, error) {
+	if s == nil {
+		return nil, ErrMissingSignatures
+	}
+	if len(s.GetBody()) > MaxBodySize || len(s.GetSignatures()) > MaxSignatures {
+		return nil, ErrTooLarge
+	}
+	msg := Message(p, s.GetBody())
+	seen := make(map[KeyID]bool)
+	var ids []KeyID
+	for _, sig := range s.GetSignatures() {
+		if len(sig.GetKeyId()) != len(KeyID{}) {
+			continue
+		}
+		var id KeyID
+		copy(id[:], sig.GetKeyId())
+		k, ok := ks[id]
+		if !ok {
+			continue
+		}
+		if sig.GetAlgorithm() != k.Algorithm || !k.verify(msg, sig.GetSignature()) {
+			return nil, fmt.Errorf("%w: key %s", ErrBadSignature, id)
+		}
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+// VerifyAll verifies that each key in required signed s.
+func VerifyAll(p Purpose, s *signv1.Signed, required ...PublicKey) error {
+	if len(required) == 0 {
+		return fmt.Errorf("%w: no required keys", ErrMissingSignatures)
+	}
+	ids, err := Verify(p, s, NewKeySet(required...))
+	if err != nil {
+		return err
+	}
+	if len(ids) != len(NewKeySet(required...)) {
+		return fmt.Errorf("%w: %d of %d", ErrMissingSignatures, len(ids), len(required))
+	}
+	return nil
+}
+
+// VerifyThreshold verifies that at least n different keys of set signed s.
+func VerifyThreshold(p Purpose, s *signv1.Signed, set []PublicKey, n int) error {
+	if n < 1 {
+		return fmt.Errorf("%w: threshold %d", ErrMissingSignatures, n)
+	}
+	ids, err := Verify(p, s, NewKeySet(set...))
+	if err != nil {
+		return err
+	}
+	if len(ids) < n {
+		return fmt.Errorf("%w: %d of %d", ErrMissingSignatures, len(ids), n)
+	}
+	return nil
+}
+
+// Majority returns the number of signatures that is a majority of n voters.
+func Majority(n int) int { return n/2 + 1 }
+
+// VerifyAndUnmarshal verifies s with check (for example, a closure over VerifyAll), and parses the body into
+// msg only after a successful verification.
+func VerifyAndUnmarshal(s *signv1.Signed, check func(*signv1.Signed) error, msg proto.Message) error {
+	if err := check(s); err != nil {
+		return err
+	}
+	return proto.Unmarshal(s.GetBody(), msg)
+}

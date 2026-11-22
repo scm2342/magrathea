@@ -13,10 +13,11 @@ buildGoModule {
       ../go.mod
       ../go.sum
       ../cmd
+      ../gen
       ../internal
     ];
   };
-  vendorHash = "sha256-Bfq/M28C37krRk/4Mzbz2rMYv9HF35zzpNCGKnxr4EI=";
+  vendorHash = "sha256-3eKKkTgP+muYQaoGWIgdWfmt1uhPzgAnWct/QqqgD7Q=";
   subPackages = [ "cmd/magrathea" ];
   env.CGO_ENABLED = 0;
   ldflags = [

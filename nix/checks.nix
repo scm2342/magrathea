@@ -17,6 +17,21 @@
           '';
           installPhase = "touch $out";
         });
+        gen-up-to-date =
+          pkgs.runCommand "gen-up-to-date"
+            {
+              nativeBuildInputs = [
+                pkgs.buf
+                pkgs.protoc-gen-go
+                pkgs.protoc-gen-connect-go
+              ];
+            }
+            ''
+              cp -r ${../proto} proto && chmod -R u+w proto
+              (cd proto && HOME=$TMPDIR buf generate)
+              diff -r ${../gen} gen || { echo "gen/ is not up to date: run gen-proto"; exit 1; }
+              touch $out
+            '';
         buf-lint = pkgs.runCommand "buf-lint" { nativeBuildInputs = [ pkgs.buf ]; } ''
           cp -r ${../proto} proto && chmod -R u+w proto && cd proto
           HOME=$TMPDIR buf lint
