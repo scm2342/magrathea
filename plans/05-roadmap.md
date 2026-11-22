@@ -51,16 +51,14 @@ Spikes:
 
 Design tasks at the start of the phase. Each task gives a short document in `plans/` or a `.proto` file, before
 the code:
-- [ ] Wire formats and signatures: join descriptor (CBOR, signed by the node key, refer to 03), cluster manifest,
-      signed request envelope, change set and approval signatures, session token. Signatures are over the exact
-      bytes that are sent (protobuf has no canonical encoding).
+- [x] Wire formats and signatures: join descriptor, cluster manifest, signed requests, change sets and approvals,
+      sessions (plan 16).
 - [ ] API definition (`.proto`, Connect) for the services of Phase 1.
-- [ ] Raft command catalog with versions, and the rules for command versions (refer to 08, *Upgrades*).
-- [ ] Database schema for the domain model (refer to 01).
+- [x] Data model and Raft command catalog (plan 15).
 - [ ] Final grammar and semantics of the policy language (refer to 02): selectors, `group:all`, tags.
 - [ ] Agent local state: directories, file modes, generations; the interface between the agent and the Nebula
       child process (ADR-0009).
-- [ ] Network defaults: default overlay CIDR (IPv4 and IPv6). Certificates: v2 (spike v1-v2).
+- [x] Network defaults: plan 15 (question 68). Certificates: v2 (spike v1-v2).
 
 Implementation:
 - Nix flake (flake-parts, devshell, treefmt, checks), static Linux binary, tarball, NixOS module (refer to 09).
@@ -80,6 +78,7 @@ Implementation:
 - Policy compiler for groups, users and devices, with all invariants (refer to 08, G7).
 - Revocation of devices (all certificates) through the blocklist. `pki.disconnect_invalid` is an invariant.
 - Signed cluster manifest with a version that only increases. The agent refuses an older manifest (ADR-0027).
+- Offline root at `server init` (default on, question 5; plan 16).
 - One local user with the role `owner`: password (argon2id), TOTP, recovery codes. Sessions bound to the device
   key and the local user (ADR-0026, ADR-0027).
 - Rate limits on enrollment, login, TOTP and fallback renewal. Replay protection on signed requests (ADR-0027).
@@ -117,7 +116,6 @@ Implementation:
 - IP pool leases for each node. Enrollment without quorum for profile tokens.
 - `max_replica_staleness` from the last applied log entry (refer to 08).
 - `magrathea server recover --from-local` with the security rules from 08.
-- Offline cluster root (refer to 06, question 5).
 - Staged rollout (canary) of policy changes. Four-eyes approval.
 - `magrathea monitor` (serve, logs, traces, top), OTLP export, ring buffers. Grafana dashboards, Prometheus alert
   rules, `nix run .#monitoring-stack` (refer to 12).

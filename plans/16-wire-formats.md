@@ -1,0 +1,134 @@
+# 16 – Keys, signatures and wire formats
+
+This document defines the keys, the signature format and the signed objects of Phase 1: requests, join
+descriptors, the cluster manifest, change sets and approvals, and sessions. It implements ADR-0027. Refer to 02,
+03, 11, 13 and 15.
+
+## Rules
+
+- **One encoding**: protobuf (`proto/magrathea/...`). Text forms use base64url (links), base45 (QR codes) or
+  the `MGJ1:` text.
+- **Sign the bytes, then parse.** A signed object is `{ body: bytes, signatures: [] }`. The receiver verifies
+  the signatures over the exact `body` bytes, and then parses `body`. Protobuf has no canonical encoding; thus,
+  nobody encodes again before a verification.
+- **One algorithm**: Ed25519. (A keystore without Ed25519 uses P-256 ECDSA for the device signing key, refer to
+  02; the signature records the algorithm.)
+- **Domain separation**: each signature is over `"magrathea/v1/" + purpose + 0x00 + body`. Purposes:
+  `request`, `raft-command`, `change-set`, `approval`, `descriptor`, `node-cert`, `manifest`, `session`,
+  `rotate`, `debug-answer`. A signature for one purpose is never valid for another purpose.
+- **Signature record**: `{ key_id, algorithm, signature }`. `key_id` is the first 16 bytes of SHA-256 of the
+  public key.
+- Each body has a `version` field. Receivers keep unknown fields.
+
+## Keys
+
+| Key | Type | Where | Use |
+|-----|------|-------|-----|
+| Device Nebula key | X25519 | device (agent state) | Nebula only (02) |
+| Device signing key | Ed25519 | device (agent state; later keystore, TPM) | requests, approvals and change sets of the user on this device, key rotation, debug answers |
+| Node Nebula key | X25519 | node | Nebula of the node |
+| Node key | Ed25519 | node | Raft commands of the node, join descriptors, sessions, manifest signatures (voters), TLS identity (self-signed certificate; the pins are its SPKI hash) |
+| Node CA key | Ed25519 (Nebula CA) | node | signs Nebula certificates (02) |
+| Offline root key | Ed25519 | offline (file with a passphrase; later a hardware key) | signs manifests and node certificates (06, question 5) |
+| Credential key | X25519 (sealed box) | credential nodes only (07) | encrypts credential records in the replicated state |
+
+Users have no own key. A user acts through a device: the device signing key signs, and the session binds the
+user to the device (13).
+
+## Signed request (agent and frontends → server)
+
+Each API call has the HTTP header `Magrathea-Signature` with `key_id`, `ts` (ms), `nonce` (16 random bytes),
+`node` (ID of the target node) and `sig`. The signed text (purpose `request`) is:
+
+```
+method \n path \n node \n ts \n nonce \n hex(sha256(request body))
+```
+
+- The server refuses `ts` outside ±5 minutes, a `node` that is not itself, and a nonce that it saw for this key
+  in the last 10 minutes (02, ADR-0027).
+- Through Nebula, the server also compares the Nebula IP and certificate of the peer with the device of `key_id`.
+
+## Join descriptor (03)
+
+```
+Descriptor { version, network_name, network_fingerprint, endpoints[], pins[], token, oidc_display,
+             expires, issuer_node_id }
+SignedDescriptor { body, signatures[ node key, purpose "descriptor" ], node_cert? }
+NodeCert { body: { node_id, node_pubkey, network_fingerprint, not_after }, signature [ root, "node-cert" ] }
+```
+
+- `network_fingerprint` = SHA-256 of the body of the first manifest (version 1). It is the trust anchor (03).
+- `pins` = SHA-256 of the SPKI of the TLS keys of the nodes (without root), or of the root key (with root; the
+  node TLS certificates then carry a `NodeCert`).
+- `node_cert` is present when the network has an offline root (question 65). Then the client verifies the
+  organization before the enrollment.
+- Encodings: join link `https://<host>/j#v1.<base64url(SignedDescriptor)>`; QR code and file (`.mgjoin`):
+  `MGJ1:<base45(SignedDescriptor)>`. The file contains the same text as the QR code. (Plan 13 said CBOR; one
+  encoding is simpler.)
+
+## Cluster manifest (02, ADR-0027)
+
+```
+Manifest { version, network_id, prev_hash, created, root_pubkey?, nodes[ { id, name, role, api_pubkey,
+           tls_spki, ca_certificate, endpoints[] } ], removed_ca_fingerprints[] }
+SignedManifest { body, signatures[] }
+```
+
+The agent accepts a new manifest when all these are true:
+1. `version` is higher than the version that the agent has, and `prev_hash` is the SHA-256 of the body of a
+   manifest in its chain.
+2. If the previous manifest has `root_pubkey`: the root signed it. Else: a majority of the voters of the
+   previous manifest signed it (a network with one voter: that voter).
+3. Version 1 only: SHA-256 of its body is the `network_fingerprint` of the join descriptor.
+
+- A network without a root can **add** a root later: a manifest, signed by the voter majority, sets
+  `root_pubkey`. After that, each manifest needs the root. A root cannot be removed without the root.
+- The CA bundle of the Nebula configuration comes from `nodes[].ca_certificate`. Removed CAs stay in
+  `removed_ca_fingerprints` for one lifetime L (08).
+
+## Change sets and approvals (11)
+
+```
+ChangeSet { version, id, network_id, base_revision, operations[], author_user_id, created, expires }
+Approval  { version, change_set_hash, base_revision, effects_hash, decision (approve, reject), user_id,
+            time, webauthn_assertion? }
+ApplyChangeSet (Raft) { change_set: { body, author signature "change-set" },
+                        approvals: [ { body, signature "approval" } ] }
+```
+
+`FSM.Apply` checks, in this order:
+1. Each signature belongs to the device signing key of an **active device of the signing user**, at this log
+   index.
+2. `change_set_hash` and `base_revision` of each approval match. A rebase makes the approvals invalid (11).
+3. The compiler calculates the effects at `base_revision`; their hash must be `effects_hash`. Thus, the compiler
+   must be deterministic and versioned. A compiler change is a new command version.
+4. The roles of the approvers satisfy the risk class (11).
+5. `webauthn_assertion` (if present) is verified with the passkey public key in the state.
+
+**Step-up** with a passkey is in the approval and each node verifies it. Step-up with a password or TOTP can be
+verified only by a credential node (07); the node checks it when it accepts the approval and does not put it into
+the log. Thus, a compromised credential node could fake a TOTP step-up, but not the device signature of the user.
+
+## Sessions (13)
+
+```
+Session { version, session_id, user_id, device_id, os_user, issuer_node_id, issued, expires, auth (password,
+          totp, webauthn, oidc), step_up_until }
+SignedSession { body, signature [ node key, "session" ] }
+```
+
+- Each node accepts a session that a node of the current manifest signed, if it is not in `SessionRevocation`.
+- Each request with a session also has the request signature of the device of `device_id`, and the agent puts
+  `os_user` into it (13). A stolen session without the device key is useless.
+
+## Key rotation (02)
+
+`RotateDeviceKeys { device_id, key_epoch, new_nebula_pubkey, new_signing_pubkey, time }`, signed by the **old**
+and the **new** signing key (purpose `rotate`). `key_epoch` increases by one. A node forwards it as a Raft
+command.
+
+## Phase 1 scope change
+
+The offline root (question 5: on by default) moves from Phase 3 to Phase 1. Manifests exist from the first
+`server init`, and a network that starts without a root and adds it later needs the transition above. Making the
+root at `server init` is simpler and matches the default.

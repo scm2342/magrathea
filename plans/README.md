@@ -20,6 +20,8 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [12-monitoring.md](12-monitoring.md) | Prometheus, logs, OpenTelemetry, `magrathea monitor` |
 | [13-frontends-and-users.md](13-frontends-and-users.md) | TUI, local web GUI, client library, local users, OIDC, deployments without a public web presence |
 | [14-testing.md](14-testing.md) | Test levels, environments, tests for each phase, tests in a sandbox |
+| [15-data-model.md](15-data-model.md) | Entities, IDs, IP allocation, network defaults, Raft commands |
+| [16-wire-formats.md](16-wire-formats.md) | Keys, signatures, signed requests, join descriptor, manifest, change sets, sessions |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).
 The presentation is in [`../docs/`](../docs/README.md). Rules for agents are in [`../AGENTS.md`](../AGENTS.md).
