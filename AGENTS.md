@@ -62,7 +62,7 @@ resilience as Nebula.
 ### Testing
 
 - `nix develop` gives the devshell (Go, gopls, golangci-lint, the pinned `nebula` and `nebula-cert`). Commands:
-  `check` (all checks) and `vm-test <name>` (one VM test).
+  `check` (all checks), `vm-test <name>` (one VM test), `install-hooks` (pre-push hook that runs `check`).
 - The test plan is `plans/14-testing.md`. Network tests run in NixOS VM tests (ADR-0032).
 - Do not weaken the sandbox (for example, nono) to run tests. The Nix daemon runs the VM tests:
   `nix build -L .#checks.x86_64-linux.<test>` or `nix flake check -L`.
@@ -77,15 +77,15 @@ resilience as Nebula.
 
 ### Git
 
-- Development is private on a Gitea instance until the move to GitHub (ADR-0033). Commit on `main`. Push only
-  when the user asks.
+- The private Gitea is only the git hosting; there is no CI server (ADR-0034). Commit on `main`. Push only when
+  the user asks. Run `check` before a push.
 - One commit for each logical change. The subject says what was decided or changed; the body lists the
   question numbers or ADRs.
 - Do not commit temporary reports (for example, assessments in Typst or PDF) unless the user asks.
 
 ## Implementation (when the code starts)
 
-- Go, one module `github.com/scm2342/magrathea`, one `magrathea` binary, no cgo (ADR-0004, ADR-0033).
+- Go, one module `github.com/scm2342/magrathea`, one `magrathea` binary, no cgo (ADR-0004, ADR-0034).
 - Nix flake with flake-parts and devshell (ADR-0005, `plans/09-build-and-distribution.md`).
 - Phase 0 spike results go into `plans/spikes/` (template: `plans/spikes/template.md`). Pinned versions are in
   `plans/spikes/README.md`.

@@ -78,4 +78,5 @@ nix log <derivation>                             # log of an earlier run
 
 - The commit message says which tests ran for the change (line `Tested: …`).
 - A bug fix includes a test that fails without the fix.
-- CI keeps the logs of the VM tests and the fuzz corpus.
+- The fuzz corpus is in the repository. Until the move to GitHub, "CI" means `check` on the developer machine
+  before each push (ADR-0034). `install-hooks` makes this automatic.

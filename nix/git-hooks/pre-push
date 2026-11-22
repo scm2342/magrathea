@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Run all checks before a push (ADR-0034). Skip once with: git push --no-verify
+set -euo pipefail
+echo "pre-push: nix flake check -L" >&2
+exec nix flake check -L

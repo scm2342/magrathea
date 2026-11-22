@@ -1,6 +1,6 @@
 # ADR-0033: Private development first, then GitHub
 
-- Status: Accepted
+- Status: Superseded by ADR-0034
 - Date: 2026-11-22
 
 ## Context

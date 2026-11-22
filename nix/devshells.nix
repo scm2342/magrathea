@@ -25,6 +25,14 @@
             command = "nix flake check -L \"$@\"";
           }
           {
+            name = "install-hooks";
+            help = "install the pre-push hook that runs all checks (ADR-0034)";
+            command = ''
+              ln -sf ../../nix/git-hooks/pre-push "$(git rev-parse --git-path hooks)/pre-push"
+              echo "pre-push hook installed"
+            '';
+          }
+          {
             name = "vm-test";
             help = "run one VM test: vm-test <name> [--rebuild]";
             command = ''

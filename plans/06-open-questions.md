@@ -130,5 +130,5 @@ with the context.
 
 65. ~~Signer of join descriptors~~: **Decision:** the node key of the node that makes the token, plus a root
     signature over the node key if an offline root exists (refer to 03).
-66. ~~Code hosting, CI and the Go module path~~: **Decision:** private Gitea with Gitea Actions first, GitHub later.
-    Module path `github.com/scm2342/magrathea` (ADR-0033).
+66. ~~Code hosting, CI and the Go module path~~: **Decision:** private Gitea only for git hosting, local checks,
+    GitHub later. Module path `github.com/scm2342/magrathea` (ADR-0034).

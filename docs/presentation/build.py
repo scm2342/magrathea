@@ -768,7 +768,8 @@ rows = [
     ["0030", "Order of the stage 3 platforms", "Accepted"],
     ["0031", "Ideas register", "Accepted"],
     ["0032", "Network tests in NixOS VMs", "Accepted"],
-    ["0033", "Private development first, then GitHub", "Accepted"],
+    ["0033", "Private development first, then GitHub", "Superseded"],
+    ["0034", "Local checks, Gitea for git hosting", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -796,20 +797,21 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.7), Inches(1.0), ["Phase", "Concept – no code"],
+box(s, MARGIN, BODY_TOP, Inches(3.7), Inches(1.0), ["Phase 0", "Spikes – first tests"],
     fill=CORAL_LIGHT, line=CORAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
-    "Plans 01–14, ADR-0001 to ADR-0033, ideas, AGENTS.md",
+    "Plans 01–14, ADR-0001 to ADR-0034, ideas, AGENTS.md",
     "Security review: hardening in ADR-0027",
     "Roadmap in 10 small phases (ADR-0028)",
     "Open questions answered, except 17, 63, 64 (later phases)",
     "Test plan; network tests in NixOS VMs (ADR-0032)",
+    "Nix flake, Nebula 1.12.0 pinned, smoke VM test",
 ], size=14)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "Phase 0 preparation: Gitea remote and CI, flake, spike template.",
-    "Start the Phase 0 spikes.",
+    "Phase 0 spikes: two-certs first (ADR-0007), then hot-reload and multi-CA.",
+    "Gitea only for git hosting; checks run locally (ADR-0034).",
     "!Risks to verify in Phase 0",
     "Multi-CA bundle and CA removal",
     "Certificate change with the same IP and key",

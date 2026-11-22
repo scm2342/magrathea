@@ -21,6 +21,7 @@ version and the hashes in `nix/nebula.nix`, then run all spikes again.
 nix develop                      # devshell: Go, gopls, golangci-lint, nebula, nebula-cert
 vm-test netns-smoke              # one VM test (or: nix build -L .#checks.x86_64-linux.netns-smoke)
 check                            # all checks (nix flake check -L)
+install-hooks                    # optional: run check before each git push (ADR-0034)
 ```
 
 ## Spikes

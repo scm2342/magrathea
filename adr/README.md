@@ -36,4 +36,5 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0030](0030-order-of-the-stage-3-platforms.md) | Order of the stage 3 platforms | Accepted |
 | [ADR-0031](0031-ideas-register.md) | Ideas register | Accepted |
 | [ADR-0032](0032-network-tests-in-nixos-vms.md) | Network tests in NixOS VMs | Accepted |
-| [ADR-0033](0033-private-development-then-github.md) | Private development first, then GitHub | Accepted |
+| [ADR-0033](0033-private-development-then-github.md) | Private development first, then GitHub | Superseded by ADR-0034 |
+| [ADR-0034](0034-local-checks-and-git-hosting-on-gitea.md) | Local checks, and git hosting on a private Gitea | Accepted |

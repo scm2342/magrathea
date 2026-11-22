@@ -106,7 +106,7 @@ Nebula code for each platform does not need cgo (Phase 0 spike).
 
 ## Delivery channels
 
-Until the move to GitHub, development is private and there are no public releases (ADR-0033). The channels
+Until the move to GitHub, development is private and there are no public releases (ADR-0034). The channels
 below start with the move.
 
 | Platform | Channel | Stage | Notes |
@@ -194,6 +194,9 @@ cannot send code to the fleet. The agent refuses a version that is older than it
 Nix builds are reproducible. A user can do `nix build` and compare the hash with the release.
 
 ## CI
+
+Until the move to GitHub, there is no CI server. Run `check` locally before each push (ADR-0034). The rest of
+this section applies after the move.
 
 - The Linux CI runner does all builds except iOS. It also does the macOS signature with `rcodesign`.
 - A macOS runner runs the Tier 1 darwin tests. At a later time, it also builds iOS.
