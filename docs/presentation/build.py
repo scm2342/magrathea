@@ -742,7 +742,7 @@ rows = [
     ["0004", "Go as the implementation language", "Accepted"],
     ["0005", "Nix flakes as the build tool", "Accepted"],
     ["0006", "One Nebula CA for each node", "Proposed"],
-    ["0007", "Bootstrap + operational certificates, outage budget", "Proposed"],
+    ["0007", "Bootstrap + operational certificates, outage budget", "Accepted"],
     ["0008", "Storage: hashicorp/raft + SQLite", "Accepted"],
     ["0009", "Two processes: control plane and Nebula", "Proposed"],
     ["0010", "Package formats", "Accepted"],

@@ -1,6 +1,6 @@
 # ADR-0007: Bootstrap and operational certificates with an outage budget
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-22
 
 ## Context
@@ -25,3 +25,5 @@ than the lifetime, the fleet stops (resilience).
 - The fleet operates for a known time B during a total outage.
 - Revocation through expiry takes up to the lifetime. For urgent cases, use the blocklist.
 - Phase 0 must verify the change between two certificates with the same IP and key.
+- Verified by the spike two-certs (2026-11-22, `plans/spikes/two-certs.md`). The agent must install the bootstrap
+  certificate before the operational certificate expires.

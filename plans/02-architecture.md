@@ -97,8 +97,9 @@ Countermeasures (ADR-0027):
 - Treat each node, voters and non-voters, as a host with the highest protection level. Each node has a CA key,
   the credential database (refer to 13) and the full state.
 
-Do these tests in the Phase 0 spikes: multi-CA bundles, a mix of v1 and v2 certificates, and the hot reload of
-`pki.ca` and `pki.cert` without loss of tunnels.
+Phase 0 verified the multi-CA bundle, the removal of one CA and the hot reload of `pki.ca`, `pki.cert`, the
+blocklist and the firewall without loss of other tunnels (spikes two-certs and pki-reload). The mix of v1 and v2
+certificates is still open.
 
 ## Certificate lifecycle
 

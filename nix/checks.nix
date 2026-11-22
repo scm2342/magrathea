@@ -11,6 +11,9 @@
         spike-two-certs = pkgs.testers.runNixOSTest (
           import ./tests/spike-two-certs.nix { inherit (config.packages) nebula; }
         );
+        spike-pki-reload = pkgs.testers.runNixOSTest (
+          import ./tests/spike-pki-reload.nix { inherit (config.packages) nebula; }
+        );
       };
     };
 }
