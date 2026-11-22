@@ -8,10 +8,12 @@ has the correct permissions.
 ```
 1. The user installs the Magrathea client.
 2. The client receives a join descriptor (QR | file | link | domain | OIDC).
-3. The client makes an identity key pair. The private key never leaves the device.
-4. The client sends enroll(join credential, public key, device data) to a server (public HTTPS).
+3. The client makes its keys: the Nebula key and the signing key (refer to 02). The private keys never leave
+   the device.
+4. The client sends enroll(join credential, public keys, proof of possession, device data) to a server (HTTPS
+   with pins or a public certificate).
 5. The server applies the approval mode. The device state becomes active, pending or quarantined.
-6. The server allocates an IP. It issues a bootstrap certificate, the CA bundle and the configuration.
+6. The server allocates an IP. It issues a bootstrap certificate, the cluster manifest and the configuration.
    If the device is active, the server also issues an operational certificate.
 7. The client starts Nebula. After this step, all communication goes through the overlay.
 ```
@@ -48,7 +50,7 @@ get the token. Magrathea signs each file and each `MGJ1:` QR code.
 | Channel | Encoding | Typical use |
 |---------|----------|-------------|
 | **QR code** | the join link (refer to *Join link*), or `MGJ1:<base45 descriptor>` without a join host | phones, or a laptop that shows a QR code for a headless machine |
-| **File** | `acme.mgjoin` (JSON; the cluster root can sign it) | MDM, provisioning scripts, USB stick |
+| **File** | `acme.mgjoin` (JSON, signed like all descriptors) | MDM, provisioning scripts, USB stick |
 | **Join link** | `https://join.acme.org/j#<descriptor>` (refer to *Join link*) | invitation to a user by email or chat |
 | **Domain** | The user types `acme.org`. The client downloads `https://acme.org/.well-known/magrathea`. This descriptor has no token (OIDC or "request access") | self-service for an organization |
 | **OIDC** | The descriptor names an issuer. The server is the OIDC client (ADR-0026). GUI clients use the browser with a loopback redirect to the agent. TUI and headless clients use the **device authorization grant** (they show a code and a URL, or a QR code). The new device does not need access to the IdP | organizations with SSO |
@@ -177,7 +179,7 @@ Set the approval mode on each token, each OIDC rule or each profile.
 | Mode | Result after enrollment |
 |------|-------------------------|
 | `auto` | The device becomes active immediately. It receives the groups of the owner or the profile. |
-| `auto-restricted` | The device becomes active with a restricted set of groups (`mg:new-device`). The compiler gives this group only the overlay DNS and the Magrathea API. The admin can give it more with normal policy rules, for example an exit node. This continues for N days or until an admin promotes the device. |
+| `auto-restricted` | The device becomes active with a restricted set of groups (`mg:new-device`). The compiler gives this group only the overlay DNS and the Magrathea API. The admin can give it more with normal policy rules, for example an exit node. This continues for 7 days (configurable) or until an admin promotes the device. |
 | `holding` | The device becomes **quarantined**. It receives only the bootstrap certificate: it can connect to Magrathea and to nothing else. An admin must assign groups or a profile. |
 | `approval` | The device becomes **pending**. This is the same as `holding`, but Magrathea notifies an approver (web, Android push, TUI). With one click, the approver gives the device the permissions of the owner or the profile. |
 | `deny` | Magrathea records the request but issues nothing. Use this mode, for example, for unknown OIDC users on `.well-known`. |

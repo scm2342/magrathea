@@ -14,6 +14,16 @@ Rules:
   (Phase 8) in the order of ADR-0030: macOS, Windows, FreeBSD, then OpenBSD and NetBSD.
 
 ## Phase 0 – Spikes (risk reduction)
+
+Preparation (before the first spike):
+- [ ] Code hosting, CI and the Go module path (refer to 06, question 66).
+- [ ] `LICENSE-MIT` and `LICENSE-APACHE` (ADR-0029).
+- [ ] Minimal Nix flake: flake-parts, devshell with Go, `nebula`, `nebula-cert`; `checks` for VM tests (ADR-0032).
+- [ ] Pin the Nebula version (the newest stable release at the start). Record it in `plans/spikes/README.md`.
+- [ ] Spike template in `plans/spikes/`: question, method, result, decision, effect on the ADRs. Each spike is a
+      VM test where possible, so that it can run again after a Nebula upgrade.
+
+Spikes:
 - [ ] Run Nebula as a library in a child process. Do a hot reload of `pki.cert`, `pki.ca` and the firewall.
       Make sure that the other tunnels continue to operate.
 - [ ] Test a multi-CA bundle. Hosts with certificates from CA_A and CA_B must communicate. Remove CA_B from the
@@ -41,6 +51,21 @@ Rules:
   is updated where necessary.
 
 ## Phase 1 – One node replaces `nebula-cert` (Linux, CLI)
+
+Design tasks at the start of the phase. Each task gives a short document in `plans/` or a `.proto` file, before
+the code:
+- [ ] Wire formats and signatures: join descriptor (CBOR, signer, refer to 06, question 65), cluster manifest,
+      signed request envelope, change set and approval signatures, session token. Signatures are over the exact
+      bytes that are sent (protobuf has no canonical encoding).
+- [ ] API definition (`.proto`, Connect) for the services of Phase 1.
+- [ ] Raft command catalog with versions, and the rules for command versions (refer to 08, *Upgrades*).
+- [ ] Database schema for the domain model (refer to 01).
+- [ ] Final grammar and semantics of the policy language (refer to 02): selectors, `group:all`, tags.
+- [ ] Agent local state: directories, file modes, generations; the interface between the agent and the Nebula
+      child process (ADR-0009).
+- [ ] Network defaults: default overlay CIDR, v1 or v2 certificates (result of Phase 0).
+
+Implementation:
 - Nix flake (flake-parts, devshell, treefmt, checks), static Linux binary, tarball, NixOS module (refer to 09).
   GitHub Releases with signatures.
 - `magrathea server init` makes a network and a CA. The storage is a Raft cluster with one voter and a SQLite

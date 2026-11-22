@@ -125,3 +125,16 @@ with the context.
       of small routers. Do we make a small build (build tag `agent`: only the agent and Nebula)? Or do we use
       the external mode with the Nebula package of the router?
     - The main use is a router as a subnet gateway or an exit node (10). Which phase?
+
+### Questions from the readiness review
+
+65. **Signer of join descriptors** (03): Magrathea signs each descriptor. The offline root is offline, so it
+    cannot sign each token. Proposal: the node that makes the token signs the descriptor with its node key. With
+    an offline root, the descriptor also contains a short root signature over the node key. Thus, the client
+    verifies the organization before the enrollment. Without an offline root, the client can verify the node key
+    only after the enrollment, through the manifest chain (trust on first use). The QR code becomes larger
+    (approximately 100–150 bytes).
+66. **Code hosting, CI and the Go module path** (09): The plans use GitHub (Releases, `ghcr.io`, Actions, keyless
+    cosign through CI OIDC). The repository has no remote. Where is the code hosted? Which CI? The module path
+    (for example, `github.com/<org>/magrathea`) is necessary for the first `go mod init`.
+

@@ -20,8 +20,9 @@
 ```
 
 - **`magrathea server`** contains the API, the signer, the policy compiler, the replicated state store, the
-  enrollment endpoints, the overlay DNS server, the MCP endpoint (Streamable HTTP), the monitoring endpoints (Prometheus, OTLP export,
-  monitoring stream for `magrathea monitor`; refer to 12) and, optionally, the web GUI files.
+  enrollment endpoints, the overlay DNS server, the MCP endpoint (Streamable HTTP), the monitoring endpoints
+  (Prometheus, OTLP export, monitoring stream for `magrathea monitor`; refer to 12) and, optionally, the web GUI
+  files.
 - **`magrathea agent`** (client) keeps the device identity key. It enrolls the device, renews the certificates
   and receives the configuration. It also configures DNS (stub resolver) and routes, and keeps the user
   overrides (refer to 10). It operates in one of two modes:
@@ -37,7 +38,7 @@
 - **Android app** is a client (VpnService + Nebula through gomobile). It also has some admin functions: it can
   approve pending devices, and it can scan and show join QR codes.
 
-All frontends use one API (proposal: Connect/gRPC with a JSON mapping). Thus, the web GUI, the TUI, the mobile
+All frontends use one API (Connect/gRPC with a JSON mapping, refer to 04). Thus, the web GUI, the TUI, the mobile
 app and the MCP server use the same schema. The MCP server is one more frontend (refer to 11). The CLI, the TUI,
 the local web GUI, the Android core and later desktop apps use one **Go client library** (refer to 13).
 
@@ -70,10 +71,9 @@ bundle). Magrathea uses this function:
 - If an attacker gets access to a node, remove the CA of that node from the bundle. Then send the new bundle to
   all hosts. The devices then receive new certificates from the other nodes. Policies use *groups* and not
   `ca_name`. Thus, the policies stay valid.
-- **Offline root** (default on): An admin keeps a root key. This root key signs the list of cluster members (node
-  CAs and API keys). The agents verify this signature. Thus, an unauthorized node cannot add itself to the
-  cluster. The offline root is on by default. The admin can opt out with `server init --no-offline-root`
-  (ADR-0006).
+- **Offline root** (default on): An admin keeps a root key offline. This root key signs the cluster manifest
+  (see below). The agents verify this signature. Thus, an unauthorized node cannot add itself to the cluster.
+  The admin can opt out with `server init --no-offline-root` (ADR-0006).
 - **Cluster manifest** (ADR-0027): The CA bundle, the node list, the node API keys, the TLS pins and the
   endpoints are one signed document with a version number that only increases. The agent refuses a manifest
   with a lower version than its current manifest. Thus, a stale or compromised node cannot send an old bundle
@@ -157,7 +157,8 @@ Each device has two types of certificate. Both use the **same** identity key and
 
 There are two classes of data:
 
-1. **Control-plane state**: users, devices, groups, policies, IP allocations, CA bundle and enrollment tokens.
+1. **Control-plane state**: users, devices, groups, policies, IP allocations, the cluster manifest and enrollment
+   tokens.
    These writes must be strongly consistent. For example, two devices must not receive the same IP. Magrathea
    uses an **embedded Raft** cluster on the server nodes. Refer to [07-storage.md](07-storage.md). Writes
    require a quorum. Reads use the local SQLite copy.
@@ -242,7 +243,7 @@ They then download the differences.
   certificate that the join descriptor pins. Without a public certificate, pins are mandatory (ADR-0024). The
   endpoint must be reachable from new devices, but not necessarily from the internet.
 - Rate limits from Phase 1 (ADR-0027): for each source address, each token and each user, on enrollment,
-  login, TOTP and fallback renewal. Login attempts have an increasing delay for each user and each source address. There is no lockout,
-  because a lockout lets an attacker block a known user (for example, the only owner). Many failures cause an
-  alert. The server limits the number of
-  parallel argon2id operations. Thus, password guessing and CPU exhaustion are difficult.
+  login, TOTP and fallback renewal. Login attempts have an increasing delay for each user and each source
+  address. There is no lockout, because a lockout lets an attacker block a known user (for example, the only
+  owner). Many failures cause an alert. The server limits the number of parallel argon2id operations. Thus,
+  password guessing and CPU exhaustion are difficult.

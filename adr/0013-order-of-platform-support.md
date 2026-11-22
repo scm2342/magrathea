@@ -15,6 +15,7 @@ Support the platforms in this order:
 1. Linux (all architectures of Nebula)
 2. Android
 3. All other platforms: macOS, Windows, FreeBSD, OpenBSD, NetBSD, iOS. The order in this stage is not yet decided.
+   (Note: ADR-0030 sets this order.)
 
 The order is for support: tests, packages and documentation. The code must not prevent a platform of a later
 stage. CI builds the stage 3 binaries from the start.

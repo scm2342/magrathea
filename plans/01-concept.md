@@ -21,8 +21,9 @@ Nebula is a good overlay network, but it has no management system.
 2. **Short-lived certificates with automatic renewal.** Clients request new certificates automatically. Thus,
    expiry is the primary method of revocation. Use the blocklist only for revocation that must occur immediately.
 3. **Distributed operation without a single point of failure.** By default, Magrathea nodes run on the
-   lighthouses. The admin can also run lighthouses without Magrathea, and nodes on other hosts. The nodes replicate their state. One reachable node is sufficient for certificate renewal. Refer
-   to [08-resilience.md](08-resilience.md).
+   lighthouses. The admin can also run lighthouses without Magrathea, and nodes on other hosts. The nodes
+   replicate their state. One reachable node is sufficient for certificate renewal. Refer to
+   [08-resilience.md](08-resilience.md).
 4. **Easy onboarding.** The user installs the client. Then the user joins with a QR code, a join file, a join
    link, a domain (`.well-known`) or an OIDC login. The admin sets the result for new devices: automatic approval
    with the permissions of the user, a holding zone, or manual approval.

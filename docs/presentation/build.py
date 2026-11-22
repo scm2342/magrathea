@@ -318,7 +318,7 @@ add_text(s, cl_left, cl_top + cl_h + Inches(0.2), cl_w, Inches(0.5),
 # 6 PKI
 s = new_slide("PKI: one CA for each node", "ADR-0006")
 root = box(s, Inches(1.2), BODY_TOP + Inches(0.1), Inches(4.0), Inches(0.9),
-           ["Offline root key", "signs the list of cluster members"], fill=CORAL_LIGHT, line=CORAL, size=15)
+           ["Offline root key (default on)", "signs the cluster manifest"], fill=CORAL_LIGHT, line=CORAL, size=15)
 for i, ca in enumerate(["CA_A", "CA_B", "CA_C"]):
     x = Inches(0.6) + i * Inches(1.8)
     box(s, x, BODY_TOP + Inches(1.7), Inches(1.5), Inches(0.7), [ca, f"node {ca[-1]}"], size=14)
@@ -334,7 +334,7 @@ add_text(s, Inches(6.4), BODY_TOP, Inches(6.4), Inches(5.3), [
     "Each node issues certificates alone: no shared secret, no quorum.",
     "A server node signs its own certificate (30 days) and renews it itself.",
     "If an attacker gets access to a node, remove only that CA from the bundle.",
-    "The offline root key is mandatory. Thus, an unauthorized node cannot join.",
+    "The offline root signs the cluster manifest. Without it: a majority of the voters signs.",
     "Policies use groups, not ca_name. Thus, they stay valid after a CA change.",
 ], size=17)
 
@@ -614,15 +614,16 @@ add_text(s, MARGIN, BODY_TOP + Inches(4.75), W - 2 * MARGIN, Inches(0.6), [
 s = new_slide("Security (1/2): infrastructure", "always on the agenda")
 table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Threat", "Countermeasure", "State"], [
     ["Attacker gets access to a node / CA key", "One CA for each node. Remove it from the bundle. Later: TPM/HSM.", "proposed"],
-    ["Unauthorized node joins the cluster", "Mandatory offline root key signs the membership.", "proposed"],
+    ["Unauthorized node joins the cluster", "Signed cluster manifest with a version (offline root by default).", "proposed"],
+    ["Compromised node forges admin changes", "Change sets signed by users; each node verifies them (ADR-0027).", "proposed"],
     ["False API caller", "Nebula certificate + request signature with the identity key.", "proposed"],
     ["Admin error or stolen admin account", "Change review, risk classes, step-up, four-eyes, revisions, audit log.", "accepted"],
     ["Change of the audit history", "Hash chain of the revisions.", "accepted"],
     ["Supply chain", "Reproducible Nix builds, cosign, SLSA, SBOM. No unsigned self-update.", "planned"],
     ["Attack on the public endpoint", "Only enrollment + fallback renewal. Rate limits. Security review.", "planned"],
-    ["Isolated node issues to revoked devices", "max_replica_staleness = B (secure default).", "proposed"],
+    ["Isolated node issues to revoked devices", "After max_replica_staleness = B, the node stops all renewals.", "proposed"],
     ["Telemetry leaks data", "Only through Nebula + token; no secrets; no names in labels by default.", "accepted"],
-], [3.6, 6.8, 1.4], size=13, row_h=0.47)
+], [3.6, 6.8, 1.4], size=13, row_h=0.44)
 
 # 11b Security (2/2)
 s = new_slide("Security (2/2): clients, users and AI", "always on the agenda")
@@ -780,10 +781,19 @@ for i in range(ncol):
 # 17 Open questions
 s = new_slide("Open questions", "plans/06")
 add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
-], size=14)
+    "!Before Phase 0",
+    "Code hosting, CI and Go module path (66)",
+    "!Before Phase 1",
+    "Signer of join descriptors (65)",
+], size=16)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
-    "Which package hosting service?",
-], size=14)
+    "!Later",
+    "Signature on the .well-known descriptor (63)",
+    "Routers: OpenWrt, size, packages (64)",
+    "Which package hosting service (17)",
+    "!Ideas",
+    "8 ideas in ideas/ (ADR-0031)",
+], size=16)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
@@ -791,20 +801,17 @@ box(s, MARGIN, BODY_TOP, Inches(3.7), Inches(1.0), ["Phase", "Concept – no cod
     fill=CORAL_LIGHT, line=CORAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
-    "Plans 01–12 in plans/",
-    "ADR-0001 to ADR-0023 in adr/",
-    "This presentation in docs/",
-    "Git repository",
-    "!Accepted",
-    "Go, Nix, design priorities, STE, platform order (Linux → Android → others), delayed platforms, hosted repositories later",
-    "Security not on the client, user overrides in advanced mode, MDM later",
-    "MCP server, change review with revisions, opt-in debug mode, monitoring",
+    "Plans 01–14, ADR-0001 to ADR-0032, ideas, AGENTS.md",
+    "Security review: hardening in ADR-0027",
+    "Roadmap in 10 small phases (ADR-0028)",
+    "Open questions 1–64 answered, except 17, 63, 64",
+    "Test plan; network tests in NixOS VMs (ADR-0032)",
 ], size=14)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "Review the proposed ADRs 0006–0010, 0015, 0016, 0019.",
-    "Answer the open questions.",
-    "Make the Nix flake skeleton.",
+    "Decide hosting and CI (66), descriptor signer (65).",
+    "Accept the proposed ADRs that do not wait for spikes.",
+    "Phase 0 preparation: license files, flake, spike template.",
     "Start the Phase 0 spikes.",
     "!Risks to verify in Phase 0",
     "Multi-CA bundle and CA removal",

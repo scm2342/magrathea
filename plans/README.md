@@ -21,7 +21,8 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [13-frontends-and-users.md](13-frontends-and-users.md) | TUI, local web GUI, client library, local users, OIDC, deployments without a public web presence |
 | [14-testing.md](14-testing.md) | Test levels, environments, tests for each phase, tests in a sandbox |
 
-Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md). The presentation is in [`../docs/`](../docs/README.md).
+Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).
+The presentation is in [`../docs/`](../docs/README.md). Rules for agents are in [`../AGENTS.md`](../AGENTS.md).
 
 Status: **draft** (2026-11-22).
 

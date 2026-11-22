@@ -25,7 +25,7 @@
 | **NATS JetStream KV** (embedded) | KV + watch + pub/sub for the agents | The rules for quorum and direct reads are not clear. A message bus is not a database. |
 | **hashicorp/raft + SQLite state machine** (our own) | satisfies all requirements, full control | We must write the state machine, the leader forwarding and the membership code (approximately 1–2k LOC). Consul, Nomad and rqlite use this method. |
 
-## Decision (proposal): hashicorp/raft with SQLite as the state machine
+## Decision: hashicorp/raft with SQLite as the state machine (ADR-0008)
 
 ```
  admin write ──► any node ──forward──► leader ──raft log──► all nodes

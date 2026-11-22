@@ -110,12 +110,14 @@ mode. Magrathea uses these countermeasures:
      admin must sign it. Magrathea shows an alert and repeats it each week until the admin signs.
    - The node starts to sign with the new CA only after all hosts have the new manifest, or after the time L.
 3. **Validation and dead-man rollback in the agent.** The agent validates a new configuration and applies it.
-   Then it must connect to one or more Magrathea nodes and one or more lighthouses in N seconds. If this fails,
+   Then it must connect to one or more Magrathea nodes and one or more lighthouses in 60 seconds
+   (configurable). If this fails,
    the agent goes back to the last-known-good configuration. It then reports the failure.
 4. **Review and revisions.** Each change is a change set with a review of its effects. A rollback to an older
    revision is one change set (refer to 11).
-5. **Staged rollout.** Some policy changes have an effect on more than X hosts. Magrathea sends these changes
-   first to a canary set. It waits for the health reports of the canaries. Then it sends the change to all
+5. **Staged rollout.** Some policy changes have an effect on more than 20 hosts (configurable). Magrathea sends
+   these changes first to a canary set (default: 5 % of the affected hosts, minimum 1, service devices first)
+   and waits 2 minutes. It waits for the health reports of the canaries. Then it sends the change to all
    hosts. The admin can skip this with `--now`.
 6. **Atomic local state.** The agent writes to a temporary file, does fsync, and then renames the file. It keeps
    the last 3 known-good generations.
@@ -126,7 +128,8 @@ On desktops and servers, Magrathea and Nebula are **two processes from one binar
 
 ```
 magrathea agent            (supervisor and control loop: enrollment, renewal, configuration)
-  └─ magrathea nebula      (child process: slackhq/nebula; reads only local files; reload through SIGHUP or a local socket)
+  └─ magrathea nebula      (child process: slackhq/nebula; reads only local files;
+                             reload through SIGHUP or a local socket)
 ```
 
 - A crash, a deadlock or a panic in the control plane does not stop the tunnels. The child process continues to
@@ -174,7 +177,7 @@ magrathea agent            (supervisor and control loop: enrollment, renewal, co
 | Partition the cluster 2/1. | Both sides renew certificates. Only the majority accepts admin writes. |
 | Destroy 2 of 3 voters permanently. | `recover` makes writes possible again. The fleet renews during all of the test. |
 | Send a policy that blocks the Magrathea API. | The compiler rejects the policy. |
-| Send a configuration that stops reachability on a host. | The agent of that host does a rollback in N seconds. |
+| Send a configuration that stops reachability on a host. | The agent of that host does a rollback in 60 seconds. |
 | Use `kill -9` on the agent. | The Nebula child process continues to run. The agent re-adopts it. |
 | Restart a host that cannot connect to Magrathea. | Nebula starts from the last-known-good state. |
 | Keep a laptop offline for longer than L. | It joins again through the bootstrap certificate or the HTTPS fallback. The user does nothing. |
