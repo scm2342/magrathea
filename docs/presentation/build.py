@@ -332,7 +332,7 @@ add_text(s, Inches(6.4), BODY_TOP, Inches(6.4), Inches(5.3), [
     "Nebula has no intermediate CAs. But it can trust more than one CA.",
     "Each node has its own CA. The CA key never leaves the node.",
     "Each node issues certificates alone: no shared secret, no quorum.",
-    "A server node signs its own certificate. It does not expire while the node runs.",
+    "A server node signs its own certificate (30 days) and renews it itself.",
     "If an attacker gets access to a node, remove only that CA from the bundle.",
     "The offline root key is mandatory. Thus, an unauthorized node cannot join.",
     "Policies use groups, not ca_name. Thus, they stay valid after a CA change.",
@@ -358,7 +358,7 @@ box(s, Inches(7.6), BODY_TOP + Inches(0.55), Inches(5.1), Inches(1.05),
 table(s, Inches(7.6), BODY_TOP + Inches(1.9), Inches(5.1), ["Profile", "B (default)", "L"], [
     ["laptop, phone", "1 day", "32 hours"],
     ["server", "3 days", "4 days"],
-    ["lighthouse, node", "no limit", "self-issued"],
+    ["Magrathea node", "22 days", "30 days, self-issued"],
 ], [2.2, 1.5, 1.4], size=14, row_h=0.5)
 
 # 8 Distributed state

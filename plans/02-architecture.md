@@ -59,8 +59,8 @@ bundle). Magrathea uses this function:
   all hosts.
 - Each node can sign certificates for all devices without other nodes. There is no shared secret, and no quorum
   is necessary.
-- A server node signs its own certificates with its own CA. Thus, the certificate of a running server node does
-  not expire.
+- A server node signs its own certificates with its own CA. The lifetime is 30 days. The node renews them
+  itself (refer to 08).
 - If an attacker gets access to a node, remove the CA of that node from the bundle. Then send the new bundle to
   all hosts. The devices then receive new certificates from the other nodes. Policies use *groups* and not
   `ca_name`. Thus, the policies stay valid.
