@@ -1,0 +1,83 @@
+// Package nebulactl talks to a running Nebula through its local control socket (ADR-0009, plans/18).
+// The agent uses it to find, reload and examine the Nebula process; it is never the parent of that process.
+package nebulactl
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"time"
+
+	"github.com/slackhq/nebula/config"
+	"github.com/slackhq/nebula/localapi"
+)
+
+// Client is a client for the control socket of one Nebula instance.
+type Client struct {
+	c *localapi.Client
+}
+
+// New returns a client for the socket at path.
+func New(path string, timeout time.Duration) *Client {
+	return &Client{c: &localapi.Client{Path: path, Timeout: timeout}}
+}
+
+// FromConfig returns a client for the socket that the Nebula configuration file at configPath names
+// (local_api.control.socket, or the default path of the platform).
+func FromConfig(configPath string, timeout time.Duration) (*Client, error) {
+	c := config.NewC(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err := c.Load(configPath); err != nil {
+		return nil, fmt.Errorf("load %s: %w", configPath, err)
+	}
+	if !localapi.ControlEnabled(c) {
+		return nil, fmt.Errorf("the control socket is disabled in %s (%s)", configPath, localapi.CtlEnabledKey)
+	}
+	path, err := localapi.SocketPathFromConfig(c)
+	if err != nil {
+		return nil, err
+	}
+	return New(path, timeout), nil
+}
+
+// ErrCommand is a command that Nebula received and refused.
+var ErrCommand = errors.New("nebula refused the command")
+
+// Invoke runs a control command and returns its JSON result.
+func (cl *Client) Invoke(command string, params map[string]string, args ...string) (json.RawMessage, error) {
+	resp, err := cl.c.Invoke(command, params, args, "json")
+	if err != nil {
+		return nil, err
+	}
+	if resp.Error != "" {
+		return resp.Result, fmt.Errorf("%w: %s: %s", ErrCommand, command, resp.Error)
+	}
+	return resp.Result, nil
+}
+
+// Version returns the version of the running Nebula. An error means that no Nebula answers on the socket.
+func (cl *Client) Version() (string, error) {
+	res, err := cl.Invoke("version", nil)
+	if err != nil {
+		return "", err
+	}
+	return parseVersion(res)
+}
+
+// parseVersion reads the result of the command version: {"version":"1.12.0"}.
+func parseVersion(res json.RawMessage) (string, error) {
+	var v struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(res, &v); err != nil || v.Version == "" {
+		return "", fmt.Errorf("unexpected answer to version: %s", res)
+	}
+	return v.Version, nil
+}
+
+// Reload makes Nebula load its configuration again (the same as SIGHUP).
+func (cl *Client) Reload() error {
+	_, err := cl.Invoke("reload", nil)
+	return err
+}

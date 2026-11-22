@@ -25,9 +25,9 @@ Preparation (before the first spike):
       VM test where possible, so that it can run again after a Nebula upgrade.
 
 Spikes:
-- [ ] Run Nebula as a library in a child process. Do a hot reload of `pki.cert`, `pki.ca` and the firewall.
-      Make sure that the other tunnels continue to operate. Hot reload: done with the `nebula` binary (spike
-      pki-reload). Open: the same with Nebula as a library in `magrathea nebula` (first Phase 1 code).
+- [x] Run Nebula as a library in a child process. Do a hot reload of `pki.cert`, `pki.ca` and the firewall.
+      Make sure that the other tunnels continue to operate. Done with the `nebula` binary (spike pki-reload) and
+      with `magrathea nebula` (check `embedded-pki-reload`, Phase 1 step 1).
 - [x] Test a multi-CA bundle. Hosts with certificates from CA_A and CA_B must communicate. Remove CA_B from the
       bundle. Make sure that Nebula rejects its certificates and closes the tunnels (`pki.disconnect_invalid`).
 - [x] Use a bootstrap certificate and an operational certificate with the same IP and key. Change between them

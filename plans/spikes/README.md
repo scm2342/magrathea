@@ -30,7 +30,7 @@ nix build .#spike-readopt        # throwaway spike programs (spikes/, nix/spikes
 | Spike | Question | Status | Test |
 |-------|----------|--------|------|
 | smoke | Do namespaces, TUN and Nebula operate in the test VM? | **done** (2026-11-22) | `netns-smoke` |
-| hot-reload | Reload of `pki.cert`, `pki.ca` and the firewall without loss of other tunnels? | **done**: no loss ([report](pki-reload.md)) | `spike-pki-reload` |
+| hot-reload | Reload of `pki.cert`, `pki.ca` and the firewall without loss of other tunnels? | **done**: no loss, also embedded ([report](pki-reload.md)) | `spike-pki-reload`, `embedded-pki-reload` |
 | multi-ca | Do hosts from CA_A and CA_B communicate? Does a removal of CA_B close its tunnels (`disconnect_invalid`)? | **done**: yes ([report](pki-reload.md)) | `spike-pki-reload` |
 | two-certs | Bootstrap and operational certificate with the same key and IP: change during operation (ADR-0007) | **done**: feasible ([report](two-certs.md)) | `spike-two-certs` |
 | v1-v2 | Mixed v1 and v2 certificates; default version | **done**: v2 only ([report](v1-v2.md)) | `spike-v1v2` |

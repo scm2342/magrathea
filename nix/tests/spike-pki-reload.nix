@@ -2,7 +2,13 @@
 # Three hosts in network namespaces: a (lighthouse, CA_A), b (CA_A), c (CA_B). Each host trusts a CA bundle.
 # The test reloads the firewall, the CA bundle and the blocklist with SIGHUP while traffic runs, and measures
 # packet loss, re-handshakes and the time until a removal has an effect.
-{ nebula }:
+# daemon: the command that runs Nebula. Default: the pinned `nebula`; the check embedded-pki-reload uses
+# `magrathea nebula` (Phase 1 step 1).
+{
+  nebula,
+  daemon ? "${nebula}/bin/nebula",
+  name ? "spike-pki-reload",
+}:
 let
   net = n: "192.168.100.${toString n}";
   base =
@@ -54,7 +60,7 @@ let
     );
 in
 {
-  name = "spike-pki-reload";
+  inherit name;
 
   nodes.machine =
     { pkgs, ... }:
@@ -122,7 +128,7 @@ in
             machine.succeed(f"cd /var/lib/nt && nebula-cert sign -ca-crt ca-{ca}.crt -ca-key ca-{ca}.key -name {host} -networks 192.168.100.{i}/24 -groups dev")
             machine.succeed(f"cd /var/lib/nt && cat ca-a.crt ca-b.crt > {host}-ca.crt && cp /etc/nt/{host}.json {host}.yml")
         for host in ["a", "b", "c"]:
-            machine.succeed(f"systemd-run --unit nebula-{host} ip netns exec {host} ${nebula}/bin/nebula -config /var/lib/nt/{host}.yml")
+            machine.succeed(f"systemd-run --unit nebula-{host} ip netns exec {host} ${daemon} -config /var/lib/nt/{host}.yml")
 
     with subtest("M1: hosts of different CAs communicate"):
         results["M1 b(CA_A) -> c(CA_B) after (s)"] = until(ping("b", 3))
@@ -174,6 +180,14 @@ in
         results["H5 c->a blocked after (s)"] = until(ping("c", 1), ok=False, timeout=60)
         print(machine.succeed("journalctl -u nebula-a --no-pager -o cat | grep -E -i 'HUP|reload|ca pool|no longer valid|tearing|certName=c' | sed -E 's/time=[^ ]+ //' | cut -c1-200 | tail -n 25"))
 
+    with subtest("control socket (ctl) of the running daemon"):
+        out = machine.succeed("${daemon} -config /var/lib/nt/b.yml ctl version")
+        results["ctl version"] = out.strip()
+        machine.succeed("${daemon} -config /var/lib/nt/b.yml ctl reload")
+        results["ctl reload ok"] = True
+        hm = machine.succeed("${daemon} -config /var/lib/nt/b.yml ctl list-hostmap")
+        results["ctl list-hostmap has the lighthouse"] = "192.168.100.1" in hm
+
     print(machine.succeed("journalctl -u nebula-a -u nebula-b -u nebula-c --no-pager -o cat | grep -E -i 'reload|refreshed|re-handshak|no longer valid|blocked|tearing|conntrack|firewall changed|ca pool|restart' | sed -E 's/time=[^ ]+ //' | cut -c1-220 | tail -n 50 || true"))
 
     print("\n===== spike pki-reload: results =====")
@@ -189,5 +203,7 @@ in
     assert results["H5 lost packets b->a (same CA) of 50"] <= 2, "CA removal disturbs tunnels of other CAs"
     assert results["H5 running flow b->c blocked after (s)"] is not None, "CA removal does not close the tunnels of that CA"
     assert results["H5 c->a blocked after (s)"] is not None, "the lighthouse keeps the tunnel of a removed CA"
+    assert "1.12.0" in results["ctl version"], "control socket: wrong version"
+    assert results["ctl list-hostmap has the lighthouse"], "control socket: hostmap without the lighthouse"
   '';
 }

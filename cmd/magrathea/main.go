@@ -1,0 +1,61 @@
+// Command magrathea is the single binary of Magrathea (plans/04). Subcommands: nebula (more follow in Phase 1).
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"runtime/debug"
+	"strings"
+
+	"github.com/scm2342/magrathea/internal/nebularun"
+)
+
+// Version is set at build time with -ldflags "-X main.Version=...".
+var Version = "dev"
+
+// nebulaVersion is the version of the embedded Nebula module, from the build information (go.mod).
+var nebulaVersion = func() string {
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, dep := range info.Deps {
+			if dep.Path == "github.com/slackhq/nebula" {
+				return strings.TrimPrefix(dep.Version, "v")
+			}
+		}
+	}
+	return "unknown"
+}()
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		usage(stderr)
+		return 2
+	}
+	switch args[0] {
+	case "nebula":
+		return nebularun.Main(args[1:], nebulaVersion)
+	case "version":
+		fmt.Fprintf(stdout, "magrathea %s (nebula %s)\n", Version, nebulaVersion)
+		return 0
+	case "help", "-h", "-help", "--help":
+		usage(stdout)
+		return 0
+	default:
+		fmt.Fprintf(stderr, "magrathea: unknown command %q\n\n", args[0])
+		usage(stderr)
+		return 2
+	}
+}
+
+func usage(w io.Writer) {
+	fmt.Fprint(w, `Usage: magrathea <command> [flags]
+
+Commands:
+  nebula    run the Nebula data plane (-config <file>), or control it (-config <file> ctl <command>)
+  version   print the version
+`)
+}

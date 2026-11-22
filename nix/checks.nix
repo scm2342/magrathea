@@ -22,6 +22,14 @@
         spike-pki-reload = pkgs.testers.runNixOSTest (
           import ./tests/spike-pki-reload.nix { inherit (config.packages) nebula; }
         );
+        # Phase 1 step 1: the same test with Nebula embedded in `magrathea nebula`.
+        embedded-pki-reload = pkgs.testers.runNixOSTest (
+          import ./tests/spike-pki-reload.nix {
+            inherit (config.packages) nebula;
+            daemon = "${config.packages.magrathea}/bin/magrathea nebula";
+            name = "embedded-pki-reload";
+          }
+        );
         spike-routing = pkgs.testers.runNixOSTest (
           import ./tests/spike-routing.nix { inherit (config.packages) nebula; }
         );

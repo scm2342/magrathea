@@ -19,9 +19,11 @@ resilience as Nebula.
 | `adr/` | Architecture Decision Records (ADR-0001). |
 | `ideas/` | Ideas for a later time (ADR-0031). |
 | `docs/` | The presentation (`docs/README.md`). |
+| `cmd/magrathea/` | The `magrathea` binary (subcommands). |
+| `internal/` | Go packages of Magrathea (for example `nebularun`: `magrathea nebula`; `nebulactl`: control socket client). |
 | `proto/` | API and wire formats (protobuf; `buf lint` in `checks`). |
 | `nix/` | Flake modules, pinned Nebula, VM tests (`nix/tests/`). |
-| `spikes/` | Throwaway code of the Phase 0 spikes. Not part of Magrathea. |
+| `spikes/` | Throwaway code of the Phase 0 spikes, in separate Go modules. Not part of Magrathea. |
 
 ## Writing rules
 

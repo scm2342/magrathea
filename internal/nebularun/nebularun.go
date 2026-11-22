@@ -1,0 +1,122 @@
+// Package nebularun runs the Nebula data plane in this process: `magrathea nebula` (ADR-0009, plans/18).
+// It does the same as the main function of upstream Nebula (cmd/nebula), so that `magrathea nebula` behaves
+// like `nebula`: configuration, logging, SIGHUP reload, local control socket and the systemd ready signal.
+package nebularun
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"net"
+	"os"
+	"time"
+
+	"github.com/scm2342/magrathea/internal/nebulactl"
+	"github.com/slackhq/nebula"
+	"github.com/slackhq/nebula/config"
+	"github.com/slackhq/nebula/localapi"
+	"github.com/slackhq/nebula/logging"
+	"github.com/slackhq/nebula/util"
+)
+
+// Main runs `magrathea nebula [-config <file>] [-test] [ctl <command> [args]]` and returns the exit code.
+func Main(args []string, build string) int {
+	fs := flag.NewFlagSet("magrathea nebula", flag.ContinueOnError)
+	configPath := fs.String("config", "", "path of the Nebula configuration file or directory")
+	configTest := fs.Bool("test", false, "test the configuration; a non-zero exit code means a faulty configuration")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if *configPath == "" {
+		fmt.Fprintln(os.Stderr, "magrathea nebula: -config is necessary")
+		return 2
+	}
+	if rest := fs.Args(); len(rest) > 0 {
+		if rest[0] != "ctl" {
+			fmt.Fprintf(os.Stderr, "magrathea nebula: unknown word %q (use: ctl <command>)\n", rest[0])
+			return 2
+		}
+		return ctl(*configPath, rest[1:])
+	}
+
+	l := logging.NewLogger(os.Stdout)
+	c := config.NewC(l)
+	if err := c.Load(*configPath); err != nil {
+		fmt.Fprintf(os.Stderr, "magrathea nebula: load config: %v\n", err)
+		return 1
+	}
+	if err := logging.ApplyConfig(l, c); err != nil {
+		fmt.Fprintf(os.Stderr, "magrathea nebula: logging config: %v\n", err)
+		return 1
+	}
+	c.RegisterReloadCallback(func(c *config.C, r *config.Reload) {
+		if err := logging.ApplyConfig(l, c); err != nil {
+			l.Error("Failed to reconfigure logger on reload", "error", err)
+			r.Failed()
+		}
+	})
+
+	ctrl, err := nebula.Main(c, *configTest, build, l, nil)
+	if err != nil {
+		util.LogWithContextIfNeeded("Failed to start", err, l)
+		return 1
+	}
+	if *configTest {
+		return 0
+	}
+	if err := ctrl.Start(); err != nil {
+		util.LogWithContextIfNeeded("Error while running", err, l)
+		return 1
+	}
+	local := localapi.Wire(ctrl.Context(), l, c, ctrl.Commands(), ctrl.InfoHandler())
+	go ctrl.ShutdownBlock()
+	notifyReady()
+
+	err = ctrl.Wait()
+	local.Stop()
+	if err != nil {
+		l.Error("Nebula stopped due to fatal error", "error", err)
+		return 2
+	}
+	l.Info("Goodbye")
+	return 0
+}
+
+func ctl(configPath string, args []string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "magrathea nebula ctl: a command is necessary (for example: version, reload, list-hostmap)")
+		return 2
+	}
+	cl, err := nebulactl.FromConfig(configPath, 10*time.Second)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "magrathea nebula ctl: %v\n", err)
+		return 1
+	}
+	res, err := cl.Invoke(args[0], nil, args[1:]...)
+	if len(res) > 0 {
+		fmt.Println(string(res))
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "magrathea nebula ctl: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// notifyReady sends READY=1 to systemd if NOTIFY_SOCKET is set (Type=notify units).
+func notifyReady() {
+	sock := os.Getenv("NOTIFY_SOCKET")
+	if sock == "" {
+		return
+	}
+	conn, err := net.DialTimeout("unixgram", sock, time.Second)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	_ = conn.SetWriteDeadline(time.Now().Add(time.Second))
+	_, _ = conn.Write([]byte("READY=1"))
+}
