@@ -10,7 +10,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0004](0004-constrained-node-cas.md) | Constrained node CAs | Parked | ADR-0006, ADR-0027 |
 | [IDEA-0005](0005-kubernetes-hosting-of-the-public-parts.md) | Kubernetes hosting of the public parts | New | ADR-0006, ADR-0019, ADR-0024, ADR-0027 |
 | [IDEA-0006](0006-kubernetes-network-integration.md) | Kubernetes network integration (CNI, Cilium, Multus) | New | ADR-0009, ADR-0014, ADR-0016, ADR-0027 |
-| [IDEA-0007](0007-measured-boot-and-remote-attestation.md) | Measured boot and remote attestation | New | ADR-0002, ADR-0005, ADR-0007, ADR-0008, ADR-0013, ADR-0014, ADR-0027 |
+| [IDEA-0007](0007-measured-boot-and-remote-attestation.md) | Measured boot and remote attestation | New | ADR-0002, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0013, ADR-0014, ADR-0024, ADR-0027 |
 
 ## Rules (ADR-0031)
 

@@ -2,7 +2,8 @@
 
 - Status: New
 - Date: 2026-11-22
-- Related ADRs: ADR-0014 (an exception to "client data is only informational": a TPM quote is evidence that the
+- Related ADRs: ADR-0006 (node CA key sealed to the PCRs), ADR-0024 (the public parts need signed content, not
+  attestation), ADR-0014 (an exception to "client data is only informational": a TPM quote is evidence that the
   server can verify, so it can be a control on the server), ADR-0007 (attestation can be a condition for the
   renewal of the operational certificate; the outage budget then also covers the verifier), ADR-0002 (a conflict
   between security and resilience: a firmware update changes the measurements and can lock out devices),
@@ -26,6 +27,30 @@ Two parts:
      certificate), and an approver gets a notification.
 
 A profile sets the attestation mode: `off`, `report` (record only), `required`.
+
+## Where attestation makes sense (analysis, 2026-11-22)
+
+Measured boot proves the boot chain (and, with IMA, the loaded files). It does not detect an attack on a running
+system. Thus, it protects against changes on disk, a false host, or a hoster that changes the binaries.
+
+| Target | Value | Method |
+|--------|-------|--------|
+| **Magrathea server nodes** | high: CA key, credentials, full state, they compile the configurations | 1. Seal the node CA key and the TLS/API key to the PCRs. If the boot chain changes, the keys are not available. The pins of the clients then fail automatically. No new logic in the clients. 2. Nodes attest each other at the join and before the voters sign a new cluster manifest. The manifest records "attested until". Clients verify only the signed manifest (ADR-0027). 3. Optional: a client sends a nonce and gets a fresh quote from the node (strict mode). |
+| Lighthouses and relays without Magrathea | low: they see only metadata and encrypted packets | not necessary |
+| Gateways, exit nodes | medium to high: they see the traffic of other devices without the Nebula encryption | device attestation (below), required by the policy |
+| Admin devices | high: they approve changes | device attestation; step-up for critical changes can require an attested device |
+| Normal devices | depends on the organization | device attestation through the server |
+| Public parts (`.well-known`, landing page) | low for attestation | Attestation of a web server does not protect the content, and browsers cannot verify it. Sign the content instead (refer to `plans/06-open-questions.md`, question 63). |
+
+**Clients verify each other through the certificate.** The server verifies the quote and puts a group (for
+example, `mg:attested`) into the operational certificate. Peers then use this group in their inbound firewall.
+This is the normal model of Magrathea: groups in the certificate, policy in the configuration. The freshness is
+the renewal interval (for example, 8 hours for laptops). A direct check between peers is not possible in the
+Nebula handshake, and it adds only freshness.
+
+**Cloud VMs.** A vTPM is under the control of the hypervisor. Thus, it does not protect against the cloud
+provider. For server nodes in a public cloud, use the attestation of confidential VMs (AMD SEV-SNP, Intel TDX).
+Their root of trust is the CPU vendor, not the provider.
 
 ## Reason
 

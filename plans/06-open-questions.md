@@ -111,3 +111,8 @@ with the context.
     grammar comes in Phase 1.
 62. ~~Approval of a new device by the user~~: **Decision:** yes, if the mode of the token permits it. With the
     mode `approval`, only approvers decide. Step-up and the verification code are necessary (refer to 03).
+63. **Signature on the `.well-known` descriptor** (03): Today, only HTTPS with a public certificate protects the
+    `.well-known` descriptor. A person who can change the web server of the organization can thus send users to
+    false endpoints. Do we also sign this descriptor (offline root, or the network fingerprint as in the other
+    channels)? A client without a known fingerprint still depends on the web PKI at the first join. Refer to
+    IDEA-0007.
