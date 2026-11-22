@@ -102,3 +102,23 @@ Commands signed by a node are limited to these types (ADR-0027). A node signatur
 - Node-local data (07) is in a separate SQLite file: local queue, local audit log before replication, rate-limit
   data is in memory.
 
+Technical defaults (Phase 1 step 4a, `internal/store`):
+- Driver `modernc.org/sqlite` (no cgo, spike cross-sqlite). Connection settings: foreign keys on, WAL journal,
+  `synchronous=NORMAL`, write transactions with `BEGIN IMMEDIATE`.
+- The schema version is `PRAGMA user_version` (the number of applied migrations). Each migration runs in one
+  transaction with the change of the version. A node refuses a file with a version that it does not know (08).
+- `PRAGMA application_id` identifies the kind of file (state or local). A node refuses the wrong kind of file and
+  SQLite files of other programs.
+- All tables are `STRICT`. The schema has no defaults from the clock or from random values. Booleans are
+  `INTEGER` 0 or 1.
+- The table `fsm_state` has the last applied Raft index and term. `Apply` changes it in the same transaction as
+  the data. Thus, `synchronous=NORMAL` is safe: after a power loss, the node applies the lost entries again from
+  the Raft log.
+- Rejected commands go into `command_rejections` (Raft index, type, signer, reason).
+- IP allocation: the table `ip_allocations` has one row for each host number that was used. A row without a
+  holder has `reuse_after_ms`.
+- The schema also checks the closed sets of values and the references (`CHECK`, foreign keys). This is a second
+  barrier behind the checks of the FSM.
+- A golden file of the schema (`internal/store/testdata/`) makes sure that a released migration does not change.
+  A schema change is always a new migration.
+

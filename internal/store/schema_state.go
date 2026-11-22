@@ -1,0 +1,296 @@
+package store
+
+// Schema of the replicated state (plans/15). Rules:
+//   - STRICT tables. Booleans are INTEGER 0 or 1. Times are Unix milliseconds (INTEGER, set by the leader).
+//   - No defaults from the clock or from random values: FSM.Apply is deterministic (plans/07).
+//   - Each entity row has network_id (question 6). Membership rows get it through their parents.
+//   - Deleted entities that other data refers to stay as tombstones (deleted_ms, revoked state).
+//   - The FSM checks the domain rules (names, reserved prefixes, roles). The schema checks the closed sets of
+//     values and the references, as a second barrier.
+var stateMigrations = []Migration{
+	{Version: 1, Name: "phase 1 state", Up: execAll(
+		// Raft bookkeeping. applied_index changes in the same transaction as the data of the entry.
+		`CREATE TABLE fsm_state (
+			id            INTEGER PRIMARY KEY CHECK (id = 1),
+			applied_index INTEGER NOT NULL,
+			applied_term  INTEGER NOT NULL
+		) STRICT`,
+		`INSERT INTO fsm_state (id, applied_index, applied_term) VALUES (1, 0, 0)`,
+		// A rejected command changes no state, but the rejection is recorded (plans/15).
+		`CREATE TABLE command_rejections (
+			raft_index   INTEGER PRIMARY KEY,
+			command_type INTEGER NOT NULL,
+			version      INTEGER NOT NULL,
+			signer       TEXT NOT NULL,
+			reason       TEXT NOT NULL
+		) STRICT`,
+
+		`CREATE TABLE networks (
+			id           TEXT PRIMARY KEY,
+			name         TEXT NOT NULL UNIQUE,
+			cidr4        TEXT NOT NULL,
+			cidr6        TEXT NOT NULL,
+			dns_zone     TEXT NOT NULL,
+			cert_version INTEGER NOT NULL CHECK (cert_version = 2),
+			created_ms   INTEGER NOT NULL
+		) STRICT`,
+		`CREATE TABLE network_auth_methods (
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			method     TEXT NOT NULL CHECK (method IN ('password', 'totp', 'webauthn', 'oidc')),
+			PRIMARY KEY (network_id, method)
+		) STRICT`,
+
+		`CREATE TABLE nodes (
+			id            TEXT PRIMARY KEY,
+			network_id    TEXT NOT NULL REFERENCES networks (id),
+			name          TEXT NOT NULL,
+			role          TEXT NOT NULL CHECK (role IN ('voter', 'nonvoter')),
+			ip4           TEXT NOT NULL,
+			ip6           TEXT NOT NULL,
+			api_pubkey    BLOB NOT NULL UNIQUE CHECK (length(api_pubkey) = 32),
+			tls_spki_hash BLOB NOT NULL CHECK (length(tls_spki_hash) = 32),
+			credentials   INTEGER NOT NULL CHECK (credentials IN (0, 1)),
+			state         TEXT NOT NULL CHECK (state IN ('active', 'removed')),
+			created_ms    INTEGER NOT NULL,
+			UNIQUE (network_id, name)
+		) STRICT`,
+		`CREATE TABLE node_endpoints (
+			node_id  TEXT NOT NULL REFERENCES nodes (id) ON DELETE CASCADE,
+			endpoint TEXT NOT NULL,
+			PRIMARY KEY (node_id, endpoint)
+		) STRICT`,
+		`CREATE TABLE node_cas (
+			fingerprint  BLOB PRIMARY KEY,
+			network_id   TEXT NOT NULL REFERENCES networks (id),
+			node_id      TEXT NOT NULL REFERENCES nodes (id),
+			certificate  BLOB NOT NULL,
+			not_after_ms INTEGER NOT NULL,
+			state        TEXT NOT NULL CHECK (state IN ('active', 'retiring', 'removed', 'compromised'))
+		) STRICT`,
+		`CREATE INDEX node_cas_node ON node_cas (node_id)`,
+		// signed is the complete sign.v1.Signed message (body and signatures, plans/16).
+		`CREATE TABLE manifests (
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			version    INTEGER NOT NULL CHECK (version >= 1),
+			signed     BLOB NOT NULL,
+			body_hash  BLOB NOT NULL CHECK (length(body_hash) = 32),
+			PRIMARY KEY (network_id, version)
+		) STRICT`,
+
+		`CREATE TABLE users (
+			id           TEXT PRIMARY KEY,
+			network_id   TEXT NOT NULL REFERENCES networks (id),
+			login        TEXT NOT NULL,
+			display_name TEXT NOT NULL,
+			email        TEXT,
+			kind         TEXT NOT NULL CHECK (kind IN ('local', 'oidc')),
+			state        TEXT NOT NULL CHECK (state IN ('invited', 'active', 'disabled')),
+			created_ms   INTEGER NOT NULL,
+			UNIQUE (network_id, login)
+		) STRICT`,
+		`CREATE TABLE user_roles (
+			user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+			role    TEXT NOT NULL,
+			PRIMARY KEY (user_id, role)
+		) STRICT`,
+		`CREATE INDEX user_roles_role ON user_roles (role)`,
+		// data is encrypted with the credential key (plans/07).
+		`CREATE TABLE credentials (
+			id             TEXT PRIMARY KEY,
+			user_id        TEXT NOT NULL REFERENCES users (id),
+			type           TEXT NOT NULL CHECK (type IN ('password', 'totp', 'webauthn', 'recovery')),
+			data           BLOB NOT NULL,
+			created_ms     INTEGER NOT NULL,
+			last_totp_step INTEGER
+		) STRICT`,
+		`CREATE INDEX credentials_user ON credentials (user_id)`,
+
+		`CREATE TABLE groups (
+			id          TEXT PRIMARY KEY,
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			name        TEXT NOT NULL,
+			description TEXT NOT NULL,
+			created_ms  INTEGER NOT NULL,
+			deleted_ms  INTEGER
+		) STRICT`,
+		`CREATE UNIQUE INDEX groups_name ON groups (network_id, name) WHERE deleted_ms IS NULL`,
+		`CREATE TABLE user_groups (
+			user_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+			group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+			PRIMARY KEY (user_id, group_id)
+		) STRICT`,
+		`CREATE INDEX user_groups_group ON user_groups (group_id)`,
+
+		`CREATE TABLE profiles (
+			id                       TEXT PRIMARY KEY,
+			network_id               TEXT NOT NULL REFERENCES networks (id),
+			name                     TEXT NOT NULL,
+			outage_budget_ms         INTEGER NOT NULL CHECK (outage_budget_ms > 0),
+			bootstrap_lifetime_ms    INTEGER NOT NULL CHECK (bootstrap_lifetime_ms > 0),
+			approval_mode            TEXT NOT NULL
+				CHECK (approval_mode IN ('auto', 'auto-restricted', 'approval', 'holding')),
+			lighthouse               INTEGER NOT NULL CHECK (lighthouse IN (0, 1)),
+			relay                    INTEGER NOT NULL CHECK (relay IN (0, 1)),
+			gateway                  INTEGER NOT NULL CHECK (gateway IN (0, 1)),
+			key_rotation_ms          INTEGER NOT NULL CHECK (key_rotation_ms >= 0),
+			max_replica_staleness_ms INTEGER NOT NULL CHECK (max_replica_staleness_ms >= 0),
+			strict_outbound          INTEGER NOT NULL CHECK (strict_outbound IN (0, 1)),
+			enroll_without_quorum    INTEGER NOT NULL CHECK (enroll_without_quorum IN (0, 1)),
+			created_ms               INTEGER NOT NULL,
+			deleted_ms               INTEGER
+		) STRICT`,
+		`CREATE UNIQUE INDEX profiles_name ON profiles (network_id, name) WHERE deleted_ms IS NULL`,
+		`CREATE TABLE profile_groups (
+			profile_id TEXT NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
+			group_id   TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+			PRIMARY KEY (profile_id, group_id)
+		) STRICT`,
+
+		// The owner is a user or a service profile (plans/01, plans/13). Revoked devices are tombstones; their
+		// names can be used again.
+		`CREATE TABLE devices (
+			id               TEXT PRIMARY KEY,
+			network_id       TEXT NOT NULL REFERENCES networks (id),
+			name             TEXT NOT NULL,
+			owner_user_id    TEXT REFERENCES users (id),
+			owner_profile_id TEXT REFERENCES profiles (id),
+			state            TEXT NOT NULL
+				CHECK (state IN ('pending', 'quarantined', 'active', 'suspended', 'revoked')),
+			nebula_pubkey    BLOB NOT NULL UNIQUE CHECK (length(nebula_pubkey) = 32),
+			signing_pubkey   BLOB NOT NULL UNIQUE CHECK (length(signing_pubkey) = 32),
+			key_epoch        INTEGER NOT NULL CHECK (key_epoch >= 0),
+			host_number      INTEGER NOT NULL CHECK (host_number >= 16),
+			ip4              TEXT NOT NULL,
+			ip6              TEXT NOT NULL,
+			created_ms       INTEGER NOT NULL,
+			CHECK ((owner_user_id IS NULL) <> (owner_profile_id IS NULL))
+		) STRICT`,
+		`CREATE UNIQUE INDEX devices_name ON devices (network_id, name) WHERE state <> 'revoked'`,
+		`CREATE INDEX devices_state ON devices (network_id, state)`,
+		`CREATE INDEX devices_owner_user ON devices (owner_user_id) WHERE owner_user_id IS NOT NULL`,
+		`CREATE INDEX devices_owner_profile ON devices (owner_profile_id) WHERE owner_profile_id IS NOT NULL`,
+		`CREATE TABLE device_groups (
+			device_id TEXT NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+			group_id  TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+			PRIMARY KEY (device_id, group_id)
+		) STRICT`,
+		`CREATE INDEX device_groups_group ON device_groups (group_id)`,
+
+		// IP allocation (plans/15): one row for each host number that was ever used. The IPv4 and IPv6 address
+		// have the same host number. A row with holder NULL is free after reuse_after_ms (no early reuse).
+		`CREATE TABLE ip_allocations (
+			network_id     TEXT NOT NULL REFERENCES networks (id),
+			host_number    INTEGER NOT NULL CHECK (host_number >= 1),
+			device_id      TEXT REFERENCES devices (id),
+			node_id        TEXT REFERENCES nodes (id),
+			reuse_after_ms INTEGER,
+			PRIMARY KEY (network_id, host_number),
+			CHECK (device_id IS NULL OR node_id IS NULL),
+			CHECK (device_id IS NULL OR host_number >= 16),
+			CHECK (node_id IS NULL OR host_number <= 15),
+			CHECK ((device_id IS NULL AND node_id IS NULL) = (reuse_after_ms IS NOT NULL))
+		) STRICT`,
+		`CREATE UNIQUE INDEX ip_allocations_device ON ip_allocations (device_id) WHERE device_id IS NOT NULL`,
+
+		// Only the SHA-256 hash of a token value is stored (plans/03). max_uses 0 means no limit.
+		`CREATE TABLE tokens (
+			id            TEXT PRIMARY KEY,
+			network_id    TEXT NOT NULL REFERENCES networks (id),
+			hash          BLOB NOT NULL UNIQUE CHECK (length(hash) = 32),
+			kind          TEXT NOT NULL CHECK (kind IN ('user', 'profile')),
+			user_id       TEXT REFERENCES users (id),
+			profile_id    TEXT REFERENCES profiles (id),
+			approval_mode TEXT NOT NULL
+				CHECK (approval_mode IN ('auto', 'auto-restricted', 'approval', 'holding')),
+			max_uses      INTEGER NOT NULL CHECK (max_uses >= 0),
+			uses          INTEGER NOT NULL CHECK (uses >= 0 AND (max_uses = 0 OR uses <= max_uses)),
+			expires_ms    INTEGER NOT NULL,
+			created_by    TEXT NOT NULL,
+			created_ms    INTEGER NOT NULL,
+			revoked_ms    INTEGER,
+			CHECK ((kind = 'user' AND user_id IS NOT NULL AND profile_id IS NULL)
+				OR (kind = 'profile' AND profile_id IS NOT NULL AND user_id IS NULL))
+		) STRICT`,
+
+		`CREATE TABLE policies (
+			network_id TEXT PRIMARY KEY REFERENCES networks (id),
+			text       TEXT NOT NULL,
+			revision   INTEGER NOT NULL
+		) STRICT`,
+
+		// Change sets and approvals keep the complete signed messages (plans/16), so that each node can verify
+		// them again.
+		`CREATE TABLE change_sets (
+			id             TEXT PRIMARY KEY,
+			network_id     TEXT NOT NULL REFERENCES networks (id),
+			base_revision  INTEGER NOT NULL,
+			author_user_id TEXT NOT NULL REFERENCES users (id),
+			state          TEXT NOT NULL CHECK (state IN ('proposed', 'approved', 'applied', 'rejected', 'expired')),
+			effects_hash   BLOB,
+			signed         BLOB NOT NULL,
+			hash           BLOB NOT NULL UNIQUE CHECK (length(hash) = 32),
+			created_ms     INTEGER NOT NULL,
+			expires_ms     INTEGER NOT NULL
+		) STRICT`,
+		`CREATE INDEX change_sets_state ON change_sets (network_id, state)`,
+		`CREATE TABLE change_set_approvals (
+			change_set_id TEXT NOT NULL REFERENCES change_sets (id),
+			user_id       TEXT NOT NULL REFERENCES users (id),
+			decision      TEXT NOT NULL CHECK (decision IN ('approve', 'reject')),
+			signed        BLOB NOT NULL,
+			time_ms       INTEGER NOT NULL,
+			PRIMARY KEY (change_set_id, user_id)
+		) STRICT`,
+		// Hash chain of revisions (plans/11). Revision 0 (InitNetwork) has no change set and no prev_hash.
+		`CREATE TABLE revisions (
+			network_id    TEXT NOT NULL REFERENCES networks (id),
+			number        INTEGER NOT NULL CHECK (number >= 0),
+			change_set_id TEXT UNIQUE REFERENCES change_sets (id),
+			hash          BLOB NOT NULL CHECK (length(hash) = 32),
+			prev_hash     BLOB CHECK (prev_hash IS NULL OR length(prev_hash) = 32),
+			applied_ms    INTEGER NOT NULL,
+			PRIMARY KEY (network_id, number),
+			CHECK ((number = 0) = (prev_hash IS NULL)),
+			CHECK ((number = 0) = (change_set_id IS NULL))
+		) STRICT`,
+
+		// Issue log (replicated in batches, plans/02). Node certificates have no device.
+		`CREATE TABLE issued_certs (
+			fingerprint   BLOB PRIMARY KEY,
+			network_id    TEXT NOT NULL REFERENCES networks (id),
+			device_id     TEXT REFERENCES devices (id),
+			node_id       TEXT NOT NULL REFERENCES nodes (id),
+			kind          TEXT NOT NULL CHECK (kind IN ('bootstrap', 'operational')),
+			not_before_ms INTEGER NOT NULL,
+			not_after_ms  INTEGER NOT NULL CHECK (not_after_ms > not_before_ms)
+		) STRICT`,
+		`CREATE INDEX issued_certs_expiry ON issued_certs (network_id, not_after_ms)`,
+		`CREATE INDEX issued_certs_device ON issued_certs (device_id) WHERE device_id IS NOT NULL`,
+		`CREATE TABLE issued_cert_groups (
+			fingerprint BLOB NOT NULL REFERENCES issued_certs (fingerprint) ON DELETE CASCADE,
+			group_name  TEXT NOT NULL,
+			PRIMARY KEY (fingerprint, group_name)
+		) STRICT`,
+
+		// node_id is not a reference: an event can name a node that was removed.
+		`CREATE TABLE audit_events (
+			id         TEXT PRIMARY KEY,
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			time_ms    INTEGER NOT NULL,
+			node_id    TEXT NOT NULL,
+			actor      TEXT NOT NULL,
+			action     TEXT NOT NULL,
+			target     TEXT NOT NULL,
+			details    BLOB
+		) STRICT`,
+		`CREATE INDEX audit_events_time ON audit_events (network_id, time_ms)`,
+
+		`CREATE TABLE session_revocations (
+			session_id TEXT PRIMARY KEY,
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			revoked_ms INTEGER NOT NULL,
+			expires_ms INTEGER NOT NULL
+		) STRICT`,
+		`CREATE INDEX session_revocations_expiry ON session_revocations (expires_ms)`,
+	)},
+}
