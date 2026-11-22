@@ -1,0 +1,377 @@
+package policy
+
+import (
+	"bytes"
+	"flag"
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden files in testdata/")
+
+const apiPort = 4242
+
+// homeModel is the model of the golden tests.
+func homeModel() *Model {
+	return &Model{APIPort: apiPort, Hosts: []Host{
+		{ID: "nod_1", CertName: "n1.home.internal", Groups: []string{GroupMember}, Operational: true, Server: true},
+		{ID: "dev_laptop", Device: "laptop", CertName: "laptop.alice.home.internal", Operational: true,
+			Groups: []string{"developers", "u:alice", GroupMember}},
+		{ID: "dev_nas", Device: "nas", CertName: "nas.home.internal", Operational: true, StrictOutbound: true,
+			Groups: []string{"storage", GroupMember}},
+		{ID: "dev_db", Device: "db", CertName: "db.home.internal", Operational: true, Groups: []string{"db", GroupMember}},
+		{ID: "dev_stage", Device: "stage-1", CertName: "stage-1.home.internal", Operational: true,
+			Groups: []string{"staging", GroupMember}},
+		{ID: "dev_ops", Device: "ops-pc", CertName: "ops-pc.bob.home.internal", Operational: true,
+			Groups: []string{"ops", "u:bob", GroupMember}},
+		{ID: "dev_kiosk", Device: "kiosk"}, // quarantined: only the bootstrap certificate
+	}}
+}
+
+func render(out *Output) []byte {
+	var b bytes.Buffer
+	ids := make([]string, 0, len(out.Hosts))
+	for id := range out.Hosts {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		fmt.Fprintf(&b, "## %s\n%s\n", id, out.Hosts[id].YAML())
+	}
+	for _, w := range out.Warnings {
+		fmt.Fprintf(&b, "## warning: %s\n", w)
+	}
+	return b.Bytes()
+}
+
+// TestGolden compiles each testdata/*.mgpolicy with homeModel and compares with the .golden file.
+// After an intended change: go test ./internal/policy -run TestGolden -update (and a new compiler version).
+func TestGolden(t *testing.T) {
+	files, err := filepath.Glob("testdata/*.mgpolicy")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no policies: %v", err)
+	}
+	for _, file := range files {
+		t.Run(filepath.Base(file), func(t *testing.T) {
+			text, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, err := Parse(string(text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := Compile(p, homeModel())
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := render(out)
+			golden := strings.TrimSuffix(file, ".mgpolicy") + ".golden"
+			if *update {
+				if err := os.WriteFile(golden, got, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want, err := os.ReadFile(golden)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got, want) {
+				t.Errorf("output differs from %s:\n%s", golden, got)
+			}
+		})
+	}
+}
+
+func TestEffects(t *testing.T) {
+	m := homeModel()
+	compile := func(text string, m *Model) *Output {
+		p, err := Parse(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := Compile(p, m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	old := compile("allow from group:ops to group:db tcp/5432\n", m)
+	if e := Diff(m, old, m, old); !e.Empty() {
+		t.Errorf("diff of a policy with itself: %+v", e)
+	}
+	nw := compile("allow from group:ops to group:db tcp/5432\nallow from group:developers to any tcp/22\n", m)
+	e := Diff(m, old, m, nw)
+	if len(e.Added) != 6 || len(e.Removed) != 0 || len(e.Certs) != 0 {
+		t.Errorf("effects %+v", e)
+	}
+	if s := e.Summary(); len(s) != 1 || s[0] != "group:developers gets tcp/22 on 6 hosts" {
+		t.Errorf("summary %q", s)
+	}
+	// The 6 hosts with a new inbound rule change. nas (strict outbound) gets no new outbound rule: it is not a
+	// developer.
+	if len(e.Hosts) != 6 {
+		t.Errorf("changed hosts %v", e.Hosts)
+	}
+	// A membership change is a certificate change, also without a firewall change.
+	m2 := homeModel()
+	m2.Hosts[3].Groups = append(m2.Hosts[3].Groups, "staging")
+	e2 := Diff(m, old, m2, compile("allow from group:ops to group:db tcp/5432\n", m2))
+	if len(e2.Certs) != 1 || e2.Certs[0] != "dev_db" || e2.Hash() == Diff(m, old, m, old).Hash() {
+		t.Errorf("membership change: %+v", e2)
+	}
+	if e.Hash() == e2.Hash() {
+		t.Error("different effects with the same hash")
+	}
+}
+
+func TestModelErrors(t *testing.T) {
+	cases := map[string]func(m *Model){
+		"no API port":            func(m *Model) { m.APIPort = 0 },
+		"ID twice":               func(m *Model) { m.Hosts[1].ID = m.Hosts[2].ID },
+		"device name twice":      func(m *Model) { m.Hosts[1].Device = m.Hosts[2].Device },
+		"cert name twice":        func(m *Model) { m.Hosts[1].CertName = m.Hosts[2].CertName },
+		"without mg:member":      func(m *Model) { m.Hosts[1].Groups = []string{"developers"} },
+		"bootstrap group":        func(m *Model) { m.Hosts[1].Groups = append(m.Hosts[1].Groups, GroupBootstrap) },
+		"server not operational": func(m *Model) { m.Hosts[0].Operational = false },
+	}
+	p, _ := Parse("")
+	for name, edit := range cases {
+		m := homeModel()
+		edit(m)
+		if _, err := Compile(p, m); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// --- Property tests ---
+
+// cert is the certificate that a host shows to its peers.
+type cert struct {
+	name   string
+	groups []string
+}
+
+func certOf(h *Host) cert {
+	if h.Operational {
+		return cert{h.CertName, h.Groups}
+	}
+	return cert{h.ID, []string{GroupBootstrap}} // the bootstrap certificate has the device ID as its name
+}
+
+type probe struct {
+	proto string
+	port  int // 0 for icmp
+}
+
+var probes = []probe{{ProtoTCP, 22}, {ProtoTCP, 443}, {ProtoTCP, 8080}, {ProtoUDP, 53}, {ProtoICMP, 0}, {ProtoTCP, apiPort}}
+
+func portMatches(rule FirewallRule, pr probe) bool {
+	if rule.Proto != ProtoAny && rule.Proto != pr.proto {
+		return false
+	}
+	if rule.Port == "any" {
+		return true
+	}
+	a, b, isRange := strings.Cut(rule.Port, "-")
+	from, _ := strconv.Atoi(a)
+	to := from
+	if isRange {
+		to, _ = strconv.Atoi(b)
+	}
+	return pr.port >= from && pr.port <= to
+}
+
+// nebulaAllows is the Nebula match of one rule list (plans/17: host and group are alternatives).
+func nebulaAllows(rules []FirewallRule, c cert, pr probe) bool {
+	for _, r := range rules {
+		if (r.Host == "any" || (r.Host != "" && r.Host == c.name) || (r.Group != "" && slices.Contains(c.groups, r.Group))) &&
+			portMatches(r, pr) {
+			return true
+		}
+	}
+	return false
+}
+
+// specAllows is the meaning of the policy (plans/17) and the invariants (plans/08 G7), without the compiler.
+func specAllows(p *Policy, m *Model, src, dst *Host, pr probe) bool {
+	if dst.Server && pr == (probe{ProtoTCP, int(m.APIPort)}) {
+		return true
+	}
+	if !src.Operational || !dst.Operational {
+		return false
+	}
+	for _, r := range p.Rules {
+		if !matchesAny(r.To, dst) {
+			continue
+		}
+		srcOK := false
+		for _, s := range r.From {
+			switch s.Kind {
+			case KindAny:
+				srcOK = srcOK || slices.Contains(src.Groups, GroupMember)
+			case KindGroup:
+				srcOK = srcOK || slices.Contains(src.Groups, s.Name)
+			case KindUser:
+				srcOK = srcOK || slices.Contains(src.Groups, "u:"+s.Name)
+			case KindDevice:
+				srcOK = srcOK || src.Device == s.Name
+			}
+		}
+		if !srcOK {
+			continue
+		}
+		for _, port := range r.Ports {
+			switch {
+			case port.Proto == ProtoAny, port.Proto == ProtoICMP && pr.proto == ProtoICMP:
+				return true
+			case port.Proto == pr.proto && pr.port >= int(port.From) && pr.port <= int(port.To):
+				return true
+			}
+		}
+	}
+	return false
+}
+
+var (
+	groupPool = []string{"a", "b", "c"}
+	userPool  = []string{"alice", "bob"}
+)
+
+func randomModel(r *rand.Rand) *Model {
+	m := &Model{APIPort: apiPort}
+	n := 1 + r.IntN(10)
+	for i := range n {
+		h := Host{ID: fmt.Sprintf("h%02d", i), Operational: r.IntN(4) != 0, StrictOutbound: r.IntN(3) == 0}
+		if i == 0 || r.IntN(5) == 0 {
+			h.Server, h.Operational = true, true
+		} else {
+			h.Device = fmt.Sprintf("d%d", i)
+		}
+		if h.Operational {
+			h.CertName = h.ID + ".home.internal"
+			h.Groups = []string{GroupMember}
+			for _, g := range groupPool {
+				if r.IntN(2) == 0 {
+					h.Groups = append(h.Groups, g)
+				}
+			}
+			if h.Device != "" {
+				h.Groups = append(h.Groups, "u:"+userPool[r.IntN(len(userPool))])
+			}
+		}
+		m.Hosts = append(m.Hosts, h)
+	}
+	return m
+}
+
+func randomSelector(r *rand.Rand) string {
+	switch r.IntN(5) {
+	case 0:
+		return "any"
+	case 1, 2:
+		return "group:" + append(groupPool, "zz")[r.IntN(len(groupPool)+1)]
+	case 3:
+		return "user:" + userPool[r.IntN(len(userPool))]
+	}
+	return fmt.Sprintf("device:d%d", r.IntN(11))
+}
+
+func randomPolicy(r *rand.Rand) string {
+	ports := []string{"any", "icmp", "tcp/22", "tcp/20-30", "tcp/443,8080", "udp/53", "tcp/1-100,udp/53,icmp"}
+	var b strings.Builder
+	for range r.IntN(6) {
+		from := []string{randomSelector(r)}
+		if r.IntN(3) == 0 {
+			from = append(from, randomSelector(r))
+		}
+		fmt.Fprintf(&b, "allow from %s to %s %s\n", strings.Join(from, ","), randomSelector(r), ports[r.IntN(len(ports))])
+	}
+	return b.String()
+}
+
+func TestProperties(t *testing.T) {
+	for seed := range uint64(500) {
+		r := rand.New(rand.NewPCG(seed, 1))
+		m := randomModel(r)
+		text := randomPolicy(r)
+		p, err := Parse(text)
+		if err != nil {
+			t.Fatalf("seed %d: %v\n%s", seed, err, text)
+		}
+		out, err := Compile(p, m)
+		if err != nil {
+			t.Fatalf("seed %d: %v", seed, err)
+		}
+		fail := func(format string, args ...any) {
+			t.Fatalf("seed %d: %s\npolicy:\n%smodel: %+v", seed, fmt.Sprintf(format, args...), text, m.Hosts)
+		}
+		for i := range m.Hosts {
+			h := &m.Hosts[i]
+			hc := out.Hosts[h.ID]
+			if !hc.PKI.DisconnectInvalid {
+				fail("%s: disconnect_invalid is off", h.ID)
+			}
+			for _, rule := range hc.Firewall.Inbound {
+				if rule.Host == "any" || rule.Group == "any" || (rule.Host == "") == (rule.Group == "") {
+					fail("%s: inbound rule %v", h.ID, rule)
+				}
+				if rule.Group == GroupBootstrap && !(h.Server && rule.Port == strconv.Itoa(apiPort) && rule.Proto == ProtoTCP) {
+					fail("%s: mg:bootstrap gets %v", h.ID, rule)
+				}
+			}
+			// The compiled firewall allows exactly what the policy and the invariants allow.
+			for j := range m.Hosts {
+				src := &m.Hosts[j]
+				if src.ID == h.ID {
+					continue
+				}
+				for _, pr := range probes {
+					got := nebulaAllows(hc.Firewall.Inbound, certOf(src), pr)
+					if want := specAllows(p, m, src, h, pr); got != want {
+						fail("%s -> %s %v: firewall %v, policy %v", src.ID, h.ID, pr, got, want)
+					}
+					// Strict outbound of src allows exactly what h accepts from src.
+					if src.StrictOutbound {
+						if out := nebulaAllows(out.Hosts[src.ID].Firewall.Outbound, certOf(h), pr); out != got {
+							fail("strict outbound %s -> %s %v: %v, inbound %v", src.ID, h.ID, pr, out, got)
+						}
+					}
+				}
+			}
+		}
+		// Determinism: the same input in another order gives the same bytes; the diff with itself is empty.
+		m2 := &Model{APIPort: m.APIPort, Hosts: slices.Clone(m.Hosts)}
+		r.Shuffle(len(m2.Hosts), func(i, j int) { m2.Hosts[i], m2.Hosts[j] = m2.Hosts[j], m2.Hosts[i] })
+		for i := range m2.Hosts {
+			g := slices.Clone(m2.Hosts[i].Groups)
+			r.Shuffle(len(g), func(a, b int) { g[a], g[b] = g[b], g[a] })
+			m2.Hosts[i].Groups = g
+		}
+		lines := strings.Split(strings.TrimSpace(text), "\n")
+		r.Shuffle(len(lines), func(i, j int) { lines[i], lines[j] = lines[j], lines[i] })
+		p2, err := Parse(strings.Join(lines, "\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out2, err := Compile(p2, m2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for id, hc := range out.Hosts {
+			if !bytes.Equal(hc.YAML(), out2.Hosts[id].YAML()) {
+				fail("%s: output depends on the order of the input", id)
+			}
+		}
+		if e := Diff(m, out, m2, out2); !e.Empty() {
+			fail("diff of the same input: %+v", e)
+		}
+	}
+}

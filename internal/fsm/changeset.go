@@ -10,6 +10,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
 )
@@ -29,6 +30,8 @@ type changeSet struct {
 	roles    map[string]bool // roles of the author at this index
 	now      int64
 	revision uint64 // the revision that this change set makes
+
+	policyChanged bool // SetPolicy was applied: check the policy after all operations
 }
 
 // applyChangeSet applies an approved change set as one revision (plans/11, plans/16). Version 1 checks:
@@ -150,6 +153,11 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 	if err := checkInvariants(ctx, a, net.id); err != nil {
 		return err
 	}
+	if c.policyChanged {
+		if err := c.checkPolicy(ctx); err != nil {
+			return err
+		}
+	}
 
 	// Records: the change set, its approvals and the revision.
 	signedRaw, err := proto.MarshalOptions{Deterministic: true}.Marshal(signedCS)
@@ -246,6 +254,50 @@ func checkInvariants(ctx context.Context, a *apply, networkID string) error {
 	}
 	if n == 0 {
 		return reject("invariant: at least one local owner that is not disabled")
+	}
+	return nil
+}
+
+// checkPolicy parses the policy and checks its references against the state after all operations (plans/17).
+// Only a change of the policy is checked: a later deletion of a group or a revocation of a device must never be
+// blocked by a reference in the policy (the compiler then matches nothing and warns).
+func (c *changeSet) checkPolicy(ctx context.Context) error {
+	var text string
+	if err := c.tx.QueryRowContext(ctx, `SELECT text FROM policies WHERE network_id = ?`, c.net.id).Scan(&text); err != nil {
+		return err
+	}
+	p, err := policy.Parse(text)
+	if err != nil {
+		return reject("policy: %v", err)
+	}
+	names := policy.Names{Groups: map[string]bool{}, Users: map[string]bool{}, Devices: map[string]bool{}}
+	for _, q := range []struct {
+		set   map[string]bool
+		query string
+	}{
+		{names.Groups, `SELECT name FROM groups WHERE network_id = ? AND deleted_ms IS NULL`},
+		{names.Users, `SELECT login FROM users WHERE network_id = ?`},
+		{names.Devices, `SELECT name FROM devices WHERE network_id = ? AND state <> 'revoked'`},
+	} {
+		rows, err := c.tx.QueryContext(ctx, q.query, c.net.id)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var n string
+			if err := rows.Scan(&n); err != nil {
+				rows.Close()
+				return err
+			}
+			q.set[n] = true
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+	}
+	if err := p.Check(names); err != nil {
+		return reject("policy: %v", err)
 	}
 	return nil
 }

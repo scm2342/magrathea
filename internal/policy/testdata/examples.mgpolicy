@@ -1,0 +1,5 @@
+# The examples of plans/17, on the home model.
+allow from group:developers to group:staging tcp/22,443
+allow from user:alice to device:nas any
+allow from any to group:lighthouses icmp
+allow from group:ops to group:db tcp/5432, udp/53, icmp

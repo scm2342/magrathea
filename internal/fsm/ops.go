@@ -8,6 +8,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/policy"
 )
 
 // Roles of the operations in Phase 1 (plans/11, plans/13; risk classes and four-eyes come in Phase 2):
@@ -23,7 +24,6 @@ var (
 
 const (
 	maxDescription = 1000
-	maxPolicyText  = 1 << 20
 )
 
 func (c *changeSet) require(roles []string, what string) error {
@@ -335,14 +335,16 @@ func (c *changeSet) putProfile(ctx context.Context, o *raftv1.PutProfile) error 
 	return nil
 }
 
-// setPolicy stores the policy text. The compiler (step 5) adds the check of the text.
+// setPolicy stores the policy text. The text is checked after all operations of the change set (checkPolicy), so
+// that one change set can make a group and use it in the policy.
 func (c *changeSet) setPolicy(ctx context.Context, o *raftv1.SetPolicy) error {
 	if err := c.require(rolesAdmin, "SetPolicy"); err != nil {
 		return err
 	}
-	if len(o.GetText()) > maxPolicyText {
-		return reject("policy text longer than %d bytes", maxPolicyText)
+	if len(o.GetText()) > policy.MaxText {
+		return reject("policy text longer than %d bytes", policy.MaxText)
 	}
+	c.policyChanged = true
 	return c.exec(ctx, `UPDATE policies SET text = ?, revision = ? WHERE network_id = ?`, o.GetText(), c.revision, c.net.id)
 }
 

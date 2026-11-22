@@ -1,0 +1,171 @@
+## dev_db
+pki:
+    disconnect_invalid: true
+firewall:
+    outbound:
+        - port: any
+          proto: any
+          host: any
+    inbound:
+        - port: any
+          proto: icmp
+          group: mg:member
+        - port: "22"
+          proto: tcp
+          group: mg:member
+        - port: "443"
+          proto: tcp
+          group: mg:member
+        - port: 80-90
+          proto: tcp
+          group: mg:member
+        - port: "4500"
+          proto: udp
+          group: mg:member
+        - port: "500"
+          proto: udp
+          group: mg:member
+        - port: "22"
+          proto: tcp
+          group: u:bob
+        - port: "443"
+          proto: tcp
+          group: u:bob
+        - port: 80-90
+          proto: tcp
+          group: u:bob
+        - port: "4500"
+          proto: udp
+          group: u:bob
+        - port: "500"
+          proto: udp
+          group: u:bob
+        - port: "22"
+          proto: tcp
+          host: laptop.alice.home.internal
+        - port: "443"
+          proto: tcp
+          host: laptop.alice.home.internal
+        - port: 80-90
+          proto: tcp
+          host: laptop.alice.home.internal
+        - port: "4500"
+          proto: udp
+          host: laptop.alice.home.internal
+        - port: "500"
+          proto: udp
+          host: laptop.alice.home.internal
+
+## dev_kiosk
+pki:
+    disconnect_invalid: true
+firewall:
+    outbound:
+        - port: any
+          proto: any
+          host: any
+    inbound: []
+
+## dev_laptop
+pki:
+    disconnect_invalid: true
+firewall:
+    outbound:
+        - port: any
+          proto: any
+          host: any
+    inbound:
+        - port: any
+          proto: icmp
+          group: mg:member
+
+## dev_nas
+pki:
+    disconnect_invalid: true
+firewall:
+    outbound:
+        - port: any
+          proto: icmp
+          host: db.home.internal
+        - port: "22"
+          proto: tcp
+          host: db.home.internal
+        - port: "443"
+          proto: tcp
+          host: db.home.internal
+        - port: 80-90
+          proto: tcp
+          host: db.home.internal
+        - port: "4500"
+          proto: udp
+          host: db.home.internal
+        - port: "500"
+          proto: udp
+          host: db.home.internal
+        - port: any
+          proto: icmp
+          host: laptop.alice.home.internal
+        - port: any
+          proto: icmp
+          host: n1.home.internal
+        - port: "4242"
+          proto: tcp
+          host: n1.home.internal
+        - port: any
+          proto: icmp
+          host: ops-pc.bob.home.internal
+        - port: any
+          proto: icmp
+          host: stage-1.home.internal
+    inbound:
+        - port: any
+          proto: icmp
+          group: mg:member
+
+## dev_ops
+pki:
+    disconnect_invalid: true
+firewall:
+    outbound:
+        - port: any
+          proto: any
+          host: any
+    inbound:
+        - port: any
+          proto: icmp
+          group: mg:member
+
+## dev_stage
+pki:
+    disconnect_invalid: true
+firewall:
+    outbound:
+        - port: any
+          proto: any
+          host: any
+    inbound:
+        - port: any
+          proto: icmp
+          group: mg:member
+
+## nod_1
+pki:
+    disconnect_invalid: true
+firewall:
+    outbound:
+        - port: any
+          proto: any
+          host: any
+    inbound:
+        - port: "4242"
+          proto: tcp
+          group: mg:bootstrap
+        - port: any
+          proto: icmp
+          group: mg:member
+        - port: "4242"
+          proto: tcp
+          group: mg:member
+
+## warning: line 3: device kiosk has no operational certificate; the rule does not apply to it
+## warning: line 4: the rule gives any to any

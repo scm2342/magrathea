@@ -1,0 +1,4 @@
+# Each kind of source; a device without an operational certificate; a port list with bare ranges.
+allow from any, user:bob, device:laptop to device:db tcp/22, 80-90, 443, udp/500, 4500
+allow from device:kiosk to device:nas tcp/445
+allow from any to any icmp

@@ -48,7 +48,13 @@ allow from group:ops to group:db tcp/5432, udp/53, icmp
 - The groups of a device (in its operational certificate) are: the groups of its profile, its own groups, the
   groups of its owner, `u:<owner>`, and `mg:member`. The bootstrap certificate has only `mg:bootstrap`.
 - References to groups, users or devices that do not exist are errors. This finds typing errors. A rule for a
-  group without members is valid.
+  group without members is valid. The FSM checks the references when a change set sets the policy, after all
+  operations of the change set (so a change set can make a group and use it). A later deletion of a group or a
+  revocation of a device is never blocked by the policy: the compiler then matches nothing for the reference,
+  and warns.
+- `device:d` as a source matches only an operational certificate of `d`. If `d` has none (pending, quarantined,
+  suspended), the rule does not apply to it, and the compiler warns. The bootstrap certificate has the device ID
+  as its name (02); thus `host: <FQDN>` never matches a bootstrap certificate.
 - `route:`, `exit:` and `tag:` give the error "not available in this version" until their phase.
 
 ## Compiler output for each host
@@ -70,14 +76,27 @@ one Nebula inbound rule:
   `mg:bootstrap` and `mg:member`; `pki.disconnect_invalid: true`; the lighthouses and the server nodes in
   `static_host_map`.
 - The output is sorted, so that the same input always gives the same bytes and the same content hash.
+- **Scope of the compiler** (Phase 1 step 5, `internal/policy`): the compiler makes the parts that the policy
+  and the host invariants decide: `firewall.inbound`, `firewall.outbound` and `pki.disconnect_invalid`. Its input
+  is the policy and a model of the hosts (certificate name, groups, operational or not, server node, strict
+  outbound) and the API port. The server adds the parts of the topology and their invariants (CA bundle,
+  `static_host_map`, lighthouses, blocklist) when it makes the configuration bundle (step 6, plan 18).
+- Strict outbound: the outbound rules of a host are the inbound rules of the other hosts that accept its
+  certificate, with `host: <certificate name of the peer>`. Without strict outbound: `any` (the Nebula convention;
+  not a policy rule).
 
 ## Effects (review, 11)
 
-- The effect of a policy is the set of triples (source device, destination device, protocol/port range). The
-  compiler calculates it from the groups of the certificates, not from IP addresses.
+- The effect of a policy is the set of triples (source principal, destination host, protocol/port range). A
+  source principal is what a certificate carries: a group (also `u:<login>` and `mg:member`) or a certificate
+  name. The compiler calculates it from the compiled inbound rules, not from IP addresses. (Triples of devices
+  do not scale: with 100,000 devices, a rule from `any` to `any` gives 10^10 pairs.) A change of the members of
+  a principal is a change of certificates, which is also part of the effects.
 - The **reachability diff** of a change set is the difference of the two sets. The review shows it grouped, for
   example: "group:developers gets tcp/22 to 14 hosts (group:staging)".
-- The effects hash (16) is the SHA-256 of the sorted diff and of the list of changed hosts and certificates.
+- The effects hash (16) is the SHA-256 of the sorted diff and of the list of changed hosts and certificates, with
+  the compiler version (`internal/policy`, `Effects.Hash`). Changed hosts: hosts whose compiler output changes.
+  Changed certificates: hosts whose operational certificate changes (name, groups, operational or not).
 - The compiler has a version. A change of its output for the same input is a new compiler version and a new
   version of `ApplyChangeSet` (16).
 
@@ -90,4 +109,7 @@ one Nebula inbound rule:
 ## Tests
 
 Golden tests: example policies and their compiled Nebula firewalls (14). Property tests: the invariants are always
-present; `host: any` never appears for a policy rule; the reachability diff of a policy with itself is empty.
+present; `host: any` never appears for a policy rule; the reachability diff of a policy with itself is empty. A
+reference interpreter of this document is compared with the compiled firewall (with the Nebula match: `host` and
+`group` are alternatives) for random models and policies; strict outbound is compared with the inbound rules of
+the peers; the output does not depend on the order of the input.

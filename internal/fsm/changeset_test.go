@@ -195,7 +195,7 @@ func TestChangeSetApplied(t *testing.T) {
 		&raftv1.SetGroupMembers{GroupId: g.Id, UserIds: []string{n.owner.user}, DeviceIds: []string{n.owner.device}},
 		prf,
 		n.token("build token", "profile", prf.Id, "holding", 0),
-		&raftv1.SetPolicy{Text: "from group:developers to any allow tcp/22\n"},
+		&raftv1.SetPolicy{Text: "allow from group:developers to any tcp/22\n"},
 	), nil)))
 	for table, want := range map[string]int{"groups": 1, "user_groups": 1, "device_groups": 1, "profiles": 1,
 		"profile_groups": 1, "tokens": 2, "change_sets": 1, "change_set_approvals": 1, "revisions": 2} {
@@ -455,12 +455,34 @@ func TestGroupsAndTokens(t *testing.T) {
 	}
 }
 
+// TestPolicyCheck: SetPolicy is checked after all operations of the change set; later deletions are not blocked.
+func TestPolicyCheck(t *testing.T) {
+	n := newAdminNet(t)
+	set := func(text string) *raftv1.SetPolicy { return &raftv1.SetPolicy{Text: text} }
+	n.addProfileToken("srv", "auto", 0)
+	mustApply(t, n.apply(n.enroll("srv", "nas", nil)))
+	var nas string
+	if err := n.db.QueryRow(`SELECT id FROM devices WHERE name = 'nas'`).Scan(&nas); err != nil {
+		t.Fatal(err)
+	}
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(set("allow from any to any")), nil)), "policy: line 1: expected")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(set("allow from group:eng to any icmp\n")), nil)), "group:eng does not exist")
+	// The group made in the same change set, after the policy operation, is known.
+	g := n.group("eng")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(set("allow from group:eng, user:alice to device:nas icmp\n"), g), nil)))
+	// A later deletion of the group or a revocation of the device is not blocked by the policy.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.DeleteGroup{GroupId: g.Id}), nil)))
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDeviceState{DeviceId: nas, State: "revoked"}), nil)))
+	// A new policy text must be valid again.
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(set("allow from user:alice to device:nas icmp\n")), nil)), "device:nas does not exist")
+}
+
 // TestChangeSetDeterministic replays the whole log (with rejected entries) on a second node.
 func TestChangeSetDeterministic(t *testing.T) {
 	n := newAdminNet(t)
 	ann := n.addUser("ann", "admin")
 	g := n.group("eng")
-	n.apply(n.changeSet(n.owner, ops(g, &raftv1.SetPolicy{Text: "x"}), nil))
+	n.apply(n.changeSet(n.owner, ops(g, &raftv1.SetPolicy{Text: "allow from group:eng to any icmp\n"}), nil))
 	n.apply(n.changeSet(ann, ops(n.group("eng")), nil)) // rejected: name in use
 	n.apply(n.changeSet(n.owner, ops(&raftv1.SetDeviceState{DeviceId: ann.device, State: "revoked"}), nil))
 

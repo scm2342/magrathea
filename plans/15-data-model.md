@@ -134,8 +134,9 @@ Rules of `Apply` (Phase 1 step 4b, `internal/fsm`):
     tolerance. `RecordIssuedCerts` must make `reuse_after_ms` later when a node reports a certificate of the
     device that expires later (issue logs replicate asynchronously, 02).
   - `CreateToken` accepts only the modes that `EnrollDevice` version 1 supports (`auto`, `holding`, `approval`).
-  - `SetPolicy` stores the text. The compiler (step 5) adds the check of the text to this version, before the
-    first release. After the first release, a change of a command version is not permitted.
+  - `SetPolicy`: after all operations of the change set, the policy must parse, and its references must exist
+    (17). This check came with the compiler (step 5), before the first release. After the first release, a
+    change of a command version is not permitted.
 - **IDs** (`internal/ids`): prefixes `net`, `nod`, `usr`, `dev`, `grp`, `prf`, `tok`, `chg`, `crd`, `aud`, `ses`.
   The 128 bits are encoded as 26 Crockford base32 digits in upper case (as ULID).
 

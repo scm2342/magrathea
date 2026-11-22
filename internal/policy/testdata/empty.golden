@@ -1,0 +1,76 @@
+## dev_db
+pki:
+    disconnect_invalid: true
+firewall:
+    outbound:
+        - port: any
+          proto: any
+          host: any
+    inbound: []
+
+## dev_kiosk
+pki:
+    disconnect_invalid: true
+firewall:
+    outbound:
+        - port: any
+          proto: any
+          host: any
+    inbound: []
+
+## dev_laptop
+pki:
+    disconnect_invalid: true
+firewall:
+    outbound:
+        - port: any
+          proto: any
+          host: any
+    inbound: []
+
+## dev_nas
+pki:
+    disconnect_invalid: true
+firewall:
+    outbound:
+        - port: "4242"
+          proto: tcp
+          host: n1.home.internal
+    inbound: []
+
+## dev_ops
+pki:
+    disconnect_invalid: true
+firewall:
+    outbound:
+        - port: any
+          proto: any
+          host: any
+    inbound: []
+
+## dev_stage
+pki:
+    disconnect_invalid: true
+firewall:
+    outbound:
+        - port: any
+          proto: any
+          host: any
+    inbound: []
+
+## nod_1
+pki:
+    disconnect_invalid: true
+firewall:
+    outbound:
+        - port: any
+          proto: any
+          host: any
+    inbound:
+        - port: "4242"
+          proto: tcp
+          group: mg:bootstrap
+        - port: "4242"
+          proto: tcp
+          group: mg:member
+

@@ -12,7 +12,7 @@ import (
 func FuzzApply(f *testing.F) {
 	n := newAdminNet(f)
 	f.Add(n.enroll("token value", "laptop", nil))
-	f.Add(n.changeSet(n.owner, ops(n.group("eng"), &raftv1.SetPolicy{Text: "x"}), nil))
+	f.Add(n.changeSet(n.owner, ops(n.group("eng"), &raftv1.SetPolicy{Text: "allow from group:eng to any tcp/22\n"}), nil))
 	f.Add([]byte{})
 	f.Add([]byte{0x08, 0x01, 0x10, 0x07})
 	f.Fuzz(func(t *testing.T, entry []byte) {
