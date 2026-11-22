@@ -230,7 +230,7 @@ They then download the differences.
   each request with its identity key. Thus, a false source IP is not sufficient for an attack.
 - Admin API: A user session is necessary (local user with password + TOTP or passkey, or OIDC; refer to 13).
   The session is bound to the device identity key. RBAC roles control the access: `owner`, `admin`,
-  `approver`, `viewer` and `user` (manages only own devices).
+  `approver` (only pending devices and access requests), `viewer` and `user` (manages only own devices).
 - Enrollment endpoint (only for enrollment and fallback renewal): HTTPS with a public certificate (ACME), or a
   certificate that the join descriptor pins. Without a public certificate, pins are mandatory (ADR-0024). The
   endpoint must be reachable from new devices, but not necessarily from the internet.

@@ -775,7 +775,6 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "MCP also on the public endpoint?",
 ], size=14)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
-    "Android scope at the start?",
     "Web frontend: SvelteKit, React or htmx?",
     "max_replica_staleness = B (recommended)?",
     "Enrollment without quorum with IP pool leases?",
@@ -787,7 +786,6 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "Debug mode for service devices without a human?",
     "Metrics for each device: default off?",
     "Credentials on non-voter nodes?",
-    "Sessions and TOTP without quorum?",
 ], size=14)
 
 # 18 Current state

@@ -16,7 +16,7 @@
    (refer to 02).
 8. ~~Local users~~: **Decision:** local users are a full function (password, TOTP, passkeys). OIDC is optional
    (ADR-0026).
-9. **Android scope**: Only a client at the start? Or also approver and admin functions?
+9. ~~Android scope~~: **Decision:** client in Phase 5, approver functions in Phase 6 (ADR-0028).
 10. **Web frontend**: SvelteKit or React? Or htmx + server templates, because they are simpler? The local web
     server (ADR-0025) makes htmx possible. But a later desktop app (Wails) and the Android app cannot use
     server templates directly.
@@ -48,7 +48,8 @@
     offer a central page?
 26. ~~Risk classes~~: **Decision:** the defaults in 11 apply. No automatic approval for any class.
 27. **MCP over the public endpoint**: Only through Nebula (default), or also public, if the admin selects it?
-28. ~~MCP data minimization~~: **Decision:** hide email addresses and real names by default (refer to 11).
+28. ~~MCP data minimization~~: **Decision:** configurable. Defaults hide email addresses and real names. The admin
+    sets a maximum, and each user can show more for an own session (refer to 11).
 29. **Debug mode for service devices**: May the admin enable it without a human, if the profile permits it?
 30. **Metrics for each device** on the servers: off by default (cardinality)? For which fleet size is "on"
     acceptable?
@@ -91,10 +92,10 @@ with the context.
     does the admin give these hosts groups that are different from the gateway groups?
 45. **Remote MCP and bearer tokens** (11): OAuth access tokens are not bound to the device key. Do we use DPoP? Do
     we permit Streamable HTTP without a browser-trusted certificate (many MCP clients refuse it)?
-46. **Four-eyes roles** (11): Which roles count as "admin" for four-eyes: `owner`, `admin`, `approver`? Can an
-    `approver` approve high-risk changes?
-47. **Devices with more than one user** (13): Who owns the device? Can each local user log in with a different
-    Magrathea user? Which user does a debug-mode request go to?
+46. ~~Four-eyes roles~~: **Decision:** `owner` and `admin` count for four-eyes. `approver` decides only on pending
+    devices and access requests (refer to 11).
+47. ~~Devices with more than one user~~: **Decision:** one owner. Other local users can log in to the UIs, but the
+    network access stays the access of the owner (refer to 13).
 48. ~~Rate limits and lockout~~: **Decision:** only increasing delays for each user and each source address, and
     an alert. No lockout (refer to 02).
 
@@ -108,9 +109,8 @@ with the context.
     the expiry. L for the overlap is the largest lifetime of all profiles (refer to 08).
 52. ~~Certificates of server nodes~~: **Decision:** lifetime 30 days, renewal after 1/4 of the lifetime (refer to
     08).
-53. **Sessions in the cluster** (07, 13): The session cache is in memory on one node. Is a session valid on all
-    nodes? Can a user log in without quorum? TOTP replay protection needs a write: does a TOTP login thus need
-    quorum?
+53. ~~Sessions in the cluster~~: **Decision:** signed session tokens that each node accepts. TOTP replay check is
+    local and replicates asynchronously (refer to 13).
 54. ~~Life of pending and quarantined devices~~: **Decision:** they expire after 30 days (configurable). Refer to
     03.
 55. **`auto-restricted`** (03): The example group `mg:new-device` gives "only internet and DNS". Internet through

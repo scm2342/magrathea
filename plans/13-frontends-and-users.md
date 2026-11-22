@@ -96,7 +96,17 @@ settings and "add device".
     signature. The server binds the session to the device **and** to the local user. Thus, a different local
     user on the same device cannot use the session.
   - The agent signs only session requests in a fixed format. It never signs data that it does not know.
-  - Refer to 06, question 47 (devices with more than one user).
+- **Devices with more than one local user** (for example, a shared PC): The device has one owner (a user or a
+  service profile). The certificate has the groups of the owner. Thus, the network access of the device is the
+  access of the owner. Other local users can log in to the Magrathea UIs with their own accounts, for example for
+  admin work. Their login does not change the certificate. Debug-mode requests go to the owner.
+- **Sessions in the cluster**: A node issues a session token with a signature from its node key. Each node of the
+  cluster accepts it. The token has a short life (default: 12 hours) and is bound to the device key and the local
+  user. Thus, a login operates on any node, also without quorum. Logout and revocation of sessions replicate
+  through Raft.
+- **TOTP replay**: The node checks the last used time step locally and replicates it asynchronously. During a
+  partition, an attacker who sees a code could use it once more on a different node within the same 30-second
+  step. This is an accepted risk. Passkeys do not have this risk.
 - Step-up for risky changes uses the same credentials (refer to 11).
 
 ### Passkeys with the RP ID `localhost`

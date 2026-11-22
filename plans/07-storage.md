@@ -93,7 +93,7 @@ Voters and non-voters can do this. The other nodes then join the new cluster. Te
 | Private key of the node CA | local file (0600), at a later time TPM/HSM | Magrathea must never replicate it (refer to 02). |
 | Nebula key and certificate of the node | local file | They are specific to the node. |
 | Renewal events, audit log, local queue | **local** SQLite, append-only. The node sends them to the cluster later (batched Raft command) | Renewals must not need quorum. |
-| Rate-limit counters, session cache | memory | temporary data |
+| Rate-limit counters, session cache | memory | temporary data. Session tokens are signed, so each node can verify them (refer to 13). |
 
 The replicated database contains secrets: argon2id hashes, **TOTP seeds** (a TOTP seed is a shared secret, not a
 hash), the hashes of tokens, and the OIDC client secret. Each node, also each non-voter, has a full copy. Snapshots

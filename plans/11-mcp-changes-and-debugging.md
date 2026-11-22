@@ -56,9 +56,13 @@ The MCP server also supplies:
   - The MCP server marks data from clients as untrusted (ADR-0014).
 - **No approval through MCP elicitation.** The MCP client (the AI tool) controls the elicitation UI. Magrathea
   cannot trust that UI. Approval is possible only in a Magrathea UI.
-- **Data minimization**: By default, MCP hides email addresses and the real names of users. MCP shows users by
-  login name and ID. The admin can hide more fields (for example, underlay IPs, posture details) or show these
-  fields again.
+- **Data minimization**: The hidden fields are configurable. Defaults: MCP hides email addresses and the real
+  names of users. MCP shows users by login name and ID.
+  - The admin sets the default for each role, and the **maximum** that a user can show (for example, "email and
+    names permitted, underlay IPs never").
+  - The user can show more fields for an own MCP session, up to this maximum. Example: a user with a trusted local
+    model starts `magrathea mcp --show email,names`. The user can also hide more fields.
+  - The audit log records the fields that each session shows.
 - All MCP calls that propose or debug go into the audit log, with the session, the user and the MCP client name.
 - **OAuth for Streamable HTTP** (ADR-0027):
   - PKCE (S256) is mandatory. Redirect URIs must match exactly. Without a public web presence, only loopback
@@ -130,8 +134,10 @@ who gets which groups.
   risk classes and all sources (MCP, CLI scripts, integrations). A low-risk change is one click.
 - A user without an admin role can propose changes only to the own devices (settings, names). The user approves
   them in the own UI.
-- Four-eyes: the second approver must be a different user with a role that can approve this class. A second
-  session of the same user is not sufficient. Refer to 06, question 46 (which roles count as "admin").
+- Four-eyes: the second approver must be a different user with the role `owner` or `admin`. A second session of
+  the same user is not sufficient.
+- The role `approver` can only approve or deny pending devices and access requests. It cannot approve changes to
+  policies, groups, RBAC, the CA bundle or nodes.
 
 ### Versioned, audited configuration
 
