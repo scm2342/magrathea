@@ -110,6 +110,10 @@ settings and "add device".
   partition, an attacker who sees a code could use it once more on a different node within the same 30-second
   step. This is an accepted risk. Passkeys do not have this risk.
 - Step-up for risky changes uses the same credentials (refer to 11).
+- **TOTP can be turned off** for the network (setting `auth.totp`, a critical change set). Then Magrathea deletes
+  all TOTP seeds from the replicated state. Thus, a compromised node has no TOTP seeds (refer to 16). Magrathea
+  refuses the change if a user with the role `owner`, `admin` or `approver` would then have only a password as
+  credential (passkeys from Phase 6, OIDC from Phase 7). Recovery codes stay.
 
 Security keys in the TUI and the CLI: The binary has no cgo, and CTAP through USB HID usually needs cgo. Thus,
 the TUI and the CLI use password + TOTP. For a passkey or a security key, `magrathea login --webauthn` opens the

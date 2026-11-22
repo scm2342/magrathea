@@ -147,4 +147,6 @@ with the context.
 69. **Passkey step-up for critical changes** (11, 16; from Phase 6): Only a passkey step-up protects against a
     compromised credential node (16). When passkeys are available, do we require a passkey step-up for the risk
     class `critical` (CA bundle, nodes, RBAC)? Until Phase 6, password + TOTP is the only step-up.
+    Decided now (2026-11-22): keep TOTP until Phase 6; no earlier public-key step-up. The admin can turn TOTP off
+    for the network (13), which removes the TOTP seeds from the state.
 

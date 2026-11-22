@@ -25,7 +25,7 @@ commands for Phase 1. It is the base for the database schema and for `proto/magr
 
 | Entity | Main fields | Notes |
 |--------|-------------|-------|
-| **Network** | id, name, cidr4, cidr6, dns_zone, cert_version (2), created | Created by `server init`. |
+| **Network** | id, name, cidr4, cidr6, dns_zone, cert_version (2), auth settings (`auth.totp`: enabled, disabled), created | Created by `server init`. |
 | **Node** | id, name, role (voter, nonvoter), overlay IPs, underlay endpoints, api_pubkey (Ed25519), tls_spki, credentials (bool), state | Phase 1: one voter. |
 | **NodeCA** | fingerprint, node_id, certificate (public part), not_after, state (active, retiring, removed, compromised) | The private key is only on the node (07). |
 | **Manifest** | version, body (bytes), signatures | Refer to 16. The newest version is the current manifest. |
