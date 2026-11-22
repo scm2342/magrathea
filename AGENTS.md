@@ -77,8 +77,8 @@ resilience as Nebula.
 
 ### Git
 
-- The private Gitea is only the git hosting; there is no CI server (ADR-0034). Commit on `main`. Push only when
-  the user asks. Run `check` before a push.
+- The private Gitea is only the git hosting; there is no CI server (ADR-0034). Commit on `main`. Agents do not
+  push: the sandbox has no SSH keys, and the user pushes. Tell the user when `check` passed for the commits.
 - One commit for each logical change. The subject says what was decided or changed; the body lists the
   question numbers or ADRs.
 - Do not commit temporary reports (for example, assessments in Typst or PDF) unless the user asks.
