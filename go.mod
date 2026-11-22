@@ -4,6 +4,7 @@ go 1.27.4
 
 require (
 	connectrpc.com/connect v1.21.1
+	filippo.io/age v1.3.2
 	github.com/slackhq/nebula v1.12.0
 	google.golang.org/protobuf v1.36.12
 )
@@ -11,6 +12,7 @@ require (
 require (
 	dario.cat/mergo v1.0.2 // indirect
 	filippo.io/bigmod v0.1.0 // indirect
+	filippo.io/hpke v0.4.0 // indirect
 	github.com/DefinedNet/dnsconfig v0.0.0-20261028201825-617c971e7a6a // indirect
 	github.com/DefinedNet/netlink v1.3.2-dn.1 // indirect
 	github.com/Microsoft/go-winio v0.6.4 // indirect

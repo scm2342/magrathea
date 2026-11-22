@@ -69,7 +69,8 @@
             command = ''
               f="$PRJ_ROOT/nix/magrathea.nix"
               sed -i 's|  vendorHash = "sha256-[^"]*";|  vendorHash = lib.fakeHash;|' "$f"
-              h=$(nix build "$PRJ_ROOT#magrathea" --no-link 2>&1 | grep -oE 'got: +sha256-[A-Za-z0-9+/=]+' | awk '{print $2}')
+              # nix build fails on purpose (hash mismatch); with pipefail, accept that.
+              h=$({ nix build "$PRJ_ROOT#magrathea" --no-link 2>&1 || true; } | grep -oE 'got: +sha256-[A-Za-z0-9+/=]+' | awk '{print $2}' || true)
               if [ -z "$h" ]; then echo "no new hash found; is the file in git (git add)?"; exit 1; fi
               sed -i "s|  vendorHash = lib.fakeHash;|  vendorHash = \"$h\";|" "$f"
               echo "vendorHash = $h"

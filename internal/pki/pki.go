@@ -1,0 +1,182 @@
+// Package pki makes the node CAs, the Nebula keys and the host certificates (plans/02, plans/17, ADR-0006,
+// ADR-0007). Certificates are Nebula v2 certificates with Curve25519 (spike v1-v2, plans/15).
+package pki
+
+import (
+	"crypto/ecdh"
+	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"net/netip"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/slackhq/nebula/cert"
+)
+
+// System groups (plans/15, plans/17).
+const (
+	GroupMember     = "mg:member"    // each operational certificate; the policy selector "any"
+	GroupBootstrap  = "mg:bootstrap" // the only group of a bootstrap certificate
+	UserGroupPrefix = "u:"           // per-user groups u:<login>
+	SystemPrefix    = "mg:"
+)
+
+// ClockTolerance: notBefore is this much before the time of issue (plans/08).
+const ClockTolerance = time.Hour
+
+var groupName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// Errors of the issuer.
+var (
+	ErrBeyondCA       = errors.New("pki: certificate would expire after its CA")
+	ErrInvalidRequest = errors.New("pki: invalid certificate request")
+)
+
+// CA is a node CA with its private key (the key never leaves the node, ADR-0006).
+type CA struct {
+	Cert cert.Certificate
+	key  ed25519.PrivateKey
+}
+
+// NewCA makes a self-signed v2 CA without constraints, valid from now - ClockTolerance for lifetime.
+func NewCA(name string, lifetime time.Duration, now time.Time) (*CA, error) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	tbs := &cert.TBSCertificate{
+		Version:   cert.Version2,
+		Name:      name,
+		IsCA:      true,
+		NotBefore: now.Add(-ClockTolerance).Truncate(time.Second),
+		NotAfter:  now.Add(lifetime).Truncate(time.Second),
+		PublicKey: pub,
+		Curve:     cert.Curve_CURVE25519,
+	}
+	c, err := tbs.Sign(nil, cert.Curve_CURVE25519, priv)
+	if err != nil {
+		return nil, err
+	}
+	return &CA{Cert: c, key: priv}, nil
+}
+
+// LoadCA reads a CA from its PEM certificate and its PEM signing key, and checks that they match.
+func LoadCA(certPEM, keyPEM []byte) (*CA, error) {
+	c, _, err := cert.UnmarshalCertificateFromPEM(certPEM)
+	if err != nil {
+		return nil, err
+	}
+	if !c.IsCA() {
+		return nil, errors.New("pki: not a CA certificate")
+	}
+	key, _, curve, err := cert.UnmarshalSigningPrivateKeyFromPEM(keyPEM)
+	if err != nil {
+		return nil, err
+	}
+	if curve != cert.Curve_CURVE25519 || len(key) != ed25519.PrivateKeySize {
+		return nil, errors.New("pki: unsupported CA key")
+	}
+	priv := ed25519.PrivateKey(key)
+	if !c.CheckSignature(priv.Public().(ed25519.PublicKey)) {
+		return nil, errors.New("pki: the CA key does not match the CA certificate")
+	}
+	return &CA{Cert: c, key: priv}, nil
+}
+
+// MarshalPEM returns the CA certificate and the private key as PEM.
+func (ca *CA) MarshalPEM() (certPEM, keyPEM []byte, err error) {
+	certPEM, err = ca.Cert.MarshalPEM()
+	if err != nil {
+		return nil, nil, err
+	}
+	return certPEM, cert.MarshalSigningPrivateKeyToPEM(cert.Curve_CURVE25519, ca.key), nil
+}
+
+// HostCertRequest describes a host certificate (bootstrap or operational, ADR-0007).
+type HostCertRequest struct {
+	Name           string // FQDN of the device (plans/02)
+	Networks       []netip.Prefix
+	UnsafeNetworks []netip.Prefix
+	Groups         []string
+	PublicKey      []byte // X25519, 32 bytes
+	Lifetime       time.Duration
+}
+
+// Issue signs a host certificate with the times from now. It refuses a certificate that would expire after the
+// CA. Note: Nebula also checks that the CA is valid at the real time of signing.
+func (ca *CA) Issue(req HostCertRequest, now time.Time) (cert.Certificate, error) {
+	if len(req.PublicKey) != 32 || req.Name == "" || len(req.Networks) == 0 || req.Lifetime <= 0 {
+		return nil, ErrInvalidRequest
+	}
+	notAfter := now.Add(req.Lifetime).Truncate(time.Second)
+	if notAfter.After(ca.Cert.NotAfter()) {
+		return nil, ErrBeyondCA
+	}
+	tbs := &cert.TBSCertificate{
+		Version:        cert.Version2,
+		Name:           req.Name,
+		Networks:       req.Networks,
+		UnsafeNetworks: req.UnsafeNetworks,
+		Groups:         req.Groups,
+		NotBefore:      now.Add(-ClockTolerance).Truncate(time.Second),
+		NotAfter:       notAfter,
+		PublicKey:      req.PublicKey,
+		Curve:          cert.Curve_CURVE25519,
+	}
+	return tbs.Sign(ca.Cert, cert.Curve_CURVE25519, ca.key)
+}
+
+// NewNebulaKey makes a Nebula key pair (X25519). The private key never leaves the device (plans/02).
+func NewNebulaKey() (pub, priv []byte, err error) {
+	k, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, nil, err
+	}
+	return k.PublicKey().Bytes(), k.Bytes(), nil
+}
+
+// MarshalNebulaPrivateKeyPEM encodes a Nebula private key for pki.key.
+func MarshalNebulaPrivateKeyPEM(priv []byte) []byte {
+	return cert.MarshalPrivateKeyToPEM(cert.Curve_CURVE25519, priv)
+}
+
+// CheckGroupName reports whether name can be an admin group: a DNS label without a reserved prefix.
+func CheckGroupName(name string) error {
+	if strings.HasPrefix(name, SystemPrefix) || strings.HasPrefix(name, UserGroupPrefix) {
+		return fmt.Errorf("%w: group %q has a reserved prefix", ErrInvalidRequest, name)
+	}
+	if !groupName.MatchString(name) {
+		return fmt.Errorf("%w: group %q is not a DNS label", ErrInvalidRequest, name)
+	}
+	return nil
+}
+
+// OperationalGroups returns the groups of an operational certificate (plans/17): the groups of the profile, of
+// the device and of the owner, the per-user group of the owner (if any), and mg:member. Sorted, each once.
+func OperationalGroups(profile, device, owner []string, ownerLogin string) ([]string, error) {
+	var out []string
+	for _, list := range [][]string{profile, device, owner} {
+		for _, g := range list {
+			if err := CheckGroupName(g); err != nil {
+				return nil, err
+			}
+			out = append(out, g)
+		}
+	}
+	if ownerLogin != "" {
+		if !groupName.MatchString(ownerLogin) {
+			return nil, fmt.Errorf("%w: login %q", ErrInvalidRequest, ownerLogin)
+		}
+		out = append(out, UserGroupPrefix+ownerLogin)
+	}
+	out = append(out, GroupMember)
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+// BootstrapGroups returns the groups of a bootstrap certificate (ADR-0007).
+func BootstrapGroups() []string { return []string{GroupBootstrap} }
