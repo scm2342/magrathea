@@ -76,11 +76,13 @@ Notes:
 renew on a node of the minority side. This is the AP tradeoff. Nebula has the same behavior: a blocklist change
 has an effect only on the hosts that receive it.
 
-The optional setting `max_replica_staleness` changes this behavior. Assume that a node has no contact with the
-leader for longer than this time. The node then renews only the certificates that existed at its last
-synchronization. This is a conflict between security and resilience (refer to 01, *Design priorities*).
-Default: on, with a value equal to the outage budget B of each profile. The admin can change it. Normal outages thus have no effect. Only a node
-that is isolated for a long time stops new issues for revoked devices.
+The setting `max_replica_staleness` changes this behavior. Assume that the data of a node is older than this
+time. The node cannot know which devices were revoked after that time. Thus, it stops all renewals of device
+certificates and shows an alert. The agents then use other nodes from their endpoint list. The node continues
+to renew its own certificate and to supply configurations, DNS and the API for reads. This is a conflict between
+security and resilience (refer to 01, *Design priorities*). Default: on, with a value equal to the outage budget
+B of each profile. The admin can change it. Normal outages thus have no effect. A device in a partition with only
+stale nodes operates for B + B (staleness, then the outage budget) after the last synchronization.
 
 The node measures the staleness from the time of its **last applied** log entry that the leader confirmed. It
 does not measure it from the last contact (ADR-0027). Example: an old node that cannot apply a new command type
@@ -159,9 +161,9 @@ magrathea agent            (supervisor and control loop: enrollment, renewal, co
 - Do rolling upgrades without downtime. Servers and agents are compatible with version N-1.
 - Raft commands have a version. A node does not apply commands that it does not know. It stops at that log index
   until you upgrade it. But it **continues to renew certificates** from its replica. `max_replica_staleness`
-  also applies to this node (refer to G3). Thus, after the time `max_replica_staleness`, the node stops new
-  issues for devices that it does not know. Revocations after that log index have no effect on this node until
-  you upgrade it. Refer to 06, question 42.
+  also applies to this node (refer to G3). Thus, the node renews for the time `max_replica_staleness` after its
+  last applied entry. Then it stops all device renewals and shows an alert until you upgrade it. A rolling
+  upgrade must thus finish within B.
 
 ## Test matrix (in CI from Phase 3)
 

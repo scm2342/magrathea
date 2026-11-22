@@ -59,7 +59,7 @@
 ### IP pool leases
 
 Enrollment of a device needs an IP. Without quorum, the cluster cannot allocate an IP. Thus, each node holds a
-**lease on a small IP pool** (for example, 64 addresses).
+**lease on a small IP pool** (default: 64 addresses, configurable).
 
 - The node gets the lease through Raft when quorum is available.
 - Without quorum, the node allocates IPs only from its own pool. Thus, two nodes cannot allocate the same IP.
@@ -101,7 +101,12 @@ hash), the hashes of tokens, and the OIDC client secret. Each node, also each no
 and backups (`VACUUM INTO`) contain the same secrets. Thus:
 - Encrypt backups. Keep them with the same protection as a node CA key.
 - Use the highest protection level for each node (refer to 02, *What a compromised node can do*).
-- Refer to 06, question 41 (credentials on non-voters).
+- **Credential nodes**: Each node has the setting `credentials: yes | no`. Default: `yes` for voters, `no` for
+  non-voters. The FSM encrypts the credential records (hashes, TOTP seeds, OIDC client secret) with a credential
+  key. Only nodes with `credentials: yes` have this key. Other nodes store the encrypted records, but they cannot
+  read them. They forward logins to a credential node. A login thus needs one reachable credential node, not
+  quorum. When a node loses the setting, Magrathea makes a new credential key. A change of the setting is a
+  critical change set.
 
 The device identity keys are only on the devices: in the local state directory of the agent, or in the
 Android Keystore.

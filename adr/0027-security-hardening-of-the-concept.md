@@ -31,7 +31,8 @@ of the requirements. Each item below closes one gap. The plans contain the detai
    channels have signed descriptors. Approvers compare a verification code. Device-grant logins need a
    confirmation on another device of the user, if one exists. The server binds the OIDC `state` to the device.
    (03, 13)
-8. **Staleness.** `max_replica_staleness` starts at the last applied log entry, not at the last contact. (08)
+8. **Staleness.** `max_replica_staleness` starts at the last applied log entry, not at the last contact. After
+   this time, the node stops all device renewals, because it cannot know the revocations. (08)
 9. **DNS.** User devices get names only below `<user>.<zone>`. Admin records have priority. Each client gets a
    zone view with only the hosts that it can reach. (10)
 10. **Routing.** `exit:` rules do not include the local, private, link-local and metadata networks of the exit

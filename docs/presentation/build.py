@@ -782,7 +782,6 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "Public join page, or only own join hosts?",
     "Debug mode for service devices without a human?",
     "Metrics for each device: default off?",
-    "Credentials on non-voter nodes?",
 ], size=14)
 
 # 18 Current state

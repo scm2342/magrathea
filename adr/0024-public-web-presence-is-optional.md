@@ -27,8 +27,9 @@ also operate for them. Magrathea must not depend on a central service that we op
   get the token.
 - The endpoints in the descriptor can be IP addresses and ports. If an endpoint has no public TLS certificate,
   `pins` are mandatory. The client refuses such a descriptor without pins.
-- The pins are the SPKI hashes of the TLS keys of the server nodes, or the key of the offline cluster root
-  (refer to 06, question 5). The client accepts a connection when one pin matches.
+- With the offline root, the pin is the root key. The root signs the TLS certificates of the nodes. Thus, a
+  change of the nodes does not make old descriptors invalid. Without the offline root, the pins are the SPKI
+  hashes of the TLS keys of all current nodes. The client accepts a connection when one pin matches.
 - Magrathea signs each join file and each `MGJ1` QR code. With an offline cluster root, the confirmation
   screen shows the organization as verified. Without it, the screen shows the fingerprint of the network. The
   user can compare this fingerprint through a different channel.

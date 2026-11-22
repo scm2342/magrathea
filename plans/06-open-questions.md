@@ -52,8 +52,7 @@
 30. **Metrics for each device** on the servers: off by default (cardinality)? For which fleet size is "on"
     acceptable?
 31. **Telemetry of service devices**: Is "export through OTLP if the profile permits it" sufficient?
-32. **Pins**: Do the pins contain the TLS keys of all server nodes, or only the key of the offline cluster root?
-    The root key is stable, but it needs the offline root (question 5). Refer to ADR-0024.
+32. ~~Pins~~: **Decision:** the offline root key if it exists, else the TLS keys of all current nodes (ADR-0024).
 33. **Security keys in the TUI and the CLI**: CTAP through USB HID usually needs cgo (libfido2). Do we use a
     pure-Go HID implementation, only on Linux? Or only password + TOTP in the TUI?
 34. **Passkeys with the RP ID `localhost`**: Are the mitigations in 13 sufficient? Or do we permit passkeys only
@@ -78,12 +77,10 @@ with the context.
 40. **App Links for join hosts of organizations** (03): App Links need the host name in the app manifest. Do we
     operate a central join host (refer to question 25) for direct app opening? Or do we accept the "Continue in
     app" button for all other hosts?
-41. **Credentials on non-voters** (07, 13): Each node has the TOTP seeds and the password hashes. Many small
-    lighthouses (non-voters) thus increase the attack surface. Do non-voters get a replica without credentials
-    (for example, encrypted with a key that only voters have)? Or must each node have the same protection?
-42. **Upgrades and revocation** (08): A node that cannot apply a new command type stops at that index. It
-    continues to renew, but it does not see later revocations. Is `max_replica_staleness` sufficient? Or does the
-    node stop renewals immediately when it cannot apply a command?
+41. ~~Credentials on non-voters~~: **Decision:** a setting for each node. Default: voters have the credentials,
+    non-voters store them encrypted and forward logins (refer to 07).
+42. ~~Upgrades and revocation~~: **Decision:** a node that cannot apply renews for B after its last applied entry,
+    then stops all device renewals (refer to 08).
 43. ~~Zone view for each host~~: **Decision:** filtered by default. The admin can turn on the full zone (refer
     to 10).
 44. **Traffic from site networks into the overlay** (10): Do we permit it at all with real routing? If yes, how
@@ -115,9 +112,8 @@ with the context.
     which exit node? Does Magrathea make these rules, or must the admin write them?
 56. ~~CA bundle size~~: **Decision:** maximum 16 CAs (configurable). Voters always have a CA; non-voters while the
     bundle has space (refer to 02).
-57. **IP allocation** (07): How large is a pool lease? What happens with a burst of enrollments (autoscaling)
-    without quorum, when the pool is empty? How does allocation work for IPv6 and v2 certificates with more than
-    one network?
+57. ~~IP allocation~~: **Decision:** lease of 64 addresses for each node, configurable (refer to 07). IPv6 and v2
+    details come with the Phase 0 spike for v2 certificates.
 58. ~~Clock source of the nodes~~: **Decision:** a node stops issuing when its clock differs by more than 5
     minutes from the other nodes (refer to 08).
 59. ~~Audit log retention~~: **Decision:** 1 year for the audit log; issue logs until 90 days after the expiry
