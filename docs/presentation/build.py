@@ -461,7 +461,7 @@ table(s, Inches(6.9), BODY_TOP + Inches(0.5), Inches(5.83), ["Mode", "Effect"], 
     ["required", "on; locked in the UI (compliance, not security)"],
 ], [1.6, 4.2], size=13, row_h=0.45)
 add_text(s, Inches(6.9), BODY_TOP + Inches(2.9), Inches(5.83), Inches(2.4), [
-    "Settings: allow local network (default on), kill switch (default off).",
+    "Settings: allow local network (default on), kill switch (default: off for default-on, on for required).",
     "The agent must prevent routing loops (fwmark, excludeRoute). Phase 0 spike.",
     "Policy: allow from group:remote to exit:eu-1 any.",
 ], size=15)
