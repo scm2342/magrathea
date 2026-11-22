@@ -99,7 +99,7 @@ Each device has two types of certificate. Both use the **same** identity key and
 
 | Certificate | Lifetime | Groups | Purpose |
 |-------------|----------|--------|---------|
-| **Bootstrap certificate** | long (for example, 90–365 days) | only `mg:bootstrap` | lets the device connect only to the Magrathea API on server nodes |
+| **Bootstrap certificate** | long (default 90 days, the admin can change it for each profile) | only `mg:bootstrap` | lets the device connect only to the Magrathea API on server nodes |
 | **Operational certificate** | outage budget + renewal interval (refer to 08) | the real groups of the device | all other traffic |
 
 - The firewall rules from Magrathea accept `mg:bootstrap` only at the Magrathea API port of the server nodes.
@@ -112,6 +112,11 @@ Each device has two types of certificate. Both use the **same** identity key and
 - The admin does not set the lifetime directly. The admin sets the **outage budget B** in the profile. B is the
   time that the fleet must operate when no Magrathea node is reachable. The lifetime is B plus the renewal
   interval. Refer to [08-resilience.md](08-resilience.md), G4.
+- The agent renews the bootstrap certificate after 1/2 of its lifetime, together with a normal renewal.
+  Magrathea does not renew it for a suspended or revoked device. A device that is offline for longer than the
+  lifetime uses the public HTTPS fallback.
+- The certificate `name` is the FQDN of the device in the overlay zone (for example,
+  `laptop.alice.acme.internal`, refer to 10). Each name is unique. The name is visible to all peers.
 - The agent renews the operational certificate after 1/4 of its lifetime, with a random delay. If the
   certificate expires, the agent uses the bootstrap certificate to connect to Magrathea. Then the agent renews.
 - If the bootstrap certificate is also expired, or if the overlay does not operate, the agent uses **public
@@ -203,5 +208,7 @@ They then download the differences.
   certificate that the join descriptor pins. Without a public certificate, pins are mandatory (ADR-0024). The
   endpoint must be reachable from new devices, but not necessarily from the internet.
 - Rate limits from Phase 1 (ADR-0027): for each source address, each token and each user, on enrollment,
-  login, TOTP and fallback renewal. Login attempts have an increasing delay. The server limits the number of
+  login, TOTP and fallback renewal. Login attempts have an increasing delay for each user and each source address. There is no lockout,
+  because a lockout lets an attacker block a known user (for example, the only owner). Many failures cause an
+  alert. The server limits the number of
   parallel argon2id operations. Thus, password guessing and CPU exhaustion are difficult.

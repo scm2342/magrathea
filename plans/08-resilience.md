@@ -38,9 +38,11 @@ worst case:       a host renews immediately before the outage → it operates fo
 
 | Profile | B (default) | L | Reason |
 |---------|-------------|---|--------|
-| laptop, phone | 3 days | 4 days | Expiry revokes access in some days. For urgent cases, use the blocklist. |
-| server | 7 days | approximately 9 days | Servers must operate during a long weekend with control-plane problems. |
+| laptop, phone | 1 day | 32 hours | Expiry revokes access in less than 2 days. For urgent cases, use the blocklist. |
+| server | 3 days | 4 days | Servers must operate during a weekend with control-plane problems. |
 | lighthouse, relay, Magrathea node | no limit | issued by the node itself | A server node signs its own certificates with its own CA. Thus, its certificate does not expire while the node runs. |
+
+The admin can change B for each profile (ADR-0007). The values above are the defaults.
 
 Notes:
 - Magrathea sets `notBefore` to 1 hour before the time of issue. This prevents problems from small clock errors.

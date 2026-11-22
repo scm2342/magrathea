@@ -1,8 +1,8 @@
 # 06 – Open questions
 
 1. ~~Language~~: **Decision: Go.**
-2. **Default outage budget**: Is 3 days for laptops and 7 days for servers correct (refer to 08)? A longer budget
-   gives more resilience. A shorter budget gives faster revocation through expiry.
+2. ~~Default outage budget~~: **Decision:** 1 day for laptops and phones, 3 days for servers. The admin can
+   change B for each profile (refer to 08).
 3. **Bootstrap path**: Do we accept "bootstrap certificate through Nebula + public HTTPS as the last fallback"?
    Or is the public endpoint optional, with enrollment only on a separate public host? **Partly decided
    (ADR-0024):** the endpoint does not need a public certificate or the internet. It must be reachable from new
@@ -22,8 +22,7 @@
     server (ADR-0025) makes htmx possible. But a later desktop app (Wails) and the Android app cannot use
     server templates directly.
 11. ~~License~~: **Decision:** MIT or Apache-2.0, at the choice of the user (ADR-0029).
-12. **Names in certificates**: Is the certificate `name` `<user>/<device>` or the FQDN of the device? The
-    lighthouse DNS of Nebula uses this name.
+12. ~~Names in certificates~~: **Decision:** the FQDN of the device in the overlay zone (refer to 02 and 10).
 13. **Storage**: hashicorp/raft + SQLite state machine (proposal, refer to 07), or embedded etcd?
 14. **`max_replica_staleness`**: This is a conflict between security and resilience. Refer to 08, G3.
     **Recommendation:** default on, with a long value (for example, equal to the outage budget B). Thus, a
@@ -100,14 +99,13 @@ with the context.
     `approver` approve high-risk changes?
 47. **Devices with more than one user** (13): Who owns the device? Can each local user log in with a different
     Magrathea user? Which user does a debug-mode request go to?
-48. **Rate limits and lockout** (02): Lockout after N failures makes a denial of service against a known user
-    possible. Do we use only delays, or also lockout? Which values?
+48. ~~Rate limits and lockout~~: **Decision:** only increasing delays for each user and each source address, and
+    an alert. No lockout (refer to 02).
 
 ### Unclear parts of the concept
 
-49. **Bootstrap certificate renewal** (02): When does the agent renew the bootstrap certificate? Which lifetime
-    is the default (90 or 365 days)? Is it renewed for a suspended device? Does the device keep the old
-    bootstrap certificate after a renewal?
+49. ~~Bootstrap certificate renewal~~: **Decision:** default lifetime 90 days, configurable for each profile.
+    Renewal after 1/2 of the lifetime. No renewal for suspended or revoked devices (refer to 02).
 50. **Rotation of the device keys** (01, 02): The identity key has a long life and never changes. How does a
     device change its keys (for example, after a suspected compromise) without a new enrollment? Does the IP
     stay the same?

@@ -341,7 +341,7 @@ add_text(s, Inches(6.4), BODY_TOP, Inches(6.4), Inches(5.3), [
 # 7 Certificate lifecycle
 s = new_slide("Certificate lifecycle and outage budget", "ADR-0007")
 table(s, MARGIN, BODY_TOP, Inches(6.6), ["Certificate", "Lifetime", "Groups"], [
-    ["!Bootstrap", "long (90–365 days)", "only mg:bootstrap → only the Magrathea API"],
+    ["!Bootstrap", "long (default 90 days)", "only mg:bootstrap → only the Magrathea API"],
     ["!Operational", "B + renewal interval", "the real groups of the device"],
 ], [1.6, 2.0, 3.6], size=14, row_h=0.6)
 add_text(s, MARGIN, BODY_TOP + Inches(2.1), Inches(6.6), Inches(3.2), [
@@ -356,8 +356,8 @@ box(s, Inches(7.6), BODY_TOP + Inches(0.55), Inches(5.1), Inches(1.05),
     ["L = B + R", "R = 1/4 of L   →   the fleet operates for ≥ B without any Magrathea node"],
     fill=WHITE, line=NAVY, size=16)
 table(s, Inches(7.6), BODY_TOP + Inches(1.9), Inches(5.1), ["Profile", "B (default)", "L"], [
-    ["laptop, phone", "3 days", "4 days"],
-    ["server", "7 days", "≈ 9 days"],
+    ["laptop, phone", "1 day", "32 hours"],
+    ["server", "3 days", "4 days"],
     ["lighthouse, node", "no limit", "self-issued"],
 ], [2.2, 1.5, 1.4], size=14, row_h=0.5)
 
@@ -769,13 +769,11 @@ for i, part in enumerate((rows[:half], rows[half:])):
 # 17 Open questions
 s = new_slide("Open questions", "plans/06")
 add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
-    "Default outage budget: 3 days / 7 days?",
     "Bootstrap path: public HTTPS as last fallback?",
+    "Trust anchor without the offline root?",
+    "Policy language: grammar and selectors?",
     "Must each lighthouse run Magrathea?",
-    "Offline root key: mandatory (recommended)?",
-    "More than one network for each cluster in v1?",
     "Strict outbound firewall rules?",
-    "Local users or OIDC only?",
     "Default overlay DNS zone?",
     "Kill switch default for exit nodes?",
     "Desktop URL handler for join links?",
@@ -785,8 +783,6 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "Android scope at the start?",
     "Web frontend: SvelteKit, React or htmx?",
-    "License: MIT/Apache-2.0 or AGPL?",
-    "Names in certificates?",
     "max_replica_staleness = B (recommended)?",
     "Enrollment without quorum with IP pool leases?",
     "Which package hosting service? Self-update?",
@@ -797,6 +793,8 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "Which fields does MCP hide by default?",
     "Debug mode for service devices without a human?",
     "Metrics for each device: default off?",
+    "Credentials on non-voter nodes?",
+    "Sessions and TOTP without quorum?",
 ], size=14)
 
 # 18 Current state
