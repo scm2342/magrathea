@@ -1,0 +1,168 @@
+// Package fsm is the replicated state machine (plans/07, plans/15, plans/16). Each Raft log entry is a signed
+// envelope with one typed command. Apply is deterministic: it does not read the clock and does not make random
+// values. All nodes thus have the same state at the same index.
+//
+// Apply has three results:
+//   - applied: the command changed the state.
+//   - rejected: the command is invalid (signature, content, state). It changes nothing, but the rejection is
+//     recorded. All nodes reject the same entries, because the checks only use the entry and the state.
+//   - error: the node must stop. Either the command type or version is unknown to this binary (plans/08: a node
+//     stops at an entry that it does not know, and continues after an upgrade), or the database failed. The
+//     applied index does not change, so the node applies the entry again after the restart.
+package fsm
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+)
+
+// maxEntrySize is the largest entry: a signed body of the maximum size and its signatures.
+const maxEntrySize = sign.MaxBodySize + 1<<20
+
+// ErrUnknownCommand means that this binary does not know the command type or version of an entry.
+var ErrUnknownCommand = errors.New("fsm: unknown command type or version")
+
+// Config is the configuration of the state machine.
+type Config struct {
+	// NetworkFingerprint is the trust anchor: the SHA-256 of the body of manifest version 1 (plans/16). The
+	// first node calculates it at `server init`; other nodes get it from the join descriptor or the invitation.
+	NetworkFingerprint []byte
+}
+
+// FSM applies log entries to the state database (store.KindState).
+type FSM struct {
+	db  *sql.DB
+	cfg Config
+}
+
+// New returns a state machine on db.
+func New(db *sql.DB, cfg Config) (*FSM, error) {
+	if len(cfg.NetworkFingerprint) != 32 {
+		return nil, errors.New("fsm: the network fingerprint must have 32 bytes")
+	}
+	return &FSM{db: db, cfg: cfg}, nil
+}
+
+// Result is the result of Apply.
+type Result struct {
+	Index   uint64
+	Skipped bool   // the entry was applied before (index <= applied index)
+	Reason  string // not empty: the command was rejected
+}
+
+// Rejected reports whether the command was rejected.
+func (r Result) Rejected() bool { return r.Reason != "" }
+
+// rejection is the error of a handler for an invalid command.
+type rejection struct{ reason string }
+
+func (r *rejection) Error() string { return "rejected: " + r.reason }
+
+func reject(format string, args ...any) error { return &rejection{fmt.Sprintf(format, args...)} }
+
+// handler applies one command. It returns a *rejection for an invalid command; other errors stop the node.
+type handler func(ctx context.Context, a *apply) error
+
+// apply is the context of one entry.
+type apply struct {
+	tx    *sql.Tx
+	cfg   *Config
+	index uint64
+	env   *raftv1.Envelope
+}
+
+// commands lists the command versions that this binary knows.
+var commands = map[raftv1.CommandType]map[uint32]handler{
+	raftv1.CommandType_COMMAND_TYPE_INIT_NETWORK: {1: applyInitNetwork},
+}
+
+// AppliedIndex returns the index and term of the last applied entry.
+func (f *FSM) AppliedIndex(ctx context.Context) (index, term uint64, err error) {
+	err = f.db.QueryRowContext(ctx, `SELECT applied_index, applied_term FROM fsm_state`).Scan(&index, &term)
+	return index, term, err
+}
+
+// Apply applies the log entry data at index and term, in one transaction.
+func (f *FSM) Apply(ctx context.Context, index, term uint64, data []byte) (res Result, err error) {
+	res.Index = index
+	tx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		return res, err
+	}
+	defer func() {
+		if err != nil || res.Skipped {
+			tx.Rollback()
+		}
+	}()
+	var applied uint64
+	if err := tx.QueryRowContext(ctx, `SELECT applied_index FROM fsm_state`).Scan(&applied); err != nil {
+		return res, err
+	}
+	if index <= applied {
+		res.Skipped = true
+		return res, nil
+	}
+
+	env := &raftv1.Envelope{}
+	var h handler
+	if len(data) > maxEntrySize {
+		res.Reason = "entry too large"
+	} else if err := proto.Unmarshal(data, env); err != nil {
+		res.Reason = "malformed envelope"
+	} else if h = commands[env.GetType()][env.GetVersion()]; h == nil {
+		return res, fmt.Errorf("%w: entry %d: %s version %d", ErrUnknownCommand, index, env.GetType(), env.GetVersion())
+	}
+
+	if h != nil {
+		if _, err := tx.ExecContext(ctx, `SAVEPOINT command`); err != nil {
+			return res, err
+		}
+		herr := h(ctx, &apply{tx: tx, cfg: &f.cfg, index: index, env: env})
+		if r := asRejection(herr); r != nil {
+			res.Reason = r.reason
+			if _, err := tx.ExecContext(ctx, `ROLLBACK TO command`); err != nil {
+				return res, err
+			}
+		} else if herr != nil {
+			return res, fmt.Errorf("fsm: entry %d (%s): %w", index, env.GetType(), herr)
+		}
+		if _, err := tx.ExecContext(ctx, `RELEASE command`); err != nil {
+			return res, err
+		}
+	}
+	if res.Reason != "" {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO command_rejections VALUES (?, ?, ?, ?, ?)`,
+			index, int64(env.GetType()), env.GetVersion(), env.GetSigner(), res.Reason); err != nil {
+			return res, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE fsm_state SET applied_index = ?, applied_term = ?`, index, term); err != nil {
+		return res, err
+	}
+	return res, tx.Commit()
+}
+
+// asRejection returns the rejection in err. A constraint violation of the schema (the second barrier, plans/15)
+// is also a rejection: it is deterministic, and a stop at this entry would stop all nodes.
+func asRejection(err error) *rejection {
+	if err == nil {
+		return nil
+	}
+	var r *rejection
+	if errors.As(err, &r) {
+		return r
+	}
+	var se *sqlite.Error
+	if errors.As(err, &se) && se.Code()&0xff == sqlite3.SQLITE_CONSTRAINT {
+		return &rejection{"constraint: " + se.Error()}
+	}
+	return nil
+}

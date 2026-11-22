@@ -79,6 +79,29 @@ Envelope { version, type, payload (bytes), signer, signatures[] }
 - `Apply` either applies the command completely or rejects it with a reason. A rejection is recorded (no state
   change), so all nodes have the same result.
 
+Rules of `Apply` (Phase 1 step 4b, `internal/fsm`):
+- **Stop or reject.** The node stops only at an unknown command type or version (also a type that this binary
+  does not implement yet) and at a database failure. The applied index then does not change, so the node applies
+  the entry again after the restart or the upgrade. All other problems are rejections: a malformed envelope, a
+  bad signature, invalid content, and also a constraint violation of the schema. A stop at a bad entry would stop
+  all nodes at the same entry.
+- An entry with an index at or below the applied index is skipped.
+- **Trust anchor of `InitNetwork`**: the FSM has the network fingerprint in its configuration (the first node
+  calculates it at `server init`; other nodes get it from the join descriptor or the invitation). Manifest
+  version 1 in the payload must match it. The payload must have exactly one node, a voter. That node is the
+  signer, and its API key signs the payload (purpose `raft-command`).
+- `InitNetwork` makes: the network with the authentication methods `password`, `totp`, `recovery` (13), the first
+  node with host number 1, its NodeCA (a self-signed v2 Curve25519 CA that is valid at `time_ms`), manifest
+  version 1, the owner (state `invited`), the owner invitation (a single-use user token for the owner), the empty
+  policy (default deny, 17) and revision 0.
+- Network prefixes: `cidr4` is a masked IPv4 prefix from /8 to /24; `cidr6` is a masked IPv6 /64.
+- Roles that the FSM knows: `owner`, `admin`, `approver`, `viewer` (11, 13).
+- **Revision hash**: SHA-256 of `"magrathea/v1/revision" 0x00 network_id 0x00 uint64be(number) uint8(len(prev))
+  prev SHA-256(content)`. `content` is the signed change set as it is in the log; for revision 0, it is the
+  `InitNetwork` payload.
+- **IDs** (`internal/ids`): prefixes `net`, `nod`, `usr`, `dev`, `grp`, `prf`, `tok`, `chg`, `crd`, `aud`, `ses`.
+  The 128 bits are encoded as 26 Crockford base32 digits in upper case (as ULID).
+
 | Command | Signed by | Effect |
 |---------|-----------|--------|
 | `InitNetwork` | the first node (key in the first manifest) | First entry: network, first node, first NodeCA, first manifest, first `owner` invitation. |

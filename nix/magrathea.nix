@@ -17,7 +17,7 @@ buildGoModule {
       ../internal
     ];
   };
-  vendorHash = "sha256-La2nX18AF7NsSNgMkHfKEtb+OT63V2gOpqJaF7UM1X0=";
+  vendorHash = "sha256-vDpiJTW2HbDON1QlQBF1GOmIx1B5n0NvBm/valksEYY=";
   subPackages = [ "cmd/magrathea" ];
   env.CGO_ENABLED = 0;
   ldflags = [

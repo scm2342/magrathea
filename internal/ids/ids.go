@@ -1,0 +1,88 @@
+// Package ids makes and checks the IDs of plans/15: a type prefix, "_", and 128 bits (48 bits of Unix time in
+// milliseconds, 80 random bits) in Crockford base32 (26 characters, upper case). IDs sort by the time of creation.
+// The leader makes IDs before a command goes into the Raft log; FSM.Apply only checks them.
+package ids
+
+import (
+	"crypto/rand"
+	"encoding/binary"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+)
+
+// Type prefixes.
+const (
+	Network      = "net"
+	Node         = "nod"
+	User         = "usr"
+	Device       = "dev"
+	Group        = "grp"
+	Profile      = "prf"
+	Token        = "tok"
+	ChangeSet    = "chg"
+	Credential   = "crd"
+	AuditEvent   = "aud"
+	Session      = "ses"
+	encodedLen   = 26
+	crockford    = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+	maxTimestamp = 1<<48 - 1
+)
+
+// New makes an ID with prefix for the time t, with random bits from crypto/rand.
+func New(prefix string, t time.Time) (string, error) { return NewFrom(prefix, t, rand.Reader) }
+
+// NewFrom makes an ID with the random bits from r.
+func NewFrom(prefix string, t time.Time, r io.Reader) (string, error) {
+	ms := t.UnixMilli()
+	if ms < 0 || ms > maxTimestamp {
+		return "", fmt.Errorf("ids: time out of range: %v", t)
+	}
+	var b [16]byte
+	binary.BigEndian.PutUint64(b[:8], uint64(ms)<<16)
+	if _, err := io.ReadFull(r, b[6:]); err != nil {
+		return "", err
+	}
+	return prefix + "_" + encode(b), nil
+}
+
+// encode writes 128 bits as 26 base32 digits; the first digit has only 3 bits (values 0–7).
+func encode(b [16]byte) string {
+	hi := binary.BigEndian.Uint64(b[:8])
+	lo := binary.BigEndian.Uint64(b[8:])
+	out := make([]byte, encodedLen)
+	for i := encodedLen - 1; i >= 0; i-- {
+		out[i] = crockford[lo&31]
+		lo = lo>>5 | hi<<59
+		hi >>= 5
+	}
+	return string(out)
+}
+
+// Valid reports whether s is a well-formed ID with prefix.
+func Valid(prefix, s string) bool {
+	rest, ok := strings.CutPrefix(s, prefix+"_")
+	if !ok || len(rest) != encodedLen || rest[0] > '7' {
+		return false
+	}
+	for i := 0; i < len(rest); i++ {
+		if strings.IndexByte(crockford, rest[i]) < 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// Time returns the time in a valid ID.
+func Time(s string) (time.Time, bool) {
+	i := strings.IndexByte(s, '_')
+	if i < 0 || !Valid(s[:i], s) {
+		return time.Time{}, false
+	}
+	var ms int64
+	for _, c := range s[i+1 : i+1+10] { // 3 + 9 × 5 = 48 bits of time
+		ms = ms<<5 | int64(strings.IndexByte(crockford, byte(c)))
+	}
+	return time.UnixMilli(ms), true
+}

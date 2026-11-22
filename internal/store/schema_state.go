@@ -36,7 +36,7 @@ var stateMigrations = []Migration{
 		) STRICT`,
 		`CREATE TABLE network_auth_methods (
 			network_id TEXT NOT NULL REFERENCES networks (id),
-			method     TEXT NOT NULL CHECK (method IN ('password', 'totp', 'webauthn', 'oidc')),
+			method     TEXT NOT NULL CHECK (method IN ('password', 'totp', 'webauthn', 'recovery', 'oidc')),
 			PRIMARY KEY (network_id, method)
 		) STRICT`,
 
