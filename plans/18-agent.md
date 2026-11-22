@@ -88,6 +88,40 @@ After the agent applies a new generation (except when it only changes a certific
 instance (lighthouse, relay). Its Nebula certificate comes from its own CA (02). The node keys (16) are in
 `keys/`; the node CA key in `keys/ca.key` (0600, owner `magrathea`); the offline root key is not on the node.
 
+## Server API (Phase 1 step 6, `internal/server`)
+
+- **Listener**: one HTTPS listener, default port **4242/tcp**, on the underlay (enrollment, HTTPS fallback) and on
+  the overlay IP of the node. TLS 1.3 with a self-signed certificate of the node key; clients check the SPKI pin
+  (16), not a CA (`internal/tlspin`).
+- **Authentication**: `Enroll` has no request signature; its body carries the proof of possession (16). All other
+  calls are signed requests of a device in the state `active`, `pending` or `quarantined` (the signing key is
+  found by its key ID). A request from an overlay address must come from the address of that device.
+- **Enroll**: the node checks the proof of possession, the token hash, the fingerprint of the network and the
+  clock (±5 minutes), selects the lowest free address, and applies `EnrollDevice` through Raft (one enrollment at
+  a time). Then it issues the certificates and returns the manifests and the configuration. The state comes
+  from the approval mode of the token (15).
+- **Certificates**: the bootstrap certificate has the device ID as its name and only `mg:bootstrap` (02). The
+  operational certificate (only for `active`) has the FQDN (`<device>.<login>.<zone>`, or `<device>.<zone>` for a
+  service device) and the groups of `pki.OperationalGroups`. Lifetimes: operational L = 4/3 × the outage budget of
+  the profile (08 G4; without a profile 1 day, so 32 hours); bootstrap: the bootstrap lifetime of the profile
+  (without a profile 90 days). A certificate never outlives the node CA. Each certificate goes into the local issue
+  log; the replication (`RecordIssuedCerts`) comes later (05, step 9).
+- **Renew**: the operational certificate only for an active device; the bootstrap certificate also for pending and
+  quarantined devices. Suspended and revoked devices can not call the API.
+- **Configuration**: the server compiles the configuration of all hosts once for each applied Raft index (17) and
+  adds: the CA bundle of the newest manifest, the blocklist (certificates of revoked devices that are not expired,
+  from the replicated and the local issue log), `static_host_map` and `lighthouse.hosts` (Phase 1: the server
+  nodes are the lighthouses; `ManifestNode.endpoints` are their Nebula UDP endpoints `host:port`), `listen` and
+  `punchy`. The agent adds the paths of the certificate, the key and the CA, and the control socket.
+- **Configuration version**: the Raft index at which the configuration of the host last changed. `config_hash` is
+  the SHA-256 of the bundle without version and hash. `WatchConfig` returns at once if the hash or the manifest
+  version of the agent is old, else it waits for the next applied entry, at most 55 seconds.
+- **Verification code** (03): 6 Crockford base32 digits of SHA-256(Nebula key || signing key), as `XXX-XXX`.
+- **Node certificates**: the name is the node ID. The node signs its own certificate with its own CA (02).
+- The CLI (`server init`, `server run`) comes with the agent in step 7. `server.NewNetwork` makes the keys, the
+  CA, manifest version 1 and the `InitNetwork` command; the owner invitation is a token `mgj_<256 random bits>`
+  (valid 24 hours, single-use, mode `auto`).
+
 ## NixOS module (Phase 1)
 
 `services.magrathea.agent` and `services.magrathea.server` make the users, the directories, the two units each,

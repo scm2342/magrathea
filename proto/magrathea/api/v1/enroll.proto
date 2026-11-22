@@ -26,13 +26,19 @@ enum DeviceState {
 
 message EnrollRequest {
   string token = 1;
+  // EnrollBody, signed by the device signing key (purpose "enroll"): the proof of possession (plans/16).
+  // The server verifies the signature over the exact body bytes before it uses the body.
+  magrathea.sign.v1.Signed body = 2;
+}
+
+message EnrollBody {
+  uint32 version = 1;
   bytes network_fingerprint = 2;
-  string device_name = 3;
-  string platform = 4;
-  bytes nebula_pubkey = 5;
-  bytes signing_pubkey = 6;
-  // Signature of the signing key over (token hash, nebula_pubkey, signing_pubkey, time), purpose "enroll".
-  magrathea.sign.v1.Signature proof_of_possession = 7;
+  bytes token_hash = 3; // SHA-256 of the token: binds the proof to this token
+  string device_name = 4;
+  string platform = 5;
+  bytes nebula_pubkey = 6;
+  bytes signing_pubkey = 7;
   int64 time_ms = 8;
 }
 

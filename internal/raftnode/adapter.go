@@ -31,9 +31,25 @@ type adapter struct {
 	db     *sql.DB
 	tmpDir string
 
-	mu     sync.Mutex
-	halted error
-	fatal  chan struct{} // closed at the first fatal error
+	mu      sync.Mutex
+	halted  error
+	fatal   chan struct{} // closed at the first fatal error
+	changed chan struct{} // closed and replaced after each applied entry
+}
+
+// notify wakes the waiters of Changed.
+func (a *adapter) notify() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	close(a.changed)
+	a.changed = make(chan struct{})
+}
+
+// changedCh returns the channel that is closed at the next applied entry.
+func (a *adapter) changedCh() <-chan struct{} {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.changed
 }
 
 func (a *adapter) halt(err error) {
@@ -61,6 +77,9 @@ func (a *adapter) Apply(l *raft.Log) any {
 	if err != nil {
 		a.halt(err)
 		return response{res: res, err: err}
+	}
+	if !res.Skipped {
+		a.notify()
 	}
 	return response{res: res}
 }
@@ -115,7 +134,11 @@ func (a *adapter) Restore(rc io.ReadCloser) error {
 	if err := snap.Close(); err != nil {
 		return err
 	}
-	return copyTables(ctx, a.db, path)
+	if err := copyTables(ctx, a.db, path); err != nil {
+		return err
+	}
+	a.notify()
+	return nil
 }
 
 // copyTables replaces the content of each table of db with the content of the same table in the file at path.

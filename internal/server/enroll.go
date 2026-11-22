@@ -1,0 +1,197 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"errors"
+	"regexp"
+	"time"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
+)
+
+// enrollSkew is the permitted clock difference of an enrollment request (plans/16: ±5 minutes).
+const enrollSkew = 5 * time.Minute
+
+var deviceName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+type enrollService struct{ s *Server }
+
+var stateOf = map[string]apiv1.DeviceState{
+	"pending": apiv1.DeviceState_DEVICE_STATE_PENDING, "quarantined": apiv1.DeviceState_DEVICE_STATE_QUARANTINED,
+	"active": apiv1.DeviceState_DEVICE_STATE_ACTIVE, "suspended": apiv1.DeviceState_DEVICE_STATE_SUSPENDED,
+	"revoked": apiv1.DeviceState_DEVICE_STATE_REVOKED,
+}
+
+func invalid(msg string) error { return connect.NewError(connect.CodeInvalidArgument, errors.New(msg)) }
+
+// Enroll enrolls a device with a token (plans/03). The body is signed by the new signing key of the device: the
+// proof of possession. The node checks the request, selects the address, and applies EnrollDevice through Raft.
+// Then it issues the certificates and returns the manifests and the configuration.
+func (e *enrollService) Enroll(ctx context.Context, req *connect.Request[apiv1.EnrollRequest]) (*connect.Response[apiv1.EnrollResponse], error) {
+	s := e.s
+	signed := req.Msg.GetBody()
+	// The key is in the body. The body is parsed once to find the key, and used only after the signature is valid.
+	body := &apiv1.EnrollBody{}
+	if err := proto.Unmarshal(signed.GetBody(), body); err != nil {
+		return nil, invalid("malformed enrollment body")
+	}
+	if len(body.GetSigningPubkey()) != ed25519.PublicKeySize || len(body.GetNebulaPubkey()) != 32 {
+		return nil, invalid("public keys: need an Ed25519 signing key and an X25519 Nebula key")
+	}
+	key := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: body.GetSigningPubkey()}
+	if err := sign.VerifyAll(sign.PurposeEnroll, signed, key); err != nil {
+		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("proof of possession: invalid signature"))
+	}
+	now := s.cfg.Now()
+	tokenHash := sha256.Sum256([]byte(req.Msg.GetToken()))
+	switch {
+	case body.GetVersion() != 1:
+		return nil, invalid("unknown body version")
+	case !bytes.Equal(body.GetTokenHash(), tokenHash[:]):
+		return nil, invalid("the body is not for this token")
+	case !deviceName.MatchString(body.GetDeviceName()):
+		return nil, invalid("the device name is not a DNS label")
+	case now.Sub(time.UnixMilli(body.GetTimeMs())).Abs() > enrollSkew:
+		return nil, invalid("time outside the permitted clock difference")
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var fingerprint []byte
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT body_hash FROM manifests WHERE version = 1`).Scan(&fingerprint); err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(body.GetNetworkFingerprint(), fingerprint) {
+		return nil, invalid("the request is for another network")
+	}
+
+	// One enrollment at a time: the address must still be free when the command is applied.
+	s.enrollMu.Lock()
+	id, err := ids.New(ids.Device, now)
+	if err != nil {
+		s.enrollMu.Unlock()
+		return nil, err
+	}
+	_, ip4, ip6, err := fsm.NextDeviceAddrs(ctx, s.cfg.State, n.id, now.UnixMilli())
+	if err != nil {
+		s.enrollMu.Unlock()
+		if errors.Is(err, fsm.ErrPoolFull) {
+			return nil, connect.NewError(connect.CodeResourceExhausted, err)
+		}
+		return nil, err
+	}
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_ENROLL_DEVICE, &raftv1.EnrollDevice{
+		DeviceId: id, TokenHash: tokenHash[:], Name: body.GetDeviceName(), NebulaPubkey: body.GetNebulaPubkey(),
+		SigningPubkey: body.GetSigningPubkey(), Ip4: ip4.String(), Ip6: ip6.String(), TimeMs: now.UnixMilli(),
+	})
+	if err == nil {
+		err = s.apply(ctx, entry)
+	}
+	s.enrollMu.Unlock()
+	if err != nil {
+		s.log.Info("enrollment refused", "device", body.GetDeviceName(), "error", err)
+		return nil, err
+	}
+
+	d, err := loadDevice(ctx, s.cfg.State, id)
+	if err != nil {
+		return nil, err
+	}
+	certs, err := s.issue(ctx, n, d, true, true)
+	if err != nil {
+		return nil, err
+	}
+	manifests, err := s.manifests(ctx, 0)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := s.config(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.log.Info("device enrolled", "device", id, "name", d.name, "state", d.state)
+	return connect.NewResponse(&apiv1.EnrollResponse{
+		DeviceId: id, State: stateOf[d.state], VerificationCode: VerificationCode(body.GetNebulaPubkey(), body.GetSigningPubkey()),
+		Certs: certs, Manifests: manifests, Config: snap.bundles[id],
+	}), nil
+}
+
+// GetEnrollmentStatus returns the state of the calling device, and its certificates when it became active.
+func (e *enrollService) GetEnrollmentStatus(ctx context.Context, req *connect.Request[apiv1.GetEnrollmentStatusRequest]) (*connect.Response[apiv1.GetEnrollmentStatusResponse], error) {
+	s := e.s
+	caller := deviceFrom(ctx)
+	if req.Msg.GetDeviceId() != "" && req.Msg.GetDeviceId() != caller.id {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the own device"))
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := loadDevice(ctx, s.cfg.State, caller.id)
+	if err != nil {
+		return nil, err
+	}
+	resp := &apiv1.GetEnrollmentStatusResponse{State: stateOf[d.state]}
+	var signing []byte
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT signing_pubkey FROM devices WHERE id = ?`, d.id).Scan(&signing); err != nil {
+		return nil, err
+	}
+	resp.VerificationCode = VerificationCode(d.nebulaPub, signing)
+	if d.state == "active" {
+		if resp.Certs, err = s.issue(ctx, n, d, false, true); err != nil {
+			return nil, err
+		}
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// VerificationCode is the code that the device and the approver compare (plans/03): 6 Crockford base32 digits of
+// SHA-256(nebula key || signing key), as XXX-XXX.
+func VerificationCode(nebulaPub, signingPub []byte) string {
+	const digits = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+	sum := sha256.Sum256(append(append([]byte{}, nebulaPub...), signingPub...))
+	v := uint32(sum[0])<<22 | uint32(sum[1])<<14 | uint32(sum[2])<<6 | uint32(sum[3])>>2 // 30 bits
+	var out [7]byte
+	for i := 6; i >= 0; i-- {
+		if i == 3 {
+			out[i] = '-'
+			continue
+		}
+		out[i] = digits[v&31]
+		v >>= 5
+	}
+	return string(out[:])
+}
+
+// manifests returns the signed manifests after version since.
+func (s *Server) manifests(ctx context.Context, since uint64) ([]*signv1.Signed, error) {
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT signed FROM manifests WHERE version > ? ORDER BY version`, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*signv1.Signed
+	for rows.Next() {
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		m := &signv1.Signed{}
+		if err := proto.Unmarshal(raw, m); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}

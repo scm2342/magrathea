@@ -1,0 +1,88 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"time"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+)
+
+type agentService struct{ s *Server }
+
+// WatchConfig is the long-poll of the agent (plans/18). It returns at once when the configuration of the device
+// differs from known_hash, else when it changes, or after MaxWait with an empty configuration.
+func (a *agentService) WatchConfig(ctx context.Context, req *connect.Request[apiv1.WatchConfigRequest]) (*connect.Response[apiv1.WatchConfigResponse], error) {
+	s := a.s
+	id := deviceFrom(ctx).id
+	timer := time.NewTimer(s.cfg.MaxWait)
+	defer timer.Stop()
+	for {
+		changed := s.cfg.Raft.Changed() // before the read: no change is lost
+		snap, err := s.config(ctx)
+		if err != nil {
+			return nil, err
+		}
+		b := snap.bundles[id]
+		if b == nil {
+			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the device has no configuration"))
+		}
+		resp := &apiv1.WatchConfigResponse{LatestManifestVersion: snap.manifestVersion, ServerTimeMs: s.cfg.Now().UnixMilli()}
+		if !bytes.Equal(b.GetConfigHash(), req.Msg.GetKnownHash()) || snap.manifestVersion > req.Msg.GetKnownManifestVersion() {
+			resp.Config = b
+			return connect.NewResponse(resp), nil
+		}
+		select {
+		case <-changed:
+		case <-timer.C:
+			return connect.NewResponse(resp), nil
+		case <-ctx.Done():
+			return nil, connect.NewError(connect.CodeDeadlineExceeded, ctx.Err())
+		}
+	}
+}
+
+// Renew issues new certificates (plans/02, plans/18): the operational certificate only for an active device, the
+// bootstrap certificate also for a pending or quarantined device.
+func (a *agentService) Renew(ctx context.Context, req *connect.Request[apiv1.RenewRequest]) (*connect.Response[apiv1.RenewResponse], error) {
+	s := a.s
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := loadDevice(ctx, s.cfg.State, deviceFrom(ctx).id)
+	if err != nil {
+		return nil, err
+	}
+	if req.Msg.GetOperational() && d.state != "active" {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the device is "+d.state+", not active"))
+	}
+	certs, err := s.issue(ctx, n, d, req.Msg.GetBootstrap(), req.Msg.GetOperational())
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&apiv1.RenewResponse{Certs: certs, State: stateOf[d.state], ServerTimeMs: s.cfg.Now().UnixMilli()}), nil
+}
+
+func (a *agentService) GetManifests(ctx context.Context, req *connect.Request[apiv1.GetManifestsRequest]) (*connect.Response[apiv1.GetManifestsResponse], error) {
+	m, err := a.s.manifests(ctx, req.Msg.GetSinceVersion())
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&apiv1.GetManifestsResponse{Manifests: m}), nil
+}
+
+// RotateKeys needs the Raft command RotateDeviceKeys (a later step).
+func (a *agentService) RotateKeys(context.Context, *connect.Request[apiv1.RotateKeysRequest]) (*connect.Response[apiv1.RotateKeysResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("key rotation is not available in this version"))
+}
+
+// ReportStatus records the report of the agent. It is informational only (ADR-0014).
+func (a *agentService) ReportStatus(ctx context.Context, req *connect.Request[apiv1.ReportStatusRequest]) (*connect.Response[apiv1.ReportStatusResponse], error) {
+	m := req.Msg
+	a.s.log.Info("agent status", "device", deviceFrom(ctx).id, "config_version", m.GetAppliedConfigVersion(),
+		"rollback", m.GetRollback(), "reason", m.GetRollbackReason(), "agent", m.GetAgentVersion(), "nebula", m.GetNebulaVersion())
+	return connect.NewResponse(&apiv1.ReportStatusResponse{}), nil
+}

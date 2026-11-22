@@ -1,0 +1,555 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdh"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/hashicorp/raft"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/manifest"
+	"github.com/scm2342/magrathea/internal/raftnode"
+	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/store"
+	"github.com/slackhq/nebula/cert"
+	"google.golang.org/protobuf/proto"
+)
+
+// env is one node with its API on a TLS test server.
+type env struct {
+	t      *testing.T
+	net    *Network
+	srv    *Server
+	node   *raftnode.Node
+	state  *sql.DB
+	local  *sql.DB
+	url    string
+	logBuf *bytes.Buffer
+}
+
+func newEnv(t *testing.T, maxWait time.Duration) *env {
+	t.Helper()
+	ctx := context.Background()
+	n, err := NewNetwork(NetworkParams{Name: "home", NodeName: "n1", Endpoints: []string{"192.0.2.1:4242"},
+		Cidr4: netip.MustParsePrefix("10.87.0.0/16"), OwnerLogin: "alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	state, err := store.Open(ctx, filepath.Join(dir, "state.db"), store.KindState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local, err := store.Open(ctx, filepath.Join(dir, "local.db"), store.KindLocal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := fsm.New(state, fsm.Config{NetworkFingerprint: n.Fingerprint})
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, err := raftnode.Open(ctx, raftnode.Config{NodeID: n.NodeID, DataDir: dir, FSM: f, DB: state, Bootstrap: true,
+		LogOutput: io.Discard, Tune: func(c *raft.Config) {
+			c.HeartbeatTimeout, c.ElectionTimeout, c.LeaderLeaseTimeout = 50*time.Millisecond, 50*time.Millisecond, 50*time.Millisecond
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := node.WaitLeader(wctx); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := node.Apply(ctx, n.InitEntry); err != nil || res.Rejected() {
+		t.Fatalf("InitNetwork: %+v %v", res, err)
+	}
+	logBuf := &bytes.Buffer{}
+	srv, err := New(Config{NodeID: n.NodeID, NodeKey: n.NodeKey, CA: n.CA, State: state, Local: local, Raft: node,
+		MaxWait: maxWait, Logger: slog.New(slog.NewTextHandler(logBuf, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tlsCfg, err := srv.TLSConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewUnstartedServer(srv.Handler())
+	ts.TLS = tlsCfg
+	ts.StartTLS()
+	e := &env{t: t, net: n, srv: srv, node: node, state: state, local: local, url: ts.URL, logBuf: logBuf}
+	t.Cleanup(func() {
+		ts.Close()
+		node.Close()
+		state.Close()
+		local.Close()
+		if t.Failed() {
+			t.Logf("server log:\n%s", logBuf.String())
+		}
+	})
+	return e
+}
+
+// agent is an enrolled device.
+type agent struct {
+	id     string
+	signer sign.Signer
+	nebula []byte
+	resp   *apiv1.EnrollResponse
+	client apiv1connect.AgentServiceClient
+}
+
+func (e *env) enrollClient() apiv1connect.EnrollServiceClient {
+	return apiv1connect.NewEnrollServiceClient(apiclient.New([][]byte{e.net.TLSPin}, nil, ""), e.url)
+}
+
+// enrollRequest makes a signed enrollment request with new keys. edit changes the body before it is signed.
+func (e *env) enrollRequest(token, name string, edit func(*apiv1.EnrollBody)) (*apiv1.EnrollRequest, sign.Signer, []byte) {
+	t := e.t
+	t.Helper()
+	signer, _, err := sign.GenerateEd25519()
+	if err != nil {
+		t.Fatal(err)
+	}
+	nk, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256([]byte(token))
+	body := &apiv1.EnrollBody{Version: 1, NetworkFingerprint: e.net.Fingerprint, TokenHash: h[:], DeviceName: name,
+		Platform: "linux", NebulaPubkey: nk.PublicKey().Bytes(), SigningPubkey: signer.Public().Key,
+		TimeMs: time.Now().UnixMilli()}
+	if edit != nil {
+		edit(body)
+	}
+	signed, err := sign.SignMessage(sign.PurposeEnroll, body, signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &apiv1.EnrollRequest{Token: token, Body: signed}, signer, body.NebulaPubkey
+}
+
+func (e *env) enroll(token, name string) *agent {
+	e.t.Helper()
+	req, signer, nebula := e.enrollRequest(token, name, nil)
+	resp, err := e.enrollClient().Enroll(context.Background(), connect.NewRequest(req))
+	if err != nil {
+		e.t.Fatalf("enroll %s: %v", name, err)
+	}
+	return &agent{id: resp.Msg.GetDeviceId(), signer: signer, nebula: nebula, resp: resp.Msg,
+		client: apiv1connect.NewAgentServiceClient(apiclient.New([][]byte{e.net.TLSPin}, signer, e.net.NodeID), e.url)}
+}
+
+// changeSet applies a self-approved change set of the owner through Raft (the ChangeService comes later).
+func (e *env) changeSet(owner *agent, ops ...*raftv1.Operation) fsm.Result {
+	t := e.t
+	t.Helper()
+	ctx := context.Background()
+	var user string
+	var base uint64
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, owner.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.state.QueryRow(`SELECT max(number) FROM revisions`).Scan(&base); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	csID, _ := ids.New(ids.ChangeSet, now)
+	cs := &raftv1.ChangeSet{Version: 1, Id: csID, NetworkId: e.net.NetworkID, BaseRevision: base, Operations: ops,
+		AuthorUserId: user, CreatedMs: now.UnixMilli(), ExpiresMs: now.Add(time.Hour).UnixMilli()}
+	scs, err := sign.SignMessage(sign.PurposeChangeSet, cs, owner.signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(scs.GetBody())
+	ap, err := sign.SignMessage(sign.PurposeApproval, &raftv1.Approval{Version: 1, ChangeSetHash: h[:], BaseRevision: base,
+		Decision: raftv1.Approval_DECISION_APPROVE, UserId: user, TimeMs: now.UnixMilli()}, owner.signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := proto.Marshal(&raftv1.ApplyChangeSet{ChangeSet: scs, Approvals: []*signv1.Signed{ap}, TimeMs: now.UnixMilli()})
+	entry, _ := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_APPLY_CHANGE_SET,
+		Payload: payload, Signer: user})
+	res, err := e.node.Apply(ctx, entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func parseCert(t *testing.T, pemBytes []byte) cert.Certificate {
+	t.Helper()
+	c, _, err := cert.UnmarshalCertificateFromPEM(pemBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestNewNetwork(t *testing.T) {
+	n, err := NewNetwork(NetworkParams{Name: "home", NodeName: "n1", OwnerLogin: "alice",
+		Avoid: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/9")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(n.Fingerprint, manifest.Fingerprint(n.Manifest)) || !strings.HasPrefix(n.OwnerToken, "mgj_") {
+		t.Error("fingerprint or token")
+	}
+	env := &raftv1.Envelope{}
+	p := &raftv1.InitNetwork{}
+	if proto.Unmarshal(n.InitEntry, env) != nil || proto.Unmarshal(env.GetPayload(), p) != nil {
+		t.Fatal("InitEntry")
+	}
+	c4 := netip.MustParsePrefix(p.GetCidr4())
+	if c4.Bits() != 16 || c4.Addr().As4()[1] < 128 || c4.Addr().As4()[0] != 10 {
+		t.Errorf("cidr4 %s overlaps the avoided network or is outside 10.128.0.0/9", c4)
+	}
+	if c6 := netip.MustParsePrefix(p.GetCidr6()); c6.Bits() != 64 || c6.Addr().As16()[0] != 0xfd {
+		t.Errorf("cidr6 %s", c6)
+	}
+	if p.GetDnsZone() != "home.internal" {
+		t.Errorf("zone %s", p.GetDnsZone())
+	}
+}
+
+func TestEnrollOwner(t *testing.T) {
+	e := newEnv(t, time.Second)
+	a := e.enroll(e.net.OwnerToken, "laptop")
+	r := a.resp
+	if r.GetState() != apiv1.DeviceState_DEVICE_STATE_ACTIVE || len(r.GetVerificationCode()) != 7 || r.GetVerificationCode()[3] != '-' {
+		t.Errorf("state %v, code %q", r.GetState(), r.GetVerificationCode())
+	}
+	caPub := e.net.CA.Cert.PublicKey()
+	boot, op := parseCert(t, r.GetCerts().GetBootstrapCert()), parseCert(t, r.GetCerts().GetOperationalCert())
+	if boot.Name() != a.id || strings.Join(boot.Groups(), ",") != "mg:bootstrap" || !boot.CheckSignature(caPub) {
+		t.Errorf("bootstrap certificate %s %v", boot.Name(), boot.Groups())
+	}
+	if op.Name() != "laptop.alice.home.internal" || strings.Join(op.Groups(), ",") != "mg:member,u:alice" || !op.CheckSignature(caPub) {
+		t.Errorf("operational certificate %s %v", op.Name(), op.Groups())
+	}
+	if got := op.Networks(); len(got) != 2 || got[0].String() != "10.87.0.16/16" {
+		t.Errorf("networks %v", got)
+	}
+	if !bytes.Equal(op.PublicKey(), a.nebula) {
+		t.Error("certificate for another key")
+	}
+	if life := op.NotAfter().Sub(time.Now()); life < 31*time.Hour || life > 33*time.Hour {
+		t.Errorf("operational lifetime %v, want 32 h (outage budget 1 day)", life)
+	}
+	if len(r.GetManifests()) != 1 || !bytes.Equal(manifest.Fingerprint(r.GetManifests()[0]), e.net.Fingerprint) {
+		t.Error("manifests")
+	}
+	cfg := string(r.GetConfig().GetNebulaConfig())
+	for _, want := range []string{"disconnect_invalid: true", "10.87.0.1:\n        - 192.0.2.1:4242", "hosts:\n        - 10.87.0.1",
+		"host: any"} {
+		if !strings.Contains(cfg, want) {
+			t.Errorf("config without %q:\n%s", want, cfg)
+		}
+	}
+	caPEM, _ := e.net.CA.Cert.MarshalPEM()
+	if !bytes.Equal(r.GetConfig().GetCaBundle(), caPEM) {
+		t.Error("CA bundle")
+	}
+	var n int
+	if err := e.local.QueryRow(`SELECT count(*) FROM local_issued_certs`).Scan(&n); err != nil || n != 2 {
+		t.Errorf("local issue log %d, %v", n, err)
+	}
+	// Signed calls of the new device operate.
+	if m, err := a.client.GetManifests(context.Background(), connect.NewRequest(&apiv1.GetManifestsRequest{})); err != nil ||
+		len(m.Msg.GetManifests()) != 1 {
+		t.Errorf("GetManifests: %v", err)
+	}
+}
+
+func TestEnrollRefused(t *testing.T) {
+	e := newEnv(t, time.Second)
+	other, _, _ := sign.GenerateEd25519()
+	cases := map[string]struct {
+		token string
+		edit  func(*apiv1.EnrollBody)
+		code  connect.Code
+	}{
+		"key of another signer":  {edit: func(b *apiv1.EnrollBody) { b.SigningPubkey = other.Public().Key }, code: connect.CodeUnauthenticated},
+		"body for another token": {token: "mgj_other", code: connect.CodeInvalidArgument},
+		"other network":          {edit: func(b *apiv1.EnrollBody) { b.NetworkFingerprint = make([]byte, 32) }, code: connect.CodeInvalidArgument},
+		"old request":            {edit: func(b *apiv1.EnrollBody) { b.TimeMs -= 6 * 60 * 1000 }, code: connect.CodeInvalidArgument},
+		"bad name":               {edit: func(b *apiv1.EnrollBody) { b.DeviceName = "My PC" }, code: connect.CodeInvalidArgument},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			req, _, _ := e.enrollRequest(e.net.OwnerToken, "laptop", c.edit)
+			if c.token != "" {
+				req.Token = c.token
+			}
+			_, err := e.enrollClient().Enroll(context.Background(), connect.NewRequest(req))
+			if connect.CodeOf(err) != c.code {
+				t.Errorf("err = %v, want %v", err, c.code)
+			}
+		})
+	}
+	// The token is still unused; after one use it is refused by the FSM.
+	e.enroll(e.net.OwnerToken, "laptop")
+	req, _, _ := e.enrollRequest(e.net.OwnerToken, "phone", nil)
+	_, err := e.enrollClient().Enroll(context.Background(), connect.NewRequest(req))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "no uses left") {
+		t.Errorf("used token: %v", err)
+	}
+}
+
+// post sends a raw request with the given signature header.
+func (e *env) post(procedure string, msg proto.Message, header string) int {
+	e.t.Helper()
+	body, _ := proto.Marshal(msg)
+	req, _ := http.NewRequest(http.MethodPost, e.url+procedure, bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/proto")
+	if header != "" {
+		req.Header.Set(sign.RequestHeaderName, header)
+	}
+	resp, err := apiclient.New([][]byte{e.net.TLSPin}, nil, "").Do(req)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestSignedRequests(t *testing.T) {
+	e := newEnv(t, time.Second)
+	a := e.enroll(e.net.OwnerToken, "laptop")
+	proc := apiv1connect.AgentServiceGetManifestsProcedure
+	msg := &apiv1.GetManifestsRequest{}
+	body, _ := proto.Marshal(msg)
+	header, err := sign.SignRequest(a.signer, http.MethodPost, proc, e.net.NodeID, body, time.Now(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := e.post(proc, msg, header); code != http.StatusOK {
+		t.Fatalf("signed request: %d", code)
+	}
+	if code := e.post(proc, msg, header); code != http.StatusUnauthorized {
+		t.Errorf("replay: %d", code)
+	}
+	if code := e.post(proc, msg, ""); code != http.StatusUnauthorized {
+		t.Errorf("unsigned: %d", code)
+	}
+	if code := e.post(proc, &apiv1.GetManifestsRequest{SinceVersion: 1}, mustSign(t, a.signer, proc, e.net.NodeID, body)); code != http.StatusUnauthorized {
+		t.Errorf("signature over another body: %d", code)
+	}
+	if code := e.post(proc, msg, mustSign(t, a.signer, proc, "nod_other", body)); code != http.StatusUnauthorized {
+		t.Errorf("request for another node: %d", code)
+	}
+	stranger, _, _ := sign.GenerateEd25519()
+	if code := e.post(proc, msg, mustSign(t, stranger, proc, e.net.NodeID, body)); code != http.StatusUnauthorized {
+		t.Errorf("unknown key: %d", code)
+	}
+	if code := e.post(apiv1connect.EnrollServiceGetEnrollmentStatusProcedure, &apiv1.GetEnrollmentStatusRequest{}, ""); code != http.StatusUnauthorized {
+		t.Errorf("unsigned GetEnrollmentStatus: %d", code)
+	}
+}
+
+func mustSign(t *testing.T, s sign.Signer, proc, node string, body []byte) string {
+	h, err := sign.SignRequest(s, http.MethodPost, proc, node, body, time.Now(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func TestOverlaySource(t *testing.T) {
+	e := newEnv(t, time.Second)
+	d := &device{id: "dev_x", ip4: netip.MustParseAddr("10.87.0.16"), ip6: netip.MustParseAddr("fd00::10")}
+	ctx := context.Background()
+	var c6 string
+	if err := e.state.QueryRow(`SELECT cidr6 FROM networks`).Scan(&c6); err != nil {
+		t.Fatal(err)
+	}
+	d.ip6 = netip.MustParsePrefix(c6).Addr().Next().Next() // any address inside cidr6
+	other6 := d.ip6.Next()
+	for remote, ok := range map[string]bool{
+		"10.87.0.16:4000": true, "10.87.0.17:4000": false, "192.0.2.5:4000": true,
+		"[" + d.ip6.String() + "]:1": true, "[" + other6.String() + "]:1": false, "[::ffff:10.87.0.17]:1": false,
+	} {
+		if err := e.srv.checkSource(ctx, remote, d); (err == nil) != ok {
+			t.Errorf("%s: %v", remote, err)
+		}
+	}
+}
+
+func TestWatchConfig(t *testing.T) {
+	e := newEnv(t, 3*time.Second)
+	a := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	first, err := a.client.WatchConfig(ctx, connect.NewRequest(&apiv1.WatchConfigRequest{}))
+	if err != nil || first.Msg.GetConfig() == nil || first.Msg.GetLatestManifestVersion() != 1 {
+		t.Fatalf("first watch: %v", err)
+	}
+	known := first.Msg.GetConfig()
+	// A policy change arrives during the long-poll.
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		g := &raftv1.CreateGroup{Id: mustID(ids.Group), Name: "eng"}
+		res := e.changeSet(a, op(g), op(&raftv1.SetDeviceGroups{DeviceId: a.id, GroupIds: []string{g.Id}}),
+			op(&raftv1.SetPolicy{Text: "allow from group:eng to any tcp/22\n"}))
+		if res.Rejected() {
+			t.Errorf("change set: %s", res.Reason)
+		}
+	}()
+	start := time.Now()
+	next, err := a.client.WatchConfig(ctx, connect.NewRequest(&apiv1.WatchConfigRequest{KnownVersion: known.GetConfigVersion(),
+		KnownHash: known.GetConfigHash(), KnownManifestVersion: 1}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := next.Msg.GetConfig()
+	if c == nil || time.Since(start) < 250*time.Millisecond || c.GetConfigVersion() <= known.GetConfigVersion() ||
+		!strings.Contains(string(c.GetNebulaConfig()), "group: eng") {
+		t.Fatalf("watch after the change: %v", c)
+	}
+	// Without a change, the long-poll ends after MaxWait without a configuration.
+	start = time.Now()
+	idle, err := a.client.WatchConfig(ctx, connect.NewRequest(&apiv1.WatchConfigRequest{KnownHash: c.GetConfigHash(),
+		KnownManifestVersion: 1}))
+	if err != nil || idle.Msg.GetConfig() != nil || time.Since(start) < 2*time.Second {
+		t.Errorf("idle watch: %v %v after %v", err, idle.Msg.GetConfig(), time.Since(start))
+	}
+}
+
+func TestDeviceStates(t *testing.T) {
+	e := newEnv(t, 300*time.Millisecond)
+	owner := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	prf := mustID(ids.Profile)
+	tokenValue, _ := NewToken(rand.Reader)
+	h := sha256.Sum256([]byte(tokenValue))
+	if res := e.changeSet(owner,
+		op(&raftv1.PutProfile{Id: prf, Name: "server", OutageBudgetMs: 3 * 24 * 3600_000, BootstrapLifetimeMs: 30 * 24 * 3600_000,
+			ApprovalMode: "holding"}),
+		op(&raftv1.CreateToken{Id: mustID(ids.Token), Hash: h[:], Kind: "profile", ProfileId: prf, ApprovalMode: "holding",
+			ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	srv := e.enroll(tokenValue, "db")
+	if srv.resp.GetState() != apiv1.DeviceState_DEVICE_STATE_QUARANTINED || srv.resp.GetCerts().GetOperationalCert() != nil {
+		t.Fatalf("quarantined device got %v", srv.resp.GetState())
+	}
+	if life := time.Until(parseCert(t, srv.resp.GetCerts().GetBootstrapCert()).NotAfter()); life < 29*24*time.Hour {
+		t.Errorf("bootstrap lifetime of the profile: %v", life)
+	}
+	_, err := srv.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true}))
+	if connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("operational renewal of a quarantined device: %v", err)
+	}
+	if r, err := srv.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Bootstrap: true})); err != nil ||
+		r.Msg.GetCerts().GetBootstrapCert() == nil {
+		t.Errorf("bootstrap renewal: %v", err)
+	}
+	if w, err := srv.client.WatchConfig(ctx, connect.NewRequest(&apiv1.WatchConfigRequest{})); err != nil ||
+		!strings.Contains(string(w.Msg.GetConfig().GetNebulaConfig()), "inbound: []") {
+		t.Errorf("config of a quarantined device: %v", err)
+	}
+
+	// Approval with the profile: active, operational certificate with the lifetime of the profile (4 days).
+	if res := e.changeSet(owner, op(&raftv1.ApproveDevice{DeviceId: srv.id})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	r, err := srv.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opCert := parseCert(t, r.Msg.GetCerts().GetOperationalCert())
+	if opCert.Name() != "db.home.internal" || time.Until(opCert.NotAfter()) < 95*time.Hour {
+		t.Errorf("operational certificate %s until %v", opCert.Name(), opCert.NotAfter())
+	}
+
+	// Revocation: the device can not call the API; its certificates are on the blocklist of the others.
+	if res := e.changeSet(owner, op(&raftv1.SetDeviceState{DeviceId: srv.id, State: "revoked"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if _, err := srv.client.GetManifests(ctx, connect.NewRequest(&apiv1.GetManifestsRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("revoked device: %v", err)
+	}
+	w, err := owner.client.WatchConfig(ctx, connect.NewRequest(&apiv1.WatchConfigRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fp, _ := opCert.Fingerprint()
+	var want [][]byte
+	rows, err := e.local.Query(`SELECT payload FROM local_issued_certs`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var payload []byte
+		rows.Scan(&payload)
+		c := &raftv1.IssuedCert{}
+		if proto.Unmarshal(payload, c) == nil && c.GetDeviceId() == srv.id {
+			want = append(want, c.GetFingerprint())
+		}
+	}
+	rows.Close()
+	bl := w.Msg.GetConfig().GetBlocklist()
+	if len(want) < 2 || len(bl) != len(want) || !strings.Contains(string(w.Msg.GetConfig().GetNebulaConfig()), fp) {
+		t.Errorf("blocklist has %d entries, want the %d certificates of the revoked device", len(bl), len(want))
+	}
+	for _, f := range bl {
+		if !slices.ContainsFunc(want, func(x []byte) bool { return bytes.Equal(x, f) }) {
+			t.Errorf("blocklist entry %x is not a certificate of the revoked device", f)
+		}
+	}
+}
+
+func TestRotateKeysNotYet(t *testing.T) {
+	e := newEnv(t, time.Second)
+	a := e.enroll(e.net.OwnerToken, "laptop")
+	_, err := a.client.RotateKeys(context.Background(), connect.NewRequest(&apiv1.RotateKeysRequest{}))
+	if connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func op(m proto.Message) *raftv1.Operation {
+	switch v := m.(type) {
+	case *raftv1.CreateGroup:
+		return &raftv1.Operation{Op: &raftv1.Operation_CreateGroup{CreateGroup: v}}
+	case *raftv1.SetDeviceGroups:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetDeviceGroups{SetDeviceGroups: v}}
+	case *raftv1.SetPolicy:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetPolicy{SetPolicy: v}}
+	case *raftv1.PutProfile:
+		return &raftv1.Operation{Op: &raftv1.Operation_PutProfile{PutProfile: v}}
+	case *raftv1.CreateToken:
+		return &raftv1.Operation{Op: &raftv1.Operation_CreateToken{CreateToken: v}}
+	case *raftv1.ApproveDevice:
+		return &raftv1.Operation{Op: &raftv1.Operation_ApproveDevice{ApproveDevice: v}}
+	case *raftv1.SetDeviceState:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetDeviceState{SetDeviceState: v}}
+	}
+	panic("operation")
+}
+
+func mustID(prefix string) string {
+	id, err := ids.New(prefix, time.Now())
+	if err != nil {
+		panic(err)
+	}
+	return id
+}

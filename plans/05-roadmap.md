@@ -67,10 +67,12 @@ Implementation order (each step with tests, one commit or more):
        Apply, signature checks of plan 16); 4c `EnrollDevice` with IP allocation (done; plan 15); 4d `ApplyChangeSet`
        (done; signatures, rebase rule, roles); 4e Raft with one voter (hashicorp/raft + raft-wal) around the FSM (done).
 5. [x] Policy compiler (plan 17) with golden and property tests.
-6. [ ] Server API: EnrollService, AgentService (Connect, signed requests).
+6. [x] Server API: EnrollService, AgentService (Connect, signed requests). Library `internal/server`; the CLI comes
+       with step 7 (plan 18).
 7. [ ] Agent (plan 18) and NixOS module; first end-to-end VM test: init, join, renew, revoke.
 8. [ ] Local users, sessions, change sets and review in the CLI.
-9. [ ] Rate limits, monitoring basics, dead-man rollback; remaining Phase 1 items below.
+9. [ ] Rate limits, monitoring basics, dead-man rollback; replication of the issue log (`RecordIssuedCerts`, with
+       the later `reuse_after_ms`, plan 15); key rotation (`RotateDeviceKeys`); remaining Phase 1 items below.
 
 Phase 1 scope (all items):
 - Nix flake (flake-parts, devshell, treefmt, checks), static Linux binary, tarball, NixOS module (refer to 09).

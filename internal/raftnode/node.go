@@ -81,7 +81,7 @@ func Open(ctx context.Context, cfg Config) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	ad := &adapter{fsm: cfg.FSM, db: cfg.DB, tmpDir: filepath.Join(base, "tmp"), fatal: make(chan struct{})}
+	ad := &adapter{fsm: cfg.FSM, db: cfg.DB, tmpDir: filepath.Join(base, "tmp"), fatal: make(chan struct{}), changed: make(chan struct{})}
 
 	rc := raft.DefaultConfig()
 	rc.LocalID = raft.ServerID(cfg.NodeID)
@@ -188,6 +188,10 @@ func (n *Node) Apply(ctx context.Context, entry []byte) (fsm.Result, error) {
 
 // Fatal is closed when the state machine stops (Err returns the reason). The node must then shut down.
 func (n *Node) Fatal() <-chan struct{} { return n.adapter.fatal }
+
+// Changed returns a channel that is closed after the next applied entry (also a rejected one) or restore. Take
+// a new channel after each wake-up.
+func (n *Node) Changed() <-chan struct{} { return n.adapter.changedCh() }
 
 // Err returns the reason why the state machine stopped, or nil.
 func (n *Node) Err() error { return n.adapter.haltErr() }

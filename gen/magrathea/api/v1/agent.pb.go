@@ -28,6 +28,7 @@ type WatchConfigRequest struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
 	KnownVersion         uint64                 `protobuf:"varint,1,opt,name=known_version,json=knownVersion,proto3" json:"known_version,omitempty"`
 	KnownManifestVersion uint64                 `protobuf:"varint,2,opt,name=known_manifest_version,json=knownManifestVersion,proto3" json:"known_manifest_version,omitempty"`
+	KnownHash            []byte                 `protobuf:"bytes,3,opt,name=known_hash,json=knownHash,proto3" json:"known_hash,omitempty"` // config_hash of the configuration that the agent has; empty: none
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -74,6 +75,13 @@ func (x *WatchConfigRequest) GetKnownManifestVersion() uint64 {
 		return x.KnownManifestVersion
 	}
 	return 0
+}
+
+func (x *WatchConfigRequest) GetKnownHash() []byte {
+	if x != nil {
+		return x.KnownHash
+	}
+	return nil
 }
 
 type WatchConfigResponse struct {
@@ -549,10 +557,12 @@ var File_magrathea_api_v1_agent_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x1cmagrathea/api/v1/agent.proto\x12\x10magrathea.api.v1\x1a\x1dmagrathea/api/v1/enroll.proto\x1a\x1cmagrathea/sign/v1/sign.proto\"o\n" +
+	"\x1cmagrathea/api/v1/agent.proto\x12\x10magrathea.api.v1\x1a\x1dmagrathea/api/v1/enroll.proto\x1a\x1cmagrathea/sign/v1/sign.proto\"\x8e\x01\n" +
 	"\x12WatchConfigRequest\x12#\n" +
 	"\rknown_version\x18\x01 \x01(\x04R\fknownVersion\x124\n" +
-	"\x16known_manifest_version\x18\x02 \x01(\x04R\x14knownManifestVersion\"\xab\x01\n" +
+	"\x16known_manifest_version\x18\x02 \x01(\x04R\x14knownManifestVersion\x12\x1d\n" +
+	"\n" +
+	"known_hash\x18\x03 \x01(\fR\tknownHash\"\xab\x01\n" +
 	"\x13WatchConfigResponse\x126\n" +
 	"\x06config\x18\x01 \x01(\v2\x1e.magrathea.api.v1.ConfigBundleR\x06config\x126\n" +
 	"\x17latest_manifest_version\x18\x02 \x01(\x04R\x15latestManifestVersion\x12$\n" +

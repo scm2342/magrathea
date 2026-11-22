@@ -1,0 +1,291 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"net"
+	"slices"
+	"strconv"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/policy"
+	"go.yaml.in/yaml/v3"
+	"google.golang.org/protobuf/proto"
+)
+
+// snapshot is the compiled configuration of all hosts at one applied Raft index.
+type snapshot struct {
+	index           uint64
+	manifestVersion uint64
+	bundles         map[string]*apiv1.ConfigBundle // by device or node ID
+}
+
+// nebulaConfig is the Nebula configuration that the server makes for a host. The agent adds the paths of the
+// certificate, the key and the CA bundle, and the control socket (plans/18).
+type nebulaConfig struct {
+	PKI struct {
+		DisconnectInvalid bool     `yaml:"disconnect_invalid"`
+		Blocklist         []string `yaml:"blocklist,omitempty"`
+	} `yaml:"pki"`
+	StaticHostMap map[string][]string `yaml:"static_host_map"`
+	Lighthouse    struct {
+		AmLighthouse bool     `yaml:"am_lighthouse"`
+		Interval     int      `yaml:"interval"`
+		Hosts        []string `yaml:"hosts"`
+	} `yaml:"lighthouse"`
+	Listen struct {
+		Host string `yaml:"host"`
+		Port int    `yaml:"port"`
+	} `yaml:"listen"`
+	Punchy struct {
+		Punch   bool `yaml:"punch"`
+		Respond bool `yaml:"respond"`
+	} `yaml:"punchy"`
+	Firewall policy.Firewall `yaml:"firewall"`
+}
+
+type nodeInfo struct {
+	id, ip4   string
+	endpoints []string
+}
+
+// config returns the snapshot at the current applied index. It compiles only when the index changed.
+func (s *Server) config(ctx context.Context) (*snapshot, error) {
+	var index uint64
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT applied_index FROM fsm_state`).Scan(&index); err != nil {
+		return nil, err
+	}
+	s.cacheMu.Lock()
+	defer s.cacheMu.Unlock()
+	if s.cache != nil && s.cache.index == index {
+		return s.cache, nil
+	}
+	snap, err := s.build(ctx, index)
+	if err != nil {
+		return nil, err
+	}
+	// A host keeps its version while its configuration does not change (the version is the index of the change).
+	if s.cache != nil {
+		for id, b := range snap.bundles {
+			if old := s.cache.bundles[id]; old != nil && bytes.Equal(old.GetConfigHash(), b.GetConfigHash()) {
+				b.ConfigVersion = old.GetConfigVersion()
+			}
+		}
+	}
+	s.cache = snap
+	return snap, nil
+}
+
+// build compiles the configurations of all hosts from the state.
+func (s *Server) build(ctx context.Context, index uint64) (*snapshot, error) {
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	snap := &snapshot{index: index, bundles: map[string]*apiv1.ConfigBundle{}}
+
+	// Manifest: the CA bundle (plans/16).
+	var signedRaw []byte
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT version, signed FROM manifests ORDER BY version DESC LIMIT 1`).
+		Scan(&snap.manifestVersion, &signedRaw); err != nil {
+		return nil, err
+	}
+	signed, m := &signv1.Signed{}, &signv1.Manifest{}
+	if err := proto.Unmarshal(signedRaw, signed); err != nil {
+		return nil, err
+	}
+	if err := proto.Unmarshal(signed.GetBody(), m); err != nil {
+		return nil, err
+	}
+	var caBundle []byte
+	for _, node := range m.GetNodes() {
+		caBundle = append(caBundle, node.GetCaCertificate()...)
+	}
+
+	// Nodes: the lighthouses of Phase 1.
+	var nodes []nodeInfo
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, ip4 FROM nodes WHERE state = 'active' ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var ni nodeInfo
+		if err := rows.Scan(&ni.id, &ni.ip4); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		nodes = append(nodes, ni)
+	}
+	rows.Close()
+	for i := range nodes {
+		eps, err := column(ctx, s.cfg.State, `SELECT endpoint FROM node_endpoints WHERE node_id = ? ORDER BY endpoint`, nodes[i].id)
+		if err != nil {
+			return nil, err
+		}
+		nodes[i].endpoints = eps
+	}
+
+	// Devices and the compiler model.
+	model := &policy.Model{APIPort: s.cfg.APIPort}
+	for _, node := range nodes {
+		model.Hosts = append(model.Hosts, policy.Host{ID: node.id, CertName: node.id, Groups: []string{policy.GroupMember},
+			Operational: true, Server: true})
+	}
+	ids, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE network_id = ? AND state <> 'revoked' ORDER BY id`, n.id)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		d, err := loadDevice(ctx, s.cfg.State, id)
+		if err != nil {
+			return nil, err
+		}
+		h := policy.Host{ID: d.id, Device: d.name, StrictOutbound: d.strictOutbound, Operational: d.state == "active"}
+		if h.Operational {
+			h.CertName, h.Groups = d.certName(n.zone), d.groups
+		}
+		model.Hosts = append(model.Hosts, h)
+	}
+	var text string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT text FROM policies WHERE network_id = ?`, n.id).Scan(&text); err != nil {
+		return nil, err
+	}
+	pol, err := policy.Parse(text)
+	if err != nil {
+		// The FSM checks each new policy; this can only be a policy of an older compiler. Deny is the safe default.
+		s.log.Error("policy does not parse; compiling an empty policy", "error", err)
+		pol = &policy.Policy{}
+	}
+	out, err := policy.Compile(pol, model)
+	if err != nil {
+		return nil, err
+	}
+	blocklist, err := s.blocklist(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, h := range model.Hosts {
+		c := &nebulaConfig{StaticHostMap: map[string][]string{}}
+		c.PKI.DisconnectInvalid = out.Hosts[h.ID].PKI.DisconnectInvalid
+		c.Firewall = out.Hosts[h.ID].Firewall
+		c.Punchy.Punch, c.Punchy.Respond = true, true
+		c.Lighthouse.Interval = 60
+		for _, fp := range blocklist {
+			c.PKI.Blocklist = append(c.PKI.Blocklist, hex.EncodeToString(fp))
+		}
+		if h.Server {
+			c.Lighthouse.AmLighthouse = true
+			c.Listen.Host, c.Listen.Port = "[::]", nodePort(nodes, h.ID)
+		} else {
+			c.Listen.Host = "[::]"
+			for _, node := range nodes {
+				c.StaticHostMap[node.ip4] = node.endpoints
+				c.Lighthouse.Hosts = append(c.Lighthouse.Hosts, node.ip4)
+			}
+		}
+		yml, err := yaml.Marshal(c)
+		if err != nil {
+			return nil, err
+		}
+		// The hash covers the content, not the version.
+		b := &apiv1.ConfigBundle{NebulaConfig: yml, CaBundle: caBundle, Blocklist: blocklist}
+		raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(b)
+		if err != nil {
+			return nil, err
+		}
+		sum := sha256.Sum256(raw)
+		b.ConfigHash, b.ConfigVersion = sum[:], index
+		snap.bundles[h.ID] = b
+	}
+	return snap, nil
+}
+
+// nodePort is the UDP port of the first endpoint of the node (default 4242, the Nebula default).
+func nodePort(nodes []nodeInfo, id string) int {
+	for _, n := range nodes {
+		if n.id == id && len(n.endpoints) > 0 {
+			if _, p, err := net.SplitHostPort(n.endpoints[0]); err == nil {
+				if port, err := strconv.Atoi(p); err == nil {
+					return port
+				}
+			}
+		}
+	}
+	return 4242
+}
+
+// blocklist returns the fingerprints of the certificates of revoked devices that are not expired (plans/02): from
+// the replicated issue log and from the local issue log of this node.
+func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
+	now := s.cfg.Now().UnixMilli()
+	revoked := map[string]bool{}
+	ids, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE state = 'revoked'`)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		revoked[id] = true
+	}
+	set := map[string][]byte{}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT c.fingerprint FROM issued_certs c JOIN devices d ON d.id = c.device_id
+		WHERE d.state = 'revoked' AND c.not_after_ms > ?`, now)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var fp []byte
+		if err := rows.Scan(&fp); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		set[string(fp)] = fp
+	}
+	rows.Close()
+	if len(revoked) > 0 {
+		rows, err = s.cfg.Local.QueryContext(ctx, `SELECT payload FROM local_issued_certs`)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var payload []byte
+			if err := rows.Scan(&payload); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			c := &raftv1.IssuedCert{}
+			if proto.Unmarshal(payload, c) == nil && revoked[c.GetDeviceId()] && c.GetNotAfterMs() > now {
+				set[string(c.GetFingerprint())] = c.GetFingerprint()
+			}
+		}
+		rows.Close()
+	}
+	out := make([][]byte, 0, len(set))
+	for _, fp := range set {
+		out = append(out, fp)
+	}
+	slices.SortFunc(out, bytes.Compare)
+	return out, nil
+}
+
+// column returns the first column of a query.
+func column(ctx context.Context, q querier, query string, args ...any) ([]string, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}

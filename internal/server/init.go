@@ -1,0 +1,209 @@
+// Package server is the Magrathea API of a node (plans/02, plans/03, plans/16, plans/18): EnrollService and
+// AgentService over Connect, with TLS pins and signed requests. It reads the local replica of the state, and
+// writes through Raft (internal/raftnode).
+package server
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"io"
+	"net/netip"
+	"time"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/manifest"
+	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/tlspin"
+	"google.golang.org/protobuf/proto"
+)
+
+// Defaults of a new network (plans/08, plans/13, plans/15).
+const (
+	DefaultAPIPort            = 4242
+	DefaultCALifetime         = 2 * 365 * 24 * time.Hour
+	DefaultInvitationLifetime = 24 * time.Hour
+	tokenPrefix               = "mgj_"
+)
+
+// NetworkParams are the inputs of `server init`.
+type NetworkParams struct {
+	Name       string   // network name (DNS label)
+	NodeName   string   // name of the first node (DNS label)
+	Endpoints  []string // Nebula UDP endpoints of the node (host:port)
+	Cidr4      netip.Prefix
+	Cidr6      netip.Prefix
+	DNSZone    string // default <name>.internal
+	OwnerLogin string
+	OwnerName  string         // display name; default the login
+	Root       sign.Signer    // the offline root; nil: no root
+	Avoid      []netip.Prefix // networks of the host, for the random cidr4 (plans/15)
+	Now        time.Time
+	Rand       io.Reader // default crypto/rand
+}
+
+// Network is the result of NewNetwork: the secrets of the first node, and the first Raft entry.
+type Network struct {
+	NetworkID   string
+	NodeID      string
+	NodeKey     ed25519.PrivateKey // node key: API, Raft commands, TLS (plans/16)
+	CA          *pki.CA            // node CA; the private key stays on the node
+	Manifest    *signv1.Signed     // version 1
+	Fingerprint []byte             // SHA-256 of the body of manifest version 1: the trust anchor
+	TLSPin      []byte
+	InitEntry   []byte // the InitNetwork envelope for Raft
+	OwnerToken  string // the owner invitation: shown once, only its hash is stored
+}
+
+// NewNetwork makes the keys, the CA, manifest version 1 and the InitNetwork command of a new network.
+func NewNetwork(p NetworkParams) (*Network, error) {
+	if p.Rand == nil {
+		p.Rand = rand.Reader
+	}
+	if p.Now.IsZero() {
+		p.Now = time.Now()
+	}
+	if p.DNSZone == "" {
+		p.DNSZone = p.Name + ".internal"
+	}
+	if p.OwnerName == "" {
+		p.OwnerName = p.OwnerLogin
+	}
+	var err error
+	if !p.Cidr4.IsValid() {
+		if p.Cidr4, err = RandomCidr4(p.Rand, p.Avoid); err != nil {
+			return nil, err
+		}
+	}
+	if !p.Cidr6.IsValid() {
+		if p.Cidr6, err = RandomULA(p.Rand); err != nil {
+			return nil, err
+		}
+	}
+	newID := func(prefix string) (string, error) { return ids.NewFrom(prefix, p.Now, p.Rand) }
+	n := &Network{}
+	if n.NetworkID, err = newID(ids.Network); err != nil {
+		return nil, err
+	}
+	if n.NodeID, err = newID(ids.Node); err != nil {
+		return nil, err
+	}
+	if _, n.NodeKey, err = ed25519.GenerateKey(p.Rand); err != nil {
+		return nil, err
+	}
+	if n.CA, err = pki.NewCA(p.NodeName+"."+p.DNSZone, DefaultCALifetime, p.Now); err != nil {
+		return nil, err
+	}
+	caPEM, err := n.CA.Cert.MarshalPEM()
+	if err != nil {
+		return nil, err
+	}
+	if n.TLSPin, err = tlspin.Pin(n.NodeKey.Public().(ed25519.PublicKey)); err != nil {
+		return nil, err
+	}
+	m := &signv1.Manifest{
+		VersionFormat: 1, NetworkId: n.NetworkID, CreatedMs: p.Now.UnixMilli(),
+		Nodes: []*signv1.ManifestNode{{
+			Id: n.NodeID, Name: p.NodeName, Role: signv1.ManifestNode_ROLE_VOTER,
+			ApiPubkey: n.NodeKey.Public().(ed25519.PublicKey), TlsSpkiHash: n.TLSPin, CaCertificate: caPEM,
+			Endpoints: p.Endpoints,
+		}},
+	}
+	nodeSigner := sign.NewEd25519Signer(n.NodeKey)
+	signer := nodeSigner
+	if p.Root != nil {
+		m.RootPubkey = p.Root.Public().Key
+		signer = p.Root
+	}
+	body, err := manifest.First(m)
+	if err != nil {
+		return nil, err
+	}
+	if n.Manifest, err = sign.Sign(sign.PurposeManifest, body, signer); err != nil {
+		return nil, err
+	}
+	n.Fingerprint = manifest.Fingerprint(n.Manifest)
+
+	userID, err := newID(ids.User)
+	if err != nil {
+		return nil, err
+	}
+	tokenID, err := newID(ids.Token)
+	if err != nil {
+		return nil, err
+	}
+	if n.OwnerToken, err = NewToken(p.Rand); err != nil {
+		return nil, err
+	}
+	hash := sha256.Sum256([]byte(n.OwnerToken))
+	cmd := &raftv1.InitNetwork{
+		NetworkId: n.NetworkID, Name: p.Name, Cidr4: p.Cidr4.String(), Cidr6: p.Cidr6.String(), DnsZone: p.DNSZone,
+		Manifest: n.Manifest, TimeMs: p.Now.UnixMilli(),
+		Owner: &raftv1.CreateUser{Id: userID, Login: p.OwnerLogin, DisplayName: p.OwnerName, Roles: []string{"owner"}},
+		OwnerInvitation: &raftv1.CreateToken{Id: tokenID, Hash: hash[:], Kind: "user", UserId: userID,
+			ApprovalMode: "auto", MaxUses: 1, ExpiresMs: p.Now.Add(DefaultInvitationLifetime).UnixMilli()},
+	}
+	if n.InitEntry, err = nodeCommand(nodeSigner, n.NodeID, raftv1.CommandType_COMMAND_TYPE_INIT_NETWORK, cmd); err != nil {
+		return nil, err
+	}
+	return n, nil
+}
+
+// nodeCommand makes a Raft envelope that the node signs (purpose raft-command, plans/16).
+func nodeCommand(s sign.Signer, nodeID string, t raftv1.CommandType, cmd proto.Message) ([]byte, error) {
+	signed, err := sign.SignMessage(sign.PurposeRaftCommand, cmd, s)
+	if err != nil {
+		return nil, err
+	}
+	return proto.Marshal(&raftv1.Envelope{Version: 1, Type: t, Payload: signed.GetBody(), Signer: nodeID,
+		Signatures: signed.GetSignatures()})
+}
+
+// NewToken returns a new token value: 256 random bits (plans/03: at least 128).
+func NewToken(r io.Reader) (string, error) {
+	b := make([]byte, 32)
+	if _, err := io.ReadFull(r, b); err != nil {
+		return "", err
+	}
+	return tokenPrefix + base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// RandomCidr4 returns a random /16 in 10.0.0.0/8 (plans/15, question 68): not 10.0–10.15, 10.23 and 10.42, and
+// not overlapping a network in avoid.
+func RandomCidr4(r io.Reader, avoid []netip.Prefix) (netip.Prefix, error) {
+	var b [1]byte
+	for range 1000 {
+		if _, err := io.ReadFull(r, b[:]); err != nil {
+			return netip.Prefix{}, err
+		}
+		if b[0] < 16 || b[0] == 23 || b[0] == 42 {
+			continue
+		}
+		p := netip.PrefixFrom(netip.AddrFrom4([4]byte{10, b[0], 0, 0}), 16)
+		free := true
+		for _, a := range avoid {
+			if a.Overlaps(p) {
+				free = false
+			}
+		}
+		if free {
+			return p, nil
+		}
+	}
+	return netip.Prefix{}, errors.New("server: no free /16 in 10.0.0.0/8; set the network")
+}
+
+// RandomULA returns a random IPv6 ULA /64 (RFC 4193: fd + 40 random bits, subnet 0).
+func RandomULA(r io.Reader) (netip.Prefix, error) {
+	var a [16]byte
+	a[0] = 0xfd
+	if _, err := io.ReadFull(r, a[1:6]); err != nil {
+		return netip.Prefix{}, err
+	}
+	return netip.PrefixFrom(netip.AddrFrom16(a), 64), nil
+}

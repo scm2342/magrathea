@@ -20,6 +20,7 @@ service AgentService {
 message WatchConfigRequest {
   uint64 known_version = 1;
   uint64 known_manifest_version = 2;
+  bytes known_hash = 3; // config_hash of the configuration that the agent has; empty: none
 }
 
 message WatchConfigResponse {

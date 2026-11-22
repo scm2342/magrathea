@@ -34,7 +34,8 @@ func fails(t *testing.T, db *sql.DB, why, q string, args ...any) {
 }
 
 const insDevice = `INSERT INTO devices (id, network_id, name, owner_user_id, owner_profile_id, state, nebula_pubkey,
-	signing_pubkey, key_epoch, host_number, ip4, ip6, created_ms) VALUES (?, 'net_1', ?, ?, ?, ?, ?, ?, 0, ?, '', '', 1)`
+	signing_pubkey, signing_key_id, key_epoch, host_number, ip4, ip6, created_ms)
+	VALUES (?1, 'net_1', ?2, ?3, ?4, ?5, ?6, ?7, substr(?7, 1, 16), 0, ?8, '', '', 1)`
 
 func key(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
 

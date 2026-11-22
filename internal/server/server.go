@@ -1,0 +1,245 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/tls"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"sync"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/tlspin"
+)
+
+// maxRequestBody is the largest request body (plans/16: signed bodies up to 16 MiB are possible, but the API of
+// Phase 1 needs only small requests).
+const maxRequestBody = 1 << 20
+
+// Raft is the write path of the server: internal/raftnode.Node.
+type Raft interface {
+	Apply(ctx context.Context, entry []byte) (fsm.Result, error)
+	Changed() <-chan struct{}
+}
+
+// Config configures a server.
+type Config struct {
+	NodeID  string
+	NodeKey ed25519.PrivateKey
+	CA      *pki.CA
+	State   *sql.DB // replicated state (store.KindState): reads only
+	Local   *sql.DB // node-local data (store.KindLocal): the issue log
+	Raft    Raft
+	APIPort uint16           // default DefaultAPIPort
+	Now     func() time.Time // default time.Now
+	Logger  *slog.Logger     // default slog.Default
+	MaxWait time.Duration    // longest WatchConfig long-poll, default 55 s
+}
+
+// Server implements EnrollService and AgentService.
+type Server struct {
+	cfg      Config
+	signer   sign.Signer
+	verifier *sign.RequestVerifier
+	log      *slog.Logger
+
+	enrollMu sync.Mutex // one enrollment at a time: address selection and Raft apply
+
+	cacheMu sync.Mutex
+	cache   *snapshot // compiled configurations at one applied index
+}
+
+// New returns a server.
+func New(cfg Config) (*Server, error) {
+	if cfg.NodeID == "" || cfg.NodeKey == nil || cfg.CA == nil || cfg.State == nil || cfg.Local == nil || cfg.Raft == nil {
+		return nil, errors.New("server: incomplete configuration")
+	}
+	if cfg.APIPort == 0 {
+		cfg.APIPort = DefaultAPIPort
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
+	if cfg.MaxWait == 0 {
+		cfg.MaxWait = 55 * time.Second
+	}
+	v, err := sign.NewRequestVerifier(sign.RequestVerifierConfig{Node: cfg.NodeID, Now: cfg.Now})
+	if err != nil {
+		return nil, err
+	}
+	return &Server{cfg: cfg, signer: sign.NewEd25519Signer(cfg.NodeKey), verifier: v, log: cfg.Logger}, nil
+}
+
+// TLSConfig returns the TLS server configuration: a self-signed certificate of the node key (plans/16).
+func (s *Server) TLSConfig() (*tls.Config, error) {
+	cert, _, err := tlspin.Certificate(s.cfg.NodeKey, s.cfg.NodeID, s.cfg.Now())
+	if err != nil {
+		return nil, err
+	}
+	return tlspin.ServerConfig(cert), nil
+}
+
+// Handler returns the HTTP handler of the API. All calls except Enroll must be signed requests of a device.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	path, h := apiv1connect.NewEnrollServiceHandler(&enrollService{s})
+	mux.Handle(path, s.authenticate(h, apiv1connect.EnrollServiceEnrollProcedure))
+	path, h = apiv1connect.NewAgentServiceHandler(&agentService{s})
+	mux.Handle(path, s.authenticate(h))
+	return http.MaxBytesHandler(mux, maxRequestBody)
+}
+
+// device is the device of a signed request.
+type device struct {
+	id    string
+	state string
+	ip4   netip.Addr
+	ip6   netip.Addr
+}
+
+type deviceKey struct{}
+
+func deviceFrom(ctx context.Context) *device {
+	d, _ := ctx.Value(deviceKey{}).(*device)
+	return d
+}
+
+// States in which a device can call the API. Suspended and revoked devices can not (plans/02).
+var callerStates = map[string]bool{"active": true, "pending": true, "quarantined": true}
+
+// authenticate checks the signed request (plans/16) and puts the device into the context. Procedures in open can
+// be called without a signature.
+func (s *Server) authenticate(next http.Handler, open ...string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for _, p := range open {
+			if r.URL.Path == p {
+				next.ServeHTTP(w, r)
+				return
+			}
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, "request body", http.StatusRequestEntityTooLarge)
+			return
+		}
+		d, err := s.verifyRequest(r, body)
+		if err != nil {
+			s.log.Info("signed request refused", "path", r.URL.Path, "remote", r.RemoteAddr, "error", err)
+			http.Error(w, "unauthenticated", http.StatusUnauthorized)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), deviceKey{}, d)))
+	})
+}
+
+func (s *Server) verifyRequest(r *http.Request, body []byte) (*device, error) {
+	ctx := r.Context()
+	var d *device
+	var lookupErr error
+	lookup := func(id sign.KeyID) (sign.PublicKey, bool) {
+		var key []byte
+		var ip4, ip6 string
+		dd := &device{}
+		err := s.cfg.State.QueryRowContext(ctx, `SELECT id, state, signing_pubkey, ip4, ip6 FROM devices
+			WHERE signing_key_id = ?`, id[:]).Scan(&dd.id, &dd.state, &key, &ip4, &ip6)
+		if err != nil {
+			if !errors.Is(err, sql.ErrNoRows) {
+				lookupErr = err
+			}
+			return sign.PublicKey{}, false
+		}
+		if !callerStates[dd.state] {
+			lookupErr = fmt.Errorf("device %s is %s", dd.id, dd.state)
+			return sign.PublicKey{}, false
+		}
+		dd.ip4, _ = netip.ParseAddr(ip4)
+		dd.ip6, _ = netip.ParseAddr(ip6)
+		d = dd
+		return sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}, true
+	}
+	if _, err := s.verifier.Verify(r.Header.Get(sign.RequestHeaderName), r.Method, r.URL.Path, body, lookup); err != nil {
+		if lookupErr != nil {
+			return nil, fmt.Errorf("%w: %v", err, lookupErr)
+		}
+		return nil, err
+	}
+	// Through Nebula, the source address must be the address of the device (plans/16). A request from the
+	// underlay (enrollment endpoint, HTTPS fallback) has an address outside the overlay networks.
+	if err := s.checkSource(ctx, r.RemoteAddr, d); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+func (s *Server) checkSource(ctx context.Context, remote string, d *device) error {
+	host, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		return fmt.Errorf("remote address %q", remote)
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return fmt.Errorf("remote address %q", remote)
+	}
+	addr = addr.Unmap()
+	n, err := s.network(ctx)
+	if err != nil {
+		return err
+	}
+	if (n.cidr4.Contains(addr) && addr != d.ip4) || (n.cidr6.Contains(addr) && addr != d.ip6) {
+		return fmt.Errorf("overlay source %s is not the address of device %s", addr, d.id)
+	}
+	return nil
+}
+
+// networkInfo is the network row.
+type networkInfo struct {
+	id, name, zone string
+	cidr4, cidr6   netip.Prefix
+}
+
+func (s *Server) network(ctx context.Context) (*networkInfo, error) {
+	n := &networkInfo{}
+	var c4, c6 string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT id, name, dns_zone, cidr4, cidr6 FROM networks`).
+		Scan(&n.id, &n.name, &n.zone, &c4, &c6); err != nil {
+		return nil, err
+	}
+	var err error
+	if n.cidr4, err = netip.ParsePrefix(c4); err != nil {
+		return nil, err
+	}
+	if n.cidr6, err = netip.ParsePrefix(c6); err != nil {
+		return nil, err
+	}
+	return n, nil
+}
+
+// apply puts a node command into the Raft log and maps the results to API errors.
+func (s *Server) apply(ctx context.Context, entry []byte) error {
+	res, err := s.cfg.Raft.Apply(ctx, entry)
+	if err != nil {
+		s.log.Error("raft apply", "error", err)
+		return connect.NewError(connect.CodeUnavailable, errors.New("the cluster can not accept the change now"))
+	}
+	if res.Rejected() {
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New(res.Reason))
+	}
+	return nil
+}

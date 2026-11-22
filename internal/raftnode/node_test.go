@@ -148,6 +148,26 @@ func TestSingleVoter(t *testing.T) {
 	}
 }
 
+func TestChanged(t *testing.T) {
+	n := mustStart(t, t.TempDir(), true, nil)
+	defer n.stop(t)
+	ch := n.Changed()
+	select {
+	case <-ch:
+		t.Fatal("changed before an entry")
+	default:
+	}
+	n.apply(t, junk(0))
+	select {
+	case <-ch:
+	case <-time.After(time.Second):
+		t.Fatal("not woken after an entry")
+	}
+	if n.Changed() == ch {
+		t.Error("the channel was not replaced")
+	}
+}
+
 func TestNoStateWithoutBootstrap(t *testing.T) {
 	if _, err := start(t, t.TempDir(), false, nil); !errors.Is(err, ErrNoState) {
 		t.Fatalf("err = %v", err)

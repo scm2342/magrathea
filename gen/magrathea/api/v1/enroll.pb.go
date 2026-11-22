@@ -86,18 +86,13 @@ func (DeviceState) EnumDescriptor() ([]byte, []int) {
 }
 
 type EnrollRequest struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	Token              string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
-	NetworkFingerprint []byte                 `protobuf:"bytes,2,opt,name=network_fingerprint,json=networkFingerprint,proto3" json:"network_fingerprint,omitempty"`
-	DeviceName         string                 `protobuf:"bytes,3,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
-	Platform           string                 `protobuf:"bytes,4,opt,name=platform,proto3" json:"platform,omitempty"`
-	NebulaPubkey       []byte                 `protobuf:"bytes,5,opt,name=nebula_pubkey,json=nebulaPubkey,proto3" json:"nebula_pubkey,omitempty"`
-	SigningPubkey      []byte                 `protobuf:"bytes,6,opt,name=signing_pubkey,json=signingPubkey,proto3" json:"signing_pubkey,omitempty"`
-	// Signature of the signing key over (token hash, nebula_pubkey, signing_pubkey, time), purpose "enroll".
-	ProofOfPossession *v1.Signature `protobuf:"bytes,7,opt,name=proof_of_possession,json=proofOfPossession,proto3" json:"proof_of_possession,omitempty"`
-	TimeMs            int64         `protobuf:"varint,8,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Token string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	// EnrollBody, signed by the device signing key (purpose "enroll"): the proof of possession (plans/16).
+	// The server verifies the signature over the exact body bytes before it uses the body.
+	Body          *v1.Signed `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *EnrollRequest) Reset() {
@@ -137,49 +132,107 @@ func (x *EnrollRequest) GetToken() string {
 	return ""
 }
 
-func (x *EnrollRequest) GetNetworkFingerprint() []byte {
+func (x *EnrollRequest) GetBody() *v1.Signed {
+	if x != nil {
+		return x.Body
+	}
+	return nil
+}
+
+type EnrollBody struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Version            uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	NetworkFingerprint []byte                 `protobuf:"bytes,2,opt,name=network_fingerprint,json=networkFingerprint,proto3" json:"network_fingerprint,omitempty"`
+	TokenHash          []byte                 `protobuf:"bytes,3,opt,name=token_hash,json=tokenHash,proto3" json:"token_hash,omitempty"` // SHA-256 of the token: binds the proof to this token
+	DeviceName         string                 `protobuf:"bytes,4,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	Platform           string                 `protobuf:"bytes,5,opt,name=platform,proto3" json:"platform,omitempty"`
+	NebulaPubkey       []byte                 `protobuf:"bytes,6,opt,name=nebula_pubkey,json=nebulaPubkey,proto3" json:"nebula_pubkey,omitempty"`
+	SigningPubkey      []byte                 `protobuf:"bytes,7,opt,name=signing_pubkey,json=signingPubkey,proto3" json:"signing_pubkey,omitempty"`
+	TimeMs             int64                  `protobuf:"varint,8,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *EnrollBody) Reset() {
+	*x = EnrollBody{}
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EnrollBody) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EnrollBody) ProtoMessage() {}
+
+func (x *EnrollBody) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EnrollBody.ProtoReflect.Descriptor instead.
+func (*EnrollBody) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *EnrollBody) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *EnrollBody) GetNetworkFingerprint() []byte {
 	if x != nil {
 		return x.NetworkFingerprint
 	}
 	return nil
 }
 
-func (x *EnrollRequest) GetDeviceName() string {
+func (x *EnrollBody) GetTokenHash() []byte {
+	if x != nil {
+		return x.TokenHash
+	}
+	return nil
+}
+
+func (x *EnrollBody) GetDeviceName() string {
 	if x != nil {
 		return x.DeviceName
 	}
 	return ""
 }
 
-func (x *EnrollRequest) GetPlatform() string {
+func (x *EnrollBody) GetPlatform() string {
 	if x != nil {
 		return x.Platform
 	}
 	return ""
 }
 
-func (x *EnrollRequest) GetNebulaPubkey() []byte {
+func (x *EnrollBody) GetNebulaPubkey() []byte {
 	if x != nil {
 		return x.NebulaPubkey
 	}
 	return nil
 }
 
-func (x *EnrollRequest) GetSigningPubkey() []byte {
+func (x *EnrollBody) GetSigningPubkey() []byte {
 	if x != nil {
 		return x.SigningPubkey
 	}
 	return nil
 }
 
-func (x *EnrollRequest) GetProofOfPossession() *v1.Signature {
-	if x != nil {
-		return x.ProofOfPossession
-	}
-	return nil
-}
-
-func (x *EnrollRequest) GetTimeMs() int64 {
+func (x *EnrollBody) GetTimeMs() int64 {
 	if x != nil {
 		return x.TimeMs
 	}
@@ -200,7 +253,7 @@ type EnrollResponse struct {
 
 func (x *EnrollResponse) Reset() {
 	*x = EnrollResponse{}
-	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[1]
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -212,7 +265,7 @@ func (x *EnrollResponse) String() string {
 func (*EnrollResponse) ProtoMessage() {}
 
 func (x *EnrollResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[1]
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -225,7 +278,7 @@ func (x *EnrollResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnrollResponse.ProtoReflect.Descriptor instead.
 func (*EnrollResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{1}
+	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *EnrollResponse) GetDeviceId() string {
@@ -279,7 +332,7 @@ type GetEnrollmentStatusRequest struct {
 
 func (x *GetEnrollmentStatusRequest) Reset() {
 	*x = GetEnrollmentStatusRequest{}
-	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[2]
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -291,7 +344,7 @@ func (x *GetEnrollmentStatusRequest) String() string {
 func (*GetEnrollmentStatusRequest) ProtoMessage() {}
 
 func (x *GetEnrollmentStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[2]
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -304,7 +357,7 @@ func (x *GetEnrollmentStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetEnrollmentStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetEnrollmentStatusRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{2}
+	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *GetEnrollmentStatusRequest) GetDeviceId() string {
@@ -325,7 +378,7 @@ type GetEnrollmentStatusResponse struct {
 
 func (x *GetEnrollmentStatusResponse) Reset() {
 	*x = GetEnrollmentStatusResponse{}
-	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[3]
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -337,7 +390,7 @@ func (x *GetEnrollmentStatusResponse) String() string {
 func (*GetEnrollmentStatusResponse) ProtoMessage() {}
 
 func (x *GetEnrollmentStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[3]
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -350,7 +403,7 @@ func (x *GetEnrollmentStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetEnrollmentStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetEnrollmentStatusResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{3}
+	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetEnrollmentStatusResponse) GetState() DeviceState {
@@ -384,7 +437,7 @@ type CertBundle struct {
 
 func (x *CertBundle) Reset() {
 	*x = CertBundle{}
-	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[4]
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -396,7 +449,7 @@ func (x *CertBundle) String() string {
 func (*CertBundle) ProtoMessage() {}
 
 func (x *CertBundle) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[4]
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -409,7 +462,7 @@ func (x *CertBundle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CertBundle.ProtoReflect.Descriptor instead.
 func (*CertBundle) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{4}
+	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CertBundle) GetBootstrapCert() []byte {
@@ -439,7 +492,7 @@ type ConfigBundle struct {
 
 func (x *ConfigBundle) Reset() {
 	*x = ConfigBundle{}
-	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[5]
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -451,7 +504,7 @@ func (x *ConfigBundle) String() string {
 func (*ConfigBundle) ProtoMessage() {}
 
 func (x *ConfigBundle) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[5]
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -464,7 +517,7 @@ func (x *ConfigBundle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigBundle.ProtoReflect.Descriptor instead.
 func (*ConfigBundle) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{5}
+	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ConfigBundle) GetConfigVersion() uint64 {
@@ -506,16 +559,21 @@ var File_magrathea_api_v1_enroll_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\n" +
-	"\x1dmagrathea/api/v1/enroll.proto\x12\x10magrathea.api.v1\x1a\x1cmagrathea/sign/v1/sign.proto\"\xc6\x02\n" +
+	"\x1dmagrathea/api/v1/enroll.proto\x12\x10magrathea.api.v1\x1a\x1cmagrathea/sign/v1/sign.proto\"T\n" +
 	"\rEnrollRequest\x12\x14\n" +
-	"\x05token\x18\x01 \x01(\tR\x05token\x12/\n" +
-	"\x13network_fingerprint\x18\x02 \x01(\fR\x12networkFingerprint\x12\x1f\n" +
-	"\vdevice_name\x18\x03 \x01(\tR\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\x12-\n" +
+	"\x04body\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\x04body\"\x98\x02\n" +
+	"\n" +
+	"EnrollBody\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12/\n" +
+	"\x13network_fingerprint\x18\x02 \x01(\fR\x12networkFingerprint\x12\x1d\n" +
+	"\n" +
+	"token_hash\x18\x03 \x01(\fR\ttokenHash\x12\x1f\n" +
+	"\vdevice_name\x18\x04 \x01(\tR\n" +
 	"deviceName\x12\x1a\n" +
-	"\bplatform\x18\x04 \x01(\tR\bplatform\x12#\n" +
-	"\rnebula_pubkey\x18\x05 \x01(\fR\fnebulaPubkey\x12%\n" +
-	"\x0esigning_pubkey\x18\x06 \x01(\fR\rsigningPubkey\x12L\n" +
-	"\x13proof_of_possession\x18\a \x01(\v2\x1c.magrathea.sign.v1.SignatureR\x11proofOfPossession\x12\x17\n" +
+	"\bplatform\x18\x05 \x01(\tR\bplatform\x12#\n" +
+	"\rnebula_pubkey\x18\x06 \x01(\fR\fnebulaPubkey\x12%\n" +
+	"\x0esigning_pubkey\x18\a \x01(\fR\rsigningPubkey\x12\x17\n" +
 	"\atime_ms\x18\b \x01(\x03R\x06timeMs\"\xb4\x02\n" +
 	"\x0eEnrollResponse\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x123\n" +
@@ -566,30 +624,30 @@ func file_magrathea_api_v1_enroll_proto_rawDescGZIP() []byte {
 }
 
 var file_magrathea_api_v1_enroll_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_magrathea_api_v1_enroll_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_magrathea_api_v1_enroll_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_magrathea_api_v1_enroll_proto_goTypes = []any{
 	(DeviceState)(0),                    // 0: magrathea.api.v1.DeviceState
 	(*EnrollRequest)(nil),               // 1: magrathea.api.v1.EnrollRequest
-	(*EnrollResponse)(nil),              // 2: magrathea.api.v1.EnrollResponse
-	(*GetEnrollmentStatusRequest)(nil),  // 3: magrathea.api.v1.GetEnrollmentStatusRequest
-	(*GetEnrollmentStatusResponse)(nil), // 4: magrathea.api.v1.GetEnrollmentStatusResponse
-	(*CertBundle)(nil),                  // 5: magrathea.api.v1.CertBundle
-	(*ConfigBundle)(nil),                // 6: magrathea.api.v1.ConfigBundle
-	(*v1.Signature)(nil),                // 7: magrathea.sign.v1.Signature
+	(*EnrollBody)(nil),                  // 2: magrathea.api.v1.EnrollBody
+	(*EnrollResponse)(nil),              // 3: magrathea.api.v1.EnrollResponse
+	(*GetEnrollmentStatusRequest)(nil),  // 4: magrathea.api.v1.GetEnrollmentStatusRequest
+	(*GetEnrollmentStatusResponse)(nil), // 5: magrathea.api.v1.GetEnrollmentStatusResponse
+	(*CertBundle)(nil),                  // 6: magrathea.api.v1.CertBundle
+	(*ConfigBundle)(nil),                // 7: magrathea.api.v1.ConfigBundle
 	(*v1.Signed)(nil),                   // 8: magrathea.sign.v1.Signed
 }
 var file_magrathea_api_v1_enroll_proto_depIdxs = []int32{
-	7, // 0: magrathea.api.v1.EnrollRequest.proof_of_possession:type_name -> magrathea.sign.v1.Signature
+	8, // 0: magrathea.api.v1.EnrollRequest.body:type_name -> magrathea.sign.v1.Signed
 	0, // 1: magrathea.api.v1.EnrollResponse.state:type_name -> magrathea.api.v1.DeviceState
-	5, // 2: magrathea.api.v1.EnrollResponse.certs:type_name -> magrathea.api.v1.CertBundle
+	6, // 2: magrathea.api.v1.EnrollResponse.certs:type_name -> magrathea.api.v1.CertBundle
 	8, // 3: magrathea.api.v1.EnrollResponse.manifests:type_name -> magrathea.sign.v1.Signed
-	6, // 4: magrathea.api.v1.EnrollResponse.config:type_name -> magrathea.api.v1.ConfigBundle
+	7, // 4: magrathea.api.v1.EnrollResponse.config:type_name -> magrathea.api.v1.ConfigBundle
 	0, // 5: magrathea.api.v1.GetEnrollmentStatusResponse.state:type_name -> magrathea.api.v1.DeviceState
-	5, // 6: magrathea.api.v1.GetEnrollmentStatusResponse.certs:type_name -> magrathea.api.v1.CertBundle
+	6, // 6: magrathea.api.v1.GetEnrollmentStatusResponse.certs:type_name -> magrathea.api.v1.CertBundle
 	1, // 7: magrathea.api.v1.EnrollService.Enroll:input_type -> magrathea.api.v1.EnrollRequest
-	3, // 8: magrathea.api.v1.EnrollService.GetEnrollmentStatus:input_type -> magrathea.api.v1.GetEnrollmentStatusRequest
-	2, // 9: magrathea.api.v1.EnrollService.Enroll:output_type -> magrathea.api.v1.EnrollResponse
-	4, // 10: magrathea.api.v1.EnrollService.GetEnrollmentStatus:output_type -> magrathea.api.v1.GetEnrollmentStatusResponse
+	4, // 8: magrathea.api.v1.EnrollService.GetEnrollmentStatus:input_type -> magrathea.api.v1.GetEnrollmentStatusRequest
+	3, // 9: magrathea.api.v1.EnrollService.Enroll:output_type -> magrathea.api.v1.EnrollResponse
+	5, // 10: magrathea.api.v1.EnrollService.GetEnrollmentStatus:output_type -> magrathea.api.v1.GetEnrollmentStatusResponse
 	9, // [9:11] is the sub-list for method output_type
 	7, // [7:9] is the sub-list for method input_type
 	7, // [7:7] is the sub-list for extension type_name
@@ -608,7 +666,7 @@ func file_magrathea_api_v1_enroll_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_api_v1_enroll_proto_rawDesc), len(file_magrathea_api_v1_enroll_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

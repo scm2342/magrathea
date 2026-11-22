@@ -1,0 +1,182 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"net/netip"
+	"time"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/pki"
+	"google.golang.org/protobuf/proto"
+)
+
+// Lifetimes without a profile (plans/08 G4: laptop and phone; plans/02: bootstrap 90 days).
+const (
+	defaultOutageBudget      = 24 * time.Hour
+	defaultBootstrapLifetime = 90 * 24 * time.Hour
+)
+
+// deviceInfo is a device with what its certificates need.
+type deviceInfo struct {
+	id, name, state       string
+	ownerUser, ownerLogin string // empty for a profile device
+	profile               string // empty for a user device
+	nebulaPub             []byte
+	ip4, ip6              netip.Addr
+	outageBudget          time.Duration
+	bootstrapLifetime     time.Duration
+	strictOutbound        bool
+	groups                []string // groups of the operational certificate
+}
+
+// certName returns the name of the operational certificate (plans/02, plans/10): <device>.<login>.<zone> for a
+// device of a user, <device>.<zone> for a service device.
+func (d *deviceInfo) certName(zone string) string {
+	if d.ownerLogin != "" {
+		return d.name + "." + d.ownerLogin + "." + zone
+	}
+	return d.name + "." + zone
+}
+
+// loadDevice reads a device and the groups of its operational certificate from q.
+func loadDevice(ctx context.Context, q querier, id string) (*deviceInfo, error) {
+	d := &deviceInfo{}
+	var user, profile, login sql.NullString
+	var ip4, ip6 string
+	var budget, boot sql.NullInt64
+	var strict sql.NullBool
+	err := q.QueryRowContext(ctx, `SELECT d.id, d.name, d.state, d.owner_user_id, d.owner_profile_id, u.login,
+			d.nebula_pubkey, d.ip4, d.ip6, p.outage_budget_ms, p.bootstrap_lifetime_ms, p.strict_outbound
+		FROM devices d LEFT JOIN users u ON u.id = d.owner_user_id LEFT JOIN profiles p ON p.id = d.owner_profile_id
+		WHERE d.id = ?`, id).Scan(&d.id, &d.name, &d.state, &user, &profile, &login, &d.nebulaPub, &ip4, &ip6,
+		&budget, &boot, &strict)
+	if err != nil {
+		return nil, err
+	}
+	d.ownerUser, d.profile, d.ownerLogin = user.String, profile.String, login.String
+	if d.ip4, err = netip.ParseAddr(ip4); err != nil {
+		return nil, err
+	}
+	if d.ip6, err = netip.ParseAddr(ip6); err != nil {
+		return nil, err
+	}
+	d.outageBudget, d.bootstrapLifetime = defaultOutageBudget, defaultBootstrapLifetime
+	if budget.Valid {
+		d.outageBudget = time.Duration(budget.Int64) * time.Millisecond
+		d.bootstrapLifetime = time.Duration(boot.Int64) * time.Millisecond
+		d.strictOutbound = strict.Bool
+	}
+	list := func(query string, args ...any) ([]string, error) {
+		rows, err := q.QueryContext(ctx, query, args...)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var g string
+			if err := rows.Scan(&g); err != nil {
+				return nil, err
+			}
+			out = append(out, g)
+		}
+		return out, rows.Err()
+	}
+	profileGroups, err := list(`SELECT g.name FROM profile_groups pg JOIN groups g ON g.id = pg.group_id
+		WHERE pg.profile_id = ? AND g.deleted_ms IS NULL`, d.profile)
+	if err != nil {
+		return nil, err
+	}
+	deviceGroups, err := list(`SELECT g.name FROM device_groups dg JOIN groups g ON g.id = dg.group_id
+		WHERE dg.device_id = ? AND g.deleted_ms IS NULL`, d.id)
+	if err != nil {
+		return nil, err
+	}
+	ownerGroups, err := list(`SELECT g.name FROM user_groups ug JOIN groups g ON g.id = ug.group_id
+		WHERE ug.user_id = ? AND g.deleted_ms IS NULL`, d.ownerUser)
+	if err != nil {
+		return nil, err
+	}
+	if d.groups, err = pki.OperationalGroups(profileGroups, deviceGroups, ownerGroups, d.ownerLogin); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// querier is *sql.DB or *sql.Tx.
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// operationalLifetime is L = B + R with R = L/4, thus L = 4/3 × B (plans/08 G4).
+func operationalLifetime(budget time.Duration) time.Duration { return budget * 4 / 3 }
+
+// issue makes the certificates of a device: the bootstrap certificate (if bootstrap), and the operational
+// certificate (if operational and the device is active). Each certificate goes into the local issue log.
+func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, bootstrap, operational bool) (*apiv1.CertBundle, error) {
+	now := s.cfg.Now()
+	networks := []netip.Prefix{netip.PrefixFrom(d.ip4, n.cidr4.Bits()), netip.PrefixFrom(d.ip6, n.cidr6.Bits())}
+	out := &apiv1.CertBundle{}
+	type req struct {
+		kind     string
+		name     string
+		groups   []string
+		lifetime time.Duration
+		dst      *[]byte
+	}
+	var reqs []req
+	if bootstrap {
+		// The name of the bootstrap certificate is the device ID, not the FQDN (plans/02, plans/17).
+		reqs = append(reqs, req{"bootstrap", d.id, pki.BootstrapGroups(), d.bootstrapLifetime, &out.BootstrapCert})
+	}
+	if operational && d.state == "active" {
+		reqs = append(reqs, req{"operational", d.certName(n.zone), d.groups, operationalLifetime(d.outageBudget),
+			&out.OperationalCert})
+	}
+	for _, r := range reqs {
+		// A certificate can not outlive its CA (pki.ErrBeyondCA): shorten it.
+		lifetime := min(r.lifetime, s.cfg.CA.Cert.NotAfter().Sub(now)-time.Minute)
+		c, err := s.cfg.CA.Issue(pki.HostCertRequest{Name: r.name, Networks: networks, Groups: r.groups,
+			PublicKey: d.nebulaPub, Lifetime: lifetime}, now)
+		if err != nil {
+			return nil, fmt.Errorf("issue %s certificate of %s: %w", r.kind, d.id, err)
+		}
+		pem, err := c.MarshalPEM()
+		if err != nil {
+			return nil, err
+		}
+		if err := s.recordIssued(ctx, d.id, r.kind, r.groups, c.Fingerprint, c.NotBefore(), c.NotAfter(), now); err != nil {
+			return nil, err
+		}
+		*r.dst = pem
+	}
+	return out, nil
+}
+
+// recordIssued writes a certificate into the local issue log (plans/02, plans/07). The node replicates the log
+// later in batches (RecordIssuedCerts).
+func (s *Server) recordIssued(ctx context.Context, deviceID, kind string, groups []string,
+	fingerprint func() (string, error), notBefore, notAfter, now time.Time) error {
+	fp, err := fingerprint()
+	if err != nil {
+		return err
+	}
+	raw, err := hex.DecodeString(fp)
+	if err != nil {
+		return err
+	}
+	payload, err := proto.Marshal(&raftv1.IssuedCert{Fingerprint: raw, DeviceId: deviceID, NodeId: s.cfg.NodeID,
+		Kind: kind, Groups: groups, NotBeforeMs: notBefore.UnixMilli(), NotAfterMs: notAfter.UnixMilli()})
+	if err != nil {
+		return err
+	}
+	// A renewal in the same second gives the same certificate (same times, deterministic Ed25519): one entry.
+	_, err = s.cfg.Local.ExecContext(ctx, `INSERT OR IGNORE INTO local_issued_certs VALUES (?, ?, ?, NULL)`, raw, payload,
+		now.UnixMilli())
+	return err
+}

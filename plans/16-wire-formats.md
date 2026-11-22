@@ -48,6 +48,19 @@ method \n path \n node \n ts \n nonce \n hex(sha256(request body))
   in the last 10 minutes (02, ADR-0027).
 - Through Nebula, the server also compares the Nebula IP and certificate of the peer with the device of `key_id`.
 
+## Enrollment request (03)
+
+```
+EnrollRequest { token, body: Signed{ EnrollBody, signature [ device signing key, "enroll" ] } }
+EnrollBody    { version, network_fingerprint, token_hash, device_name, platform, nebula_pubkey, signing_pubkey,
+                time }
+```
+
+- The signature is the proof of possession of the signing key. The body contains the key; the node parses the
+  body once to find the key, and uses the content only after the signature is valid.
+- `token_hash` binds the proof to the token; `network_fingerprint` binds it to the network; `time` must be within
+  ±5 minutes. The Nebula key (X25519) can not sign; Nebula itself proves its possession at the handshake.
+
 ## Join descriptor (03)
 
 ```
