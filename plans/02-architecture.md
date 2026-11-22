@@ -134,6 +134,9 @@ Each device has two types of certificate. Both use the **same** identity key and
   profile). If the old key is lost or possibly compromised, an admin starts a new enrollment of the device.
 - The certificate `name` is the FQDN of the device in the overlay zone (for example,
   `laptop.alice.acme.internal`, refer to 10). Each name is unique. The name is visible to all peers.
+- The **bootstrap certificate** has the device ID as its name (for example, `dev_01JD8Z4K6Q3M9X2V7T5R8N1B0C`),
+  not the FQDN. Thus, a firewall rule `host: <FQDN>` for the device never matches its bootstrap certificate
+  (Nebula `host` and `groups` are alternatives), and `mg:bootstrap` gets only the API port (08 G7, 17).
 - The agent renews the operational certificate after 1/4 of its lifetime, with a random delay. If the renewal
   does not succeed, the agent installs the bootstrap certificate **before** the operational certificate expires
   (2 minutes before, plus the known clock error). Nebula does not do this itself: it continues with an expired
