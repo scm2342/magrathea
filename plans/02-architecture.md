@@ -99,8 +99,11 @@ Countermeasures (ADR-0027):
   the credential database (refer to 13) and the full state.
 
 Phase 0 verified the multi-CA bundle, the removal of one CA and the hot reload of `pki.ca`, `pki.cert`, the
-blocklist and the firewall without loss of other tunnels (spikes two-certs and pki-reload). The mix of v1 and v2
-certificates is still open.
+blocklist and the firewall without loss of other tunnels (spikes two-certs and pki-reload).
+
+**Certificate version**: new networks use **v2 certificates only** (IPv6 and more than one network for each host;
+spike v1-v2). Each Nebula 1.10 or later accepts v1 and v2 peers. Thus, the external mode requires Nebula 1.10 or
+later; the agent refuses an older Nebula with a clear message.
 
 ## Certificate lifecycle
 

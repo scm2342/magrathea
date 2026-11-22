@@ -26,19 +26,20 @@ Preparation (before the first spike):
 
 Spikes:
 - [ ] Run Nebula as a library in a child process. Do a hot reload of `pki.cert`, `pki.ca` and the firewall.
-      Make sure that the other tunnels continue to operate.
-- [ ] Test a multi-CA bundle. Hosts with certificates from CA_A and CA_B must communicate. Remove CA_B from the
+      Make sure that the other tunnels continue to operate. Hot reload: done with the `nebula` binary (spike
+      pki-reload). Open: the same with Nebula as a library in `magrathea nebula` (first Phase 1 code).
+- [x] Test a multi-CA bundle. Hosts with certificates from CA_A and CA_B must communicate. Remove CA_B from the
       bundle. Make sure that Nebula rejects its certificates and closes the tunnels (`pki.disconnect_invalid`).
-- [ ] Use a bootstrap certificate and an operational certificate with the same IP and key. Change between them
+- [x] Use a bootstrap certificate and an operational certificate with the same IP and key. Change between them
       during operation. Examine the behavior of the lighthouse and the peers. **If this fails, ADR-0007 needs a
       new design before Phase 1.**
-- [ ] Compare v1 and v2 certificates. Select the default (v2 for IPv6 and more than one network). Examine the
-      compatibility.
+- [x] Compare v1 and v2 certificates. Select the default (v2 for IPv6 and more than one network). Examine the
+      compatibility. Result: v2 only (spike v1-v2).
 - [ ] Make a gomobile build of a minimal Nebula core for Android.
-- [ ] Re-adopt a running `magrathea nebula` child process after a restart of the agent.
-- [ ] Subnet gateway with `unsafe_routes` and `local_cidr` rules. Verify more than one gateway for each route.
+- [x] Re-adopt a running `magrathea nebula` child process after a restart of the agent.
+- [x] Subnet gateway with `unsafe_routes` and `local_cidr` rules. Verify more than one gateway for each route.
 - [ ] Exit node on Linux and Android: find a method that prevents routing loops (fwmark, `protect()`,
-      `excludeRoute`).
+      `excludeRoute`). Linux: done (spike routing). Open: Android (with the gomobile spike).
 - [x] Cross-compile a static binary with Nebula for all targets of all stages (refer to 09). Make sure that no
       target needs cgo.
 - [x] Check the platforms of `modernc.org/sqlite` and of the Raft log store (now `raft-wal`). Make a list of the
@@ -64,7 +65,7 @@ the code:
 - [ ] Final grammar and semantics of the policy language (refer to 02): selectors, `group:all`, tags.
 - [ ] Agent local state: directories, file modes, generations; the interface between the agent and the Nebula
       child process (ADR-0009).
-- [ ] Network defaults: default overlay CIDR, v1 or v2 certificates (result of Phase 0).
+- [ ] Network defaults: default overlay CIDR (IPv4 and IPv6). Certificates: v2 (spike v1-v2).
 
 Implementation:
 - Nix flake (flake-parts, devshell, treefmt, checks), static Linux binary, tarball, NixOS module (refer to 09).

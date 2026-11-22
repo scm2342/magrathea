@@ -17,6 +17,9 @@
         spike-routing = pkgs.testers.runNixOSTest (
           import ./tests/spike-routing.nix { inherit (config.packages) nebula; }
         );
+        spike-v1v2 = pkgs.testers.runNixOSTest (
+          import ./tests/spike-v1v2.nix { inherit (config.packages) nebula; }
+        );
         spike-readopt = pkgs.testers.runNixOSTest (
           import ./tests/spike-readopt.nix {
             inherit (config.packages) nebula;
