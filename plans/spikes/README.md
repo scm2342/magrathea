@@ -1,0 +1,53 @@
+# Phase 0 spikes
+
+Each spike answers one question about Nebula or about the platforms before we build on it (plan 05, Phase 0).
+Use `template.md`. Where possible, a spike is a NixOS VM test in `nix/tests/`, so that it can run again after a
+Nebula upgrade (ADR-0032).
+
+## Pinned versions
+
+| Component | Version | Where |
+|-----------|---------|-------|
+| Nebula | 1.12.0 (2026-10-29) | `nix/nebula.nix` (and `go.mod` when the code imports Nebula) |
+| Go | 1.27.4 (`go_1_27`; Nebula 1.12 needs 1.27.3 or later) | `nix/packages.nix`, `nix/devshells.nix`, `go.mod` |
+| nixpkgs | `nixos-26.05` | `flake.nix`, `flake.lock` |
+
+nixpkgs 26.05 has only Nebula 1.10.3. Thus, the flake builds Nebula itself. To upgrade Nebula, change the
+version and the hashes in `nix/nebula.nix`, then run all spikes again.
+
+## Run
+
+```
+nix develop                      # devshell: Go, gopls, golangci-lint, nebula, nebula-cert
+vm-test netns-smoke              # one VM test (or: nix build -L .#checks.x86_64-linux.netns-smoke)
+check                            # all checks (nix flake check -L)
+```
+
+## Spikes
+
+| Spike | Question | Status | Test |
+|-------|----------|--------|------|
+| smoke | Do namespaces, TUN and Nebula operate in the test VM? | **done** (2026-11-22) | `netns-smoke` |
+| hot-reload | Reload of `pki.cert`, `pki.ca` and the firewall without loss of other tunnels? | open | |
+| multi-ca | Do hosts from CA_A and CA_B communicate? Does a removal of CA_B close its tunnels (`disconnect_invalid`)? | open | |
+| two-certs | Bootstrap and operational certificate with the same key and IP: change during operation (ADR-0007) | open | |
+| v1-v2 | Mixed v1 and v2 certificates; default version | open | |
+| gomobile | Minimal Nebula core for Android through gomobile | open | |
+| re-adopt | Re-adopt a running `magrathea nebula` child process after an agent restart (ADR-0009) | open | |
+| gateway | `unsafe_routes` with `local_cidr` rules; more than one gateway for each route | open | |
+| exit-node | Exit node on Linux and Android without routing loops | open | |
+| cross | Static builds without cgo for all targets | open | |
+| sqlite | Platforms of `modernc.org/sqlite` and `raft-boltdb` for `magrathea server` | open | |
+| mcp-tls | Do MCP clients accept Streamable HTTP with a certificate that browsers do not trust? | open | |
+| intent-url | "Continue in app" intent URL in the main Android browsers | open | |
+| keys | X25519 Nebula key and a separate signing key in the keystores (Android Keystore, TPM) | open | |
+
+## Findings so far
+
+- **smoke** (2026-11-22): Two network namespaces with a veth pair and Nebula 1.12.0 in each namespace operate in
+  one VM. The overlay ping succeeds after one handshake. The test script takes approximately 18 seconds.
+  - `nebula-cert` 1.12 makes **v2 certificates by default** (`certVersion=2`). Input for the spike v1-v2.
+  - Nebula 1.12 has a **local control socket** (subsystem `localapi`, default `/var/run/nebula/ctl.sock`). This
+    is a candidate for the interface between the agent and the Nebula child process (ADR-0009). Input for the
+    spikes hot-reload and re-adopt. Two instances on one host need different socket paths.
+  - `nebula-cert sign` uses `-networks` (`-ip` still exists).

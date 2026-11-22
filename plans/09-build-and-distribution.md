@@ -16,7 +16,8 @@
 ```
 flake.nix                    inputs + flake-parts.lib.mkFlake; it only imports the modules
 nix/
-  packages.nix               magrathea (host), cross matrix, web GUI, package formats
+  packages.nix               magrathea (host), cross matrix, web GUI, package formats, pinned Nebula
+  nebula.nix                 Nebula, pinned (nixpkgs can be older)
   cross.nix                  mkMagrathea { goos, goarch, goarm? } → static binary
   devshells.nix              numtide/devshell: go, gopls, golangci-lint, buf, protoc plugins, node/pnpm,
                              nebula, nebula-cert, nfpm, msitools, rcodesign, android SDK/NDK (optional shell)

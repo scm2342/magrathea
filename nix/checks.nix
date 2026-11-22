@@ -1,0 +1,13 @@
+{ lib, ... }:
+{
+  perSystem =
+    { pkgs, config, ... }:
+    {
+      # VM tests need Linux and KVM. The Nix daemon runs them (ADR-0032).
+      checks = lib.optionalAttrs pkgs.stdenv.isLinux {
+        netns-smoke = pkgs.testers.runNixOSTest (
+          import ./tests/netns-smoke.nix { inherit (config.packages) nebula; }
+        );
+      };
+    };
+}

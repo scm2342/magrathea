@@ -61,6 +61,8 @@ resilience as Nebula.
 
 ### Testing
 
+- `nix develop` gives the devshell (Go, gopls, golangci-lint, the pinned `nebula` and `nebula-cert`). Commands:
+  `check` (all checks) and `vm-test <name>` (one VM test).
 - The test plan is `plans/14-testing.md`. Network tests run in NixOS VM tests (ADR-0032).
 - Do not weaken the sandbox (for example, nono) to run tests. The Nix daemon runs the VM tests:
   `nix build -L .#checks.x86_64-linux.<test>` or `nix flake check -L`.
@@ -85,4 +87,5 @@ resilience as Nebula.
 
 - Go, one module `github.com/scm2342/magrathea`, one `magrathea` binary, no cgo (ADR-0004, ADR-0033).
 - Nix flake with flake-parts and devshell (ADR-0005, `plans/09-build-and-distribution.md`).
-- Phase 0 spike results go into `plans/spikes/`.
+- Phase 0 spike results go into `plans/spikes/` (template: `plans/spikes/template.md`). Pinned versions are in
+  `plans/spikes/README.md`.

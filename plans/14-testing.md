@@ -63,7 +63,7 @@ nix log <derivation>                             # log of an earlier run
 
 | Phase | Tests that start in this phase |
 |-------|--------------------------------|
-| 0 | The spikes as VM tests in `plans/spikes/`. A smoke test for namespaces and TUN in a VM. |
+| 0 | The spikes as VM tests (`plans/spikes/`, `nix/tests/`). Smoke test `netns-smoke`: namespaces, TUN and Nebula in one VM (done). |
 | 1 | Unit, property, golden and fuzz tests for the core. Integration harness in one VM. Negative tests for ADR-0027. Resilience tests for one node. Security checks in CI. |
 | 2 | Golden tests for the review texts and the reachability diff. DNS tests (split mode, stub resolver cache without nodes). MCP tool tests. |
 | 3 | System tests with 3 and 5 nodes, the full resilience matrix (08), consistency tests, upgrade tests, scale tests for renewals. |

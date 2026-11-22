@@ -4,3 +4,6 @@
 *.key
 *.local.*
 .env
+/result
+/result-*
+/.direnv/

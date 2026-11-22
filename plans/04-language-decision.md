@@ -35,8 +35,8 @@ and agent, and one core for desktop and Android.
 
 ### Stack
 
-- Go 1.25 or later, one module, one `magrathea` binary with subcommands (`server`, `agent`, `nebula`, `tui`,
-  `join`, `admin …`)
+- Go 1.27 or later (Nebula 1.12 needs Go 1.27.3), one module (`github.com/scm2342/magrathea`), one `magrathea`
+  binary with subcommands (`server`, `agent`, `nebula`, `tui`, `join`, `admin …`)
 - One binary, but two processes on desktops and servers: `agent`/`server` and `nebula` (refer to 08)
 - `slackhq/nebula` as a library (a pinned version; we do upgrades deliberately)
 - `hashicorp/raft` + `raft-boltdb`, SQLite (`modernc.org/sqlite`, without cgo) as the state machine (refer to 07)

@@ -16,12 +16,13 @@ Rules:
 ## Phase 0 – Spikes (risk reduction)
 
 Preparation (before the first spike):
-- [ ] Remote on the private Gitea, Gitea Actions with a KVM runner. Module path `github.com/scm2342/magrathea`
+- [ ] Remote on the private Gitea, Gitea Actions with a KVM runner (label `nix-kvm`; workflow in
+      `.gitea/workflows/check.yml`). Module path `github.com/scm2342/magrathea`
       (ADR-0033).
 - [x] `LICENSE-MIT` and `LICENSE-APACHE` (ADR-0029).
-- [ ] Minimal Nix flake: flake-parts, devshell with Go, `nebula`, `nebula-cert`; `checks` for VM tests (ADR-0032).
-- [ ] Pin the Nebula version (the newest stable release at the start). Record it in `plans/spikes/README.md`.
-- [ ] Spike template in `plans/spikes/`: question, method, result, decision, effect on the ADRs. Each spike is a
+- [x] Minimal Nix flake: flake-parts, devshell with Go, `nebula`, `nebula-cert`; `checks` for VM tests (ADR-0032).
+- [x] Pin the Nebula version: 1.12.0 (`plans/spikes/README.md`).
+- [x] Spike template in `plans/spikes/`: question, method, result, decision, effect on the ADRs. Each spike is a
       VM test where possible, so that it can run again after a Nebula upgrade.
 
 Spikes:
