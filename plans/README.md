@@ -1,0 +1,32 @@
+# Magrathea – planning documents
+
+Magrathea is a management system for [Nebula](https://github.com/slackhq/nebula) overlay networks.
+It controls the CA and the certificates, the central firewall policy, and the onboarding of devices.
+Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
+
+| Document | Subject |
+|----------|---------|
+| [01-concept.md](01-concept.md) | Problem, goals, non-goals, domain model |
+| [02-architecture.md](02-architecture.md) | Components, PKI, certificate lifecycle, policy compiler |
+| [03-onboarding.md](03-onboarding.md) | Join channels (QR, file, link, `.well-known`, OIDC), approval modes |
+| [04-language-decision.md](04-language-decision.md) | Go or Rust: decision and stack |
+| [05-roadmap.md](05-roadmap.md) | Phases and milestones |
+| [06-open-questions.md](06-open-questions.md) | Decisions that are not yet made |
+| [07-storage.md](07-storage.md) | Database: requirements, options, decision |
+| [08-resilience.md](08-resilience.md) | How Magrathea keeps the resilience guarantees of Nebula |
+| [09-build-and-distribution.md](09-build-and-distribution.md) | Nix build, targets, package formats, delivery channels |
+
+Decisions are in [`../adr/`](../adr/README.md). The presentation is in [`../docs/`](../docs/README.md).
+
+Status: **draft** (2026-11-22).
+
+## Writing rules
+
+All documents in this directory use **ASD-STE100 Simplified Technical English**:
+
+- Write one topic in each sentence.
+- Use a maximum of 20 words in a procedural sentence and 25 words in a descriptive sentence.
+- Use the active voice.
+- Use the imperative in instructions.
+- Use the approved STE words with their approved meanings.
+- Technical names (for example, "certificate", "lighthouse", "Raft") and code are permitted.

@@ -1,0 +1,100 @@
+# 07 – Storage
+
+## Requirements
+
+| # | Requirement | Reason |
+|---|-------------|--------|
+| R1 | Strongly consistent writes | Each IP must be unique. Each single-use join token must be used only one time. Policy changes must not conflict. |
+| R2 | **Local reads without quorum** (old data is permitted) | Each node must renew certificates and supply configurations alone (refer to 08). |
+| R3 | Embedded in the `magrathea` binary, no other daemon | A lighthouse must run only one binary. |
+| R4 | No cgo; cross-compilation to all lighthouse targets (Linux on all architectures, FreeBSD …) | Magrathea must run on the same platforms as Nebula. |
+| R5 | Dynamic membership (add and remove nodes) | Nodes come and go with the lighthouses. |
+| R6 | Change notifications | Magrathea tells the agents about new configuration versions. |
+| R7 | Small data set (≤ approximately 100,000 devices), low write rate | Only admins write. Traffic does not write. |
+| R8 | Snapshots, backup and restore | disaster recovery |
+| R9 | Recovery from a permanent loss of quorum | refer to 08, G8 |
+
+## Options
+
+| Option | Advantages | Problems |
+|--------|------------|----------|
+| **dqlite** (Canonical, LXD uses it) | SQL, Raft, embedded | cgo + C (libraft, libuv, sqlite): R4 fails, mostly only Linux. Reads go through the leader: without quorum, no reads (R2 fails) |
+| **rqlite** | SQL on hashicorp/raft, Go, local reads with `level=none` | It is a separate server process with an HTTP API, not a library (R3 fails). **We copy its architecture.** |
+| **OrbitDB** (IPFS, CRDT) | tolerates partitions | Only eventually consistent. It cannot make sure that IPs are unique or that single-use tokens are used one time (R1 fails). Large IPFS stack, mostly JavaScript |
+| **embedded etcd** (`etcd/server/v3/embed`) | mature Raft KV, serializable local reads, very good watch | Large dependency. Only KV: we must write indexes and queries. Membership management is difficult. **Second choice.** |
+| **NATS JetStream KV** (embedded) | KV + watch + pub/sub for the agents | The rules for quorum and direct reads are not clear. A message bus is not a database. |
+| **hashicorp/raft + SQLite state machine** (our own) | satisfies all requirements, full control | We must write the state machine, the leader forwarding and the membership code (approximately 1–2k LOC). Consul, Nomad and rqlite use this method. |
+
+## Decision (proposal): hashicorp/raft with SQLite as the state machine
+
+```
+ admin write ──► any node ──forward──► leader ──raft log──► all nodes
+                                                          │
+                                         FSM.Apply(cmd) ──► local SQLite (modernc.org/sqlite, no cgo)
+ renewal / config read ──► any node ──► local SQLite (no quorum necessary)
+```
+
+- **The Raft log contains typed domain commands** (protobuf). Examples: `EnrollDevice{…}`, `AllocateIP{…}`,
+  `ConsumeToken{…}`, `SetPolicy{…}`. The log does not contain SQL.
+- `Apply` is deterministic: it does not use `now()` or random values. The leader sets timestamps and IDs before
+  the command goes into the log. Thus, all nodes have the same data. Schema migrations are part of the code.
+- **SQLite as the state store** gives real queries and indexes for the GUI and the TUI. Examples: filter devices,
+  join users and groups. `VACUUM INTO` makes snapshots and backups.
+- **Raft storage**: `raft-boltdb` (bbolt, only Go) for the log and the stable store. File snapshots come from the
+  SQLite backup.
+- **One node is a cluster with one voter.** There is no separate "single-node mode". All installations use the
+  same code from the start. To add a node, use `raft.AddVoter`.
+- **Non-voters**: Some nodes join as read-only replicas (Raft non-voters). They renew certificates, but they do
+  not change the quorum. Use them for many small lighthouses.
+- **Change notifications**: `Apply` increments a configuration revision for each affected host. The long-poll or
+  stream of the agent operates on all nodes. All nodes have the same revision.
+- **Write forwarding**: Followers send writes to the leader through the internal API (Nebula). rqlite and Consul
+  use the same method.
+
+## Operation without quorum
+
+### IP pool leases
+
+Enrollment of a device needs an IP. Without quorum, the cluster cannot allocate an IP. Thus, each node holds a
+**lease on a small IP pool** (for example, 64 addresses).
+
+- The node gets the lease through Raft when quorum is available.
+- Without quorum, the node allocates IPs only from its own pool. Thus, two nodes cannot allocate the same IP.
+- When quorum is available again, the node sends the allocations to the cluster as normal Raft commands.
+- The node then gets a new lease.
+
+### Token counters
+
+- Profile tokens and OIDC rules have a rate limit or a device limit. Without quorum, each node counts locally.
+  Each node uses only its part of the limit. After the cluster recovers, it adds the counts together.
+- Single-use user tokens require quorum. Refer to [03-onboarding.md](03-onboarding.md).
+
+### Local revocation
+
+`magrathea admin revoke --local` operates without quorum. The node adds the certificate to the blocklist that
+it supplies to the agents. It also adds the revocation to its local queue. When quorum is available, the node
+sends the revocation to the cluster as a Raft command.
+
+### Recovery from loss of quorum
+
+`magrathea server recover --from-local` makes a new cluster with one voter from the local replica of a node.
+Voters and non-voters can do this. The other nodes then join the new cluster. Test this procedure in CI
+(refer to 08).
+
+## Data that is not in the replicated database
+
+| Data | Location | Reason |
+|------|----------|--------|
+| Private key of the node CA | local file (0600), at a later time TPM/HSM | Magrathea must never replicate it (refer to 02). |
+| Nebula key and certificate of the node | local file | They are specific to the node. |
+| Renewal events, audit log, local queue | **local** SQLite, append-only. The node sends them to the cluster later (batched Raft command) | Renewals must not need quorum. |
+| Rate-limit counters, session cache | memory | temporary data |
+
+The device identity keys are only on the devices: in the local state directory of the agent, or in the
+Android Keystore.
+
+## Fallback
+
+If our own state machine is too much work, use **embedded etcd**. It satisfies all requirements. We then use
+KV and watch instead of SQL queries. The storage layer has a `Store` interface (commands in, queries out).
+Thus, a change of the storage is possible.

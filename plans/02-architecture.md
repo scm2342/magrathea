@@ -1,0 +1,144 @@
+# 02 – Architecture
+
+## Components
+
+```
+                ┌──────────────────────── Magrathea cluster ────────────────────────┐
+                │  node A (lighthouse)     node B (lighthouse)     node C (any host) │
+                │  ┌───────────────┐       ┌───────────────┐       ┌──────────────┐  │
+                │  │ magrathea     │◄─raft─►│ magrathea     │◄─raft─►│ magrathea    │  │
+                │  │  server, CA_A │       │  server, CA_B │       │  server, CA_C│  │
+                │  │ magrathea     │       │ magrathea     │       │ magrathea    │  │
+                │  │  nebula (LH)  │       │  nebula (LH)  │       │  nebula      │  │
+                │  └──────▲────────┘       └──────▲────────┘       └──────▲───────┘  │
+                └─────────┼───────────────────────┼───────────────────────┼──────────┘
+                          │ API through Nebula (primary) / public HTTPS (bootstrap, fallback)
+      ┌───────────────────┼───────────────────┬───────────────────┐
+  magrathea agent    magrathea agent     Android app        TUI / web GUI (admin)
+  + nebula child     + external nebula   (VpnService +
+  process            (distro package)    Nebula library)
+```
+
+- **`magrathea server`** contains the API, the signer, the policy compiler, the replicated state store, the
+  enrollment endpoints and the web GUI files.
+- **`magrathea agent`** (client) keeps the device identity key. It enrolls the device, renews the certificates
+  and receives the configuration. It operates in one of two modes:
+  - *Embedded mode*: The agent starts `magrathea nebula` as a child process. This child process contains the
+    `slackhq/nebula` library.
+  - *External mode*: The agent writes `config.yml` and the certificates for a `nebula` from a distribution
+    package. Then it sends SIGHUP to `nebula`.
+- **TUI** (`magrathea tui`) is a frontend for admins and users. It also shows the status of the local client.
+- **Web GUI** is an SPA. Each server node supplies it. By default, the admin functions are available only
+  through Nebula.
+- **Android app** is a client (VpnService + Nebula through gomobile). It also has some admin functions: it can
+  approve pending devices, and it can scan and show join QR codes.
+
+All frontends use one API (proposal: Connect/gRPC with a JSON mapping). Thus, the web GUI, the TUI and the
+mobile app use the same schema.
+
+### Process model
+
+On desktops and servers, Magrathea and Nebula are **two processes from one binary**. A failure of the control
+plane thus does not stop the tunnels. Refer to [08-resilience.md](08-resilience.md), G1.
+
+## PKI: one CA for each node
+
+Nebula has no intermediate CAs. But Nebula can trust **more than one CA** at the same time (`pki.ca` can be a
+bundle). Magrathea uses this function:
+
+- Each Magrathea node has **its own Nebula CA**. The CA key never leaves its node (at a later time: TPM/HSM).
+- The **CA bundle** of the network contains the CAs of all nodes. It is replicated state. Magrathea sends it to
+  all hosts.
+- Each node can sign certificates for all devices without other nodes. There is no shared secret, and no quorum
+  is necessary.
+- A server node signs its own certificates with its own CA. Thus, the certificate of a running server node does
+  not expire.
+- If an attacker gets access to a node, remove the CA of that node from the bundle. Then send the new bundle to
+  all hosts. The devices then receive new certificates from the other nodes. Policies use *groups* and not
+  `ca_name`. Thus, the policies stay valid.
+- Optional **offline root**: An admin keeps a root key. This root key signs the list of cluster members (node
+  CAs and API keys). The agents verify this signature. Thus, an unauthorized node cannot add itself to the
+  cluster.
+
+Do these tests in the Phase 0 spikes: multi-CA bundles, a mix of v1 and v2 certificates, and the hot reload of
+`pki.ca` and `pki.cert` without loss of tunnels.
+
+## Certificate lifecycle
+
+Each device has two types of certificate. Both use the **same** identity key and the **same** Nebula IP.
+
+| Certificate | Lifetime | Groups | Purpose |
+|-------------|----------|--------|---------|
+| **Bootstrap certificate** | long (for example, 90–365 days) | only `mg:bootstrap` | lets the device connect only to the Magrathea API on server nodes |
+| **Operational certificate** | outage budget + renewal interval (refer to 08) | the real groups of the device | all other traffic |
+
+- The firewall rules from Magrathea accept `mg:bootstrap` only at the Magrathea API port of the server nodes.
+  Thus, the bootstrap certificate lets the device do only one thing: renew its certificates.
+- The admin does not set the lifetime directly. The admin sets the **outage budget B** in the profile. B is the
+  time that the fleet must operate when no Magrathea node is reachable. The lifetime is B plus the renewal
+  interval. Refer to [08-resilience.md](08-resilience.md), G4.
+- The agent renews the operational certificate after 1/4 of its lifetime, with a random delay. If the
+  certificate expires, the agent uses the bootstrap certificate to connect to Magrathea. Then the agent renews.
+- If the bootstrap certificate is also expired, or if the overlay does not operate, the agent uses **public
+  HTTPS** to a server node. The agent signs the request with its identity key.
+- Revocation: If you suspend a device, Magrathea stops the renewals. The device loses access when its
+  certificate expires. For immediate revocation, Magrathea adds the certificate fingerprint to `pki.blocklist`.
+  Magrathea sends the blocklist to all hosts. It removes the entry after the certificate expires.
+- Magrathea issues certificates to lighthouses and relays in the same way. Server nodes issue their own
+  certificates.
+
+## Distributed state
+
+There are two classes of data:
+
+1. **Control-plane state**: users, devices, groups, policies, IP allocations, CA bundle and enrollment tokens.
+   These writes must be strongly consistent. For example, two devices must not receive the same IP. Magrathea
+   uses an **embedded Raft** cluster on the server nodes. Refer to [07-storage.md](07-storage.md). Writes
+   require a quorum. Reads use the local SQLite copy.
+2. **Data-plane operations**: certificate renewal and configuration requests. **Each node must do these
+   operations alone**, from its local copy. These operations do not write to the replicated state. Each node
+   writes renewal events and audit logs to a local log. The node sends this log to the cluster at a later time.
+
+Result: Without quorum, admins cannot make changes. But the fleet continues to renew its certificates. Refer to
+[08-resilience.md](08-resilience.md) for all guarantees.
+
+Cluster transport: Raft and replication use **Nebula** between server nodes. As a fallback, they use public
+mTLS.
+
+Small installations: A single node is a Raft cluster with one voter. The code is the same. To add nodes at a
+later time, use `AddVoter`.
+
+## Policy compiler
+
+The admin writes rules. Examples:
+
+```
+allow  from group:developers  to group:staging-servers  tcp/22,443
+allow  from user:alice        to device:nas             any
+allow  from group:all         to group:lighthouses      icmp
+```
+
+The compiler makes this output for each host:
+- `firewall.inbound`: one rule for each policy rule where the `to` selector matches the host. The rules use
+  `groups`, `host` or `cidr`, as Nebula supports them.
+- `firewall.outbound`: by default, all traffic (the Nebula convention). Strict outbound rules are optional.
+- `static_host_map`, `lighthouse.hosts`, `relay.relays`, `unsafe_routes`, `pki.blocklist`, tun settings and
+  DNS settings.
+
+The compiler also adds **invariants**. The admin cannot remove them. Refer to
+[08-resilience.md](08-resilience.md), G7.
+
+The compiler changes selectors such as `user:alice` into per-user groups (`u:alice`). These groups are in the
+certificates. Thus, the rules do not contain lists of IPs, and they stay valid after renewal.
+
+Each configuration has a version and a content hash. Agents use a long-poll or a stream to find new versions.
+They then download the differences.
+
+## API security
+
+- Through Nebula: Magrathea identifies the caller from its Nebula IP and its certificate. The agent also signs
+  each request with its identity key. Thus, a false source IP is not sufficient for an attack.
+- Admin API: A user session is necessary (local password + WebAuthn, or OIDC). RBAC roles control the access:
+  `owner`, `admin`, `approver`, `viewer` and `user` (manages only own devices).
+- Public endpoint (only for enrollment and fallback renewal): HTTPS with a public certificate (ACME), or a
+  certificate that the join token pins.

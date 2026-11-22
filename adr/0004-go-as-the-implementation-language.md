@@ -1,0 +1,20 @@
+# ADR-0004: Go as the implementation language
+
+- Status: Accepted
+- Date: 2026-11-22
+
+## Context
+
+The developer prefers Rust. But Nebula is written in Go. Magrathea must sign Nebula certificates, embed the
+Nebula data plane and run on Android. Refer to `plans/04-language-decision.md`.
+
+## Decision
+
+Use Go for the server, the agent, the TUI and the Go core of the mobile apps.
+
+## Consequences
+
+- Magrathea imports the certificate code and the data plane of Nebula. There is no second implementation of
+  the certificate formats. This is an advantage for security.
+- One binary for server, lighthouse and agent. One core for desktop and Android (gomobile).
+- We do not get the stronger type and memory safety of Rust.

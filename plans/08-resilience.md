@@ -1,0 +1,149 @@
+# 08 – Resilience: the guarantees of Nebula
+
+Nebula is resilient because it has **no shared runtime state**:
+- Lighthouses do not coordinate. They keep only temporary state.
+- Each host verifies certificates offline.
+- Each host starts from local files.
+- The CA can stay offline for many months.
+
+Magrathea adds a control plane. This control plane **must never become a runtime dependency of the data plane**.
+The only exception is a known time limit that the admin sets (the outage budget). This document lists the
+guarantees of Nebula. It tells how Magrathea keeps each guarantee. It also lists the new failure modes of
+Magrathea and the countermeasures.
+
+## Guarantees
+
+| # | Guarantee of Nebula | Requirement for Magrathea | Mechanism |
+|---|---------------------|---------------------------|-----------|
+| G1 | The tunnels continue to operate when all lighthouses are lost. | The same. The tunnels also continue when all Magrathea nodes are lost. | Magrathea is never in the packet path. A failure of the agent does not stop Nebula (refer to *Process model*). |
+| G2 | One lighthouse is sufficient for discovery. No quorum is necessary. | **One Magrathea node is sufficient** for renewal and configuration. | One CA for each node, and a local SQLite replica. Renewal only reads data (refer to 02 and 07). |
+| G3 | There is no consensus between lighthouses. Thus, split brain cannot occur. | Each partition continues to operate alone. | Renewals use the local replica (AP). Only admin writes use Raft (CP). |
+| G4 | The CA can be offline. Each host verifies certificates offline. Certificates have a long life. | The fleet operates during a **total** Magrathea outage, for a known **outage budget**. | Lifetime = outage budget + renewal interval. Lighthouses and server nodes renew themselves. |
+| G5 | A host starts from its local configuration. It does not need the network for this. | The same. No Magrathea node is necessary to start a host. | The agent keeps the last-known-good certificate, configuration, CA bundle and endpoint list. It starts Nebula from them **before** it connects to Magrathea. |
+| G6 | Hosts with entries in `static_host_map` connect without lighthouses. | The agent connects to Magrathea without lighthouses and without DNS. | Each host has the underlay addresses of all server nodes in its `static_host_map` and in the endpoint list of the agent. |
+| G7 | A bad configuration on one host has an effect only on that host. | **A central error must not stop the fleet.** | Validation, invariants, rollback in the agent, staged rollout (refer to G7 below). |
+| G8 | You can replace a lighthouse without coordination. | You can lose a node permanently. You can also lose the quorum permanently. | Non-voters, `recover --from-local` on each node, rules for the placement of voters (refer to G8 below). |
+
+## G4: the outage budget
+
+The admin does not set the certificate lifetime directly. The admin sets the **outage budget B**. B is the time
+that the fleet must operate when **no** Magrathea node is reachable. Magrathea calculates the other values:
+
+```
+renewal interval  R = 1/4 of lifetime (with a random delay)
+lifetime          L = B + R
+worst case:       a host renews immediately before the outage → it operates for ≥ L - R = B
+```
+
+| Profile | B (default) | L | Reason |
+|---------|-------------|---|--------|
+| laptop, phone | 3 days | 4 days | Expiry revokes access in some days. For urgent cases, use the blocklist. |
+| server | 7 days | approximately 9 days | Servers must operate during a long weekend with control-plane problems. |
+| lighthouse, relay, Magrathea node | no limit | issued by the node itself | A server node signs its own certificates with its own CA. Thus, its certificate does not expire while the node runs. |
+
+Notes:
+- Magrathea sets `notBefore` to 1 hour before the time of issue. This prevents problems from small clock errors.
+- At each renewal, the agent compares its clock with the server clock. If the difference is large, the agent
+  shows a warning.
+- Devices without an RTC (for example, Raspberry Pi) are a known risk. On these devices, start NTP before
+  Nebula.
+- After an outage, the agents renew with a random delay and with exponential backoff. This prevents a large
+  load on the nodes that recover.
+- A host can be offline for longer than L (for example, a laptop that the user does not use). This host
+  recovers with the bootstrap certificate. If that certificate is also expired, the host uses the public HTTPS
+  fallback (refer to 02). The host also receives a new CA bundle.
+
+## G3: operations with and without quorum
+
+| Operation | Quorum necessary? | Behavior without quorum |
+|-----------|-------------------|-------------------------|
+| Renew a certificate, download the configuration and the CA bundle | **no** | The node uses its local replica. The data can be old. |
+| Renewal of server and lighthouse certificates | **no** | The node uses its local CA. |
+| Enrollment with a **profile token** or an OIDC rule | **no** (degraded) | The node uses its **IP pool lease** and its local token counters. The cluster adds the results together when quorum is available again (refer to 07). |
+| Enrollment with a **single-use user token** | yes | The enrollment fails with a clear error message. Without consensus, Magrathea cannot make sure that the token is used only one time. |
+| Admin changes (policy, groups, approval, revocation) | yes | The admin UI is read-only. It shows a "cluster degraded" banner. |
+| Immediate revocation (blocklist) | yes, to commit | Emergency procedure: on a node without quorum, use `magrathea admin revoke --local`. The node immediately adds the certificate to the blocklist that it supplies. The cluster commits the revocation when quorum is available again. |
+
+**Revocation during a partition**: The admin revokes a device on the majority side. The device can continue to
+renew on a node of the minority side. This is the AP tradeoff. Nebula has the same behavior: a blocklist change
+has an effect only on the hosts that receive it.
+
+The optional setting `max_replica_staleness` changes this behavior. Assume that a node has no contact with the
+leader for longer than this time. The node then renews only the certificates that existed at its last
+synchronization. This is a conflict between security and resilience (refer to 01, *Design priorities*).
+Proposed default: on, with a value equal to the outage budget B. Normal outages thus have no effect. Only a node
+that is isolated for a long time stops new issues for revoked devices.
+
+## G7: a central error must not stop the fleet
+
+Central management adds a new failure mode: one bad change goes to all hosts. Nebula does not have this failure
+mode. Magrathea uses these countermeasures:
+
+1. **The compiler adds invariants.** The admin cannot remove them. Each configuration from Magrathea:
+   - accepts traffic from all Magrathea certificates (also `mg:bootstrap`) at the Magrathea API port of the
+     server nodes;
+   - contains one or more lighthouses, and all server nodes in `static_host_map`;
+   - contains a CA bundle that includes the CA of the current certificate of the host.
+2. **Safe CA bundle changes.** Magrathea removes a CA from the bundle only when no valid certificate from that CA
+   is in use. The exception is a "compromised" removal. In this case, Magrathea first issues new certificates
+   from the other CAs to all affected hosts. For a CA rotation, Magrathea adds the new CA one lifetime L before
+   it removes the old CA.
+3. **Validation and dead-man rollback in the agent.** The agent validates a new configuration and applies it.
+   Then it must connect to one or more Magrathea nodes and one or more lighthouses in N seconds. If this fails,
+   the agent goes back to the last-known-good configuration. It then reports the failure.
+4. **Staged rollout.** Some policy changes have an effect on more than X hosts. Magrathea sends these changes
+   first to a canary set. It waits for the health reports of the canaries. Then it sends the change to all
+   hosts. The admin can skip this with `--now`.
+5. **Atomic local state.** The agent writes to a temporary file, does fsync, and then renames the file. It keeps
+   the last 3 known-good generations.
+
+## G1: process model
+
+On desktops and servers, Magrathea and Nebula are **two processes from one binary**:
+
+```
+magrathea agent            (supervisor and control loop: enrollment, renewal, configuration)
+  └─ magrathea nebula      (child process: slackhq/nebula; reads only local files; reload through SIGHUP or a local socket)
+```
+
+- A crash, a deadlock or a panic in the control plane does not stop the tunnels. The child process continues to
+  run. After a restart, the agent re-adopts the child process.
+- In Go, a goroutine cannot recover a panic of a different goroutine. Thus, isolation in one process is not
+  sufficient.
+- Server nodes use the same model. `magrathea server` and the `magrathea nebula` of the lighthouse are separate
+  processes. Thus, an error in Raft, in SQLite or in the API cannot stop the lighthouse.
+- External mode (Nebula from a distribution package) has this property automatically.
+- Android is an exception. VpnService requires one process. On Android, the control loop is small, and
+  `recover()` boundaries isolate it.
+
+## G8: loss of nodes and loss of quorum
+
+- **Placement of voters**: Use 3 or 5 voters in different failure domains. All other nodes are **non-voters**.
+  Non-voters renew certificates, but they do not change the quorum.
+- **Permanent loss of quorum** (for example, 2 of 3 voters are destroyed): Run
+  `magrathea server recover --from-local` on a node that continues to operate. This node can be a voter or a
+  non-voter. It becomes a new cluster with one voter. The other nodes then join this cluster.
+- This recovery is a normal, tested procedure. It is not an emergency hack.
+- You can replace server nodes freely. The agents receive the node list in the configuration and keep it.
+  One entry in this list is sufficient.
+
+## Upgrades
+
+- Do rolling upgrades without downtime. Servers and agents are compatible with version N-1.
+- Raft commands have a version. A node does not apply commands that it does not know. It stops at that log index
+  until you upgrade it. But it **continues to renew certificates** from its replica.
+
+## Test matrix (in CI from Phase 3)
+
+| Scenario | Expected result |
+|----------|-----------------|
+| Stop all Magrathea nodes for the time B. | No tunnel stops. No certificate expires. |
+| Stop all lighthouses and all Magrathea nodes. | The tunnels continue to operate. New tunnels need `static_host_map`. |
+| Partition the cluster 2/1. | Both sides renew certificates. Only the majority accepts admin writes. |
+| Destroy 2 of 3 voters permanently. | `recover` makes writes possible again. The fleet renews during all of the test. |
+| Send a policy that blocks the Magrathea API. | The compiler rejects the policy. |
+| Send a configuration that stops reachability on a host. | The agent of that host does a rollback in N seconds. |
+| Use `kill -9` on the agent. | The Nebula child process continues to run. The agent re-adopts it. |
+| Restart a host that cannot connect to Magrathea. | Nebula starts from the last-known-good state. |
+| Keep a laptop offline for longer than L. | It joins again through the bootstrap certificate or the HTTPS fallback. The user does nothing. |
+| Set a clock error of ±30 minutes. | Operation continues. The agent shows a warning. |

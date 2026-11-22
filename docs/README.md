@@ -1,0 +1,17 @@
+# Documentation
+
+| File | Content |
+|------|---------|
+| `magrathea.odp` | concept presentation (LibreOffice Impress) |
+| `magrathea.pdf` | PDF of the presentation |
+| `presentation/build.py` | source of the presentation |
+| `presentation/build.sh` | builds the `.odp` and the `.pdf` |
+
+## Change the presentation
+
+1. Edit `presentation/build.py`. Do not edit `magrathea.odp` by hand, because the next build overwrites it.
+2. Run `presentation/build.sh`. This needs Nix and LibreOffice.
+3. Commit `build.py`, `magrathea.odp` and `magrathea.pdf` together.
+
+The presentation always contains these slides: current state, security, and ease of use. The text uses
+ASD-STE100 (ADR-0003).

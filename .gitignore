@@ -1,0 +1,6 @@
+/target/
+/bin/
+/dist/
+*.key
+*.local.*
+.env
