@@ -418,7 +418,7 @@ top = BODY_TOP + Inches(1.05)
 box(s, MARGIN, top + Inches(0.9), Inches(2.4), Inches(0.9), ["User opens link", "click or QR scan"],
     fill=SAND_LIGHT, line=SAND, size=15)
 branches = [
-    ("App installed (Android)", "App Link opens the app with the full URL", TEAL_LIGHT, TEAL),
+    ("App installed (Android)", "\"Continue in app\" opens the app with the full link", TEAL_LIGHT, TEAL),
     ("Not installed: Android", "landing page → F-Droid / APK → 'Continue in app'", TEAL_LIGHT, TEAL),
     ("Not installed: desktop", "landing page → install steps → magrathea join '<link>'", TEAL_LIGHT, TEAL),
 ]
@@ -435,7 +435,7 @@ for i in range(3):
           color=NAVY)
 add_text(s, MARGIN, top + Inches(3.05), W - 2 * MARGIN, Inches(1.6), [
     "The token is in the URL fragment (#). Servers, logs, proxies and link previews do not see it.",
-    "The landing page is static. Each node supplies it and assetlinks.json. A GET never consumes a token.",
+    "The landing page is static. Each node supplies it. A GET never consumes a token.",
     "No deferred deep link through app stores: the store does not get the token.",
 ], size=15)
 
@@ -770,13 +770,11 @@ for i, part in enumerate((rows[:half], rows[half:])):
 s = new_slide("Open questions", "plans/06")
 add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "Desktop URL handler for join links?",
-    "MCP also on the public endpoint?",
 ], size=14)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "Which package hosting service? Self-update?",
     "Order of the other platforms after Android?",
     "MDM: which platform first?",
-    "Public join page, or only own join hosts?",
 ], size=14)
 
 # 18 Current state

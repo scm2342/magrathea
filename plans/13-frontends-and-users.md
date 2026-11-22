@@ -8,11 +8,11 @@ Refer to ADR-0024, ADR-0025 and ADR-0026.
 |----------|----------------------------|-------------------------------|
 | Enrollment endpoint | HTTPS name with an ACME certificate (pins optional) | IP address or name, TLS with mandatory pins |
 | Join channels | file, QR (join link), join link, domain, OIDC | file, QR (`MGJ1:`), OIDC if an IdP is available |
-| Landing page, App Links | yes (ADR-0019) | no |
+| Landing page | yes (ADR-0019) | no |
 | `.well-known/magrathea` | yes | no |
 | Admin and user frontends | TUI, local web GUI, Android; optional: web GUI on the nodes | TUI, local web GUI, Android |
 | Users | local users and OIDC users | local users; OIDC users if an IdP is available |
-| Android push | optional | no; the app uses the overlay |
+| Android push (FCM or UnifiedPush) | optional | no; the app uses the overlay |
 
 The two types use the same code. The admin enables each public part separately. Example:
 

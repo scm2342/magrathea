@@ -17,7 +17,8 @@ This document describes three related parts:
 
 - Use the official Go SDK (`github.com/modelcontextprotocol/go-sdk`). It supports the two transports.
 - By default, the Streamable HTTP endpoint is available **only through Nebula**. The admin can also make it
-  available on the public endpoint.
+  available on the public endpoint (high-risk change set). This needs a TLS certificate that browsers trust, and
+  DPoP (see below). The rate limits of the public endpoint apply.
 - Each node supplies the MCP endpoint. Read tools use the local replica. Thus, the MCP server has the same
   resilience as the API (refer to 08).
 
@@ -73,8 +74,9 @@ The MCP server also supplies:
     client name as "not verified" and shows the redirect URI.
   - The consent screen shows the scope, the role and the expiry. The user can revoke each MCP grant in each
     Magrathea UI.
-  - OAuth tokens are bearer tokens. They are not bound to the device key. Thus, the maximum MCP scope for each
-    role is read-and-propose. Refer to 06, question 45.
+  - Magrathea accepts DPoP-bound tokens (RFC 9449). On the public endpoint, DPoP is mandatory. Through Nebula,
+    bearer tokens are permitted, because many MCP clients do not support DPoP. OAuth tokens are not bound to the
+    device key. Thus, the maximum MCP scope for each role is read-and-propose.
 - The MCP client name is a value from the client. It is not verified. The review screen shows it as such.
 
 ## 2. Change proposals, review and revisions

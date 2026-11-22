@@ -38,12 +38,9 @@
 23. **MDM**: Which platform first, when we start the investigation?
 24. **Desktop URL handler**: Do we register a URL handler on desktops, so that a join link opens the agent? This
     needs a local privileged action (for example, polkit). Or do we keep the command on the landing page?
-25. **Join host**: Does each organization use its own join host? Or do we also offer a public landing page
-    (static, the token stays in the fragment)? A public page adds a central dependency. **Partly decided
-    (ADR-0024):** the join host is optional. Without it, use a file or an `MGJ1:` QR code. Open: do we also
-    offer a central page?
+25. ~~Join host~~: **Decision:** only join hosts of the organizations. No central page (refer to 03).
 26. ~~Risk classes~~: **Decision:** the defaults in 11 apply. No automatic approval for any class.
-27. **MCP over the public endpoint**: Only through Nebula (default), or also public, if the admin selects it?
+27. ~~MCP over the public endpoint~~: **Decision:** off by default; the admin can turn it on, with DPoP (refer to 11).
 28. ~~MCP data minimization~~: **Decision:** configurable. Defaults hide email addresses and real names. The admin
     sets a maximum, and each user can show more for an own session (refer to 11).
 29. ~~Debug mode for service devices~~: **Decision:** yes, if the profile permits it (refer to 11).
@@ -55,7 +52,7 @@
     security keys through the local web GUI (refer to 13).
 34. ~~Passkeys with the RP ID `localhost`~~: **Decision:** permitted, with the mitigations in 13.
 35. ~~Desktop apps~~: **Decision:** Wails, after Phase 8 (refer to 13).
-36. **Push without Google**: Do we support UnifiedPush for Android (for example, for F-Droid users)?
+36. ~~Push without Google~~: **Decision:** UnifiedPush next to FCM. Both optional, push carries no data.
 
 ## Questions from the concept review (2026-11-22)
 
@@ -70,9 +67,8 @@ with the context.
     check to upstream Nebula.
 39. ~~Device signing key~~: **Decision:** a separate Ed25519 signing key, next to the X25519 Nebula key. Where
     a keystore does not support Ed25519, the signing key is P-256 ECDSA. The Nebula key stays in process memory.
-40. **App Links for join hosts of organizations** (03): App Links need the host name in the app manifest. Do we
-    operate a central join host (refer to question 25) for direct app opening? Or do we accept the "Continue in
-    app" button for all other hosts?
+40. ~~App Links for join hosts of organizations~~: **Decision:** no App Links; "Continue in app" with an intent URL
+    (refer to 03).
 41. ~~Credentials on non-voters~~: **Decision:** a setting for each node. Default: voters have the credentials,
     non-voters store them encrypted and forward logins (refer to 07).
 42. ~~Upgrades and revocation~~: **Decision:** a node that cannot apply renews for B after its last applied entry,
@@ -81,8 +77,7 @@ with the context.
     to 10).
 44. ~~Traffic from site networks into the overlay~~: **Decision:** off by default; the admin can permit it for each
     route (refer to 10).
-45. **Remote MCP and bearer tokens** (11): OAuth access tokens are not bound to the device key. Do we use DPoP? Do
-    we permit Streamable HTTP without a browser-trusted certificate (many MCP clients refuse it)?
+45. ~~Remote MCP and bearer tokens~~: **Decision:** DPoP supported; mandatory on the public endpoint (refer to 11).
 46. ~~Four-eyes roles~~: **Decision:** `owner` and `admin` count for four-eyes. `approver` decides only on pending
     devices and access requests (refer to 11).
 47. ~~Devices with more than one user~~: **Decision:** one owner. Other local users can log in to the UIs, but the

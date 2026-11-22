@@ -89,12 +89,11 @@ https://join.acme.org/j#v1.<base64url(compact join descriptor, with token)>
 
 ```
 user opens the link (click or QR scan)
- ├─ Magrathea installed, Android      → Android App Link opens the app directly with the full URL
- ├─ Magrathea installed, iOS (later)  → Universal Link opens the app directly
+ ├─ scan with the Magrathea app       → the app reads the link directly
  └─ otherwise                          → browser opens the landing page
        landing page detects the platform (User-Agent Client Hints; the user can change the selection)
-        ├─ Android → buttons: F-Droid, APK download (Google Play when available)
-        │            after the installation: button "Continue in app" (intent URL with the full link)
+        ├─ Android → button "Continue in app" (intent URL with the full link);
+        │            if the app is not installed: buttons F-Droid, APK download (Google Play when available)
         ├─ Linux   → install instructions (Nix, later deb/rpm), then:  magrathea join '<full link>'
         ├─ macOS   → brew install …, then the same command
         ├─ Windows → scoop install …, then the same command
@@ -104,18 +103,17 @@ user opens the link (click or QR scan)
 - The landing page is a **static page**. It reads the fragment in the browser (JavaScript) and puts the full link
   into the commands and the "Continue" button. Without JavaScript, the page shows the instructions and tells the
   user to copy the link.
-- Each Magrathea node supplies the landing page and the files for App Links
-  (`/.well-known/assetlinks.json`, later `/.well-known/apple-app-site-association`). The join host name points
-  to more than one node. The admin can also put the static page on a different web server.
-- **Limit:** Android App Links (and iOS Universal Links) operate only for host names in the manifest of the app.
-  One app for all organizations cannot list the join hosts of all organizations. Thus, App Links operate only
-  for a join host that we control. For other join hosts, the landing page uses the "Continue in app" button (an
-  intent URL with the package name). Refer to 06, questions 25 and 40.
+- Each Magrathea node supplies the landing page. The join host name points to more than one node. The admin
+  can also put the static page on a different web server.
+- **Only join hosts of the organization.** We do not operate a central join page. Thus, no third party can change
+  the page and read tokens, and Magrathea does not depend on a service of ours.
+- **No App Links.** Android App Links (and iOS Universal Links) operate only for host names in the manifest of the
+  app. One app for all organizations cannot list the join hosts of all organizations. Thus, the landing page
+  uses the "Continue in app" button: an intent URL with the package name of the app. The package name prevents
+  other apps from receiving the link.
 - The landing page reads the token in the browser. Thus, the operator of the landing page and each script on
   the page can read the token. The page must not load scripts from other hosts. It has a strict Content Security
   Policy.
-- `assetlinks.json` contains the fingerprints of all signing keys of the app (our key, and the F-Droid key if
-  F-Droid signs).
 - **No deferred deep link.** We do not send the link through an app store (for example, the Google Play Install
   Referrer). That would give the token to the store. Instead, the landing page stays open. After the
   installation, the user taps "Continue in app". The user can also scan the QR code again.

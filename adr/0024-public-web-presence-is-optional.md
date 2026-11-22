@@ -6,7 +6,7 @@
 ## Context
 
 Some functions need a public web presence of the organization:
-- the join link with its landing page and Android App Links (ADR-0019);
+- the join link with its landing page (ADR-0019);
 - `.well-known/magrathea` discovery on the domain of the organization;
 - public TLS certificates (ACME) on the enrollment endpoint.
 
@@ -33,7 +33,8 @@ also operate for them. Magrathea must not depend on a central service that we op
 - Magrathea signs each join file and each `MGJ1` QR code. With an offline cluster root, the confirmation
   screen shows the organization as verified. Without it, the screen shows the fingerprint of the network. The
   user can compare this fingerprint through a different channel.
-- All other external services are also optional. Example: Android push through Firebase Cloud Messaging.
+- All other external services are also optional. Example: Android push through Firebase Cloud Messaging or
+  UnifiedPush. Push carries only a signal that something changed, never data.
   Without push, the app finds new events through the overlay.
 
 ## Consequences

@@ -33,7 +33,7 @@ Rules:
       `magrathea server` (for example, mips is possibly not available). Agents do not need SQLite replication.
 - [ ] Check the MCP clients: do they accept a Streamable HTTP endpoint with a TLS certificate that browsers do
       not trust? If not, `magrathea mcp` (stdio) is the main path without a public web presence.
-- [ ] Check Android App Links with join hosts that are not in the app manifest (refer to 03).
+- [ ] Check the "Continue in app" intent URL from the landing page in the main Android browsers (refer to 03).
 - [ ] Check that a device can have an X25519 Nebula key and a separate signing key in all keystores (Android
       Keystore, TPM). The Nebula key must be in process memory for Nebula (refer to 02).
 - **Exit:** The findings are in `plans/spikes/`. A go/no-go decision for ADR-0007 and ADR-0009. The architecture
@@ -131,11 +131,11 @@ Rules:
 - OIDC: the server is the OIDC client. Login for admins and MCP. Enrollment through the device grant (with the
   phishing countermeasure, refer to 03) and the browser flow. "Enroll first, log in later". Rules from claims to
   profiles (ADR-0026). Enrollment without quorum for OIDC rules.
-- Public web presence: ACME, join link with the static landing page, Android App Links where possible,
+- Public web presence: ACME, join link with the static landing page and "Continue in app",
   `.well-known/magrathea` discovery, access requests without a credential (ADR-0019, ADR-0024).
 - MCP through Streamable HTTP with OAuth 2.1 (refer to 11).
 - Optional: the web GUI on the server nodes, with a TLS certificate that the browsers trust.
-- Optional: Android push (FCM, UnifiedPush).
+- Optional: Android push through FCM or UnifiedPush. Push carries only a signal, never data.
 - **Exit:** An organization with SSO adds users without join files.
 
 ## Phase 8 – Other platforms (stage 3)
