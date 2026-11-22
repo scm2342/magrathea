@@ -129,8 +129,13 @@ Each device has two types of certificate. Both use the **same** identity key and
   profile). If the old key is lost or possibly compromised, an admin starts a new enrollment of the device.
 - The certificate `name` is the FQDN of the device in the overlay zone (for example,
   `laptop.alice.acme.internal`, refer to 10). Each name is unique. The name is visible to all peers.
-- The agent renews the operational certificate after 1/4 of its lifetime, with a random delay. If the
-  certificate expires, the agent uses the bootstrap certificate to connect to Magrathea. Then the agent renews.
+- The agent renews the operational certificate after 1/4 of its lifetime, with a random delay. If the renewal
+  does not succeed, the agent installs the bootstrap certificate **before** the operational certificate expires
+  (2 minutes before, plus the known clock error). Nebula does not do this itself: it continues with an expired
+  own certificate, and the peers refuse it (spike two-certs). Then the agent renews through the bootstrap
+  connection.
+- After a change of the certificate (SIGHUP), the peers see the new groups after a re-handshake, approximately
+  5 seconds after the next traffic (spike two-certs).
 - If the bootstrap certificate is also expired, or if the overlay does not operate, the agent uses **public
   HTTPS** to a server node. The agent signs the request with its identity key.
 - Each signed request contains a timestamp, a random nonce and the name of the target node. The server refuses

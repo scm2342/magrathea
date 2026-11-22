@@ -31,7 +31,7 @@ install-hooks                    # optional: run check before each git push (ADR
 | smoke | Do namespaces, TUN and Nebula operate in the test VM? | **done** (2026-11-22) | `netns-smoke` |
 | hot-reload | Reload of `pki.cert`, `pki.ca` and the firewall without loss of other tunnels? | open | |
 | multi-ca | Do hosts from CA_A and CA_B communicate? Does a removal of CA_B close its tunnels (`disconnect_invalid`)? | open | |
-| two-certs | Bootstrap and operational certificate with the same key and IP: change during operation (ADR-0007) | open | |
+| two-certs | Bootstrap and operational certificate with the same key and IP: change during operation (ADR-0007) | **done**: feasible ([report](two-certs.md)) | `spike-two-certs` |
 | v1-v2 | Mixed v1 and v2 certificates; default version | open | |
 | gomobile | Minimal Nebula core for Android through gomobile | open | |
 | re-adopt | Re-adopt a running `magrathea nebula` child process after an agent restart (ADR-0009) | open | |

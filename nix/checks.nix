@@ -8,6 +8,9 @@
         netns-smoke = pkgs.testers.runNixOSTest (
           import ./tests/netns-smoke.nix { inherit (config.packages) nebula; }
         );
+        spike-two-certs = pkgs.testers.runNixOSTest (
+          import ./tests/spike-two-certs.nix { inherit (config.packages) nebula; }
+        );
       };
     };
 }
