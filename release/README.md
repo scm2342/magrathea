@@ -6,7 +6,8 @@ binary contains this public key for the self-update (question 18).
 
 Release procedure (Phase 1, questions 71 and 73; no upload before the move to GitHub):
 
-1. Set `VERSION` to the release version, commit, and tag the commit `v<VERSION>`.
-2. `release-sign <path of the secret key>`: builds `nix build .#release`, copies the tarballs and `SHA256SUMS`
-   to `dist/v<VERSION>/`, signs each file and verifies the signatures with `minisign.pub`.
+1. Set `VERSION` to the release version, commit, and tag the commit `v<VERSION>` (`git tag -s`).
+2. `release-sign <path of the secret key> [tag]`: builds the release from the tree of the tag (not the working
+   tree), copies the tarballs and `SHA256SUMS` to `dist/<tag>/`, signs all files with one password prompt, and
+   verifies the signatures with `minisign.pub` of the tag and the checksums.
 3. Set `VERSION` to the next version.

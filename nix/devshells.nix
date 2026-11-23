@@ -87,22 +87,28 @@
           }
           {
             name = "release-sign";
-            help = "build and sign a release: release-sign <minisign secret key> (questions 71-73)";
+            help = "build and sign a release from its tag: release-sign <minisign secret key> [tag] (questions 71-73)";
             command = ''
               set -euo pipefail
-              key="''${1:?usage: release-sign <minisign secret key>}"
+              key="''${1:?usage: release-sign <minisign secret key> [tag, default v<VERSION>]}"
               cd "$PRJ_ROOT"
-              v=$(cat VERSION)
-              test -z "$(git status --porcelain)" || { echo "the working tree is not clean"; exit 1; }
-              test "$(git describe --exact-match --tags HEAD 2>/dev/null || true)" = "v$v" || { echo "HEAD has no tag v$v"; exit 1; }
-              test -s release/minisign.pub || { echo "release/minisign.pub is missing (question 72)"; exit 1; }
-              nix build .#release -o result-release
-              rm -rf "dist/v$v" && mkdir -p "dist/v$v" && cp result-release/* "dist/v$v/" && chmod u+w "dist/v$v"/*
-              for f in "dist/v$v"/*; do
-                minisign -S -s "$key" -t "magrathea v$v $(basename "$f")" -m "$f"
-                minisign -V -q -p release/minisign.pub -m "$f"
+              tag="''${2:-v$(cat VERSION)}"
+              v="''${tag#v}"
+              git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "no tag $tag"; exit 1; }
+              test "$(git show "$tag:VERSION")" = "$v" || { echo "VERSION in $tag is not $v"; exit 1; }
+              pub=$(mktemp)
+              trap 'rm -f "$pub"' EXIT
+              git show "$tag:release/minisign.pub" > "$pub" || { echo "$tag has no release/minisign.pub (question 72)"; exit 1; }
+              # The tree of the tag, not the working tree.
+              nix build "git+file://$PRJ_ROOT?ref=refs/tags/$tag#release" -o result-release
+              rm -rf "dist/$tag" && mkdir -p "dist/$tag" && cp result-release/* "dist/$tag/" && chmod u+w "dist/$tag"/*
+              # One call for all files: one password prompt. The default trusted comment has the time and the file name.
+              minisign -S -s "$key" -m "dist/$tag"/*
+              for f in "dist/$tag"/*.tar.gz "dist/$tag/SHA256SUMS"; do
+                minisign -V -q -p "$pub" -m "$f"
               done
-              echo "signed: dist/v$v"
+              (cd "dist/$tag" && sha256sum -c --quiet SHA256SUMS)
+              echo "signed and verified: dist/$tag"
             '';
           }
           {

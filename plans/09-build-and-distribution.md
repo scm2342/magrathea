@@ -199,9 +199,10 @@ Before the move to GitHub, the release is a local build (questions 71–73):
 - On the mips family and NetBSD arm64, the binary has no `magrathea server` (build tags; no SQLite, spike
   cross-sqlite). `magrathea server` there prints a message and exits with 1. The client packages do not import
   the server packages.
-- `release-sign <secret key>` (devshell): checks a clean tree and the tag, builds the release into
-  `dist/v<VERSION>/`, signs each file with minisign (trusted comment with the version and the file name), and
-  verifies each signature with `release/minisign.pub`. The procedure is in `release/README.md`.
+- `release-sign <secret key> [tag]` (devshell): builds the release from the tree of the tag (default
+  `v<VERSION>`; `VERSION` in the tag must match) into `dist/<tag>/`, signs all files in one minisign call (one
+  password prompt; the default trusted comment has the time and the file name), and verifies each signature with
+  `release/minisign.pub` of the tag and the checksums. The procedure is in `release/README.md`.
 - Later, with GitHub and CI: upload to GitHub Releases, keyless `cosign`, SLSA provenance and the SBOM (below).
 
 ## Signatures and supply chain
