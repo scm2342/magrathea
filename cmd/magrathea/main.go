@@ -52,6 +52,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return adminMain(args[1:], stdout, stderr)
 	case "change":
 		return changeMain(args[1:], stdout, stderr)
+	case "up":
+		return upMain(args[1:], stdin, stdout, stderr)
+	case "down":
+		return downMain(args[1:], stdout, stderr)
+	case "status":
+		return statusMain(args[1:], stdout, stderr)
+	case "install":
+		return installMain(args[1:], stdout, stderr)
+	case "uninstall":
+		return uninstallMain(args[1:], stdin, stdout, stderr)
 	case "login", "logout", "whoami", "credential":
 		return authMain(args[0], args[1:], stdin, stdout, stderr)
 	case "version":
@@ -69,6 +79,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 func usage(w io.Writer) {
 	fmt.Fprint(w, `Usage: magrathea <command> [flags]
+
+Commands for a device without systemd units (end-user mode):
+  up        sudo magrathea up [<join file | MGJ1 text>]: join if necessary, run Nebula and the agent until Ctrl-C
+  down      stop magrathea up
+  status    the state of this device (both modes)
+
+Installation with systemd:
+  install   sudo magrathea install [-server]: users, units and the commands magrathea-join, magrathea-server-init
+  uninstall sudo magrathea uninstall [-server] [-purge]: remove the installation (-purge: also the state, the users)
 
 Commands:
   nebula    run the Nebula data plane (-config <file>), or control it (-config <file> ctl <command>)

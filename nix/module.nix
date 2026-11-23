@@ -35,20 +35,24 @@ let
     serviceConfig = {
       ExecStart = "${bin} nebula -config ${base}/current/nebula.yml";
       ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
+      # The group magrathea: Nebula reads the files of the agent and shares its control socket with the agent.
+      # magrathea-nebula: the group of the files of v0.1.0 installations.
       User = "magrathea-nebula";
-      Group = "magrathea-nebula";
-      SupplementaryGroups = [ "magrathea" ];
+      Group = "magrathea";
+      SupplementaryGroups = [ "magrathea-nebula" ];
       AmbientCapabilities = [ "CAP_NET_ADMIN" ];
       CapabilityBoundingSet = [ "CAP_NET_ADMIN" ];
+      NoNewPrivileges = true;
       Restart = "always";
       RestartSec = 2;
       Type = "notify";
       NotifyAccess = "main";
-      ReadWritePaths = [ socketDir ];
+      RuntimeDirectory = socketDir;
+      RuntimeDirectoryMode = "0750";
     };
   };
 
-  magratheaUnit = description: exec: {
+  magratheaUnit = description: exec: runtimeDir: {
     inherit description;
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
@@ -57,8 +61,14 @@ let
       User = "magrathea";
       Group = "magrathea";
       UMask = "0027";
+      NoNewPrivileges = true;
       Restart = "always";
       RestartSec = 5;
+    }
+    // lib.optionalAttrs (runtimeDir != null) {
+      # The agent socket: the socket itself (0660, group magrathea-users) limits the access.
+      RuntimeDirectory = runtimeDir;
+      RuntimeDirectoryMode = "0755";
     };
   };
 
@@ -149,20 +159,17 @@ in
 
       (lib.mkIf cfg.agent.enable {
         # setgid: the files of the agent (0640) get the group of Nebula.
-        systemd.tmpfiles.rules = [
-          "d ${cfg.agent.dataDir} 2750 magrathea magrathea-nebula -"
-          "d /run/magrathea 0750 magrathea-nebula magrathea -"
-          # The agent socket: a separate directory, so that its users can not reach the Nebula control socket.
-          "d /run/magrathea-agent 0750 magrathea magrathea-users -"
-        ];
+        # The state directory (dataDir can be outside /var/lib: no StateDirectory=). The units make the runtime
+        # directories (/run/magrathea, /run/magrathea-agent).
+        systemd.tmpfiles.rules = [ "d ${cfg.agent.dataDir} 0750 magrathea magrathea -" ];
         users.users = lib.genAttrs cfg.agent.users (_: {
           extraGroups = [ "magrathea-users" ];
         });
-        systemd.services.magrathea-nebula = nebulaUnit "Magrathea Nebula" cfg.agent.dataDir "/run/magrathea";
+        systemd.services.magrathea-nebula = nebulaUnit "Magrathea Nebula" cfg.agent.dataDir "magrathea";
         systemd.paths.magrathea-nebula = pathUnit "${cfg.agent.dataDir}/current/nebula.yml" "magrathea-nebula.service";
         systemd.services.magrathea-agent =
           magratheaUnit "Magrathea agent"
-            "${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -metrics-listen '${cfg.agent.metricsListen}'";
+            "${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -metrics-listen '${cfg.agent.metricsListen}'" "magrathea-agent";
         systemd.paths.magrathea-agent = pathUnit "${cfg.agent.dataDir}/agent.json" "magrathea-agent.service";
         networking.firewall.trustedInterfaces = lib.mkIf cfg.agent.trustInterface [ cfg.agent.tunDev ];
         environment.systemPackages = [
@@ -171,17 +178,14 @@ in
       })
 
       (lib.mkIf cfg.server.enable {
-        systemd.tmpfiles.rules = [
-          "d ${cfg.server.dataDir} 2750 magrathea magrathea-nebula -"
-          "d /run/magrathea-server 0750 magrathea-nebula magrathea -"
-        ];
+        systemd.tmpfiles.rules = [ "d ${cfg.server.dataDir} 0750 magrathea magrathea -" ];
         systemd.services.magrathea-server-nebula =
           nebulaUnit "Magrathea server node Nebula (lighthouse)" "${cfg.server.dataDir}/nebula"
-            "/run/magrathea-server";
+            "magrathea-server";
         systemd.paths.magrathea-server-nebula =
           pathUnit "${cfg.server.dataDir}/nebula/current/nebula.yml"
             "magrathea-server-nebula.service";
-        systemd.services.magrathea-server = magratheaUnit "Magrathea server node" "${bin} server run -dir ${cfg.server.dataDir} -metrics-listen '${cfg.server.metricsListen}'";
+        systemd.services.magrathea-server = magratheaUnit "Magrathea server node" "${bin} server run -dir ${cfg.server.dataDir} -metrics-listen '${cfg.server.metricsListen}'" null;
         systemd.paths.magrathea-server = pathUnit "${cfg.server.dataDir}/node.json" "magrathea-server.service";
         networking.firewall = lib.mkIf cfg.server.openFirewall {
           allowedTCPPorts = [ cfg.server.apiPort ];

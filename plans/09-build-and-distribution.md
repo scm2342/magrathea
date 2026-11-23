@@ -196,10 +196,13 @@ Before the move to GitHub, the release is a local build (questions 71–73):
   riscv64, ppc64le, mips, mipsle, mips64, mips64le; mips with soft float) and `SHA256SUMS`. The tarballs are
   reproducible (sorted names, fixed times and owners, `gzip -n`); `nix build --rebuild .#release` gives the same
   bytes. The check `release` builds them at each `check` (Tier 2: build each commit).
-- `contrib/`: the installation without NixOS, equal to the NixOS module: systemd units (Nebula with only
-  `CAP_NET_ADMIN`, the agent and the node without capabilities, none as root), path units, sysusers and tmpfiles
-  files, and the commands `magrathea-join` and `magrathea-server-init` (`runuser` to the user `magrathea`). The VM
-  test `plain-systemd` installs them on a system without the module.
+- `contrib/`: the installation files for systemd, equal to the NixOS module: units (Nebula with only
+  `CAP_NET_ADMIN`, the agent and the node without capabilities, none as root; the units make their directories),
+  path units, a sysusers file, and the commands `magrathea-join` and `magrathea-server-init` (`runuser` to the user
+  `magrathea`). The binary contains them (package `contrib`): `sudo magrathea install [-server]` writes them and
+  enables the units, `sudo magrathea uninstall [-server] [-purge]` removes them (questions 77, 78). `-runtime`
+  writes to `/run` (tests, a read-only `/etc`). The VM test `plain-systemd` tests both.
+- Without systemd: `sudo magrathea up` (18, questions 74–76), VM test `up-mode`.
 - On the mips family and NetBSD arm64, the binary has no `magrathea server` (build tags; no SQLite, spike
   cross-sqlite). `magrathea server` there prints a message and exits with 1. The client packages do not import
   the server packages.

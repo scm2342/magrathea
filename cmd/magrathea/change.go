@@ -17,7 +17,7 @@ import (
 func changeMain(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("magrathea change", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	dir := fs.String("dir", defaultAgentDir, "state directory of the agent of this device")
+	dir := fs.String("dir", clientDefaultDir(), "state directory of the agent of this device")
 	socket := fs.String("socket", "", "agent socket (default "+defaultSocket+")")
 	limit := fs.Uint("n", 20, "number of revisions")
 	if err := fs.Parse(args); err != nil {

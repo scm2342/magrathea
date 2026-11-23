@@ -1,0 +1,104 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/scm2342/magrathea/internal/nebulactl"
+	"github.com/slackhq/nebula/cert"
+)
+
+// upStateDir is the state directory of `magrathea up` in the home directory of the user (question 75).
+const upStateDir = ".local/state/magrathea"
+
+// clientDefaultDir is the default state directory of the client commands (login, admin, change, status): the
+// systemd installation if it exists, else the state of `up` of this user.
+func clientDefaultDir() string {
+	if _, err := os.Stat(filepath.Join(defaultAgentDir, "agent.json")); !errors.Is(err, os.ErrNotExist) {
+		return defaultAgentDir // also when this user can not read it: the CLI then uses the agent socket
+	}
+	home := upHomeOfCaller()
+	if home == "" || os.Geteuid() != 0 {
+		home, _ = os.UserHomeDir()
+	}
+	if home != "" {
+		if _, err := os.Stat(filepath.Join(home, upStateDir, "agent.json")); err == nil {
+			return filepath.Join(home, upStateDir)
+		}
+	}
+	return defaultAgentDir
+}
+
+// statusMain shows the state of this device: magrathea status [-dir …].
+func statusMain(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("magrathea status", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dir := fs.String("dir", clientDefaultDir(), "state directory of the agent")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	b, err := os.ReadFile(filepath.Join(*dir, "agent.json"))
+	if err != nil {
+		fmt.Fprintf(stderr, "magrathea status: %v (not enrolled, or no access: try sudo)\n", err)
+		return 1
+	}
+	var st struct {
+		DeviceID    string `json:"device_id"`
+		DeviceName  string `json:"device_name"`
+		NetworkName string `json:"network_name"`
+		DeviceState string `json:"device_state"`
+	}
+	if err := json.Unmarshal(b, &st); err != nil {
+		fmt.Fprintf(stderr, "magrathea status: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "Device:     %s (%s), network %s, state %s\n", st.DeviceName, st.DeviceID, st.NetworkName,
+		st.DeviceState)
+	fmt.Fprintf(stdout, "State:      %s\n", *dir)
+	now := time.Now()
+	for _, kind := range []string{"operational", "bootstrap"} {
+		pemBytes, err := os.ReadFile(filepath.Join(*dir, "current", kind+".crt"))
+		if err != nil || len(pemBytes) == 0 {
+			fmt.Fprintf(stdout, "%-11s none\n", strings.ToUpper(kind[:1])+kind[1:]+":")
+			continue
+		}
+		c, _, err := cert.UnmarshalCertificateFromPEM(pemBytes)
+		if err != nil {
+			continue
+		}
+		var nets []string
+		for _, n := range c.Networks() {
+			nets = append(nets, n.Addr().String())
+		}
+		fmt.Fprintf(stdout, "%-11s %s, valid until %s (%s)\n", strings.ToUpper(kind[:1])+kind[1:]+":",
+			strings.Join(nets, " "), c.NotAfter().Local().Format(time.DateTime), c.NotAfter().Sub(now).Round(time.Minute))
+	}
+	if host, err1 := os.ReadFile(filepath.Join(*dir, "current", "host.crt")); err1 == nil {
+		if op, err2 := os.ReadFile(filepath.Join(*dir, "current", "operational.crt")); err2 == nil && string(op) == string(host) {
+			fmt.Fprintln(stdout, "In use:     the operational certificate")
+		} else {
+			fmt.Fprintln(stdout, "In use:     the bootstrap certificate (only the Magrathea API)")
+		}
+	}
+	ctl, err := nebulactl.FromConfig(filepath.Join(*dir, "current", "nebula.yml"), 3*time.Second)
+	if err == nil {
+		if _, err = ctl.Version(); err == nil {
+			tunnels, _ := ctl.Hostmap()
+			fmt.Fprintf(stdout, "Nebula:     running, %d tunnels\n", len(tunnels))
+		}
+	}
+	if err != nil {
+		fmt.Fprintf(stdout, "Nebula:     not reachable (%v)\n", err)
+	}
+	if pid, ok := alive(filepath.Join(*dir, "run", "up.pid")); ok {
+		fmt.Fprintf(stdout, "Mode:       magrathea up (pid %d)\n", pid)
+	}
+	return 0
+}

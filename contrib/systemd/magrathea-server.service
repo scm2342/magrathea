@@ -9,5 +9,8 @@ User=magrathea
 Group=magrathea
 UMask=0027
 NoNewPrivileges=yes
+# systemd makes the directories (no tmpfiles file).
+StateDirectory=magrathea-server
+StateDirectoryMode=0750
 Restart=always
 RestartSec=5

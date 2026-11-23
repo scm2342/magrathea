@@ -25,7 +25,7 @@ real network; Phase 2 is next (`plans/05-roadmap.md`).
 | `proto/` | API and wire formats (protobuf; `buf lint` in `checks`). |
 | `gen/` | Generated Go and Connect code. Do not edit; run `gen-proto`. The check `gen-up-to-date` compares it. |
 | `nix/` | Flake modules, pinned Nebula, VM tests (`nix/tests/`). |
-| `contrib/` | Installation without NixOS: systemd units, sysusers, tmpfiles, `magrathea-join`. Keep it equal to `nix/module.nix`. |
+| `contrib/` | Installation files for systemd (embedded; `magrathea install`): units, sysusers, `magrathea-join`. Keep them equal to `nix/module.nix`. |
 | `README.md` | User documentation: installation, quick start, daily tasks. |
 | `release/` | Release public key (`minisign.pub`) and the release procedure. `VERSION` is the next release. |
 | `spikes/` | Throwaway code of the Phase 0 spikes, in separate Go modules. Not part of Magrathea. |

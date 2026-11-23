@@ -371,10 +371,10 @@ for i, (name, sub, fill, line, items) in enumerate(roles):
     box(s, x, BODY_TOP, cw3, Inches(0.8), [name, sub], fill=fill, line=line, size=17)
     add_text(s, x, BODY_TOP + Inches(0.95), cw3, Inches(3.3), items, size=14)
 add_text(s, MARGIN, BODY_TOP + Inches(4.35), W - 2 * MARGIN, Inches(1.4), [
-    "One binary, two systemd units for each role: Nebula and the Magrathea process. A failure of Magrathea does "
-    "not stop the tunnels.",
+    "One binary. Two systemd units for each role (Nebula and the Magrathea process), or one command: magrathea up. "
+    "A failure of Magrathea does not stop the tunnels.",
     "The users run magrathea login, admin and change as normal users. The agent signs for them through its socket.",
-    "No process runs as root. Root is only necessary for the installation and for magrathea-join / -server-init.",
+    "No process runs as root. Root: the installation, magrathea-join / -server-init, and magrathea up (it only starts and stops).",
 ], size=14)
 
 # 5b Minimal network
@@ -449,45 +449,66 @@ code(s, Inches(6.9), BODY_TOP + Inches(0.45), Inches(5.83), Inches(3.0), [
 ], size=12)
 
 # 5d Setup other distributions
-s = new_slide("Setup step by step: other Linux distributions", "contrib/")
-add_text(s, MARGIN, BODY_TOP - Inches(0.05), Inches(6.4), Inches(0.35), ["!All hosts (in the unpacked release tarball)"],
-         size=14, bullets=False)
-code(s, MARGIN, BODY_TOP + Inches(0.3), Inches(6.4), Inches(1.75), [
+s = new_slide("Setup step by step: other Linux distributions", "magrathea install")
+add_text(s, MARGIN, BODY_TOP - Inches(0.05), Inches(6.4), Inches(0.35), ["!Download and verify"], size=14, bullets=False)
+code(s, MARGIN, BODY_TOP + Inches(0.3), Inches(6.4), Inches(1.05), [
     "minisign -Vm SHA256SUMS -P RWTKfJh+…UZm9lJAkMUpGHu",
     "sha256sum -c --ignore-missing SHA256SUMS",
-    "sudo install -m 0755 magrathea contrib/bin/* /usr/local/bin/",
-    "sudo cp contrib/sysusers.d/* /etc/sysusers.d/",
-    "sudo systemd-sysusers",
-    "sudo cp contrib/systemd/* /etc/systemd/system/",
-    "sudo systemctl daemon-reload",
+    "tar xzf magrathea-0.1.0-linux-amd64.tar.gz",
 ], size=11)
-add_text(s, MARGIN, BODY_TOP + Inches(2.1), Inches(6.4), Inches(0.35), ["!Server host"], size=14, bullets=False)
-code(s, MARGIN, BODY_TOP + Inches(2.45), Inches(6.4), Inches(1.25), [
-    "sudo cp contrib/tmpfiles.d/magrathea-server.conf /etc/tmpfiles.d/",
-    "sudo systemd-tmpfiles --create",
-    "sudo systemctl enable --now \\",
-    "  magrathea-server.path magrathea-server-nebula.path",
-], size=11)
-add_text(s, MARGIN, BODY_TOP + Inches(3.75), Inches(6.4), Inches(0.35), ["!Each device"], size=14, bullets=False)
-code(s, MARGIN, BODY_TOP + Inches(4.1), Inches(6.4), Inches(1.45), [
-    "sudo cp contrib/tmpfiles.d/magrathea-agent.conf /etc/tmpfiles.d/",
-    "sudo systemd-tmpfiles --create",
-    "sudo systemctl enable --now \\",
-    "  magrathea-agent.path magrathea-nebula.path",
+add_text(s, MARGIN, BODY_TOP + Inches(1.5), Inches(6.4), Inches(0.35), ["!Install (one command)"], size=14,
+         bullets=False)
+code(s, MARGIN, BODY_TOP + Inches(1.85), Inches(6.4), Inches(1.05), [
+    "sudo ./magrathea install -server     # server host",
+    "sudo ./magrathea install             # each device",
     "sudo usermod -a -G magrathea-users alice",
+], size=11)
+add_text(s, MARGIN, BODY_TOP + Inches(3.05), Inches(6.4), Inches(0.35), ["!Remove"], size=14, bullets=False)
+code(s, MARGIN, BODY_TOP + Inches(3.4), Inches(6.4), Inches(1.05), [
+    "sudo magrathea uninstall [-server]   # the state stays",
+    "sudo magrathea uninstall -purge      # also the state",
+    "# server: -purge asks for the network name",
 ], size=11)
 add_text(s, Inches(7.3), BODY_TOP, Inches(5.43), Inches(5.5), [
     "!The same installation as the NixOS module",
     "Users magrathea and magrathea-nebula; group magrathea-users for the CLI.",
-    "Path units start the services when the first configuration exists.",
+    "systemd units make their directories; path units start the services after the first join.",
     "Nebula: only CAP_NET_ADMIN. Agent and node: no capabilities. Nothing as root.",
     "!Firewall",
-    "Server host: open TCP and UDP 4242.",
-    "Devices: do not block mg0. The Nebula firewall enforces the policy.",
+    "Server host: open TCP and UDP 4242. Devices: do not block mg0.",
     "!Then",
     "The same commands as on NixOS: magrathea-server-init, magrathea-join, credential setup, login.",
     "!Tested",
-    "VM test plain-systemd: the binary and contrib/ on a system without the module.",
+    "VM test plain-systemd: install, join, privileges, restart, uninstall, purge.",
+    "Package builders: the same files are in contrib/.",
+], size=14)
+
+# 5d2 End-user mode
+s = new_slide("One command for one user: magrathea up", "questions 74–76")
+code(s, MARGIN, BODY_TOP, Inches(6.4), Inches(1.35), [
+    "sudo magrathea up owner.mgjoin   # first time: join, then run",
+    "sudo magrathea up                # later",
+    "magrathea status                 # another terminal",
+    "magrathea down                   # or Ctrl-C",
+    "magrathea login; magrathea admin …   # no options",
+], size=12)
+table(s, MARGIN, BODY_TOP + Inches(1.65), Inches(6.4), ["Process", "User", "Privileges"], [
+    ["magrathea up", "root", "only starts and stops"],
+    ["magrathea nebula", "the user", "only CAP_NET_ADMIN"],
+    ["magrathea agent", "the user", "none"],
+], [2.2, 1.6, 2.6], size=13, row_h=0.45)
+add_text(s, Inches(7.3), BODY_TOP, Inches(5.43), Inches(5.5), [
+    "!No installation, no systemd",
+    "State in ~/.local/state/magrathea of the user (also nebula.log).",
+    "Nebula runs as a child in its own session; its output goes to a file (ADR-0009).",
+    "!Stop and failures",
+    "Ctrl-C and magrathea down stop both: no surprise for the user.",
+    "A crash of the agent: Nebula continues, up starts the agent again.",
+    "A crash of up: Nebula continues, the next up re-adopts it.",
+    "!Limits",
+    "No start at boot: use magrathea install for that.",
+    "One mode per host: up refuses when the units run.",
+    "Tested: VM test up-mode.",
 ], size=14)
 
 # 5e Quick start: devices and policy
@@ -1046,8 +1067,8 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "Signed change sets, revisions, rollback, audit log",
     "Owner with password, TOTP, recovery codes; CLI through the agent socket",
     "Rate limits, metrics, health, dead-man rollback, clock correction",
-    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd",
-    "Release: 11 Linux tarballs, minisign; NixOS module; contrib/ for systemd",
+    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode",
+    "Release: 11 Linux tarballs, minisign; NixOS module; magrathea install / up",
 ], size=14)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",

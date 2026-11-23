@@ -16,8 +16,8 @@ re-adopt.
 - The agent controls Nebula only through the Nebula control socket `/run/magrathea/nebula.sock`
   (`local_api.control.socket`, `local_api.control.group: magrathea`, mode 0660). Commands that the agent uses:
   `version`, `reload`, `print-cert`, `list-hostmap`, `identity`.
-- Without systemd (later platforms), the agent starts Nebula as a child in a new session and re-adopts it through
-  the same socket (spike re-adopt). The output of Nebula never goes through a pipe of the agent.
+- Without systemd: `magrathea up` (below) starts Nebula as a child in a new session and re-adopts it through the
+  same socket (spike re-adopt). The output of Nebula never goes through a pipe.
 
 ## Files
 
@@ -198,11 +198,17 @@ and the polkit rule. The integration tests (14) use this module.
 Phase 1 step 7e (`nix/module.nix`, flake output `nixosModules.magrathea`):
 - Users: `magrathea` (agent, server) and `magrathea-nebula` (Nebula; member of the group `magrathea`, so that it
   can give the control socket to that group). Nebula has only `CAP_NET_ADMIN`.
-- The data directories are setgid with the group `magrathea-nebula` (mode 2750): the files that the agent or the
-  server writes with mode 0640 are readable by Nebula; the signing key and the CA key stay 0600.
-- The socket directories `/run/magrathea` and `/run/magrathea-server` have mode 0750 (owner `magrathea-nebula`,
-  group `magrathea`): Nebula refuses a socket directory that a group can write, because a member could replace
-  the socket.
+- Nebula runs with the group `magrathea` (supplementary group `magrathea-nebula`: the group of the files of
+  v0.1.0 installations). The data directories have mode 0750, owner and group `magrathea`: the files that the
+  agent or the server writes with mode 0640 are readable by Nebula; the signing key and the CA key stay 0600.
+  (Step 10: before, the directories were setgid with the group `magrathea-nebula`.)
+- The units make the runtime directories (`RuntimeDirectory=`): `/run/magrathea` and `/run/magrathea-server`
+  have mode 0750 (owner `magrathea-nebula`, group `magrathea`): Nebula refuses a socket directory that a group can
+  write, because a member could replace the socket; the users of the CLI can not reach it. `/run/magrathea-agent`
+  has mode 0755; the agent socket (0660, group `magrathea-users`) limits the access.
+- The data directory: `StateDirectory=` in `contrib/` (`magrathea install`); a tmpfiles rule in the NixOS module,
+  because `dataDir` can be outside `/var/lib`. `magrathea-join` and `magrathea-server-init` make it before the
+  first join.
 - Path units start Nebula when `current/nebula.yml` exists and the agent or the server when `agent.json` or
   `node.json` exists. After that, Nebula starts at boot without Magrathea (08 G5).
 - The NixOS firewall trusts the Nebula interface (`mg0`, `mg-server`): the Nebula firewall enforces the policy.
@@ -213,3 +219,29 @@ Phase 1 step 7e (`nix/module.nix`, flake output `nixosModules.magrathea`):
   of Nebula in Phase 1).
 - Renewal times count from the time of issue (`NotBefore` + 1 hour, 08), not from `NotBefore`; else a short
   lifetime is always due (`pki.RenewalDue`).
+
+## End-user mode: `magrathea up` (Phase 1 step 10, questions 74–76)
+
+`sudo magrathea up [-name <device>] [-yes] [<join file | MGJ1 text>]`, `magrathea down`, `magrathea status`.
+Technical defaults:
+- The calling user comes from `SUDO_USER` (not root). The state is `~/.local/state/magrathea` (0700 for `run/`),
+  owned by the user. Files: `run/nebula.sock`, `run/agent.sock`, `run/up.pid`, `run/agent.pid`, `run/nebula.pid`,
+  `nebula.log` (the output of Nebula, append).
+- Processes: `up` (root) starts `magrathea nebula` as the user with only the ambient capability `CAP_NET_ADMIN`,
+  in a new session (`setsid`), and `magrathea agent` as the user without capabilities, with the parent-death
+  signal SIGTERM (the agent stops when `up` dies). The agent logs as text to the terminal.
+- At the first start, root reads the join file and `magrathea join` runs as the user (with the confirmation).
+- Supervision: each 5 s, `up` checks the control socket of Nebula. If Nebula does not answer and is not its
+  child, `up` starts Nebula again (also after a crash). If Nebula answers at the start of `up` (an earlier `up`
+  crashed), `up` re-adopts it.
+- Stop: Ctrl-C or SIGTERM to `up`: SIGTERM to the agent (10 s, then SIGKILL), then SIGTERM to Nebula (10 s, then
+  SIGKILL). `magrathea down` as the user sends SIGTERM to the agent: an exit with status 0 means a stop, and `up`
+  stops Nebula too. As root, `down` sends SIGTERM to `up`. Without `up`, `down` stops a remaining Nebula.
+- A crash of the agent (exit status not 0): Nebula continues; `up` starts the agent again after 1 s, doubled to
+  at most 30 s.
+- `up` refuses to start when `magrathea-nebula.service` or `magrathea-agent.service` is active, or when another
+  `up` runs for this user. One device per host: both use `mg0`.
+- The client commands (`login`, `admin`, `change`, `credential`, `status`) use `/var/lib/magrathea` if it has a
+  device, else the state of `up` of the user; with the state of `up`, they use the key directly (no socket).
+- VM test `up-mode` (14).
+

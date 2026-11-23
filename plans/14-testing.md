@@ -84,11 +84,19 @@ not use the compiler. The test measures again (at most 4 times, 10 s apart) whil
 agents. Steps: a policy, a changed policy, a revoked device. A difference in either direction (missing access,
 or access that the policy does not permit) fails the test.
 
-## Installation without NixOS
+## Installation without NixOS (Phase 1 step 10)
 
-`nix/tests/plain-systemd.nix`: two VMs without the NixOS module. The test installs the binary and the files of
-`contrib/` as `README.md` tells, makes a network, joins a device, and checks that no process runs as root and that
-only Nebula has `CAP_NET_ADMIN`. Then it logs in as a user through the agent socket and restarts the device.
+- `nix/tests/plain-systemd.nix`: two VMs without the NixOS module. `magrathea install -runtime [-server]` installs
+  from the binary; the test makes a network, joins a device, and checks that no process runs as root, that only
+  Nebula has `CAP_NET_ADMIN`, and that a user of the CLI can not reach the Nebula control socket. `magrathea up`
+  must refuse while the units run. Then a login as a user, a restart of the device, `uninstall` (the state stays;
+  a new installation continues with it), `uninstall -purge`, and on the server node `-purge` with a wrong and the
+  right network name.
+- `nix/tests/up-mode.nix`: a server node (module) and a device without units. `magrathea up` joins (root reads the
+  join file, the state belongs to the user), the processes have the privileges of 18, `status`, credentials and
+  login use the state of `up` without options. `kill -9` of the agent (Nebula continues, `up` starts the agent
+  again), `kill -9` of `up` (the agent stops, Nebula continues, the next `up` re-adopts it), `magrathea down` as
+  the user and Ctrl-C (both stop, `mg0` is removed), and a second join is refused.
 
 ## Resilience tests for one node (Phase 1 step 9h)
 

@@ -15,6 +15,7 @@ buildGoModule {
       ../cmd
       ../gen
       ../internal
+      ../contrib
     ];
   };
   vendorHash = "sha256-PKaiz+3okZX0VsegY7imBBDACia2ADOi0CvfgCENd4c=";

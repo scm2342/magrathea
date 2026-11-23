@@ -1,7 +1,7 @@
-# The installation without the NixOS module (contrib/, README.md): the binary in /usr/local/bin, the users from
-# sysusers.d, the directories from tmpfiles.d and the units from contrib/systemd. The units go to /run/systemd/system,
-# because /etc/systemd/system is read-only on NixOS; on other distributions, use /etc/systemd/system.
-{ magrathea, contrib }:
+# The installation without the NixOS module (README.md, questions 77 and 78): `magrathea install` writes the binary,
+# the commands, the users and the units of contrib/ (embedded in the binary); `magrathea uninstall` removes them.
+# -runtime puts the units into /run/systemd/system, because /etc/systemd/system is read-only on NixOS.
+{ magrathea }:
 let
   host = {
     networking.firewall.enable = false; # on other distributions: open TCP and UDP 4242 on the server node
@@ -35,17 +35,11 @@ in
     def show(title, text):
         print(f"===== {title} =====\n{text}\n=====")
 
-    def install(m, role, units):
-        m.succeed(
-            "mkdir -p /usr/local/bin /run/systemd/system && "
-            "cp ${magrathea}/bin/magrathea /usr/local/bin/ && "
-            "cp ${contrib}/bin/* /usr/local/bin/ && "
-            "systemd-sysusers ${contrib}/sysusers.d/magrathea.conf && "
-            f"systemd-tmpfiles --create ${contrib}/tmpfiles.d/magrathea-{role}.conf && "
-            "cp ${contrib}/systemd/* /run/systemd/system/ && "
-            "systemctl daemon-reload && "
-            "systemctl enable --runtime --now " + " ".join(units)
-        )
+    def install(m, server):
+        # The binary from the store: `magrathea install` copies itself to /usr/local/bin. -runtime: /run, because
+        # /etc/systemd/system is read-only on NixOS.
+        out = m.succeed("${magrathea}/bin/magrathea install -runtime" + (" -server" if server else ""))
+        show(f"{m.name} install", out)
         show(f"{m.name} users", m.succeed("getent passwd magrathea magrathea-nebula; getent group magrathea-users magrathea"))
 
     def diagnose():
@@ -62,16 +56,16 @@ in
         return "su - alice -c " + shlex.quote(cmd)
 
     try:
-        with subtest("server node from the contrib files"):
-            install(server, "server", ["magrathea-server.path", "magrathea-server-nebula.path"])
+        with subtest("server node: magrathea install -server"):
+            install(server, True)
             out = server.succeed(f"/usr/local/bin/magrathea-server-init -network home -owner alice -endpoint {server_ip} -cidr4 10.87.0.0/16 -no-offline-root")
             show("server init", out)
             server.wait_for_unit("magrathea-server.service")
             server.wait_for_unit("magrathea-server-nebula.service")
             server.wait_for_open_port(4242)
 
-        with subtest("device from the contrib files"):
-            install(laptop, "agent", ["magrathea-agent.path", "magrathea-nebula.path"])
+        with subtest("device: magrathea install"):
+            install(laptop, False)
             laptop.succeed("usermod -a -G magrathea-users alice")
             text = server.succeed("cat /var/lib/magrathea-server/owner.mgjoin").strip()
             laptop.succeed(f"echo '{text}' > /tmp/owner.mgjoin")
@@ -79,6 +73,14 @@ in
             laptop.wait_for_unit("magrathea-nebula.service")
             laptop.wait_for_unit("magrathea-agent.service")
             laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=60)
+            # The users of the CLI can not reach the Nebula control socket.
+            laptop.fail("su - alice -c 'ls /run/magrathea'")
+            show("directories", laptop.succeed("ls -ld /var/lib/magrathea /run/magrathea /run/magrathea-agent"))
+
+        with subtest("magrathea up refuses while the units run"):
+            out = laptop.fail("SUDO_USER=alice /usr/local/bin/magrathea up 2>&1")
+            show("up", out)
+            assert "systemd units" in out, out
 
         with subtest("no process runs as root; only Nebula has CAP_NET_ADMIN"):
             for m, units in ((server, ["magrathea-server", "magrathea-server-nebula"]), (laptop, ["magrathea-agent", "magrathea-nebula"])):
@@ -117,9 +119,26 @@ in
             laptop.shutdown()
             laptop.start()
             laptop.wait_for_unit("multi-user.target")
-            install(laptop, "agent", ["magrathea-agent.path", "magrathea-nebula.path"])
+            install(laptop, False)
             laptop.wait_for_unit("magrathea-nebula.service")
             laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=60)
+
+        with subtest("magrathea uninstall keeps the state; -purge removes it"):
+            show("uninstall", laptop.succeed("/usr/local/bin/magrathea uninstall"))
+            laptop.fail("systemctl is-active magrathea-nebula.service")
+            laptop.fail("test -e /usr/local/bin/magrathea")
+            laptop.succeed("test -s /var/lib/magrathea/agent.json")
+            # A new installation continues with the same identity.
+            install(laptop, False)
+            laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=60)
+            show("purge", laptop.succeed("/usr/local/bin/magrathea uninstall -purge"))
+            laptop.fail("test -e /var/lib/magrathea")
+            laptop.fail("getent passwd magrathea")
+            # A server node asks for the name of the network.
+            server.fail("echo wrong | /usr/local/bin/magrathea uninstall -server -purge")
+            server.succeed("systemctl is-active magrathea-server.service")
+            show("server purge", server.succeed("echo home | /usr/local/bin/magrathea uninstall -server -purge"))
+            server.fail("test -e /var/lib/magrathea-server")
     except Exception:
         diagnose()
         raise

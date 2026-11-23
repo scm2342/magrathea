@@ -78,9 +78,13 @@
         release = config.packages.release;
         # The installation without the NixOS module (contrib/, README.md).
         plain-systemd = pkgs.testers.runNixOSTest (
-          import ./tests/plain-systemd.nix {
+          import ./tests/plain-systemd.nix { magrathea = config.packages.magrathea; }
+        );
+        # Phase 1 step 10: the end-user mode without systemd units (questions 74-76).
+        up-mode = pkgs.testers.runNixOSTest (
+          import ./tests/up-mode.nix {
+            magratheaModule = ./module.nix;
             magrathea = config.packages.magrathea;
-            contrib = ../contrib;
           }
         );
         # Phase 1 step 9h: the resilience tests for one node (plans/08, plans/14).

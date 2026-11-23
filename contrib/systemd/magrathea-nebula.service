@@ -7,12 +7,16 @@ Wants=network-online.target
 Type=notify
 NotifyAccess=main
 ExecStart=/usr/local/bin/magrathea nebula -config /var/lib/magrathea/current/nebula.yml
+# The group magrathea: Nebula reads the files of the agent (0640) and shares its control socket with the agent.
+# magrathea-nebula: the group of the files of v0.1.0 installations.
 User=magrathea-nebula
-Group=magrathea-nebula
-SupplementaryGroups=magrathea
+Group=magrathea
+SupplementaryGroups=magrathea-nebula
 AmbientCapabilities=CAP_NET_ADMIN
 CapabilityBoundingSet=CAP_NET_ADMIN
 NoNewPrivileges=yes
-ReadWritePaths=/run/magrathea
+# The control socket; systemd makes the directory.
+RuntimeDirectory=magrathea
+RuntimeDirectoryMode=0750
 Restart=always
 RestartSec=2

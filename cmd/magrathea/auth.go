@@ -144,7 +144,7 @@ func fromFileOr(p *prompter, file, label string) (string, error) {
 func authMain(cmd string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("magrathea "+cmd, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	dir := fs.String("dir", defaultAgentDir, "state directory of the agent of this device")
+	dir := fs.String("dir", clientDefaultDir(), "state directory of the agent of this device")
 	socket := fs.String("socket", "", "agent socket (default "+defaultSocket+"; the key in -dir if this user can read it)")
 	login := fs.String("user", "", "login (default: the owner of this device)")
 	passFile := fs.String("password-file", "", "read the password from this file (automation)")

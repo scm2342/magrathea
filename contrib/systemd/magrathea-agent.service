@@ -9,5 +9,11 @@ User=magrathea
 Group=magrathea
 UMask=0027
 NoNewPrivileges=yes
+# systemd makes the directories (no tmpfiles file).
+StateDirectory=magrathea
+StateDirectoryMode=0750
+# The agent socket: the socket itself (0660, group magrathea-users) limits the access.
+RuntimeDirectory=magrathea-agent
+RuntimeDirectoryMode=0755
 Restart=always
 RestartSec=5

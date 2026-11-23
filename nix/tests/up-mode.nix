@@ -1,0 +1,152 @@
+# The end-user mode (questions 74–76): `sudo magrathea up` without systemd units on the device. The state is in the
+# home directory of the user; Nebula runs as the user with only CAP_NET_ADMIN, the agent as the user without
+# capabilities. Ctrl-C and `magrathea down` stop both; a crash of the agent or of `up` does not stop Nebula.
+{ magratheaModule, magrathea }:
+{
+  name = "up-mode";
+
+  nodes = {
+    server = {
+      imports = [ magratheaModule ];
+      services.magrathea.package = magrathea;
+      services.magrathea.server.enable = true;
+    };
+    laptop =
+      { pkgs, ... }:
+      {
+        networking.firewall.trustedInterfaces = [ "mg0" ];
+        users.users.alice.isNormalUser = true;
+        environment.systemPackages = [
+          magrathea
+          pkgs.oath-toolkit
+          pkgs.curl
+        ];
+      };
+  };
+
+  testScript = ''
+    import re
+    import shlex
+
+    start_all()
+    for m in (server, laptop):
+        m.wait_for_unit("multi-user.target")
+
+    def show(title, text):
+        print(f"===== {title} =====\n{text}\n=====")
+
+    def as_alice(cmd):
+        return "su - alice -c " + shlex.quote(cmd)
+
+    state = "/home/alice/.local/state/magrathea"
+    api = "curl -skf -o /dev/null https://10.87.0.1:4242/healthz"
+
+    def pid(name):
+        return laptop.succeed(f"cat {state}/run/{name}.pid").strip()
+
+    def creds(p):
+        status = laptop.succeed(f"grep -E '^(Uid|CapEff)' /proc/{p}/status")
+        uid = status.split()[1]
+        capm = re.search(r"CapEff:\s+(\S+)", status)
+        assert capm is not None, status
+        return uid, int(capm.group(1), 16)
+
+    def up(args=""):
+        # sudo sets SUDO_USER; the test sets it directly. setsid: `up` runs in the background of the test.
+        laptop.succeed(f"SUDO_USER=alice setsid magrathea up {args} >> /tmp/up.log 2>&1 &")
+        laptop.wait_until_succeeds(f"test -s {state}/run/up.pid && test -s {state}/run/agent.pid", timeout=60)
+
+    def diagnose():
+        _, out = laptop.execute(f"cat /tmp/up.log; tail -n 30 {state}/nebula.log")
+        show("laptop up.log and nebula.log", out)
+        _, out = server.execute("journalctl -u magrathea-server --no-pager | tail -n 30")
+        show("server", out)
+
+    found = re.search(r"inet (\S+)/", server.succeed("ip -4 -o addr show dev eth1"))
+    assert found is not None
+    server_ip = found.group(1)
+
+    try:
+        with subtest("server node and the first join with magrathea up"):
+            server.succeed(f"magrathea-server-init -network home -owner alice -endpoint {server_ip} "
+                           "-cidr4 10.87.0.0/16 -no-offline-root")
+            server.wait_for_open_port(4242)
+            text = server.succeed("cat /var/lib/magrathea-server/owner.mgjoin").strip()
+            laptop.succeed(f"echo '{text}' > /root/owner.mgjoin && chmod 0600 /root/owner.mgjoin")
+            # Without a user (no sudo): a clear message.
+            out = laptop.fail("magrathea up /root/owner.mgjoin 2>&1")
+            assert "sudo" in out, out
+            # root reads the join file; the state belongs to alice.
+            up("-yes -name laptop /root/owner.mgjoin")
+            laptop.wait_until_succeeds(api, timeout=60)
+            show("up.log", laptop.succeed("cat /tmp/up.log"))
+            laptop.succeed(f"test -z \"$(find {state} ! -user alice)\"")
+
+        with subtest("privileges: up as root, Nebula with only CAP_NET_ADMIN, the agent without"):
+            alice = laptop.succeed("id -u alice").strip()
+            uid, cap = creds(pid("up"))
+            assert uid == "0", uid
+            uid, cap = creds(pid("nebula"))
+            assert uid == alice and cap == 1 << 12, (uid, cap)
+            uid, cap = creds(pid("agent"))
+            assert uid == alice and cap == 0, (uid, cap)
+
+        with subtest("status, credentials and login as alice (the default directory is the state of up)"):
+            out = laptop.succeed(as_alice("magrathea status"))
+            show("status", out)
+            assert "Nebula:     running" in out and "Mode:       magrathea up" in out, out
+            laptop.succeed("echo 'correct horse battery staple' > /tmp/pass && chmod 0644 /tmp/pass")
+            secret = "/home/alice/totp.secret"
+            laptop.succeed(
+                "mkfifo /tmp/code && chmod 0666 /tmp/code && "
+                "(" + as_alice("magrathea credential -password-file /tmp/pass -totp-secret-out " + secret + " setup")
+                + " 0<>/tmp/code > /tmp/setup.out 2>&1; echo $? > /tmp/setup.rc) & "
+                "for i in $(seq 100); do test -s " + secret + " && break; sleep 0.1; done; "
+                "oathtool --totp -b $(cat " + secret + ") > /tmp/code; "
+                "for i in $(seq 100); do test -s /tmp/setup.rc && break; sleep 0.1; done"
+            )
+            assert laptop.succeed("cat /tmp/setup.rc").strip() == "0", laptop.succeed("cat /tmp/setup.out")
+            laptop.succeed(f"oathtool --totp -b $(cat {secret}) | " + as_alice("magrathea login -password-file /tmp/pass"))
+            show("device list", laptop.succeed(as_alice("magrathea admin device list")))
+
+        with subtest("a crash of the agent: Nebula continues, up starts the agent again"):
+            neb, agent = pid("nebula"), pid("agent")
+            laptop.succeed(f"kill -9 {agent}")
+            laptop.wait_until_succeeds(f"test \"$(cat {state}/run/agent.pid)\" != {agent} && kill -0 $(cat {state}/run/agent.pid)", timeout=60)
+            assert pid("nebula") == neb, "Nebula restarted"
+            laptop.succeed(api)
+
+        with subtest("a crash of up: the agent stops, Nebula continues; the next up re-adopts it"):
+            neb, agent = pid("nebula"), pid("agent")
+            laptop.succeed(f"kill -9 {pid('up')}")
+            laptop.wait_until_fails(f"kill -0 {agent}", timeout=30)
+            laptop.succeed(f"kill -0 {neb}")
+            laptop.succeed("ip link show mg0")
+            up()
+            laptop.wait_until_succeeds("grep -q 'nebula re-adopted' /tmp/up.log", timeout=30)
+            assert pid("nebula") == neb, "Nebula was not re-adopted"
+            laptop.wait_until_succeeds(api, timeout=60)
+
+        with subtest("magrathea down as alice stops both"):
+            neb = pid("nebula")
+            show("down", laptop.succeed(as_alice("magrathea down")))
+            laptop.fail(f"kill -0 {neb}")
+            laptop.fail("ip link show mg0")
+            laptop.fail(f"test -e {state}/run/up.pid")
+
+        with subtest("Ctrl-C stops both"):
+            up()
+            laptop.wait_until_succeeds(api, timeout=60)
+            neb = pid("nebula")
+            upid = pid("up")
+            laptop.succeed(f"kill -INT {upid}")
+            laptop.wait_until_fails(f"kill -0 {upid}", timeout=30)
+            laptop.fail(f"kill -0 {neb}")
+            laptop.fail("ip link show mg0")
+            out = laptop.fail("SUDO_USER=alice magrathea up /root/owner.mgjoin 2>&1")
+            assert "already enrolled" in out, out
+    except Exception:
+        diagnose()
+        raise
+  '';
+}
