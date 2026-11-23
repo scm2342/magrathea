@@ -50,6 +50,12 @@ const (
 	// ChangeServiceListChangeSetsProcedure is the fully-qualified name of the ChangeService's
 	// ListChangeSets RPC.
 	ChangeServiceListChangeSetsProcedure = "/magrathea.api.v1.ChangeService/ListChangeSets"
+	// ChangeServiceListRevisionsProcedure is the fully-qualified name of the ChangeService's
+	// ListRevisions RPC.
+	ChangeServiceListRevisionsProcedure = "/magrathea.api.v1.ChangeService/ListRevisions"
+	// ChangeServiceGetRevisionProcedure is the fully-qualified name of the ChangeService's GetRevision
+	// RPC.
+	ChangeServiceGetRevisionProcedure = "/magrathea.api.v1.ChangeService/GetRevision"
 )
 
 // ChangeServiceClient is a client for the magrathea.api.v1.ChangeService service.
@@ -62,6 +68,10 @@ type ChangeServiceClient interface {
 	ApproveChangeSet(context.Context, *connect.Request[v1.ApproveChangeSetRequest]) (*connect.Response[v1.ApproveChangeSetResponse], error)
 	GetChangeSet(context.Context, *connect.Request[v1.GetChangeSetRequest]) (*connect.Response[v1.GetChangeSetResponse], error)
 	ListChangeSets(context.Context, *connect.Request[v1.ListChangeSetsRequest]) (*connect.Response[v1.ListChangeSetsResponse], error)
+	// Revisions (hash chain, plans/11), newest first.
+	ListRevisions(context.Context, *connect.Request[v1.ListRevisionsRequest]) (*connect.Response[v1.ListRevisionsResponse], error)
+	// A revision with its operations and, if it can be reverted, the undo operations (rollback).
+	GetRevision(context.Context, *connect.Request[v1.GetRevisionRequest]) (*connect.Response[v1.GetRevisionResponse], error)
 }
 
 // NewChangeServiceClient constructs a client for the magrathea.api.v1.ChangeService service. By
@@ -105,6 +115,18 @@ func NewChangeServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(changeServiceMethods.ByName("ListChangeSets")),
 			connect.WithClientOptions(opts...),
 		),
+		listRevisions: connect.NewClient[v1.ListRevisionsRequest, v1.ListRevisionsResponse](
+			httpClient,
+			baseURL+ChangeServiceListRevisionsProcedure,
+			connect.WithSchema(changeServiceMethods.ByName("ListRevisions")),
+			connect.WithClientOptions(opts...),
+		),
+		getRevision: connect.NewClient[v1.GetRevisionRequest, v1.GetRevisionResponse](
+			httpClient,
+			baseURL+ChangeServiceGetRevisionProcedure,
+			connect.WithSchema(changeServiceMethods.ByName("GetRevision")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -115,6 +137,8 @@ type changeServiceClient struct {
 	approveChangeSet *connect.Client[v1.ApproveChangeSetRequest, v1.ApproveChangeSetResponse]
 	getChangeSet     *connect.Client[v1.GetChangeSetRequest, v1.GetChangeSetResponse]
 	listChangeSets   *connect.Client[v1.ListChangeSetsRequest, v1.ListChangeSetsResponse]
+	listRevisions    *connect.Client[v1.ListRevisionsRequest, v1.ListRevisionsResponse]
+	getRevision      *connect.Client[v1.GetRevisionRequest, v1.GetRevisionResponse]
 }
 
 // PreviewChangeSet calls magrathea.api.v1.ChangeService.PreviewChangeSet.
@@ -142,6 +166,16 @@ func (c *changeServiceClient) ListChangeSets(ctx context.Context, req *connect.R
 	return c.listChangeSets.CallUnary(ctx, req)
 }
 
+// ListRevisions calls magrathea.api.v1.ChangeService.ListRevisions.
+func (c *changeServiceClient) ListRevisions(ctx context.Context, req *connect.Request[v1.ListRevisionsRequest]) (*connect.Response[v1.ListRevisionsResponse], error) {
+	return c.listRevisions.CallUnary(ctx, req)
+}
+
+// GetRevision calls magrathea.api.v1.ChangeService.GetRevision.
+func (c *changeServiceClient) GetRevision(ctx context.Context, req *connect.Request[v1.GetRevisionRequest]) (*connect.Response[v1.GetRevisionResponse], error) {
+	return c.getRevision.CallUnary(ctx, req)
+}
+
 // ChangeServiceHandler is an implementation of the magrathea.api.v1.ChangeService service.
 type ChangeServiceHandler interface {
 	// Calculate the effects of operations at the current revision, without a change.
@@ -152,6 +186,10 @@ type ChangeServiceHandler interface {
 	ApproveChangeSet(context.Context, *connect.Request[v1.ApproveChangeSetRequest]) (*connect.Response[v1.ApproveChangeSetResponse], error)
 	GetChangeSet(context.Context, *connect.Request[v1.GetChangeSetRequest]) (*connect.Response[v1.GetChangeSetResponse], error)
 	ListChangeSets(context.Context, *connect.Request[v1.ListChangeSetsRequest]) (*connect.Response[v1.ListChangeSetsResponse], error)
+	// Revisions (hash chain, plans/11), newest first.
+	ListRevisions(context.Context, *connect.Request[v1.ListRevisionsRequest]) (*connect.Response[v1.ListRevisionsResponse], error)
+	// A revision with its operations and, if it can be reverted, the undo operations (rollback).
+	GetRevision(context.Context, *connect.Request[v1.GetRevisionRequest]) (*connect.Response[v1.GetRevisionResponse], error)
 }
 
 // NewChangeServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -191,6 +229,18 @@ func NewChangeServiceHandler(svc ChangeServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(changeServiceMethods.ByName("ListChangeSets")),
 		connect.WithHandlerOptions(opts...),
 	)
+	changeServiceListRevisionsHandler := connect.NewUnaryHandler(
+		ChangeServiceListRevisionsProcedure,
+		svc.ListRevisions,
+		connect.WithSchema(changeServiceMethods.ByName("ListRevisions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	changeServiceGetRevisionHandler := connect.NewUnaryHandler(
+		ChangeServiceGetRevisionProcedure,
+		svc.GetRevision,
+		connect.WithSchema(changeServiceMethods.ByName("GetRevision")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.ChangeService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ChangeServicePreviewChangeSetProcedure:
@@ -203,6 +253,10 @@ func NewChangeServiceHandler(svc ChangeServiceHandler, opts ...connect.HandlerOp
 			changeServiceGetChangeSetHandler.ServeHTTP(w, r)
 		case ChangeServiceListChangeSetsProcedure:
 			changeServiceListChangeSetsHandler.ServeHTTP(w, r)
+		case ChangeServiceListRevisionsProcedure:
+			changeServiceListRevisionsHandler.ServeHTTP(w, r)
+		case ChangeServiceGetRevisionProcedure:
+			changeServiceGetRevisionHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -230,4 +284,12 @@ func (UnimplementedChangeServiceHandler) GetChangeSet(context.Context, *connect.
 
 func (UnimplementedChangeServiceHandler) ListChangeSets(context.Context, *connect.Request[v1.ListChangeSetsRequest]) (*connect.Response[v1.ListChangeSetsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.ChangeService.ListChangeSets is not implemented"))
+}
+
+func (UnimplementedChangeServiceHandler) ListRevisions(context.Context, *connect.Request[v1.ListRevisionsRequest]) (*connect.Response[v1.ListRevisionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.ChangeService.ListRevisions is not implemented"))
+}
+
+func (UnimplementedChangeServiceHandler) GetRevision(context.Context, *connect.Request[v1.GetRevisionRequest]) (*connect.Response[v1.GetRevisionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.ChangeService.GetRevision is not implemented"))
 }

@@ -146,6 +146,9 @@ Rules of `Apply` (Phase 1 step 4b, `internal/fsm`):
   command type `REVOKE_SESSION` (13) was added for the logout; it is signed by the user's device, not by a node.
 - **`RecordTOTPSteps`** (node-signed): the last TOTP step of a credential only increases; `used_recovery_code`
   sets a bit in `credentials.used_recovery_codes`. Unknown credentials are ignored (the batch is asynchronous).
+- **Undo operations** (step 8c): `revisions.undo` has the inverse operations of the change set (`OperationList`),
+  calculated deterministically in `Apply` from the state before each operation; NULL if an operation has no
+  inverse (11).
 - **IDs** (`internal/ids`): prefixes `net`, `nod`, `usr`, `dev`, `grp`, `prf`, `tok`, `chg`, `crd`, `aud`, `ses`.
   The 128 bits are encoded as 26 Crockford base32 digits in upper case (as ULID).
 

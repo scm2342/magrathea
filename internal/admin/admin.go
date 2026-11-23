@@ -234,3 +234,53 @@ func Op(m any) *raftv1.Operation {
 	}
 	panic(fmt.Sprintf("admin: no operation for %T", m))
 }
+
+// Revisions returns the newest revisions.
+func (c *Client) Revisions(ctx context.Context, limit uint32) ([]*apiv1.Revision, error) {
+	var resp *connect.Response[apiv1.ListRevisionsResponse]
+	err := c.change(ctx, func(s apiv1connect.ChangeServiceClient) error {
+		var err error
+		resp, err = s.ListRevisions(ctx, connect.NewRequest(&apiv1.ListRevisionsRequest{Limit: limit}))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetRevisions(), nil
+}
+
+// Revision returns a revision with its operations and undo operations.
+func (c *Client) Revision(ctx context.Context, n uint64) (*apiv1.Revision, error) {
+	var resp *connect.Response[apiv1.GetRevisionResponse]
+	err := c.change(ctx, func(s apiv1connect.ChangeServiceClient) error {
+		var err error
+		resp, err = s.GetRevision(ctx, connect.NewRequest(&apiv1.GetRevisionRequest{Number: n}))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetRevision(), nil
+}
+
+// Rollback reverts revision n with a new change set (plans/11). It returns the new revision.
+func (c *Client) Rollback(ctx context.Context, n uint64) (uint64, error) {
+	r, err := c.Revision(ctx, n)
+	if err != nil {
+		return 0, err
+	}
+	if n == 0 || !r.GetReversible() {
+		return 0, fmt.Errorf("admin: revision %d can not be reverted (an operation has no inverse: a deletion, a revocation, an approval, a new user or profile)", n)
+	}
+	return c.Submit(ctx, r.GetUndo()...)
+}
+
+// ChainOK reports whether the revisions (newest first, consecutive) link by their hashes (plans/11).
+func ChainOK(revs []*apiv1.Revision) bool {
+	for i := 0; i+1 < len(revs); i++ {
+		if revs[i].GetNumber() != revs[i+1].GetNumber()+1 || string(revs[i].GetPrevHash()) != string(revs[i+1].GetHash()) {
+			return false
+		}
+	}
+	return true
+}

@@ -506,3 +506,56 @@ func TestChangeSetDeterministic(t *testing.T) {
 		t.Error("states differ")
 	}
 }
+
+// TestRollback: the undo operations of a revision restore the state before it (plans/11).
+func TestRollback(t *testing.T) {
+	n := newAdminNet(t)
+	g := n.group("eng")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(g, &raftv1.SetPolicy{Text: "allow from any to any icmp\n"}), nil)))
+	type snapshot struct{ policy, name, groups string }
+	read := func() snapshot {
+		var s snapshot
+		n.db.QueryRow(`SELECT text FROM policies`).Scan(&s.policy)
+		n.db.QueryRow(`SELECT name FROM devices WHERE id = ?`, n.owner.device).Scan(&s.name)
+		n.db.QueryRow(`SELECT coalesce(group_concat(group_id), '') FROM device_groups WHERE device_id = ?`, n.owner.device).Scan(&s.groups)
+		return s
+	}
+	before := read()
+	h := n.group("ops")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(h,
+		&raftv1.SetPolicy{Text: "allow from group:ops to any tcp/22\n"},
+		&raftv1.RenameDevice{DeviceId: n.owner.device, Name: "renamed"},
+		&raftv1.SetDeviceGroups{DeviceId: n.owner.device, GroupIds: []string{g.Id, h.Id}},
+	), nil)))
+	if read() == before {
+		t.Fatal("the change set changed nothing")
+	}
+	var raw []byte
+	if err := n.db.QueryRow(`SELECT undo FROM revisions WHERE number = 2`).Scan(&raw); err != nil || raw == nil {
+		t.Fatalf("undo of revision 2: %v", err)
+	}
+	undo := &raftv1.OperationList{}
+	if err := proto.Unmarshal(raw, undo); err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, undo.GetOperations(), nil)))
+	if after := read(); after != before {
+		t.Errorf("after the rollback %+v, want %+v", after, before)
+	}
+	var live int
+	n.db.QueryRow(`SELECT count(*) FROM groups WHERE id = ? AND deleted_ms IS NULL`, h.Id).Scan(&live)
+	if live != 0 {
+		t.Error("the group of the reverted revision is still there")
+	}
+	// A revocation is final: the revision has no undo operations.
+	n.addProfileToken("srv", "auto", 0)
+	mustApply(t, n.apply(n.enroll("srv", "db", nil)))
+	var db string
+	n.db.QueryRow(`SELECT id FROM devices WHERE name = 'db'`).Scan(&db)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDeviceState{DeviceId: db, State: "revoked"}), nil)))
+	var none []byte
+	n.db.QueryRow(`SELECT undo FROM revisions ORDER BY number DESC LIMIT 1`).Scan(&none)
+	if none != nil {
+		t.Error("a revocation has undo operations")
+	}
+}

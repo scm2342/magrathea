@@ -86,7 +86,7 @@ func TestTokenConstraints(t *testing.T) {
 
 func TestRevisionConstraints(t *testing.T) {
 	db := fixture(t)
-	ins := `INSERT INTO revisions VALUES ('net_1', ?, ?, ?, ?, 1)`
+	ins := `INSERT INTO revisions VALUES ('net_1', ?, ?, ?, ?, 1, NULL)`
 	must(t, db, ins, 0, nil, key(1), nil)
 	fails(t, db, "revision 1 without prev_hash", ins, 1, nil, key(2), nil)
 	fails(t, db, "revision 1 without change set", ins, 1, nil, key(2), key(1))

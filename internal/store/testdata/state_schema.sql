@@ -274,6 +274,7 @@ CREATE TABLE revisions (
 			hash          BLOB NOT NULL CHECK (length(hash) = 32),
 			prev_hash     BLOB CHECK (prev_hash IS NULL OR length(prev_hash) = 32),
 			applied_ms    INTEGER NOT NULL,
+			undo          BLOB, -- raft.v1.OperationList; NULL: revision 0, or an operation without an inverse
 			PRIMARY KEY (network_id, number),
 			CHECK ((number = 0) = (prev_hash IS NULL)),
 			CHECK ((number = 0) = (change_set_id IS NULL))

@@ -144,7 +144,18 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 		return err
 	}
 	c := &changeSet{apply: a, net: net, id: cs.GetId(), author: author, roles: roles, now: now, revision: current + 1}
+	// The undo operations (rollback, plans/11): the inverse of each operation from the state before it.
+	var undo []*raftv1.Operation
+	reversible := true
 	for i, op := range cs.GetOperations() {
+		inv, ok, err := c.inverse(ctx, op)
+		if err != nil {
+			return err
+		}
+		reversible = reversible && ok
+		if ok {
+			undo = append([]*raftv1.Operation{inv}, undo...)
+		}
 		if err := c.operation(ctx, op); err != nil {
 			if r := asRejection(err); r != nil {
 				return reject("operation %d: %s", i, r.reason)
@@ -176,8 +187,15 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 			return err
 		}
 	}
-	_, err = a.tx.ExecContext(ctx, `INSERT INTO revisions VALUES (?, ?, ?, ?, ?, ?)`, net.id, c.revision, cs.GetId(),
-		RevisionHash(net.id, c.revision, prevHash, a.env.GetPayload()), prevHash, now)
+	var undoRaw []byte
+	if reversible {
+		undoRaw, err = proto.MarshalOptions{Deterministic: true}.Marshal(&raftv1.OperationList{Operations: undo})
+		if err != nil {
+			return err
+		}
+	}
+	_, err = a.tx.ExecContext(ctx, `INSERT INTO revisions VALUES (?, ?, ?, ?, ?, ?, ?)`, net.id, c.revision, cs.GetId(),
+		RevisionHash(net.id, c.revision, prevHash, a.env.GetPayload()), prevHash, now, undoRaw)
 	return err
 }
 

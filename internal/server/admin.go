@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/tlspin"
 	"google.golang.org/protobuf/proto"
@@ -300,4 +301,89 @@ func (c *changeService) GetChangeSet(context.Context, *connect.Request[apiv1.Get
 
 func (c *changeService) ListChangeSets(context.Context, *connect.Request[apiv1.ListChangeSetsRequest]) (*connect.Response[apiv1.ListChangeSetsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("not available in this version"))
+}
+
+// ListRevisions returns the newest revisions (without operations).
+func (c *changeService) ListRevisions(ctx context.Context, req *connect.Request[apiv1.ListRevisionsRequest]) (*connect.Response[apiv1.ListRevisionsResponse], error) {
+	s := c.s
+	if _, err := s.caller(ctx, readRoles); err != nil {
+		return nil, err
+	}
+	limit := req.Msg.GetLimit()
+	if limit == 0 || limit > 1000 {
+		limit = 20
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT r.number FROM revisions r ORDER BY r.number DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	var numbers []uint64
+	for rows.Next() {
+		var n uint64
+		if err := rows.Scan(&n); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		numbers = append(numbers, n)
+	}
+	rows.Close()
+	resp := &apiv1.ListRevisionsResponse{}
+	for _, n := range numbers {
+		r, err := s.revision(ctx, n)
+		if err != nil {
+			return nil, err
+		}
+		r.Operations, r.Undo = nil, nil
+		resp.Revisions = append(resp.Revisions, r)
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// GetRevision returns a revision with its operations and its undo operations.
+func (c *changeService) GetRevision(ctx context.Context, req *connect.Request[apiv1.GetRevisionRequest]) (*connect.Response[apiv1.GetRevisionResponse], error) {
+	s := c.s
+	if _, err := s.caller(ctx, readRoles); err != nil {
+		return nil, err
+	}
+	r, err := s.revision(ctx, req.Msg.GetNumber())
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such revision"))
+	}
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&apiv1.GetRevisionResponse{Revision: r}), nil
+}
+
+func (s *Server) revision(ctx context.Context, n uint64) (*apiv1.Revision, error) {
+	r := &apiv1.Revision{Number: n}
+	var csID, author, login sql.NullString
+	var signed, undo []byte
+	err := s.cfg.State.QueryRowContext(ctx, `SELECT r.change_set_id, r.hash, r.prev_hash, r.applied_ms, r.undo,
+			c.author_user_id, u.login, c.signed
+		FROM revisions r LEFT JOIN change_sets c ON c.id = r.change_set_id LEFT JOIN users u ON u.id = c.author_user_id
+		WHERE r.number = ?`, n).Scan(&csID, &r.Hash, &r.PrevHash, &r.AppliedMs, &undo, &author, &login, &signed)
+	if err != nil {
+		return nil, err
+	}
+	r.ChangeSetId, r.AuthorUserId, r.AuthorLogin = csID.String, author.String, login.String
+	if signed != nil {
+		sc := &signv1.Signed{}
+		cs := &raftv1.ChangeSet{}
+		if err := proto.Unmarshal(signed, sc); err != nil {
+			return nil, err
+		}
+		if err := proto.Unmarshal(sc.GetBody(), cs); err != nil {
+			return nil, err
+		}
+		r.Operations = cs.GetOperations()
+	}
+	if undo != nil {
+		list := &raftv1.OperationList{}
+		if err := proto.Unmarshal(undo, list); err != nil {
+			return nil, err
+		}
+		r.Reversible, r.Undo = true, list.GetOperations()
+	}
+	return r, nil
 }

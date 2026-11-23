@@ -129,6 +129,18 @@ func TestCLIFlow(t *testing.T) {
 	if out := adm("policy", "show"); !strings.Contains(out, "device:db") {
 		t.Errorf("policy show:\n%s", out)
 	}
+	// Revisions (step 8c): list with the hash chain, show, and rollback of the policy change.
+	chg := func(args ...string) string { return cli(t, append([]string{"change", "-dir", laptop}, args...)...) }
+	top := func() string { return strings.Fields(chg("list"))[0] }
+	policyRev := top()
+	if show := chg("show", policyRev); !strings.Contains(show, "setPolicy") || !strings.Contains(show, "Undo") {
+		t.Errorf("change show:\n%s", show)
+	}
+	chg("rollback", policyRev)
+	if out := adm("policy", "show"); strings.Contains(out, "device:db") {
+		t.Errorf("policy after the rollback:\n%s", out)
+	}
+	adm("policy", "set", policy)
 	if err := os.WriteFile(policy, []byte("allow from group:nope to any icmp\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -140,6 +152,9 @@ func TestCLIFlow(t *testing.T) {
 		t.Errorf("device list:\n%s", list)
 	}
 	adm("device", "revoke", "db")
+	if errOut := cliFails(t, "change", "-dir", laptop, "rollback", top()); !strings.Contains(errOut, "can not be reverted") {
+		t.Errorf("rollback of a revocation: %s", errOut)
+	}
 	if list := adm("device", "list"); !strings.Contains(list, "revoked") {
 		t.Errorf("device list after revoke:\n%s", list)
 	}

@@ -138,6 +138,298 @@ func (ChangeSetState) EnumDescriptor() ([]byte, []int) {
 	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{1}
 }
 
+type Revision struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Number        uint64                 `protobuf:"varint,1,opt,name=number,proto3" json:"number,omitempty"`
+	ChangeSetId   string                 `protobuf:"bytes,2,opt,name=change_set_id,json=changeSetId,proto3" json:"change_set_id,omitempty"`
+	Hash          []byte                 `protobuf:"bytes,3,opt,name=hash,proto3" json:"hash,omitempty"`
+	PrevHash      []byte                 `protobuf:"bytes,4,opt,name=prev_hash,json=prevHash,proto3" json:"prev_hash,omitempty"`
+	AppliedMs     int64                  `protobuf:"varint,5,opt,name=applied_ms,json=appliedMs,proto3" json:"applied_ms,omitempty"`
+	AuthorUserId  string                 `protobuf:"bytes,6,opt,name=author_user_id,json=authorUserId,proto3" json:"author_user_id,omitempty"`
+	AuthorLogin   string                 `protobuf:"bytes,7,opt,name=author_login,json=authorLogin,proto3" json:"author_login,omitempty"`
+	Operations    []*v1.Operation        `protobuf:"bytes,8,rep,name=operations,proto3" json:"operations,omitempty"`
+	Reversible    bool                   `protobuf:"varint,9,opt,name=reversible,proto3" json:"reversible,omitempty"`
+	Undo          []*v1.Operation        `protobuf:"bytes,10,rep,name=undo,proto3" json:"undo,omitempty"` // the operations of a rollback change set
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Revision) Reset() {
+	*x = Revision{}
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Revision) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Revision) ProtoMessage() {}
+
+func (x *Revision) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Revision.ProtoReflect.Descriptor instead.
+func (*Revision) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *Revision) GetNumber() uint64 {
+	if x != nil {
+		return x.Number
+	}
+	return 0
+}
+
+func (x *Revision) GetChangeSetId() string {
+	if x != nil {
+		return x.ChangeSetId
+	}
+	return ""
+}
+
+func (x *Revision) GetHash() []byte {
+	if x != nil {
+		return x.Hash
+	}
+	return nil
+}
+
+func (x *Revision) GetPrevHash() []byte {
+	if x != nil {
+		return x.PrevHash
+	}
+	return nil
+}
+
+func (x *Revision) GetAppliedMs() int64 {
+	if x != nil {
+		return x.AppliedMs
+	}
+	return 0
+}
+
+func (x *Revision) GetAuthorUserId() string {
+	if x != nil {
+		return x.AuthorUserId
+	}
+	return ""
+}
+
+func (x *Revision) GetAuthorLogin() string {
+	if x != nil {
+		return x.AuthorLogin
+	}
+	return ""
+}
+
+func (x *Revision) GetOperations() []*v1.Operation {
+	if x != nil {
+		return x.Operations
+	}
+	return nil
+}
+
+func (x *Revision) GetReversible() bool {
+	if x != nil {
+		return x.Reversible
+	}
+	return false
+}
+
+func (x *Revision) GetUndo() []*v1.Operation {
+	if x != nil {
+		return x.Undo
+	}
+	return nil
+}
+
+type ListRevisionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Limit         uint32                 `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"` // default 20
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRevisionsRequest) Reset() {
+	*x = ListRevisionsRequest{}
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRevisionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRevisionsRequest) ProtoMessage() {}
+
+func (x *ListRevisionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRevisionsRequest.ProtoReflect.Descriptor instead.
+func (*ListRevisionsRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ListRevisionsRequest) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type ListRevisionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Revisions     []*Revision            `protobuf:"bytes,1,rep,name=revisions,proto3" json:"revisions,omitempty"` // without operations and undo
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRevisionsResponse) Reset() {
+	*x = ListRevisionsResponse{}
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRevisionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRevisionsResponse) ProtoMessage() {}
+
+func (x *ListRevisionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRevisionsResponse.ProtoReflect.Descriptor instead.
+func (*ListRevisionsResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ListRevisionsResponse) GetRevisions() []*Revision {
+	if x != nil {
+		return x.Revisions
+	}
+	return nil
+}
+
+type GetRevisionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Number        uint64                 `protobuf:"varint,1,opt,name=number,proto3" json:"number,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetRevisionRequest) Reset() {
+	*x = GetRevisionRequest{}
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetRevisionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetRevisionRequest) ProtoMessage() {}
+
+func (x *GetRevisionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetRevisionRequest.ProtoReflect.Descriptor instead.
+func (*GetRevisionRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetRevisionRequest) GetNumber() uint64 {
+	if x != nil {
+		return x.Number
+	}
+	return 0
+}
+
+type GetRevisionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Revision      *Revision              `protobuf:"bytes,1,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetRevisionResponse) Reset() {
+	*x = GetRevisionResponse{}
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetRevisionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetRevisionResponse) ProtoMessage() {}
+
+func (x *GetRevisionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetRevisionResponse.ProtoReflect.Descriptor instead.
+func (*GetRevisionResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *GetRevisionResponse) GetRevision() *Revision {
+	if x != nil {
+		return x.Revision
+	}
+	return nil
+}
+
 type Effects struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	EffectsHash      []byte                 `protobuf:"bytes,1,opt,name=effects_hash,json=effectsHash,proto3" json:"effects_hash,omitempty"`
@@ -152,7 +444,7 @@ type Effects struct {
 
 func (x *Effects) Reset() {
 	*x = Effects{}
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[0]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -164,7 +456,7 @@ func (x *Effects) String() string {
 func (*Effects) ProtoMessage() {}
 
 func (x *Effects) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[0]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -177,7 +469,7 @@ func (x *Effects) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Effects.ProtoReflect.Descriptor instead.
 func (*Effects) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{0}
+	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Effects) GetEffectsHash() []byte {
@@ -231,7 +523,7 @@ type PreviewChangeSetRequest struct {
 
 func (x *PreviewChangeSetRequest) Reset() {
 	*x = PreviewChangeSetRequest{}
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[1]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -243,7 +535,7 @@ func (x *PreviewChangeSetRequest) String() string {
 func (*PreviewChangeSetRequest) ProtoMessage() {}
 
 func (x *PreviewChangeSetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[1]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -256,7 +548,7 @@ func (x *PreviewChangeSetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewChangeSetRequest.ProtoReflect.Descriptor instead.
 func (*PreviewChangeSetRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{1}
+	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *PreviewChangeSetRequest) GetOperations() []*v1.Operation {
@@ -276,7 +568,7 @@ type PreviewChangeSetResponse struct {
 
 func (x *PreviewChangeSetResponse) Reset() {
 	*x = PreviewChangeSetResponse{}
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[2]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -288,7 +580,7 @@ func (x *PreviewChangeSetResponse) String() string {
 func (*PreviewChangeSetResponse) ProtoMessage() {}
 
 func (x *PreviewChangeSetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[2]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -301,7 +593,7 @@ func (x *PreviewChangeSetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewChangeSetResponse.ProtoReflect.Descriptor instead.
 func (*PreviewChangeSetResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{2}
+	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PreviewChangeSetResponse) GetBaseRevision() uint64 {
@@ -328,7 +620,7 @@ type SubmitChangeSetRequest struct {
 
 func (x *SubmitChangeSetRequest) Reset() {
 	*x = SubmitChangeSetRequest{}
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[3]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -340,7 +632,7 @@ func (x *SubmitChangeSetRequest) String() string {
 func (*SubmitChangeSetRequest) ProtoMessage() {}
 
 func (x *SubmitChangeSetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[3]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -353,7 +645,7 @@ func (x *SubmitChangeSetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitChangeSetRequest.ProtoReflect.Descriptor instead.
 func (*SubmitChangeSetRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{3}
+	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SubmitChangeSetRequest) GetChangeSet() *v11.Signed {
@@ -381,7 +673,7 @@ type SubmitChangeSetResponse struct {
 
 func (x *SubmitChangeSetResponse) Reset() {
 	*x = SubmitChangeSetResponse{}
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[4]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -393,7 +685,7 @@ func (x *SubmitChangeSetResponse) String() string {
 func (*SubmitChangeSetResponse) ProtoMessage() {}
 
 func (x *SubmitChangeSetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[4]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -406,7 +698,7 @@ func (x *SubmitChangeSetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitChangeSetResponse.ProtoReflect.Descriptor instead.
 func (*SubmitChangeSetResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{4}
+	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SubmitChangeSetResponse) GetChangeSetId() string {
@@ -439,7 +731,7 @@ type ApproveChangeSetRequest struct {
 
 func (x *ApproveChangeSetRequest) Reset() {
 	*x = ApproveChangeSetRequest{}
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[5]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -451,7 +743,7 @@ func (x *ApproveChangeSetRequest) String() string {
 func (*ApproveChangeSetRequest) ProtoMessage() {}
 
 func (x *ApproveChangeSetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[5]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -464,7 +756,7 @@ func (x *ApproveChangeSetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveChangeSetRequest.ProtoReflect.Descriptor instead.
 func (*ApproveChangeSetRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{5}
+	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ApproveChangeSetRequest) GetApproval() *v11.Signed {
@@ -484,7 +776,7 @@ type ApproveChangeSetResponse struct {
 
 func (x *ApproveChangeSetResponse) Reset() {
 	*x = ApproveChangeSetResponse{}
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[6]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -496,7 +788,7 @@ func (x *ApproveChangeSetResponse) String() string {
 func (*ApproveChangeSetResponse) ProtoMessage() {}
 
 func (x *ApproveChangeSetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[6]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -509,7 +801,7 @@ func (x *ApproveChangeSetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveChangeSetResponse.ProtoReflect.Descriptor instead.
 func (*ApproveChangeSetResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{6}
+	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ApproveChangeSetResponse) GetState() ChangeSetState {
@@ -535,7 +827,7 @@ type GetChangeSetRequest struct {
 
 func (x *GetChangeSetRequest) Reset() {
 	*x = GetChangeSetRequest{}
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[7]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -547,7 +839,7 @@ func (x *GetChangeSetRequest) String() string {
 func (*GetChangeSetRequest) ProtoMessage() {}
 
 func (x *GetChangeSetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[7]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -560,7 +852,7 @@ func (x *GetChangeSetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChangeSetRequest.ProtoReflect.Descriptor instead.
 func (*GetChangeSetRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{7}
+	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetChangeSetRequest) GetChangeSetId() string {
@@ -582,7 +874,7 @@ type GetChangeSetResponse struct {
 
 func (x *GetChangeSetResponse) Reset() {
 	*x = GetChangeSetResponse{}
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[8]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -594,7 +886,7 @@ func (x *GetChangeSetResponse) String() string {
 func (*GetChangeSetResponse) ProtoMessage() {}
 
 func (x *GetChangeSetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[8]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -607,7 +899,7 @@ func (x *GetChangeSetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChangeSetResponse.ProtoReflect.Descriptor instead.
 func (*GetChangeSetResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{8}
+	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetChangeSetResponse) GetChangeSet() *v11.Signed {
@@ -649,7 +941,7 @@ type ListChangeSetsRequest struct {
 
 func (x *ListChangeSetsRequest) Reset() {
 	*x = ListChangeSetsRequest{}
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[9]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -661,7 +953,7 @@ func (x *ListChangeSetsRequest) String() string {
 func (*ListChangeSetsRequest) ProtoMessage() {}
 
 func (x *ListChangeSetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[9]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -674,7 +966,7 @@ func (x *ListChangeSetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChangeSetsRequest.ProtoReflect.Descriptor instead.
 func (*ListChangeSetsRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{9}
+	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListChangeSetsRequest) GetState() ChangeSetState {
@@ -708,7 +1000,7 @@ type ListChangeSetsResponse struct {
 
 func (x *ListChangeSetsResponse) Reset() {
 	*x = ListChangeSetsResponse{}
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[10]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -720,7 +1012,7 @@ func (x *ListChangeSetsResponse) String() string {
 func (*ListChangeSetsResponse) ProtoMessage() {}
 
 func (x *ListChangeSetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_change_proto_msgTypes[10]
+	mi := &file_magrathea_api_v1_change_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -733,7 +1025,7 @@ func (x *ListChangeSetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChangeSetsResponse.ProtoReflect.Descriptor instead.
 func (*ListChangeSetsResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{10}
+	return file_magrathea_api_v1_change_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListChangeSetsResponse) GetChangeSets() []*GetChangeSetResponse {
@@ -754,7 +1046,32 @@ var File_magrathea_api_v1_change_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_change_proto_rawDesc = "" +
 	"\n" +
-	"\x1dmagrathea/api/v1/change.proto\x12\x10magrathea.api.v1\x1a\x1cmagrathea/raft/v1/raft.proto\x1a\x1cmagrathea/sign/v1/sign.proto\"\x81\x02\n" +
+	"\x1dmagrathea/api/v1/change.proto\x12\x10magrathea.api.v1\x1a\x1cmagrathea/raft/v1/raft.proto\x1a\x1cmagrathea/sign/v1/sign.proto\"\xef\x02\n" +
+	"\bRevision\x12\x16\n" +
+	"\x06number\x18\x01 \x01(\x04R\x06number\x12\"\n" +
+	"\rchange_set_id\x18\x02 \x01(\tR\vchangeSetId\x12\x12\n" +
+	"\x04hash\x18\x03 \x01(\fR\x04hash\x12\x1b\n" +
+	"\tprev_hash\x18\x04 \x01(\fR\bprevHash\x12\x1d\n" +
+	"\n" +
+	"applied_ms\x18\x05 \x01(\x03R\tappliedMs\x12$\n" +
+	"\x0eauthor_user_id\x18\x06 \x01(\tR\fauthorUserId\x12!\n" +
+	"\fauthor_login\x18\a \x01(\tR\vauthorLogin\x12<\n" +
+	"\n" +
+	"operations\x18\b \x03(\v2\x1c.magrathea.raft.v1.OperationR\n" +
+	"operations\x12\x1e\n" +
+	"\n" +
+	"reversible\x18\t \x01(\bR\n" +
+	"reversible\x120\n" +
+	"\x04undo\x18\n" +
+	" \x03(\v2\x1c.magrathea.raft.v1.OperationR\x04undo\",\n" +
+	"\x14ListRevisionsRequest\x12\x14\n" +
+	"\x05limit\x18\x01 \x01(\rR\x05limit\"Q\n" +
+	"\x15ListRevisionsResponse\x128\n" +
+	"\trevisions\x18\x01 \x03(\v2\x1a.magrathea.api.v1.RevisionR\trevisions\",\n" +
+	"\x12GetRevisionRequest\x12\x16\n" +
+	"\x06number\x18\x01 \x01(\x04R\x06number\"M\n" +
+	"\x13GetRevisionResponse\x126\n" +
+	"\brevision\x18\x01 \x01(\v2\x1a.magrathea.api.v1.RevisionR\brevision\"\x81\x02\n" +
 	"\aEffects\x12!\n" +
 	"\feffects_hash\x18\x01 \x01(\fR\veffectsHash\x12:\n" +
 	"\n" +
@@ -812,13 +1129,15 @@ const file_magrathea_api_v1_change_proto_rawDesc = "" +
 	"\x18CHANGE_SET_STATE_APPLIED\x10\x02\x12\x1d\n" +
 	"\x19CHANGE_SET_STATE_REJECTED\x10\x03\x12\x1c\n" +
 	"\x18CHANGE_SET_STATE_EXPIRED\x10\x04\x12\x1d\n" +
-	"\x19CHANGE_SET_STATE_CONFLICT\x10\x052\x91\x04\n" +
+	"\x19CHANGE_SET_STATE_CONFLICT\x10\x052\xcf\x05\n" +
 	"\rChangeService\x12i\n" +
 	"\x10PreviewChangeSet\x12).magrathea.api.v1.PreviewChangeSetRequest\x1a*.magrathea.api.v1.PreviewChangeSetResponse\x12f\n" +
 	"\x0fSubmitChangeSet\x12(.magrathea.api.v1.SubmitChangeSetRequest\x1a).magrathea.api.v1.SubmitChangeSetResponse\x12i\n" +
 	"\x10ApproveChangeSet\x12).magrathea.api.v1.ApproveChangeSetRequest\x1a*.magrathea.api.v1.ApproveChangeSetResponse\x12]\n" +
 	"\fGetChangeSet\x12%.magrathea.api.v1.GetChangeSetRequest\x1a&.magrathea.api.v1.GetChangeSetResponse\x12c\n" +
-	"\x0eListChangeSets\x12'.magrathea.api.v1.ListChangeSetsRequest\x1a(.magrathea.api.v1.ListChangeSetsResponseB9Z7github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1b\x06proto3"
+	"\x0eListChangeSets\x12'.magrathea.api.v1.ListChangeSetsRequest\x1a(.magrathea.api.v1.ListChangeSetsResponse\x12`\n" +
+	"\rListRevisions\x12&.magrathea.api.v1.ListRevisionsRequest\x1a'.magrathea.api.v1.ListRevisionsResponse\x12Z\n" +
+	"\vGetRevision\x12$.magrathea.api.v1.GetRevisionRequest\x1a%.magrathea.api.v1.GetRevisionResponseB9Z7github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1b\x06proto3"
 
 var (
 	file_magrathea_api_v1_change_proto_rawDescOnce sync.Once
@@ -833,54 +1152,67 @@ func file_magrathea_api_v1_change_proto_rawDescGZIP() []byte {
 }
 
 var file_magrathea_api_v1_change_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_magrathea_api_v1_change_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_magrathea_api_v1_change_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_magrathea_api_v1_change_proto_goTypes = []any{
 	(RiskClass)(0),                   // 0: magrathea.api.v1.RiskClass
 	(ChangeSetState)(0),              // 1: magrathea.api.v1.ChangeSetState
-	(*Effects)(nil),                  // 2: magrathea.api.v1.Effects
-	(*PreviewChangeSetRequest)(nil),  // 3: magrathea.api.v1.PreviewChangeSetRequest
-	(*PreviewChangeSetResponse)(nil), // 4: magrathea.api.v1.PreviewChangeSetResponse
-	(*SubmitChangeSetRequest)(nil),   // 5: magrathea.api.v1.SubmitChangeSetRequest
-	(*SubmitChangeSetResponse)(nil),  // 6: magrathea.api.v1.SubmitChangeSetResponse
-	(*ApproveChangeSetRequest)(nil),  // 7: magrathea.api.v1.ApproveChangeSetRequest
-	(*ApproveChangeSetResponse)(nil), // 8: magrathea.api.v1.ApproveChangeSetResponse
-	(*GetChangeSetRequest)(nil),      // 9: magrathea.api.v1.GetChangeSetRequest
-	(*GetChangeSetResponse)(nil),     // 10: magrathea.api.v1.GetChangeSetResponse
-	(*ListChangeSetsRequest)(nil),    // 11: magrathea.api.v1.ListChangeSetsRequest
-	(*ListChangeSetsResponse)(nil),   // 12: magrathea.api.v1.ListChangeSetsResponse
-	(*v1.Operation)(nil),             // 13: magrathea.raft.v1.Operation
-	(*v11.Signed)(nil),               // 14: magrathea.sign.v1.Signed
+	(*Revision)(nil),                 // 2: magrathea.api.v1.Revision
+	(*ListRevisionsRequest)(nil),     // 3: magrathea.api.v1.ListRevisionsRequest
+	(*ListRevisionsResponse)(nil),    // 4: magrathea.api.v1.ListRevisionsResponse
+	(*GetRevisionRequest)(nil),       // 5: magrathea.api.v1.GetRevisionRequest
+	(*GetRevisionResponse)(nil),      // 6: magrathea.api.v1.GetRevisionResponse
+	(*Effects)(nil),                  // 7: magrathea.api.v1.Effects
+	(*PreviewChangeSetRequest)(nil),  // 8: magrathea.api.v1.PreviewChangeSetRequest
+	(*PreviewChangeSetResponse)(nil), // 9: magrathea.api.v1.PreviewChangeSetResponse
+	(*SubmitChangeSetRequest)(nil),   // 10: magrathea.api.v1.SubmitChangeSetRequest
+	(*SubmitChangeSetResponse)(nil),  // 11: magrathea.api.v1.SubmitChangeSetResponse
+	(*ApproveChangeSetRequest)(nil),  // 12: magrathea.api.v1.ApproveChangeSetRequest
+	(*ApproveChangeSetResponse)(nil), // 13: magrathea.api.v1.ApproveChangeSetResponse
+	(*GetChangeSetRequest)(nil),      // 14: magrathea.api.v1.GetChangeSetRequest
+	(*GetChangeSetResponse)(nil),     // 15: magrathea.api.v1.GetChangeSetResponse
+	(*ListChangeSetsRequest)(nil),    // 16: magrathea.api.v1.ListChangeSetsRequest
+	(*ListChangeSetsResponse)(nil),   // 17: magrathea.api.v1.ListChangeSetsResponse
+	(*v1.Operation)(nil),             // 18: magrathea.raft.v1.Operation
+	(*v11.Signed)(nil),               // 19: magrathea.sign.v1.Signed
 }
 var file_magrathea_api_v1_change_proto_depIdxs = []int32{
-	0,  // 0: magrathea.api.v1.Effects.risk_class:type_name -> magrathea.api.v1.RiskClass
-	13, // 1: magrathea.api.v1.PreviewChangeSetRequest.operations:type_name -> magrathea.raft.v1.Operation
-	2,  // 2: magrathea.api.v1.PreviewChangeSetResponse.effects:type_name -> magrathea.api.v1.Effects
-	14, // 3: magrathea.api.v1.SubmitChangeSetRequest.change_set:type_name -> magrathea.sign.v1.Signed
-	14, // 4: magrathea.api.v1.SubmitChangeSetRequest.approvals:type_name -> magrathea.sign.v1.Signed
-	1,  // 5: magrathea.api.v1.SubmitChangeSetResponse.state:type_name -> magrathea.api.v1.ChangeSetState
-	14, // 6: magrathea.api.v1.ApproveChangeSetRequest.approval:type_name -> magrathea.sign.v1.Signed
-	1,  // 7: magrathea.api.v1.ApproveChangeSetResponse.state:type_name -> magrathea.api.v1.ChangeSetState
-	14, // 8: magrathea.api.v1.GetChangeSetResponse.change_set:type_name -> magrathea.sign.v1.Signed
-	1,  // 9: magrathea.api.v1.GetChangeSetResponse.state:type_name -> magrathea.api.v1.ChangeSetState
-	2,  // 10: magrathea.api.v1.GetChangeSetResponse.effects:type_name -> magrathea.api.v1.Effects
-	14, // 11: magrathea.api.v1.GetChangeSetResponse.approvals:type_name -> magrathea.sign.v1.Signed
-	1,  // 12: magrathea.api.v1.ListChangeSetsRequest.state:type_name -> magrathea.api.v1.ChangeSetState
-	10, // 13: magrathea.api.v1.ListChangeSetsResponse.change_sets:type_name -> magrathea.api.v1.GetChangeSetResponse
-	3,  // 14: magrathea.api.v1.ChangeService.PreviewChangeSet:input_type -> magrathea.api.v1.PreviewChangeSetRequest
-	5,  // 15: magrathea.api.v1.ChangeService.SubmitChangeSet:input_type -> magrathea.api.v1.SubmitChangeSetRequest
-	7,  // 16: magrathea.api.v1.ChangeService.ApproveChangeSet:input_type -> magrathea.api.v1.ApproveChangeSetRequest
-	9,  // 17: magrathea.api.v1.ChangeService.GetChangeSet:input_type -> magrathea.api.v1.GetChangeSetRequest
-	11, // 18: magrathea.api.v1.ChangeService.ListChangeSets:input_type -> magrathea.api.v1.ListChangeSetsRequest
-	4,  // 19: magrathea.api.v1.ChangeService.PreviewChangeSet:output_type -> magrathea.api.v1.PreviewChangeSetResponse
-	6,  // 20: magrathea.api.v1.ChangeService.SubmitChangeSet:output_type -> magrathea.api.v1.SubmitChangeSetResponse
-	8,  // 21: magrathea.api.v1.ChangeService.ApproveChangeSet:output_type -> magrathea.api.v1.ApproveChangeSetResponse
-	10, // 22: magrathea.api.v1.ChangeService.GetChangeSet:output_type -> magrathea.api.v1.GetChangeSetResponse
-	12, // 23: magrathea.api.v1.ChangeService.ListChangeSets:output_type -> magrathea.api.v1.ListChangeSetsResponse
-	19, // [19:24] is the sub-list for method output_type
-	14, // [14:19] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	18, // 0: magrathea.api.v1.Revision.operations:type_name -> magrathea.raft.v1.Operation
+	18, // 1: magrathea.api.v1.Revision.undo:type_name -> magrathea.raft.v1.Operation
+	2,  // 2: magrathea.api.v1.ListRevisionsResponse.revisions:type_name -> magrathea.api.v1.Revision
+	2,  // 3: magrathea.api.v1.GetRevisionResponse.revision:type_name -> magrathea.api.v1.Revision
+	0,  // 4: magrathea.api.v1.Effects.risk_class:type_name -> magrathea.api.v1.RiskClass
+	18, // 5: magrathea.api.v1.PreviewChangeSetRequest.operations:type_name -> magrathea.raft.v1.Operation
+	7,  // 6: magrathea.api.v1.PreviewChangeSetResponse.effects:type_name -> magrathea.api.v1.Effects
+	19, // 7: magrathea.api.v1.SubmitChangeSetRequest.change_set:type_name -> magrathea.sign.v1.Signed
+	19, // 8: magrathea.api.v1.SubmitChangeSetRequest.approvals:type_name -> magrathea.sign.v1.Signed
+	1,  // 9: magrathea.api.v1.SubmitChangeSetResponse.state:type_name -> magrathea.api.v1.ChangeSetState
+	19, // 10: magrathea.api.v1.ApproveChangeSetRequest.approval:type_name -> magrathea.sign.v1.Signed
+	1,  // 11: magrathea.api.v1.ApproveChangeSetResponse.state:type_name -> magrathea.api.v1.ChangeSetState
+	19, // 12: magrathea.api.v1.GetChangeSetResponse.change_set:type_name -> magrathea.sign.v1.Signed
+	1,  // 13: magrathea.api.v1.GetChangeSetResponse.state:type_name -> magrathea.api.v1.ChangeSetState
+	7,  // 14: magrathea.api.v1.GetChangeSetResponse.effects:type_name -> magrathea.api.v1.Effects
+	19, // 15: magrathea.api.v1.GetChangeSetResponse.approvals:type_name -> magrathea.sign.v1.Signed
+	1,  // 16: magrathea.api.v1.ListChangeSetsRequest.state:type_name -> magrathea.api.v1.ChangeSetState
+	15, // 17: magrathea.api.v1.ListChangeSetsResponse.change_sets:type_name -> magrathea.api.v1.GetChangeSetResponse
+	8,  // 18: magrathea.api.v1.ChangeService.PreviewChangeSet:input_type -> magrathea.api.v1.PreviewChangeSetRequest
+	10, // 19: magrathea.api.v1.ChangeService.SubmitChangeSet:input_type -> magrathea.api.v1.SubmitChangeSetRequest
+	12, // 20: magrathea.api.v1.ChangeService.ApproveChangeSet:input_type -> magrathea.api.v1.ApproveChangeSetRequest
+	14, // 21: magrathea.api.v1.ChangeService.GetChangeSet:input_type -> magrathea.api.v1.GetChangeSetRequest
+	16, // 22: magrathea.api.v1.ChangeService.ListChangeSets:input_type -> magrathea.api.v1.ListChangeSetsRequest
+	3,  // 23: magrathea.api.v1.ChangeService.ListRevisions:input_type -> magrathea.api.v1.ListRevisionsRequest
+	5,  // 24: magrathea.api.v1.ChangeService.GetRevision:input_type -> magrathea.api.v1.GetRevisionRequest
+	9,  // 25: magrathea.api.v1.ChangeService.PreviewChangeSet:output_type -> magrathea.api.v1.PreviewChangeSetResponse
+	11, // 26: magrathea.api.v1.ChangeService.SubmitChangeSet:output_type -> magrathea.api.v1.SubmitChangeSetResponse
+	13, // 27: magrathea.api.v1.ChangeService.ApproveChangeSet:output_type -> magrathea.api.v1.ApproveChangeSetResponse
+	15, // 28: magrathea.api.v1.ChangeService.GetChangeSet:output_type -> magrathea.api.v1.GetChangeSetResponse
+	17, // 29: magrathea.api.v1.ChangeService.ListChangeSets:output_type -> magrathea.api.v1.ListChangeSetsResponse
+	4,  // 30: magrathea.api.v1.ChangeService.ListRevisions:output_type -> magrathea.api.v1.ListRevisionsResponse
+	6,  // 31: magrathea.api.v1.ChangeService.GetRevision:output_type -> magrathea.api.v1.GetRevisionResponse
+	25, // [25:32] is the sub-list for method output_type
+	18, // [18:25] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_change_proto_init() }
@@ -894,7 +1226,7 @@ func file_magrathea_api_v1_change_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_api_v1_change_proto_rawDesc), len(file_magrathea_api_v1_change_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   11,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

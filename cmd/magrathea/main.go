@@ -50,6 +50,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return agentMain(args[1:], stderr)
 	case "admin":
 		return adminMain(args[1:], stdout, stderr)
+	case "change":
+		return changeMain(args[1:], stdout, stderr)
 	case "login", "logout", "whoami", "credential":
 		return authMain(args[0], args[1:], stdin, stdout, stderr)
 	case "version":
@@ -76,6 +78,7 @@ Commands:
   admin     administration with the key of this device (tokens, profiles, devices, policy); needs a login
   credential setup|password|totp|recovery: set the own credentials
   login     log in with password and TOTP (or -recovery); logout, whoami
+  change    list, show and roll back revisions
   version   print the version
 `)
 }

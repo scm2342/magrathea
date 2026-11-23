@@ -33,6 +33,11 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   device suspend|activate|revoke <name>
   policy set <file>
   policy show
+
+Change sets (magrathea change …):
+  list [-n 20]          the newest revisions (hash chain checked)
+  show <revision>       the operations of a revision and its undo operations
+  rollback <revision>   revert a revision with a new change set
 `
 
 func adminMain(args []string, stdout, stderr io.Writer) int {

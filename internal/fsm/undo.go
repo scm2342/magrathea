@@ -1,0 +1,148 @@
+package fsm
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+)
+
+// inverse returns the operation that reverts op, from the state before op (rollback, plans/11). ok is false for an
+// operation without an inverse; the revision is then not reversible. The inverse is checked again when the
+// rollback change set is applied (roles, conflicts with later changes).
+func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raftv1.Operation, ok bool, err error) {
+	q := c.tx
+	wrap := func(o *raftv1.Operation) (*raftv1.Operation, bool, error) { return o, true, nil }
+	switch o := op.GetOp().(type) {
+	case *raftv1.Operation_CreateUser:
+		// There is no delete operation: the rollback disables the user.
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetUserState{SetUserState: &raftv1.SetUserState{
+			UserId: o.CreateUser.GetId(), State: "disabled"}}})
+	case *raftv1.Operation_SetUserRoles:
+		roles, err := column(ctx, q, `SELECT role FROM user_roles WHERE user_id = ? ORDER BY role`, o.SetUserRoles.GetUserId())
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetUserRoles{SetUserRoles: &raftv1.SetUserRoles{
+			UserId: o.SetUserRoles.GetUserId(), Roles: roles}}})
+	case *raftv1.Operation_SetUserState:
+		var state string
+		if err := q.QueryRowContext(ctx, `SELECT state FROM users WHERE id = ?`, o.SetUserState.GetUserId()).Scan(&state); err != nil {
+			return nilIfMissing(err)
+		}
+		if state != "active" && state != "disabled" {
+			return nil, false, nil
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetUserState{SetUserState: &raftv1.SetUserState{
+			UserId: o.SetUserState.GetUserId(), State: state}}})
+	case *raftv1.Operation_CreateGroup:
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_DeleteGroup{DeleteGroup: &raftv1.DeleteGroup{GroupId: o.CreateGroup.GetId()}}})
+	case *raftv1.Operation_SetGroupMembers:
+		g := o.SetGroupMembers.GetGroupId()
+		users, err := column(ctx, q, `SELECT user_id FROM user_groups WHERE group_id = ? ORDER BY user_id`, g)
+		if err != nil {
+			return nil, false, err
+		}
+		devices, err := column(ctx, q, `SELECT device_id FROM device_groups WHERE group_id = ? ORDER BY device_id`, g)
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetGroupMembers{SetGroupMembers: &raftv1.SetGroupMembers{
+			GroupId: g, UserIds: users, DeviceIds: devices}}})
+	case *raftv1.Operation_PutProfile:
+		old := &raftv1.PutProfile{Id: o.PutProfile.GetId()}
+		var lh, relay, gw bool
+		err := q.QueryRowContext(ctx, `SELECT name, outage_budget_ms, bootstrap_lifetime_ms, approval_mode, lighthouse, relay,
+				gateway, key_rotation_ms, max_replica_staleness_ms, strict_outbound, enroll_without_quorum
+			FROM profiles WHERE id = ? AND deleted_ms IS NULL`, old.Id).Scan(&old.Name, &old.OutageBudgetMs,
+			&old.BootstrapLifetimeMs, &old.ApprovalMode, &lh, &relay, &gw, &old.KeyRotationMs, &old.MaxReplicaStalenessMs,
+			&old.StrictOutbound, &old.EnrollWithoutQuorum)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, false, nil // a new profile: there is no delete operation
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		for flag, on := range map[string]bool{"gateway": gw, "lighthouse": lh, "relay": relay} {
+			if on {
+				old.Flags = append(old.Flags, flag)
+			}
+		}
+		sortStrings(old.Flags)
+		if old.GroupIds, err = column(ctx, q, `SELECT group_id FROM profile_groups WHERE profile_id = ? ORDER BY group_id`, old.Id); err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutProfile{PutProfile: old}})
+	case *raftv1.Operation_SetPolicy:
+		var text string
+		if err := q.QueryRowContext(ctx, `SELECT text FROM policies WHERE network_id = ?`, c.net.id).Scan(&text); err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetPolicy{SetPolicy: &raftv1.SetPolicy{Text: text}}})
+	case *raftv1.Operation_CreateToken:
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_RevokeToken{RevokeToken: &raftv1.RevokeToken{TokenId: o.CreateToken.GetId()}}})
+	case *raftv1.Operation_SetDeviceGroups:
+		groups, err := column(ctx, q, `SELECT group_id FROM device_groups WHERE device_id = ? ORDER BY group_id`, o.SetDeviceGroups.GetDeviceId())
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetDeviceGroups{SetDeviceGroups: &raftv1.SetDeviceGroups{
+			DeviceId: o.SetDeviceGroups.GetDeviceId(), GroupIds: groups}}})
+	case *raftv1.Operation_SetDeviceState:
+		var state string
+		if err := q.QueryRowContext(ctx, `SELECT state FROM devices WHERE id = ?`, o.SetDeviceState.GetDeviceId()).Scan(&state); err != nil {
+			return nilIfMissing(err)
+		}
+		if o.SetDeviceState.GetState() == "revoked" || (state != "active" && state != "suspended") {
+			return nil, false, nil // a revocation is final
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetDeviceState{SetDeviceState: &raftv1.SetDeviceState{
+			DeviceId: o.SetDeviceState.GetDeviceId(), State: state}}})
+	case *raftv1.Operation_RenameDevice:
+		var name string
+		if err := q.QueryRowContext(ctx, `SELECT name FROM devices WHERE id = ?`, o.RenameDevice.GetDeviceId()).Scan(&name); err != nil {
+			return nilIfMissing(err)
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_RenameDevice{RenameDevice: &raftv1.RenameDevice{
+			DeviceId: o.RenameDevice.GetDeviceId(), Name: name}}})
+	}
+	// DeleteGroup, RevokeToken, ApproveDevice: no inverse.
+	return nil, false, nil
+}
+
+// nilIfMissing: a missing object means that the operation will be rejected anyway; no inverse.
+func nilIfMissing(err error) (*raftv1.Operation, bool, error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	return nil, false, err
+}
+
+// column returns the first column of a query.
+func column(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, query string, args ...any) ([]string, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+func sortStrings(s []string) {
+	for i := 1; i < len(s); i++ {
+		for j := i; j > 0 && s[j] < s[j-1]; j-- {
+			s[j], s[j-1] = s[j-1], s[j]
+		}
+	}
+}

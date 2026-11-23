@@ -149,7 +149,7 @@ func applyInitNetwork(ctx context.Context, a *apply) error {
 			[]any{tok.GetId(), netID, tok.GetHash(), owner.GetId(), tok.GetApprovalMode(), tok.GetExpiresMs(),
 				node.GetId(), now}},
 		{`INSERT INTO policies VALUES (?, '', 0)`, []any{netID}},
-		{`INSERT INTO revisions VALUES (?, 0, NULL, ?, NULL, ?)`,
+		{`INSERT INTO revisions VALUES (?, 0, NULL, ?, NULL, ?, NULL)`,
 			[]any{netID, RevisionHash(netID, 0, nil, a.env.GetPayload()), now}},
 	}
 	for _, e := range node.GetEndpoints() {

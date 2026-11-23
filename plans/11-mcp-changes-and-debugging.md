@@ -150,6 +150,14 @@ who gets which groups.
 - Each revision contains: the operations, the author, the approvers, the origin, the time, the base revision and
   the hash of the previous revision (**hash chain**). Thus, a change of old revisions is visible.
 - **Rollback**: Make a new change set that reverts a revision. The history stays complete.
+  - Phase 1 (step 8c): when the FSM applies a change set, it calculates the inverse of each operation from the
+    state before it, and stores these undo operations (in reverse order) with the revision. `magrathea change
+    rollback <revision>` submits them as a new change set; the FSM checks it as each change set (roles,
+    conflicts with later changes). Operations without an inverse make a revision not reversible: deletion of a
+    group, revocation of a token or a device, approval of a device, a new profile. A new user is reverted by
+    `disabled` (there is no deletion of users).
+  - `magrathea change list` shows the revisions and checks the links of the hash chain; `change show` shows the
+    operations and the undo operations. `change approve` comes with proposals (Phase 2).
 - The full configuration of a revision can be exported as text (YAML). Use this for backups and for a Git
   repository. Import of text through a change set (GitOps) is a later option.
 - The audit log also records approvals, rejections, logins, debug queries and MCP sessions. Each node keeps the

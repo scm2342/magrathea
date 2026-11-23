@@ -158,6 +158,7 @@ in
             laptop.wait_until_fails("ping -c 1 -W 1 10.87.0.17", timeout=60)
             show("laptop nebula.yml after revoke", laptop.succeed("cat /var/lib/magrathea/current/nebula.yml"))
             show("device list", laptop.succeed(as_alice("magrathea admin device list")))
+            show("revisions", laptop.succeed(as_alice("magrathea change list")))
             show("server journal", server.succeed("journalctl -u magrathea-server --no-pager | tail -n 40"))
     except Exception:
         diagnose()

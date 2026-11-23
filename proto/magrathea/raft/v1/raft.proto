@@ -305,3 +305,8 @@ message SessionRevocation {
   string device_id = 4;
   int64 expires_ms = 5; // the expiry of the session: the revocation can be deleted after it
 }
+
+// The undo operations of a revision (rollback, plans/11): the inverse of each operation, in reverse order.
+message OperationList {
+  repeated Operation operations = 1;
+}

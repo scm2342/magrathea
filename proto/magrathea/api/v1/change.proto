@@ -17,6 +17,39 @@ service ChangeService {
   rpc ApproveChangeSet(ApproveChangeSetRequest) returns (ApproveChangeSetResponse);
   rpc GetChangeSet(GetChangeSetRequest) returns (GetChangeSetResponse);
   rpc ListChangeSets(ListChangeSetsRequest) returns (ListChangeSetsResponse);
+  // Revisions (hash chain, plans/11), newest first.
+  rpc ListRevisions(ListRevisionsRequest) returns (ListRevisionsResponse);
+  // A revision with its operations and, if it can be reverted, the undo operations (rollback).
+  rpc GetRevision(GetRevisionRequest) returns (GetRevisionResponse);
+}
+
+message Revision {
+  uint64 number = 1;
+  string change_set_id = 2;
+  bytes hash = 3;
+  bytes prev_hash = 4;
+  int64 applied_ms = 5;
+  string author_user_id = 6;
+  string author_login = 7;
+  repeated magrathea.raft.v1.Operation operations = 8;
+  bool reversible = 9;
+  repeated magrathea.raft.v1.Operation undo = 10; // the operations of a rollback change set
+}
+
+message ListRevisionsRequest {
+  uint32 limit = 1; // default 20
+}
+
+message ListRevisionsResponse {
+  repeated Revision revisions = 1; // without operations and undo
+}
+
+message GetRevisionRequest {
+  uint64 number = 1;
+}
+
+message GetRevisionResponse {
+  Revision revision = 1;
 }
 
 enum RiskClass {
