@@ -57,14 +57,17 @@ func startNode(t *testing.T) *node {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- servernode.Run(ctx, dir, quiet) }()
-	// Wait for the listener.
-	for i := 0; i < 100; i++ {
-		if c, err := net.Dial("tcp", addr); err == nil {
-			c.Close()
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
+	leader := make(chan struct{})
+	go func() {
+		done <- servernode.RunWith(ctx, dir, servernode.RunOptions{Logger: quiet, OnLeader: func() { close(leader) }})
+	}()
+	// The node accepts changes only after its election (some seconds on a slow disk).
+	select {
+	case <-leader:
+	case err := <-done:
+		t.Fatalf("server: %v", err)
+	case <-time.After(60 * time.Second):
+		t.Fatal("the server node did not become the leader")
 	}
 	n := &node{joinText: res.JoinText}
 	stopped := false

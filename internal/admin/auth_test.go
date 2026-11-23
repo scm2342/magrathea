@@ -54,14 +54,18 @@ func owner(t *testing.T) *Client {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- servernode.Run(ctx, dir, quiet) }()
+	leader := make(chan struct{})
+	go func() {
+		done <- servernode.RunWith(ctx, dir, servernode.RunOptions{Logger: quiet, OnLeader: func() { close(leader) }})
+	}()
 	t.Cleanup(func() { cancel(); <-done })
-	for i := 0; i < 100; i++ {
-		if c, err := net.Dial("tcp", addr); err == nil {
-			c.Close()
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
+	// The node accepts changes only after its election (some seconds on a slow disk).
+	select {
+	case <-leader:
+	case err := <-done:
+		t.Fatalf("server: %v", err)
+	case <-time.After(60 * time.Second):
+		t.Fatal("the server node did not become the leader")
 	}
 	adir := t.TempDir()
 	a := agent.New(agent.Options{Dir: adir, NebulaSocket: filepath.Join(adir, "neb.sock"), Log: quiet})
@@ -127,7 +131,8 @@ func TestCredentialsAndSessions(t *testing.T) {
 		t.Fatalf("login after four failures: %v, want a delay", err)
 	}
 	time.Sleep(1100 * time.Millisecond)
-	if err := c.Login(ctx, "alice", password, code(seed, 0), ""); err != nil {
+	used := code(seed, 0) // the replay below uses the same code, also when the TOTP step changes in between
+	if err := c.Login(ctx, "alice", password, used, ""); err != nil {
 		t.Fatalf("login: %v", err)
 	}
 	session := c.Session
@@ -137,7 +142,7 @@ func TestCredentialsAndSessions(t *testing.T) {
 	}
 	// The same code a second time: replay (plans/13).
 	other := newClient(t, c.dev.(*Direct).Agent, "alice")
-	if err := other.Login(ctx, "alice", password, code(seed, 0), ""); connect.CodeOf(err) != connect.CodeUnauthenticated {
+	if err := other.Login(ctx, "alice", password, used, ""); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Errorf("TOTP replay: %v", err)
 	}
 	// The session for another operating-system user on the same device: refused.

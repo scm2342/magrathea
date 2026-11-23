@@ -60,19 +60,22 @@ func TestCLIFlow(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- servernode.Run(ctx, srvDir, slog.New(slog.NewTextHandler(io.Discard, nil))) }()
+	leader := make(chan struct{})
+	go func() {
+		done <- servernode.RunWith(ctx, srvDir, servernode.RunOptions{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+			OnLeader: func() { close(leader) }})
+	}()
 	defer func() {
 		cancel()
 		if err := <-done; err != nil {
 			t.Errorf("server: %v", err)
 		}
 	}()
-	for i := 0; i < 100; i++ {
-		if c, err := net.Dial("tcp", l.Addr().String()); err == nil {
-			c.Close()
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
+	// The node accepts changes only after its election (some seconds on a slow disk).
+	select {
+	case <-leader:
+	case <-time.After(60 * time.Second):
+		t.Fatal("the server node did not become the leader")
 	}
 
 	laptop, db := filepath.Join(base, "laptop"), filepath.Join(base, "db")

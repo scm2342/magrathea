@@ -395,6 +395,9 @@ type RunOptions struct {
 	MetricsListen string
 	// MetricsToken: /metrics needs "Authorization: Bearer <token>" (empty: no token).
 	MetricsToken string
+	// OnLeader, if set, is called once when this node is the Raft leader and its API listens (tests: a node can
+	// accept changes only after its election, which can take some seconds on a slow disk).
+	OnLeader func()
 }
 
 // RunWith runs the node until ctx ends.
@@ -431,7 +434,18 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx }}
 	errc := make(chan error, 1)
-	go func() { errc <- hs.ListenAndServeTLS("", "") }()
+	l, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		return err
+	}
+	go func() { errc <- hs.ServeTLS(l, "", "") }()
+	if o.OnLeader != nil {
+		wg.Go(func() {
+			if rt.raft.WaitLeader(bctx) == nil {
+				o.OnLeader()
+			}
+		})
+	}
 	log.Info("magrathea server running", "node", cfg.NodeID, "listen", cfg.Listen)
 
 	ticker := time.NewTicker(time.Minute)
