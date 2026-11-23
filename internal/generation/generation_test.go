@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -70,5 +71,38 @@ func TestWriteFileAtomic(t *testing.T) {
 	fi, err := os.Stat(p)
 	if err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("mode %v, %v", fi.Mode(), err)
+	}
+}
+
+// TestConcurrentWriters: two writers at the same time never make a generation with files of both (an agent that
+// starts during a join; plans/18).
+func TestConcurrentWriters(t *testing.T) {
+	for i := 0; i < 50; i++ {
+		s := Store{Base: t.TempDir()}
+		var wg sync.WaitGroup
+		for _, w := range []string{"a", "b"} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				files := map[string][]byte{}
+				for _, f := range []string{"host.crt", "nebula.yml", "bundle.pb", "ca.crt"} {
+					files[f] = []byte(w)
+				}
+				_, _ = s.Write(files) // one of them can fail
+			}()
+		}
+		wg.Wait()
+		var first string
+		for _, f := range []string{"host.crt", "nebula.yml", "bundle.pb", "ca.crt"} {
+			b, err := s.Read(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if first == "" {
+				first = string(b)
+			} else if string(b) != first {
+				t.Fatalf("run %d: current has files of both writers", i)
+			}
+		}
 	}
 }

@@ -191,7 +191,8 @@ func (a *Agent) loadChain(fp []byte) (*manifest.Chain, error) {
 	return chain, nil
 }
 
-// addManifests verifies and stores new manifests.
+// addManifests verifies and stores new manifests. The caller saves the state (agent.json): join saves it last,
+// because the path unit of the agent starts the agent when agent.json exists.
 func (a *Agent) addManifests(ms []*signv1.Signed) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -215,7 +216,7 @@ func (a *Agent) addManifests(ms []*signv1.Signed) error {
 		}
 		a.state.ManifestVersion = m.GetVersion()
 	}
-	return a.saveState()
+	return nil
 }
 
 func (a *Agent) saveState() error {

@@ -85,11 +85,17 @@ func (s Store) Write(files map[string][]byte) (int, error) {
 	if len(list) > 0 {
 		n = list[len(list)-1] + 1
 	}
-	tmp := s.dir(n) + ".tmp"
-	if err := os.RemoveAll(tmp); err != nil {
+	// A unique temporary directory: a second writer (for example, an agent that starts during a join) can not mix
+	// its files into this generation. The rename then fails for one of them instead.
+	if err := os.MkdirAll(filepath.Dir(s.dir(n)), 0o750); err != nil {
 		return 0, err
 	}
-	if err := os.MkdirAll(tmp, 0o750); err != nil {
+	tmp, err := os.MkdirTemp(filepath.Dir(s.dir(n)), strconv.Itoa(n)+".tmp-")
+	if err != nil {
+		return 0, err
+	}
+	defer os.RemoveAll(tmp) // after a successful rename, it does not exist any more
+	if err := os.Chmod(tmp, 0o750); err != nil {
 		return 0, err
 	}
 	for name, content := range files {

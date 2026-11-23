@@ -100,6 +100,9 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 		if err := a.addManifests(mr.Msg.GetManifests()); err != nil {
 			return err
 		}
+		if err := a.saveState(); err != nil {
+			return err
+		}
 	}
 	if b := resp.Msg.GetConfig(); b != nil {
 		if old := a.currentBundle(); old == nil || !bytes.Equal(old.GetConfigHash(), b.GetConfigHash()) {

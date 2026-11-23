@@ -239,3 +239,27 @@ func TestLoadRefusesChangedManifest(t *testing.T) {
 		t.Errorf("empty directory: %v", err)
 	}
 }
+
+// TestJoinWritesStateLast: the path unit of the agent starts the agent when agent.json exists. Thus, join writes
+// agent.json after the first generation; else the new agent and join write generation 1 at the same time (found
+// by the VM test plain-systemd: Nebula failed with an empty certificate).
+func TestJoinWritesStateLast(t *testing.T) {
+	n := startNode(t)
+	dir := t.TempDir()
+	if _, err := newAgent(dir, nil).Join(context.Background(), n.joinText, "laptop", "linux", func(Confirmation) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	state, err := os.Stat(filepath.Join(dir, "agent.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"host.crt", "nebula.yml", "bundle.pb"} {
+		fi, err := os.Stat(filepath.Join(dir, "current", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if state.ModTime().Before(fi.ModTime()) {
+			t.Errorf("agent.json (%v) is older than current/%s (%v)", state.ModTime(), f, fi.ModTime())
+		}
+	}
+}

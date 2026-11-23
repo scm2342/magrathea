@@ -144,6 +144,10 @@ func (a *Agent) Join(ctx context.Context, text, name, platform string, confirm f
 		operational: r.GetCerts().GetOperationalCert()}); err != nil {
 		return nil, err
 	}
+	// The state comes last: the path unit of the agent starts the agent when agent.json exists (plans/18).
+	if err := a.saveState(); err != nil {
+		return nil, err
+	}
 	return r, nil
 }
 
