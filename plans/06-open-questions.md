@@ -166,3 +166,23 @@ with the context.
     secret key.
 73. ~~Version scheme~~ (09): **Decision (2026-11-23):** SemVer from git tags (`v0.1.0`, …; Phase 1 is `v0.1.0`).
     Builds without a release tag have the version `<next>-dev+<commit>`. Plan 09 is updated.
+
+### Questions about the end-user mode (before Phase 2)
+
+74. ~~A single command without systemd~~ (18, ADR-0009): **Decision (2026-11-23):** yes, as an alternative; the
+    systemd units stay. `sudo magrathea up [<join file | MGJ1 text>]` joins if necessary, starts Nebula as a child
+    process in a new session (ADR-0009, spike re-adopt) and runs the agent in the foreground. `magrathea down` and
+    `magrathea status` complete it. Only `up` uses root: Nebula runs as the calling user with only `CAP_NET_ADMIN`,
+    the agent as the calling user without privileges. `up` refuses to start while the systemd units are active.
+75. ~~State directory of `up`~~ (18): **Decision (2026-11-23):** `~/.local/state/magrathea` of the calling user
+    (`SUDO_USER` under sudo; without sudo, `up` stops with a message). The device belongs to this user.
+76. ~~Stop of `up`~~ (18, 08): **Decision (2026-11-23):** Ctrl-C, SIGTERM and `magrathea down` stop the agent and
+    Nebula: the user must not get a surprise. A crash of the agent does not stop Nebula; the next `up`
+    re-adopts it. With systemd, the resilience rule stays: a stop or a crash of the agent never stops Nebula.
+77. ~~Installation command~~ (09): **Decision (2026-11-23):** `sudo magrathea install [-server]` makes the users,
+    installs the units and the commands, and enables the path units: one command instead of the steps of
+    `contrib/`. The units make their directories (`StateDirectory=`, `RuntimeDirectory=`), so the tmpfiles files
+    go away. `contrib/` stays for package builders. `install` warns if a state of `up` exists.
+    When (74–77): a short step before Phase 2 (roadmap, Phase 1 step 10), because it makes the exit test of
+    Phase 1 easier.
+

@@ -90,6 +90,9 @@ Implementation order (each step with tests, one commit or more):
        namespaces and the reachability matrix (14; done); 9g audit log, random renewal delay and negative tests
        of ADR-0027 (14) (done); 9h resilience tests for one node (14; done); 9i release build (09;
        done: tarballs, `SHA256SUMS`, `release-sign`; the upload comes with the move to GitHub).
+10. [ ] End-user mode and installation command (questions 74–77, plan 18): `magrathea up`, `down`, `status`
+       (Nebula as a child process, re-adoption, privilege drop to the calling user); `magrathea install
+       [-server]`; units with `StateDirectory=` and `RuntimeDirectory=`; VM tests for both.
 
 Phase 1 scope (all items):
 - Nix flake (flake-parts, devshell, treefmt, checks), static Linux binary, tarball, NixOS module (refer to 09).
