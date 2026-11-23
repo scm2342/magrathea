@@ -28,6 +28,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/nebulactl"
@@ -72,7 +73,8 @@ type Options struct {
 
 // Agent is an enrolled (or new) device.
 type Agent struct {
-	mu    sync.RWMutex // the chain and the manifest version: the loop writes, the socket reads
+	mu    sync.RWMutex    // the chain and the manifest version: the loop writes, the socket reads
+	clock apiclient.Clock // clock of the node - local clock: the time of signed requests (plans/16)
 	opt   Options
 	gens  generation.Store
 	state *State

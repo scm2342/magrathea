@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/scm2342/magrathea/internal/sign"
@@ -25,6 +26,32 @@ type SigningTransport struct {
 	Now     func() time.Time // default time.Now
 	// Header makes the signature header instead of Signer (the agent socket signs, plans/13).
 	Header func(method, path string, bodySHA256 [32]byte) (string, error)
+	// Clock, if set, corrects the time of the signature with the clock of the node (plans/16).
+	Clock *Clock
+}
+
+// Clock is the difference between the clock of the node and the local clock. The node sends its time in the
+// HTTP header Date of each answer (TLS with pins: only the node can set it). A device with a wrong clock thus signs
+// requests with the time of the node, and the replay check of the node (5 min) accepts them (plans/08: a clock
+// error of 30 min must not stop the renewals). The correction changes only the time that this client signs; the
+// node checks each request as before.
+type Clock struct{ offset atomic.Int64 } // nanoseconds
+
+// Offset returns the difference (node time - local time).
+func (c *Clock) Offset() time.Duration { return time.Duration(c.offset.Load()) }
+
+// observe records the time of the node from an answer. Date has a resolution of 1 s: a difference of less than
+// 2 s is ignored.
+func (c *Clock) observe(resp *http.Response, local time.Time) {
+	t, err := http.ParseTime(resp.Header.Get("Date"))
+	if err != nil {
+		return
+	}
+	d := t.Sub(local.Truncate(time.Second))
+	if d.Abs() < 2*time.Second {
+		d = 0
+	}
+	c.offset.Store(int64(d))
 }
 
 // RoundTrip implements http.RoundTripper.
@@ -46,7 +73,11 @@ func (t *SigningTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	if t.Header != nil {
 		h, err = t.Header(req.Method, req.URL.Path, sha256.Sum256(body))
 	} else {
-		h, err = sign.SignRequest(t.Signer, req.Method, req.URL.Path, t.Node, t.OSUser, body, now(), nil)
+		ts := now()
+		if t.Clock != nil {
+			ts = ts.Add(t.Clock.Offset())
+		}
+		h, err = sign.SignRequest(t.Signer, req.Method, req.URL.Path, t.Node, t.OSUser, body, ts, nil)
 	}
 	if err != nil {
 		return nil, err
@@ -58,7 +89,11 @@ func (t *SigningTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	if t.Session != "" {
 		r.Header.Set(sessionHeader, t.Session)
 	}
-	return t.Base.RoundTrip(r)
+	resp, err := t.Base.RoundTrip(r)
+	if err == nil && t.Clock != nil {
+		t.Clock.observe(resp, now())
+	}
+	return resp, err
 }
 
 // sessionHeader is the header of the session token (the same as server.SessionHeader).
@@ -88,11 +123,16 @@ func New(pins [][]byte, signer sign.Signer, node string) *http.Client {
 
 // NewFor is New for a local frontend: the operating-system user and the session go into each request.
 func NewFor(pins [][]byte, signer sign.Signer, node, osUser, session string) *http.Client {
+	return NewWithClock(pins, signer, node, osUser, session, nil)
+}
+
+// NewWithClock is NewFor with the correction of the signature time by clock (nil: none).
+func NewWithClock(pins [][]byte, signer sign.Signer, node, osUser, session string, clock *Clock) *http.Client {
 	// Short connect timeouts: the agent tries the next endpoint (overlay, then underlay) when a node does not
 	// answer; the OS default of minutes would block the fallback.
 	rt := Pinned(pins)
 	if signer != nil {
-		rt = &SigningTransport{Base: rt, Signer: signer, Node: node, OSUser: osUser, Session: session}
+		rt = &SigningTransport{Base: rt, Signer: signer, Node: node, OSUser: osUser, Session: session, Clock: clock}
 	}
 	return &http.Client{Transport: rt}
 }

@@ -237,7 +237,7 @@ func (c *client) http(base string) *http.Client {
 		if s == nil {
 			s = c.a.signer()
 		}
-		h = apiclient.NewFor(c.a.state.Pins, s, c.a.state.NodeID, c.osUser, c.session)
+		h = apiclient.NewWithClock(c.a.state.Pins, s, c.a.state.NodeID, c.osUser, c.session, &c.a.clock)
 		c.https[base] = h
 	}
 	return h

@@ -111,7 +111,7 @@ func (l *localService) SignRequestHeader(ctx context.Context, req *connect.Reque
 	}
 	var hash [32]byte
 	copy(hash[:], m.GetBodySha256())
-	h, err := sign.SignRequestHash(l.a.signer(), m.GetMethod(), m.GetPath(), l.a.state.NodeID, p, hash, l.a.opt.Now(), nil)
+	h, err := sign.SignRequestHash(l.a.signer(), m.GetMethod(), m.GetPath(), l.a.state.NodeID, p, hash, l.a.opt.Now().Add(l.a.clock.Offset()), nil)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}

@@ -50,6 +50,11 @@ method \n path \n node \n ts \n hex(nonce) \n hex(os_user) \n hex(sha256(request
 
 - The server refuses `ts` outside ±5 minutes, a `node` that is not itself, and a nonce that it saw for this key
   in the last 10 minutes (02, ADR-0027).
+- Clock correction (Phase 1 step 9h): the agent signs `ts` with the time of the node, not with its own clock. It
+  takes the difference from the HTTP header `Date` of each answer of the node (also of a refusal; TLS with pins,
+  thus only the node sets it; a difference of less than 2 s is ignored). Thus, a device with a clock error of
+  30 minutes still renews (08). The first request after a start can fail; the next one uses the time of the node.
+  The node checks each request as before. The agent still warns about the clock difference (18).
 - Through Nebula, the server also compares the Nebula IP and certificate of the peer with the device of `key_id`.
 
 ## Enrollment request (03)
