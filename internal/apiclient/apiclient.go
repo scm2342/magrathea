@@ -75,6 +75,9 @@ func Pinned(pins [][]byte) http.RoundTripper {
 		DialContext:         (&net.Dialer{Timeout: DialTimeout, KeepAlive: 30 * time.Second}).DialContext,
 		TLSHandshakeTimeout: 10 * time.Second,
 		IdleConnTimeout:     90 * time.Second,
+		// A connection that died without a close (for example, the network of a laptop went away): HTTP/2 pings
+		// find it, and the next request makes a new connection (plans/08 G4).
+		HTTP2: &http.HTTP2Config{SendPingTimeout: 15 * time.Second, PingTimeout: 10 * time.Second},
 	}
 }
 

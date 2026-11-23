@@ -11,6 +11,7 @@ import (
 	"os"
 	"strconv"
 	"sync"
+	"time"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -242,12 +243,21 @@ func (c *client) http(base string) *http.Client {
 	return h
 }
 
+// callTimeout is the deadline of one call of the agent when the caller has none (the long-poll has its own): a
+// request on a connection that died without a close must not wait forever (08 G4).
+var callTimeout = 30 * time.Second
+
 // agentCall runs fn with the AgentService of each base until one answers. The next base is tried when the
 // connection failed (also a connect timeout), but not when the caller's context ended or the node answered.
-func (c *client) agentCall(ctx context.Context, fn func(apiv1connect.AgentServiceClient) error) error {
+func (c *client) agentCall(ctx context.Context, fn func(context.Context, apiv1connect.AgentServiceClient) error) error {
 	var err error
 	for _, base := range c.bases() {
-		err = fn(apiv1connect.NewAgentServiceClient(c.http(base), base))
+		cctx, cancel := ctx, context.CancelFunc(func() {})
+		if _, ok := ctx.Deadline(); !ok {
+			cctx, cancel = context.WithTimeout(ctx, callTimeout)
+		}
+		err = fn(cctx, apiv1connect.NewAgentServiceClient(c.http(base), base))
+		cancel()
 		if !retryable(ctx, err) {
 			return err
 		}

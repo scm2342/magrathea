@@ -80,7 +80,7 @@ func TestKeyRotation(t *testing.T) {
 	}
 	rot, _ := sign.SignMessage(sign.PurposeRotate, &signv1.RotateDeviceKeys{Version: 1, DeviceId: a.state.DeviceID, KeyEpoch: 2,
 		NewNebulaPubkey: nebPub, NewSigningPubkey: signer.Public().Key, TimeMs: time.Now().UnixMilli()}, a.signer(), signer)
-	if err := c.agentCall(ctx, func(s apiv1connect.AgentServiceClient) error {
+	if err := c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
 		_, err := s.RotateKeys(ctx, connect.NewRequest(&apiv1.RotateKeysRequest{Rotation: rot}))
 		return err
 	}); err != nil {

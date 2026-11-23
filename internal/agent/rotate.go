@@ -204,7 +204,7 @@ func (a *Agent) rotateKeys(ctx context.Context, c *client) error {
 		// The answer to an earlier rotation may be lost: does the node know the new key?
 		tmp := &client{a: a, https: map[string]*http.Client{}, signer: p.signer}
 		var resp *connect.Response[apiv1.RenewResponse]
-		err := tmp.agentCall(ctx, func(s apiv1connect.AgentServiceClient) error {
+		err := tmp.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
 			var err error
 			resp, err = s.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Bootstrap: true,
 				Operational: a.state.DeviceState == "active"}))
@@ -224,7 +224,7 @@ func (a *Agent) rotateKeys(ctx context.Context, c *client) error {
 		return err
 	}
 	var resp *connect.Response[apiv1.RotateKeysResponse]
-	err = c.agentCall(ctx, func(s apiv1connect.AgentServiceClient) error {
+	err = c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
 		var err error
 		resp, err = s.RotateKeys(ctx, connect.NewRequest(&apiv1.RotateKeysRequest{Rotation: signed}))
 		return err

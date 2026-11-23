@@ -55,6 +55,9 @@ Phase 1 step 7c (`internal/agent`, `magrathea join`, `magrathea agent`):
 - The agent calls the API first through the overlay (the lighthouse addresses of its configuration; Phase 1: the
   server nodes, same port as the underlay endpoint), then through the underlay endpoints of the descriptor. It
   tries the next address when the connection fails (connect timeout 5 seconds), not when a node answers.
+  Each call has a deadline of 30 seconds (the long-poll: its own), and the HTTP/2 connections send pings (15 s,
+  answer within 10 s): a connection that died without a close (for example, a laptop that went offline) must not
+  stop the loop, else the agent can not install the bootstrap certificate in time (step 9h, 08 G4).
 - At the start, the stored manifest chain is verified again from version 1 against the fingerprint.
 - The random part of the renewal time (step 9g) is up to 5 % of the lifetime, and it is **earlier**: the agent
   renews after (1/4 − 0.05 · u) of the lifetime (bootstrap certificate: 1/2 − 0.05 · u). u in [0, 1) comes from the

@@ -76,7 +76,7 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 		req.KnownHash = f // wait for a configuration other than the failed one
 	}
 	var resp *connect.Response[apiv1.WatchConfigResponse]
-	err := c.agentCall(wctx, func(s apiv1connect.AgentServiceClient) error {
+	err := c.agentCall(wctx, func(wctx context.Context, s apiv1connect.AgentServiceClient) error {
 		var err error
 		resp, err = s.WatchConfig(wctx, connect.NewRequest(req))
 		return err
@@ -90,7 +90,7 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	a.checkClock(resp.Msg.GetServerTimeMs())
 	if resp.Msg.GetLatestManifestVersion() > a.state.ManifestVersion {
 		var mr *connect.Response[apiv1.GetManifestsResponse]
-		if err := c.agentCall(ctx, func(s apiv1connect.AgentServiceClient) error {
+		if err := c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
 			var err error
 			mr, err = s.GetManifests(ctx, connect.NewRequest(&apiv1.GetManifestsRequest{SinceVersion: a.state.ManifestVersion}))
 			return err
@@ -120,7 +120,7 @@ func (a *Agent) checkClock(serverMs int64) {
 
 // report sends the status after a new configuration; rollbackReason is not empty after a dead-man rollback.
 func (a *Agent) report(ctx context.Context, c *client, version uint64, rollbackReason string) {
-	err := c.agentCall(ctx, func(s apiv1connect.AgentServiceClient) error {
+	err := c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
 		_, err := s.ReportStatus(ctx, connect.NewRequest(&apiv1.ReportStatusRequest{AppliedConfigVersion: version,
 			AgentVersion: Version, Rollback: rollbackReason != "", RollbackReason: rollbackReason}))
 		return err
@@ -211,7 +211,7 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 		return nil
 	}
 	var resp *connect.Response[apiv1.RenewResponse]
-	err := c.agentCall(ctx, func(s apiv1connect.AgentServiceClient) error {
+	err := c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
 		var err error
 		resp, err = s.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true, Bootstrap: bootDue}))
 		if connect.CodeOf(err) == connect.CodePermissionDenied && bootDue {

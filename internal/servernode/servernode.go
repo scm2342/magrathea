@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -425,8 +426,10 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	if err != nil {
 		return err
 	}
+	// The requests end with ctx: a long-poll does not delay the stop.
 	hs := &http.Server{Addr: cfg.Listen, Handler: rt.srv.Handler(), TLSConfig: tlsCfg,
-		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
+		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second,
+		BaseContext: func(net.Listener) context.Context { return ctx }}
 	errc := make(chan error, 1)
 	go func() { errc <- hs.ListenAndServeTLS("", "") }()
 	log.Info("magrathea server running", "node", cfg.NodeID, "listen", cfg.Listen)
@@ -440,9 +443,14 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 		}
 		select {
 		case <-ctx.Done():
+			// A stop is not a failure: after 5 s, the remaining connections are closed.
 			sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			return hs.Shutdown(sctx)
+			if err := hs.Shutdown(sctx); err != nil {
+				log.Warn("connections closed at the stop", "error", err)
+				hs.Close()
+			}
+			return nil
 		case err := <-errc:
 			return err
 		case <-rt.raft.Fatal():
