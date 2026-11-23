@@ -84,6 +84,24 @@ not use the compiler. The test measures again (at most 4 times, 10 s apart) whil
 agents. Steps: a policy, a changed policy, a revoked device. A difference in either direction (missing access,
 or access that the policy does not permit) fails the test.
 
+## Resilience tests for one node (Phase 1 step 9h)
+
+`nix/tests/resilience-single.nix`: four VMs with the NixOS module (server node with its lighthouse, the owner's
+laptop, `web` with an outage budget of 2 minutes, `db` with the default). The rows of the matrix in 08 that apply
+to one node:
+
+| Row of 08 | Subtest |
+|-----------|---------|
+| Stop all Magrathea nodes for the time B. | The server node and its lighthouse stop for B, 55 s after a renewal of `web` (just before the earliest next renewal: the worst case). Each 10 s: the laptop reaches `web`, and `web` uses its operational certificate. After the restart, `web` renews. |
+| Use `kill -9` on the agent. | `db`: Nebula keeps its PID and the tunnel; systemd starts the agent again; the next configuration is applied with a reload of the same Nebula process. |
+| Restart a host that cannot connect to Magrathea. | `db` restarts while the server node does not run; Nebula starts from the last-known-good generation; the laptop reaches `db`. |
+| Keep a laptop offline for longer than L. | `web` is offline until its operational certificate expired (the agent installed the bootstrap certificate). After the return, it renews through the bootstrap certificate; the laptop reaches it. |
+| Set a clock error of ±30 minutes. | `db` +30 min: the tunnel continues, the agent warns, and a new configuration still arrives (clock correction of the signed requests, 16). |
+| Send a configuration that stops reachability on a host. | `e2e-basic` "dead-man rollback" (step 9e). |
+| Send a policy that blocks the Magrathea API. | policy: `TestProperties` (the compiler keeps the API port open for `mg:member` and `mg:bootstrap`). |
+
+The rows with more than one node (partitions, loss of voters) come in Phase 3.
+
 ## Negative tests of ADR-0027 (Phase 1 step 9g)
 
 Each item of ADR-0027 that Phase 1 implements has a test that shows the rejection. Items of later phases get

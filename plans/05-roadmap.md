@@ -81,7 +81,7 @@ Implementation order (each step with tests, one commit or more):
        Sub-steps: 9a rate limits (02; done); 9b monitoring basics (12; done); 9c replication of the issue log
        (done); 9d key rotation (done); 9e dead-man rollback in the agent (18; done); 9f integration harness with network
        namespaces and the reachability matrix (14; done); 9g audit log, random renewal delay and negative tests
-       of ADR-0027 (14) (done); 9h resilience tests for one node; 9i release (tarball, signatures).
+       of ADR-0027 (14) (done); 9h resilience tests for one node (14; done); 9i release (tarball, signatures).
 
 Phase 1 scope (all items):
 - Nix flake (flake-parts, devshell, treefmt, checks), static Linux binary, tarball, NixOS module (refer to 09).

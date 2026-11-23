@@ -74,6 +74,13 @@
         netns-matrix = pkgs.testers.runNixOSTest (
           import ./tests/netns-matrix.nix { magrathea = config.packages.magrathea; }
         );
+        # Phase 1 step 9h: the resilience tests for one node (plans/08, plans/14).
+        resilience-single = pkgs.testers.runNixOSTest (
+          import ./tests/resilience-single.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         spike-readopt = pkgs.testers.runNixOSTest (
           import ./tests/spike-readopt.nix {
             inherit (config.packages) nebula;
