@@ -7,7 +7,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"io"
 	"net/netip"
@@ -29,7 +28,6 @@ const (
 	DefaultAPIPort            = 4242
 	DefaultCALifetime         = 2 * 365 * 24 * time.Hour
 	DefaultInvitationLifetime = 24 * time.Hour
-	tokenPrefix               = "mgj_"
 )
 
 // NetworkParams are the inputs of `server init`.
@@ -176,13 +174,7 @@ func nodeCommand(s sign.Signer, nodeID string, t raftv1.CommandType, cmd proto.M
 }
 
 // NewToken returns a new token value: 256 random bits (plans/03: at least 128).
-func NewToken(r io.Reader) (string, error) {
-	b := make([]byte, 32)
-	if _, err := io.ReadFull(r, b); err != nil {
-		return "", err
-	}
-	return tokenPrefix + base64.RawURLEncoding.EncodeToString(b), nil
-}
+func NewToken(r io.Reader) (string, error) { return joindesc.NewToken(r) }
 
 // RandomCidr4 returns a random /16 in 10.0.0.0/8 (plans/15, question 68): not 10.0–10.15, 10.23 and 10.42, and
 // not overlapping a network in avoid.

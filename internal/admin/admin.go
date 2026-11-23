@@ -16,8 +16,8 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/ids"
-	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/sign"
 )
 
@@ -45,7 +45,7 @@ func (c *Client) call(ctx context.Context, fn func(h *http.Client, base string) 
 	header := ""
 	if c.Session != nil {
 		var err error
-		if header, err = server.EncodeSession(c.Session); err != nil {
+		if header, err = apiclient.EncodeSession(c.Session); err != nil {
 			return err
 		}
 	}

@@ -18,7 +18,7 @@ import (
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/ids"
-	"github.com/scm2342/magrathea/internal/server"
+	"github.com/scm2342/magrathea/internal/joindesc"
 )
 
 const adminUsage = `usage: magrathea admin [-socket <agent socket>] <command>
@@ -185,7 +185,7 @@ func tokenCreate(ctx context.Context, c *admin.Client, args []string, stdout, st
 	if err := fs.Parse(args); err != nil || (*profile == "") == (*user == "") {
 		return errUsage
 	}
-	value, err := server.NewToken(rand.Reader)
+	value, err := joindesc.NewToken(rand.Reader)
 	if err != nil {
 		return err
 	}

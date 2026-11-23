@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -170,4 +171,16 @@ func Verify(sd *signv1.SignedDescriptor, chain *manifest.Chain, now time.Time) (
 		v.RootKey = root
 	}
 	return v, nil
+}
+
+// TokenPrefix is the prefix of token values (plans/03).
+const TokenPrefix = "mgj_"
+
+// NewToken returns a new token value: 256 random bits (plans/03: at least 128).
+func NewToken(r io.Reader) (string, error) {
+	b := make([]byte, 32)
+	if _, err := io.ReadFull(r, b); err != nil {
+		return "", err
+	}
+	return TokenPrefix + base64.RawURLEncoding.EncodeToString(b), nil
 }

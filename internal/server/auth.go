@@ -13,6 +13,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -36,10 +37,7 @@ func sessionFrom(ctx context.Context) *signv1.Session {
 }
 
 // EncodeSession returns the value of the session header.
-func EncodeSession(s *signv1.Signed) (string, error) {
-	b, err := proto.Marshal(s)
-	return base64.RawURLEncoding.EncodeToString(b), err
-}
+func EncodeSession(s *signv1.Signed) (string, error) { return apiclient.EncodeSession(s) }
 
 // verifySessionHeader checks the session of a request (if the request has one): signed by an active node, for the
 // device and the operating-system user of the request signature, not expired, not revoked, user not disabled.

@@ -4,14 +4,17 @@ package apiclient
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
 	"io"
 	"net"
 	"net/http"
 	"sync/atomic"
 	"time"
 
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/tlspin"
+	"google.golang.org/protobuf/proto"
 )
 
 // SigningTransport signs each request with the device signing key for one target node. It signs the exact bytes
@@ -98,6 +101,12 @@ func (t *SigningTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 
 // sessionHeader is the header of the session token (the same as server.SessionHeader).
 const sessionHeader = "Magrathea-Session"
+
+// EncodeSession returns the value of the session header for a signed session (plans/13).
+func EncodeSession(s *signv1.Signed) (string, error) {
+	b, err := proto.Marshal(s)
+	return base64.RawURLEncoding.EncodeToString(b), err
+}
 
 // DialTimeout is the connect timeout of the API clients.
 var DialTimeout = 5 * time.Second
