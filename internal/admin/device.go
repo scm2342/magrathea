@@ -1,0 +1,108 @@
+package admin
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+
+	"connectrpc.com/connect"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/local/v1/localv1connect"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
+)
+
+// Device is the device that the frontend acts through: it signs requests and objects with the device key.
+type Device interface {
+	// Identity returns the device ID, the network ID and the operating-system user of the frontend.
+	Identity(ctx context.Context) (deviceID, networkID, osUser string, err error)
+	// Call runs fn with an HTTP client for each address of the node (signed requests with the session header).
+	Call(ctx context.Context, session string, fn func(h *http.Client, base string) error) error
+	// Sign signs an object for the purpose; session is the session of the frontend (the agent socket checks it).
+	Sign(ctx context.Context, purpose sign.Purpose, msg proto.Message, session *signv1.Signed) (*signv1.Signed, error)
+}
+
+// Direct is the device key in the state directory of the agent (the agent user itself, and tests).
+type Direct struct {
+	Agent  *agent.Agent // loaded
+	OSUser string
+}
+
+func (d *Direct) Identity(context.Context) (string, string, string, error) {
+	_, dev, net := d.Agent.Identity()
+	return dev, net, d.OSUser, nil
+}
+
+func (d *Direct) Call(ctx context.Context, session string, fn func(h *http.Client, base string) error) error {
+	return d.Agent.CallAs(ctx, d.OSUser, session, fn)
+}
+
+func (d *Direct) Sign(_ context.Context, purpose sign.Purpose, msg proto.Message, _ *signv1.Signed) (*signv1.Signed, error) {
+	s, _, _ := d.Agent.Identity()
+	return sign.SignMessage(purpose, msg, s)
+}
+
+// Socket is the agent socket (plans/13): the agent signs for the frontend and puts its operating-system user into
+// the signatures.
+type Socket struct {
+	local localv1connect.LocalAgentServiceClient
+	id    *localv1.GetIdentityResponse
+}
+
+// DialSocket connects to the agent socket at path.
+func DialSocket(ctx context.Context, path string) (*Socket, error) {
+	h := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", path)
+	}}}
+	s := &Socket{local: localv1connect.NewLocalAgentServiceClient(h, "http://agent")}
+	resp, err := s.local.GetIdentity(ctx, connect.NewRequest(&localv1.GetIdentityRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	s.id = resp.Msg
+	return s, nil
+}
+
+func (s *Socket) Identity(context.Context) (string, string, string, error) {
+	return s.id.GetDeviceId(), s.id.GetNetworkId(), s.id.GetOsUser(), nil
+}
+
+func (s *Socket) Call(ctx context.Context, session string, fn func(h *http.Client, base string) error) error {
+	header := func(method, path string, hash [32]byte) (string, error) {
+		resp, err := s.local.SignRequestHeader(ctx, connect.NewRequest(&localv1.SignRequestHeaderRequest{Method: method,
+			Path: path, BodySha256: hash[:]}))
+		if err != nil {
+			return "", err
+		}
+		return resp.Msg.GetHeader(), nil
+	}
+	var err error
+	for _, base := range s.id.GetBases() {
+		h := &http.Client{Transport: &apiclient.SigningTransport{Base: apiclient.Pinned(s.id.GetPins()), Header: header,
+			Session: session}}
+		err = fn(h, base)
+		if !agent.Retryable(ctx, err) {
+			return err
+		}
+	}
+	if err == nil {
+		err = errors.New("admin: the agent knows no address of the node")
+	}
+	return err
+}
+
+func (s *Socket) Sign(ctx context.Context, purpose sign.Purpose, msg proto.Message, session *signv1.Signed) (*signv1.Signed, error) {
+	body, err := proto.Marshal(msg)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := s.local.Sign(ctx, connect.NewRequest(&localv1.SignRequest{Purpose: string(purpose), Body: body, Session: session}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetSigned(), nil
+}

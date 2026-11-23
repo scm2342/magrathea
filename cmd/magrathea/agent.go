@@ -85,12 +85,15 @@ func agentMain(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("magrathea agent", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dir, socket, group, tun := agentFlags(fs)
+	agentSocket := fs.String("socket", defaultSocket, "agent socket for local frontends (empty: none)")
+	socketGroup := fs.String("socket-group", "", "group of the users that can use the agent socket")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	log := slog.New(slog.NewJSONHandler(stderr, nil))
 	agent.Version = Version
-	a := agent.New(agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaGroup: *group, TunDev: *tun, Log: log})
+	a := agent.New(agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaGroup: *group, TunDev: *tun, Log: log,
+		SocketPath: *agentSocket, SocketGroup: *socketGroup})
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := a.Run(ctx); err != nil {

@@ -70,8 +70,8 @@ func (c *Client) Logout(ctx context.Context) error {
 	if err := proto.Unmarshal(c.Session.GetBody(), sess); err != nil {
 		return err
 	}
-	rev, err := sign.SignMessage(sign.PurposeLogout, &raftv1.SessionRevocation{Version: 1, SessionId: sess.GetSessionId(),
-		UserId: sess.GetUserId(), DeviceId: sess.GetDeviceId(), ExpiresMs: sess.GetExpiresMs()}, c.signer)
+	rev, err := c.dev.Sign(ctx, sign.PurposeLogout, &raftv1.SessionRevocation{Version: 1, SessionId: sess.GetSessionId(),
+		UserId: sess.GetUserId(), DeviceId: sess.GetDeviceId(), ExpiresMs: sess.GetExpiresMs()}, c.Session)
 	if err != nil {
 		return err
 	}
@@ -152,7 +152,7 @@ func (c *Client) SetCredentials(ctx context.Context, cr Credentials) ([]string, 
 			return nil, err
 		}
 	}
-	signed, err := sign.SignMessage(sign.PurposeCredential, change, c.signer)
+	signed, err := c.dev.Sign(ctx, sign.PurposeCredential, change, c.Session)
 	if err != nil {
 		return nil, err
 	}

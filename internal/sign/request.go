@@ -115,18 +115,27 @@ func validField(s string) bool {
 // RequestMessage returns the text that a request signature covers (plans/16):
 // method \n path \n node \n ts \n hex(nonce) \n hex(os user) \n hex(sha256(body)).
 func RequestMessage(method, path, node string, ts int64, nonce [16]byte, osUser string, body []byte) ([]byte, error) {
+	return RequestMessageHash(method, path, node, ts, nonce, osUser, sha256.Sum256(body))
+}
+
+// RequestMessageHash is RequestMessage with the SHA-256 of the body (the agent socket signs without the body).
+func RequestMessageHash(method, path, node string, ts int64, nonce [16]byte, osUser string, bodyHash [32]byte) ([]byte, error) {
 	if !validField(method) || !validField(path) || !validField(node) || len(osUser) > maxOSUser {
 		return nil, ErrBadHeader
 	}
-	sum := sha256.Sum256(body)
 	text := strings.Join([]string{method, path, node, strconv.FormatInt(ts, 10), hex.EncodeToString(nonce[:]),
-		hex.EncodeToString([]byte(osUser)), hex.EncodeToString(sum[:])}, "\n")
+		hex.EncodeToString([]byte(osUser)), hex.EncodeToString(bodyHash[:])}, "\n")
 	return Message(PurposeRequest, []byte(text)), nil
 }
 
 // SignRequest returns the Magrathea-Signature header value for a request to node, for the operating-system user
 // osUser (empty for the agent itself).
 func SignRequest(s Signer, method, path, node, osUser string, body []byte, now time.Time, rnd io.Reader) (string, error) {
+	return SignRequestHash(s, method, path, node, osUser, sha256.Sum256(body), now, rnd)
+}
+
+// SignRequestHash is SignRequest with the SHA-256 of the body.
+func SignRequestHash(s Signer, method, path, node, osUser string, bodyHash [32]byte, now time.Time, rnd io.Reader) (string, error) {
 	if rnd == nil {
 		rnd = rand.Reader
 	}
@@ -134,7 +143,7 @@ func SignRequest(s Signer, method, path, node, osUser string, body []byte, now t
 	if _, err := io.ReadFull(rnd, h.Nonce[:]); err != nil {
 		return "", err
 	}
-	msg, err := RequestMessage(method, path, node, h.TS, h.Nonce, osUser, body)
+	msg, err := RequestMessageHash(method, path, node, h.TS, h.Nonce, osUser, bodyHash)
 	if err != nil {
 		return "", err
 	}

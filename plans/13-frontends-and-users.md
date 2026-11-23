@@ -103,6 +103,17 @@ settings and "add device".
     signature. The server binds the session to the device **and** to the local user. Thus, a different local
     user on the same device cannot use the session.
   - The agent signs only session requests in a fixed format. It never signs data that it does not know.
+  - Phase 1 (step 8b, `magrathea.local.v1.LocalAgentService`): the socket is `/run/magrathea-agent/agent.sock`
+    (mode 0660, group `magrathea-users`; a separate directory, so that the members can not reach the Nebula
+    control socket). Calls: `GetIdentity`, `SignRequestHeader` (only paths of the Magrathea API; the agent sets the
+    node, the time, the nonce and the operating-system user; the frontend gives only the hash of the body), and
+    `Sign` for the purposes `change-set` and `approval` (only with a session of the caller for the same user),
+    `logout` (only the caller's own session) and `credential` (only for this device; with the caller's session,
+    or without a session for the first credentials). The agent checks a session with the node keys of its
+    verified manifest; the server also checks the revocations. A member of the group can thus not act as another
+    user: the server and the agent bind each session to the operating-system user. Accepted: a member of the group
+    can set the first credentials of an invited user before that user does (the group is trusted, as in this
+    section).
 - **Devices with more than one local user** (for example, a shared PC): The device has one owner (a user or a
   service profile). The certificate has the groups of the owner. Thus, the network access of the device is the
   access of the owner. Other local users can log in to the Magrathea UIs with their own accounts, for example for

@@ -2,9 +2,9 @@
 # Each makes two units (ADR-0009): Nebula (`magrathea nebula`, user magrathea-nebula, CAP_NET_ADMIN) and the
 # Magrathea process (user magrathea). Nebula starts from the current generation without Magrathea (08 G5).
 #
-# Phase 1: the enrollment, the server init and the admin CLI run as the user magrathea through the wrappers
-# magrathea-join, magrathea-server-init and magrathea-admin (as root). The agent socket for frontends comes later
-# (plans/13).
+# Phase 1: the enrollment and the server init run as the user magrathea through the wrappers magrathea-join and
+# magrathea-server-init (as root). The users in services.magrathea.agent.users use login, credential and admin
+# through the agent socket (plans/13).
 {
   config,
   lib,
@@ -86,6 +86,11 @@ in
         type = lib.types.str;
         default = "mg0";
       };
+      users = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Users that can use the agent socket (login, admin, …; plans/13). They get the group magrathea-users.";
+      };
       trustInterface = lib.mkOption {
         type = lib.types.bool;
         default = true;
@@ -118,9 +123,11 @@ in
       {
         users.groups.magrathea = { };
         users.groups.magrathea-nebula = { };
+        users.groups.magrathea-users = { };
         users.users.magrathea = {
           isSystemUser = true;
           group = "magrathea";
+          extraGroups = [ "magrathea-users" ]; # to give the agent socket to this group
         };
         users.users.magrathea-nebula = {
           isSystemUser = true;
@@ -135,17 +142,21 @@ in
         systemd.tmpfiles.rules = [
           "d ${cfg.agent.dataDir} 2750 magrathea magrathea-nebula -"
           "d /run/magrathea 0750 magrathea-nebula magrathea -"
+          # The agent socket: a separate directory, so that its users can not reach the Nebula control socket.
+          "d /run/magrathea-agent 0750 magrathea magrathea-users -"
         ];
+        users.users = lib.genAttrs cfg.agent.users (_: {
+          extraGroups = [ "magrathea-users" ];
+        });
         systemd.services.magrathea-nebula = nebulaUnit "Magrathea Nebula" cfg.agent.dataDir "/run/magrathea";
         systemd.paths.magrathea-nebula = pathUnit "${cfg.agent.dataDir}/current/nebula.yml" "magrathea-nebula.service";
-        systemd.services.magrathea-agent = magratheaUnit "Magrathea agent" "${bin} agent ${agentFlags}";
+        systemd.services.magrathea-agent =
+          magratheaUnit "Magrathea agent"
+            "${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users";
         systemd.paths.magrathea-agent = pathUnit "${cfg.agent.dataDir}/agent.json" "magrathea-agent.service";
         networking.firewall.trustedInterfaces = lib.mkIf cfg.agent.trustInterface [ cfg.agent.tunDev ];
         environment.systemPackages = [
           (pkgs.writeShellScriptBin "magrathea-join" ''exec ${runAs} ${bin} join ${agentFlags} "$@"'')
-          # Phase 1 step 8a: login, credential, admin … with the key of the agent; the session file is in the
-          # data directory. Step 8b replaces this with the agent socket.
-          (pkgs.writeShellScriptBin "magrathea-as-agent" ''exec ${runAs} ${pkgs.coreutils}/bin/env HOME=${cfg.agent.dataDir} ${bin} "$@"'')
         ];
       })
 

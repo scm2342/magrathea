@@ -188,7 +188,9 @@ Phase 1 step 7e (`nix/module.nix`, flake output `nixosModules.magrathea`):
   `node.json` exists. After that, Nebula starts at boot without Magrathea (08 G5).
 - The NixOS firewall trusts the Nebula interface (`mg0`, `mg-server`): the Nebula firewall enforces the policy.
   A server node opens 4242/tcp (API) and 4242/udp (Nebula).
-- Wrappers for root: `magrathea-join`, `magrathea-admin`, `magrathea-server-init` run as the user `magrathea`
-  with the flags of the units. A polkit rule is not necessary yet (no restart of Nebula in Phase 1).
+- Wrappers for root: `magrathea-join` and `magrathea-server-init` run as the user `magrathea` with the flags of the
+  units. The users in `services.magrathea.agent.users` get the group `magrathea-users` and use `magrathea login`,
+  `credential`, `admin` … through the agent socket (13; step 8b). A polkit rule is not necessary yet (no restart
+  of Nebula in Phase 1).
 - Renewal times count from the time of issue (`NotBefore` + 1 hour, 08), not from `NotBefore`; else a short
   lifetime is always due (`pki.RenewalDue`).

@@ -1,0 +1,51 @@
+// The agent socket (plans/13, ADR-0027): local frontends (CLI, TUI, local web GUI) run as normal users and ask the
+// agent to sign. The agent knows the calling operating-system user (SO_PEERCRED) and puts it into each request
+// signature. It signs only data that it can parse and check.
+syntax = "proto3";
+
+package magrathea.local.v1;
+
+import "magrathea/sign/v1/sign.proto";
+
+option go_package = "github.com/scm2342/magrathea/gen/magrathea/local/v1;localv1";
+
+service LocalAgentService {
+  rpc GetIdentity(GetIdentityRequest) returns (GetIdentityResponse);
+  // Sign an API request for the node of this device, for the calling operating-system user.
+  rpc SignRequestHeader(SignRequestHeaderRequest) returns (SignRequestHeaderResponse);
+  // Sign a change set, an approval, a credential change or a session revocation (purposes change-set, approval,
+  // credential, logout). The agent parses the body and checks it, and for most purposes a session of the caller.
+  rpc Sign(SignRequest) returns (SignResponse);
+}
+
+message GetIdentityRequest {}
+
+message GetIdentityResponse {
+  string device_id = 1;
+  string network_id = 2;
+  string network_name = 3;
+  string node_id = 4;
+  repeated string bases = 5; // https://… addresses of the node: overlay first, then underlay
+  repeated bytes pins = 6;
+  string os_user = 7; // the caller, as the agent sees it
+}
+
+message SignRequestHeaderRequest {
+  string method = 1;
+  string path = 2; // /magrathea.api.v1.…
+  bytes body_sha256 = 3;
+}
+
+message SignRequestHeaderResponse {
+  string header = 1; // value of the Magrathea-Signature header
+}
+
+message SignRequest {
+  string purpose = 1;
+  bytes body = 2;
+  magrathea.sign.v1.Signed session = 3; // the session of the caller (proof of the user)
+}
+
+message SignResponse {
+  magrathea.sign.v1.Signed signed = 1;
+}

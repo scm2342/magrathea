@@ -16,7 +16,6 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
-	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -24,8 +23,7 @@ import (
 
 // Client acts for the user of this device.
 type Client struct {
-	a         *agent.Agent
-	signer    sign.Signer
+	dev       Device
 	deviceID  string
 	networkID string
 	userID    string
@@ -34,10 +32,13 @@ type Client struct {
 	Now       func() time.Time
 }
 
-// New returns a client for the enrolled agent a (loaded), for the operating-system user osUser.
-func New(a *agent.Agent, osUser string) *Client {
-	s, dev, net := a.Identity()
-	return &Client{a: a, signer: s, deviceID: dev, networkID: net, OSUser: osUser, Now: time.Now}
+// New returns a client that acts through the device.
+func New(ctx context.Context, dev Device) (*Client, error) {
+	id, net, osUser, err := dev.Identity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &Client{dev: dev, deviceID: id, networkID: net, OSUser: osUser, Now: time.Now}, nil
 }
 
 func (c *Client) call(ctx context.Context, fn func(h *http.Client, base string) error) error {
@@ -48,7 +49,7 @@ func (c *Client) call(ctx context.Context, fn func(h *http.Client, base string) 
 			return err
 		}
 	}
-	return c.a.CallAs(ctx, c.OSUser, header, fn)
+	return c.dev.Call(ctx, header, fn)
 }
 
 // Admin calls the AdminService.
@@ -105,15 +106,15 @@ func (c *Client) Submit(ctx context.Context, ops ...*raftv1.Operation) (uint64, 
 		return 0, err
 	}
 	base := prev.Msg.GetBaseRevision()
-	cs, err := sign.SignMessage(sign.PurposeChangeSet, &raftv1.ChangeSet{Version: 1, Id: id, NetworkId: c.networkID,
+	cs, err := c.dev.Sign(ctx, sign.PurposeChangeSet, &raftv1.ChangeSet{Version: 1, Id: id, NetworkId: c.networkID,
 		BaseRevision: base, Operations: ops, AuthorUserId: user, CreatedMs: now.UnixMilli(),
-		ExpiresMs: now.Add(time.Hour).UnixMilli()}, c.signer)
+		ExpiresMs: now.Add(time.Hour).UnixMilli()}, c.Session)
 	if err != nil {
 		return 0, err
 	}
 	h := sha256.Sum256(cs.GetBody())
-	ap, err := sign.SignMessage(sign.PurposeApproval, &raftv1.Approval{Version: 1, ChangeSetHash: h[:], BaseRevision: base,
-		Decision: raftv1.Approval_DECISION_APPROVE, UserId: user, TimeMs: now.UnixMilli()}, c.signer)
+	ap, err := c.dev.Sign(ctx, sign.PurposeApproval, &raftv1.Approval{Version: 1, ChangeSetHash: h[:], BaseRevision: base,
+		Decision: raftv1.Approval_DECISION_APPROVE, UserId: user, TimeMs: now.UnixMilli()}, c.Session)
 	if err != nil {
 		return 0, err
 	}

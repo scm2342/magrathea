@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"io"
 	"log/slog"
 	"net"
@@ -15,11 +16,14 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/servernode"
+	"github.com/scm2342/magrathea/internal/sign"
 )
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -63,7 +67,16 @@ func owner(t *testing.T) *Client {
 	if _, err := a.Join(context.Background(), res.JoinText, "laptop", "linux", func(agent.Confirmation) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
-	return New(a, "alice")
+	return newClient(t, a, "alice")
+}
+
+func newClient(t *testing.T, a *agent.Agent, osUser string) *Client {
+	t.Helper()
+	c, err := New(context.Background(), &Direct{Agent: a, OSUser: osUser})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
 }
 
 func code(seed []byte, offset int) string {
@@ -117,12 +130,12 @@ func TestCredentialsAndSessions(t *testing.T) {
 		t.Fatalf("whoami: %+v %v", who, err)
 	}
 	// The same code a second time: replay (plans/13).
-	other := New(c.a, "alice")
+	other := newClient(t, c.dev.(*Direct).Agent, "alice")
 	if err := other.Login(ctx, "alice", password, code(seed, 0), ""); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Errorf("TOTP replay: %v", err)
 	}
 	// The session for another operating-system user on the same device: refused.
-	mallory := New(c.a, "mallory")
+	mallory := newClient(t, c.dev.(*Direct).Agent, "mallory")
 	mallory.Session = session
 	if _, err := mallory.WhoAmI(ctx); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Errorf("session of another os user: %v", err)
@@ -135,11 +148,11 @@ func TestCredentialsAndSessions(t *testing.T) {
 		t.Errorf("step-up: %v", err)
 	}
 	// Recovery codes work once.
-	r := New(c.a, "alice")
+	r := newClient(t, c.dev.(*Direct).Agent, "alice")
 	if err := r.Login(ctx, "alice", "another long password", "", codes[0]); err != nil {
 		t.Fatalf("recovery login: %v", err)
 	}
-	if err := New(c.a, "alice").Login(ctx, "alice", "another long password", "", codes[0]); connect.CodeOf(err) != connect.CodeUnauthenticated {
+	if err := newClient(t, c.dev.(*Direct).Agent, "alice").Login(ctx, "alice", "another long password", "", codes[0]); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Errorf("second use of a recovery code: %v", err)
 	}
 	// Logout revokes the session on the server.
@@ -149,5 +162,80 @@ func TestCredentialsAndSessions(t *testing.T) {
 	c.Session = session
 	if _, err := c.WhoAmI(ctx); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Errorf("revoked session: %v", err)
+	}
+}
+
+// TestAgentSocket: a frontend acts through the agent socket (plans/13). The agent signs only for a valid session
+// of the calling operating-system user, and only bodies that it knows.
+func TestAgentSocket(t *testing.T) {
+	direct := owner(t)
+	a := direct.dev.(*Direct).Agent
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	path := filepath.Join(t.TempDir(), "agent.sock")
+	go a.ServeSocket(ctx, path, "")
+	var sock *Socket
+	var err error
+	for i := 0; i < 50; i++ {
+		if sock, err = DialSocket(ctx, path); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := New(ctx, sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	me := c.OSUser
+	if me == "" {
+		t.Fatal("the agent did not report the operating-system user")
+	}
+	const password = "correct horse battery staple"
+	seed, _ := credential.NewTOTPSeed(rand.Reader)
+	if _, err := c.SetCredentials(ctx, Credentials{Password: password, TOTPSeed: seed, TOTPCode: code(seed, 0)}); err != nil {
+		t.Fatalf("first credentials through the socket: %v", err)
+	}
+	if _, err := c.Submit(ctx); connect.CodeOf(err) != connect.CodeUnauthenticated && connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("change without a session: %v", err)
+	}
+	if err := c.Login(ctx, "alice", password, code(seed, 0), ""); err != nil {
+		t.Fatalf("login through the socket: %v", err)
+	}
+	who, err := c.WhoAmI(ctx)
+	if err != nil || who.GetSession().GetOsUser() != me {
+		t.Fatalf("whoami: %+v %v", who, err)
+	}
+	gid, _ := c.NewID("grp")
+	if _, err := c.Submit(ctx, Op(&raftv1.CreateGroup{Id: gid, Name: "eng"})); err != nil {
+		t.Fatalf("change set through the socket: %v", err)
+	}
+
+	// The session of another operating-system user: the agent refuses to sign.
+	mallory := newClient(t, a, "mallory")
+	if err := mallory.Login(ctx, "alice", password, code(seed, 1), ""); err != nil {
+		t.Fatal(err)
+	}
+	cs := &raftv1.ChangeSet{Version: 1, Id: gid, NetworkId: c.networkID, AuthorUserId: who.GetUserId()}
+	if _, err := sock.Sign(ctx, sign.PurposeChangeSet, cs, mallory.Session); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("change set with the session of another os user: %v", err)
+	}
+	if _, err := sock.Sign(ctx, sign.PurposeChangeSet, cs, nil); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("change set without a session: %v", err)
+	}
+	for _, p := range []sign.Purpose{sign.PurposeManifest, sign.PurposeRaftCommand, sign.PurposeRequest, sign.PurposeEnroll} {
+		if _, err := sock.Sign(ctx, p, cs, c.Session); connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Errorf("purpose %s: %v", p, err)
+		}
+	}
+	h := sha256.Sum256(nil)
+	if _, err := sock.local.SignRequestHeader(ctx, connect.NewRequest(&localv1.SignRequestHeaderRequest{Method: "POST",
+		Path: "/other.Service/Call", BodySha256: h[:]})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("request outside the API: %v", err)
+	}
+	if err := c.Logout(ctx); err != nil {
+		t.Errorf("logout through the socket: %v", err)
 	}
 }

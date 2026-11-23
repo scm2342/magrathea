@@ -46,13 +46,35 @@ func osUserName() string {
 	return ""
 }
 
-// openClient loads the agent of dir and the session of this user.
-func openClient(dir string) (*admin.Client, error) {
-	a := agent.New(agent.Options{Dir: dir, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
-	if err := a.Load(); err != nil {
+// defaultSocket is the agent socket for local frontends (plans/13).
+const defaultSocket = "/run/magrathea-agent/agent.sock"
+
+// openClient returns a client for the device: through the agent socket, or (if this user can read the device key,
+// that is the agent user) directly with the key in dir. It loads the session of this operating-system user.
+func openClient(dir, socket string) (*admin.Client, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var dev admin.Device
+	if _, err := os.ReadFile(filepath.Join(dir, "keys", "signing.key")); err == nil && socket == "" {
+		a := agent.New(agent.Options{Dir: dir, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+		if err := a.Load(); err != nil {
+			return nil, err
+		}
+		dev = &admin.Direct{Agent: a, OSUser: osUserName()}
+	} else {
+		if socket == "" {
+			socket = defaultSocket
+		}
+		s, err := admin.DialSocket(ctx, socket)
+		if err != nil {
+			return nil, fmt.Errorf("agent socket %s: %w (is the agent running, and are you in its group?)", socket, err)
+		}
+		dev = s
+	}
+	c, err := admin.New(ctx, dev)
+	if err != nil {
 		return nil, err
 	}
-	c := admin.New(a, osUserName())
 	if f, err := sessionFile(); err == nil {
 		if b, err := os.ReadFile(f); err == nil {
 			s := &signv1.Signed{}
@@ -123,6 +145,7 @@ func authMain(cmd string, args []string, stdin io.Reader, stdout, stderr io.Writ
 	fs := flag.NewFlagSet("magrathea "+cmd, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dir := fs.String("dir", defaultAgentDir, "state directory of the agent of this device")
+	socket := fs.String("socket", "", "agent socket (default "+defaultSocket+"; the key in -dir if this user can read it)")
 	login := fs.String("user", "", "login (default: the owner of this device)")
 	passFile := fs.String("password-file", "", "read the password from this file (automation)")
 	recovery := fs.Bool("recovery", false, "log in with a recovery code instead of TOTP")
@@ -135,7 +158,7 @@ func authMain(cmd string, args []string, stdin io.Reader, stdout, stderr io.Writ
 		fmt.Fprintf(stderr, "magrathea %s: %v\n", cmd, err)
 		return 1
 	}
-	c, err := openClient(*dir)
+	c, err := openClient(*dir, *socket)
 	if err != nil {
 		return fail(err)
 	}

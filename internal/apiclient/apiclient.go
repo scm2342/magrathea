@@ -3,6 +3,7 @@ package apiclient
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"io"
 	"net"
 	"net/http"
@@ -22,6 +23,8 @@ type SigningTransport struct {
 	// Session is the value of the session header (server.SessionHeader), or empty.
 	Session string
 	Now     func() time.Time // default time.Now
+	// Header makes the signature header instead of Signer (the agent socket signs, plans/13).
+	Header func(method, path string, bodySHA256 [32]byte) (string, error)
 }
 
 // RoundTrip implements http.RoundTripper.
@@ -38,7 +41,13 @@ func (t *SigningTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	if t.Now != nil {
 		now = t.Now
 	}
-	h, err := sign.SignRequest(t.Signer, req.Method, req.URL.Path, t.Node, t.OSUser, body, now(), nil)
+	var h string
+	var err error
+	if t.Header != nil {
+		h, err = t.Header(req.Method, req.URL.Path, sha256.Sum256(body))
+	} else {
+		h, err = sign.SignRequest(t.Signer, req.Method, req.URL.Path, t.Node, t.OSUser, body, now(), nil)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -58,6 +67,17 @@ const sessionHeader = "Magrathea-Session"
 // DialTimeout is the connect timeout of the API clients.
 var DialTimeout = 5 * time.Second
 
+// Pinned returns the HTTP transport with TLS pins and the timeouts of the API clients.
+func Pinned(pins [][]byte) http.RoundTripper {
+	return &http.Transport{
+		TLSClientConfig:     tlspin.ClientConfig(pins),
+		ForceAttemptHTTP2:   true,
+		DialContext:         (&net.Dialer{Timeout: DialTimeout, KeepAlive: 30 * time.Second}).DialContext,
+		TLSHandshakeTimeout: 10 * time.Second,
+		IdleConnTimeout:     90 * time.Second,
+	}
+}
+
 // New returns an HTTP client for a node: TLS with the pins, and signed requests if signer is not nil.
 func New(pins [][]byte, signer sign.Signer, node string) *http.Client {
 	return NewFor(pins, signer, node, "", "")
@@ -67,13 +87,7 @@ func New(pins [][]byte, signer sign.Signer, node string) *http.Client {
 func NewFor(pins [][]byte, signer sign.Signer, node, osUser, session string) *http.Client {
 	// Short connect timeouts: the agent tries the next endpoint (overlay, then underlay) when a node does not
 	// answer; the OS default of minutes would block the fallback.
-	var rt http.RoundTripper = &http.Transport{
-		TLSClientConfig:     tlspin.ClientConfig(pins),
-		ForceAttemptHTTP2:   true,
-		DialContext:         (&net.Dialer{Timeout: DialTimeout, KeepAlive: 30 * time.Second}).DialContext,
-		TLSHandshakeTimeout: 10 * time.Second,
-		IdleConnTimeout:     90 * time.Second,
-	}
+	rt := Pinned(pins)
 	if signer != nil {
 		rt = &SigningTransport{Base: rt, Signer: signer, Node: node, OSUser: osUser, Session: session}
 	}

@@ -21,7 +21,7 @@ import (
 	"github.com/scm2342/magrathea/internal/server"
 )
 
-const adminUsage = `usage: magrathea admin [-dir <agent dir>] <command>
+const adminUsage = `usage: magrathea admin [-socket <agent socket>] <command>
 
 Commands (Phase 1; each change is a change set, signed with the key of this device and self-approved):
   token create (-profile <name> | -user <login>) [-mode auto|holding|approval] [-uses N] [-valid 24h] [-out <file>]
@@ -39,6 +39,7 @@ func adminMain(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("magrathea admin", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dir := fs.String("dir", defaultAgentDir, "state directory of the agent of this device")
+	socket := fs.String("socket", "", "agent socket (default "+defaultSocket+"; the key in -dir if this user can read it)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -47,7 +48,7 @@ func adminMain(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprint(stderr, adminUsage)
 		return 2
 	}
-	c, err := openClient(*dir)
+	c, err := openClient(*dir, *socket)
 	if err != nil {
 		fmt.Fprintf(stderr, "magrathea admin: %v\n", err)
 		return 1

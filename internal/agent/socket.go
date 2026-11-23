@@ -1,0 +1,216 @@
+package agent
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/user"
+	"strconv"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/local/v1/localv1connect"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
+)
+
+type peerKey struct{}
+
+// ServeSocket serves the agent socket (plans/13, ADR-0027) at path until ctx ends. The socket has mode 0660 and the
+// group group (only its members can use it). The agent learns the calling user from the kernel (SO_PEERCRED).
+func (a *Agent) ServeSocket(ctx context.Context, path, group string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		return err
+	}
+	if err := os.Chmod(path, 0o660); err != nil {
+		l.Close()
+		return err
+	}
+	if group != "" {
+		g, err := user.LookupGroup(group)
+		if err != nil {
+			l.Close()
+			return err
+		}
+		gid, _ := strconv.Atoi(g.Gid)
+		if err := os.Chown(path, -1, gid); err != nil {
+			l.Close()
+			return fmt.Errorf("agent: socket group %s: %w", group, err)
+		}
+	}
+	_, h := localv1connect.NewLocalAgentServiceHandler(&localService{a})
+	srv := &http.Server{
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
+			name := ""
+			if uid, err := peerUID(c); err == nil {
+				name = "uid:" + strconv.FormatUint(uint64(uid), 10)
+				if u, err := user.LookupId(strconv.FormatUint(uint64(uid), 10)); err == nil {
+					name = u.Username
+				}
+			}
+			return context.WithValue(ctx, peerKey{}, name)
+		},
+	}
+	go func() {
+		<-ctx.Done()
+		srv.Close()
+	}()
+	a.log.Info("agent socket", "path", path, "group", group)
+	if err := srv.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+type localService struct{ a *Agent }
+
+func peer(ctx context.Context) (string, error) {
+	p, _ := ctx.Value(peerKey{}).(string)
+	if p == "" {
+		return "", connect.NewError(connect.CodePermissionDenied, errors.New("unknown caller"))
+	}
+	return p, nil
+}
+
+func (l *localService) GetIdentity(ctx context.Context, _ *connect.Request[localv1.GetIdentityRequest]) (*connect.Response[localv1.GetIdentityResponse], error) {
+	p, err := peer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a := l.a
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return connect.NewResponse(&localv1.GetIdentityResponse{DeviceId: a.state.DeviceID,
+		NetworkId: a.chain.Current().GetNetworkId(), NetworkName: a.state.NetworkName, NodeId: a.state.NodeID,
+		Bases: a.newClient().bases(), Pins: a.state.Pins, OsUser: p}), nil
+}
+
+// SignRequestHeader signs an API request for the node of this device, with the caller as the operating-system user.
+func (l *localService) SignRequestHeader(ctx context.Context, req *connect.Request[localv1.SignRequestHeaderRequest]) (*connect.Response[localv1.SignRequestHeaderResponse], error) {
+	p, err := peer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m := req.Msg
+	if !strings.HasPrefix(m.GetPath(), "/magrathea.api.v1.") || len(m.GetBodySha256()) != sha256.Size {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("only Magrathea API requests"))
+	}
+	var hash [32]byte
+	copy(hash[:], m.GetBodySha256())
+	h, err := sign.SignRequestHash(l.a.sign, m.GetMethod(), m.GetPath(), l.a.state.NodeID, p, hash, l.a.opt.Now(), nil)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	return connect.NewResponse(&localv1.SignRequestHeaderResponse{Header: h}), nil
+}
+
+// checkSession verifies a session of the caller: signed by a node of the verified manifest, for this device and
+// the calling operating-system user, not expired. (The server also checks revocations.)
+func (a *Agent) checkSession(s *signv1.Signed, osUser string) (*signv1.Session, error) {
+	sess := &signv1.Session{}
+	if s == nil || proto.Unmarshal(s.GetBody(), sess) != nil {
+		return nil, errors.New("a session is necessary (magrathea login)")
+	}
+	a.mu.RLock()
+	nodes := a.chain.Current().GetNodes()
+	a.mu.RUnlock()
+	for _, n := range nodes {
+		if n.GetId() != sess.GetIssuerNodeId() {
+			continue
+		}
+		key := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: n.GetApiPubkey()}
+		if err := sign.VerifyAll(sign.PurposeSession, s, key); err != nil {
+			return nil, err
+		}
+		if sess.GetDeviceId() != a.state.DeviceID || sess.GetOsUser() != osUser || sess.GetExpiresMs() <= a.opt.Now().UnixMilli() {
+			return nil, errors.New("the session is not for this device and user, or expired")
+		}
+		return sess, nil
+	}
+	return nil, errors.New("the session is not from a node of the network")
+}
+
+// Sign signs only bodies that the agent understands (plans/13): change sets and approvals of the user of the
+// caller's session, the revocation of the caller's own session, and credential changes of this device (with the
+// caller's session, or without a session for the first credentials; the FSM enforces that).
+func (l *localService) Sign(ctx context.Context, req *connect.Request[localv1.SignRequest]) (*connect.Response[localv1.SignResponse], error) {
+	osUser, err := peer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a := l.a
+	m := req.Msg
+	deny := func(format string, args ...any) error {
+		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf(format, args...))
+	}
+	purpose := sign.Purpose(m.GetPurpose())
+	switch purpose {
+	case sign.PurposeChangeSet:
+		cs := &raftv1.ChangeSet{}
+		if proto.Unmarshal(m.GetBody(), cs) != nil || cs.GetVersion() != 1 || cs.GetNetworkId() != a.chain.Current().GetNetworkId() {
+			return nil, deny("not a change set of this network")
+		}
+		sess, err := a.checkSession(m.GetSession(), osUser)
+		if err != nil || sess.GetUserId() != cs.GetAuthorUserId() {
+			return nil, deny("change set: %v", orMismatch(err))
+		}
+	case sign.PurposeApproval:
+		ap := &raftv1.Approval{}
+		if proto.Unmarshal(m.GetBody(), ap) != nil || ap.GetVersion() != 1 {
+			return nil, deny("not an approval")
+		}
+		sess, err := a.checkSession(m.GetSession(), osUser)
+		if err != nil || sess.GetUserId() != ap.GetUserId() {
+			return nil, deny("approval: %v", orMismatch(err))
+		}
+	case sign.PurposeLogout:
+		r := &raftv1.SessionRevocation{}
+		if proto.Unmarshal(m.GetBody(), r) != nil || r.GetVersion() != 1 || r.GetDeviceId() != a.state.DeviceID {
+			return nil, deny("not a revocation for this device")
+		}
+		sess, err := a.checkSession(m.GetSession(), osUser)
+		if err != nil || sess.GetSessionId() != r.GetSessionId() {
+			return nil, deny("logout: %v", orMismatch(err))
+		}
+	case sign.PurposeCredential:
+		c := &raftv1.CredentialChange{}
+		if proto.Unmarshal(m.GetBody(), c) != nil || c.GetVersion() != 1 || c.GetDeviceId() != a.state.DeviceID {
+			return nil, deny("not a credential change for this device")
+		}
+		if c.GetSession() != nil {
+			sess, err := a.checkSession(c.GetSession(), osUser)
+			if err != nil || sess.GetUserId() != c.GetUserId() {
+				return nil, deny("credential change: %v", orMismatch(err))
+			}
+		}
+	default:
+		return nil, deny("the agent does not sign for the purpose %q", purpose)
+	}
+	signed, err := sign.Sign(purpose, m.GetBody(), a.sign)
+	if err != nil {
+		return nil, err
+	}
+	a.log.Info("signed for a local frontend", "purpose", purpose, "os_user", osUser)
+	return connect.NewResponse(&localv1.SignResponse{Signed: signed}), nil
+}
+
+func orMismatch(err error) error {
+	if err != nil {
+		return err
+	}
+	return errors.New("the session is for another user or session")
+}

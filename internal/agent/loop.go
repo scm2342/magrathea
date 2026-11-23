@@ -26,6 +26,13 @@ func (a *Agent) Run(ctx context.Context) error {
 			return err
 		}
 	}
+	if a.opt.SocketPath != "" {
+		go func() {
+			if err := a.ServeSocket(ctx, a.opt.SocketPath, a.opt.SocketGroup); err != nil {
+				a.log.Error("agent socket", "error", err)
+			}
+		}()
+	}
 	c := a.newClient()
 	backoff := time.Second
 	for ctx.Err() == nil {

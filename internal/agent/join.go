@@ -260,6 +260,10 @@ func (c *client) agentCall(ctx context.Context, fn func(apiv1connect.AgentServic
 	return err
 }
 
+// Retryable reports whether a call should try the next address of the node: the connection failed, and the
+// caller's context is still valid.
+func Retryable(ctx context.Context, err error) bool { return retryable(ctx, err) }
+
 func retryable(ctx context.Context, err error) bool {
 	if err == nil || ctx.Err() != nil {
 		return false

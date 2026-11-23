@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"sync"
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -54,12 +55,15 @@ type Options struct {
 	NebulaGroup  string // group of the control socket
 	TunDev       string // default "mg0"
 	LogLevel     string
+	SocketPath   string // agent socket for local frontends (plans/13); empty: none
+	SocketGroup  string // group of the users that can use the socket
 	Log          *slog.Logger
 	Now          func() time.Time
 }
 
 // Agent is an enrolled (or new) device.
 type Agent struct {
+	mu    sync.RWMutex // the chain and the manifest version: the loop writes, the socket reads
 	opt   Options
 	gens  generation.Store
 	state *State
@@ -172,6 +176,8 @@ func (a *Agent) loadChain(fp []byte) (*manifest.Chain, error) {
 
 // addManifests verifies and stores new manifests.
 func (a *Agent) addManifests(ms []*signv1.Signed) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	for _, s := range ms {
 		m := &signv1.Manifest{}
 		if err := proto.Unmarshal(s.GetBody(), m); err != nil {
