@@ -247,7 +247,17 @@ func TestChangeSetRejections(t *testing.T) {
 		"author key unknown":   {edit: func(n *adminNet, b *csBuild) { b.author.key = stranger }, want: "signature of user"},
 		"author signs request": {edit: func(n *adminNet, b *csBuild) { b.purpose = sign.PurposeRequest }, want: "signature of user"},
 		"envelope signer":      {edit: func(n *adminNet, b *csBuild) { b.signer = "usr_x" }, want: "not the author"},
-		"no approval":          {edit: func(n *adminNet, b *csBuild) { b.approvers = nil }, want: "did not approve"},
+		// A node signature never authorizes a change set (ADR-0027 item 1).
+		"signed by the node key": {edit: func(n *adminNet, b *csBuild) { b.author.key = n.f.node }, want: "signature of user"},
+		"node as author": {
+			edit: func(n *adminNet, b *csBuild) {
+				node := n.f.manifest.GetNodes()[0].GetId()
+				b.cs.AuthorUserId, b.signer, b.author = node, node, party{user: node, key: n.f.node}
+				b.approvers = []party{b.author}
+			},
+			want: "unknown user",
+		},
+		"no approval": {edit: func(n *adminNet, b *csBuild) { b.approvers = nil }, want: "did not approve"},
 		"approval twice": {
 			edit: func(n *adminNet, b *csBuild) { b.approvers = []party{b.author, b.author} }, want: "approved twice",
 		},

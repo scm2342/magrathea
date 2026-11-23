@@ -84,6 +84,28 @@ not use the compiler. The test measures again (at most 4 times, 10 s apart) whil
 agents. Steps: a policy, a changed policy, a revoked device. A difference in either direction (missing access,
 or access that the policy does not permit) fails the test.
 
+## Negative tests of ADR-0027 (Phase 1 step 9g)
+
+Each item of ADR-0027 that Phase 1 implements has a test that shows the rejection. Items of later phases get
+their tests in that phase.
+
+| Item | Tests (package: test) |
+|------|-----------------------|
+| 1 Compromised node | fsm: `TestChangeSetRejections` (unknown key, wrong purpose, envelope signer, node key, node as author, approvals), `TestRoles`, `TestRecordIssuedCerts` and `TestRecordAuditEvents` (node is not the signer), `TestRotateDeviceKeys`; `FuzzApply`. The comparison of the issue logs of other nodes: Phase 3. |
+| 2 Cluster manifest | manifest: `TestFingerprintAnchor`, `TestStrangerCannotSign`, `TestMajorityOfPreviousVoters`, `TestSequenceRules`, `FuzzAppend`; agent: `TestLoadRefusesChangedManifest`; joindesc: `TestVerify`, `TestVerifyWithRoot`. |
+| 3 Revocation | server: `TestDeviceStates` (all certificates on the blocklist, the revoked device can not call the API), `TestRotateKeys` (old key epochs); policy: `TestProperties` (`pki.disconnect_invalid`); VM: `e2e-basic` "revoke", `netns-matrix` matrix 3. |
+| 4 Limits for `mg:bootstrap` | server: `TestInactiveDeviceOnlyAgentService`, `TestDeviceStates` (no operational certificate); policy: `TestProperties` (`mg:bootstrap` only to the API port); CLI: `TestCLIFlow`. |
+| 5 Signed requests | sign: `TestRequestRoundTripAndReplay`, `TestRequestRejections`, `TestBadSignatureDoesNotStoreNonce`, `TestHeaderParserStrict`, `FuzzParseRequestHeader`, `FuzzVerify`; server: `TestSignedRequests`, `TestOverlaySource`. |
+| 6 Rate limits | ratelimit: all tests; server: `TestRateLimits`; admin: `TestCredentialsAndSessions` (login delay, TOTP replay, recovery code once). |
+| 7 Enrollment | server: `TestEnrollRefused` (proof of possession, token, network, time); fsm: `TestEnrollRejections`, `TestEnrollApprovalModes`; joindesc: `TestVerify`; CLI: `TestCLIFlow` (quarantined device). Access requests, OIDC and device grants: Phase 2 and later. |
+| 8 Staleness | Phase 3 (more than one node). |
+| 9 DNS, 10 Routing | Phase 2 and later. |
+| 11 Change review | fsm: `TestChangeSetRejections` (stale base, approval of another base or hash). The effects in the approval: Phase 2. |
+| 12 MCP OAuth | Phase 2 and later. |
+| 13 Local frontends | admin: `TestAgentSocket` (operating-system user, known bodies only), `TestCredentialsAndSessions` (session of another operating-system user). |
+| 14 Secrets | credential: `TestSeal`; fsm: `TestSetOwnCredentialNeedsStepUp`. |
+| 15 Recovery | Phase 3. |
+
 ## Records
 
 - The commit message says which tests ran for the change (line `Tested: …`).
