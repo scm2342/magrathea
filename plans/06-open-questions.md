@@ -185,4 +185,10 @@ with the context.
     go away. `contrib/` stays for package builders. `install` warns if a state of `up` exists.
     When (74–77): a short step before Phase 2 (roadmap, Phase 1 step 10), because it makes the exit test of
     Phase 1 easier.
+78. ~~Uninstallation~~ (09): **Decision (2026-11-23):** `sudo magrathea uninstall [-server] [-purge]` stops and
+    disables the units and removes the units, the commands, the sysusers file and the binary. It keeps the state
+    directory and the users, so that a new installation continues with the same identity. `-purge` also removes
+    the state and the users. On a device, it tells the user to revoke the device (`admin device revoke`). On a
+    server node, the state is the network: `-purge` asks for the name of the network (or `-yes`). For `up`:
+    `magrathea down`, then remove `~/.local/state/magrathea`.
 
