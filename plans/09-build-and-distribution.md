@@ -191,11 +191,11 @@ Before the move to GitHub, the release is a local build (questions 71–73):
 - `VERSION` (repository root) is the next release version (SemVer). The tag `v<VERSION>` marks the release
   commit. Development builds report `<VERSION>-dev` (without the commit: a change of the plans does not build
   the packages and VM tests again).
-- `nix build .#release`: static tarballs `magrathea-<VERSION>-linux-<arch>.tar.gz` (binary, `LICENSE-MIT`,
-  `LICENSE-APACHE`) for all Linux targets of stage 1 (amd64, arm64, 386, armv6, armv7, riscv64, ppc64le, mips,
-  mipsle, mips64, mips64le; mips with soft float) and `SHA256SUMS`. The tarballs are reproducible (sorted names,
-  fixed times and owners, `gzip -n`); `nix build --rebuild .#release` gives the same bytes. The check `release`
-  builds them at each `check` (Tier 2: build each commit).
+- `nix build .#release`: static tarballs `magrathea-<VERSION>-linux-<arch>.tar.gz` (binary, `README.md`,
+  `LICENSE-MIT`, `LICENSE-APACHE`) for all Linux targets of stage 1 (amd64, arm64, 386, armv6, armv7, riscv64,
+  ppc64le, mips, mipsle, mips64, mips64le; mips with soft float) and `SHA256SUMS`. The tarballs are reproducible
+  (sorted names, fixed times and owners, `gzip -n`); `nix build --rebuild .#release` gives the same bytes. The
+  check `release` builds them at each `check` (Tier 2: build each commit).
 - On the mips family and NetBSD arm64, the binary has no `magrathea server` (build tags; no SQLite, spike
   cross-sqlite). `magrathea server` there prints a message and exits with 1. The client packages do not import
   the server packages.
