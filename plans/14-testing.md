@@ -64,7 +64,7 @@ nix log <derivation>                             # log of an earlier run
 | Phase | Tests that start in this phase |
 |-------|--------------------------------|
 | 0 | The spikes as VM tests (`plans/spikes/`, `nix/tests/`). Smoke test `netns-smoke`: namespaces, TUN and Nebula in one VM (done). |
-| 1 | Unit, property, golden and fuzz tests for the core. Integration harness in one VM. Negative tests for ADR-0027. Resilience tests for one node. Security checks in CI. Module test `e2e-basic` (3 VMs with the NixOS module: init, join, quarantine, approve, policy, renewal after 1/4 of the lifetime and not earlier, revocation closes the tunnel; done in step 7e). The netns harness with the reachability matrix follows (step 9). |
+| 1 | Unit, property, golden and fuzz tests for the core. Integration harness in one VM. Negative tests for ADR-0027. Resilience tests for one node. Security checks in CI. Module test `e2e-basic` (3 VMs with the NixOS module: init, join, quarantine, approve, policy, renewal after 1/4 of the lifetime and not earlier, revocation closes the tunnel; done in step 7e). The netns harness with the reachability matrix: `netns-matrix` (step 9f, done). |
 | 2 | Golden tests for the review texts and the reachability diff. DNS tests (split mode, stub resolver cache without nodes). MCP tool tests. |
 | 3 | System tests with 3 and 5 nodes, the full resilience matrix (08), consistency tests, upgrade tests, scale tests for renewals. |
 | 4 | Gateway and exit node tests: reachability through routes, no access to the local networks of the exit node, kill switch, routing loops. |
@@ -73,6 +73,16 @@ nix log <derivation>                             # log of an earlier run
 | 7 | OIDC tests against a local IdP in a VM (for example, Keycloak or Dex): device grant, browser flow, phishing countermeasure. MCP OAuth and DPoP tests. |
 | 8 | Platform tests by tier (09). |
 | 9 | External security review; long fuzz runs. |
+
+## Integration harness (Phase 1 step 9f)
+
+`nix/tests/netns-matrix.nix`: one VM, one bridge, a network namespace for the server node and for each agent
+(laptop of the owner, `web1`, `web2`, `db1`), with real Nebula (`magrathea nebula`). Each device listens on
+tcp/22, tcp/80 and tcp/5432. The test measures each pair and service (ICMP with `ping`, TCP with `nc -z`) and
+compares the matrix with an expected matrix that the test writes from the policy by hand. Thus, the oracle does
+not use the compiler. The test measures again (at most 4 times, 10 s apart) while the configuration goes to the
+agents. Steps: a policy, a changed policy, a revoked device. A difference in either direction (missing access,
+or access that the policy does not permit) fails the test.
 
 ## Records
 

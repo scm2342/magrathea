@@ -70,6 +70,10 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Phase 1 step 9f: the integration harness (namespaces in one VM, reachability matrix).
+        netns-matrix = pkgs.testers.runNixOSTest (
+          import ./tests/netns-matrix.nix { magrathea = config.packages.magrathea; }
+        );
         spike-readopt = pkgs.testers.runNixOSTest (
           import ./tests/spike-readopt.nix {
             inherit (config.packages) nebula;
