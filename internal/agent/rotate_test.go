@@ -34,7 +34,7 @@ func TestKeyRotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg := prometheus.NewRegistry()
-	a := New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet, Registry: reg})
+	a := New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet, DeadMan: -1, Registry: reg})
 	if err := a.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestKeyRotation(t *testing.T) {
 	if err := os.Rename(filepath.Join(next, "nebula.key"), filepath.Join(dir, "keys", "nebula.key")); err != nil {
 		t.Fatal(err)
 	}
-	b := New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet})
+	b := New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet, DeadMan: -1})
 	if err := b.Load(); err != nil {
 		t.Fatal(err)
 	}

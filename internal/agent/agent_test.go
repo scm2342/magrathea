@@ -82,7 +82,7 @@ func startNode(t *testing.T) *node {
 }
 
 func newAgent(dir string, now func() time.Time) *Agent {
-	return New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet, Now: now})
+	return New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet, DeadMan: -1, Now: now})
 }
 
 func readCert(t *testing.T, path string) cert.Certificate {
@@ -148,7 +148,7 @@ func TestJoinAndLoop(t *testing.T) {
 	}
 	time.Sleep(1100 * time.Millisecond) // a renewal in the same second gives the same certificate
 	reg := prometheus.NewRegistry()
-	later := New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet, Registry: reg,
+	later := New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet, DeadMan: -1, Registry: reg,
 		Now: func() time.Time { return time.Now().Add(9 * time.Hour) }})
 	if err := later.Load(); err != nil {
 		t.Fatal(err)
@@ -168,7 +168,7 @@ func TestJoinAndLoop(t *testing.T) {
 	n.stop()
 	end := renewed.NotAfter()
 	reg = prometheus.NewRegistry()
-	late := New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet, Registry: reg,
+	late := New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet, DeadMan: -1, Registry: reg,
 		Now: func() time.Time { return end.Add(-time.Minute) }})
 	if err := late.Load(); err != nil {
 		t.Fatal(err)

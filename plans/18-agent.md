@@ -56,7 +56,7 @@ Phase 1 step 7c (`internal/agent`, `magrathea join`, `magrathea agent`):
   server nodes, same port as the underlay endpoint), then through the underlay endpoints of the descriptor. It
   tries the next address when the connection fails (connect timeout 5 seconds), not when a node answers.
 - At the start, the stored manifest chain is verified again from version 1 against the fingerprint.
-- Not yet (step 9): the dead-man rollback, the random delay of the renewal. Key rotation: refer to 16.
+- Not yet (step 9): the random delay of the renewal. Key rotation: refer to 16. Dead-man check: below.
 
 Phase 1 step 7d (minimal admin path, `internal/admin`, `magrathea admin`):
 - The CLI uses the signing key of the agent of the same host (`-dir`, Phase 1: as root or the agent user). It makes
@@ -107,6 +107,16 @@ After the agent applies a new generation (except when it only changes a certific
    (also through the HTTPS fallback if necessary).
 3. The agent marks the failed configuration version. It does not apply it again until the node sends a newer
    version.
+
+Phase 1 step 9e (technical defaults):
+- The check runs for a new configuration (a new `config_hash`), not for a generation with only new certificates
+  (renewal, bootstrap fallback, key rotation), and not for the first generation (nothing to go back to).
+- Probe each 2 s: `ctl list-hostmap` has a tunnel to a lighthouse address of the configuration, and
+  `GetManifests` to a lighthouse address (the API port) answers. `magrathea agent -dead-man 60s`.
+- The mark is `failed_config_hash` in `agent.json`. The long-poll sends it as `known_hash`, so the node answers
+  only with another configuration. A configuration that passes the check removes the mark.
+- The report (`ReportStatus` with `rollback` and the reason) uses the normal address order, thus also the
+  underlay. Metric `magrathea_agent_rollbacks_total`.
 
 ## Server nodes
 

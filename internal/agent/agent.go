@@ -9,6 +9,7 @@
 package agent
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/x509"
 	"encoding/hex"
@@ -49,6 +50,9 @@ type State struct {
 	APIPort         int      `json:"api_port"`        // port of the API on the overlay address of the node
 	KeyEpoch        uint64   `json:"key_epoch"`       // epoch of the current keys (key rotation, plans/16)
 	KeysCreatedMs   int64    `json:"keys_created_ms"` // time of the current keys
+	// FailedConfigHash (hex) is a configuration that failed the dead-man check (plans/18). The agent does not
+	// apply it again; the long-poll waits for another configuration.
+	FailedConfigHash string `json:"failed_config_hash,omitempty"`
 }
 
 // Options configure the agent.
@@ -63,6 +67,7 @@ type Options struct {
 	Log          *slog.Logger
 	Now          func() time.Time
 	Registry     prometheus.Registerer // metrics (plans/12); nil: not exported
+	DeadMan      time.Duration         // dead-man check of a new configuration (plans/18); 0: 60 s; < 0: off
 }
 
 // Agent is an enrolled (or new) device.
@@ -75,6 +80,7 @@ type Agent struct {
 	chain *manifest.Chain
 	log   *slog.Logger
 	m     *metrics
+	probe func(context.Context, *client) error // dead-man probe (tests); nil: overlayProbe
 }
 
 // New returns the agent of the directory. Load reads an existing enrollment.

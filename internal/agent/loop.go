@@ -3,6 +3,7 @@ package agent
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"math/rand/v2"
 	"time"
 
@@ -70,6 +71,9 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	if b := a.currentBundle(); b != nil {
 		req.KnownVersion, req.KnownHash = b.GetConfigVersion(), b.GetConfigHash()
 	}
+	if f, err := hex.DecodeString(a.state.FailedConfigHash); err == nil && len(f) > 0 {
+		req.KnownHash = f // wait for a configuration other than the failed one
+	}
 	var resp *connect.Response[apiv1.WatchConfigResponse]
 	err := c.agentCall(wctx, func(s apiv1connect.AgentServiceClient) error {
 		var err error
@@ -98,10 +102,7 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	}
 	if b := resp.Msg.GetConfig(); b != nil {
 		if old := a.currentBundle(); old == nil || !bytes.Equal(old.GetConfigHash(), b.GetConfigHash()) {
-			if _, err := a.writeGeneration(b, a.currentCerts()); err != nil {
-				return err
-			}
-			a.report(ctx, c, b.GetConfigVersion())
+			return a.applyConfig(ctx, c, b)
 		}
 	}
 	return nil
@@ -116,10 +117,11 @@ func (a *Agent) checkClock(serverMs int64) {
 	}
 }
 
-func (a *Agent) report(ctx context.Context, c *client, version uint64) {
+// report sends the status after a new configuration; rollbackReason is not empty after a dead-man rollback.
+func (a *Agent) report(ctx context.Context, c *client, version uint64, rollbackReason string) {
 	err := c.agentCall(ctx, func(s apiv1connect.AgentServiceClient) error {
 		_, err := s.ReportStatus(ctx, connect.NewRequest(&apiv1.ReportStatusRequest{AppliedConfigVersion: version,
-			AgentVersion: Version}))
+			AgentVersion: Version, Rollback: rollbackReason != "", RollbackReason: rollbackReason}))
 		return err
 	})
 	if err != nil {

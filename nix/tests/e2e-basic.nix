@@ -11,10 +11,13 @@ in
   name = "e2e-basic";
 
   nodes = {
-    server = {
-      imports = [ common ];
-      services.magrathea.server.enable = true;
-    };
+    server =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.server.enable = true;
+        environment.systemPackages = [ pkgs.iptables ];
+      };
     laptop =
       { pkgs, ... }:
       {
@@ -182,6 +185,26 @@ in
                 f"test $(grep -o '[0-9a-f]\\{{64\\}}' /var/lib/magrathea/current/nebula.yml | wc -l) -ge {before + 2}", timeout=90)
             laptop.succeed("ping -c 1 -w 6 10.87.0.17")
             db.succeed("test ! -e /var/lib/magrathea/keys/next")
+
+        with subtest("dead-man rollback: db can not reach the API through the overlay after a change"):
+            before_yml = db.succeed("cat /var/lib/magrathea/current/nebula.yml")
+            # The tunnel stays, but the API of the node does not answer db through the overlay.
+            server.succeed("iptables -I INPUT -i mg-server -s 10.87.0.17 -p tcp --dport 4242 -j DROP")
+            laptop.succeed("echo 'allow from user:alice to device:db icmp, tcp/22, tcp/80' > /tmp/policy.mgpolicy")
+            laptop.succeed(as_alice("magrathea admin policy set /tmp/policy.mgpolicy"))
+            db.wait_until_succeeds("journalctl -u magrathea-agent | grep -q 'dead-man check failed'", timeout=180)
+            show("db agent after the rollback", db.succeed("journalctl -u magrathea-agent --no-pager | tail -n 15"))
+            assert db.succeed("cat /var/lib/magrathea/current/nebula.yml") == before_yml, "no rollback to the old generation"
+            db.succeed("grep -q failed_config_hash /var/lib/magrathea/agent.json")
+            # The report reaches the node through the underlay.
+            server.wait_until_succeeds("journalctl -u magrathea-server | grep 'agent status' | grep -q '\"rollback\":true'", timeout=90)
+            laptop.succeed("ping -c 1 -w 6 10.87.0.17")
+            # After the repair, a newer configuration is applied.
+            server.succeed("iptables -D INPUT -i mg-server -s 10.87.0.17 -p tcp --dport 4242 -j DROP")
+            laptop.succeed("echo 'allow from user:alice to device:db icmp, tcp/22, tcp/443' > /tmp/policy.mgpolicy")
+            laptop.succeed(as_alice("magrathea admin policy set /tmp/policy.mgpolicy"))
+            db.wait_until_succeeds("! grep -q failed_config_hash /var/lib/magrathea/agent.json", timeout=150)
+            db.succeed("grep -q 443 /var/lib/magrathea/current/nebula.yml")
 
         with subtest("revoke: the tunnel closes"):
             before = blocked()

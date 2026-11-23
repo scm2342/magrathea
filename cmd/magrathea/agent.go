@@ -118,6 +118,7 @@ func agentMain(args []string, stderr io.Writer) int {
 	socketGroup := fs.String("socket-group", "", "group of the users that can use the agent socket")
 	logFlags := addLogFlags(fs)
 	metrics := fs.String("metrics-listen", "127.0.0.1:9465", "address of /metrics, /healthz and /readyz (empty: none)")
+	deadMan := fs.Duration("dead-man", agent.DefaultDeadMan, "time in which a new configuration must reach a node through the overlay")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -129,7 +130,7 @@ func agentMain(args []string, stderr io.Writer) int {
 	agent.Version = Version
 	reg := telemetry.NewRegistry()
 	a := agent.New(agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaGroup: *group, TunDev: *tun, Log: log,
-		SocketPath: *agentSocket, SocketGroup: *socketGroup, Registry: reg})
+		SocketPath: *agentSocket, SocketGroup: *socketGroup, Registry: reg, DeadMan: *deadMan})
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if *metrics != "" {

@@ -81,3 +81,25 @@ func (cl *Client) Reload() error {
 	_, err := cl.Invoke("reload", nil)
 	return err
 }
+
+// Tunnel is one entry of the hostmap (ctl list-hostmap).
+type Tunnel struct {
+	VpnAddrs []string `json:"vpnAddrs"`
+}
+
+// Hostmap returns the tunnels of the running Nebula (ctl list-hostmap).
+func (cl *Client) Hostmap() ([]Tunnel, error) {
+	res, err := cl.Invoke("list-hostmap", nil)
+	if err != nil {
+		return nil, err
+	}
+	return parseHostmap(res)
+}
+
+func parseHostmap(res json.RawMessage) ([]Tunnel, error) {
+	var out []Tunnel
+	if err := json.Unmarshal(res, &out); err != nil {
+		return nil, fmt.Errorf("unexpected answer to list-hostmap: %w", err)
+	}
+	return out, nil
+}

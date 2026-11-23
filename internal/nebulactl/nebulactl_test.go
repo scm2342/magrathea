@@ -22,3 +22,18 @@ func TestFromConfigMissingFile(t *testing.T) {
 		t.Fatal("FromConfig with a missing file: no error")
 	}
 }
+
+func TestParseHostmap(t *testing.T) {
+	// The format of nebula/e2e/testdata/commands_output.golden (list-hostmap -json).
+	h, err := parseHostmap(json.RawMessage(`[{"vpnAddrs":["10.87.0.1","fd00::1"],"localIndex":1,"remoteIndex":2,` +
+		`"remoteAddrs":["192.0.2.1:4242"],"cert":null,"messageCounter":3,"currentRemote":"192.0.2.1:4242"}]`))
+	if err != nil || len(h) != 1 || h[0].VpnAddrs[0] != "10.87.0.1" {
+		t.Fatalf("hostmap %+v, %v", h, err)
+	}
+	if h, err := parseHostmap(json.RawMessage(`[]`)); err != nil || len(h) != 0 {
+		t.Errorf("empty hostmap: %+v %v", h, err)
+	}
+	if _, err := parseHostmap(json.RawMessage(`{}`)); err == nil {
+		t.Error("object accepted")
+	}
+}
