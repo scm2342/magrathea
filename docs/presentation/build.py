@@ -377,6 +377,50 @@ add_text(s, MARGIN, BODY_TOP + Inches(4.35), W - 2 * MARGIN, Inches(1.4), [
     "No process runs as root. Root: the installation, magrathea-join / -server-init, and magrathea up (it only starts and stops).",
 ], size=14)
 
+# 5a2 Three ways to run
+s = new_slide("Three ways to run Magrathea", "README.md – installation")
+table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Way", "For", "Start at boot", "Start", "Remove"], [
+    ["!NixOS module", "NixOS hosts", "yes", "services.magrathea.{server,agent}.enable", "remove the options; the state stays"],
+    ["!systemd installation", "other Linux hosts that must always run; all server nodes", "yes",
+     "sudo magrathea install [-server]", "sudo magrathea uninstall [-purge]"],
+    ["!magrathea up", "one user, a laptop, a test; no installation, no systemd", "no", "sudo magrathea up",
+     "magrathea down; rm -r ~/.local/state/magrathea"],
+], [1.9, 3.2, 1.2, 3.1, 2.7], size=13, row_h=0.75)
+add_text(s, MARGIN, BODY_TOP + Inches(3.3), W - 2 * MARGIN, Inches(2.2), [
+    "All three run the same two processes: Nebula (only CAP_NET_ADMIN) and the Magrathea process (no privileges).",
+    "Use one way for each host. magrathea up refuses to start when the systemd units run.",
+    "The release has a static binary, SHA256SUMS and minisign signatures; NixOS uses the flake.",
+    "Before you remove the state of a device, revoke it: magrathea admin device revoke <name>.",
+], size=15)
+
+# 5d2 End-user mode
+s = new_slide("One command for one user: magrathea up", "questions 74–76")
+code(s, MARGIN, BODY_TOP, Inches(6.4), Inches(1.35), [
+    "sudo magrathea up owner.mgjoin   # first time: join, then run",
+    "sudo magrathea up                # later",
+    "magrathea status                 # another terminal",
+    "magrathea down                   # or Ctrl-C",
+    "magrathea login; magrathea admin …   # no options",
+], size=12)
+table(s, MARGIN, BODY_TOP + Inches(1.65), Inches(6.4), ["Process", "User", "Privileges"], [
+    ["magrathea up", "root", "only starts and stops"],
+    ["magrathea nebula", "the user", "only CAP_NET_ADMIN"],
+    ["magrathea agent", "the user", "none"],
+], [2.2, 1.6, 2.6], size=13, row_h=0.45)
+add_text(s, Inches(7.3), BODY_TOP, Inches(5.43), Inches(5.5), [
+    "!No installation, no systemd",
+    "State in ~/.local/state/magrathea of the user (also nebula.log).",
+    "Nebula runs as a child in its own session; its output goes to a file (ADR-0009).",
+    "!Stop and failures",
+    "Ctrl-C and magrathea down stop both: no surprise for the user.",
+    "A crash of the agent: Nebula continues, up starts the agent again.",
+    "A crash of up: Nebula continues, the next up re-adopts it.",
+    "!Limits",
+    "No start at boot: use magrathea install for that.",
+    "One mode per host: up refuses when the units run.",
+    "Tested: VM test up-mode.",
+], size=14)
+
 # 5b Minimal network
 s = new_slide("A minimal network (Phase 1)", "README.md – quick start")
 srv_x, srv_y = MARGIN, BODY_TOP + Inches(0.2)
@@ -411,142 +455,136 @@ add_text(s, Inches(6.9), BODY_TOP + Inches(4.35), Inches(5.83), Inches(1.2), [
     "Default deny: only the policy and the API invariants permit traffic.",
 ], size=14)
 
-# 5c Setup NixOS
-s = new_slide("Setup step by step: NixOS", "nix/module.nix")
-code(s, MARGIN, BODY_TOP, Inches(6.0), Inches(2.05), [
-    "# flake.nix",
-    "inputs.magrathea.url =",
-    "  \"git+https://<repository>?ref=refs/tags/v0.1.0\";",
-    "modules = [ magrathea.nixosModules.magrathea … ];",
-    "",
-    "# server host",
+# 5c Step 1
+s = new_slide("Step 1: the first server node (and lighthouse)", "README.md – quick start")
+add_text(s, MARGIN, BODY_TOP - Inches(0.05), Inches(6.0), Inches(0.35), ["!1a. NixOS"], size=14, bullets=False)
+code(s, MARGIN, BODY_TOP + Inches(0.3), Inches(6.0), Inches(0.85), [
     "services.magrathea.server.enable = true;",
+    "sudo nixos-rebuild switch",
 ], size=12)
-code(s, MARGIN, BODY_TOP + Inches(2.2), Inches(6.0), Inches(1.15), [
-    "# each device; users: the users of the CLI",
-    "services.magrathea.agent.enable = true;",
-    "services.magrathea.agent.users = [ \"alice\" ];",
+add_text(s, Inches(6.9), BODY_TOP - Inches(0.05), Inches(5.83), Inches(0.35), ["!1b. Other Linux (systemd)"], size=14,
+         bullets=False)
+code(s, Inches(6.9), BODY_TOP + Inches(0.3), Inches(5.83), Inches(0.85), [
+    "sudo ./magrathea install -server",
+    "# then open TCP and UDP 4242",
 ], size=12)
-add_text(s, MARGIN, BODY_TOP + Inches(3.55), Inches(6.0), Inches(2.0), [
-    "The module makes the users, the directories, four units and opens TCP/UDP 4242 on the server.",
-    "It adds the commands magrathea-server-init and magrathea-join.",
-    "Tested: VM tests e2e-basic, resilience-single.",
-], size=13)
-add_text(s, Inches(6.9), BODY_TOP, Inches(5.83), Inches(0.4), ["!Then"], size=15, bullets=False)
-code(s, Inches(6.9), BODY_TOP + Inches(0.45), Inches(5.83), Inches(3.0), [
-    "# server host: network, owner invitation",
+add_text(s, MARGIN, BODY_TOP + Inches(1.25), W - 2 * MARGIN, Inches(0.7), [
+    "Both make the users magrathea and magrathea-nebula, the units magrathea-server and magrathea-server-nebula, and "
+    "the command magrathea-server-init. The units wait until the network exists.",
+], size=13, bullets=False)
+add_text(s, MARGIN, BODY_TOP + Inches(2.0), Inches(6.0), Inches(0.35), ["!Then, on both: make the network"], size=14,
+         bullets=False)
+code(s, MARGIN, BODY_TOP + Inches(2.35), Inches(6.0), Inches(1.3), [
     "sudo magrathea-server-init -network home \\",
     "  -owner alice -endpoint vpn.example.com \\",
     "  -root-key /root/magrathea-root.key",
-    "# → fingerprint + owner.mgjoin; root key offline",
-    "",
-    "# laptop: join (compare the fingerprint)",
-    "sudo magrathea-join -name laptop owner.mgjoin",
-    "",
-    "# laptop, as alice",
-    "magrathea credential setup",
-    "magrathea login",
+    "curl -sk https://127.0.0.1:4242/healthz",
 ], size=12)
+add_text(s, Inches(6.9), BODY_TOP + Inches(2.0), Inches(5.83), Inches(3.5), [
+    "-network: the name; DNS zone home.internal",
+    "-owner: the login of the first user (role owner)",
+    "-endpoint: the public name; the devices connect to it",
+    "-root-key: the offline root key; move it to a safe",
+    "!Result",
+    "The CA of the node, the state, the network fingerprint, and an invitation for alice: owner.mgjoin (24 h, one "
+    "device). The node and its lighthouse start.",
+], size=13)
 
-# 5d Setup other distributions
-s = new_slide("Setup step by step: other Linux distributions", "magrathea install")
-add_text(s, MARGIN, BODY_TOP - Inches(0.05), Inches(6.4), Inches(0.35), ["!Download and verify"], size=14, bullets=False)
-code(s, MARGIN, BODY_TOP + Inches(0.3), Inches(6.4), Inches(1.05), [
-    "minisign -Vm SHA256SUMS -P RWTKfJh+…UZm9lJAkMUpGHu",
-    "sha256sum -c --ignore-missing SHA256SUMS",
-    "tar xzf magrathea-0.1.0-linux-amd64.tar.gz",
-], size=11)
-add_text(s, MARGIN, BODY_TOP + Inches(1.5), Inches(6.4), Inches(0.35), ["!Install (one command)"], size=14,
+# 5c2 Step 2
+s = new_slide("Step 2: the first device (the laptop of the owner)", "README.md – quick start")
+cols = [("2a. magrathea up", ["sudo magrathea up \\", "  -name laptop owner.mgjoin", "# runs until Ctrl-C"],
+         ["Shows the fingerprint: compare, type y.", "Makes the keys, enrolls, runs Nebula and the agent.",
+          "State: ~/.local/state/magrathea."]),
+        ("2b. Other Linux (systemd)", ["sudo ./magrathea install", "sudo usermod -a -G \\", "  magrathea-users alice",
+                                       "sudo magrathea-join \\", "  -name laptop owner.mgjoin"],
+         ["install: units of a device + magrathea-join.", "The group lets alice use login, admin, change.",
+          "join: compare the fingerprint, type y."]),
+        ("2c. NixOS", ["services.magrathea.agent.enable = true;", "services.magrathea.agent.users = [\"alice\"];",
+                       "sudo nixos-rebuild switch", "sudo magrathea-join \\", "  -name laptop owner.mgjoin"],
+         ["The same users, units and command as 2b.", "join: as in 2b."]),
+]
+cw3 = (W - 2 * MARGIN - Inches(0.6)) / 3
+for i, (title, cmds, notes) in enumerate(cols):
+    x = MARGIN + i * (cw3 + Inches(0.3))
+    add_text(s, x, BODY_TOP - Inches(0.05), cw3, Inches(0.35), ["!" + title], size=14, bullets=False)
+    code(s, x, BODY_TOP + Inches(0.3), cw3, Inches(1.55), cmds, size=10)
+    add_text(s, x, BODY_TOP + Inches(1.95), cw3, Inches(1.8), notes, size=12)
+add_text(s, MARGIN, BODY_TOP + Inches(3.6), W - 2 * MARGIN, Inches(0.35), ["!Then, on all: the laptop is active"],
+         size=14, bullets=False)
+code(s, MARGIN, BODY_TOP + Inches(3.95), Inches(6.0), Inches(0.75), [
+    "magrathea status        # with up",
+    "sudo magrathea status   # systemd, NixOS",
+], size=12)
+add_text(s, Inches(6.9), BODY_TOP + Inches(3.95), Inches(5.83), Inches(1.0), [
+    "status: the device, its overlay address, its certificates and the tunnels of Nebula.",
+], size=13)
+
+# 5e Steps 3 and 4
+s = new_slide("Steps 3 and 4: credentials and a server db", "README.md – quick start")
+add_text(s, MARGIN, BODY_TOP - Inches(0.05), Inches(6.3), Inches(0.35), ["!Step 3: as alice on the laptop"], size=14,
          bullets=False)
-code(s, MARGIN, BODY_TOP + Inches(1.85), Inches(6.4), Inches(1.05), [
-    "sudo ./magrathea install -server     # server host",
-    "sudo ./magrathea install             # each device",
-    "sudo usermod -a -G magrathea-users alice",
-], size=11)
-add_text(s, MARGIN, BODY_TOP + Inches(3.05), Inches(6.4), Inches(0.35), ["!Remove"], size=14, bullets=False)
-code(s, MARGIN, BODY_TOP + Inches(3.4), Inches(6.4), Inches(1.05), [
-    "sudo magrathea uninstall [-server]   # the state stays",
-    "sudo magrathea uninstall -purge      # also the state",
-    "# server: -purge asks for the network name",
-], size=11)
-add_text(s, Inches(7.3), BODY_TOP, Inches(5.43), Inches(5.5), [
-    "!The same installation as the NixOS module",
-    "Users magrathea and magrathea-nebula; group magrathea-users for the CLI.",
-    "systemd units make their directories; path units start the services after the first join.",
-    "Nebula: only CAP_NET_ADMIN. Agent and node: no capabilities. Nothing as root.",
-    "!Firewall",
-    "Server host: open TCP and UDP 4242. Devices: do not block mg0.",
-    "!Then",
-    "The same commands as on NixOS: magrathea-server-init, magrathea-join, credential setup, login.",
-    "!Tested",
-    "VM test plain-systemd: install, join, privileges, restart, uninstall, purge.",
-    "Package builders: the same files are in contrib/.",
-], size=14)
-
-# 5d2 End-user mode
-s = new_slide("One command for one user: magrathea up", "questions 74–76")
-code(s, MARGIN, BODY_TOP, Inches(6.4), Inches(1.35), [
-    "sudo magrathea up owner.mgjoin   # first time: join, then run",
-    "sudo magrathea up                # later",
-    "magrathea status                 # another terminal",
-    "magrathea down                   # or Ctrl-C",
-    "magrathea login; magrathea admin …   # no options",
+code(s, MARGIN, BODY_TOP + Inches(0.3), Inches(6.3), Inches(1.05), [
+    "magrathea credential setup  # password, TOTP, recovery codes",
+    "magrathea login             # session: 12 h, this device",
+    "magrathea whoami",
 ], size=12)
-table(s, MARGIN, BODY_TOP + Inches(1.65), Inches(6.4), ["Process", "User", "Privileges"], [
-    ["magrathea up", "root", "only starts and stops"],
-    ["magrathea nebula", "the user", "only CAP_NET_ADMIN"],
-    ["magrathea agent", "the user", "none"],
-], [2.2, 1.6, 2.6], size=13, row_h=0.45)
-add_text(s, Inches(7.3), BODY_TOP, Inches(5.43), Inches(5.5), [
-    "!No installation, no systemd",
-    "State in ~/.local/state/magrathea of the user (also nebula.log).",
-    "Nebula runs as a child in its own session; its output goes to a file (ADR-0009).",
-    "!Stop and failures",
-    "Ctrl-C and magrathea down stop both: no surprise for the user.",
-    "A crash of the agent: Nebula continues, up starts the agent again.",
-    "A crash of up: Nebula continues, the next up re-adopts it.",
-    "!Limits",
-    "No start at boot: use magrathea install for that.",
-    "One mode per host: up refuses when the units run.",
-    "Tested: VM test up-mode.",
-], size=14)
-
-# 5e Quick start: devices and policy
-s = new_slide("Quick start: add devices and a policy", "README.md")
-code(s, MARGIN, BODY_TOP, Inches(6.3), Inches(3.45), [
-    "# laptop (alice): profile and token",
+add_text(s, MARGIN, BODY_TOP + Inches(1.5), Inches(6.3), Inches(0.35), ["!Step 4: a server db"], size=14, bullets=False)
+code(s, MARGIN, BODY_TOP + Inches(1.85), Inches(6.3), Inches(2.3), [
+    "# laptop: profile and invitation",
     "magrathea admin profile put -name servers \\",
     "  -outage-budget 72h",
     "magrathea admin token create -profile servers \\",
     "  -mode holding -out db.mgjoin",
-    "",
-    "# db: join → quarantined, shows a code",
-    "sudo magrathea-join -name db db.mgjoin",
-    "",
+    "# db: join with up, install or NixOS → a code",
+    "sudo magrathea up -name db db.mgjoin",
     "# laptop: compare the code, approve",
     "magrathea admin device list",
     "magrathea admin device approve db",
-    "",
-    "# laptop: policy (default deny)",
-    "magrathea admin policy set home.mgpolicy",
 ], size=12)
-add_text(s, Inches(7.2), BODY_TOP, Inches(5.53), Inches(0.4), ["!home.mgpolicy"], size=15, bullets=False)
-code(s, Inches(7.2), BODY_TOP + Inches(0.45), Inches(5.53), Inches(0.7), [
+add_text(s, Inches(7.2), BODY_TOP, Inches(5.53), Inches(5.5), [
+    "!credential setup",
+    "Password (≥ 12 characters), a TOTP account for the authenticator app, 10 recovery codes: keep them offline.",
+    "!profile put",
+    "Settings of a group of devices. Outage budget 72 h: certificates live 4/3 × (72 h + 2 min).",
+    "!token create -mode holding",
+    "An invitation for one device. holding: quarantine until approval; only the API of the node.",
+    "!device approve",
+    "db becomes active and gets its certificate with its groups.",
+], size=13)
+
+# 5e2 Step 5
+s = new_slide("Step 5: allow traffic with a policy", "README.md – quick start")
+add_text(s, MARGIN, BODY_TOP - Inches(0.05), Inches(6.3), Inches(0.35), ["!home.mgpolicy (default deny)"], size=14,
+         bullets=False)
+code(s, MARGIN, BODY_TOP + Inches(0.3), Inches(6.3), Inches(0.75), [
     "allow from user:alice to any icmp, tcp/22",
-    "allow from group:web to device:db tcp/5432",
+    "allow from user:alice to device:db tcp/5432",
 ], size=12)
-add_text(s, Inches(7.2), BODY_TOP + Inches(1.7), Inches(5.53), Inches(3.8), [
-    "!Daily tasks",
-    "admin group create web; admin device groups web1 web",
-    "admin device suspend | activate | revoke <name>",
-    "change list | show <n> | rollback <n>",
-    "admin audit list -since 24h",
-    "!Each change",
-    "is a change set, signed by the device of the admin, and a new revision in a hash chain.",
+code(s, MARGIN, BODY_TOP + Inches(1.25), Inches(6.3), Inches(0.75), [
+    "magrathea admin policy set home.mgpolicy",
+    "ping <overlay address of db>",
+], size=12)
+add_text(s, MARGIN, BODY_TOP + Inches(2.2), Inches(6.3), Inches(3.0), [
+    "policy set checks the policy and makes a signed change set: a new revision in a hash chain.",
+    "The server node compiles a Nebula firewall for each device. The agents apply it in some seconds.",
+    "A bad configuration: the agent rolls back in 60 s (dead-man check).",
+], size=14)
+add_text(s, Inches(7.2), BODY_TOP - Inches(0.05), Inches(5.53), Inches(0.35), ["!Daily tasks"], size=14, bullets=False)
+code(s, Inches(7.2), BODY_TOP + Inches(0.3), Inches(5.53), Inches(1.75), [
+    "magrathea admin group create web",
+    "magrathea admin device groups web1 web",
+    "magrathea admin device revoke <name>",
+    "magrathea admin policy show",
+    "magrathea change list | show <n>",
+    "magrathea change rollback <n>",
+    "magrathea admin audit list -since 24h",
+], size=12)
+add_text(s, Inches(7.2), BODY_TOP + Inches(2.25), Inches(5.53), Inches(2.4), [
+    "A revoked device loses all tunnels at once (blocklist). A revocation can not be rolled back.",
 ], size=14)
 
 # 5f More lighthouses
-s = new_slide("More than one lighthouse", "plans/02, 08; Phase 3")
+s = new_slide("Later: another server node and lighthouse", "Phase 3")
 box(s, MARGIN, BODY_TOP, Inches(5.9), Inches(0.8), ["Phase 1: one lighthouse",
     "the Nebula of the server node"], fill=CORAL_LIGHT, line=CORAL, size=16)
 add_text(s, MARGIN, BODY_TOP + Inches(1.0), Inches(5.9), Inches(4.4), [

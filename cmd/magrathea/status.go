@@ -59,14 +59,14 @@ func statusMain(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "magrathea status: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "Device:     %s (%s), network %s, state %s\n", st.DeviceName, st.DeviceID, st.NetworkName,
+	fmt.Fprintf(stdout, "Device:      %s (%s), network %s, state %s\n", st.DeviceName, st.DeviceID, st.NetworkName,
 		st.DeviceState)
-	fmt.Fprintf(stdout, "State:      %s\n", *dir)
+	fmt.Fprintf(stdout, "State:       %s\n", *dir)
 	now := time.Now()
 	for _, kind := range []string{"operational", "bootstrap"} {
 		pemBytes, err := os.ReadFile(filepath.Join(*dir, "current", kind+".crt"))
 		if err != nil || len(pemBytes) == 0 {
-			fmt.Fprintf(stdout, "%-11s none\n", strings.ToUpper(kind[:1])+kind[1:]+":")
+			fmt.Fprintf(stdout, "%-12s none\n", strings.ToUpper(kind[:1])+kind[1:]+":")
 			continue
 		}
 		c, _, err := cert.UnmarshalCertificateFromPEM(pemBytes)
@@ -77,28 +77,28 @@ func statusMain(args []string, stdout, stderr io.Writer) int {
 		for _, n := range c.Networks() {
 			nets = append(nets, n.Addr().String())
 		}
-		fmt.Fprintf(stdout, "%-11s %s, valid until %s (%s)\n", strings.ToUpper(kind[:1])+kind[1:]+":",
+		fmt.Fprintf(stdout, "%-12s %s, valid until %s (%s)\n", strings.ToUpper(kind[:1])+kind[1:]+":",
 			strings.Join(nets, " "), c.NotAfter().Local().Format(time.DateTime), c.NotAfter().Sub(now).Round(time.Minute))
 	}
 	if host, err1 := os.ReadFile(filepath.Join(*dir, "current", "host.crt")); err1 == nil {
 		if op, err2 := os.ReadFile(filepath.Join(*dir, "current", "operational.crt")); err2 == nil && string(op) == string(host) {
-			fmt.Fprintln(stdout, "In use:     the operational certificate")
+			fmt.Fprintln(stdout, "In use:      the operational certificate")
 		} else {
-			fmt.Fprintln(stdout, "In use:     the bootstrap certificate (only the Magrathea API)")
+			fmt.Fprintln(stdout, "In use:      the bootstrap certificate (only the Magrathea API)")
 		}
 	}
 	ctl, err := nebulactl.FromConfig(filepath.Join(*dir, "current", "nebula.yml"), 3*time.Second)
 	if err == nil {
 		if _, err = ctl.Version(); err == nil {
 			tunnels, _ := ctl.Hostmap()
-			fmt.Fprintf(stdout, "Nebula:     running, %d tunnels\n", len(tunnels))
+			fmt.Fprintf(stdout, "Nebula:      running, %d tunnels\n", len(tunnels))
 		}
 	}
 	if err != nil {
-		fmt.Fprintf(stdout, "Nebula:     not reachable (%v)\n", err)
+		fmt.Fprintf(stdout, "Nebula:      not reachable (%v)\n", err)
 	}
 	if pid, ok := alive(filepath.Join(*dir, "run", "up.pid")); ok {
-		fmt.Fprintf(stdout, "Mode:       magrathea up (pid %d)\n", pid)
+		fmt.Fprintf(stdout, "Mode:        magrathea up (pid %d)\n", pid)
 	}
 	return 0
 }

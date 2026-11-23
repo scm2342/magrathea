@@ -73,6 +73,9 @@ in
             laptop.wait_for_unit("magrathea-nebula.service")
             laptop.wait_for_unit("magrathea-agent.service")
             laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=60)
+            out = laptop.succeed("/usr/local/bin/magrathea status")
+            show("status (root)", out)
+            assert "Nebula:      running" in out and "laptop" in out, out
             # The users of the CLI can not reach the Nebula control socket.
             laptop.fail("su - alice -c 'ls /run/magrathea'")
             show("directories", laptop.succeed("ls -ld /var/lib/magrathea /run/magrathea /run/magrathea-agent"))

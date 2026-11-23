@@ -15,7 +15,7 @@ phases (refer to [the roadmap](plans/05-roadmap.md)). Do not use this release fo
 - [How it works](#how-it-works)
 - [Requirements](#requirements)
 - [Installation](#installation)
-- [Quick start](#quick-start)
+- [Quick start](#quick-start): the first server node, the first device, a second device, the policy
 - [Daily tasks](#daily-tasks)
 - [Monitoring](#monitoring)
 - [Development](#development)
@@ -66,7 +66,7 @@ phases (refer to [the roadmap](plans/05-roadmap.md)). Do not use this release fo
 ## Requirements
 
 - Linux. With systemd for the permanent installation; `magrathea up` operates without systemd. Phase 1 is tested
-  on NixOS: with the NixOS module, with `magrathea install`, and with `magrathea up`.
+  on NixOS: with the NixOS module, with `magrathea install`, and with `magrathea up` (VM tests).
 - Binaries for amd64, arm64, 386, armv6, armv7, riscv64, ppc64le, mips, mipsle, mips64 and mips64le. On the mips
   family, `magrathea server` is not available (no SQLite); these hosts can only be devices.
 - The server host needs a public address or host name, TCP 4242 (API) and UDP 4242 (Nebula) open.
@@ -75,9 +75,37 @@ phases (refer to [the roadmap](plans/05-roadmap.md)). Do not use this release fo
 
 ## Installation
 
-### NixOS (recommended)
+### Three ways to run Magrathea
 
-Add the flake and its module:
+| Way | For | Start at boot | Command |
+|-----|-----|---------------|---------|
+| **NixOS module** | NixOS hosts | yes | `services.magrathea.server.enable` or `services.magrathea.agent.enable` |
+| **systemd installation** | other Linux hosts that must always be connected; all server nodes | yes | `sudo magrathea install [-server]` |
+| **`magrathea up`** | one user on a laptop, a test; no installation, no systemd | no | `sudo magrathea up` |
+
+All three run the same two processes: Nebula and the Magrathea process (refer to
+[How it works](#how-it-works)). No process runs as root: Nebula has only `CAP_NET_ADMIN`, the agent and the node
+have no privileges. Use one way for each host. `magrathea up` refuses to start when the systemd units run.
+
+### Get the release (systemd installation and `magrathea up`)
+
+Each release has a static binary for each architecture, `SHA256SUMS` and minisign signatures. Verify them
+before you use the binary:
+
+```sh
+minisign -Vm SHA256SUMS -P RWTKfJh+BtQAflNta1hU8IbuOMJnuGvONiFbWCAJ+yUZm9lJAkMUpGHu
+sha256sum -c --ignore-missing SHA256SUMS
+tar xzf magrathea-0.1.0-linux-amd64.tar.gz
+cd magrathea-0.1.0-linux-amd64
+```
+
+- `minisign -Vm …` checks that the release key signed the list of checksums. The public key is also in
+  [`release/minisign.pub`](release/minisign.pub).
+- `sha256sum -c …` checks the tarball against the list.
+- The tarball has the binary `magrathea`, this README, the licenses and `contrib/` (the installation files for
+  package builders; `magrathea install` contains the same files).
+
+### Get the flake (NixOS)
 
 ```nix
 {
@@ -106,146 +134,178 @@ The module has these options:
 | `services.magrathea.agent.metricsListen` | `127.0.0.1:9465` | metrics and health of the agent |
 | `services.magrathea.agent.trustInterface` | `true` | trust `mg0` in the NixOS firewall (Nebula filters) |
 
-The module adds the commands `magrathea-server-init` and `magrathea-join`. They run as the service user.
+### Remove Magrathea
 
-### Release tarball
+| Way | Command | Result |
+|-----|---------|--------|
+| NixOS module | remove the options, `sudo nixos-rebuild switch` | the units stop; the state in `/var/lib/magrathea…` stays |
+| systemd installation | `sudo magrathea uninstall [-server]` | the units, the commands, the users file and the binary go; the state and the users stay |
+| | `sudo magrathea uninstall -purge [-server]` | also the state and the users; on a server node, it asks for the name of the network, because the state is the network |
+| `magrathea up` | `magrathea down`, then `rm -r ~/.local/state/magrathea` | |
 
-Each release has a static binary for each architecture, `SHA256SUMS` and minisign signatures. Verify them
-before you install:
-
-```sh
-minisign -Vm SHA256SUMS -P RWTKfJh+BtQAflNta1hU8IbuOMJnuGvONiFbWCAJ+yUZm9lJAkMUpGHu
-sha256sum -c --ignore-missing SHA256SUMS
-tar xzf magrathea-0.1.0-linux-amd64.tar.gz
-cd magrathea-0.1.0-linux-amd64
-```
-
-The public key is also in [`release/minisign.pub`](release/minisign.pub). Then select one of the two ways below.
-
-### Other Linux distributions: permanent installation (systemd)
-
-For server nodes and for hosts where Magrathea must always run. One command installs the binary, the users, the
-systemd units and the commands `magrathea-join` and `magrathea-server-init`, and enables the units:
-
-```sh
-sudo ./magrathea install            # a device
-sudo ./magrathea install -server    # a server node
-sudo usermod -a -G magrathea-users alice   # each user that uses login, admin and change; log in again
-```
-
-This is the same installation as the NixOS module. No process runs as root: Nebula has only `CAP_NET_ADMIN`, the
-agent and the node have no privileges. The units start when the first configuration exists (after
-`magrathea-join` or `magrathea-server-init`). Open TCP and UDP 4242 in the firewall of the server node. On the
-devices, do not block the interface `mg0`: the Nebula firewall enforces the policy.
-
-To remove it: `sudo magrathea uninstall` (add `-server` on a server node). The state in `/var/lib/magrathea…`
-and the users stay, so that a new installation continues with the same identity; `-purge` removes them too. On a
-server node, `-purge` removes the network and asks for its name. Before you purge a device, revoke it
-(`magrathea admin device revoke <name>`).
-
-Package builders can use the files in [`contrib/`](contrib/README.md) directly (`install` writes the same files).
-
-### Any Linux: one command for one user (`magrathea up`)
-
-For a laptop or a test, without an installation and without systemd. Put the binary into your `PATH` (or call it
-as `./magrathea`):
-
-```sh
-sudo install -m 0755 magrathea /usr/local/bin/
-sudo magrathea up owner.mgjoin      # the first time: join (compare the fingerprint), then run
-sudo magrathea up                   # later: run again
-magrathea status                    # in another terminal
-magrathea down                      # or Ctrl-C in the terminal of up
-```
-
-- `up` needs sudo only for the network interface. Nebula runs as your user with only `CAP_NET_ADMIN`, the agent
-  as your user without privileges.
-- The state is in `~/.local/state/magrathea` (the log of Nebula is `nebula.log` there). `magrathea login`,
-  `admin` and `change` use it without options.
-- Ctrl-C and `magrathea down` stop everything. If the agent fails, Nebula continues and `up` starts the agent
-  again. There is no start at boot: use the permanent installation for that.
-- `up` refuses to start when the systemd units of Magrathea run on the same host. To remove it: `magrathea down`,
-  then remove `~/.local/state/magrathea` (revoke the device first).
+Before you remove the state of a device, revoke it: `magrathea admin device revoke <name>`.
 
 ## Quick start
 
-This example uses three hosts: a server host `vpn.example.com`, the laptop of the owner `alice`, and a
-server `db`.
+This is a story in four steps: you make the network on a server host, you join your own laptop as the owner, you
+add a server `db`, and you allow traffic with a policy. Each step has a variant for each way to run.
 
-### 1. Make the network (server host)
+The example uses a server host `vpn.example.com` (a public address; TCP and UDP 4242 open), the laptop of the
+owner `alice`, and a server `db`.
 
-Enable the node (on other distributions: `sudo ./magrathea install -server`, refer to
-[Installation](#other-linux-distributions-permanent-installation-systemd)):
+### Step 1: the first server node (and lighthouse)
+
+The server node is the CA, the API and the state of the network. Its Nebula is the lighthouse: the devices find
+each other through it. Phase 1 has one server node.
+
+**1a. NixOS.** In `configuration.nix` of the server host:
 
 ```nix
 services.magrathea.server.enable = true;
 ```
 
-Make the network. The command asks for the passphrase of the offline root key:
+```sh
+sudo nixos-rebuild switch
+```
+
+This makes the users `magrathea` and `magrathea-nebula`, the units `magrathea-server` and
+`magrathea-server-nebula`, the command `magrathea-server-init`, and opens TCP and UDP 4242. The units wait: they
+start when the network exists.
+
+**1b. Other Linux (systemd).** In the unpacked release:
+
+```sh
+sudo ./magrathea install -server
+```
+
+This copies the binary to `/usr/local/bin`, makes the users `magrathea` and `magrathea-nebula`, installs the units
+`magrathea-server` and `magrathea-server-nebula` and the command `magrathea-server-init`, and enables the units.
+They wait until the network exists. Open TCP and UDP 4242 in your firewall.
+
+**Then, on both:** make the network.
 
 ```sh
 sudo magrathea-server-init -network home -owner alice -endpoint vpn.example.com \
   -root-key /root/magrathea-root.key
 ```
 
-The output shows the **network fingerprint** and a join text for the first device of `alice`. The same text is in
-`/var/lib/magrathea-server/owner.mgjoin`. It is valid for 24 hours and for one device.
+- `-network home`: the name of the network. The DNS zone is `home.internal`.
+- `-owner alice`: the login of the first user. This user has the role `owner`.
+- `-endpoint vpn.example.com`: the public name or address. The devices connect to it (API: TCP 4242, Nebula: UDP
+  4242). Repeat the option for more names.
+- `-root-key …`: makes the offline root key in this file. The command asks for its passphrase. The root key
+  confirms the server nodes of the network. Move the file to an offline place (for example, a USB drive in a
+  safe). Without it, use `-no-offline-root`: then the fingerprint in the invitation is the only trust anchor
+  (trust on first use).
 
-Move the root key file to an offline place (for example, a USB drive in a safe). Magrathea needs it only to add
-nodes. Without an offline root, use `-no-offline-root` (trust on first use).
-
-### 2. Join the owner's laptop
-
-On the laptop (on other distributions: `sudo ./magrathea install`, and `alice` in the group `magrathea-users`; or
-skip to `sudo magrathea up owner.mgjoin` and continue with step 3):
-
-```nix
-services.magrathea.agent.enable = true;
-services.magrathea.agent.users = [ "alice" ];
-```
-
-Copy `owner.mgjoin` to the laptop, then:
+The command makes the CA of the node, the state of the network and an **invitation** for the first device of
+`alice`. It shows the **network fingerprint** and the invitation as `MGJ1:` text, also in the file
+`/var/lib/magrathea-server/owner.mgjoin`. The invitation is valid for 24 hours and for one device. Then the units
+start: the node and its lighthouse run. To check:
 
 ```sh
+systemctl status magrathea-server magrathea-server-nebula
+curl -sk https://127.0.0.1:4242/healthz
+```
+
+Copy `owner.mgjoin` to the laptop (for example, with `scp`), and write down the network fingerprint.
+
+### Step 2: the first device (the laptop of the owner)
+
+**2a. `magrathea up` (one command, no installation).**
+
+```sh
+sudo install -m 0755 magrathea /usr/local/bin/    # optional: put the binary into the PATH
+sudo magrathea up -name laptop owner.mgjoin
+```
+
+`up` shows the network name and the fingerprint. Compare the fingerprint with step 1, then type `y`. `up` makes
+the keys of the device (they never leave it), enrolls it, and then runs Nebula and the agent until Ctrl-C. Keep
+this terminal open and use another one. The state is in `~/.local/state/magrathea`. Later, `sudo magrathea up`
+starts it again without the invitation.
+
+**2b. Other Linux (systemd).** In the unpacked release:
+
+```sh
+sudo ./magrathea install
+sudo usermod -a -G magrathea-users alice
 sudo magrathea-join -name laptop owner.mgjoin
 ```
 
-Compare the fingerprint with the output of step 1, then type `y`. The laptop is now `active`.
+- `install`: the same as in step 1b, but with the units of a device: `magrathea-agent` and `magrathea-nebula`,
+  and the command `magrathea-join`.
+- `usermod …`: the group `magrathea-users` lets `alice` use `login`, `admin` and `change` through the agent socket.
+  Log out and in again.
+- `magrathea-join`: shows the network name and the fingerprint. Compare the fingerprint with step 1, then type
+  `y`. It makes the keys of the device, enrolls it, and writes the first configuration. The units then start.
 
-### 3. Set the credentials and log in (as `alice`)
+**2c. NixOS.** In `configuration.nix` of the laptop:
+
+```nix
+services.magrathea.agent.enable = true;
+services.magrathea.agent.users = [ "alice" ];   # the users of login, admin and change
+```
 
 ```sh
-magrathea credential setup   # password, TOTP (add the account to your authenticator app), recovery codes
-magrathea login              # password and TOTP code
+sudo nixos-rebuild switch
+sudo magrathea-join -name laptop owner.mgjoin
+```
+
+The module makes the same users, units and command as 2b. `magrathea-join` works as in 2b.
+
+**Then, on all:** the laptop is `active`. To check:
+
+```sh
+magrathea status         # with up
+sudo magrathea status    # with the systemd installation or NixOS
+```
+
+`status` shows the device, its overlay address, its certificates and the tunnels of Nebula.
+
+### Step 3: the credentials of the owner (as `alice` on the laptop)
+
+```sh
+magrathea credential setup
+magrathea login
 magrathea whoami
 ```
 
-Keep the recovery codes offline. Each code works once (`magrathea login -recovery`).
+- `credential setup`: asks for a new password (at least 12 characters), shows a TOTP account for your
+  authenticator app (as an `otpauth://` link and as a secret) and asks for a code from the app. Then it shows 10
+  **recovery codes**: keep them offline; each one works once (`magrathea login -recovery`).
+- `login`: asks for the password and a TOTP code, and starts a session for 12 hours on this device and for this
+  operating-system user. `admin` and `change` need it.
+- `whoami`: shows the user, the roles, the device and the session.
 
-### 4. Add a server
+### Step 4: add a server (`db`) with an approval
 
-Make a profile and a token. The mode `holding` keeps the new device in quarantine until you approve it:
+On the laptop, make a profile and an invitation for servers:
 
 ```sh
 magrathea admin profile put -name servers -outage-budget 72h
 magrathea admin token create -profile servers -mode holding -out db.mgjoin
 ```
 
-On `db` (installed as a device: `services.magrathea.agent.enable = true`, or `sudo ./magrathea install`), copy
-`db.mgjoin` and join:
+- `profile put`: the settings of a group of devices. The outage budget is the time that the devices of the
+  profile operate without any server node; the certificates then live 4/3 × (72 h + 2 min).
+- `token create … -mode holding`: an invitation for one device of this profile. `holding`: the new device stays in
+  quarantine until you approve it. `-out` writes it to a file.
 
-```sh
-sudo magrathea-join -name db db.mgjoin
-```
+On `db`, join with one of the ways of step 2 (`sudo magrathea up -name db db.mgjoin`, or `install` and
+`sudo magrathea-join -name db db.mgjoin`, or the NixOS module). The output shows a **verification code**. In
+quarantine, `db` can reach only the API of the server node.
 
-The output shows a **verification code**. On the laptop, compare it, then approve the device:
+On the laptop, compare the code and approve the device:
 
 ```sh
 magrathea admin device list
 magrathea admin device approve db
 ```
 
-### 5. Set the policy
+- `device list`: the devices with their state, overlay address and verification code.
+- `device approve db`: `db` becomes `active` and gets its certificate with its groups.
+
+### Step 5: allow traffic with a policy
 
 Magrathea denies all traffic that the policy does not allow. Write a policy file `home.mgpolicy`:
 
@@ -254,16 +314,24 @@ allow from user:alice to any icmp, tcp/22
 allow from user:alice to device:db tcp/5432
 ```
 
-Apply it:
-
 ```sh
 magrathea admin policy set home.mgpolicy
-magrathea admin device list    # the overlay addresses
 ping <overlay address of db>
 ```
 
-The agents apply the new configuration in some seconds. Refer to [plan 17](plans/17-policy-language.md) for the
-policy language (users, devices, groups, port lists and ranges).
+`policy set` checks the policy, makes a signed change set, and the server node compiles a Nebula firewall for
+each device. The agents apply it in some seconds. Refer to [plan 17](plans/17-policy-language.md) for the policy
+language (users, devices, groups, port lists and ranges).
+
+### Later: another server node and lighthouse (not in Phase 1)
+
+Phase 1 has exactly one server node, thus one lighthouse. The tunnels continue when it is down, but new tunnels
+and renewals need it. Magrathea makes the Nebula configuration of each host: a lighthouse that you add by hand is
+not in these configurations.
+
+More server nodes come in Phase 3 (refer to the [roadmap](plans/05-roadmap.md)). Each new node will join the
+network with a signed invitation, get its own CA, and run its own lighthouse; the devices then get all nodes.
+The commands are not defined yet. This section will show them.
 
 ## Daily tasks
 

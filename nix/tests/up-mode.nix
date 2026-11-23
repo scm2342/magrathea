@@ -94,7 +94,7 @@
         with subtest("status, credentials and login as alice (the default directory is the state of up)"):
             out = laptop.succeed(as_alice("magrathea status"))
             show("status", out)
-            assert "Nebula:     running" in out and "Mode:       magrathea up" in out, out
+            assert "Nebula:      running" in out and "Mode:        magrathea up" in out, out
             laptop.succeed("echo 'correct horse battery staple' > /tmp/pass && chmod 0644 /tmp/pass")
             secret = "/home/alice/totp.secret"
             laptop.succeed(
