@@ -67,8 +67,9 @@ resilience as Nebula.
 
 ### Testing
 
-- `nix develop` gives the devshell (Go, gopls, golangci-lint, the pinned `nebula` and `nebula-cert`). The Go
-  caches are in `.cache/` (ignored by git), so that Go also operates in the sandbox. Commands:
+- `nix develop` (or direnv with `.envrc`: `direnv allow`) gives the devshell (Go, gopls, golangci-lint, the
+  pinned `nebula` and `nebula-cert`). The Go caches are in `.cache/` (ignored by git), so that Go also operates
+  in the sandbox. Commands:
   `check` (all checks), `vm-test <name>` (one VM test), `gen-proto` (code in `gen/` from `proto/`),
   `update-vendor-hash` (after each change of `go.mod`/`go.sum`, and after the first import of a package from a
   module that is already a dependency, because the vendor directory has only the imported packages; else Nix
