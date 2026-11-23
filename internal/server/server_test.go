@@ -458,6 +458,11 @@ func TestWatchConfig(t *testing.T) {
 	if err != nil || idle.Msg.GetConfig() != nil || time.Since(start) < 2*time.Second {
 		t.Errorf("idle watch: %v %v after %v", err, idle.Msg.GetConfig(), time.Since(start))
 	}
+	// The server time is the time of the answer, not of the start of the long-poll (else the agent warns about
+	// a clock difference of MaxWait).
+	if d := time.Since(time.UnixMilli(idle.Msg.GetServerTimeMs())).Abs(); d > time.Second {
+		t.Errorf("server time of the idle answer differs by %v", d)
+	}
 }
 
 func TestDeviceStates(t *testing.T) {

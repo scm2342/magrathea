@@ -37,6 +37,7 @@ func (a *agentService) WatchConfig(ctx context.Context, req *connect.Request[api
 		select {
 		case <-changed:
 		case <-timer.C:
+			resp.ServerTimeMs = s.cfg.Now().UnixMilli() // the time of the answer (plans/08: clock check)
 			return connect.NewResponse(resp), nil
 		case <-ctx.Done():
 			return nil, connect.NewError(connect.CodeDeadlineExceeded, ctx.Err())
