@@ -98,6 +98,17 @@ or access that the policy does not permit) fails the test.
   again), `kill -9` of `up` (the agent stops, Nebula continues, the next `up` re-adopts it), `magrathea down` as
   the user and Ctrl-C (both stop, `mg0` is removed), and a second join is refused.
 
+## Upgrade tests
+
+- `nix/tests/upgrade-v0.1.0.nix`: a server node and a device start with the frozen NixOS module of v0.1.0
+  (`nix/tests/module-v0.1.0.nix`) and switch to the current module (a specialisation that replaces the module, as
+  `nixos-rebuild switch`). The device switches first: Nebula (now with the group `magrathea`) must read the Nebula
+  key of v0.1.0 (group `magrathea-nebula`). Then the server node switches, the owner logs in and sets a policy,
+  and Nebula on the device reloads the new generation.
+- The binary is the current one: the test covers the layout (groups, directories, units), not old data formats.
+  Since v0.1.0, `internal/store` and `proto/` did not change. A change of a data format needs an upgrade test with
+  the old binary (refer to 05: migrations after the first release).
+
 ## Resilience tests for one node (Phase 1 step 9h)
 
 `nix/tests/resilience-single.nix`: four VMs with the NixOS module (server node with its lighthouse, the owner's

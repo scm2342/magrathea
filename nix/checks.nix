@@ -80,6 +80,14 @@
         plain-systemd = pkgs.testers.runNixOSTest (
           import ./tests/plain-systemd.nix { magrathea = config.packages.magrathea; }
         );
+        # The upgrade of a v0.1.0 installation (NixOS module) to the current module.
+        upgrade-v0_1_0 = pkgs.testers.runNixOSTest (
+          import ./tests/upgrade-v0.1.0.nix {
+            magratheaModule = ./module.nix;
+            oldModule = ./tests/module-v0.1.0.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Phase 1 step 10: the end-user mode without systemd units (questions 74-76).
         up-mode = pkgs.testers.runNixOSTest (
           import ./tests/up-mode.nix {
