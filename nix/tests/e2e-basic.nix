@@ -169,8 +169,9 @@ in
                 f"test \"$(sha256sum /var/lib/magrathea/current/operational.crt | cut -d' ' -f1)\" != {before}",
                 timeout=300,
             )
-            # One reply within 6 s: a new handshake after the reload is permitted, a longer interruption is not.
-            laptop.succeed("ping -c 1 -w 6 10.87.0.17")
+            # One reply within 20 s: a new handshake after the reload is permitted; when a lighthouse closed the old
+            # tunnel, it knows db again after db's next report (lighthouse.interval 10 s). Longer is an error.
+            laptop.succeed("ping -c 1 -w 20 10.87.0.17")
             show("db agent", db.succeed("journalctl -u magrathea-agent --no-pager | tail -n 30"))
 
         with subtest("key rotation of db (profile: after 5 min)"):
@@ -179,11 +180,13 @@ in
             before = blocked()
             db.wait_until_succeeds("grep -q '\"key_epoch\": 1' /var/lib/magrathea/agent.json", timeout=420)
             show("db agent after the rotation", db.succeed("journalctl -u magrathea-agent --no-pager | tail -n 10"))
-            laptop.succeed("ping -c 1 -w 6 10.87.0.17")
+            # The old certificates go on the blocklist: the tunnels with them close. Within 20 s (as above), db is
+            # reachable again with the new key.
+            laptop.succeed("ping -c 1 -w 20 10.87.0.17")
             # The bootstrap and the operational certificate of the old key go to the blocklist.
             laptop.wait_until_succeeds(
                 f"test $(grep -o '[0-9a-f]\\{{64\\}}' /var/lib/magrathea/current/nebula.yml | wc -l) -ge {before + 2}", timeout=90)
-            laptop.succeed("ping -c 1 -w 6 10.87.0.17")
+            laptop.succeed("ping -c 1 -w 20 10.87.0.17")
             db.succeed("test ! -e /var/lib/magrathea/keys/next")
 
         with subtest("dead-man rollback: db can not reach the API through the overlay after a change"):

@@ -178,7 +178,7 @@ func (s *Server) build(ctx context.Context, index uint64) (*snapshot, error) {
 		c.PKI.DisconnectInvalid = out.Hosts[h.ID].PKI.DisconnectInvalid
 		c.Firewall = out.Hosts[h.ID].Firewall
 		c.Punchy.Punch, c.Punchy.Respond = true, true
-		c.Lighthouse.Interval = 60
+		c.Lighthouse.Interval = lighthouseInterval
 		for _, fp := range blocklist {
 			c.PKI.Blocklist = append(c.PKI.Blocklist, hex.EncodeToString(fp))
 		}
@@ -322,3 +322,10 @@ func (s *Server) NodeConfig(ctx context.Context) (*apiv1.ConfigBundle, error) {
 	}
 	return b, nil
 }
+
+// lighthouseInterval is the time in seconds between the reports of a device to the lighthouses (Nebula
+// lighthouse.interval; default 60). A lighthouse forgets a host when it closes the tunnel to it (a certificate on
+// the blocklist after a key rotation, a restart of the lighthouse); new tunnels to that host then fail until its
+// next report (plans/18).
+const lighthouseInterval = 10
+

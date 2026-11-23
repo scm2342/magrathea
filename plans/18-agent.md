@@ -78,6 +78,16 @@ Phase 1 step 7d (minimal admin path, `internal/admin`, `magrathea admin`):
 - Commands: `token create`, `profile put`, `group create`, `device list|approve|groups|suspend|activate|revoke`,
   `policy set|show`.
 
+## Lighthouse reports (Phase 1, before v0.1.1)
+
+- A device reports its addresses to the lighthouses each 10 s (`lighthouse.interval: 10`; Nebula default 60).
+  Reason: a lighthouse forgets a host when it closes the tunnel to it, for example when the old certificates of a
+  key rotation go on the blocklist, or when the lighthouse restarts. Until the next report of the host, no other
+  host can get its address, and new tunnels to it fail. Nebula has no control command for an immediate report.
+- Thus, after a key rotation, a renewal or a restart of a server node, new tunnels to the device can fail for at
+  most about 10 s plus a handshake. Existing tunnels with valid certificates continue. The VM test e2e-basic
+  checks 20 s. The cost: one small UDP packet for each device each 10 s.
+
 ## Changes that need a restart of Nebula
 
 From the spikes: a reload accepts a new certificate only with the same networks and curve, and new groups,

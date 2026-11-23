@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"go.yaml.in/yaml/v3"
 	"github.com/hashicorp/raft"
 	"github.com/prometheus/client_golang/prometheus"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -969,4 +970,27 @@ func (e *env) makeUserToken(owner *agent, user, mode string) string {
 		e.t.Fatal(res.Reason)
 	}
 	return value
+}
+
+// TestLighthouseInterval: a device reports to the lighthouses each 10 s. A lighthouse forgets a host when it
+// closes the tunnel (for example, the old certificate of a key rotation is on the blocklist, or the lighthouse
+// restarted); with Nebula's default of 60 s, new tunnels to that host failed for up to 60 s (VM test e2e-basic).
+func TestLighthouseInterval(t *testing.T) {
+	e := newEnv(t, time.Second)
+	a := e.enroll(e.net.OwnerToken, "laptop")
+	w, err := a.client.WatchConfig(context.Background(), connect.NewRequest(&apiv1.WatchConfigRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Lighthouse struct {
+			Interval int `yaml:"interval"`
+		} `yaml:"lighthouse"`
+	}
+	if err := yaml.Unmarshal(w.Msg.GetConfig().GetNebulaConfig(), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Lighthouse.Interval != lighthouseInterval || lighthouseInterval > 10 {
+		t.Errorf("lighthouse.interval %d, want %d (at most 10)", cfg.Lighthouse.Interval, lighthouseInterval)
+	}
 }
