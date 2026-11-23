@@ -188,6 +188,14 @@ Technical defaults (Phase 1 step 4a, `internal/store`):
   the data. Thus, `synchronous=NORMAL` is safe: after a power loss, the node applies the lost entries again from
   the Raft log.
 - Rejected commands go into `command_rejections` (Raft index, type, signer, reason).
+- `RecordIssuedCerts` (Phase 1 step 9c): a batch of 1 to 1000 certificates of the signing node (`node_id` must be
+  the signer). A known fingerprint is ignored (the first record stays). An unknown device rejects the batch. If the
+  device is revoked and its address is still released, `reuse_after_ms` becomes at least `not_after_ms` + the
+  clock tolerance. The node sends its local issue log 2 s after a new certificate (so that a batch has more
+  entries), and each minute. Without quorum, the entries stay in the local log. If the FSM rejects a batch, the
+  node sends the entries one at a time, and marks a rejected entry as done with an error in the log and in the
+  metric `magrathea_issue_log_replicated_total{result="rejected"}`. Replicated entries stay 7 days in the local
+  log. The retention in the replicated state (59) comes later.
 - IP allocation: the table `ip_allocations` has one row for each host number that was used. A row without a
   holder has `reuse_after_ms`.
 - The schema also checks the closed sets of values and the references (`CHECK`, foreign keys). This is a second

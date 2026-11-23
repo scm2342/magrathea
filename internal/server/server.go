@@ -75,8 +75,9 @@ type Server struct {
 	totpMu    sync.Mutex
 	totpSteps map[string]uint64 // last accepted TOTP step for each credential, before the replication
 
-	limits  *limiters
-	metrics *metrics
+	limits    *limiters
+	metrics   *metrics
+	issueKick chan struct{} // a new entry in the local issue log
 }
 
 // New returns a server.
@@ -105,7 +106,7 @@ func New(cfg Config) (*Server, error) {
 		limits = *cfg.Limits
 	}
 	s := &Server{cfg: cfg, signer: sign.NewEd25519Signer(cfg.NodeKey), verifier: v, log: cfg.Logger,
-		totpSteps: map[string]uint64{}, limits: newLimiters(limits)}
+		totpSteps: map[string]uint64{}, limits: newLimiters(limits), issueKick: make(chan struct{}, 1)}
 	reg := cfg.Registry
 	if reg == nil {
 		reg = prometheus.NewRegistry()

@@ -160,8 +160,8 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 	return out, nil
 }
 
-// recordIssued writes a certificate into the local issue log (plans/02, plans/07). The node replicates the log
-// later in batches (RecordIssuedCerts).
+// recordIssued writes a certificate into the local issue log (plans/02, plans/07). ReplicateIssueLog sends the
+// log to the cluster in batches (RecordIssuedCerts).
 func (s *Server) recordIssued(ctx context.Context, deviceID, kind string, groups []string,
 	fingerprint func() (string, error), notBefore, notAfter, now time.Time) error {
 	fp, err := fingerprint()
@@ -178,9 +178,12 @@ func (s *Server) recordIssued(ctx context.Context, deviceID, kind string, groups
 		return err
 	}
 	// A renewal in the same second gives the same certificate (same times, deterministic Ed25519): one entry.
-	_, err = s.cfg.Local.ExecContext(ctx, `INSERT OR IGNORE INTO local_issued_certs VALUES (?, ?, ?, NULL)`, raw, payload,
-		now.UnixMilli())
-	return err
+	if _, err = s.cfg.Local.ExecContext(ctx, `INSERT OR IGNORE INTO local_issued_certs VALUES (?, ?, ?, NULL)`, raw, payload,
+		now.UnixMilli()); err != nil {
+		return err
+	}
+	s.kickIssueLog()
+	return nil
 }
 
 // NodeCertLifetime is the lifetime of the certificate of a node (plans/08 G4: 30 days; the node renews it after

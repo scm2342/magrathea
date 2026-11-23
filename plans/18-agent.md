@@ -154,7 +154,7 @@ Phase 1 step 7b (`internal/servernode`, `magrathea server init|run`):
   service device) and the groups of `pki.OperationalGroups`. Lifetimes: operational L = 4/3 × the outage budget of
   the profile (08 G4; without a profile 1 day, so 32 hours); bootstrap: the bootstrap lifetime of the profile
   (without a profile 90 days). A certificate never outlives the node CA. Each certificate goes into the local issue
-  log; the replication (`RecordIssuedCerts`) comes later (05, step 9).
+  log; the node replicates the log with `RecordIssuedCerts` (15).
 - **Renew**: the operational certificate only for an active device; the bootstrap certificate also for pending and
   quarantined devices. Suspended and revoked devices can not call the API.
 - **Configuration**: the server compiles the configuration of all hosts once for each applied Raft index (17) and

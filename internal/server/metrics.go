@@ -24,6 +24,7 @@ type metrics struct {
 	logins   *prometheus.CounterVec   // result
 	limited  *prometheus.CounterVec   // limit
 	alerts   *prometheus.CounterVec   // kind
+	issueLog *prometheus.CounterVec   // result
 }
 
 func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
@@ -45,8 +46,10 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 			Help: "Requests refused by a rate limit."}, []string{"limit"}),
 		alerts: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_security_alerts_total",
 			Help: "Security alerts (for example, many failed logins of one user or source)."}, []string{"kind"}),
+		issueLog: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_issue_log_replicated_total",
+			Help: "Entries of the local issue log sent to the cluster, by result."}, []string{"result"}),
 	}
-	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.logins, m.limited, m.alerts,
+	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.logins, m.limited, m.alerts, m.issueLog,
 		&stateCollector{s})
 	return m
 }

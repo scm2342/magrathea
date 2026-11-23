@@ -698,7 +698,7 @@ func TestMetricsAndHealth(t *testing.T) {
 		`magrathea_devices{state="pending"} 0`,
 		`magrathea_api_requests_total{code="200",procedure="/magrathea.api.v1.EnrollService/Enroll"} 1`,
 		`magrathea_api_requests_total{code="401",procedure="other"} 1`, // unknown procedure, no signature
-		`magrathea_issue_log_unreplicated `, // 2 or 3: a renewal in the same second gives the same certificate
+		`magrathea_issue_log_unreplicated `,                            // 2 or 3: a renewal in the same second gives the same certificate
 		`magrathea_revision 0`,
 		`magrathea_ca_expiry_seconds`,
 		`magrathea_raft_leader 1`,
@@ -715,5 +715,70 @@ func TestMetricsAndHealth(t *testing.T) {
 	}
 	if t.Failed() {
 		t.Logf("metrics:\n%s", text)
+	}
+}
+
+// TestIssueLogReplication: the local issue log goes to the replicated state (RecordIssuedCerts, plans/02).
+func TestIssueLogReplication(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	a := e.enroll(e.net.OwnerToken, "laptop") // a bootstrap and an operational certificate
+	count := func(db *sql.DB, q string) int {
+		var n int
+		if err := db.QueryRow(q).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n, err := e.srv.ReplicateIssueLogOnce(ctx); err != nil || n != 2 {
+		t.Fatalf("replicated %d: %v", n, err)
+	}
+	if n := count(e.state, `SELECT count(*) FROM issued_certs WHERE device_id IS NOT NULL`); n != 2 {
+		t.Errorf("%d certificates in the replicated state", n)
+	}
+	if n := count(e.local, `SELECT count(*) FROM local_issued_certs WHERE replicated_ms IS NULL`); n != 0 {
+		t.Errorf("%d unreplicated entries", n)
+	}
+	if n, err := e.srv.ReplicateIssueLogOnce(ctx); err != nil || n != 0 {
+		t.Errorf("second pass: %d %v", n, err)
+	}
+
+	// An entry that the FSM rejects does not stop the others.
+	bad, _ := proto.Marshal(&raftv1.IssuedCert{Fingerprint: bytes.Repeat([]byte{7}, 32), DeviceId: "dev_unknown",
+		NodeId: e.net.NodeID, Kind: "operational", NotBeforeMs: 1, NotAfterMs: 2})
+	if _, err := e.local.Exec(`INSERT INTO local_issued_certs VALUES (?, ?, 0, NULL)`, bytes.Repeat([]byte{7}, 32), bad); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1100 * time.Millisecond) // a new certificate, not the one of the same second
+	if _, err := a.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Bootstrap: true})); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.srv.ReplicateIssueLogOnce(ctx); err != nil || n != 2 {
+		t.Fatalf("replicated %d: %v", n, err)
+	}
+	if n := count(e.state, `SELECT count(*) FROM issued_certs WHERE device_id IS NOT NULL`); n != 3 {
+		t.Errorf("%d certificates in the replicated state, want 3", n)
+	}
+	if !strings.Contains(e.logBuf.String(), "issue log entry rejected") {
+		t.Error("no log of the rejected entry")
+	}
+
+	// After the local entries are gone, the blocklist of a revoked device comes from the replicated state.
+	if _, err := e.local.Exec(`DELETE FROM local_issued_certs`); err != nil {
+		t.Fatal(err)
+	}
+	if res := e.changeSet(a, op(&raftv1.SetDeviceState{DeviceId: a.id, State: "revoked"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	bl, err := e.srv.blocklist(ctx)
+	if err != nil || len(bl) != 3 {
+		t.Errorf("blocklist: %d entries, %v", len(bl), err)
+	}
+	text, _ := telemetry.Text(e.reg)
+	for _, w := range []string{`magrathea_issue_log_replicated_total{result="ok"} 3`,
+		`magrathea_issue_log_replicated_total{result="rejected"} 1`} {
+		if !strings.Contains(text, w) {
+			t.Errorf("metrics: no %s", w)
+		}
 	}
 }

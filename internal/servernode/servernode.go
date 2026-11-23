@@ -25,6 +25,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -408,14 +409,17 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 		return err
 	}
 	defer rt.close()
+	// The background work stops before rt.close closes the databases.
+	bctx, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	defer func() { cancel(); wg.Wait() }()
+	wg.Go(func() { rt.srv.ReplicateIssueLog(bctx) })
 	if o.MetricsListen != "" {
-		mctx, cancel := context.WithCancel(ctx)
-		defer cancel()
-		go func() {
-			if err := telemetry.Serve(mctx, o.MetricsListen, telemetry.Handler(reg, rt.srv.Ready, o.MetricsToken), log); err != nil {
+		wg.Go(func() {
+			if err := telemetry.Serve(bctx, o.MetricsListen, telemetry.Handler(reg, rt.srv.Ready, o.MetricsToken), log); err != nil {
 				log.Error("metrics endpoint", "error", err)
 			}
-		}()
+		})
 	}
 	tlsCfg, err := rt.srv.TLSConfig()
 	if err != nil {
