@@ -31,7 +31,7 @@ The admin does not set the certificate lifetime directly. The admin sets the **o
 that the fleet must operate when **no** Magrathea node is reachable. Magrathea calculates the other values:
 
 ```
-renewal interval  R = 1/4 of lifetime (with a random delay)
+renewal interval  R = 1/4 of lifetime (up to 5 % of the lifetime earlier, at random; never later, 18)
 lifetime          L = B + R
 worst case:       a host renews immediately before the outage → it operates for ≥ L - R = B
 ```

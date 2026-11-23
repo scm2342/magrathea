@@ -56,7 +56,13 @@ Phase 1 step 7c (`internal/agent`, `magrathea join`, `magrathea agent`):
   server nodes, same port as the underlay endpoint), then through the underlay endpoints of the descriptor. It
   tries the next address when the connection fails (connect timeout 5 seconds), not when a node answers.
 - At the start, the stored manifest chain is verified again from version 1 against the fingerprint.
-- Not yet (step 9): the random delay of the renewal. Key rotation: refer to 16. Dead-man check: below.
+- The random part of the renewal time (step 9g) is up to 5 % of the lifetime, and it is **earlier**: the agent
+  renews after (1/4 − 0.05 · u) of the lifetime (bootstrap certificate: 1/2 − 0.05 · u). u in [0, 1) comes from the
+  fingerprint of the certificate. Thus, the time is the same at each step and after a restart, and the certificates
+  that a node issued at the same time (for example, after an outage) are not renewed at the same time. A later
+  renewal is not permitted: after the renewal at 1/4, the certificate is still valid for the outage budget (08 G4).
+  For the same reason, the long-poll ends before the next renewal time and before the time of the bootstrap
+  fallback (at least 5 s, at most 70 s). Key rotation: refer to 16. Dead-man check: below.
 
 Phase 1 step 7d (minimal admin path, `internal/admin`, `magrathea admin`):
 - The CLI uses the signing key of the agent of the same host (`-dir`, Phase 1: as root or the agent user). It makes

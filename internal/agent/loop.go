@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"math/rand/v2"
+	"strconv"
 	"time"
 
 	"connectrpc.com/connect"
@@ -37,7 +38,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	c := a.newClient()
 	backoff := time.Second
 	for ctx.Err() == nil {
-		err := a.Step(ctx, c, 70*time.Second)
+		err := a.Step(ctx, c, a.pollWait(a.opt.Now()))
 		a.m.steps.WithLabelValues(result(err)).Inc()
 		if err != nil {
 			a.log.Warn("agent step", "error", err, "retry_in", backoff)
@@ -129,16 +130,73 @@ func (a *Agent) report(ctx context.Context, c *client, version uint64, rollbackR
 	}
 }
 
-// due reports whether a certificate is missing, or older than the fraction of its lifetime (from its issue time).
-func due(pemBytes []byte, now time.Time, fraction float64) bool {
+// renewalSpread is the random part of the renewal time, as a part of the lifetime (plans/08, plans/18). The agent
+// renews up to this much earlier than 1/4 (1/2) of the lifetime, never later: thus, after a renewal, the certificate
+// is still valid for at least the outage budget (08 G4). The value of a certificate comes from its fingerprint: it
+// is the same at each step and after a restart, and different for each certificate of the fleet. Thus, the
+// certificates of a fleet that a node issued at the same time (for example, after an outage) are not renewed at
+// the same time.
+const renewalSpread = 0.05
+
+// renewalTime returns the time to renew a certificate, and false if the certificate is missing or invalid (then it
+// is due now).
+func renewalTime(pemBytes []byte, fraction float64) (time.Time, bool) {
 	if len(pemBytes) == 0 {
-		return true
+		return time.Time{}, false
 	}
 	c, _, err := cert.UnmarshalCertificateFromPEM(pemBytes)
 	if err != nil {
-		return true
+		return time.Time{}, false
 	}
-	return pki.RenewalDue(c, now, fraction)
+	return pki.RenewalTime(c, fraction-renewalSpread*spread(c)), true
+}
+
+// due reports whether a certificate is missing, invalid, or after its renewal time.
+func due(pemBytes []byte, now time.Time, fraction float64) bool {
+	t, ok := renewalTime(pemBytes, fraction)
+	return !ok || now.After(t)
+}
+
+// pollWait returns the time of the next long-poll: at most maxPoll, and not after the next renewal time or the
+// time of the bootstrap fallback. Thus, the long-poll does not delay a renewal (08 G4).
+func (a *Agent) pollWait(now time.Time) time.Duration {
+	wait := maxPoll
+	cur := a.currentCerts()
+	var times []time.Time
+	if t, ok := renewalTime(cur.operational, 0.25); ok {
+		times = append(times, t)
+	}
+	if t, ok := renewalTime(cur.bootstrap, 0.5); ok {
+		times = append(times, t)
+	}
+	if c, _, err := cert.UnmarshalCertificateFromPEM(cur.operational); err == nil {
+		times = append(times, c.NotAfter().Add(-bootstrapMargin))
+	}
+	for _, t := range times {
+		if d := t.Sub(now); d > 0 { // a time in the past was handled in this step
+			wait = min(wait, max(d+time.Second, minPoll))
+		}
+	}
+	return wait
+}
+
+// Limits of the long-poll of the agent.
+const (
+	maxPoll = 70 * time.Second // the node answers after 55 s
+	minPoll = 5 * time.Second
+)
+
+// spread returns a value in [0, 1) from the fingerprint of c.
+func spread(c cert.Certificate) float64 {
+	fp, err := c.Fingerprint()
+	if err != nil || len(fp) < 13 {
+		return 0
+	}
+	n, err := strconv.ParseUint(fp[:13], 16, 64) // 52 bits
+	if err != nil {
+		return 0
+	}
+	return float64(n) / (1 << 52)
 }
 
 // renew renews the operational certificate after 1/4 of its lifetime and the bootstrap certificate after 1/2
