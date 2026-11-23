@@ -25,6 +25,7 @@ real network; Phase 2 is next (`plans/05-roadmap.md`).
 | `proto/` | API and wire formats (protobuf; `buf lint` in `checks`). |
 | `gen/` | Generated Go and Connect code. Do not edit; run `gen-proto`. The check `gen-up-to-date` compares it. |
 | `nix/` | Flake modules, pinned Nebula, VM tests (`nix/tests/`). |
+| `README.md` | User documentation: installation, quick start, daily tasks. |
 | `release/` | Release public key (`minisign.pub`) and the release procedure. `VERSION` is the next release. |
 | `spikes/` | Throwaway code of the Phase 0 spikes, in separate Go modules. Not part of Magrathea. |
 
@@ -84,6 +85,16 @@ real network; Phase 2 is next (`plans/05-roadmap.md`).
   `nix build -L .#checks.x86_64-linux.<test>` or `nix flake check -L`.
 - Print diagnostic data into the test log. The log is the only output of a VM test.
 - Write the tests that ran into the commit message (`Tested: …`). A bug fix includes a failing test first.
+
+### User documentation
+
+- `README.md` is the entry point for users: what Magrathea is, the installation, a quick start and the daily
+  tasks. Write it in ASD-STE100 too.
+- Each feature delivers its documentation in the same commit, and the review of a feature includes it. Not each
+  feature must be in `README.md`, but each statement in it must be correct: commands, flags, defaults, outputs,
+  options and links. When a change makes a statement wrong, correct the statement in the same commit.
+- Check the commands of the quick start against the code (`-h` of each command) or a VM test. Mark parts that
+  are not tested (for example, an installation without NixOS) as not tested.
 
 ### Presentation
 

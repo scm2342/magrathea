@@ -10,6 +10,8 @@ Rules:
 - **Functions come in thin slices.** A function can start with fewer options, but its format is final.
 - **Highest risk first.** Phase 0 tests the assumptions about Nebula.
 - Each phase also adds the tests in [14-testing.md](14-testing.md).
+- Each phase also adds its user documentation (`README.md`, refer to AGENTS.md). The documentation of a feature
+  comes with the feature.
 - An exit criterion closes a phase. It does not stop the work on the next phase: a long exit test (for example,
   the 2 weeks of operation of Phase 1) runs on a tagged release while the development continues. Its findings
   get fixes with priority, and a new patch release.
