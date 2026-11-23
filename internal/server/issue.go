@@ -122,8 +122,12 @@ type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// operationalLifetime is L = B + R with R = L/4, thus L = 4/3 × B (plans/08 G4).
-func operationalLifetime(budget time.Duration) time.Duration { return budget * 4 / 3 }
+// operationalLifetime is L = B + M + R with R = L/4, thus L = 4/3 × (B + M) (plans/08 G4). M is the fallback
+// margin: the agent installs the bootstrap certificate M before the expiry, and the tunnels to other hosts need the
+// operational certificate for the time B after the last renewal.
+func operationalLifetime(budget time.Duration) time.Duration {
+	return (budget + pki.FallbackMargin) * 4 / 3
+}
 
 // issue makes the certificates of a device: the bootstrap certificate (if bootstrap), and the operational
 // certificate (if operational and the device is active). Each certificate goes into the local issue log.

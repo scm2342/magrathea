@@ -89,3 +89,10 @@ func TestPollWait(t *testing.T) {
 		t.Errorf("all times in the past: %v", w)
 	}
 }
+
+// TestFallbackMargin: the node calculates the lifetime with the margin of the agent (plans/08 G4).
+func TestFallbackMargin(t *testing.T) {
+	if bootstrapMargin != pki.FallbackMargin {
+		t.Errorf("bootstrapMargin %v, pki.FallbackMargin %v", bootstrapMargin, pki.FallbackMargin)
+	}
+}

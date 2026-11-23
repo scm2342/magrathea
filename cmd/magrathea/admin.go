@@ -232,7 +232,7 @@ func profilePut(ctx context.Context, c *admin.Client, args []string, stdout, std
 	fs := flag.NewFlagSet("profile put", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	name := fs.String("name", "", "name of the profile")
-	budget := fs.Duration("outage-budget", 24*time.Hour, "outage budget B (plans/08): certificate lifetime 4/3 B")
+	budget := fs.Duration("outage-budget", 24*time.Hour, "outage budget B (plans/08): certificate lifetime 4/3 (B + 2 min)")
 	boot := fs.Duration("bootstrap-lifetime", 90*24*time.Hour, "lifetime of the bootstrap certificate")
 	mode := fs.String("mode", "auto", "approval mode of the profile")
 	groups := fs.String("groups", "", "groups of the profile, separated by commas")

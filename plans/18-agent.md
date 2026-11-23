@@ -167,8 +167,8 @@ Phase 1 step 7b (`internal/servernode`, `magrathea server init|run`):
   from the approval mode of the token (15).
 - **Certificates**: the bootstrap certificate has the device ID as its name and only `mg:bootstrap` (02). The
   operational certificate (only for `active`) has the FQDN (`<device>.<login>.<zone>`, or `<device>.<zone>` for a
-  service device) and the groups of `pki.OperationalGroups`. Lifetimes: operational L = 4/3 × the outage budget of
-  the profile (08 G4; without a profile 1 day, so 32 hours); bootstrap: the bootstrap lifetime of the profile
+  service device) and the groups of `pki.OperationalGroups`. Lifetimes: operational L = 4/3 × (the outage budget of
+  the profile + 2 min) (08 G4; without a profile 1 day, so 32 hours); bootstrap: the bootstrap lifetime of the profile
   (without a profile 90 days). A certificate never outlives the node CA. Each certificate goes into the local issue
   log; the node replicates the log with `RecordIssuedCerts` (15).
 - **Renew**: the operational certificate only for an active device; the bootstrap certificate also for pending and

@@ -159,7 +159,7 @@ in
                 assert 'magrathea_agent_cert_expiry_seconds{kind="operational"}' in m
                 assert "magrathea_agent_host_cert_operational 1" in m
 
-        with subtest("renewal after 1/4 of the lifetime (outage budget 6 min: lifetime 8 min, renewal after 2 min)"):
+        with subtest("renewal at 1/4 of the lifetime (outage budget 6 min: lifetime 10 min 40 s, renewal after 2 min 8 s to 2 min 40 s)"):
             before = db.succeed("sha256sum /var/lib/magrathea/current/operational.crt").split()[0]
             # Not before 1/4 of the lifetime from the issue time (the certificate is backdated by 1 hour, 08).
             db.sleep(60)

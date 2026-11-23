@@ -181,6 +181,10 @@ func OperationalGroups(profile, device, owner []string, ownerLogin string) ([]st
 // BootstrapGroups returns the groups of a bootstrap certificate (ADR-0007).
 func BootstrapGroups() []string { return []string{GroupBootstrap} }
 
+// FallbackMargin: the agent installs the bootstrap certificate this long before the operational certificate
+// expires (plans/18, spike two-certs). The lifetime includes it (plans/08 G4).
+const FallbackMargin = 2 * time.Minute
+
 // RenewalTime returns the time to renew a certificate: after the fraction of its lifetime from the time of issue
 // (plans/18: 1/4 for operational, 1/2 for bootstrap certificates). The issue time is NotBefore plus ClockTolerance
 // (Issue backdates NotBefore); without this, a short lifetime would always look due.

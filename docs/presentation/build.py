@@ -346,14 +346,14 @@ table(s, MARGIN, BODY_TOP, Inches(6.6), ["Certificate", "Lifetime", "Groups"], [
 ], [1.6, 2.0, 3.6], size=14, row_h=0.6)
 add_text(s, MARGIN, BODY_TOP + Inches(2.1), Inches(6.6), Inches(3.2), [
     "Both certificates use the same key and the same Nebula IP.",
-    "The agent renews after 1/4 of the lifetime, with a random delay.",
+    "The agent renews at 1/4 of the lifetime (up to 5 % earlier, at random).",
     "Fallback 1: bootstrap certificate. Fallback 2: public HTTPS, signed with the device key.",
     "Immediate revocation: pki.blocklist.",
 ], size=16)
 add_text(s, Inches(7.6), BODY_TOP, Inches(5.1), Inches(0.5), ["!The admin sets the outage budget B"],
          size=18, bullets=False)
 box(s, Inches(7.6), BODY_TOP + Inches(0.55), Inches(5.1), Inches(1.05),
-    ["L = B + R", "R = 1/4 of L   →   the fleet operates for ≥ B without any Magrathea node"],
+    ["L = B + M + R   (M: 2 min fallback margin)", "R = 1/4 of L   →   the fleet operates for ≥ B without any Magrathea node"],
     fill=WHITE, line=NAVY, size=16)
 table(s, Inches(7.6), BODY_TOP + Inches(1.9), Inches(5.1), ["Profile", "B (default)", "L"], [
     ["laptop, phone", "1 day", "32 hours"],

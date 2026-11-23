@@ -32,9 +32,14 @@ that the fleet must operate when **no** Magrathea node is reachable. Magrathea c
 
 ```
 renewal interval  R = 1/4 of lifetime (up to 5 % of the lifetime earlier, at random; never later, 18)
-lifetime          L = B + R
-worst case:       a host renews immediately before the outage → it operates for ≥ L - R = B
+fallback margin   M = 2 minutes (the agent installs the bootstrap certificate M before the expiry, 18)
+lifetime          L = B + M + R = 4/3 × (B + M)
+worst case:       the outage starts immediately before a renewal → the host operates with its
+                  operational certificate for ≥ L - R - M = B
 ```
+
+The values of L in the table below do not show M (2 min 40 s more). Phase 1 step 9h added M: before, the
+fallback started 2 minutes before the end of B.
 
 | Profile | B (default) | L | Reason |
 |---------|-------------|---|--------|
