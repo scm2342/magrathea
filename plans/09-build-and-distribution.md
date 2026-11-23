@@ -185,6 +185,25 @@ cannot send code to the fleet. The agent refuses a version that is older than it
 - Make reproducible builds for F-Droid. F-Droid then publishes the APK with our signature. Thus, a user can
   change between F-Droid, GitHub and Play without a reinstall.
 
+## Phase 1 release (step 9i)
+
+Before the move to GitHub, the release is a local build (questions 71–73):
+- `VERSION` (repository root) is the next release version (SemVer). The tag `v<VERSION>` marks the release
+  commit. Development builds report `<VERSION>-dev` (without the commit: a change of the plans does not build
+  the packages and VM tests again).
+- `nix build .#release`: static tarballs `magrathea-<VERSION>-linux-<arch>.tar.gz` (binary, `LICENSE-MIT`,
+  `LICENSE-APACHE`) for all Linux targets of stage 1 (amd64, arm64, 386, armv6, armv7, riscv64, ppc64le, mips,
+  mipsle, mips64, mips64le; mips with soft float) and `SHA256SUMS`. The tarballs are reproducible (sorted names,
+  fixed times and owners, `gzip -n`); `nix build --rebuild .#release` gives the same bytes. The check `release`
+  builds them at each `check` (Tier 2: build each commit).
+- On the mips family and NetBSD arm64, the binary has no `magrathea server` (build tags; no SQLite, spike
+  cross-sqlite). `magrathea server` there prints a message and exits with 1. The client packages do not import
+  the server packages.
+- `release-sign <secret key>` (devshell): checks a clean tree and the tag, builds the release into
+  `dist/v<VERSION>/`, signs each file with minisign (trusted comment with the version and the file name), and
+  verifies each signature with `release/minisign.pub`. The procedure is in `release/README.md`.
+- Later, with GitHub and CI: upload to GitHub Releases, keyless `cosign`, SLSA provenance and the SBOM (below).
+
 ## Signatures and supply chain
 
 | Item | Tool |

@@ -74,6 +74,8 @@
         netns-matrix = pkgs.testers.runNixOSTest (
           import ./tests/netns-matrix.nix { magrathea = config.packages.magrathea; }
         );
+        # Phase 1 step 9i: the release build (all Linux targets of plans/09 stage 1 build at each check).
+        release = config.packages.release;
         # Phase 1 step 9h: the resilience tests for one node (plans/08, plans/14).
         resilience-single = pkgs.testers.runNixOSTest (
           import ./tests/resilience-single.nix {

@@ -14,6 +14,7 @@
           protoc-gen-go
           protoc-gen-connect-go
           config.packages.nebula
+          minisign
         ];
         # Go caches in the project (.cache/, ignored by git). Thus, Go also operates in a sandbox (for example,
         # nono) that does not permit writes to ~/.cache or reads from /tmp.
@@ -82,6 +83,26 @@
             command = ''
               ln -sf ../../nix/git-hooks/pre-push "$(git rev-parse --git-path hooks)/pre-push"
               echo "pre-push hook installed"
+            '';
+          }
+          {
+            name = "release-sign";
+            help = "build and sign a release: release-sign <minisign secret key> (questions 71-73)";
+            command = ''
+              set -euo pipefail
+              key="''${1:?usage: release-sign <minisign secret key>}"
+              cd "$PRJ_ROOT"
+              v=$(cat VERSION)
+              test -z "$(git status --porcelain)" || { echo "the working tree is not clean"; exit 1; }
+              test "$(git describe --exact-match --tags HEAD 2>/dev/null || true)" = "v$v" || { echo "HEAD has no tag v$v"; exit 1; }
+              test -s release/minisign.pub || { echo "release/minisign.pub is missing (question 72)"; exit 1; }
+              nix build .#release -o result-release
+              rm -rf "dist/v$v" && mkdir -p "dist/v$v" && cp result-release/* "dist/v$v/" && chmod u+w "dist/v$v"/*
+              for f in "dist/v$v"/*; do
+                minisign -S -s "$key" -t "magrathea v$v $(basename "$f")" -m "$f"
+                minisign -V -q -p release/minisign.pub -m "$f"
+              done
+              echo "signed: dist/v$v"
             '';
           }
           {
