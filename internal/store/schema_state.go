@@ -265,7 +265,8 @@ var stateMigrations = []Migration{
 			node_id       TEXT NOT NULL REFERENCES nodes (id),
 			kind          TEXT NOT NULL CHECK (kind IN ('bootstrap', 'operational')),
 			not_before_ms INTEGER NOT NULL,
-			not_after_ms  INTEGER NOT NULL CHECK (not_after_ms > not_before_ms)
+			not_after_ms  INTEGER NOT NULL CHECK (not_after_ms > not_before_ms),
+			key_epoch     INTEGER NOT NULL CHECK (key_epoch >= 0) -- key epoch of the device; older epochs are blocked
 		) STRICT`,
 		`CREATE INDEX issued_certs_expiry ON issued_certs (network_id, not_after_ms)`,
 		`CREATE INDEX issued_certs_device ON issued_certs (device_id) WHERE device_id IS NOT NULL`,

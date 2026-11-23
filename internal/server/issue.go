@@ -18,6 +18,9 @@ import (
 const (
 	defaultOutageBudget      = 24 * time.Hour
 	defaultBootstrapLifetime = 90 * 24 * time.Hour
+	// defaultKeyRotation: the agent rotates its keys after 12 months (plans/02), or after the key rotation time of
+	// the profile when it is not 0.
+	defaultKeyRotation = 365 * 24 * time.Hour
 )
 
 // deviceInfo is a device with what its certificates need.
@@ -30,6 +33,8 @@ type deviceInfo struct {
 	outageBudget          time.Duration
 	bootstrapLifetime     time.Duration
 	strictOutbound        bool
+	keyEpoch              uint64
+	keyRotation           time.Duration
 	groups                []string // groups of the operational certificate
 }
 
@@ -47,13 +52,14 @@ func loadDevice(ctx context.Context, q querier, id string) (*deviceInfo, error) 
 	d := &deviceInfo{}
 	var user, profile, login sql.NullString
 	var ip4, ip6 string
-	var budget, boot sql.NullInt64
+	var budget, boot, rotation sql.NullInt64
 	var strict sql.NullBool
 	err := q.QueryRowContext(ctx, `SELECT d.id, d.name, d.state, d.owner_user_id, d.owner_profile_id, u.login,
-			d.nebula_pubkey, d.ip4, d.ip6, p.outage_budget_ms, p.bootstrap_lifetime_ms, p.strict_outbound
+			d.nebula_pubkey, d.key_epoch, d.ip4, d.ip6, p.outage_budget_ms, p.bootstrap_lifetime_ms, p.strict_outbound,
+			p.key_rotation_ms
 		FROM devices d LEFT JOIN users u ON u.id = d.owner_user_id LEFT JOIN profiles p ON p.id = d.owner_profile_id
-		WHERE d.id = ?`, id).Scan(&d.id, &d.name, &d.state, &user, &profile, &login, &d.nebulaPub, &ip4, &ip6,
-		&budget, &boot, &strict)
+		WHERE d.id = ?`, id).Scan(&d.id, &d.name, &d.state, &user, &profile, &login, &d.nebulaPub, &d.keyEpoch, &ip4, &ip6,
+		&budget, &boot, &strict, &rotation)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +70,10 @@ func loadDevice(ctx context.Context, q querier, id string) (*deviceInfo, error) 
 	if d.ip6, err = netip.ParseAddr(ip6); err != nil {
 		return nil, err
 	}
-	d.outageBudget, d.bootstrapLifetime = defaultOutageBudget, defaultBootstrapLifetime
+	d.outageBudget, d.bootstrapLifetime, d.keyRotation = defaultOutageBudget, defaultBootstrapLifetime, defaultKeyRotation
+	if rotation.Int64 > 0 {
+		d.keyRotation = time.Duration(rotation.Int64) * time.Millisecond
+	}
 	if budget.Valid {
 		d.outageBudget = time.Duration(budget.Int64) * time.Millisecond
 		d.bootstrapLifetime = time.Duration(boot.Int64) * time.Millisecond
@@ -152,7 +161,7 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 		if err != nil {
 			return nil, err
 		}
-		if err := s.recordIssued(ctx, d.id, r.kind, r.groups, c.Fingerprint, c.NotBefore(), c.NotAfter(), now); err != nil {
+		if err := s.recordIssued(ctx, d.id, d.keyEpoch, r.kind, r.groups, c.Fingerprint, c.NotBefore(), c.NotAfter(), now); err != nil {
 			return nil, err
 		}
 		*r.dst = pem
@@ -162,7 +171,7 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 
 // recordIssued writes a certificate into the local issue log (plans/02, plans/07). ReplicateIssueLog sends the
 // log to the cluster in batches (RecordIssuedCerts).
-func (s *Server) recordIssued(ctx context.Context, deviceID, kind string, groups []string,
+func (s *Server) recordIssued(ctx context.Context, deviceID string, keyEpoch uint64, kind string, groups []string,
 	fingerprint func() (string, error), notBefore, notAfter, now time.Time) error {
 	fp, err := fingerprint()
 	if err != nil {
@@ -173,7 +182,7 @@ func (s *Server) recordIssued(ctx context.Context, deviceID, kind string, groups
 		return err
 	}
 	payload, err := proto.Marshal(&raftv1.IssuedCert{Fingerprint: raw, DeviceId: deviceID, NodeId: s.cfg.NodeID,
-		Kind: kind, Groups: groups, NotBeforeMs: notBefore.UnixMilli(), NotAfterMs: notAfter.UnixMilli()})
+		Kind: kind, Groups: groups, NotBeforeMs: notBefore.UnixMilli(), NotAfterMs: notAfter.UnixMilli(), KeyEpoch: keyEpoch})
 	if err != nil {
 		return err
 	}
@@ -219,7 +228,7 @@ func (s *Server) NodeCertificate(ctx context.Context, nebulaPub []byte) ([]byte,
 		return nil, err
 	}
 	s.metrics.certs.WithLabelValues("node", "ok").Inc()
-	if err := s.recordIssued(ctx, "", "operational", groups, c.Fingerprint, c.NotBefore(), c.NotAfter(), now); err != nil {
+	if err := s.recordIssued(ctx, "", 0, "operational", groups, c.Fingerprint, c.NotBefore(), c.NotAfter(), now); err != nil {
 		return nil, err
 	}
 	return c.MarshalPEM()

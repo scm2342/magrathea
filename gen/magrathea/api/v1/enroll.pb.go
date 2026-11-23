@@ -563,9 +563,10 @@ type ConfigBundle struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ConfigVersion uint64                 `protobuf:"varint,1,opt,name=config_version,json=configVersion,proto3" json:"config_version,omitempty"`
 	ConfigHash    []byte                 `protobuf:"bytes,2,opt,name=config_hash,json=configHash,proto3" json:"config_hash,omitempty"`
-	NebulaConfig  []byte                 `protobuf:"bytes,3,opt,name=nebula_config,json=nebulaConfig,proto3" json:"nebula_config,omitempty"` // YAML without pki file paths; the agent adds them (plans/18)
-	CaBundle      []byte                 `protobuf:"bytes,4,opt,name=ca_bundle,json=caBundle,proto3" json:"ca_bundle,omitempty"`             // PEM
-	Blocklist     [][]byte               `protobuf:"bytes,5,rep,name=blocklist,proto3" json:"blocklist,omitempty"`                           // certificate fingerprints
+	NebulaConfig  []byte                 `protobuf:"bytes,3,opt,name=nebula_config,json=nebulaConfig,proto3" json:"nebula_config,omitempty"`       // YAML without pki file paths; the agent adds them (plans/18)
+	CaBundle      []byte                 `protobuf:"bytes,4,opt,name=ca_bundle,json=caBundle,proto3" json:"ca_bundle,omitempty"`                   // PEM
+	Blocklist     [][]byte               `protobuf:"bytes,5,rep,name=blocklist,proto3" json:"blocklist,omitempty"`                                 // certificate fingerprints
+	KeyRotationMs int64                  `protobuf:"varint,6,opt,name=key_rotation_ms,json=keyRotationMs,proto3" json:"key_rotation_ms,omitempty"` // the agent rotates its keys after this time (plans/02)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -635,6 +636,13 @@ func (x *ConfigBundle) GetBlocklist() [][]byte {
 	return nil
 }
 
+func (x *ConfigBundle) GetKeyRotationMs() int64 {
+	if x != nil {
+		return x.KeyRotationMs
+	}
+	return 0
+}
+
 var File_magrathea_api_v1_enroll_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
@@ -674,14 +682,15 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\n" +
 	"CertBundle\x12%\n" +
 	"\x0ebootstrap_cert\x18\x01 \x01(\fR\rbootstrapCert\x12)\n" +
-	"\x10operational_cert\x18\x02 \x01(\fR\x0foperationalCert\"\xb6\x01\n" +
+	"\x10operational_cert\x18\x02 \x01(\fR\x0foperationalCert\"\xde\x01\n" +
 	"\fConfigBundle\x12%\n" +
 	"\x0econfig_version\x18\x01 \x01(\x04R\rconfigVersion\x12\x1f\n" +
 	"\vconfig_hash\x18\x02 \x01(\fR\n" +
 	"configHash\x12#\n" +
 	"\rnebula_config\x18\x03 \x01(\fR\fnebulaConfig\x12\x1b\n" +
 	"\tca_bundle\x18\x04 \x01(\fR\bcaBundle\x12\x1c\n" +
-	"\tblocklist\x18\x05 \x03(\fR\tblocklist*\xce\x01\n" +
+	"\tblocklist\x18\x05 \x03(\fR\tblocklist\x12&\n" +
+	"\x0fkey_rotation_ms\x18\x06 \x01(\x03R\rkeyRotationMs*\xce\x01\n" +
 	"\vDeviceState\x12\x1c\n" +
 	"\x18DEVICE_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14DEVICE_STATE_PENDING\x10\x01\x12\x1c\n" +

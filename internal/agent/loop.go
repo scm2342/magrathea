@@ -57,6 +57,10 @@ func (a *Agent) Run(ctx context.Context) error {
 // Step is one pass of the control loop: renewal (or the bootstrap fallback), then one long-poll of the
 // configuration and the manifests. wait limits the long-poll.
 func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
+	// A failed rotation does not stop the renewal: the old keys stay valid (plans/02).
+	if err := a.rotateKeys(ctx, c); err != nil {
+		a.log.Warn("key rotation", "error", err)
+	}
 	if err := a.renew(ctx, c); err != nil {
 		return err
 	}

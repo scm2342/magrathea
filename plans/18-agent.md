@@ -56,7 +56,7 @@ Phase 1 step 7c (`internal/agent`, `magrathea join`, `magrathea agent`):
   server nodes, same port as the underlay endpoint), then through the underlay endpoints of the descriptor. It
   tries the next address when the connection fails (connect timeout 5 seconds), not when a node answers.
 - At the start, the stored manifest chain is verified again from version 1 against the fingerprint.
-- Not yet (step 9): the dead-man rollback, the random delay of the renewal, key rotation.
+- Not yet (step 9): the dead-man rollback, the random delay of the renewal. Key rotation: refer to 16.
 
 Phase 1 step 7d (minimal admin path, `internal/admin`, `magrathea admin`):
 - The CLI uses the signing key of the agent of the same host (`-dir`, Phase 1: as root or the agent user). It makes

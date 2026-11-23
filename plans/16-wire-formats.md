@@ -186,6 +186,22 @@ SignedSession { body, signature [ node key, "session" ] }
 and the **new** signing key (purpose `rotate`). `key_epoch` increases by one. A node forwards it as a Raft
 command.
 
+Phase 1 step 9d (technical defaults):
+- `AgentService.RotateKeys`: a signed request with the old key. The node adds the time (Raft `RotateDeviceKeys
+  { rotation, time_ms }`, envelope signer = the device ID) and returns certificates for the new Nebula key. The
+  rotation has the rate limit of the renewal.
+- The FSM checks: the device is active, pending or quarantined; `key_epoch` = the current epoch + 1 (thus no
+  replay); the time is within ±5 minutes of the node time; both signatures; the new keys are not in use and the
+  new signing key is not the old key. The device keeps its ID, name and addresses.
+- Each issue log entry has the `key_epoch` of the device. The blocklist has the certificates of older epochs
+  that are not expired.
+- The agent rotates when its keys are older than `ConfigBundle.key_rotation_ms`: the `key_rotation` of the
+  profile, or 12 months (02). A failed rotation does not stop the renewal.
+- Crash safety: the agent writes the new keys and the epoch to `keys/next/` before the request. If the answer is
+  lost, the next step tries a renewal with the new key; if the node knows it, the agent completes the rotation.
+  At the start, the agent completes a rotation that stopped while it moved the keys.
+- Nebula gets the new key and certificate with a reload (no restart; the VM test e2e-basic checks it).
+
 ## Phase 1 scope change
 
 The offline root (question 5: on by default) moves from Phase 3 to Phase 1. Manifests exist from the first

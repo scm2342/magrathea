@@ -46,7 +46,9 @@ type State struct {
 	Pins            [][]byte `json:"pins"`
 	ManifestVersion uint64   `json:"manifest_version"`
 	DeviceState     string   `json:"device_state"`
-	APIPort         int      `json:"api_port"` // port of the API on the overlay address of the node
+	APIPort         int      `json:"api_port"`        // port of the API on the overlay address of the node
+	KeyEpoch        uint64   `json:"key_epoch"`       // epoch of the current keys (key rotation, plans/16)
+	KeysCreatedMs   int64    `json:"keys_created_ms"` // time of the current keys
 }
 
 // Options configure the agent.
@@ -136,8 +138,10 @@ func (a *Agent) Load() error {
 	if err != nil {
 		return err
 	}
+	a.mu.Lock()
 	a.state, a.sign, a.chain = st, sign.NewEd25519Signer(priv), chain
-	return nil
+	a.mu.Unlock()
+	return a.loadKeyState()
 }
 
 // loadChain verifies the stored manifests from version 1 (plans/16: the agent refuses an older manifest).

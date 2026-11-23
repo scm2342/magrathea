@@ -26,6 +26,7 @@ const adminUsage = `usage: magrathea admin [-socket <agent socket>] <command>
 Commands (Phase 1; each change is a change set, signed with the key of this device and self-approved):
   token create (-profile <name> | -user <login>) [-mode auto|holding|approval] [-uses N] [-valid 24h] [-out <file>]
   profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b] [-strict-outbound]
+              [-key-rotation 8760h]
   group create <name>
   device list
   device approve <name>
@@ -219,11 +220,12 @@ func profilePut(ctx context.Context, c *admin.Client, args []string, stdout, std
 	mode := fs.String("mode", "auto", "approval mode of the profile")
 	groups := fs.String("groups", "", "groups of the profile, separated by commas")
 	strict := fs.Bool("strict-outbound", false, "outbound rules only from the inbound rules of the peers")
+	rotation := fs.Duration("key-rotation", 0, "the devices rotate their keys after this time (0: 12 months)")
 	if err := fs.Parse(args); err != nil || *name == "" {
 		return errUsage
 	}
 	p := &raftv1.PutProfile{Name: *name, OutageBudgetMs: budget.Milliseconds(), BootstrapLifetimeMs: boot.Milliseconds(),
-		ApprovalMode: *mode, StrictOutbound: *strict}
+		ApprovalMode: *mode, StrictOutbound: *strict, KeyRotationMs: rotation.Milliseconds()}
 	old, err := c.Profile(ctx, *name)
 	if err != nil {
 		return err

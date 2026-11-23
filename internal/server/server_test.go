@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"io"
 	"log/slog"
@@ -549,12 +550,65 @@ func TestDeviceStates(t *testing.T) {
 	}
 }
 
-func TestRotateKeysNotYet(t *testing.T) {
-	e := newEnv(t, time.Second)
+// TestRotateKeys: a key rotation (plans/02, plans/16). The device keeps its ID and address; the certificates of
+// the old keys go to the blocklist; the old signing key can not call the API any more.
+func TestRotateKeys(t *testing.T) {
+	e := newEnv(t, 200*time.Millisecond)
+	ctx := context.Background()
 	a := e.enroll(e.net.OwnerToken, "laptop")
-	_, err := a.client.RotateKeys(context.Background(), connect.NewRequest(&apiv1.RotateKeysRequest{}))
-	if connect.CodeOf(err) != connect.CodeUnimplemented {
-		t.Errorf("err = %v", err)
+	oldOp := parseCert(t, a.resp.GetCerts().GetOperationalCert())
+	oldFP, _ := oldOp.Fingerprint()
+	newSigner, _, _ := sign.GenerateEd25519()
+	nk, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	rotation := func(device string, epoch uint64, signers ...sign.Signer) *signv1.Signed {
+		s, err := sign.SignMessage(sign.PurposeRotate, &signv1.RotateDeviceKeys{Version: 1, DeviceId: device, KeyEpoch: epoch,
+			NewNebulaPubkey: nk.PublicKey().Bytes(), NewSigningPubkey: newSigner.Public().Key, TimeMs: time.Now().UnixMilli()},
+			signers...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	if _, err := a.client.RotateKeys(ctx, connect.NewRequest(&apiv1.RotateKeysRequest{Rotation: rotation("dev_other", 1, a.signer, newSigner)})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("rotation of another device: %v", err)
+	}
+	if _, err := a.client.RotateKeys(ctx, connect.NewRequest(&apiv1.RotateKeysRequest{Rotation: rotation(a.id, 1, a.signer)})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("rotation without the new key: %v", err)
+	}
+	resp, err := a.client.RotateKeys(ctx, connect.NewRequest(&apiv1.RotateKeysRequest{Rotation: rotation(a.id, 1, a.signer, newSigner)}))
+	if err != nil {
+		t.Fatalf("rotation: %v", err)
+	}
+	op := parseCert(t, resp.Msg.GetCerts().GetOperationalCert())
+	if !bytes.Equal(op.PublicKey(), nk.PublicKey().Bytes()) || op.Name() != oldOp.Name() ||
+		op.Networks()[0] != oldOp.Networks()[0] {
+		t.Errorf("new certificate: %s %v", op.Name(), op.Networks())
+	}
+	if _, err := a.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Bootstrap: true})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("old key after the rotation: %v", err)
+	}
+	nc := apiv1connect.NewAgentServiceClient(apiclient.New([][]byte{e.net.TLSPin}, newSigner, e.net.NodeID), e.url)
+	w, err := nc.WatchConfig(ctx, connect.NewRequest(&apiv1.WatchConfigRequest{}))
+	if err != nil {
+		t.Fatalf("new key: %v", err)
+	}
+	newFP, _ := op.Fingerprint()
+	blocked := strings.Join(func() []string {
+		var out []string
+		for _, b := range w.Msg.GetConfig().GetBlocklist() {
+			out = append(out, hex.EncodeToString(b))
+		}
+		return out
+	}(), ",")
+	if !strings.Contains(blocked, oldFP) || strings.Contains(blocked, newFP) || len(w.Msg.GetConfig().GetBlocklist()) != 2 {
+		t.Errorf("blocklist %s: want the old bootstrap and operational certificates", blocked)
+	}
+	if w.Msg.GetConfig().GetKeyRotationMs() != (365 * 24 * time.Hour).Milliseconds() {
+		t.Errorf("key rotation %d", w.Msg.GetConfig().GetKeyRotationMs())
+	}
+	// A replay with the new key as the caller: the epoch is old.
+	if _, err := nc.RotateKeys(ctx, connect.NewRequest(&apiv1.RotateKeysRequest{Rotation: rotation(a.id, 1, a.signer, newSigner)})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("replay: %v", err)
 	}
 }
 

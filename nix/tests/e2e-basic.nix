@@ -117,7 +117,7 @@ in
             laptop.fail("magrathea admin -socket /run/magrathea-agent/agent.sock device list")
 
         with subtest("admin: profile and token; db joins quarantined"):
-            show("profile", laptop.succeed(as_alice("magrathea admin profile put -name server -mode holding -outage-budget 6m")))
+            show("profile", laptop.succeed(as_alice("magrathea admin profile put -name server -mode holding -outage-budget 6m -key-rotation 5m")))
             out = laptop.succeed(as_alice("magrathea admin token create -profile server -mode holding -uses 0 -out /tmp/db.mgjoin"))
             show("token", out)
             copy_join(laptop.succeed("cat /tmp/db.mgjoin"), db, "/tmp/db.mgjoin")
@@ -170,9 +170,24 @@ in
             laptop.succeed("ping -c 1 -w 6 10.87.0.17")
             show("db agent", db.succeed("journalctl -u magrathea-agent --no-pager | tail -n 30"))
 
+        with subtest("key rotation of db (profile: after 5 min)"):
+            def blocked():
+                return int(laptop.succeed("(grep -o '[0-9a-f]\\{64\\}' /var/lib/magrathea/current/nebula.yml || true) | wc -l").strip())
+            before = blocked()
+            db.wait_until_succeeds("grep -q '\"key_epoch\": 1' /var/lib/magrathea/agent.json", timeout=420)
+            show("db agent after the rotation", db.succeed("journalctl -u magrathea-agent --no-pager | tail -n 10"))
+            laptop.succeed("ping -c 1 -w 6 10.87.0.17")
+            # The bootstrap and the operational certificate of the old key go to the blocklist.
+            laptop.wait_until_succeeds(
+                f"test $(grep -o '[0-9a-f]\\{{64\\}}' /var/lib/magrathea/current/nebula.yml | wc -l) -ge {before + 2}", timeout=90)
+            laptop.succeed("ping -c 1 -w 6 10.87.0.17")
+            db.succeed("test ! -e /var/lib/magrathea/keys/next")
+
         with subtest("revoke: the tunnel closes"):
+            before = blocked()
             laptop.succeed(as_alice("magrathea admin device revoke db"))
-            laptop.wait_until_succeeds("grep -A3 blocklist /var/lib/magrathea/current/nebula.yml | grep -q '[0-9a-f]\\{64\\}'", timeout=90)
+            laptop.wait_until_succeeds(
+                f"test $(grep -o '[0-9a-f]\\{{64\\}}' /var/lib/magrathea/current/nebula.yml | wc -l) -gt {before}", timeout=90)
             laptop.wait_until_fails("ping -c 1 -W 1 10.87.0.17", timeout=60)
             show("laptop nebula.yml after revoke", laptop.succeed("cat /var/lib/magrathea/current/nebula.yml"))
             show("device list", laptop.succeed(as_alice("magrathea admin device list")))

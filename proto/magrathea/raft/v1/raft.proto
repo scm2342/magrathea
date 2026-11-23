@@ -197,6 +197,7 @@ message IssuedCert {
   repeated string groups = 5;
   int64 not_before_ms = 6;
   int64 not_after_ms = 7;
+  uint64 key_epoch = 8; // key epoch of the device at the issue (plans/16): older epochs go to the blocklist
 }
 
 message RecordIssuedCerts {
@@ -290,6 +291,13 @@ message PasswordHash {
 
 message RecoveryCodes {
   repeated bytes hashes = 1; // SHA-256 of each code
+}
+
+// RotateDeviceKeys (plans/16): the node adds the time to the rotation that the old and the new signing key of
+// the device signed. The envelope signer is the device ID.
+message RotateDeviceKeys {
+  magrathea.sign.v1.Signed rotation = 1; // magrathea.sign.v1.RotateDeviceKeys (purpose "rotate")
+  int64 time_ms = 2;
 }
 
 // RevokeSession (logout, plans/13): the leader adds the time to the revocation that the user's device signed.

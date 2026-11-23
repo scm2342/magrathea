@@ -111,7 +111,7 @@ func (l *localService) SignRequestHeader(ctx context.Context, req *connect.Reque
 	}
 	var hash [32]byte
 	copy(hash[:], m.GetBodySha256())
-	h, err := sign.SignRequestHash(l.a.sign, m.GetMethod(), m.GetPath(), l.a.state.NodeID, p, hash, l.a.opt.Now(), nil)
+	h, err := sign.SignRequestHash(l.a.signer(), m.GetMethod(), m.GetPath(), l.a.state.NodeID, p, hash, l.a.opt.Now(), nil)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -200,7 +200,7 @@ func (l *localService) Sign(ctx context.Context, req *connect.Request[localv1.Si
 	default:
 		return nil, deny("the agent does not sign for the purpose %q", purpose)
 	}
-	signed, err := sign.Sign(purpose, m.GetBody(), a.sign)
+	signed, err := sign.Sign(purpose, m.GetBody(), a.signer())
 	if err != nil {
 		return nil, err
 	}

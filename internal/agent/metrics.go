@@ -15,7 +15,8 @@ type metrics struct {
 	renewals    *prometheus.CounterVec // result
 	steps       *prometheus.CounterVec // result
 	fallbacks   prometheus.Counter
-	lastSuccess atomic.Int64 // Unix seconds of the last successful step
+	rotations   *prometheus.CounterVec // result
+	lastSuccess atomic.Int64           // Unix seconds of the last successful step
 }
 
 func newMetrics(a *Agent, reg prometheus.Registerer) *metrics {
@@ -26,9 +27,11 @@ func newMetrics(a *Agent, reg prometheus.Registerer) *metrics {
 			Help: "Passes of the control loop by result."}, []string{"result"}),
 		fallbacks: prometheus.NewCounter(prometheus.CounterOpts{Name: "magrathea_agent_bootstrap_fallbacks_total",
 			Help: "Installations of the bootstrap certificate because the operational certificate expires."}),
+		rotations: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_agent_key_rotations_total",
+			Help: "Key rotations by result."}, []string{"result"}),
 	}
 	if reg != nil {
-		reg.MustRegister(m.renewals, m.steps, m.fallbacks, &agentCollector{a: a, m: m})
+		reg.MustRegister(m.renewals, m.steps, m.fallbacks, m.rotations, &agentCollector{a: a, m: m})
 	}
 	return m
 }

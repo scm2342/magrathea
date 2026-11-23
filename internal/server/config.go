@@ -9,6 +9,7 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -140,11 +141,13 @@ func (s *Server) build(ctx context.Context, index uint64) (*snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
+	rotation := map[string]time.Duration{}
 	for _, id := range ids {
 		d, err := loadDevice(ctx, s.cfg.State, id)
 		if err != nil {
 			return nil, err
 		}
+		rotation[d.id] = d.keyRotation
 		h := policy.Host{ID: d.id, Device: d.name, StrictOutbound: d.strictOutbound, Operational: d.state == "active"}
 		if h.Operational {
 			h.CertName, h.Groups = d.certName(n.zone), d.groups
@@ -194,7 +197,8 @@ func (s *Server) build(ctx context.Context, index uint64) (*snapshot, error) {
 			return nil, err
 		}
 		// The hash covers the content, not the version.
-		b := &apiv1.ConfigBundle{NebulaConfig: yml, CaBundle: caBundle, Blocklist: blocklist}
+		b := &apiv1.ConfigBundle{NebulaConfig: yml, CaBundle: caBundle, Blocklist: blocklist,
+			KeyRotationMs: rotation[h.ID].Milliseconds()}
 		raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(b)
 		if err != nil {
 			return nil, err
@@ -220,21 +224,33 @@ func nodePort(nodes []nodeInfo, id string) int {
 	return 4242
 }
 
-// blocklist returns the fingerprints of the certificates of revoked devices that are not expired (plans/02): from
-// the replicated issue log and from the local issue log of this node.
+// blocklist returns the fingerprints of the certificates that are not expired (plans/02) of revoked devices, and
+// of older key epochs of a device (key rotation, plans/16): from the replicated issue log and from the local issue
+// log of this node.
 func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 	now := s.cfg.Now().UnixMilli()
-	revoked := map[string]bool{}
-	ids, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE state = 'revoked'`)
+	type devKey struct {
+		revoked bool
+		epoch   uint64
+	}
+	devices := map[string]devKey{}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, state, key_epoch FROM devices WHERE state = 'revoked' OR key_epoch > 0`)
 	if err != nil {
 		return nil, err
 	}
-	for _, id := range ids {
-		revoked[id] = true
+	for rows.Next() {
+		var id, state string
+		var epoch uint64
+		if err := rows.Scan(&id, &state, &epoch); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		devices[id] = devKey{state == "revoked", epoch}
 	}
+	rows.Close()
 	set := map[string][]byte{}
-	rows, err := s.cfg.State.QueryContext(ctx, `SELECT c.fingerprint FROM issued_certs c JOIN devices d ON d.id = c.device_id
-		WHERE d.state = 'revoked' AND c.not_after_ms > ?`, now)
+	rows, err = s.cfg.State.QueryContext(ctx, `SELECT c.fingerprint FROM issued_certs c JOIN devices d ON d.id = c.device_id
+		WHERE (d.state = 'revoked' OR c.key_epoch < d.key_epoch) AND c.not_after_ms > ?`, now)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +263,7 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 		set[string(fp)] = fp
 	}
 	rows.Close()
-	if len(revoked) > 0 {
+	if len(devices) > 0 {
 		rows, err = s.cfg.Local.QueryContext(ctx, `SELECT payload FROM local_issued_certs`)
 		if err != nil {
 			return nil, err
@@ -259,7 +275,10 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 				return nil, err
 			}
 			c := &raftv1.IssuedCert{}
-			if proto.Unmarshal(payload, c) == nil && revoked[c.GetDeviceId()] && c.GetNotAfterMs() > now {
+			if proto.Unmarshal(payload, c) != nil || c.GetNotAfterMs() <= now {
+				continue
+			}
+			if d, ok := devices[c.GetDeviceId()]; ok && (d.revoked || c.GetKeyEpoch() < d.epoch) {
 				set[string(c.GetFingerprint())] = c.GetFingerprint()
 			}
 		}

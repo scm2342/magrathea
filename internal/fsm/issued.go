@@ -63,8 +63,9 @@ func applyRecordIssuedCerts(ctx context.Context, a *apply) error {
 				return err
 			}
 		}
-		res, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO issued_certs VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			c.GetFingerprint(), net.id, device, c.GetNodeId(), c.GetKind(), c.GetNotBeforeMs(), c.GetNotAfterMs())
+		res, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO issued_certs VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			c.GetFingerprint(), net.id, device, c.GetNodeId(), c.GetKind(), c.GetNotBeforeMs(), c.GetNotAfterMs(),
+			c.GetKeyEpoch())
 		if err != nil {
 			return err
 		}

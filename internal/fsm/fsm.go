@@ -88,6 +88,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_REVOKE_SESSION:      {1: applyRevokeSession},
 	raftv1.CommandType_COMMAND_TYPE_RECORD_TOTP_STEPS:   {1: applyRecordTOTPSteps},
 	raftv1.CommandType_COMMAND_TYPE_RECORD_ISSUED_CERTS: {1: applyRecordIssuedCerts},
+	raftv1.CommandType_COMMAND_TYPE_ROTATE_DEVICE_KEYS:  {1: applyRotateDeviceKeys},
 }
 
 // AppliedIndex returns the index and term of the last applied entry.

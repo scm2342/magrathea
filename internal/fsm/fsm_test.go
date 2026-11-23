@@ -406,7 +406,7 @@ func TestUnknownCommandStops(t *testing.T) {
 		"new version":          func(e *raftv1.Envelope) { e.Version = 2 },
 		"version 0":            func(e *raftv1.Envelope) { e.Version = 0 },
 		"new type":             func(e *raftv1.Envelope) { e.Type = 99 },
-		"not implemented here": func(e *raftv1.Envelope) { e.Type = raftv1.CommandType_COMMAND_TYPE_ROTATE_DEVICE_KEYS },
+		"not implemented here": func(e *raftv1.Envelope) { e.Type = raftv1.CommandType_COMMAND_TYPE_PUBLISH_MANIFEST },
 		"unspecified type":     func(e *raftv1.Envelope) { e.Type = 0 },
 	}
 	for name, edit := range cases {

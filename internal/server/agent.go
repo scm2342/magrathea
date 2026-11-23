@@ -8,6 +8,9 @@ import (
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 type agentService struct{ s *Server }
@@ -89,9 +92,46 @@ func (a *agentService) GetManifests(ctx context.Context, req *connect.Request[ap
 	return connect.NewResponse(&apiv1.GetManifestsResponse{Manifests: m}), nil
 }
 
-// RotateKeys needs the Raft command RotateDeviceKeys (a later step).
-func (a *agentService) RotateKeys(context.Context, *connect.Request[apiv1.RotateKeysRequest]) (*connect.Response[apiv1.RotateKeysResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("key rotation is not available in this version"))
+// RotateKeys applies a key rotation of the calling device (plans/02, plans/16) and issues certificates for the
+// new Nebula key. The old key signed the request; the FSM checks the signatures of the old and the new key.
+func (a *agentService) RotateKeys(ctx context.Context, req *connect.Request[apiv1.RotateKeysRequest]) (*connect.Response[apiv1.RotateKeysResponse], error) {
+	s := a.s
+	dev := deviceFrom(ctx)
+	if wait := s.limits.renew.Allow(dev.id, s.cfg.Now()); wait > 0 {
+		s.metrics.limited.WithLabelValues("renew").Inc()
+		return nil, tooMany(wait)
+	}
+	r := &signv1.RotateDeviceKeys{}
+	if err := proto.Unmarshal(req.Msg.GetRotation().GetBody(), r); err != nil || r.GetDeviceId() != dev.id {
+		return nil, invalid("the rotation is not for this device")
+	}
+	payload, err := proto.Marshal(&raftv1.RotateDeviceKeys{Rotation: req.Msg.GetRotation(), TimeMs: s.cfg.Now().UnixMilli()})
+	if err != nil {
+		return nil, err
+	}
+	entry, err := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_ROTATE_DEVICE_KEYS,
+		Payload: payload, Signer: dev.id})
+	if err != nil {
+		return nil, err
+	}
+	if err := s.apply(ctx, entry); err != nil {
+		s.log.Info("key rotation refused", "device", dev.id, "error", err)
+		return nil, err
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := loadDevice(ctx, s.cfg.State, dev.id)
+	if err != nil {
+		return nil, err
+	}
+	certs, err := s.issue(ctx, n, d, true, true)
+	if err != nil {
+		return nil, err
+	}
+	s.log.Info("keys rotated", "device", dev.id, "key_epoch", d.keyEpoch)
+	return connect.NewResponse(&apiv1.RotateKeysResponse{Certs: certs}), nil
 }
 
 // ReportStatus records the report of the agent. It is informational only (ADR-0014).

@@ -81,4 +81,5 @@ message ConfigBundle {
   bytes nebula_config = 3; // YAML without pki file paths; the agent adds them (plans/18)
   bytes ca_bundle = 4; // PEM
   repeated bytes blocklist = 5; // certificate fingerprints
+  int64 key_rotation_ms = 6; // the agent rotates its keys after this time (plans/02)
 }

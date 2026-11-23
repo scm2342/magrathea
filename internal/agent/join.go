@@ -2,12 +2,8 @@ package agent
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/hex"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"net"
@@ -24,7 +20,6 @@ import (
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/manifest"
-	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
 	"go.yaml.in/yaml/v3"
 	"google.golang.org/protobuf/proto"
@@ -98,25 +93,12 @@ func (a *Agent) Join(ctx context.Context, text, name, platform string, confirm f
 			return nil, err
 		}
 	}
-	nebPub, nebPriv, err := pki.NewNebulaKey()
+	nebPub, signer, err := newKeys(a.path("keys"))
 	if err != nil {
 		return nil, err
 	}
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return nil, err
-	}
-	der, err := x509.MarshalPKCS8PrivateKey(priv)
-	if err != nil {
-		return nil, err
-	}
-	if err := generation.WriteFileAtomic(a.path("keys", "signing.key"), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
-		return nil, err
-	}
-	if err := generation.WriteFileAtomic(a.path("keys", "nebula.key"), pki.MarshalNebulaPrivateKeyPEM(nebPriv), 0o640); err != nil {
-		return nil, err
-	}
-	a.sign = sign.NewEd25519Signer(priv)
+	pub := signer.Public().Key
+	a.sign = signer
 
 	th := sha256.Sum256([]byte(d.GetToken()))
 	body, err := sign.SignMessage(sign.PurposeEnroll, &apiv1.EnrollBody{Version: 1, NetworkFingerprint: d.GetNetworkFingerprint(),
@@ -141,7 +123,8 @@ func (a *Agent) Join(ctx context.Context, text, name, platform string, confirm f
 	a.chain = chain
 	a.state = &State{DeviceID: r.GetDeviceId(), DeviceName: name, NetworkName: d.GetNetworkName(),
 		Fingerprint: hex.EncodeToString(d.GetNetworkFingerprint()), NodeID: d.GetIssuerNodeId(), Endpoints: d.GetEndpoints(),
-		Pins: d.GetPins(), DeviceState: stateName(r.GetState()), APIPort: apiPort(d.GetEndpoints())}
+		Pins: d.GetPins(), DeviceState: stateName(r.GetState()), APIPort: apiPort(d.GetEndpoints()),
+		KeysCreatedMs: a.opt.Now().UnixMilli()}
 	for _, s := range chain.Signed(0) {
 		b, err := proto.Marshal(s)
 		if err != nil {
@@ -211,13 +194,21 @@ func urlHostPort(ep string) (string, error) {
 // configuration; Phase 1: the server nodes), then through the underlay endpoints (HTTPS fallback, plans/02).
 type client struct {
 	a       *Agent
-	osUser  string // for a local frontend (plans/13); empty for the agent
-	session string // session header value, or empty
+	osUser  string      // for a local frontend (plans/13); empty for the agent
+	session string      // session header value, or empty
+	signer  sign.Signer // nil: the current key of the agent
 	mu      sync.Mutex
 	https   map[string]*http.Client
 }
 
 func (a *Agent) newClient() *client { return &client{a: a, https: map[string]*http.Client{}} }
+
+// reset drops the HTTP clients (after a key rotation: they sign with the old key).
+func (c *client) reset() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.https = map[string]*http.Client{}
+}
 
 func (c *client) bases() []string {
 	var out []string
@@ -241,7 +232,11 @@ func (c *client) http(base string) *http.Client {
 	defer c.mu.Unlock()
 	h := c.https[base]
 	if h == nil {
-		h = apiclient.NewFor(c.a.state.Pins, c.a.sign, c.a.state.NodeID, c.osUser, c.session)
+		s := c.signer
+		if s == nil {
+			s = c.a.signer()
+		}
+		h = apiclient.NewFor(c.a.state.Pins, s, c.a.state.NodeID, c.osUser, c.session)
 		c.https[base] = h
 	}
 	return h
@@ -298,5 +293,5 @@ func (a *Agent) CallAs(ctx context.Context, osUser, session string, fn func(h *h
 // Identity is the identity of the enrolled device: its signing key, its device ID and the network ID of the
 // verified manifest chain.
 func (a *Agent) Identity() (signer sign.Signer, deviceID, networkID string) {
-	return a.sign, a.state.DeviceID, a.chain.Current().GetNetworkId()
+	return a.signer(), a.state.DeviceID, a.chain.Current().GetNetworkId()
 }
