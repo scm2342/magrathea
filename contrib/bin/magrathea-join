@@ -1,0 +1,4 @@
+#!/bin/sh
+# Enroll this device as the user magrathea, with the paths of contrib/systemd (the same as on NixOS).
+exec runuser -u magrathea -- /usr/local/bin/magrathea join -dir /var/lib/magrathea \
+  -nebula-socket /run/magrathea/nebula.sock -nebula-socket-group magrathea -tun-dev mg0 "$@"

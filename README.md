@@ -65,7 +65,7 @@ phases (refer to [the roadmap](plans/05-roadmap.md)). Do not use this release fo
 
 ## Requirements
 
-- Linux. Phase 1 is tested on NixOS with the NixOS module of this repository.
+- Linux with systemd. Phase 1 is tested on NixOS, with the NixOS module and with the files in `contrib/`.
 - Binaries for amd64, arm64, 386, armv6, armv7, riscv64, ppc64le, mips, mipsle, mips64 and mips64le. On the mips
   family, `magrathea server` is not available (no SQLite); these hosts can only be devices.
 - The server host needs a public address or host name, TCP 4242 (API) and UDP 4242 (Nebula) open.
@@ -121,19 +121,47 @@ sudo install -m 0755 magrathea-0.1.0-linux-amd64/magrathea /usr/local/bin/
 
 The public key is also in [`release/minisign.pub`](release/minisign.pub).
 
-Phase 1 has no packages with systemd units for other distributions. To use the tarball, make the units and users
-yourself. The NixOS module [`nix/module.nix`](nix/module.nix) shows them: one unit for Nebula
-(`magrathea nebula -config <dir>/current/nebula.yml`, with `CAP_NET_ADMIN`) and one unit for the agent or the
-node (without root). This installation is not tested yet.
+### Other Linux distributions (systemd)
+
+The tarball also contains `contrib/`: the systemd units, the users, the directories and the commands
+`magrathea-join` and `magrathea-server-init`. They make the same installation as the NixOS module. The VM test
+`plain-systemd` installs them on a system without the module. Run these commands in the unpacked directory:
+
+```sh
+sudo install -m 0755 magrathea contrib/bin/magrathea-join contrib/bin/magrathea-server-init /usr/local/bin/
+sudo cp contrib/sysusers.d/magrathea.conf /etc/sysusers.d/ && sudo systemd-sysusers
+sudo cp contrib/systemd/* /etc/systemd/system/ && sudo systemctl daemon-reload
+```
+
+On a **device**:
+
+```sh
+sudo cp contrib/tmpfiles.d/magrathea-agent.conf /etc/tmpfiles.d/ && sudo systemd-tmpfiles --create
+sudo systemctl enable --now magrathea-agent.path magrathea-nebula.path
+sudo usermod -a -G magrathea-users alice     # each user that uses login, admin and change; log in again
+```
+
+On a **server node**:
+
+```sh
+sudo cp contrib/tmpfiles.d/magrathea-server.conf /etc/tmpfiles.d/ && sudo systemd-tmpfiles --create
+sudo systemctl enable --now magrathea-server.path magrathea-server-nebula.path
+```
+
+Open TCP and UDP 4242 in the firewall of the server node. On the devices, do not block the interface `mg0`:
+the Nebula firewall enforces the policy. The path units start the services when the first configuration exists
+(after `magrathea-join` or `magrathea-server-init`). Then continue with the [quick start](#quick-start): the
+commands are the same as on NixOS.
 
 ## Quick start
 
-This example uses NixOS and three hosts: a server host `vpn.example.com`, the laptop of the owner `alice`, and a
+This example uses three hosts: a server host `vpn.example.com`, the laptop of the owner `alice`, and a
 server `db`.
 
 ### 1. Make the network (server host)
 
-Enable the node:
+Enable the node (on other distributions, enable the units of the server node, refer to
+[Installation](#other-linux-distributions-systemd)):
 
 ```nix
 services.magrathea.server.enable = true;
@@ -154,7 +182,7 @@ nodes. Without an offline root, use `-no-offline-root` (trust on first use).
 
 ### 2. Join the owner's laptop
 
-On the laptop:
+On the laptop (on other distributions: the units of a device, and `alice` in the group `magrathea-users`):
 
 ```nix
 services.magrathea.agent.enable = true;
@@ -188,7 +216,8 @@ magrathea admin profile put -name servers -outage-budget 72h
 magrathea admin token create -profile servers -mode holding -out db.mgjoin
 ```
 
-On `db` (with `services.magrathea.agent.enable = true`), copy `db.mgjoin` and join:
+On `db` (installed as a device: `services.magrathea.agent.enable = true`, or the units of a device), copy
+`db.mgjoin` and join:
 
 ```sh
 sudo magrathea-join -name db db.mgjoin

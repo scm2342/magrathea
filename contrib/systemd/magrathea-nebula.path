@@ -1,0 +1,9 @@
+[Unit]
+Description=Start Nebula when /var/lib/magrathea/current/nebula.yml exists
+
+[Path]
+PathExists=/var/lib/magrathea/current/nebula.yml
+Unit=magrathea-nebula.service
+
+[Install]
+WantedBy=multi-user.target

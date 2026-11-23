@@ -1,0 +1,5 @@
+#!/bin/sh
+# Make a network with this server node as the user magrathea, with the paths of contrib/systemd.
+exec runuser -u magrathea -- /usr/local/bin/magrathea server init -dir /var/lib/magrathea-server \
+  -api-port 4242 -nebula-port 4242 \
+  -nebula-socket /run/magrathea-server/nebula.sock -nebula-socket-group magrathea "$@"

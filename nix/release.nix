@@ -48,6 +48,8 @@ runCommand "magrathea-release-${version}" { } ''
     # A cross build puts the binary into bin/linux_<arch>/.
     install -m 0755 $(find ${build t}/bin -type f -name magrathea) $d/magrathea
     cp ${../README.md} $d/README.md
+    cp -r ${../contrib} $d/contrib
+    chmod -R u+w $d/contrib
     cp ${../LICENSE-MIT} $d/LICENSE-MIT
     cp ${../LICENSE-APACHE} $d/LICENSE-APACHE
     chmod 0644 $d/LICENSE-* $d/README.md

@@ -1,0 +1,13 @@
+[Unit]
+Description=Magrathea server node
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/magrathea server run -dir /var/lib/magrathea-server -metrics-listen 127.0.0.1:9464
+User=magrathea
+Group=magrathea
+UMask=0027
+NoNewPrivileges=yes
+Restart=always
+RestartSec=5

@@ -1,0 +1,18 @@
+[Unit]
+Description=Magrathea Nebula (data plane of this device)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/local/bin/magrathea nebula -config /var/lib/magrathea/current/nebula.yml
+User=magrathea-nebula
+Group=magrathea-nebula
+SupplementaryGroups=magrathea
+AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ReadWritePaths=/run/magrathea
+Restart=always
+RestartSec=2

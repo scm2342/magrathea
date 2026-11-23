@@ -1,0 +1,18 @@
+[Unit]
+Description=Magrathea server node Nebula (lighthouse)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/local/bin/magrathea nebula -config /var/lib/magrathea-server/nebula/current/nebula.yml
+User=magrathea-nebula
+Group=magrathea-nebula
+SupplementaryGroups=magrathea
+AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ReadWritePaths=/run/magrathea-server
+Restart=always
+RestartSec=2

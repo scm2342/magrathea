@@ -1,0 +1,9 @@
+[Unit]
+Description=Start the agent when /var/lib/magrathea/agent.json exists
+
+[Path]
+PathExists=/var/lib/magrathea/agent.json
+Unit=magrathea-agent.service
+
+[Install]
+WantedBy=multi-user.target

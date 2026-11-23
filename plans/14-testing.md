@@ -84,6 +84,12 @@ not use the compiler. The test measures again (at most 4 times, 10 s apart) whil
 agents. Steps: a policy, a changed policy, a revoked device. A difference in either direction (missing access,
 or access that the policy does not permit) fails the test.
 
+## Installation without NixOS
+
+`nix/tests/plain-systemd.nix`: two VMs without the NixOS module. The test installs the binary and the files of
+`contrib/` as `README.md` tells, makes a network, joins a device, and checks that no process runs as root and that
+only Nebula has `CAP_NET_ADMIN`. Then it logs in as a user through the agent socket and restarts the device.
+
 ## Resilience tests for one node (Phase 1 step 9h)
 
 `nix/tests/resilience-single.nix`: four VMs with the NixOS module (server node with its lighthouse, the owner's
