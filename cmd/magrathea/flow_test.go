@@ -115,12 +115,15 @@ func TestCLIFlow(t *testing.T) {
 	if !strings.Contains(out, "State: quarantined") {
 		t.Errorf("second join:\n%s", out)
 	}
-	// The session of the laptop (the same session file) does not work for another device (plans/13).
-	errOut := cliFails(t, "admin", "-dir", db, "token", "create", "-profile", "server")
-	if !strings.Contains(errOut, "unauthenticated") {
-		t.Errorf("session of another device: %s", errOut)
+	// A quarantined device can not call the admin service (ADR-0027 item 4).
+	if errOut := cliFails(t, "admin", "-dir", db, "token", "create", "-profile", "server"); !strings.Contains(errOut, "permission_denied") {
+		t.Errorf("admin from a quarantined device: %s", errOut)
 	}
 	adm("device", "approve", "db")
+	// The session of the laptop (the same session file) does not work for another device (plans/13).
+	if errOut := cliFails(t, "admin", "-dir", db, "token", "create", "-profile", "server"); !strings.Contains(errOut, "unauthenticated") {
+		t.Errorf("session of another device: %s", errOut)
+	}
 	policy := filepath.Join(base, "policy.mgpolicy")
 	if err := os.WriteFile(policy, []byte("allow from user:alice to device:db icmp, tcp/22\n"), 0o600); err != nil {
 		t.Fatal(err)

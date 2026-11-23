@@ -907,3 +907,66 @@ func TestAuditLog(t *testing.T) {
 		}
 	}
 }
+
+// TestInactiveDeviceOnlyAgentService: a pending or quarantined device (only the bootstrap certificate) can call
+// only the agent service and the enrollment status (ADR-0027 item 4); not the auth, admin and change services.
+func TestInactiveDeviceOnlyAgentService(t *testing.T) {
+	e := newEnv(t, 300*time.Millisecond)
+	ctx := context.Background()
+	owner := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, owner.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	phone := e.enroll(e.makeUserToken(owner, user, "holding"), "phone")
+	if phone.resp.GetState() == apiv1.DeviceState_DEVICE_STATE_ACTIVE {
+		t.Fatal("the phone is active")
+	}
+	hc := apiclient.New([][]byte{e.net.TLSPin}, phone.signer, e.net.NodeID)
+	auth := apiv1connect.NewAuthServiceClient(hc, e.url)
+	admin := apiv1connect.NewAdminServiceClient(hc, e.url)
+	change := apiv1connect.NewChangeServiceClient(hc, e.url)
+	for name, call := range map[string]func() error{
+		"GetCredentialKey": func() error {
+			_, err := auth.GetCredentialKey(ctx, connect.NewRequest(&apiv1.GetCredentialKeyRequest{}))
+			return err
+		},
+		"WhoAmI": func() error { _, err := auth.WhoAmI(ctx, connect.NewRequest(&apiv1.WhoAmIRequest{})); return err },
+		"ListDevices": func() error {
+			_, err := admin.ListDevices(ctx, connect.NewRequest(&apiv1.ListDevicesRequest{}))
+			return err
+		},
+		"PreviewChangeSet": func() error {
+			_, err := change.PreviewChangeSet(ctx, connect.NewRequest(&apiv1.PreviewChangeSetRequest{}))
+			return err
+		},
+	} {
+		if err := call(); connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Errorf("%s from a pending device: %v, want PermissionDenied", name, err)
+		}
+	}
+	if _, err := phone.client.GetManifests(ctx, connect.NewRequest(&apiv1.GetManifestsRequest{})); err != nil {
+		t.Errorf("agent service of a pending device: %v", err)
+	}
+	if _, err := apiv1connect.NewEnrollServiceClient(hc, e.url).GetEnrollmentStatus(ctx,
+		connect.NewRequest(&apiv1.GetEnrollmentStatusRequest{})); err != nil {
+		t.Errorf("enrollment status of a pending device: %v", err)
+	}
+	// The active device of the owner can call the auth service.
+	oc := apiclient.New([][]byte{e.net.TLSPin}, owner.signer, e.net.NodeID)
+	if _, err := apiv1connect.NewAuthServiceClient(oc, e.url).WhoAmI(ctx, connect.NewRequest(&apiv1.WhoAmIRequest{})); err != nil {
+		t.Errorf("WhoAmI of an active device: %v", err)
+	}
+}
+
+// makeUserToken makes a token for a new device of user and returns its value.
+func (e *env) makeUserToken(owner *agent, user, mode string) string {
+	e.t.Helper()
+	value, _ := NewToken(rand.Reader)
+	h := sha256.Sum256([]byte(value))
+	if res := e.changeSet(owner, op(&raftv1.CreateToken{Id: mustID(ids.Token), Hash: h[:], Kind: "user", UserId: user,
+		ApprovalMode: mode, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})); res.Rejected() {
+		e.t.Fatal(res.Reason)
+	}
+	return value
+}

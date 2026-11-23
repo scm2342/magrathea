@@ -119,6 +119,10 @@ Each device has two types of certificate. Both use the **same** identity key and
 - The API port also has admin, MCP and monitoring functions. Thus, the server authorizes each request also by
   the groups in the peer certificate. A peer with only `mg:bootstrap` can call only these functions: enrollment
   status, renewal, configuration download and OIDC login. It cannot query the overlay DNS (ADR-0027).
+  Phase 1 (step 9g): the server checks the state of the device of the signed request, also on the underlay. A
+  pending or quarantined device (it has only the bootstrap certificate) can call only `AgentService` and
+  `GetEnrollmentStatus`. Other calls get HTTP 403 (`permission_denied`). A suspended or revoked device can not
+  sign requests. The OIDC login comes later.
 - Nebula lighthouses answer host queries without a firewall check. Thus, a device with only a bootstrap
   certificate can learn the underlay addresses of other hosts. This is an accepted risk with a low effect: the
   firewall still blocks all traffic. We propose a group check for lighthouse queries to upstream Nebula.

@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -181,6 +182,14 @@ func deviceFrom(ctx context.Context) *device {
 // States in which a device can call the API. Suspended and revoked devices can not (plans/02).
 var callerStates = map[string]bool{"active": true, "pending": true, "quarantined": true}
 
+// inactiveAllowed reports whether a pending or quarantined device (only the bootstrap certificate, group
+// mg:bootstrap) can call the procedure at path: the agent service (renewal of the bootstrap certificate,
+// configuration, manifests, status, key rotation) and the enrollment status (ADR-0027 item 4).
+func inactiveAllowed(path string) bool {
+	return strings.HasPrefix(path, "/"+apiv1connect.AgentServiceName+"/") ||
+		path == apiv1connect.EnrollServiceGetEnrollmentStatusProcedure
+}
+
 // authenticate checks the signed request (plans/16) and puts the device into the context. Procedures in open can
 // be called without a signature.
 func (s *Server) authenticate(next http.Handler, open ...string) http.Handler {
@@ -200,6 +209,11 @@ func (s *Server) authenticate(next http.Handler, open ...string) http.Handler {
 		if err != nil {
 			s.log.Info("signed request refused", "path", r.URL.Path, "remote", r.RemoteAddr, "error", err)
 			http.Error(w, "unauthenticated", http.StatusUnauthorized)
+			return
+		}
+		if d.state != "active" && !inactiveAllowed(r.URL.Path) {
+			s.log.Info("request of an inactive device refused", "path", r.URL.Path, "device", d.id, "state", d.state)
+			http.Error(w, "the device is "+d.state+": only the agent service", http.StatusForbidden)
 			return
 		}
 		sess, err := s.verifySessionHeader(r, d)
