@@ -153,3 +153,16 @@ with the context.
     contains the base revision, so each rebase makes all approvals invalid, also when the effects do not change.
     The server rebases automatically; the author signs the rebased change set again, and the approvers approve
     again (one click if the effects did not change). Plan 11 is updated.
+
+### Questions from Phase 1 step 9i (release)
+
+71. ~~Release before the move to GitHub~~ (09, ADR-0034): **Decision (2026-11-23):** step 9i makes a local
+    release build: `nix build .#release` (static Linux tarballs, `SHA256SUMS`) and the devshell command
+    `release-sign` (minisign). No upload. GitHub Releases and keyless `cosign` come with the move to GitHub and
+    CI. Plan 09 is updated.
+72. ~~Custody of the release key~~ (09, question 18): **Decision (2026-11-23):** the user makes the minisign key
+    offline (`minisign -G`, with a passphrase) and keeps the secret key offline. Only the public key goes into the
+    repository (`release/minisign.pub`); the agent binary contains it for the self-update. Agents never see the
+    secret key.
+73. ~~Version scheme~~ (09): **Decision (2026-11-23):** SemVer from git tags (`v0.1.0`, …; Phase 1 is `v0.1.0`).
+    Builds without a release tag have the version `<next>-dev+<commit>`. Plan 09 is updated.
