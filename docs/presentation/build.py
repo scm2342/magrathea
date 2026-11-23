@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-11-22"
+DATE = "2026-11-23"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -108,7 +108,7 @@ def footer(slide):
     global _slide_no
     _slide_no += 1
     add_text(slide, MARGIN, H - Inches(0.45), Inches(8), Inches(0.3),
-             [f"Magrathea – concept – {DATE}"], size=10, color=GREY, bullets=False)
+             [f"Magrathea – {DATE}"], size=10, color=GREY, bullets=False)
     add_text(slide, W - MARGIN - Inches(1), H - Inches(0.45), Inches(1), Inches(0.3),
              [str(_slide_no)], size=10, color=GREY, bullets=False, align=PP_ALIGN.RIGHT)
 
@@ -191,6 +191,28 @@ def table(slide, left, top, width, header_row, rows, col_widths, size=13, row_h=
     return tbl
 
 
+def code(slide, left, top, width, height, lines, size=12):
+    """A code block: monospace text on a light background."""
+    shp = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, left, top, width, height)
+    shp.fill.solid()
+    shp.fill.fore_color.rgb = GREY_LIGHT
+    shp.line.color.rgb = GREY
+    shp.line.width = Pt(0.75)
+    tf = shp.text_frame
+    tf.word_wrap = True
+    tf.vertical_anchor = MSO_ANCHOR.TOP
+    tf.margin_left = tf.margin_right = Inches(0.12)
+    tf.margin_top = Inches(0.08)
+    for i, text in enumerate(lines):
+        p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+        p.alignment = PP_ALIGN.LEFT
+        p.space_after = Pt(1)
+        run = p.add_run()
+        run.text = text
+        style_run(run, size, GREY if text.startswith("#") else INK, font=MONO)
+    return shp
+
+
 def callout(slide, left, top, width, height, title, text, fill=SAND_LIGHT, line=SAND, size=15):
     shp = box(slide, left, top, width, height, [title, text], fill=fill, line=line, size=size,
               align=PP_ALIGN.LEFT)
@@ -214,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept and plan", f"Status: draft – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phase 1 implemented (v0.1.0) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -230,7 +252,7 @@ add_text(s, MARGIN, BODY_TOP, Inches(7.4), Inches(5.2), [
 callout(s, Inches(8.4), BODY_TOP + Inches(0.2), Inches(4.3), Inches(4.4),
         "Magrathea gives:",
         "• central certificates and policy\n• short-lived certificates with automatic renewal\n"
-        "• no single point of failure\n• onboarding in less than one minute\n• TUI, web GUI and Android app",
+        "• no single point of failure\n• onboarding in less than one minute\n• later: TUI, web GUI and Android app",
         fill=TEAL_LIGHT, line=TEAL, size=18)
 
 # 3 Design goals
@@ -303,7 +325,7 @@ for i in range(2):
              color=TEAL, bullets=False, align=PP_ALIGN.CENTER)
 
 cli_top = cl_top + cl_h + Inches(1.0)
-clients = [("magrathea agent", "+ nebula child process"), ("magrathea agent", "+ external nebula (distro)"),
+clients = [("magrathea agent", "+ magrathea nebula (2 units)"), ("CLI of the users", "login, admin, change (Phase 1)"),
            ("Android app", "VpnService + Nebula library"), ("TUI / web GUI / MCP", "admin, user, AI tools")]
 cw = Inches(2.75)
 cgap = (cl_w - 4 * cw) / 3
@@ -314,6 +336,214 @@ for i, (a, b) in enumerate(clients):
 add_text(s, cl_left, cl_top + cl_h + Inches(0.2), cl_w, Inches(0.5),
          ["API through Nebula (primary)  ·  public HTTPS (enrollment and last fallback)"],
          size=13, color=NAVY, bullets=False, align=PP_ALIGN.CENTER)
+
+# 5a Roles
+s = new_slide("What do server, agent and nebula mean?", "Phase 1, ADR-0009")
+roles = [
+    ("magrathea server", "the server node", TEAL_LIGHT, TEAL, [
+        "CA of the node: issues and renews all certificates",
+        "API: TCP 4242 (TLS with pins, signed requests)",
+        "State: Raft (one voter in Phase 1) + SQLite",
+        "Policy compiler: a Nebula config for each host",
+        "Audit log, issue log, metrics on 127.0.0.1:9464",
+        "User magrathea, no capabilities",
+    ]),
+    ("magrathea nebula", "the data plane", WHITE, NAVY, [
+        "Nebula as a library in the same binary",
+        "On the server host: the lighthouse (UDP 4242)",
+        "On a device: the tunnel interface mg0",
+        "Starts from the last configuration on the disk",
+        "Never needs Magrathea to start or to operate",
+        "User magrathea-nebula, only CAP_NET_ADMIN",
+    ]),
+    ("magrathea agent", "on each device", SAND_LIGHT, SAND, [
+        "join: enrollment with a join file or MGJ1 text",
+        "Renewal, configuration download, generations",
+        "Reloads Nebula through its control socket",
+        "Dead-man rollback of a bad configuration",
+        "Agent socket for the CLI of the users",
+        "User magrathea, no capabilities",
+    ]),
+]
+cw3 = (W - 2 * MARGIN - Inches(0.6)) / 3
+for i, (name, sub, fill, line, items) in enumerate(roles):
+    x = MARGIN + i * (cw3 + Inches(0.3))
+    box(s, x, BODY_TOP, cw3, Inches(0.8), [name, sub], fill=fill, line=line, size=17)
+    add_text(s, x, BODY_TOP + Inches(0.95), cw3, Inches(3.3), items, size=14)
+add_text(s, MARGIN, BODY_TOP + Inches(4.35), W - 2 * MARGIN, Inches(1.4), [
+    "One binary, two systemd units for each role: Nebula and the Magrathea process. A failure of Magrathea does "
+    "not stop the tunnels.",
+    "The users run magrathea login, admin and change as normal users. The agent signs for them through its socket.",
+    "No process runs as root. Root is only necessary for the installation and for magrathea-join / -server-init.",
+], size=14)
+
+# 5b Minimal network
+s = new_slide("A minimal network (Phase 1)", "README.md – quick start")
+srv_x, srv_y = MARGIN, BODY_TOP + Inches(0.2)
+box(s, srv_x, srv_y, Inches(3.9), Inches(0.55), ["server host  vpn.example.com"], fill=NAVY, line=NAVY,
+    size=15, color=WHITE)
+box(s, srv_x, srv_y + Inches(0.65), Inches(3.9), Inches(0.75), ["magrathea server", "TCP 4242 – overlay 10.87.0.1"],
+    size=14)
+box(s, srv_x, srv_y + Inches(1.5), Inches(3.9), Inches(0.75), ["magrathea nebula", "lighthouse – UDP 4242"],
+    fill=WHITE, line=NAVY, size=14)
+dx = Inches(8.2)
+for name, ip, yy in [("laptop of alice (owner)", "10.87.0.16 – active", srv_y),
+                     ("db (server)", "10.87.0.17 – holding → active", srv_y + Inches(2.4))]:
+    box(s, dx, yy, Inches(4.5), Inches(0.55), [name], fill=NAVY, line=NAVY, size=15, color=WHITE)
+    box(s, dx, yy + Inches(0.65), Inches(2.15), Inches(0.75), ["agent", ip], fill=SAND_LIGHT, line=SAND, size=13)
+    box(s, dx + Inches(2.35), yy + Inches(0.65), Inches(2.15), Inches(0.75), ["nebula", "mg0"], fill=WHITE,
+        line=NAVY, size=13)
+arrow(s, dx - Inches(0.05), srv_y + Inches(1.0), srv_x + Inches(3.95), srv_y + Inches(1.0), color=TEAL, both=True)
+add_text(s, Inches(4.6), srv_y + Inches(0.55), Inches(3.5), Inches(0.5), ["join: HTTPS + pins; then the API"],
+         size=12, color=TEAL, bullets=False, align=PP_ALIGN.CENTER)
+arrow(s, dx - Inches(0.05), srv_y + Inches(3.4), srv_x + Inches(3.95), srv_y + Inches(1.9), color=TEAL, both=True)
+add_text(s, Inches(4.5), srv_y + Inches(2.9), Inches(2.4), Inches(0.6), ["renewal, config (overlay)"],
+         size=12, color=TEAL, bullets=False)
+arrow(s, Inches(11.6), srv_y + Inches(1.45), Inches(11.6), srv_y + Inches(2.35), color=CORAL, both=True, width=2.5)
+add_text(s, Inches(9.4), srv_y + Inches(1.6), Inches(2.1), Inches(0.6), ["Nebula tunnel (policy)"],
+         size=12, color=CORAL, bullets=False, align=PP_ALIGN.RIGHT)
+add_text(s, MARGIN, BODY_TOP + Inches(4.35), Inches(5.9), Inches(1.2), [
+    "One server host with a public address: the node and the only lighthouse.",
+    "Devices: one agent and one Nebula each. No inbound port on the devices.",
+], size=14)
+add_text(s, Inches(6.9), BODY_TOP + Inches(4.35), Inches(5.83), Inches(1.2), [
+    "The owner administers from the own laptop: magrathea admin …",
+    "Default deny: only the policy and the API invariants permit traffic.",
+], size=14)
+
+# 5c Setup NixOS
+s = new_slide("Setup step by step: NixOS", "nix/module.nix")
+code(s, MARGIN, BODY_TOP, Inches(6.0), Inches(2.05), [
+    "# flake.nix",
+    "inputs.magrathea.url =",
+    "  \"git+https://<repository>?ref=refs/tags/v0.1.0\";",
+    "modules = [ magrathea.nixosModules.magrathea … ];",
+    "",
+    "# server host",
+    "services.magrathea.server.enable = true;",
+], size=12)
+code(s, MARGIN, BODY_TOP + Inches(2.2), Inches(6.0), Inches(1.15), [
+    "# each device; users: the users of the CLI",
+    "services.magrathea.agent.enable = true;",
+    "services.magrathea.agent.users = [ \"alice\" ];",
+], size=12)
+add_text(s, MARGIN, BODY_TOP + Inches(3.55), Inches(6.0), Inches(2.0), [
+    "The module makes the users, the directories, four units and opens TCP/UDP 4242 on the server.",
+    "It adds the commands magrathea-server-init and magrathea-join.",
+    "Tested: VM tests e2e-basic, resilience-single.",
+], size=13)
+add_text(s, Inches(6.9), BODY_TOP, Inches(5.83), Inches(0.4), ["!Then"], size=15, bullets=False)
+code(s, Inches(6.9), BODY_TOP + Inches(0.45), Inches(5.83), Inches(3.0), [
+    "# server host: network, owner invitation",
+    "sudo magrathea-server-init -network home \\",
+    "  -owner alice -endpoint vpn.example.com \\",
+    "  -root-key /root/magrathea-root.key",
+    "# → fingerprint + owner.mgjoin; root key offline",
+    "",
+    "# laptop: join (compare the fingerprint)",
+    "sudo magrathea-join -name laptop owner.mgjoin",
+    "",
+    "# laptop, as alice",
+    "magrathea credential setup",
+    "magrathea login",
+], size=12)
+
+# 5d Setup other distributions
+s = new_slide("Setup step by step: other Linux distributions", "contrib/")
+add_text(s, MARGIN, BODY_TOP - Inches(0.05), Inches(6.4), Inches(0.35), ["!All hosts (in the unpacked release tarball)"],
+         size=14, bullets=False)
+code(s, MARGIN, BODY_TOP + Inches(0.3), Inches(6.4), Inches(1.75), [
+    "minisign -Vm SHA256SUMS -P RWTKfJh+…UZm9lJAkMUpGHu",
+    "sha256sum -c --ignore-missing SHA256SUMS",
+    "sudo install -m 0755 magrathea contrib/bin/* /usr/local/bin/",
+    "sudo cp contrib/sysusers.d/* /etc/sysusers.d/",
+    "sudo systemd-sysusers",
+    "sudo cp contrib/systemd/* /etc/systemd/system/",
+    "sudo systemctl daemon-reload",
+], size=11)
+add_text(s, MARGIN, BODY_TOP + Inches(2.1), Inches(6.4), Inches(0.35), ["!Server host"], size=14, bullets=False)
+code(s, MARGIN, BODY_TOP + Inches(2.45), Inches(6.4), Inches(1.25), [
+    "sudo cp contrib/tmpfiles.d/magrathea-server.conf /etc/tmpfiles.d/",
+    "sudo systemd-tmpfiles --create",
+    "sudo systemctl enable --now \\",
+    "  magrathea-server.path magrathea-server-nebula.path",
+], size=11)
+add_text(s, MARGIN, BODY_TOP + Inches(3.75), Inches(6.4), Inches(0.35), ["!Each device"], size=14, bullets=False)
+code(s, MARGIN, BODY_TOP + Inches(4.1), Inches(6.4), Inches(1.45), [
+    "sudo cp contrib/tmpfiles.d/magrathea-agent.conf /etc/tmpfiles.d/",
+    "sudo systemd-tmpfiles --create",
+    "sudo systemctl enable --now \\",
+    "  magrathea-agent.path magrathea-nebula.path",
+    "sudo usermod -a -G magrathea-users alice",
+], size=11)
+add_text(s, Inches(7.3), BODY_TOP, Inches(5.43), Inches(5.5), [
+    "!The same installation as the NixOS module",
+    "Users magrathea and magrathea-nebula; group magrathea-users for the CLI.",
+    "Path units start the services when the first configuration exists.",
+    "Nebula: only CAP_NET_ADMIN. Agent and node: no capabilities. Nothing as root.",
+    "!Firewall",
+    "Server host: open TCP and UDP 4242.",
+    "Devices: do not block mg0. The Nebula firewall enforces the policy.",
+    "!Then",
+    "The same commands as on NixOS: magrathea-server-init, magrathea-join, credential setup, login.",
+    "!Tested",
+    "VM test plain-systemd: the binary and contrib/ on a system without the module.",
+], size=14)
+
+# 5e Quick start: devices and policy
+s = new_slide("Quick start: add devices and a policy", "README.md")
+code(s, MARGIN, BODY_TOP, Inches(6.3), Inches(3.45), [
+    "# laptop (alice): profile and token",
+    "magrathea admin profile put -name servers \\",
+    "  -outage-budget 72h",
+    "magrathea admin token create -profile servers \\",
+    "  -mode holding -out db.mgjoin",
+    "",
+    "# db: join → quarantined, shows a code",
+    "sudo magrathea-join -name db db.mgjoin",
+    "",
+    "# laptop: compare the code, approve",
+    "magrathea admin device list",
+    "magrathea admin device approve db",
+    "",
+    "# laptop: policy (default deny)",
+    "magrathea admin policy set home.mgpolicy",
+], size=12)
+add_text(s, Inches(7.2), BODY_TOP, Inches(5.53), Inches(0.4), ["!home.mgpolicy"], size=15, bullets=False)
+code(s, Inches(7.2), BODY_TOP + Inches(0.45), Inches(5.53), Inches(0.7), [
+    "allow from user:alice to any icmp, tcp/22",
+    "allow from group:web to device:db tcp/5432",
+], size=12)
+add_text(s, Inches(7.2), BODY_TOP + Inches(1.7), Inches(5.53), Inches(3.8), [
+    "!Daily tasks",
+    "admin group create web; admin device groups web1 web",
+    "admin device suspend | activate | revoke <name>",
+    "change list | show <n> | rollback <n>",
+    "admin audit list -since 24h",
+    "!Each change",
+    "is a change set, signed by the device of the admin, and a new revision in a hash chain.",
+], size=14)
+
+# 5f More lighthouses
+s = new_slide("More than one lighthouse", "plans/02, 08; Phase 3")
+box(s, MARGIN, BODY_TOP, Inches(5.9), Inches(0.8), ["Phase 1: one lighthouse",
+    "the Nebula of the server node"], fill=CORAL_LIGHT, line=CORAL, size=16)
+add_text(s, MARGIN, BODY_TOP + Inches(1.0), Inches(5.9), Inches(4.4), [
+    "Each device has the server node in static_host_map and in lighthouse.hosts.",
+    "Tunnels continue when the lighthouse is down (G1). New tunnels need it.",
+    "Magrathea makes the Nebula config of each host. A lighthouse that you add by hand is not in these configs.",
+    "The profile flag lighthouse exists in the state, but Phase 1 does not use it yet.",
+    "!Thus: more lighthouses need Phase 3.",
+], size=15)
+box(s, Inches(6.9), BODY_TOP, Inches(5.83), Inches(0.8), ["Phase 3: each server node is a lighthouse",
+    "magrathea server + magrathea nebula on each"], fill=TEAL_LIGHT, line=TEAL, size=16)
+add_text(s, Inches(6.9), BODY_TOP + Inches(1.0), Inches(5.83), Inches(4.4), [
+    "A new node joins with a signed invitation; the manifest gets its key and CA.",
+    "Each node: own CA, own SQLite replica, own lighthouse and relay.",
+    "Agents get all nodes in static_host_map, lighthouse.hosts and the API endpoints.",
+    "Raft: 3 or 5 voters, more non-voters. Renewals from any one node (G2).",
+    "Later: lighthouses and relays without Magrathea through the profile flags lighthouse and relay.",
+], size=15)
 
 # 6 PKI
 s = new_slide("PKI: one CA for each node", "ADR-0006")
@@ -571,15 +801,15 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.83), Inches(5.3), [
 # 9f Monitoring
 s = new_slide("Monitoring", "ADR-0023")
 table(s, MARGIN, BODY_TOP, Inches(6.6), ["Signal", "How"], [
-    ["!Prometheus", "/metrics on each server (Nebula IP, mg:monitoring, token); agent on 127.0.0.1; Nebula stats included"],
-    ["!Logs", "log/slog, JSON or text, stdout/journald, OTLP; ring buffer on each node"],
-    ["!OpenTelemetry", "OTLP traces, metrics, logs; trace context agent → server → leader"],
-    ["!Health", "/healthz, /readyz"],
+    ["!Prometheus", "Phase 1: node 127.0.0.1:9464 (optional token), agent 127.0.0.1:9465. Later: Nebula IP + mg:monitoring, Nebula stats"],
+    ["!Logs", "Phase 1: log/slog, JSON or text, journald; audit log separate. Later: OTLP, ring buffer"],
+    ["!OpenTelemetry", "Later: OTLP traces, metrics, logs; trace context agent → server → leader"],
+    ["!Health", "/healthz, /readyz on the metrics port and on the API port (Phase 1)"],
 ], [1.6, 5.0], size=13, row_h=0.75)
 add_text(s, MARGIN, BODY_TOP + Inches(3.95), Inches(6.6), Inches(1.5), [
     "Exporters never block. Each node exports itself.",
     "No secrets; no names or emails in labels by default.",
-    "User devices: only in debug mode.",
+    "User devices: metrics on 127.0.0.1; remote access only in debug mode.",
 ], size=14)
 box(s, Inches(7.5), BODY_TOP, Inches(5.23), Inches(2.3),
     ["magrathea monitor (admin workstation)",
@@ -588,7 +818,7 @@ box(s, Inches(7.5), BODY_TOP, Inches(5.23), Inches(2.3),
      "top: live summary in the terminal"],
     fill=WHITE, line=NAVY, size=15, align=PP_ALIGN.LEFT)
 add_text(s, Inches(7.5), BODY_TOP + Inches(2.55), Inches(5.23), Inches(2.8), [
-    "Uses the admin session through Nebula, like magrathea mcp.",
+    "Later phase. Uses the admin session through Nebula, like magrathea mcp.",
     "Continues when a node is not reachable.",
     "We supply Grafana dashboards and alert rules.",
     "nix run .#monitoring-stack: local Prometheus, Grafana, Loki, Tempo.",
@@ -607,35 +837,37 @@ table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["#", "Guarantee", "Mechanism in Magr
     ["G8", "Permanent loss of nodes or quorum", "Non-voters, recover --from-local."],
 ], [0.6, 5.0, 6.4], size=14, row_h=0.5)
 add_text(s, MARGIN, BODY_TOP + Inches(4.75), W - 2 * MARGIN, Inches(0.6), [
-    "NixOS VM tests in CI: kill nodes, partition the cluster, kill -9 the agent, laptop offline > L, clock error."],
+    "NixOS VM tests (local check): one node done – outage for B, kill -9 agent, restart, offline > L, clock ±30 min. "
+    "More nodes: Phase 3."],
     size=14, color=GREY, bullets=False)
 
 # 11 Security (1/2)
 s = new_slide("Security (1/2): infrastructure", "always on the agenda")
 table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Threat", "Countermeasure", "State"], [
-    ["Attacker gets access to a node / CA key", "One CA for each node. Remove it from the bundle. Later: TPM/HSM.", "proposed"],
-    ["Unauthorized node joins the cluster", "Signed cluster manifest with a version (offline root by default).", "proposed"],
-    ["Compromised node forges admin changes", "Change sets signed by users; each node verifies them (ADR-0027).", "proposed"],
-    ["False API caller", "Nebula certificate + request signature with the identity key.", "proposed"],
-    ["Admin error or stolen admin account", "Change review, risk classes, step-up, four-eyes, revisions, audit log.", "accepted"],
-    ["Change of the audit history", "Hash chain of the revisions.", "accepted"],
-    ["Supply chain", "Reproducible Nix builds, cosign, SLSA, SBOM. No unsigned self-update.", "planned"],
-    ["Attack on the public endpoint", "Only enrollment + fallback renewal. Rate limits. Security review.", "planned"],
-    ["Isolated node issues to revoked devices", "After max_replica_staleness = B, the node stops all renewals.", "proposed"],
-    ["Telemetry leaks data", "Only through Nebula + token; no secrets; no names in labels by default.", "accepted"],
+    ["Attacker gets access to a node / CA key", "One CA for each node. Remove it from the bundle. Later: TPM/HSM.", "Phase 3"],
+    ["Unauthorized node joins the cluster", "Signed cluster manifest with a version (offline root by default).", "Phase 1 ✓"],
+    ["Compromised node forges admin changes", "Change sets signed by users; the FSM verifies them (ADR-0027).", "Phase 1 ✓"],
+    ["False API caller", "Request signature with the device key, replay check, overlay source check.", "Phase 1 ✓"],
+    ["Admin error or stolen admin account", "Revisions, rollback, audit log, TOTP (Phase 1). Risk classes, four-eyes later.", "partly"],
+    ["Change of the audit history", "Hash chain of the revisions.", "Phase 1 ✓"],
+    ["Supply chain", "Reproducible Nix builds, minisign (Phase 1). cosign, SLSA, SBOM later.", "partly"],
+    ["Attack on the public endpoint", "Only enrollment + agent API. Rate limits, delays, alerts.", "Phase 1 ✓"],
+    ["Isolated node issues to revoked devices", "After max_replica_staleness = B, the node stops all renewals.", "Phase 3"],
+    ["Telemetry leaks data", "Metrics only on 127.0.0.1, optional token; no secrets, no names in labels.", "Phase 1 ✓"],
 ], [3.6, 6.8, 1.4], size=13, row_h=0.44)
 
 # 11b Security (2/2)
 s = new_slide("Security (2/2): clients, users and AI", "always on the agenda")
 table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Threat", "Countermeasure", "State"], [
-    ["Stolen device", "Short lifetime, suspend, blocklist. Later: key in TPM / Keystore.", "proposed"],
-    ["Leaked join token", "Token in the URL fragment, hash only, expiry, single use, rate limits, audit.", "proposed"],
-    ["Join link from an attacker", "Confirmation screen: organization, network, effects. Never automatic.", "proposed"],
+    ["Stolen device", "Short lifetime, suspend, revoke + blocklist (Phase 1). Later: key in TPM / Keystore.", "Phase 1 ✓"],
+    ["Leaked join token", "Hash only, expiry, uses, rate limits, audit (Phase 1). URL fragment: Phase 7.", "Phase 1 ✓"],
+    ["Join link from an attacker", "Confirmation with the network fingerprint in the CLI. Never automatic.", "Phase 1 ✓"],
     ["Malicious client or user override", "No control on the client: certificates, gateways, other hosts (ADR-0014).", "accepted"],
-    ["False DNS answers in the overlay", "Answers only from Nebula IPs of known DNS hosts.", "proposed"],
+    ["False DNS answers in the overlay", "Answers only from Nebula IPs of known DNS hosts.", "Phase 2"],
     ["Prompt injection through MCP", "MCP only proposes. A human approves the diff from Magrathea in a Magrathea UI.", "accepted"],
     ["Secrets go to the LLM provider", "Keys and tokens never go through MCP. Admin can hide fields.", "accepted"],
     ["Abuse of the debug mode", "Opt-in by the user, time limit, read-only, visible queries, audit log.", "accepted"],
+    ["Device with only a bootstrap certificate", "Only the agent API (server check) and the API port (firewall).", "Phase 1 ✓"],
 ], [3.6, 6.8, 1.4], size=13, row_h=0.5)
 
 # 12 Ease of use
@@ -670,9 +902,10 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.8), Inches(5.3), right, size=15)
 s = new_slide("Platforms, build and distribution", "ADR-0005, 0010–0013")
 add_text(s, MARGIN, BODY_TOP, Inches(4.6), Inches(5.3), [
     "!Nix flake",
-    "flake-parts, numtide/devshell, treefmt-nix, git-hooks.nix",
+    "flake-parts, numtide/devshell, local pre-push hook",
     "Static Go binary (no cgo). The same binary in all formats.",
-    "nix flake check: tests, lint, NixOS VM tests.",
+    "check: tests, lint, NixOS VM tests, release build.",
+    "Release: 11 Linux tarballs, SHA256SUMS, minisign.",
     "!Not used",
     "AppImage, Flatpak, Snap: no system service, no TUN.",
     "DMG: only for a later macOS .app.",
@@ -682,11 +915,12 @@ for i, (n, name) in enumerate(order):
     box(s, Inches(5.5) + i * Inches(2.45), BODY_TOP, Inches(2.3), Inches(0.75), [f"Platform stage {n}", name],
         fill=CORAL_LIGHT if n == "1" else TEAL_LIGHT, line=CORAL if n == "1" else TEAL, size=14)
 table(s, Inches(5.5), BODY_TOP + Inches(1.0), Inches(7.23), ["Channel stage", "Channels"], [
-    ["!start", "GitHub Releases, flake + cache, OCI (ghcr.io), Homebrew tap, Scoop, F-Droid (own + main), APK"],
+    ["!now (v0.1.0)", "local release: tarballs with contrib/ (systemd), flake + NixOS module"],
+    ["!start (GitHub)", "GitHub Releases, flake + cache, OCI (ghcr.io), Homebrew tap, Scoop, F-Droid (own + main), APK"],
     ["!later", "hosted deb/rpm/apk repositories (service), AUR, nixpkgs, homebrew-core, FreeBSD ports"],
     ["!delayed: purchase", "notarized macOS .pkg, signed MSI + winget, Google Play, iOS"],
-], [1.6, 5.6], size=14, row_h=0.85,
-      highlight={0: TEAL_LIGHT, 2: SAND_LIGHT})
+], [1.6, 5.6], size=13, row_h=0.7,
+      highlight={0: CORAL_LIGHT, 1: TEAL_LIGHT, 3: SAND_LIGHT})
 
 # 14 Trade-offs
 s = new_slide("Trade-offs and deficiencies", "what we accept")
@@ -727,8 +961,10 @@ for i, (n, name, desc) in enumerate(phases):
     r, c = divmod(i, cols)
     x = MARGIN + c * (bw + gx)
     yy = BODY_TOP + Inches(0.1) + r * (bh + Inches(0.4))
-    fill, line = (CORAL_LIGHT, CORAL) if n == "0" else (TEAL_LIGHT, TEAL)
-    box(s, x, yy, bw, bh, [f"Phase {n}", name, desc], fill=fill, line=line, size=15)
+    done = n in ("0", "1")
+    fill, line = (GREY_LIGHT, GREY) if done else ((CORAL_LIGHT, CORAL) if n == "2" else (TEAL_LIGHT, TEAL))
+    box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "2" else "")), name, desc],
+        fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.45), W - 2 * MARGIN, Inches(0.6), [
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
@@ -783,42 +1019,46 @@ for i in range(ncol):
 # 17 Open questions
 s = new_slide("Open questions", "plans/06")
 add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
-    "!Before Phase 0 and Phase 1",
-    "None. All questions for these phases are answered.",
+    "!Phase 0 and Phase 1",
+    "All answered, also the release (71–73): local build, offline minisign key, SemVer.",
+    "!Phase 2",
+    "The questions of Phase 2 come as the next batch.",
 ], size=16)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Later",
     "Signature on the .well-known descriptor (63)",
     "Routers: OpenWrt, size, packages (64)",
     "Which package hosting service (17)",
+    "Passkey step-up for critical changes (69, from Phase 6)",
     "!Ideas",
     "8 ideas in ideas/ (ADR-0031)",
 ], size=16)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.7), Inches(1.0), ["Phase 0", "Spikes – first tests"],
-    fill=CORAL_LIGHT, line=CORAL, size=18)
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phase 1 implemented", "release v0.1.0 (signed tag)"],
+    fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
-    "Plans 01–14, ADR-0001 to ADR-0034, ideas, AGENTS.md",
-    "Security review: hardening in ADR-0027",
-    "Roadmap in 10 small phases (ADR-0028)",
-    "Open questions answered, except 17, 63, 64 (later phases)",
-    "Test plan; network tests in NixOS VMs (ADR-0032)",
-    "Nix flake, Nebula 1.12.0 pinned, smoke VM test",
+    "Phase 0 spikes: all assumptions about Nebula verified (plans/spikes)",
+    "One server node: CA, Raft + SQLite, policy compiler, API",
+    "Enrollment, renewal, revocation, key rotation, bootstrap fallback",
+    "Signed change sets, revisions, rollback, audit log",
+    "Owner with password, TOTP, recovery codes; CLI through the agent socket",
+    "Rate limits, metrics, health, dead-man rollback, clock correction",
+    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd",
+    "Release: 11 Linux tarballs, minisign; NixOS module; contrib/ for systemd",
 ], size=14)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "Phase 0 spikes: two-certs first (ADR-0007), then hot-reload and multi-CA.",
-    "Gitea only for git hosting; checks run locally (ADR-0034).",
-    "!Risks to verify in Phase 0",
-    "Multi-CA bundle and CA removal",
-    "Certificate change with the same IP and key",
-    "Hot reload without loss of tunnels",
-    "Re-adoption of the Nebula child process",
-    "Static builds without cgo for all targets",
-    "Exit nodes without routing loops; more than one gateway",
+    "Phase 1 exit test: about 10 hosts for 2 weeks on v0.1.0 (in parallel).",
+    "Phase 2: open questions first; then TUI, more users and roles, approval mode, review with effects, "
+    "overlay DNS, MCP through stdio.",
+    "!Limits of Phase 1",
+    "One server node, thus one lighthouse (more: Phase 3)",
+    "Linux only; CLI only",
+    "Self-approval only; no risk classes yet",
+    "No public upload of releases before the move to GitHub",
 ], size=14)
 
 out = sys.argv[1] if len(sys.argv) > 1 else "magrathea.pptx"
