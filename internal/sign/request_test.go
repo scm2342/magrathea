@@ -2,6 +2,7 @@ package sign
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -29,13 +30,13 @@ func setup(t *testing.T) (Signer, *RequestVerifier, *fakeClock, func(KeyID) (Pub
 
 func TestRequestRoundTripAndReplay(t *testing.T) {
 	s, v, clk, lookup := setup(t)
-	h, err := SignRequest(s, "POST", "/magrathea.api.v1.AgentService/Renew", "node_a", []byte("body"), clk.t, nil)
+	h, err := SignRequest(s, "POST", "/magrathea.api.v1.AgentService/Renew", "node_a", "", []byte("body"), clk.t, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := v.Verify(h, "POST", "/magrathea.api.v1.AgentService/Renew", []byte("body"), lookup)
-	if err != nil || id != s.Public().ID() {
-		t.Fatalf("Verify = %v, %v", id, err)
+	got, err := v.Verify(h, "POST", "/magrathea.api.v1.AgentService/Renew", []byte("body"), lookup)
+	if err != nil || got.KeyID != s.Public().ID() || got.OSUser != "" {
+		t.Fatalf("Verify = %v, %v", got, err)
 	}
 	if _, err := v.Verify(h, "POST", "/magrathea.api.v1.AgentService/Renew", []byte("body"), lookup); !errors.Is(err, ErrReplay) {
 		t.Fatalf("replay accepted: %v", err)
@@ -51,7 +52,7 @@ func TestRequestRejections(t *testing.T) {
 	s, v, clk, lookup := setup(t)
 	path := "/magrathea.api.v1.AgentService/Renew"
 	sign := func(node string, at time.Time) string {
-		h, err := SignRequest(s, "POST", path, node, []byte("body"), at, nil)
+		h, err := SignRequest(s, "POST", path, node, "", []byte("body"), at, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,7 +78,7 @@ func TestRequestRejections(t *testing.T) {
 		}
 	}
 	other := newSigner(t)
-	h, _ := SignRequest(other, "POST", path, "node_a", []byte("body"), clk.t, nil)
+	h, _ := SignRequest(other, "POST", path, "node_a", "", []byte("body"), clk.t, nil)
 	if _, err := v.Verify(h, "POST", path, []byte("body"), lookup); !errors.Is(err, ErrUnknownKey) {
 		t.Errorf("unknown key: %v", err)
 	}
@@ -86,7 +87,7 @@ func TestRequestRejections(t *testing.T) {
 func TestBadSignatureDoesNotStoreNonce(t *testing.T) {
 	s, v, clk, lookup := setup(t)
 	path := "/p"
-	h, _ := SignRequest(s, "POST", path, "node_a", []byte("body"), clk.t, nil)
+	h, _ := SignRequest(s, "POST", path, "node_a", "", []byte("body"), clk.t, nil)
 	if _, err := v.Verify(h, "POST", path, []byte("bodx"), lookup); !errors.Is(err, ErrBadSignature) {
 		t.Fatal(err)
 	}
@@ -98,7 +99,7 @@ func TestBadSignatureDoesNotStoreNonce(t *testing.T) {
 func TestRateLimitPerKey(t *testing.T) {
 	s, v, clk, lookup := setup(t)
 	for i := range 6 {
-		h, _ := SignRequest(s, "POST", "/p", "node_a", nil, clk.t, nil)
+		h, _ := SignRequest(s, "POST", "/p", "node_a", "", nil, clk.t, nil)
 		_, err := v.Verify(h, "POST", "/p", nil, lookup)
 		if i < 5 && err != nil {
 			t.Fatalf("request %d: %v", i, err)
@@ -108,9 +109,32 @@ func TestRateLimitPerKey(t *testing.T) {
 		}
 	}
 	clk.t = clk.t.Add(11 * time.Minute)
-	h, _ := SignRequest(s, "POST", "/p", "node_a", nil, clk.t, nil)
+	h, _ := SignRequest(s, "POST", "/p", "node_a", "", nil, clk.t, nil)
 	if _, err := v.Verify(h, "POST", "/p", nil, lookup); err != nil {
 		t.Fatalf("after the window: %v", err)
+	}
+}
+
+// TestOSUser: the operating-system user is in the signature (plans/13): another user is a bad signature.
+func TestOSUser(t *testing.T) {
+	s, v, clk, lookup := setup(t)
+	h, err := SignRequest(s, "POST", "/p", "node_a", "alice", nil, clk.t, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := ParseRequestHeader(h)
+	if err != nil || parsed.OSUser != "alice" {
+		t.Fatalf("header %+v, %v", parsed, err)
+	}
+	parsed.OSUser = "mallory"
+	if _, err := v.Verify(parsed.String(), "POST", "/p", nil, lookup); !errors.Is(err, ErrBadSignature) {
+		t.Errorf("changed os user: %v", err)
+	}
+	if got, err := v.Verify(h, "POST", "/p", nil, lookup); err != nil || got.OSUser != "alice" {
+		t.Errorf("Verify = %+v, %v", got, err)
+	}
+	if _, err := SignRequest(s, "POST", "/p", "node_a", strings.Repeat("x", 65), nil, clk.t, nil); err == nil {
+		t.Error("too long os user accepted")
 	}
 }
 
@@ -125,7 +149,7 @@ func TestVerifierConfigValidation(t *testing.T) {
 
 func TestHeaderParserStrict(t *testing.T) {
 	s, _, clk, _ := setup(t)
-	h, _ := SignRequest(s, "POST", "/p", "node_a", nil, clk.t, nil)
+	h, _ := SignRequest(s, "POST", "/p", "node_a", "", nil, clk.t, nil)
 	if _, err := ParseRequestHeader(h); err != nil {
 		t.Fatal(err)
 	}

@@ -138,6 +138,14 @@ Rules of `Apply` (Phase 1 step 4b, `internal/fsm`):
   - `SetPolicy`: after all operations of the change set, the policy must parse, and its references must exist
     (17). This check came with the compiler (step 5), before the first release. After the first release, a
     change of a command version is not permitted.
+- **`SetOwnCredential`**, **`RevokeSession`** (step 8a): the envelope signer is the user; the signature of an
+  active device of the user is in the payload (purposes `credential`, `logout`), with the time of the leader.
+  `SetOwnCredential` must be fresh (±5 minutes), has 1 to 3 records (`password`, `totp`, `recovery`, each type
+  once; a record replaces the record of the same type), and needs a session with a valid step-up, except for
+  the first credentials of a user without credentials (password and TOTP; the user becomes `active`). A new
+  command type `REVOKE_SESSION` (13) was added for the logout; it is signed by the user's device, not by a node.
+- **`RecordTOTPSteps`** (node-signed): the last TOTP step of a credential only increases; `used_recovery_code`
+  sets a bit in `credentials.used_recovery_codes`. Unknown credentials are ignored (the batch is asynchronous).
 - **IDs** (`internal/ids`): prefixes `net`, `nod`, `usr`, `dev`, `grp`, `prf`, `tok`, `chg`, `crd`, `aud`, `ses`.
   The 128 bits are encoded as 26 Crockford base32 digits in upper case (as ULID).
 

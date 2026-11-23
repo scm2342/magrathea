@@ -1,0 +1,382 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/credential"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
+)
+
+// Sessions (plans/13): signed by the node key, bound to the device and the operating-system user.
+const (
+	SessionHeader   = "Magrathea-Session"
+	SessionLifetime = 12 * time.Hour
+	StepUpLifetime  = 10 * time.Minute
+)
+
+var errLogin = connect.NewError(connect.CodeUnauthenticated, errors.New("login failed"))
+
+type sessionKey struct{}
+
+func sessionFrom(ctx context.Context) *signv1.Session {
+	s, _ := ctx.Value(sessionKey{}).(*signv1.Session)
+	return s
+}
+
+// EncodeSession returns the value of the session header.
+func EncodeSession(s *signv1.Signed) (string, error) {
+	b, err := proto.Marshal(s)
+	return base64.RawURLEncoding.EncodeToString(b), err
+}
+
+// verifySessionHeader checks the session of a request (if the request has one): signed by an active node, for the
+// device and the operating-system user of the request signature, not expired, not revoked, user not disabled.
+func (s *Server) verifySessionHeader(r *http.Request, d *device) (*signv1.Session, error) {
+	v := r.Header.Get(SessionHeader)
+	if v == "" {
+		return nil, nil
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(v)
+	if err != nil || len(raw) > 4096 {
+		return nil, errors.New("malformed session header")
+	}
+	signed := &signv1.Signed{}
+	sess := &signv1.Session{}
+	if err := proto.Unmarshal(raw, signed); err != nil || proto.Unmarshal(signed.GetBody(), sess) != nil {
+		return nil, errors.New("malformed session")
+	}
+	ctx := r.Context()
+	var key []byte
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT api_pubkey FROM nodes WHERE id = ? AND state = 'active'`,
+		sess.GetIssuerNodeId()).Scan(&key); err != nil {
+		return nil, fmt.Errorf("session of an unknown node: %w", err)
+	}
+	if err := sign.VerifyAll(sign.PurposeSession, signed, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}); err != nil {
+		return nil, err
+	}
+	switch {
+	case sess.GetVersion() != 1:
+		return nil, errors.New("session version")
+	case sess.GetDeviceId() != d.id || sess.GetOsUser() != d.osUser:
+		return nil, errors.New("the session is for another device or operating-system user")
+	case sess.GetExpiresMs() <= s.cfg.Now().UnixMilli():
+		return nil, errors.New("the session is expired")
+	}
+	var revoked int
+	var state string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM session_revocations WHERE session_id = ?),
+		coalesce((SELECT state FROM users WHERE id = ?), '')`, sess.GetSessionId(), sess.GetUserId()).Scan(&revoked, &state); err != nil {
+		return nil, err
+	}
+	if revoked != 0 || state != "active" {
+		return nil, errors.New("the session is revoked or the user is not active")
+	}
+	return sess, nil
+}
+
+// requireSession returns the session of the request, or an error that asks for a login.
+func requireSession(ctx context.Context, stepUp bool, now time.Time) (*signv1.Session, error) {
+	sess := sessionFrom(ctx)
+	if sess == nil {
+		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("login necessary (magrathea login)"))
+	}
+	if stepUp && sess.GetStepUpUntilMs() < now.UnixMilli() {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("step-up necessary (magrathea login -step-up)"))
+	}
+	return sess, nil
+}
+
+type authService struct{ s *Server }
+
+func (a *authService) credentialNode() error {
+	if a.s.cfg.CredentialPub == nil || a.s.cfg.CredentialPriv == nil {
+		return connect.NewError(connect.CodeUnavailable, errors.New("this node has no credential key"))
+	}
+	return nil
+}
+
+func (a *authService) GetCredentialKey(context.Context, *connect.Request[apiv1.GetCredentialKeyRequest]) (*connect.Response[apiv1.GetCredentialKeyResponse], error) {
+	if err := a.credentialNode(); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&apiv1.GetCredentialKeyResponse{PublicKey: a.s.cfg.CredentialPub[:]}), nil
+}
+
+// secrets returns the decrypted credentials of a user, by type, with their IDs and use counters.
+type userSecret struct {
+	id       string
+	secret   *raftv1.CredentialSecret
+	lastStep uint64
+	used     uint32
+}
+
+func (a *authService) secrets(ctx context.Context, userID string) (map[string]userSecret, error) {
+	rows, err := a.s.cfg.State.QueryContext(ctx, `SELECT id, type, data, coalesce(last_totp_step, 0), used_recovery_codes
+		FROM credentials WHERE user_id = ?`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]userSecret{}
+	for rows.Next() {
+		var id, typ string
+		var data []byte
+		var us userSecret
+		if err := rows.Scan(&id, &typ, &data, &us.lastStep, &us.used); err != nil {
+			return nil, err
+		}
+		sec, err := credential.Open(a.s.cfg.CredentialPub, a.s.cfg.CredentialPriv, data, userID, id)
+		if err != nil {
+			a.s.log.Error("credential record can not be read", "credential", id, "error", err)
+			continue
+		}
+		us.id, us.secret = id, sec
+		out[typ] = us
+	}
+	return out, rows.Err()
+}
+
+// checkFactors verifies the password and the second factor (TOTP or a recovery code), and records the use of the
+// second factor through Raft (replay protection, plans/13).
+func (a *authService) checkFactors(ctx context.Context, userID, password, totpCode, recoveryCode string) ([]string, error) {
+	sec, err := a.secrets(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	pw, ok := sec["password"]
+	if !ok || !credential.VerifyPassword(pw.secret.GetPassword(), password) {
+		return nil, errLogin
+	}
+	now := a.s.cfg.Now()
+	use := &raftv1.TotpStep{}
+	auth := []string{"password"}
+	switch {
+	case totpCode != "":
+		t, ok := sec["totp"]
+		if !ok {
+			return nil, errLogin
+		}
+		a.s.totpMu.Lock()
+		last := max(t.lastStep, a.s.totpSteps[t.id])
+		step, ok := credential.VerifyTOTP(t.secret.GetTotpSeed(), totpCode, now, last)
+		if ok {
+			a.s.totpSteps[t.id] = step // before the replication: no second use on this node
+		}
+		a.s.totpMu.Unlock()
+		if !ok {
+			return nil, errLogin
+		}
+		use.CredentialId, use.Step = t.id, step
+		auth = append(auth, "totp")
+	case recoveryCode != "":
+		r, ok := sec["recovery"]
+		if !ok {
+			return nil, errLogin
+		}
+		idx := credential.MatchRecovery(r.secret.GetRecovery(), recoveryCode, r.used)
+		if idx == 0 {
+			return nil, errLogin
+		}
+		use.CredentialId, use.UsedRecoveryCode = r.id, idx
+		auth = append(auth, "recovery")
+	default:
+		return nil, errLogin
+	}
+	entry, err := nodeCommand(a.s.signer, a.s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RECORD_TOTP_STEPS,
+		&raftv1.RecordTOTPSteps{Steps: []*raftv1.TotpStep{use}})
+	if err != nil {
+		return nil, err
+	}
+	if err := a.s.apply(ctx, entry); err != nil {
+		return nil, err
+	}
+	return auth, nil
+}
+
+func (a *authService) issue(sess *signv1.Session) (*signv1.Signed, error) {
+	return sign.SignMessage(sign.PurposeSession, sess, a.s.signer)
+}
+
+// Login checks password and TOTP (or a recovery code) and returns a session for this device and operating-system
+// user (plans/13).
+func (a *authService) Login(ctx context.Context, req *connect.Request[apiv1.LoginRequest]) (*connect.Response[apiv1.LoginResponse], error) {
+	if err := a.credentialNode(); err != nil {
+		return nil, err
+	}
+	d := deviceFrom(ctx)
+	if d.state != "active" {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("login only from an active device"))
+	}
+	var userID string
+	err := a.s.cfg.State.QueryRowContext(ctx, `SELECT id FROM users WHERE login = ? AND state = 'active'`, req.Msg.GetLogin()).Scan(&userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, errLogin
+	}
+	if err != nil {
+		return nil, err
+	}
+	auth, err := a.checkFactors(ctx, userID, req.Msg.GetPassword(), req.Msg.GetTotpCode(), req.Msg.GetRecoveryCode())
+	if err != nil {
+		a.s.log.Info("login failed", "login", req.Msg.GetLogin(), "device", d.id)
+		return nil, err
+	}
+	now := a.s.cfg.Now()
+	id, err := ids.New(ids.Session, now)
+	if err != nil {
+		return nil, err
+	}
+	signed, err := a.issue(&signv1.Session{Version: 1, SessionId: id, UserId: userID, DeviceId: d.id, OsUser: d.osUser,
+		IssuerNodeId: a.s.cfg.NodeID, IssuedMs: now.UnixMilli(), ExpiresMs: now.Add(SessionLifetime).UnixMilli(),
+		Auth: auth, StepUpUntilMs: now.Add(StepUpLifetime).UnixMilli()})
+	if err != nil {
+		return nil, err
+	}
+	a.s.log.Info("login", "user", userID, "device", d.id, "os_user", d.osUser, "session", id)
+	return connect.NewResponse(&apiv1.LoginResponse{Session: signed}), nil
+}
+
+// StepUp checks the credentials again and returns the session with a new step-up time (plans/11).
+func (a *authService) StepUp(ctx context.Context, req *connect.Request[apiv1.StepUpRequest]) (*connect.Response[apiv1.StepUpResponse], error) {
+	if err := a.credentialNode(); err != nil {
+		return nil, err
+	}
+	sess, err := requireSession(ctx, false, a.s.cfg.Now())
+	if err != nil {
+		return nil, err
+	}
+	if _, err := a.checkFactors(ctx, sess.GetUserId(), req.Msg.GetPassword(), req.Msg.GetTotpCode(), ""); err != nil {
+		return nil, err
+	}
+	next := proto.Clone(sess).(*signv1.Session)
+	next.IssuerNodeId = a.s.cfg.NodeID
+	next.StepUpUntilMs = a.s.cfg.Now().Add(StepUpLifetime).UnixMilli()
+	signed, err := a.issue(next)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&apiv1.StepUpResponse{Session: signed}), nil
+}
+
+// Logout revokes the session through Raft. The device signs the revocation (plans/13).
+func (a *authService) Logout(ctx context.Context, req *connect.Request[apiv1.LogoutRequest]) (*connect.Response[apiv1.LogoutResponse], error) {
+	sess, err := requireSession(ctx, false, a.s.cfg.Now())
+	if err != nil {
+		return nil, err
+	}
+	r := &raftv1.SessionRevocation{}
+	if err := proto.Unmarshal(req.Msg.GetRevocation().GetBody(), r); err != nil || r.GetSessionId() != sess.GetSessionId() ||
+		r.GetUserId() != sess.GetUserId() || r.GetDeviceId() != sess.GetDeviceId() {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("the revocation is not for this session"))
+	}
+	payload, err := proto.Marshal(&raftv1.RevokeSession{Revocation: req.Msg.GetRevocation(), TimeMs: a.s.cfg.Now().UnixMilli()})
+	if err != nil {
+		return nil, err
+	}
+	entry, err := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_REVOKE_SESSION,
+		Payload: payload, Signer: sess.GetUserId()})
+	if err != nil {
+		return nil, err
+	}
+	if err := a.s.apply(ctx, entry); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&apiv1.LogoutResponse{}), nil
+}
+
+// SetOwnCredential checks the content of the encrypted records (this node has the credential key) and applies the
+// change through Raft. The FSM checks the device signature and the step-up session (plans/15).
+func (a *authService) SetOwnCredential(ctx context.Context, req *connect.Request[apiv1.SetOwnCredentialRequest]) (*connect.Response[apiv1.SetOwnCredentialResponse], error) {
+	if err := a.credentialNode(); err != nil {
+		return nil, err
+	}
+	d := deviceFrom(ctx)
+	c := &raftv1.CredentialChange{}
+	if err := proto.Unmarshal(req.Msg.GetChange().GetBody(), c); err != nil {
+		return nil, invalid("malformed credential change")
+	}
+	if c.GetDeviceId() != d.id {
+		return nil, invalid("the change is for another device")
+	}
+	now := a.s.cfg.Now()
+	for _, r := range c.GetRecords() {
+		sec, err := credential.Open(a.s.cfg.CredentialPub, a.s.cfg.CredentialPriv, r.GetData(), c.GetUserId(), r.GetId())
+		if err != nil {
+			return nil, invalid("a record is not encrypted to the credential key of this network, or not for this user")
+		}
+		switch r.GetType() {
+		case "password":
+			if err := credential.CheckPassword(sec.GetPassword()); err != nil {
+				return nil, invalid(err.Error())
+			}
+		case "totp":
+			if len(sec.GetTotpSeed()) < 16 {
+				return nil, invalid("TOTP seed too short")
+			}
+			if _, ok := credential.VerifyTOTP(sec.GetTotpSeed(), req.Msg.GetTotpConfirmationCode(), now, 0); !ok {
+				return nil, invalid("the TOTP confirmation code is wrong: check the authenticator and the clock")
+			}
+		case "recovery":
+			if len(sec.GetRecovery().GetHashes()) != credential.RecoveryCodes {
+				return nil, invalid("recovery codes")
+			}
+		default:
+			return nil, invalid("record type")
+		}
+	}
+	payload, err := proto.Marshal(&raftv1.SetOwnCredential{Change: req.Msg.GetChange(), TimeMs: now.UnixMilli()})
+	if err != nil {
+		return nil, err
+	}
+	entry, err := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_SET_OWN_CREDENTIAL,
+		Payload: payload, Signer: c.GetUserId()})
+	if err != nil {
+		return nil, err
+	}
+	if err := a.s.apply(ctx, entry); err != nil {
+		return nil, err
+	}
+	a.s.log.Info("credentials set", "user", c.GetUserId(), "device", d.id, "records", len(c.GetRecords()))
+	return connect.NewResponse(&apiv1.SetOwnCredentialResponse{}), nil
+}
+
+// WhoAmI returns the device, the user (of the session, else the owner of the device) and the session.
+func (a *authService) WhoAmI(ctx context.Context, _ *connect.Request[apiv1.WhoAmIRequest]) (*connect.Response[apiv1.WhoAmIResponse], error) {
+	d := deviceFrom(ctx)
+	resp := &apiv1.WhoAmIResponse{DeviceId: d.id, OsUser: d.osUser, Session: sessionFrom(ctx)}
+	user := ""
+	if resp.Session != nil {
+		user = resp.Session.GetUserId()
+	} else {
+		var owner sql.NullString
+		if err := a.s.cfg.State.QueryRowContext(ctx, `SELECT owner_user_id FROM devices WHERE id = ?`, d.id).Scan(&owner); err != nil {
+			return nil, err
+		}
+		user = owner.String
+	}
+	if user != "" {
+		var n int
+		if err := a.s.cfg.State.QueryRowContext(ctx, `SELECT login, (SELECT count(*) FROM credentials WHERE user_id = ?)
+			FROM users WHERE id = ?`, user, user).Scan(&resp.Login, &n); err != nil {
+			return nil, err
+		}
+		resp.UserId, resp.HasCredentials = user, n > 0
+		roles, err := column(ctx, a.s.cfg.State, `SELECT role FROM user_roles WHERE user_id = ? ORDER BY role`, user)
+		if err != nil {
+			return nil, err
+		}
+		resp.Roles = roles
+	}
+	return connect.NewResponse(resp), nil
+}

@@ -81,9 +81,12 @@ type apply struct {
 
 // commands lists the command versions that this binary knows.
 var commands = map[raftv1.CommandType]map[uint32]handler{
-	raftv1.CommandType_COMMAND_TYPE_INIT_NETWORK:     {1: applyInitNetwork},
-	raftv1.CommandType_COMMAND_TYPE_ENROLL_DEVICE:    {1: applyEnrollDevice},
-	raftv1.CommandType_COMMAND_TYPE_APPLY_CHANGE_SET: {1: applyChangeSet},
+	raftv1.CommandType_COMMAND_TYPE_INIT_NETWORK:       {1: applyInitNetwork},
+	raftv1.CommandType_COMMAND_TYPE_ENROLL_DEVICE:      {1: applyEnrollDevice},
+	raftv1.CommandType_COMMAND_TYPE_APPLY_CHANGE_SET:   {1: applyChangeSet},
+	raftv1.CommandType_COMMAND_TYPE_SET_OWN_CREDENTIAL: {1: applySetOwnCredential},
+	raftv1.CommandType_COMMAND_TYPE_REVOKE_SESSION:     {1: applyRevokeSession},
+	raftv1.CommandType_COMMAND_TYPE_RECORD_TOTP_STEPS:  {1: applyRecordTOTPSteps},
 }
 
 // AppliedIndex returns the index and term of the last applied entry.

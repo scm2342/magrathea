@@ -1,0 +1,231 @@
+package fsm
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
+)
+
+// Limits of credential changes.
+const (
+	maxCredentialRecords = 3
+	maxCredentialData    = 4096
+	credentialFreshMs    = 5 * 60 * 1000 // a credential change must be signed within ±5 minutes of time_ms
+)
+
+var credentialTypes = map[string]bool{"password": true, "totp": true, "recovery": true}
+
+// userDeviceKey returns the signing key of an active device of the user.
+func userDeviceKey(ctx context.Context, a *apply, networkID, userID, deviceID string) (sign.PublicKey, error) {
+	var key []byte
+	var userState string
+	err := a.tx.QueryRowContext(ctx, `SELECT d.signing_pubkey, u.state FROM devices d JOIN users u ON u.id = d.owner_user_id
+		WHERE d.id = ? AND d.owner_user_id = ? AND d.network_id = ? AND d.state = 'active'`, deviceID, userID, networkID).
+		Scan(&key, &userState)
+	if errors.Is(err, sql.ErrNoRows) {
+		return sign.PublicKey{}, reject("device %q is not an active device of user %q", deviceID, userID)
+	}
+	if err != nil {
+		return sign.PublicKey{}, err
+	}
+	if userState == "disabled" {
+		return sign.PublicKey{}, reject("user %s is disabled", userID)
+	}
+	return sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}, nil
+}
+
+// verifySession checks a session token (plans/13, plans/16): signed by an active node (purpose session), for the
+// user and the device, not expired and not revoked at now. With stepUp, the step-up must be valid at now.
+func verifySession(ctx context.Context, a *apply, s *signv1.Signed, userID, deviceID string, now int64, stepUp bool) error {
+	sess := &signv1.Session{}
+	if err := proto.Unmarshal(s.GetBody(), sess); err != nil {
+		return reject("malformed session")
+	}
+	var key []byte
+	err := a.tx.QueryRowContext(ctx, `SELECT api_pubkey FROM nodes WHERE id = ? AND state = 'active'`, sess.GetIssuerNodeId()).Scan(&key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return reject("session of an unknown node")
+	}
+	if err != nil {
+		return err
+	}
+	if err := sign.VerifyAll(sign.PurposeSession, s, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}); err != nil {
+		return reject("session signature: %v", err)
+	}
+	switch {
+	case sess.GetVersion() != 1:
+		return reject("session version %d", sess.GetVersion())
+	case sess.GetUserId() != userID || sess.GetDeviceId() != deviceID:
+		return reject("the session is for another user or device")
+	case sess.GetExpiresMs() <= now:
+		return reject("the session is expired")
+	case stepUp && sess.GetStepUpUntilMs() < now:
+		return reject("the step-up of the session is expired")
+	}
+	var n int
+	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM session_revocations WHERE session_id = ?`, sess.GetSessionId()).Scan(&n); err != nil {
+		return err
+	}
+	if n != 0 {
+		return reject("the session is revoked")
+	}
+	return nil
+}
+
+// applySetOwnCredential sets credentials of the own user (plans/13, plans/15). The records are encrypted; the
+// credential node checked their content before (minimum parameters, TOTP confirmation). The FSM checks the
+// device signature, the freshness, and the step-up session. The first credentials of an invited user need no
+// session, but must contain a password and TOTP; the user becomes active.
+func applySetOwnCredential(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	p := &raftv1.SetOwnCredential{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed SetOwnCredential")
+	}
+	now := p.GetTimeMs()
+	if now <= 0 {
+		return reject("time_ms not set")
+	}
+	c := &raftv1.CredentialChange{}
+	if err := proto.Unmarshal(p.GetChange().GetBody(), c); err != nil {
+		return reject("malformed credential change")
+	}
+	if a.env.GetSigner() != c.GetUserId() {
+		return reject("envelope signer %q is not the user", a.env.GetSigner())
+	}
+	key, err := userDeviceKey(ctx, a, net.id, c.GetUserId(), c.GetDeviceId())
+	if err != nil {
+		return err
+	}
+	if err := sign.VerifyAll(sign.PurposeCredential, p.GetChange(), key); err != nil {
+		return reject("signature: %v", err)
+	}
+	if c.GetVersion() != 1 {
+		return reject("credential change version %d", c.GetVersion())
+	}
+	if d := c.GetCreatedMs() - now; d > credentialFreshMs || -d > credentialFreshMs {
+		return reject("the credential change is not fresh")
+	}
+	if n := len(c.GetRecords()); n == 0 || n > maxCredentialRecords {
+		return reject("%d records (1 to %d)", n, maxCredentialRecords)
+	}
+	types := map[string]bool{}
+	for _, r := range c.GetRecords() {
+		switch {
+		case !credentialTypes[r.GetType()] || types[r.GetType()]:
+			return reject("record type %q unknown or twice", r.GetType())
+		case !ids.Valid(ids.Credential, r.GetId()):
+			return reject("credential ID %q invalid", r.GetId())
+		case len(r.GetData()) == 0 || len(r.GetData()) > maxCredentialData:
+			return reject("record data: empty or longer than %d bytes", maxCredentialData)
+		}
+		types[r.GetType()] = true
+	}
+
+	var existing int
+	var state string
+	if err := a.tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM credentials WHERE user_id = u.id), u.state
+		FROM users u WHERE u.id = ?`, c.GetUserId()).Scan(&existing, &state); err != nil {
+		return err
+	}
+	if existing > 0 {
+		if c.GetSession() == nil {
+			return reject("a session with a step-up is necessary")
+		}
+		if err := verifySession(ctx, a, c.GetSession(), c.GetUserId(), c.GetDeviceId(), now, true); err != nil {
+			return err
+		}
+	} else if !types["password"] || !types["totp"] {
+		return reject("the first credentials need a password and TOTP")
+	}
+
+	for _, r := range c.GetRecords() {
+		if _, err := a.tx.ExecContext(ctx, `DELETE FROM credentials WHERE user_id = ? AND type = ?`, c.GetUserId(), r.GetType()); err != nil {
+			return err
+		}
+		if _, err := a.tx.ExecContext(ctx, `INSERT INTO credentials VALUES (?, ?, ?, ?, ?, NULL, 0)`, r.GetId(),
+			c.GetUserId(), r.GetType(), r.GetData(), now); err != nil {
+			return err
+		}
+	}
+	if state == "invited" {
+		if _, err := a.tx.ExecContext(ctx, `UPDATE users SET state = 'active' WHERE id = ?`, c.GetUserId()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// applyRevokeSession revokes a session of the user (logout, plans/13). The user's device signs it.
+func applyRevokeSession(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	p := &raftv1.RevokeSession{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed RevokeSession")
+	}
+	r := &raftv1.SessionRevocation{}
+	if err := proto.Unmarshal(p.GetRevocation().GetBody(), r); err != nil {
+		return reject("malformed session revocation")
+	}
+	if a.env.GetSigner() != r.GetUserId() || p.GetTimeMs() <= 0 {
+		return reject("envelope signer is not the user, or no time")
+	}
+	key, err := userDeviceKey(ctx, a, net.id, r.GetUserId(), r.GetDeviceId())
+	if err != nil {
+		return err
+	}
+	if err := sign.VerifyAll(sign.PurposeLogout, p.GetRevocation(), key); err != nil {
+		return reject("signature: %v", err)
+	}
+	if r.GetVersion() != 1 || !ids.Valid(ids.Session, r.GetSessionId()) {
+		return reject("session revocation version or session ID invalid")
+	}
+	_, err = a.tx.ExecContext(ctx, `INSERT INTO session_revocations VALUES (?, ?, ?, ?) ON CONFLICT (session_id) DO NOTHING`,
+		r.GetSessionId(), net.id, p.GetTimeMs(), r.GetExpiresMs())
+	return err
+}
+
+// applyRecordTOTPSteps records uses of credentials (plans/13): the last accepted TOTP step (it only increases) and
+// used recovery codes. A node signs the batch (ADR-0027: a node-signed type).
+func applyRecordTOTPSteps(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.RecordTOTPSteps{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed RecordTOTPSteps")
+	}
+	for _, s := range p.GetSteps() {
+		if s.GetUsedRecoveryCode() > 10 {
+			return reject("recovery code index %d", s.GetUsedRecoveryCode())
+		}
+		var used uint32
+		if s.GetUsedRecoveryCode() > 0 {
+			used = 1 << (s.GetUsedRecoveryCode() - 1)
+		}
+		// Unknown credentials (replaced in the meantime) are ignored: the batch is asynchronous.
+		if _, err := a.tx.ExecContext(ctx, `UPDATE credentials SET
+				last_totp_step = CASE WHEN ? > coalesce(last_totp_step, 0) THEN ? ELSE last_totp_step END,
+				used_recovery_codes = used_recovery_codes | ?
+			WHERE id = ?`, s.GetStep(), s.GetStep(), used, s.GetCredentialId()); err != nil {
+			return err
+		}
+	}
+	return nil
+}

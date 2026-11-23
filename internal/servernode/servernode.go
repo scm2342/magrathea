@@ -28,6 +28,7 @@ import (
 	"time"
 
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/joindesc"
@@ -38,6 +39,7 @@ import (
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/store"
 	"github.com/slackhq/nebula/cert"
+	"golang.org/x/crypto/curve25519"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -173,6 +175,10 @@ func writeKeys(dir string, n *server.Network) error {
 	if err != nil {
 		return err
 	}
+	_, credPriv, err := credential.GenerateKey()
+	if err != nil {
+		return err
+	}
 	files := []struct {
 		name    string
 		content []byte
@@ -182,6 +188,8 @@ func writeKeys(dir string, n *server.Network) error {
 		{"ca.crt", caCert, 0o640},
 		{"ca.key", caKey, 0o600},
 		{"nebula.key", pki.MarshalNebulaPrivateKeyPEM(nebPriv), 0o640},
+		// The credential key (plans/07): this node is a credential node (a voter, question 41).
+		{"credential.key", pem.EncodeToMemory(&pem.Block{Type: "MAGRATHEA CREDENTIAL KEY", Bytes: credPriv[:]}), 0o600},
 	}
 	if n.NodeCert != nil {
 		b, err := proto.Marshal(n.NodeCert)
@@ -280,6 +288,10 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	if rt.nebPub, err = x25519Public(priv); err != nil {
 		return nil, err
 	}
+	credPub, credPriv, err := readCredentialKey(dir)
+	if err != nil {
+		return nil, err
+	}
 	nodeCert, err := ReadNodeCert(dir)
 	if err != nil {
 		return nil, err
@@ -309,7 +321,8 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	}
 	rt.closers = append(rt.closers, rt.raft.Close)
 	rt.srv, err = server.New(server.Config{NodeID: cfg.NodeID, NodeKey: rt.nodeKey, CA: ca, State: state, Local: local,
-		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert})
+		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert,
+		CredentialPub: credPub, CredentialPriv: credPriv})
 	if err != nil {
 		return nil, err
 	}
@@ -425,4 +438,27 @@ func x25519Public(priv []byte) ([]byte, error) {
 		return nil, err
 	}
 	return k.PublicKey().Bytes(), nil
+}
+
+// readCredentialKey reads keys/credential.key; a node without it is not a credential node (nil keys).
+func readCredentialKey(dir string) (*[32]byte, *[32]byte, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "keys", "credential.key"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	blk, _ := pem.Decode(b)
+	if blk == nil || blk.Type != "MAGRATHEA CREDENTIAL KEY" || len(blk.Bytes) != 32 {
+		return nil, nil, errors.New("servernode: keys/credential.key is not a credential key")
+	}
+	var priv, pub [32]byte
+	copy(priv[:], blk.Bytes)
+	p, err := curve25519.X25519(priv[:], curve25519.Basepoint)
+	if err != nil {
+		return nil, nil, err
+	}
+	copy(pub[:], p)
+	return &pub, &priv, nil
 }

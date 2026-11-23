@@ -50,6 +50,9 @@ type Config struct {
 
 	APIEndpoints []string       // https://host:port of this node, for join descriptors
 	NodeCert     *signv1.Signed // NodeCert of the offline root (nil without a root)
+
+	// The credential key (plans/07): only credential nodes have it. Without it, the node can not check logins.
+	CredentialPub, CredentialPriv *[32]byte
 }
 
 // Server implements EnrollService and AgentService.
@@ -63,6 +66,9 @@ type Server struct {
 
 	cacheMu sync.Mutex
 	cache   *snapshot // compiled configurations at one applied index
+
+	totpMu    sync.Mutex
+	totpSteps map[string]uint64 // last accepted TOTP step for each credential, before the replication
 }
 
 // New returns a server.
@@ -86,7 +92,8 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, signer: sign.NewEd25519Signer(cfg.NodeKey), verifier: v, log: cfg.Logger}, nil
+	return &Server{cfg: cfg, signer: sign.NewEd25519Signer(cfg.NodeKey), verifier: v, log: cfg.Logger,
+		totpSteps: map[string]uint64{}}, nil
 }
 
 // TLSConfig returns the TLS server configuration: a self-signed certificate of the node key (plans/16).
@@ -111,15 +118,18 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(path, s.authenticate(h))
 	path, h = apiv1connect.NewChangeServiceHandler(&changeService{s})
 	mux.Handle(path, s.authenticate(h))
+	path, h = apiv1connect.NewAuthServiceHandler(&authService{s})
+	mux.Handle(path, s.authenticate(h))
 	return http.MaxBytesHandler(mux, maxRequestBody)
 }
 
 // device is the device of a signed request.
 type device struct {
-	id    string
-	state string
-	ip4   netip.Addr
-	ip6   netip.Addr
+	id     string
+	state  string
+	ip4    netip.Addr
+	ip6    netip.Addr
+	osUser string // operating-system user in the request signature (empty for the agent itself)
 }
 
 type deviceKey struct{}
@@ -153,8 +163,18 @@ func (s *Server) authenticate(next http.Handler, open ...string) http.Handler {
 			http.Error(w, "unauthenticated", http.StatusUnauthorized)
 			return
 		}
+		sess, err := s.verifySessionHeader(r, d)
+		if err != nil {
+			s.log.Info("session refused", "path", r.URL.Path, "device", d.id, "error", err)
+			http.Error(w, "unauthenticated: session", http.StatusUnauthorized)
+			return
+		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), deviceKey{}, d)))
+		ctx := context.WithValue(r.Context(), deviceKey{}, d)
+		if sess != nil {
+			ctx = context.WithValue(ctx, sessionKey{}, sess)
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -183,12 +203,14 @@ func (s *Server) verifyRequest(r *http.Request, body []byte) (*device, error) {
 		d = dd
 		return sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}, true
 	}
-	if _, err := s.verifier.Verify(r.Header.Get(sign.RequestHeaderName), r.Method, r.URL.Path, body, lookup); err != nil {
+	h, err := s.verifier.Verify(r.Header.Get(sign.RequestHeaderName), r.Method, r.URL.Path, body, lookup)
+	if err != nil {
 		if lookupErr != nil {
 			return nil, fmt.Errorf("%w: %v", err, lookupErr)
 		}
 		return nil, err
 	}
+	d.osUser = h.OSUser
 	// Through Nebula, the source address must be the address of the device (plans/16). A request from the
 	// underlay (enrollment endpoint, HTTPS fallback) has an address outside the overlay networks.
 	if err := s.checkSource(ctx, r.RemoteAddr, d); err != nil {

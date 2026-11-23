@@ -30,6 +30,7 @@ enum CommandType {
   COMMAND_TYPE_RECORD_AUDIT_EVENTS = 10;
   COMMAND_TYPE_RECORD_TOTP_STEPS = 11;
   COMMAND_TYPE_PUBLISH_MANIFEST = 12;
+  COMMAND_TYPE_REVOKE_SESSION = 13;
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -216,9 +217,11 @@ message RecordAuditEvents {
   repeated AuditEvent events = 1;
 }
 
+// A use of a credential: the last accepted TOTP step, or a used recovery code (plans/13). Node-signed, in batches.
 message TotpStep {
   string credential_id = 1;
-  uint64 step = 2;
+  uint64 step = 2; // 0: no TOTP use
+  uint32 used_recovery_code = 3; // 1-based index of a used recovery code; 0: none
 }
 
 message RecordTOTPSteps {
@@ -239,4 +242,66 @@ message InitNetwork {
   CreateUser owner = 7;
   CreateToken owner_invitation = 8;
   int64 time_ms = 9;
+}
+
+// SetOwnCredential (plans/13, plans/16): the leader adds the time to the change that the user's device signed.
+message SetOwnCredential {
+  magrathea.sign.v1.Signed change = 1; // CredentialChange, signed by the user's device (purpose "credential")
+  int64 time_ms = 2;
+}
+
+// A change of the own credentials. The records are encrypted to the credential key (plans/07): only credential
+// nodes can read them. session is the step-up proof; it is empty only for the first credentials of an invited
+// user.
+message CredentialChange {
+  uint32 version = 1;
+  string user_id = 2;
+  string device_id = 3;
+  magrathea.sign.v1.Signed session = 4;
+  repeated CredentialRecord records = 5;
+  int64 created_ms = 6;
+}
+
+message CredentialRecord {
+  string id = 1; // crd_…
+  string type = 2; // password, totp, recovery
+  bytes data = 3; // sealed box of CredentialSecret
+}
+
+// The content of an encrypted credential record.
+message CredentialSecret {
+  uint32 version = 1;
+  string user_id = 2; // binds the record to its user and ID
+  string credential_id = 3;
+  oneof secret {
+    PasswordHash password = 4;
+    bytes totp_seed = 5;
+    RecoveryCodes recovery = 6;
+  }
+}
+
+message PasswordHash {
+  uint32 time = 1;
+  uint32 memory_kib = 2;
+  uint32 threads = 3;
+  bytes salt = 4;
+  bytes hash = 5;
+}
+
+message RecoveryCodes {
+  repeated bytes hashes = 1; // SHA-256 of each code
+}
+
+// RevokeSession (logout, plans/13): the leader adds the time to the revocation that the user's device signed.
+message RevokeSession {
+  magrathea.sign.v1.Signed revocation = 1; // SessionRevocation, signed by the user's device (purpose "logout")
+  int64 time_ms = 2;
+}
+
+message SessionRevocation {
+  uint32 version = 1;
+  string session_id = 2;
+  string user_id = 3;
+  string device_id = 4;
+  int64 expires_ms = 5; // the expiry of the session: the revocation can be deleted after it
 }

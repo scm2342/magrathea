@@ -101,7 +101,8 @@ var stateMigrations = []Migration{
 			type           TEXT NOT NULL CHECK (type IN ('password', 'totp', 'webauthn', 'recovery')),
 			data           BLOB NOT NULL,
 			created_ms     INTEGER NOT NULL,
-			last_totp_step INTEGER
+			last_totp_step INTEGER,
+			used_recovery_codes INTEGER NOT NULL CHECK (used_recovery_codes >= 0) -- bit i-1: code i used
 		) STRICT`,
 		`CREATE INDEX credentials_user ON credentials (user_id)`,
 

@@ -210,9 +210,11 @@ func urlHostPort(ep string) (string, error) {
 // client calls the API of the node: first through the overlay (the lighthouse addresses of the current
 // configuration; Phase 1: the server nodes), then through the underlay endpoints (HTTPS fallback, plans/02).
 type client struct {
-	a     *Agent
-	mu    sync.Mutex
-	https map[string]*http.Client
+	a       *Agent
+	osUser  string // for a local frontend (plans/13); empty for the agent
+	session string // session header value, or empty
+	mu      sync.Mutex
+	https   map[string]*http.Client
 }
 
 func (a *Agent) newClient() *client { return &client{a: a, https: map[string]*http.Client{}} }
@@ -239,7 +241,7 @@ func (c *client) http(base string) *http.Client {
 	defer c.mu.Unlock()
 	h := c.https[base]
 	if h == nil {
-		h = apiclient.New(c.a.state.Pins, c.a.sign, c.a.state.NodeID)
+		h = apiclient.NewFor(c.a.state.Pins, c.a.sign, c.a.state.NodeID, c.osUser, c.session)
 		c.https[base] = h
 	}
 	return h
@@ -272,7 +274,13 @@ func retryable(ctx context.Context, err error) bool {
 // Call runs fn with an HTTP client (pinned TLS, signed requests of this device) for each address of the node,
 // until one answers (the same order and fallback as the agent).
 func (a *Agent) Call(ctx context.Context, fn func(h *http.Client, base string) error) error {
+	return a.CallAs(ctx, "", "", fn)
+}
+
+// CallAs is Call for a local frontend: the operating-system user and the session go into each request.
+func (a *Agent) CallAs(ctx context.Context, osUser, session string, fn func(h *http.Client, base string) error) error {
 	c := a.newClient()
+	c.osUser, c.session = osUser, session
 	var err error
 	for _, base := range c.bases() {
 		err = fn(c.http(base), base)

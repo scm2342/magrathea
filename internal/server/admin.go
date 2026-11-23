@@ -22,29 +22,22 @@ var (
 	adminRoles = []string{"owner", "admin"}
 )
 
-// caller returns the user of the calling device and its roles. The device must be active and belong to a user
-// that is not disabled. (Sessions with password and TOTP come in step 8; the FSM checks the signatures of all
-// changes in any case, plans/16.)
+// caller returns the user of the session of the request, if the user has one of the roles. Administration needs a
+// session (password and TOTP, plans/13) on top of the device signature; the FSM checks the signatures of all
+// changes in any case (plans/16).
 func (s *Server) caller(ctx context.Context, need []string) (string, error) {
-	d := deviceFrom(ctx)
-	var user sql.NullString
-	var state string
-	err := s.cfg.State.QueryRowContext(ctx, `SELECT d.owner_user_id, coalesce(u.state, '') FROM devices d
-		LEFT JOIN users u ON u.id = d.owner_user_id WHERE d.id = ? AND d.state = 'active'`, d.id).Scan(&user, &state)
-	if errors.Is(err, sql.ErrNoRows) || !user.Valid || state == "disabled" {
-		return "", connect.NewError(connect.CodePermissionDenied, errors.New("only an active device of a user"))
-	}
+	sess, err := requireSession(ctx, false, s.cfg.Now())
 	if err != nil {
 		return "", err
 	}
-	roles, err := column(ctx, s.cfg.State, `SELECT role FROM user_roles WHERE user_id = ?`, user.String)
+	roles, err := column(ctx, s.cfg.State, `SELECT role FROM user_roles WHERE user_id = ?`, sess.GetUserId())
 	if err != nil {
 		return "", err
 	}
 	for _, r := range roles {
 		for _, n := range need {
 			if r == n {
-				return user.String, nil
+				return sess.GetUserId(), nil
 			}
 		}
 	}
@@ -252,8 +245,8 @@ func (c *changeService) PreviewChangeSet(ctx context.Context, _ *connect.Request
 // reason. Phase 1 has only self-approval (plans/05).
 func (c *changeService) SubmitChangeSet(ctx context.Context, req *connect.Request[apiv1.SubmitChangeSetRequest]) (*connect.Response[apiv1.SubmitChangeSetResponse], error) {
 	s := c.s
-	// Any user with an active device can submit; a user without a role only changes of the own devices
-	// (plans/11). The FSM checks the roles and the signatures.
+	// Any user with a session can submit; a user without a role only changes of the own devices (plans/11). The
+	// FSM checks the roles and the signatures.
 	user, err := s.ownerOfCaller(ctx)
 	if err != nil {
 		return nil, err
@@ -287,14 +280,14 @@ func (c *changeService) SubmitChangeSet(ctx context.Context, req *connect.Reques
 		State: apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED, Revision: rev}), nil
 }
 
+// ownerOfCaller returns the user of the session; a change set of this user must be signed with a device of the
+// user (the FSM checks it).
 func (s *Server) ownerOfCaller(ctx context.Context) (string, error) {
-	var user sql.NullString
-	err := s.cfg.State.QueryRowContext(ctx, `SELECT owner_user_id FROM devices WHERE id = ? AND state = 'active'`,
-		deviceFrom(ctx).id).Scan(&user)
-	if err != nil || !user.Valid {
-		return "", connect.NewError(connect.CodePermissionDenied, errors.New("only an active device of a user"))
+	sess, err := requireSession(ctx, false, s.cfg.Now())
+	if err != nil {
+		return "", err
 	}
-	return user.String, nil
+	return sess.GetUserId(), nil
 }
 
 func (c *changeService) ApproveChangeSet(context.Context, *connect.Request[apiv1.ApproveChangeSetRequest]) (*connect.Response[apiv1.ApproveChangeSetResponse], error) {

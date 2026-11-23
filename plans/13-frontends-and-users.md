@@ -87,6 +87,11 @@ settings and "add device".
 - Reset: An admin makes a new user token. The old credentials stay valid until the user sets new ones. An admin
   can also delete them immediately.
 - Invariant: at least one local user with the role `owner`.
+- Phase 1 (step 8a): `magrathea credential setup` sets the first password, TOTP and recovery codes on the enrolled
+  device (no session is necessary for the first credentials). `magrathea login` (password and TOTP, or
+  `-recovery`), `logout`, `whoami`. The session is in a file of the operating-system user (`$MAGRATHEA_SESSION_FILE`,
+  else `<user cache directory>/magrathea/session.pb`, 0600). The admin commands need a session; credential changes
+  need a step-up (`magrathea login -step-up`).
 - Sessions: The frontend signs the session requests with the device identity key. The server binds the session
   to this key. A stolen session cookie or token does not operate on a different device.
 - **The agent socket** (ADR-0027): The device key belongs to the agent (root or a service user). A frontend

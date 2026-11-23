@@ -15,7 +15,8 @@ descriptors, the cluster manifest, change sets and approvals, and sessions. It i
   02; the signature records the algorithm.)
 - **Domain separation**: each signature is over `"magrathea/v1/" + purpose + 0x00 + body`. Purposes:
   `request`, `raft-command`, `change-set`, `approval`, `descriptor`, `node-cert`, `manifest`, `session`,
-  `rotate`, `debug-answer`. A signature for one purpose is never valid for another purpose.
+  `rotate`, `debug-answer`, `enroll`, `credential`, `logout`. A signature for one purpose is never valid for
+  another purpose.
 - **Signature record**: `{ key_id, algorithm, signature }`. `key_id` is the first 16 bytes of SHA-256 of the
   public key.
 - Each body has a `version` field. Receivers keep unknown fields.
@@ -41,8 +42,11 @@ Each API call has the HTTP header `Magrathea-Signature` with `key_id`, `ts` (ms)
 `node` (ID of the target node) and `sig`. The signed text (purpose `request`) is:
 
 ```
-method \n path \n node \n ts \n nonce \n hex(sha256(request body))
+method \n path \n node \n ts \n hex(nonce) \n hex(os_user) \n hex(sha256(request body))
 ```
+
+- `os_user` (header field `o`, base64url, at most 64 bytes) is the operating-system user of a local frontend
+  (13); the agent itself uses an empty value. A session is valid only with the same `os_user`.
 
 - The server refuses `ts` outside ±5 minutes, a `node` that is not itself, and a nonce that it saw for this key
   in the last 10 minutes (02, ADR-0027).
@@ -156,6 +160,25 @@ SignedSession { body, signature [ node key, "session" ] }
 - Each node accepts a session that a node of the current manifest signed, if it is not in `SessionRevocation`.
 - Each request with a session also has the request signature of the device of `device_id`, and the agent puts
   `os_user` into it (13). A stolen session without the device key is useless.
+
+### Phase 1 (step 8a)
+
+- **Session header** `Magrathea-Session: base64url(Signed Session)`. The server accepts it when: an active node
+  signed it (purpose `session`), the device and the `os_user` of the request signature are the ones of the
+  session, it is not expired, not in `SessionRevocation`, and the user is active. Lifetime 12 hours; a login sets
+  the step-up for 10 minutes (`StepUp` renews it).
+- **Login** (`AuthService.Login`, a signed request of an active device): password and TOTP, or password and a
+  recovery code. Only a node with the credential key can check it.
+- **Credential change** (`CredentialChange`, purpose `credential`, signed by the device): the client makes the
+  records and encrypts them to the credential key (`AuthService.GetCredentialKey`; NaCl sealed box of
+  `CredentialSecret`, bound to the user ID and the credential ID). The password hash is argon2id (t=3, 64 MiB,
+  4 threads; weaker parameters are refused). TOTP: RFC 6238, SHA-1, 6 digits, 30 s, ±1 step; a new seed needs a
+  confirmation code. Recovery codes: 10 codes of 80 bits, SHA-256. The credential node checks the content, then
+  the leader adds the time (`SetOwnCredential`). The change contains the session as the step-up proof; the FSM
+  verifies the node signature of the session. The first credentials of an invited user need no session, but a
+  password and TOTP.
+- **Logout** (`SessionRevocation`, purpose `logout`, signed by the device): the leader adds the time
+  (`RevokeSession`).
 
 ## Key rotation (02)
 

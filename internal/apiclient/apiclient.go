@@ -17,8 +17,11 @@ import (
 type SigningTransport struct {
 	Base   http.RoundTripper
 	Signer sign.Signer
-	Node   string           // node ID of the target node
-	Now    func() time.Time // default time.Now
+	Node   string // node ID of the target node
+	OSUser string // operating-system user of a local frontend (plans/13); empty for the agent
+	// Session is the value of the session header (server.SessionHeader), or empty.
+	Session string
+	Now     func() time.Time // default time.Now
 }
 
 // RoundTrip implements http.RoundTripper.
@@ -35,7 +38,7 @@ func (t *SigningTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	if t.Now != nil {
 		now = t.Now
 	}
-	h, err := sign.SignRequest(t.Signer, req.Method, req.URL.Path, t.Node, body, now(), nil)
+	h, err := sign.SignRequest(t.Signer, req.Method, req.URL.Path, t.Node, t.OSUser, body, now(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -43,14 +46,25 @@ func (t *SigningTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	r.ContentLength = int64(len(body))
 	r.Header.Set(sign.RequestHeaderName, h)
+	if t.Session != "" {
+		r.Header.Set(sessionHeader, t.Session)
+	}
 	return t.Base.RoundTrip(r)
 }
+
+// sessionHeader is the header of the session token (the same as server.SessionHeader).
+const sessionHeader = "Magrathea-Session"
 
 // DialTimeout is the connect timeout of the API clients.
 var DialTimeout = 5 * time.Second
 
 // New returns an HTTP client for a node: TLS with the pins, and signed requests if signer is not nil.
 func New(pins [][]byte, signer sign.Signer, node string) *http.Client {
+	return NewFor(pins, signer, node, "", "")
+}
+
+// NewFor is New for a local frontend: the operating-system user and the session go into each request.
+func NewFor(pins [][]byte, signer sign.Signer, node, osUser, session string) *http.Client {
 	// Short connect timeouts: the agent tries the next endpoint (overlay, then underlay) when a node does not
 	// answer; the OS default of minutes would block the fallback.
 	var rt http.RoundTripper = &http.Transport{
@@ -61,7 +75,7 @@ func New(pins [][]byte, signer sign.Signer, node string) *http.Client {
 		IdleConnTimeout:     90 * time.Second,
 	}
 	if signer != nil {
-		rt = &SigningTransport{Base: rt, Signer: signer, Node: node}
+		rt = &SigningTransport{Base: rt, Signer: signer, Node: node, OSUser: osUser, Session: session}
 	}
 	return &http.Client{Transport: rt}
 }

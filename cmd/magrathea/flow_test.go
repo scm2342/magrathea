@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base32"
 	"io"
 	"log/slog"
 	"net"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/servernode"
 )
 
@@ -83,6 +85,26 @@ func TestCLIFlow(t *testing.T) {
 		t.Errorf("join output:\n%s", out)
 	}
 	adm := func(args ...string) string { return cli(t, append([]string{"admin", "-dir", laptop}, args...)...) }
+
+	// Credentials and login (step 8a): administration needs a session.
+	t.Setenv("MAGRATHEA_SESSION_FILE", filepath.Join(base, "session.pb"))
+	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "list"); !strings.Contains(errOut, "login necessary") {
+		t.Errorf("admin without login: %s", errOut)
+	}
+	passFile, secretFile := filepath.Join(base, "pass"), filepath.Join(base, "totp")
+	if err := os.WriteFile(passFile, []byte("correct horse battery staple\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stdin = totpInput(t, secretFile, 0)
+	out = cli(t, "credential", "-dir", laptop, "-password-file", passFile, "-totp-secret-out", secretFile, "setup")
+	if !strings.Contains(out, "otpauth://totp/") || strings.Count(out, "-") < 30 {
+		t.Errorf("credential setup:\n%s", out)
+	}
+	stdin = totpInput(t, secretFile, 0)
+	cli(t, "login", "-dir", laptop, "-password-file", passFile)
+	if who := cli(t, "whoami", "-dir", laptop); !strings.Contains(who, "User: alice") || !strings.Contains(who, "Session: ses_") {
+		t.Errorf("whoami:\n%s", who)
+	}
 	adm("profile", "put", "-name", "server", "-mode", "holding", "-outage-budget", "72h")
 	tokFile := filepath.Join(base, "db.mgjoin")
 	out = adm("token", "create", "-profile", "server", "-mode", "holding", "-uses", "0", "-out", tokFile)
@@ -93,10 +115,10 @@ func TestCLIFlow(t *testing.T) {
 	if !strings.Contains(out, "State: quarantined") {
 		t.Errorf("second join:\n%s", out)
 	}
-	// The device without admin roles can not make tokens (the FSM checks the roles).
+	// The session of the laptop (the same session file) does not work for another device (plans/13).
 	errOut := cliFails(t, "admin", "-dir", db, "token", "create", "-profile", "server")
-	if !strings.Contains(errOut, "only an active device") {
-		t.Errorf("token by a quarantined device: %s", errOut)
+	if !strings.Contains(errOut, "unauthenticated") {
+		t.Errorf("session of another device: %s", errOut)
 	}
 	adm("device", "approve", "db")
 	policy := filepath.Join(base, "policy.mgpolicy")
@@ -124,4 +146,36 @@ func TestCLIFlow(t *testing.T) {
 	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "revoke", "db"); !strings.Contains(errOut, `no device "db"`) {
 		t.Errorf("second revoke: %s", errOut)
 	}
+	cli(t, "logout", "-dir", laptop)
+	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "list"); !strings.Contains(errOut, "login necessary") {
+		t.Errorf("admin after logout: %s", errOut)
+	}
+}
+
+// totpInput is stdin with one line: the TOTP code of the secret in file (read when the code is asked), for the
+// step now + offset.
+func totpInput(t *testing.T, file string, offset int) io.Reader {
+	return &lazyLine{f: func() string {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatalf("TOTP secret: %v", err)
+		}
+		seed, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.TrimSpace(string(b)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return credential.TOTPCode(seed, uint64(int(credential.TOTPStep(time.Now()))+offset)) + "\n"
+	}}
+}
+
+type lazyLine struct {
+	f    func() string
+	data *strings.Reader
+}
+
+func (l *lazyLine) Read(p []byte) (int, error) {
+	if l.data == nil {
+		l.data = strings.NewReader(l.f())
+	}
+	return l.data.Read(p)
 }

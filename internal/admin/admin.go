@@ -18,6 +18,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/sign"
 )
 
@@ -28,53 +29,54 @@ type Client struct {
 	deviceID  string
 	networkID string
 	userID    string
+	OSUser    string         // operating-system user of this frontend (plans/13)
+	Session   *signv1.Signed // the session, after Login (or loaded by the caller)
 	Now       func() time.Time
 }
 
-// New returns a client for the enrolled agent a (loaded).
-func New(a *agent.Agent) *Client {
+// New returns a client for the enrolled agent a (loaded), for the operating-system user osUser.
+func New(a *agent.Agent, osUser string) *Client {
 	s, dev, net := a.Identity()
-	return &Client{a: a, signer: s, deviceID: dev, networkID: net, Now: time.Now}
+	return &Client{a: a, signer: s, deviceID: dev, networkID: net, OSUser: osUser, Now: time.Now}
+}
+
+func (c *Client) call(ctx context.Context, fn func(h *http.Client, base string) error) error {
+	header := ""
+	if c.Session != nil {
+		var err error
+		if header, err = server.EncodeSession(c.Session); err != nil {
+			return err
+		}
+	}
+	return c.a.CallAs(ctx, c.OSUser, header, fn)
 }
 
 // Admin calls the AdminService.
 func (c *Client) Admin(ctx context.Context, fn func(apiv1connect.AdminServiceClient) error) error {
-	return c.a.Call(ctx, func(h *http.Client, base string) error { return fn(apiv1connect.NewAdminServiceClient(h, base)) })
+	return c.call(ctx, func(h *http.Client, base string) error { return fn(apiv1connect.NewAdminServiceClient(h, base)) })
 }
 
 func (c *Client) change(ctx context.Context, fn func(apiv1connect.ChangeServiceClient) error) error {
-	return c.a.Call(ctx, func(h *http.Client, base string) error { return fn(apiv1connect.NewChangeServiceClient(h, base)) })
+	return c.call(ctx, func(h *http.Client, base string) error { return fn(apiv1connect.NewChangeServiceClient(h, base)) })
 }
 
-// User returns the user ID of this device (the owner).
+// Auth calls the AuthService.
+func (c *Client) Auth(ctx context.Context, fn func(apiv1connect.AuthServiceClient) error) error {
+	return c.call(ctx, func(h *http.Client, base string) error { return fn(apiv1connect.NewAuthServiceClient(h, base)) })
+}
+
+// User returns the user ID of the session (or, without a session, of the owner of this device).
 func (c *Client) User(ctx context.Context) (string, error) {
 	if c.userID != "" {
 		return c.userID, nil
 	}
-	var devs *connect.Response[apiv1.ListDevicesResponse]
-	var users *connect.Response[apiv1.ListUsersResponse]
-	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
-		var err error
-		if devs, err = s.ListDevices(ctx, connect.NewRequest(&apiv1.ListDevicesRequest{})); err != nil {
-			return err
-		}
-		users, err = s.ListUsers(ctx, connect.NewRequest(&apiv1.ListUsersRequest{}))
-		return err
-	})
+	who, err := c.WhoAmI(ctx)
 	if err != nil {
 		return "", err
 	}
-	login := ""
-	for _, d := range devs.Msg.GetDevices() {
-		if d.GetId() == c.deviceID {
-			login = d.GetOwner()
-		}
-	}
-	for _, u := range users.Msg.GetUsers() {
-		if u.GetLogin() == login {
-			c.userID = u.GetId()
-			return c.userID, nil
-		}
+	if who.GetUserId() != "" {
+		c.userID = who.GetUserId()
+		return c.userID, nil
 	}
 	return "", errors.New("admin: the owner of this device is not a user")
 }

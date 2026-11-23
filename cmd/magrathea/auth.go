@@ -1,0 +1,262 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"encoding/base32"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/user"
+	"path/filepath"
+	"strings"
+	"time"
+
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/credential"
+	"github.com/scm2342/magrathea/internal/generation"
+	"golang.org/x/term"
+	"google.golang.org/protobuf/proto"
+)
+
+// sessionFile is the file of the session of this operating-system user (plans/13): $MAGRATHEA_SESSION_FILE, else
+// <user cache directory>/magrathea/session.pb. The session is bound to the device and the user; another local
+// user can not use it.
+func sessionFile() (string, error) {
+	if f := os.Getenv("MAGRATHEA_SESSION_FILE"); f != "" {
+		return f, nil
+	}
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return "", fmt.Errorf("no session file: %w (set MAGRATHEA_SESSION_FILE)", err)
+	}
+	return filepath.Join(dir, "magrathea", "session.pb"), nil
+}
+
+func osUserName() string {
+	if u, err := user.Current(); err == nil {
+		return u.Username
+	}
+	return ""
+}
+
+// openClient loads the agent of dir and the session of this user.
+func openClient(dir string) (*admin.Client, error) {
+	a := agent.New(agent.Options{Dir: dir, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err := a.Load(); err != nil {
+		return nil, err
+	}
+	c := admin.New(a, osUserName())
+	if f, err := sessionFile(); err == nil {
+		if b, err := os.ReadFile(f); err == nil {
+			s := &signv1.Signed{}
+			if proto.Unmarshal(b, s) == nil {
+				c.Session = s
+			}
+		}
+	}
+	return c, nil
+}
+
+func saveSession(c *admin.Client) error {
+	f, err := sessionFile()
+	if err != nil {
+		return err
+	}
+	if c.Session == nil {
+		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
+		return err
+	}
+	b, err := proto.Marshal(c.Session)
+	if err != nil {
+		return err
+	}
+	return generation.WriteFileAtomic(f, b, 0o600)
+}
+
+// prompter reads secrets: from the terminal without echo, else one line each from stdin (automation).
+type prompter struct {
+	raw io.Reader
+	in  *bufio.Reader
+	out io.Writer
+}
+
+func newPrompter(stdin io.Reader, out io.Writer) *prompter {
+	return &prompter{raw: stdin, in: bufio.NewReader(stdin), out: out}
+}
+
+func (p *prompter) secret(label string) (string, error) {
+	fmt.Fprint(p.out, label+": ")
+	if f, ok := p.raw.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+		b, err := term.ReadPassword(int(f.Fd()))
+		fmt.Fprintln(p.out)
+		return string(b), err
+	}
+	line, err := p.in.ReadString('\n')
+	if err != nil && !(errors.Is(err, io.EOF) && line != "") {
+		return "", fmt.Errorf("%s: %w", strings.ToLower(label), err)
+	}
+	return strings.TrimRight(line, "\r\n"), nil
+}
+
+func fromFileOr(p *prompter, file, label string) (string, error) {
+	if file != "" {
+		b, err := os.ReadFile(file)
+		return strings.TrimRight(string(b), "\r\n"), err
+	}
+	return p.secret(label)
+}
+
+// authMain runs login, logout, whoami and credential.
+func authMain(cmd string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("magrathea "+cmd, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dir := fs.String("dir", defaultAgentDir, "state directory of the agent of this device")
+	login := fs.String("user", "", "login (default: the owner of this device)")
+	passFile := fs.String("password-file", "", "read the password from this file (automation)")
+	recovery := fs.Bool("recovery", false, "log in with a recovery code instead of TOTP")
+	stepUp := fs.Bool("step-up", false, "renew the step-up of the current session")
+	secretOut := fs.String("totp-secret-out", "", "credential: also write the TOTP secret to this file (automation)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	fail := func(err error) int {
+		fmt.Fprintf(stderr, "magrathea %s: %v\n", cmd, err)
+		return 1
+	}
+	c, err := openClient(*dir)
+	if err != nil {
+		return fail(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	p := newPrompter(stdin, stdout)
+
+	switch cmd {
+	case "whoami":
+		who, err := c.WhoAmI(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		fmt.Fprintf(stdout, "User: %s (%s), roles: %s\nDevice: %s, operating-system user: %s\n", who.GetLogin(),
+			who.GetUserId(), strings.Join(who.GetRoles(), ","), who.GetDeviceId(), who.GetOsUser())
+		if s := who.GetSession(); s != nil {
+			fmt.Fprintf(stdout, "Session: %s, until %s, step-up until %s\n", s.GetSessionId(),
+				time.UnixMilli(s.GetExpiresMs()).Format(time.RFC3339), time.UnixMilli(s.GetStepUpUntilMs()).Format(time.RFC3339))
+		} else if !who.GetHasCredentials() {
+			fmt.Fprintln(stdout, "No credentials yet: magrathea credential setup")
+		} else {
+			fmt.Fprintln(stdout, "No session: magrathea login")
+		}
+		return 0
+	case "logout":
+		if err := c.Logout(ctx); err != nil {
+			return fail(err)
+		}
+		if err := saveSession(c); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintln(stdout, "Logged out.")
+		return 0
+	case "login":
+		password, err := fromFileOr(p, *passFile, "Password")
+		if err != nil {
+			return fail(err)
+		}
+		if *stepUp {
+			code, err := p.secret("TOTP code")
+			if err != nil {
+				return fail(err)
+			}
+			if err := c.StepUp(ctx, password, code); err != nil {
+				return fail(err)
+			}
+		} else {
+			if *login == "" {
+				who, err := c.WhoAmI(ctx)
+				if err != nil {
+					return fail(err)
+				}
+				*login = who.GetLogin()
+			}
+			var code, rc string
+			if *recovery {
+				rc, err = p.secret("Recovery code")
+			} else {
+				code, err = p.secret("TOTP code")
+			}
+			if err != nil {
+				return fail(err)
+			}
+			c.Session = nil
+			if err := c.Login(ctx, *login, password, code, rc); err != nil {
+				return fail(err)
+			}
+		}
+		if err := saveSession(c); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintln(stdout, "Logged in.")
+		return 0
+	case "credential":
+		if fs.NArg() != 1 {
+			fmt.Fprintln(stderr, "usage: magrathea credential setup|password|totp|recovery [flags]")
+			return 2
+		}
+		var cr admin.Credentials
+		what := fs.Arg(0)
+		if what == "setup" || what == "password" {
+			if cr.Password, err = fromFileOr(p, *passFile, "New password"); err != nil {
+				return fail(err)
+			}
+			if len(cr.Password) < credential.MinPassword {
+				return fail(credential.ErrTooWeak)
+			}
+		}
+		if what == "setup" || what == "totp" {
+			if cr.TOTPSeed, err = credential.NewTOTPSeed(rand.Reader); err != nil {
+				return fail(err)
+			}
+			secret := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(cr.TOTPSeed)
+			fmt.Fprintf(stdout, "Add this account to your authenticator app:\n  %s\n  secret: %s\n",
+				credential.TOTPURI(cr.TOTPSeed, "Magrathea", c.OSUser), secret)
+			if *secretOut != "" {
+				if err := generation.WriteFileAtomic(*secretOut, []byte(secret+"\n"), 0o600); err != nil {
+					return fail(err)
+				}
+			}
+			if cr.TOTPCode, err = p.secret("Code from the authenticator"); err != nil {
+				return fail(err)
+			}
+		}
+		cr.NewRecoveryCodes = what == "setup" || what == "recovery"
+		if what != "setup" && what != "password" && what != "totp" && what != "recovery" {
+			fmt.Fprintln(stderr, "usage: magrathea credential setup|password|totp|recovery [flags]")
+			return 2
+		}
+		codes, err := c.SetCredentials(ctx, cr)
+		if err != nil {
+			return fail(err)
+		}
+		fmt.Fprintln(stdout, "Credentials set.")
+		if len(codes) > 0 {
+			fmt.Fprintln(stdout, "Recovery codes (each works once; keep them offline):")
+			for _, code := range codes {
+				fmt.Fprintln(stdout, "  "+code)
+			}
+		}
+		return 0
+	}
+	return 2
+}

@@ -8,11 +8,22 @@ import "magrathea/sign/v1/sign.proto";
 option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
 
 service AuthService {
+  // The public credential key (X25519): the client encrypts its credential records to it (plans/16).
+  rpc GetCredentialKey(GetCredentialKeyRequest) returns (GetCredentialKeyResponse);
+  // Login with password and TOTP (or a recovery code). The session is bound to the device and the OS user.
   rpc Login(LoginRequest) returns (LoginResponse);
   rpc StepUp(StepUpRequest) returns (StepUpResponse);
   rpc Logout(LogoutRequest) returns (LogoutResponse);
-  // Set a credential of the own user (needs a session and a step-up).
+  // Set credentials of the own user: a CredentialChange signed by the device (needs a session with a valid
+  // step-up, except for the first credentials of an invited user).
   rpc SetOwnCredential(SetOwnCredentialRequest) returns (SetOwnCredentialResponse);
+  rpc WhoAmI(WhoAmIRequest) returns (WhoAmIResponse);
+}
+
+message GetCredentialKeyRequest {}
+
+message GetCredentialKeyResponse {
+  bytes public_key = 1;
 }
 
 message LoginRequest {
@@ -20,13 +31,13 @@ message LoginRequest {
   string password = 2;
   string totp_code = 3;
   string recovery_code = 4;
-  string invitation_token = 5; // first login of an invited user
 }
 
 message LoginResponse {
   magrathea.sign.v1.Signed session = 1;
 }
 
+// Needs the session (header Magrathea-Session).
 message StepUpRequest {
   string password = 1;
   string totp_code = 2;
@@ -36,23 +47,28 @@ message StepUpResponse {
   magrathea.sign.v1.Signed session = 1;
 }
 
-message LogoutRequest {}
+message LogoutRequest {
+  magrathea.sign.v1.Signed revocation = 1; // raft.v1.SessionRevocation, signed by the device (purpose "logout")
+}
 
 message LogoutResponse {}
 
 message SetOwnCredentialRequest {
-  oneof credential {
-    string password = 1;
-    TotpEnrollment totp = 2;
-    bool new_recovery_codes = 3;
-  }
+  magrathea.sign.v1.Signed change = 1; // raft.v1.CredentialChange, signed by the device (purpose "credential")
+  // The plaintext of a new TOTP seed is not sent; the code proves that the authenticator has it.
+  string totp_confirmation_code = 2;
 }
 
-message TotpEnrollment {
-  bytes seed = 1;
-  string confirmation_code = 2;
-}
+message SetOwnCredentialResponse {}
 
-message SetOwnCredentialResponse {
-  repeated string recovery_codes = 1; // only when new codes were made
+message WhoAmIRequest {}
+
+message WhoAmIResponse {
+  string user_id = 1;
+  string login = 2;
+  repeated string roles = 3;
+  string device_id = 4;
+  string os_user = 5;
+  bool has_credentials = 6;
+  magrathea.sign.v1.Session session = 7; // the session of the request, if any
 }

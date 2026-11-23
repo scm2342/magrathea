@@ -143,7 +143,9 @@ in
         networking.firewall.trustedInterfaces = lib.mkIf cfg.agent.trustInterface [ cfg.agent.tunDev ];
         environment.systemPackages = [
           (pkgs.writeShellScriptBin "magrathea-join" ''exec ${runAs} ${bin} join ${agentFlags} "$@"'')
-          (pkgs.writeShellScriptBin "magrathea-admin" ''exec ${runAs} ${bin} admin -dir ${cfg.agent.dataDir} "$@"'')
+          # Phase 1 step 8a: login, credential, admin … with the key of the agent; the session file is in the
+          # data directory. Step 8b replaces this with the agent socket.
+          (pkgs.writeShellScriptBin "magrathea-as-agent" ''exec ${runAs} ${pkgs.coreutils}/bin/env HOME=${cfg.agent.dataDir} ${bin} "$@"'')
         ];
       })
 

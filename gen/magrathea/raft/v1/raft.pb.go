@@ -40,6 +40,7 @@ const (
 	CommandType_COMMAND_TYPE_RECORD_AUDIT_EVENTS CommandType = 10
 	CommandType_COMMAND_TYPE_RECORD_TOTP_STEPS   CommandType = 11
 	CommandType_COMMAND_TYPE_PUBLISH_MANIFEST    CommandType = 12
+	CommandType_COMMAND_TYPE_REVOKE_SESSION      CommandType = 13
 )
 
 // Enum value maps for CommandType.
@@ -58,6 +59,7 @@ var (
 		10: "COMMAND_TYPE_RECORD_AUDIT_EVENTS",
 		11: "COMMAND_TYPE_RECORD_TOTP_STEPS",
 		12: "COMMAND_TYPE_PUBLISH_MANIFEST",
+		13: "COMMAND_TYPE_REVOKE_SESSION",
 	}
 	CommandType_value = map[string]int32{
 		"COMMAND_TYPE_UNSPECIFIED":         0,
@@ -73,6 +75,7 @@ var (
 		"COMMAND_TYPE_RECORD_AUDIT_EVENTS": 10,
 		"COMMAND_TYPE_RECORD_TOTP_STEPS":   11,
 		"COMMAND_TYPE_PUBLISH_MANIFEST":    12,
+		"COMMAND_TYPE_REVOKE_SESSION":      13,
 	}
 )
 
@@ -2012,12 +2015,14 @@ func (x *RecordAuditEvents) GetEvents() []*AuditEvent {
 	return nil
 }
 
+// A use of a credential: the last accepted TOTP step, or a used recovery code (plans/13). Node-signed, in batches.
 type TotpStep struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CredentialId  string                 `protobuf:"bytes,1,opt,name=credential_id,json=credentialId,proto3" json:"credential_id,omitempty"`
-	Step          uint64                 `protobuf:"varint,2,opt,name=step,proto3" json:"step,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	CredentialId     string                 `protobuf:"bytes,1,opt,name=credential_id,json=credentialId,proto3" json:"credential_id,omitempty"`
+	Step             uint64                 `protobuf:"varint,2,opt,name=step,proto3" json:"step,omitempty"`                                                   // 0: no TOTP use
+	UsedRecoveryCode uint32                 `protobuf:"varint,3,opt,name=used_recovery_code,json=usedRecoveryCode,proto3" json:"used_recovery_code,omitempty"` // 1-based index of a used recovery code; 0: none
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *TotpStep) Reset() {
@@ -2060,6 +2065,13 @@ func (x *TotpStep) GetCredentialId() string {
 func (x *TotpStep) GetStep() uint64 {
 	if x != nil {
 		return x.Step
+	}
+	return 0
+}
+
+func (x *TotpStep) GetUsedRecoveryCode() uint32 {
+	if x != nil {
+		return x.UsedRecoveryCode
 	}
 	return 0
 }
@@ -2260,6 +2272,578 @@ func (x *InitNetwork) GetTimeMs() int64 {
 	return 0
 }
 
+// SetOwnCredential (plans/13, plans/16): the leader adds the time to the change that the user's device signed.
+type SetOwnCredential struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Change        *v1.Signed             `protobuf:"bytes,1,opt,name=change,proto3" json:"change,omitempty"` // CredentialChange, signed by the user's device (purpose "credential")
+	TimeMs        int64                  `protobuf:"varint,2,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetOwnCredential) Reset() {
+	*x = SetOwnCredential{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetOwnCredential) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetOwnCredential) ProtoMessage() {}
+
+func (x *SetOwnCredential) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetOwnCredential.ProtoReflect.Descriptor instead.
+func (*SetOwnCredential) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *SetOwnCredential) GetChange() *v1.Signed {
+	if x != nil {
+		return x.Change
+	}
+	return nil
+}
+
+func (x *SetOwnCredential) GetTimeMs() int64 {
+	if x != nil {
+		return x.TimeMs
+	}
+	return 0
+}
+
+// A change of the own credentials. The records are encrypted to the credential key (plans/07): only credential
+// nodes can read them. session is the step-up proof; it is empty only for the first credentials of an invited
+// user.
+type CredentialChange struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	DeviceId      string                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	Session       *v1.Signed             `protobuf:"bytes,4,opt,name=session,proto3" json:"session,omitempty"`
+	Records       []*CredentialRecord    `protobuf:"bytes,5,rep,name=records,proto3" json:"records,omitempty"`
+	CreatedMs     int64                  `protobuf:"varint,6,opt,name=created_ms,json=createdMs,proto3" json:"created_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CredentialChange) Reset() {
+	*x = CredentialChange{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CredentialChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CredentialChange) ProtoMessage() {}
+
+func (x *CredentialChange) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CredentialChange.ProtoReflect.Descriptor instead.
+func (*CredentialChange) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *CredentialChange) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *CredentialChange) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *CredentialChange) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *CredentialChange) GetSession() *v1.Signed {
+	if x != nil {
+		return x.Session
+	}
+	return nil
+}
+
+func (x *CredentialChange) GetRecords() []*CredentialRecord {
+	if x != nil {
+		return x.Records
+	}
+	return nil
+}
+
+func (x *CredentialChange) GetCreatedMs() int64 {
+	if x != nil {
+		return x.CreatedMs
+	}
+	return 0
+}
+
+type CredentialRecord struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`     // crd_…
+	Type          string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"` // password, totp, recovery
+	Data          []byte                 `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"` // sealed box of CredentialSecret
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CredentialRecord) Reset() {
+	*x = CredentialRecord{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CredentialRecord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CredentialRecord) ProtoMessage() {}
+
+func (x *CredentialRecord) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CredentialRecord.ProtoReflect.Descriptor instead.
+func (*CredentialRecord) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *CredentialRecord) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *CredentialRecord) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *CredentialRecord) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+// The content of an encrypted credential record.
+type CredentialSecret struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Version      uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	UserId       string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"` // binds the record to its user and ID
+	CredentialId string                 `protobuf:"bytes,3,opt,name=credential_id,json=credentialId,proto3" json:"credential_id,omitempty"`
+	// Types that are valid to be assigned to Secret:
+	//
+	//	*CredentialSecret_Password
+	//	*CredentialSecret_TotpSeed
+	//	*CredentialSecret_Recovery
+	Secret        isCredentialSecret_Secret `protobuf_oneof:"secret"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CredentialSecret) Reset() {
+	*x = CredentialSecret{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CredentialSecret) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CredentialSecret) ProtoMessage() {}
+
+func (x *CredentialSecret) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CredentialSecret.ProtoReflect.Descriptor instead.
+func (*CredentialSecret) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *CredentialSecret) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *CredentialSecret) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *CredentialSecret) GetCredentialId() string {
+	if x != nil {
+		return x.CredentialId
+	}
+	return ""
+}
+
+func (x *CredentialSecret) GetSecret() isCredentialSecret_Secret {
+	if x != nil {
+		return x.Secret
+	}
+	return nil
+}
+
+func (x *CredentialSecret) GetPassword() *PasswordHash {
+	if x != nil {
+		if x, ok := x.Secret.(*CredentialSecret_Password); ok {
+			return x.Password
+		}
+	}
+	return nil
+}
+
+func (x *CredentialSecret) GetTotpSeed() []byte {
+	if x != nil {
+		if x, ok := x.Secret.(*CredentialSecret_TotpSeed); ok {
+			return x.TotpSeed
+		}
+	}
+	return nil
+}
+
+func (x *CredentialSecret) GetRecovery() *RecoveryCodes {
+	if x != nil {
+		if x, ok := x.Secret.(*CredentialSecret_Recovery); ok {
+			return x.Recovery
+		}
+	}
+	return nil
+}
+
+type isCredentialSecret_Secret interface {
+	isCredentialSecret_Secret()
+}
+
+type CredentialSecret_Password struct {
+	Password *PasswordHash `protobuf:"bytes,4,opt,name=password,proto3,oneof"`
+}
+
+type CredentialSecret_TotpSeed struct {
+	TotpSeed []byte `protobuf:"bytes,5,opt,name=totp_seed,json=totpSeed,proto3,oneof"`
+}
+
+type CredentialSecret_Recovery struct {
+	Recovery *RecoveryCodes `protobuf:"bytes,6,opt,name=recovery,proto3,oneof"`
+}
+
+func (*CredentialSecret_Password) isCredentialSecret_Secret() {}
+
+func (*CredentialSecret_TotpSeed) isCredentialSecret_Secret() {}
+
+func (*CredentialSecret_Recovery) isCredentialSecret_Secret() {}
+
+type PasswordHash struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Time          uint32                 `protobuf:"varint,1,opt,name=time,proto3" json:"time,omitempty"`
+	MemoryKib     uint32                 `protobuf:"varint,2,opt,name=memory_kib,json=memoryKib,proto3" json:"memory_kib,omitempty"`
+	Threads       uint32                 `protobuf:"varint,3,opt,name=threads,proto3" json:"threads,omitempty"`
+	Salt          []byte                 `protobuf:"bytes,4,opt,name=salt,proto3" json:"salt,omitempty"`
+	Hash          []byte                 `protobuf:"bytes,5,opt,name=hash,proto3" json:"hash,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PasswordHash) Reset() {
+	*x = PasswordHash{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PasswordHash) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PasswordHash) ProtoMessage() {}
+
+func (x *PasswordHash) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PasswordHash.ProtoReflect.Descriptor instead.
+func (*PasswordHash) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *PasswordHash) GetTime() uint32 {
+	if x != nil {
+		return x.Time
+	}
+	return 0
+}
+
+func (x *PasswordHash) GetMemoryKib() uint32 {
+	if x != nil {
+		return x.MemoryKib
+	}
+	return 0
+}
+
+func (x *PasswordHash) GetThreads() uint32 {
+	if x != nil {
+		return x.Threads
+	}
+	return 0
+}
+
+func (x *PasswordHash) GetSalt() []byte {
+	if x != nil {
+		return x.Salt
+	}
+	return nil
+}
+
+func (x *PasswordHash) GetHash() []byte {
+	if x != nil {
+		return x.Hash
+	}
+	return nil
+}
+
+type RecoveryCodes struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Hashes        [][]byte               `protobuf:"bytes,1,rep,name=hashes,proto3" json:"hashes,omitempty"` // SHA-256 of each code
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecoveryCodes) Reset() {
+	*x = RecoveryCodes{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecoveryCodes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecoveryCodes) ProtoMessage() {}
+
+func (x *RecoveryCodes) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecoveryCodes.ProtoReflect.Descriptor instead.
+func (*RecoveryCodes) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *RecoveryCodes) GetHashes() [][]byte {
+	if x != nil {
+		return x.Hashes
+	}
+	return nil
+}
+
+// RevokeSession (logout, plans/13): the leader adds the time to the revocation that the user's device signed.
+type RevokeSession struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Revocation    *v1.Signed             `protobuf:"bytes,1,opt,name=revocation,proto3" json:"revocation,omitempty"` // SessionRevocation, signed by the user's device (purpose "logout")
+	TimeMs        int64                  `protobuf:"varint,2,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeSession) Reset() {
+	*x = RevokeSession{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeSession) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeSession) ProtoMessage() {}
+
+func (x *RevokeSession) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeSession.ProtoReflect.Descriptor instead.
+func (*RevokeSession) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *RevokeSession) GetRevocation() *v1.Signed {
+	if x != nil {
+		return x.Revocation
+	}
+	return nil
+}
+
+func (x *RevokeSession) GetTimeMs() int64 {
+	if x != nil {
+		return x.TimeMs
+	}
+	return 0
+}
+
+type SessionRevocation struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	SessionId     string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	DeviceId      string                 `protobuf:"bytes,4,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	ExpiresMs     int64                  `protobuf:"varint,5,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"` // the expiry of the session: the revocation can be deleted after it
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SessionRevocation) Reset() {
+	*x = SessionRevocation{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SessionRevocation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SessionRevocation) ProtoMessage() {}
+
+func (x *SessionRevocation) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SessionRevocation.ProtoReflect.Descriptor instead.
+func (*SessionRevocation) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *SessionRevocation) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *SessionRevocation) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *SessionRevocation) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *SessionRevocation) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *SessionRevocation) GetExpiresMs() int64 {
+	if x != nil {
+		return x.ExpiresMs
+	}
+	return 0
+}
+
 var File_magrathea_raft_v1_raft_proto protoreflect.FileDescriptor
 
 const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
@@ -2424,10 +3008,11 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x06target\x18\x06 \x01(\tR\x06target\x12\x18\n" +
 	"\adetails\x18\a \x01(\fR\adetails\"J\n" +
 	"\x11RecordAuditEvents\x125\n" +
-	"\x06events\x18\x01 \x03(\v2\x1d.magrathea.raft.v1.AuditEventR\x06events\"C\n" +
+	"\x06events\x18\x01 \x03(\v2\x1d.magrathea.raft.v1.AuditEventR\x06events\"q\n" +
 	"\bTotpStep\x12#\n" +
 	"\rcredential_id\x18\x01 \x01(\tR\fcredentialId\x12\x12\n" +
-	"\x04step\x18\x02 \x01(\x04R\x04step\"D\n" +
+	"\x04step\x18\x02 \x01(\x04R\x04step\x12,\n" +
+	"\x12used_recovery_code\x18\x03 \x01(\rR\x10usedRecoveryCode\"D\n" +
 	"\x0fRecordTOTPSteps\x121\n" +
 	"\x05steps\x18\x01 \x03(\v2\x1b.magrathea.raft.v1.TotpStepR\x05steps\"H\n" +
 	"\x0fPublishManifest\x125\n" +
@@ -2442,7 +3027,52 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\bmanifest\x18\x06 \x01(\v2\x19.magrathea.sign.v1.SignedR\bmanifest\x123\n" +
 	"\x05owner\x18\a \x01(\v2\x1d.magrathea.raft.v1.CreateUserR\x05owner\x12I\n" +
 	"\x10owner_invitation\x18\b \x01(\v2\x1e.magrathea.raft.v1.CreateTokenR\x0fownerInvitation\x12\x17\n" +
-	"\atime_ms\x18\t \x01(\x03R\x06timeMs*\xd8\x03\n" +
+	"\atime_ms\x18\t \x01(\x03R\x06timeMs\"^\n" +
+	"\x10SetOwnCredential\x121\n" +
+	"\x06change\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\x06change\x12\x17\n" +
+	"\atime_ms\x18\x02 \x01(\x03R\x06timeMs\"\xf5\x01\n" +
+	"\x10CredentialChange\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1b\n" +
+	"\tdevice_id\x18\x03 \x01(\tR\bdeviceId\x123\n" +
+	"\asession\x18\x04 \x01(\v2\x19.magrathea.sign.v1.SignedR\asession\x12=\n" +
+	"\arecords\x18\x05 \x03(\v2#.magrathea.raft.v1.CredentialRecordR\arecords\x12\x1d\n" +
+	"\n" +
+	"created_ms\x18\x06 \x01(\x03R\tcreatedMs\"J\n" +
+	"\x10CredentialRecord\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04type\x18\x02 \x01(\tR\x04type\x12\x12\n" +
+	"\x04data\x18\x03 \x01(\fR\x04data\"\x92\x02\n" +
+	"\x10CredentialSecret\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\x12#\n" +
+	"\rcredential_id\x18\x03 \x01(\tR\fcredentialId\x12=\n" +
+	"\bpassword\x18\x04 \x01(\v2\x1f.magrathea.raft.v1.PasswordHashH\x00R\bpassword\x12\x1d\n" +
+	"\ttotp_seed\x18\x05 \x01(\fH\x00R\btotpSeed\x12>\n" +
+	"\brecovery\x18\x06 \x01(\v2 .magrathea.raft.v1.RecoveryCodesH\x00R\brecoveryB\b\n" +
+	"\x06secret\"\x83\x01\n" +
+	"\fPasswordHash\x12\x12\n" +
+	"\x04time\x18\x01 \x01(\rR\x04time\x12\x1d\n" +
+	"\n" +
+	"memory_kib\x18\x02 \x01(\rR\tmemoryKib\x12\x18\n" +
+	"\athreads\x18\x03 \x01(\rR\athreads\x12\x12\n" +
+	"\x04salt\x18\x04 \x01(\fR\x04salt\x12\x12\n" +
+	"\x04hash\x18\x05 \x01(\fR\x04hash\"'\n" +
+	"\rRecoveryCodes\x12\x16\n" +
+	"\x06hashes\x18\x01 \x03(\fR\x06hashes\"c\n" +
+	"\rRevokeSession\x129\n" +
+	"\n" +
+	"revocation\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\n" +
+	"revocation\x12\x17\n" +
+	"\atime_ms\x18\x02 \x01(\x03R\x06timeMs\"\xa1\x01\n" +
+	"\x11SessionRevocation\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x17\n" +
+	"\auser_id\x18\x03 \x01(\tR\x06userId\x12\x1b\n" +
+	"\tdevice_id\x18\x04 \x01(\tR\bdeviceId\x12\x1d\n" +
+	"\n" +
+	"expires_ms\x18\x05 \x01(\x03R\texpiresMs*\xf9\x03\n" +
 	"\vCommandType\x12\x1c\n" +
 	"\x18COMMAND_TYPE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19COMMAND_TYPE_INIT_NETWORK\x10\x01\x12!\n" +
@@ -2457,7 +3087,8 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	" COMMAND_TYPE_RECORD_AUDIT_EVENTS\x10\n" +
 	"\x12\"\n" +
 	"\x1eCOMMAND_TYPE_RECORD_TOTP_STEPS\x10\v\x12!\n" +
-	"\x1dCOMMAND_TYPE_PUBLISH_MANIFEST\x10\fB;Z9github.com/scm2342/magrathea/gen/magrathea/raft/v1;raftv1b\x06proto3"
+	"\x1dCOMMAND_TYPE_PUBLISH_MANIFEST\x10\f\x12\x1f\n" +
+	"\x1bCOMMAND_TYPE_REVOKE_SESSION\x10\rB;Z9github.com/scm2342/magrathea/gen/magrathea/raft/v1;raftv1b\x06proto3"
 
 var (
 	file_magrathea_raft_v1_raft_proto_rawDescOnce sync.Once
@@ -2472,7 +3103,7 @@ func file_magrathea_raft_v1_raft_proto_rawDescGZIP() []byte {
 }
 
 var file_magrathea_raft_v1_raft_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_magrathea_raft_v1_raft_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
+var file_magrathea_raft_v1_raft_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
 var file_magrathea_raft_v1_raft_proto_goTypes = []any{
 	(CommandType)(0),          // 0: magrathea.raft.v1.CommandType
 	(Approval_Decision)(0),    // 1: magrathea.raft.v1.Approval.Decision
@@ -2504,16 +3135,24 @@ var file_magrathea_raft_v1_raft_proto_goTypes = []any{
 	(*RecordTOTPSteps)(nil),   // 27: magrathea.raft.v1.RecordTOTPSteps
 	(*PublishManifest)(nil),   // 28: magrathea.raft.v1.PublishManifest
 	(*InitNetwork)(nil),       // 29: magrathea.raft.v1.InitNetwork
-	(*v1.Signature)(nil),      // 30: magrathea.sign.v1.Signature
-	(*v1.Signed)(nil),         // 31: magrathea.sign.v1.Signed
+	(*SetOwnCredential)(nil),  // 30: magrathea.raft.v1.SetOwnCredential
+	(*CredentialChange)(nil),  // 31: magrathea.raft.v1.CredentialChange
+	(*CredentialRecord)(nil),  // 32: magrathea.raft.v1.CredentialRecord
+	(*CredentialSecret)(nil),  // 33: magrathea.raft.v1.CredentialSecret
+	(*PasswordHash)(nil),      // 34: magrathea.raft.v1.PasswordHash
+	(*RecoveryCodes)(nil),     // 35: magrathea.raft.v1.RecoveryCodes
+	(*RevokeSession)(nil),     // 36: magrathea.raft.v1.RevokeSession
+	(*SessionRevocation)(nil), // 37: magrathea.raft.v1.SessionRevocation
+	(*v1.Signature)(nil),      // 38: magrathea.sign.v1.Signature
+	(*v1.Signed)(nil),         // 39: magrathea.sign.v1.Signed
 }
 var file_magrathea_raft_v1_raft_proto_depIdxs = []int32{
 	0,  // 0: magrathea.raft.v1.Envelope.type:type_name -> magrathea.raft.v1.CommandType
-	30, // 1: magrathea.raft.v1.Envelope.signatures:type_name -> magrathea.sign.v1.Signature
+	38, // 1: magrathea.raft.v1.Envelope.signatures:type_name -> magrathea.sign.v1.Signature
 	6,  // 2: magrathea.raft.v1.ChangeSet.operations:type_name -> magrathea.raft.v1.Operation
 	1,  // 3: magrathea.raft.v1.Approval.decision:type_name -> magrathea.raft.v1.Approval.Decision
-	31, // 4: magrathea.raft.v1.ApplyChangeSet.change_set:type_name -> magrathea.sign.v1.Signed
-	31, // 5: magrathea.raft.v1.ApplyChangeSet.approvals:type_name -> magrathea.sign.v1.Signed
+	39, // 4: magrathea.raft.v1.ApplyChangeSet.change_set:type_name -> magrathea.sign.v1.Signed
+	39, // 5: magrathea.raft.v1.ApplyChangeSet.approvals:type_name -> magrathea.sign.v1.Signed
 	7,  // 6: magrathea.raft.v1.Operation.create_user:type_name -> magrathea.raft.v1.CreateUser
 	8,  // 7: magrathea.raft.v1.Operation.set_user_roles:type_name -> magrathea.raft.v1.SetUserRoles
 	9,  // 8: magrathea.raft.v1.Operation.set_user_state:type_name -> magrathea.raft.v1.SetUserState
@@ -2531,15 +3170,21 @@ var file_magrathea_raft_v1_raft_proto_depIdxs = []int32{
 	22, // 20: magrathea.raft.v1.RecordIssuedCerts.certs:type_name -> magrathea.raft.v1.IssuedCert
 	24, // 21: magrathea.raft.v1.RecordAuditEvents.events:type_name -> magrathea.raft.v1.AuditEvent
 	26, // 22: magrathea.raft.v1.RecordTOTPSteps.steps:type_name -> magrathea.raft.v1.TotpStep
-	31, // 23: magrathea.raft.v1.PublishManifest.manifest:type_name -> magrathea.sign.v1.Signed
-	31, // 24: magrathea.raft.v1.InitNetwork.manifest:type_name -> magrathea.sign.v1.Signed
+	39, // 23: magrathea.raft.v1.PublishManifest.manifest:type_name -> magrathea.sign.v1.Signed
+	39, // 24: magrathea.raft.v1.InitNetwork.manifest:type_name -> magrathea.sign.v1.Signed
 	7,  // 25: magrathea.raft.v1.InitNetwork.owner:type_name -> magrathea.raft.v1.CreateUser
 	15, // 26: magrathea.raft.v1.InitNetwork.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
-	27, // [27:27] is the sub-list for method output_type
-	27, // [27:27] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+	39, // 27: magrathea.raft.v1.SetOwnCredential.change:type_name -> magrathea.sign.v1.Signed
+	39, // 28: magrathea.raft.v1.CredentialChange.session:type_name -> magrathea.sign.v1.Signed
+	32, // 29: magrathea.raft.v1.CredentialChange.records:type_name -> magrathea.raft.v1.CredentialRecord
+	34, // 30: magrathea.raft.v1.CredentialSecret.password:type_name -> magrathea.raft.v1.PasswordHash
+	35, // 31: magrathea.raft.v1.CredentialSecret.recovery:type_name -> magrathea.raft.v1.RecoveryCodes
+	39, // 32: magrathea.raft.v1.RevokeSession.revocation:type_name -> magrathea.sign.v1.Signed
+	33, // [33:33] is the sub-list for method output_type
+	33, // [33:33] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_raft_v1_raft_proto_init() }
@@ -2563,13 +3208,18 @@ func file_magrathea_raft_v1_raft_proto_init() {
 		(*Operation_SetDeviceState)(nil),
 		(*Operation_RenameDevice)(nil),
 	}
+	file_magrathea_raft_v1_raft_proto_msgTypes[31].OneofWrappers = []any{
+		(*CredentialSecret_Password)(nil),
+		(*CredentialSecret_TotpSeed)(nil),
+		(*CredentialSecret_Recovery)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_raft_v1_raft_proto_rawDesc), len(file_magrathea_raft_v1_raft_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   28,
+			NumMessages:   36,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

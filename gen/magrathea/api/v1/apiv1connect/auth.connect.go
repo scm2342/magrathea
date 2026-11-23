@@ -35,6 +35,9 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
+	// AuthServiceGetCredentialKeyProcedure is the fully-qualified name of the AuthService's
+	// GetCredentialKey RPC.
+	AuthServiceGetCredentialKeyProcedure = "/magrathea.api.v1.AuthService/GetCredentialKey"
 	// AuthServiceLoginProcedure is the fully-qualified name of the AuthService's Login RPC.
 	AuthServiceLoginProcedure = "/magrathea.api.v1.AuthService/Login"
 	// AuthServiceStepUpProcedure is the fully-qualified name of the AuthService's StepUp RPC.
@@ -44,15 +47,22 @@ const (
 	// AuthServiceSetOwnCredentialProcedure is the fully-qualified name of the AuthService's
 	// SetOwnCredential RPC.
 	AuthServiceSetOwnCredentialProcedure = "/magrathea.api.v1.AuthService/SetOwnCredential"
+	// AuthServiceWhoAmIProcedure is the fully-qualified name of the AuthService's WhoAmI RPC.
+	AuthServiceWhoAmIProcedure = "/magrathea.api.v1.AuthService/WhoAmI"
 )
 
 // AuthServiceClient is a client for the magrathea.api.v1.AuthService service.
 type AuthServiceClient interface {
+	// The public credential key (X25519): the client encrypts its credential records to it (plans/16).
+	GetCredentialKey(context.Context, *connect.Request[v1.GetCredentialKeyRequest]) (*connect.Response[v1.GetCredentialKeyResponse], error)
+	// Login with password and TOTP (or a recovery code). The session is bound to the device and the OS user.
 	Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error)
 	StepUp(context.Context, *connect.Request[v1.StepUpRequest]) (*connect.Response[v1.StepUpResponse], error)
 	Logout(context.Context, *connect.Request[v1.LogoutRequest]) (*connect.Response[v1.LogoutResponse], error)
-	// Set a credential of the own user (needs a session and a step-up).
+	// Set credentials of the own user: a CredentialChange signed by the device (needs a session with a valid
+	// step-up, except for the first credentials of an invited user).
 	SetOwnCredential(context.Context, *connect.Request[v1.SetOwnCredentialRequest]) (*connect.Response[v1.SetOwnCredentialResponse], error)
+	WhoAmI(context.Context, *connect.Request[v1.WhoAmIRequest]) (*connect.Response[v1.WhoAmIResponse], error)
 }
 
 // NewAuthServiceClient constructs a client for the magrathea.api.v1.AuthService service. By
@@ -66,6 +76,12 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 	baseURL = strings.TrimRight(baseURL, "/")
 	authServiceMethods := v1.File_magrathea_api_v1_auth_proto.Services().ByName("AuthService").Methods()
 	return &authServiceClient{
+		getCredentialKey: connect.NewClient[v1.GetCredentialKeyRequest, v1.GetCredentialKeyResponse](
+			httpClient,
+			baseURL+AuthServiceGetCredentialKeyProcedure,
+			connect.WithSchema(authServiceMethods.ByName("GetCredentialKey")),
+			connect.WithClientOptions(opts...),
+		),
 		login: connect.NewClient[v1.LoginRequest, v1.LoginResponse](
 			httpClient,
 			baseURL+AuthServiceLoginProcedure,
@@ -90,15 +106,28 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(authServiceMethods.ByName("SetOwnCredential")),
 			connect.WithClientOptions(opts...),
 		),
+		whoAmI: connect.NewClient[v1.WhoAmIRequest, v1.WhoAmIResponse](
+			httpClient,
+			baseURL+AuthServiceWhoAmIProcedure,
+			connect.WithSchema(authServiceMethods.ByName("WhoAmI")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // authServiceClient implements AuthServiceClient.
 type authServiceClient struct {
+	getCredentialKey *connect.Client[v1.GetCredentialKeyRequest, v1.GetCredentialKeyResponse]
 	login            *connect.Client[v1.LoginRequest, v1.LoginResponse]
 	stepUp           *connect.Client[v1.StepUpRequest, v1.StepUpResponse]
 	logout           *connect.Client[v1.LogoutRequest, v1.LogoutResponse]
 	setOwnCredential *connect.Client[v1.SetOwnCredentialRequest, v1.SetOwnCredentialResponse]
+	whoAmI           *connect.Client[v1.WhoAmIRequest, v1.WhoAmIResponse]
+}
+
+// GetCredentialKey calls magrathea.api.v1.AuthService.GetCredentialKey.
+func (c *authServiceClient) GetCredentialKey(ctx context.Context, req *connect.Request[v1.GetCredentialKeyRequest]) (*connect.Response[v1.GetCredentialKeyResponse], error) {
+	return c.getCredentialKey.CallUnary(ctx, req)
 }
 
 // Login calls magrathea.api.v1.AuthService.Login.
@@ -121,13 +150,23 @@ func (c *authServiceClient) SetOwnCredential(ctx context.Context, req *connect.R
 	return c.setOwnCredential.CallUnary(ctx, req)
 }
 
+// WhoAmI calls magrathea.api.v1.AuthService.WhoAmI.
+func (c *authServiceClient) WhoAmI(ctx context.Context, req *connect.Request[v1.WhoAmIRequest]) (*connect.Response[v1.WhoAmIResponse], error) {
+	return c.whoAmI.CallUnary(ctx, req)
+}
+
 // AuthServiceHandler is an implementation of the magrathea.api.v1.AuthService service.
 type AuthServiceHandler interface {
+	// The public credential key (X25519): the client encrypts its credential records to it (plans/16).
+	GetCredentialKey(context.Context, *connect.Request[v1.GetCredentialKeyRequest]) (*connect.Response[v1.GetCredentialKeyResponse], error)
+	// Login with password and TOTP (or a recovery code). The session is bound to the device and the OS user.
 	Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error)
 	StepUp(context.Context, *connect.Request[v1.StepUpRequest]) (*connect.Response[v1.StepUpResponse], error)
 	Logout(context.Context, *connect.Request[v1.LogoutRequest]) (*connect.Response[v1.LogoutResponse], error)
-	// Set a credential of the own user (needs a session and a step-up).
+	// Set credentials of the own user: a CredentialChange signed by the device (needs a session with a valid
+	// step-up, except for the first credentials of an invited user).
 	SetOwnCredential(context.Context, *connect.Request[v1.SetOwnCredentialRequest]) (*connect.Response[v1.SetOwnCredentialResponse], error)
+	WhoAmI(context.Context, *connect.Request[v1.WhoAmIRequest]) (*connect.Response[v1.WhoAmIResponse], error)
 }
 
 // NewAuthServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -137,6 +176,12 @@ type AuthServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	authServiceMethods := v1.File_magrathea_api_v1_auth_proto.Services().ByName("AuthService").Methods()
+	authServiceGetCredentialKeyHandler := connect.NewUnaryHandler(
+		AuthServiceGetCredentialKeyProcedure,
+		svc.GetCredentialKey,
+		connect.WithSchema(authServiceMethods.ByName("GetCredentialKey")),
+		connect.WithHandlerOptions(opts...),
+	)
 	authServiceLoginHandler := connect.NewUnaryHandler(
 		AuthServiceLoginProcedure,
 		svc.Login,
@@ -161,8 +206,16 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(authServiceMethods.ByName("SetOwnCredential")),
 		connect.WithHandlerOptions(opts...),
 	)
+	authServiceWhoAmIHandler := connect.NewUnaryHandler(
+		AuthServiceWhoAmIProcedure,
+		svc.WhoAmI,
+		connect.WithSchema(authServiceMethods.ByName("WhoAmI")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.AuthService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case AuthServiceGetCredentialKeyProcedure:
+			authServiceGetCredentialKeyHandler.ServeHTTP(w, r)
 		case AuthServiceLoginProcedure:
 			authServiceLoginHandler.ServeHTTP(w, r)
 		case AuthServiceStepUpProcedure:
@@ -171,6 +224,8 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 			authServiceLogoutHandler.ServeHTTP(w, r)
 		case AuthServiceSetOwnCredentialProcedure:
 			authServiceSetOwnCredentialHandler.ServeHTTP(w, r)
+		case AuthServiceWhoAmIProcedure:
+			authServiceWhoAmIHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -179,6 +234,10 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 
 // UnimplementedAuthServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedAuthServiceHandler struct{}
+
+func (UnimplementedAuthServiceHandler) GetCredentialKey(context.Context, *connect.Request[v1.GetCredentialKeyRequest]) (*connect.Response[v1.GetCredentialKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AuthService.GetCredentialKey is not implemented"))
+}
 
 func (UnimplementedAuthServiceHandler) Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AuthService.Login is not implemented"))
@@ -194,4 +253,8 @@ func (UnimplementedAuthServiceHandler) Logout(context.Context, *connect.Request[
 
 func (UnimplementedAuthServiceHandler) SetOwnCredential(context.Context, *connect.Request[v1.SetOwnCredentialRequest]) (*connect.Response[v1.SetOwnCredentialResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AuthService.SetOwnCredential is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) WhoAmI(context.Context, *connect.Request[v1.WhoAmIRequest]) (*connect.Response[v1.WhoAmIResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AuthService.WhoAmI is not implemented"))
 }

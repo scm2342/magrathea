@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"strings"
 	"time"
@@ -17,7 +16,6 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
-	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/server"
@@ -49,15 +47,14 @@ func adminMain(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprint(stderr, adminUsage)
 		return 2
 	}
-	a := agent.New(agent.Options{Dir: *dir, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
-	if err := a.Load(); err != nil {
+	c, err := openClient(*dir)
+	if err != nil {
 		fmt.Fprintf(stderr, "magrathea admin: %v\n", err)
 		return 1
 	}
-	c := admin.New(a)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	err := adminCommand(ctx, c, rest[0], rest[1], rest[2:], stdout, stderr)
+	err = adminCommand(ctx, c, rest[0], rest[1], rest[2:], stdout, stderr)
 	if err == errUsage {
 		fmt.Fprint(stderr, adminUsage)
 		return 2

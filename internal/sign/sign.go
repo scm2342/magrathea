@@ -32,7 +32,9 @@ const (
 	PurposeSession     Purpose = "session"
 	PurposeRotate      Purpose = "rotate"
 	PurposeDebugAnswer Purpose = "debug-answer"
-	PurposeEnroll      Purpose = "enroll" // proof of possession at enrollment
+	PurposeEnroll      Purpose = "enroll"     // proof of possession at enrollment
+	PurposeCredential  Purpose = "credential" // change of the own credentials (plans/13)
+	PurposeLogout      Purpose = "logout"     // revocation of the own session (plans/13)
 )
 
 // Limits against resource exhaustion by large or malformed objects.

@@ -360,7 +360,7 @@ func TestSignedRequests(t *testing.T) {
 	proc := apiv1connect.AgentServiceGetManifestsProcedure
 	msg := &apiv1.GetManifestsRequest{}
 	body, _ := proto.Marshal(msg)
-	header, err := sign.SignRequest(a.signer, http.MethodPost, proc, e.net.NodeID, body, time.Now(), nil)
+	header, err := sign.SignRequest(a.signer, http.MethodPost, proc, e.net.NodeID, "", body, time.Now(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -389,7 +389,7 @@ func TestSignedRequests(t *testing.T) {
 }
 
 func mustSign(t *testing.T, s sign.Signer, proc, node string, body []byte) string {
-	h, err := sign.SignRequest(s, http.MethodPost, proc, node, body, time.Now(), nil)
+	h, err := sign.SignRequest(s, http.MethodPost, proc, node, "", body, time.Now(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,6 +12,9 @@ import (
 	"github.com/scm2342/magrathea/internal/nebularun"
 )
 
+// stdin is the input of interactive commands (tests replace it).
+var stdin io.Reader = os.Stdin
+
 // Version is set at build time with -ldflags "-X main.Version=...".
 var Version = "dev"
 
@@ -40,13 +43,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "nebula":
 		return nebularun.Main(args[1:], nebulaVersion)
 	case "server":
-		return serverMain(args[1:], os.Stdin, stdout, stderr)
+		return serverMain(args[1:], stdin, stdout, stderr)
 	case "join":
-		return joinMain(args[1:], os.Stdin, stdout, stderr)
+		return joinMain(args[1:], stdin, stdout, stderr)
 	case "agent":
 		return agentMain(args[1:], stderr)
 	case "admin":
 		return adminMain(args[1:], stdout, stderr)
+	case "login", "logout", "whoami", "credential":
+		return authMain(args[0], args[1:], stdin, stdout, stderr)
 	case "version":
 		fmt.Fprintf(stdout, "magrathea %s (nebula %s)\n", Version, nebulaVersion)
 		return 0
@@ -68,7 +73,9 @@ Commands:
   server    init: make a network with this node; run: run the node
   join      enroll this device with a join file, MGJ1 text or join link
   agent     run the agent of this device
-  admin     administration with the key of this device (tokens, profiles, devices, policy)
+  admin     administration with the key of this device (tokens, profiles, devices, policy); needs a login
+  credential setup|password|totp|recovery: set the own credentials
+  login     log in with password and TOTP (or -recovery); logout, whoami
   version   print the version
 `)
 }

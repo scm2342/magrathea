@@ -26,17 +26,22 @@ type RequestHeader struct {
 	TS        int64 // Unix milliseconds
 	Nonce     [16]byte
 	Node      string
+	OSUser    string // operating-system user of a local frontend (plans/13); empty for the agent itself
 	Sig       []byte
 }
 
 const maxHeaderLen = 512
 
-// String encodes h: v=1;k=<key id>;a=<algorithm>;t=<ms>;n=<nonce>;d=<node>;s=<signature> (base64url).
+// String encodes h: v=1;k=<key id>;a=<algorithm>;t=<ms>;n=<nonce>;d=<node>;o=<os user>;s=<signature> (base64url;
+// the node in plain text).
 func (h RequestHeader) String() string {
 	b64 := base64.RawURLEncoding.EncodeToString
-	return fmt.Sprintf("v=1;k=%s;a=%d;t=%d;n=%s;d=%s;s=%s",
-		b64(h.KeyID[:]), int32(h.Algorithm), h.TS, b64(h.Nonce[:]), h.Node, b64(h.Sig))
+	return fmt.Sprintf("v=1;k=%s;a=%d;t=%d;n=%s;d=%s;o=%s;s=%s",
+		b64(h.KeyID[:]), int32(h.Algorithm), h.TS, b64(h.Nonce[:]), h.Node, b64([]byte(h.OSUser)), b64(h.Sig))
 }
+
+// maxOSUser is the longest operating-system user name.
+const maxOSUser = 64
 
 // Errors of request verification.
 var (
@@ -65,7 +70,7 @@ func ParseRequestHeader(s string) (RequestHeader, error) {
 		}
 		fields[k] = v
 	}
-	if len(fields) != 7 || fields["v"] != "1" {
+	if len(fields) != 8 || fields["v"] != "1" {
 		return h, ErrBadHeader
 	}
 	dec := base64.RawURLEncoding.DecodeString
@@ -91,6 +96,11 @@ func ParseRequestHeader(s string) (RequestHeader, error) {
 	if !validField(h.Node) {
 		return h, ErrBadHeader
 	}
+	osUser, err := dec(fields["o"])
+	if err != nil || len(osUser) > maxOSUser || strings.ContainsAny(string(osUser), "\n\r\x00") {
+		return h, ErrBadHeader
+	}
+	h.OSUser = string(osUser)
 	if h.Sig, err = dec(fields["s"]); err != nil || len(h.Sig) == 0 || len(h.Sig) > 128 {
 		return h, ErrBadHeader
 	}
@@ -103,27 +113,28 @@ func validField(s string) bool {
 }
 
 // RequestMessage returns the text that a request signature covers (plans/16):
-// method \n path \n node \n ts \n hex(nonce) \n hex(sha256(body)).
-func RequestMessage(method, path, node string, ts int64, nonce [16]byte, body []byte) ([]byte, error) {
-	if !validField(method) || !validField(path) || !validField(node) {
+// method \n path \n node \n ts \n hex(nonce) \n hex(os user) \n hex(sha256(body)).
+func RequestMessage(method, path, node string, ts int64, nonce [16]byte, osUser string, body []byte) ([]byte, error) {
+	if !validField(method) || !validField(path) || !validField(node) || len(osUser) > maxOSUser {
 		return nil, ErrBadHeader
 	}
 	sum := sha256.Sum256(body)
 	text := strings.Join([]string{method, path, node, strconv.FormatInt(ts, 10), hex.EncodeToString(nonce[:]),
-		hex.EncodeToString(sum[:])}, "\n")
+		hex.EncodeToString([]byte(osUser)), hex.EncodeToString(sum[:])}, "\n")
 	return Message(PurposeRequest, []byte(text)), nil
 }
 
-// SignRequest returns the Magrathea-Signature header value for a request to node.
-func SignRequest(s Signer, method, path, node string, body []byte, now time.Time, rnd io.Reader) (string, error) {
+// SignRequest returns the Magrathea-Signature header value for a request to node, for the operating-system user
+// osUser (empty for the agent itself).
+func SignRequest(s Signer, method, path, node, osUser string, body []byte, now time.Time, rnd io.Reader) (string, error) {
 	if rnd == nil {
 		rnd = rand.Reader
 	}
-	h := RequestHeader{Node: node, TS: now.UnixMilli()}
+	h := RequestHeader{Node: node, OSUser: osUser, TS: now.UnixMilli()}
 	if _, err := io.ReadFull(rnd, h.Nonce[:]); err != nil {
 		return "", err
 	}
-	msg, err := RequestMessage(method, path, node, h.TS, h.Nonce, body)
+	msg, err := RequestMessage(method, path, node, h.TS, h.Nonce, osUser, body)
 	if err != nil {
 		return "", err
 	}
@@ -181,30 +192,31 @@ func NewRequestVerifier(cfg RequestVerifierConfig) (*RequestVerifier, error) {
 		now: cfg.Now, nonces: map[KeyID]map[[16]byte]int64{}}, nil
 }
 
-// Verify checks the header of a request and returns the key ID of the signer. lookup finds the public key of a
-// key ID (for example, the signing key of an active device). The nonce is stored only after a valid signature.
-func (v *RequestVerifier) Verify(header, method, path string, body []byte, lookup func(KeyID) (PublicKey, bool)) (KeyID, error) {
+// Verify checks the header of a request and returns the header (key ID of the signer, operating-system user).
+// lookup finds the public key of a key ID (for example, the signing key of an active device). The nonce is stored
+// only after a valid signature.
+func (v *RequestVerifier) Verify(header, method, path string, body []byte, lookup func(KeyID) (PublicKey, bool)) (RequestHeader, error) {
 	h, err := ParseRequestHeader(header)
 	if err != nil {
-		return KeyID{}, err
+		return RequestHeader{}, err
 	}
 	if h.Node != v.node {
-		return KeyID{}, ErrWrongNode
+		return RequestHeader{}, ErrWrongNode
 	}
 	now := v.now().UnixMilli()
 	if d := now - h.TS; d > v.skew.Milliseconds() || -d > v.skew.Milliseconds() {
-		return KeyID{}, ErrClock
+		return RequestHeader{}, ErrClock
 	}
 	k, ok := lookup(h.KeyID)
 	if !ok || k.ID() != h.KeyID {
-		return KeyID{}, ErrUnknownKey
+		return RequestHeader{}, ErrUnknownKey
 	}
-	msg, err := RequestMessage(method, path, h.Node, h.TS, h.Nonce, body)
+	msg, err := RequestMessage(method, path, h.Node, h.TS, h.Nonce, h.OSUser, body)
 	if err != nil {
-		return KeyID{}, err
+		return RequestHeader{}, err
 	}
 	if h.Algorithm != k.Algorithm || !k.verify(msg, h.Sig) {
-		return KeyID{}, ErrBadSignature
+		return RequestHeader{}, ErrBadSignature
 	}
 
 	v.mu.Lock()
@@ -216,13 +228,13 @@ func (v *RequestVerifier) Verify(header, method, path string, body []byte, looku
 		v.nonces[h.KeyID] = seen
 	}
 	if exp, dup := seen[h.Nonce]; dup && exp > now {
-		return KeyID{}, ErrReplay
+		return RequestHeader{}, ErrReplay
 	}
 	if len(seen) >= v.maxPerKey {
-		return KeyID{}, ErrRateLimit
+		return RequestHeader{}, ErrRateLimit
 	}
 	seen[h.Nonce] = now + v.window.Milliseconds()
-	return h.KeyID, nil
+	return h, nil
 }
 
 // cleanup removes expired nonces, at most once a second. The caller holds v.mu.

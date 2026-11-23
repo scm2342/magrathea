@@ -15,10 +15,13 @@ in
       imports = [ common ];
       services.magrathea.server.enable = true;
     };
-    laptop = {
-      imports = [ common ];
-      services.magrathea.agent.enable = true;
-    };
+    laptop =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.agent.enable = true;
+        environment.systemPackages = [ pkgs.oath-toolkit ];
+      };
     db = {
       imports = [ common ];
       services.magrathea.agent.enable = true;
@@ -81,9 +84,27 @@ in
             laptop.wait_until_succeeds("test -S /run/magrathea/nebula.sock", timeout=30)
             show("laptop hostmap", laptop.succeed("magrathea nebula -config /var/lib/magrathea/current/nebula.yml ctl list-hostmap"))
 
+        with subtest("credentials and login (administration needs a session)"):
+            laptop.fail("magrathea-as-agent admin device list")
+            laptop.succeed("echo 'correct horse battery staple' > /tmp/pass && chmod 0644 /tmp/pass")
+            secret = "/var/lib/magrathea/totp.secret"
+            # The TOTP code depends on the new secret of the same command: a FIFO gives it the code later.
+            laptop.succeed(
+                "mkfifo /tmp/code && chmod 0666 /tmp/code && "
+                "(magrathea-as-agent credential -password-file /tmp/pass -totp-secret-out " + secret
+                + " setup 0<>/tmp/code > /tmp/setup.out 2>&1; echo $? > /tmp/setup.rc) & "
+                "for i in $(seq 100); do test -s " + secret + " && break; sleep 0.1; done; "
+                "oathtool --totp -b $(cat " + secret + ") > /tmp/code; "
+                "for i in $(seq 100); do test -s /tmp/setup.rc && break; sleep 0.1; done"
+            )
+            show("credential setup", laptop.succeed("cat /tmp/setup.out"))
+            assert laptop.succeed("cat /tmp/setup.rc").strip() == "0"
+            laptop.succeed(f"oathtool --totp -b $(cat {secret}) | magrathea-as-agent login -password-file /tmp/pass")
+            show("whoami", laptop.succeed("magrathea-as-agent whoami"))
+
         with subtest("admin: profile and token; db joins quarantined"):
-            show("profile", laptop.succeed("magrathea-admin profile put -name server -mode holding -outage-budget 6m"))
-            out = laptop.succeed("magrathea-admin token create -profile server -mode holding -uses 0 -out /tmp/db.mgjoin")
+            show("profile", laptop.succeed("magrathea-as-agent admin profile put -name server -mode holding -outage-budget 6m"))
+            out = laptop.succeed("magrathea-as-agent admin token create -profile server -mode holding -uses 0 -out /tmp/db.mgjoin")
             show("token", out)
             copy_join(laptop.succeed("cat /tmp/db.mgjoin"), db, "/tmp/db.mgjoin")
             out = db.succeed("magrathea-join -yes -name db /tmp/db.mgjoin")
@@ -93,12 +114,12 @@ in
             # The bootstrap certificate reaches only the API of the node.
             db.wait_until_succeeds("curl -sk -o /dev/null https://10.87.0.1:4242/", timeout=60)
             laptop.fail("ping -c 2 -W 2 10.87.0.17")
-            show("device list", laptop.succeed("magrathea-admin device list"))
+            show("device list", laptop.succeed("magrathea-as-agent admin device list"))
 
         with subtest("approve and policy: the laptop reaches db"):
-            laptop.succeed("magrathea-admin device approve db")
+            laptop.succeed("magrathea-as-agent admin device approve db")
             laptop.succeed("echo 'allow from user:alice to device:db icmp, tcp/22' > /tmp/policy.mgpolicy")
-            laptop.succeed("magrathea-admin policy set /tmp/policy.mgpolicy")
+            laptop.succeed("magrathea-as-agent admin policy set /tmp/policy.mgpolicy")
             db.wait_until_succeeds("test -s /var/lib/magrathea/current/operational.crt", timeout=90)
             laptop.wait_until_succeeds("ping -c 1 -W 1 10.87.0.17", timeout=90)
             show("db nebula.yml", db.succeed("cat /var/lib/magrathea/current/nebula.yml"))
@@ -118,11 +139,11 @@ in
             show("db agent", db.succeed("journalctl -u magrathea-agent --no-pager | tail -n 30"))
 
         with subtest("revoke: the tunnel closes"):
-            laptop.succeed("magrathea-admin device revoke db")
+            laptop.succeed("magrathea-as-agent admin device revoke db")
             laptop.wait_until_succeeds("grep -A3 blocklist /var/lib/magrathea/current/nebula.yml | grep -q '[0-9a-f]\\{64\\}'", timeout=90)
             laptop.wait_until_fails("ping -c 1 -W 1 10.87.0.17", timeout=60)
             show("laptop nebula.yml after revoke", laptop.succeed("cat /var/lib/magrathea/current/nebula.yml"))
-            show("device list", laptop.succeed("magrathea-admin device list"))
+            show("device list", laptop.succeed("magrathea-as-agent admin device list"))
             show("server journal", server.succeed("journalctl -u magrathea-server --no-pager | tail -n 40"))
     except Exception:
         diagnose()

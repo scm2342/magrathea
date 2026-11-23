@@ -73,7 +73,9 @@ Implementation order (each step with tests, one commit or more):
        descriptor (plan 16); 7b CLI `server init` and `server run`; 7c agent (`join`, `agent`); 7d minimal admin path
        (`SubmitChangeSet`, `admin token create`, `admin device revoke`, `admin policy set`); 7e NixOS module and the
        VM test `e2e-basic` (all done).
-8. [ ] Local users, sessions, change sets and review in the CLI.
+8. [ ] Local users, sessions, change sets and review in the CLI. Sub-steps: 8a credentials (password, TOTP,
+       recovery codes), login and sessions (done); 8b agent socket for local frontends (13); 8c change list, show
+       and rollback in the CLI.
 9. [ ] Rate limits, monitoring basics, dead-man rollback; replication of the issue log (`RecordIssuedCerts`, with
        the later `reuse_after_ms`, plan 15); key rotation (`RotateDeviceKeys`); remaining Phase 1 items below.
 
