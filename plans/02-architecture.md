@@ -246,3 +246,16 @@ They then download the differences.
   address. There is no lockout, because a lockout lets an attacker block a known user (for example, the only
   owner). Many failures cause an alert. The server limits the number of parallel argon2id operations. Thus,
   password guessing and CPU exhaustion are difficult.
+- Technical defaults of the rate limits (Phase 1 step 9a, `internal/ratelimit`, `server.DefaultLimits`). The data
+  is in memory on each node (07). A refused request gets `resource_exhausted` and a `Retry-After` header:
+  - Login and step-up: for each user and each source address (IPv4 address, IPv6 /64), 3 failures without a
+    delay. After that, the delay is 1 s and doubles after each failure, to a maximum of 1 minute. A success
+    removes the delay. An unknown login has delays too. Each attempt reserves its delay, so parallel attempts
+    can not pass it.
+  - Alert: a warning in the log at each 20 failures of one key (a metric comes with step 9b).
+  - argon2id: a maximum of 2 parallel operations (64 MiB each).
+  - Enrollment: for each source address, 20 requests at once, then one request each 30 s; 5 failures without a
+    delay, then 1 s that doubles to a maximum of 5 minutes. For each token, 50 enrollments at once, then one each
+    10 s. The node refuses an unknown token before Raft, so that wrong tokens do not fill the Raft log.
+  - Renewal (also the fallback renewal): for each device, 10 at once, then one each 6 minutes.
+  - Each limiter has a maximum of 65536 keys. When it is full, it removes old keys, and then random keys.

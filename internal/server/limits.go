@@ -1,0 +1,134 @@
+package server
+
+import (
+	"fmt"
+	"math"
+	"net"
+	"net/netip"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/scm2342/magrathea/internal/ratelimit"
+)
+
+// Limits are the rate limits of the API (plans/02, ADR-0027). The data is in memory on each node (plans/07).
+type Limits struct {
+	// Login, step-up (password, TOTP, recovery codes): increasing delays for each user and each source address.
+	// No lockout (question 48).
+	LoginFree           int
+	LoginBase, LoginMax time.Duration
+	// AlertFailures: a warning in the log at each multiple of this number of failures of one key.
+	AlertFailures int
+	// Argon2Parallel is the number of parallel argon2id operations (64 MiB each).
+	Argon2Parallel int
+
+	// Enrollment (an open endpoint): a token bucket and increasing delays after failures for each source
+	// address, and a token bucket for each token (plans/07: profile tokens have a rate limit).
+	EnrollBurst           int
+	EnrollEvery           time.Duration
+	EnrollFree            int
+	EnrollBase, EnrollMax time.Duration
+	TokenBurst            int
+	TokenEvery            time.Duration
+
+	// Renewal (also the fallback renewal with the bootstrap certificate): a token bucket for each device.
+	RenewBurst int
+	RenewEvery time.Duration
+}
+
+// DefaultLimits are the defaults of the rate limits (plans/02).
+func DefaultLimits() Limits {
+	return Limits{
+		LoginFree: 3, LoginBase: time.Second, LoginMax: time.Minute, AlertFailures: 20, Argon2Parallel: 2,
+		EnrollBurst: 20, EnrollEvery: 30 * time.Second, EnrollFree: 5, EnrollBase: time.Second, EnrollMax: 5 * time.Minute,
+		TokenBurst: 50, TokenEvery: 10 * time.Second,
+		RenewBurst: 10, RenewEvery: 6 * time.Minute,
+	}
+}
+
+// forget is the time after which the limiters forget a key without attempts.
+const forget = time.Hour
+
+type limiters struct {
+	cfg                                  Limits
+	loginUser, loginSource, enrollSource *ratelimit.Backoff
+	enroll, token, renew                 *ratelimit.Bucket
+	argon2                               ratelimit.Sem
+}
+
+func newLimiters(l Limits) *limiters {
+	return &limiters{
+		cfg:          l,
+		loginUser:    &ratelimit.Backoff{Free: l.LoginFree, Base: l.LoginBase, Max: l.LoginMax, Forget: forget},
+		loginSource:  &ratelimit.Backoff{Free: l.LoginFree, Base: l.LoginBase, Max: l.LoginMax, Forget: forget},
+		enrollSource: &ratelimit.Backoff{Free: l.EnrollFree, Base: l.EnrollBase, Max: l.EnrollMax, Forget: forget},
+		enroll:       &ratelimit.Bucket{Burst: l.EnrollBurst, Every: l.EnrollEvery},
+		token:        &ratelimit.Bucket{Burst: l.TokenBurst, Every: l.TokenEvery},
+		renew:        &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},
+		argon2:       ratelimit.NewSem(l.Argon2Parallel),
+	}
+}
+
+// tooMany is the error of a rate limit, with the time to wait (also in the Retry-After header).
+func tooMany(wait time.Duration) error {
+	secs := int(math.Ceil(wait.Seconds()))
+	err := connect.NewError(connect.CodeResourceExhausted, fmt.Errorf("too many attempts: try again in %d s", secs))
+	err.Meta().Set("Retry-After", fmt.Sprint(secs))
+	return err
+}
+
+// sourceKey is the rate-limit key of a remote address ("host:port").
+func sourceKey(remote string) string {
+	host, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		host = remote
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return "?"
+	}
+	return ratelimit.SourceKey(addr)
+}
+
+// attempt is one attempt under one or more Backoff limits.
+type attempt struct {
+	keys []backoffKey
+	now  func() time.Time
+}
+
+type backoffKey struct {
+	b   *ratelimit.Backoff
+	key string
+}
+
+// beginAttempt starts an attempt for all keys, or returns the rate-limit error.
+func beginAttempt(now func() time.Time, keys ...backoffKey) (*attempt, error) {
+	t := now()
+	for i, k := range keys {
+		if wait := k.b.Begin(k.key, t); wait > 0 {
+			for _, p := range keys[:i] {
+				p.b.Abort(p.key)
+			}
+			return nil, tooMany(wait)
+		}
+	}
+	return &attempt{keys: keys, now: now}, nil
+}
+
+// end records the result: err nil is a success; failure tells whether the error was a failure (for example,
+// a wrong password). Other errors (for example, the cluster is not available) are neither. It returns the highest
+// number of failures of the keys.
+func (a *attempt) end(err error, failure bool) int {
+	n := 0
+	for _, k := range a.keys {
+		switch {
+		case err == nil:
+			k.b.Done(k.key, true, a.now())
+		case failure:
+			n = max(n, k.b.Done(k.key, false, a.now()))
+		default:
+			k.b.Abort(k.key)
+		}
+	}
+	return n
+}

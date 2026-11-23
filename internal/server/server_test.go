@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -574,4 +575,78 @@ func mustID(prefix string) string {
 		panic(err)
 	}
 	return id
+}
+
+// TestRateLimits: the limits of plans/02 on enrollment and renewal. (Login: internal/admin TestCredentialsAndSessions.)
+func TestRateLimits(t *testing.T) {
+	ctx := context.Background()
+	lim := func(edit func(*Limits)) *limiters {
+		l := DefaultLimits()
+		l.EnrollBurst, l.EnrollEvery, l.TokenBurst, l.TokenEvery = 100, time.Hour, 100, time.Hour
+		l.EnrollFree, l.EnrollBase, l.EnrollMax = 100, time.Hour, time.Hour
+		edit(&l)
+		return newLimiters(l)
+	}
+	bad := func(e *env) error {
+		req, _, _ := e.enrollRequest(e.net.OwnerToken, "laptop", func(b *apiv1.EnrollBody) { b.DeviceName = "Bad Name" })
+		_, err := e.enrollClient().Enroll(ctx, connect.NewRequest(req))
+		return err
+	}
+	t.Run("enrollment for each source", func(t *testing.T) {
+		e := newEnv(t, time.Second)
+		e.srv.limits = lim(func(l *Limits) { l.EnrollBurst = 2 })
+		bad(e)
+		bad(e)
+		err := bad(e)
+		var ce *connect.Error
+		if connect.CodeOf(err) != connect.CodeResourceExhausted || !errors.As(err, &ce) || ce.Meta().Get("Retry-After") == "" {
+			t.Errorf("third request: %v, want a rate limit with Retry-After", err)
+		}
+	})
+	t.Run("delay after failed enrollments", func(t *testing.T) {
+		e := newEnv(t, time.Second)
+		e.srv.limits = lim(func(l *Limits) { l.EnrollFree = 2 })
+		for i := 0; i < 3; i++ { // two free failures, and the third
+			if err := bad(e); connect.CodeOf(err) != connect.CodeInvalidArgument {
+				t.Fatalf("bad request %d: %v", i, err)
+			}
+		}
+		req, _, _ := e.enrollRequest(e.net.OwnerToken, "laptop", nil)
+		if _, err := e.enrollClient().Enroll(ctx, connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeResourceExhausted {
+			t.Errorf("valid request after three failures: %v, want a delay", err)
+		}
+	})
+	t.Run("unknown token not in the raft log", func(t *testing.T) {
+		e := newEnv(t, time.Second)
+		before := e.node.AppliedIndex()
+		req, _, _ := e.enrollRequest("mgj_unknown", "laptop", nil)
+		if _, err := e.enrollClient().Enroll(ctx, connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+			t.Errorf("unknown token: %v", err)
+		}
+		if after := e.node.AppliedIndex(); after != before {
+			t.Errorf("raft index %d -> %d: the unknown token went into the log", before, after)
+		}
+	})
+	t.Run("each token", func(t *testing.T) {
+		e := newEnv(t, time.Second)
+		e.srv.limits = lim(func(l *Limits) { l.TokenBurst = 1 })
+		e.enroll(e.net.OwnerToken, "laptop")
+		req, _, _ := e.enrollRequest(e.net.OwnerToken, "phone", nil)
+		if _, err := e.enrollClient().Enroll(ctx, connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeResourceExhausted {
+			t.Errorf("second use of the token: %v, want the token rate limit", err)
+		}
+	})
+	t.Run("renewal for each device", func(t *testing.T) {
+		e := newEnv(t, time.Second)
+		e.srv.limits = lim(func(l *Limits) { l.RenewBurst, l.RenewEvery = 2, time.Hour })
+		a := e.enroll(e.net.OwnerToken, "laptop")
+		for i := 0; i < 2; i++ {
+			if _, err := a.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Bootstrap: true})); err != nil {
+				t.Fatalf("renewal %d: %v", i, err)
+			}
+		}
+		if _, err := a.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Bootstrap: true})); connect.CodeOf(err) != connect.CodeResourceExhausted {
+			t.Errorf("third renewal: %v", err)
+		}
+	})
 }

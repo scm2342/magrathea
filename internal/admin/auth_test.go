@@ -121,6 +121,11 @@ func TestCredentialsAndSessions(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	// Four failures (also the first login without credentials): the next attempt has a delay (plans/02).
+	if err := c.Login(ctx, "alice", password, code(seed, 0), ""); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("login after four failures: %v, want a delay", err)
+	}
+	time.Sleep(1100 * time.Millisecond)
 	if err := c.Login(ctx, "alice", password, code(seed, 0), ""); err != nil {
 		t.Fatalf("login: %v", err)
 	}

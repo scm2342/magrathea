@@ -78,6 +78,9 @@ Implementation order (each step with tests, one commit or more):
        and rollback in the CLI (done; `change approve` with proposals in Phase 2).
 9. [ ] Rate limits, monitoring basics, dead-man rollback; replication of the issue log (`RecordIssuedCerts`, with
        the later `reuse_after_ms`, plan 15); key rotation (`RotateDeviceKeys`); remaining Phase 1 items below.
+       Sub-steps: 9a rate limits (02; done); 9b monitoring basics (12); 9c replication of the issue log; 9d key
+       rotation; 9e dead-man rollback in the agent (18); 9f integration harness with network namespaces and the
+       reachability matrix (14); 9g audit log and the remaining items.
 
 Phase 1 scope (all items):
 - Nix flake (flake-parts, devshell, treefmt, checks), static Linux binary, tarball, NixOS module (refer to 09).

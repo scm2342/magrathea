@@ -156,7 +156,16 @@ func (a *authService) checkFactors(ctx context.Context, userID, password, totpCo
 		return nil, err
 	}
 	pw, ok := sec["password"]
-	if !ok || !credential.VerifyPassword(pw.secret.GetPassword(), password) {
+	if !ok {
+		return nil, errLogin
+	}
+	// Parallel argon2id operations have a limit (plans/02): 64 MiB each.
+	if err := a.s.limits.argon2.Acquire(ctx); err != nil {
+		return nil, connect.NewError(connect.CodeDeadlineExceeded, err)
+	}
+	match := credential.VerifyPassword(pw.secret.GetPassword(), password)
+	a.s.limits.argon2.Release()
+	if !match {
 		return nil, errLogin
 	}
 	now := a.s.cfg.Now()
@@ -205,6 +214,23 @@ func (a *authService) checkFactors(ctx context.Context, userID, password, totpCo
 	return auth, nil
 }
 
+// limited runs check (a check of the credentials of a user) under the rate limits of plans/02: increasing delays
+// for each user and each source address, no lockout, and a warning at many failures.
+func (a *authService) limited(ctx context.Context, userKey, source string, check func() ([]string, error)) ([]string, error) {
+	l := a.s.limits
+	at, err := beginAttempt(a.s.cfg.Now, backoffKey{l.loginSource, source}, backoffKey{l.loginUser, userKey})
+	if err != nil {
+		a.s.log.Info("login delayed", "user", userKey, "source", source, "device", deviceFrom(ctx).id)
+		return nil, err
+	}
+	auth, err := check()
+	if n := at.end(err, errors.Is(err, errLogin)); n > 0 && l.cfg.AlertFailures > 0 && n%l.cfg.AlertFailures == 0 {
+		a.s.log.Warn("alert: many failed logins", "user", userKey, "source", source, "device", deviceFrom(ctx).id,
+			"failures", n)
+	}
+	return auth, err
+}
+
 func (a *authService) issue(sess *signv1.Session) (*signv1.Signed, error) {
 	return sign.SignMessage(sign.PurposeSession, sess, a.s.signer)
 }
@@ -221,13 +247,19 @@ func (a *authService) Login(ctx context.Context, req *connect.Request[apiv1.Logi
 	}
 	var userID string
 	err := a.s.cfg.State.QueryRowContext(ctx, `SELECT id FROM users WHERE login = ? AND state = 'active'`, req.Msg.GetLogin()).Scan(&userID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, errLogin
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
-	auth, err := a.checkFactors(ctx, userID, req.Msg.GetPassword(), req.Msg.GetTotpCode(), req.Msg.GetRecoveryCode())
+	userKey := userID
+	if userID == "" {
+		userKey = "login:" + req.Msg.GetLogin() // an unknown login has delays too
+	}
+	auth, err := a.limited(ctx, userKey, sourceKey(req.Peer().Addr), func() ([]string, error) {
+		if userID == "" {
+			return nil, errLogin
+		}
+		return a.checkFactors(ctx, userID, req.Msg.GetPassword(), req.Msg.GetTotpCode(), req.Msg.GetRecoveryCode())
+	})
 	if err != nil {
 		a.s.log.Info("login failed", "login", req.Msg.GetLogin(), "device", d.id)
 		return nil, err
@@ -256,7 +288,9 @@ func (a *authService) StepUp(ctx context.Context, req *connect.Request[apiv1.Ste
 	if err != nil {
 		return nil, err
 	}
-	if _, err := a.checkFactors(ctx, sess.GetUserId(), req.Msg.GetPassword(), req.Msg.GetTotpCode(), ""); err != nil {
+	if _, err := a.limited(ctx, sess.GetUserId(), sourceKey(req.Peer().Addr), func() ([]string, error) {
+		return a.checkFactors(ctx, sess.GetUserId(), req.Msg.GetPassword(), req.Msg.GetTotpCode(), "")
+	}); err != nil {
 		return nil, err
 	}
 	next := proto.Clone(sess).(*signv1.Session)

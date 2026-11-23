@@ -53,6 +53,8 @@ type Config struct {
 
 	// The credential key (plans/07): only credential nodes have it. Without it, the node can not check logins.
 	CredentialPub, CredentialPriv *[32]byte
+
+	Limits *Limits // rate limits; nil: DefaultLimits
 }
 
 // Server implements EnrollService and AgentService.
@@ -69,6 +71,8 @@ type Server struct {
 
 	totpMu    sync.Mutex
 	totpSteps map[string]uint64 // last accepted TOTP step for each credential, before the replication
+
+	limits *limiters
 }
 
 // New returns a server.
@@ -92,8 +96,12 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	limits := DefaultLimits()
+	if cfg.Limits != nil {
+		limits = *cfg.Limits
+	}
 	return &Server{cfg: cfg, signer: sign.NewEd25519Signer(cfg.NodeKey), verifier: v, log: cfg.Logger,
-		totpSteps: map[string]uint64{}}, nil
+		totpSteps: map[string]uint64{}, limits: newLimiters(limits)}, nil
 }
 
 // TLSConfig returns the TLS server configuration: a self-signed certificate of the node key (plans/16).

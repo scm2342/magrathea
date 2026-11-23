@@ -48,6 +48,11 @@ func (a *agentService) WatchConfig(ctx context.Context, req *connect.Request[api
 // bootstrap certificate also for a pending or quarantined device.
 func (a *agentService) Renew(ctx context.Context, req *connect.Request[apiv1.RenewRequest]) (*connect.Response[apiv1.RenewResponse], error) {
 	s := a.s
+	// Each device has a rate limit on renewals, also on the fallback renewal (plans/02).
+	if wait := s.limits.renew.Allow(deviceFrom(ctx).id, s.cfg.Now()); wait > 0 {
+		s.log.Info("renewal rate limit", "device", deviceFrom(ctx).id)
+		return nil, tooMany(wait)
+	}
 	n, err := s.network(ctx)
 	if err != nil {
 		return nil, err

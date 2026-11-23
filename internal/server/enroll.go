@@ -39,6 +39,29 @@ func invalid(msg string) error { return connect.NewError(connect.CodeInvalidArgu
 // Then it issues the certificates and returns the manifests and the configuration.
 func (e *enrollService) Enroll(ctx context.Context, req *connect.Request[apiv1.EnrollRequest]) (*connect.Response[apiv1.EnrollResponse], error) {
 	s := e.s
+	// Rate limits first (plans/02): the signature check and the Raft command cost work.
+	source := sourceKey(req.Peer().Addr)
+	if wait := s.limits.enroll.Allow(source, s.cfg.Now()); wait > 0 {
+		s.log.Info("enrollment rate limit", "source", source)
+		return nil, tooMany(wait)
+	}
+	at, err := beginAttempt(s.cfg.Now, backoffKey{s.limits.enrollSource, source})
+	if err != nil {
+		s.log.Info("enrollment delayed", "source", source)
+		return nil, err
+	}
+	resp, err := e.enroll(ctx, req)
+	code := connect.CodeOf(err)
+	failure := code == connect.CodeInvalidArgument || code == connect.CodeUnauthenticated ||
+		code == connect.CodeFailedPrecondition
+	if n := at.end(err, failure); n > 0 && s.limits.cfg.AlertFailures > 0 && n%s.limits.cfg.AlertFailures == 0 {
+		s.log.Warn("alert: many failed enrollments", "source", source, "failures", n)
+	}
+	return resp, err
+}
+
+func (e *enrollService) enroll(ctx context.Context, req *connect.Request[apiv1.EnrollRequest]) (*connect.Response[apiv1.EnrollResponse], error) {
+	s := e.s
 	signed := req.Msg.GetBody()
 	// The key is in the body. The body is parsed once to find the key, and used only after the signature is valid.
 	body := &apiv1.EnrollBody{}
@@ -74,6 +97,20 @@ func (e *enrollService) Enroll(ctx context.Context, req *connect.Request[apiv1.E
 	}
 	if !bytes.Equal(body.GetNetworkFingerprint(), fingerprint) {
 		return nil, invalid("the request is for another network")
+	}
+
+	// An unknown token does not go into the Raft log (the FSM checks all properties of the token). Each token has
+	// a rate limit (plans/07).
+	var known int
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM tokens WHERE hash = ?`, tokenHash[:]).Scan(&known); err != nil {
+		return nil, err
+	}
+	if known == 0 {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("unknown token"))
+	}
+	if wait := s.limits.token.Allow(string(tokenHash[:]), now); wait > 0 {
+		s.log.Info("token rate limit", "device", body.GetDeviceName())
+		return nil, tooMany(wait)
 	}
 
 	// One enrollment at a time: the address must still be free when the command is applied.
