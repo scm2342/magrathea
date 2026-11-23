@@ -196,6 +196,12 @@ Technical defaults (Phase 1 step 4a, `internal/store`):
   node sends the entries one at a time, and marks a rejected entry as done with an error in the log and in the
   metric `magrathea_issue_log_replicated_total{result="rejected"}`. Replicated entries stay 7 days in the local
   log. The retention in the replicated state (59) comes later.
+- `RecordAuditEvents` (Phase 1 step 9g): a batch of 1 to 1000 events of the signing node (`node_id` must be the
+  signer). The ID must be a valid `aud` ID, the time must be positive, the action must not be empty. Action,
+  actor and target have a maximum of 256 bytes, the details a maximum of 4096 bytes of JSON. A known ID is
+  ignored (the first record stays). The node writes an event into its local audit log without quorum and sends
+  the log in the same way as the issue log (2 s after an event, each minute, one at a time after a rejection,
+  7 days of replicated entries in the local log). The retention in the replicated state (59) comes later.
 - IP allocation: the table `ip_allocations` has one row for each host number that was used. A row without a
   holder has `reuse_after_ms`.
 - The schema also checks the closed sets of values and the references (`CHECK`, foreign keys). This is a second

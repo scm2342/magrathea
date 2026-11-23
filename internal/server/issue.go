@@ -169,7 +169,7 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 	return out, nil
 }
 
-// recordIssued writes a certificate into the local issue log (plans/02, plans/07). ReplicateIssueLog sends the
+// recordIssued writes a certificate into the local issue log (plans/02, plans/07). ReplicateLogs sends the
 // log to the cluster in batches (RecordIssuedCerts).
 func (s *Server) recordIssued(ctx context.Context, deviceID string, keyEpoch uint64, kind string, groups []string,
 	fingerprint func() (string, error), notBefore, notAfter, now time.Time) error {
@@ -191,7 +191,7 @@ func (s *Server) recordIssued(ctx context.Context, deviceID string, keyEpoch uin
 		now.UnixMilli()); err != nil {
 		return err
 	}
-	s.kickIssueLog()
+	s.kickLogs()
 	return nil
 }
 

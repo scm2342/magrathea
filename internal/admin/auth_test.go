@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -168,6 +169,29 @@ func TestCredentialsAndSessions(t *testing.T) {
 	if _, err := c.WhoAmI(ctx); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Errorf("revoked session: %v", err)
 	}
+
+	// The audit log (plans/11): the node replicates its local log some seconds after an event. A delayed attempt
+	// is not a failed login (it did not check the credentials).
+	if err := r.Login(ctx, "alice", "another long password", "", codes[1]); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int{"device.enrolled": 1, "credential.set": 2, "login": 3, "login.failed": 6, "step_up": 1, "logout": 1}
+	var got map[string]int
+	for i := 0; i < 100; i++ {
+		events, err := r.AuditEvents(ctx, time.Now().Add(-time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = map[string]int{}
+		for _, e := range events {
+			got[e.GetAction()]++
+		}
+		if fmt.Sprint(got) == fmt.Sprint(want) {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Errorf("audit events %v, want %v", got, want)
 }
 
 // TestAgentSocket: a frontend acts through the agent socket (plans/13). The agent signs only for a valid session

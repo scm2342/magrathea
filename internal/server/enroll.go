@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"regexp"
 	"time"
@@ -61,6 +62,7 @@ func (e *enrollService) Enroll(ctx context.Context, req *connect.Request[apiv1.E
 	if n := at.end(err, failure); n > 0 && s.limits.cfg.AlertFailures > 0 && n%s.limits.cfg.AlertFailures == 0 {
 		s.log.Warn("alert: many failed enrollments", "source", source, "failures", n)
 		s.metrics.alerts.WithLabelValues("enroll_failures").Inc()
+		s.audit(ctx, "source:"+source, auditAlertEnrollments, "", map[string]any{"failures": n, "error": errText(err)})
 	}
 	s.metrics.enrolls.WithLabelValues(result(err)).Inc()
 	return resp, err
@@ -107,12 +109,13 @@ func (e *enrollService) enroll(ctx context.Context, req *connect.Request[apiv1.E
 
 	// An unknown token does not go into the Raft log (the FSM checks all properties of the token). Each token has
 	// a rate limit (plans/07).
-	var known int
-	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM tokens WHERE hash = ?`, tokenHash[:]).Scan(&known); err != nil {
-		return nil, err
-	}
-	if known == 0 {
+	var tokenID string
+	err = s.cfg.State.QueryRowContext(ctx, `SELECT id FROM tokens WHERE hash = ?`, tokenHash[:]).Scan(&tokenID)
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("unknown token"))
+	}
+	if err != nil {
+		return nil, err
 	}
 	if wait := s.limits.token.Allow(string(tokenHash[:]), now); wait > 0 {
 		s.log.Info("token rate limit", "device", body.GetDeviceName())
@@ -147,6 +150,8 @@ func (e *enrollService) enroll(ctx context.Context, req *connect.Request[apiv1.E
 		s.log.Info("enrollment refused", "device", body.GetDeviceName(), "error", err)
 		return nil, err
 	}
+	s.audit(ctx, tokenID, auditDeviceEnrolled, id, map[string]any{"name": body.GetDeviceName(), "source": req.Peer().Addr,
+		"verification_code": VerificationCode(body.GetNebulaPubkey(), body.GetSigningPubkey())})
 
 	d, err := loadDevice(ctx, s.cfg.State, id)
 	if err != nil {

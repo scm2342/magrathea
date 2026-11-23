@@ -230,6 +230,7 @@ func (a *authService) limited(ctx context.Context, userKey, source string, check
 		a.s.log.Warn("alert: many failed logins", "user", userKey, "source", source, "device", deviceFrom(ctx).id,
 			"failures", n)
 		a.s.metrics.alerts.WithLabelValues("login_failures").Inc()
+		a.s.audit(ctx, userKey, auditAlertLogins, deviceFrom(ctx).id, map[string]any{"source": source, "failures": n})
 	}
 	a.s.metrics.logins.WithLabelValues(result(err)).Inc()
 	return auth, err
@@ -266,6 +267,9 @@ func (a *authService) Login(ctx context.Context, req *connect.Request[apiv1.Logi
 	})
 	if err != nil {
 		a.s.log.Info("login failed", "login", req.Msg.GetLogin(), "device", d.id)
+		if connect.CodeOf(err) != connect.CodeResourceExhausted { // a delayed attempt is not a check
+			a.s.audit(ctx, userKey, auditLoginFailed, d.id, map[string]any{"source": req.Peer().Addr, "error": errText(err)})
+		}
 		return nil, err
 	}
 	now := a.s.cfg.Now()
@@ -280,6 +284,8 @@ func (a *authService) Login(ctx context.Context, req *connect.Request[apiv1.Logi
 		return nil, err
 	}
 	a.s.log.Info("login", "user", userID, "device", d.id, "os_user", d.osUser, "session", id)
+	a.s.audit(ctx, userID, auditLogin, id, map[string]any{"device": d.id, "os_user": d.osUser, "source": req.Peer().Addr,
+		"factors": auth})
 	return connect.NewResponse(&apiv1.LoginResponse{Session: signed}), nil
 }
 
@@ -295,6 +301,10 @@ func (a *authService) StepUp(ctx context.Context, req *connect.Request[apiv1.Ste
 	if _, err := a.limited(ctx, sess.GetUserId(), sourceKey(req.Peer().Addr), func() ([]string, error) {
 		return a.checkFactors(ctx, sess.GetUserId(), req.Msg.GetPassword(), req.Msg.GetTotpCode(), "")
 	}); err != nil {
+		if connect.CodeOf(err) != connect.CodeResourceExhausted {
+			a.s.audit(ctx, sess.GetUserId(), auditStepUpFailed, sess.GetSessionId(), map[string]any{
+				"source": req.Peer().Addr, "error": errText(err)})
+		}
 		return nil, err
 	}
 	next := proto.Clone(sess).(*signv1.Session)
@@ -304,6 +314,7 @@ func (a *authService) StepUp(ctx context.Context, req *connect.Request[apiv1.Ste
 	if err != nil {
 		return nil, err
 	}
+	a.s.audit(ctx, sess.GetUserId(), auditStepUp, sess.GetSessionId(), map[string]any{"source": req.Peer().Addr})
 	return connect.NewResponse(&apiv1.StepUpResponse{Session: signed}), nil
 }
 
@@ -330,6 +341,7 @@ func (a *authService) Logout(ctx context.Context, req *connect.Request[apiv1.Log
 	if err := a.s.apply(ctx, entry); err != nil {
 		return nil, err
 	}
+	a.s.audit(ctx, sess.GetUserId(), auditLogout, sess.GetSessionId(), nil)
 	return connect.NewResponse(&apiv1.LogoutResponse{}), nil
 }
 
@@ -386,6 +398,7 @@ func (a *authService) SetOwnCredential(ctx context.Context, req *connect.Request
 		return nil, err
 	}
 	a.s.log.Info("credentials set", "user", c.GetUserId(), "device", d.id, "records", len(c.GetRecords()))
+	a.s.audit(ctx, c.GetUserId(), auditCredentialSet, c.GetUserId(), map[string]any{"device": d.id, "records": len(c.GetRecords())})
 	return connect.NewResponse(&apiv1.SetOwnCredentialResponse{}), nil
 }
 

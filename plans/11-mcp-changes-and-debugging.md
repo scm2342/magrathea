@@ -162,6 +162,19 @@ who gets which groups.
   repository. Import of text through a change set (GitOps) is a later option.
 - The audit log also records approvals, rejections, logins, debug queries and MCP sessions. Each node keeps the
   audit log locally and replicates it (refer to 07).
+- Phase 1 (step 9g): the node records these events (actor, action, target, and details as JSON):
+  `login`, `login.failed`, `step_up`, `step_up.failed`, `logout`, `credential.set` (actor: the user; for an
+  unknown login `login:<name>`), `change_set.applied`, `change_set.rejected` (the FSM rejected it),
+  `join_descriptor.made`, `device.enrolled` (actor: the token), `device.keys_rotated`, `agent.config_rollback`
+  (the device reports it; informational, ADR-0014), `alert.login_failures`, `alert.enroll_failures` (actor:
+  `source:<address>`). An attempt that a rate limit delayed is not a `login.failed`: it did not check the
+  credentials. Rollback reports of one device have a rate limit (the values of the renewal limit, 02), so that a
+  device can not fill the audit log. If the local write fails, the request does not fail (the change is already
+  committed): the event goes into the operational log, and the metric `magrathea_audit_events_total{result="error"}`
+  counts it.
+- `magrathea admin audit list [-since 24h]` (the read roles) shows the replicated events from
+  the local replica, the oldest first, in pages of up to 1000. The events of a node are in the list after the
+  replication (some seconds).
 - **Retention**: Magrathea keeps the audit log for 1 year and the issue logs until 90 days after the expiry of the
   certificate. The admin can change these values (high-risk change set). Revisions stay for the life of the
   network, because the hash chain needs them. For a longer retention, export the audit log (syslog, OTLP).

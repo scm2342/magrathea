@@ -31,7 +31,8 @@ type Limits struct {
 	TokenBurst            int
 	TokenEvery            time.Duration
 
-	// Renewal (also the fallback renewal with the bootstrap certificate): a token bucket for each device.
+	// Renewal (also the fallback renewal with the bootstrap certificate): a token bucket for each device. The audit
+	// events that a device reports (configuration rollbacks) have a separate bucket with the same values.
 	RenewBurst int
 	RenewEvery time.Duration
 }
@@ -52,7 +53,7 @@ const forget = time.Hour
 type limiters struct {
 	cfg                                  Limits
 	loginUser, loginSource, enrollSource *ratelimit.Backoff
-	enroll, token, renew                 *ratelimit.Bucket
+	enroll, token, renew, report         *ratelimit.Bucket
 	argon2                               ratelimit.Sem
 }
 
@@ -65,6 +66,7 @@ func newLimiters(l Limits) *limiters {
 		enroll:       &ratelimit.Bucket{Burst: l.EnrollBurst, Every: l.EnrollEvery},
 		token:        &ratelimit.Bucket{Burst: l.TokenBurst, Every: l.TokenEvery},
 		renew:        &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},
+		report:       &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},
 		argon2:       ratelimit.NewSem(l.Argon2Parallel),
 	}
 }

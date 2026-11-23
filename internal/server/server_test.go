@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -831,6 +832,76 @@ func TestIssueLogReplication(t *testing.T) {
 	text, _ := telemetry.Text(e.reg)
 	for _, w := range []string{`magrathea_issue_log_replicated_total{result="ok"} 3`,
 		`magrathea_issue_log_replicated_total{result="rejected"} 1`} {
+		if !strings.Contains(text, w) {
+			t.Errorf("metrics: no %s", w)
+		}
+	}
+}
+
+// TestAuditLog: the local audit log, its replication (a rejected entry does not stop the others), and the list
+// with pages (plans/11).
+func TestAuditLog(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	a := e.enroll(e.net.OwnerToken, "laptop")
+	bad, _ := proto.Marshal(&raftv1.AuditEvent{Id: mustID(ids.AuditEvent), TimeMs: 1, NodeId: "nod_other", Action: "x"})
+	if _, err := e.local.Exec(`INSERT INTO local_audit_events VALUES (?, 1, ?, NULL)`, mustID(ids.AuditEvent), bad); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 5; i++ {
+		e.srv.audit(ctx, "usr_x", "test.event", fmt.Sprint(i), map[string]any{"i": i, "long": strings.Repeat("é", 3000)})
+	}
+	if n, err := e.srv.ReplicateAuditLogOnce(ctx); err != nil || n != 7 {
+		t.Fatalf("replicated %d: %v", n, err)
+	}
+	if n, err := e.srv.ReplicateAuditLogOnce(ctx); err != nil || n != 0 {
+		t.Errorf("second pass: %d %v", n, err)
+	}
+	if !strings.Contains(e.logBuf.String(), "audit log entry rejected") {
+		t.Error("no log of the rejected entry")
+	}
+
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, a.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	admin := &adminService{e.srv}
+	var got []*apiv1.AuditEvent
+	page := ""
+	for i := 0; i < 10; i++ {
+		resp, err := admin.ListAuditEvents(sctx, connect.NewRequest(&apiv1.ListAuditEventsRequest{PageSize: 2, PageToken: page}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, resp.Msg.GetEvents()...)
+		if page = resp.Msg.GetNextPageToken(); page == "" {
+			break
+		}
+	}
+	var actions []string
+	for _, ev := range got {
+		actions = append(actions, ev.GetAction()+":"+ev.GetTarget())
+	}
+	slices.Sort(actions[1:]) // events of the same millisecond have no order
+	want := "device.enrolled:" + a.id + " test.event:0 test.event:1 test.event:2 test.event:3 test.event:4"
+	if strings.Join(actions, " ") != want {
+		t.Errorf("events %v, want %s", actions, want)
+	}
+	if d := got[1].GetDetailsJson(); !strings.Contains(d, `"truncated":true`) {
+		t.Errorf("details of a long event: %s", d)
+	}
+	resp, err := admin.ListAuditEvents(sctx, connect.NewRequest(&apiv1.ListAuditEventsRequest{SinceMs: got[3].GetTimeMs() + 1}))
+	if err != nil || len(resp.Msg.GetEvents()) >= len(got) {
+		t.Errorf("since: %d events, %v", len(resp.Msg.GetEvents()), err)
+	}
+	if _, err := admin.ListAuditEvents(ctx, connect.NewRequest(&apiv1.ListAuditEventsRequest{})); err == nil {
+		t.Error("list without a session")
+	}
+	text, _ := telemetry.Text(e.reg)
+	for _, w := range []string{`magrathea_audit_log_replicated_total{result="ok"} 6`,
+		`magrathea_audit_log_replicated_total{result="rejected"} 1`, `magrathea_audit_log_unreplicated 0`,
+		`magrathea_audit_events_total{result="ok"} 6`} {
 		if !strings.Contains(text, w) {
 			t.Errorf("metrics: no %s", w)
 		}

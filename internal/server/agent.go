@@ -131,13 +131,25 @@ func (a *agentService) RotateKeys(ctx context.Context, req *connect.Request[apiv
 		return nil, err
 	}
 	s.log.Info("keys rotated", "device", dev.id, "key_epoch", d.keyEpoch)
+	s.audit(ctx, dev.id, auditKeysRotated, dev.id, map[string]any{"key_epoch": d.keyEpoch})
 	return connect.NewResponse(&apiv1.RotateKeysResponse{Certs: certs}), nil
 }
 
 // ReportStatus records the report of the agent. It is informational only (ADR-0014).
 func (a *agentService) ReportStatus(ctx context.Context, req *connect.Request[apiv1.ReportStatusRequest]) (*connect.Response[apiv1.ReportStatusResponse], error) {
 	m := req.Msg
-	a.s.log.Info("agent status", "device", deviceFrom(ctx).id, "config_version", m.GetAppliedConfigVersion(),
+	id := deviceFrom(ctx).id
+	a.s.log.Info("agent status", "device", id, "config_version", m.GetAppliedConfigVersion(),
 		"rollback", m.GetRollback(), "reason", m.GetRollbackReason(), "agent", m.GetAgentVersion(), "nebula", m.GetNebulaVersion())
+	switch {
+	case !m.GetRollback():
+	case a.s.limits.report.Allow(id, a.s.cfg.Now()) > 0:
+		// A device can not fill the audit log; the operational log has the report.
+		a.s.metrics.limited.WithLabelValues("report").Inc()
+	default:
+		// Informational: the device reports it (ADR-0014). The reason is text of the device: clip it.
+		a.s.audit(ctx, id, auditConfigRollback, id, map[string]any{"config_version": m.GetAppliedConfigVersion(),
+			"reason": clip(m.GetRollbackReason())})
+	}
 	return connect.NewResponse(&apiv1.ReportStatusResponse{}), nil
 }

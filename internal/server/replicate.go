@@ -6,127 +6,189 @@ import (
 	"strings"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"google.golang.org/protobuf/proto"
 )
 
 const (
-	// issueLogBatchWait: after a new certificate, the replicator waits this long, so that one batch has more
-	// certificates.
-	issueLogBatchWait = 2 * time.Second
-	// issueLogInterval: the replicator also tries at this interval (for example, after a failure).
-	issueLogInterval = time.Minute
-	// issueLogKeep: replicated entries stay in the local log this long (diagnostics), then the node deletes them.
-	issueLogKeep = 7 * 24 * time.Hour
+	// logBatchWait: after a new entry in a local log, the replicator waits this long, so that one batch has more
+	// entries.
+	logBatchWait = 2 * time.Second
+	// logInterval: the replicator also tries at this interval (for example, after a failure).
+	logInterval = time.Minute
+	// logKeep: replicated entries stay in the local logs this long (diagnostics), then the node deletes them.
+	logKeep = 7 * 24 * time.Hour
 )
 
-// kickIssueLog tells the replicator that the local issue log has a new entry.
-func (s *Server) kickIssueLog() {
+// localLog is a node-local log that the node sends to the cluster in batched, node-signed commands (plans/07): the
+// issue log (RecordIssuedCerts) and the audit log (RecordAuditEvents).
+type localLog struct {
+	name    string
+	table   string // local table; replicated_ms marks the replicated rows
+	key     string // primary key column
+	order   string // column for the order of the batches
+	batch   int
+	command raftv1.CommandType
+	item    func() proto.Message
+	message func([]proto.Message) proto.Message
+	counter *prometheus.CounterVec // result
+}
+
+func (s *Server) issueLog() *localLog {
+	return &localLog{name: "issue log", table: "local_issued_certs", key: "fingerprint", order: "created_ms",
+		batch: fsm.MaxIssuedCertsBatch, command: raftv1.CommandType_COMMAND_TYPE_RECORD_ISSUED_CERTS,
+		item: func() proto.Message { return &raftv1.IssuedCert{} },
+		message: func(m []proto.Message) proto.Message {
+			p := &raftv1.RecordIssuedCerts{}
+			for _, c := range m {
+				p.Certs = append(p.Certs, c.(*raftv1.IssuedCert))
+			}
+			return p
+		},
+		counter: s.metrics.issueLog}
+}
+
+func (s *Server) auditLog() *localLog {
+	return &localLog{name: "audit log", table: "local_audit_events", key: "id", order: "time_ms",
+		batch: fsm.MaxAuditEventsBatch, command: raftv1.CommandType_COMMAND_TYPE_RECORD_AUDIT_EVENTS,
+		item: func() proto.Message { return &raftv1.AuditEvent{} },
+		message: func(m []proto.Message) proto.Message {
+			p := &raftv1.RecordAuditEvents{}
+			for _, e := range m {
+				p.Events = append(p.Events, e.(*raftv1.AuditEvent))
+			}
+			return p
+		},
+		counter: s.metrics.auditLog}
+}
+
+// kickLogs tells the replicator that a local log has a new entry.
+func (s *Server) kickLogs() {
 	select {
-	case s.issueKick <- struct{}{}:
+	case s.logKick <- struct{}{}:
 	default:
 	}
 }
 
-// ReplicateIssueLog sends the local issue log to the cluster in batches (RecordIssuedCerts, plans/02) until ctx
-// ends. Without quorum, the entries stay in the local log, and the node tries again later.
-func (s *Server) ReplicateIssueLog(ctx context.Context) {
-	ticker := time.NewTicker(issueLogInterval)
+// ReplicateLogs sends the local issue log and the local audit log to the cluster in batches (plans/02, plans/07)
+// until ctx ends. Without quorum, the entries stay in the local logs, and the node tries again later.
+func (s *Server) ReplicateLogs(ctx context.Context) {
+	ticker := time.NewTicker(logInterval)
 	defer ticker.Stop()
 	for {
-		if _, err := s.ReplicateIssueLogOnce(ctx); err != nil && ctx.Err() == nil {
-			s.log.Warn("issue log replication", "error", err)
+		for _, l := range []*localLog{s.issueLog(), s.auditLog()} {
+			if _, err := s.replicate(ctx, l); err != nil && ctx.Err() == nil {
+				s.log.Warn(l.name+" replication", "error", err)
+			}
 		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-		case <-s.issueKick:
+		case <-s.logKick:
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(issueLogBatchWait):
+			case <-time.After(logBatchWait):
 			}
 		}
 	}
 }
 
-// ReplicateIssueLogOnce sends all unreplicated entries and returns their number. If the FSM rejects a batch, the
-// node sends the entries one at a time; a rejected entry is marked as done with an error in the log, so that it
-// does not stop the replication of the others.
+// ReplicateIssueLogOnce sends all unreplicated entries of the issue log and returns their number.
 func (s *Server) ReplicateIssueLogOnce(ctx context.Context) (int, error) {
+	return s.replicate(ctx, s.issueLog())
+}
+
+// ReplicateAuditLogOnce sends all unreplicated entries of the audit log and returns their number.
+func (s *Server) ReplicateAuditLogOnce(ctx context.Context) (int, error) {
+	return s.replicate(ctx, s.auditLog())
+}
+
+// replicate sends all unreplicated entries of l and returns their number. If the FSM rejects a batch, the node
+// sends the entries one at a time; a rejected entry is marked as done with an error in the log, so that it does
+// not stop the replication of the others.
+func (s *Server) replicate(ctx context.Context, l *localLog) (int, error) {
 	total := 0
 	for {
-		fps, certs, err := s.unreplicated(ctx)
-		if err != nil || len(certs) == 0 {
+		keys, items, err := s.unreplicated(ctx, l)
+		if err != nil || len(items) == 0 {
 			return total, err
 		}
-		rejected, err := s.applyIssued(ctx, certs)
+		rejected, err := s.applyLog(ctx, l, items)
 		if err != nil {
 			return total, err
 		}
 		if rejected != "" {
-			s.log.Warn("issue log batch rejected; sending the entries one at a time", "reason", rejected)
-			for i, c := range certs {
-				reason, err := s.applyIssued(ctx, []*raftv1.IssuedCert{c})
+			s.log.Warn(l.name+" batch rejected; sending the entries one at a time", "reason", rejected)
+			for i := range items {
+				reason, err := s.applyLog(ctx, l, items[i:i+1])
 				if err != nil {
 					return total, err
 				}
 				if reason != "" {
-					s.log.Error("issue log entry rejected", "fingerprint", fmt.Sprintf("%x", fps[i]), "reason", reason)
-					s.metrics.issueLog.WithLabelValues("rejected").Inc()
+					s.log.Error(l.name+" entry rejected", l.key, keyString(keys[i]), "reason", reason)
+					l.counter.WithLabelValues("rejected").Inc()
 				} else {
-					s.metrics.issueLog.WithLabelValues("ok").Inc()
+					l.counter.WithLabelValues("ok").Inc()
 				}
-				if err := s.markReplicated(ctx, fps[i:i+1]); err != nil {
+				if err := s.markReplicated(ctx, l, keys[i:i+1]); err != nil {
 					return total, err
 				}
 			}
 		} else {
-			s.metrics.issueLog.WithLabelValues("ok").Add(float64(len(certs)))
-			if err := s.markReplicated(ctx, fps); err != nil {
+			l.counter.WithLabelValues("ok").Add(float64(len(items)))
+			if err := s.markReplicated(ctx, l, keys); err != nil {
 				return total, err
 			}
 		}
-		total += len(certs)
-		if len(certs) < fsm.MaxIssuedCertsBatch {
+		total += len(items)
+		if len(items) < l.batch {
 			break
 		}
 	}
-	_, err := s.cfg.Local.ExecContext(ctx, `DELETE FROM local_issued_certs WHERE replicated_ms < ?`,
-		s.cfg.Now().Add(-issueLogKeep).UnixMilli())
+	_, err := s.cfg.Local.ExecContext(ctx, `DELETE FROM `+l.table+` WHERE replicated_ms < ?`,
+		s.cfg.Now().Add(-logKeep).UnixMilli())
 	return total, err
 }
 
-func (s *Server) unreplicated(ctx context.Context) ([][]byte, []*raftv1.IssuedCert, error) {
-	rows, err := s.cfg.Local.QueryContext(ctx, `SELECT fingerprint, payload FROM local_issued_certs
-		WHERE replicated_ms IS NULL ORDER BY created_ms LIMIT ?`, fsm.MaxIssuedCertsBatch)
+func keyString(k any) string {
+	if b, ok := k.([]byte); ok {
+		return fmt.Sprintf("%x", b)
+	}
+	return fmt.Sprint(k)
+}
+
+func (s *Server) unreplicated(ctx context.Context, l *localLog) ([]any, []proto.Message, error) {
+	rows, err := s.cfg.Local.QueryContext(ctx, `SELECT `+l.key+`, payload FROM `+l.table+`
+		WHERE replicated_ms IS NULL ORDER BY `+l.order+` LIMIT ?`, l.batch)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer rows.Close()
-	var fps [][]byte
-	var certs []*raftv1.IssuedCert
+	var keys []any
+	var items []proto.Message
 	for rows.Next() {
-		var fp, payload []byte
-		if err := rows.Scan(&fp, &payload); err != nil {
+		var key any
+		var payload []byte
+		if err := rows.Scan(&key, &payload); err != nil {
 			return nil, nil, err
 		}
-		c := &raftv1.IssuedCert{}
-		if err := proto.Unmarshal(payload, c); err != nil {
-			return nil, nil, fmt.Errorf("local issue log %x: %w", fp, err)
+		it := l.item()
+		if err := proto.Unmarshal(payload, it); err != nil {
+			return nil, nil, fmt.Errorf("local %s %s: %w", l.name, keyString(key), err)
 		}
-		fps, certs = append(fps, fp), append(certs, c)
+		keys, items = append(keys, key), append(items, it)
 	}
-	return fps, certs, rows.Err()
+	return keys, items, rows.Err()
 }
 
-// applyIssued applies one RecordIssuedCerts. It returns the reason of a rejection, or an error when the cluster
-// can not accept the command.
-func (s *Server) applyIssued(ctx context.Context, certs []*raftv1.IssuedCert) (string, error) {
-	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RECORD_ISSUED_CERTS,
-		&raftv1.RecordIssuedCerts{Certs: certs})
+// applyLog applies one batch command. It returns the reason of a rejection, or an error when the cluster can not
+// accept the command.
+func (s *Server) applyLog(ctx context.Context, l *localLog, items []proto.Message) (string, error) {
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, l.command, l.message(items))
 	if err != nil {
 		return "", err
 	}
@@ -137,15 +199,12 @@ func (s *Server) applyIssued(ctx context.Context, certs []*raftv1.IssuedCert) (s
 	return res.Reason, nil
 }
 
-func (s *Server) markReplicated(ctx context.Context, fps [][]byte) error {
-	if len(fps) == 0 {
+func (s *Server) markReplicated(ctx context.Context, l *localLog, keys []any) error {
+	if len(keys) == 0 {
 		return nil
 	}
-	args := []any{s.cfg.Now().UnixMilli()}
-	for _, fp := range fps {
-		args = append(args, fp)
-	}
-	_, err := s.cfg.Local.ExecContext(ctx, `UPDATE local_issued_certs SET replicated_ms = ? WHERE fingerprint IN (?`+
-		strings.Repeat(", ?", len(fps)-1)+`)`, args...)
+	args := append([]any{s.cfg.Now().UnixMilli()}, keys...)
+	_, err := s.cfg.Local.ExecContext(ctx, `UPDATE `+l.table+` SET replicated_ms = ? WHERE `+l.key+` IN (?`+
+		strings.Repeat(", ?", len(keys)-1)+`)`, args...)
 	return err
 }

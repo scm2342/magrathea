@@ -34,6 +34,7 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   device suspend|activate|revoke <name>
   policy set <file>
   policy show
+  audit list [-since 24h]  the replicated audit events (the newest some seconds later)
 
 Change sets (magrathea change …):
   list [-n 20]          the newest revisions (hash chain checked)
@@ -144,6 +145,22 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 			return err
 		}
 		return applied(c.Submit(ctx, admin.Op(&raftv1.SetPolicy{Text: string(text)})))
+	case "audit list":
+		fs := flag.NewFlagSet("audit list", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		since := fs.Duration("since", 24*time.Hour, "events of this time span")
+		if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+			return errUsage
+		}
+		events, err := c.AuditEvents(ctx, c.Now().Add(-*since))
+		if err != nil {
+			return err
+		}
+		for _, e := range events {
+			fmt.Fprintf(stdout, "%s %-22s %-30s %-30s %s\n", time.UnixMilli(e.GetTimeMs()).UTC().Format(time.RFC3339),
+				e.GetAction(), e.GetActor(), e.GetTarget(), e.GetDetailsJson())
+		}
+		return nil
 	case "policy show":
 		return c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
 			resp, err := s.GetPolicy(ctx, connect.NewRequest(&apiv1.GetPolicyRequest{}))

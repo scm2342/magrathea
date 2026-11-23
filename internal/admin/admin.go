@@ -284,3 +284,25 @@ func ChainOK(revs []*apiv1.Revision) bool {
 	}
 	return true
 }
+
+// AuditEvents returns the replicated audit events since the time since, the oldest first (plans/11).
+func (c *Client) AuditEvents(ctx context.Context, since time.Time) ([]*apiv1.AuditEvent, error) {
+	var out []*apiv1.AuditEvent
+	page := ""
+	for {
+		var resp *connect.Response[apiv1.ListAuditEventsResponse]
+		err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+			var err error
+			resp, err = s.ListAuditEvents(ctx, connect.NewRequest(&apiv1.ListAuditEventsRequest{SinceMs: since.UnixMilli(),
+				PageToken: page, PageSize: 1000}))
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, resp.Msg.GetEvents()...)
+		if page = resp.Msg.GetNextPageToken(); page == "" {
+			return out, nil
+		}
+	}
+}

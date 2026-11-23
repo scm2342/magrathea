@@ -25,6 +25,8 @@ type metrics struct {
 	limited  *prometheus.CounterVec   // limit
 	alerts   *prometheus.CounterVec   // kind
 	issueLog *prometheus.CounterVec   // result
+	auditLog *prometheus.CounterVec   // result
+	audit    *prometheus.CounterVec   // result of the local write (ok, error)
 }
 
 func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
@@ -48,9 +50,14 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 			Help: "Security alerts (for example, many failed logins of one user or source)."}, []string{"kind"}),
 		issueLog: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_issue_log_replicated_total",
 			Help: "Entries of the local issue log sent to the cluster, by result."}, []string{"result"}),
+		auditLog: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_audit_log_replicated_total",
+			Help: "Entries of the local audit log sent to the cluster, by result."}, []string{"result"}),
+		audit: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_audit_events_total",
+			Help: "Audit events written to the local audit log, by result (error: the event is only in the log)."},
+			[]string{"result"}),
 	}
 	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.logins, m.limited, m.alerts, m.issueLog,
-		&stateCollector{s})
+		m.auditLog, m.audit, &stateCollector{s})
 	return m
 }
 
@@ -127,6 +134,9 @@ var (
 	revisionDesc = prometheus.NewDesc("magrathea_revision", "Number of the newest revision.", nil, nil)
 	caExpiryDesc = prometheus.NewDesc("magrathea_ca_expiry_seconds", "Seconds until the CA of this node expires.", nil, nil)
 	issueLogDesc = prometheus.NewDesc("magrathea_issue_log_unreplicated", "Entries of the local issue log that are not replicated yet.", nil, nil)
+	auditLogDesc = prometheus.NewDesc("magrathea_audit_log_unreplicated", "Entries of the local audit log that are not replicated yet.", nil, nil)
+	auditAgeDesc = prometheus.NewDesc("magrathea_audit_log_oldest_unreplicated_seconds",
+		"Age of the oldest entry of the local audit log that is not replicated yet (0: none).", nil, nil)
 )
 
 func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
@@ -134,6 +144,8 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- revisionDesc
 	ch <- caExpiryDesc
 	ch <- issueLogDesc
+	ch <- auditLogDesc
+	ch <- auditAgeDesc
 }
 
 func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
@@ -165,5 +177,15 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 	var unrep float64
 	if s.cfg.Local.QueryRowContext(ctx, `SELECT count(*) FROM local_issued_certs WHERE replicated_ms IS NULL`).Scan(&unrep) == nil {
 		ch <- prometheus.MustNewConstMetric(issueLogDesc, prometheus.GaugeValue, unrep)
+	}
+	var oldest int64
+	if s.cfg.Local.QueryRowContext(ctx, `SELECT count(*), coalesce(min(time_ms), 0) FROM local_audit_events
+		WHERE replicated_ms IS NULL`).Scan(&unrep, &oldest) == nil {
+		ch <- prometheus.MustNewConstMetric(auditLogDesc, prometheus.GaugeValue, unrep)
+		age := 0.0
+		if oldest > 0 {
+			age = max(0, s.cfg.Now().Sub(time.UnixMilli(oldest)).Seconds())
+		}
+		ch <- prometheus.MustNewConstMetric(auditAgeDesc, prometheus.GaugeValue, age)
 	}
 }

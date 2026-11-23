@@ -216,6 +216,11 @@ in
             show("device list", laptop.succeed(as_alice("magrathea admin device list")))
             show("revisions", laptop.succeed(as_alice("magrathea change list")))
             show("server journal", server.succeed("journalctl -u magrathea-server --no-pager | tail -n 40"))
+
+        with subtest("audit log: the events of the node are replicated and listed"):
+            for action in ["device.enrolled", "login", "change_set.applied", "device.keys_rotated", "agent.config_rollback"]:
+                laptop.wait_until_succeeds(as_alice("magrathea admin audit list -since 2h") + f" | grep -q ' {action} '", timeout=90)
+            show("audit log", laptop.succeed(as_alice("magrathea admin audit list -since 2h")))
     except Exception:
         diagnose()
         raise

@@ -413,7 +413,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	bctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	defer func() { cancel(); wg.Wait() }()
-	wg.Go(func() { rt.srv.ReplicateIssueLog(bctx) })
+	wg.Go(func() { rt.srv.ReplicateLogs(bctx) })
 	if o.MetricsListen != "" {
 		wg.Go(func() {
 			if err := telemetry.Serve(bctx, o.MetricsListen, telemetry.Handler(reg, rt.srv.Ready, o.MetricsToken), log); err != nil {

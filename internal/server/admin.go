@@ -171,10 +171,6 @@ func (a *adminService) GetPolicy(ctx context.Context, req *connect.Request[apiv1
 	return connect.NewResponse(resp), err
 }
 
-func (a *adminService) ListAuditEvents(context.Context, *connect.Request[apiv1.ListAuditEventsRequest]) (*connect.Response[apiv1.ListAuditEventsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("not available in this version"))
-}
-
 func (a *adminService) GetClusterStatus(context.Context, *connect.Request[apiv1.GetClusterStatusRequest]) (*connect.Response[apiv1.GetClusterStatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("not available in this version"))
 }
@@ -183,14 +179,16 @@ func (a *adminService) GetClusterStatus(context.Context, *connect.Request[apiv1.
 // revoked or expired, and have uses left. The descriptor expires with the token.
 func (a *adminService) MakeJoinDescriptor(ctx context.Context, req *connect.Request[apiv1.MakeJoinDescriptorRequest]) (*connect.Response[apiv1.MakeJoinDescriptorResponse], error) {
 	s := a.s
-	if _, err := s.caller(ctx, adminRoles); err != nil {
+	user, err := s.caller(ctx, adminRoles)
+	if err != nil {
 		return nil, err
 	}
 	h := sha256.Sum256([]byte(req.Msg.GetToken()))
 	var expires, maxUses, uses int64
 	var revoked sql.NullInt64
-	err := s.cfg.State.QueryRowContext(ctx, `SELECT expires_ms, max_uses, uses, revoked_ms FROM tokens WHERE hash = ?`, h[:]).
-		Scan(&expires, &maxUses, &uses, &revoked)
+	var tokenID string
+	err = s.cfg.State.QueryRowContext(ctx, `SELECT id, expires_ms, max_uses, uses, revoked_ms FROM tokens WHERE hash = ?`, h[:]).
+		Scan(&tokenID, &expires, &maxUses, &uses, &revoked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no token with this value"))
 	}
@@ -222,6 +220,7 @@ func (a *adminService) MakeJoinDescriptor(ctx context.Context, req *connect.Requ
 	if err != nil {
 		return nil, err
 	}
+	s.audit(ctx, user, auditJoinDescriptor, tokenID, nil)
 	return connect.NewResponse(&apiv1.MakeJoinDescriptorResponse{Text: text}), nil
 }
 
@@ -270,6 +269,9 @@ func (c *changeService) SubmitChangeSet(ctx context.Context, req *connect.Reques
 		return nil, err
 	}
 	if err := s.apply(ctx, entry); err != nil {
+		if connect.CodeOf(err) == connect.CodeFailedPrecondition { // the FSM rejected it
+			s.audit(ctx, user, auditChangeRejected, cs.GetId(), map[string]any{"device": deviceFrom(ctx).id, "reason": errText(err)})
+		}
 		return nil, err
 	}
 	var rev uint64
@@ -277,6 +279,8 @@ func (c *changeService) SubmitChangeSet(ctx context.Context, req *connect.Reques
 		return nil, err
 	}
 	s.log.Info("change set applied", "change_set", cs.GetId(), "author", user, "revision", rev)
+	s.audit(ctx, user, auditChangeApplied, cs.GetId(), map[string]any{"device": deviceFrom(ctx).id, "revision": rev,
+		"operations": len(cs.GetOperations())})
 	return connect.NewResponse(&apiv1.SubmitChangeSetResponse{ChangeSetId: cs.GetId(),
 		State: apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED, Revision: rev}), nil
 }
