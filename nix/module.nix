@@ -96,6 +96,11 @@ in
         default = true;
         description = "Trust the Nebula interface in the NixOS firewall: the Nebula firewall enforces the policy.";
       };
+      metricsListen = lib.mkOption {
+        type = lib.types.str;
+        default = "127.0.0.1:9465";
+        description = "Address of /metrics, /healthz and /readyz of the agent (plans/12); empty: none.";
+      };
     };
     server = {
       enable = lib.mkEnableOption "a Magrathea server node and its Nebula (lighthouse)";
@@ -114,6 +119,11 @@ in
       openFirewall = lib.mkOption {
         type = lib.types.bool;
         default = true;
+      };
+      metricsListen = lib.mkOption {
+        type = lib.types.str;
+        default = "127.0.0.1:9464";
+        description = "Address of /metrics, /healthz and /readyz of the node (plans/12); empty: none.";
       };
     };
   };
@@ -152,7 +162,7 @@ in
         systemd.paths.magrathea-nebula = pathUnit "${cfg.agent.dataDir}/current/nebula.yml" "magrathea-nebula.service";
         systemd.services.magrathea-agent =
           magratheaUnit "Magrathea agent"
-            "${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users";
+            "${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -metrics-listen '${cfg.agent.metricsListen}'";
         systemd.paths.magrathea-agent = pathUnit "${cfg.agent.dataDir}/agent.json" "magrathea-agent.service";
         networking.firewall.trustedInterfaces = lib.mkIf cfg.agent.trustInterface [ cfg.agent.tunDev ];
         environment.systemPackages = [
@@ -171,7 +181,7 @@ in
         systemd.paths.magrathea-server-nebula =
           pathUnit "${cfg.server.dataDir}/nebula/current/nebula.yml"
             "magrathea-server-nebula.service";
-        systemd.services.magrathea-server = magratheaUnit "Magrathea server node" "${bin} server run -dir ${cfg.server.dataDir}";
+        systemd.services.magrathea-server = magratheaUnit "Magrathea server node" "${bin} server run -dir ${cfg.server.dataDir} -metrics-listen '${cfg.server.metricsListen}'";
         systemd.paths.magrathea-server = pathUnit "${cfg.server.dataDir}/node.json" "magrathea-server.service";
         networking.firewall = lib.mkIf cfg.server.openFirewall {
           allowedTCPPorts = [ cfg.server.apiPort ];

@@ -221,13 +221,17 @@ func (a *authService) limited(ctx context.Context, userKey, source string, check
 	at, err := beginAttempt(a.s.cfg.Now, backoffKey{l.loginSource, source}, backoffKey{l.loginUser, userKey})
 	if err != nil {
 		a.s.log.Info("login delayed", "user", userKey, "source", source, "device", deviceFrom(ctx).id)
+		a.s.metrics.limited.WithLabelValues("login").Inc()
+		a.s.metrics.logins.WithLabelValues("rate_limited").Inc()
 		return nil, err
 	}
 	auth, err := check()
 	if n := at.end(err, errors.Is(err, errLogin)); n > 0 && l.cfg.AlertFailures > 0 && n%l.cfg.AlertFailures == 0 {
 		a.s.log.Warn("alert: many failed logins", "user", userKey, "source", source, "device", deviceFrom(ctx).id,
 			"failures", n)
+		a.s.metrics.alerts.WithLabelValues("login_failures").Inc()
 	}
+	a.s.metrics.logins.WithLabelValues(result(err)).Inc()
 	return auth, err
 }
 

@@ -78,6 +78,31 @@ tunnels, handshakes, lighthouse and relay state, DNS stub cache hits.
 - `/healthz` (the process runs) and `/readyz` (the node can serve renewals) on each server node. Use them for
   systemd, containers and load balancers.
 
+### Phase 1 basics (technical defaults, step 9b)
+
+- `magrathea server run` and `magrathea agent` have `-log-format json|text` (default `json`) and `-log-level`
+  (default `info`). The output is stderr (journald).
+- A separate HTTP listener serves `/metrics`, `/healthz` and `/readyz`: `-metrics-listen`, default
+  `127.0.0.1:9464` on the server node and `127.0.0.1:9465` on the agent (NixOS option `metricsListen`). The
+  listener on the Nebula IP with the group `mg:monitoring` comes with the monitoring settings (a later phase).
+  `-metrics-token-file` on the server node: `/metrics` then needs the bearer token.
+- The API port also serves `/healthz` and `/readyz` without a signature, for load balancers. The answers
+  contain no secrets.
+- `/readyz` of a server node: the state machine did not stop, the state has a network, and the CA is valid now.
+  `/readyz` of the agent: the host certificate of the current generation is valid now.
+- Server metrics: `magrathea_raft_*` (leader, quorum, term, indexes, voters, last contact),
+  `magrathea_fsm_stopped`, `magrathea_revision`, `magrathea_devices{state}`, `magrathea_ca_expiry_seconds`,
+  `magrathea_certs_issued_total{kind,result}`, `magrathea_enrollments_total{result}`,
+  `magrathea_renewals_total{result}`, `magrathea_logins_total{result}`, `magrathea_rate_limited_total{limit}`,
+  `magrathea_security_alerts_total{kind}`, `magrathea_issue_log_unreplicated`,
+  `magrathea_api_requests_total{procedure,code}` and `magrathea_api_request_duration_seconds{procedure}`
+  (unknown paths have the label `other`), and the Go and process metrics.
+- Agent metrics: `magrathea_agent_cert_expiry_seconds{kind}`, `magrathea_agent_host_cert_operational`,
+  `magrathea_agent_config_version`, `magrathea_agent_renewals_total{result}`, `magrathea_agent_steps_total{result}`,
+  `magrathea_agent_bootstrap_fallbacks_total`, `magrathea_agent_last_success_timestamp_seconds`.
+- Labels have IDs and results only, no names (refer to the principles above).
+- Later: the Nebula `stats` with the prefix `nebula_`, OTLP, the ring buffers and `magrathea monitor`.
+
 ## `magrathea monitor` (cluster-wide command)
 
 The admin starts this command on a workstation. It works like `magrathea mcp`: it uses the session of the admin

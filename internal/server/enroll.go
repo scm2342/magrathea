@@ -43,11 +43,15 @@ func (e *enrollService) Enroll(ctx context.Context, req *connect.Request[apiv1.E
 	source := sourceKey(req.Peer().Addr)
 	if wait := s.limits.enroll.Allow(source, s.cfg.Now()); wait > 0 {
 		s.log.Info("enrollment rate limit", "source", source)
+		s.metrics.limited.WithLabelValues("enroll_source").Inc()
+		s.metrics.enrolls.WithLabelValues("rate_limited").Inc()
 		return nil, tooMany(wait)
 	}
 	at, err := beginAttempt(s.cfg.Now, backoffKey{s.limits.enrollSource, source})
 	if err != nil {
 		s.log.Info("enrollment delayed", "source", source)
+		s.metrics.limited.WithLabelValues("enroll_failures").Inc()
+		s.metrics.enrolls.WithLabelValues("rate_limited").Inc()
 		return nil, err
 	}
 	resp, err := e.enroll(ctx, req)
@@ -56,7 +60,9 @@ func (e *enrollService) Enroll(ctx context.Context, req *connect.Request[apiv1.E
 		code == connect.CodeFailedPrecondition
 	if n := at.end(err, failure); n > 0 && s.limits.cfg.AlertFailures > 0 && n%s.limits.cfg.AlertFailures == 0 {
 		s.log.Warn("alert: many failed enrollments", "source", source, "failures", n)
+		s.metrics.alerts.WithLabelValues("enroll_failures").Inc()
 	}
+	s.metrics.enrolls.WithLabelValues(result(err)).Inc()
 	return resp, err
 }
 
@@ -110,6 +116,7 @@ func (e *enrollService) enroll(ctx context.Context, req *connect.Request[apiv1.E
 	}
 	if wait := s.limits.token.Allow(string(tokenHash[:]), now); wait > 0 {
 		s.log.Info("token rate limit", "device", body.GetDeviceName())
+		s.metrics.limited.WithLabelValues("token").Inc()
 		return nil, tooMany(wait)
 	}
 

@@ -36,7 +36,9 @@ func (a *Agent) Run(ctx context.Context) error {
 	c := a.newClient()
 	backoff := time.Second
 	for ctx.Err() == nil {
-		if err := a.Step(ctx, c, 70*time.Second); err != nil {
+		err := a.Step(ctx, c, 70*time.Second)
+		a.m.steps.WithLabelValues(result(err)).Inc()
+		if err != nil {
 			a.log.Warn("agent step", "error", err, "retry_in", backoff)
 			// Exponential backoff with a random delay (plans/08 G4).
 			select {
@@ -46,6 +48,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			backoff = min(2*backoff, time.Minute)
 			continue
 		}
+		a.m.lastSuccess.Store(a.opt.Now().Unix())
 		backoff = time.Second
 	}
 	return nil
@@ -156,10 +159,12 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 	if connect.CodeOf(err) == connect.CodePermissionDenied && !bootDue {
 		return nil // not active; nothing to renew yet
 	}
+	a.m.renewals.WithLabelValues(result(err)).Inc()
 	if err != nil {
 		if len(cur.operational) > 0 && !usable(cur.operational, now, bootstrapMargin) {
 			if host, _ := a.gens.Read("host.crt"); !bytes.Equal(host, cur.bootstrap) {
 				a.log.Warn("renewal failed and the operational certificate expires: bootstrap certificate installed", "error", err)
+				a.m.fallbacks.Inc()
 				if b := a.currentBundle(); b != nil {
 					if _, werr := a.writeGeneration(b, cur); werr != nil {
 						return werr

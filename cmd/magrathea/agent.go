@@ -14,7 +14,36 @@ import (
 	"syscall"
 
 	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/telemetry"
 )
+
+// logFlags are the log options of the long-running commands (plans/12).
+type logFlags struct{ format, level *string }
+
+func addLogFlags(fs *flag.FlagSet) logFlags {
+	return logFlags{format: fs.String("log-format", "json", "log format: json or text"),
+		level: fs.String("log-level", "info", "log level: debug, info, warn or error")}
+}
+
+func (l logFlags) logger(w io.Writer) (*slog.Logger, error) {
+	return telemetry.NewLogger(w, *l.format, *l.level)
+}
+
+// readToken reads a secret token from a file (empty name: no token).
+func readToken(file string) (string, error) {
+	if file == "" {
+		return "", nil
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return "", err
+	}
+	t := strings.TrimSpace(string(b))
+	if t == "" {
+		return "", fmt.Errorf("%s is empty", file)
+	}
+	return t, nil
+}
 
 const defaultAgentDir = "/var/lib/magrathea"
 
@@ -87,15 +116,30 @@ func agentMain(args []string, stderr io.Writer) int {
 	dir, socket, group, tun := agentFlags(fs)
 	agentSocket := fs.String("socket", defaultSocket, "agent socket for local frontends (empty: none)")
 	socketGroup := fs.String("socket-group", "", "group of the users that can use the agent socket")
+	logFlags := addLogFlags(fs)
+	metrics := fs.String("metrics-listen", "127.0.0.1:9465", "address of /metrics, /healthz and /readyz (empty: none)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	log := slog.New(slog.NewJSONHandler(stderr, nil))
+	log, err := logFlags.logger(stderr)
+	if err != nil {
+		fmt.Fprintf(stderr, "magrathea agent: %v\n", err)
+		return 2
+	}
 	agent.Version = Version
+	reg := telemetry.NewRegistry()
 	a := agent.New(agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaGroup: *group, TunDev: *tun, Log: log,
-		SocketPath: *agentSocket, SocketGroup: *socketGroup})
+		SocketPath: *agentSocket, SocketGroup: *socketGroup, Registry: reg})
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if *metrics != "" {
+		// Local only by default (plans/12).
+		go func() {
+			if err := telemetry.Serve(ctx, *metrics, telemetry.Handler(reg, a.Ready, ""), log); err != nil {
+				log.Error("metrics endpoint", "error", err)
+			}
+		}()
+	}
 	if err := a.Run(ctx); err != nil {
 		log.Error("agent stopped", "error", err)
 		return 1

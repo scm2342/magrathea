@@ -21,6 +21,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/hashicorp/raft"
+	"github.com/prometheus/client_golang/prometheus"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -33,6 +34,7 @@ import (
 	"github.com/scm2342/magrathea/internal/raftnode"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/store"
+	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/slackhq/nebula/cert"
 	"google.golang.org/protobuf/proto"
 )
@@ -47,6 +49,7 @@ type env struct {
 	local  *sql.DB
 	url    string
 	logBuf *bytes.Buffer
+	reg    *prometheus.Registry
 }
 
 func newEnv(t *testing.T, maxWait time.Duration) *env {
@@ -86,8 +89,9 @@ func newEnv(t *testing.T, maxWait time.Duration) *env {
 		t.Fatalf("InitNetwork: %+v %v", res, err)
 	}
 	logBuf := &bytes.Buffer{}
+	reg := prometheus.NewRegistry()
 	srv, err := New(Config{NodeID: n.NodeID, NodeKey: n.NodeKey, CA: n.CA, State: state, Local: local, Raft: node,
-		MaxWait: maxWait, Logger: slog.New(slog.NewTextHandler(logBuf, nil))})
+		MaxWait: maxWait, Logger: slog.New(slog.NewTextHandler(logBuf, nil)), Registry: reg})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +102,7 @@ func newEnv(t *testing.T, maxWait time.Duration) *env {
 	ts := httptest.NewUnstartedServer(srv.Handler())
 	ts.TLS = tlsCfg
 	ts.StartTLS()
-	e := &env{t: t, net: n, srv: srv, node: node, state: state, local: local, url: ts.URL, logBuf: logBuf}
+	e := &env{t: t, net: n, srv: srv, node: node, state: state, local: local, url: ts.URL, logBuf: logBuf, reg: reg}
 	t.Cleanup(func() {
 		ts.Close()
 		node.Close()
@@ -649,4 +653,62 @@ func TestRateLimits(t *testing.T) {
 			t.Errorf("third renewal: %v", err)
 		}
 	})
+}
+
+// TestMetricsAndHealth: the metrics of plans/12 and the health endpoints on the API port.
+func TestMetricsAndHealth(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.reg.Register(e.node.Collector()); err != nil {
+		t.Fatal(err)
+	}
+	a := e.enroll(e.net.OwnerToken, "laptop")
+	if _, err := a.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Bootstrap: true})); err != nil {
+		t.Fatal(err)
+	}
+	req, _, _ := e.enrollRequest("mgj_unknown", "phone", nil)
+	e.enrollClient().Enroll(ctx, connect.NewRequest(req))
+	h := apiclient.New([][]byte{e.net.TLSPin}, nil, "")
+	for _, p := range []string{"/healthz", "/readyz", "/magrathea.api.v1.AgentService/NoSuchMethod"} {
+		resp, err := h.Get(e.url + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if want := p != "/magrathea.api.v1.AgentService/NoSuchMethod"; (resp.StatusCode == http.StatusOK) != want {
+			t.Errorf("%s: %d", p, resp.StatusCode)
+		}
+	}
+	text, err := telemetry.Text(e.reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{
+		`magrathea_enrollments_total{result="ok"} 1`,
+		`magrathea_enrollments_total{result="failed_precondition"} 1`,
+		`magrathea_certs_issued_total{kind="bootstrap",result="ok"} 2`,
+		`magrathea_certs_issued_total{kind="operational",result="ok"} 1`,
+		`magrathea_renewals_total{result="ok"} 1`,
+		`magrathea_devices{state="active"} 1`,
+		`magrathea_devices{state="pending"} 0`,
+		`magrathea_api_requests_total{code="200",procedure="/magrathea.api.v1.EnrollService/Enroll"} 1`,
+		`magrathea_api_requests_total{code="401",procedure="other"} 1`, // unknown procedure, no signature
+		`magrathea_issue_log_unreplicated `, // 2 or 3: a renewal in the same second gives the same certificate
+		`magrathea_revision 0`,
+		`magrathea_ca_expiry_seconds`,
+		`magrathea_raft_leader 1`,
+		`magrathea_raft_quorum 1`,
+		`magrathea_raft_voters 1`,
+		`magrathea_fsm_stopped 0`,
+	} {
+		if !strings.Contains(text, w) {
+			t.Errorf("metrics: no %s", w)
+		}
+	}
+	if strings.Contains(text, "laptop") || strings.Contains(text, "alice") {
+		t.Error("names in the metrics (plans/12: IDs only)")
+	}
+	if t.Failed() {
+		t.Logf("metrics:\n%s", text)
+	}
 }

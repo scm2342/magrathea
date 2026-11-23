@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/fsm"
@@ -38,6 +39,7 @@ import (
 	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/store"
+	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/slackhq/nebula/cert"
 	"golang.org/x/crypto/curve25519"
 	"google.golang.org/protobuf/proto"
@@ -119,7 +121,7 @@ func Init(ctx context.Context, o InitOptions) (*InitResult, error) {
 		return nil, err
 	}
 
-	rt, err := open(ctx, o.Dir, o.NodeConfig, true, o.Logger)
+	rt, err := open(ctx, o.Dir, o.NodeConfig, true, o.Logger, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +243,7 @@ func LoadConfig(dir string) (NodeConfig, error) {
 	return c, json.Unmarshal(b, &c)
 }
 
-func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *slog.Logger) (*runtime, error) {
+func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *slog.Logger, reg prometheus.Registerer) (*runtime, error) {
 	rt := &runtime{dir: dir, cfg: cfg, log: log, gens: generation.Store{Base: filepath.Join(dir, "nebula")}}
 	ok := false
 	defer func() {
@@ -322,9 +324,14 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	rt.closers = append(rt.closers, rt.raft.Close)
 	rt.srv, err = server.New(server.Config{NodeID: cfg.NodeID, NodeKey: rt.nodeKey, CA: ca, State: state, Local: local,
 		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert,
-		CredentialPub: credPub, CredentialPriv: credPriv})
+		CredentialPub: credPub, CredentialPriv: credPriv, Registry: reg})
 	if err != nil {
 		return nil, err
+	}
+	if reg != nil {
+		if err := reg.Register(rt.raft.Collector()); err != nil {
+			return nil, err
+		}
 	}
 	ok = true
 	return rt, nil
@@ -376,15 +383,40 @@ func (rt *runtime) refreshNebula(ctx context.Context, force bool) error {
 
 // Run serves the API of the node until ctx ends or the state machine stops.
 func Run(ctx context.Context, dir string, log *slog.Logger) error {
+	return RunWith(ctx, dir, RunOptions{Logger: log})
+}
+
+// RunOptions are the options of `server run`.
+type RunOptions struct {
+	Logger *slog.Logger
+	// MetricsListen is the address of /metrics, /healthz and /readyz (plans/12); empty: none.
+	MetricsListen string
+	// MetricsToken: /metrics needs "Authorization: Bearer <token>" (empty: no token).
+	MetricsToken string
+}
+
+// RunWith runs the node until ctx ends.
+func RunWith(ctx context.Context, dir string, o RunOptions) error {
+	log := o.Logger
 	cfg, err := LoadConfig(dir)
 	if err != nil {
 		return err
 	}
-	rt, err := open(ctx, dir, cfg, false, log)
+	reg := telemetry.NewRegistry()
+	rt, err := open(ctx, dir, cfg, false, log, reg)
 	if err != nil {
 		return err
 	}
 	defer rt.close()
+	if o.MetricsListen != "" {
+		mctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		go func() {
+			if err := telemetry.Serve(mctx, o.MetricsListen, telemetry.Handler(reg, rt.srv.Ready, o.MetricsToken), log); err != nil {
+				log.Error("metrics endpoint", "error", err)
+			}
+		}()
+	}
 	tlsCfg, err := rt.srv.TLSConfig()
 	if err != nil {
 		return err

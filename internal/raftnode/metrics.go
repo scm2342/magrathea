@@ -1,0 +1,83 @@
+package raftnode
+
+import (
+	"strconv"
+	"time"
+
+	"github.com/hashicorp/raft"
+	"github.com/prometheus/client_golang/prometheus"
+)
+
+// Collector returns the Raft metrics of plans/12: leader, term, indexes, voters, quorum and the time since the last
+// contact with the leader.
+func (n *Node) Collector() prometheus.Collector { return &collector{n} }
+
+type collector struct{ n *Node }
+
+var (
+	descLeader  = prometheus.NewDesc("magrathea_raft_leader", "1 if this node is the Raft leader.", nil, nil)
+	descQuorum  = prometheus.NewDesc("magrathea_raft_quorum", "1 if the node knows a leader (the cluster has quorum).", nil, nil)
+	descTerm    = prometheus.NewDesc("magrathea_raft_term", "Current Raft term.", nil, nil)
+	descCommit  = prometheus.NewDesc("magrathea_raft_commit_index", "Raft commit index.", nil, nil)
+	descApplied = prometheus.NewDesc("magrathea_raft_applied_index", "Raft index applied to the state machine.", nil, nil)
+	descLast    = prometheus.NewDesc("magrathea_raft_last_log_index", "Last index in the Raft log.", nil, nil)
+	descVoters  = prometheus.NewDesc("magrathea_raft_voters", "Voters in the Raft configuration.", nil, nil)
+	descContact = prometheus.NewDesc("magrathea_raft_last_contact_seconds",
+		"Seconds since the last contact with the leader (0 on the leader; -1: never).", nil, nil)
+	descStopped = prometheus.NewDesc("magrathea_fsm_stopped", "1 if the state machine stopped after a fatal error.", nil, nil)
+)
+
+func (c *collector) Describe(ch chan<- *prometheus.Desc) {
+	for _, d := range []*prometheus.Desc{descLeader, descQuorum, descTerm, descCommit, descApplied, descLast,
+		descVoters, descContact, descStopped} {
+		ch <- d
+	}
+}
+
+func gauge(ch chan<- prometheus.Metric, d *prometheus.Desc, v float64) {
+	ch <- prometheus.MustNewConstMetric(d, prometheus.GaugeValue, v)
+}
+
+func b2f(b bool) float64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func (c *collector) Collect(ch chan<- prometheus.Metric) {
+	r := c.n.raft
+	stats := r.Stats()
+	num := func(k string) float64 {
+		v, _ := strconv.ParseUint(stats[k], 10, 64)
+		return float64(v)
+	}
+	leader := r.State() == raft.Leader
+	addr, _ := r.LeaderWithID()
+	gauge(ch, descLeader, b2f(leader))
+	gauge(ch, descQuorum, b2f(addr != ""))
+	gauge(ch, descTerm, num("term"))
+	gauge(ch, descCommit, num("commit_index"))
+	gauge(ch, descApplied, num("applied_index"))
+	gauge(ch, descLast, num("last_log_index"))
+	voters := 0
+	if f := r.GetConfiguration(); f.Error() == nil {
+		for _, s := range f.Configuration().Servers {
+			if s.Suffrage == raft.Voter {
+				voters++
+			}
+		}
+	}
+	gauge(ch, descVoters, float64(voters))
+	contact := -1.0
+	switch {
+	case leader:
+		contact = 0
+	default:
+		if t := r.LastContact(); !t.IsZero() {
+			contact = time.Since(t).Seconds()
+		}
+	}
+	gauge(ch, descContact, contact)
+	gauge(ch, descStopped, b2f(c.n.Err() != nil))
+}

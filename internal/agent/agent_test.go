@@ -10,13 +10,16 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/nebularun"
 	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/servernode"
+	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/slackhq/nebula/cert"
 	"google.golang.org/protobuf/proto"
 )
@@ -144,7 +147,9 @@ func TestJoinAndLoop(t *testing.T) {
 		t.Errorf("new generation %d without a change", g)
 	}
 	time.Sleep(1100 * time.Millisecond) // a renewal in the same second gives the same certificate
-	later := newAgent(dir, func() time.Time { return time.Now().Add(9 * time.Hour) })
+	reg := prometheus.NewRegistry()
+	later := New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet, Registry: reg,
+		Now: func() time.Time { return time.Now().Add(9 * time.Hour) }})
 	if err := later.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -156,10 +161,15 @@ func TestJoinAndLoop(t *testing.T) {
 		t.Error("the operational certificate was not renewed")
 	}
 
+	wantMetrics(t, reg, `magrathea_agent_renewals_total{result="ok"} 1`, `magrathea_agent_host_cert_operational 1`,
+		`magrathea_agent_cert_expiry_seconds{kind="operational"}`, `magrathea_agent_config_version`)
+
 	// The server is down shortly before the expiry: the agent installs the bootstrap certificate.
 	n.stop()
 	end := renewed.NotAfter()
-	late := newAgent(dir, func() time.Time { return end.Add(-time.Minute) })
+	reg = prometheus.NewRegistry()
+	late := New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet, Registry: reg,
+		Now: func() time.Time { return end.Add(-time.Minute) }})
 	if err := late.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -170,6 +180,28 @@ func TestJoinAndLoop(t *testing.T) {
 	boot, _ := os.ReadFile(filepath.Join(dir, "current", "bootstrap.crt"))
 	if !bytes.Equal(hostNow, boot) {
 		t.Error("the bootstrap certificate was not installed")
+	}
+	wantMetrics(t, reg, `magrathea_agent_renewals_total{result="error"} 1`, `magrathea_agent_bootstrap_fallbacks_total 1`,
+		`magrathea_agent_host_cert_operational 0`)
+	if err := late.Ready(ctx); err != nil {
+		t.Errorf("ready with the bootstrap certificate: %v", err)
+	}
+	if err := New(Options{Dir: dir, Now: func() time.Time { return end.Add(1000 * 24 * time.Hour) }}).Ready(ctx); err == nil {
+		t.Error("ready with expired certificates")
+	}
+}
+
+// wantMetrics checks that the metrics text of reg contains each line prefix.
+func wantMetrics(t *testing.T, reg prometheus.Gatherer, want ...string) {
+	t.Helper()
+	text, err := telemetry.Text(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range want {
+		if !strings.Contains(text, w) {
+			t.Errorf("metrics: no %s in\n%s", w, text)
+		}
 	}
 }
 

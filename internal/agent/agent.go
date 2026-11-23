@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/generation"
@@ -59,6 +60,7 @@ type Options struct {
 	SocketGroup  string // group of the users that can use the socket
 	Log          *slog.Logger
 	Now          func() time.Time
+	Registry     prometheus.Registerer // metrics (plans/12); nil: not exported
 }
 
 // Agent is an enrolled (or new) device.
@@ -70,6 +72,7 @@ type Agent struct {
 	sign  sign.Signer
 	chain *manifest.Chain
 	log   *slog.Logger
+	m     *metrics
 }
 
 // New returns the agent of the directory. Load reads an existing enrollment.
@@ -86,7 +89,9 @@ func New(opt Options) *Agent {
 	if opt.Now == nil {
 		opt.Now = time.Now
 	}
-	return &Agent{opt: opt, gens: generation.Store{Base: opt.Dir}, log: opt.Log}
+	a := &Agent{opt: opt, gens: generation.Store{Base: opt.Dir}, log: opt.Log}
+	a.m = newMetrics(a, opt.Registry)
+	return a
 }
 
 func (a *Agent) path(p ...string) string { return filepath.Join(append([]string{a.opt.Dir}, p...)...) }

@@ -51,8 +51,17 @@ func (a *agentService) Renew(ctx context.Context, req *connect.Request[apiv1.Ren
 	// Each device has a rate limit on renewals, also on the fallback renewal (plans/02).
 	if wait := s.limits.renew.Allow(deviceFrom(ctx).id, s.cfg.Now()); wait > 0 {
 		s.log.Info("renewal rate limit", "device", deviceFrom(ctx).id)
+		s.metrics.limited.WithLabelValues("renew").Inc()
+		s.metrics.renewals.WithLabelValues("rate_limited").Inc()
 		return nil, tooMany(wait)
 	}
+	resp, err := a.renew(ctx, req)
+	s.metrics.renewals.WithLabelValues(result(err)).Inc()
+	return resp, err
+}
+
+func (a *agentService) renew(ctx context.Context, req *connect.Request[apiv1.RenewRequest]) (*connect.Response[apiv1.RenewResponse], error) {
+	s := a.s
 	n, err := s.network(ctx)
 	if err != nil {
 		return nil, err

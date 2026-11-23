@@ -1,0 +1,166 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/prometheus/client_golang/prometheus"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
+)
+
+// metrics are the server metrics of plans/12 (Phase 1 basics). Labels have no names of users or devices, and no
+// secrets (plans/12).
+type metrics struct {
+	requests *prometheus.CounterVec   // procedure, code (HTTP status)
+	duration *prometheus.HistogramVec // procedure
+	certs    *prometheus.CounterVec   // kind (bootstrap, operational, node), result
+	enrolls  *prometheus.CounterVec   // result
+	renewals *prometheus.CounterVec   // result
+	logins   *prometheus.CounterVec   // result
+	limited  *prometheus.CounterVec   // limit
+	alerts   *prometheus.CounterVec   // kind
+}
+
+func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
+	m := &metrics{
+		requests: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_api_requests_total",
+			Help: "API requests by procedure and HTTP status."}, []string{"procedure", "code"}),
+		duration: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "magrathea_api_request_duration_seconds",
+			Help: "Duration of API requests (long-polls included).", Buckets: prometheus.ExponentialBuckets(0.001, 4, 10)},
+			[]string{"procedure"}),
+		certs: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_certs_issued_total",
+			Help: "Nebula certificates issued by this node, by kind and result."}, []string{"kind", "result"}),
+		enrolls: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_enrollments_total",
+			Help: "Enrollment requests by result."}, []string{"result"}),
+		renewals: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_renewals_total",
+			Help: "Renewal requests by result."}, []string{"result"}),
+		logins: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_logins_total",
+			Help: "Login and step-up attempts by result."}, []string{"result"}),
+		limited: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_rate_limited_total",
+			Help: "Requests refused by a rate limit."}, []string{"limit"}),
+		alerts: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_security_alerts_total",
+			Help: "Security alerts (for example, many failed logins of one user or source)."}, []string{"kind"}),
+	}
+	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.logins, m.limited, m.alerts,
+		&stateCollector{s})
+	return m
+}
+
+// result is the label of an error: ok, or the Connect code.
+func result(err error) string {
+	if err == nil {
+		return "ok"
+	}
+	return connect.CodeOf(err).String()
+}
+
+// procedureLabel is the label of a request path: a known procedure, else "other" (the number of labels has a
+// limit).
+func procedureLabel(path string) string {
+	name := strings.ReplaceAll(strings.TrimPrefix(path, "/"), "/", ".")
+	if !strings.HasPrefix(name, "magrathea.") {
+		return "other"
+	}
+	if d, err := protoregistry.GlobalFiles.FindDescriptorByName(protoreflect.FullName(name)); err == nil {
+		if _, ok := d.(protoreflect.MethodDescriptor); ok {
+			return path
+		}
+	}
+	return "other"
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	code int
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	if r.code == 0 {
+		r.code = code
+	}
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *statusRecorder) Write(b []byte) (int, error) {
+	if r.code == 0 {
+		r.code = http.StatusOK
+	}
+	return r.ResponseWriter.Write(b)
+}
+
+func (r *statusRecorder) Flush() {
+	if f, ok := r.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// instrument counts the requests and their duration.
+func (m *metrics) instrument(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w}
+		next.ServeHTTP(rec, r)
+		if rec.code == 0 {
+			rec.code = http.StatusOK
+		}
+		p := procedureLabel(r.URL.Path)
+		m.requests.WithLabelValues(p, strconv.Itoa(rec.code)).Inc()
+		m.duration.WithLabelValues(p).Observe(time.Since(start).Seconds())
+	})
+}
+
+// stateCollector reads gauges from the replicated state at each scrape.
+type stateCollector struct{ s *Server }
+
+var (
+	devicesDesc  = prometheus.NewDesc("magrathea_devices", "Devices by state.", []string{"state"}, nil)
+	revisionDesc = prometheus.NewDesc("magrathea_revision", "Number of the newest revision.", nil, nil)
+	caExpiryDesc = prometheus.NewDesc("magrathea_ca_expiry_seconds", "Seconds until the CA of this node expires.", nil, nil)
+	issueLogDesc = prometheus.NewDesc("magrathea_issue_log_unreplicated", "Entries of the local issue log that are not replicated yet.", nil, nil)
+)
+
+func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
+	ch <- devicesDesc
+	ch <- revisionDesc
+	ch <- caExpiryDesc
+	ch <- issueLogDesc
+}
+
+func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
+	s := c.s
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ch <- prometheus.MustNewConstMetric(caExpiryDesc, prometheus.GaugeValue, s.cfg.CA.Cert.NotAfter().Sub(s.cfg.Now()).Seconds())
+	counts := map[string]float64{}
+	for st := range stateOf {
+		counts[st] = 0
+	}
+	if rows, err := s.cfg.State.QueryContext(ctx, `SELECT state, count(*) FROM devices GROUP BY state`); err == nil {
+		for rows.Next() {
+			var st string
+			var n float64
+			if rows.Scan(&st, &n) == nil {
+				counts[st] = n
+			}
+		}
+		rows.Close()
+	}
+	for st, n := range counts {
+		ch <- prometheus.MustNewConstMetric(devicesDesc, prometheus.GaugeValue, n, st)
+	}
+	var rev float64
+	if s.cfg.State.QueryRowContext(ctx, `SELECT coalesce(max(number), 0) FROM revisions`).Scan(&rev) == nil {
+		ch <- prometheus.MustNewConstMetric(revisionDesc, prometheus.GaugeValue, rev)
+	}
+	var unrep float64
+	if s.cfg.Local.QueryRowContext(ctx, `SELECT count(*) FROM local_issued_certs WHERE replicated_ms IS NULL`).Scan(&unrep) == nil {
+		ch <- prometheus.MustNewConstMetric(issueLogDesc, prometheus.GaugeValue, unrep)
+	}
+}

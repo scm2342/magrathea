@@ -17,11 +17,13 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/scm2342/magrathea/internal/tlspin"
 )
 
@@ -54,7 +56,8 @@ type Config struct {
 	// The credential key (plans/07): only credential nodes have it. Without it, the node can not check logins.
 	CredentialPub, CredentialPriv *[32]byte
 
-	Limits *Limits // rate limits; nil: DefaultLimits
+	Limits   *Limits               // rate limits; nil: DefaultLimits
+	Registry prometheus.Registerer // metrics (plans/12); nil: a private registry
 }
 
 // Server implements EnrollService and AgentService.
@@ -72,7 +75,8 @@ type Server struct {
 	totpMu    sync.Mutex
 	totpSteps map[string]uint64 // last accepted TOTP step for each credential, before the replication
 
-	limits *limiters
+	limits  *limiters
+	metrics *metrics
 }
 
 // New returns a server.
@@ -100,8 +104,14 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Limits != nil {
 		limits = *cfg.Limits
 	}
-	return &Server{cfg: cfg, signer: sign.NewEd25519Signer(cfg.NodeKey), verifier: v, log: cfg.Logger,
-		totpSteps: map[string]uint64{}, limits: newLimiters(limits)}, nil
+	s := &Server{cfg: cfg, signer: sign.NewEd25519Signer(cfg.NodeKey), verifier: v, log: cfg.Logger,
+		totpSteps: map[string]uint64{}, limits: newLimiters(limits)}
+	reg := cfg.Registry
+	if reg == nil {
+		reg = prometheus.NewRegistry()
+	}
+	s.metrics = newMetrics(reg, s)
+	return s, nil
 }
 
 // TLSConfig returns the TLS server configuration: a self-signed certificate of the node key (plans/16).
@@ -128,7 +138,27 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(path, s.authenticate(h))
 	path, h = apiv1connect.NewAuthServiceHandler(&authService{s})
 	mux.Handle(path, s.authenticate(h))
-	return http.MaxBytesHandler(mux, maxRequestBody)
+	health := telemetry.HealthHandler(s.Ready)
+	mux.Handle("GET /healthz", health)
+	mux.Handle("GET /readyz", health)
+	return s.metrics.instrument(http.MaxBytesHandler(mux, maxRequestBody))
+}
+
+// Ready reports whether the node can serve renewals (plans/12 /readyz): the state has a network, the state
+// machine did not stop, and the CA is valid.
+func (s *Server) Ready(ctx context.Context) error {
+	if r, ok := s.cfg.Raft.(interface{ Err() error }); ok {
+		if err := r.Err(); err != nil {
+			return fmt.Errorf("the state machine stopped: %w", err)
+		}
+	}
+	if _, err := s.network(ctx); err != nil {
+		return fmt.Errorf("no network state: %w", err)
+	}
+	if now := s.cfg.Now(); now.After(s.cfg.CA.Cert.NotAfter()) || now.Before(s.cfg.CA.Cert.NotBefore()) {
+		return errors.New("the CA is not valid now")
+	}
+	return nil
 }
 
 // device is the device of a signed request.

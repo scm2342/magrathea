@@ -171,13 +171,26 @@ func serverRun(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("magrathea server run", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dir := fs.String("dir", defaultServerDir, "data directory of the node")
+	logFlags := addLogFlags(fs)
+	metrics := fs.String("metrics-listen", "127.0.0.1:9464", "address of /metrics, /healthz and /readyz (empty: none)")
+	tokenFile := fs.String("metrics-token-file", "", "file with a bearer token that /metrics needs")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	log := slog.New(slog.NewJSONHandler(stderr, nil))
+	log, err := logFlags.logger(stderr)
+	if err != nil {
+		fmt.Fprintf(stderr, "magrathea server run: %v\n", err)
+		return 2
+	}
+	token, err := readToken(*tokenFile)
+	if err != nil {
+		log.Error("metrics token", "error", err)
+		return 1
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := servernode.Run(ctx, *dir, log); err != nil {
+	if err := servernode.RunWith(ctx, *dir, servernode.RunOptions{Logger: log, MetricsListen: *metrics,
+		MetricsToken: token}); err != nil {
 		log.Error("server stopped", "error", err)
 		return 1
 	}

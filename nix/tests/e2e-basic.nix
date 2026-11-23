@@ -83,7 +83,7 @@ in
             laptop.wait_for_unit("magrathea-agent.service")
             show("laptop files", laptop.succeed("ls -lR /var/lib/magrathea | head -n 40"))
             # The API of the node through the overlay (tcp/4242 is open for mg:member).
-            laptop.wait_until_succeeds("curl -sk -o /dev/null https://10.87.0.1:4242/", timeout=60)
+            laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=60)
             laptop.wait_until_succeeds("test -S /run/magrathea/nebula.sock", timeout=30)
             show("laptop hostmap", laptop.succeed("magrathea nebula -config /var/lib/magrathea/current/nebula.yml ctl list-hostmap"))
 
@@ -126,7 +126,7 @@ in
             assert "State: quarantined" in out
             db.wait_for_unit("magrathea-nebula.service")
             # The bootstrap certificate reaches only the API of the node.
-            db.wait_until_succeeds("curl -sk -o /dev/null https://10.87.0.1:4242/", timeout=60)
+            db.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=60)
             laptop.fail("ping -c 2 -W 2 10.87.0.17")
             show("device list", laptop.succeed(as_alice("magrathea admin device list")))
 
@@ -139,6 +139,23 @@ in
             show("db nebula.yml", db.succeed("cat /var/lib/magrathea/current/nebula.yml"))
             show("db certificate", db.succeed("magrathea nebula -config /var/lib/magrathea/current/nebula.yml ctl print-cert || true"))
 
+        with subtest("monitoring: health and metrics of the node and the agents"):
+            server.succeed("curl -sf http://127.0.0.1:9464/healthz")
+            server.wait_until_succeeds("curl -sf http://127.0.0.1:9464/readyz", timeout=30)
+            m = server.succeed("curl -sf http://127.0.0.1:9464/metrics")
+            show("server metrics (magrathea_)", "\n".join(l for l in m.splitlines() if l.startswith("magrathea_")))
+            for want in ["magrathea_raft_leader 1", "magrathea_fsm_stopped 0", 'magrathea_devices{state="active"} 2',
+                         'magrathea_enrollments_total{result="ok"} 2', 'magrathea_logins_total{result="ok"}']:
+                assert want in m, want
+            # Not on the overlay address (plans/12: local by default).
+            laptop.fail("curl -sf --max-time 5 http://10.87.0.1:9464/metrics")
+            for machine in [laptop, db]:
+                machine.wait_until_succeeds("curl -sf http://127.0.0.1:9465/readyz", timeout=30)
+                m = machine.succeed("curl -sf http://127.0.0.1:9465/metrics")
+                show(machine.name + " agent metrics (magrathea_)", "\n".join(l for l in m.splitlines() if l.startswith("magrathea_")))
+                assert 'magrathea_agent_cert_expiry_seconds{kind="operational"}' in m
+                assert "magrathea_agent_host_cert_operational 1" in m
+
         with subtest("renewal after 1/4 of the lifetime (outage budget 6 min: lifetime 8 min, renewal after 2 min)"):
             before = db.succeed("sha256sum /var/lib/magrathea/current/operational.crt").split()[0]
             # Not before 1/4 of the lifetime from the issue time (the certificate is backdated by 1 hour, 08).
@@ -149,7 +166,8 @@ in
                 f"test \"$(sha256sum /var/lib/magrathea/current/operational.crt | cut -d' ' -f1)\" != {before}",
                 timeout=300,
             )
-            laptop.succeed("ping -c 1 -W 2 10.87.0.17")
+            # One reply within 6 s: a new handshake after the reload is permitted, a longer interruption is not.
+            laptop.succeed("ping -c 1 -w 6 10.87.0.17")
             show("db agent", db.succeed("journalctl -u magrathea-agent --no-pager | tail -n 30"))
 
         with subtest("revoke: the tunnel closes"):

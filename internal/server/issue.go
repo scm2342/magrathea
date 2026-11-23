@@ -144,8 +144,10 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 		c, err := s.cfg.CA.Issue(pki.HostCertRequest{Name: r.name, Networks: networks, Groups: r.groups,
 			PublicKey: d.nebulaPub, Lifetime: lifetime}, now)
 		if err != nil {
+			s.metrics.certs.WithLabelValues(r.kind, "error").Inc()
 			return nil, fmt.Errorf("issue %s certificate of %s: %w", r.kind, d.id, err)
 		}
+		s.metrics.certs.WithLabelValues(r.kind, "ok").Inc()
 		pem, err := c.MarshalPEM()
 		if err != nil {
 			return nil, err
@@ -210,8 +212,10 @@ func (s *Server) NodeCertificate(ctx context.Context, nebulaPub []byte) ([]byte,
 		Networks: []netip.Prefix{netip.PrefixFrom(a4, n.cidr4.Bits()), netip.PrefixFrom(a6, n.cidr6.Bits())},
 		Lifetime: min(NodeCertLifetime, s.cfg.CA.Cert.NotAfter().Sub(now)-time.Minute)}, now)
 	if err != nil {
+		s.metrics.certs.WithLabelValues("node", "error").Inc()
 		return nil, err
 	}
+	s.metrics.certs.WithLabelValues("node", "ok").Inc()
 	if err := s.recordIssued(ctx, "", "operational", groups, c.Fingerprint, c.NotBefore(), c.NotAfter(), now); err != nil {
 		return nil, err
 	}
