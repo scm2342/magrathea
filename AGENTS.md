@@ -8,7 +8,8 @@ Magrathea is a management system for [Nebula](https://github.com/slackhq/nebula)
 certificates, central firewall policy, onboarding, DNS, routing. It runs on the lighthouses and has the same
 resilience as Nebula.
 
-**Status: concept.** There is no code yet. The next step is the Phase 0 spikes (`plans/05-roadmap.md`).
+**Status: Phase 1 implemented** (one node, Linux, CLI; release `v0.1.0`). The exit test of Phase 1 runs on a
+real network; Phase 2 is next (`plans/05-roadmap.md`).
 
 ## Layout
 
@@ -24,6 +25,7 @@ resilience as Nebula.
 | `proto/` | API and wire formats (protobuf; `buf lint` in `checks`). |
 | `gen/` | Generated Go and Connect code. Do not edit; run `gen-proto`. The check `gen-up-to-date` compares it. |
 | `nix/` | Flake modules, pinned Nebula, VM tests (`nix/tests/`). |
+| `release/` | Release public key (`minisign.pub`) and the release procedure. `VERSION` is the next release. |
 | `spikes/` | Throwaway code of the Phase 0 spikes, in separate Go modules. Not part of Magrathea. |
 
 ## Writing rules
@@ -97,7 +99,7 @@ resilience as Nebula.
   question numbers or ADRs.
 - Do not commit temporary reports (for example, assessments in Typst or PDF) unless the user asks.
 
-## Implementation (when the code starts)
+## Implementation
 
 - Go, one module `github.com/scm2342/magrathea`, one `magrathea` binary, no cgo (ADR-0004, ADR-0034).
 - Nix flake with flake-parts and devshell (ADR-0005, `plans/09-build-and-distribution.md`).

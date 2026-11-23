@@ -10,6 +10,11 @@ Rules:
 - **Functions come in thin slices.** A function can start with fewer options, but its format is final.
 - **Highest risk first.** Phase 0 tests the assumptions about Nebula.
 - Each phase also adds the tests in [14-testing.md](14-testing.md).
+- An exit criterion closes a phase. It does not stop the work on the next phase: a long exit test (for example,
+  the 2 weeks of operation of Phase 1) runs on a tagged release while the development continues. Its findings
+  get fixes with priority, and a new patch release.
+- After the first network operates with a release, a change of a data format needs a migration (no more changes
+  of migration 1 in place).
 - Platform order (ADR-0013): Linux first (Phase 1), Android second (Phase 5), all other platforms after that
   (Phase 8) in the order of ADR-0030: macOS, Windows, FreeBSD, then OpenBSD and NetBSD.
 
