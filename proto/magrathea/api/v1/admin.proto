@@ -16,6 +16,8 @@ service AdminService {
   rpc GetClusterStatus(GetClusterStatusRequest) returns (GetClusterStatusResponse);
   rpc ListProfiles(ListProfilesRequest) returns (ListProfilesResponse);
   rpc ListDNSRecords(ListDNSRecordsRequest) returns (ListDNSRecordsResponse);
+  // "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
+  rpc ExplainReachability(ExplainReachabilityRequest) returns (ExplainReachabilityResponse);
   // The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
   // token value; only its hash is in the state. The value is not stored and not logged.
   rpc MakeJoinDescriptor(MakeJoinDescriptorRequest) returns (MakeJoinDescriptorResponse);
@@ -157,4 +159,25 @@ message ListDNSRecordsRequest {}
 message ListDNSRecordsResponse {
   string zone = 1;
   repeated DNSRecord records = 2;
+}
+
+message ExplainReachabilityRequest {
+  string from = 1; // the name of a device or a server node
+  string to = 2;
+  string proto = 3; // tcp, udp or icmp
+  uint32 port = 4; // tcp and udp
+}
+
+message PolicyLine {
+  uint32 line = 1;
+  string text = 2;
+}
+
+message ExplainReachabilityResponse {
+  bool allowed = 1;
+  string reason = 2;
+  repeated string inbound_rules = 3; // the Nebula rules of the target that admit the source
+  repeated string outbound_rules = 4; // the Nebula rules of the source that let the packet go
+  repeated PolicyLine policy_lines = 5; // the lines that give the inbound rule; empty: an invariant of Magrathea
+  uint64 revision = 6; // the revision of the policy
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 )
 
@@ -53,10 +54,26 @@ func (f *fake) Groups(context.Context) ([]*apiv1.Group, error) { return nil, f.a
 func (f *fake) Policy(context.Context) (*apiv1.GetPolicyResponse, error) {
 	return &apiv1.GetPolicyResponse{Text: "allow from user:alice to device:db tcp/22\n", Revision: 4}, f.auth()
 }
-func (f *fake) AuditEvents(context.Context, time.Time) ([]*apiv1.AuditEvent, error) { return nil, f.auth() }
-func (f *fake) Revisions(context.Context, uint32) ([]*apiv1.Revision, error)     { return nil, f.auth() }
+func (f *fake) AuditEvents(context.Context, time.Time) ([]*apiv1.AuditEvent, error) {
+	return nil, f.auth()
+}
+func (f *fake) Revisions(context.Context, uint32) ([]*apiv1.Revision, error) { return nil, f.auth() }
 func (f *fake) ChangeSets(context.Context, apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
 	return nil, f.auth()
+}
+func (f *fake) Explain(_ context.Context, from, to, proto string, port uint32) (*apiv1.ExplainReachabilityResponse, error) {
+	if from == "laptop" && to == "db" && proto == "tcp" && port == 22 {
+		return &apiv1.ExplainReachabilityResponse{Allowed: true, Reason: "allowed", Revision: 4,
+			InboundRules: []string{"host:laptop.alice.home.internal tcp/22"}, OutboundRules: []string{"host:any any"},
+			PolicyLines: []*apiv1.PolicyLine{{Line: 1, Text: "allow from user:alice to device:db tcp/22"}}}, f.auth()
+	}
+	return &apiv1.ExplainReachabilityResponse{Reason: "no inbound rule of the target admits the source: the policy denies it (default deny)"}, f.auth()
+}
+func (f *fake) Preview(_ context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, error) {
+	if strings.Contains(ops[0].GetSetPolicy().GetText(), "garbage") {
+		return nil, errors.New("rejected: line 1: unknown keyword")
+	}
+	return &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_MEDIUM, ReachabilityDiff: []string{"+ user:alice gets tcp/443 on 1 host"}}, f.auth()
 }
 func (f *fake) DNSRecords(context.Context) (string, []*apiv1.DNSRecord, error) {
 	return "home.internal", []*apiv1.DNSRecord{{Name: "gitlab", Type: "A", Value: "10.87.0.99", TtlS: 300}}, f.auth()
@@ -131,8 +148,9 @@ func TestLocal(t *testing.T) {
 func TestReadTools(t *testing.T) {
 	f := &fake{}
 	cs := connect2(t, f, Options{})
-	want := []string{"device_status", "get_policy", "list_audit_events", "list_certificate_expiry", "list_devices",
-		"list_dns_records", "list_groups", "list_proposals", "list_revisions", "list_users", "whoami"}
+	want := []string{"device_status", "explain_reachability", "get_policy", "list_audit_events", "list_certificate_expiry",
+		"list_devices", "list_dns_records", "list_groups", "list_proposals", "list_revisions", "list_users",
+		"preview_policy", "whoami"}
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Fatalf("tools %v, want %v", got, want)
 	}
@@ -162,5 +180,29 @@ func TestReadTools(t *testing.T) {
 	f.noSession = true
 	if out, isErr := call(t, cs, "list_devices", map[string]any{}); !isErr || !strings.Contains(out, "magrathea login") {
 		t.Errorf("without a session: %v %s", isErr, out)
+	}
+}
+
+// TestAnalyzeTools: explain_reachability and preview_policy (plans/22).
+func TestAnalyzeTools(t *testing.T) {
+	cs := connect2(t, &fake{}, Options{})
+	out, isErr := call(t, cs, "explain_reachability", map[string]any{"from": "laptop", "to": "db", "proto": "tcp", "port": 22})
+	for _, want := range []string{`"allowed":true`, `"line":1`, "allow from user:alice to device:db tcp/22", `"policy_revision":4`} {
+		if isErr || !strings.Contains(out, want) {
+			t.Errorf("explain without %q: %s", want, out)
+		}
+	}
+	if out, _ := call(t, cs, "explain_reachability", map[string]any{"from": "db", "to": "laptop", "proto": "tcp", "port": 22}); !strings.Contains(out, "default deny") {
+		t.Errorf("explain deny: %s", out)
+	}
+	if _, isErr := call(t, cs, "explain_reachability", map[string]any{"from": "db"}); !isErr {
+		t.Error("explain without to and proto: no error")
+	}
+	out, isErr = call(t, cs, "preview_policy", map[string]any{"text": "allow from user:alice to device:db tcp/443\n"})
+	if isErr || !strings.Contains(out, `"risk":"medium"`) || !strings.Contains(out, "gets tcp/443 on 1 host") {
+		t.Errorf("preview: %s", out)
+	}
+	if out, isErr := call(t, cs, "preview_policy", map[string]any{"text": "garbage"}); !isErr || !strings.Contains(out, "unknown keyword") {
+		t.Errorf("preview of a bad draft: %v %s", isErr, out)
 	}
 }

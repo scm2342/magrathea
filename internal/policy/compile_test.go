@@ -408,3 +408,46 @@ func TestAdmits(t *testing.T) {
 		}
 	}
 }
+
+// TestExplain: "can A reach B on proto/port?" with the rules and the policy lines (plans/22).
+func TestExplain(t *testing.T) {
+	m := homeModel()
+	p, err := Parse("allow from group:ops to group:db tcp/5432\n# comment\nallow from user:alice to device:nas tcp/440-450\n" +
+		"allow from any to device:db icmp\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Compile(p, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		from, to, proto string
+		port            int
+		allowed         bool
+		lines           string
+		reason          string
+	}{
+		{"dev_ops", "dev_db", "tcp", 5432, true, "[1]", "allowed"},
+		{"dev_ops", "dev_db", "tcp", 22, false, "[]", "default deny"},
+		{"dev_laptop", "dev_db", "tcp", 5432, false, "[]", "default deny"},
+		{"dev_laptop", "dev_nas", "tcp", 445, true, "[3]", "allowed"},
+		{"dev_laptop", "dev_nas", "udp", 445, false, "[]", "default deny"},
+		{"dev_laptop", "dev_db", "icmp", 0, true, "[4]", "allowed"},
+		{"dev_laptop", "nod_1", "tcp", apiPort, true, "[]", "allowed"}, // the invariant of the API
+		{"dev_kiosk", "dev_db", "icmp", 0, false, "[]", "bootstrap certificate"},
+		{"dev_kiosk", "nod_1", "tcp", apiPort, true, "[]", "allowed"},
+		{"dev_ops", "dev_kiosk", "icmp", 0, false, "[]", "bootstrap certificate"},
+		{"dev_ops", "dev_nope", "icmp", 0, false, "[]", "unknown host"},
+	} {
+		e := Explain(p, m, out, c.from, c.to, c.proto, c.port)
+		if e.Allowed != c.allowed || fmt.Sprint(e.Lines) != c.lines || !strings.Contains(e.Reason, c.reason) {
+			t.Errorf("%s -> %s %s/%d: allowed %v lines %v reason %q; want %v %s %q", c.from, c.to, c.proto, c.port,
+				e.Allowed, e.Lines, e.Reason, c.allowed, c.lines, c.reason)
+		}
+	}
+	// nas has strict outbound rules: it answers only what its peers admit from it.
+	if e := Explain(p, m, out, "dev_nas", "dev_laptop", "tcp", 22); e.Allowed {
+		t.Errorf("nas -> laptop: %+v", e)
+	}
+}

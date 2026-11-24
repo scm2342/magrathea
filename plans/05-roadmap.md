@@ -150,8 +150,9 @@ Phase 1 scope (all items):
 - Steps of 0.4 (plan 21): 0.4a spike systemd-resolved (done); 0.4b admin records and the zone view (done); 0.4c stub
   resolver in the agent (done); 0.4d `magrathea nebula` sets resolved, DNS state (done); 0.4e VM test `dns`,
   documentation (done), release 0.4.0.
-- Steps of 0.5 (plan 22): 0.5a `magrathea mcp` with the read tools, `mcp --local` (done); 0.5b analyze tools; 0.5c
-  propose tools with `ChangeSet.origin`; 0.5d join tokens through MCP; 0.5e VM test `mcp`, documentation, release 0.5.0.
+- Steps of 0.5 (plan 22): 0.5a `magrathea mcp` with the read tools, `mcp --local` (done); 0.5b analyze tools (done);
+  0.5c propose tools with `ChangeSet.origin`; 0.5d join tokens through MCP; 0.5e VM test `mcp`, documentation, release
+  0.5.0.
 - **Exit:** A small team operates one network. Each change has a review with the effects.
 
 ## Phase 3 – More than one node

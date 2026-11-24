@@ -82,6 +82,29 @@ func (c *Client) DNSRecords(ctx context.Context) (string, []*apiv1.DNSRecord, er
 	return out.GetZone(), out.GetRecords(), err
 }
 
+// Explain asks the node whether the host from can reach the host to with proto and port (plans/22).
+func (c *Client) Explain(ctx context.Context, from, to, proto string, port uint32) (*apiv1.ExplainReachabilityResponse, error) {
+	var out *apiv1.ExplainReachabilityResponse
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.ExplainReachability(ctx, connect.NewRequest(&apiv1.ExplainReachabilityRequest{From: from, To: to,
+			Proto: proto, Port: port}))
+		if err == nil {
+			out = resp.Msg
+		}
+		return err
+	})
+	return out, err
+}
+
+// Preview returns the review of the operations at the current revision, without a change (plans/22).
+func (c *Client) Preview(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, error) {
+	p, err := c.Prepare(ctx, ops...)
+	if err != nil {
+		return nil, err
+	}
+	return p.Effects, nil
+}
+
 // RiskName is the name of the risk class of the effects: low, medium, high or critical.
 func RiskName(e *apiv1.Effects) string {
 	return strings.ToLower(strings.TrimPrefix(e.GetRiskClass().String(), "RISK_CLASS_"))

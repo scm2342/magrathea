@@ -1096,3 +1096,45 @@ func TestZoneView(t *testing.T) {
 		t.Errorf("ListDNSRecords: zone %q, %q", resp.Msg.GetZone(), got)
 	}
 }
+
+// TestExplainReachability: the reachability with the rules and the policy lines (plans/22).
+func TestExplainReachability(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	e.enroll(e.makeUserToken(laptop, user, "auto"), "phone")
+	if res := e.changeSet(laptop, op(&raftv1.SetPolicy{Text: "# phones\nallow from device:laptop to device:phone tcp/22\n"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	explain := func(from, to, proto string, port uint32) (*apiv1.ExplainReachabilityResponse, error) {
+		resp, err := (&adminService{e.srv}).ExplainReachability(sctx, connect.NewRequest(&apiv1.ExplainReachabilityRequest{
+			From: from, To: to, Proto: proto, Port: port}))
+		if err != nil {
+			return nil, err
+		}
+		return resp.Msg, nil
+	}
+	r, err := explain("laptop", "phone", "TCP", 22)
+	if err != nil || !r.GetAllowed() || len(r.GetPolicyLines()) != 1 || r.GetPolicyLines()[0].GetLine() != 2 ||
+		r.GetPolicyLines()[0].GetText() != "allow from device:laptop to device:phone tcp/22" ||
+		strings.Join(r.GetInboundRules(), ",") != "host:laptop.alice.home.internal tcp/22" {
+		t.Errorf("laptop -> phone tcp/22: %+v %v", r, err)
+	}
+	if r, err := explain("phone", "laptop", "tcp", 22); err != nil || r.GetAllowed() || !strings.Contains(r.GetReason(), "default deny") {
+		t.Errorf("phone -> laptop: %+v %v", r, err)
+	}
+	if r, err := explain("laptop", "n1", "tcp", 4242); err != nil || !r.GetAllowed() || len(r.GetPolicyLines()) != 0 {
+		t.Errorf("laptop -> n1 (invariant): %+v %v", r, err)
+	}
+	if _, err := explain("laptop", "nas", "tcp", 22); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("unknown host: %v", err)
+	}
+	if _, err := explain("laptop", "phone", "sctp", 22); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("bad proto: %v", err)
+	}
+}

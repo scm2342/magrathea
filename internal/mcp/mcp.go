@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 )
 
@@ -28,6 +29,8 @@ type Backend interface {
 	Revisions(ctx context.Context, limit uint32) ([]*apiv1.Revision, error)
 	ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error)
 	DNSRecords(ctx context.Context) (string, []*apiv1.DNSRecord, error)
+	Explain(ctx context.Context, from, to, proto string, port uint32) (*apiv1.ExplainReachabilityResponse, error)
+	Preview(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, error)
 }
 
 // Options configure the server.
@@ -79,6 +82,11 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addRead(s, "list_proposals", "The change sets that wait for an approval, with the risk class and the effects that"+
 		" Magrathea calculated."+untrusted, t.proposals)
 	addRead(s, "list_dns_records", "The admin records of the overlay DNS zone.", t.dnsRecords)
+	addRead(s, "explain_reachability", "Analyze: can the device (or server node) `from` reach `to` with the protocol"+
+		" and port? Gives the Nebula rules and the policy lines that permit it, or the reason why not. Magrathea"+
+		" compiles the current policy for it.", t.explain)
+	addRead(s, "preview_policy", "Analyze: the effects of a policy draft (who gets which access on how many hosts,"+
+		" the risk class), as Magrathea calculates them. Changes nothing.", t.previewPolicy)
 	return s
 }
 
@@ -108,7 +116,9 @@ type tools struct {
 
 type none struct{}
 
-func state(s apiv1.DeviceState) string { return strings.ToLower(strings.TrimPrefix(s.String(), "DEVICE_STATE_")) }
+func state(s apiv1.DeviceState) string {
+	return strings.ToLower(strings.TrimPrefix(s.String(), "DEVICE_STATE_"))
+}
 
 func timeText(ms int64) string {
 	if ms <= 0 {
@@ -460,4 +470,58 @@ func (t *tools) dnsRecords(ctx context.Context, _ none) (DNSRecords, error) {
 			TTL: r.GetTtlS(), Hides: r.GetHides()})
 	}
 	return out, nil
+}
+
+type ExplainInput struct {
+	From  string `json:"from" jsonschema:"the name of the source device or server node"`
+	To    string `json:"to" jsonschema:"the name of the target device or server node"`
+	Proto string `json:"proto" jsonschema:"tcp, udp or icmp"`
+	Port  int    `json:"port,omitempty" jsonschema:"the port (tcp and udp)"`
+}
+
+type PolicyLine struct {
+	Line int    `json:"line"`
+	Text string `json:"text"`
+}
+
+type Explanation struct {
+	Allowed       bool         `json:"allowed"`
+	Reason        string       `json:"reason"`
+	InboundRules  []string     `json:"inbound_rules"`
+	OutboundRules []string     `json:"outbound_rules"`
+	PolicyLines   []PolicyLine `json:"policy_lines"` // empty and allowed: an invariant of Magrathea
+	Revision      uint64       `json:"policy_revision"`
+}
+
+func (t *tools) explain(ctx context.Context, in ExplainInput) (Explanation, error) {
+	if in.Port < 0 || in.Port > 65535 {
+		return Explanation{}, errors.New("port: 0 to 65535")
+	}
+	r, err := t.b.Explain(ctx, in.From, in.To, in.Proto, uint32(in.Port))
+	if err != nil {
+		return Explanation{}, err
+	}
+	out := Explanation{Allowed: r.GetAllowed(), Reason: r.GetReason(), InboundRules: nonNil(r.GetInboundRules()),
+		OutboundRules: nonNil(r.GetOutboundRules()), PolicyLines: []PolicyLine{}, Revision: r.GetRevision()}
+	for _, l := range r.GetPolicyLines() {
+		out.PolicyLines = append(out.PolicyLines, PolicyLine{Line: int(l.GetLine()), Text: l.GetText()})
+	}
+	return out, nil
+}
+
+type PolicyDraft struct {
+	Text string `json:"text" jsonschema:"the complete new policy text"`
+}
+
+type Review struct {
+	Risk   string   `json:"risk"`
+	Review []string `json:"review"` // calculated by Magrathea
+}
+
+func (t *tools) previewPolicy(ctx context.Context, in PolicyDraft) (Review, error) {
+	e, err := t.b.Preview(ctx, admin.Op(&raftv1.SetPolicy{Text: in.Text}))
+	if err != nil {
+		return Review{}, err
+	}
+	return Review{Risk: admin.RiskName(e), Review: admin.ReviewLines(e)}, nil
 }

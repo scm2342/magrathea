@@ -416,9 +416,12 @@ configuration of an MCP client:
 { "mcpServers": { "magrathea": { "command": "magrathea", "args": ["mcp"] } } }
 ```
 
-- Tools now: `whoami`, `device_status`, `list_devices`, `list_users`, `list_groups`, `get_policy`,
-  `list_certificate_expiry`, `list_audit_events`, `list_revisions`, `list_proposals`, `list_dns_records`. All are
-  read only. The analyze and propose tools come in the next steps of release 0.5.
+- Read tools: `whoami`, `device_status`, `list_devices`, `list_users`, `list_groups`, `get_policy`,
+  `list_certificate_expiry`, `list_audit_events`, `list_revisions`, `list_proposals`, `list_dns_records`.
+- Analyze tools: `explain_reachability` ("can laptop reach db on tcp/22?": the Nebula rules and the policy lines
+  that permit it, or the reason why not) and `preview_policy` (the effects and the risk class of a policy draft;
+  nothing changes).
+- The propose tools come in the next steps of release 0.5.
 - `magrathea mcp -local`: only the state of this device (`device_status`), without a login.
 - The display names of users are hidden; `-show names` shows them to the AI.
 - Secrets (keys, the values of join tokens) never go through MCP.

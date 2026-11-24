@@ -94,7 +94,12 @@ the own user in the mode `approval`.
   v1.8.0; typed tools (`mcp.AddTool`, the SDK makes the JSON schemas and the structured result); the tool
   descriptions say which values are untrusted; without a session, a tool returns an error with the hint
   `magrathea login`. The flag is `-local` (Go flags; `--local` also works).
-- 0.5b: the analyze tools (`ExplainReachability`, the preview of a policy draft).
+- 0.5b (done): the analyze tools (`ExplainReachability`, the preview of a policy draft). Technical defaults:
+  `policy.Explain` checks the inbound rules of the target that match the source (the certificate name or a group,
+  the protocol, the port) and the outbound rules of the source (strict outbound). The policy lines: each rule
+  compiled alone gives the target such an inbound rule; when the empty policy already gives one, it is an
+  invariant of Magrathea (no line). A pending or quarantined source has the group `mg:bootstrap`. The RPC takes the
+  names of devices (not revoked) or of active server nodes.
 - 0.5c: the propose tools: change sets without an approval, `ChangeSet.origin`, the origin in the review and the
   badge.
 - 0.5d: join tokens through MCP (the local token file, `admin token show`, the join text after the approval).

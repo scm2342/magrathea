@@ -56,6 +56,9 @@ const (
 	// AdminServiceListDNSRecordsProcedure is the fully-qualified name of the AdminService's
 	// ListDNSRecords RPC.
 	AdminServiceListDNSRecordsProcedure = "/magrathea.api.v1.AdminService/ListDNSRecords"
+	// AdminServiceExplainReachabilityProcedure is the fully-qualified name of the AdminService's
+	// ExplainReachability RPC.
+	AdminServiceExplainReachabilityProcedure = "/magrathea.api.v1.AdminService/ExplainReachability"
 	// AdminServiceMakeJoinDescriptorProcedure is the fully-qualified name of the AdminService's
 	// MakeJoinDescriptor RPC.
 	AdminServiceMakeJoinDescriptorProcedure = "/magrathea.api.v1.AdminService/MakeJoinDescriptor"
@@ -71,6 +74,8 @@ type AdminServiceClient interface {
 	GetClusterStatus(context.Context, *connect.Request[v1.GetClusterStatusRequest]) (*connect.Response[v1.GetClusterStatusResponse], error)
 	ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
 	ListDNSRecords(context.Context, *connect.Request[v1.ListDNSRecordsRequest]) (*connect.Response[v1.ListDNSRecordsResponse], error)
+	// "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
+	ExplainReachability(context.Context, *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error)
 	// The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
 	// token value; only its hash is in the state. The value is not stored and not logged.
 	MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error)
@@ -135,6 +140,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ListDNSRecords")),
 			connect.WithClientOptions(opts...),
 		),
+		explainReachability: connect.NewClient[v1.ExplainReachabilityRequest, v1.ExplainReachabilityResponse](
+			httpClient,
+			baseURL+AdminServiceExplainReachabilityProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ExplainReachability")),
+			connect.WithClientOptions(opts...),
+		),
 		makeJoinDescriptor: connect.NewClient[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse](
 			httpClient,
 			baseURL+AdminServiceMakeJoinDescriptorProcedure,
@@ -146,15 +157,16 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 
 // adminServiceClient implements AdminServiceClient.
 type adminServiceClient struct {
-	listDevices        *connect.Client[v1.ListDevicesRequest, v1.ListDevicesResponse]
-	listUsers          *connect.Client[v1.ListUsersRequest, v1.ListUsersResponse]
-	listGroups         *connect.Client[v1.ListGroupsRequest, v1.ListGroupsResponse]
-	getPolicy          *connect.Client[v1.GetPolicyRequest, v1.GetPolicyResponse]
-	listAuditEvents    *connect.Client[v1.ListAuditEventsRequest, v1.ListAuditEventsResponse]
-	getClusterStatus   *connect.Client[v1.GetClusterStatusRequest, v1.GetClusterStatusResponse]
-	listProfiles       *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
-	listDNSRecords     *connect.Client[v1.ListDNSRecordsRequest, v1.ListDNSRecordsResponse]
-	makeJoinDescriptor *connect.Client[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse]
+	listDevices         *connect.Client[v1.ListDevicesRequest, v1.ListDevicesResponse]
+	listUsers           *connect.Client[v1.ListUsersRequest, v1.ListUsersResponse]
+	listGroups          *connect.Client[v1.ListGroupsRequest, v1.ListGroupsResponse]
+	getPolicy           *connect.Client[v1.GetPolicyRequest, v1.GetPolicyResponse]
+	listAuditEvents     *connect.Client[v1.ListAuditEventsRequest, v1.ListAuditEventsResponse]
+	getClusterStatus    *connect.Client[v1.GetClusterStatusRequest, v1.GetClusterStatusResponse]
+	listProfiles        *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
+	listDNSRecords      *connect.Client[v1.ListDNSRecordsRequest, v1.ListDNSRecordsResponse]
+	explainReachability *connect.Client[v1.ExplainReachabilityRequest, v1.ExplainReachabilityResponse]
+	makeJoinDescriptor  *connect.Client[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse]
 }
 
 // ListDevices calls magrathea.api.v1.AdminService.ListDevices.
@@ -197,6 +209,11 @@ func (c *adminServiceClient) ListDNSRecords(ctx context.Context, req *connect.Re
 	return c.listDNSRecords.CallUnary(ctx, req)
 }
 
+// ExplainReachability calls magrathea.api.v1.AdminService.ExplainReachability.
+func (c *adminServiceClient) ExplainReachability(ctx context.Context, req *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error) {
+	return c.explainReachability.CallUnary(ctx, req)
+}
+
 // MakeJoinDescriptor calls magrathea.api.v1.AdminService.MakeJoinDescriptor.
 func (c *adminServiceClient) MakeJoinDescriptor(ctx context.Context, req *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error) {
 	return c.makeJoinDescriptor.CallUnary(ctx, req)
@@ -212,6 +229,8 @@ type AdminServiceHandler interface {
 	GetClusterStatus(context.Context, *connect.Request[v1.GetClusterStatusRequest]) (*connect.Response[v1.GetClusterStatusResponse], error)
 	ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
 	ListDNSRecords(context.Context, *connect.Request[v1.ListDNSRecordsRequest]) (*connect.Response[v1.ListDNSRecordsResponse], error)
+	// "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
+	ExplainReachability(context.Context, *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error)
 	// The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
 	// token value; only its hash is in the state. The value is not stored and not logged.
 	MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error)
@@ -272,6 +291,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ListDNSRecords")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceExplainReachabilityHandler := connect.NewUnaryHandler(
+		AdminServiceExplainReachabilityProcedure,
+		svc.ExplainReachability,
+		connect.WithSchema(adminServiceMethods.ByName("ExplainReachability")),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminServiceMakeJoinDescriptorHandler := connect.NewUnaryHandler(
 		AdminServiceMakeJoinDescriptorProcedure,
 		svc.MakeJoinDescriptor,
@@ -296,6 +321,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListProfilesHandler.ServeHTTP(w, r)
 		case AdminServiceListDNSRecordsProcedure:
 			adminServiceListDNSRecordsHandler.ServeHTTP(w, r)
+		case AdminServiceExplainReachabilityProcedure:
+			adminServiceExplainReachabilityHandler.ServeHTTP(w, r)
 		case AdminServiceMakeJoinDescriptorProcedure:
 			adminServiceMakeJoinDescriptorHandler.ServeHTTP(w, r)
 		default:
@@ -337,6 +364,10 @@ func (UnimplementedAdminServiceHandler) ListProfiles(context.Context, *connect.R
 
 func (UnimplementedAdminServiceHandler) ListDNSRecords(context.Context, *connect.Request[v1.ListDNSRecordsRequest]) (*connect.Response[v1.ListDNSRecordsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListDNSRecords is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ExplainReachability(context.Context, *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ExplainReachability is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error) {
