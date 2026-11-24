@@ -147,6 +147,19 @@ The module has these options:
 | `services.magrathea.agent.users` | `[ ]` | users that can use `login`, `admin` and `change` |
 | `services.magrathea.agent.metricsListen` | `127.0.0.1:9465` | metrics and health of the agent |
 | `services.magrathea.agent.trustInterface` | `true` | trust `mg0` in the NixOS firewall (Nebula filters) |
+| `services.magrathea.agent.dns` | `true` | the overlay DNS: the stub resolver of the agent and the polkit rule for systemd-resolved |
+
+### Update Magrathea
+
+| Way | Commands |
+|-----|----------|
+| NixOS module | update the flake input of Magrathea, then `sudo nixos-rebuild switch` (the VM test `upgrade-v0.1.0` tests this from v0.1.0) |
+| systemd installation | verify and unpack the new release, `sudo ./magrathea install [-server]`, then `sudo systemctl restart magrathea-agent magrathea-nebula` (a server node: `magrathea-server magrathea-server-nebula`). Not tested. |
+| `magrathea up` | `magrathea down`, then `sudo ./magrathea up` with the new binary. Not tested. |
+
+`install` writes the new binary, units and files (for example the polkit rule of release 0.4), but it does not
+restart the running services. The restart of Nebula stops the tunnels for some seconds. The server node migrates
+its state database at the start.
 
 ### Remove Magrathea
 
