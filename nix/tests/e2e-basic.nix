@@ -201,7 +201,6 @@ in
             db.succeed("test ! -e /var/lib/magrathea/keys/next")
 
         with subtest("dead-man rollback: db can not reach the API through the overlay after a change"):
-            before_yml = db.succeed("cat /var/lib/magrathea/current/nebula.yml")
             # The tunnel stays, but the API of the node does not answer db through the overlay.
             server.succeed("iptables -I INPUT -i mg-server -s 10.87.0.17 -p tcp --dport 4242 -j DROP")
             laptop.succeed("echo 'allow from user:alice to device:db icmp, tcp/22, tcp/80' > /tmp/policy.mgpolicy")
@@ -209,7 +208,9 @@ in
             laptop.succeed(as_alice("magrathea admin policy set /tmp/policy.mgpolicy"))
             db.wait_until_succeeds("journalctl -u magrathea-agent | grep -q 'dead-man check failed'", timeout=180)
             show("db agent after the rollback", db.succeed("journalctl -u magrathea-agent --no-pager | tail -n 15"))
-            assert db.succeed("cat /var/lib/magrathea/current/nebula.yml") == before_yml, "no rollback to the old generation"
+            # The restored generation has not the new rule (tcp/80). Not "the same file as before": a key rotation of db
+            # (every 5 minutes in this test) can write a generation between the two.
+            assert 'port: "80"' not in db.succeed("cat /var/lib/magrathea/current/nebula.yml"), "no rollback to the old generation"
             db.succeed("grep -q failed_config_hash /var/lib/magrathea/agent.json")
             # The report reaches the node through the underlay.
             server.wait_until_succeeds("journalctl -u magrathea-server | grep 'agent status' | grep -q '\"rollback\":true'", timeout=90)
