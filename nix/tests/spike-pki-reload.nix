@@ -101,6 +101,30 @@ in
         out = machine.succeed(f"journalctl -u nebula-{host} --no-pager -o cat | grep -c 'Handshake message received' || true")
         return int(out.strip() or 0)
 
+    def start_flow(name, src, dst):
+        """Start a continuous ping into a file (not the journal: under load, journald stamps late lines as new)."""
+        machine.succeed(f"systemd-run --unit {name} -p StandardOutput=file:/tmp/{name}.txt ip netns exec {src} $(command -v ping) -i 0.2 192.168.100.{dst}")
+        # The flow must have replies before the change (else the check below proves nothing, for example with a
+        # buffered output).
+        machine.wait_until_succeeds(f"test $(grep -c 'bytes from' /tmp/{name}.txt) -ge 3", timeout=20)
+
+    def flow_blocked(name, timeout=30):
+        """Seconds until the replies of the flow stop (no new reply for 1.5 s), or None. Prints the output if not."""
+        def replies():
+            return int(machine.succeed(f"grep -c 'bytes from' /tmp/{name}.txt || true").strip() or 0)
+        t0 = time.monotonic()
+        last, since = replies(), time.monotonic()
+        while time.monotonic() - t0 < timeout:
+            time.sleep(0.5)
+            n = replies()
+            if n != last:
+                last, since = n, time.monotonic()
+            elif time.monotonic() - since >= 1.5:
+                return round(since - t0, 1)
+        print(machine.succeed(f"tail -n 20 /tmp/{name}.txt"))
+        print(machine.succeed("journalctl -u nebula-b -u nebula-c --no-pager -o cat | tail -n 40 | cut -c1-220"))
+        return None
+
     def during_ping(src, dst, action, count=50, interval=0.2):
         """Run a continuous ping, run action after 2 s, return the number of lost packets."""
         unit = f"ping-{time.monotonic_ns()}"
@@ -140,10 +164,10 @@ in
         results["H1 new handshakes on c"] = handshakes("c") - hs
 
     with subtest("H2: firewall reload removes the rule of a running flow"):
-        machine.succeed("systemd-run --unit flow-h2 ip netns exec b $(command -v ping) -i 0.2 192.168.100.3")
+        start_flow("flow-h2", "b", 3)
         time.sleep(2)
         edit("c", '.firewall.inbound = [{"port": 22, "proto": "tcp", "group": "dev"}]')
-        results["H2 running flow blocked after (s)"] = until("journalctl -u flow-h2 --no-pager -o cat --since '-1s' | grep -q 'bytes from'", ok=False, timeout=30)
+        results["H2 running flow blocked after (s)"] = flow_blocked("flow-h2")
         machine.succeed("systemctl stop flow-h2")
         results["H2 new ping blocked"] = until(ping("b", 3), timeout=5) is None
         edit("c", '.firewall.inbound = [{"port": "any", "proto": "icmp", "group": "dev"}]')
@@ -158,24 +182,24 @@ in
 
     with subtest("H4: blocklist the certificate of c on b"):
         fp = machine.succeed("nebula-cert print -json -path /var/lib/nt/c.crt | jq -r '.. | .fingerprint? // empty' | head -n 1").strip()
-        machine.succeed("systemd-run --unit flow-h4 ip netns exec b $(command -v ping) -i 0.2 192.168.100.3")
+        start_flow("flow-h4", "b", 3)
         time.sleep(2)
         edit("b", f'.pki.blocklist = ["{fp}"]')
-        results["H4 running flow b->c blocked after (s)"] = until("journalctl -u flow-h4 --no-pager -o cat --since '-1s' | grep -q 'bytes from'", ok=False, timeout=30)
+        results["H4 running flow b->c blocked after (s)"] = flow_blocked("flow-h4")
         machine.succeed("systemctl stop flow-h4")
         results["H4 b->a still works"] = until(ping("b", 1), timeout=10) is not None
         edit("b", 'del(.pki.blocklist)')
         results["H4 b->c again after unblock (s)"] = until(ping("b", 3))
 
     with subtest("H5: remove CA_B from the bundles of a and b"):
-        machine.succeed("systemd-run --unit flow-h5 ip netns exec b $(command -v ping) -i 0.2 192.168.100.3")
+        start_flow("flow-h5", "b", 3)
         time.sleep(2)
         def remove_ca_b():
             for host in ["a", "b"]:
                 machine.succeed(f"cd /var/lib/nt && cat ca-a.crt ca-c.crt > {host}-ca.crt && systemctl kill -s HUP nebula-{host}")
         lost = during_ping("b", 1, remove_ca_b)
         results["H5 lost packets b->a (same CA) of 50"] = lost
-        results["H5 running flow b->c blocked after (s)"] = until("journalctl -u flow-h5 --no-pager -o cat --since '-1s' | grep -q 'bytes from'", ok=False, timeout=30)
+        results["H5 running flow b->c blocked after (s)"] = flow_blocked("flow-h5")
         machine.succeed("systemctl stop flow-h5")
         results["H5 c->a blocked after (s)"] = until(ping("c", 1), ok=False, timeout=60)
         print(machine.succeed("journalctl -u nebula-a --no-pager -o cat | grep -E -i 'HUP|reload|ca pool|no longer valid|tearing|certName=c' | sed -E 's/time=[^ ]+ //' | cut -c1-200 | tail -n 25"))
