@@ -85,6 +85,7 @@ func (cl *Client) Reload() error {
 // Tunnel is one entry of the hostmap (ctl list-hostmap).
 type Tunnel struct {
 	VpnAddrs      []string `json:"vpnAddrs"`
+	LocalIndex    uint32   `json:"localIndex"` // unique for each tunnel
 	CurrentRemote string   `json:"currentRemote"` // underlay address and port; empty or invalid without one
 	Cert          *struct {
 		Details struct {
@@ -111,9 +112,19 @@ func (cl *Client) Hostmap() ([]Tunnel, error) {
 }
 
 func parseHostmap(res json.RawMessage) ([]Tunnel, error) {
-	var out []Tunnel
-	if err := json.Unmarshal(res, &out); err != nil {
+	var all []Tunnel
+	if err := json.Unmarshal(res, &all); err != nil {
 		return nil, fmt.Errorf("unexpected answer to list-hostmap: %w", err)
+	}
+	// Nebula lists a tunnel once for each of its overlay addresses (ForEachVpnAddr): a dual-stack peer comes twice.
+	out := make([]Tunnel, 0, len(all))
+	seen := map[uint32]bool{}
+	for _, t := range all {
+		if seen[t.LocalIndex] {
+			continue
+		}
+		seen[t.LocalIndex] = true
+		out = append(out, t)
 	}
 	return out, nil
 }

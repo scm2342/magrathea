@@ -35,6 +35,14 @@ func TestParseHostmap(t *testing.T) {
 	if err != nil || h[0].Name() != "laptop.alice" || h[0].CurrentRemote != "192.0.2.2:4242" {
 		t.Fatalf("hostmap with a certificate %+v, %v", h, err)
 	}
+	// A dual-stack peer is in the hostmap once for each overlay address (the map of Nebula has one key for each):
+	// one tunnel.
+	h, err = parseHostmap(json.RawMessage(`[{"vpnAddrs":["10.87.0.1","fd00::1"],"localIndex":7,"currentRemote":"192.0.2.1:4242"},` +
+		`{"vpnAddrs":["10.87.0.1","fd00::1"],"localIndex":7,"currentRemote":"192.0.2.1:4242"},` +
+		`{"vpnAddrs":["10.87.0.2"],"localIndex":8}]`))
+	if err != nil || len(h) != 2 {
+		t.Fatalf("dual-stack hostmap: %d tunnels, want 2 (%+v %v)", len(h), h, err)
+	}
 	if h, err := parseHostmap(json.RawMessage(`[]`)); err != nil || len(h) != 0 {
 		t.Errorf("empty hostmap: %+v %v", h, err)
 	}
