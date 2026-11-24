@@ -83,6 +83,14 @@ message ConfigBundle {
   repeated bytes blocklist = 5; // certificate fingerprints
   int64 key_rotation_ms = 6; // the agent rotates its keys after this time (plans/02)
   ZoneView dns = 7; // the zone view of this host (plans/21)
+  // The overlay addresses of the server nodes: the agent calls the API of each node there first (plans/23). The
+  // TLS pins and the API endpoints come from the cluster manifest.
+  repeated ServerNodeAddress server_nodes = 8;
+}
+
+message ServerNodeAddress {
+  string node_id = 1;
+  string ip4 = 2;
 }
 
 // ZoneView is the view of the overlay zone for one host: the names that it can reach, and the admin records.

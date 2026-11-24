@@ -160,8 +160,20 @@ offline root, because the admin does not know the keys of the new node at the in
     - An agent renews a certificate at once when its CA is not in the current manifest (plans/02: the devices
       get new certificates from the other nodes).
     - Voter management (`voter_management`, `voter_target`, the warnings of question 96) comes later in 0.6.
-  - 0.6d4: agents and clients use all nodes of the manifest (TLS pins and API endpoints of each node). Before,
-    an agent used only the node of its join descriptor.
+  - 0.6d4 (done): agents and clients use all nodes of the manifest. Before, an agent used only the node of its
+    join descriptor (its pins and its node ID). Technical defaults:
+    - A target is one address of the API of a node, with the TLS pin and the node ID of that node (a signed
+      request names its node, 16). The order: the overlay address of each node, then the API endpoints of each
+      node (manifest), then the endpoints of the join descriptor; the node of the last successful call first.
+    - The configuration bundle has the overlay addresses of the server nodes (`server_nodes`); the pins and
+      the endpoints come from the verified manifest.
+    - The local socket gives the targets to the CLI, the TUI and the MCP server (`GetIdentity.targets`), and
+      signs a request for any node of the manifest (`SignRequestHeaderRequest.node_id`).
+    - The dead-man probe uses the overlay targets.
+    - Fix: `server prepare-join` wrote the own key of the new node to `keys/credential.key`, the file of the
+      credential key of the network. The node thus offered a wrong credential key, and a client could encrypt
+      its records to it. The key is now in `keys/credential-share.key` (for the share of 0.6d5). A node without
+      the credential key answers the login calls with `Unavailable`, and the client tries the next node.
   - 0.6d5: credential nodes and the login on all nodes.
 - 0.6e: operation without quorum: IP pool leases, local token counters, `max_replica_staleness`, the replication
   of the issue logs and audit logs, the comparison and the alert.

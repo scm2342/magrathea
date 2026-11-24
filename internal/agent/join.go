@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -195,8 +197,8 @@ func urlHostPort(ep string) (string, error) {
 	return ep[len(prefix):], nil
 }
 
-// client calls the API of the node: first through the overlay (the lighthouse addresses of the current
-// configuration; Phase 1: the server nodes), then through the underlay endpoints (HTTPS fallback, plans/02).
+// client calls the API of the server nodes (targets): first through the overlay, then through the underlay
+// endpoints (HTTPS fallback, plans/02); the node of the last success first (plans/23).
 type client struct {
 	a       *Agent
 	osUser  string      // for a local frontend (plans/13); empty for the agent
@@ -215,34 +217,100 @@ func (c *client) reset() {
 	c.https = map[string]*http.Client{}
 }
 
-func (c *client) bases() []string {
-	var out []string
-	if b := c.a.currentBundle(); b != nil {
-		var cfg struct {
-			Lighthouse struct {
-				Hosts []string `yaml:"hosts"`
-			} `yaml:"lighthouse"`
+// target is one address of the API of a server node: the TLS pins and the node ID (the signed requests name the
+// node, plans/16) belong to that node.
+type target struct {
+	base    string // https://host:port
+	node    string
+	pins    [][]byte
+	overlay bool
+}
+
+// targets returns the addresses of the API of all server nodes of the current manifest (plans/23): the overlay
+// address of each node (from the configuration), then the API endpoints of each node, then the endpoints of the
+// join descriptor (its node). The node of the last success comes first.
+func (a *Agent) targets() []target {
+	a.mu.RLock()
+	var nodes []*signv1.ManifestNode
+	if a.chain != nil {
+		nodes = a.chain.Current().GetNodes()
+	}
+	a.mu.RUnlock()
+	overlay := map[string]string{}
+	if b := a.currentBundle(); b != nil {
+		for _, n := range b.GetServerNodes() {
+			overlay[n.GetNodeId()] = n.GetIp4()
 		}
-		if yaml.Unmarshal(b.GetNebulaConfig(), &cfg) == nil {
-			for _, h := range cfg.Lighthouse.Hosts {
-				out = append(out, "https://"+net.JoinHostPort(h, strconv.Itoa(c.a.state.APIPort)))
+		if len(b.GetServerNodes()) == 0 { // a server before 0.6: the lighthouses are the node of the join descriptor
+			var cfg struct {
+				Lighthouse struct {
+					Hosts []string `yaml:"hosts"`
+				} `yaml:"lighthouse"`
+			}
+			if yaml.Unmarshal(b.GetNebulaConfig(), &cfg) == nil && len(cfg.Lighthouse.Hosts) > 0 {
+				overlay[a.state.NodeID] = cfg.Lighthouse.Hosts[0]
 			}
 		}
 	}
-	return append(out, c.a.state.Endpoints...)
+	var out []target
+	seen := map[string]bool{}
+	add := func(t target) {
+		if k := t.base + "\x00" + t.node; !seen[k] {
+			seen[k] = true
+			out = append(out, t)
+		}
+	}
+	port := func(n *signv1.ManifestNode) string {
+		for _, e := range n.GetApiEndpoints() {
+			if u, err := url.Parse(e); err == nil && u.Port() != "" {
+				return u.Port()
+			}
+		}
+		return strconv.Itoa(a.state.APIPort)
+	}
+	for _, n := range nodes {
+		if ip, ok := overlay[n.GetId()]; ok {
+			add(target{base: "https://" + net.JoinHostPort(ip, port(n)), node: n.GetId(), pins: [][]byte{n.GetTlsSpkiHash()},
+				overlay: true})
+		}
+	}
+	for _, n := range nodes {
+		for _, e := range n.GetApiEndpoints() {
+			add(target{base: e, node: n.GetId(), pins: [][]byte{n.GetTlsSpkiHash()}})
+		}
+	}
+	for _, e := range a.state.Endpoints {
+		add(target{base: e, node: a.state.NodeID, pins: a.state.Pins})
+	}
+	if last, _ := a.lastNode.Load().(string); last != "" {
+		slices.SortStableFunc(out, func(x, y target) int {
+			switch {
+			case x.node == last && y.node != last:
+				return -1
+			case y.node == last && x.node != last:
+				return 1
+			}
+			return 0
+		})
+	}
+	if a.testTargets != nil {
+		out = a.testTargets(out)
+	}
+	return out
 }
 
-func (c *client) http(base string) *http.Client {
+func (c *client) http(t target) *http.Client {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	h := c.https[base]
+	k := t.base + "\x00" + t.node
+	h := c.https[k]
 	if h == nil {
 		s := c.signer
 		if s == nil {
 			s = c.a.signer()
 		}
-		h = apiclient.NewWithClock(c.a.state.Pins, s, c.a.state.NodeID, c.osUser, c.session, &c.a.clock)
-		c.https[base] = h
+		h = apiclient.NewWithClock(t.pins, s, t.node, c.osUser, c.session, &c.a.clock)
+		c.https[k] = h
 	}
 	return h
 }
@@ -255,14 +323,17 @@ var callTimeout = 30 * time.Second
 // connection failed (also a connect timeout), but not when the caller's context ended or the node answered.
 func (c *client) agentCall(ctx context.Context, fn func(context.Context, apiv1connect.AgentServiceClient) error) error {
 	var err error
-	for _, base := range c.bases() {
+	for _, t := range c.a.targets() {
 		cctx, cancel := ctx, context.CancelFunc(func() {})
 		if _, ok := ctx.Deadline(); !ok {
 			cctx, cancel = context.WithTimeout(ctx, callTimeout)
 		}
-		err = fn(cctx, apiv1connect.NewAgentServiceClient(c.http(base), base))
+		err = fn(cctx, apiv1connect.NewAgentServiceClient(c.http(t), t.base))
 		cancel()
 		if !retryable(ctx, err) {
+			if err == nil {
+				c.a.lastNode.Store(t.node)
+			}
 			return err
 		}
 	}
@@ -295,9 +366,12 @@ func (a *Agent) CallAs(ctx context.Context, osUser, session string, fn func(h *h
 	c := a.newClient()
 	c.osUser, c.session = osUser, session
 	var err error
-	for _, base := range c.bases() {
-		err = fn(c.http(base), base)
+	for _, t := range a.targets() {
+		err = fn(c.http(t), t.base)
 		if !retryable(ctx, err) {
+			if err == nil {
+				a.lastNode.Store(t.node)
+			}
 			return err
 		}
 	}

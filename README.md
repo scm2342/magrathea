@@ -367,8 +367,8 @@ need it. Magrathea makes the Nebula configuration of each host: a lighthouse tha
 configurations. Release 0.6 adds more server nodes (refer to [plan 23](plans/23-cluster.md)). Each node has its
 own CA and its own lighthouse, and has a copy of the state (Raft). The devices get all nodes.
 
-**Caution:** release 0.6 is not complete. These commands are tested in a Go test, not on real hosts yet. A login
-works only on the first node until a later step.
+**Caution:** release 0.6 is not complete. These commands are tested in a Go test, not on real hosts yet. Only
+the first node can check logins and credentials in this version: a login needs that node (the clients go to it).
 
 1. Install the new host (`n2`) as a server node (step 1a or 1b of the quick start), but do not make a network.
    Make the keys of the node and its request. The request has no secret:
@@ -405,8 +405,7 @@ magrathea admin node remove n2
 The last voter can not be demoted or removed. After `remove`, stop the removed node and remove its data
 directory. Devices with a certificate of its CA get a new certificate from another node.
 
-**Caution:** in this version, a device uses only the server node of its invitation for its API calls. Do not
-remove that node yet.
+The devices use all server nodes: when one node is not reachable, they use the next one.
 
 To upgrade a cluster, upgrade one node after the other. A new function that needs a new version of the state
 machine works only when all nodes have the new version. Until then, Magrathea refuses the change and shows the old

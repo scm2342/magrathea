@@ -90,7 +90,9 @@ type Agent struct {
 	stub  *zone.Stub                           // the stub resolver of the overlay zone (plans/21)
 	// reloadPending: the last reload of Nebula failed (Nebula was starting); keepReloaded tries again.
 	reloadPending atomic.Bool
-	dnsCh         chan struct{} // a new dns.json
+	dnsCh         chan struct{}           // a new dns.json
+	lastNode      atomic.Value            // string: the server node of the last successful API call (plans/23)
+	testTargets   func([]target) []target // tests: changes the targets
 }
 
 // New returns the agent of the directory. Load reads an existing enrollment.

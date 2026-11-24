@@ -5,9 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"net"
 	"slices"
-	"strconv"
 	"time"
 
 	"connectrpc.com/connect"
@@ -58,11 +56,13 @@ func (a *Agent) overlayProbe(ctx context.Context, c *client) error {
 	if !tunnel {
 		return errors.New("no tunnel to a lighthouse")
 	}
-	var last error
-	for _, lh := range lhs {
-		base := "https://" + net.JoinHostPort(lh, strconv.Itoa(a.state.APIPort))
+	last := errors.New("no overlay address of a server node")
+	for _, t := range a.targets() {
+		if !t.overlay {
+			continue
+		}
 		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		_, err := apiv1connect.NewAgentServiceClient(c.http(base), base).GetManifests(cctx,
+		_, err := apiv1connect.NewAgentServiceClient(c.http(t), t.base).GetManifests(cctx,
 			connect.NewRequest(&apiv1.GetManifestsRequest{SinceVersion: a.state.ManifestVersion}))
 		cancel()
 		if err == nil {

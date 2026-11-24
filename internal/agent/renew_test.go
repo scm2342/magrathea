@@ -1,14 +1,21 @@
 package agent
 
 import (
+	"bytes"
+	"fmt"
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
 )
 
 // TestRenewalSpread: the renewal of a certificate is between 1/4 - renewalSpread and 1/4 of its lifetime (never
@@ -142,5 +149,55 @@ func TestIssuerRemoved(t *testing.T) {
 	}
 	if a.issuerRemoved(nil) {
 		t.Error("no certificate: issuerRemoved")
+	}
+}
+
+// TestTargets (plans/23): the agent calls each server node of the manifest with its pin and node ID: the overlay
+// addresses first, then the API endpoints, then the join descriptor; the node of the last success first.
+func TestTargets(t *testing.T) {
+	k1, _, _ := sign.GenerateEd25519()
+	k2, _, _ := sign.GenerateEd25519()
+	pin1, pin2 := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
+	body, err := manifest.First(&signv1.Manifest{VersionFormat: 1, NetworkId: "net_x", Nodes: []*signv1.ManifestNode{
+		{Id: "nod_1", Name: "n1", Role: signv1.ManifestNode_ROLE_VOTER, ApiPubkey: k1.Public().Key, TlsSpkiHash: pin1,
+			ApiEndpoints: []string{"https://n1.example:4242"}},
+		{Id: "nod_2", Name: "n2", Role: signv1.ManifestNode_ROLE_VOTER, ApiPubkey: k2.Public().Key, TlsSpkiHash: pin2,
+			ApiEndpoints: []string{"https://n2.example:5000"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed, err := sign.Sign(sign.PurposeManifest, body, k1, k2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chain, err := manifest.New(signed, manifest.Fingerprint(signed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	a := &Agent{chain: chain, gens: generation.Store{Base: dir}, state: &State{NodeID: "nod_1", APIPort: 4242,
+		Endpoints: []string{"https://192.0.2.1:4242"}, Pins: [][]byte{pin1}}}
+	raw, _ := proto.Marshal(&apiv1.ConfigBundle{ServerNodes: []*apiv1.ServerNodeAddress{{NodeId: "nod_1", Ip4: "10.87.0.1"},
+		{NodeId: "nod_2", Ip4: "10.87.0.2"}}})
+	if _, err := a.gens.Write(map[string][]byte{"bundle.pb": raw}); err != nil {
+		t.Fatal(err)
+	}
+	list := func() []string {
+		var out []string
+		for _, x := range a.targets() {
+			out = append(out, fmt.Sprintf("%s %s %x", x.base, x.node, x.pins[0][:1]))
+		}
+		return out
+	}
+	want := []string{"https://10.87.0.1:4242 nod_1 01", "https://10.87.0.2:5000 nod_2 02", "https://n1.example:4242 nod_1 01",
+		"https://n2.example:5000 nod_2 02", "https://192.0.2.1:4242 nod_1 01"}
+	if got := list(); !slices.Equal(got, want) {
+		t.Fatalf("targets\n%q\nwant\n%q", got, want)
+	}
+	a.lastNode.Store("nod_2")
+	want = []string{"https://10.87.0.2:5000 nod_2 02", "https://n2.example:5000 nod_2 02", "https://10.87.0.1:4242 nod_1 01",
+		"https://n1.example:4242 nod_1 01", "https://192.0.2.1:4242 nod_1 01"}
+	if got := list(); !slices.Equal(got, want) {
+		t.Fatalf("after a success at n2\n%q\nwant\n%q", got, want)
 	}
 }

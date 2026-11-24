@@ -204,6 +204,9 @@ func (s *Server) build(ctx context.Context, index uint64) (*snapshot, error) {
 		// The hash covers the content, not the version.
 		b := &apiv1.ConfigBundle{NebulaConfig: yml, CaBundle: caBundle, Blocklist: blocklist,
 			KeyRotationMs: rotation[h.ID].Milliseconds(), Dns: zone.view(model, out, h)}
+		for _, node := range nodes {
+			b.ServerNodes = append(b.ServerNodes, &apiv1.ServerNodeAddress{NodeId: node.id, Ip4: node.ip4})
+		}
 		raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(b)
 		if err != nil {
 			return nil, err

@@ -92,11 +92,18 @@ func (l *localService) GetIdentity(ctx context.Context, _ *connect.Request[local
 		return nil, err
 	}
 	a := l.a
+	targets := a.targets()
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return connect.NewResponse(&localv1.GetIdentityResponse{DeviceId: a.state.DeviceID,
-		NetworkId: a.chain.Current().GetNetworkId(), NetworkName: a.state.NetworkName, NodeId: a.state.NodeID,
-		Bases: a.newClient().bases(), Pins: a.state.Pins, OsUser: p}), nil
+	resp := &localv1.GetIdentityResponse{DeviceId: a.state.DeviceID, NetworkId: a.chain.Current().GetNetworkId(),
+		NetworkName: a.state.NetworkName, NodeId: a.state.NodeID, Pins: a.state.Pins, OsUser: p}
+	for _, t := range targets {
+		resp.Targets = append(resp.Targets, &localv1.Target{Base: t.base, NodeId: t.node, Pins: t.pins})
+		if t.node == a.state.NodeID {
+			resp.Bases = append(resp.Bases, t.base) // for older clients: the node of the join descriptor
+		}
+	}
+	return connect.NewResponse(resp), nil
 }
 
 // SignRequestHeader signs an API request for the node of this device, with the caller as the operating-system user.
@@ -111,7 +118,13 @@ func (l *localService) SignRequestHeader(ctx context.Context, req *connect.Reque
 	}
 	var hash [32]byte
 	copy(hash[:], m.GetBodySha256())
-	h, err := sign.SignRequestHash(l.a.signer(), m.GetMethod(), m.GetPath(), l.a.state.NodeID, p, hash, l.a.opt.Now().Add(l.a.clock.Offset()), nil)
+	node := m.GetNodeId()
+	if node == "" {
+		node = l.a.state.NodeID
+	} else if !l.a.isServerNode(node) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("not a server node of the manifest"))
+	}
+	h, err := sign.SignRequestHash(l.a.signer(), m.GetMethod(), m.GetPath(), node, p, hash, l.a.opt.Now().Add(l.a.clock.Offset()), nil)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -213,4 +226,16 @@ func orMismatch(err error) error {
 		return err
 	}
 	return errors.New("the session is for another user or session")
+}
+
+// isServerNode reports whether id is a server node of the current manifest.
+func (a *Agent) isServerNode(id string) bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	for _, n := range a.chain.Current().GetNodes() {
+		if n.GetId() == id {
+			return true
+		}
+	}
+	return false
 }

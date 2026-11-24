@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"net"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -86,9 +87,13 @@ func TestFrozenConnection(t *testing.T) {
 	if err := a.Load(); err != nil {
 		t.Fatal(err)
 	}
-	target := a.state.Endpoints[0][len("https://"):]
-	f := newFreezer(t, target)
+	nodeAddr := a.state.Endpoints[0][len("https://"):]
+	f := newFreezer(t, nodeAddr)
 	a.state.Endpoints = []string{"https://" + f.l.Addr().String()}
+	// Only the proxy: not the API endpoints of the manifest.
+	a.testTargets = func(ts []target) []target {
+		return slices.DeleteFunc(ts, func(t target) bool { return t.base != a.state.Endpoints[0] })
+	}
 	c := a.newClient()
 	if err := a.Step(ctx, c, 300*time.Millisecond); err != nil {
 		t.Fatalf("step through the proxy: %v", err)

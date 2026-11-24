@@ -118,8 +118,9 @@ func PrepareJoin(o PrepareOptions) (string, error) {
 		{"keys/ca.crt", caCert, 0o640},
 		{"keys/ca.key", caKey, 0o600},
 		{"keys/nebula.key", pki.MarshalNebulaPrivateKeyPEM(nebPriv), 0o640},
-		// Not a credential node yet (plans/07, plans/23): the key is for later.
-		{"keys/credential.key", pem.EncodeToMemory(&pem.Block{Type: "MAGRATHEA CREDENTIAL KEY", Bytes: credPriv[:]}), 0o600},
+		// The own key of the node for the share of the credential key (plans/07, plans/23). It is not the credential
+		// key of the network (keys/credential.key): the node is not a credential node yet.
+		{"keys/credential-share.key", pem.EncodeToMemory(&pem.Block{Type: "MAGRATHEA CREDENTIAL SHARE KEY", Bytes: credPriv[:]}), 0o600},
 		{"join-request.pb", raw, 0o640},
 		// The node configuration without the network: `server join` completes it.
 		{"node-pending.json", nb, 0o640},

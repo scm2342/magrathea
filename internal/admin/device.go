@@ -78,19 +78,27 @@ func (s *Socket) Identity(context.Context) (string, string, string, error) {
 }
 
 func (s *Socket) Call(ctx context.Context, session string, fn func(h *http.Client, base string) error) error {
-	header := func(method, path string, hash [32]byte) (string, error) {
-		resp, err := s.local.SignRequestHeader(ctx, connect.NewRequest(&localv1.SignRequestHeaderRequest{Method: method,
-			Path: path, BodySha256: hash[:]}))
-		if err != nil {
-			return "", err
+	header := func(node string) func(method, path string, hash [32]byte) (string, error) {
+		return func(method, path string, hash [32]byte) (string, error) {
+			resp, err := s.local.SignRequestHeader(ctx, connect.NewRequest(&localv1.SignRequestHeaderRequest{Method: method,
+				Path: path, BodySha256: hash[:], NodeId: node}))
+			if err != nil {
+				return "", err
+			}
+			return resp.Msg.GetHeader(), nil
 		}
-		return resp.Msg.GetHeader(), nil
+	}
+	targets := s.id.GetTargets()
+	if len(targets) == 0 { // an agent before 0.6: the node of the join descriptor
+		for _, b := range s.id.GetBases() {
+			targets = append(targets, &localv1.Target{Base: b, Pins: s.id.GetPins()})
+		}
 	}
 	var err error
-	for _, base := range s.id.GetBases() {
-		h := &http.Client{Transport: &apiclient.SigningTransport{Base: apiclient.Pinned(s.id.GetPins()), Header: header,
+	for _, t := range targets {
+		h := &http.Client{Transport: &apiclient.SigningTransport{Base: apiclient.Pinned(t.GetPins()), Header: header(t.GetNodeId()),
 			Session: session}}
-		err = fn(h, base)
+		err = fn(h, t.GetBase())
 		if !agent.Retryable(ctx, err) {
 			return err
 		}

@@ -69,12 +69,22 @@ message GetIdentityResponse {
   repeated string bases = 5; // https://… addresses of the node: overlay first, then underlay
   repeated bytes pins = 6;
   string os_user = 7; // the caller, as the agent sees it
+  // The addresses of the API of all server nodes, in the order of the agent (plans/23). Each request to a target
+  // is signed for its node (SignRequestHeaderRequest.node_id) and checked with its pin.
+  repeated Target targets = 8;
+}
+
+message Target {
+  string base = 1;
+  string node_id = 2;
+  repeated bytes pins = 3;
 }
 
 message SignRequestHeaderRequest {
   string method = 1;
   string path = 2; // /magrathea.api.v1.…
   bytes body_sha256 = 3;
+  string node_id = 4; // a server node of the manifest; empty: the node of the join descriptor
 }
 
 message SignRequestHeaderResponse {
