@@ -176,6 +176,24 @@ func (c *Client) ApplyRecommendation(ctx context.Context, root ed25519.PrivateKe
 	return c.SetNodeRole(ctx, r.GetPromote(), "voter", root)
 }
 
+// SetReplicaStaleness sets max_replica_staleness (plans/08 G3): "budget" (the outage budget of the profile),
+// "off", or a duration of at least one hour.
+func (c *Client) SetReplicaStaleness(ctx context.Context, value string) (uint64, error) {
+	var ms int64
+	switch value {
+	case "budget":
+	case "off":
+		ms = -1
+	default:
+		d, err := time.ParseDuration(value)
+		if err != nil || d < time.Hour {
+			return 0, fmt.Errorf("admin: max staleness %q: budget, off, or a duration of at least 1h", value)
+		}
+		ms = d.Milliseconds()
+	}
+	return c.Submit(ctx, Op(&raftv1.SetReplicaStaleness{MaxStalenessMs: ms}))
+}
+
 func manifestRole(role string) (signv1.ManifestNode_Role, error) {
 	switch role {
 	case "voter":

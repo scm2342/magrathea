@@ -439,6 +439,14 @@ magrathea admin node credentials n2 off
 The last credential node can not lose the setting. When a credential node loses the setting or is removed,
 Magrathea makes a new credential key; the old node has only the old key.
 
+**Without quorum:** the nodes renew device certificates from their copy of the state. A node whose copy was not
+confirmed for longer than `max_replica_staleness` (default: the outage budget of the profile) stops these
+renewals: it can not know the newest revocations. The devices then use another node. To change it (high risk):
+
+```sh
+magrathea admin node settings -max-staleness 48h     # or: budget, off
+```
+
 **Upgrade:** upgrade one node after the other. A new function that needs a new version of the state machine
 works only when all nodes have the new version. Until then, Magrathea refuses the change and shows the old nodes.
 

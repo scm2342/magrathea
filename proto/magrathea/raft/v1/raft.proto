@@ -124,6 +124,7 @@ message Operation {
     RemoveNode remove_node = 19;
     SetNodeCredentials set_node_credentials = 20;
     SetVoterSettings set_voter_settings = 21;
+    SetReplicaStaleness set_replica_staleness = 22;
   }
 }
 
@@ -261,6 +262,13 @@ message SetNodeCredentials {
 message SetVoterSettings {
   string management = 1; // manual or automatic
   uint32 target = 2; // 3 or 5
+}
+
+// The setting max_replica_staleness (plans/08 G3): a node whose state is older stops the renewals of device
+// certificates. 0: the outage budget of the profile of the device (default); -1: off; else a time of at least one
+// hour.
+message SetReplicaStaleness {
+  int64 max_staleness_ms = 1;
 }
 
 // The recommendation of the automatic voter management (question 98): promote a non-voter. An empty

@@ -54,6 +54,12 @@ type Config struct {
 	APIEndpoints []string       // https://host:port of this node, for join descriptors
 	NodeCert     *signv1.Signed // NodeCert of the offline root (nil without a root)
 
+	// Fresh returns the last time when the state of this node was confirmed current (plans/08 G3); nil: always now
+	// (one node without Raft in the tests).
+	Fresh func() time.Time
+	// Recheck checks the freshness now (raftnode.CheckFresh) before a stale node refuses a renewal: after the
+	// start, the periodic check has not run yet.
+	Recheck func() bool
 	// The credential key (plans/07): only credential nodes have it. Without it, the node can not check logins.
 	CredentialPub, CredentialPriv *[32]byte
 

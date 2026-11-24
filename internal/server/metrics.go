@@ -130,11 +130,13 @@ func (m *metrics) instrument(next http.Handler) http.Handler {
 type stateCollector struct{ s *Server }
 
 var (
-	devicesDesc  = prometheus.NewDesc("magrathea_devices", "Devices by state.", []string{"state"}, nil)
-	revisionDesc = prometheus.NewDesc("magrathea_revision", "Number of the newest revision.", nil, nil)
-	caExpiryDesc = prometheus.NewDesc("magrathea_ca_expiry_seconds", "Seconds until the CA of this node expires.", nil, nil)
-	issueLogDesc = prometheus.NewDesc("magrathea_issue_log_unreplicated", "Entries of the local issue log that are not replicated yet.", nil, nil)
-	auditLogDesc = prometheus.NewDesc("magrathea_audit_log_unreplicated", "Entries of the local audit log that are not replicated yet.", nil, nil)
+	devicesDesc   = prometheus.NewDesc("magrathea_devices", "Devices by state.", []string{"state"}, nil)
+	revisionDesc  = prometheus.NewDesc("magrathea_revision", "Number of the newest revision.", nil, nil)
+	caExpiryDesc  = prometheus.NewDesc("magrathea_ca_expiry_seconds", "Seconds until the CA of this node expires.", nil, nil)
+	issueLogDesc  = prometheus.NewDesc("magrathea_issue_log_unreplicated", "Entries of the local issue log that are not replicated yet.", nil, nil)
+	auditLogDesc  = prometheus.NewDesc("magrathea_audit_log_unreplicated", "Entries of the local audit log that are not replicated yet.", nil, nil)
+	stalenessDesc = prometheus.NewDesc("magrathea_replica_staleness_seconds",
+		"Seconds since the state of this node was confirmed current (plans/08 G3).", nil, nil)
 	auditAgeDesc = prometheus.NewDesc("magrathea_audit_log_oldest_unreplicated_seconds",
 		"Age of the oldest entry of the local audit log that is not replicated yet (0: none).", nil, nil)
 )
@@ -146,6 +148,7 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- issueLogDesc
 	ch <- auditLogDesc
 	ch <- auditAgeDesc
+	ch <- stalenessDesc
 }
 
 func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
@@ -153,6 +156,7 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	ch <- prometheus.MustNewConstMetric(caExpiryDesc, prometheus.GaugeValue, s.cfg.CA.Cert.NotAfter().Sub(s.cfg.Now()).Seconds())
+	ch <- prometheus.MustNewConstMetric(stalenessDesc, prometheus.GaugeValue, s.staleness().Seconds())
 	counts := map[string]float64{}
 	for st := range stateOf {
 		counts[st] = 0

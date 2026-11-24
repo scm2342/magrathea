@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"connectrpc.com/connect"
@@ -76,6 +77,9 @@ func (a *agentService) renew(ctx context.Context, req *connect.Request[apiv1.Ren
 	}
 	if req.Msg.GetOperational() && d.state != "active" {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the device is "+d.state+", not active"))
+	}
+	if err := s.checkStaleness(ctx, d.outageBudget); err != nil {
+		return nil, err
 	}
 	certs, err := s.issue(ctx, n, d, req.Msg.GetBootstrap(), req.Msg.GetOperational())
 	if err != nil {
@@ -152,4 +156,34 @@ func (a *agentService) ReportStatus(ctx context.Context, req *connect.Request[ap
 			"reason": clip(m.GetRollbackReason())})
 	}
 	return connect.NewResponse(&apiv1.ReportStatusResponse{}), nil
+}
+
+// staleness returns the time since the state of this node was confirmed current (plans/08 G3).
+func (s *Server) staleness() time.Duration {
+	if s.cfg.Fresh == nil {
+		return 0
+	}
+	return max(s.cfg.Now().Sub(s.cfg.Fresh()), 0)
+}
+
+// checkStaleness refuses a device certificate when the state of this node is older than max_replica_staleness
+// (plans/08 G3): the node can not know the revocations after that time. Unavailable: the agent tries another node.
+func (s *Server) checkStaleness(ctx context.Context, outageBudget time.Duration) error {
+	var setting int64
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT max_replica_staleness_ms FROM networks`).Scan(&setting); err != nil {
+		return err
+	}
+	limit := time.Duration(setting) * time.Millisecond
+	switch setting {
+	case -1:
+		return nil
+	case 0:
+		limit = outageBudget
+	}
+	if st := s.staleness(); st > limit && (s.cfg.Recheck == nil || !s.cfg.Recheck()) {
+		s.log.Warn("renewal refused: the state of this node is stale", "staleness", st.Round(time.Second), "limit", limit)
+		return connect.NewError(connect.CodeUnavailable, fmt.Errorf("the state of this server node is stale "+
+			"(not confirmed for %s, limit %s): try another node", st.Round(time.Second), limit))
+	}
+	return nil
 }

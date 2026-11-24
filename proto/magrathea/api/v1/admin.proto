@@ -208,6 +208,8 @@ message ListNodesResponse {
   uint32 voter_target = 7;
   repeated string warnings = 8; // for example "2 voters: no fault tolerance"
   VoterRecommendation recommendation = 9; // automatic voter management (question 98); empty: none
+  int64 max_replica_staleness_ms = 10; // 0: the outage budget of the profile; -1: off (plans/08 G3)
+  int64 staleness_ms = 11; // of the node that answered
 }
 
 message VoterRecommendation {

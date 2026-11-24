@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -620,6 +621,8 @@ func op(m proto.Message) *raftv1.Operation {
 	switch v := m.(type) {
 	case *raftv1.CreateGroup:
 		return &raftv1.Operation{Op: &raftv1.Operation_CreateGroup{CreateGroup: v}}
+	case *raftv1.SetReplicaStaleness:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetReplicaStaleness{SetReplicaStaleness: v}}
 	case *raftv1.SetDeviceGroups:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetDeviceGroups{SetDeviceGroups: v}}
 	case *raftv1.SetPolicy:
@@ -1136,5 +1139,45 @@ func TestExplainReachability(t *testing.T) {
 	}
 	if _, err := explain("laptop", "phone", "sctp", 22); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("bad proto: %v", err)
+	}
+}
+
+// TestStaleNodeRefusesRenewal (plans/08 G3): a node whose state was not confirmed for longer than
+// max_replica_staleness refuses device certificates (Unavailable: the agent tries another node). Default: the
+// outage budget of the profile (24 h without a profile); -1: off.
+func TestStaleNodeRefusesRenewal(t *testing.T) {
+	e := newEnv(t, 300*time.Millisecond)
+	owner := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	var fresh atomic.Int64
+	fresh.Store(time.Now().UnixMilli())
+	e.srv.cfg.Fresh = func() time.Time { return time.UnixMilli(fresh.Load()) }
+	renew := func() error {
+		_, err := owner.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true}))
+		return err
+	}
+	if err := renew(); err != nil {
+		t.Fatalf("fresh: %v", err)
+	}
+	fresh.Store(time.Now().Add(-25 * time.Hour).UnixMilli())
+	if err := renew(); connect.CodeOf(err) != connect.CodeUnavailable || !strings.Contains(err.Error(), "stale") {
+		t.Fatalf("stale (25 h, budget 24 h): %v", err)
+	}
+	// The setting: off.
+	if res := e.changeSet(owner, op(&raftv1.SetReplicaStaleness{MaxStalenessMs: -1})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if err := renew(); err != nil {
+		t.Fatalf("staleness off: %v", err)
+	}
+	// A fixed time of 48 h.
+	if res := e.changeSet(owner, op(&raftv1.SetReplicaStaleness{MaxStalenessMs: 48 * 3600_000})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if err := renew(); err != nil {
+		t.Fatalf("staleness 48 h: %v", err)
+	}
+	if res := e.changeSet(owner, op(&raftv1.SetReplicaStaleness{MaxStalenessMs: 60_000})); !res.Rejected() {
+		t.Error("a staleness of one minute accepted")
 	}
 }

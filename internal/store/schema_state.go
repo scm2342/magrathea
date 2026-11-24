@@ -346,6 +346,9 @@ var stateMigrations = []Migration{
 		`ALTER TABLE networks ADD COLUMN voter_management TEXT NOT NULL DEFAULT 'manual'
 			CHECK (voter_management IN ('manual', 'automatic'))`,
 		`ALTER TABLE networks ADD COLUMN voter_target INTEGER NOT NULL DEFAULT 3 CHECK (voter_target IN (3, 5))`,
+		// max_replica_staleness (plans/08 G3): 0 the outage budget of the profile, -1 off, else milliseconds.
+		`ALTER TABLE networks ADD COLUMN max_replica_staleness_ms INTEGER NOT NULL DEFAULT 0
+			CHECK (max_replica_staleness_ms = -1 OR max_replica_staleness_ms = 0 OR max_replica_staleness_ms >= 3600000)`,
 		`CREATE TABLE voter_recommendations (
 			network_id      TEXT PRIMARY KEY REFERENCES networks (id),
 			promote_node_id TEXT NOT NULL REFERENCES nodes (id),

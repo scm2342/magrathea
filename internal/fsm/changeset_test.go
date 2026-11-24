@@ -152,6 +152,8 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetNodeCredentials{SetNodeCredentials: v}}
 		case *raftv1.SetVoterSettings:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetVoterSettings{SetVoterSettings: v}}
+		case *raftv1.SetReplicaStaleness:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetReplicaStaleness{SetReplicaStaleness: v}}
 		case *raftv1.DeleteDNSRecord:
 			op = &raftv1.Operation{Op: &raftv1.Operation_DeleteDnsRecord{DeleteDnsRecord: v}}
 		case *raftv1.Operation:

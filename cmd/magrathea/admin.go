@@ -33,8 +33,8 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   node promote|demote|remove [-root-key <file>] <name>
                                       make a node a voter or a non-voter, or remove it (critical)
   node credentials <name> on|off      a credential node checks logins (critical; off: a new credential key)
-  node settings [-management manual|automatic] [-target 3|5]
-                                      the voter management (high)
+  node settings [-management manual|automatic] [-target 3|5] [-max-staleness budget|off|<duration>]
+                                      the voter management and max_replica_staleness (high)
   node recommendation apply [-root-key <file>]
                                       promote the non-voter of the recommendation (critical)
   token show <token ID>               the join text of a token that an MCP session of this user proposed
@@ -261,6 +261,15 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		fmt.Fprintf(stdout, "Network fingerprint %s\nManifest version %d, offline root: %v (answered by %s)\n",
 			nodes.GetFingerprint(), nodes.GetManifestVersion(), nodes.GetOfflineRoot(), nodes.GetAnsweredBy())
 		fmt.Fprintf(stdout, "Voter management %s, target %d\n", nodes.GetVoterManagement(), nodes.GetVoterTarget())
+		limit := "the outage budget of the profile"
+		switch ms := nodes.GetMaxReplicaStalenessMs(); {
+		case ms < 0:
+			limit = "off"
+		case ms > 0:
+			limit = (time.Duration(ms) * time.Millisecond).String()
+		}
+		fmt.Fprintf(stdout, "Max replica staleness: %s (this node: %s)\n", limit,
+			(time.Duration(nodes.GetStalenessMs()) * time.Millisecond).Round(time.Second))
 		for _, w := range nodes.GetWarnings() {
 			fmt.Fprintf(stdout, "Warning: %s\n", w)
 		}
@@ -325,8 +334,14 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		fs.SetOutput(stderr)
 		management := fs.String("management", "", "manual or automatic")
 		target := fs.Uint("target", 0, "the voter target: 3 or 5")
+		staleness := fs.String("max-staleness", "", "max_replica_staleness: budget (the outage budget of the profile), off, or a duration (at least 1h)")
 		if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 			return errUsage
+		}
+		if *staleness != "" {
+			if err := applied(c.SetReplicaStaleness(ctx, *staleness)); err != nil || (*management == "" && *target == 0) {
+				return err
+			}
 		}
 		return applied(c.SetVoterSettings(ctx, *management, uint32(*target)))
 	case "node recommendation":

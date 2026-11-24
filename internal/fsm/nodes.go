@@ -718,3 +718,14 @@ func applyRecommendVoter(ctx context.Context, a *apply) error {
 		p.GetSinceMs(), a.env.GetSigner())
 	return err
 }
+
+// setReplicaStaleness sets max_replica_staleness (plans/08 G3; risk high).
+func (c *changeSet) setReplicaStaleness(ctx context.Context, o *raftv1.SetReplicaStaleness) error {
+	if err := c.require(rolesAdmin, "SetReplicaStaleness"); err != nil {
+		return err
+	}
+	if ms := o.GetMaxStalenessMs(); ms != -1 && ms != 0 && ms < 3_600_000 {
+		return reject("max replica staleness %d ms: -1 (off), 0 (the outage budget) or at least one hour", ms)
+	}
+	return c.exec(ctx, `UPDATE networks SET max_replica_staleness_ms = ? WHERE id = ?`, o.GetMaxStalenessMs(), c.net.id)
+}

@@ -177,4 +177,22 @@ func TestCluster(t *testing.T) {
 		t.Fatalf("apply after the loss of the leader: %+v %v", res, err)
 	}
 	waitRejections(2, n2, n3)
+
+	// The freshness (plans/08 G3): both are fresh (a follower from its second check); without quorum, the last
+	// node is not fresh any more.
+	waitFresh := func(n *clusterNode, want bool) {
+		t.Helper()
+		deadline := time.Now().Add(20 * time.Second)
+		for n.n.CheckFresh() != want {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: fresh is not %v", n.id, want)
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
+	waitFresh(n2, true)
+	waitFresh(n3, true)
+	n3.n.Close()
+	n3.mux.Close()
+	waitFresh(n2, false)
 }

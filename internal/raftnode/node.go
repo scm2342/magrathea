@@ -18,6 +18,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/hashicorp/go-hclog"
@@ -54,10 +55,11 @@ type Config struct {
 
 // Node is one member of the Raft cluster.
 type Node struct {
-	raft    *raft.Raft
-	wal     *wal.WAL
-	adapter *adapter
-	forward func(ctx context.Context, leaderID string, entry []byte) (fsm.Result, error)
+	freshCommit atomic.Uint64 // the commit index of the last CheckFresh
+	raft        *raft.Raft
+	wal         *wal.WAL
+	adapter     *adapter
+	forward     func(ctx context.Context, leaderID string, entry []byte) (fsm.Result, error)
 }
 
 // Open starts the node.
@@ -290,4 +292,16 @@ func (n *Node) Close() error {
 		err = cerr
 	}
 	return err
+}
+
+// CheckFresh reports whether the state of this node is current now (plans/08 G3, ADR-0027): a leader confirms its
+// leadership with a quorum; a follower had contact with the leader in the last 5 s and applied each entry that was
+// committed at the previous check. The last contact alone is not enough: a node that can not apply has contact,
+// but old data.
+func (n *Node) CheckFresh() bool {
+	if n.raft.State() == raft.Leader {
+		return n.raft.VerifyLeader().Error() == nil
+	}
+	prev := n.freshCommit.Swap(n.raft.CommitIndex())
+	return prev > 0 && time.Since(n.raft.LastContact()) < 5*time.Second && n.raft.AppliedIndex() >= prev
 }

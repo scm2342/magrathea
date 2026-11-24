@@ -219,7 +219,27 @@ offline root, because the admin does not know the keys of the new node at the in
       TUI shows it in the badge; the MCP server has the read tool `list_server_nodes`.
     - The failure domain of question 96 is not modeled yet: the recommendation does not use it.
 - 0.6e: operation without quorum: IP pool leases, local token counters, `max_replica_staleness`, the replication
-  of the issue logs and audit logs, the comparison and the alert.
+  of the issue logs and audit logs, the comparison and the alert. The parts:
+  - 0.6e1 (done): `max_replica_staleness` (08 G3). Technical defaults:
+    - Fresh (`raftnode.CheckFresh`, each 2 s): a leader confirms its leadership with a quorum (`VerifyLeader`);
+      a follower had contact with the leader in the last 5 s and applied each entry that was committed at its
+      previous check. The last contact alone is not enough (ADR-0027). The node stores the time in `fresh-at`
+      once a minute; after a restart, the staleness continues from it. A new node is stale until its first
+      fresh check.
+    - The network setting `max_replica_staleness_ms` (operation `SetReplicaStaleness`, risk high): 0 (default)
+      the outage budget of the profile of the device (24 h without a profile), -1 off, else at least one hour.
+      `magrathea admin node settings -max-staleness budget|off|<duration>`.
+    - A stale node checks again at once (`CheckFresh`) before it refuses: after a start, the periodic check has
+      not run yet. If the node is still stale, it refuses the renewals of device certificates (`Unavailable`:
+      the agent calls the next node).
+      It continues to renew its own certificate and to supply configurations, DNS and reads. `node list` shows
+      the setting and the staleness of the node; the metric `magrathea_replica_staleness_seconds` is for the
+      alert (0.6h).
+    - A node that stops at an unknown command (08 *Upgrades*) stops its process in this version; the renewals
+      on it until `max_replica_staleness` come later.
+  - 0.6e2: the comparison of the issue logs, and the alert.
+  - 0.6e3: IP pool leases and the enrollment with profile tokens without quorum (local token counters).
+  - 0.6e4: `magrathea admin revoke --local`.
 - 0.6f: `magrathea server recover --from-local`.
 - 0.6g: staged rollout of policy changes.
 - 0.6h: `magrathea monitor`, OTLP, dashboards, alert rules, `nix run .#monitoring-stack`.

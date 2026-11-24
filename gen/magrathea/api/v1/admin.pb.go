@@ -1789,18 +1789,20 @@ func (*ListNodesRequest) Descriptor() ([]byte, []int) {
 }
 
 type ListNodesResponse struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	Nodes           []*ServerNode          `protobuf:"bytes,1,rep,name=nodes,proto3" json:"nodes,omitempty"`
-	ManifestVersion uint64                 `protobuf:"varint,2,opt,name=manifest_version,json=manifestVersion,proto3" json:"manifest_version,omitempty"`
-	OfflineRoot     bool                   `protobuf:"varint,3,opt,name=offline_root,json=offlineRoot,proto3" json:"offline_root,omitempty"`
-	AnsweredBy      string                 `protobuf:"bytes,4,opt,name=answered_by,json=answeredBy,proto3" json:"answered_by,omitempty"`                // the node that answered
-	Fingerprint     string                 `protobuf:"bytes,5,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`                                // the network fingerprint (hex; `server join -fingerprint`)
-	VoterManagement string                 `protobuf:"bytes,6,opt,name=voter_management,json=voterManagement,proto3" json:"voter_management,omitempty"` // manual or automatic (plans/23)
-	VoterTarget     uint32                 `protobuf:"varint,7,opt,name=voter_target,json=voterTarget,proto3" json:"voter_target,omitempty"`
-	Warnings        []string               `protobuf:"bytes,8,rep,name=warnings,proto3" json:"warnings,omitempty"`             // for example "2 voters: no fault tolerance"
-	Recommendation  *VoterRecommendation   `protobuf:"bytes,9,opt,name=recommendation,proto3" json:"recommendation,omitempty"` // automatic voter management (question 98); empty: none
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	Nodes                 []*ServerNode          `protobuf:"bytes,1,rep,name=nodes,proto3" json:"nodes,omitempty"`
+	ManifestVersion       uint64                 `protobuf:"varint,2,opt,name=manifest_version,json=manifestVersion,proto3" json:"manifest_version,omitempty"`
+	OfflineRoot           bool                   `protobuf:"varint,3,opt,name=offline_root,json=offlineRoot,proto3" json:"offline_root,omitempty"`
+	AnsweredBy            string                 `protobuf:"bytes,4,opt,name=answered_by,json=answeredBy,proto3" json:"answered_by,omitempty"`                // the node that answered
+	Fingerprint           string                 `protobuf:"bytes,5,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`                                // the network fingerprint (hex; `server join -fingerprint`)
+	VoterManagement       string                 `protobuf:"bytes,6,opt,name=voter_management,json=voterManagement,proto3" json:"voter_management,omitempty"` // manual or automatic (plans/23)
+	VoterTarget           uint32                 `protobuf:"varint,7,opt,name=voter_target,json=voterTarget,proto3" json:"voter_target,omitempty"`
+	Warnings              []string               `protobuf:"bytes,8,rep,name=warnings,proto3" json:"warnings,omitempty"`                                                              // for example "2 voters: no fault tolerance"
+	Recommendation        *VoterRecommendation   `protobuf:"bytes,9,opt,name=recommendation,proto3" json:"recommendation,omitempty"`                                                  // automatic voter management (question 98); empty: none
+	MaxReplicaStalenessMs int64                  `protobuf:"varint,10,opt,name=max_replica_staleness_ms,json=maxReplicaStalenessMs,proto3" json:"max_replica_staleness_ms,omitempty"` // 0: the outage budget of the profile; -1: off (plans/08 G3)
+	StalenessMs           int64                  `protobuf:"varint,11,opt,name=staleness_ms,json=stalenessMs,proto3" json:"staleness_ms,omitempty"`                                   // of the node that answered
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *ListNodesResponse) Reset() {
@@ -1894,6 +1896,20 @@ func (x *ListNodesResponse) GetRecommendation() *VoterRecommendation {
 		return x.Recommendation
 	}
 	return nil
+}
+
+func (x *ListNodesResponse) GetMaxReplicaStalenessMs() int64 {
+	if x != nil {
+		return x.MaxReplicaStalenessMs
+	}
+	return 0
+}
+
+func (x *ListNodesResponse) GetStalenessMs() int64 {
+	if x != nil {
+		return x.StalenessMs
+	}
+	return 0
 }
 
 type VoterRecommendation struct {
@@ -2077,7 +2093,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\rapi_endpoints\x18\a \x03(\tR\fapiEndpoints\x12\x18\n" +
 	"\aversion\x18\b \x01(\tR\aversion\x12 \n" +
 	"\vcredentials\x18\t \x01(\bR\vcredentials\"\x12\n" +
-	"\x10ListNodesRequest\"\x91\x03\n" +
+	"\x10ListNodesRequest\"\xed\x03\n" +
 	"\x11ListNodesResponse\x122\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x1c.magrathea.api.v1.ServerNodeR\x05nodes\x12)\n" +
 	"\x10manifest_version\x18\x02 \x01(\x04R\x0fmanifestVersion\x12!\n" +
@@ -2088,7 +2104,10 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x10voter_management\x18\x06 \x01(\tR\x0fvoterManagement\x12!\n" +
 	"\fvoter_target\x18\a \x01(\rR\vvoterTarget\x12\x1a\n" +
 	"\bwarnings\x18\b \x03(\tR\bwarnings\x12M\n" +
-	"\x0erecommendation\x18\t \x01(\v2%.magrathea.api.v1.VoterRecommendationR\x0erecommendation\"G\n" +
+	"\x0erecommendation\x18\t \x01(\v2%.magrathea.api.v1.VoterRecommendationR\x0erecommendation\x127\n" +
+	"\x18max_replica_staleness_ms\x18\n" +
+	" \x01(\x03R\x15maxReplicaStalenessMs\x12!\n" +
+	"\fstaleness_ms\x18\v \x01(\x03R\vstalenessMs\"G\n" +
 	"\x13VoterRecommendation\x12\x18\n" +
 	"\apromote\x18\x01 \x01(\tR\apromote\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason2\xc1\b\n" +

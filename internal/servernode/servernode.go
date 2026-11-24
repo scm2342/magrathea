@@ -31,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hashicorp/raft"
@@ -246,6 +247,7 @@ type runtime struct {
 	// The members of Raft (plans/23): since when a node is a non-voter, and whether the leader reaches a node.
 	nonvoterSince map[string]time.Time
 	reachable     func(nodeID string) bool
+	freshAt       atomic.Int64 // Unix ms: the state was confirmed current (plans/08 G3); also in <dir>/fresh-at
 }
 
 func (rt *runtime) close() {
@@ -372,7 +374,15 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	rt.closers = append(rt.closers, rt.raft.Close)
 	rt.srv, err = server.New(server.Config{NodeID: cfg.NodeID, NodeKey: rt.nodeKey, CA: ca, State: state, Local: local,
 		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert,
-		CredentialPub: credPub, CredentialPriv: credPriv, Registry: reg})
+		CredentialPub: credPub, CredentialPriv: credPriv, Registry: reg,
+		Fresh: func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
+		Recheck: func() bool {
+			if !rt.raft.CheckFresh() {
+				return false
+			}
+			rt.freshAt.Store(time.Now().UnixMilli())
+			return true
+		}})
 	if err != nil {
 		return nil, err
 	}
@@ -533,6 +543,8 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 			}
 		})
 	}
+	// The freshness of the state (plans/08 G3): max_replica_staleness.
+	wg.Go(func() { rt.trackFreshness(bctx) })
 	// The automatic voter management (questions 96, 98): the leader watches the voters.
 	wg.Go(func() { rt.watchVoters(bctx) })
 	// The version report for the feature gate (plans/23): after the start, until the cluster accepts it.
@@ -973,4 +985,35 @@ func (rt *runtime) checkVoters(ctx context.Context, limit time.Duration, since m
 		}
 	}
 	return rt.srv.Recommend(ctx, rec)
+}
+
+// trackFreshness checks every 2 s whether the state of this node is current (raftnode.CheckFresh), and stores the
+// time in <dir>/fresh-at once a minute: after a restart without quorum, the staleness continues from it.
+func (rt *runtime) trackFreshness(ctx context.Context) {
+	file := filepath.Join(rt.dir, "fresh-at")
+	if b, err := os.ReadFile(file); err == nil {
+		if ms, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64); err == nil {
+			rt.freshAt.Store(ms)
+		}
+	}
+	var written time.Time
+	t := time.NewTicker(2 * time.Second)
+	defer t.Stop()
+	for {
+		if rt.raft.CheckFresh() {
+			now := time.Now()
+			rt.freshAt.Store(now.UnixMilli())
+			if now.Sub(written) >= time.Minute {
+				if err := generation.WriteFileAtomic(file, []byte(strconv.FormatInt(now.UnixMilli(), 10)+"\n"), 0o640); err != nil {
+					rt.log.Warn("store the freshness", "error", err)
+				}
+				written = now
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
