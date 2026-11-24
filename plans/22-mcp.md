@@ -108,5 +108,10 @@ the own user in the mode `approval`.
   2. `WaitsFor` (badge, "waits for you") also counts the own proposals without the approval of the author. The
   audit event `change_set.proposed` has the origin. The client name comes from the MCP initialization, without
   control characters, at most 80 characters.
-- 0.5d: join tokens through MCP (the local token file, `admin token show`, the join text after the approval).
+- 0.5d (done): join tokens through MCP (the local token file, `admin token show`, the join text after the
+  approval). Technical defaults: the client library makes the value (`ProposeJoinToken`), so that the MCP code
+  never has it; the directory is `<cache directory>/magrathea/tokens` (mode 0700, files 0600;
+  `$MAGRATHEA_TOKEN_DIR` replaces it); a failed proposal removes the file. The tool `propose_join_token`: the own
+  user by default, or another user or a profile; mode auto for owners and admins, else approval (question 85);
+  at most 1000 uses and 168 hours.
 - 0.5e: VM test `mcp`, documentation (README, slides), release 0.5.0.

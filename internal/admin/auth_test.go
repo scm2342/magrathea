@@ -514,3 +514,49 @@ func TestProposeWithoutApproval(t *testing.T) {
 		t.Errorf("no audit event with the origin (%v)", err2)
 	}
 }
+
+// TestJoinTokenProposal (plans/22, question 90): an MCP proposal of a join token keeps the value on this device
+// (mode 0600); the join text exists only after the approval, and a device joins with it.
+func TestJoinTokenProposal(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("MAGRATHEA_TOKEN_DIR", filepath.Join(dir, "tokens"))
+	alice := owner(t)
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	who, _ := alice.WhoAmI(ctx)
+	tokID, chg, e, err := alice.ProposeJoinToken(ctx, "mcp: test client", &raftv1.CreateToken{Kind: "user",
+		UserId: who.GetUserId(), ApprovalMode: "auto", MaxUses: 1}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.GetRiskClass() != apiv1.RiskClass_RISK_CLASS_LOW {
+		t.Errorf("risk %v", e.GetRiskClass())
+	}
+	st, err := os.Stat(filepath.Join(dir, "tokens", tokID))
+	if err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("token file: %v %v", st, err)
+	}
+	if _, err := alice.JoinTextFor(ctx, tokID); err == nil {
+		t.Fatal("a join text before the approval")
+	}
+	if resp, err := alice.Decide(ctx, chg, true); err != nil || resp.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
+		t.Fatalf("approval: %v %v", resp, err)
+	}
+	g, err := alice.ChangeSet(ctx, chg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts := alice.JoinTexts(ctx, Decode(g))
+	if !strings.HasPrefix(texts[tokID], "MGJ1:") {
+		t.Fatalf("join texts %v", texts)
+	}
+	phone := joinWith(t, texts[tokID], "phone", "alice")
+	if who, err := phone.WhoAmI(ctx); err != nil || who.GetLogin() != "alice" {
+		t.Errorf("the new device: %v %v", who, err)
+	}
+	// Another device has not the value.
+	t.Setenv("MAGRATHEA_TOKEN_DIR", filepath.Join(dir, "other"))
+	if _, err := alice.JoinTextFor(ctx, tokID); !errors.Is(err, ErrNoToken) {
+		t.Errorf("another token directory: %v", err)
+	}
+}

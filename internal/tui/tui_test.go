@@ -59,6 +59,16 @@ func (f *fake) PrepareAddDevice(_ context.Context, valid time.Duration) (*apiv1.
 	}, nil
 }
 
+func (f *fake) JoinTexts(_ context.Context, d *admin.Decoded) map[string]string {
+	out := map[string]string{}
+	for _, op := range d.CS.GetOperations() {
+		if t := op.GetCreateToken(); t != nil {
+			out[t.GetId()] = joinText
+		}
+	}
+	return out
+}
+
 func (f *fake) Decide(_ context.Context, id string, approve bool) (*apiv1.ApproveChangeSetResponse, error) {
 	if err := f.auth("decide"); err != nil {
 		return nil, err
@@ -653,4 +663,22 @@ func TestQRRendering(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestApproveTokenProposal: the approval of an MCP proposal with a join token shows the join text (plans/22).
+func TestApproveTokenProposal(t *testing.T) {
+	f := adminFake(t)
+	body, _ := proto.Marshal(&raftv1.ChangeSet{Id: "chg_T", AuthorUserId: "usr_bob", Origin: "mcp: Claude Code",
+		ExpiresMs: now.Add(48 * time.Hour).UnixMilli(), Operations: []*raftv1.Operation{{Op: &raftv1.Operation_CreateToken{
+			CreateToken: &raftv1.CreateToken{Id: "tok_X", Kind: "user", UserId: "usr_bob", ApprovalMode: "auto", MaxUses: 1}}}}})
+	f.changes = []*apiv1.GetChangeSetResponse{{ChangeSet: &signv1.Signed{Body: body},
+		State: apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED, Effects: &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_LOW}}}
+	m := loggedIn(t, f)
+	run(t, m, tea.WindowSizeMsg{Width: 120, Height: 60})
+	keys(t, m, "8")
+	wantScreen(t, m, "chg_T", "mcp: Claude Code", "waits for you")
+	keys(t, m, "enter")
+	wantScreen(t, m, `from "mcp: Claude Code" (set by the client, not verified)`)
+	keys(t, m, "esc", "a", "y")
+	wantScreen(t, m, "Add a device", "█", joinText[:50])
 }

@@ -6,6 +6,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -37,6 +38,9 @@ type Backend interface {
 	Device(ctx context.Context, name string) (*apiv1.Device, error)
 	GroupID(ctx context.Context, name string) (string, error)
 	NewID(prefix string) (string, error)
+	UserID(ctx context.Context, login string) (string, error)
+	Profile(ctx context.Context, name string) (*apiv1.Profile, error)
+	ProposeJoinToken(ctx context.Context, origin string, tok *raftv1.CreateToken, valid time.Duration) (string, string, *apiv1.Effects, error)
 }
 
 // Options configure the server.
@@ -101,6 +105,11 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addPropose(s, t, "propose_device_revoke", "Propose the revocation of a device (it can not be rolled back)."+proposeNote,
 		true, t.proposeRevoke)
 	addPropose(s, t, "propose_device_rename", "Propose a new name for a device."+proposeNote, false, t.proposeRename)
+	f := false
+	mcp.AddTool(s, &mcp.Tool{Name: "propose_join_token", Description: "Propose a join token for a new device (of a user," +
+		" default the own user, or of a profile). The value of the token never comes to you: after the approval, the" +
+		" user sees the join text and the QR code in the CLI or TUI of this device." + proposeNote,
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: &f, OpenWorldHint: &f}}, t.proposeJoinToken)
 	addPropose(s, t, "propose_dns_record_add", "Propose an admin record of the overlay DNS zone (A, AAAA or CNAME)."+
 		proposeNote, false, t.proposeDNSAdd)
 	addPropose(s, t, "propose_dns_record_remove", "Propose the removal of admin records of the overlay DNS zone."+
@@ -701,4 +710,66 @@ func (t *tools) proposeDNSRemove(ctx context.Context, in DNSRemove) ([]*raftv1.O
 		return nil, errors.New("no such DNS record")
 	}
 	return ops, nil
+}
+
+type JoinTokenInput struct {
+	User       string `json:"user,omitempty" jsonschema:"the login of the owner of the new device; default: the own user"`
+	Profile    string `json:"profile,omitempty" jsonschema:"a profile instead of a user (for servers)"`
+	Mode       string `json:"mode,omitempty" jsonschema:"auto, holding or approval; default auto for owners and admins, else approval"`
+	Uses       int    `json:"uses,omitempty" jsonschema:"the number of devices, default 1"`
+	ValidHours int    `json:"valid_hours,omitempty" jsonschema:"the validity in hours, default 24, at most 168"`
+}
+
+type JoinTokenProposed struct {
+	Proposed
+	Token string `json:"token_id"`
+}
+
+// proposeJoinToken proposes a join token (plans/22, question 90). The client library keeps the value on this
+// device; the result has only the IDs.
+func (t *tools) proposeJoinToken(ctx context.Context, req *mcp.CallToolRequest, in JoinTokenInput) (*mcp.CallToolResult, JoinTokenProposed, error) {
+	who, err := t.b.WhoAmI(ctx)
+	if err != nil {
+		return nil, JoinTokenProposed{}, friendly(err)
+	}
+	tok := &raftv1.CreateToken{Kind: "user", UserId: who.GetUserId(), ApprovalMode: in.Mode, MaxUses: 1}
+	switch {
+	case in.Profile != "" && in.User != "":
+		return nil, JoinTokenProposed{}, errors.New("user or profile, not both")
+	case in.Profile != "":
+		p, err := t.b.Profile(ctx, in.Profile)
+		if err != nil {
+			return nil, JoinTokenProposed{}, friendly(err)
+		}
+		if p == nil {
+			return nil, JoinTokenProposed{}, fmt.Errorf("no profile %q", in.Profile)
+		}
+		tok.Kind, tok.UserId, tok.ProfileId = "profile", "", p.GetId()
+	case in.User != "":
+		id, err := t.b.UserID(ctx, in.User)
+		if err != nil {
+			return nil, JoinTokenProposed{}, friendly(err)
+		}
+		tok.UserId = id
+	}
+	if tok.ApprovalMode == "" {
+		tok.ApprovalMode = "approval"
+		if slices.Contains(who.GetRoles(), "owner") || slices.Contains(who.GetRoles(), "admin") {
+			tok.ApprovalMode = "auto"
+		}
+	}
+	if in.Uses > 0 {
+		tok.MaxUses = uint32(min(in.Uses, 1000))
+	}
+	hours := in.ValidHours
+	if hours <= 0 {
+		hours = 24
+	}
+	tokID, chg, e, err := t.b.ProposeJoinToken(ctx, "mcp: "+clientName(req), tok, time.Duration(min(hours, 168))*time.Hour)
+	if err != nil {
+		return nil, JoinTokenProposed{}, friendly(err)
+	}
+	return nil, JoinTokenProposed{Token: tokID, Proposed: Proposed{ChangeSet: chg, Risk: admin.RiskName(e),
+		Review: admin.ReviewLines(e), Status: "proposed; after the approval (magrathea change approve " + chg +
+			", or the TUI) the user sees the join text there; it does not come to you"}}, nil
 }

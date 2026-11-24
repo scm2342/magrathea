@@ -389,7 +389,17 @@ func (m *model) decide(d *admin.Decoded, approve bool) tea.Cmd {
 			}
 			switch resp.GetState() {
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
-				return result{notice: fmt.Sprintf("%s: applied, revision %d.", title, resp.GetRevision())}, nil
+				res := result{notice: fmt.Sprintf("%s: applied, revision %d.", title, resp.GetRevision())}
+				// A join token of an MCP proposal: its value is on this device; show the join text (plans/22).
+				for _, op := range d.CS.GetOperations() {
+					if t := op.GetCreateToken(); t != nil {
+						if text, ok := b.JoinTexts(ctx, d)[t.GetId()]; ok {
+							res.joinText, res.mode = text, t.GetApprovalMode()
+							break
+						}
+					}
+				}
+				return res, nil
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED:
 				return result{notice: title + ": rejected."}, nil
 			}

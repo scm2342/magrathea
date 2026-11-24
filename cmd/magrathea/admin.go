@@ -26,6 +26,7 @@ const adminUsage = `usage: magrathea admin [-socket <agent socket>] [-yes] <comm
 
 Commands (Phase 1; each change is a change set, signed with the key of this device and self-approved):
   token create (-profile <name> | -user <login>) [-mode auto|holding|approval] [-uses N] [-valid 24h] [-out <file>]
+  token show <token ID>               the join text of a token that an MCP session of this user proposed
   profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b] [-strict-outbound]
               [-key-rotation 8760h]
   group create <name>
@@ -222,6 +223,17 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 			fmt.Fprintf(stdout, "%s %-22s %-30s %-30s %s\n", time.UnixMilli(e.GetTimeMs()).UTC().Format(time.RFC3339),
 				e.GetAction(), e.GetActor(), e.GetTarget(), e.GetDetailsJson())
 		}
+		return nil
+	case "token show":
+		// The join text of a token whose value is on this device (an MCP proposal, plans/22).
+		if len(args) != 1 {
+			return errUsage
+		}
+		text, err := c.JoinTextFor(ctx, args[0])
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, text)
 		return nil
 	case "dns record":
 		return dnsRecord(ctx, c, args, stdout, stderr, applied)

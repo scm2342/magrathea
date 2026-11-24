@@ -23,6 +23,8 @@ type fake struct {
 	noSession bool
 	origin    string
 	proposed  []*raftv1.Operation
+	token     *raftv1.CreateToken
+	valid     time.Duration
 }
 
 func (f *fake) ProposeOps(_ context.Context, origin string, ops ...*raftv1.Operation) (string, *apiv1.Effects, error) {
@@ -42,6 +44,19 @@ func (f *fake) GroupID(_ context.Context, name string) (string, error) {
 	return "grp_" + name, f.auth()
 }
 func (f *fake) NewID(prefix string) (string, error) { return prefix + "_1", nil }
+func (f *fake) UserID(_ context.Context, login string) (string, error) {
+	return "usr_" + login, f.auth()
+}
+func (f *fake) Profile(_ context.Context, name string) (*apiv1.Profile, error) {
+	if name != "servers" {
+		return nil, f.auth()
+	}
+	return &apiv1.Profile{Id: "prf_servers", Name: name}, f.auth()
+}
+func (f *fake) ProposeJoinToken(_ context.Context, origin string, tok *raftv1.CreateToken, valid time.Duration) (string, string, *apiv1.Effects, error) {
+	f.origin, f.token, f.valid = origin, tok, valid
+	return "tok_X", "chg_T", &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_LOW}, f.auth()
+}
 
 func (f *fake) auth() error {
 	if f.noSession {
@@ -175,7 +190,8 @@ func TestReadTools(t *testing.T) {
 	want := []string{"device_status", "explain_reachability", "get_policy", "list_audit_events", "list_certificate_expiry",
 		"list_devices", "list_dns_records", "list_groups", "list_proposals", "list_revisions", "list_users",
 		"preview_policy", "propose_device_approve", "propose_device_groups", "propose_device_rename",
-		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_policy", "whoami"}
+		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_join_token",
+		"propose_policy", "whoami"}
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Fatalf("tools %v, want %v", got, want)
 	}
@@ -270,5 +286,28 @@ func TestProposeTools(t *testing.T) {
 	}
 	if out, isErr := call(t, cs, "propose_dns_record_remove", map[string]any{"name": "nope"}); !isErr || !strings.Contains(out, "no such DNS record") {
 		t.Errorf("remove of an unknown record: %s", out)
+	}
+}
+
+// TestProposeJoinToken (plans/22, question 90): the tool gives only the IDs, never the value of the token.
+func TestProposeJoinToken(t *testing.T) {
+	f := &fake{}
+	cs := connect2(t, f, Options{})
+	out, isErr := call(t, cs, "propose_join_token", map[string]any{})
+	if isErr || !strings.Contains(out, `"token_id":"tok_X"`) || !strings.Contains(out, `"change_set_id":"chg_T"`) ||
+		!strings.Contains(out, "it does not come to you") || strings.Contains(out, "MGJ1") {
+		t.Fatalf("propose_join_token: %s", out)
+	}
+	if f.token.GetKind() != "user" || f.token.GetUserId() != "usr_alice" || f.token.GetApprovalMode() != "auto" ||
+		f.token.GetMaxUses() != 1 || f.valid != 24*time.Hour || f.origin != "mcp: test client" {
+		t.Errorf("token %+v, valid %v, origin %q", f.token, f.valid, f.origin)
+	}
+	if _, isErr := call(t, cs, "propose_join_token", map[string]any{"profile": "servers", "uses": 5, "valid_hours": 1000}); isErr ||
+		f.token.GetKind() != "profile" || f.token.GetProfileId() != "prf_servers" || f.token.GetMaxUses() != 5 || f.valid != 168*time.Hour {
+		t.Errorf("profile token %+v, valid %v", f.token, f.valid)
+	}
+	if out, isErr := call(t, cs, "propose_join_token", map[string]any{"user": "bob", "profile": "servers"}); !isErr ||
+		!strings.Contains(out, "not both") {
+		t.Errorf("user and profile: %s", out)
 	}
 }

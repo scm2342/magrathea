@@ -426,6 +426,9 @@ configuration of an MCP client:
   waits until you review and approve it with `magrathea change show <ID>` and `magrathea change approve <ID>`, or
   in the TUI (view Changes). The AI can not approve it. The proposal shows where it comes from (`mcp: <client
   name>`, a name that the client sets). The rules of the risk classes stay (step-up, four-eyes).
+- `propose_join_token` proposes a token for a new device. The value of the token never goes to the AI: it stays in
+  a file of your user on this device (mode 0600). After your approval, `magrathea change approve <ID>` prints the
+  join text, the TUI shows the QR code, and `magrathea admin token show <token ID>` shows it again.
 - `magrathea mcp -local`: only the state of this device (`device_status`), without a login.
 - The display names of users are hidden; `-show names` shows them to the AI.
 - Secrets (keys, the values of join tokens) never go through MCP.

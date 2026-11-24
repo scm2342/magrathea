@@ -118,6 +118,12 @@ func changeMain(args []string, stdout, stderr io.Writer) int {
 		switch r.GetState() {
 		case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
 			fmt.Fprintf(stdout, "Applied: revision %d\n", r.GetRevision())
+			// The join text of a token that an MCP session of this user proposed (plans/22).
+			if g, err := c.ChangeSet(ctx, id); err == nil {
+				for tok, text := range c.JoinTexts(ctx, admin.Decode(g)) {
+					fmt.Fprintf(stdout, "Join text of token %s (give it only to the new device):\n%s\n", tok, text)
+				}
+			}
 		case apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED:
 			fmt.Fprintln(stdout, "Rejected.")
 		default:
