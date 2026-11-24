@@ -1,0 +1,223 @@
+package zone
+
+import (
+	"context"
+	"errors"
+	"net"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/miekg/dns"
+)
+
+// Stub is the stub resolver of the agent (plans/21, question 87): it answers the overlay zone from the zone view,
+// authoritatively. A name outside the zone gets REFUSED (systemd-resolved sends only the zone in the mode split).
+type Stub struct {
+	mu      sync.RWMutex
+	zone    string
+	names   map[string][]Record // by lower-case name
+	servers map[string][]*dns.Server
+	listen  []string // the addresses that serve
+	err     error    // the last error of a listener
+}
+
+// NewStub returns a stub without a zone.
+func NewStub() *Stub { return &Stub{names: map[string][]Record{}, servers: map[string][]*dns.Server{}} }
+
+// Set replaces the zone view. A nil file or the mode off empties it.
+func (s *Stub) Set(f *File) {
+	names := map[string][]Record{}
+	zone := ""
+	if f != nil && f.Mode == ModeSplit {
+		zone = f.Zone
+		for _, r := range f.Records {
+			names[r.Name] = append(names[r.Name], r)
+		}
+	}
+	s.mu.Lock()
+	s.zone, s.names = zone, names
+	s.mu.Unlock()
+}
+
+// Status returns the zone, the number of names, the addresses that serve, and the last error of a listener.
+func (s *Stub) Status() (zone string, names int, listen []string, err error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.zone, len(s.names), slices.Clone(s.listen), s.err
+}
+
+// Sync makes the stub serve on exactly these addresses (UDP and TCP, port). An address that does not bind yet
+// (for example, Nebula did not make the interface) returns an error; the caller tries again later.
+func (s *Stub) Sync(addrs []string, port int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	want := map[string]bool{}
+	for _, a := range addrs {
+		want[net.JoinHostPort(a, strconv.Itoa(port))] = true
+	}
+	for addr, srvs := range s.servers {
+		if !want[addr] {
+			for _, srv := range srvs {
+				_ = srv.Shutdown()
+			}
+			delete(s.servers, addr)
+		}
+	}
+	var errs []error
+	for addr := range want {
+		if s.servers[addr] != nil {
+			continue
+		}
+		srvs, err := s.listenOn(addr)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		s.servers[addr] = srvs
+	}
+	s.listen = s.listen[:0]
+	for addr := range s.servers {
+		s.listen = append(s.listen, addr)
+	}
+	slices.Sort(s.listen)
+	s.err = errors.Join(errs...)
+	return s.err
+}
+
+func (s *Stub) listenOn(addr string) ([]*dns.Server, error) {
+	pc, err := net.ListenPacket("udp", addr)
+	if err != nil {
+		return nil, err
+	}
+	l, err := net.Listen("tcp", addr)
+	if err != nil {
+		pc.Close()
+		return nil, err
+	}
+	udp := &dns.Server{PacketConn: pc, Handler: s}
+	tcp := &dns.Server{Listener: l, Handler: s, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}
+	go func() { _ = udp.ActivateAndServe() }()
+	go func() { _ = tcp.ActivateAndServe() }()
+	return []*dns.Server{udp, tcp}, nil
+}
+
+// Close stops all listeners.
+func (s *Stub) Close() { _ = s.Sync(nil, 0) }
+
+// Run serves until ctx ends: it reads the file with load every interval or after a signal on changed, and keeps
+// the listeners on its addresses. logErr gets each new error.
+func (s *Stub) Run(ctx context.Context, load func() *File, port int, interval time.Duration, changed <-chan struct{},
+	logErr func(error)) {
+	defer s.Close()
+	var last string
+	for {
+		f := load()
+		s.Set(f)
+		var addrs []string
+		if f != nil && f.Mode == ModeSplit {
+			addrs = f.Addresses
+		}
+		msg := ""
+		if err := s.Sync(addrs, port); err != nil {
+			msg = err.Error()
+		}
+		if msg != last && msg != "" {
+			logErr(errors.New(msg))
+		}
+		last = msg
+		select {
+		case <-ctx.Done():
+			return
+		case <-changed:
+		case <-time.After(interval):
+		}
+	}
+}
+
+// maxCNAME is the length limit of a CNAME chain in the zone.
+const maxCNAME = 8
+
+// ServeDNS answers one query.
+func (s *Stub) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
+	m := new(dns.Msg)
+	m.SetReply(req)
+	m.Authoritative = true
+	m.RecursionAvailable = false
+	if req.Opcode != dns.OpcodeQuery || len(req.Question) != 1 || req.Question[0].Qclass != dns.ClassINET {
+		m.Rcode = dns.RcodeRefused
+		_ = w.WriteMsg(m)
+		return
+	}
+	q := req.Question[0]
+	name := strings.ToLower(strings.TrimSuffix(q.Name, "."))
+	s.mu.RLock()
+	zone, names := s.zone, s.names
+	s.mu.RUnlock()
+	switch {
+	case zone == "" || (name != zone && !strings.HasSuffix(name, "."+zone)):
+		m.Rcode = dns.RcodeRefused
+		m.Authoritative = false
+	default:
+		m.Answer, m.Rcode = answer(names, name, q.Qtype)
+	}
+	if o := req.IsEdns0(); o != nil {
+		m.SetEdns0(o.UDPSize(), false)
+	}
+	if _, udp := w.RemoteAddr().(*net.UDPAddr); udp {
+		size := dns.MinMsgSize
+		if o := req.IsEdns0(); o != nil {
+			size = int(o.UDPSize())
+		}
+		m.Truncate(size)
+	}
+	_ = w.WriteMsg(m)
+}
+
+// answer resolves name in the zone: the records of the type, or a CNAME chain in the zone.
+func answer(names map[string][]Record, name string, qtype uint16) ([]dns.RR, int) {
+	var out []dns.RR
+	for range maxCNAME {
+		recs, ok := names[name]
+		if !ok {
+			if len(out) > 0 {
+				return out, dns.RcodeSuccess // the target of a CNAME is not in the view
+			}
+			return nil, dns.RcodeNameError
+		}
+		var cname *Record
+		for i, r := range recs {
+			if r.Type == "CNAME" {
+				cname = &recs[i]
+			}
+		}
+		if cname != nil && qtype != dns.TypeCNAME {
+			out = append(out, rr(*cname))
+			name = cname.Value
+			if _, in := names[name]; !in {
+				return out, dns.RcodeSuccess // outside the zone view: the client follows the chain
+			}
+			continue
+		}
+		for _, r := range recs {
+			if qtype == dns.TypeANY || dns.StringToType[r.Type] == qtype {
+				out = append(out, rr(r))
+			}
+		}
+		return out, dns.RcodeSuccess // NODATA when the name has no record of the type
+	}
+	return out, dns.RcodeServerFailure // a loop of CNAMEs
+}
+
+func rr(r Record) dns.RR {
+	h := dns.RR_Header{Name: dns.Fqdn(r.Name), Class: dns.ClassINET, Ttl: r.TTL, Rrtype: dns.StringToType[r.Type]}
+	switch r.Type {
+	case "A":
+		return &dns.A{Hdr: h, A: net.ParseIP(r.Value).To4()}
+	case "AAAA":
+		return &dns.AAAA{Hdr: h, AAAA: net.ParseIP(r.Value)}
+	}
+	return &dns.CNAME{Hdr: h, Target: dns.Fqdn(r.Value)}
+}

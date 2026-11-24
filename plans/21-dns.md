@@ -84,6 +84,12 @@ Thus, a device can not list the devices of the network that it can not reach.
   (`ConfigBundle.dns`, `ZoneView`). Technical defaults: the server node makes the view of each host in the same
   step as its Nebula configuration, so a new view is a new configuration version; `policy.HostConfig.Admits`
   decides "can reach"; nodes are `<node name>.<zone>`; a host that is not active gets only the admin records.
-- 0.4c: the stub resolver in the agent, `dns.json`, `-dns=false`.
+- 0.4c (done): the stub resolver in the agent, `dns.json`, `-dns=false`. Technical defaults: package
+  `internal/zone` (the format of `dns.json` with a strict check, because `magrathea nebula` gives its values to
+  `resolvectl`; the stub server). The stub answers authoritatively: the records of the type, a CNAME chain in the
+  zone view (at most 8; a loop gives SERVFAIL), NODATA, NXDOMAIN, and REFUSED outside the zone. The agent reads
+  `dns.json` after each new generation and every 10 s, and binds again until it works. `GetStatus` and
+  `magrathea status` show the DNS state. The units of the agent get `CAP_NET_BIND_SERVICE` (ambient, and as the
+  only capability in the bounding set); `magrathea up` gives it to the agent child.
 - 0.4d: `magrathea nebula` sets resolved; DNS state in `magrathea status` and the TUI.
 - 0.4e: VM test `dns`, documentation (README, slides), release 0.4.0.

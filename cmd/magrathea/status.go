@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/zone"
+
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/slackhq/nebula/cert"
 )
@@ -97,8 +99,26 @@ func statusMain(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stdout, "Nebula:      not reachable (%v)\n", err)
 	}
+	fmt.Fprintf(stdout, "DNS:         %s\n", dnsLine(filepath.Join(*dir, "current", zone.FileName)))
 	if pid, ok := alive(filepath.Join(*dir, "run", "up.pid")); ok {
 		fmt.Fprintf(stdout, "Mode:        magrathea up (pid %d)\n", pid)
 	}
 	return 0
+}
+
+// dnsLine describes the overlay DNS of the current generation (plans/21, question 82).
+func dnsLine(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "off (no dns.json in the current generation)"
+	}
+	f, err := zone.Parse(b)
+	if err != nil {
+		return "off (" + err.Error() + ")"
+	}
+	if f.Mode != zone.ModeSplit {
+		return "off (" + f.Reason + ")"
+	}
+	return fmt.Sprintf("split, zone %s, %d records, stub resolver on %s port 53", f.Zone, len(f.Records),
+		strings.Join(f.Addresses, " "))
 }

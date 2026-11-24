@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/nebulactl"
+	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula/cert"
 )
 
@@ -20,6 +21,17 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 	out := &localv1.GetStatusResponse{DeviceId: a.state.DeviceID, DeviceName: a.state.DeviceName,
 		NetworkName: a.state.NetworkName, DeviceState: a.state.DeviceState}
 	a.mu.RUnlock()
+	out.Dns = &localv1.LocalDNS{Mode: zone.ModeOff, Reason: "no dns.json in the current generation"}
+	if f := a.dnsCurrent(); f != nil {
+		out.Dns.Mode, out.Dns.Reason = f.Mode, f.Reason
+		if f.Mode == zone.ModeSplit {
+			z, names, listen, err := a.stub.Status()
+			out.Dns.Zone, out.Dns.Names, out.Dns.Listen = z, uint32(names), listen
+			if err != nil {
+				out.Dns.Error = err.Error()
+			}
+		}
+	}
 	host, _ := os.ReadFile(a.path("current", "host.crt"))
 	for _, kind := range []string{"operational", "bootstrap"} {
 		pemBytes, err := os.ReadFile(a.path("current", kind+".crt"))

@@ -358,11 +358,11 @@ roles = [
     ]),
     ("magrathea agent", "on each device", SAND_LIGHT, SAND, [
         "join: enrollment with a join file or MGJ1 text",
-        "Renewal, configuration download, generations",
-        "Reloads Nebula through its control socket",
+        "Renewal, configuration, reload of Nebula",
         "Dead-man rollback of a bad configuration",
         "Agent socket for the CLI of the users",
-        "User magrathea, no capabilities",
+        "DNS stub resolver, port 53 (0.4)",
+        "User magrathea, only CAP_NET_BIND_SERVICE",
     ]),
 ]
 cw3 = (W - 2 * MARGIN - Inches(0.6)) / 3
@@ -387,7 +387,8 @@ table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Way", "For", "Start at boot", "Star
      "magrathea down; rm -r ~/.local/state/magrathea"],
 ], [1.9, 3.2, 1.2, 3.1, 2.7], size=13, row_h=0.75)
 add_text(s, MARGIN, BODY_TOP + Inches(3.3), W - 2 * MARGIN, Inches(2.2), [
-    "All three run the same two processes: Nebula (only CAP_NET_ADMIN) and the Magrathea process (no privileges).",
+    "All three run the same two processes: Nebula (only CAP_NET_ADMIN) and the Magrathea process (agent: only "
+    "CAP_NET_BIND_SERVICE for the DNS; node: no privileges).",
     "Use one way for each host. magrathea up refuses to start when the systemd units run.",
     "The release has a static binary, SHA256SUMS and minisign signatures; NixOS uses the flake.",
     "Before you remove the state of a device, revoke it: magrathea admin device revoke <name>.",
@@ -405,7 +406,7 @@ code(s, MARGIN, BODY_TOP, Inches(6.4), Inches(1.35), [
 table(s, MARGIN, BODY_TOP + Inches(1.65), Inches(6.4), ["Process", "User", "Privileges"], [
     ["magrathea up", "root", "only starts and stops"],
     ["magrathea nebula", "the user", "only CAP_NET_ADMIN"],
-    ["magrathea agent", "the user", "none"],
+    ["magrathea agent", "the user", "only CAP_NET_BIND_SERVICE"],
 ], [2.2, 1.6, 2.6], size=13, row_h=0.45)
 add_text(s, Inches(7.3), BODY_TOP, Inches(5.43), Inches(5.5), [
     "!No installation, no systemd",

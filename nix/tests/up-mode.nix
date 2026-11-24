@@ -1,6 +1,6 @@
 # The end-user mode (questions 74–76): `sudo magrathea up` without systemd units on the device. The state is in the
-# home directory of the user; Nebula runs as the user with only CAP_NET_ADMIN, the agent as the user without
-# capabilities. Ctrl-C and `magrathea down` stop both; a crash of the agent or of `up` does not stop Nebula.
+# home directory of the user; Nebula runs as the user with only CAP_NET_ADMIN, the agent as the user with only
+# CAP_NET_BIND_SERVICE (the stub resolver, plans/21). Ctrl-C and `magrathea down` stop both; a crash of the agent or of `up` does not stop Nebula.
 { magratheaModule, magrathea }:
 {
   name = "up-mode";
@@ -82,14 +82,14 @@
             show("up.log", laptop.succeed("cat /tmp/up.log"))
             laptop.succeed(f"test -z \"$(find {state} ! -user alice)\"")
 
-        with subtest("privileges: up as root, Nebula with only CAP_NET_ADMIN, the agent without"):
+        with subtest("privileges: up as root, Nebula with only CAP_NET_ADMIN, the agent with only CAP_NET_BIND_SERVICE"):
             alice = laptop.succeed("id -u alice").strip()
             uid, cap = creds(pid("up"))
             assert uid == "0", uid
             uid, cap = creds(pid("nebula"))
             assert uid == alice and cap == 1 << 12, (uid, cap)
             uid, cap = creds(pid("agent"))
-            assert uid == alice and cap == 0, (uid, cap)
+            assert uid == alice and cap == 1 << 10, (uid, cap)  # only CAP_NET_BIND_SERVICE (stub resolver, plans/21)
 
         with subtest("status, credentials and login as alice (the default directory is the state of up)"):
             out = laptop.succeed(as_alice("magrathea status"))

@@ -9,7 +9,7 @@ re-adopt.
 | Unit | Program | User | Privileges |
 |------|---------|------|------------|
 | `magrathea-nebula.service` | `magrathea nebula -config /var/lib/magrathea/current/nebula.yml` | `magrathea-nebula` | `CAP_NET_ADMIN` (TUN, routes); `Restart=always`; output to journald |
-| `magrathea-agent.service` | `magrathea agent` | `magrathea` | `CAP_NET_ADMIN` (from Phase 2: DNS, routes); no root |
+| `magrathea-agent.service` | `magrathea agent` | `magrathea` | only `CAP_NET_BIND_SERVICE` (from release 0.4: the stub resolver on port 53, question 87); no root |
 
 - The Nebula unit does not depend on the agent unit. It starts from the current generation **before** and
   **without** any contact with Magrathea (G5).
@@ -238,8 +238,9 @@ Technical defaults:
   owned by the user. Files: `run/nebula.sock`, `run/agent.sock`, `run/up.pid`, `run/agent.pid`, `run/nebula.pid`,
   `nebula.log` (the output of Nebula, append).
 - Processes: `up` (root) starts `magrathea nebula` as the user with only the ambient capability `CAP_NET_ADMIN`,
-  in a new session (`setsid`), and `magrathea agent` as the user without capabilities, with the parent-death
-  signal SIGTERM (the agent stops when `up` dies). The agent logs as text to the terminal.
+  in a new session (`setsid`), and `magrathea agent` as the user with only the ambient capability
+  `CAP_NET_BIND_SERVICE` (release 0.4: the stub resolver on port 53), with the parent-death signal SIGTERM (the
+  agent stops when `up` dies). The agent logs as text to the terminal.
 - At the first start, root reads the join file and `magrathea join` runs as the user (with the confirmation).
 - Supervision: each 5 s, `up` checks the control socket of Nebula. If Nebula does not answer and is not its
   child, `up` starts Nebula again (also after a crash). If Nebula answers at the start of `up` (an earlier `up`

@@ -44,6 +44,17 @@ message GetStatusResponse {
   bool nebula_running = 6;
   string nebula_error = 7; // when Nebula is not reachable
   repeated LocalTunnel tunnels = 8;
+  LocalDNS dns = 9;
+}
+
+// The overlay DNS of this device (plans/21).
+message LocalDNS {
+  string mode = 1; // split or off
+  string reason = 2; // why off
+  string zone = 3;
+  uint32 names = 4; // the names in the zone view
+  repeated string listen = 5; // the addresses of the stub resolver that serve
+  string error = 6; // the last error of the stub resolver (for example: the address does not bind yet)
 }
 
 message GetIdentityRequest {}

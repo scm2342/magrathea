@@ -119,6 +119,7 @@ func agentMain(args []string, stderr io.Writer) int {
 	logFlags := addLogFlags(fs)
 	metrics := fs.String("metrics-listen", "127.0.0.1:9465", "address of /metrics, /healthz and /readyz (empty: none)")
 	deadMan := fs.Duration("dead-man", agent.DefaultDeadMan, "time in which a new configuration must reach a node through the overlay")
+	dns := fs.Bool("dns", true, "the overlay DNS: a stub resolver on the overlay addresses, port 53 (needs CAP_NET_BIND_SERVICE)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -130,7 +131,7 @@ func agentMain(args []string, stderr io.Writer) int {
 	agent.Version = Version
 	reg := telemetry.NewRegistry()
 	a := agent.New(agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaGroup: *group, TunDev: *tun, Log: log,
-		SocketPath: *agentSocket, SocketGroup: *socketGroup, Registry: reg, DeadMan: *deadMan})
+		SocketPath: *agentSocket, SocketGroup: *socketGroup, Registry: reg, DeadMan: *deadMan, NoDNS: !*dns})
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if *metrics != "" {

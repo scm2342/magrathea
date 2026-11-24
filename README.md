@@ -91,9 +91,10 @@ TUI (`magrathea tui`). DNS, more than one node and other platforms come in later
 | **systemd installation** | other Linux hosts that must always be connected; all server nodes | yes | `sudo magrathea install [-server]` |
 | **`magrathea up`** | one user on a laptop, a test; no installation, no systemd | no | `sudo magrathea up` |
 
-All three run the same two processes: Nebula and the Magrathea process (refer to
-[How it works](#how-it-works)). No process runs as root: Nebula has only `CAP_NET_ADMIN`, the agent and the node
-have no privileges. Use one way for each host. `magrathea up` refuses to start when the systemd units run.
+All three run the same two processes: Nebula and the Magrathea process (refer to [How it works](#how-it-works)). No
+process runs as root: Nebula has only `CAP_NET_ADMIN`, the agent has only `CAP_NET_BIND_SERVICE` (the overlay DNS on
+port 53), and the node has no privileges. Use one way for each host. `magrathea up` refuses to start when the systemd
+units run.
 
 ### Get the release (systemd installation and `magrathea up`)
 
@@ -268,7 +269,8 @@ magrathea status         # with up
 sudo magrathea status    # with the systemd installation or NixOS
 ```
 
-`status` shows the device, its overlay address, its certificates and the tunnels of Nebula.
+`status` shows the device, its overlay address, its certificates, the tunnels of Nebula and the state of the overlay
+DNS.
 
 ### Step 3: the credentials of the owner (as `alice` on the laptop)
 
@@ -358,7 +360,7 @@ The commands are not defined yet. This section will show them.
 | Show the devices (pending and quarantined first, with the verification code) | `magrathea admin device list` |
 | Suspend, activate or revoke a device | `magrathea admin device suspend\|activate\|revoke <name>` |
 | Show the policy | `magrathea admin policy show` |
-| Names in the overlay zone (admin records A, AAAA, CNAME; in development for release 0.4: the devices do not resolve them yet) | `magrathea admin dns record add -name gitlab -type A -value 10.87.0.30`, `magrathea admin dns record list`, `magrathea admin dns record remove gitlab` |
+| Names in the overlay zone (admin records A, AAAA, CNAME; in development for release 0.4: the agent answers them on its overlay address, port 53, but the system resolver does not use it yet) | `magrathea admin dns record add -name gitlab -type A -value 10.87.0.30`, `magrathea admin dns record list`, `magrathea admin dns record remove gitlab` |
 | Change sets that wait for a second admin (four-eyes) | `magrathea change list -proposed`, `magrathea change show <ID>`, `magrathea change approve <ID>` or `magrathea change reject <ID>` |
 | Break-glass: approve a high or critical change alone, as an owner, when no second admin is available (all admins see an alert) | `magrathea change approve -root-key /media/usb/magrathea-root.key <ID>` |
 | Show the revisions, roll one back | `magrathea change list`, `magrathea change show <n>`, `magrathea change rollback <n>` |

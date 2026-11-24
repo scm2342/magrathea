@@ -14,6 +14,9 @@ import (
 	"testing"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/zone"
+
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/nebularun"
@@ -129,6 +132,26 @@ func TestJoinAndLoop(t *testing.T) {
 	host := readCert(t, filepath.Join(dir, "current", "host.crt"))
 	if host.Name() != "laptop.alice.home.internal" {
 		t.Errorf("host certificate %s, want the operational certificate", host.Name())
+	}
+	// The zone view of the laptop in dns.json (plans/21): the stub listens on the overlay addresses.
+	raw, err := os.ReadFile(filepath.Join(dir, "current", zone.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zf, err := zone.Parse(raw)
+	if err != nil {
+		t.Fatalf("dns.json: %v\n%s", err, raw)
+	}
+	if zf.Mode != zone.ModeSplit || zf.Zone != "home.internal" || zf.Dev != "mg0" || len(zf.Addresses) != 2 ||
+		zf.Addresses[0] != host.Networks()[0].Addr().String() || !strings.Contains(string(raw), `"laptop.alice.home.internal"`) {
+		t.Errorf("dns.json:\n%s", raw)
+	}
+	off := New(Options{Dir: dir, NoDNS: true}).dnsFile(&apiv1.ConfigBundle{Dns: &apiv1.ZoneView{Zone: "home.internal"}}, nil)
+	if off.Mode != zone.ModeOff || !strings.Contains(off.Reason, "-dns=false") {
+		t.Errorf("-dns=false: %+v", off)
+	}
+	if old := New(Options{Dir: dir}).dnsFile(&apiv1.ConfigBundle{}, nil); old.Mode != zone.ModeOff || !strings.Contains(old.Reason, "older") {
+		t.Errorf("a server node without a zone view: %+v", old)
 	}
 	if code := nebularun.Main([]string{"-config", filepath.Join(dir, "current", "nebula.yml"), "-test"}, "test"); code != 0 {
 		t.Errorf("magrathea nebula -test of the agent generation: %d", code)

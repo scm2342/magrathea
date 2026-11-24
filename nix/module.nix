@@ -16,16 +16,18 @@ let
   bin = "${cfg.package}/bin/magrathea";
   runAs = "${pkgs.util-linux}/bin/runuser -u magrathea --";
 
-  agentFlags = lib.escapeShellArgs [
-    "-dir"
-    cfg.agent.dataDir
-    "-nebula-socket"
-    "/run/magrathea/nebula.sock"
-    "-nebula-socket-group"
-    "magrathea"
-    "-tun-dev"
-    cfg.agent.tunDev
-  ];
+  agentFlags =
+    lib.escapeShellArgs [
+      "-dir"
+      cfg.agent.dataDir
+      "-nebula-socket"
+      "/run/magrathea/nebula.sock"
+      "-nebula-socket-group"
+      "magrathea"
+      "-tun-dev"
+      cfg.agent.tunDev
+    ]
+    + lib.optionalString (!cfg.agent.dns) " -dns=false";
 
   # Nebula of a generation directory: started by a path unit when the first generation exists.
   nebulaUnit = description: base: socketDir: {
@@ -106,6 +108,11 @@ in
         default = true;
         description = "Trust the Nebula interface in the NixOS firewall: the Nebula firewall enforces the policy.";
       };
+      dns = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "The overlay DNS (plans/21): the agent answers the overlay zone on its overlay addresses, and systemd-resolved sends the zone there.";
+      };
       metricsListen = lib.mkOption {
         type = lib.types.str;
         default = "127.0.0.1:9465";
@@ -168,8 +175,16 @@ in
         systemd.services.magrathea-nebula = nebulaUnit "Magrathea Nebula" cfg.agent.dataDir "magrathea";
         systemd.paths.magrathea-nebula = pathUnit "${cfg.agent.dataDir}/current/nebula.yml" "magrathea-nebula.service";
         systemd.services.magrathea-agent =
-          magratheaUnit "Magrathea agent"
-            "${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -metrics-listen '${cfg.agent.metricsListen}'" "magrathea-agent";
+          lib.recursiveUpdate
+            (magratheaUnit "Magrathea agent"
+              "${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -metrics-listen '${cfg.agent.metricsListen}'"
+              "magrathea-agent"
+            )
+            {
+              # Only this capability: the stub resolver of the overlay DNS on the overlay addresses, port 53 (plans/21).
+              serviceConfig.AmbientCapabilities = [ "CAP_NET_BIND_SERVICE" ];
+              serviceConfig.CapabilityBoundingSet = [ "CAP_NET_BIND_SERVICE" ];
+            };
         systemd.paths.magrathea-agent = pathUnit "${cfg.agent.dataDir}/agent.json" "magrathea-agent.service";
         networking.firewall.trustedInterfaces = lib.mkIf cfg.agent.trustInterface [ cfg.agent.tunDev ];
         environment.systemPackages = [
@@ -182,10 +197,11 @@ in
         systemd.services.magrathea-server-nebula =
           nebulaUnit "Magrathea server node Nebula (lighthouse)" "${cfg.server.dataDir}/nebula"
             "magrathea-server";
-        systemd.paths.magrathea-server-nebula =
-          pathUnit "${cfg.server.dataDir}/nebula/current/nebula.yml"
-            "magrathea-server-nebula.service";
-        systemd.services.magrathea-server = magratheaUnit "Magrathea server node" "${bin} server run -dir ${cfg.server.dataDir} -metrics-listen '${cfg.server.metricsListen}'" null;
+        systemd.paths.magrathea-server-nebula = pathUnit "${cfg.server.dataDir}/nebula/current/nebula.yml" "magrathea-server-nebula.service";
+        systemd.services.magrathea-server =
+          magratheaUnit "Magrathea server node"
+            "${bin} server run -dir ${cfg.server.dataDir} -metrics-listen '${cfg.server.metricsListen}'"
+            null;
         systemd.paths.magrathea-server = pathUnit "${cfg.server.dataDir}/node.json" "magrathea-server.service";
         networking.firewall = lib.mkIf cfg.server.openFirewall {
           allowedTCPPorts = [ cfg.server.apiPort ];

@@ -35,6 +35,11 @@ func (a *Agent) Run(ctx context.Context) error {
 			}
 		}()
 	}
+	// The stub resolver of the overlay zone (plans/21): it binds the overlay addresses when Nebula made the
+	// interface, and tries again every 10 s.
+	go a.stub.Run(ctx, a.dnsCurrent, a.opt.DNSPort, 10*time.Second, a.dnsCh, func(err error) {
+		a.log.Warn("dns stub resolver", "error", err)
+	})
 	c := a.newClient()
 	backoff := time.Second
 	for ctx.Err() == nil {

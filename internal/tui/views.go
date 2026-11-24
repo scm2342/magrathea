@@ -99,6 +99,20 @@ func (m *model) deviceView() []string {
 		}
 		out = append(out, line)
 	}
+	if d := st.GetDns(); d != nil {
+		out = append(out, "", stHeader.Render("DNS"))
+		if d.GetMode() != "split" {
+			out = append(out, "  off: "+d.GetReason())
+		} else {
+			out = append(out, fmt.Sprintf("  split, zone %s, %s", d.GetZone(), plural(int(d.GetNames()), "name", "names")))
+			if len(d.GetListen()) > 0 {
+				out = append(out, "  stub resolver on "+strings.Join(d.GetListen(), " "))
+			}
+			if d.GetError() != "" {
+				out = append(out, stWarn.Render("  stub resolver: "+d.GetError()))
+			}
+		}
+	}
 	out = append(out, "", stHeader.Render("Nebula"))
 	if !st.GetNebulaRunning() {
 		return append(out, stErr.Render("  not reachable: "+st.GetNebulaError()))

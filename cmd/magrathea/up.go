@@ -24,6 +24,9 @@ import (
 // capNetAdmin is CAP_NET_ADMIN (linux/capability.h).
 const capNetAdmin = 12
 
+// capNetBindService is CAP_NET_BIND_SERVICE: the stub resolver of the agent on port 53 (plans/21).
+const capNetBindService = 10
+
 // upUser is the user that called sudo: the owner of the state of `up` (question 75).
 type upUser struct {
 	name, home string
@@ -215,6 +218,8 @@ func upMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		a.Stdout, a.Stderr = stdout, stderr
 		// The agent stops when `up` dies; Nebula does not (it is in its own session).
 		a.SysProcAttr.Pdeathsig = syscall.SIGTERM
+		// Only this capability: the stub resolver on the overlay addresses, port 53 (question 87).
+		a.SysProcAttr.AmbientCaps = []uintptr{capNetBindService}
 		if err := a.Start(); err != nil {
 			return nil, nil, err
 		}

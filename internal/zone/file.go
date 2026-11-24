@@ -1,0 +1,114 @@
+// Package zone is the overlay DNS on a device (plans/21): the file dns.json of a generation, and the stub resolver
+// of the agent that answers the overlay zone from it.
+package zone
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/netip"
+	"regexp"
+	"strings"
+)
+
+// FileName is the name of the file in a generation (next to nebula.yml).
+const FileName = "dns.json"
+
+// Modes of the DNS on a device (plans/10, plans/21).
+const (
+	ModeSplit = "split" // only the overlay zone goes to the stub resolver
+	ModeOff   = "off"
+)
+
+// File is the content of dns.json: the zone view of this host (from the server node), and what `magrathea nebula`
+// gives systemd-resolved.
+type File struct {
+	Mode      string   `json:"mode"`
+	Reason    string   `json:"reason,omitempty"` // why the mode is off
+	Zone      string   `json:"zone,omitempty"`
+	Dev       string   `json:"dev,omitempty"`       // the Nebula interface
+	Addresses []string `json:"addresses,omitempty"` // the stub resolver: the overlay addresses of this host, port 53
+	Records   []Record `json:"records,omitempty"`
+}
+
+// Record is one record of the zone view.
+type Record struct {
+	Name  string `json:"name"` // the full name without the final dot
+	Type  string `json:"type"` // A, AAAA or CNAME
+	Value string `json:"value"`
+	TTL   uint32 `json:"ttl"`
+}
+
+var (
+	labelRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	devRE   = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,15}$`)
+)
+
+// ValidName reports whether s is a DNS name of lower-case labels (for example home.internal).
+func ValidName(s string) bool {
+	if s == "" || len(s) > 253 {
+		return false
+	}
+	for _, l := range strings.Split(s, ".") {
+		if !labelRE.MatchString(l) {
+			return false
+		}
+	}
+	return true
+}
+
+// Parse reads and checks dns.json. `magrathea nebula` gives its values to resolvectl: the check is strict.
+func Parse(b []byte) (*File, error) {
+	f := &File{}
+	if err := json.Unmarshal(b, f); err != nil {
+		return nil, fmt.Errorf("zone: %s: %w", FileName, err)
+	}
+	switch f.Mode {
+	case ModeOff:
+		return f, nil
+	case ModeSplit:
+	default:
+		return nil, fmt.Errorf("zone: mode %q", f.Mode)
+	}
+	if !ValidName(f.Zone) {
+		return nil, fmt.Errorf("zone: %q is not a DNS name", f.Zone)
+	}
+	if !devRE.MatchString(f.Dev) {
+		return nil, fmt.Errorf("zone: interface %q", f.Dev)
+	}
+	if len(f.Addresses) == 0 {
+		return nil, fmt.Errorf("zone: no address of the stub resolver")
+	}
+	for _, a := range f.Addresses {
+		if ip, err := netip.ParseAddr(a); err != nil || ip.Zone() != "" || !ip.IsGlobalUnicast() {
+			return nil, fmt.Errorf("zone: address %q", a)
+		}
+	}
+	for _, r := range f.Records {
+		if !ValidName(r.Name) || (r.Name != f.Zone && !strings.HasSuffix(r.Name, "."+f.Zone)) {
+			return nil, fmt.Errorf("zone: record name %q is not in %s", r.Name, f.Zone)
+		}
+		switch r.Type {
+		case "A", "AAAA":
+			ip, err := netip.ParseAddr(r.Value)
+			if err != nil || (r.Type == "A") != ip.Is4() {
+				return nil, fmt.Errorf("zone: %s record %s: %q", r.Type, r.Name, r.Value)
+			}
+		case "CNAME":
+			if !ValidName(r.Value) {
+				return nil, fmt.Errorf("zone: CNAME record %s: %q", r.Name, r.Value)
+			}
+		default:
+			return nil, fmt.Errorf("zone: record type %q", r.Type)
+		}
+	}
+	return f, nil
+}
+
+// Marshal returns dns.json.
+func (f *File) Marshal() []byte {
+	b, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		panic(err) // only strings and numbers
+	}
+	return append(b, '\n')
+}

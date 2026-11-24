@@ -33,6 +33,7 @@ import (
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula/cert"
 	"google.golang.org/protobuf/proto"
 )
@@ -69,6 +70,8 @@ type Options struct {
 	Now          func() time.Time
 	Registry     prometheus.Registerer // metrics (plans/12); nil: not exported
 	DeadMan      time.Duration         // dead-man check of a new configuration (plans/18); 0: 60 s; < 0: off
+	NoDNS        bool                  // the device turns the overlay DNS off (plans/21)
+	DNSPort      int                   // port of the stub resolver; 0: 53
 }
 
 // Agent is an enrolled (or new) device.
@@ -83,6 +86,8 @@ type Agent struct {
 	log   *slog.Logger
 	m     *metrics
 	probe func(context.Context, *client) error // dead-man probe (tests); nil: overlayProbe
+	stub  *zone.Stub                           // the stub resolver of the overlay zone (plans/21)
+	dnsCh chan struct{}                        // a new dns.json
 }
 
 // New returns the agent of the directory. Load reads an existing enrollment.
@@ -99,7 +104,11 @@ func New(opt Options) *Agent {
 	if opt.Now == nil {
 		opt.Now = time.Now
 	}
-	a := &Agent{opt: opt, gens: generation.Store{Base: opt.Dir}, log: opt.Log}
+	if opt.DNSPort == 0 {
+		opt.DNSPort = 53
+	}
+	a := &Agent{opt: opt, gens: generation.Store{Base: opt.Dir}, log: opt.Log, stub: zone.NewStub(),
+		dnsCh: make(chan struct{}, 1)}
 	a.m = newMetrics(a, opt.Registry)
 	return a
 }
@@ -283,7 +292,7 @@ func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
 		return 0, err
 	}
 	files := map[string][]byte{"nebula.yml": yml, "host.crt": host, "bootstrap.crt": c.bootstrap, "ca.crt": b.GetCaBundle(),
-		"bundle.pb": raw}
+		"bundle.pb": raw, zone.FileName: a.dnsFile(b, host).Marshal()}
 	if len(c.operational) > 0 {
 		files["operational.crt"] = c.operational
 	}
@@ -294,7 +303,50 @@ func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
 	if err := nebulactl.New(a.opt.NebulaSocket, 5*time.Second).Reload(); err != nil {
 		a.log.Info("nebula not reloaded (not running?)", "error", err)
 	}
+	select {
+	case a.dnsCh <- struct{}{}:
+	default:
+	}
 	a.log.Info("generation written", "generation", n, "config_version", b.GetConfigVersion(),
 		"operational", len(c.operational) > 0 && string(host) == string(c.operational))
 	return n, nil
+}
+
+// dnsFile makes dns.json for the generation (plans/21): the zone view of the bundle, the Nebula interface, and the
+// overlay addresses of the host certificate (the stub resolver listens there).
+func (a *Agent) dnsFile(b *apiv1.ConfigBundle, host []byte) *zone.File {
+	v := b.GetDns()
+	switch {
+	case a.opt.NoDNS:
+		return &zone.File{Mode: zone.ModeOff, Reason: "turned off on this device (magrathea agent -dns=false)"}
+	case v.GetZone() == "":
+		return &zone.File{Mode: zone.ModeOff, Reason: "the server node sends no zone view (older than release 0.4)"}
+	}
+	f := &zone.File{Mode: zone.ModeSplit, Zone: v.GetZone(), Dev: a.opt.TunDev}
+	if c, _, err := cert.UnmarshalCertificateFromPEM(host); err == nil {
+		for _, n := range c.Networks() {
+			f.Addresses = append(f.Addresses, n.Addr().String())
+		}
+	}
+	if len(f.Addresses) == 0 {
+		return &zone.File{Mode: zone.ModeOff, Reason: "no overlay address in the host certificate"}
+	}
+	for _, r := range v.GetRecords() {
+		f.Records = append(f.Records, zone.Record{Name: r.GetName(), Type: r.GetType(), Value: r.GetValue(), TTL: r.GetTtlS()})
+	}
+	return f
+}
+
+// dnsCurrent reads dns.json of the current generation, or nil.
+func (a *Agent) dnsCurrent() *zone.File {
+	b, err := a.gens.Read(zone.FileName)
+	if err != nil {
+		return nil
+	}
+	f, err := zone.Parse(b)
+	if err != nil {
+		a.log.Warn("dns.json", "error", err)
+		return nil
+	}
+	return f
 }

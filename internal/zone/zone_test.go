@@ -1,0 +1,135 @@
+package zone
+
+import (
+	"net"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/miekg/dns"
+)
+
+func view() *File {
+	return &File{Mode: ModeSplit, Zone: "home.internal", Dev: "mg0", Addresses: []string{"10.87.0.2"}, Records: []Record{
+		{Name: "laptop.alice.home.internal", Type: "A", Value: "10.87.0.2", TTL: 60},
+		{Name: "laptop.alice.home.internal", Type: "AAAA", Value: "fd00::2", TTL: 60},
+		{Name: "gitlab.home.internal", Type: "A", Value: "10.87.0.30", TTL: 300},
+		{Name: "docs.home.internal", Type: "CNAME", Value: "gitlab.home.internal", TTL: 300},
+		{Name: "web.home.internal", Type: "CNAME", Value: "example.org", TTL: 300},
+		{Name: "loop1.home.internal", Type: "CNAME", Value: "loop2.home.internal", TTL: 300},
+		{Name: "loop2.home.internal", Type: "CNAME", Value: "loop1.home.internal", TTL: 300},
+	}}
+}
+
+func TestParse(t *testing.T) {
+	f, err := Parse(view().Marshal())
+	if err != nil || len(f.Records) != 7 {
+		t.Fatalf("parse: %v %+v", err, f)
+	}
+	if f, err := Parse([]byte(`{"mode":"off","reason":"turned off on this device"}`)); err != nil || f.Mode != ModeOff {
+		t.Errorf("off: %v %+v", err, f)
+	}
+	for _, bad := range []func(*File){
+		func(f *File) { f.Mode = "full" },
+		func(f *File) { f.Zone = "Home.internal" },
+		func(f *File) { f.Zone = "~." }, // a routing domain for all names
+		func(f *File) { f.Dev = "mg0; rm -rf /" },
+		func(f *File) { f.Addresses = nil },
+		func(f *File) { f.Addresses = []string{"fe80::1%mg0"} },
+		func(f *File) { f.Records[0].Name = "laptop.example.org" },
+		func(f *File) { f.Records[0].Value = "fd00::1" },
+		func(f *File) { f.Records[3].Value = "not a name" },
+		func(f *File) { f.Records[0].Type = "TXT" },
+	} {
+		v := view()
+		bad(v)
+		if _, err := Parse(v.Marshal()); err == nil {
+			t.Errorf("accepted: %s", v.Marshal())
+		}
+	}
+}
+
+func freePort(t *testing.T) int {
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	return pc.LocalAddr().(*net.UDPAddr).Port
+}
+
+// TestStub: the stub answers the zone view over UDP and TCP (plans/21).
+func TestStub(t *testing.T) {
+	s := NewStub()
+	s.Set(view())
+	port := freePort(t)
+	if err := s.Sync([]string{"127.0.0.1"}, port); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	query := func(netw, name string, qtype uint16) *dns.Msg {
+		t.Helper()
+		m := new(dns.Msg)
+		m.SetQuestion(dns.Fqdn(name), qtype)
+		c := &dns.Client{Net: netw}
+		r, _, err := c.Exchange(m, addr)
+		if err != nil {
+			t.Fatalf("%s %s: %v", netw, name, err)
+		}
+		return r
+	}
+	answers := func(r *dns.Msg) string {
+		var out []string
+		for _, rr := range r.Answer {
+			out = append(out, strings.ReplaceAll(rr.String(), "\t", " "))
+		}
+		return strings.Join(out, "; ")
+	}
+	for _, c := range []struct {
+		name  string
+		qtype uint16
+		rcode int
+		want  string
+	}{
+		{"laptop.alice.home.internal", dns.TypeA, dns.RcodeSuccess, "laptop.alice.home.internal. 60 IN A 10.87.0.2"},
+		{"LAPTOP.Alice.home.internal", dns.TypeAAAA, dns.RcodeSuccess, "laptop.alice.home.internal. 60 IN AAAA fd00::2"},
+		{"docs.home.internal", dns.TypeA, dns.RcodeSuccess,
+			"docs.home.internal. 300 IN CNAME gitlab.home.internal.; gitlab.home.internal. 300 IN A 10.87.0.30"},
+		{"web.home.internal", dns.TypeA, dns.RcodeSuccess, "web.home.internal. 300 IN CNAME example.org."},
+		{"gitlab.home.internal", dns.TypeAAAA, dns.RcodeSuccess, ""}, // NODATA
+		{"nas.home.internal", dns.TypeA, dns.RcodeNameError, ""},
+		{"loop1.home.internal", dns.TypeA, dns.RcodeServerFailure,
+			"loop1.home.internal. 300 IN CNAME loop2.home.internal.; loop2.home.internal. 300 IN CNAME loop1.home.internal.; " +
+				"loop1.home.internal. 300 IN CNAME loop2.home.internal.; loop2.home.internal. 300 IN CNAME loop1.home.internal.; " +
+				"loop1.home.internal. 300 IN CNAME loop2.home.internal.; loop2.home.internal. 300 IN CNAME loop1.home.internal.; " +
+				"loop1.home.internal. 300 IN CNAME loop2.home.internal.; loop2.home.internal. 300 IN CNAME loop1.home.internal."},
+		{"example.org", dns.TypeA, dns.RcodeRefused, ""},
+	} {
+		for _, netw := range []string{"udp", "tcp"} {
+			r := query(netw, c.name, c.qtype)
+			if r.Rcode != c.rcode || answers(r) != c.want {
+				t.Errorf("%s %s %s: rcode %s, answer %q; want %s, %q", netw, c.name, dns.TypeToString[c.qtype],
+					dns.RcodeToString[r.Rcode], answers(r), dns.RcodeToString[c.rcode], c.want)
+			}
+			if c.rcode != dns.RcodeRefused && !r.Authoritative {
+				t.Errorf("%s %s: not authoritative", netw, c.name)
+			}
+		}
+	}
+	// The mode off: the stub refuses all names; Sync without addresses closes the listeners.
+	s.Set(&File{Mode: ModeOff})
+	if r := query("udp", "gitlab.home.internal", dns.TypeA); r.Rcode != dns.RcodeRefused {
+		t.Errorf("mode off: %s", dns.RcodeToString[r.Rcode])
+	}
+	if err := s.Sync(nil, port); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, listen, _ := s.Status(); len(listen) != 0 {
+		t.Errorf("listeners after Sync(nil): %v", listen)
+	}
+	// An address that does not exist on this host: an error, and a later Sync tries again.
+	if err := s.Sync([]string{"192.0.2.99"}, port); err == nil {
+		t.Error("bind of a foreign address")
+	}
+}

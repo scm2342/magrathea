@@ -85,7 +85,7 @@ in
             show("up", out)
             assert "systemd units" in out, out
 
-        with subtest("no process runs as root; only Nebula has CAP_NET_ADMIN"):
+        with subtest("no process runs as root; only Nebula has CAP_NET_ADMIN, the agent only CAP_NET_BIND_SERVICE"):
             for m, units in ((server, ["magrathea-server", "magrathea-server-nebula"]), (laptop, ["magrathea-agent", "magrathea-nebula"])):
                 for unit in units:
                     pid = m.succeed(f"systemctl show -p MainPID --value {unit}").strip()
@@ -96,7 +96,8 @@ in
                     capm = re.search(r"CapEff:\s+(\S+)", status)
                     assert capm is not None, status
                     cap = int(capm.group(1), 16)
-                    want = 1 << 12 if unit.endswith("nebula") else 0  # CAP_NET_ADMIN = 12
+                    # CAP_NET_ADMIN = 12 for Nebula; CAP_NET_BIND_SERVICE = 10 for the stub resolver of the agent (plans/21).
+                    want = {"magrathea-agent": 1 << 10}.get(unit, 1 << 12 if unit.endswith("nebula") else 0)
                     assert cap == want, f"{unit}: CapEff {cap:#x}, want {want:#x}"
 
         with subtest("the user alice: credentials, login and admin through the agent socket"):
