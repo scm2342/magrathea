@@ -198,6 +198,29 @@ func TestCLIFlow(t *testing.T) {
 	if l := userLine("alice"); !strings.Contains(l, "owner") {
 		t.Errorf("user list, alice: %q", l)
 	}
+	// Admin records of the overlay zone (plan 21, step 0.4b).
+	adm("dns", "record", "add", "-name", "gitlab", "-type", "a", "-value", "10.87.0.30")
+	adm("dns", "record", "add", "-name", "docs", "-type", "CNAME", "-value", "gitlab.home.internal", "-ttl", "60")
+	adm("dns", "record", "add", "-name", "laptop.alice", "-type", "A", "-value", "10.87.0.31")
+	out = adm("dns", "record", "list")
+	for _, want := range []string{"Zone home.internal", "gitlab", "10.87.0.30", "docs", "CNAME", "gitlab.home.internal",
+		"(hides the automatic name laptop.alice.home.internal)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("dns record list without %q:\n%s", want, out)
+		}
+	}
+	if errOut := cliFails(t, "admin", "-dir", laptop, "dns", "record", "add", "-name", "gitlab", "-type", "CNAME",
+		"-value", "example.org"); !strings.Contains(errOut, "a CNAME can not be together") {
+		t.Errorf("CNAME next to A: %s", errOut)
+	}
+	adm("dns", "record", "remove", "gitlab")
+	adm("dns", "record", "remove", "laptop.alice", "-type", "A")
+	if out := adm("dns", "record", "list"); strings.Contains(out, "10.87.0.30") || strings.Contains(out, "hides") {
+		t.Errorf("dns record list after remove:\n%s", out)
+	}
+	if errOut := cliFails(t, "admin", "-dir", laptop, "dns", "record", "remove", "gitlab"); !strings.Contains(errOut, "no DNS record gitlab") {
+		t.Errorf("second remove: %s", errOut)
+	}
 	cli(t, "logout", "-dir", laptop)
 	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "list"); !strings.Contains(errOut, "login necessary") {
 		t.Errorf("admin after logout: %s", errOut)

@@ -25,6 +25,7 @@ const (
 	Credential   = "crd"
 	AuditEvent   = "aud"
 	Session      = "ses"
+	DNSRecord    = "dns"
 	encodedLen   = 26
 	crockford    = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 	maxTimestamp = 1<<48 - 1

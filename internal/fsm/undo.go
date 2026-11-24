@@ -106,6 +106,22 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_RenameDevice{RenameDevice: &raftv1.RenameDevice{
 			DeviceId: o.RenameDevice.GetDeviceId(), Name: name}}})
+	case *raftv1.Operation_PutDnsRecord:
+		old, err := dnsRecordBefore(ctx, q, o.PutDnsRecord.GetId())
+		if err != nil {
+			return nil, false, err
+		}
+		if old == nil {
+			return wrap(&raftv1.Operation{Op: &raftv1.Operation_DeleteDnsRecord{DeleteDnsRecord: &raftv1.DeleteDNSRecord{
+				Id: o.PutDnsRecord.GetId()}}})
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutDnsRecord{PutDnsRecord: old}})
+	case *raftv1.Operation_DeleteDnsRecord:
+		old, err := dnsRecordBefore(ctx, q, o.DeleteDnsRecord.GetId())
+		if err != nil || old == nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutDnsRecord{PutDnsRecord: old}})
 	}
 	// DeleteGroup, RevokeToken, ApproveDevice: no inverse.
 	return nil, false, nil

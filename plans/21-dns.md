@@ -58,8 +58,8 @@ Thus, a device can not list the devices of the network that it can not reach.
   table `dns_records` (state migration 3). Roles: `owner`, `admin`. Risk class: medium (a name can redirect
   traffic of all devices).
 - `name` is relative to the zone (`gitlab`, `ci.build`), each label with the rules of a host name. One name has
-  either one CNAME or A/AAAA records (no mix). A record with the name of a device or node hides that name; the
-  review shows a warning.
+  either one CNAME or A/AAAA records (no mix). A record with the name of a device or node hides that name;
+  `admin dns record list` marks such a record (`hides`).
 - CLI: `magrathea admin dns record add -name gitlab -type A -value 10.87.0.30 [-ttl 300]`,
   `admin dns record remove <name> [-type T]`, `admin dns record list`.
 
@@ -80,7 +80,10 @@ Thus, a device can not list the devices of the network that it can not reach.
 - 0.4a: spike `spike-resolved` (done, `plans/spikes/resolved.md`): a per-link server on the own overlay address
   works, split DNS operates; resolved needs root or polkit, not `CAP_NET_ADMIN`; the link DNS goes away with the
   interface.
-- 0.4b: admin records (operations, migration 3, CLI) and the zone view in the configuration.
+- 0.4b (done): admin records (operations, migration 3, CLI) and the zone view in the configuration
+  (`ConfigBundle.dns`, `ZoneView`). Technical defaults: the server node makes the view of each host in the same
+  step as its Nebula configuration, so a new view is a new configuration version; `policy.HostConfig.Admits`
+  decides "can reach"; nodes are `<node name>.<zone>`; a host that is not active gets only the admin records.
 - 0.4c: the stub resolver in the agent, `dns.json`, `-dns=false`.
 - 0.4d: `magrathea nebula` sets resolved; DNS state in `magrathea status` and the TUI.
 - 0.4e: VM test `dns`, documentation (README, slides), release 0.4.0.

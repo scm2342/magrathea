@@ -105,6 +105,18 @@ CREATE INDEX devices_owner_user ON devices (owner_user_id) WHERE owner_user_id I
 -- index devices_state
 CREATE INDEX devices_state ON devices (network_id, state);
 
+-- table dns_records
+CREATE TABLE dns_records (
+			id         TEXT PRIMARY KEY,
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			name       TEXT NOT NULL,
+			type       TEXT NOT NULL CHECK (type IN ('A', 'AAAA', 'CNAME')),
+			value      TEXT NOT NULL,
+			ttl_s      INTEGER NOT NULL CHECK (ttl_s BETWEEN 1 AND 86400),
+			created_ms INTEGER NOT NULL,
+			UNIQUE (network_id, name, type, value)
+		) STRICT;
+
 -- table fsm_state
 CREATE TABLE fsm_state (
 			id            INTEGER PRIMARY KEY CHECK (id = 1),

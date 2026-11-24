@@ -38,6 +38,10 @@ func (c *changeSet) require(roles []string, what string) error {
 // operation applies one operation of the change set.
 func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 	switch o := op.GetOp().(type) {
+	case *raftv1.Operation_PutDnsRecord:
+		return c.putDNSRecord(ctx, o.PutDnsRecord)
+	case *raftv1.Operation_DeleteDnsRecord:
+		return c.deleteDNSRecord(ctx, o.DeleteDnsRecord)
 	case *raftv1.Operation_CreateUser:
 		return c.createUser(ctx, o.CreateUser)
 	case *raftv1.Operation_SetUserRoles:

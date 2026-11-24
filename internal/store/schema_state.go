@@ -303,4 +303,17 @@ var stateMigrations = []Migration{
 		`ALTER TABLE networks ADD COLUMN min_change_set_version INTEGER NOT NULL DEFAULT 1
 			CHECK (min_change_set_version IN (1, 2))`,
 	)},
+	// Release 0.4 (plans/21): admin records of the overlay zone.
+	{Version: 3, Name: "dns records", Up: execAll(
+		`CREATE TABLE dns_records (
+			id         TEXT PRIMARY KEY,
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			name       TEXT NOT NULL,
+			type       TEXT NOT NULL CHECK (type IN ('A', 'AAAA', 'CNAME')),
+			value      TEXT NOT NULL,
+			ttl_s      INTEGER NOT NULL CHECK (ttl_s BETWEEN 1 AND 86400),
+			created_ms INTEGER NOT NULL,
+			UNIQUE (network_id, name, type, value)
+		) STRICT`,
+	)},
 }

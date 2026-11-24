@@ -109,6 +109,8 @@ message Operation {
     SetDeviceGroups set_device_groups = 12;
     SetDeviceState set_device_state = 13;
     RenameDevice rename_device = 14;
+    PutDNSRecord put_dns_record = 15;
+    DeleteDNSRecord delete_dns_record = 16;
   }
 }
 
@@ -198,6 +200,19 @@ message SetDeviceState {
 message RenameDevice {
   string device_id = 1;
   string name = 2;
+}
+
+// An admin record of the overlay zone (plans/21): it has priority over the automatic names.
+message PutDNSRecord {
+  string id = 1; // dns_…; a new ID adds a record, an existing ID replaces it
+  string name = 2; // relative to the zone, for example "gitlab" or "ci.build"
+  string type = 3; // A, AAAA or CNAME
+  string value = 4; // an address, or for CNAME a DNS name without the final dot
+  uint32 ttl_s = 5;
+}
+
+message DeleteDNSRecord {
+  string id = 1;
 }
 
 // Enrollment, made by the node that handled the request.

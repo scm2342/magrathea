@@ -632,6 +632,8 @@ func op(m proto.Message) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_ApproveDevice{ApproveDevice: v}}
 	case *raftv1.SetDeviceState:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetDeviceState{SetDeviceState: v}}
+	case *raftv1.PutDNSRecord:
+		return &raftv1.Operation{Op: &raftv1.Operation_PutDnsRecord{PutDnsRecord: v}}
 	}
 	panic("operation")
 }
@@ -1019,5 +1021,78 @@ func TestListDevicesPendingFirst(t *testing.T) {
 	}
 	if strings.Join(names, " ") != "phone aa-desktop zz-laptop" {
 		t.Errorf("order %v, want the pending device first, then by name", names)
+	}
+}
+
+// TestZoneView: the zone view of each host in its configuration (plans/21, question 43): the own names and the
+// node, the names of the hosts that it can reach under the policy, and all admin records; an admin record hides an
+// automatic name with the same name.
+func TestZoneView(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	phone := e.enroll(e.makeUserToken(laptop, user, "auto"), "phone")
+	view := func(a *agent) string {
+		t.Helper()
+		snap, err := e.srv.config(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := snap.bundles[a.id].GetDns()
+		var out []string
+		for _, r := range v.GetRecords() {
+			if r.GetType() == "A" {
+				out = append(out, r.GetName()+"="+r.GetValue())
+			}
+		}
+		return v.GetZone() + ": " + strings.Join(out, " ")
+	}
+	ip := func(a *agent) string {
+		var ip4 string
+		if err := e.state.QueryRow(`SELECT ip4 FROM devices WHERE id = ?`, a.id).Scan(&ip4); err != nil {
+			t.Fatal(err)
+		}
+		return ip4
+	}
+	node := "n1.home.internal=10.87.0.1"
+	if got, want := view(laptop), "home.internal: laptop.alice.home.internal="+ip(laptop)+" "+node; got != want {
+		t.Errorf("laptop without a policy: %q, want %q", got, want)
+	}
+	// The phone admits the laptop: the laptop sees the phone; the phone does not see the laptop.
+	if res := e.changeSet(laptop, op(&raftv1.SetPolicy{Text: "allow from device:laptop to device:phone icmp\n"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if got, want := view(laptop), "home.internal: laptop.alice.home.internal="+ip(laptop)+" "+node+
+		" phone.alice.home.internal="+ip(phone); got != want {
+		t.Errorf("laptop with the policy: %q, want %q", got, want)
+	}
+	if got, want := view(phone), "home.internal: "+node+" phone.alice.home.internal="+ip(phone); got != want {
+		t.Errorf("phone: %q, want %q", got, want)
+	}
+	// Admin records: in all views; one hides the automatic name of the phone.
+	if res := e.changeSet(laptop,
+		op(&raftv1.PutDNSRecord{Id: mustID(ids.DNSRecord), Name: "gitlab", Type: "A", Value: "10.87.0.99", TtlS: 300}),
+		op(&raftv1.PutDNSRecord{Id: mustID(ids.DNSRecord), Name: "phone.alice", Type: "A", Value: "10.87.0.98", TtlS: 300}),
+	); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if got, want := view(phone), "home.internal: gitlab.home.internal=10.87.0.99 "+node+" phone.alice.home.internal=10.87.0.98"; got != want {
+		t.Errorf("phone with admin records: %q, want %q", got, want)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	resp, err := (&adminService{e.srv}).ListDNSRecords(sctx, connect.NewRequest(&apiv1.ListDNSRecordsRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hides []string
+	for _, r := range resp.Msg.GetRecords() {
+		hides = append(hides, r.GetName()+":"+r.GetHides())
+	}
+	if got := strings.Join(hides, " "); resp.Msg.GetZone() != "home.internal" || got != "gitlab: phone.alice:phone.alice.home.internal" {
+		t.Errorf("ListDNSRecords: zone %q, %q", resp.Msg.GetZone(), got)
 	}
 }

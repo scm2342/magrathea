@@ -82,4 +82,18 @@ message ConfigBundle {
   bytes ca_bundle = 4; // PEM
   repeated bytes blocklist = 5; // certificate fingerprints
   int64 key_rotation_ms = 6; // the agent rotates its keys after this time (plans/02)
+  ZoneView dns = 7; // the zone view of this host (plans/21)
+}
+
+// ZoneView is the view of the overlay zone for one host: the names that it can reach, and the admin records.
+message ZoneView {
+  string zone = 1; // for example home.internal
+  repeated ZoneRecord records = 2; // sorted by name, type, value
+}
+
+message ZoneRecord {
+  string name = 1; // the full name without the final dot
+  string type = 2; // A, AAAA or CNAME
+  string value = 3;
+  uint32 ttl_s = 4;
 }

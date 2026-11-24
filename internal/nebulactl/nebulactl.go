@@ -85,7 +85,7 @@ func (cl *Client) Reload() error {
 // Tunnel is one entry of the hostmap (ctl list-hostmap).
 type Tunnel struct {
 	VpnAddrs      []string `json:"vpnAddrs"`
-	LocalIndex    uint32   `json:"localIndex"` // unique for each tunnel
+	LocalIndex    uint32   `json:"localIndex"`    // unique for each tunnel
 	CurrentRemote string   `json:"currentRemote"` // underlay address and port; empty or invalid without one
 	Cert          *struct {
 		Details struct {

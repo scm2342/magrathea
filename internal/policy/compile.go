@@ -127,6 +127,17 @@ func (c *HostConfig) YAML() []byte {
 	return b
 }
 
+// Admits reports whether an inbound rule of this host matches the host h, for any port and protocol: h can reach
+// this host under the policy. The zone view of h contains the names of such hosts (plans/21, question 43).
+func (c *HostConfig) Admits(h Host) bool {
+	for _, r := range c.Firewall.Inbound {
+		if r.Host == "any" || (r.Host != "" && r.Host == h.CertName) || (r.Group != "" && slices.Contains(h.Groups, r.Group)) {
+			return true
+		}
+	}
+	return false
+}
+
 // Hash returns the SHA-256 of YAML.
 func (c *HostConfig) Hash() [32]byte { return sha256.Sum256(c.YAML()) }
 

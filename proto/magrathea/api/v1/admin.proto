@@ -15,6 +15,7 @@ service AdminService {
   rpc ListAuditEvents(ListAuditEventsRequest) returns (ListAuditEventsResponse);
   rpc GetClusterStatus(GetClusterStatusRequest) returns (GetClusterStatusResponse);
   rpc ListProfiles(ListProfilesRequest) returns (ListProfilesResponse);
+  rpc ListDNSRecords(ListDNSRecordsRequest) returns (ListDNSRecordsResponse);
   // The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
   // token value; only its hash is in the state. The value is not stored and not logged.
   rpc MakeJoinDescriptor(MakeJoinDescriptorRequest) returns (MakeJoinDescriptorResponse);
@@ -139,4 +140,21 @@ message GetClusterStatusResponse {
   int64 replica_age_ms = 5; // staleness (plans/08)
   uint64 revision = 6;
   uint64 manifest_version = 7;
+}
+
+// An admin record of the overlay zone (plans/21).
+message DNSRecord {
+  string id = 1;
+  string name = 2; // relative to the zone
+  string type = 3;
+  string value = 4;
+  uint32 ttl_s = 5;
+  string hides = 6; // the automatic name that this record hides (a device or a node), or empty
+}
+
+message ListDNSRecordsRequest {}
+
+message ListDNSRecordsResponse {
+  string zone = 1;
+  repeated DNSRecord records = 2;
 }

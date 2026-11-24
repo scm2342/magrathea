@@ -397,6 +397,10 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_DeleteGroup{DeleteGroup: v}}
 	case *raftv1.SetGroupMembers:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetGroupMembers{SetGroupMembers: v}}
+	case *raftv1.PutDNSRecord:
+		return &raftv1.Operation{Op: &raftv1.Operation_PutDnsRecord{PutDnsRecord: v}}
+	case *raftv1.DeleteDNSRecord:
+		return &raftv1.Operation{Op: &raftv1.Operation_DeleteDnsRecord{DeleteDnsRecord: v}}
 	}
 	panic(fmt.Sprintf("admin: no operation for %T", m))
 }

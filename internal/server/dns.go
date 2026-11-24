@@ -1,0 +1,151 @@
+package server
+
+import (
+	"cmp"
+	"context"
+	"slices"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/policy"
+)
+
+// autoTTL is the TTL of the automatic names (plans/21).
+const autoTTL = 60
+
+// zoneNames are the names of the overlay zone at one index: the automatic names of each host, and the admin
+// records.
+type zoneNames struct {
+	zone  string
+	auto  map[string][]*apiv1.ZoneRecord // by host ID: A and AAAA of its automatic name
+	admin []*apiv1.ZoneRecord
+	// names of the admin records (full names): they hide automatic names with the same name
+	adminNames map[string]bool
+}
+
+// loadZoneNames reads the automatic names (devices: the name of the operational certificate; nodes:
+// <node>.<zone>) and the admin records.
+func (s *Server) loadZoneNames(ctx context.Context, n *networkInfo, model *policy.Model) (*zoneNames, error) {
+	z := &zoneNames{zone: n.zone, auto: map[string][]*apiv1.ZoneRecord{}, adminNames: map[string]bool{}}
+	addrs := map[string][2]string{}
+	nodeName := map[string]string{}
+	for _, q := range []string{`SELECT id, name, ip4, ip6 FROM nodes WHERE state = 'active'`,
+		`SELECT id, '', ip4, ip6 FROM devices WHERE state = 'active'`} {
+		rows, err := s.cfg.State.QueryContext(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id, name, ip4, ip6 string
+			if err := rows.Scan(&id, &name, &ip4, &ip6); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			addrs[id] = [2]string{ip4, ip6}
+			if name != "" {
+				nodeName[id] = name
+			}
+		}
+		rows.Close()
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT name, type, value, ttl_s FROM dns_records WHERE network_id = ?`, n.id)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		r := &apiv1.ZoneRecord{}
+		if err := rows.Scan(&r.Name, &r.Type, &r.Value, &r.TtlS); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		r.Name += "." + n.zone
+		z.admin = append(z.admin, r)
+		z.adminNames[r.Name] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, h := range model.Hosts {
+		if !h.Operational {
+			continue
+		}
+		name := h.CertName
+		if h.Server {
+			name = nodeName[h.ID] + "." + n.zone
+		}
+		a, ok := addrs[h.ID]
+		if !ok || z.adminNames[name] {
+			continue // no address yet, or hidden by an admin record
+		}
+		for i, typ := range []string{"A", "AAAA"} {
+			if a[i] != "" {
+				z.auto[h.ID] = append(z.auto[h.ID], &apiv1.ZoneRecord{Name: name, Type: typ, Value: a[i], TtlS: autoTTL})
+			}
+		}
+	}
+	return z, nil
+}
+
+// view returns the zone view of the host (plans/21, question 43): the own names, the names of the hosts that it
+// can reach under the compiled policy, and all admin records. Sorted, so that the configuration hash is stable.
+func (z *zoneNames) view(model *policy.Model, out *policy.Output, self policy.Host) *apiv1.ZoneView {
+	v := &apiv1.ZoneView{Zone: z.zone}
+	for _, h := range model.Hosts {
+		if h.ID == self.ID || (self.Operational && out.Hosts[h.ID] != nil && out.Hosts[h.ID].Admits(self)) {
+			v.Records = append(v.Records, z.auto[h.ID]...)
+		}
+	}
+	v.Records = append(v.Records, z.admin...)
+	slices.SortFunc(v.Records, func(a, b *apiv1.ZoneRecord) int {
+		return cmp.Or(cmp.Compare(a.GetName(), b.GetName()), cmp.Compare(a.GetType(), b.GetType()),
+			cmp.Compare(a.GetValue(), b.GetValue()))
+	})
+	v.Records = slices.CompactFunc(v.Records, func(a, b *apiv1.ZoneRecord) bool {
+		return a.GetName() == b.GetName() && a.GetType() == b.GetType() && a.GetValue() == b.GetValue()
+	})
+	return v
+}
+
+// ListDNSRecords returns the admin records of the zone (plans/21). A record that hides an automatic name says so.
+func (a *adminService) ListDNSRecords(ctx context.Context, _ *connect.Request[apiv1.ListDNSRecordsRequest]) (*connect.Response[apiv1.ListDNSRecordsResponse], error) {
+	s := a.s
+	if _, err := s.caller(ctx, readRoles); err != nil {
+		return nil, err
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// The automatic names, without the hiding by admin records.
+	auto := map[string]bool{}
+	for _, q := range []string{`SELECT name || '.' || ? FROM nodes WHERE state = 'active'`,
+		`SELECT d.name || '.' || coalesce(u.login || '.', '') || ? FROM devices d LEFT JOIN users u ON u.id = d.owner_user_id
+			WHERE d.state = 'active'`} {
+		names, err := column(ctx, s.cfg.State, q, n.zone)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range names {
+			auto[name] = true
+		}
+	}
+	resp := &apiv1.ListDNSRecordsResponse{Zone: n.zone}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, name, type, value, ttl_s FROM dns_records WHERE network_id = ?
+		ORDER BY name, type, value`, n.id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		r := &apiv1.DNSRecord{}
+		if err := rows.Scan(&r.Id, &r.Name, &r.Type, &r.Value, &r.TtlS); err != nil {
+			return nil, err
+		}
+		if full := r.GetName() + "." + n.zone; auto[full] {
+			r.Hides = full
+		}
+		resp.Records = append(resp.Records, r)
+	}
+	return connect.NewResponse(resp), rows.Err()
+}

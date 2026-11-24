@@ -53,6 +53,9 @@ const (
 	// AdminServiceListProfilesProcedure is the fully-qualified name of the AdminService's ListProfiles
 	// RPC.
 	AdminServiceListProfilesProcedure = "/magrathea.api.v1.AdminService/ListProfiles"
+	// AdminServiceListDNSRecordsProcedure is the fully-qualified name of the AdminService's
+	// ListDNSRecords RPC.
+	AdminServiceListDNSRecordsProcedure = "/magrathea.api.v1.AdminService/ListDNSRecords"
 	// AdminServiceMakeJoinDescriptorProcedure is the fully-qualified name of the AdminService's
 	// MakeJoinDescriptor RPC.
 	AdminServiceMakeJoinDescriptorProcedure = "/magrathea.api.v1.AdminService/MakeJoinDescriptor"
@@ -67,6 +70,7 @@ type AdminServiceClient interface {
 	ListAuditEvents(context.Context, *connect.Request[v1.ListAuditEventsRequest]) (*connect.Response[v1.ListAuditEventsResponse], error)
 	GetClusterStatus(context.Context, *connect.Request[v1.GetClusterStatusRequest]) (*connect.Response[v1.GetClusterStatusResponse], error)
 	ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
+	ListDNSRecords(context.Context, *connect.Request[v1.ListDNSRecordsRequest]) (*connect.Response[v1.ListDNSRecordsResponse], error)
 	// The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
 	// token value; only its hash is in the state. The value is not stored and not logged.
 	MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error)
@@ -125,6 +129,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ListProfiles")),
 			connect.WithClientOptions(opts...),
 		),
+		listDNSRecords: connect.NewClient[v1.ListDNSRecordsRequest, v1.ListDNSRecordsResponse](
+			httpClient,
+			baseURL+AdminServiceListDNSRecordsProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListDNSRecords")),
+			connect.WithClientOptions(opts...),
+		),
 		makeJoinDescriptor: connect.NewClient[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse](
 			httpClient,
 			baseURL+AdminServiceMakeJoinDescriptorProcedure,
@@ -143,6 +153,7 @@ type adminServiceClient struct {
 	listAuditEvents    *connect.Client[v1.ListAuditEventsRequest, v1.ListAuditEventsResponse]
 	getClusterStatus   *connect.Client[v1.GetClusterStatusRequest, v1.GetClusterStatusResponse]
 	listProfiles       *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
+	listDNSRecords     *connect.Client[v1.ListDNSRecordsRequest, v1.ListDNSRecordsResponse]
 	makeJoinDescriptor *connect.Client[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse]
 }
 
@@ -181,6 +192,11 @@ func (c *adminServiceClient) ListProfiles(ctx context.Context, req *connect.Requ
 	return c.listProfiles.CallUnary(ctx, req)
 }
 
+// ListDNSRecords calls magrathea.api.v1.AdminService.ListDNSRecords.
+func (c *adminServiceClient) ListDNSRecords(ctx context.Context, req *connect.Request[v1.ListDNSRecordsRequest]) (*connect.Response[v1.ListDNSRecordsResponse], error) {
+	return c.listDNSRecords.CallUnary(ctx, req)
+}
+
 // MakeJoinDescriptor calls magrathea.api.v1.AdminService.MakeJoinDescriptor.
 func (c *adminServiceClient) MakeJoinDescriptor(ctx context.Context, req *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error) {
 	return c.makeJoinDescriptor.CallUnary(ctx, req)
@@ -195,6 +211,7 @@ type AdminServiceHandler interface {
 	ListAuditEvents(context.Context, *connect.Request[v1.ListAuditEventsRequest]) (*connect.Response[v1.ListAuditEventsResponse], error)
 	GetClusterStatus(context.Context, *connect.Request[v1.GetClusterStatusRequest]) (*connect.Response[v1.GetClusterStatusResponse], error)
 	ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
+	ListDNSRecords(context.Context, *connect.Request[v1.ListDNSRecordsRequest]) (*connect.Response[v1.ListDNSRecordsResponse], error)
 	// The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
 	// token value; only its hash is in the state. The value is not stored and not logged.
 	MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error)
@@ -249,6 +266,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ListProfiles")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceListDNSRecordsHandler := connect.NewUnaryHandler(
+		AdminServiceListDNSRecordsProcedure,
+		svc.ListDNSRecords,
+		connect.WithSchema(adminServiceMethods.ByName("ListDNSRecords")),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminServiceMakeJoinDescriptorHandler := connect.NewUnaryHandler(
 		AdminServiceMakeJoinDescriptorProcedure,
 		svc.MakeJoinDescriptor,
@@ -271,6 +294,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceGetClusterStatusHandler.ServeHTTP(w, r)
 		case AdminServiceListProfilesProcedure:
 			adminServiceListProfilesHandler.ServeHTTP(w, r)
+		case AdminServiceListDNSRecordsProcedure:
+			adminServiceListDNSRecordsHandler.ServeHTTP(w, r)
 		case AdminServiceMakeJoinDescriptorProcedure:
 			adminServiceMakeJoinDescriptorHandler.ServeHTTP(w, r)
 		default:
@@ -308,6 +333,10 @@ func (UnimplementedAdminServiceHandler) GetClusterStatus(context.Context, *conne
 
 func (UnimplementedAdminServiceHandler) ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListProfiles is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListDNSRecords(context.Context, *connect.Request[v1.ListDNSRecordsRequest]) (*connect.Response[v1.ListDNSRecordsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListDNSRecords is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error) {

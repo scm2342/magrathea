@@ -375,3 +375,36 @@ func TestProperties(t *testing.T) {
 		}
 	}
 }
+
+// TestAdmits: the hosts that a host can reach (the zone view, plans/21).
+func TestAdmits(t *testing.T) {
+	m := homeModel()
+	p, err := Parse("allow from group:ops to group:db tcp/5432\nallow from user:alice to device:nas tcp/445\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Compile(p, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := map[string]Host{}
+	for _, h := range m.Hosts {
+		host[h.ID] = h
+	}
+	for _, c := range []struct {
+		target, from string
+		want         bool
+	}{
+		{"dev_db", "dev_ops", true},
+		{"dev_db", "dev_laptop", false},
+		{"dev_nas", "dev_laptop", true},
+		{"dev_nas", "dev_ops", false},
+		{"nod_1", "dev_laptop", true}, // the API of the node: each member
+		{"nod_1", "dev_kiosk", false}, // only the bootstrap certificate: not a member
+		{"dev_laptop", "dev_ops", false},
+	} {
+		if got := out.Hosts[c.target].Admits(host[c.from]); got != c.want {
+			t.Errorf("%s admits %s: %v, want %v", c.target, c.from, got, c.want)
+		}
+	}
+}

@@ -40,6 +40,10 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   policy set <file>
   policy show
   audit list [-since 24h]  the replicated audit events (the newest some seconds later)
+  dns record list                     the admin records of the overlay zone
+  dns record add -name <name> -type A|AAAA|CNAME -value <value> [-ttl 300]
+                                      <name> is relative to the zone (gitlab → gitlab.<zone>)
+  dns record remove <name> [-type T] [-value V]
 
 Change sets (magrathea change …):
   list [-n 20]          the newest revisions (hash chain checked)
@@ -219,6 +223,8 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 				e.GetAction(), e.GetActor(), e.GetTarget(), e.GetDetailsJson())
 		}
 		return nil
+	case "dns record":
+		return dnsRecord(ctx, c, args, stdout, stderr, applied)
 	case "policy show":
 		p, err := c.Policy(ctx)
 		if err == nil {
@@ -356,4 +362,66 @@ func reviewer(stdout io.Writer, yes bool) func(*apiv1.Effects) error {
 		}
 		return nil
 	}
+}
+
+// dnsRecord runs `admin dns record add|remove|list` (plans/21).
+func dnsRecord(ctx context.Context, c *admin.Client, args []string, stdout, stderr io.Writer,
+	applied func(uint64, error) error) error {
+	if len(args) < 1 {
+		return errUsage
+	}
+	fs := flag.NewFlagSet("dns record "+args[0], flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	name := fs.String("name", "", "name relative to the zone")
+	typ := fs.String("type", "", "A, AAAA or CNAME")
+	value := fs.String("value", "", "address, or the target name of a CNAME")
+	ttl := fs.Uint("ttl", 300, "TTL in seconds")
+	switch args[0] {
+	case "list":
+		zone, records, err := c.DNSRecords(ctx)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Zone %s\n", zone)
+		for _, r := range records {
+			line := fmt.Sprintf("%-30s %-6s %-40s %d", r.GetName(), r.GetType(), r.GetValue(), r.GetTtlS())
+			if r.GetHides() != "" {
+				line += "  (hides the automatic name " + r.GetHides() + ")"
+			}
+			fmt.Fprintln(stdout, line)
+		}
+		return nil
+	case "add":
+		if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 || *name == "" || *typ == "" || *value == "" {
+			return errUsage
+		}
+		id, err := c.NewID(ids.DNSRecord)
+		if err != nil {
+			return err
+		}
+		return applied(c.Submit(ctx, admin.Op(&raftv1.PutDNSRecord{Id: id, Name: *name, Type: strings.ToUpper(*typ),
+			Value: *value, TtlS: uint32(*ttl)})))
+	case "remove":
+		if len(args) < 2 {
+			return errUsage
+		}
+		if err := fs.Parse(args[2:]); err != nil || fs.NArg() != 0 {
+			return errUsage
+		}
+		_, records, err := c.DNSRecords(ctx)
+		if err != nil {
+			return err
+		}
+		var ops []*raftv1.Operation
+		for _, r := range records {
+			if r.GetName() == args[1] && (*typ == "" || strings.EqualFold(r.GetType(), *typ)) && (*value == "" || r.GetValue() == *value) {
+				ops = append(ops, admin.Op(&raftv1.DeleteDNSRecord{Id: r.GetId()}))
+			}
+		}
+		if len(ops) == 0 {
+			return fmt.Errorf("no DNS record %s", args[1])
+		}
+		return applied(c.Submit(ctx, ops...))
+	}
+	return errUsage
 }

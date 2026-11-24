@@ -69,6 +69,19 @@ func (c *Client) Policy(ctx context.Context) (*apiv1.GetPolicyResponse, error) {
 	return out, err
 }
 
+// DNSRecords returns the zone and the admin records of the overlay zone (plans/21).
+func (c *Client) DNSRecords(ctx context.Context) (string, []*apiv1.DNSRecord, error) {
+	var out *apiv1.ListDNSRecordsResponse
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.ListDNSRecords(ctx, connect.NewRequest(&apiv1.ListDNSRecordsRequest{}))
+		if err == nil {
+			out = resp.Msg
+		}
+		return err
+	})
+	return out.GetZone(), out.GetRecords(), err
+}
+
 // RiskName is the name of the risk class of the effects: low, medium, high or critical.
 func RiskName(e *apiv1.Effects) string {
 	return strings.ToLower(strings.TrimPrefix(e.GetRiskClass().String(), "RISK_CLASS_"))
