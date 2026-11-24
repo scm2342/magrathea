@@ -90,7 +90,10 @@ the own user in the mode `approval`.
 
 ## Steps of 0.5
 
-- 0.5a: `magrathea mcp` with the read tools, and `magrathea mcp --local`.
+- 0.5a (done): `magrathea mcp` with the read tools, and `magrathea mcp -local`. Technical defaults: go-sdk
+  v1.8.0; typed tools (`mcp.AddTool`, the SDK makes the JSON schemas and the structured result); the tool
+  descriptions say which values are untrusted; without a session, a tool returns an error with the hint
+  `magrathea login`. The flag is `-local` (Go flags; `--local` also works).
 - 0.5b: the analyze tools (`ExplainReachability`, the preview of a policy draft).
 - 0.5c: the propose tools: change sets without an approval, `ChangeSet.origin`, the origin in the review and the
   badge.

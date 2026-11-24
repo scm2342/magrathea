@@ -1,0 +1,166 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+)
+
+var now = time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+
+type fake struct {
+	noSession bool
+}
+
+func (f *fake) auth() error {
+	if f.noSession {
+		return connect.NewError(connect.CodeUnauthenticated, errors.New("no session"))
+	}
+	return nil
+}
+
+func (f *fake) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
+	return &apiv1.WhoAmIResponse{UserId: "usr_alice", Login: "alice", Roles: []string{"owner"}, DeviceId: "dev_1",
+		Session: &signv1.Session{ExpiresMs: now.Add(time.Hour).UnixMilli()}}, nil
+}
+func (f *fake) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) {
+	return &localv1.GetStatusResponse{DeviceId: "dev_1", DeviceName: "laptop", NetworkName: "home", DeviceState: "active",
+		NebulaRunning: true, Tunnels: []*localv1.LocalTunnel{{Name: "n1", OverlayAddresses: []string{"10.87.0.1"}}},
+		Dns: &localv1.LocalDNS{Mode: "split", Zone: "home.internal", ResolvedDetail: "systemd-resolved sends home.internal to the stub resolver"}}, nil
+}
+func (f *fake) Devices(context.Context) ([]*apiv1.Device, error) {
+	return []*apiv1.Device{
+		{Name: "db", Id: "dev_2", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Owner: "profile:servers",
+			OperationalNotAfterMs: now.Add(5 * time.Hour).UnixMilli()},
+		{Name: "laptop", Id: "dev_1", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Owner: "alice", Ip4: "10.87.0.16",
+			OperationalNotAfterMs: now.Add(30 * time.Hour).UnixMilli()},
+	}, f.auth()
+}
+func (f *fake) Users(context.Context) ([]*apiv1.User, error) {
+	return []*apiv1.User{{Id: "usr_alice", Login: "alice", DisplayName: "Alice Liddell", Roles: []string{"owner"}, State: "active"}}, f.auth()
+}
+func (f *fake) Groups(context.Context) ([]*apiv1.Group, error) { return nil, f.auth() }
+func (f *fake) Policy(context.Context) (*apiv1.GetPolicyResponse, error) {
+	return &apiv1.GetPolicyResponse{Text: "allow from user:alice to device:db tcp/22\n", Revision: 4}, f.auth()
+}
+func (f *fake) AuditEvents(context.Context, time.Time) ([]*apiv1.AuditEvent, error) { return nil, f.auth() }
+func (f *fake) Revisions(context.Context, uint32) ([]*apiv1.Revision, error)     { return nil, f.auth() }
+func (f *fake) ChangeSets(context.Context, apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
+	return nil, f.auth()
+}
+func (f *fake) DNSRecords(context.Context) (string, []*apiv1.DNSRecord, error) {
+	return "home.internal", []*apiv1.DNSRecord{{Name: "gitlab", Type: "A", Value: "10.87.0.99", TtlS: 300}}, f.auth()
+}
+
+func connect2(t *testing.T, b Backend, o Options) *mcp.ClientSession {
+	t.Helper()
+	o.Now = func() time.Time { return now }
+	ctx := context.Background()
+	st, ct := mcp.NewInMemoryTransports()
+	if _, err := NewServer(b, o).Connect(ctx, st, nil); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test client", Version: "1"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cs.Close() })
+	return cs
+}
+
+func toolNames(t *testing.T, cs *mcp.ClientSession) []string {
+	t.Helper()
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tool := range res.Tools {
+		names = append(names, tool.Name)
+		if a := tool.Annotations; a == nil || !a.ReadOnlyHint {
+			t.Errorf("%s is not read only", tool.Name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+func call(t *testing.T, cs *mcp.ClientSession, name string, args any) (string, bool) {
+	t.Helper()
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	var text []string
+	for _, c := range res.Content {
+		if tc, ok := c.(*mcp.TextContent); ok {
+			text = append(text, tc.Text)
+		}
+	}
+	if res.StructuredContent != nil {
+		b, _ := json.Marshal(res.StructuredContent)
+		text = append(text, string(b))
+	}
+	return strings.Join(text, "\n"), res.IsError
+}
+
+// TestLocal: `magrathea mcp --local` has only the state of the own device (question 92).
+func TestLocal(t *testing.T) {
+	cs := connect2(t, &fake{noSession: true}, Options{Local: true})
+	if got := toolNames(t, cs); strings.Join(got, " ") != "device_status" {
+		t.Fatalf("tools %v", got)
+	}
+	out, isErr := call(t, cs, "device_status", map[string]any{})
+	if isErr || !strings.Contains(out, `"device":"laptop"`) || !strings.Contains(out, `"peer":"n1"`) ||
+		!strings.Contains(out, "systemd-resolved sends home.internal") {
+		t.Errorf("device_status: %s", out)
+	}
+}
+
+// TestReadTools: the read tools, data minimization (plans/22), and the hint without a session.
+func TestReadTools(t *testing.T) {
+	f := &fake{}
+	cs := connect2(t, f, Options{})
+	want := []string{"device_status", "get_policy", "list_audit_events", "list_certificate_expiry", "list_devices",
+		"list_dns_records", "list_groups", "list_proposals", "list_revisions", "list_users", "whoami"}
+	if got := toolNames(t, cs); !slices.Equal(got, want) {
+		t.Fatalf("tools %v, want %v", got, want)
+	}
+	for name, parts := range map[string][]string{
+		"whoami":                  {`"login":"alice"`, `"roles":["owner"]`},
+		"list_devices":            {`"name":"db"`, `"ipv4":"10.87.0.16"`, `"owner":"profile:servers"`},
+		"get_policy":              {`allow from user:alice to device:db tcp/22`, `"revision":4`},
+		"list_dns_records":        {`"zone":"home.internal"`, `"name":"gitlab"`},
+		"list_certificate_expiry": {`{"devices":[{"device":"db","remaining":"5h0m0s"`},
+	} {
+		out, isErr := call(t, cs, name, map[string]any{})
+		for _, p := range parts {
+			if isErr || !strings.Contains(out, p) {
+				t.Errorf("%s without %q: %s", name, p, out)
+			}
+		}
+	}
+	// Display names only with -show names.
+	if out, _ := call(t, cs, "list_users", map[string]any{}); strings.Contains(out, "Liddell") || !strings.Contains(out, `"login":"alice"`) {
+		t.Errorf("list_users shows the display name: %s", out)
+	}
+	shown := connect2(t, f, Options{Show: map[string]bool{"names": true}})
+	if out, _ := call(t, shown, "list_users", map[string]any{}); !strings.Contains(out, "Alice Liddell") {
+		t.Errorf("list_users with names: %s", out)
+	}
+	// Without a session: an error with the hint.
+	f.noSession = true
+	if out, isErr := call(t, cs, "list_devices", map[string]any{}); !isErr || !strings.Contains(out, "magrathea login") {
+		t.Errorf("without a session: %v %s", isErr, out)
+	}
+}

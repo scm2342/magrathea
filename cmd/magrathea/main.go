@@ -51,6 +51,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return adminMain(args[1:], stdout, stderr)
 	case "tui":
 		return tuiMain(args[1:], stderr)
+	case "mcp":
+		return mcpMain(args[1:], stderr)
 	case "change":
 		return changeMain(args[1:], stdout, stderr)
 	case "up":
@@ -100,6 +102,7 @@ Commands:
   login     log in with password and TOTP (or -recovery); logout, whoami
   change    list, show, approve and reject change sets; list and roll back revisions
   tui       the terminal frontend: this device, and the daily administration (needs a terminal)
+  mcp       the MCP server for an AI tool through stdio (-local: only this device, without a login)
   version   print the version
 `)
 }

@@ -406,6 +406,23 @@ With systemd-resolved, each device resolves the names of the overlay zone (`<net
 - `magrathea status` shows the state (`DNS:`). To turn it off on a device: `magrathea agent -dns=false`, or the
   NixOS option `services.magrathea.agent.dns = false`.
 
+### The MCP server (in development for release 0.5)
+
+`magrathea mcp` is an MCP server through stdio for an AI tool on this device (for example Claude Code or another
+MCP client). It uses the session of `magrathea login` and has the permissions of the user, never more. Example
+configuration of an MCP client:
+
+```json
+{ "mcpServers": { "magrathea": { "command": "magrathea", "args": ["mcp"] } } }
+```
+
+- Tools now: `whoami`, `device_status`, `list_devices`, `list_users`, `list_groups`, `get_policy`,
+  `list_certificate_expiry`, `list_audit_events`, `list_revisions`, `list_proposals`, `list_dns_records`. All are
+  read only. The analyze and propose tools come in the next steps of release 0.5.
+- `magrathea mcp -local`: only the state of this device (`device_status`), without a login.
+- The display names of users are hidden; `-show names` shows them to the AI.
+- Secrets (keys, the values of join tokens) never go through MCP.
+
 ### The TUI
 
 ```sh
