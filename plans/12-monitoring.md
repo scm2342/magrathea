@@ -113,7 +113,8 @@ and connects to all server nodes through Nebula. It needs the `monitor` permissi
 
 ```
 magrathea monitor serve                 # expose the telemetry of all servers locally
-  --prometheus 127.0.0.1:9464           #   /metrics: metrics of all nodes, with the label node=<name>
+  --prometheus 127.0.0.1:9466           #   /metrics: metrics of all nodes, with the label node=<name>
+                                        #   (release 0.6: -listen; 9466, because 9464 is the node /metrics)
                                         #   /sd: Prometheus HTTP service discovery for the nodes (through this proxy)
   --otlp-forward http://localhost:4317  #   send the logs and spans of all nodes to a local collector
 magrathea monitor logs  [--node all] [--level warn] [--component raft] [--follow] [--json]

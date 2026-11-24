@@ -57,6 +57,9 @@ type Config struct {
 	// Fresh returns the last time when the state of this node was confirmed current (plans/08 G3); nil: always now
 	// (one node without Raft in the tests).
 	Fresh func() time.Time
+	// The telemetry of the node for the monitoring API (plans/12): its metrics and its log ring buffer.
+	Gatherer prometheus.Gatherer
+	Ring     *telemetry.Ring
 	// Recheck checks the freshness now (raftnode.CheckFresh) before a stale node refuses a renewal: after the
 	// start, the periodic check has not run yet.
 	Recheck func() bool
@@ -155,6 +158,8 @@ func (s *Server) Handler() http.Handler {
 	path, h = apiv1connect.NewChangeServiceHandler(&changeService{s})
 	mux.Handle(path, s.authenticate(h))
 	path, h = apiv1connect.NewAuthServiceHandler(&authService{s})
+	mux.Handle(path, s.authenticate(h))
+	path, h = apiv1connect.NewMonitorServiceHandler(&monitorService{s: s})
 	mux.Handle(path, s.authenticate(h))
 	health := telemetry.HealthHandler(s.Ready)
 	mux.Handle("GET /healthz", health)

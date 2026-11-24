@@ -603,6 +603,19 @@ The metrics of the node can require a bearer token (`magrathea server run -metri
 are JSON on stderr (journald); use `-log-format text` and `-log-level debug` for more detail. Refer to
 [plan 12](plans/12-monitoring.md).
 
+`magrathea monitor` shows the telemetry of all server nodes on your device, through your session (the roles
+`owner`, `admin`, `viewer`, or `monitor` for telemetry only). Each node writes the first call of a session to the
+audit log.
+
+```sh
+magrathea monitor logs -level warn -follow     # the recent logs of all nodes (their memory, 5000 lines each)
+magrathea monitor top                          # nodes, leader, quorum, staleness, renewals, anomalies
+magrathea monitor serve                        # Prometheus: http://127.0.0.1:9466/metrics (label node), /sd
+```
+
+`serve` listens only on a loopback address and needs the bearer token in `~/.config/magrathea/monitor.token`
+(it makes the file with mode 0600).
+
 ## Development
 
 You need Nix with flakes. The devshell has Go, the linters, the pinned Nebula and the release tools:

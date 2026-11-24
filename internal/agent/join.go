@@ -299,6 +299,16 @@ func (a *Agent) targets() []target {
 	return out
 }
 
+type nodeKey struct{}
+
+// WithNode limits the API calls of ctx to the server node id (`magrathea monitor`: each node on its own).
+func WithNode(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, nodeKey{}, id)
+}
+
+// NodeFrom returns the node of WithNode, or "".
+func NodeFrom(ctx context.Context) string { id, _ := ctx.Value(nodeKey{}).(string); return id }
+
 func (c *client) http(t target) *http.Client {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -366,7 +376,11 @@ func (a *Agent) CallAs(ctx context.Context, osUser, session string, fn func(h *h
 	c := a.newClient()
 	c.osUser, c.session = osUser, session
 	var err error
+	only := NodeFrom(ctx)
 	for _, t := range a.targets() {
+		if only != "" && t.node != only {
+			continue
+		}
 		err = fn(c.http(t), t.base)
 		if !retryable(ctx, err) {
 			if err == nil {

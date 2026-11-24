@@ -41,7 +41,7 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b] [-strict-outbound]
               [-key-rotation 8760h]
   group create <name>
-  user create -login <login> [-name <display name>] [-roles owner,admin,approver,viewer]
+  user create -login <login> [-name <display name>] [-roles owner,admin,approver,viewer,monitor]
   user list
   user roles <login> [<role> …]       set the roles (no role: only the own devices)
   user disable|enable <login>
@@ -143,7 +143,7 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		fs.SetOutput(stderr)
 		login := fs.String("login", "", "login of the new user (DNS label)")
 		name := fs.String("name", "", "display name")
-		roles := fs.String("roles", "", "roles, separated by commas (owner, admin, approver, viewer)")
+		roles := fs.String("roles", "", "roles, separated by commas (owner, admin, approver, viewer, monitor)")
 		if err := fs.Parse(args); err != nil || *login == "" || fs.NArg() != 0 {
 			return errUsage
 		}

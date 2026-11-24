@@ -458,9 +458,17 @@ type RunOptions struct {
 	OnLeader func()
 }
 
+// logRingSize: the recent log records that a node keeps in memory (plans/12).
+const logRingSize = 5000
+
 // RunWith runs the node until ctx ends.
 func RunWith(ctx context.Context, dir string, o RunOptions) error {
-	log := o.Logger
+	if o.Logger == nil {
+		o.Logger = slog.Default()
+	}
+	// The ring buffer of the recent logs for `magrathea monitor logs` (plans/12).
+	ring := telemetry.NewRing(logRingSize)
+	log := slog.New(ring.Handler(o.Logger.Handler()))
 	cfg, err := LoadConfig(dir)
 	if err != nil {
 		return err
@@ -496,6 +504,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	if err != nil {
 		return err
 	}
+	rt.srv.SetTelemetry(reg, ring)
 	defer rt.close()
 	peers.setDB(rt.srv.StateDB())
 	rt.reachable = func(id string) bool {

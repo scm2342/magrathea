@@ -95,7 +95,8 @@ Rules of `Apply` (Phase 1 step 4b, `internal/fsm`):
   version 1, the owner (state `invited`), the owner invitation (a single-use user token for the owner), the empty
   policy (default deny, 17) and revision 0.
 - Network prefixes: `cidr4` is a masked IPv4 prefix from /8 to /24; `cidr6` is a masked IPv6 /64.
-- Roles that the FSM knows: `owner`, `admin`, `approver`, `viewer` (11, 13).
+- Roles that the FSM knows: `owner`, `admin`, `approver`, `viewer` (11, 13), and `monitor` (12, release 0.6: only
+  the telemetry of the nodes, `magrathea monitor`).
 - **Revision hash**: SHA-256 of `"magrathea/v1/revision" 0x00 network_id 0x00 uint64be(number) uint8(len(prev))
   prev SHA-256(content)`. `content` is the payload of the command as it is in the log: `ApplyChangeSet` (signed
   change set, approvals, time), or `InitNetwork` for revision 0.

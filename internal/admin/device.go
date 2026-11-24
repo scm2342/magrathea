@@ -95,7 +95,11 @@ func (s *Socket) Call(ctx context.Context, session string, fn func(h *http.Clien
 		}
 	}
 	var err error
+	only := agent.NodeFrom(ctx)
 	for _, t := range targets {
+		if only != "" && t.GetNodeId() != only {
+			continue
+		}
 		h := &http.Client{Transport: &apiclient.SigningTransport{Base: apiclient.Pinned(t.GetPins()), Header: header(t.GetNodeId()),
 			Session: session}}
 		err = fn(h, t.GetBase())

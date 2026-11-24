@@ -1,0 +1,45 @@
+// The monitoring API of a server node (plans/12: `magrathea monitor`). Owners, admins, viewers and the role
+// monitor. It supplies telemetry only.
+syntax = "proto3";
+
+package magrathea.api.v1;
+
+option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
+
+service MonitorService {
+  // The metrics of this node (Prometheus text format).
+  rpc GetMetrics(GetMetricsRequest) returns (GetMetricsResponse);
+  // The recent logs of this node from its ring buffer; with follow, also the new ones (for a limited time; the
+  // client continues with since_seq).
+  rpc StreamLogs(StreamLogsRequest) returns (stream StreamLogsResponse);
+}
+
+message GetMetricsRequest {}
+
+message GetMetricsResponse {
+  string node_id = 1;
+  string node_name = 2;
+  bytes text = 3;
+}
+
+message StreamLogsRequest {
+  string min_level = 1; // debug, info, warn, error (default info)
+  string component = 2; // empty: all
+  bool follow = 3;
+  uint64 since_seq = 4; // only the records after it
+}
+
+message StreamLogsResponse {
+  LogEntry entry = 1;
+}
+
+message LogEntry {
+  uint64 seq = 1;
+  int64 time_ms = 2;
+  string level = 3;
+  string message = 4;
+  string component = 5;
+  map<string, string> attrs = 6;
+  string node_id = 7;
+  string node_name = 8;
+}

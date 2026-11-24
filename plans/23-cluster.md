@@ -321,5 +321,20 @@ offline root, because the admin does not know the keys of the new node at the in
     for a rollback change set.
   - `magrathea admin rollout status` shows it (`GetRollout`); a halted rollout increments the alert counter
     `rollout_halted`.
-- 0.6h: `magrathea monitor`, OTLP, dashboards, alert rules, `nix run .#monitoring-stack`.
+- 0.6h: `magrathea monitor`, OTLP, dashboards, alert rules, `nix run .#monitoring-stack`. The parts:
+  - 0.6h1 (done): the monitoring API and `magrathea monitor logs|top|serve` (12). Technical defaults:
+    - Each node keeps its recent logs in a ring buffer (5000 records; `telemetry.Ring`, a `slog` handler in front
+      of the normal one). `MonitorService` on the API port: `GetMetrics` (the Prometheus text of the node) and
+      `StreamLogs` (the ring; with follow at most 10 minutes, then the client continues with `since_seq`).
+    - The monitor permission: the roles `owner`, `admin`, `viewer`, and the new role `monitor` (telemetry only,
+      not the state). Each node writes the first call of each session to the audit log (`monitor.session`).
+    - The client calls each node on its own (`agent.WithNode`: only the targets of that node).
+    - `monitor serve`: default `127.0.0.1:9466` (9464 and 9465 are the node and the agent), only a loopback
+      address; `/metrics` (all nodes, label `node`, and `magrathea_monitor_node_up`), `/metrics/<node>`, `/sd`
+      (Prometheus HTTP service discovery to the local paths); each request needs the bearer token of
+      `~/.config/magrathea/monitor.token` (made with mode 0600). The Unix socket of 12 comes later.
+    - `monitor top` reads the metrics of each node: leader, quorum, applied index, staleness, renewals,
+      anomalies, open local revocations.
+  - 0.6h2: Prometheus alert rules, Grafana dashboards, `nix run .#monitoring-stack`.
+  - 0.6h3: traces, the OTLP export, and the MCP tools for telemetry.
 - 0.6i: the resilience matrix of 08 as VM tests in `check`; documentation; release 0.6.0.

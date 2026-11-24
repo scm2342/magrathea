@@ -27,7 +27,8 @@ func validZone(s string) bool {
 }
 
 // Roles that the FSM knows (plans/11, plans/13).
-var knownRoles = map[string]bool{"owner": true, "admin": true, "approver": true, "viewer": true}
+var knownRoles = map[string]bool{"owner": true, "admin": true, "approver": true, "viewer": true,
+	"monitor": true} // monitor: only telemetry (plans/12, step 0.6h1)
 
 func checkRoles(roles []string) error {
 	seen := map[string]bool{}
