@@ -78,7 +78,15 @@ defaults.
 - 0.6a (done, `plans/spikes/raftcluster.md`): spike: nodes with hashicorp/raft over the mTLS transport (one
   process, loopback; real networks in the VM tests of 0.6i); election, partition 2/1, the loss of 2 of 3 voters
   with `RecoverCluster`, a snapshot to a new node.
-- 0.6b: the Raft network transport and the cluster service (forwarding) in `magrathea server`.
+- 0.6b (done): the Raft network transport and the forwarding in `magrathea server`. Technical defaults: package
+  `internal/cluster`: the TLS listener of the API splits the connections by ALPN (`magrathea-raft/1`,
+  `magrathea-forward/1`, else HTTP/1.1 and HTTP/2); the cluster protocols need a client certificate whose pin is
+  a node of the replicated state, and the dialer checks the pin of the other node. Forwarding: one length-prefixed
+  entry and a JSON result on its own connection; the leader applies it with `ApplyLocal` (no second forwarding).
+  `raftnode.Apply` on a follower forwards to the known leader. `server init` keeps the transport in memory. The
+  addresses of a node: its overlay address, then the hosts of its Nebula endpoints, with the API port of this
+  node, until the join (0.6c) stores the API port of each node. `net/http` serves HTTP/2 on connections of the
+  mux only when its TLS configuration lists `h2` (`Mux.ServeHTTP`).
 - 0.6c: node invitation and join; the manifest with the new node (root or voter majority); lighthouses and
   endpoints of all nodes in the configuration.
 - 0.6d: node versions and the feature gate; voter management; promote, demote, remove a node (the CA goes to

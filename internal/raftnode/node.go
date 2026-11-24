@@ -42,9 +42,14 @@ type Config struct {
 	FSM       *fsm.FSM // state machine on DB
 	DB        *sql.DB  // state database (store.KindState)
 	Bootstrap bool     // make a new cluster with this node as the only voter if there is no Raft state
+	Join      bool     // start without Raft state: the leader adds this node (plans/23)
 	LogOutput io.Writer
 	// Tune changes the Raft configuration (tests use shorter timeouts). Optional.
 	Tune func(*raft.Config)
+	// Transport is the network between the nodes (plans/23: internal/cluster); nil: in memory (one node).
+	Transport raft.Transport
+	// Forward sends an entry to the leader on another node and returns its result (plans/23); nil: no forwarding.
+	Forward func(ctx context.Context, leaderID string, entry []byte) (fsm.Result, error)
 }
 
 // Node is one member of the Raft cluster.
@@ -52,6 +57,7 @@ type Node struct {
 	raft    *raft.Raft
 	wal     *wal.WAL
 	adapter *adapter
+	forward func(ctx context.Context, leaderID string, entry []byte) (fsm.Result, error)
 }
 
 // Open starts the node.
@@ -93,15 +99,20 @@ func Open(ctx context.Context, cfg Config) (*Node, error) {
 	if cfg.Tune != nil {
 		cfg.Tune(rc)
 	}
-	// The address is the node ID. Phase 1 has one voter and no network transport. A network transport (Phase 3)
-	// resolves node IDs to addresses, so the stored configuration stays valid.
-	addr, trans := raft.NewInmemTransport(raft.ServerAddress(cfg.NodeID))
+	// The address is the node ID. The network transport (plans/23) resolves node IDs to addresses, so the stored
+	// configuration stays valid; without it, the transport is in memory (one node).
+	addr, trans := raft.ServerAddress(cfg.NodeID), cfg.Transport
+	if trans == nil {
+		addr, trans = raft.NewInmemTransport(addr)
+	}
 
 	exists, err := raft.HasExistingState(w, w, snaps)
 	if err != nil {
 		return nil, err
 	}
-	if !exists {
+	if !exists && cfg.Join {
+		// A new node of a cluster: no bootstrap; the leader sends the snapshot and the log.
+	} else if !exists {
 		if !cfg.Bootstrap {
 			return nil, ErrNoState
 		}
@@ -118,7 +129,7 @@ func Open(ctx context.Context, cfg Config) (*Node, error) {
 		return nil, err
 	}
 	ok = true
-	return &Node{raft: r, wal: w, adapter: ad}, nil
+	return &Node{raft: r, wal: w, adapter: ad, forward: cfg.Forward}, nil
 }
 
 // restoreIfBehind restores the newest snapshot if the state database is older than it.
@@ -165,16 +176,36 @@ func (n *Node) WaitLeader(ctx context.Context) error {
 // A rejection is a Result with a reason, not an error. An error is ErrNotLeader, a Raft error, or a fatal error of
 // the state machine (the node must stop).
 func (n *Node) Apply(ctx context.Context, entry []byte) (fsm.Result, error) {
+	return n.apply(ctx, entry, true)
+}
+
+// ApplyLocal applies an entry on this node, which must be the leader (the answer to a forwarded entry). It does not
+// forward again.
+func (n *Node) ApplyLocal(ctx context.Context, entry []byte) (fsm.Result, error) {
+	if n.raft.State() != raft.Leader {
+		return fsm.Result{}, ErrNotLeader
+	}
+	return n.apply(ctx, entry, false)
+}
+
+func (n *Node) apply(ctx context.Context, entry []byte, forward bool) (fsm.Result, error) {
 	if err := n.adapter.haltErr(); err != nil {
 		return fsm.Result{}, fmt.Errorf("%w: %v", ErrHalted, err)
 	}
-	if n.raft.State() != raft.Leader {
-		// After a start, a single voter needs about one election timeout to become the leader.
-		wctx, cancel := context.WithTimeout(ctx, leaderWait)
-		err := n.WaitLeader(wctx)
-		cancel()
-		if err != nil {
+	// After a start, a single voter needs about one election timeout to become the leader; a follower forwards
+	// the entry to the leader (plans/23).
+	deadline := time.Now().Add(leaderWait)
+	for n.raft.State() != raft.Leader {
+		if _, leader := n.raft.LeaderWithID(); leader != "" && forward && n.forward != nil {
+			return n.forward(ctx, string(leader), entry)
+		}
+		if time.Now().After(deadline) {
 			return fsm.Result{}, ErrNotLeader
+		}
+		select {
+		case <-ctx.Done():
+			return fsm.Result{}, ctx.Err()
+		case <-time.After(20 * time.Millisecond):
 		}
 	}
 	timeout := 10 * time.Second
@@ -193,6 +224,42 @@ func (n *Node) Apply(ctx context.Context, entry []byte) (fsm.Result, error) {
 		return fsm.Result{}, fmt.Errorf("raftnode: unexpected response %T", f.Response())
 	}
 	return r.res, r.err
+}
+
+// AddVoter adds a node as a voter (plans/23); AddNonvoter as a non-voter. Only the leader can do it.
+func (n *Node) AddVoter(id string, timeout time.Duration) error {
+	return n.raft.AddVoter(raft.ServerID(id), raft.ServerAddress(id), 0, timeout).Error()
+}
+
+func (n *Node) AddNonvoter(id string, timeout time.Duration) error {
+	return n.raft.AddNonvoter(raft.ServerID(id), raft.ServerAddress(id), 0, timeout).Error()
+}
+
+// RemoveServer removes a node from the Raft configuration.
+func (n *Node) RemoveServer(id string, timeout time.Duration) error {
+	return n.raft.RemoveServer(raft.ServerID(id), 0, timeout).Error()
+}
+
+// Leader returns the ID of the current leader, or "".
+func (n *Node) Leader() string {
+	_, id := n.raft.LeaderWithID()
+	return string(id)
+}
+
+// IsLeader reports whether this node is the leader.
+func (n *Node) IsLeader() bool { return n.raft.State() == raft.Leader }
+
+// Servers returns the Raft configuration: node ID and voter or not.
+func (n *Node) Servers() (map[string]bool, error) {
+	f := n.raft.GetConfiguration()
+	if err := f.Error(); err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, s := range f.Configuration().Servers {
+		out[string(s.ID)] = s.Suffrage == raft.Voter
+	}
+	return out, nil
 }
 
 // Fatal is closed when the state machine stops (Err returns the reason). The node must then shut down.

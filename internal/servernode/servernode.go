@@ -16,6 +16,7 @@ import (
 	"crypto/ecdh"
 	"crypto/ed25519"
 	"crypto/x509"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -26,11 +27,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 
+	"github.com/hashicorp/raft"
 	"github.com/prometheus/client_golang/prometheus"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/cluster"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/generation"
@@ -42,6 +46,7 @@ import (
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/store"
 	"github.com/scm2342/magrathea/internal/telemetry"
+	"github.com/scm2342/magrathea/internal/tlspin"
 	"github.com/slackhq/nebula/cert"
 	"golang.org/x/crypto/curve25519"
 	"google.golang.org/protobuf/proto"
@@ -123,7 +128,7 @@ func Init(ctx context.Context, o InitOptions) (*InitResult, error) {
 		return nil, err
 	}
 
-	rt, err := open(ctx, o.Dir, o.NodeConfig, true, o.Logger, nil)
+	rt, err := open(ctx, o.Dir, o.NodeConfig, true, o.Logger, nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +250,14 @@ func LoadConfig(dir string) (NodeConfig, error) {
 	return c, json.Unmarshal(b, &c)
 }
 
-func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *slog.Logger, reg prometheus.Registerer) (*runtime, error) {
+// network is the cluster network of a running node (plans/23); nil: Raft in memory (server init).
+type network struct {
+	trans   raft.Transport
+	forward func(ctx context.Context, leader string, entry []byte) (fsm.Result, error)
+}
+
+func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *slog.Logger, reg prometheus.Registerer,
+	nw *network) (*runtime, error) {
 	rt := &runtime{dir: dir, cfg: cfg, log: log, gens: generation.Store{Base: filepath.Join(dir, "nebula")}}
 	ok := false
 	defer func() {
@@ -318,8 +330,11 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	if err != nil {
 		return nil, err
 	}
-	rt.raft, err = raftnode.Open(ctx, raftnode.Config{NodeID: cfg.NodeID, DataDir: dir, FSM: f, DB: state,
-		Bootstrap: bootstrap, LogOutput: os.Stderr})
+	rc := raftnode.Config{NodeID: cfg.NodeID, DataDir: dir, FSM: f, DB: state, Bootstrap: bootstrap, LogOutput: os.Stderr}
+	if nw != nil {
+		rc.Transport, rc.Forward = nw.trans, nw.forward
+	}
+	rt.raft, err = raftnode.Open(ctx, rc)
 	if err != nil {
 		return nil, err
 	}
@@ -408,11 +423,38 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 		return err
 	}
 	reg := telemetry.NewRegistry()
-	rt, err := open(ctx, dir, cfg, false, log, reg)
+	// The cluster network (plans/23): one TLS port for the API, Raft and the forwarding of writes, split by ALPN.
+	nodeKey, err := readNodeKey(dir)
+	if err != nil {
+		return err
+	}
+	cert, _, err := tlspin.Certificate(nodeKey, cfg.NodeID, time.Now())
+	if err != nil {
+		return err
+	}
+	l, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		return err
+	}
+	peers := &nodePeers{apiPort: cfg.APIPort}
+	mux := cluster.Listen(l, tlspin.ServerConfig(cert), peers, log)
+	defer mux.Close()
+	dialer := &cluster.Dialer{Cert: cert, Peers: peers}
+	trans := raft.NewNetworkTransportWithConfig(&raft.NetworkTransportConfig{Stream: mux.StreamLayer(dialer), MaxPool: 3,
+		Timeout: 10 * time.Second, ServerAddressProvider: cluster.IDProvider{}})
+	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans,
+		forward: func(ctx context.Context, leader string, entry []byte) (fsm.Result, error) {
+			r, err := dialer.Forward(ctx, leader, entry)
+			if err == nil && r.Error != "" {
+				err = fmt.Errorf("servernode: leader %s: %s", leader, r.Error)
+			}
+			return fsm.Result{Index: r.Index, Skipped: r.Skipped, Reason: r.Reason}, err
+		}})
 	if err != nil {
 		return err
 	}
 	defer rt.close()
+	peers.setDB(rt.srv.StateDB())
 	// The background work stops before rt.close closes the databases.
 	bctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
@@ -425,20 +467,23 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 			}
 		})
 	}
-	tlsCfg, err := rt.srv.TLSConfig()
-	if err != nil {
-		return err
-	}
-	// The requests end with ctx: a long-poll does not delay the stop.
-	hs := &http.Server{Addr: cfg.Listen, Handler: rt.srv.Handler(), TLSConfig: tlsCfg,
+	// A follower forwards writes to the leader; the leader answers them (the FSM checks the signatures on each node).
+	wg.Go(func() {
+		mux.ServeForward(bctx, func(ctx context.Context, entry []byte) cluster.Result {
+			r, err := rt.raft.ApplyLocal(ctx, entry)
+			out := cluster.Result{Index: r.Index, Skipped: r.Skipped, Reason: r.Reason}
+			if err != nil {
+				out.Error = err.Error()
+			}
+			return out
+		})
+	})
+	// The requests end with ctx: a long-poll does not delay the stop. The mux did the TLS handshake (HTTP/2 by ALPN).
+	hs := &http.Server{Addr: cfg.Listen, Handler: rt.srv.Handler(), TLSConfig: tlspin.ServerConfig(cert),
 		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx }}
 	errc := make(chan error, 1)
-	l, err := net.Listen("tcp", cfg.Listen)
-	if err != nil {
-		return err
-	}
-	go func() { errc <- hs.ServeTLS(l, "", "") }()
+	go func() { errc <- mux.ServeHTTP(hs) }()
 	if o.OnLeader != nil {
 		wg.Go(func() {
 			if rt.raft.WaitLeader(bctx) == nil {
@@ -519,4 +564,94 @@ func readCredentialKey(dir string) (*[32]byte, *[32]byte, error) {
 	}
 	copy(pub[:], p)
 	return &pub, &priv, nil
+}
+
+// readNodeKey reads the Ed25519 node key (keys/node.key).
+func readNodeKey(dir string) (ed25519.PrivateKey, error) {
+	keyPEM, err := os.ReadFile(filepath.Join(dir, "keys", "node.key"))
+	if err != nil {
+		return nil, err
+	}
+	blk, _ := pem.Decode(keyPEM)
+	if blk == nil {
+		return nil, errors.New("servernode: keys/node.key is not PEM")
+	}
+	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	key, ok := k.(ed25519.PrivateKey)
+	if !ok {
+		return nil, errors.New("servernode: keys/node.key is not an Ed25519 key")
+	}
+	return key, nil
+}
+
+// nodePeers are the server nodes of the replicated state (the manifest, plans/23): their TLS key pins and their
+// addresses. Until the state is open, there is no peer.
+type nodePeers struct {
+	mu      sync.Mutex
+	db      *sql.DB
+	apiPort uint16 // the API port of the other nodes: the port of this node until the join stores each port (0.6c)
+}
+
+func (p *nodePeers) setDB(db *sql.DB) {
+	p.mu.Lock()
+	p.db = db
+	p.mu.Unlock()
+}
+
+func (p *nodePeers) state() *sql.DB {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.db
+}
+
+func (p *nodePeers) NodeOfPin(pin []byte) (string, bool) {
+	db := p.state()
+	if db == nil {
+		return "", false
+	}
+	var id string
+	err := db.QueryRow(`SELECT id FROM nodes WHERE tls_spki_hash = ? AND state = 'active'`, pin).Scan(&id)
+	return id, err == nil
+}
+
+func (p *nodePeers) Pin(id string) ([]byte, bool) {
+	db := p.state()
+	if db == nil {
+		return nil, false
+	}
+	var pin []byte
+	err := db.QueryRow(`SELECT tls_spki_hash FROM nodes WHERE id = ? AND state = 'active'`, id).Scan(&pin)
+	return pin, err == nil
+}
+
+// Addresses: the overlay address of the node first (Nebula between the nodes, plans/02), then the hosts of its
+// public endpoints.
+func (p *nodePeers) Addresses(id string) []string {
+	db := p.state()
+	if db == nil {
+		return nil
+	}
+	port := strconv.Itoa(int(p.apiPort))
+	var out []string
+	var ip4 string
+	if db.QueryRow(`SELECT ip4 FROM nodes WHERE id = ?`, id).Scan(&ip4) == nil && ip4 != "" {
+		out = append(out, net.JoinHostPort(ip4, port))
+	}
+	rows, err := db.Query(`SELECT endpoint FROM node_endpoints WHERE node_id = ? ORDER BY endpoint`, id)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ep string
+		if rows.Scan(&ep) == nil {
+			if host, _, err := net.SplitHostPort(ep); err == nil {
+				out = append(out, net.JoinHostPort(host, port))
+			}
+		}
+	}
+	return out
 }

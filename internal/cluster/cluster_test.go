@@ -1,0 +1,94 @@
+package cluster
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/tls"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/scm2342/magrathea/internal/tlspin"
+)
+
+type staticPeers map[string][2]string // id -> pin, address
+
+func (p staticPeers) NodeOfPin(pin []byte) (string, bool) {
+	for id, v := range p {
+		if v[0] == string(pin) {
+			return id, true
+		}
+	}
+	return "", false
+}
+func (p staticPeers) Pin(id string) ([]byte, bool) { v, ok := p[id]; return []byte(v[0]), ok }
+func (p staticPeers) Addresses(id string) []string { return []string{p[id][1]} }
+
+func node(t *testing.T, p staticPeers, id string) (*Mux, tls.Certificate) {
+	t.Helper()
+	_, key, _ := ed25519.GenerateKey(rand.Reader)
+	cert, pin, err := tlspin.Certificate(key, id, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p != nil {
+		p[id] = [2]string{string(pin), l.Addr().String()}
+	}
+	m := Listen(l, tlspin.ServerConfig(cert), p, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	t.Cleanup(func() { m.Close() })
+	return m, cert
+}
+
+// TestMux: the API and the cluster protocols on one port; only nodes of the manifest for the cluster protocols;
+// forwarding returns the result of the leader.
+func TestMux(t *testing.T) {
+	p := staticPeers{}
+	m1, _ := node(t, p, "nod_1")
+	_, cert2 := node(t, p, "nod_2")
+	go m1.ServeHTTP(&http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, "api "+r.Proto)
+	})})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go m1.ServeForward(ctx, func(_ context.Context, entry []byte) Result { return Result{Index: uint64(len(entry)), Reason: "junk"} })
+
+	// The API without a client certificate, with HTTP/1.1 and HTTP/2 (the clients of Magrathea use HTTP/2).
+	for _, h2 := range []bool{false, true} {
+		cl := &http.Client{Transport: &http.Transport{TLSClientConfig: tlspin.ClientConfig([][]byte{[]byte(p["nod_1"][0])}),
+			ForceAttemptHTTP2: h2}}
+		resp, err := cl.Get("https://" + p["nod_1"][1] + "/")
+		if err != nil {
+			t.Fatalf("http2 %v: %v", h2, err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if want := map[bool]string{false: "api HTTP/1.1", true: "api HTTP/2.0"}[h2]; string(b) != want {
+			t.Errorf("api: %q, want %q", b, want)
+		}
+	}
+	// Forwarding from nod_2.
+	d := &Dialer{Cert: cert2, Peers: p}
+	r, err := d.Forward(ctx, "nod_1", []byte("12345"))
+	if err != nil || r.Index != 5 || r.Reason != "junk" {
+		t.Fatalf("forward: %+v %v", r, err)
+	}
+	// A key that is not in the manifest: the connection closes.
+	stranger := staticPeers{"nod_1": p["nod_1"]}
+	_, sc := node(t, nil, "evil")
+	if _, err := (&Dialer{Cert: sc, Peers: stranger}).Forward(ctx, "nod_1", []byte("x")); err == nil {
+		t.Error("forward with a key that is not in the manifest")
+	}
+	// A node that pins another key for nod_1: the dial fails.
+	wrong := staticPeers{"nod_1": {p["nod_2"][0], p["nod_1"][1]}}
+	if _, err := (&Dialer{Cert: cert2, Peers: wrong}).Dial(ctx, "nod_1", ALPNRaft); err == nil {
+		t.Error("dial with a wrong pin")
+	}
+}

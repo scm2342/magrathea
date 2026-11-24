@@ -125,6 +125,9 @@ func (s *Server) TLSConfig() (*tls.Config, error) {
 	return tlspin.ServerConfig(cert), nil
 }
 
+// StateDB returns the replicated state database (read only for the caller; the cluster peers, plans/23).
+func (s *Server) StateDB() *sql.DB { return s.cfg.State }
+
 // Handler returns the HTTP handler of the API. All calls except Enroll and GetNetworkManifests must be signed
 // requests of a device.
 func (s *Server) Handler() http.Handler {

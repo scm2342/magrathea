@@ -1,0 +1,180 @@
+package raftnode
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"database/sql"
+	"io"
+	"log/slog"
+	"net"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/hashicorp/raft"
+	"github.com/scm2342/magrathea/internal/cluster"
+	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/store"
+	"github.com/scm2342/magrathea/internal/tlspin"
+)
+
+// peers is the manifest of the test: node ID -> pin and address.
+type peers struct {
+	mu    sync.Mutex
+	pins  map[string][]byte
+	addrs map[string]string
+}
+
+func (p *peers) NodeOfPin(pin []byte) (string, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for id, q := range p.pins {
+		if string(q) == string(pin) {
+			return id, true
+		}
+	}
+	return "", false
+}
+
+func (p *peers) Pin(id string) ([]byte, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	q, ok := p.pins[id]
+	return q, ok
+}
+
+func (p *peers) Addresses(id string) []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return []string{p.addrs[id]}
+}
+
+type clusterNode struct {
+	id  string
+	n   *Node
+	db  *sql.DB
+	mux *cluster.Mux
+}
+
+func startClusterNode(t *testing.T, p *peers, id string, bootstrap bool) *clusterNode {
+	t.Helper()
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "state.db"), store.KindState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := fsm.New(db, fsm.Config{NetworkFingerprint: fingerprint})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, key, _ := ed25519.GenerateKey(rand.Reader)
+	cert, pin, err := tlspin.Certificate(key, id, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	p.pins[id], p.addrs[id] = pin, l.Addr().String()
+	p.mu.Unlock()
+	quietLog := slog.New(slog.NewTextHandler(io.Discard, nil))
+	mux := cluster.Listen(l, tlspin.ServerConfig(cert), p, quietLog)
+	d := &cluster.Dialer{Cert: cert, Peers: p}
+	trans := raft.NewNetworkTransportWithConfig(&raft.NetworkTransportConfig{Stream: mux.StreamLayer(d), MaxPool: 3,
+		Timeout: 5 * time.Second, ServerAddressProvider: cluster.IDProvider{}})
+	n, err := Open(ctx, Config{NodeID: id, DataDir: dir, FSM: f, DB: db, Bootstrap: bootstrap, Join: !bootstrap,
+		LogOutput: io.Discard, Transport: trans, Tune: fast,
+		Forward: func(ctx context.Context, leader string, entry []byte) (fsm.Result, error) {
+			r, err := d.Forward(ctx, leader, entry)
+			if err == nil && r.Error != "" {
+				err = &forwardError{r.Error}
+			}
+			return fsm.Result{Index: r.Index, Skipped: r.Skipped, Reason: r.Reason}, err
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cn := &clusterNode{id: id, n: n, db: db, mux: mux}
+	sctx, cancel := context.WithCancel(ctx)
+	go mux.ServeForward(sctx, func(ctx context.Context, entry []byte) cluster.Result {
+		r, err := n.ApplyLocal(ctx, entry)
+		out := cluster.Result{Index: r.Index, Skipped: r.Skipped, Reason: r.Reason}
+		if err != nil {
+			out.Error = err.Error()
+		}
+		return out
+	})
+	t.Cleanup(func() {
+		cancel()
+		n.Close()
+		mux.Close()
+		db.Close()
+	})
+	return cn
+}
+
+type forwardError struct{ msg string }
+
+func (e *forwardError) Error() string { return "leader: " + e.msg }
+
+// TestCluster (plans/23, step 0.6b): three nodes over the TLS transport of internal/cluster; a follower forwards
+// an entry to the leader; all nodes apply it; after the loss of the leader, the others elect a new one.
+func TestCluster(t *testing.T) {
+	p := &peers{pins: map[string][]byte{}, addrs: map[string]string{}}
+	n1 := startClusterNode(t, p, "nod_1", true)
+	wctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := n1.n.WaitLeader(wctx); err != nil {
+		t.Fatal(err)
+	}
+	n2, n3 := startClusterNode(t, p, "nod_2", false), startClusterNode(t, p, "nod_3", false)
+	for _, n := range []*clusterNode{n2, n3} {
+		if err := n1.n.AddVoter(n.id, 10*time.Second); err != nil {
+			t.Fatalf("add %s: %v", n.id, err)
+		}
+	}
+	servers, err := n1.n.Servers()
+	if err != nil || len(servers) != 3 || !servers["nod_3"] {
+		t.Fatalf("servers %v %v", servers, err)
+	}
+	// A follower forwards; the FSM rejects the junk entry deterministically on all nodes.
+	res, err := n3.n.Apply(context.Background(), junk(1))
+	if err != nil || !res.Rejected() {
+		t.Fatalf("forwarded apply: %+v %v", res, err)
+	}
+	waitRejections := func(want int, nodes ...*clusterNode) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for _, n := range nodes {
+			for rejections(t, n.db) != want {
+				if time.Now().After(deadline) {
+					t.Fatalf("%s: %d rejections, want %d", n.id, rejections(t, n.db), want)
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+		}
+	}
+	waitRejections(1, n1, n2, n3)
+	if n3.n.Leader() != "nod_1" || n3.n.IsLeader() {
+		t.Errorf("leader seen by nod_3: %q", n3.n.Leader())
+	}
+	// The leader goes away: the other two elect a new leader and accept writes.
+	n1.n.Close()
+	n1.mux.Close()
+	deadline := time.Now().Add(30 * time.Second)
+	for !n2.n.IsLeader() && !n3.n.IsLeader() {
+		if time.Now().After(deadline) {
+			t.Fatal("no new leader")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if res, err := n2.n.Apply(context.Background(), junk(2)); err != nil || !res.Rejected() {
+		t.Fatalf("apply after the loss of the leader: %+v %v", res, err)
+	}
+	waitRejections(2, n2, n3)
+}

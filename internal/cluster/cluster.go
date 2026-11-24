@@ -1,0 +1,327 @@
+// Package cluster is the network between the server nodes (plans/23, spike raftcluster): one TLS port for each
+// node, split by ALPN. Raft (ALPN magrathea-raft/1) and the forwarding of writes to the leader (ALPN
+// magrathea-forward/1) need mutual TLS with a node key of the current cluster manifest; all other connections are
+// the API (HTTP), as before.
+package cluster
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/hashicorp/raft"
+)
+
+// ALPN protocols of the cluster.
+const (
+	ALPNRaft    = "magrathea-raft/1"
+	ALPNForward = "magrathea-forward/1"
+)
+
+// Peers are the server nodes of the current cluster manifest.
+type Peers interface {
+	// NodeOfPin returns the node with this TLS key pin (SHA-256 of the SPKI).
+	NodeOfPin(pin []byte) (string, bool)
+	// Pin returns the TLS key pin of the node.
+	Pin(nodeID string) ([]byte, bool)
+	// Addresses returns the host:port addresses of the API of the node: the overlay address first (Nebula between
+	// the nodes, plans/02), then the public endpoints.
+	Addresses(nodeID string) []string
+}
+
+func pinOf(raw [][]byte) ([]byte, error) {
+	if len(raw) == 0 {
+		return nil, errors.New("cluster: no peer certificate")
+	}
+	c, err := x509.ParseCertificate(raw[0])
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(c.RawSubjectPublicKeyInfo)
+	return sum[:], nil
+}
+
+// Mux splits the connections of the TLS listener by ALPN.
+type Mux struct {
+	ln      net.Listener
+	peers   Peers
+	log     *slog.Logger
+	raft    chan net.Conn
+	forward chan net.Conn
+	http    *chanListener
+}
+
+// Listen wraps l with TLS. cfg is the TLS configuration of the API; Listen adds the ALPN protocols and asks for a
+// client certificate (the API does not need one; Raft and forwarding do).
+func Listen(l net.Listener, cfg *tls.Config, peers Peers, log *slog.Logger) *Mux {
+	cfg = cfg.Clone()
+	cfg.NextProtos = []string{ALPNRaft, ALPNForward, "h2", "http/1.1"}
+	cfg.ClientAuth = tls.RequestClientCert
+	m := &Mux{ln: tls.NewListener(l, cfg), peers: peers, log: log, raft: make(chan net.Conn, 16),
+		forward: make(chan net.Conn, 16),
+		http:    &chanListener{ch: make(chan net.Conn, 64), addr: l.Addr(), closed: make(chan struct{})}}
+	go m.serve()
+	return m
+}
+
+// HTTP returns the listener of the API connections (TLS done).
+func (m *Mux) HTTP() net.Listener { return m.http }
+
+// ServeHTTP serves the API connections with srv. The mux did the TLS handshake; net/http serves HTTP/2 on such
+// connections only when srv.TLSConfig lists "h2" (else HTTP/2 clients get a closed connection).
+func (m *Mux) ServeHTTP(srv *http.Server) error {
+	if srv.TLSConfig == nil {
+		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS13}
+	}
+	srv.TLSConfig = srv.TLSConfig.Clone()
+	srv.TLSConfig.NextProtos = []string{"h2", "http/1.1"}
+	return srv.Serve(m.http)
+}
+
+// Close stops the listener.
+func (m *Mux) Close() error {
+	m.http.Close()
+	return m.ln.Close()
+}
+
+func (m *Mux) serve() {
+	for {
+		c, err := m.ln.Accept()
+		if err != nil {
+			m.http.Close()
+			return
+		}
+		go m.route(c.(*tls.Conn))
+	}
+}
+
+func (m *Mux) route(c *tls.Conn) {
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	if err := c.Handshake(); err != nil {
+		c.Close()
+		return
+	}
+	_ = c.SetDeadline(time.Time{})
+	proto := c.ConnectionState().NegotiatedProtocol
+	if proto != ALPNRaft && proto != ALPNForward {
+		select {
+		case m.http.ch <- c:
+		case <-m.http.closed:
+			c.Close()
+		}
+		return
+	}
+	// Raft and forwarding: only a node of the manifest.
+	var raw [][]byte
+	for _, pc := range c.ConnectionState().PeerCertificates {
+		raw = append(raw, pc.Raw)
+	}
+	pin, err := pinOf(raw)
+	if err == nil {
+		if _, ok := m.peers.NodeOfPin(pin); !ok {
+			err = errors.New("the key is not a node of the manifest")
+		}
+	}
+	if err != nil {
+		m.log.Warn("cluster connection refused", "remote", c.RemoteAddr().String(), "protocol", proto, "error", err)
+		c.Close()
+		return
+	}
+	ch := m.raft
+	if proto == ALPNForward {
+		ch = m.forward
+	}
+	select {
+	case ch <- c:
+	case <-m.http.closed:
+		c.Close()
+	}
+}
+
+// Dialer opens connections to other nodes with the node certificate, and checks their pins.
+type Dialer struct {
+	Cert  tls.Certificate
+	Peers Peers
+}
+
+// Dial connects to the node with the ALPN protocol; it tries its addresses in order.
+func (d *Dialer) Dial(ctx context.Context, nodeID, proto string) (*tls.Conn, error) {
+	pin, ok := d.Peers.Pin(nodeID)
+	if !ok {
+		return nil, fmt.Errorf("cluster: %s is not a node of the manifest", nodeID)
+	}
+	cfg := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{d.Cert}, NextProtos: []string{proto},
+		InsecureSkipVerify: true, // the pin is the check
+		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
+			got, err := pinOf(raw)
+			if err != nil {
+				return err
+			}
+			if !bytes.Equal(got, pin) {
+				return fmt.Errorf("cluster: the key of %s does not match its pin", nodeID)
+			}
+			return nil
+		}}
+	var errs []error
+	for _, addr := range d.Peers.Addresses(nodeID) {
+		td := &tls.Dialer{NetDialer: &net.Dialer{Timeout: 3 * time.Second}, Config: cfg}
+		c, err := td.DialContext(ctx, "tcp", addr)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		tc := c.(*tls.Conn)
+		if tc.ConnectionState().NegotiatedProtocol != proto {
+			tc.Close()
+			errs = append(errs, fmt.Errorf("%s: no %s (an older node?)", addr, proto))
+			continue
+		}
+		return tc, nil
+	}
+	return nil, fmt.Errorf("cluster: no connection to %s: %w", nodeID, errors.Join(errs...))
+}
+
+// StreamLayer is the Raft transport of the mux: node IDs are the Raft addresses (plans/07).
+type StreamLayer struct {
+	m *Mux
+	d *Dialer
+}
+
+// StreamLayer returns the Raft stream layer.
+func (m *Mux) StreamLayer(d *Dialer) *StreamLayer { return &StreamLayer{m: m, d: d} }
+
+func (s *StreamLayer) Accept() (net.Conn, error) {
+	select {
+	case c := <-s.m.raft:
+		return c, nil
+	case <-s.m.http.closed:
+		return nil, net.ErrClosed
+	}
+}
+func (s *StreamLayer) Close() error   { return nil } // the mux closes the listener
+func (s *StreamLayer) Addr() net.Addr { return s.m.http.addr }
+func (s *StreamLayer) Dial(address raft.ServerAddress, timeout time.Duration) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	return s.d.Dial(ctx, string(address), ALPNRaft)
+}
+
+// IDProvider resolves the Raft addresses: they are the node IDs.
+type IDProvider struct{}
+
+func (IDProvider) ServerAddr(id raft.ServerID) (raft.ServerAddress, error) {
+	return raft.ServerAddress(id), nil
+}
+
+// Result is the answer of the leader to a forwarded entry.
+type Result struct {
+	Index   uint64 `json:"index"`
+	Skipped bool   `json:"skipped,omitempty"`
+	Reason  string `json:"reason,omitempty"` // a rejection of the FSM
+	Error   string `json:"error,omitempty"`  // another error (for example: not the leader)
+}
+
+// maxEntry is the size limit of a forwarded entry.
+const maxEntry = 4 << 20
+
+func writeFrame(w io.Writer, b []byte) error {
+	var n [4]byte
+	binary.BigEndian.PutUint32(n[:], uint32(len(b)))
+	if _, err := w.Write(n[:]); err != nil {
+		return err
+	}
+	_, err := w.Write(b)
+	return err
+}
+
+func readFrame(r io.Reader) ([]byte, error) {
+	var n [4]byte
+	if _, err := io.ReadFull(r, n[:]); err != nil {
+		return nil, err
+	}
+	size := binary.BigEndian.Uint32(n[:])
+	if size > maxEntry {
+		return nil, fmt.Errorf("cluster: frame of %d bytes", size)
+	}
+	b := make([]byte, size)
+	_, err := io.ReadFull(r, b)
+	return b, err
+}
+
+// ServeForward answers forwarded entries with apply (on the leader) until ctx ends. The entry has the original
+// signatures; the FSM checks them on each node (plans/02), so the follower is not trusted.
+func (m *Mux) ServeForward(ctx context.Context, apply func(context.Context, []byte) Result) {
+	for {
+		var c net.Conn
+		select {
+		case c = <-m.forward:
+		case <-ctx.Done():
+			return
+		case <-m.http.closed:
+			return
+		}
+		go func() {
+			defer c.Close()
+			_ = c.SetDeadline(time.Now().Add(30 * time.Second))
+			entry, err := readFrame(c)
+			if err != nil {
+				return
+			}
+			b, _ := json.Marshal(apply(ctx, entry))
+			_ = writeFrame(c, b)
+		}()
+	}
+}
+
+// Forward sends an entry to the leader and returns its result.
+func (d *Dialer) Forward(ctx context.Context, leader string, entry []byte) (Result, error) {
+	c, err := d.Dial(ctx, leader, ALPNForward)
+	if err != nil {
+		return Result{}, err
+	}
+	defer c.Close()
+	if dl, ok := ctx.Deadline(); ok {
+		_ = c.SetDeadline(dl)
+	} else {
+		_ = c.SetDeadline(time.Now().Add(30 * time.Second))
+	}
+	if err := writeFrame(c, entry); err != nil {
+		return Result{}, err
+	}
+	b, err := readFrame(c)
+	if err != nil {
+		return Result{}, err
+	}
+	var r Result
+	return r, json.Unmarshal(b, &r)
+}
+
+type chanListener struct {
+	ch     chan net.Conn
+	addr   net.Addr
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (l *chanListener) Accept() (net.Conn, error) {
+	select {
+	case c := <-l.ch:
+		return c, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+func (l *chanListener) Close() error   { l.once.Do(func() { close(l.closed) }); return nil }
+func (l *chanListener) Addr() net.Addr { return l.addr }
