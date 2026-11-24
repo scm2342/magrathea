@@ -135,6 +135,9 @@ Reasons for the new entries (ADR-0027): A multi-use `auto` token adds devices wi
 who gets which groups.
 
 - The admin can make the rules stricter. To make them less strict, the admin needs a critical change set.
+- **Break-glass** (ADR-0035): an owner can approve a `high` or `critical` change set alone if it also has a
+  signature of the offline root key. The step-up is still necessary; an audit event and a security alert record
+  it. Without an offline root, there is no break-glass path.
 - **No automatic approval.** Each change set needs the approval of a human in a Magrathea UI. This applies to all
   risk classes and all sources (MCP, CLI scripts, integrations). A low-risk change is one click.
 - A user without an admin role can propose changes only to the own devices (settings, names). The user approves

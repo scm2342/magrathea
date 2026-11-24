@@ -138,6 +138,9 @@ Phase 1 scope (all items):
   (refer to 10).
 - MCP server through stdio (`magrathea mcp`, `magrathea mcp --local`): read, analyze and propose tools.
   Devshell `run-cluster` with MCP.
+- Releases (question 79): **0.2** governance in the CLI (more users, roles, invitations, approval mode, risk
+  classes, step-up, four-eyes with break-glass (ADR-0035), the effects in the review); **0.3** the TUI; **0.4**
+  overlay DNS (`split`, systemd-resolved only, question 82); **0.5** the MCP server through stdio.
 - **Exit:** A small team operates one network. Each change has a review with the effects.
 
 ## Phase 3 – More than one node

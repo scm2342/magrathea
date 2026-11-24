@@ -207,6 +207,10 @@ compare the verification code.
 During the wait, the client shows the state. Example: "Approval by IT is necessary – device code K7Q-2LM". The
 client uses its bootstrap connection to find the approval. A new join is not necessary.
 
+Notification in Phase 2 (question 80): no web GUI and no app yet. The TUI shows a badge, `magrathea admin device
+list` shows pending devices first, each pending device makes an audit event, and the metric
+`magrathea_devices{state="pending"}` lets Prometheus send an alert. A webhook is IDEA-0009.
+
 ### Verification codes
 
 The device code comes from a hash of the public keys of the device. The approver UI shows the same code. The

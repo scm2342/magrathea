@@ -192,3 +192,18 @@ with the context.
     server node, the state is the network: `-purge` asks for the name of the network (or `-yes`). For `up`:
     `magrathea down`, then remove `~/.local/state/magrathea`.
 
+### Questions from the Phase 2 design
+
+79. ~~Order of Phase 2~~ (05): **Decision (2026-11-24):** governance first, in the CLI. Release 0.2: more users,
+    roles, invitations, approval mode, risk classes, step-up, four-eyes, the effects in the review. 0.3: the TUI on
+    top of it. 0.4: overlay DNS (`split`). 0.5: the MCP server through stdio. The roadmap is updated.
+80. ~~Notification of approvers~~ (03): **Decision (2026-11-24):** in Phase 2: a badge in the TUI, pending devices
+    first in `admin device list`, an audit event, and the metric `magrathea_devices{state="pending"}` for an alert
+    rule. No outgoing connections from the node. A webhook is IDEA-0009.
+81. ~~Break-glass for four-eyes~~ (11): **Decision (2026-11-24):** an owner can approve a `high` or `critical`
+    change set alone with a signature of the offline root key; audit event and security alert; without an
+    offline root, no break-glass path (ADR-0035).
+82. ~~DNS without systemd-resolved~~ (10): **Decision (2026-11-24):** Phase 2 supports split DNS only with
+    systemd-resolved. Without it, `magrathea status` says that DNS is off and why. The fallback through
+    `resolv.conf` comes later if necessary.
+

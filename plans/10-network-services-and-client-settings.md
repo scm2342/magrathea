@@ -66,8 +66,10 @@ zone continue to resolve when no Magrathea node is reachable.
 | `off` | Magrathea does not change the DNS of the device. |
 
 The agent configures the operating system:
-- Linux: systemd-resolved with per-link domains. If systemd-resolved is not available: a fallback through
-  `resolvconf` or `/etc/resolv.conf`.
+- Linux: systemd-resolved with per-link domains. Phase 2 supports only this (question 82). Without
+  systemd-resolved, `magrathea status` says that DNS is off and why. A fallback through `resolvconf` or
+  `/etc/resolv.conf` comes later if necessary (`resolv.conf` has no per-domain rules: the stub resolver then gets
+  all queries).
 - Android: `VpnService.Builder.addDnsServer` and `addSearchDomain`. The stub resolver answers in the tunnel.
 - At a later time: macOS (`/etc/resolver/<zone>`, or the NetworkExtension DNS settings), Windows (NRPT),
   FreeBSD (`local-unbound` or `resolvconf`).

@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-11-23"
+DATE = "2026-11-24"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phase 1 implemented (v0.1.0) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phase 1 implemented (v0.1.1) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -974,7 +974,7 @@ for i, (n, name) in enumerate(order):
     box(s, Inches(5.5) + i * Inches(2.45), BODY_TOP, Inches(2.3), Inches(0.75), [f"Platform stage {n}", name],
         fill=CORAL_LIGHT if n == "1" else TEAL_LIGHT, line=CORAL if n == "1" else TEAL, size=14)
 table(s, Inches(5.5), BODY_TOP + Inches(1.0), Inches(7.23), ["Channel stage", "Channels"], [
-    ["!now (v0.1.0)", "local release: tarballs with contrib/ (systemd), flake + NixOS module"],
+    ["!now (v0.1.1)", "local release: tarballs with contrib/ (systemd), flake + NixOS module"],
     ["!start (GitHub)", "GitHub Releases, flake + cache, OCI (ghcr.io), Homebrew tap, Scoop, F-Droid (own + main), APK"],
     ["!later", "hosted deb/rpm/apk repositories (service), AUR, nixpkgs, homebrew-core, FreeBSD ports"],
     ["!delayed: purchase", "notarized macOS .pkg, signed MSI + winget, Google Play, iOS"],
@@ -1004,7 +1004,7 @@ s = new_slide("Roadmap", "plans/05")
 phases = [
     ("0", "Spikes", "verify Nebula assumptions"),
     ("1", "One node", "Linux, CLI; replaces nebula-cert"),
-    ("2", "Daily admin", "TUI, users, review, DNS, MCP stdio"),
+    ("2", "Daily admin", "0.2 governance, 0.3 TUI, 0.4 DNS, 0.5 MCP"),
     ("3", "More nodes", "Raft cluster, CA per node, chaos tests"),
     ("4", "Routing", "gateways, exit nodes, settings"),
     ("5", "Android", "platform 2: client, F-Droid"),
@@ -1065,6 +1065,7 @@ rows = [
     ["0032", "Network tests in NixOS VMs", "Accepted"],
     ["0033", "Private development first, then GitHub", "Superseded"],
     ["0034", "Local checks, Gitea for git hosting", "Accepted"],
+    ["0035", "Break-glass with the offline root", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1081,7 +1082,9 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 0 and Phase 1",
     "All answered, also the release (71–73): local build, offline minisign key, SemVer.",
     "!Phase 2",
-    "The questions of Phase 2 come as the next batch.",
+    "Answered (79–82): governance first in the CLI (0.2), then TUI (0.3), DNS (0.4), MCP (0.5); approvers get a "
+    "TUI badge, the CLI list and a metric; break-glass with the offline root (ADR-0035); DNS only with "
+    "systemd-resolved.",
 ], size=16)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Later",
@@ -1090,12 +1093,12 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "Which package hosting service (17)",
     "Passkey step-up for critical changes (69, from Phase 6)",
     "!Ideas",
-    "8 ideas in ideas/ (ADR-0031)",
+    "9 ideas in ideas/ (ADR-0031)",
 ], size=16)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phase 1 implemented", "release v0.1.0 (signed tag)"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phase 1 implemented", "release v0.1.1 (signed tag)"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1105,14 +1108,14 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "Signed change sets, revisions, rollback, audit log",
     "Owner with password, TOTP, recovery codes; CLI through the agent socket",
     "Rate limits, metrics, health, dead-man rollback, clock correction",
-    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode",
+    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0",
     "Release: 11 Linux tarballs, minisign; NixOS module; magrathea install / up",
 ], size=14)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "Phase 1 exit test: about 10 hosts for 2 weeks on v0.1.0 (in parallel).",
-    "Phase 2: open questions first; then TUI, more users and roles, approval mode, review with effects, "
-    "overlay DNS, MCP through stdio.",
+    "Phase 1 exit test: about 10 hosts for 2 weeks on v0.1.1 (in parallel).",
+    "Phase 2, release 0.2: more users and roles, approval mode, risk classes, step-up, four-eyes with "
+    "break-glass, the effects in the review (CLI). Then TUI (0.3), DNS (0.4), MCP (0.5).",
     "!Limits of Phase 1",
     "One server node, thus one lighthouse (more: Phase 3)",
     "Linux only; CLI only",
