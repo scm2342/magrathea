@@ -83,7 +83,9 @@ func newEnv(t *testing.T, maxWait time.Duration) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	// As in the raftnode tests: under heavy I/O, an election with these short timeouts wins only with a probability
+	// of about 1/2 (the fsync of the own vote is slower than the timer), so wait for some of them.
+	wctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := node.WaitLeader(wctx); err != nil {
 		t.Fatal(err)
