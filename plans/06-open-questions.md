@@ -213,3 +213,13 @@ with the context.
 85. ~~"Add device" for a user without a role~~ (20): **Decision (2026-11-24):** an active user without the role
     `owner` or `admin` can create a join token only for the own user, single-use, in the mode `approval`. An admin
     approves the new device (badge, question 80). Owners and admins keep the mode `auto` for their own tokens.
+86. ~~Who sets systemd-resolved~~ (21): **Decision (2026-11-24):** `magrathea nebula` (it has `CAP_NET_ADMIN`) runs
+    `resolvectl` for the Nebula interface, from the DNS settings that the agent writes into the generation. The
+    agent gets no new privilege for it.
+87. ~~Address of the stub resolver~~ (21): **Decision (2026-11-24):** the agent listens on its own overlay
+    addresses, port 53, with only `CAP_NET_BIND_SERVICE`.
+88. ~~DNS of the server nodes in 0.4~~ (21): **Decision (2026-11-24):** no; 0.4 has only the stub resolver of the
+    agent with a local cache. The DNS of the nodes comes with the mode `full` (Phase 4).
+89. ~~Records in 0.4~~ (21): **Decision (2026-11-24):** the automatic names (A, AAAA), the filtered zone view, and
+    admin records A, AAAA and CNAME with priority over the automatic names. SRV, TXT, more zones, reserved names
+    and the primary device come later.

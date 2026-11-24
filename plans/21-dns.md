@@ -1,0 +1,82 @@
+# 21 – Overlay DNS (release 0.4)
+
+The design of Phase 2, release 0.4 (questions 79 and 82): the overlay DNS in the mode `split`, on Linux with
+systemd-resolved. The rules come from 10 (zone, names, modes, security); this document gives the scope and the
+technical defaults.
+
+## Scope
+
+| In 0.4 | Later |
+|--------|-------|
+| The stub resolver of the agent with a local cache of the zone (question 88) | the DNS of the server nodes, the mode `full`, DNS hosts (Phase 4) |
+| Automatic names: `<device>.<login>.<zone>` (user devices), `<device>.<zone>` (devices of profiles), `<node>.<zone>` (server nodes); A and AAAA | SRV, TXT, more zones, reserved names, the primary device of a user |
+| Admin records A, AAAA, CNAME; they have priority over the automatic names (question 89) | |
+| The filtered zone view (question 43) | the full zone view as a setting |
+| Linux with systemd-resolved (question 82) | `resolv.conf`, macOS, Windows, FreeBSD, Android (10) |
+
+## Path of a query
+
+1. An application asks systemd-resolved for `db.alice.home.internal`.
+2. resolved sends the query to the DNS server of the link `mg0`, because `mg0` has the routing domain
+   `~home.internal`. That server is the overlay address of this device, port 53.
+3. The stub resolver of the agent answers from its cache of the zone (authoritative; NXDOMAIN for an unknown name
+   in the zone; REFUSED for a name outside the zone). It does not need a server node: the names resolve also when
+   no node is reachable (08).
+
+## Who does what
+
+- **Server node:** makes the zone view of each host from the replicated state and sends it with the configuration
+  (`WatchConfig`). Each change of the names or of the policy that changes a view is a new configuration of the
+  host.
+- **Agent:** writes the view into the generation (`dns.json`, next to `nebula.yml`), and serves it on its overlay
+  addresses, port 53, UDP and TCP (question 87). The agent gets only the capability `CAP_NET_BIND_SERVICE`
+  (ambient in the unit, and for the agent child of `magrathea up`).
+- **`magrathea nebula`:** after the interface is up and after each reload, it sets the link DNS of systemd-resolved
+  with `resolvectl dns <dev> <addresses>` and `resolvectl domain <dev> ~<zone>` (question 86). It has
+  `CAP_NET_ADMIN` already; the child `resolvectl` gets it as an ambient capability. Without `dns.json`, or when the
+  device turns DNS off, it runs `resolvectl revert <dev>`.
+- **`magrathea status` and the TUI:** show the DNS state: on (zone, number of names), or off and why (no
+  systemd-resolved, turned off on the device, `resolvectl` failed) (question 82).
+
+## Zone view (question 43)
+
+The view of a host contains:
+- the names of the host itself and of the server nodes;
+- the names of each host that this host can reach under the compiled policy: the other host has an inbound rule
+  that matches this host (any port and protocol);
+- all admin records. A CNAME whose target is in the zone does not add the target to the view.
+
+Thus, a device can not list the devices of the network that it can not reach.
+
+## Admin records (question 89)
+
+- Operations `PutDNSRecord` (`id`, `name`, `type` A|AAAA|CNAME, `value`, `ttl_s`) and `DeleteDNSRecord` (`id`);
+  table `dns_records` (state migration 3). Roles: `owner`, `admin`. Risk class: medium (a name can redirect
+  traffic of all devices).
+- `name` is relative to the zone (`gitlab`, `ci.build`), each label with the rules of a host name. One name has
+  either one CNAME or A/AAAA records (no mix). A record with the name of a device or node hides that name; the
+  review shows a warning.
+- CLI: `magrathea admin dns record add -name gitlab -type A -value 10.87.0.30 [-ttl 300]`,
+  `admin dns record remove <name> [-type T]`, `admin dns record list`.
+
+## Technical defaults
+
+- DNS library: `github.com/miekg/dns` (already in the module graph through Nebula).
+- TTL of automatic names: 60 s; admin records: `ttl_s`, default 300 s. The stub sets the AA bit.
+- The device can turn DNS off: `magrathea agent -dns=false` (NixOS option `services.magrathea.agent.dns`); the
+  agent then writes `dns.json` with `"mode": "off"`. A setting for each profile comes with the client settings
+  (Phase 4).
+- The agent binds the stub to its overlay addresses after Nebula made the interface; it tries again after each new
+  generation and every 10 s until the bind works.
+- A query from another host to the stub goes through Nebula, and the firewall of this host decides (default deny);
+  the compiler adds no rule for port 53 in 0.4.
+
+## Steps of 0.4
+
+- 0.4a: spike (NixOS VM): systemd-resolved with a per-link server on a tun device that points to the own overlay
+  address; `resolvectl` from a process with only `CAP_NET_ADMIN`; the high-port variant (question 87); the state
+  after the interface goes away. Result in `plans/spikes/`.
+- 0.4b: admin records (operations, migration 3, CLI) and the zone view in the configuration.
+- 0.4c: the stub resolver in the agent, `dns.json`, `-dns=false`.
+- 0.4d: `magrathea nebula` sets resolved; DNS state in `magrathea status` and the TUI.
+- 0.4e: VM test `dns`, documentation (README, slides), release 0.4.0.

@@ -1148,6 +1148,8 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "systemd-resolved.",
     "Answered (83–85): the TUI does the daily tasks, start with magrathea tui; a user without a role can make "
     "a token for an own device, but an admin approves the device (plan 20).",
+    "Answered (86–89): DNS in 0.4: magrathea nebula sets resolved, the stub listens on the overlay address :53, "
+    "no node DNS yet, device names and admin A/AAAA/CNAME (plan 21).",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Later",
