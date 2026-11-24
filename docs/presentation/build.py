@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phase 1 and release 0.2 (governance) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phase 1, releases 0.2 (governance) and 0.3 (TUI) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -610,6 +610,38 @@ add_text(s, Inches(7.4), BODY_TOP + Inches(2.8), Inches(5.33), Inches(2.6), [
     "Break-glass (ADR-0035): only an owner, with the offline root key; an alert for all admins.",
     "Proposals expire after 7 days; a change of the base revision is a conflict.",
     "Tested: VM test governance (two admins, break-glass).",
+], size=13)
+
+# 5e4 TUI
+s = new_slide("The TUI: magrathea tui", "release 0.3, plan 20")
+code(s, MARGIN, BODY_TOP, Inches(6.3), Inches(3.0), [
+    "Magrathea · home · alice (owner) · session 11h59m   ● 1 pending device",
+    " 1 This device  2 Devices  3 Users  4 Groups  5 Policy  6 Cert…",
+    "──────────────────────────────────────────────────────────────",
+    "Approve device phone",
+    "",
+    "Review: risk medium",
+    "  New certificate: phone",
+    "",
+    "Compare the verification code with the code on the device: QWN-HYN",
+    "",
+    "Apply this change? y yes · n no",
+], size=9)
+add_text(s, MARGIN, BODY_TOP + Inches(3.2), Inches(6.3), Inches(2.2), [
+    "The screen of the VM test tui (Alice approves the phone of Bob).",
+    "Same agent socket, session and review as the CLI; the server checks each request (ADR-0014).",
+], size=13)
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    "!Views",
+    "This device (all users): certificates, Nebula, tunnels",
+    "Devices (pending first), Users, Groups, Policy, Certificates, Audit, Changes – with a read role",
+    "Badge: pending devices and proposals that wait for you",
+    "!Actions (each with the review; step-up in the TUI)",
+    "Devices: approve, reject, revoke, rename; users: disable, enable",
+    "Proposals: approve, reject; policy: edit in $EDITOR",
+    "Add device: a token for your next device as a QR code; without a role in the mode approval (question 85)",
+    "!Only in the CLI",
+    "New users, roles, other tokens, rollback, break-glass",
 ], size=13)
 
 # 5f More lighthouses
@@ -1129,7 +1161,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phase 1 + release 0.2", "v0.1.1 released; 0.2.0 ready"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phase 1 + releases 0.2, 0.3", "v0.1.1 released; 0.2.0, 0.3.0 ready"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1140,16 +1172,17 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "Owner with password, TOTP, recovery codes; CLI through the agent socket",
     "Rate limits, metrics, health, dead-man rollback, clock correction",
     "Release 0.2: users and roles, review with effects, risk classes, step-up, four-eyes, break-glass",
-    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance",
+    "Release 0.3: the TUI (views, badge, actions with review and step-up, policy edit, add device with QR code)",
+    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance, tui",
     "Release: 11 Linux tarballs, minisign; NixOS module; magrathea install / up",
-], size=14)
+], size=13)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
     "Phase 1 exit test: about 10 hosts for 2 weeks on v0.1.1 (in parallel).",
-    "Release 0.3: the TUI on top of the governance of 0.2. Then DNS (0.4), MCP (0.5).",
+    "Release 0.4: overlay DNS (split, systemd-resolved). Then MCP (0.5).",
     "!Limits of Phase 1",
     "One server node, thus one lighthouse (more: Phase 3)",
-    "Linux only; CLI only (TUI in 0.3)",
+    "Linux only; CLI and TUI (web GUI and Android later)",
     "No public upload of releases before the move to GitHub",
 ], size=14)
 

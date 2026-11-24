@@ -5,11 +5,11 @@ authority, issues and renews the certificates, compiles one central firewall pol
 devices. It runs next to the lighthouses and has the same resilience as Nebula: the tunnels continue when
 Magrathea is not available.
 
-**Status: release 0.2 (Phase 1, and the first part of Phase 2).** One server node, Linux, command line. Phase 1
-replaces `nebula-cert` and the manual distribution of certificates and configurations. Release 0.2 adds more users
-and roles, a review with the effects of each change, step-up and four-eyes. A TUI, DNS, more than one node and other
-platforms come in later releases (refer to [the roadmap](plans/05-roadmap.md)). Do not use this release for
-production networks yet.
+**Status: release 0.3 (Phase 1, and the first part of Phase 2).** One server node, Linux, command line and terminal
+frontend. Phase 1 replaces `nebula-cert` and the manual distribution of certificates and configurations. Release
+0.2 adds more users and roles, a review with the effects of each change, step-up and four-eyes. Release 0.3 adds the
+TUI (`magrathea tui`). DNS, more than one node and other platforms come in later releases (refer to
+[the roadmap](plans/05-roadmap.md)). Do not use this release for production networks yet.
 
 ## Contents
 
@@ -40,6 +40,8 @@ production networks yet.
   risk class before it is applied. Medium changes need a recent login (step-up); high and critical changes need a
   second owner or admin when the network has two or more (four-eyes), or the offline root key (break-glass). More
   users with the roles `owner`, `admin`, `approver` and `viewer`.
+- **TUI** (0.3): `magrathea tui` for the daily tasks: the devices (pending first), users, policy, certificates,
+  audit log and proposals, with the same review and step-up as the CLI. "Add device" shows a QR code.
 - **Local users**: password, TOTP and recovery codes. Sessions are bound to the device and the operating-system
   user.
 - **Resilience**: last-known-good configurations, a rollback when a new configuration breaks the connection to
@@ -366,7 +368,7 @@ The commands are not defined yet. This section will show them.
 A revoked device loses all its tunnels at once: its certificates go on the blocklist of all hosts. A revocation
 can not be rolled back; enroll the device again with a new token.
 
-### The TUI (in development for release 0.3)
+### The TUI
 
 ```sh
 magrathea tui
@@ -399,7 +401,8 @@ terminal.
   `approval`: the new device waits until an admin approves it. The QR code needs a terminal with about 44 lines
   and 73 columns, and a dark background.
 
-Unit tests cover the TUI; the VM test comes with release 0.3. The scan of the QR code with a phone is not tested.
+The VM test `tui` covers the login, "add device", the approval and the policy edit. The scan of the QR code with
+a phone is not tested.
 
 ## Monitoring
 

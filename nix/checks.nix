@@ -95,6 +95,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.3: the TUI in tmux (plans/20).
+        tui = pkgs.testers.runNixOSTest (
+          import ./tests/tui.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Phase 1 step 10: the end-user mode without systemd units (questions 74-76).
         up-mode = pkgs.testers.runNixOSTest (
           import ./tests/up-mode.nix {

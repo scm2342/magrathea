@@ -107,6 +107,16 @@ proposal. Alice approves a third one alone with the offline root key (break-glas
 audit log has the events. Go tests: `TestRiskClasses`, `TestChangeSetV2`, `TestProposals`, `TestBreakGlass` (FSM),
 `TestFourEyes`, `TestBreakGlassAPI` (API and client).
 
+## TUI (release 0.3)
+
+`nix/tests/tui.nix`: a server node and three devices. Alice (owner) and Bob (no role) run `magrathea tui` in
+`tmux`; the test sends keys (`tmux send-keys`) and writes each screen (`tmux capture-pane`) into the log. Alice logs
+in in the TUI. Bob sees only the view This device; he logs in in the TUI, adds a device (review, QR code, join file
+with mode 0600). The phone joins with the file and waits as pending. Alice sees the badge, approves the phone in the
+TUI (with the step-up if necessary), and edits the policy in `$EDITOR` (a script that adds a rule); the temporary
+file is removed. `q` stops the TUI. Go tests: the models of `internal/tui` with a fake backend (screens as text),
+`TestAddDeviceWithoutRole` (API), `TestRoles` (FSM, question 85), `TestQRRendering`.
+
 ## Upgrade tests
 
 - `nix/tests/upgrade-v0.1.0.nix`: a server node and a device start with the frozen NixOS module of v0.1.0
