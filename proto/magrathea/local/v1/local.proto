@@ -55,6 +55,8 @@ message LocalDNS {
   uint32 names = 4; // the names in the zone view
   repeated string listen = 5; // the addresses of the stub resolver that serve
   string error = 6; // the last error of the stub resolver (for example: the address does not bind yet)
+  bool resolved = 7; // systemd-resolved sends the zone to the stub resolver
+  string resolved_detail = 8; // what resolved does, or why not
 }
 
 message GetIdentityRequest {}

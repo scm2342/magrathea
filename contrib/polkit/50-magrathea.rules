@@ -1,0 +1,11 @@
+// Magrathea (plans/21, question 86): `magrathea nebula` (user magrathea-nebula) sets the link DNS of
+// systemd-resolved for the Nebula interface: the stub resolver of the agent for the overlay zone. Only these three
+// actions, only this user. The agent (user magrathea) gets nothing.
+polkit.addRule(function(action, subject) {
+  if (subject.user == "magrathea-nebula" &&
+      (action.id == "org.freedesktop.resolve1.set-dns-servers" ||
+       action.id == "org.freedesktop.resolve1.set-domains" ||
+       action.id == "org.freedesktop.resolve1.revert")) {
+    return polkit.Result.YES;
+  }
+});

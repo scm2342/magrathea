@@ -9,9 +9,12 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/scm2342/magrathea/internal/nebulactl"
+	"github.com/scm2342/magrathea/internal/resolved"
+	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula"
 	"github.com/slackhq/nebula/config"
 	"github.com/slackhq/nebula/localapi"
@@ -24,6 +27,7 @@ func Main(args []string, build string) int {
 	fs := flag.NewFlagSet("magrathea nebula", flag.ContinueOnError)
 	configPath := fs.String("config", "", "path of the Nebula configuration file or directory")
 	configTest := fs.Bool("test", false, "test the configuration; a non-zero exit code means a faulty configuration")
+	setResolved := fs.Bool("resolved", true, "set the link DNS of systemd-resolved from dns.json next to the configuration (plans/21)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -72,6 +76,11 @@ func Main(args []string, build string) int {
 		return 1
 	}
 	local := localapi.Wire(ctrl.Context(), l, c, ctrl.Commands(), ctrl.InfoHandler())
+	if *setResolved {
+		// The overlay DNS (plans/21, question 86): after the interface is up, and again after each change.
+		k := &resolved.Keeper{Path: filepath.Join(filepath.Dir(*configPath), zone.FileName), Log: l}
+		go k.Run(ctrl.Context())
+	}
 	go ctrl.ShutdownBlock()
 	notifyReady()
 

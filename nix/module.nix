@@ -187,6 +187,11 @@ in
             };
         systemd.paths.magrathea-agent = pathUnit "${cfg.agent.dataDir}/agent.json" "magrathea-agent.service";
         networking.firewall.trustedInterfaces = lib.mkIf cfg.agent.trustInterface [ cfg.agent.tunDev ];
+        # The overlay DNS (plans/21, question 86): the same rule as contrib/polkit (magrathea install).
+        security.polkit = lib.mkIf cfg.agent.dns {
+          enable = lib.mkDefault true;
+          extraConfig = builtins.readFile ../contrib/polkit/50-magrathea.rules;
+        };
         environment.systemPackages = [
           (pkgs.writeShellScriptBin "magrathea-join" ''exec ${runAs} ${bin} join ${agentFlags} "$@"'')
         ];

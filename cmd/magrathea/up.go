@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -19,6 +20,8 @@ import (
 	"time"
 
 	"github.com/scm2342/magrathea/internal/nebulactl"
+	"github.com/scm2342/magrathea/internal/resolved"
+	"github.com/scm2342/magrathea/internal/zone"
 )
 
 // capNetAdmin is CAP_NET_ADMIN (linux/capability.h).
@@ -233,6 +236,11 @@ func upMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		n.stop()
 		return fail(err)
 	}
+	// The overlay DNS (plans/21, question 86): root sets the link DNS of systemd-resolved from dns.json of the
+	// current generation. zone.Parse checks the file strictly; resolvectl runs without a shell.
+	dnsCtx, dnsStop := context.WithCancel(context.Background())
+	defer dnsStop()
+	go (&resolved.Keeper{Path: filepath.Join(p.dir, "current", zone.FileName), Log: log}).Run(dnsCtx)
 	fmt.Fprintf(stdout, "Magrathea is up (state %s). Stop it with Ctrl-C or: magrathea down\n", p.dir)
 	backoff := time.Second
 	health := time.NewTicker(5 * time.Second)
@@ -320,7 +328,8 @@ func (n *upNebula) ensure() error {
 	}
 	defer logf.Close()
 	_ = logf.Chown(int(n.cred.Uid), int(n.cred.Gid))
-	c := exec.Command(n.self, "nebula", "-config", n.p.config)
+	// The root parent sets systemd-resolved (question 86): Nebula runs as the user, without the polkit rule.
+	c := exec.Command(n.self, "nebula", "-config", n.p.config, "-resolved=false")
 	c.Env, c.Dir = n.env, n.p.dir
 	// The output goes to a file, never through a pipe of this process (ADR-0009).
 	c.Stdout, c.Stderr = logf, logf

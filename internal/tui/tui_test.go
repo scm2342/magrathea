@@ -141,7 +141,8 @@ func (f *fake) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) 
 			NotAfterMs: now.Add(30 * time.Hour).UnixMilli(), InUse: true}},
 		Tunnels: []*localv1.LocalTunnel{{Name: "lighthouse", OverlayAddresses: []string{"10.87.0.1"},
 			UnderlayAddress: "192.0.2.1:4242"}},
-		Dns: &localv1.LocalDNS{Mode: "split", Zone: "home.internal", Names: 3, Listen: []string{"10.87.0.2:53"}}}, nil
+		Dns: &localv1.LocalDNS{Mode: "split", Zone: "home.internal", Names: 3, Listen: []string{"10.87.0.2:53"},
+			Resolved: true, ResolvedDetail: "systemd-resolved sends home.internal to the stub resolver"}}, nil
 }
 
 func (f *fake) auth(what string) error {
@@ -299,7 +300,7 @@ func TestUserWithoutRole(t *testing.T) {
 	m := start(t, f)
 	wantScreen(t, m, "carol (no role)", "1 This device", "laptop (dev_1)", "network home", "operational",
 		"in use", "lighthouse", "192.0.2.1:4242", "running, 1 tunnel", "split, zone home.internal, 3 names",
-		"stub resolver on 10.87.0.2:53")
+		"stub resolver on 10.87.0.2:53", "systemd-resolved sends home.internal to the stub resolver")
 	dontWantScreen(t, m, "2 Devices", "Log in as", "pending")
 	keys(t, m, "2", "tab")
 	wantScreen(t, m, "laptop (dev_1)")

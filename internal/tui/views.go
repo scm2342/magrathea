@@ -111,6 +111,11 @@ func (m *model) deviceView() []string {
 			if d.GetError() != "" {
 				out = append(out, stWarn.Render("  stub resolver: "+d.GetError()))
 			}
+			if d.GetResolved() {
+				out = append(out, "  "+d.GetResolvedDetail())
+			} else {
+				out = append(out, stWarn.Render("  not used: "+d.GetResolvedDetail()))
+			}
 		}
 	}
 	out = append(out, "", stHeader.Render("Nebula"))

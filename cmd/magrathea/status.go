@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/resolved"
 	"github.com/scm2342/magrathea/internal/zone"
 
 	"github.com/scm2342/magrathea/internal/nebulactl"
@@ -119,6 +121,9 @@ func dnsLine(path string) string {
 	if f.Mode != zone.ModeSplit {
 		return "off (" + f.Reason + ")"
 	}
-	return fmt.Sprintf("split, zone %s, %d records, stub resolver on %s port 53", f.Zone, len(f.Records),
-		strings.Join(f.Addresses, " "))
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_, detail := resolved.Check(ctx, f, resolved.Resolvectl)
+	return fmt.Sprintf("split, zone %s, %d records, stub resolver on %s port 53; %s", f.Zone, len(f.Records),
+		strings.Join(f.Addresses, " "), detail)
 }

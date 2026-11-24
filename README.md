@@ -79,6 +79,7 @@ TUI (`magrathea tui`). DNS, more than one node and other platforms come in later
   family, `magrathea server` is not available (no SQLite); these hosts can only be devices.
 - The server host needs a public address or host name, TCP 4242 (API) and UDP 4242 (Nebula) open.
 - The TUN device (`/dev/net/tun`) and `CAP_NET_ADMIN` for Nebula.
+- For the overlay DNS (optional): systemd-resolved, and polkit for the systemd installation.
 - An authenticator app (TOTP) for the owner.
 
 ## Installation
@@ -360,7 +361,7 @@ The commands are not defined yet. This section will show them.
 | Show the devices (pending and quarantined first, with the verification code) | `magrathea admin device list` |
 | Suspend, activate or revoke a device | `magrathea admin device suspend\|activate\|revoke <name>` |
 | Show the policy | `magrathea admin policy show` |
-| Names in the overlay zone (admin records A, AAAA, CNAME; in development for release 0.4: the agent answers them on its overlay address, port 53, but the system resolver does not use it yet) | `magrathea admin dns record add -name gitlab -type A -value 10.87.0.30`, `magrathea admin dns record list`, `magrathea admin dns record remove gitlab` |
+| Names in the overlay zone (admin records A, AAAA, CNAME; refer to [Overlay DNS](#overlay-dns)) | `magrathea admin dns record add -name gitlab -type A -value 10.87.0.30`, `magrathea admin dns record list`, `magrathea admin dns record remove gitlab` |
 | Change sets that wait for a second admin (four-eyes) | `magrathea change list -proposed`, `magrathea change show <ID>`, `magrathea change approve <ID>` or `magrathea change reject <ID>` |
 | Break-glass: approve a high or critical change alone, as an owner, when no second admin is available (all admins see an alert) | `magrathea change approve -root-key /media/usb/magrathea-root.key <ID>` |
 | Show the revisions, roll one back | `magrathea change list`, `magrathea change show <n>`, `magrathea change rollback <n>` |
@@ -370,6 +371,23 @@ The commands are not defined yet. This section will show them.
 
 A revoked device loses all its tunnels at once: its certificates go on the blocklist of all hosts. A revocation
 can not be rolled back; enroll the device again with a new token.
+
+### Overlay DNS
+
+With systemd-resolved, each device resolves the names of the overlay zone (`<network>.internal`, for example
+`home.internal`). Release 0.4 is in development; the VM test of the whole path comes with it.
+
+- Names: `<device>.<login>.<zone>` for the devices of users, `<device>.<zone>` for the devices of profiles,
+  `<node>.<zone>` for the server nodes, and the admin records (`magrathea admin dns record …`). An admin record
+  hides an automatic name with the same name.
+- A device knows only the names of the hosts that it can reach under the policy, its own names, the server nodes and
+  the admin records.
+- The agent answers the zone on its overlay address, port 53. `magrathea nebula` tells systemd-resolved to send only
+  the zone there (a polkit rule permits this to the user `magrathea-nebula`; `magrathea install` and the NixOS
+  module install it). In `magrathea up`, root does it. All other names use the normal resolver of the device.
+- The names resolve also when no server node is reachable: the agent has the zone view of the last configuration.
+- `magrathea status` shows the state (`DNS:`). To turn it off on a device: `magrathea agent -dns=false`, or the
+  NixOS option `services.magrathea.agent.dns = false`.
 
 ### The TUI
 

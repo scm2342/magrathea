@@ -91,5 +91,15 @@ Thus, a device can not list the devices of the network that it can not reach.
   `dns.json` after each new generation and every 10 s, and binds again until it works. `GetStatus` and
   `magrathea status` show the DNS state. The units of the agent get `CAP_NET_BIND_SERVICE` (ambient, and as the
   only capability in the bounding set); `magrathea up` gives it to the agent child.
-- 0.4d: `magrathea nebula` sets resolved; DNS state in `magrathea status` and the TUI.
+- 0.4d (done): `magrathea nebula` sets resolved; DNS state in `magrathea status` and the TUI. Technical defaults:
+  package `internal/resolved`. A keeper compares, every 5 s, the zone, the interface, the addresses of `dns.json` and
+  the index of the interface with the last success, and runs `resolvectl dns|domain` after a change (a new
+  interface after a restart of Nebula loses the link DNS, spike R5), or `resolvectl revert` once in the mode off;
+  without `dns.json` (a server node) it does nothing. `magrathea nebula -resolved=false` turns the keeper off; the
+  Nebula child of `magrathea up` gets it, and the root parent runs the keeper (root reads `dns.json` of the user
+  of `up`; `zone.Parse` checks it strictly, and `resolvectl` runs without a shell; the user can only change the DNS
+  of the own host, as with sudo). The polkit rule is `contrib/polkit/50-magrathea.rules`; `magrathea install`
+  writes it for a device (`/etc/polkit-1/rules.d`, with `-runtime` `/run/polkit-1/rules.d`), `uninstall` removes
+  it, and the NixOS module uses the same file (`security.polkit.extraConfig`). The status runs `resolvectl status
+  <dev>` (read only) and says whether resolved has the stub resolver and the domain.
 - 0.4e: VM test `dns`, documentation (README, slides), release 0.4.0.

@@ -42,9 +42,9 @@ func installMain(args []string, stdout, stderr io.Writer) int {
 	if _, err := exec.LookPath("systemctl"); err != nil {
 		return fail(errors.New("systemctl not found: without systemd, use `sudo magrathea up`"))
 	}
-	unitDir, sysusersDir := "/etc/systemd/system", "/etc/sysusers.d"
+	unitDir, sysusersDir, polkitDir := "/etc/systemd/system", "/etc/sysusers.d", "/etc/polkit-1/rules.d"
 	if *runtime {
-		unitDir, sysusersDir = "/run/systemd/system", "/run/sysusers.d"
+		unitDir, sysusersDir, polkitDir = "/run/systemd/system", "/run/sysusers.d", "/run/polkit-1/rules.d"
 	}
 	if home := upHomeOfCaller(); home != "" {
 		if _, err := os.Stat(filepath.Join(home, upStateDir, "agent.json")); err == nil {
@@ -79,6 +79,10 @@ func installMain(args []string, stdout, stderr io.Writer) int {
 		stateDir = "/var/lib/magrathea-server"
 	}
 	copies := map[string]string{"sysusers.d/magrathea.conf": filepath.Join(sysusersDir, "magrathea.conf")}
+	if !*server {
+		// The overlay DNS (plans/21): magrathea-nebula may set the link DNS of systemd-resolved.
+		copies["polkit/50-magrathea.rules"] = filepath.Join(polkitDir, "50-magrathea.rules")
+	}
 	for _, c := range []string{"magrathea-join", "magrathea-server-init"} {
 		copies["bin/"+c] = filepath.Join(*binDir, c)
 	}
@@ -242,6 +246,11 @@ func uninstallMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 		}
 		for _, d := range []string{"/etc/sysusers.d", "/run/sysusers.d"} {
 			removeFile(stdout, filepath.Join(d, "magrathea.conf"))
+		}
+	}
+	if !*server {
+		for _, d := range []string{"/etc/polkit-1/rules.d", "/run/polkit-1/rules.d"} {
+			removeFile(stdout, filepath.Join(d, "50-magrathea.rules"))
 		}
 	}
 	if !*purge {

@@ -300,15 +300,17 @@ func (x *GetStatusResponse) GetDns() *LocalDNS {
 
 // The overlay DNS of this device (plans/21).
 type LocalDNS struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Mode          string                 `protobuf:"bytes,1,opt,name=mode,proto3" json:"mode,omitempty"`     // split or off
-	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"` // why off
-	Zone          string                 `protobuf:"bytes,3,opt,name=zone,proto3" json:"zone,omitempty"`
-	Names         uint32                 `protobuf:"varint,4,opt,name=names,proto3" json:"names,omitempty"`  // the names in the zone view
-	Listen        []string               `protobuf:"bytes,5,rep,name=listen,proto3" json:"listen,omitempty"` // the addresses of the stub resolver that serve
-	Error         string                 `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`   // the last error of the stub resolver (for example: the address does not bind yet)
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Mode           string                 `protobuf:"bytes,1,opt,name=mode,proto3" json:"mode,omitempty"`     // split or off
+	Reason         string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"` // why off
+	Zone           string                 `protobuf:"bytes,3,opt,name=zone,proto3" json:"zone,omitempty"`
+	Names          uint32                 `protobuf:"varint,4,opt,name=names,proto3" json:"names,omitempty"`                                        // the names in the zone view
+	Listen         []string               `protobuf:"bytes,5,rep,name=listen,proto3" json:"listen,omitempty"`                                       // the addresses of the stub resolver that serve
+	Error          string                 `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`                                         // the last error of the stub resolver (for example: the address does not bind yet)
+	Resolved       bool                   `protobuf:"varint,7,opt,name=resolved,proto3" json:"resolved,omitempty"`                                  // systemd-resolved sends the zone to the stub resolver
+	ResolvedDetail string                 `protobuf:"bytes,8,opt,name=resolved_detail,json=resolvedDetail,proto3" json:"resolved_detail,omitempty"` // what resolved does, or why not
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *LocalDNS) Reset() {
@@ -379,6 +381,20 @@ func (x *LocalDNS) GetListen() []string {
 func (x *LocalDNS) GetError() string {
 	if x != nil {
 		return x.Error
+	}
+	return ""
+}
+
+func (x *LocalDNS) GetResolved() bool {
+	if x != nil {
+		return x.Resolved
+	}
+	return false
+}
+
+func (x *LocalDNS) GetResolvedDetail() string {
+	if x != nil {
+		return x.ResolvedDetail
 	}
 	return ""
 }
@@ -745,14 +761,16 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x0enebula_running\x18\x06 \x01(\bR\rnebulaRunning\x12!\n" +
 	"\fnebula_error\x18\a \x01(\tR\vnebulaError\x129\n" +
 	"\atunnels\x18\b \x03(\v2\x1f.magrathea.local.v1.LocalTunnelR\atunnels\x12.\n" +
-	"\x03dns\x18\t \x01(\v2\x1c.magrathea.local.v1.LocalDNSR\x03dns\"\x8e\x01\n" +
+	"\x03dns\x18\t \x01(\v2\x1c.magrathea.local.v1.LocalDNSR\x03dns\"\xd3\x01\n" +
 	"\bLocalDNS\x12\x12\n" +
 	"\x04mode\x18\x01 \x01(\tR\x04mode\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x12\n" +
 	"\x04zone\x18\x03 \x01(\tR\x04zone\x12\x14\n" +
 	"\x05names\x18\x04 \x01(\rR\x05names\x12\x16\n" +
 	"\x06listen\x18\x05 \x03(\tR\x06listen\x12\x14\n" +
-	"\x05error\x18\x06 \x01(\tR\x05error\"\x14\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\x12\x1a\n" +
+	"\bresolved\x18\a \x01(\bR\bresolved\x12'\n" +
+	"\x0fresolved_detail\x18\b \x01(\tR\x0eresolvedDetail\"\x14\n" +
 	"\x12GetIdentityRequest\"\xd0\x01\n" +
 	"\x13GetIdentityResponse\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1d\n" +
