@@ -233,3 +233,15 @@ with the context.
     not verified).
 92. ~~`magrathea mcp --local` in 0.5~~ (22): **Decision (2026-11-24):** yes, the state of the own device.
 93. ~~Devshell `run-cluster` with MCP~~ (22): **Decision (2026-11-24):** moved to Phase 3, as IDEA-0010.
+
+### Questions from the Phase 3 design
+
+94. ~~Releases of Phase 3~~ (23): **Decision (2026-11-24):** one release, 0.6, with all of Phase 3 (steps 0.6a to
+    0.6i).
+95. ~~Approval of a new server node~~ (23): **Decision (2026-11-24):** risk class critical; with an offline root, the
+    root signs the manifest with the new node; without it, a majority of the voters signs it automatically.
+96. ~~Voters and non-voters~~ (23): **Decision (2026-11-24):** configurable. The setting `voter_management` is
+    `manual` (default: the admin chooses; voters until `voter_target`, default 3, then non-voters; no automatic
+    change) or `automatic` (the leader proposes promotions; an owner or admin approves them).
+97. ~~Nodes with different versions~~ (23): **Decision (2026-11-24):** a feature gate: each node reports its versions;
+    the leader uses a new command version only when all voters support it.

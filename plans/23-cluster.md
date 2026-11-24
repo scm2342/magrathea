@@ -1,0 +1,90 @@
+# 23 – More than one server node (release 0.6, Phase 3)
+
+The design of Phase 3 as one release, 0.6 (question 94). The rules come from 02 (a CA for each node, the cluster
+manifest, write forwarding), 07 (storage), 08 (operation without quorum, recovery, upgrades, the test matrix) and
+16 (wire formats). This document gives the scope, the decisions of questions 94 to 97, and the technical
+defaults.
+
+## Scope
+
+- A second and further server nodes join with a signed invitation. Raft between the nodes; voters and
+  non-voters; a CA for each node; each node is a lighthouse.
+- Write forwarding: a follower forwards change sets and node commands to the leader with the original
+  signatures; each node verifies them in the FSM (02).
+- Operation without quorum (08 G3): renewals and configurations from the local replica, enrollment with profile
+  tokens from an IP pool lease and local token counters, `max_replica_staleness`.
+- Issue logs and audit logs replicate asynchronously; each node compares the issue logs of the other nodes with
+  the state and alerts on a difference (02).
+- Node versions and the feature gate (question 97); voter management (question 96); promote, demote and remove a
+  node.
+- `magrathea server recover --from-local` (08 G8).
+- Staged rollout (canary) of policy changes (08 G7).
+- `magrathea monitor`, OTLP export, Grafana dashboards, Prometheus alert rules (12).
+- The resilience test matrix of 08 as NixOS VM tests in `check` (exit of Phase 3).
+
+## Node join (question 95)
+
+1. An owner or admin runs `magrathea admin node invite -name n2 [-voter|-nonvoter] [-root-key <file>]`. This is a
+   change set of the risk class **critical** (step-up; four-eyes when the network has two or more owners or
+   admins; break-glass as in 19). It reserves the node ID, its name and its overlay addresses, and makes an
+   invitation token (single-use, valid for one hour).
+2. The invitation file (`.mgnode`, signed by the node that made it, as a join descriptor) goes to the new host.
+3. On the new host, `sudo magrathea server join <invitation>` (or `magrathea-server-init -join <file>`) makes the
+   node keys, the TLS key and the Nebula CA of the node, and sends them with the token to the cluster.
+4. The cluster makes the next manifest with the new node: with an offline root, the root must sign it (the admin
+   gives the root key at the invitation, or later with `magrathea admin node sign-manifest -root-key <file>`);
+   without an offline root, a majority of the voters of the current manifest signs it automatically when the
+   change set is applied (02).
+5. The leader adds the node to Raft (`AddVoter` or `AddNonvoter`). The new node gets a snapshot of the state.
+
+## Voters (question 96)
+
+- The network setting `voter_management`: `manual` (default) or `automatic`. The setting `voter_target`: 3
+  (default) or 5.
+- `manual`: the admin chooses at the invitation (`-voter` or `-nonvoter`); without a choice, the new node is a
+  voter until the cluster has `voter_target` voters, then a non-voter. No automatic change.
+  `magrathea admin node promote|demote <name>` is a critical change set.
+- `automatic`: when a voter is removed or unreachable for longer than a limit (default 24 hours), the leader
+  proposes to promote the non-voter with the newest replica in another failure domain; the change still needs
+  the approval of an owner or admin (a node command does not change the voters alone).
+- A cluster with 2 voters gets a warning (no fault tolerance); an even number of voters gets a warning.
+
+## Node versions (question 97)
+
+- Each node reports its binary version and the command versions that it supports (a node command
+  `ReportNodeVersion`). The replicated state has the versions of all nodes.
+- The leader uses a new command version or a new operation only when all voters support it; until then, the API
+  refuses a change that needs it, with the message which nodes are old.
+- An old node that gets an unknown command version stops its state machine at that index and continues to renew
+  until `max_replica_staleness` (08 *Upgrades*).
+- README: upgrade one node after the other; the upgrade VM test covers a cluster with mixed versions.
+
+## Technical defaults
+
+- **Raft transport**: TLS on the API port with the ALPN protocol `magrathea-raft/1` (one port per node). Both
+  sides use the node TLS keys of the current manifest (mutual TLS with pins). A node dials the overlay address of
+  the other node first (Nebula between nodes, 02), and the public endpoint as a fallback.
+- **Write forwarding**: a follower sends the Raft entry (with the original signatures) to the leader through the
+  same mTLS connection (RPC `ClusterService.Forward`); the leader applies it and returns the result. The API of
+  each node accepts writes.
+- **Agents**: the configuration has all nodes as lighthouses (`static_host_map`) and as API endpoints; the agent
+  tries them in order of the last success.
+- **Snapshots**: the Raft snapshot is the SQLite state database (07); a new node restores it before it applies
+  the log.
+- The steps of the release are below; each step has its plan details in this document when it starts.
+
+## Steps of 0.6
+
+- 0.6a: spike: three nodes with hashicorp/raft over the mTLS transport in network namespaces; election,
+  partition 2/1, the loss of 2 of 3 voters, a snapshot to a new node.
+- 0.6b: the Raft network transport and the cluster service (forwarding) in `magrathea server`.
+- 0.6c: node invitation and join; the manifest with the new node (root or voter majority); lighthouses and
+  endpoints of all nodes in the configuration.
+- 0.6d: node versions and the feature gate; voter management; promote, demote, remove a node (the CA goes to
+  `removed_ca_fingerprints`).
+- 0.6e: operation without quorum: IP pool leases, local token counters, `max_replica_staleness`, the replication
+  of the issue logs and audit logs, the comparison and the alert.
+- 0.6f: `magrathea server recover --from-local`.
+- 0.6g: staged rollout of policy changes.
+- 0.6h: `magrathea monitor`, OTLP, dashboards, alert rules, `nix run .#monitoring-stack`.
+- 0.6i: the resilience matrix of 08 as VM tests in `check`; documentation; release 0.6.0.

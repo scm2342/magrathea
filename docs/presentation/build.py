@@ -1198,17 +1198,12 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 0 and Phase 1",
     "All answered, also the release (71–73): local build, offline minisign key, SemVer.",
     "!Phase 2",
-    "Answered (79–82): governance first in the CLI (0.2), then TUI (0.3), DNS (0.4), MCP (0.5); approvers get a "
-    "TUI badge, the CLI list and a metric; break-glass with the offline root (ADR-0035); DNS only with "
-    "systemd-resolved.",
-    "Answered (83–85): the TUI does the daily tasks, start with magrathea tui; a user without a role can make "
-    "a token for an own device, but an admin approves the device (plan 20).",
-    "Answered (86–89): DNS in 0.4: magrathea nebula sets resolved, the stub listens on the overlay address :53, "
-    "no node DNS yet, device names and admin A/AAAA/CNAME (plan 21).",
-    "Answered (90–93): MCP in 0.5 reads, analyzes and proposes (also join tokens, never to the AI); the author "
-    "approves in the CLI or TUI; mcp --local; run-cluster in Phase 3 (plan 22).",
+    "All answered (79–93): governance (plan 19), TUI (20), DNS (21), MCP (22).",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
+    "!Phase 3 (release 0.6, plan 23)",
+    "Answered (94–97): one release; a new node is critical and needs the offline root; voter management "
+    "configurable (manual by default); a feature gate by node versions.",
     "!Later",
     "Signature on the .well-known descriptor (63)",
     "Routers: OpenWrt, size, packages (64)",
