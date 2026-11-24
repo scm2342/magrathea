@@ -305,3 +305,45 @@ func (n *Node) CheckFresh() bool {
 	prev := n.freshCommit.Swap(n.raft.CommitIndex())
 	return prev > 0 && time.Since(n.raft.LastContact()) < 5*time.Second && n.raft.AppliedIndex() >= prev
 }
+
+// Recover makes this node the only voter of its Raft configuration (plans/08 G8: `magrathea server recover
+// --from-local`, after the permanent loss of the quorum). The node must be stopped. Raft applies the stored log to
+// the FSM (entries that the state has are skipped) and writes a snapshot with the new configuration.
+func Recover(cfg Config) error {
+	if cfg.NodeID == "" || cfg.FSM == nil || cfg.DB == nil {
+		return errors.New("raftnode: NodeID, FSM and DB are necessary")
+	}
+	out := cfg.LogOutput
+	if out == nil {
+		out = os.Stderr
+	}
+	logger := hclog.New(&hclog.LoggerOptions{Name: "raft", Output: out, Level: hclog.Info, JSONFormat: true})
+	base := filepath.Join(cfg.DataDir, "raft")
+	w, err := wal.Open(filepath.Join(base, "wal"))
+	if err != nil {
+		return fmt.Errorf("raftnode: raft-wal: %w", err)
+	}
+	defer w.Close()
+	snaps, err := raft.NewFileSnapshotStoreWithLogger(filepath.Join(base, "snapshots"), 2, logger)
+	if err != nil {
+		return err
+	}
+	exists, err := raft.HasExistingState(w, w, snaps)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return ErrNoState
+	}
+	ad := &adapter{fsm: cfg.FSM, db: cfg.DB, tmpDir: filepath.Join(base, "tmp"), fatal: make(chan struct{}), changed: make(chan struct{})}
+	rc := raft.DefaultConfig()
+	rc.LocalID = raft.ServerID(cfg.NodeID)
+	rc.Logger = logger
+	rc.NoSnapshotRestoreOnStart = true
+	addr, trans := raft.NewInmemTransport(raft.ServerAddress(cfg.NodeID))
+	conf := raft.Configuration{Servers: []raft.Server{{Suffrage: raft.Voter, ID: rc.LocalID, Address: addr}}}
+	if err := raft.RecoverCluster(rc, ad, w, w, snaps, trans, conf); err != nil {
+		return fmt.Errorf("raftnode: recover: %w", err)
+	}
+	return nil
+}

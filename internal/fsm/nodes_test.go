@@ -557,3 +557,33 @@ func TestRevokeDeviceLocal(t *testing.T) {
 	}
 	mustApply(t, n.apply(revoke(n.owner))) // the second replay: no change
 }
+
+// TestRecoverCluster (plans/08 G8): after a recovery, the manifest signed by the root has the recovered node as the
+// only voter; the roles in the state follow it. Without a root, the manifest stays.
+func TestRecoverCluster(t *testing.T) {
+	n := newAdminNetWith(t, func(f *fixture) { f.withRoot() })
+	n1 := n.f.manifest.GetNodes()[0].GetId()
+	sreq, req := n.newNodeRequest("n2")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.AddNode{Request: sreq, Role: "voter",
+		Manifest: n.nextManifest(withNode(req, signv1.ManifestNode_ROLE_VOTER), n.f.root)}), nil)))
+	recover := func(m *signv1.Signed) []byte {
+		s, _ := sign.SignMessage(sign.PurposeRaftCommand, &raftv1.RecoverCluster{Manifest: m}, n.f.node)
+		data, _ := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_RECOVER_CLUSTER,
+			Payload: s.Body, Signer: n1, Signatures: s.Signatures})
+		return data
+	}
+	wantReject(t, n.apply(recover(n.nextManifest(func(*signv1.Manifest) {}, n.f.root))), "only voter")
+	wantReject(t, n.apply(recover(n.nextManifest(func(m *signv1.Manifest) { RecoveryManifest(m, n1) }, n.f.node))), "manifest")
+	mustApply(t, n.apply(recover(n.nextManifest(func(m *signv1.Manifest) { RecoveryManifest(m, n1) }, n.f.root))))
+	var role string
+	if err := n.db.QueryRow(`SELECT role FROM nodes WHERE id = ?`, req.GetNodeId()).Scan(&role); err != nil || role != "nonvoter" {
+		t.Fatalf("role of n2 after the recovery: %q %v", role, err)
+	}
+
+	// Without a root: rejected.
+	m := newAdminNet(t)
+	s, _ := sign.SignMessage(sign.PurposeRaftCommand, &raftv1.RecoverCluster{Manifest: m.nextManifest(func(*signv1.Manifest) {}, m.f.node)}, m.f.node)
+	data, _ := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_RECOVER_CLUSTER,
+		Payload: s.Body, Signer: m.f.manifest.GetNodes()[0].GetId(), Signatures: s.Signatures})
+	wantReject(t, m.apply(data), "without an offline root")
+}

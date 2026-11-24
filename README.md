@@ -463,6 +463,18 @@ sudo -u magrathea magrathea server revoke-local laptop   # as the user of the no
 the state, and the certificates that it sees in its tunnels against the issue logs. A difference shows in
 `node list` as "Certificate anomaly". Examine the node that issued the certificate.
 
+**Recovery:** when the quorum is lost permanently (for example, 2 of 3 voters are destroyed), stop the node with
+the newest data and make it a new cluster with one voter. Then stop each other node and let it join:
+
+```sh
+sudo magrathea server recover -root-key /root/magrathea-root.key   # shows the age of its data; asks
+sudo chown -R magrathea:magrathea /var/lib/magrathea-server        # the files of the node user
+sudo -u magrathea magrathea server rejoin https://n1.example.org:4242   # on each other node
+```
+
+Do not start an old node with its old data: it can make a second cluster with another old node. Without an
+offline root, the cluster can not add nodes after a recovery until the old voters are back.
+
 **Upgrade:** upgrade one node after the other. A new function that needs a new version of the state machine
 works only when all nodes have the new version. Until then, Magrathea refuses the change and shows the old nodes.
 

@@ -53,6 +53,7 @@ func (p *peers) Addresses(id string) []string {
 
 type clusterNode struct {
 	id  string
+	dir string
 	n   *Node
 	db  *sql.DB
 	mux *cluster.Mux
@@ -99,7 +100,7 @@ func startClusterNode(t *testing.T, p *peers, id string, bootstrap bool) *cluste
 	if err != nil {
 		t.Fatal(err)
 	}
-	cn := &clusterNode{id: id, n: n, db: db, mux: mux}
+	cn := &clusterNode{id: id, dir: dir, n: n, db: db, mux: mux}
 	sctx, cancel := context.WithCancel(ctx)
 	go mux.ServeForward(sctx, func(ctx context.Context, entry []byte) cluster.Result {
 		r, err := n.ApplyLocal(ctx, entry)
@@ -195,4 +196,36 @@ func TestCluster(t *testing.T) {
 	n3.n.Close()
 	n3.mux.Close()
 	waitFresh(n2, false)
+
+	// Recovery (plans/08 G8): 2 of 3 voters are lost. n2 becomes the only voter of a new configuration and
+	// accepts writes alone; its state stays.
+	before := rejections(t, n2.db)
+	n2.n.Close()
+	n2.mux.Close()
+	f, err := fsm.New(n2.db, fsm.Config{NetworkFingerprint: fingerprint})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Recover(Config{NodeID: n2.id, DataDir: n2.dir, FSM: f, DB: n2.db, LogOutput: testWriter{t}}); err != nil {
+		t.Fatalf("recover: %v", err)
+	}
+	r, err := Open(context.Background(), Config{NodeID: n2.id, DataDir: n2.dir, FSM: f, DB: n2.db, LogOutput: testWriter{t}, Tune: fast})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	wctx2, cancel2 := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel2()
+	if err := r.WaitLeader(wctx2); err != nil {
+		t.Fatalf("no leader after the recovery: %v", err)
+	}
+	if res, err := r.Apply(context.Background(), junk(3)); err != nil || !res.Rejected() {
+		t.Fatalf("write after the recovery: %+v %v", res, err)
+	}
+	if got := rejections(t, n2.db); got != before+1 {
+		t.Errorf("rejections %d, want %d (the state stays)", got, before+1)
+	}
+	if servers, err := r.Servers(); err != nil || len(servers) != 1 || !servers[n2.id] {
+		t.Errorf("configuration after the recovery: %v %v", servers, err)
+	}
 }

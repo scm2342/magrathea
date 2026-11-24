@@ -39,6 +39,7 @@ enum CommandType {
   COMMAND_TYPE_REPORT_UNLOGGED_CERT = 19;
   COMMAND_TYPE_LEASE_IP_POOL = 20;
   COMMAND_TYPE_REVOKE_DEVICE_LOCAL = 21;
+  COMMAND_TYPE_RECOVER_CLUSTER = 22;
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -324,6 +325,12 @@ message LocalRevocation {
 // revocation only removes access.
 message RevokeDeviceLocal {
   magrathea.sign.v1.Signed revocation = 1; // LocalRevocation
+}
+
+// The manifest of a recovered cluster (plans/08 G8: `magrathea server recover`): the signing node is the only
+// voter, all other nodes are non-voters. Signed by the offline root. Node-signed (envelope) by the recovered node.
+message RecoverCluster {
+  magrathea.sign.v1.Signed manifest = 1;
 }
 
 // The IP pool lease of a node (plans/07): the FSM tops the lease of the signing node up to count free device

@@ -579,6 +579,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 		}
 		rt.reconcileMembers()
 		rt.credentialShares(ctx)
+		rt.applyRecovery(ctx)
 		leaseSize := rt.cfg.IPLeaseSize
 		if leaseSize <= 0 {
 			leaseSize = 64

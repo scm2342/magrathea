@@ -730,3 +730,64 @@ func (c *changeSet) setReplicaStaleness(ctx context.Context, o *raftv1.SetReplic
 	}
 	return c.exec(ctx, `UPDATE networks SET max_replica_staleness_ms = ? WHERE id = ?`, o.GetMaxStalenessMs(), c.net.id)
 }
+
+// RecoveryManifest returns the manifest of a recovered cluster: m with node the only voter (plans/08 G8).
+func RecoveryManifest(m *signv1.Manifest, node string) {
+	for _, n := range m.GetNodes() {
+		n.Role = signv1.ManifestNode_ROLE_NONVOTER
+		if n.GetId() == node {
+			n.Role = signv1.ManifestNode_ROLE_VOTER
+		}
+	}
+}
+
+// applyRecoverCluster stores the manifest of a recovered cluster (plans/08 G8): the next version, signed by the
+// offline root, with the signing node as the only voter. The roles in the state follow it.
+func applyRecoverCluster(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.RecoverCluster{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed RecoverCluster")
+	}
+	chain, err := loadChain(ctx, a, net.id)
+	if err != nil {
+		return err
+	}
+	prev := chain.Current()
+	if len(prev.GetRootPubkey()) == 0 {
+		return reject("a network without an offline root keeps its manifest after a recovery")
+	}
+	if err := chain.Append(p.GetManifest()); err != nil {
+		return reject("the manifest: %v", err)
+	}
+	next := chain.Current()
+	want := proto.Clone(prev).(*signv1.Manifest)
+	RecoveryManifest(want, a.env.GetSigner())
+	if !proto.Equal(&signv1.Manifest{RootPubkey: next.GetRootPubkey(), Nodes: next.GetNodes(),
+		RemovedCaFingerprints: next.GetRemovedCaFingerprints()}, &signv1.Manifest{RootPubkey: want.GetRootPubkey(),
+		Nodes: want.GetNodes(), RemovedCaFingerprints: want.GetRemovedCaFingerprints()}) {
+		return reject("the manifest is not the current manifest with the signer as the only voter")
+	}
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(p.GetManifest())
+	if err != nil {
+		return err
+	}
+	bodyHash := sha256.Sum256(p.GetManifest().GetBody())
+	for _, s := range []stmt{
+		{`INSERT INTO manifests VALUES (?, ?, ?, ?)`, []any{net.id, next.GetVersion(), raw, bodyHash[:]}},
+		{`UPDATE nodes SET role = CASE WHEN id = ? THEN 'voter' ELSE 'nonvoter' END WHERE network_id = ? AND state = 'active'`,
+			[]any{a.env.GetSigner(), net.id}},
+		{`DELETE FROM voter_recommendations WHERE network_id = ?`, []any{net.id}},
+	} {
+		if _, err := a.tx.ExecContext(ctx, s.q, s.args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}

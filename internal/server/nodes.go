@@ -666,3 +666,21 @@ func (s *Server) KeepLease(ctx context.Context, size int) error {
 	}
 	return nil
 }
+
+// ApplyRecovery sends the manifest of a recovery (plans/08 G8, RecoverCluster) to the cluster.
+func (s *Server) ApplyRecovery(ctx context.Context, m *signv1.Signed) error {
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RECOVER_CLUSTER,
+		&raftv1.RecoverCluster{Manifest: m})
+	if err != nil {
+		return err
+	}
+	res, err := s.cfg.Raft.Apply(ctx, entry)
+	if err != nil {
+		return err
+	}
+	if res.Rejected() {
+		return fmt.Errorf("server: recovery manifest rejected: %s", res.Reason)
+	}
+	s.log.Warn("recovered cluster: this node is the only voter; the other nodes join with magrathea server rejoin")
+	return nil
+}

@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/pem"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/ids"
@@ -393,4 +395,65 @@ func TestRevokeDeviceLocal(t *testing.T) {
 			t.Fatal("the cluster did not get the local revocation")
 		}
 	}
+}
+
+// TestRecoverCluster (plans/08 G8): both voters are lost; n1 recovers from its replica with the offline root, is
+// the only voter, accepts changes; n2 rejoins as a non-voter.
+func TestRecoverCluster(t *testing.T) {
+	_, root, _ := ed25519.GenerateKey(rand.Reader)
+	first := ownerNode(t, sign.NewEd25519Signer(root))
+	alice := first.c
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	dir2, stop2 := startNode(t, first, "n2", "voter", root)
+	waitNodes := func(what string, ok func(*apiv1.ListNodesResponse) bool) {
+		t.Helper()
+		var last any
+		for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
+			nodes, err := alice.Nodes(ctx)
+			if err == nil && ok(nodes) {
+				return
+			}
+			last = fmt.Sprint(nodes, err)
+		}
+		t.Fatalf("%s: %v", what, last)
+	}
+	role := func(nodes *apiv1.ListNodesResponse, name string) (string, string) {
+		for _, n := range nodes.GetNodes() {
+			if n.GetName() == name {
+				return n.GetRole(), n.GetRaft()
+			}
+		}
+		return "", ""
+	}
+	waitNodes("n2 a voter", func(r *apiv1.ListNodesResponse) bool { _, raft := role(r, "n2"); return raft == "voter" })
+	version := uint64(0)
+	if r, err := alice.Nodes(ctx); err == nil {
+		version = r.GetManifestVersion()
+	}
+	stop2()
+	first.stop()
+
+	if err := servernode.Recover(ctx, first.dir, nil); err == nil {
+		t.Fatal("recovery without the root key of a network with a root")
+	}
+	if err := servernode.Recover(ctx, first.dir, root); err != nil {
+		t.Fatalf("recover: %v", err)
+	}
+	runNode(t, first.dir)
+	waitNodes("n1 alone after the recovery", func(r *apiv1.ListNodesResponse) bool {
+		r2, _ := role(r, "n2")
+		_, raft1 := role(r, "n1")
+		return r.GetManifestVersion() == version+1 && r2 == "nonvoter" && raft1 == "voter"
+	})
+	gid, _ := alice.NewID(ids.Group)
+	if _, err := alice.Submit(ctx, Op(&raftv1.CreateGroup{Id: gid, Name: "after-recovery"})); err != nil {
+		t.Fatalf("change after the recovery: %v", err)
+	}
+	// n2 joins the recovered cluster.
+	if err := servernode.Rejoin(ctx, dir2, "https://"+first.addr); err != nil {
+		t.Fatalf("rejoin: %v", err)
+	}
+	runNode(t, dir2)
+	waitNodes("n2 in the recovered cluster", func(r *apiv1.ListNodesResponse) bool { _, raft := role(r, "n2"); return raft == "nonvoter" })
 }

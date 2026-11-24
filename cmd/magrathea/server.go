@@ -38,7 +38,7 @@ func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }
 
 func serverMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: magrathea server init|prepare-join|join|revoke-local|run [flags]")
+		fmt.Fprintln(stderr, "usage: magrathea server init|prepare-join|join|revoke-local|recover|rejoin|run [flags]")
 		return 2
 	}
 	switch args[0] {
@@ -50,6 +50,10 @@ func serverMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return serverJoin(args[1:], stdout, stderr)
 	case "revoke-local":
 		return serverRevokeLocal(args[1:], stdout, stderr)
+	case "recover":
+		return serverRecover(args[1:], stdin, stdout, stderr)
+	case "rejoin":
+		return serverRejoin(args[1:], stdout, stderr)
 	case "run":
 		return serverRun(args[1:], stderr)
 	}
@@ -293,5 +297,73 @@ func serverRevokeLocal(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "Device %s is revoked on this node: its next configuration blocks it, and it gets no new "+
 		"certificates here. The cluster does not get this revocation (no admin signature): revoke the device in "+
 		"the cluster too (magrathea admin device revoke).\n", id)
+	return 0
+}
+
+// serverRecover makes this stopped node a new cluster with one voter after the permanent loss of the quorum (plans/08
+// G8): `magrathea server recover`.
+func serverRecover(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("magrathea server recover", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dir := fs.String("dir", defaultServerDir, "data directory of the node (the node must be stopped)")
+	rootFile := fs.String("root-key", "", "the offline root key (necessary when the network has one)")
+	passFile := fs.String("root-passphrase-file", "", "file with the passphrase of the root key (default: ask)")
+	yes := fs.Bool("yes", false, "do not ask")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+		return 2
+	}
+	ctx := context.Background()
+	info, err := servernode.ReplicaInfo(ctx, *dir)
+	if err != nil {
+		fmt.Fprintf(stderr, "magrathea server recover: %v\n", err)
+		return 1
+	}
+	age := "unknown"
+	if !info.FreshAt.IsZero() {
+		age = time.Since(info.FreshAt).Round(time.Minute).String()
+	}
+	fmt.Fprintf(stdout, "Replica of this node: last applied index %d, last confirmed current %s ago, %d active nodes.\n"+
+		"Use the node with the newest replica. This node becomes the only voter of a new cluster; the other nodes "+
+		"must join it with magrathea server rejoin, or stay stopped.\n", info.AppliedIndex, age, info.Nodes)
+	var root ed25519.PrivateKey
+	if *rootFile != "" {
+		if root, err = loadRootKey(*rootFile, *passFile, stderr); err != nil {
+			fmt.Fprintf(stderr, "magrathea server recover: %v\n", err)
+			return 1
+		}
+	}
+	if !*yes {
+		fmt.Fprint(stdout, "Type yes to continue: ")
+		line, _ := bufio.NewReader(stdin).ReadString('\n')
+		if strings.TrimSpace(line) != "yes" {
+			fmt.Fprintln(stderr, "magrathea server recover: canceled")
+			return 1
+		}
+	}
+	if err := servernode.Recover(ctx, *dir, root); err != nil {
+		fmt.Fprintf(stderr, "magrathea server recover: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(stdout, "Recovered. Start the node (magrathea server run, or the systemd units).")
+	return 0
+}
+
+// serverRejoin makes this stopped node of the old cluster a member of the recovered cluster (plans/08 G8).
+func serverRejoin(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("magrathea server rejoin", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dir := fs.String("dir", defaultServerDir, "data directory of the node (the node must be stopped)")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 1 {
+		fmt.Fprintln(stderr, "usage: magrathea server rejoin [-dir <dir>] https://<recovered node>:<api port>")
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := servernode.Rejoin(ctx, *dir, fs.Arg(0)); err != nil {
+		fmt.Fprintf(stderr, "magrathea server rejoin: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(stdout, "The node joins the recovered cluster at its next start; the leader sends the state. Its "+
+		"local queues and issue logs go to the cluster.")
 	return 0
 }

@@ -288,7 +288,22 @@ offline root, because the admin does not know the keys of the new node at the in
       signed statement, the cluster does not get it. The metric `magrathea_local_revocations_open` counts the
       local revocations that the state does not have, for the alert (0.6h).
     - The agents get the new blocklist with their next configuration (at most the long-poll time).
-- 0.6f: `magrathea server recover --from-local`.
+- 0.6f (done): recovery after the permanent loss of the quorum (08 G8). Technical defaults:
+  - `magrathea server recover [-root-key <file>]` (the node stopped, root access): it shows the last applied
+    index and the age of the replica (`fresh-at`), and asks for confirmation. Raft `RecoverCluster` makes this
+    node the only voter; the state stays. The command name has no `--from-local`: the replica is always local.
+  - With an offline root, the root signs the next manifest with this node as the only voter, and the node sends
+    it after its start (node-signed command `RecoverCluster`); the roles in the state follow it. Without an
+    offline root, the manifest can not change (its old voters must sign it): the roles stay, and nodes can not
+    be added until the old voters are back. This is one more reason for the offline root.
+  - `magrathea server rejoin https://<recovered node>:<port>` on each other node (stopped): it deletes the Raft
+    data and the state, checks the manifest chain of the recovered node against the fingerprint, and starts the
+    next run without state. The keys and the local database stay: the local queues, revocations and issue logs
+    go to the new cluster (08 G8).
+  - An old voter that starts with its old data can elect a leader with another old voter (a second cluster).
+    The rule: run `rejoin` on each old node, or keep it stopped. A guard is IDEA-0011.
+  - Fix: a snapshot restore over a state with references failed (the deferred foreign key counter of SQLite).
+    The restore now turns the foreign keys off for the copy and checks the result with `foreign_key_check`.
 - 0.6g: staged rollout of policy changes.
 - 0.6h: `magrathea monitor`, OTLP, dashboards, alert rules, `nix run .#monitoring-stack`.
 - 0.6i: the resilience matrix of 08 as VM tests in `check`; documentation; release 0.6.0.
