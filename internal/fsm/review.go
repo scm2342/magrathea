@@ -155,7 +155,7 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 				r = RiskCritical
 			}
 		case *raftv1.Operation_SetUserRoles, *raftv1.Operation_AddNode, *raftv1.Operation_SetNodeRole,
-			*raftv1.Operation_RemoveNode:
+			*raftv1.Operation_RemoveNode, *raftv1.Operation_SetNodeCredentials:
 			r = RiskCritical // AddNode: the CA of the new node can sign any certificate (question 95)
 		}
 		risk = max(risk, r)

@@ -329,3 +329,84 @@ func TestShareCredentialKey(t *testing.T) {
 		t.Fatal("no share")
 	}
 }
+
+// TestCredentialRotation (plans/07): when a credential node loses the setting, the credential key is due for a new
+// key; a credential node replaces all records and the shares in one command.
+func TestCredentialRotation(t *testing.T) {
+	n := newAdminNetWith(t, func(f *fixture) { f.withRoot() })
+	n1 := n.f.manifest.GetNodes()[0].GetId()
+	sreq, req := n.newNodeRequest("n2")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.AddNode{Request: sreq, Role: "voter",
+		Manifest: n.nextManifest(withNode(req, signv1.ManifestNode_ROLE_VOTER), n.f.root)}), nil)))
+	n2 := req.GetNodeId()
+	if _, err := n.db.Exec(`INSERT INTO credentials VALUES ('crd_1', ?, 'password', x'01', 0, NULL, 0)`, n.owner.user); err != nil {
+		t.Fatal(err)
+	}
+	due := func() int {
+		var d int
+		_ = n.db.QueryRow(`SELECT credential_rotation_due FROM networks`).Scan(&d)
+		return d
+	}
+	newKey := bytes.Repeat([]byte{9}, 32)
+	sealed := bytes.Repeat([]byte{8}, 32+box.AnonymousOverhead)
+	records := func() []*raftv1.SealedCredential {
+		ids, err := column(ctx, n.db, `SELECT id FROM credentials ORDER BY id`)
+		if err != nil || len(ids) == 0 {
+			t.Fatalf("credentials: %v %v", ids, err)
+		}
+		var out []*raftv1.SealedCredential
+		for _, id := range ids {
+			out = append(out, &raftv1.SealedCredential{Id: id, Data: []byte("new " + id)})
+		}
+		return out
+	}
+	rotate := func(p *raftv1.RotateCredentialKey) []byte {
+		s, _ := sign.SignMessage(sign.PurposeRaftCommand, p, n.f.node)
+		data, _ := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_ROTATE_CREDENTIAL_KEY,
+			Payload: s.Body, Signer: n1, Signatures: s.Signatures})
+		return data
+	}
+	old := bytes.Repeat([]byte{1}, 32)
+
+	wantReject(t, n.apply(rotate(&raftv1.RotateCredentialKey{OldPubkey: old, NewPubkey: newKey, Records: records()})), "no new credential key is due")
+	// n2 loses the setting: a new key is due. The last credential node (n1) can not lose it.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeCredentials{NodeId: n2, Credentials: false}), nil)))
+	if due() != 1 {
+		t.Fatal("no rotation due after the setting off")
+	}
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeCredentials{NodeId: n1, Credentials: false}), nil)),
+		"last credential node")
+	// Incomplete records or a share for a node that is not a credential node: rejected.
+	wantReject(t, n.apply(rotate(&raftv1.RotateCredentialKey{OldPubkey: old, NewPubkey: newKey, Records: records()[1:]})), "records")
+	wantReject(t, n.apply(rotate(&raftv1.RotateCredentialKey{OldPubkey: old, NewPubkey: newKey, Records: records(),
+		Shares: []*raftv1.ShareCredentialKey{{NodeId: n2, CredentialPubkey: newKey, SealedKey: sealed}}})), "shares")
+	recs := records()
+	mustApply(t, n.apply(rotate(&raftv1.RotateCredentialKey{OldPubkey: old, NewPubkey: newKey, Records: recs})))
+	var data []byte
+	if err := n.db.QueryRow(`SELECT data FROM credentials WHERE id = ?`, recs[0].GetId()).Scan(&data); err != nil ||
+		string(data) != "new "+recs[0].GetId() || due() != 0 {
+		t.Fatalf("after the rotation: %q %v, due %d", data, err, due())
+	}
+
+	// n1 reports its share key; n2 gets the setting again (it has a share key).
+	report := &raftv1.ReportNodeVersion{NodeId: n1, BinaryVersion: "0.6.0", Features: Features(),
+		CredentialSharePubkey: bytes.Repeat([]byte{5}, 32)}
+	mustApply(t, n.apply(n.report(n.f.node, n1, report)))
+	var shareKeys int
+	_ = n.db.QueryRow(`SELECT count(*) FROM nodes WHERE id = ? AND credential_share_pubkey IS NOT NULL`, n1).Scan(&shareKeys)
+	if shareKeys != 1 {
+		t.Fatal("share key of n1 not stored")
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeCredentials{NodeId: n2, Credentials: true}), nil)))
+	// Removing a credential node makes a new key due.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RemoveNode{NodeId: n2,
+		Manifest: n.nextManifest(func(m *signv1.Manifest) {
+			m.Nodes = m.Nodes[:1]
+			var fp []byte
+			_ = n.db.QueryRow(`SELECT fingerprint FROM node_cas WHERE node_id = ?`, n2).Scan(&fp)
+			m.RemovedCaFingerprints = append(m.RemovedCaFingerprints, fp)
+		}, n.f.root)}), nil)))
+	if due() != 1 {
+		t.Fatal("no rotation due after the removal of a credential node")
+	}
+}

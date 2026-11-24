@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"database/sql"
+	"encoding/pem"
 	"net"
 	"os"
 	"path/filepath"
@@ -14,9 +15,11 @@ import (
 	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/servernode"
 	"github.com/scm2342/magrathea/internal/sign"
+	"golang.org/x/crypto/curve25519"
 )
 
 // TestAddServerNode (plans/23, step 0.6c): a second server node joins a network with an offline root: it makes its
@@ -114,6 +117,22 @@ func TestAddServerNode(t *testing.T) {
 			t.Fatalf("n2 has not the credential key of n1: %v", err)
 		}
 	}
+	// n2 loses the setting (step 0.6d6): n1 makes a new credential key, n2 forgets the old one, and each record
+	// opens with the new key of n1.
+	if _, err := alice.SetNodeCredentials(ctx, "n2", false); err != nil {
+		t.Fatalf("credentials off: %v", err)
+	}
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		got, err := os.ReadFile(filepath.Join(first.dir, "keys", "credential.key"))
+		_, gone := os.Stat(filepath.Join(dir, "keys", "credential.key"))
+		if err == nil && !bytes.Equal(got, want) && os.IsNotExist(gone) {
+			checkRecords(t, first.dir, got)
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no new credential key on n1, or n2 has a key: %v %v", err, gone)
+		}
+	}
 	// A change through the leader reaches n2.
 	gid, _ := alice.NewID(ids.Group)
 	if _, err := alice.Submit(ctx, Op(&raftv1.CreateGroup{Id: gid, Name: "after-join"})); err != nil {
@@ -193,5 +212,40 @@ func TestAddServerNodeWithoutRoot(t *testing.T) {
 	}
 	if _, err := servernode.Join(ctx, dir, "https://"+first.addr, first.fingerprint); err != nil {
 		t.Fatalf("join: %v", err)
+	}
+}
+
+// checkRecords opens each credential record of the state of the node in dir with the credential key keyPEM.
+func checkRecords(t *testing.T, dir string, keyPEM []byte) {
+	t.Helper()
+	blk, _ := pem.Decode(keyPEM)
+	var priv, pub [32]byte
+	copy(priv[:], blk.Bytes)
+	p, _ := curve25519.X25519(priv[:], curve25519.Basepoint)
+	copy(pub[:], p)
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "state.db")+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	rows, err := db.Query(`SELECT id, user_id, data FROM credentials`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		var id, user string
+		var data []byte
+		if err := rows.Scan(&id, &user, &data); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := credential.Open(&pub, &priv, data, user, id); err != nil {
+			t.Errorf("record %s does not open with the new key: %v", id, err)
+		}
+		n++
+	}
+	if n == 0 {
+		t.Error("no credential records")
 	}
 }

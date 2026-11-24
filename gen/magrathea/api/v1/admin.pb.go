@@ -1653,7 +1653,8 @@ type ServerNode struct {
 	Raft          string                 `protobuf:"bytes,5,opt,name=raft,proto3" json:"raft,omitempty"` // voter, nonvoter or missing (the Raft configuration, as this node sees it)
 	Leader        bool                   `protobuf:"varint,6,opt,name=leader,proto3" json:"leader,omitempty"`
 	ApiEndpoints  []string               `protobuf:"bytes,7,rep,name=api_endpoints,json=apiEndpoints,proto3" json:"api_endpoints,omitempty"`
-	Version       string                 `protobuf:"bytes,8,opt,name=version,proto3" json:"version,omitempty"` // the reported binary version; empty: no report yet
+	Version       string                 `protobuf:"bytes,8,opt,name=version,proto3" json:"version,omitempty"`          // the reported binary version; empty: no report yet
+	Credentials   bool                   `protobuf:"varint,9,opt,name=credentials,proto3" json:"credentials,omitempty"` // a credential node (plans/07)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1742,6 +1743,13 @@ func (x *ServerNode) GetVersion() string {
 		return x.Version
 	}
 	return ""
+}
+
+func (x *ServerNode) GetCredentials() bool {
+	if x != nil {
+		return x.Credentials
+	}
+	return false
 }
 
 type ListNodesRequest struct {
@@ -1973,7 +1981,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\rinbound_rules\x18\x03 \x03(\tR\finboundRules\x12%\n" +
 	"\x0eoutbound_rules\x18\x04 \x03(\tR\routboundRules\x12?\n" +
 	"\fpolicy_lines\x18\x05 \x03(\v2\x1c.magrathea.api.v1.PolicyLineR\vpolicyLines\x12\x1a\n" +
-	"\brevision\x18\x06 \x01(\x04R\brevision\"\xc1\x01\n" +
+	"\brevision\x18\x06 \x01(\x04R\brevision\"\xe3\x01\n" +
 	"\n" +
 	"ServerNode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -1983,7 +1991,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x04raft\x18\x05 \x01(\tR\x04raft\x12\x16\n" +
 	"\x06leader\x18\x06 \x01(\bR\x06leader\x12#\n" +
 	"\rapi_endpoints\x18\a \x03(\tR\fapiEndpoints\x12\x18\n" +
-	"\aversion\x18\b \x01(\tR\aversion\"\x12\n" +
+	"\aversion\x18\b \x01(\tR\aversion\x12 \n" +
+	"\vcredentials\x18\t \x01(\bR\vcredentials\"\x12\n" +
 	"\x10ListNodesRequest\"\xd8\x01\n" +
 	"\x11ListNodesResponse\x122\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x1c.magrathea.api.v1.ServerNodeR\x05nodes\x12)\n" +

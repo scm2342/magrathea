@@ -371,6 +371,15 @@ own CA and its own lighthouse, and has a copy of the state (Raft). The devices g
 
 Each voter is a credential node: it gets the credential key from another credential node and can check logins.
 A login needs one reachable credential node; the clients go to the next node when a node can not check logins.
+To change the setting of a node (critical change set):
+
+```sh
+magrathea admin node credentials n3 on
+magrathea admin node credentials n2 off
+```
+
+When a credential node loses the setting or is removed, Magrathea makes a new credential key: the node keeps
+only the old key.
 
 1. Install the new host (`n2`) as a server node (step 1a or 1b of the quick start), but do not make a network.
    Make the keys of the node and its request. The request has no secret:

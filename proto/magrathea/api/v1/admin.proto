@@ -193,6 +193,7 @@ message ServerNode {
   bool leader = 6;
   repeated string api_endpoints = 7;
   string version = 8; // the reported binary version; empty: no report yet
+  bool credentials = 9; // a credential node (plans/07)
 }
 
 message ListNodesRequest {}

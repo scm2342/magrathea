@@ -1,6 +1,7 @@
 package fsm
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -408,6 +409,9 @@ func (c *changeSet) removeNode(ctx context.Context, o *raftv1.RemoveNode) error 
 	if _, _, err := c.activeNode(ctx, o.GetNodeId()); err != nil {
 		return err
 	}
+	if err := c.dropCredentials(ctx, o.GetNodeId()); err != nil {
+		return err
+	}
 	rows, err := c.tx.QueryContext(ctx, `SELECT fingerprint FROM node_cas WHERE node_id = ? AND state != 'removed'
 		ORDER BY fingerprint`, o.GetNodeId())
 	if err != nil {
@@ -480,5 +484,148 @@ func applyShareCredentialKey(ctx context.Context, a *apply) error {
 	_, err = a.tx.ExecContext(ctx, `INSERT INTO credential_key_shares VALUES (?, ?, ?, ?) ON CONFLICT (node_id) DO UPDATE SET
 		credential_pubkey = excluded.credential_pubkey, sealed_key = excluded.sealed_key, shared_by = excluded.shared_by`,
 		p.GetNodeId(), p.GetCredentialPubkey(), p.GetSealedKey(), a.env.GetSigner())
+	return err
+}
+
+// dropCredentials takes the setting "credentials" from a node (plans/07): the share of the node is deleted, and the
+// credential key is due for a new key (the node keeps the old one). The last credential node can not lose it.
+func (c *changeSet) dropCredentials(ctx context.Context, id string) error {
+	var creds int
+	if err := c.tx.QueryRowContext(ctx, `SELECT credentials FROM nodes WHERE id = ?`, id).Scan(&creds); err != nil {
+		return err
+	}
+	if creds == 0 {
+		return nil
+	}
+	if other, err := c.exists(ctx, `SELECT 1 FROM nodes WHERE network_id = ? AND state = 'active' AND credentials = 1
+		AND id != ?`, c.net.id, id); err != nil {
+		return err
+	} else if !other {
+		return reject("node %s is the last credential node: make another node a credential node first", id)
+	}
+	for _, q := range []string{`UPDATE nodes SET credentials = 0 WHERE id = ?`,
+		`DELETE FROM credential_key_shares WHERE node_id = ?`} {
+		if err := c.exec(ctx, q, id); err != nil {
+			return err
+		}
+	}
+	return c.exec(ctx, `UPDATE networks SET credential_rotation_due = 1 WHERE id = ?`, c.net.id)
+}
+
+// setNodeCredentials sets the setting "credentials" of a server node (plans/07; critical). A new credential node
+// gets the key from a credential node (ShareCredentialKey); it needs a share key.
+func (c *changeSet) setNodeCredentials(ctx context.Context, o *raftv1.SetNodeCredentials) error {
+	if err := c.require(rolesAdmin, "SetNodeCredentials"); err != nil {
+		return err
+	}
+	name, _, err := c.activeNode(ctx, o.GetNodeId())
+	if err != nil {
+		return err
+	}
+	var creds int
+	var shareKey []byte
+	if err := c.tx.QueryRowContext(ctx, `SELECT credentials, credential_share_pubkey FROM nodes WHERE id = ?`,
+		o.GetNodeId()).Scan(&creds, &shareKey); err != nil {
+		return err
+	}
+	switch {
+	case o.GetCredentials() == (creds == 1):
+		return reject("node %s has this setting already", name)
+	case !o.GetCredentials():
+		return c.dropCredentials(ctx, o.GetNodeId())
+	case len(shareKey) != 32:
+		return reject("node %s has no share key yet (a node reports it after its start)", name)
+	}
+	return c.exec(ctx, `UPDATE nodes SET credentials = 1 WHERE id = ?`, o.GetNodeId())
+}
+
+// maxCredentialRecord is the largest encrypted credential record of RotateCredentialKey.
+const maxCredentialRecord = 64 << 10
+
+// applyRotateCredentialKey replaces the credential key (plans/07) when it is due: each credential record encrypted
+// to the new key, and a share of the new key for each credential node with a share key. Node-signed by a
+// credential node. The FSM can not open the records; it checks that the sets are complete.
+func applyRotateCredentialKey(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.RotateCredentialKey{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed RotateCredentialKey")
+	}
+	var due, signerCreds int
+	if err := a.tx.QueryRowContext(ctx, `SELECT credential_rotation_due FROM networks WHERE id = ?`, net.id).Scan(&due); err != nil {
+		return err
+	}
+	if err := a.tx.QueryRowContext(ctx, `SELECT credentials FROM nodes WHERE id = ?`, a.env.GetSigner()).Scan(&signerCreds); err != nil {
+		return err
+	}
+	switch {
+	case due != 1:
+		return reject("no new credential key is due")
+	case signerCreds != 1:
+		return reject("node %s is not a credential node", a.env.GetSigner())
+	case len(p.GetNewPubkey()) != 32 || len(p.GetOldPubkey()) != 32:
+		return reject("key sizes")
+	}
+	// The records: exactly the records of the state.
+	ids, err := column(ctx, a.tx, `SELECT id FROM credentials ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	got := map[string][]byte{}
+	for _, r := range p.GetRecords() {
+		if _, dup := got[r.GetId()]; dup || len(r.GetData()) == 0 || len(r.GetData()) > maxCredentialRecord {
+			return reject("record %q: duplicate or size", r.GetId())
+		}
+		got[r.GetId()] = r.GetData()
+	}
+	if len(got) != len(ids) {
+		return reject("%d records, the state has %d", len(got), len(ids))
+	}
+	for _, id := range ids {
+		data, ok := got[id]
+		if !ok {
+			return reject("record %s is missing", id)
+		}
+		if _, err := a.tx.ExecContext(ctx, `UPDATE credentials SET data = ? WHERE id = ?`, data, id); err != nil {
+			return err
+		}
+	}
+	// The shares: exactly the active credential nodes with a share key.
+	receivers, err := column(ctx, a.tx, `SELECT id FROM nodes WHERE network_id = ? AND state = 'active' AND credentials = 1
+		AND credential_share_pubkey IS NOT NULL ORDER BY id`, net.id)
+	if err != nil {
+		return err
+	}
+	shares := map[string]*raftv1.ShareCredentialKey{}
+	for _, sh := range p.GetShares() {
+		if _, dup := shares[sh.GetNodeId()]; dup || !bytes.Equal(sh.GetCredentialPubkey(), p.GetNewPubkey()) ||
+			len(sh.GetSealedKey()) != 32+box.AnonymousOverhead {
+			return reject("share for %q: duplicate, other key or size", sh.GetNodeId())
+		}
+		shares[sh.GetNodeId()] = sh
+	}
+	if len(shares) != len(receivers) {
+		return reject("%d shares, %d credential nodes with a share key", len(shares), len(receivers))
+	}
+	if _, err := a.tx.ExecContext(ctx, `DELETE FROM credential_key_shares`); err != nil {
+		return err
+	}
+	for _, id := range receivers {
+		sh, ok := shares[id]
+		if !ok {
+			return reject("share for node %s is missing", id)
+		}
+		if _, err := a.tx.ExecContext(ctx, `INSERT INTO credential_key_shares VALUES (?, ?, ?, ?)`, id, p.GetNewPubkey(),
+			sh.GetSealedKey(), a.env.GetSigner()); err != nil {
+			return err
+		}
+	}
+	_, err = a.tx.ExecContext(ctx, `UPDATE networks SET credential_rotation_due = 0 WHERE id = ?`, net.id)
 	return err
 }

@@ -453,6 +453,8 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeRole{SetNodeRole: v}}
 	case *raftv1.RemoveNode:
 		return &raftv1.Operation{Op: &raftv1.Operation_RemoveNode{RemoveNode: v}}
+	case *raftv1.SetNodeCredentials:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeCredentials{SetNodeCredentials: v}}
 	}
 	panic(fmt.Sprintf("admin: no operation for %T", m))
 }

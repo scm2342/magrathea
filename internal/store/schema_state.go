@@ -339,5 +339,8 @@ var stateMigrations = []Migration{
 			sealed_key        BLOB NOT NULL,
 			shared_by         TEXT NOT NULL REFERENCES nodes (id)
 		) STRICT`,
+		// 1: a credential node was removed or lost the setting; a credential node makes a new key (plans/07).
+		`ALTER TABLE networks ADD COLUMN credential_rotation_due INTEGER NOT NULL DEFAULT 0
+			CHECK (credential_rotation_due IN (0, 1))`,
 	)},
 }

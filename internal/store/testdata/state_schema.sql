@@ -221,7 +221,8 @@ CREATE TABLE networks (
 			cert_version INTEGER NOT NULL CHECK (cert_version = 2),
 			created_ms   INTEGER NOT NULL
 		, min_change_set_version INTEGER NOT NULL DEFAULT 1
-			CHECK (min_change_set_version IN (1, 2))) STRICT;
+			CHECK (min_change_set_version IN (1, 2)), credential_rotation_due INTEGER NOT NULL DEFAULT 0
+			CHECK (credential_rotation_due IN (0, 1))) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (

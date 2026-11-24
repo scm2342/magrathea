@@ -1,6 +1,7 @@
 package fsm
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"regexp"
@@ -26,10 +27,10 @@ import (
 var baseFeatures = func() map[string]bool {
 	m := map[string]bool{}
 	for _, f := range []string{"cmd/1/1", "cmd/2/1", "cmd/2/2", "cmd/3/1", "cmd/3/2", "cmd/4/1", "cmd/6/1", "cmd/7/1",
-		"cmd/8/1", "cmd/9/1", "cmd/10/1", "cmd/11/1", "cmd/13/1", "cmd/14/1", "cmd/15/1", "cmd/16/1"} {
+		"cmd/8/1", "cmd/9/1", "cmd/10/1", "cmd/11/1", "cmd/13/1", "cmd/14/1", "cmd/15/1", "cmd/16/1", "cmd/17/1"} {
 		m[f] = true
 	}
-	for n := 1; n <= 19; n++ {
+	for n := 1; n <= 20; n++ {
 		m[fmt.Sprintf("op/%d", n)] = true
 	}
 	return m
@@ -38,7 +39,7 @@ var baseFeatures = func() map[string]bool {
 // knownOps are the operations (field numbers of Operation.op) that this binary applies. TestKnownOps compares
 // them with the Operation message.
 var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true,
-	9: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 17: true, 18: true, 19: true}
+	9: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 17: true, 18: true, 19: true, 20: true}
 
 func featureCmd(t raftv1.CommandType, v uint32) string { return fmt.Sprintf("cmd/%d/%d", int32(t), v) }
 
@@ -165,6 +166,28 @@ func applyReportNodeVersion(ctx context.Context, a *apply) error {
 		}
 		if i > 0 && f <= p.GetFeatures()[i-1] {
 			return reject("features are not sorted or not unique")
+		}
+	}
+	// The share key of the node (plans/23): a new key makes the old share useless.
+	if k := p.GetCredentialSharePubkey(); len(k) > 0 {
+		if len(k) != 32 {
+			return reject("share key size")
+		}
+		var cur []byte
+		if err := a.tx.QueryRowContext(ctx, `SELECT credential_share_pubkey FROM nodes WHERE id = ?`, p.GetNodeId()).Scan(&cur); err != nil {
+			return err
+		}
+		if !bytes.Equal(cur, k) {
+			for _, q := range []string{`UPDATE nodes SET credential_share_pubkey = ? WHERE id = ?`,
+				`DELETE FROM credential_key_shares WHERE node_id = ?`} {
+				args := []any{k, p.GetNodeId()}
+				if strings.HasPrefix(q, "DELETE") {
+					args = args[1:]
+				}
+				if _, err := a.tx.ExecContext(ctx, q, args...); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	_, err = a.tx.ExecContext(ctx, `INSERT INTO node_versions VALUES (?, ?, ?, ?) ON CONFLICT (node_id) DO UPDATE SET

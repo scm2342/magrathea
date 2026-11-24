@@ -32,6 +32,7 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       add a server node (critical; the request comes from magrathea server prepare-join)
   node promote|demote|remove [-root-key <file>] <name>
                                       make a node a voter or a non-voter, or remove it (critical)
+  node credentials <name> on|off      a credential node checks logins (critical; off: a new credential key)
   token show <token ID>               the join text of a token that an MCP session of this user proposed
   profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b] [-strict-outbound]
               [-key-rotation 8760h]
@@ -264,8 +265,12 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 			if version == "" {
 				version = "-"
 			}
-			fmt.Fprintf(stdout, "%-12s %-9s raft %-9s %-15s %-10s %-7s %s\n", n.GetName(), n.GetRole(), n.GetRaft(),
-				n.GetIp4(), version, leader, strings.Join(n.GetApiEndpoints(), " "))
+			creds := ""
+			if n.GetCredentials() {
+				creds = "credentials"
+			}
+			fmt.Fprintf(stdout, "%-12s %-9s raft %-9s %-15s %-10s %-11s %-7s %s\n", n.GetName(), n.GetRole(), n.GetRaft(),
+				n.GetIp4(), version, creds, leader, strings.Join(n.GetApiEndpoints(), " "))
 		}
 		return nil
 	case "node add":
@@ -297,6 +302,11 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 				"https://<this node>:<api port>")
 		}
 		return err
+	case "node credentials":
+		if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
+			return errUsage
+		}
+		return applied(c.SetNodeCredentials(ctx, args[0], args[1] == "on"))
 	case "node promote", "node demote", "node remove":
 		fs := flag.NewFlagSet("node "+verb, flag.ContinueOnError)
 		fs.SetOutput(stderr)

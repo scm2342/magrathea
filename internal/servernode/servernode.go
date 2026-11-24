@@ -323,6 +323,17 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	if rt.sharePub, rt.sharePriv, err = readKey(dir, "credential-share.key", "MAGRATHEA CREDENTIAL SHARE KEY"); err != nil {
 		return nil, err
 	}
+	if rt.sharePriv == nil { // the first node, or a node before 0.6: a share key for later credential keys
+		pub, priv, err := credential.GenerateKey()
+		if err != nil {
+			return nil, err
+		}
+		if err := generation.WriteFileAtomic(filepath.Join(dir, "keys", "credential-share.key"), pem.EncodeToMemory(
+			&pem.Block{Type: "MAGRATHEA CREDENTIAL SHARE KEY", Bytes: priv[:]}), 0o600); err != nil {
+			return nil, err
+		}
+		rt.sharePub, rt.sharePriv = pub, priv
+	}
 	nodeCert, err := ReadNodeCert(dir)
 	if err != nil {
 		return nil, err
@@ -522,7 +533,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	wg.Go(func() {
 		for {
 			rctx, cancel := context.WithTimeout(bctx, 30*time.Second)
-			err := rt.srv.ReportVersion(rctx)
+			err := rt.srv.ReportVersion(rctx, rt.sharePub[:])
 			cancel()
 			if err == nil {
 				return
@@ -830,23 +841,37 @@ func (rt *runtime) reconcileMembers() {
 // credentialShares shares the credential key with the other credential nodes, or takes it from the share of this
 // node and stores it in keys/credential.key (plans/07, plans/23).
 func (rt *runtime) credentialShares(ctx context.Context) {
-	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if rt.srv.HasCredentialKey() {
-		if _, err := rt.srv.ShareCredentialKey(cctx); err != nil && ctx.Err() == nil {
-			rt.log.Warn("credential key share", "error", err)
-		}
-		return
-	}
-	priv, err := rt.srv.OpenCredentialShare(cctx, rt.sharePub, rt.sharePriv)
-	if err != nil {
-		rt.log.Error("credential key share", "error", err)
-		return
-	}
-	if priv != nil {
-		if err := generation.WriteFileAtomic(filepath.Join(rt.dir, "keys", "credential.key"),
-			pem.EncodeToMemory(&pem.Block{Type: "MAGRATHEA CREDENTIAL KEY", Bytes: priv[:]}), 0o600); err != nil {
+	keyFile := filepath.Join(rt.dir, "keys", "credential.key")
+	store := func(priv *[32]byte) {
+		if err := generation.WriteFileAtomic(keyFile, pem.EncodeToMemory(&pem.Block{Type: "MAGRATHEA CREDENTIAL KEY",
+			Bytes: priv[:]}), 0o600); err != nil {
 			rt.log.Error("store the credential key", "error", err)
 		}
+	}
+	// A share for this node: the first key, or a new key after a rotation by another node.
+	if priv, err := rt.srv.OpenCredentialShare(cctx, rt.sharePub, rt.sharePriv); err != nil {
+		rt.log.Error("credential key share", "error", err)
+	} else if priv != nil {
+		store(priv)
+	}
+	if dropped, err := rt.srv.DropStaleCredentialKey(cctx); err != nil {
+		rt.log.Warn("credential key", "error", err)
+	} else if dropped {
+		if err := os.Remove(keyFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+			rt.log.Error("delete the credential key", "error", err)
+		}
+	}
+	if !rt.srv.HasCredentialKey() {
+		return
+	}
+	if priv, err := rt.srv.RotateCredentialKey(cctx); err != nil && ctx.Err() == nil {
+		rt.log.Warn("new credential key", "error", err)
+	} else if priv != nil {
+		store(priv)
+	}
+	if _, err := rt.srv.ShareCredentialKey(cctx); err != nil && ctx.Err() == nil {
+		rt.log.Warn("credential key share", "error", err)
 	}
 }

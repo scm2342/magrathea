@@ -34,6 +34,7 @@ enum CommandType {
   COMMAND_TYPE_REPORT_NODE_VERSION = 14;
   COMMAND_TYPE_SIGN_MANIFEST = 15;
   COMMAND_TYPE_SHARE_CREDENTIAL_KEY = 16;
+  COMMAND_TYPE_ROTATE_CREDENTIAL_KEY = 17;
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -120,6 +121,7 @@ message Operation {
     AddNode add_node = 17;
     SetNodeRole set_node_role = 18;
     RemoveNode remove_node = 19;
+    SetNodeCredentials set_node_credentials = 20;
   }
 }
 
@@ -246,6 +248,13 @@ message RemoveNode {
   magrathea.sign.v1.Signed manifest = 2;
 }
 
+// The setting "credentials" of a server node (plans/07): a credential node has the credential key and checks
+// logins. When a node loses the setting, the credential key is replaced (RotateCredentialKey).
+message SetNodeCredentials {
+  string node_id = 1;
+  bool credentials = 2;
+}
+
 // Enrollment, made by the node that handled the request.
 message EnrollDevice {
   string device_id = 1;
@@ -310,6 +319,24 @@ message ReportNodeVersion {
   string node_id = 1;
   string binary_version = 2;
   repeated string features = 3; // sorted, without duplicates
+  // The share key of the node (X25519) for the credential key (plans/23), when the state has none (the first node
+  // of a network).
+  bytes credential_share_pubkey = 4;
+}
+
+// A new credential key (plans/07): after a credential node was removed or lost the setting. A credential node
+// that has the old key makes a new key, encrypts each credential record again, and seals the new key to each
+// credential node. Node-signed.
+message RotateCredentialKey {
+  bytes old_pubkey = 1;
+  bytes new_pubkey = 2;
+  repeated SealedCredential records = 3; // each record of the credentials table, encrypted to the new key
+  repeated ShareCredentialKey shares = 4; // for each credential node with a share key
+}
+
+message SealedCredential {
+  string id = 1;
+  bytes data = 2;
 }
 
 // A use of a credential: the last accepted TOTP step, or a used recovery code (plans/13). Node-signed, in batches.

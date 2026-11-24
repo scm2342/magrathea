@@ -115,6 +115,21 @@ func (c *Client) RemoveNode(ctx context.Context, name string, root ed25519.Priva
 	return c.submitNodeOp(ctx, &raftv1.RemoveNode{NodeId: id, Manifest: m})
 }
 
+// SetNodeCredentials sets the setting "credentials" of the server node name (plans/07; critical). When a node
+// loses it, a credential node makes a new credential key.
+func (c *Client) SetNodeCredentials(ctx context.Context, name string, on bool) (uint64, error) {
+	nodes, err := c.Nodes(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, n := range nodes.GetNodes() {
+		if n.GetName() == name {
+			return c.Submit(ctx, Op(&raftv1.SetNodeCredentials{NodeId: n.GetId(), Credentials: on}))
+		}
+	}
+	return 0, fmt.Errorf("admin: no server node %q", name)
+}
+
 func manifestRole(role string) (signv1.ManifestNode_Role, error) {
 	switch role {
 	case "voter":

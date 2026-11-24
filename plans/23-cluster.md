@@ -185,8 +185,22 @@ offline root, because the admin does not know the keys of the new node at the in
       calls with `Unavailable`, and the client calls the next node (0.6d4). Thus a login needs one reachable
       credential node, not quorum. A forward by the server is not possible: the device signs each request for
       one node (16).
-  - 0.6d6: the setting `credentials` of a node (a critical change set), a new credential key when a credential
-    node is removed or loses the setting (07), and voter management (question 96).
+  - 0.6d6 (done): the setting `credentials` and a new credential key (07). Technical defaults:
+    - `magrathea admin node credentials <name> on|off`: a critical change set with `SetNodeCredentials`. A node
+      needs a share key for `on`. The last credential node can not lose the setting, and can not be removed.
+    - When a credential node loses the setting or is removed, the FSM sets `credential_rotation_due`. A
+      credential node that has the key makes a new key, opens and encrypts each credential record again, seals
+      the new key to each credential node with a share key, and sends all in the node-signed command
+      `RotateCredentialKey`. The FSM accepts it only when it is due, from a credential node, with exactly the
+      records of the state and exactly the shares of the credential nodes. Thus one command replaces the key.
+    - Each node has a share key. A node without one (the first node, a node before 0.6) makes it at the start
+      and sends its public key with `ReportNodeVersion`. A new share key deletes the old share of the node.
+    - A credential node takes a new key from its share. A node forgets its key (and deletes
+      `keys/credential.key`) when it is not a credential node in the state any more, or when the state has a
+      share of a newer key. Then it answers the login calls with `Unavailable`.
+    - A record that a client encrypted to the old key during a rotation can not be opened; the user sets it
+      again.
+  - 0.6d7: voter management (question 96): `voter_target`, the automatic mode, the warnings.
 - 0.6e: operation without quorum: IP pool leases, local token counters, `max_replica_staleness`, the replication
   of the issue logs and audit logs, the comparison and the alert.
 - 0.6f: `magrathea server recover --from-local`.

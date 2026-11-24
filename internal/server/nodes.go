@@ -14,6 +14,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -88,7 +89,7 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 	for _, n := range cur.GetNodes() {
 		api[n.GetId()] = n.GetApiEndpoints()
 	}
-	rows, err := s.cfg.State.QueryContext(ctx, `SELECT n.id, n.name, n.role, n.ip4, coalesce(v.binary_version, '')
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT n.id, n.name, n.role, n.ip4, coalesce(v.binary_version, ''), n.credentials = 1
 		FROM nodes n LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.state = 'active' ORDER BY n.name`)
 	if err != nil {
 		return nil, err
@@ -96,7 +97,7 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 	defer rows.Close()
 	for rows.Next() {
 		n := &apiv1.ServerNode{}
-		if err := rows.Scan(&n.Id, &n.Name, &n.Role, &n.Ip4, &n.Version); err != nil {
+		if err := rows.Scan(&n.Id, &n.Name, &n.Role, &n.Ip4, &n.Version, &n.Credentials); err != nil {
 			return nil, err
 		}
 		switch voter, ok := servers[n.GetId()]; {
@@ -120,19 +121,23 @@ var Version = "dev"
 
 // ReportVersion sends the version and the features of this binary to the cluster (ReportNodeVersion), when the
 // state has another report of this node. The feature gate of the FSM uses the reports (question 97).
-func (s *Server) ReportVersion(ctx context.Context) error {
+func (s *Server) ReportVersion(ctx context.Context, sharePub []byte) error {
 	features := fsm.Features()
 	var version, stored string
-	err := s.cfg.State.QueryRowContext(ctx, `SELECT binary_version, features FROM node_versions WHERE node_id = ?`,
-		s.cfg.NodeID).Scan(&version, &stored)
-	if err == nil && version == Version && stored == strings.Join(features, "\n") {
+	var storedShare []byte
+	err := s.cfg.State.QueryRowContext(ctx, `SELECT coalesce(v.binary_version, ''), coalesce(v.features, ''),
+		n.credential_share_pubkey FROM nodes n LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.id = ?`,
+		s.cfg.NodeID).Scan(&version, &stored, &storedShare)
+	if err == nil && version == Version && stored == strings.Join(features, "\n") &&
+		(sharePub == nil || bytes.Equal(storedShare, sharePub)) {
 		return nil
 	}
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_REPORT_NODE_VERSION,
-		&raftv1.ReportNodeVersion{NodeId: s.cfg.NodeID, BinaryVersion: Version, Features: features})
+		&raftv1.ReportNodeVersion{NodeId: s.cfg.NodeID, BinaryVersion: Version, Features: features,
+			CredentialSharePubkey: sharePub})
 	if err != nil {
 		return err
 	}
@@ -309,7 +314,7 @@ func (s *Server) ShareCredentialKey(ctx context.Context) (int, error) {
 // node has no credential key yet. sharePub and sharePriv are the share key of the node. It returns the key when it
 // opened a share (the caller stores it), else nil.
 func (s *Server) OpenCredentialShare(ctx context.Context, sharePub, sharePriv *[32]byte) (*[32]byte, error) {
-	if s.HasCredentialKey() || sharePriv == nil {
+	if sharePriv == nil {
 		return nil, nil
 	}
 	var credPub, sealed []byte
@@ -321,6 +326,9 @@ func (s *Server) OpenCredentialShare(ctx context.Context, sharePub, sharePriv *[
 	}
 	if err != nil {
 		return nil, err
+	}
+	if cur := s.credentialPub(); cur != nil && bytes.Equal(cur[:], credPub) {
+		return nil, nil // the key of the share is the key of this node
 	}
 	raw, ok := box.OpenAnonymous(nil, sealed, sharePub, sharePriv)
 	if !ok || len(raw) != 32 {
@@ -339,6 +347,130 @@ func (s *Server) OpenCredentialShare(ctx context.Context, sharePub, sharePriv *[
 	s.credMu.Lock()
 	s.cfg.CredentialPub, s.cfg.CredentialPriv = &pub, &priv
 	s.credMu.Unlock()
-	s.log.Info("credential key received: this node is a credential node")
+	s.log.Info("credential key received from the share: this node is a credential node")
 	return &priv, nil
+}
+
+// RotateCredentialKey makes a new credential key when the state says that it is due (plans/07: a credential node
+// was removed or lost the setting): each credential record encrypted again, and a share for each credential node
+// with a share key. It returns the new private key when the cluster accepted it (the caller stores it).
+func (s *Server) RotateCredentialKey(ctx context.Context) (*[32]byte, error) {
+	oldPub, oldPriv := s.credentialKey()
+	if oldPub == nil || oldPriv == nil {
+		return nil, nil
+	}
+	var due, mine int
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT credential_rotation_due FROM networks`).Scan(&due); err != nil || due != 1 {
+		return nil, err
+	}
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT credentials FROM nodes WHERE id = ? AND state = 'active'`,
+		s.cfg.NodeID).Scan(&mine); err != nil || mine != 1 {
+		return nil, err
+	}
+	newPub, newPriv, err := credential.GenerateKey()
+	if err != nil {
+		return nil, err
+	}
+	p := &raftv1.RotateCredentialKey{OldPubkey: oldPub[:], NewPubkey: newPub[:]}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, user_id, data FROM credentials ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id, user string
+		var data []byte
+		if err := rows.Scan(&id, &user, &data); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		sec, err := credential.Open(oldPub, oldPriv, data, user, id)
+		if err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("server: credential record %s does not open with the credential key: %w", id, err)
+		}
+		sealed, err := credential.Seal(newPub, sec)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		p.Records = append(p.Records, &raftv1.SealedCredential{Id: id, Data: sealed})
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	nrows, err := s.cfg.State.QueryContext(ctx, `SELECT id, credential_share_pubkey FROM nodes WHERE state = 'active'
+		AND credentials = 1 AND credential_share_pubkey IS NOT NULL ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	for nrows.Next() {
+		var id string
+		var key []byte
+		if err := nrows.Scan(&id, &key); err != nil {
+			nrows.Close()
+			return nil, err
+		}
+		var to [32]byte
+		copy(to[:], key)
+		sealed, err := box.SealAnonymous(nil, newPriv[:], &to, rand.Reader)
+		if err != nil {
+			nrows.Close()
+			return nil, err
+		}
+		p.Shares = append(p.Shares, &raftv1.ShareCredentialKey{NodeId: id, CredentialPubkey: newPub[:], SealedKey: sealed})
+	}
+	nrows.Close()
+	if err := nrows.Err(); err != nil {
+		return nil, err
+	}
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_ROTATE_CREDENTIAL_KEY, p)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.cfg.Raft.Apply(ctx, entry)
+	if err != nil {
+		return nil, err
+	}
+	if res.Rejected() {
+		return nil, fmt.Errorf("server: new credential key rejected: %s", res.Reason)
+	}
+	s.credMu.Lock()
+	s.cfg.CredentialPub, s.cfg.CredentialPriv = newPub, newPriv
+	s.credMu.Unlock()
+	s.log.Info("new credential key", "records", len(p.GetRecords()), "credential_nodes", len(p.GetShares()))
+	return newPriv, nil
+}
+
+// DropStaleCredentialKey forgets the credential key when this node is not a credential node in the state any more,
+// or when the state has a newer credential key (a share with another public key) (plans/07). It reports whether
+// it dropped the key (the caller deletes keys/credential.key).
+func (s *Server) DropStaleCredentialKey(ctx context.Context) (bool, error) {
+	pub := s.credentialPub()
+	if pub == nil {
+		return false, nil
+	}
+	var creds int
+	err := s.cfg.State.QueryRowContext(ctx, `SELECT credentials FROM nodes WHERE id = ?`, s.cfg.NodeID).Scan(&creds)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil // a new node before the snapshot
+	}
+	if err != nil {
+		return false, err
+	}
+	newer := false
+	if creds == 1 {
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM credential_key_shares WHERE credential_pubkey != ?)`,
+			pub[:]).Scan(&newer); err != nil {
+			return false, err
+		}
+	}
+	if creds == 1 && !newer {
+		return false, nil
+	}
+	s.credMu.Lock()
+	s.cfg.CredentialPub, s.cfg.CredentialPriv = nil, nil
+	s.credMu.Unlock()
+	s.log.Warn("credential key dropped: this node is not a credential node, or the key is old")
+	return true, nil
 }
