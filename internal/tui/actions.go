@@ -24,8 +24,10 @@ type review struct {
 	title   string
 	note    string // for example: "A revocation can not be rolled back."
 	effects *apiv1.Effects
-	pending Pending
-	stepUp  *loginForm // password and TOTP code, when the step-up is necessary and not valid
+	run     func(context.Context) (string, error) // signs and submits; returns the result for the status line
+	noStep  bool                                  // no step-up (a rejection)
+	ask     string                                // the question; default "Apply this change?"
+	stepUp  *loginForm                            // password and TOTP code, when the step-up is necessary and not valid
 	busy    bool
 	err     string
 }
@@ -46,8 +48,8 @@ type preparedMsg struct {
 }
 
 type submittedMsg struct {
-	revision uint64
-	err      error
+	text string
+	err  error
 }
 
 type stepUpDoneMsg struct{ err error }
@@ -68,10 +70,25 @@ func (m *model) change(title, note string, ops ...*raftv1.Operation) tea.Cmd {
 func (m *model) prepared(msg preparedMsg) (tea.Model, tea.Cmd) {
 	m.loading = false
 	if msg.err != nil {
+		if m.pol != nil { // a syntax error or a rejection of the edited policy: edit again or cancel
+			m.pol.err = msg.err.Error()
+			return m, nil
+		}
 		m.errLine = msg.title + ": " + msg.err.Error()
 		return m, nil
 	}
-	m.rev = &review{title: msg.title, note: msg.note, effects: msg.effects, pending: msg.pending}
+	title, p := msg.title, msg.pending
+	m.rev = &review{title: title, note: msg.note, effects: msg.effects, run: func(ctx context.Context) (string, error) {
+		rev, err := p.Submit(ctx)
+		var proposed *admin.ProposedError
+		if errors.As(err, &proposed) {
+			return fmt.Sprintf("%s: proposed as %s; it waits for a second approval.", title, proposed.ID), nil
+		}
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("%s: applied, revision %d.", title, rev), nil
+	}}
 	return m, nil
 }
 
@@ -98,8 +115,9 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case "n", "esc", "q":
 		m.rev = nil
 		m.notice = "Cancelled; nothing changed."
+		m.endPolicyEdit()
 	case "y":
-		if m.needsStepUp(r.effects) {
+		if !r.noStep && m.needsStepUp(r.effects) {
 			r.stepUp = newLoginForm(m.data.who.GetLogin())
 			r.stepUp.stepUp = true
 			return m, textinput.Blink
@@ -112,12 +130,12 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) submit() tea.Cmd {
 	r := m.rev
 	r.busy, r.err = true, ""
-	ctx, timeout, p := m.ctx, m.o.Timeout, r.pending
+	ctx, timeout, run := m.ctx, m.o.Timeout, r.run
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		rev, err := p.Submit(ctx)
-		return submittedMsg{rev, err}
+		text, err := run(ctx)
+		return submittedMsg{text, err}
 	}
 }
 
@@ -126,17 +144,13 @@ func (m *model) submitted(msg submittedMsg) (tea.Model, tea.Cmd) {
 	if r == nil {
 		return m, nil
 	}
-	var proposed *admin.ProposedError
-	switch {
-	case errors.As(msg.err, &proposed):
-		m.notice = fmt.Sprintf("%s: proposed as %s; it waits for a second approval.", r.title, proposed.ID)
-	case msg.err != nil:
+	if msg.err != nil {
 		r.busy, r.err = false, msg.err.Error()
 		return m, nil
-	default:
-		m.notice = fmt.Sprintf("%s: applied, revision %d.", r.title, msg.revision)
 	}
+	m.notice = msg.text
 	m.rev = nil
+	m.endPolicyEdit()
 	return m, m.refresh()
 }
 
@@ -211,9 +225,13 @@ func (m *model) reviewView() []string {
 		if r.err != "" {
 			out = append(out, stErr.Render("error: "+r.err), "")
 		}
-		q := "Apply this change? y yes · n no"
-		if m.needsStepUp(r.effects) {
-			q = "Apply this change? y yes (asks for the step-up: password and TOTP code) · n no"
+		ask := r.ask
+		if ask == "" {
+			ask = "Apply this change?"
+		}
+		q := ask + " y yes · n no"
+		if !r.noStep && m.needsStepUp(r.effects) {
+			q = ask + " y yes (asks for the step-up: password and TOTP code) · n no"
 		}
 		out = append(out, stHeader.Render(q))
 	}
@@ -297,6 +315,16 @@ func (m *model) action(key string) tea.Cmd {
 					return []*raftv1.Operation{admin.Op(&raftv1.RenameDevice{DeviceId: id, Name: v})}
 				})
 		}
+	case tabChanges:
+		d := m.selectedChange()
+		if d == nil || (key != "a" && key != "x") {
+			return nil
+		}
+		if !d.WaitsFor(m.data.who.GetUserId()) {
+			m.notice = "You decided on " + d.CS.GetId() + " already (or you are its author)."
+			return nil
+		}
+		return m.decide(d, key == "a")
 	case tabUsers:
 		u := m.selectedUser()
 		if u == nil {
@@ -324,6 +352,44 @@ func (m *model) action(key string) tea.Cmd {
 var actionKeys = map[tab]string{
 	tabDevices: "a approve · x reject · R revoke · n rename",
 	tabUsers:   "d disable · e enable",
+	tabChanges: "a approve · x reject",
+}
+
+// decide shows the review of a proposal, then signs the decision (plans/19). A rejection ends the proposal; it
+// needs no step-up.
+func (m *model) decide(d *admin.Decoded, approve bool) tea.Cmd {
+	b, id := m.b, d.CS.GetId()
+	title, ask := "Approve change set "+id, "Approve this change set?"
+	if !approve {
+		title, ask = "Reject change set "+id, "Reject this change set?"
+	}
+	m.rev = &review{title: title, ask: ask, noStep: !approve, effects: d.GetEffects(),
+		note: fmt.Sprintf("By %s; %s.", m.loginOf(d.CS.GetAuthorUserId()),
+			plural(len(d.CS.GetOperations()), "operation", "operations")+" (enter on the list shows them)"),
+		run: func(ctx context.Context) (string, error) {
+			resp, err := b.Decide(ctx, id, approve)
+			if err != nil {
+				return "", err
+			}
+			switch resp.GetState() {
+			case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
+				return fmt.Sprintf("%s: applied, revision %d.", title, resp.GetRevision()), nil
+			case apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED:
+				return title + ": rejected.", nil
+			}
+			return title + ": recorded; it waits for more approvals.", nil
+		}}
+	return nil
+}
+
+func (m *model) selectedChange() *admin.Decoded {
+	rows := m.rows()
+	c := m.cursor[m.active]
+	if c < 0 || c >= len(rows) {
+		return nil
+	}
+	d, _ := rows[c].item.(*admin.Decoded)
+	return d
 }
 
 func (m *model) selectedDevice() *apiv1.Device {

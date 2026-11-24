@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -36,6 +37,22 @@ type fake struct {
 	submits  int                 // signed change sets
 	propose  string              // if set: Submit returns this proposal (four-eyes)
 	stepUps  int
+	decided  []string // "approve chg_A", "reject chg_A"
+}
+
+func (f *fake) Decide(_ context.Context, id string, approve bool) (*apiv1.ApproveChangeSetResponse, error) {
+	if err := f.auth("decide"); err != nil {
+		return nil, err
+	}
+	if !approve {
+		f.decided = append(f.decided, "reject "+id)
+		return &apiv1.ApproveChangeSetResponse{State: apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED}, nil
+	}
+	if time.UnixMilli(f.session.GetStepUpUntilMs()).Before(now) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("needs a step-up"))
+	}
+	f.decided = append(f.decided, "approve "+id)
+	return &apiv1.ApproveChangeSetResponse{State: apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED, Revision: 9}, nil
 }
 
 func (f *fake) Prepare(_ context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, Pending, error) {
@@ -43,6 +60,9 @@ func (f *fake) Prepare(_ context.Context, ops ...*raftv1.Operation) (*apiv1.Effe
 		return nil, nil, err
 	}
 	f.prepared = ops
+	if p := ops[0].GetSetPolicy(); p != nil && strings.Contains(p.GetText(), "garbage") {
+		return nil, nil, connect.NewError(connect.CodeInvalidArgument, errors.New("policy line 1: unknown keyword \"garbage\""))
+	}
 	risk := f.risk
 	if risk == apiv1.RiskClass_RISK_CLASS_UNSPECIFIED {
 		risk = apiv1.RiskClass_RISK_CLASS_MEDIUM
@@ -136,11 +156,11 @@ func run(t *testing.T, m *model, msg tea.Msg) {
 		}
 		msg, queue = queue[0], queue[1:]
 		_, cmd := m.Update(msg)
-		queue = append(queue, exec(cmd)...)
+		queue = append(queue, runCmd(cmd)...)
 	}
 }
 
-func exec(cmd tea.Cmd) []tea.Msg {
+func runCmd(cmd tea.Cmd) []tea.Msg {
 	if cmd == nil {
 		return nil
 	}
@@ -152,10 +172,10 @@ func exec(cmd tea.Cmd) []tea.Msg {
 		case tea.BatchMsg:
 			var out []tea.Msg
 			for _, c := range msg {
-				out = append(out, exec(c)...)
+				out = append(out, runCmd(c)...)
 			}
 			return out
-		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg:
+		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg, editorDoneMsg:
 			return []tea.Msg{msg}
 		}
 	case <-time.After(200 * time.Millisecond): // a timer (cursor blink)
@@ -191,7 +211,7 @@ func start(t *testing.T, f *fake) *model {
 	t.Helper()
 	m := newModel(context.Background(), f, Options{Now: func() time.Time { return now }})
 	run(t, m, tea.WindowSizeMsg{Width: 120, Height: 30})
-	for _, c := range exec(m.Init()) {
+	for _, c := range runCmd(m.Init()) {
 		run(t, m, c)
 	}
 	return m
@@ -456,5 +476,82 @@ func TestNoActionWithoutSession(t *testing.T) {
 	keys(t, m, "esc", "2", "a", "R")
 	if f.prepared != nil || strings.Contains(screen(m), "Review") {
 		t.Fatalf("an action without a session:\n%s", screen(m))
+	}
+}
+
+// TestDecideProposals: approve a proposal of another admin with the review (step-up valid), reject one without a
+// step-up; the own proposal can not be decided again (plans/20, step 0.3c).
+func TestDecideProposals(t *testing.T) {
+	f := adminFake(t)
+	m := loggedIn(t, f)
+	keys(t, m, "8")
+	wantScreen(t, m, "a approve · x reject")
+	keys(t, m, "a")
+	wantScreen(t, m, "Approve change set chg_A", "By alice; 1 operation", "Review: risk high",
+		"- laptop.carol -> server port 22", "Approve this change set? y yes · n no")
+	keys(t, m, "y")
+	wantScreen(t, m, "Approve change set chg_A: applied, revision 9.")
+
+	f.session.StepUpUntilMs = 0
+	keys(t, m, "r", "x")
+	wantScreen(t, m, "Reject change set chg_A", "Reject this change set? y yes · n no")
+	dontWantScreen(t, m, "asks for the step-up")
+	keys(t, m, "y")
+	wantScreen(t, m, "Reject change set chg_A: rejected.")
+	if strings.Join(f.decided, ",") != "approve chg_A,reject chg_A" || f.stepUps != 0 {
+		t.Fatalf("decisions %v, %d step-ups", f.decided, f.stepUps)
+	}
+
+	keys(t, m, "j", "a")
+	wantScreen(t, m, "You decided on chg_B already (or you are its author).")
+}
+
+// TestPolicyEdit: the policy goes into a file of mode 0600 for the editor; a rejected text can be edited again; an
+// accepted text shows the review; the file is removed at the end.
+func TestPolicyEdit(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	f := adminFake(t)
+	m := loggedIn(t, f)
+	var texts = []string{"garbage\n", "allow from group:eng to group:servers tcp/22, tcp/443\n"}
+	var path string
+	m.o.RunEditor = func(p string) tea.Cmd {
+		path = p
+		st, err := os.Stat(p)
+		if err != nil || st.Mode().Perm() != 0o600 {
+			t.Fatalf("file for the editor: %v %v", st, err)
+		}
+		old, _ := os.ReadFile(p)
+		if len(texts) == 0 {
+			return func() tea.Msg { return editorDoneMsg{} } // no change
+		}
+		if len(texts) == 2 && string(old) != "allow group:eng -> group:servers port 22\n" {
+			t.Fatalf("the editor got %q", old)
+		}
+		if err := os.WriteFile(p, []byte(texts[0]), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		texts = texts[1:]
+		return func() tea.Msg { return editorDoneMsg{} }
+	}
+	keys(t, m, "5")
+	wantScreen(t, m, "e edit in $EDITOR")
+	keys(t, m, "e")
+	wantScreen(t, m, "The policy was not accepted:", `unknown keyword "garbage"`, "e edit again")
+	keys(t, m, "e")
+	wantScreen(t, m, "Set the policy", "Review: risk medium")
+	if p := f.prepared[0].GetSetPolicy(); !strings.Contains(p.GetText(), "tcp/443") {
+		t.Fatalf("operations %v", f.prepared)
+	}
+	keys(t, m, "y")
+	wantScreen(t, m, "Set the policy: applied, revision 8.")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("the temporary file stays: %v", err)
+	}
+
+	// No change in the editor: nothing to do.
+	keys(t, m, "e")
+	wantScreen(t, m, "The policy did not change.")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("the temporary file stays: %v", err)
 	}
 }

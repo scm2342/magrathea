@@ -91,6 +91,11 @@ The TUI does the daily tasks. The rare setup tasks stay in the CLI in 0.3.
   step-up when the step-up of the session ends in less than 30 seconds, so that it is still valid when the node
   applies the change set. "Reject" of a pending or quarantined device is `SetDeviceState` `revoked` (a device that
   waits has no other end state); the review says that it can not be rolled back.
+- Technical defaults (step 0.3c): the review screen runs one function (sign and submit, or the decision), so that
+  a change set and a decision on a proposal have the same screen. A rejection has no step-up (the FSM checks the
+  step-up only for approvals). The author of a proposal and a user who decided already get a message instead of
+  the review. The temporary file of the policy edit is `policy-*.mgpolicy` in `<cache directory>/magrathea`; the
+  TUI removes it after the apply, the cancel, or when the text did not change.
 - The devshell sets `GOPATH` to `.cache/go`, so that `go get` can write the cache of the checksum database in the
   sandbox.
 

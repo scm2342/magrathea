@@ -214,7 +214,7 @@ func (m *model) rows() []row {
 				mark = "waits for you"
 			}
 			risk := admin.RiskName(d.GetEffects())
-			r := row{cells: []string{d.CS.GetId(), risk, m.loginOf(d.CS.GetAuthorUserId()), fmt.Sprint(len(d.CS.GetOperations())),
+			r := row{item: d, cells: []string{d.CS.GetId(), risk, m.loginOf(d.CS.GetAuthorUserId()), fmt.Sprint(len(d.CS.GetOperations())),
 				short(time.UnixMilli(d.CS.GetExpiresMs()).Sub(now)), mark}, details: changeDetails(d, m.loginOf)}
 			if st, ok := riskStyle[risk]; ok {
 				r.style = &st

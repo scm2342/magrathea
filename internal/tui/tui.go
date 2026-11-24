@@ -22,6 +22,8 @@ type Options struct {
 	OnLogin  func() error     // stores the new session (the session file of the CLI)
 	Now      func() time.Time // default time.Now
 	Timeout  time.Duration    // of each refresh and action; default 20 s
+	// RunEditor starts the editor for the file (default: $VISUAL, $EDITOR or vi in the terminal; tests replace it).
+	RunEditor func(path string) tea.Cmd
 }
 
 // Run runs the TUI in the terminal until the user stops it.
@@ -52,6 +54,7 @@ type model struct {
 	rev      *review // the review screen of a change
 	prm      *prompt // a question for one line (rename)
 	notice   string  // the result of the last action
+	pol      *policyEdit
 }
 
 type refreshMsg struct{ s *snapshot }
@@ -177,9 +180,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.submitted(msg)
 	case stepUpDoneMsg:
 		return m.stepUpDone(msg)
+	case editorDoneMsg:
+		return m.editorDone(msg)
 	case tea.KeyMsg:
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
+		}
+		if m.login == nil && m.rev == nil && m.pol != nil && m.pol.err != "" {
+			return m.updatePolicyError(msg)
 		}
 		if m.login == nil && m.rev == nil && m.prm == nil && m.filterOn {
 			return m.updateFilter(msg)
@@ -260,6 +268,13 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.filterOn = true
 			m.filter.Focus()
 			return m, textinput.Blink
+		}
+	case "e":
+		if m.active == tabPolicy && m.loggedIn() && m.pol == nil {
+			return m, m.startPolicyEdit()
+		}
+		if m.isList() && !m.details && m.loggedIn() {
+			return m, m.action(key)
 		}
 	default:
 		if m.isList() && !m.details && m.loggedIn() {
@@ -348,6 +363,8 @@ func (m *model) View() string {
 		body = m.reviewView()
 	case m.prm != nil:
 		body = m.promptView()
+	case m.pol != nil && m.pol.err != "":
+		body = m.policyErrorView()
 	case m.help:
 		body = helpLines
 	default:
@@ -474,8 +491,12 @@ func (m *model) footer() string {
 		keys = "y apply · n cancel"
 	case m.prm != nil:
 		keys = "enter review · esc cancel"
+	case m.pol != nil && m.pol.err != "":
+		keys = "e edit again · esc cancel"
 	case m.details:
 		keys = "esc back · j/k scroll"
+	case m.active == tabPolicy && m.loggedIn():
+		keys = "e edit in $EDITOR · j/k scroll · " + keys
 	case m.isList():
 		keys = "j/k move · enter details · / filter · " + keys
 		if a := actionKeys[m.active]; a != "" && m.loggedIn() {
@@ -497,6 +518,8 @@ var helpLines = []string{
 	"  L                       log in",
 	"  Devices: a approve, x reject (pending), R revoke, n rename",
 	"  Users: d disable, e enable",
+	"  Changes: a approve, x reject a proposal",
+	"  Policy: e edit in $VISUAL or $EDITOR (default vi), then the review",
 	"  Each change shows the review first; y applies it, n cancels.",
 	"  q, ctrl+c               stop",
 	"",
