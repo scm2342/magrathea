@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"net/netip"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 // FirstDeviceHost is the lowest host number of a device; 1–15 are for nodes and lighthouses (plans/15).
@@ -35,31 +38,14 @@ func NextDeviceAddrs(ctx context.Context, q Querier, networkID string, nowMs int
 	if err != nil {
 		return 0, ip4, ip6, err
 	}
-	rows, err := q.QueryContext(ctx, `SELECT host_number, reuse_after_ms FROM ip_allocations
-		WHERE network_id = ? AND host_number >= ? ORDER BY host_number`, networkID, FirstDeviceHost)
+	hosts, err := freeHosts(ctx, q, networkID, nowMs, 1, "")
 	if err != nil {
 		return 0, ip4, ip6, err
 	}
-	defer rows.Close()
-	// The rows are sorted, so each row has h >= next. h > next is a gap: next was never used.
-	next := uint32(FirstDeviceHost)
-	for rows.Next() {
-		var h uint32
-		var reuse sql.NullInt64
-		if err := rows.Scan(&h, &reuse); err != nil {
-			return 0, ip4, ip6, err
-		}
-		if h > next {
-			break
-		}
-		if reuse.Valid && reuse.Int64 <= nowMs {
-			break // released, and free again
-		}
-		next = h + 1
+	if len(hosts) == 0 {
+		return 0, ip4, ip6, ErrPoolFull
 	}
-	if err := rows.Err(); err != nil {
-		return 0, ip4, ip6, err
-	}
+	next := hosts[0]
 	ip4, ip6, err = hostAddrs(p4, p6, next)
 	if err != nil {
 		return 0, ip4, ip6, ErrPoolFull
@@ -111,4 +97,109 @@ func allocateDeviceHost(ctx context.Context, a *apply, networkID string, n uint3
 	_, err = a.tx.ExecContext(ctx, `UPDATE ip_allocations SET device_id = ?, reuse_after_ms = NULL
 		WHERE network_id = ? AND host_number = ?`, deviceID, networkID, n)
 	return err
+}
+
+// freeHosts returns up to count free device host numbers, the lowest first: never used, or released with a reuse
+// time at or before nowMs, and not in an IP pool lease (plans/07) of another node than owner. The list ends at
+// the end of the network.
+func freeHosts(ctx context.Context, q Querier, networkID string, nowMs int64, count int, owner string) ([]uint32, error) {
+	return findFreeHosts(ctx, q, networkID, nowMs, count, owner, false)
+}
+
+// findFreeHosts is freeHosts; top: the highest free host numbers first (the IP pool leases, so that the normal
+// allocation keeps its numbers from the bottom).
+func findFreeHosts(ctx context.Context, q Querier, networkID string, nowMs int64, count int, owner string, top bool) ([]uint32, error) {
+	var c4, c6 string
+	if err := q.QueryRowContext(ctx, `SELECT cidr4, cidr6 FROM networks WHERE id = ?`, networkID).Scan(&c4, &c6); err != nil {
+		return nil, err
+	}
+	p4, err := parseCIDR4(c4)
+	if err != nil {
+		return nil, err
+	}
+	p6, err := parseCIDR6(c6)
+	if err != nil {
+		return nil, err
+	}
+	used := map[uint32]bool{}
+	rows, err := q.QueryContext(ctx, `SELECT host_number FROM ip_allocations WHERE network_id = ? AND host_number >= ?
+		AND (device_id IS NOT NULL OR node_id IS NOT NULL OR reuse_after_ms > ?)
+		UNION SELECT host_number FROM ip_leases WHERE network_id = ? AND node_id != ?`,
+		networkID, FirstDeviceHost, nowMs, networkID, owner)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var h uint32
+		if err := rows.Scan(&h); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		used[h] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []uint32
+	if top {
+		last := uint32(1)<<(32-p4.Bits()) - 2 // without the broadcast address
+		for h := last; h >= FirstDeviceHost && len(out) < count; h-- {
+			if _, _, err := hostAddrs(p4, p6, h); err == nil && !used[h] {
+				out = append(out, h)
+			}
+		}
+		return out, nil
+	}
+	for h := uint32(FirstDeviceHost); len(out) < count; h++ {
+		if _, _, err := hostAddrs(p4, p6, h); err != nil {
+			break // the end of the network
+		}
+		if !used[h] {
+			out = append(out, h)
+		}
+	}
+	return out, nil
+}
+
+// maxLease is the largest IP pool lease of a node.
+const maxLease = 256
+
+// applyLeaseIPPool tops the IP pool lease of the signing node up to count addresses (plans/07): the lowest free
+// device addresses that are not leased. Node-signed by an active node.
+func applyLeaseIPPool(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.LeaseIPPool{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed LeaseIPPool")
+	}
+	if p.GetCount() < 1 || p.GetCount() > maxLease || p.GetTimeMs() <= 0 {
+		return reject("lease of %d addresses (1 to %d), time_ms %d", p.GetCount(), maxLease, p.GetTimeMs())
+	}
+	var have int
+	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM ip_leases WHERE network_id = ? AND node_id = ?`, net.id,
+		a.env.GetSigner()).Scan(&have); err != nil {
+		return err
+	}
+	need := int(p.GetCount()) - have
+	if need <= 0 {
+		return nil
+	}
+	// Free hosts that are not leased (the own lease is excluded too: owner "" matches no node), from the top.
+	hosts, err := findFreeHosts(ctx, a.tx, net.id, p.GetTimeMs(), need, "", true)
+	if err != nil {
+		return err
+	}
+	for _, h := range hosts {
+		if _, err := a.tx.ExecContext(ctx, `INSERT INTO ip_leases VALUES (?, ?, ?)`, net.id, h, a.env.GetSigner()); err != nil {
+			return err
+		}
+	}
+	return nil
 }

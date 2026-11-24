@@ -360,6 +360,14 @@ var stateMigrations = []Migration{
 			detected_index INTEGER NOT NULL,
 			resolved_index INTEGER
 		) STRICT`,
+		// The IP pool leases of the nodes (plans/07): addresses that only this node gives to new devices.
+		`CREATE TABLE ip_leases (
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			host_number INTEGER NOT NULL CHECK (host_number >= 16),
+			node_id     TEXT NOT NULL REFERENCES nodes (id),
+			PRIMARY KEY (network_id, host_number)
+		) STRICT`,
+		`CREATE INDEX ip_leases_node ON ip_leases (node_id)`,
 		`CREATE TABLE voter_recommendations (
 			network_id      TEXT PRIMARY KEY REFERENCES networks (id),
 			promote_node_id TEXT NOT NULL REFERENCES nodes (id),

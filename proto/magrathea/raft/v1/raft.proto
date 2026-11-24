@@ -37,6 +37,7 @@ enum CommandType {
   COMMAND_TYPE_ROTATE_CREDENTIAL_KEY = 17;
   COMMAND_TYPE_RECOMMEND_VOTER = 18;
   COMMAND_TYPE_REPORT_UNLOGGED_CERT = 19;
+  COMMAND_TYPE_LEASE_IP_POOL = 20;
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -306,6 +307,13 @@ message IssuedCert {
 
 message RecordIssuedCerts {
   repeated IssuedCert certs = 1;
+}
+
+// The IP pool lease of a node (plans/07): the FSM tops the lease of the signing node up to count free device
+// addresses. Without quorum, the node enrolls devices only with these addresses. Node-signed.
+message LeaseIPPool {
+  uint32 count = 1; // 1 to 256
+  int64 time_ms = 2; // set by the node: the reuse time of released addresses
 }
 
 // A certificate of a cluster CA that a node saw in its Nebula hostmap, but that no issue log has after 10 minutes

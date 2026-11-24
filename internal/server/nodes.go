@@ -637,3 +637,32 @@ func (s *Server) ReportUnloggedCert(ctx context.Context, fp, issuer []byte, name
 	}
 	return nil
 }
+
+// KeepLease tops the IP pool lease of this node up to size addresses when less than half of it is left (plans/07):
+// without quorum, the node enrolls devices only with these addresses.
+func (s *Server) KeepLease(ctx context.Context, size int) error {
+	var have int
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM ip_leases WHERE node_id = ?`, s.cfg.NodeID).Scan(&have); err != nil {
+		return err
+	}
+	if have*2 >= size {
+		return nil
+	}
+	var active int
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM nodes WHERE id = ? AND state = 'active'`, s.cfg.NodeID).Scan(&active); err != nil || active == 0 {
+		return err // a new node before the snapshot, or a removed node
+	}
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_LEASE_IP_POOL,
+		&raftv1.LeaseIPPool{Count: uint32(size), TimeMs: s.cfg.Now().UnixMilli()})
+	if err != nil {
+		return err
+	}
+	res, err := s.cfg.Raft.Apply(ctx, entry)
+	if err != nil {
+		return err
+	}
+	if res.Rejected() {
+		return fmt.Errorf("server: IP pool lease rejected: %s", res.Reason)
+	}
+	return nil
+}

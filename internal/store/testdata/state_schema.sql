@@ -162,6 +162,17 @@ CREATE TABLE ip_allocations (
 -- index ip_allocations_device
 CREATE UNIQUE INDEX ip_allocations_device ON ip_allocations (device_id) WHERE device_id IS NOT NULL;
 
+-- table ip_leases
+CREATE TABLE ip_leases (
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			host_number INTEGER NOT NULL CHECK (host_number >= 16),
+			node_id     TEXT NOT NULL REFERENCES nodes (id),
+			PRIMARY KEY (network_id, host_number)
+		) STRICT;
+
+-- index ip_leases_node
+CREATE INDEX ip_leases_node ON ip_leases (node_id);
+
 -- table issue_anomalies
 CREATE TABLE issue_anomalies (
 			fingerprint    BLOB PRIMARY KEY,

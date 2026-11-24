@@ -74,6 +74,8 @@ type NodeConfig struct {
 	// VoterUnreachableLimit: the automatic voter management recommends a promotion when a voter is unreachable
 	// for longer (question 98; Go duration, default 24h).
 	VoterUnreachableLimit string `json:"voter_unreachable_limit,omitempty"`
+	// IPLeaseSize: the addresses of the IP pool lease of the node (plans/07; default 64, at most 256).
+	IPLeaseSize int `json:"ip_lease_size,omitempty"`
 }
 
 // InitOptions are the inputs of `server init`.
@@ -577,6 +579,15 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 		}
 		rt.reconcileMembers()
 		rt.credentialShares(ctx)
+		leaseSize := rt.cfg.IPLeaseSize
+		if leaseSize <= 0 {
+			leaseSize = 64
+		}
+		lctx, lcancel := context.WithTimeout(ctx, 10*time.Second)
+		if err := rt.srv.KeepLease(lctx, min(leaseSize, 256)); err != nil && ctx.Err() == nil {
+			log.Warn("IP pool lease", "error", err)
+		}
+		lcancel()
 		// The signature round (plans/23): this node signs the manifests of approved change sets as a voter.
 		sctx, scancel := context.WithTimeout(ctx, 10*time.Second)
 		if _, err := rt.srv.SignManifests(sctx); err != nil && ctx.Err() == nil {

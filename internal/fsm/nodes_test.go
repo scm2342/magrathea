@@ -3,6 +3,8 @@ package fsm
 import (
 	"bytes"
 	"crypto/rand"
+	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
@@ -446,4 +448,77 @@ func TestVoterRecommendation(t *testing.T) {
 	}
 	// A clear is always possible; the mode manual deletes a recommendation.
 	mustApply(t, n.apply(n.recommend(n.f.node, n1, &raftv1.RecommendVoter{})))
+}
+
+// TestIPPoolLease (plans/07): a node leases free device addresses; the normal allocation skips leased addresses;
+// a node enrolls with an address of its own lease (the lease of the address ends), not of another lease.
+func TestIPPoolLease(t *testing.T) {
+	n := newAdminNetWith(t, func(f *fixture) { f.withRoot() })
+	n1 := n.f.manifest.GetNodes()[0].GetId()
+	netID := n.f.payload.GetNetworkId()
+	lease := func(count uint32) []byte {
+		s, _ := sign.SignMessage(sign.PurposeRaftCommand, &raftv1.LeaseIPPool{Count: count, TimeMs: n.now}, n.f.node)
+		data, _ := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_LEASE_IP_POOL,
+			Payload: s.Body, Signer: n1, Signatures: s.Signatures})
+		return data
+	}
+	leased := func() []uint32 {
+		rows, err := n.db.Query(`SELECT host_number FROM ip_leases ORDER BY host_number`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []uint32
+		for rows.Next() {
+			var h uint32
+			_ = rows.Scan(&h)
+			out = append(out, h)
+		}
+		return out
+	}
+	wantReject(t, n.apply(lease(0)), "1 to 256")
+	next, _, _, err := NextDeviceAddrs(ctx, n.db, netID, n.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, n.apply(lease(3)))
+	// From the top of the /16 (65534 is the last host): the normal allocation does not change.
+	first := uint32(65532)
+	if got := leased(); !slices.Equal(got, []uint32{first, first + 1, first + 2}) {
+		t.Fatalf("lease %v, want %d to %d", got, first, first+2)
+	}
+	mustApply(t, n.apply(lease(3))) // already full: no change
+	if n2, _, _, _ := NextDeviceAddrs(ctx, n.db, netID, n.now); n2 != next {
+		t.Fatalf("the normal allocation gives %d after the lease, want %d", n2, next)
+	}
+	// The node enrolls with an address of its lease.
+	n.addProfileToken("fleet", "auto", 0)
+	p4, p6 := netip.MustParsePrefix(n.f.payload.GetCidr4()), netip.MustParsePrefix(n.f.payload.GetCidr6())
+	a4, a6, err := hostAddrs(p4, p6, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, n.apply(n.enroll("fleet", "web1", func(p *raftv1.EnrollDevice) { p.Ip4, p.Ip6 = a4.String(), a6.String() })))
+	if got := leased(); slices.Contains(got, first) || len(got) != 2 {
+		t.Fatalf("lease after the use: %v", got)
+	}
+	// An address in the lease of another node: refused.
+	sreq, req := n.newNodeRequest("n2")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.AddNode{Request: sreq, Role: "nonvoter",
+		Manifest: n.nextManifest(withNode(req, signv1.ManifestNode_ROLE_NONVOTER), n.f.root)}), nil)))
+	n.exec(`UPDATE ip_leases SET node_id = ? WHERE host_number = ?`, req.GetNodeId(), first+1)
+	b4, b6, _ := hostAddrs(p4, p6, first+1)
+	wantReject(t, n.apply(n.enroll("fleet", "web2", func(p *raftv1.EnrollDevice) { p.Ip4, p.Ip6 = b4.String(), b6.String() })),
+		"in the IP pool lease of node")
+	// A removed node loses its lease.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RemoveNode{NodeId: req.GetNodeId(),
+		Manifest: n.nextManifest(func(m *signv1.Manifest) {
+			m.Nodes = m.Nodes[:1]
+			var fp []byte
+			_ = n.db.QueryRow(`SELECT fingerprint FROM node_cas WHERE node_id = ?`, req.GetNodeId()).Scan(&fp)
+			m.RemovedCaFingerprints = append(m.RemovedCaFingerprints, fp)
+		}, n.f.root)}), nil)))
+	if got := leased(); len(got) != 1 {
+		t.Errorf("lease after the removal of n2: %v", got)
+	}
 }

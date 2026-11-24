@@ -135,6 +135,20 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 	if host < FirstDeviceHost {
 		return reject("host number %d is for nodes", host)
 	}
+	// An address of an IP pool lease (plans/07): only for its node; the use ends the lease of the address.
+	var leasedTo string
+	switch err := a.tx.QueryRowContext(ctx, `SELECT node_id FROM ip_leases WHERE network_id = ? AND host_number = ?`,
+		net.id, host).Scan(&leasedTo); {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return err
+	case leasedTo != a.env.GetSigner():
+		return reject("host number %d is in the IP pool lease of node %s", host, leasedTo)
+	default:
+		if _, err := a.tx.ExecContext(ctx, `DELETE FROM ip_leases WHERE network_id = ? AND host_number = ?`, net.id, host); err != nil {
+			return err
+		}
+	}
 
 	// Writes. The device row comes first: the allocation refers to it.
 	keyID := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: p.GetSigningPubkey()}.ID()

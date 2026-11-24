@@ -250,7 +250,18 @@ offline root, because the admin does not know the keys of the new node at the in
       certificate later, the anomaly is resolved.
     - The alert: `node list` shows a warning and the unresolved anomalies (at most 20); the metric
       `magrathea_issue_anomalies` is for the alert rule (0.6h).
-  - 0.6e3: IP pool leases and the enrollment with profile tokens without quorum (local token counters).
+  - 0.6e3a (done): IP pool leases (07). Technical defaults:
+    - Each node keeps a lease of `ip_lease_size` addresses (node configuration, default 64, at most 256): when
+      less than half is left, it sends the node-signed command `LeaseIPPool`. The FSM gives the highest free
+      device addresses that are not leased (from the top of the network, so that the normal allocation keeps its
+      numbers from the bottom).
+    - The normal allocation (`NextDeviceAddrs`) does not use leased addresses. `EnrollDevice` with a leased
+      address is accepted only from the node of the lease; the use ends the lease of the address.
+    - A removed node loses its lease.
+  - 0.6e3b: the enrollment with profile tokens without quorum (question 100): local token counters, the local
+    queue, the queued devices known to their node, the replay. The bootstrap certificate of a queued device has
+    only the operational lifetime: if the replay fails (for example, the name was taken on the other side of a
+    partition), the cluster does not know the device and can not revoke it.
   - 0.6e4: `magrathea admin revoke --local`.
 - 0.6f: `magrathea server recover --from-local`.
 - 0.6g: staged rollout of policy changes.
