@@ -5,12 +5,12 @@ authority, issues and renews the certificates, compiles one central firewall pol
 devices. It runs next to the lighthouses and has the same resilience as Nebula: the tunnels continue when
 Magrathea is not available.
 
-**Status: release 0.4 (Phase 1, and the first part of Phase 2).** One server node, Linux, command line and terminal
-frontend. Phase 1 replaces `nebula-cert` and the manual distribution of certificates and configurations. Release
-0.2 adds more users and roles, a review with the effects of each change, step-up and four-eyes. Release 0.3 adds the
-TUI (`magrathea tui`). Release 0.4 adds the overlay DNS with systemd-resolved. The MCP server, more than one node and
-other platforms come in later releases (refer to [the roadmap](plans/05-roadmap.md)). Do not use this release for
-production networks yet.
+**Status: release 0.5 (Phase 1 and Phase 2).** One server node, Linux, command line, terminal frontend and an MCP
+server. Phase 1 replaces `nebula-cert` and the manual distribution of certificates and configurations. Release 0.2
+adds more users and roles, a review with the effects of each change, step-up and four-eyes. Release 0.3 adds the TUI
+(`magrathea tui`), release 0.4 the overlay DNS with systemd-resolved, and release 0.5 the MCP server for AI tools
+(`magrathea mcp`). More than one node and other platforms come in later releases (refer to
+[the roadmap](plans/05-roadmap.md)). Do not use this release for production networks yet.
 
 ## Contents
 
@@ -46,6 +46,8 @@ production networks yet.
 - **Overlay DNS** (0.4): each device resolves `<device>.<login>.<zone>` and the admin records through
   systemd-resolved; it knows only the names of the hosts that it can reach. The names resolve also without a server
   node.
+- **MCP server** (0.5): `magrathea mcp` lets an AI tool read and analyze the network and propose changes; a human
+  approves each change in the CLI or the TUI. Secrets never go to the AI.
 - **Local users**: password, TOTP and recovery codes. Sessions are bound to the device and the operating-system
   user.
 - **Resilience**: last-known-good configurations, a rollback when a new configuration breaks the connection to
@@ -407,7 +409,7 @@ With systemd-resolved, each device resolves the names of the overlay zone (`<net
 - `magrathea status` shows the state (`DNS:`). To turn it off on a device: `magrathea agent -dns=false`, or the
   NixOS option `services.magrathea.agent.dns = false`.
 
-### The MCP server (in development for release 0.5)
+### The MCP server
 
 `magrathea mcp` is an MCP server through stdio for an AI tool on this device (for example Claude Code or another
 MCP client). It uses the session of `magrathea login` and has the permissions of the user, never more. Example
@@ -433,6 +435,9 @@ configuration of an MCP client:
 - `magrathea mcp -local`: only the state of this device (`device_status`), without a login.
 - The display names of users are hidden; `-show names` shows them to the AI.
 - Secrets (keys, the values of join tokens) never go through MCP.
+- When you approve one of two proposals, the other one is in conflict: `magrathea change rebase <ID>` proposes it
+  again. The VM test `mcp` covers the read, analyze and propose tools, the join token and `-local`; the work with a
+  real AI tool is not tested.
 
 ### The TUI
 

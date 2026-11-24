@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phase 1, releases 0.2 (governance), 0.3 (TUI), 0.4 (DNS) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phase 1 and Phase 2 (releases 0.2–0.5) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -672,6 +672,31 @@ add_text(s, Inches(7.1), BODY_TOP + Inches(1.3), Inches(5.63), Inches(4.0), [
     "!Tested",
     "VM tests spike-resolved and dns (policy view, admin records, node down, Nebula restart)",
     "Found by the VM test: dhcpcd removed the link DNS; the keeper sets it again",
+], size=13)
+
+# 5e6 MCP
+s = new_slide("MCP server for AI tools: magrathea mcp", "release 0.5, plan 22")
+code(s, MARGIN, BODY_TOP, Inches(6.3), Inches(1.2), [
+    '{ "mcpServers": { "magrathea":',
+    '    { "command": "magrathea", "args": ["mcp"] } } }',
+    "magrathea mcp -local      # this device, no login",
+], size=12)
+table(s, MARGIN, BODY_TOP + Inches(1.45), Inches(6.3), ["Class", "Tools"], [
+    ["Read", "devices, users, groups, policy, certificates, audit, revisions, proposals, DNS"],
+    ["Analyze", "explain_reachability (rules + policy lines), preview_policy"],
+    ["Propose", "policy, groups, approve/revoke/rename a device, DNS records, join token"],
+    ["Never", "keys, token values, approvals, debug"],
+], [1.3, 5.0], size=12, row_h=0.5, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: SAND_LIGHT, 3: CORAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    "!A human approves each change",
+    "A proposal changes nothing: the author reviews and approves it in the CLI or TUI",
+    "Origin mcp: <client name> (not verified) in the review, the list and the audit log",
+    "The FSM applies a change set only with the approval of its author",
+    "!Secrets stay on the device",
+    "The value of a join token goes to a file of the user (0600); the CLI and TUI show it after the approval",
+    "Display names hidden unless -show names",
+    "!Tested",
+    "VM test mcp: a JSON-RPC client on stdio; rebase of a conflict",
 ], size=13)
 
 # 5f More lighthouses
@@ -1111,9 +1136,9 @@ for i, (n, name, desc) in enumerate(phases):
     r, c = divmod(i, cols)
     x = MARGIN + c * (bw + gx)
     yy = BODY_TOP + Inches(0.1) + r * (bh + Inches(0.4))
-    done = n in ("0", "1")
-    fill, line = (GREY_LIGHT, GREY) if done else ((CORAL_LIGHT, CORAL) if n == "2" else (TEAL_LIGHT, TEAL))
-    box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "2" else "")), name, desc],
+    done = n in ("0", "1", "2")
+    fill, line = (GREY_LIGHT, GREY) if done else ((CORAL_LIGHT, CORAL) if n == "3" else (TEAL_LIGHT, TEAL))
+    box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "3" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.45), W - 2 * MARGIN, Inches(0.6), [
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
@@ -1195,7 +1220,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phase 1 + releases 0.2–0.4", "v0.1.1 released; 0.2–0.4 ready"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 and 2", "v0.2–v0.4 out; 0.1.2, 0.5.0 ready"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1205,17 +1230,18 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "Signed change sets, revisions, rollback, audit log",
     "Password, TOTP, recovery codes; CLI through the agent socket",
     "Rate limits, metrics, health, dead-man rollback, clock correction",
-    "0.2: users, roles, review with effects, step-up, four-eyes; 0.3: the TUI; 0.4: overlay DNS",
-    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance, tui, dns",
+    "0.2: users, roles, review, step-up, four-eyes; 0.3: TUI; 0.4: overlay DNS; 0.5: MCP server",
+    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance, tui, dns, mcp",
     "Release: 11 Linux tarballs, minisign; NixOS module; magrathea install / up",
 ], size=13)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "Phase 1 exit test: about 10 hosts for 2 weeks on v0.1.1 (in parallel).",
-    "Release 0.5: the MCP server through stdio. Then Phase 3: more nodes.",
-    "!Limits of Phase 1",
+    "Phase 1 exit test: about 10 hosts for 2 weeks on v0.1.2 (in parallel).",
+    "Phase 2 exit test: a small team operates one network with reviews.",
+    "Phase 3: more than one node (Raft cluster, a CA for each node).",
+    "!Limits now",
     "One server node, thus one lighthouse (more: Phase 3)",
-    "Linux only; CLI and TUI (web GUI and Android later)",
+    "Linux only; CLI, TUI and MCP (web GUI and Android later)",
     "No public upload of releases before the move to GitHub",
 ], size=14)
 

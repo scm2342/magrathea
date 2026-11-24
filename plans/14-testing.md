@@ -107,6 +107,18 @@ proposal. Alice approves a third one alone with the offline root key (break-glas
 audit log has the events. Go tests: `TestRiskClasses`, `TestChangeSetV2`, `TestProposals`, `TestBreakGlass` (FSM),
 `TestFourEyes`, `TestBreakGlassAPI` (API and client).
 
+## MCP server (release 0.5)
+
+`nix/tests/mcp.nix`: a small MCP client (Python, JSON-RPC lines on stdio) runs `magrathea mcp` as the owner: it
+lists the tools, reads the devices, explains "laptop to db on tcp/22" (denied, then allowed with the policy line),
+and proposes a policy and a join token. Nothing changes until the owner approves in the CLI; the second proposal
+is a conflict and needs `change rebase`; the join text appears only in the CLI (`change approve`, `admin token
+show`), never in an MCP answer; the token file has mode 0600. `magrathea mcp -local` works after the logout, and a
+read tool without a session gives the hint `magrathea login`. Go tests: `TestReadTools`, `TestAnalyzeTools`,
+`TestProposeTools`, `TestProposeJoinToken`, `TestLocal` (MCP), `TestExplain` (policy), `TestExplainReachability`
+(server), `TestProposalWithoutApproval` (FSM), `TestProposeWithoutApproval`, `TestJoinTokenProposal`, `TestRebase`
+(API), `TestApproveTokenProposal` (TUI).
+
 ## Overlay DNS (release 0.4)
 
 `nix/tests/spike-resolved.nix` (spike 0.4a, plan 21): systemd-resolved with a link server on the Nebula interface,

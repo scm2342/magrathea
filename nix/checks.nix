@@ -99,6 +99,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.5: the MCP server through stdio (plans/22).
+        mcp = pkgs.testers.runNixOSTest (
+          import ./tests/mcp.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.4: the overlay DNS with systemd-resolved (plans/21).
         dns = pkgs.testers.runNixOSTest (
           import ./tests/dns.nix {

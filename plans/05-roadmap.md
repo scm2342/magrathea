@@ -152,7 +152,7 @@ Phase 1 scope (all items):
   documentation (done), release 0.4.0.
 - Steps of 0.5 (plan 22): 0.5a `magrathea mcp` with the read tools, `mcp --local` (done); 0.5b analyze tools (done);
   0.5c propose tools with `ChangeSet.origin` (done); 0.5d join tokens through MCP (done); 0.5e VM test `mcp`,
-  documentation, release 0.5.0.
+  documentation (done), release 0.5.0.
 - **Exit:** A small team operates one network. Each change has a review with the effects.
 
 ## Phase 3 – More than one node
