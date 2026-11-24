@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -114,6 +116,29 @@ func (c *Client) ProposeOps(ctx context.Context, origin string, ops ...*raftv1.O
 	}
 	id, err := p.Propose(ctx, origin)
 	return id, p.Effects, err
+}
+
+// Rebase proposes the operations of a change set in conflict (its base revision is old) again, at the current
+// revision, with the same origin (plans/11: the author signs it again; plans/22). Only the author can do it. The
+// new change set waits for the approval; the old one stays in conflict. It returns the new ID and the review.
+func (c *Client) Rebase(ctx context.Context, id string) (string, *apiv1.Effects, error) {
+	g, err := c.ChangeSet(ctx, id)
+	if err != nil {
+		return "", nil, err
+	}
+	if g.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT {
+		return "", nil, fmt.Errorf("admin: change set %s is %s, not in conflict", id,
+			strings.ToLower(strings.TrimPrefix(g.GetState().String(), "CHANGE_SET_STATE_")))
+	}
+	d := Decode(g)
+	user, err := c.User(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	if d.CS.GetAuthorUserId() != user {
+		return "", nil, errors.New("admin: only the author can rebase a change set")
+	}
+	return c.ProposeOps(ctx, d.CS.GetOrigin(), d.CS.GetOperations()...)
 }
 
 // RiskName is the name of the risk class of the effects: low, medium, high or critical.

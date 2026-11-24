@@ -114,4 +114,9 @@ the own user in the mode `approval`.
   `$MAGRATHEA_TOKEN_DIR` replaces it); a failed proposal removes the file. The tool `propose_join_token`: the own
   user by default, or another user or a profile; mode auto for owners and admins, else approval (question 85);
   at most 1000 uses and 168 hours.
+- Rebase (found by the VM test `mcp`): when the user approves one of two proposals, the other has an old base
+  revision and is a conflict (19). `magrathea change rebase <ID>` (only the author) proposes the same operations
+  again at the current revision, with the same origin, without an approval; the user reviews and approves the new
+  change set. A token keeps its ID, so its value on the device stays valid. `change list -proposed` lists the own
+  change sets in conflict; `change approve` of a conflict gives the hint. The automatic rebase of 11 is not in 0.5.
 - 0.5e: VM test `mcp`, documentation (README, slides), release 0.5.0.

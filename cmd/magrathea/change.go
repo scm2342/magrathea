@@ -35,7 +35,7 @@ func changeMain(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	usage := func() int {
-		fmt.Fprintln(stderr, "usage: magrathea change list [-n N] | list -proposed | show <revision | change set ID> | approve|reject <change set ID> | rollback <revision>")
+		fmt.Fprintln(stderr, "usage: magrathea change list [-n N] | list -proposed | show <revision | change set ID> | approve|reject <change set ID> | rebase <change set ID> | rollback <revision>")
 		return 2
 	}
 	if fs.NArg() < 1 {
@@ -69,6 +69,15 @@ func changeMain(args []string, stdout, stderr io.Writer) int {
 					line += fmt.Sprintf("  from %q (not verified)", o)
 				}
 				fmt.Fprintln(stdout, line)
+			}
+			// The own change sets in conflict: an older base revision (plans/22: rebase them).
+			if conflicts, err := c.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT); err == nil {
+				user, _ := c.User(ctx)
+				for _, g := range conflicts {
+					if d := admin.Decode(g); d.CS.GetAuthorUserId() == user {
+						fmt.Fprintf(stdout, "%s  conflict (the base revision is old): magrathea change rebase %s\n", d.CS.GetId(), d.CS.GetId())
+					}
+				}
 			}
 			return 0
 		}
@@ -112,6 +121,10 @@ func changeMain(args []string, stdout, stderr io.Writer) int {
 		} else {
 			r, err = c.Decide(ctx, id, fs.Arg(0) == "approve")
 		}
+		if err != nil && strings.Contains(err.Error(), "is conflict") {
+			fmt.Fprintf(stderr, "The base revision of %s is old (another change came first). Make a new proposal with the same"+
+				" operations, review it and approve it: magrathea change rebase %s\n", id, id)
+		}
 		if err != nil {
 			return fail(err)
 		}
@@ -129,6 +142,19 @@ func changeMain(args []string, stdout, stderr io.Writer) int {
 		default:
 			fmt.Fprintln(stdout, "Approved. The change set still waits for the approval of a second owner or admin.")
 		}
+		return 0
+	case "rebase":
+		if fs.NArg() != 2 {
+			return usage()
+		}
+		newID, e, err := c.Rebase(ctx, fs.Arg(1))
+		if err != nil {
+			return fail(err)
+		}
+		for _, l := range admin.ReviewLines(e) {
+			fmt.Fprintln(stdout, l)
+		}
+		fmt.Fprintf(stdout, "Proposed again as %s. Approve it with: magrathea change approve %s\n", newID, newID)
 		return 0
 	case "show", "rollback":
 		if fs.NArg() != 2 {

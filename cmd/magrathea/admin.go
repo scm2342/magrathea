@@ -52,6 +52,7 @@ Change sets (magrathea change …):
   show <revision>       the operations of a revision and its undo operations
   show <change set ID>  a proposed change set: operations, review, approvals
   approve|reject <ID>   approve (review, step-up) or reject a proposed change set
+  rebase <ID>           propose a change set in conflict again, at the current revision (then approve it)
   rollback <revision>   revert a revision with a new change set
 `
 

@@ -560,3 +560,44 @@ func TestJoinTokenProposal(t *testing.T) {
 		t.Errorf("another token directory: %v", err)
 	}
 }
+
+// TestRebase (plans/11, plans/22): of two proposals, the approval of the first makes the second a conflict; its
+// author proposes it again at the current revision, with the same origin, and approves it.
+func TestRebase(t *testing.T) {
+	alice := owner(t)
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	propose := func(name string) string {
+		t.Helper()
+		gid, _ := alice.NewID(ids.Group)
+		id, _, err := alice.ProposeOps(ctx, "mcp: test client", Op(&raftv1.CreateGroup{Id: gid, Name: name}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	first, second := propose("one"), propose("two")
+	if _, err := alice.Decide(ctx, first, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := alice.Decide(ctx, second, true); err == nil || !strings.Contains(err.Error(), "is conflict") {
+		t.Fatalf("approval of the second: %v", err)
+	}
+	if _, _, err := alice.Rebase(ctx, first); err == nil {
+		t.Error("rebase of an applied change set")
+	}
+	again, _, err := alice.Rebase(ctx, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := alice.ChangeSet(ctx, again)
+	if err != nil || g.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED || Decode(g).CS.GetOrigin() != "mcp: test client" {
+		t.Fatalf("the rebased change set: %v %v", g, err)
+	}
+	if resp, err := alice.Decide(ctx, again, true); err != nil || resp.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
+		t.Fatalf("approval after the rebase: %v %v", resp, err)
+	}
+	if _, err := alice.GroupID(ctx, "two"); err != nil {
+		t.Error(err)
+	}
+}
