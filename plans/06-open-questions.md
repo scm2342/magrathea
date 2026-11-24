@@ -254,3 +254,7 @@ with the context.
     its own log; a certificate of a cluster CA that no node logged within 10 minutes causes an alert. (2) Content:
     the FSM checks each logged certificate against the state (issuer active, groups and lifetime within the limits
     of the device and its profile) and records a difference as an alert.
+100. ~~The enrollment without quorum in 0.6~~ (07, 08 G3, 23, step 0.6e3): **Decision (2026-11-24):** fully in 0.6:
+    IP pool leases; a node enrolls with a profile token from its lease with local token counters; it treats its
+    queued devices as known (authentication, renewal, configuration) until the cluster has them; it sends the
+    queue when quorum returns.
