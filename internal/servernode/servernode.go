@@ -35,6 +35,7 @@ import (
 
 	"github.com/hashicorp/raft"
 	"github.com/prometheus/client_golang/prometheus"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/cluster"
 	"github.com/scm2342/magrathea/internal/credential"
@@ -69,6 +70,9 @@ type NodeConfig struct {
 	LogLevel     string   `json:"nebula_logging"` // logging.level of the node's own Nebula
 	// Join: the node joined a cluster (server join, plans/23); Raft starts without state, the leader sends it.
 	Join bool `json:"join,omitempty"`
+	// VoterUnreachableLimit: the automatic voter management recommends a promotion when a voter is unreachable
+	// for longer (question 98; Go duration, default 24h).
+	VoterUnreachableLimit string `json:"voter_unreachable_limit,omitempty"`
 }
 
 // InitOptions are the inputs of `server init`.
@@ -529,6 +533,8 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 			}
 		})
 	}
+	// The automatic voter management (questions 96, 98): the leader watches the voters.
+	wg.Go(func() { rt.watchVoters(bctx) })
 	// The version report for the feature gate (plans/23): after the start, until the cluster accepts it.
 	wg.Go(func() {
 		for {
@@ -874,4 +880,97 @@ func (rt *runtime) credentialShares(ctx context.Context) {
 	if _, err := rt.srv.ShareCredentialKey(cctx); err != nil && ctx.Err() == nil {
 		rt.log.Warn("credential key share", "error", err)
 	}
+}
+
+// watchVoters runs the automatic voter management on the leader (plans/23, questions 96 and 98): when a voter is
+// unreachable for longer than the limit, or the cluster has fewer voters than the target, it recommends the
+// promotion of a reachable non-voter. An owner or admin applies the recommendation.
+func (rt *runtime) watchVoters(ctx context.Context) {
+	limit := 24 * time.Hour
+	if d, err := time.ParseDuration(rt.cfg.VoterUnreachableLimit); err == nil && d > 0 {
+		limit = d
+	}
+	interval := min(30*time.Second, max(limit/4, time.Second))
+	since := map[string]time.Time{}
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		if rt.raft.IsLeader() && rt.reachable != nil {
+			if err := rt.checkVoters(ctx, limit, since); err != nil && ctx.Err() == nil {
+				rt.log.Warn("voter management", "error", err)
+			}
+		} else {
+			clear(since)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (rt *runtime) checkVoters(ctx context.Context, limit time.Duration, since map[string]time.Time) error {
+	db := rt.srv.StateDB()
+	var management string
+	var target int
+	if err := db.QueryRowContext(ctx, `SELECT voter_management, voter_target FROM networks`).Scan(&management, &target); err != nil {
+		return err
+	}
+	if management != "automatic" {
+		return nil // the FSM deleted a recommendation with the setting manual
+	}
+	type node struct{ id, name, role string }
+	rows, err := db.QueryContext(ctx, `SELECT id, name, role FROM nodes WHERE state = 'active' ORDER BY name`)
+	if err != nil {
+		return err
+	}
+	var nodes []node
+	for rows.Next() {
+		var n node
+		if err := rows.Scan(&n.id, &n.name, &n.role); err != nil {
+			rows.Close()
+			return err
+		}
+		nodes = append(nodes, n)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	now := time.Now()
+	voters := 0
+	var missing *node
+	for i, n := range nodes {
+		if n.role != "voter" {
+			continue
+		}
+		voters++
+		if n.id == rt.cfg.NodeID || rt.reachable(n.id) {
+			delete(since, n.id)
+			continue
+		}
+		if since[n.id].IsZero() {
+			since[n.id] = now
+		}
+		if missing == nil && now.Sub(since[n.id]) > limit {
+			missing = &nodes[i]
+		}
+	}
+	var rec *raftv1.RecommendVoter
+	if missing != nil || voters < target {
+		for _, n := range nodes {
+			if n.role != "nonvoter" || !rt.reachable(n.id) {
+				continue
+			}
+			rec = &raftv1.RecommendVoter{PromoteNodeId: n.id,
+				Reason: fmt.Sprintf("%d voters, target %d", voters, target)}
+			if missing != nil {
+				rec.VoterNodeId, rec.SinceMs = missing.id, since[missing.id].UnixMilli()
+				rec.Reason = fmt.Sprintf("voter %s unreachable since %s", missing.name, since[missing.id].UTC().Format(time.RFC3339))
+			}
+			break
+		}
+	}
+	return rt.srv.Recommend(ctx, rec)
 }

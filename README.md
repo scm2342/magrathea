@@ -365,21 +365,12 @@ policy language (users, devices, groups, port lists and ranges).
 With one server node, there is one lighthouse. The tunnels continue when it is down, but new tunnels and renewals
 need it. Magrathea makes the Nebula configuration of each host: a lighthouse that you add by hand is not in these
 configurations. Release 0.6 adds more server nodes (refer to [plan 23](plans/23-cluster.md)). Each node has its
-own CA and its own lighthouse, and has a copy of the state (Raft). The devices get all nodes.
+own CA and its own lighthouse, and has a copy of the state (Raft). The devices use all server nodes: when one
+node is not reachable, they use the next one.
 
 **Caution:** release 0.6 is not complete. These commands are tested in a Go test, not on real hosts yet.
 
-Each voter is a credential node: it gets the credential key from another credential node and can check logins.
-A login needs one reachable credential node; the clients go to the next node when a node can not check logins.
-To change the setting of a node (critical change set):
-
-```sh
-magrathea admin node credentials n3 on
-magrathea admin node credentials n2 off
-```
-
-When a credential node loses the setting or is removed, Magrathea makes a new credential key: the node keeps
-only the old key.
+**Add a node:**
 
 1. Install the new host (`n2`) as a server node (step 1a or 1b of the quick start), but do not make a network.
    Make the keys of the node and its request. The request has no secret:
@@ -399,12 +390,20 @@ only the old key.
    magrathea admin node list
    ```
 
-   `-nonvoter` adds a node that has a copy of the state but does not vote. `node list` shows the network
-   fingerprint, and the Raft role and the version of each node. Without an offline root, the voter nodes sign the
-   new cluster manifest after the approvals. Until a majority of them signed it, the change set has the state
-   `signing`.
+   Without `-voter` or `-nonvoter`, the new node is a voter until the cluster has the voter target (default 3),
+   then a non-voter. A non-voter has a copy of the state but does not vote. `node list` shows the network
+   fingerprint, the role, the Raft state and the version of each node, and the credential nodes. Without an
+   offline root, the voter nodes sign the new cluster manifest after the approvals. Until a majority of them
+   signed it, the change set has the state `signing`.
 
-To make a node a voter or a non-voter, or to remove it (critical change sets; with an offline root, add
+3. On the new host, get the signed manifests from the first node and compare them with the fingerprint. Then the
+   units start the node, and the leader sends the state:
+
+   ```sh
+   sudo magrathea-server-join complete -fingerprint <fingerprint> https://vpn.example.com:4242
+   ```
+
+**Voters:** make a node a voter or a non-voter, or remove it (critical change sets; with an offline root, add
 `-root-key <file>`):
 
 ```sh
@@ -414,20 +413,34 @@ magrathea admin node remove n2
 ```
 
 The last voter can not be demoted or removed. After `remove`, stop the removed node and remove its data
-directory. Devices with a certificate of its CA get a new certificate from another node.
+directory. Devices with a certificate of its CA get a new certificate from another node. `node list` warns about
+2 voters (no fault tolerance) and an even number of voters.
 
-The devices use all server nodes: when one node is not reachable, they use the next one.
+**Voter management:** `manual` (default) or `automatic`, with the voter target 3 (default) or 5:
 
-To upgrade a cluster, upgrade one node after the other. A new function that needs a new version of the state
-machine works only when all nodes have the new version. Until then, Magrathea refuses the change and shows the old
-nodes.
+```sh
+magrathea admin node settings -management automatic -target 3
+magrathea admin node recommendation apply
+```
 
-3. On the new host, get the signed manifests from the first node and compare them with the fingerprint. Then the
-   units start the node, and the leader sends the state:
+With `automatic`, the leader recommends the promotion of a reachable non-voter when a voter is unreachable for
+longer than 24 hours, or when the cluster has fewer voters than the target. `node list`, the TUI and the MCP
+server show the recommendation. It changes nothing alone: `node recommendation apply` makes the change set.
 
-   ```sh
-   sudo magrathea-server-join complete -fingerprint <fingerprint> https://vpn.example.com:4242
-   ```
+**Credential nodes:** each voter is a credential node: it gets the credential key from another credential node
+and can check logins. A login needs one reachable credential node; the clients go to the next node when a node
+can not check logins. To change the setting of a node (critical change set):
+
+```sh
+magrathea admin node credentials n3 on
+magrathea admin node credentials n2 off
+```
+
+The last credential node can not lose the setting. When a credential node loses the setting or is removed,
+Magrathea makes a new credential key; the old node has only the old key.
+
+**Upgrade:** upgrade one node after the other. A new function that needs a new version of the state machine
+works only when all nodes have the new version. Until then, Magrathea refuses the change and shows the old nodes.
 
 ## Daily tasks
 
@@ -480,7 +493,8 @@ configuration of an MCP client:
 ```
 
 - Read tools: `whoami`, `device_status`, `list_devices`, `list_users`, `list_groups`, `get_policy`,
-  `list_certificate_expiry`, `list_audit_events`, `list_revisions`, `list_proposals`, `list_dns_records`.
+  `list_certificate_expiry`, `list_audit_events`, `list_revisions`, `list_proposals`, `list_dns_records`,
+  `list_server_nodes`.
 - Analyze tools: `explain_reachability` ("can laptop reach db on tcp/22?": the Nebula rules and the policy lines
   that permit it, or the reason why not) and `preview_policy` (the effects and the risk class of a policy draft;
   nothing changes).

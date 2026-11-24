@@ -45,6 +45,22 @@ func (c *Client) AddNode(ctx context.Context, requestText, role string, root ed2
 	if err != nil {
 		return 0, err
 	}
+	if role == "" { // a voter until the voter target, then a non-voter (question 96)
+		nodes, err := c.Nodes(ctx)
+		if err != nil {
+			return 0, err
+		}
+		voters := 0
+		for _, n := range nodes.GetNodes() {
+			if n.GetRole() == "voter" {
+				voters++
+			}
+		}
+		role = "nonvoter"
+		if voters < int(nodes.GetVoterTarget()) {
+			role = "voter"
+		}
+	}
 	r, err := manifestRole(role)
 	if err != nil {
 		return 0, err
@@ -128,6 +144,36 @@ func (c *Client) SetNodeCredentials(ctx context.Context, name string, on bool) (
 		}
 	}
 	return 0, fmt.Errorf("admin: no server node %q", name)
+}
+
+// SetVoterSettings sets the voter management (questions 96, 98): management manual or automatic, target 3 or 5.
+// An empty management or a zero target keeps the current value.
+func (c *Client) SetVoterSettings(ctx context.Context, management string, target uint32) (uint64, error) {
+	nodes, err := c.Nodes(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if management == "" {
+		management = nodes.GetVoterManagement()
+	}
+	if target == 0 {
+		target = nodes.GetVoterTarget()
+	}
+	return c.Submit(ctx, Op(&raftv1.SetVoterSettings{Management: management, Target: target}))
+}
+
+// ApplyRecommendation promotes the non-voter of the recommendation of the automatic voter management (question
+// 98): a normal critical change set (SetNodeRole).
+func (c *Client) ApplyRecommendation(ctx context.Context, root ed25519.PrivateKey) (uint64, error) {
+	nodes, err := c.Nodes(ctx)
+	if err != nil {
+		return 0, err
+	}
+	r := nodes.GetRecommendation()
+	if r == nil {
+		return 0, errors.New("admin: there is no recommendation")
+	}
+	return c.SetNodeRole(ctx, r.GetPromote(), "voter", root)
 }
 
 func manifestRole(role string) (signv1.ManifestNode_Role, error) {

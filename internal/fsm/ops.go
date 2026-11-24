@@ -50,6 +50,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.removeNode(ctx, o.RemoveNode)
 	case *raftv1.Operation_SetNodeCredentials:
 		return c.setNodeCredentials(ctx, o.SetNodeCredentials)
+	case *raftv1.Operation_SetVoterSettings:
+		return c.setVoterSettings(ctx, o.SetVoterSettings)
 	case *raftv1.Operation_PutDnsRecord:
 		return c.putDNSRecord(ctx, o.PutDnsRecord)
 	case *raftv1.Operation_DeleteDnsRecord:

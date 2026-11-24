@@ -410,3 +410,40 @@ func TestCredentialRotation(t *testing.T) {
 		t.Fatal("no rotation due after the removal of a credential node")
 	}
 }
+
+func (n *adminNet) recommend(by sign.Signer, signer string, p *raftv1.RecommendVoter) []byte {
+	s, _ := sign.SignMessage(sign.PurposeRaftCommand, p, by)
+	data, _ := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_RECOMMEND_VOTER,
+		Payload: s.Body, Signer: signer, Signatures: s.Signatures})
+	return data
+}
+
+// TestVoterRecommendation (questions 96 and 98): the settings, and the recommendation of the automatic voter
+// management: only in the mode automatic, for an active non-voter; a promotion clears it.
+func TestVoterRecommendation(t *testing.T) {
+	n := newAdminNetWith(t, func(f *fixture) { f.withRoot() })
+	n1 := n.f.manifest.GetNodes()[0].GetId()
+	sreq, req := n.newNodeRequest("n2")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.AddNode{Request: sreq, Role: "nonvoter",
+		Manifest: n.nextManifest(withNode(req, signv1.ManifestNode_ROLE_NONVOTER), n.f.root)}), nil)))
+	n2 := req.GetNodeId()
+	rec := &raftv1.RecommendVoter{PromoteNodeId: n2, Reason: "1 voter, target 3", SinceMs: 1}
+
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetVoterSettings{Management: "auto", Target: 3}), nil)), "manual or automatic")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetVoterSettings{Management: "automatic", Target: 4}), nil)), "3 or 5")
+	wantReject(t, n.apply(n.recommend(n.f.node, n1, rec)), "the voter management is manual")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetVoterSettings{Management: "automatic", Target: 3}), nil)))
+	wantReject(t, n.apply(n.recommend(n.f.node, n1, &raftv1.RecommendVoter{PromoteNodeId: n1, Reason: "x"})), "not an active non-voter")
+	mustApply(t, n.apply(n.recommend(n.f.node, n1, rec)))
+	if count(t, n.db, "voter_recommendations") != 1 {
+		t.Fatal("no recommendation")
+	}
+	// The promotion clears it.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeRole{NodeId: n2, Role: "voter",
+		Manifest: n.nextManifest(func(m *signv1.Manifest) { m.Nodes[1].Role = signv1.ManifestNode_ROLE_VOTER }, n.f.root)}), nil)))
+	if count(t, n.db, "voter_recommendations") != 0 {
+		t.Fatal("the recommendation stays after the promotion")
+	}
+	// A clear is always possible; the mode manual deletes a recommendation.
+	mustApply(t, n.apply(n.recommend(n.f.node, n1, &raftv1.RecommendVoter{})))
+}

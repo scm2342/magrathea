@@ -342,5 +342,17 @@ var stateMigrations = []Migration{
 		// 1: a credential node was removed or lost the setting; a credential node makes a new key (plans/07).
 		`ALTER TABLE networks ADD COLUMN credential_rotation_due INTEGER NOT NULL DEFAULT 0
 			CHECK (credential_rotation_due IN (0, 1))`,
+		// The voter management (plans/23, questions 96 and 98).
+		`ALTER TABLE networks ADD COLUMN voter_management TEXT NOT NULL DEFAULT 'manual'
+			CHECK (voter_management IN ('manual', 'automatic'))`,
+		`ALTER TABLE networks ADD COLUMN voter_target INTEGER NOT NULL DEFAULT 3 CHECK (voter_target IN (3, 5))`,
+		`CREATE TABLE voter_recommendations (
+			network_id      TEXT PRIMARY KEY REFERENCES networks (id),
+			promote_node_id TEXT NOT NULL REFERENCES nodes (id),
+			voter_node_id   TEXT REFERENCES nodes (id),
+			reason          TEXT NOT NULL,
+			since_ms        INTEGER NOT NULL,
+			made_by         TEXT NOT NULL REFERENCES nodes (id)
+		) STRICT`,
 	)},
 }

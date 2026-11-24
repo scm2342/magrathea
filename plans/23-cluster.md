@@ -201,7 +201,23 @@ offline root, because the admin does not know the keys of the new node at the in
       share of a newer key. Then it answers the login calls with `Unavailable`.
     - A record that a client encrypted to the old key during a rotation can not be opened; the user sets it
       again.
-  - 0.6d7: voter management (question 96): `voter_target`, the automatic mode, the warnings.
+  - 0.6d7 (done): voter management (questions 96 and 98). Technical defaults:
+    - The network settings `voter_management` and `voter_target` (operation `SetVoterSettings`, risk high):
+      `magrathea admin node settings [-management manual|automatic] [-target 3|5]`.
+    - `node add` without `-voter` or `-nonvoter`: the client chooses voter while the manifest has fewer voters
+      than the target.
+    - `node list` (`ListNodes`) has the settings, the warnings (2 voters; an even number; fewer voters than the
+      target while a non-voter exists) and the recommendation.
+    - The leader checks the voters (interval: 30 s, shorter for a short limit; the limit is
+      `voter_unreachable_limit` of the node configuration, default 24h). The unreachable times are in the memory
+      of the leader: a new leader starts again. When a voter is unreachable for longer than the limit, or the
+      cluster has fewer voters than the target, it recommends the first reachable non-voter (by name) with the
+      node-signed command `RecommendVoter`, and clears the recommendation when it is not necessary any more. The
+      FSM accepts a recommendation only in the mode `automatic`, from a voter, for an active non-voter; a role
+      change or a removal clears it.
+    - `magrathea admin node recommendation apply` promotes the recommended node (a normal `SetNodeRole`). The
+      TUI shows it in the badge; the MCP server has the read tool `list_server_nodes`.
+    - The failure domain of question 96 is not modeled yet: the recommendation does not use it.
 - 0.6e: operation without quorum: IP pool leases, local token counters, `max_replica_staleness`, the replication
   of the issue logs and audit logs, the comparison and the alert.
 - 0.6f: `magrathea server recover --from-local`.

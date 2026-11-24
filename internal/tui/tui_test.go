@@ -32,6 +32,7 @@ type fake struct {
 	logins   int
 	devices  []*apiv1.Device
 	changes  []*apiv1.GetChangeSetResponse
+	nodes    *apiv1.ListNodesResponse
 	users    []*apiv1.User
 	calls    []string
 	risk     apiv1.RiskClass     // of each review; default medium
@@ -175,6 +176,12 @@ func (f *fake) AuditEvents(context.Context, time.Time) ([]*apiv1.AuditEvent, err
 }
 func (f *fake) ChangeSets(context.Context, apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
 	return f.changes, f.auth("change sets")
+}
+func (f *fake) Nodes(context.Context) (*apiv1.ListNodesResponse, error) {
+	if f.nodes == nil {
+		return &apiv1.ListNodesResponse{}, f.auth("nodes")
+	}
+	return f.nodes, f.auth("nodes")
 }
 
 // run feeds msg into the model, runs the commands that it returns (not the timers), and feeds their messages back.
@@ -681,4 +688,14 @@ func TestApproveTokenProposal(t *testing.T) {
 	wantScreen(t, m, `from "mcp: Claude Code" (set by the client, not verified)`)
 	keys(t, m, "esc", "a", "y")
 	wantScreen(t, m, "Add a device", "█", joinText[:50])
+}
+
+// TestBadgeRecommendation (question 98): the badge shows the recommendation of the voter management.
+func TestBadgeRecommendation(t *testing.T) {
+	f := adminFake(t)
+	f.session = &signv1.Session{UserId: "usr_bob", ExpiresMs: now.Add(12 * time.Hour).UnixMilli()}
+	f.devices, f.changes = nil, nil
+	f.nodes = &apiv1.ListNodesResponse{Recommendation: &apiv1.VoterRecommendation{Promote: "n3", Reason: "2 voters, target 3"}}
+	m := start(t, f)
+	wantScreen(t, m, "● promote node n3")
 }

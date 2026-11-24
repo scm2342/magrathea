@@ -97,6 +97,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_SIGN_MANIFEST:         {1: applySignManifest},
 	raftv1.CommandType_COMMAND_TYPE_SHARE_CREDENTIAL_KEY:  {1: applyShareCredentialKey},
 	raftv1.CommandType_COMMAND_TYPE_ROTATE_CREDENTIAL_KEY: {1: applyRotateCredentialKey},
+	raftv1.CommandType_COMMAND_TYPE_RECOMMEND_VOTER:       {1: applyRecommendVoter},
 }
 
 // AppliedIndex returns the index and term of the last applied entry.

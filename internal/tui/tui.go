@@ -128,6 +128,8 @@ func (m *model) merge(s *snapshot) {
 			d.devices = s.devices
 		case "change sets":
 			d.changes = s.changes
+		case "nodes":
+			d.nodes = s.nodes
 		case "users":
 			d.users = s.users
 		case "groups":
@@ -457,10 +459,14 @@ func (m *model) badge() string {
 			waiting++
 		}
 	}
-	if pending == 0 && waiting == 0 {
+	rec := m.data.nodes.GetRecommendation()
+	if pending == 0 && waiting == 0 && rec == nil {
 		return stDim.Render("nothing waits")
 	}
 	var parts []string
+	if rec != nil { // question 98: magrathea admin node recommendation apply
+		parts = append(parts, "promote node "+rec.GetPromote())
+	}
 	if pending > 0 {
 		parts = append(parts, plural(pending, "pending device", "pending devices"))
 	}

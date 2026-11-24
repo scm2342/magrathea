@@ -33,6 +33,10 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   node promote|demote|remove [-root-key <file>] <name>
                                       make a node a voter or a non-voter, or remove it (critical)
   node credentials <name> on|off      a credential node checks logins (critical; off: a new credential key)
+  node settings [-management manual|automatic] [-target 3|5]
+                                      the voter management (high)
+  node recommendation apply [-root-key <file>]
+                                      promote the non-voter of the recommendation (critical)
   token show <token ID>               the join text of a token that an MCP session of this user proposed
   profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b] [-strict-outbound]
               [-key-rotation 8760h]
@@ -256,6 +260,14 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		}
 		fmt.Fprintf(stdout, "Network fingerprint %s\nManifest version %d, offline root: %v (answered by %s)\n",
 			nodes.GetFingerprint(), nodes.GetManifestVersion(), nodes.GetOfflineRoot(), nodes.GetAnsweredBy())
+		fmt.Fprintf(stdout, "Voter management %s, target %d\n", nodes.GetVoterManagement(), nodes.GetVoterTarget())
+		for _, w := range nodes.GetWarnings() {
+			fmt.Fprintf(stdout, "Warning: %s\n", w)
+		}
+		if r := nodes.GetRecommendation(); r != nil {
+			fmt.Fprintf(stdout, "Recommendation: promote %s (%s): magrathea admin node recommendation apply\n",
+				r.GetPromote(), r.GetReason())
+		}
 		for _, n := range nodes.GetNodes() {
 			leader := ""
 			if n.GetLeader() {
@@ -276,7 +288,8 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 	case "node add":
 		fs := flag.NewFlagSet("node add", flag.ContinueOnError)
 		fs.SetOutput(stderr)
-		nonvoter := fs.Bool("nonvoter", false, "add the node as a non-voter (default: a voter)")
+		voter := fs.Bool("voter", false, "add the node as a voter")
+		nonvoter := fs.Bool("nonvoter", false, "add the node as a non-voter (default: a voter until the voter target, then a non-voter)")
 		rootFile := fs.String("root-key", "", "the offline root key (necessary when the network has one)")
 		passFile := fs.String("root-passphrase-file", "", "file with the passphrase of the root key (default: ask)")
 		if err := fs.Parse(args); err != nil || fs.NArg() != 1 {
@@ -292,16 +305,46 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 				return err
 			}
 		}
-		role := "voter"
-		if *nonvoter {
+		role := "" // the voter target decides (question 96)
+		switch {
+		case *voter && *nonvoter:
+			return errUsage
+		case *voter:
+			role = "voter"
+		case *nonvoter:
 			role = "nonvoter"
 		}
 		err = applied(c.AddNode(ctx, string(text), role, root))
 		if err == nil {
-			fmt.Fprintln(stdout, "On the new host, complete the join: magrathea server join -fingerprint <network fingerprint> "+
-				"https://<this node>:<api port>")
+			fmt.Fprintln(stdout, "On the new host, complete the join: magrathea-server-join complete -fingerprint "+
+				"<network fingerprint> https://<this node>:<api port> (magrathea admin node list shows the fingerprint)")
 		}
 		return err
+	case "node settings":
+		fs := flag.NewFlagSet("node settings", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		management := fs.String("management", "", "manual or automatic")
+		target := fs.Uint("target", 0, "the voter target: 3 or 5")
+		if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+			return errUsage
+		}
+		return applied(c.SetVoterSettings(ctx, *management, uint32(*target)))
+	case "node recommendation":
+		fs := flag.NewFlagSet("node recommendation", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		rootFile := fs.String("root-key", "", "the offline root key (necessary when the network has one)")
+		passFile := fs.String("root-passphrase-file", "", "file with the passphrase of the root key (default: ask)")
+		if err := fs.Parse(args); err != nil || fs.NArg() != 1 || fs.Arg(0) != "apply" {
+			return errUsage
+		}
+		var root ed25519.PrivateKey
+		if *rootFile != "" {
+			var err error
+			if root, err = loadRootKey(*rootFile, *passFile, stderr); err != nil {
+				return err
+			}
+		}
+		return applied(c.ApplyRecommendation(ctx, root))
 	case "node credentials":
 		if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
 			return errUsage

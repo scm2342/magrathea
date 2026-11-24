@@ -32,6 +32,7 @@ type Backend interface {
 	Revisions(ctx context.Context, limit uint32) ([]*apiv1.Revision, error)
 	ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error)
 	DNSRecords(ctx context.Context) (string, []*apiv1.DNSRecord, error)
+	Nodes(ctx context.Context) (*apiv1.ListNodesResponse, error)
 	Explain(ctx context.Context, from, to, proto string, port uint32) (*apiv1.ExplainReachabilityResponse, error)
 	Preview(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, error)
 	ProposeOps(ctx context.Context, origin string, ops ...*raftv1.Operation) (string, *apiv1.Effects, error)
@@ -92,6 +93,9 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addRead(s, "list_proposals", "The change sets that wait for an approval, with the risk class and the effects that"+
 		" Magrathea calculated."+untrusted, t.proposals)
 	addRead(s, "list_dns_records", "The admin records of the overlay DNS zone.", t.dnsRecords)
+	addRead(s, "list_server_nodes", "The server nodes (voter or non-voter, Raft state, version, credential node),"+
+		" the voter management, its warnings, and the recommendation of a promotion (a human applies it with"+
+		" `magrathea admin node recommendation apply`).", t.serverNodes)
 	addRead(s, "explain_reachability", "Analyze: can the device (or server node) `from` reach `to` with the protocol"+
 		" and port? Gives the Nebula rules and the policy lines that permit it, or the reason why not. Magrathea"+
 		" compiles the current policy for it.", t.explain)
@@ -484,6 +488,42 @@ type DNSRecord struct {
 type DNSRecords struct {
 	Zone    string      `json:"zone"`
 	Records []DNSRecord `json:"records"`
+}
+
+// ServerNode is a server node of list_server_nodes.
+type ServerNode struct {
+	Name        string `json:"name"`
+	Role        string `json:"role"`
+	Raft        string `json:"raft"`
+	Leader      bool   `json:"leader,omitempty"`
+	Version     string `json:"version,omitempty"`
+	Credentials bool   `json:"credential_node,omitempty"`
+}
+
+// ServerNodes is the result of list_server_nodes.
+type ServerNodes struct {
+	Nodes           []ServerNode `json:"nodes"`
+	VoterManagement string       `json:"voter_management"`
+	VoterTarget     uint32       `json:"voter_target"`
+	Warnings        []string     `json:"warnings,omitempty"`
+	Recommendation  string       `json:"recommendation,omitempty"`
+}
+
+func (t *tools) serverNodes(ctx context.Context, _ none) (ServerNodes, error) {
+	r, err := t.b.Nodes(ctx)
+	if err != nil {
+		return ServerNodes{}, err
+	}
+	out := ServerNodes{Nodes: []ServerNode{}, VoterManagement: r.GetVoterManagement(), VoterTarget: r.GetVoterTarget(),
+		Warnings: r.GetWarnings()}
+	for _, n := range r.GetNodes() {
+		out.Nodes = append(out.Nodes, ServerNode{Name: n.GetName(), Role: n.GetRole(), Raft: n.GetRaft(),
+			Leader: n.GetLeader(), Version: n.GetVersion(), Credentials: n.GetCredentials()})
+	}
+	if rec := r.GetRecommendation(); rec != nil {
+		out.Recommendation = fmt.Sprintf("promote %s: %s", rec.GetPromote(), rec.GetReason())
+	}
+	return out, nil
 }
 
 func (t *tools) dnsRecords(ctx context.Context, _ none) (DNSRecords, error) {

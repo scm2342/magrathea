@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/url"
 	"slices"
+	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -396,6 +397,9 @@ func (c *changeSet) setNodeRole(ctx context.Context, o *raftv1.SetNodeRole) erro
 	}); err != nil {
 		return err
 	}
+	if err := c.exec(ctx, `DELETE FROM voter_recommendations WHERE network_id = ?`, c.net.id); err != nil {
+		return err
+	}
 	return c.exec(ctx, `UPDATE nodes SET role = ? WHERE id = ?`, o.GetRole(), o.GetNodeId())
 }
 
@@ -437,8 +441,9 @@ func (c *changeSet) removeNode(ctx context.Context, o *raftv1.RemoveNode) error 
 		return err
 	}
 	for _, q := range []string{`UPDATE nodes SET state = 'removed' WHERE id = ?`,
-		`UPDATE node_cas SET state = 'removed' WHERE node_id = ?`, `DELETE FROM credential_key_shares WHERE node_id = ?`} {
-		if err := c.exec(ctx, q, o.GetNodeId()); err != nil {
+		`UPDATE node_cas SET state = 'removed' WHERE node_id = ?`, `DELETE FROM credential_key_shares WHERE node_id = ?`,
+		`DELETE FROM voter_recommendations WHERE promote_node_id = ? OR voter_node_id = ?`} {
+		if err := c.exec(ctx, q, nodeArgs(q, o.GetNodeId())...); err != nil {
 			return err
 		}
 	}
@@ -627,5 +632,89 @@ func applyRotateCredentialKey(ctx context.Context, a *apply) error {
 		}
 	}
 	_, err = a.tx.ExecContext(ctx, `UPDATE networks SET credential_rotation_due = 0 WHERE id = ?`, net.id)
+	return err
+}
+
+// nodeArgs repeats the node ID for each parameter of q.
+func nodeArgs(q, id string) []any {
+	args := make([]any, strings.Count(q, "?"))
+	for i := range args {
+		args[i] = id
+	}
+	return args
+}
+
+// setVoterSettings sets the voter management of the network (plans/23, questions 96 and 98; risk high).
+func (c *changeSet) setVoterSettings(ctx context.Context, o *raftv1.SetVoterSettings) error {
+	if err := c.require(rolesAdmin, "SetVoterSettings"); err != nil {
+		return err
+	}
+	switch {
+	case o.GetManagement() != "manual" && o.GetManagement() != "automatic":
+		return reject("voter management %q (manual or automatic)", o.GetManagement())
+	case o.GetTarget() != 3 && o.GetTarget() != 5:
+		return reject("voter target %d (3 or 5)", o.GetTarget())
+	}
+	if o.GetManagement() == "manual" {
+		if err := c.exec(ctx, `DELETE FROM voter_recommendations WHERE network_id = ?`, c.net.id); err != nil {
+			return err
+		}
+	}
+	return c.exec(ctx, `UPDATE networks SET voter_management = ?, voter_target = ? WHERE id = ?`, o.GetManagement(),
+		o.GetTarget(), c.net.id)
+}
+
+// applyRecommendVoter stores or clears the recommendation of the automatic voter management (question 98).
+// Node-signed by an active voter (the leader); a recommendation only in the mode automatic, for an active
+// non-voter.
+func applyRecommendVoter(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.RecommendVoter{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed RecommendVoter")
+	}
+	var signerRole, management string
+	if err := a.tx.QueryRowContext(ctx, `SELECT role FROM nodes WHERE id = ?`, a.env.GetSigner()).Scan(&signerRole); err != nil {
+		return err
+	}
+	if err := a.tx.QueryRowContext(ctx, `SELECT voter_management FROM networks WHERE id = ?`, net.id).Scan(&management); err != nil {
+		return err
+	}
+	if signerRole != "voter" {
+		return reject("node %s is not a voter", a.env.GetSigner())
+	}
+	if p.GetPromoteNodeId() == "" {
+		_, err := a.tx.ExecContext(ctx, `DELETE FROM voter_recommendations WHERE network_id = ?`, net.id)
+		return err
+	}
+	if management != "automatic" {
+		return reject("the voter management is %s", management)
+	}
+	if err := checkText("reason", p.GetReason(), 200); err != nil {
+		return err
+	}
+	var role string
+	err = a.tx.QueryRowContext(ctx, `SELECT role FROM nodes WHERE id = ? AND network_id = ? AND state = 'active'`,
+		p.GetPromoteNodeId(), net.id).Scan(&role)
+	if errors.Is(err, sql.ErrNoRows) || role != "nonvoter" {
+		return reject("node %s is not an active non-voter", p.GetPromoteNodeId())
+	}
+	if err != nil {
+		return err
+	}
+	var voter any
+	if p.GetVoterNodeId() != "" {
+		voter = p.GetVoterNodeId()
+	}
+	_, err = a.tx.ExecContext(ctx, `INSERT INTO voter_recommendations VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (network_id) DO UPDATE SET
+		promote_node_id = excluded.promote_node_id, voter_node_id = excluded.voter_node_id, reason = excluded.reason,
+		since_ms = excluded.since_ms, made_by = excluded.made_by`, net.id, p.GetPromoteNodeId(), voter, p.GetReason(),
+		p.GetSinceMs(), a.env.GetSigner())
 	return err
 }

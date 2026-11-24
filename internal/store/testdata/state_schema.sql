@@ -222,7 +222,8 @@ CREATE TABLE networks (
 			created_ms   INTEGER NOT NULL
 		, min_change_set_version INTEGER NOT NULL DEFAULT 1
 			CHECK (min_change_set_version IN (1, 2)), credential_rotation_due INTEGER NOT NULL DEFAULT 0
-			CHECK (credential_rotation_due IN (0, 1))) STRICT;
+			CHECK (credential_rotation_due IN (0, 1)), voter_management TEXT NOT NULL DEFAULT 'manual'
+			CHECK (voter_management IN ('manual', 'automatic')), voter_target INTEGER NOT NULL DEFAULT 3 CHECK (voter_target IN (3, 5))) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (
@@ -381,5 +382,15 @@ CREATE TABLE users (
 			state        TEXT NOT NULL CHECK (state IN ('invited', 'active', 'disabled')),
 			created_ms   INTEGER NOT NULL,
 			UNIQUE (network_id, login)
+		) STRICT;
+
+-- table voter_recommendations
+CREATE TABLE voter_recommendations (
+			network_id      TEXT PRIMARY KEY REFERENCES networks (id),
+			promote_node_id TEXT NOT NULL REFERENCES nodes (id),
+			voter_node_id   TEXT REFERENCES nodes (id),
+			reason          TEXT NOT NULL,
+			since_ms        INTEGER NOT NULL,
+			made_by         TEXT NOT NULL REFERENCES nodes (id)
 		) STRICT;
 

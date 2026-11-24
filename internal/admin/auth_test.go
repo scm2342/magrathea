@@ -65,7 +65,7 @@ func ownerNode(t *testing.T, root sign.Signer) *firstNode {
 	res, err := servernode.Init(context.Background(), servernode.InitOptions{Dir: dir, Logger: quiet,
 		Network: server.NetworkParams{Name: "home", NodeName: "n1", OwnerLogin: "alice", Endpoints: []string{"192.0.2.1:4242"},
 			Cidr4: netip.MustParsePrefix("10.87.0.0/16"), Root: root},
-		NodeConfig: servernode.NodeConfig{Listen: addr, APIEndpoints: []string{"https://" + addr},
+		NodeConfig: servernode.NodeConfig{Listen: addr, APIEndpoints: []string{"https://" + addr}, VoterUnreachableLimit: "4s",
 			NebulaSocket: filepath.Join(dir, "neb.sock")}})
 	if err != nil {
 		t.Fatal(err)

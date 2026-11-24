@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -247,5 +248,79 @@ func checkRecords(t *testing.T, dir string, keyPEM []byte) {
 	}
 	if n == 0 {
 		t.Error("no credential records")
+	}
+}
+
+// startNode prepares, adds, joins and runs a second server node with the role, and returns its directory.
+func startNode(t *testing.T, first *firstNode, name, role string, root ed25519.PrivateKey) string {
+	t.Helper()
+	ctx := context.Background()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+	_, port, _ := net.SplitHostPort(addr)
+	p, _ := strconv.Atoi(port)
+	dir := t.TempDir()
+	text, err := servernode.PrepareJoin(servernode.PrepareOptions{Dir: dir, Name: name, NebulaEndpoints: []string{"192.0.2.9:4242"},
+		NodeConfig: servernode.NodeConfig{Listen: addr, APIPort: uint16(p), APIEndpoints: []string{"https://" + addr},
+			NebulaSocket: filepath.Join(dir, "neb.sock")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.c.AddNode(ctx, text, role, root); err != nil {
+		t.Fatalf("add %s: %v", name, err)
+	}
+	if _, err := servernode.Join(ctx, dir, "https://"+first.addr, first.fingerprint); err != nil {
+		t.Fatalf("join %s: %v", name, err)
+	}
+	rctx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- servernode.RunWith(rctx, dir, servernode.RunOptions{Logger: quiet}) }()
+	t.Cleanup(func() { cancel(); <-done })
+	return dir
+}
+
+// TestVoterRecommendation (questions 96 and 98): with the automatic voter management, the leader recommends the
+// promotion of a reachable non-voter when the cluster has fewer voters than the target; an admin applies it.
+func TestVoterRecommendation(t *testing.T) {
+	first := ownerNode(t, nil)
+	alice := first.c
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	startNode(t, first, "n2", "nonvoter", nil)
+	nodes, err := alice.Nodes(ctx)
+	if err != nil || nodes.GetVoterManagement() != "manual" || nodes.GetVoterTarget() != 3 || len(nodes.GetWarnings()) != 1 {
+		t.Fatalf("manual: %v %v", nodes, err)
+	}
+	if _, err := alice.SetVoterSettings(ctx, "automatic", 0); err != nil {
+		t.Fatalf("settings: %v", err)
+	}
+	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(500 * time.Millisecond) {
+		nodes, err = alice.Nodes(ctx)
+		if err == nil && nodes.GetRecommendation().GetPromote() == "n2" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no recommendation: %v %v", nodes, err)
+		}
+	}
+	if _, err := alice.ApplyRecommendation(ctx, nil); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	nodes, err = alice.Nodes(ctx)
+	if err != nil || nodes.GetRecommendation() != nil {
+		t.Fatalf("after apply: %v %v", nodes, err)
+	}
+	for _, n := range nodes.GetNodes() {
+		if n.GetName() == "n2" && n.GetRole() != "voter" {
+			t.Fatalf("n2 is %s", n.GetRole())
+		}
+	}
+	// 2 voters: the warning of question 96.
+	if w := nodes.GetWarnings(); len(w) == 0 || !strings.Contains(w[0], "2 voters") {
+		t.Errorf("warnings %q", w)
 	}
 }

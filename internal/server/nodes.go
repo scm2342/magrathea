@@ -113,7 +113,88 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 		n.Leader, n.ApiEndpoints = n.GetId() == leader, api[n.GetId()]
 		resp.Nodes = append(resp.Nodes, n)
 	}
-	return connect.NewResponse(resp), rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := s.voterInfo(ctx, resp); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// voterInfo adds the voter management, the warnings and the recommendation to resp (plans/23, questions 96, 98).
+func (s *Server) voterInfo(ctx context.Context, resp *apiv1.ListNodesResponse) error {
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT voter_management, voter_target FROM networks`).Scan(
+		&resp.VoterManagement, &resp.VoterTarget); err != nil {
+		return err
+	}
+	voters, nonvoters := 0, 0
+	for _, n := range resp.GetNodes() {
+		if n.GetRole() == "voter" {
+			voters++
+		} else {
+			nonvoters++
+		}
+	}
+	resp.Warnings = VoterWarnings(voters, nonvoters, int(resp.GetVoterTarget()))
+	var promote, reason string
+	err := s.cfg.State.QueryRowContext(ctx, `SELECT n.name, r.reason FROM voter_recommendations r
+		JOIN nodes n ON n.id = r.promote_node_id`).Scan(&promote, &reason)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	resp.Recommendation = &apiv1.VoterRecommendation{Promote: promote, Reason: reason}
+	return nil
+}
+
+// VoterWarnings returns the warnings of question 96 for a cluster with these numbers of nodes.
+func VoterWarnings(voters, nonvoters, target int) []string {
+	var out []string
+	switch {
+	case voters == 2:
+		out = append(out, "2 voters: no fault tolerance (the loss of one voter stops the changes)")
+	case voters > 2 && voters%2 == 0:
+		out = append(out, fmt.Sprintf("%d voters: an even number has no more fault tolerance than %d", voters, voters-1))
+	}
+	if voters < target && nonvoters > 0 {
+		out = append(out, fmt.Sprintf("%d voters, target %d: promote a non-voter (magrathea admin node promote)", voters, target))
+	}
+	return out
+}
+
+// Recommend stores the recommendation of the automatic voter management (question 98) when it differs from the
+// state: rec nil (or an empty promote_node_id) clears it. Only the leader calls it.
+func (s *Server) Recommend(ctx context.Context, rec *raftv1.RecommendVoter) error {
+	if rec == nil {
+		rec = &raftv1.RecommendVoter{}
+	}
+	var promote, voter, reason string
+	err := s.cfg.State.QueryRowContext(ctx, `SELECT promote_node_id, coalesce(voter_node_id, ''), reason
+		FROM voter_recommendations`).Scan(&promote, &voter, &reason)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if promote == rec.GetPromoteNodeId() && voter == rec.GetVoterNodeId() && (promote == "" || reason == rec.GetReason()) {
+		return nil
+	}
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RECOMMEND_VOTER, rec)
+	if err != nil {
+		return err
+	}
+	res, err := s.cfg.Raft.Apply(ctx, entry)
+	if err != nil {
+		return err
+	}
+	if res.Rejected() {
+		return fmt.Errorf("server: voter recommendation rejected: %s", res.Reason)
+	}
+	if rec.GetPromoteNodeId() != "" {
+		s.log.Warn("voter recommendation", "promote", rec.GetPromoteNodeId(), "reason", rec.GetReason())
+	}
+	return nil
 }
 
 // Version is the version of the binary (set by main). The node reports it with its features (plans/23).

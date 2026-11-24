@@ -204,5 +204,14 @@ message ListNodesResponse {
   bool offline_root = 3;
   string answered_by = 4; // the node that answered
   string fingerprint = 5; // the network fingerprint (hex; `server join -fingerprint`)
+  string voter_management = 6; // manual or automatic (plans/23)
+  uint32 voter_target = 7;
+  repeated string warnings = 8; // for example "2 voters: no fault tolerance"
+  VoterRecommendation recommendation = 9; // automatic voter management (question 98); empty: none
+}
+
+message VoterRecommendation {
+  string promote = 1; // the name of the non-voter
+  string reason = 2;
 }
 

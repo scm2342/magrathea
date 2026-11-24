@@ -35,6 +35,7 @@ enum CommandType {
   COMMAND_TYPE_SIGN_MANIFEST = 15;
   COMMAND_TYPE_SHARE_CREDENTIAL_KEY = 16;
   COMMAND_TYPE_ROTATE_CREDENTIAL_KEY = 17;
+  COMMAND_TYPE_RECOMMEND_VOTER = 18;
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -122,6 +123,7 @@ message Operation {
     SetNodeRole set_node_role = 18;
     RemoveNode remove_node = 19;
     SetNodeCredentials set_node_credentials = 20;
+    SetVoterSettings set_voter_settings = 21;
   }
 }
 
@@ -253,6 +255,21 @@ message RemoveNode {
 message SetNodeCredentials {
   string node_id = 1;
   bool credentials = 2;
+}
+
+// The voter management of the network (plans/23, questions 96 and 98).
+message SetVoterSettings {
+  string management = 1; // manual or automatic
+  uint32 target = 2; // 3 or 5
+}
+
+// The recommendation of the automatic voter management (question 98): promote a non-voter. An empty
+// promote_node_id clears it. Node-signed by a voter (the leader).
+message RecommendVoter {
+  string promote_node_id = 1;
+  string voter_node_id = 2; // the unreachable voter, or empty (fewer voters than the target)
+  string reason = 3;
+  int64 since_ms = 4; // the voter is unreachable since
 }
 
 // Enrollment, made by the node that handled the request.

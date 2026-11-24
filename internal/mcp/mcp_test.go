@@ -110,6 +110,11 @@ func (f *fake) Preview(_ context.Context, ops ...*raftv1.Operation) (*apiv1.Effe
 	}
 	return &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_MEDIUM, ReachabilityDiff: []string{"+ user:alice gets tcp/443 on 1 host"}}, f.auth()
 }
+func (f *fake) Nodes(context.Context) (*apiv1.ListNodesResponse, error) {
+	return &apiv1.ListNodesResponse{VoterManagement: "automatic", VoterTarget: 3, Warnings: []string{"2 voters: no fault tolerance"},
+		Recommendation: &apiv1.VoterRecommendation{Promote: "n3", Reason: "2 voters, target 3"},
+		Nodes:          []*apiv1.ServerNode{{Name: "n1", Role: "voter", Raft: "voter", Leader: true, Version: "0.6.0", Credentials: true}}}, f.auth()
+}
 func (f *fake) DNSRecords(context.Context) (string, []*apiv1.DNSRecord, error) {
 	return "home.internal", []*apiv1.DNSRecord{{Name: "gitlab", Type: "A", Value: "10.87.0.99", TtlS: 300}}, f.auth()
 }
@@ -188,7 +193,7 @@ func TestReadTools(t *testing.T) {
 	f := &fake{}
 	cs := connect2(t, f, Options{})
 	want := []string{"device_status", "explain_reachability", "get_policy", "list_audit_events", "list_certificate_expiry",
-		"list_devices", "list_dns_records", "list_groups", "list_proposals", "list_revisions", "list_users",
+		"list_devices", "list_dns_records", "list_groups", "list_proposals", "list_revisions", "list_server_nodes", "list_users",
 		"preview_policy", "propose_device_approve", "propose_device_groups", "propose_device_rename",
 		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_join_token",
 		"propose_policy", "whoami"}
@@ -197,6 +202,7 @@ func TestReadTools(t *testing.T) {
 	}
 	for name, parts := range map[string][]string{
 		"whoami":                  {`"login":"alice"`, `"roles":["owner"]`},
+		"list_server_nodes":       {`"name":"n1"`, `"recommendation":"promote n3: 2 voters, target 3"`, `"voter_management":"automatic"`},
 		"list_devices":            {`"name":"db"`, `"ipv4":"10.87.0.16"`, `"owner":"profile:servers"`},
 		"get_policy":              {`allow from user:alice to device:db tcp/22`, `"revision":4`},
 		"list_dns_records":        {`"zone":"home.internal"`, `"name":"gitlab"`},

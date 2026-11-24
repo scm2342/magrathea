@@ -26,6 +26,8 @@ type Backend interface {
 	Policy(ctx context.Context) (*apiv1.GetPolicyResponse, error)
 	AuditEvents(ctx context.Context, since time.Time) ([]*apiv1.AuditEvent, error)
 	ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error)
+	// Nodes returns the server nodes with the recommendation of the voter management (plans/23, question 98).
+	Nodes(ctx context.Context) (*apiv1.ListNodesResponse, error)
 	// Prepare asks the node for the review of the operations (PreviewChangeSet).
 	Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, Pending, error)
 	StepUp(ctx context.Context, password, totpCode string) error
@@ -75,6 +77,7 @@ type snapshot struct {
 	who     *apiv1.WhoAmIResponse
 	status  *localv1.GetStatusResponse
 	devices []*apiv1.Device
+	nodes   *apiv1.ListNodesResponse
 	changes []*admin.Decoded
 	users   []*apiv1.User
 	groups  []*apiv1.Group
@@ -120,6 +123,8 @@ func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
 	for _, g := range cs {
 		s.changes = append(s.changes, admin.Decode(g))
 	}
+	s.nodes, err = b.Nodes(ctx)
+	note("nodes", err)
 	switch t {
 	case tabUsers, tabChanges: // the changes show the logins of the authors
 		s.users, err = b.Users(ctx)
