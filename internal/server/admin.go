@@ -295,13 +295,14 @@ func (c *changeService) SubmitChangeSet(ctx context.Context, req *connect.Reques
 	if cs.GetAuthorUserId() != user {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the author is not the user of this device"))
 	}
-	payload, err := proto.Marshal(&raftv1.ApplyChangeSet{ChangeSet: req.Msg.GetChangeSet(), Approvals: req.Msg.GetApprovals(),
+	// ProposeChangeSet (plans/19): applied at once when the approvals are sufficient for the risk class, else
+	// proposed for more approvals.
+	payload, err := proto.Marshal(&raftv1.ProposeChangeSet{ChangeSet: req.Msg.GetChangeSet(), Approvals: req.Msg.GetApprovals(),
 		TimeMs: s.cfg.Now().UnixMilli()})
 	if err != nil {
 		return nil, err
 	}
-	// Version 2 (plans/19): effects, risk class, step-up and four-eyes. After it, the network refuses version 1.
-	entry, err := proto.Marshal(&raftv1.Envelope{Version: 2, Type: raftv1.CommandType_COMMAND_TYPE_APPLY_CHANGE_SET,
+	entry, err := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_PROPOSE_CHANGE_SET,
 		Payload: payload, Signer: user})
 	if err != nil {
 		return nil, err
@@ -312,37 +313,196 @@ func (c *changeService) SubmitChangeSet(ctx context.Context, req *connect.Reques
 		}
 		return nil, err
 	}
-	var rev uint64
-	if err := s.cfg.State.QueryRowContext(ctx, `SELECT number FROM revisions WHERE change_set_id = ?`, cs.GetId()).Scan(&rev); err != nil {
+	state, rev, err := s.changeSetState(ctx, cs.GetId())
+	if err != nil {
 		return nil, err
 	}
-	s.log.Info("change set applied", "change_set", cs.GetId(), "author", user, "revision", rev)
-	s.audit(ctx, user, auditChangeApplied, cs.GetId(), map[string]any{"device": deviceFrom(ctx).id, "revision": rev,
-		"operations": len(cs.GetOperations())})
-	return connect.NewResponse(&apiv1.SubmitChangeSetResponse{ChangeSetId: cs.GetId(),
-		State: apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED, Revision: rev}), nil
-}
-
-// ownerOfCaller returns the user of the session; a change set of this user must be signed with a device of the
-// user (the FSM checks it).
-func (s *Server) ownerOfCaller(ctx context.Context) (string, error) {
-	sess, err := requireSession(ctx, false, s.cfg.Now())
-	if err != nil {
-		return "", err
+	if state == apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
+		s.log.Info("change set proposed", "change_set", cs.GetId(), "author", user)
+		s.audit(ctx, user, auditChangeProposed, cs.GetId(), map[string]any{"device": deviceFrom(ctx).id,
+			"operations": len(cs.GetOperations())})
+	} else {
+		s.log.Info("change set applied", "change_set", cs.GetId(), "author", user, "revision", rev)
+		s.audit(ctx, user, auditChangeApplied, cs.GetId(), map[string]any{"device": deviceFrom(ctx).id, "revision": rev,
+			"operations": len(cs.GetOperations())})
 	}
-	return sess.GetUserId(), nil
+	return connect.NewResponse(&apiv1.SubmitChangeSetResponse{ChangeSetId: cs.GetId(), State: state, Revision: rev}), nil
 }
 
-func (c *changeService) ApproveChangeSet(context.Context, *connect.Request[apiv1.ApproveChangeSetRequest]) (*connect.Response[apiv1.ApproveChangeSetResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("not available in this version (Phase 1: self-approval at submit)"))
+// changeSetState returns the state of a change set for the API (plans/19): a proposed change set on an older
+// base revision is a conflict, and an expired one is expired. With the revision when it is applied.
+func (s *Server) changeSetState(ctx context.Context, id string) (apiv1.ChangeSetState, uint64, error) {
+	var state string
+	var base uint64
+	var expires int64
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT state, base_revision, expires_ms FROM change_sets WHERE id = ?`, id).
+		Scan(&state, &base, &expires); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, 0, connect.NewError(connect.CodeNotFound, errors.New("no change set "+id))
+		}
+		return 0, 0, err
+	}
+	switch state {
+	case "applied":
+		var rev uint64
+		err := s.cfg.State.QueryRowContext(ctx, `SELECT number FROM revisions WHERE change_set_id = ?`, id).Scan(&rev)
+		return apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED, rev, err
+	case "rejected":
+		return apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED, 0, nil
+	case "expired":
+		return apiv1.ChangeSetState_CHANGE_SET_STATE_EXPIRED, 0, nil
+	}
+	var current uint64
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT max(number) FROM revisions`).Scan(&current); err != nil {
+		return 0, 0, err
+	}
+	switch {
+	case expires <= s.cfg.Now().UnixMilli():
+		return apiv1.ChangeSetState_CHANGE_SET_STATE_EXPIRED, 0, nil
+	case base != current:
+		return apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT, 0, nil
+	}
+	return apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED, 0, nil
 }
 
-func (c *changeService) GetChangeSet(context.Context, *connect.Request[apiv1.GetChangeSetRequest]) (*connect.Response[apiv1.GetChangeSetResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("not available in this version"))
+// ApproveChangeSet adds the approval or the rejection of the calling user to a proposed change set (plans/19).
+func (c *changeService) ApproveChangeSet(ctx context.Context, req *connect.Request[apiv1.ApproveChangeSetRequest]) (*connect.Response[apiv1.ApproveChangeSetResponse], error) {
+	s := c.s
+	user, err := s.ownerOfCaller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ap := &raftv1.Approval{}
+	if err := proto.Unmarshal(req.Msg.GetApproval().GetBody(), ap); err != nil {
+		return nil, invalid("malformed approval")
+	}
+	if ap.GetUserId() != user {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the approval is not of the user of this device"))
+	}
+	var id string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT id FROM change_sets WHERE hash = ?`, ap.GetChangeSetHash()).Scan(&id); err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no change set with this hash"))
+	}
+	payload, err := proto.Marshal(&raftv1.ApproveChangeSet{Approval: req.Msg.GetApproval(), TimeMs: s.cfg.Now().UnixMilli()})
+	if err != nil {
+		return nil, err
+	}
+	entry, err := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_APPROVE_CHANGE_SET,
+		Payload: payload, Signer: user})
+	if err != nil {
+		return nil, err
+	}
+	if err := s.apply(ctx, entry); err != nil {
+		return nil, err
+	}
+	state, rev, err := s.changeSetState(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	action := auditChangeApproved
+	if ap.GetDecision() == raftv1.Approval_DECISION_REJECT {
+		action = auditChangeRejectedBy
+	}
+	s.audit(ctx, user, action, id, map[string]any{"device": deviceFrom(ctx).id, "state": state.String(), "revision": rev})
+	return connect.NewResponse(&apiv1.ApproveChangeSetResponse{State: state, Revision: rev}), nil
 }
 
-func (c *changeService) ListChangeSets(context.Context, *connect.Request[apiv1.ListChangeSetsRequest]) (*connect.Response[apiv1.ListChangeSetsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("not available in this version"))
+// getChangeSet returns a change set with its state, approvals, and for a proposed change set its review now.
+func (s *Server) getChangeSet(ctx context.Context, id string, review bool) (*apiv1.GetChangeSetResponse, error) {
+	state, _, err := s.changeSetState(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	var signedRaw, effects []byte
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT signed, coalesce(effects_hash, X'') FROM change_sets WHERE id = ?`, id).
+		Scan(&signedRaw, &effects); err != nil {
+		return nil, err
+	}
+	resp := &apiv1.GetChangeSetResponse{State: state, ChangeSet: &signv1.Signed{}, Effects: &apiv1.Effects{EffectsHash: effects}}
+	if err := proto.Unmarshal(signedRaw, resp.ChangeSet); err != nil {
+		return nil, err
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT signed FROM change_set_approvals WHERE change_set_id = ? ORDER BY time_ms, user_id`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		ap := &signv1.Signed{}
+		if err := proto.Unmarshal(raw, ap); err != nil {
+			return nil, err
+		}
+		resp.Approvals = append(resp.Approvals, ap)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if review && state == apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
+		cs := &raftv1.ChangeSet{}
+		if err := proto.Unmarshal(resp.ChangeSet.GetBody(), cs); err != nil {
+			return nil, err
+		}
+		rv, err := fsm.Preview(ctx, s.cfg.State, cs.GetAuthorUserId(), cs.GetOperations(), s.cfg.Now().UnixMilli())
+		if err != nil {
+			return nil, err
+		}
+		resp.Effects = apiEffects(ctx, s.cfg.State, rv)
+	}
+	return resp, nil
+}
+
+func (c *changeService) GetChangeSet(ctx context.Context, req *connect.Request[apiv1.GetChangeSetRequest]) (*connect.Response[apiv1.GetChangeSetResponse], error) {
+	if _, err := c.s.ownerOfCaller(ctx); err != nil {
+		return nil, err
+	}
+	resp, err := c.s.getChangeSet(ctx, req.Msg.GetChangeSetId(), true)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// ListChangeSets lists change sets in a state (default: proposed), the newest first, with their review.
+func (c *changeService) ListChangeSets(ctx context.Context, req *connect.Request[apiv1.ListChangeSetsRequest]) (*connect.Response[apiv1.ListChangeSetsResponse], error) {
+	s := c.s
+	if _, err := s.ownerOfCaller(ctx); err != nil {
+		return nil, err
+	}
+	want := req.Msg.GetState()
+	if want == apiv1.ChangeSetState_CHANGE_SET_STATE_UNSPECIFIED {
+		want = apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED
+	}
+	limit := int(req.Msg.GetPageSize())
+	if limit <= 0 || limit > 100 {
+		limit = 100
+	}
+	ids, err := column(ctx, s.cfg.State, `SELECT id FROM change_sets ORDER BY created_ms DESC, id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	out := &apiv1.ListChangeSetsResponse{}
+	for _, id := range ids {
+		if len(out.ChangeSets) >= limit {
+			break
+		}
+		state, _, err := s.changeSetState(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if state != want {
+			continue
+		}
+		r, err := s.getChangeSet(ctx, id, true)
+		if err != nil {
+			return nil, err
+		}
+		out.ChangeSets = append(out.ChangeSets, r)
+	}
+	return connect.NewResponse(out), nil
 }
 
 // ListRevisions returns the newest revisions (without operations).
@@ -428,4 +588,14 @@ func (s *Server) revision(ctx context.Context, n uint64) (*apiv1.Revision, error
 		r.Reversible, r.Undo = true, list.GetOperations()
 	}
 	return r, nil
+}
+
+// ownerOfCaller returns the user of the session; a change set of this user must be signed with a device of the
+// user (the FSM checks it).
+func (s *Server) ownerOfCaller(ctx context.Context) (string, error) {
+	sess, err := requireSession(ctx, false, s.cfg.Now())
+	if err != nil {
+		return "", err
+	}
+	return sess.GetUserId(), nil
 }

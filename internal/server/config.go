@@ -323,4 +323,3 @@ func (s *Server) NodeConfig(ctx context.Context) (*apiv1.ConfigBundle, error) {
 // the blocklist after a key rotation, a restart of the lighthouse); new tunnels to that host then fail until its
 // next report (plans/18).
 const lighthouseInterval = 10
-

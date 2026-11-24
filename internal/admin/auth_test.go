@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
@@ -22,6 +23,7 @@ import (
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/credential"
+	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/servernode"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -272,4 +274,97 @@ func TestAgentSocket(t *testing.T) {
 	if err := c.Logout(ctx); err != nil {
 		t.Errorf("logout through the socket: %v", err)
 	}
+}
+
+// TestFourEyes: a high change of an owner waits for a second admin, who sees it and approves it (plans/19).
+func TestFourEyes(t *testing.T) {
+	alice := owner(t)
+	ctx := context.Background()
+	setup := func(c *Client, login string) {
+		t.Helper()
+		seed, _ := credential.NewTOTPSeed(rand.Reader)
+		if _, err := c.SetCredentials(ctx, Credentials{Password: "a long password for " + login, TOTPSeed: seed,
+			TOTPCode: code(seed, 0)}); err != nil {
+			t.Fatalf("%s setup: %v", login, err)
+		}
+		if err := c.Login(ctx, login, "a long password for "+login, code(seed, 1), ""); err != nil {
+			t.Fatalf("%s login: %v", login, err)
+		}
+	}
+	setup(alice, "alice")
+	// Bob becomes an admin (critical: with one admin, Alice alone with her step-up).
+	bobID, _ := alice.NewID(ids.User)
+	tokID, _ := alice.NewID(ids.Token)
+	token, _ := server.NewToken(rand.Reader)
+	h := sha256.Sum256([]byte(token))
+	if _, err := alice.Submit(ctx, Op(&raftv1.CreateUser{Id: bobID, Login: "bob", DisplayName: "Bob", Roles: []string{"admin"}}),
+		Op(&raftv1.CreateToken{Id: tokID, Hash: h[:], Kind: "user", UserId: bobID, ApprovalMode: "auto", MaxUses: 1,
+			ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})); err != nil {
+		t.Fatalf("bob: %v", err)
+	}
+	text, err := alice.JoinDescriptor(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bdir := t.TempDir()
+	b := agent.New(agent.Options{Dir: bdir, NebulaSocket: filepath.Join(bdir, "neb.sock"), Log: quiet})
+	if _, err := b.Join(ctx, text, "bob-pc", "linux", func(agent.Confirmation) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	bob := newClient(t, b, "bob")
+	setup(bob, "bob")
+
+	// A high change (disable a user) waits for Bob.
+	carolID, _ := alice.NewID(ids.User)
+	if _, err := alice.Submit(ctx, Op(&raftv1.CreateUser{Id: carolID, Login: "carol", DisplayName: "Carol"})); err != nil {
+		t.Fatal(err)
+	}
+	_, err = alice.Submit(ctx, Op(&raftv1.SetUserState{UserId: carolID, State: "disabled"}))
+	var pe *ProposedError
+	if !errors.As(err, &pe) {
+		t.Fatalf("high change: %v, want a proposal", err)
+	}
+	list, err := bob.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_UNSPECIFIED)
+	if err != nil || len(list) != 1 || list[0].GetEffects().GetRiskClass() != apiv1.RiskClass_RISK_CLASS_HIGH {
+		t.Fatalf("proposals for bob: %v %v", list, err)
+	}
+	var reviewed *apiv1.Effects
+	bob.Confirm = func(e *apiv1.Effects) error { reviewed = e; return nil }
+	r, err := bob.Decide(ctx, pe.ID, true)
+	if err != nil || r.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED || r.GetRevision() == 0 {
+		t.Fatalf("bob approves: %v %v", r, err)
+	}
+	if reviewed == nil || len(reviewed.GetEffectsHash()) != 32 {
+		t.Error("bob did not see the review")
+	}
+	users, err := userStates(ctx, alice)
+	if err != nil || users["carol"] != "disabled" {
+		t.Errorf("carol: %v %v", users, err)
+	}
+	// A rejection by Bob ends a proposal.
+	_, err = alice.Submit(ctx, Op(&raftv1.SetUserRoles{UserId: bobID, Roles: []string{"viewer"}}))
+	if !errors.As(err, &pe) {
+		t.Fatalf("critical change: %v, want a proposal", err)
+	}
+	if r, err := bob.Decide(ctx, pe.ID, false); err != nil || r.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED {
+		t.Errorf("bob rejects: %v %v", r, err)
+	}
+	if _, err := bob.Decide(ctx, pe.ID, true); err == nil {
+		t.Error("approval of a rejected change set")
+	}
+}
+
+func userStates(ctx context.Context, c *Client) (map[string]string, error) {
+	out := map[string]string{}
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.ListUsers(ctx, connect.NewRequest(&apiv1.ListUsersRequest{}))
+		if err != nil {
+			return err
+		}
+		for _, u := range resp.Msg.GetUsers() {
+			out[u.GetLogin()] = u.GetState()
+		}
+		return nil
+	})
+	return out, err
 }

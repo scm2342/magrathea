@@ -66,6 +66,22 @@ message Approval {
 }
 
 // The envelope signer is the author user ID; the signatures are in change_set and approvals.
+// A change set with the approvals that the author has (plans/19). If they are sufficient for its risk class, the
+// FSM applies it at once (as ApplyChangeSet version 2); else it stores it as proposed. Signed (envelope) by the
+// author.
+message ProposeChangeSet {
+  magrathea.sign.v1.Signed change_set = 1;
+  repeated magrathea.sign.v1.Signed approvals = 2;
+  int64 time_ms = 3; // set by the leader
+}
+
+// An approval or a rejection of a proposed change set (plans/19). When the approvals are sufficient, the FSM applies
+// the change set. Signed (envelope) by the approver.
+message ApproveChangeSet {
+  magrathea.sign.v1.Signed approval = 1;
+  int64 time_ms = 2; // set by the leader
+}
+
 message ApplyChangeSet {
   magrathea.sign.v1.Signed change_set = 1;
   repeated magrathea.sign.v1.Signed approvals = 2;

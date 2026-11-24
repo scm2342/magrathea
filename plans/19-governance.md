@@ -83,7 +83,15 @@ preview runs in a transaction that it rolls back.
 - **`ApproveChangeSet`** (signed by the approver): adds an approval to a proposed change set. When the approvals are
   sufficient, the same command applies the change set (a new revision). A rejection (`Decision` reject) ends the
   proposal (`rejected`).
-- A proposal expires after 7 days (`expired`, checked with the time of the leader). If the revision changes before
+- A proposal expires after 7 days (`expired`, checked with the time of the leader).
+- Technical defaults (step 0.2d): the server submits each change set as `ProposeChangeSet`; the FSM applies it at
+  once when the approvals are sufficient, else stores it as `proposed`. The FSM checks the step-up of an approval
+  with the time of the command that records it (a proposal can wait for days). It calculates the effects of a
+  proposal in a SQLite savepoint and rolls back to it. `conflict` and `expired` are not stored: the server
+  calculates them (the base revision, `expires_ms`), and the FSM refuses an approval in both cases. When an
+  approval applies a proposal, the revision hash covers the change set with all approvals (an `ApplyChangeSet`
+  message). A rejection uses `ApproveChangeSet` with the decision reject (the command type `REJECT_CHANGE_SET`
+  stays unused). The CLI makes change sets that expire after 7 days. If the revision changes before
   it is applied, the proposal becomes `conflict`: the author makes a new change set on the new base (a rebase is a
   new body, question 70).
 

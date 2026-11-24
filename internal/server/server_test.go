@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"go.yaml.in/yaml/v3"
 	"github.com/hashicorp/raft"
 	"github.com/prometheus/client_golang/prometheus"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -39,6 +38,7 @@ import (
 	"github.com/scm2342/magrathea/internal/store"
 	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/slackhq/nebula/cert"
+	"go.yaml.in/yaml/v3"
 	"google.golang.org/protobuf/proto"
 )
 

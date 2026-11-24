@@ -58,6 +58,215 @@ type approval struct {
 	signed       []byte
 }
 
+// csInput is a change set whose signatures, content and base revision are verified, with its verified approvals.
+type csInput struct {
+	net      *network
+	signed   *signv1.Signed
+	cs       *raftv1.ChangeSet
+	hash     [32]byte
+	author   string
+	current  uint64
+	prevHash []byte
+}
+
+// verifyChangeSet checks a signed change set of the envelope signer at time now (plans/19, the rules of version 1):
+// the signature of a device of the author, the content, the expiry and the base revision (the current revision).
+func verifyChangeSet(ctx context.Context, a *apply, net *network, signedCS *signv1.Signed, now int64, signer string) (*csInput, error) {
+	cs := &raftv1.ChangeSet{}
+	if err := proto.Unmarshal(signedCS.GetBody(), cs); err != nil {
+		return nil, reject("malformed change set")
+	}
+	author := cs.GetAuthorUserId()
+	if signer != author {
+		return nil, reject("envelope signer %q is not the author", signer)
+	}
+	if err := verifyUserSignature(ctx, a, net.id, author, sign.PurposeChangeSet, signedCS); err != nil {
+		return nil, err
+	}
+	if cs.GetVersion() != 1 {
+		return nil, reject("change set body version %d unknown", cs.GetVersion())
+	}
+	if !ids.Valid(ids.ChangeSet, cs.GetId()) || cs.GetNetworkId() != net.id {
+		return nil, reject("change set ID %q invalid or for another network", cs.GetId())
+	}
+	if cs.GetCreatedMs() > now+maxClockSkewMs || cs.GetExpiresMs() <= now {
+		return nil, reject("change set is expired or not yet created at time_ms")
+	}
+	if n := len(cs.GetOperations()); n == 0 || n > maxOperations {
+		return nil, reject("change set has %d operations (1 to %d)", n, maxOperations)
+	}
+	current, prevHash, err := currentRevision(ctx, a, net.id)
+	if err != nil {
+		return nil, err
+	}
+	if cs.GetBaseRevision() != current {
+		return nil, reject("base revision %d is not the current revision %d: rebase, then approve again", cs.GetBaseRevision(), current)
+	}
+	return &csInput{net: net, signed: signedCS, cs: cs, hash: sha256.Sum256(signedCS.GetBody()), author: author,
+		current: current, prevHash: prevHash}, nil
+}
+
+// verifyApproval checks the signature and the content of an approval of in (not the effects and the step-up: they
+// need the operations). The decision can be approve or reject.
+func verifyApproval(ctx context.Context, a *apply, in *csInput, i int, s *signv1.Signed) (approval, error) {
+	ap := &raftv1.Approval{}
+	if err := proto.Unmarshal(s.GetBody(), ap); err != nil {
+		return approval{}, reject("approval %d: malformed", i)
+	}
+	if err := verifyUserSignature(ctx, a, in.net.id, ap.GetUserId(), sign.PurposeApproval, s); err != nil {
+		if r := asRejection(err); r != nil {
+			return approval{}, reject("approval %d: %s", i, r.reason)
+		}
+		return approval{}, err
+	}
+	device, err := signingDevice(ctx, a, ap.GetUserId(), sign.PurposeApproval, s)
+	if err != nil {
+		return approval{}, err
+	}
+	switch {
+	case ap.GetVersion() != 1:
+		return approval{}, reject("approval %d: body version %d unknown", i, ap.GetVersion())
+	case !bytes.Equal(ap.GetChangeSetHash(), in.hash[:]) || ap.GetBaseRevision() != in.cs.GetBaseRevision():
+		return approval{}, reject("approval %d: for another change set or base revision", i)
+	case ap.GetDecision() != raftv1.Approval_DECISION_APPROVE && ap.GetDecision() != raftv1.Approval_DECISION_REJECT:
+		return approval{}, reject("approval %d: decision %v", i, ap.GetDecision())
+	}
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(s)
+	if err != nil {
+		return approval{}, err
+	}
+	return approval{user: ap.GetUserId(), device: device, body: ap, signed: raw}, nil
+}
+
+// verifyApprovals checks the approvals of a new change set: each is an approval (not a rejection), each user once,
+// and the author approved.
+func verifyApprovals(ctx context.Context, a *apply, in *csInput, signed []*signv1.Signed) ([]approval, error) {
+	if len(signed) > maxApprovals {
+		return nil, reject("more than %d approvals", maxApprovals)
+	}
+	var out []approval
+	seen := map[string]bool{}
+	for i, s := range signed {
+		ap, err := verifyApproval(ctx, a, in, i, s)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case ap.body.GetDecision() != raftv1.Approval_DECISION_APPROVE:
+			return nil, reject("approval %d: decision is not approve", i)
+		case seen[ap.user]:
+			return nil, reject("approval %d: user %s approved twice", i, ap.user)
+		}
+		seen[ap.user] = true
+		out = append(out, ap)
+	}
+	if !seen[in.author] {
+		return nil, reject("the author did not approve the change set")
+	}
+	return out, nil
+}
+
+// settle runs the operations of in, checks the approvals (fresh: the effects and the step-up at now; recorded: the
+// effects, their step-up was checked when they were recorded), and applies the change set as a new revision when
+// the approvals are sufficient (plans/19). Else the operations are rolled back. content is the payload of the
+// revision hash; record writes the change set before the revision (the revision refers to it).
+func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approval, now int64, content []byte,
+	record func(*Review) error) (bool, *Review, error) {
+	all := append(append([]approval{}, recorded...), fresh...)
+	// Four-eyes uses the state before the change: else a change that removes the second admin would pass alone.
+	fe, err := fourEyesBefore(ctx, a, in.net.id, all)
+	if err != nil {
+		return false, nil, err
+	}
+	roles, err := userRoles(ctx, a, in.author)
+	if err != nil {
+		return false, nil, err
+	}
+	if _, err := a.tx.ExecContext(ctx, `SAVEPOINT settle`); err != nil {
+		return false, nil, err
+	}
+	c := &changeSet{apply: a, net: in.net, id: in.cs.GetId(), author: in.author, roles: roles, now: now, revision: in.current + 1}
+	rv, undo, reversible, err := c.runOperations(ctx, in.cs.GetOperations())
+	if err != nil {
+		return false, nil, err
+	}
+	effects := rv.Effects.Hash()
+	for i, ap := range all {
+		if !bytes.Equal(ap.body.GetEffectsHash(), effects[:]) {
+			return false, nil, reject("approval %d: the effects of the change set changed: review it again", i)
+		}
+	}
+	for i, ap := range fresh {
+		if rv.Risk < RiskMedium {
+			break
+		}
+		if ap.body.GetSession() == nil {
+			return false, nil, reject("approval %d: risk %v needs a step-up (magrathea login -step-up)", i, rv.Risk)
+		}
+		if err := verifySession(ctx, a, ap.body.GetSession(), ap.user, ap.device, now, true); err != nil {
+			if r := asRejection(err); r != nil {
+				return false, nil, reject("approval %d: risk %v needs a step-up: %s", i, rv.Risk, r.reason)
+			}
+			return false, nil, err
+		}
+	}
+	if rv.Risk >= RiskHigh && fe.required && fe.approvers < 2 {
+		_, err := a.tx.ExecContext(ctx, `ROLLBACK TO settle`)
+		if err == nil {
+			_, err = a.tx.ExecContext(ctx, `RELEASE settle`)
+		}
+		return false, rv, err
+	}
+	if _, err := a.tx.ExecContext(ctx, `RELEASE settle`); err != nil {
+		return false, nil, err
+	}
+	if err := record(rv); err != nil {
+		return false, nil, err
+	}
+	var undoRaw []byte
+	if reversible {
+		undoRaw, err = proto.MarshalOptions{Deterministic: true}.Marshal(&raftv1.OperationList{Operations: undo})
+		if err != nil {
+			return false, nil, err
+		}
+	}
+	if _, err := a.tx.ExecContext(ctx, `INSERT INTO revisions VALUES (?, ?, ?, ?, ?, ?, ?)`, in.net.id, in.current+1,
+		in.cs.GetId(), RevisionHash(in.net.id, in.current+1, in.prevHash, content), in.prevHash, now, undoRaw); err != nil {
+		return false, nil, err
+	}
+	_, err = a.tx.ExecContext(ctx, `UPDATE networks SET min_change_set_version = 2 WHERE id = ?`, in.net.id)
+	return true, rv, err
+}
+
+// insertChangeSet records a change set with its effects hash, and its approvals.
+func insertChangeSet(ctx context.Context, a *apply, in *csInput, state string, effects [32]byte, approvals []approval) error {
+	signedRaw, err := proto.MarshalOptions{Deterministic: true}.Marshal(in.signed)
+	if err != nil {
+		return err
+	}
+	if _, err := a.tx.ExecContext(ctx, `INSERT INTO change_sets VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		in.cs.GetId(), in.net.id, in.cs.GetBaseRevision(), in.author, state, effects[:], signedRaw, in.hash[:],
+		in.cs.GetCreatedMs(), in.cs.GetExpiresMs()); err != nil {
+		return err
+	}
+	for _, ap := range approvals {
+		if err := insertApproval(ctx, a, in.cs.GetId(), ap); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func insertApproval(ctx context.Context, a *apply, changeSetID string, ap approval) error {
+	decision := "approve"
+	if ap.body.GetDecision() == raftv1.Approval_DECISION_REJECT {
+		decision = "reject"
+	}
+	_, err := a.tx.ExecContext(ctx, `INSERT INTO change_set_approvals VALUES (?, ?, ?, ?, ?)`,
+		changeSetID, ap.user, decision, ap.signed, ap.body.GetTimeMs())
+	return err
+}
+
 // applyChangeSetV2 applies a change set with the rules of plans/19: the checks of version 1, plus the effects
 // (each approval signs the effects hash that the FSM calculates), the risk class, the step-up of each approval of a
 // class medium or higher, and four-eyes for high and critical when the network has two or more active owners or
@@ -71,134 +280,27 @@ func applyChangeSetV2(ctx context.Context, a *apply) error {
 	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
 		return reject("malformed ApplyChangeSet")
 	}
-	now := p.GetTimeMs()
-	if now <= 0 {
+	if p.GetTimeMs() <= 0 {
 		return reject("time_ms not set")
 	}
-	signedCS := p.GetChangeSet()
-	cs := &raftv1.ChangeSet{}
-	if err := proto.Unmarshal(signedCS.GetBody(), cs); err != nil {
-		return reject("malformed change set")
-	}
-	author := cs.GetAuthorUserId()
-	if a.env.GetSigner() != author {
-		return reject("envelope signer %q is not the author", a.env.GetSigner())
-	}
-	if err := verifyUserSignature(ctx, a, net.id, author, sign.PurposeChangeSet, signedCS); err != nil {
-		return err
-	}
-	if cs.GetVersion() != 1 {
-		return reject("change set body version %d unknown", cs.GetVersion())
-	}
-	if !ids.Valid(ids.ChangeSet, cs.GetId()) || cs.GetNetworkId() != net.id {
-		return reject("change set ID %q invalid or for another network", cs.GetId())
-	}
-	if cs.GetCreatedMs() > now+maxClockSkewMs || cs.GetExpiresMs() <= now {
-		return reject("change set is expired or not yet created at time_ms")
-	}
-	if n := len(cs.GetOperations()); n == 0 || n > maxOperations {
-		return reject("change set has %d operations (1 to %d)", n, maxOperations)
-	}
-	current, prevHash, err := currentRevision(ctx, a, net.id)
+	in, err := verifyChangeSet(ctx, a, net, p.GetChangeSet(), p.GetTimeMs(), a.env.GetSigner())
 	if err != nil {
 		return err
 	}
-	if cs.GetBaseRevision() != current {
-		return reject("base revision %d is not the current revision %d: rebase, then approve again", cs.GetBaseRevision(), current)
-	}
-
-	// Approvals: the signatures and the change set. The effects and the step-up are checked after the operations.
-	csHash := sha256.Sum256(signedCS.GetBody())
-	if len(p.GetApprovals()) > maxApprovals {
-		return reject("more than %d approvals", maxApprovals)
-	}
-	var approvals []approval
-	seen := map[string]bool{}
-	for i, s := range p.GetApprovals() {
-		ap := &raftv1.Approval{}
-		if err := proto.Unmarshal(s.GetBody(), ap); err != nil {
-			return reject("approval %d: malformed", i)
-		}
-		if err := verifyUserSignature(ctx, a, net.id, ap.GetUserId(), sign.PurposeApproval, s); err != nil {
-			if r := asRejection(err); r != nil {
-				return reject("approval %d: %s", i, r.reason)
-			}
-			return err
-		}
-		device, err := signingDevice(ctx, a, ap.GetUserId(), sign.PurposeApproval, s)
-		if err != nil {
-			return err
-		}
-		switch {
-		case ap.GetVersion() != 1:
-			return reject("approval %d: body version %d unknown", i, ap.GetVersion())
-		case !bytes.Equal(ap.GetChangeSetHash(), csHash[:]) || ap.GetBaseRevision() != cs.GetBaseRevision():
-			return reject("approval %d: for another change set or base revision", i)
-		case ap.GetDecision() != raftv1.Approval_DECISION_APPROVE:
-			return reject("approval %d: decision is not approve", i)
-		case seen[ap.GetUserId()]:
-			return reject("approval %d: user %s approved twice", i, ap.GetUserId())
-		}
-		seen[ap.GetUserId()] = true
-		raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(s)
-		if err != nil {
-			return err
-		}
-		approvals = append(approvals, approval{user: ap.GetUserId(), device: device, body: ap, signed: raw})
-	}
-	if !seen[author] {
-		return reject("the author did not approve the change set")
-	}
-
-	// The operations and the review (effects, risk class).
-	roles, err := userRoles(ctx, a, author)
+	approvals, err := verifyApprovals(ctx, a, in, p.GetApprovals())
 	if err != nil {
 		return err
 	}
-	// Four-eyes uses the state before the change: else a change that removes the second admin would pass alone.
-	fourEyes, err := fourEyesBefore(ctx, a, net.id, approvals)
+	applied, rv, err := settle(ctx, a, in, nil, approvals, p.GetTimeMs(), a.env.GetPayload(), func(rv *Review) error {
+		return insertChangeSet(ctx, a, in, "applied", rv.Effects.Hash(), approvals)
+	})
 	if err != nil {
 		return err
 	}
-	c := &changeSet{apply: a, net: net, id: cs.GetId(), author: author, roles: roles, now: now, revision: current + 1}
-	rv, undo, reversible, err := c.runOperations(ctx, cs.GetOperations())
-	if err != nil {
-		return err
+	if !applied {
+		return reject("risk %v: needs the approval of a second owner or admin (four-eyes)", rv.Risk)
 	}
-	if err := checkApprovals(ctx, a, rv, approvals, fourEyes, now); err != nil {
-		return err
-	}
-
-	// Records: the change set (with its effects hash), its approvals and the revision; the version flag.
-	effects := rv.Effects.Hash()
-	signedRaw, err := proto.MarshalOptions{Deterministic: true}.Marshal(signedCS)
-	if err != nil {
-		return err
-	}
-	if _, err := a.tx.ExecContext(ctx, `INSERT INTO change_sets VALUES (?, ?, ?, ?, 'applied', ?, ?, ?, ?, ?)`,
-		cs.GetId(), net.id, cs.GetBaseRevision(), author, effects[:], signedRaw, csHash[:], cs.GetCreatedMs(),
-		cs.GetExpiresMs()); err != nil {
-		return err
-	}
-	for _, ap := range approvals {
-		if _, err := a.tx.ExecContext(ctx, `INSERT INTO change_set_approvals VALUES (?, ?, 'approve', ?, ?)`,
-			cs.GetId(), ap.user, ap.signed, ap.body.GetTimeMs()); err != nil {
-			return err
-		}
-	}
-	var undoRaw []byte
-	if reversible {
-		undoRaw, err = proto.MarshalOptions{Deterministic: true}.Marshal(&raftv1.OperationList{Operations: undo})
-		if err != nil {
-			return err
-		}
-	}
-	if _, err := a.tx.ExecContext(ctx, `INSERT INTO revisions VALUES (?, ?, ?, ?, ?, ?, ?)`, net.id, c.revision, cs.GetId(),
-		RevisionHash(net.id, c.revision, prevHash, a.env.GetPayload()), prevHash, now, undoRaw); err != nil {
-		return err
-	}
-	_, err = a.tx.ExecContext(ctx, `UPDATE networks SET min_change_set_version = 2 WHERE id = ?`, net.id)
-	return err
+	return nil
 }
 
 // fourEyes is the four-eyes state before the operations of a change set (plans/19).
@@ -227,31 +329,4 @@ func fourEyesBefore(ctx context.Context, a *apply, networkID string, approvals [
 		}
 	}
 	return f, nil
-}
-
-// checkApprovals checks the approvals against the review (plans/19): each approval signs the effects that the FSM
-// calculated; a class medium or higher needs a valid step-up session for each approval; high and critical need a
-// second active owner or admin when the network had two or more of them before the change.
-func checkApprovals(ctx context.Context, a *apply, rv *Review, approvals []approval, f fourEyes, now int64) error {
-	effects := rv.Effects.Hash()
-	for i, ap := range approvals {
-		if !bytes.Equal(ap.body.GetEffectsHash(), effects[:]) {
-			return reject("approval %d: the effects of the change set changed: review it again", i)
-		}
-		if rv.Risk >= RiskMedium {
-			if ap.body.GetSession() == nil {
-				return reject("approval %d: risk %v needs a step-up (magrathea login -step-up)", i, rv.Risk)
-			}
-			if err := verifySession(ctx, a, ap.body.GetSession(), ap.user, ap.device, now, true); err != nil {
-				if r := asRejection(err); r != nil {
-					return reject("approval %d: risk %v needs a step-up: %s", i, rv.Risk, r.reason)
-				}
-				return err
-			}
-		}
-	}
-	if rv.Risk >= RiskHigh && f.required && f.approvers < 2 {
-		return reject("risk %v: needs the approval of a second owner or admin (four-eyes)", rv.Risk)
-	}
-	return nil
 }

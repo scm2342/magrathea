@@ -11,10 +11,11 @@ import (
 
 // v2 are the options of changeSetV2.
 type v2 struct {
-	approvers   []party               // default: the author
-	stepUp      bool                  // each approval has a session with a valid step-up
-	editSession func(*signv1.Session) // changes each session
-	effects     []byte                // default: the effects of Preview
+	approvers   []party                 // default: the author
+	stepUp      bool                    // each approval has a session with a valid step-up
+	editSession func(*signv1.Session)   // changes each session
+	effects     []byte                  // default: the effects of Preview
+	editCS      func(*raftv1.ChangeSet) // changes the change set before the signature
 }
 
 // changeSetV2 returns an ApplyChangeSet version 2 of author (plans/19).
@@ -34,6 +35,9 @@ func (n *adminNet) changeSetV2(author party, list []*raftv1.Operation, o v2) []b
 		approvers = []party{author}
 	}
 	data := n.changeSet(author, list, func(b *csBuild) {
+		if o.editCS != nil {
+			o.editCS(b.cs)
+		}
 		b.approvers = approvers
 		b.editAppr = func(i int, a *raftv1.Approval) {
 			a.EffectsHash = o.effects
@@ -100,8 +104,9 @@ func TestChangeSetV2(t *testing.T) {
 	// Now only one admin: the author alone with a step-up (a second admin must be possible).
 	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetUserRoles{UserId: bob.user, Roles: []string{"admin"}}),
 		v2{stepUp: true})))
-	var effects []byte
-	if err := n.db.QueryRow(`SELECT effects_hash FROM change_sets ORDER BY created_ms DESC, id DESC LIMIT 1`).Scan(&effects); err != nil || len(effects) != 32 {
-		t.Errorf("effects hash of the change set: %x %v", effects, err)
+	// The applied version-2 change sets record their effects hash (low, medium, high, critical, the last one).
+	var count int
+	if err := n.db.QueryRow(`SELECT count(*) FROM change_sets WHERE length(effects_hash) = 32 AND state = 'applied'`).Scan(&count); err != nil || count != 5 {
+		t.Errorf("%d version-2 change sets with an effects hash, want 5 (%v)", count, err)
 	}
 }

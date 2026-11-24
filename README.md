@@ -350,6 +350,7 @@ The commands are not defined yet. This section will show them.
 | Show the devices (pending and quarantined first, with the verification code) | `magrathea admin device list` |
 | Suspend, activate or revoke a device | `magrathea admin device suspend\|activate\|revoke <name>` |
 | Show the policy | `magrathea admin policy show` |
+| Change sets that wait for a second admin (four-eyes) | `magrathea change list -proposed`, `magrathea change show <ID>`, `magrathea change approve <ID>` or `magrathea change reject <ID>` |
 | Show the revisions, roll one back | `magrathea change list`, `magrathea change show <n>`, `magrathea change rollback <n>` |
 | Show the audit log | `magrathea admin audit list -since 24h` |
 | Change the own password or TOTP | `magrathea credential password`, `magrathea credential totp` |

@@ -1,0 +1,127 @@
+package fsm
+
+import (
+	"crypto/sha256"
+	"testing"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
+)
+
+// propose returns a ProposeChangeSet of author (the same signatures as changeSetV2).
+func (n *adminNet) propose(author party, list []*raftv1.Operation, o v2) ([]byte, string) {
+	t := n.t
+	t.Helper()
+	env := &raftv1.Envelope{}
+	if err := proto.Unmarshal(n.changeSetV2(author, list, o), env); err != nil {
+		t.Fatal(err)
+	}
+	p := &raftv1.ApplyChangeSet{}
+	if err := proto.Unmarshal(env.GetPayload(), p); err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := proto.Marshal(&raftv1.ProposeChangeSet{ChangeSet: p.GetChangeSet(), Approvals: p.GetApprovals(), TimeMs: p.GetTimeMs()})
+	data, _ := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_PROPOSE_CHANGE_SET,
+		Payload: payload, Signer: author.user})
+	return data, cs(p.GetChangeSet()).GetId()
+}
+
+// decide returns an ApproveChangeSet of p for the proposed change set id at time timeMs.
+func (n *adminNet) decide(p party, id string, d raftv1.Approval_Decision, stepUp bool, timeMs int64) []byte {
+	t := n.t
+	t.Helper()
+	var raw, effects []byte
+	var base uint64
+	if err := n.db.QueryRow(`SELECT signed, effects_hash, base_revision FROM change_sets WHERE id = ?`, id).Scan(&raw, &effects, &base); err != nil {
+		t.Fatal(err)
+	}
+	signedCS := &signv1.Signed{}
+	if err := proto.Unmarshal(raw, signedCS); err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(signedCS.GetBody())
+	ap := &raftv1.Approval{Version: 1, ChangeSetHash: h[:], BaseRevision: base, EffectsHash: effects, Decision: d,
+		UserId: p.user, TimeMs: timeMs}
+	if stepUp {
+		ap.Session = n.session(func(s *signv1.Session) { s.UserId, s.DeviceId = p.user, p.device }, nil)
+	}
+	signed, err := sign.SignMessage(sign.PurposeApproval, ap, p.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := proto.Marshal(&raftv1.ApproveChangeSet{Approval: signed, TimeMs: timeMs})
+	data, _ := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_APPROVE_CHANGE_SET,
+		Payload: payload, Signer: p.user})
+	return data
+}
+
+func (n *adminNet) state(id string) string {
+	var s string
+	_ = n.db.QueryRow(`SELECT state FROM change_sets WHERE id = ?`, id).Scan(&s)
+	return s
+}
+
+// TestProposals: change sets that wait for a second admin (plans/19).
+func TestProposals(t *testing.T) {
+	n := newAdminNet(t)
+	bob := n.addUser("bob", "admin")
+	carol := n.addUser("carol")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserState{UserId: n.owner.user, State: "active"},
+		&raftv1.SetUserState{UserId: bob.user, State: "active"}, &raftv1.SetUserState{UserId: carol.user, State: "active"}), nil)))
+	approve, rejectD := raftv1.Approval_DECISION_APPROVE, raftv1.Approval_DECISION_REJECT
+	userState := func(id string) string {
+		var s string
+		_ = n.db.QueryRow(`SELECT state FROM users WHERE id = ?`, id).Scan(&s)
+		return s
+	}
+
+	// A low change applies at once.
+	data, id := n.propose(n.owner, ops(n.group("ops")), v2{})
+	mustApply(t, n.apply(data))
+	if n.state(id) != "applied" {
+		t.Fatalf("low proposal: %s", n.state(id))
+	}
+
+	// High (disable carol): waits for the second admin.
+	rev := n.revision()
+	data, id = n.propose(n.owner, ops(&raftv1.SetUserState{UserId: carol.user, State: "disabled"}), v2{stepUp: true})
+	mustApply(t, n.apply(data))
+	if n.state(id) != "proposed" || n.revision() != rev || userState(carol.user) != "active" {
+		t.Fatalf("proposal: %s, revision %d, carol %s", n.state(id), n.revision(), userState(carol.user))
+	}
+	// Carol (no admin role) can approve, but does not count.
+	mustApply(t, n.apply(n.decide(carol, id, approve, true, n.now)))
+	if n.state(id) != "proposed" {
+		t.Errorf("after carol: %s", n.state(id))
+	}
+	wantReject(t, n.apply(n.decide(carol, id, approve, true, n.now)), "already decided")
+	wantReject(t, n.apply(n.decide(bob, id, approve, false, n.now)), "needs a step-up")
+	mustApply(t, n.apply(n.decide(bob, id, approve, true, n.now)))
+	if n.state(id) != "applied" || n.revision() != rev+1 || userState(carol.user) != "disabled" {
+		t.Fatalf("after bob: %s, revision %d, carol %s", n.state(id), n.revision(), userState(carol.user))
+	}
+
+	// A rejection ends a proposal.
+	data, id = n.propose(n.owner, ops(&raftv1.SetUserRoles{UserId: bob.user, Roles: []string{"approver"}}), v2{stepUp: true})
+	mustApply(t, n.apply(data))
+	mustApply(t, n.apply(n.decide(bob, id, rejectD, false, n.now)))
+	if n.state(id) != "rejected" {
+		t.Errorf("rejected: %s", n.state(id))
+	}
+	wantReject(t, n.apply(n.decide(n.owner, id, approve, true, n.now)), "not proposed")
+
+	// A conflict: another change set applied in between.
+	data, id = n.propose(n.owner, ops(&raftv1.SetUserRoles{UserId: bob.user, Roles: []string{"approver"}}), v2{stepUp: true})
+	mustApply(t, n.apply(data))
+	data2, _ := n.propose(n.owner, ops(n.group("dev")), v2{})
+	mustApply(t, n.apply(data2))
+	wantReject(t, n.apply(n.decide(bob, id, approve, true, n.now)), "base revision")
+
+	// An expired proposal.
+	data, id = n.propose(n.owner, ops(&raftv1.SetUserRoles{UserId: bob.user, Roles: []string{"approver"}}),
+		v2{stepUp: true, editCS: func(c *raftv1.ChangeSet) { c.ExpiresMs = n.now + 1000 }})
+	mustApply(t, n.apply(data))
+	wantReject(t, n.apply(n.decide(bob, id, approve, true, n.now+2000)), "expired")
+}

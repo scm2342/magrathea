@@ -41,7 +41,9 @@ type deviceInfo struct {
 
 // certName returns the name of the operational certificate (plans/02, plans/10): <device>.<login>.<zone> for a
 // device of a user, <device>.<zone> for a service device.
-func (d *deviceInfo) certName(zone string) string { return statemodel.CertName(d.name, d.ownerLogin, zone) }
+func (d *deviceInfo) certName(zone string) string {
+	return statemodel.CertName(d.name, d.ownerLogin, zone)
+}
 
 // loadDevice reads a device and the groups of its operational certificate from q.
 func loadDevice(ctx context.Context, q querier, id string) (*deviceInfo, error) {

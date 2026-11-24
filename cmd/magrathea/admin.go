@@ -45,7 +45,10 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
 
 Change sets (magrathea change …):
   list [-n 20]          the newest revisions (hash chain checked)
+  list -proposed        the change sets that wait for an approval
   show <revision>       the operations of a revision and its undo operations
+  show <change set ID>  a proposed change set: operations, review, approvals
+  approve|reject <ID>   approve (review, step-up) or reject a proposed change set
   rollback <revision>   revert a revision with a new change set
 `
 
@@ -87,6 +90,12 @@ var errUsage = fmt.Errorf("usage")
 
 func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args []string, stdout, stderr io.Writer) error {
 	applied := func(rev uint64, err error) error {
+		var pe *admin.ProposedError
+		if errors.As(err, &pe) {
+			fmt.Fprintf(stdout, "Proposed: change set %s. It needs the approval of a second owner or admin:\n"+
+				"  magrathea change show %s; magrathea change approve %s\n", pe.ID, pe.ID, pe.ID)
+			return nil
+		}
 		if err == nil {
 			fmt.Fprintf(stdout, "Applied: revision %d\n", rev)
 		}

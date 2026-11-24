@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -19,6 +20,7 @@ import (
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
 )
 
 // Client acts for the user of this device.
@@ -116,7 +118,7 @@ func (c *Client) Submit(ctx context.Context, ops ...*raftv1.Operation) (uint64, 
 	base := prev.Msg.GetBaseRevision()
 	cs, err := c.dev.Sign(ctx, sign.PurposeChangeSet, &raftv1.ChangeSet{Version: 1, Id: id, NetworkId: c.networkID,
 		BaseRevision: base, Operations: ops, AuthorUserId: user, CreatedMs: now.UnixMilli(),
-		ExpiresMs: now.Add(time.Hour).UnixMilli()}, c.Session)
+		ExpiresMs: now.Add(ProposalLifetime).UnixMilli()}, c.Session)
 	if err != nil {
 		return 0, err
 	}
@@ -136,7 +138,98 @@ func (c *Client) Submit(ctx context.Context, ops ...*raftv1.Operation) (uint64, 
 	}); err != nil {
 		return 0, fmt.Errorf("admin: change set: %w", err)
 	}
+	if resp.Msg.GetState() == apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
+		return 0, &ProposedError{ID: resp.Msg.GetChangeSetId()}
+	}
 	return resp.Msg.GetRevision(), nil
+}
+
+// ProposalLifetime is the time after which a proposed change set expires (plans/11, plans/19).
+const ProposalLifetime = 7 * 24 * time.Hour
+
+// ProposedError is the result of Submit when the change set needs more approvals (four-eyes, plans/19): it waits
+// as a proposal.
+type ProposedError struct{ ID string }
+
+func (e *ProposedError) Error() string {
+	return "change set " + e.ID + " is proposed: it needs the approval of a second owner or admin (magrathea change approve " +
+		e.ID + ")"
+}
+
+// ChangeSets returns the change sets in a state (default: proposed), with their review.
+func (c *Client) ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
+	var resp *connect.Response[apiv1.ListChangeSetsResponse]
+	err := c.change(ctx, func(s apiv1connect.ChangeServiceClient) error {
+		var err error
+		resp, err = s.ListChangeSets(ctx, connect.NewRequest(&apiv1.ListChangeSetsRequest{State: state}))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetChangeSets(), nil
+}
+
+// ChangeSet returns a change set with its state, approvals and review.
+func (c *Client) ChangeSet(ctx context.Context, id string) (*apiv1.GetChangeSetResponse, error) {
+	var resp *connect.Response[apiv1.GetChangeSetResponse]
+	err := c.change(ctx, func(s apiv1connect.ChangeServiceClient) error {
+		var err error
+		resp, err = s.GetChangeSet(ctx, connect.NewRequest(&apiv1.GetChangeSetRequest{ChangeSetId: id}))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+// Decide approves or rejects a proposed change set (plans/19). The approval signs the effects of the review now
+// (Confirm shows them), with the session as the step-up proof. It returns the state and the revision when the
+// change set was applied.
+func (c *Client) Decide(ctx context.Context, id string, approve bool) (*apiv1.ApproveChangeSetResponse, error) {
+	user, err := c.User(ctx)
+	if err != nil {
+		return nil, err
+	}
+	got, err := c.ChangeSet(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if got.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
+		return nil, fmt.Errorf("admin: change set %s is %s", id,
+			strings.ToLower(strings.TrimPrefix(got.GetState().String(), "CHANGE_SET_STATE_")))
+	}
+	if approve && c.Confirm != nil {
+		if err := c.Confirm(got.GetEffects()); err != nil {
+			return nil, err
+		}
+	}
+	cs := &raftv1.ChangeSet{}
+	if err := proto.Unmarshal(got.GetChangeSet().GetBody(), cs); err != nil {
+		return nil, err
+	}
+	h := sha256.Sum256(got.GetChangeSet().GetBody())
+	decision := raftv1.Approval_DECISION_APPROVE
+	if !approve {
+		decision = raftv1.Approval_DECISION_REJECT
+	}
+	ap, err := c.dev.Sign(ctx, sign.PurposeApproval, &raftv1.Approval{Version: 1, ChangeSetHash: h[:],
+		BaseRevision: cs.GetBaseRevision(), EffectsHash: got.GetEffects().GetEffectsHash(), Decision: decision, UserId: user,
+		TimeMs: c.Now().UnixMilli(), Session: c.Session}, c.Session)
+	if err != nil {
+		return nil, err
+	}
+	var resp *connect.Response[apiv1.ApproveChangeSetResponse]
+	err = c.change(ctx, func(s apiv1connect.ChangeServiceClient) error {
+		var err error
+		resp, err = s.ApproveChangeSet(ctx, connect.NewRequest(&apiv1.ApproveChangeSetRequest{Approval: ap}))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
 }
 
 // Device returns the device with the name (not revoked).
