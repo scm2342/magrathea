@@ -338,7 +338,10 @@ The commands are not defined yet. This section will show them.
 | Task | Command |
 |------|---------|
 | Make a group, set the groups of a device | `magrathea admin group create web`, `magrathea admin device groups web1 web` |
+| Add a user and invite the user | `magrathea admin user create -login bob [-roles admin]`, then `magrathea admin token create -user bob -out bob.mgjoin`: Bob joins with it and runs `magrathea credential setup` |
+| Show the users, change roles, disable a user | `magrathea admin user list`, `magrathea admin user roles bob approver viewer`, `magrathea admin user disable bob` |
 | Token for another device of a user | `magrathea admin token create -user alice` |
+| Show the devices (pending and quarantined first, with the verification code) | `magrathea admin device list` |
 | Suspend, activate or revoke a device | `magrathea admin device suspend\|activate\|revoke <name>` |
 | Show the policy | `magrathea admin policy show` |
 | Show the revisions, roll one back | `magrathea change list`, `magrathea change show <n>`, `magrathea change rollback <n>` |

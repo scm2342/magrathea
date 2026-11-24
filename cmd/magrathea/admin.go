@@ -28,7 +28,11 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b] [-strict-outbound]
               [-key-rotation 8760h]
   group create <name>
-  device list
+  user create -login <login> [-name <display name>] [-roles owner,admin,approver,viewer]
+  user list
+  user roles <login> [<role> …]       set the roles (no role: only the own devices)
+  user disable|enable <login>
+  device list                         pending and quarantined devices first
   device approve <name>
   device groups <name> [<group> …]
   device suspend|activate|revoke <name>
@@ -97,6 +101,56 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 			return err
 		}
 		return applied(c.Submit(ctx, admin.Op(&raftv1.CreateGroup{Id: id, Name: args[0]})))
+	case "user create":
+		fs := flag.NewFlagSet("user create", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		login := fs.String("login", "", "login of the new user (DNS label)")
+		name := fs.String("name", "", "display name")
+		roles := fs.String("roles", "", "roles, separated by commas (owner, admin, approver, viewer)")
+		if err := fs.Parse(args); err != nil || *login == "" || fs.NArg() != 0 {
+			return errUsage
+		}
+		id, err := c.NewID(ids.User)
+		if err != nil {
+			return err
+		}
+		rev, err := c.Submit(ctx, admin.Op(&raftv1.CreateUser{Id: id, Login: *login, DisplayName: *name, Roles: splitList(*roles)}))
+		if err == nil {
+			fmt.Fprintf(stdout, "Applied: revision %d. Invite the user with: magrathea admin token create -user %s\n", rev, *login)
+		}
+		return err
+	case "user list":
+		var resp *connect.Response[apiv1.ListUsersResponse]
+		if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+			var err error
+			resp, err = s.ListUsers(ctx, connect.NewRequest(&apiv1.ListUsersRequest{}))
+			return err
+		}); err != nil {
+			return err
+		}
+		for _, u := range resp.Msg.GetUsers() {
+			roles := strings.Join(u.GetRoles(), ",")
+			if roles == "" {
+				roles = "-"
+			}
+			fmt.Fprintf(stdout, "%-20s %-10s %-30s %s\n", u.GetLogin(), u.GetState(), roles, u.GetDisplayName())
+		}
+		return nil
+	case "user roles", "user disable", "user enable":
+		if len(args) < 1 || (verb != "roles" && len(args) != 1) {
+			return errUsage
+		}
+		uid, err := c.UserID(ctx, args[0])
+		if err != nil {
+			return err
+		}
+		switch verb {
+		case "roles":
+			return applied(c.Submit(ctx, admin.Op(&raftv1.SetUserRoles{UserId: uid, Roles: args[1:]})))
+		case "disable":
+			return applied(c.Submit(ctx, admin.Op(&raftv1.SetUserState{UserId: uid, State: "disabled"})))
+		}
+		return applied(c.Submit(ctx, admin.Op(&raftv1.SetUserState{UserId: uid, State: "active"})))
 	case "device list":
 		var resp *connect.Response[apiv1.ListDevicesResponse]
 		if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
@@ -267,3 +321,15 @@ func profilePut(ctx context.Context, c *admin.Client, args []string, stdout, std
 	}
 	return err
 }
+
+// splitList splits a list separated by commas; empty elements are removed.
+func splitList(s string) []string {
+	var out []string
+	for _, e := range strings.Split(s, ",") {
+		if e = strings.TrimSpace(e); e != "" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+

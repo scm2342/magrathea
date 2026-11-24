@@ -231,6 +231,20 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_ApproveDevice{ApproveDevice: v}}
 	case *raftv1.SetDeviceState:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetDeviceState{SetDeviceState: v}}
+	case *raftv1.CreateUser:
+		return &raftv1.Operation{Op: &raftv1.Operation_CreateUser{CreateUser: v}}
+	case *raftv1.SetUserRoles:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetUserRoles{SetUserRoles: v}}
+	case *raftv1.SetUserState:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetUserState{SetUserState: v}}
+	case *raftv1.RenameDevice:
+		return &raftv1.Operation{Op: &raftv1.Operation_RenameDevice{RenameDevice: v}}
+	case *raftv1.RevokeToken:
+		return &raftv1.Operation{Op: &raftv1.Operation_RevokeToken{RevokeToken: v}}
+	case *raftv1.DeleteGroup:
+		return &raftv1.Operation{Op: &raftv1.Operation_DeleteGroup{DeleteGroup: v}}
+	case *raftv1.SetGroupMembers:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetGroupMembers{SetGroupMembers: v}}
 	}
 	panic(fmt.Sprintf("admin: no operation for %T", m))
 }

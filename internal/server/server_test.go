@@ -994,3 +994,28 @@ func TestLighthouseInterval(t *testing.T) {
 		t.Errorf("lighthouse.interval %d, want %d (at most 10)", cfg.Lighthouse.Interval, lighthouseInterval)
 	}
 }
+
+// TestListDevicesPendingFirst: devices that wait for an approval come first (question 80, plan 19).
+func TestListDevicesPendingFirst(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	owner := e.enroll(e.net.OwnerToken, "zz-laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, owner.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	e.enroll(e.makeUserToken(owner, user, "approval"), "phone")
+	e.enroll(e.makeUserToken(owner, user, "auto"), "aa-desktop")
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	resp, err := (&adminService{e.srv}).ListDevices(sctx, connect.NewRequest(&apiv1.ListDevicesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, d := range resp.Msg.GetDevices() {
+		names = append(names, d.GetName())
+	}
+	if strings.Join(names, " ") != "phone aa-desktop zz-laptop" {
+		t.Errorf("order %v, want the pending device first, then by name", names)
+	}
+}

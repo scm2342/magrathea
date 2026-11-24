@@ -52,7 +52,9 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 	if _, err := s.caller(ctx, readRoles); err != nil {
 		return nil, err
 	}
-	ids, err := column(ctx, s.cfg.State, `SELECT id FROM devices ORDER BY name, id`)
+	// Devices that wait for an approval first (plans/19, question 80), then by name.
+	ids, err := column(ctx, s.cfg.State, `SELECT id FROM devices
+		ORDER BY CASE state WHEN 'pending' THEN 0 WHEN 'quarantined' THEN 1 ELSE 2 END, name, id`)
 	if err != nil {
 		return nil, err
 	}

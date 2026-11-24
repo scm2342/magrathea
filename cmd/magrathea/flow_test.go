@@ -167,6 +167,33 @@ func TestCLIFlow(t *testing.T) {
 	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "revoke", "db"); !strings.Contains(errOut, `no device "db"`) {
 		t.Errorf("second revoke: %s", errOut)
 	}
+	// Users and roles (plan 19, step 0.2a).
+	if out := adm("user", "create", "-login", "bob", "-name", "Bob", "-roles", "admin"); !strings.Contains(out, "token create -user bob") {
+		t.Errorf("user create:\n%s", out)
+	}
+	userLine := func(login string) string {
+		for _, l := range strings.Split(adm("user", "list"), "\n") {
+			if f := strings.Fields(l); len(f) > 0 && f[0] == login {
+				return l
+			}
+		}
+		return ""
+	}
+	if l := userLine("bob"); !strings.Contains(l, " admin ") || !strings.Contains(l, "Bob") {
+		t.Errorf("user list, bob: %q", l)
+	}
+	adm("user", "roles", "bob", "viewer", "approver")
+	if l := userLine("bob"); !strings.Contains(l, "approver,viewer") {
+		t.Errorf("roles of bob: %q", l)
+	}
+	adm("user", "disable", "bob")
+	if l := userLine("bob"); !strings.Contains(l, "disabled") {
+		t.Errorf("bob not disabled: %q", l)
+	}
+	adm("user", "enable", "bob")
+	if l := userLine("alice"); !strings.Contains(l, "owner") {
+		t.Errorf("user list, alice: %q", l)
+	}
 	cli(t, "logout", "-dir", laptop)
 	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "list"); !strings.Contains(errOut, "login necessary") {
 		t.Errorf("admin after logout: %s", errOut)
