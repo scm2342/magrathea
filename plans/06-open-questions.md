@@ -249,3 +249,8 @@ with the context.
     not be the author. **Decision (2026-11-24):** a recommendation. The leader writes it into the replicated
     state; `node list`, the TUI and the MCP server show it, with an alert (0.6h). An owner or admin applies it with
     one command, as a normal critical change set.
+99. ~~The comparison of the issue logs~~ (02, 23, step 0.6e2): **Decision (2026-11-24):** both checks. (1)
+    Observation: each lighthouse compares the certificates in its Nebula hostmap with the replicated issue log and
+    its own log; a certificate of a cluster CA that no node logged within 10 minutes causes an alert. (2) Content:
+    the FSM checks each logged certificate against the state (issuer active, groups and lifetime within the limits
+    of the device and its profile) and records a difference as an alert.
