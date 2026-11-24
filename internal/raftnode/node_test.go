@@ -66,7 +66,10 @@ func start(t *testing.T, dir string, bootstrap bool, tune func(*raft.Config)) (*
 		db.Close()
 		return nil, err
 	}
-	wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	// Under heavy I/O (all checks in parallel), the fsync of the own vote can take longer than the short election
+	// timeout of fast(); raft then picks the timer or the vote at random and starts a new election. Each election
+	// still wins with a probability of about 1/2, so wait long enough for some of them.
+	wctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := n.WaitLeader(wctx); err != nil {
 		t.Fatalf("leader: %v", err)
