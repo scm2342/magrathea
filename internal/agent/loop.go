@@ -35,6 +35,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			}
 		}()
 	}
+	go a.keepReloaded(ctx, 2*time.Second)
 	c := a.newClient()
 	backoff := time.Second
 	for ctx.Err() == nil {

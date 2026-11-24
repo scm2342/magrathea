@@ -23,6 +23,7 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -83,6 +84,8 @@ type Agent struct {
 	log   *slog.Logger
 	m     *metrics
 	probe func(context.Context, *client) error // dead-man probe (tests); nil: overlayProbe
+	// reloadPending: the last reload of Nebula failed (Nebula was starting); keepReloaded tries again.
+	reloadPending atomic.Bool
 }
 
 // New returns the agent of the directory. Load reads an existing enrollment.
@@ -291,10 +294,35 @@ func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if err := nebulactl.New(a.opt.NebulaSocket, 5*time.Second).Reload(); err != nil {
-		a.log.Info("nebula not reloaded (not running?)", "error", err)
-	}
+	a.reloadNebula()
 	a.log.Info("generation written", "generation", n, "config_version", b.GetConfigVersion(),
 		"operational", len(c.operational) > 0 && string(host) == string(c.operational))
 	return n, nil
+}
+
+// reloadNebula tells Nebula to read the current generation. When Nebula does not answer (it does not run, or its
+// control socket does not listen yet), the reload stays pending: a Nebula that started just before the new
+// generation would else keep the older configuration (VM test resilience-single).
+func (a *Agent) reloadNebula() bool {
+	if err := nebulactl.New(a.opt.NebulaSocket, 5*time.Second).Reload(); err != nil {
+		a.reloadPending.Store(true)
+		a.log.Info("nebula not reloaded (not running yet?); the agent tries again", "error", err)
+		return false
+	}
+	a.reloadPending.Store(false)
+	return true
+}
+
+// keepReloaded tries a pending reload of Nebula every interval until ctx ends.
+func (a *Agent) keepReloaded(ctx context.Context, interval time.Duration) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(interval):
+		}
+		if a.reloadPending.Load() && a.reloadNebula() {
+			a.log.Info("nebula reloaded (pending reload)")
+		}
+	}
 }
