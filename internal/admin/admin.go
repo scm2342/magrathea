@@ -5,6 +5,7 @@ package admin
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -188,6 +189,16 @@ func (c *Client) ChangeSet(ctx context.Context, id string) (*apiv1.GetChangeSetR
 // (Confirm shows them), with the session as the step-up proof. It returns the state and the revision when the
 // change set was applied.
 func (c *Client) Decide(ctx context.Context, id string, approve bool) (*apiv1.ApproveChangeSetResponse, error) {
+	return c.decide(ctx, id, approve, nil)
+}
+
+// BreakGlass approves a proposed change set as an owner, with a second signature of the offline root key instead
+// of the approval of a second owner or admin (ADR-0035). The server records a security alert.
+func (c *Client) BreakGlass(ctx context.Context, id string, root ed25519.PrivateKey) (*apiv1.ApproveChangeSetResponse, error) {
+	return c.decide(ctx, id, true, root)
+}
+
+func (c *Client) decide(ctx context.Context, id string, approve bool, root ed25519.PrivateKey) (*apiv1.ApproveChangeSetResponse, error) {
 	user, err := c.User(ctx)
 	if err != nil {
 		return nil, err
@@ -214,16 +225,25 @@ func (c *Client) Decide(ctx context.Context, id string, approve bool) (*apiv1.Ap
 	if !approve {
 		decision = raftv1.Approval_DECISION_REJECT
 	}
-	ap, err := c.dev.Sign(ctx, sign.PurposeApproval, &raftv1.Approval{Version: 1, ChangeSetHash: h[:],
-		BaseRevision: cs.GetBaseRevision(), EffectsHash: got.GetEffects().GetEffectsHash(), Decision: decision, UserId: user,
-		TimeMs: c.Now().UnixMilli(), Session: c.Session}, c.Session)
+	body := &raftv1.Approval{Version: 1, ChangeSetHash: h[:], BaseRevision: cs.GetBaseRevision(),
+		EffectsHash: got.GetEffects().GetEffectsHash(), Decision: decision, UserId: user, TimeMs: c.Now().UnixMilli(),
+		Session: c.Session}
+	ap, err := c.dev.Sign(ctx, sign.PurposeApproval, body, c.Session)
 	if err != nil {
 		return nil, err
+	}
+	req := &apiv1.ApproveChangeSetRequest{Approval: ap}
+	if root != nil {
+		rb := proto.Clone(body).(*raftv1.Approval)
+		rb.UserId, rb.Session = "", nil
+		if req.RootApproval, err = sign.SignMessage(sign.PurposeBreakGlass, rb, sign.NewEd25519Signer(root)); err != nil {
+			return nil, err
+		}
 	}
 	var resp *connect.Response[apiv1.ApproveChangeSetResponse]
 	err = c.change(ctx, func(s apiv1connect.ChangeServiceClient) error {
 		var err error
-		resp, err = s.ApproveChangeSet(ctx, connect.NewRequest(&apiv1.ApproveChangeSetRequest{Approval: ap}))
+		resp, err = s.ApproveChangeSet(ctx, connect.NewRequest(req))
 		return err
 	})
 	if err != nil {

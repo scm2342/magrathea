@@ -66,6 +66,12 @@ preview runs in a transaction that it rolls back.
   approval body (user ID empty), signed by the offline root key with the purpose `break-glass`. The author must have
   the role `owner`. The FSM checks the key against `root_pubkey` of the current manifest, and records a security
   alert in the audit log.
+- Technical defaults (step 0.2e): the root approval comes with `ApproveChangeSet` (`root_approval`) of an active
+  owner, with a step-up; an owner who approved already (for example, the author) can approve again with it, and the
+  new approval replaces the recorded one. The root approval is part of the revision hash (`ApplyChangeSet`
+  `root_approval`). The server writes the audit event `alert.break_glass`, a warning in the log, and the metric
+  `magrathea_security_alerts_total{kind="break_glass"}`. CLI: `magrathea change approve -root-key <file>
+  [-root-passphrase-file <file>] <ID>` (the passphrase is asked in a terminal).
 
 ## Raft commands
 

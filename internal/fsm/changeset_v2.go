@@ -171,7 +171,7 @@ func verifyApprovals(ctx context.Context, a *apply, in *csInput, signed []*signv
 // the approvals are sufficient (plans/19). Else the operations are rolled back. content is the payload of the
 // revision hash; record writes the change set before the revision (the revision refers to it).
 func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approval, now int64, content []byte,
-	record func(*Review) error) (bool, *Review, error) {
+	breakGlass bool, record func(*Review) error) (bool, *Review, error) {
 	all := append(append([]approval{}, recorded...), fresh...)
 	// Four-eyes uses the state before the change: else a change that removes the second admin would pass alone.
 	fe, err := fourEyesBefore(ctx, a, in.net.id, all)
@@ -210,7 +210,8 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 			return false, nil, err
 		}
 	}
-	if rv.Risk >= RiskHigh && fe.required && fe.approvers < 2 {
+	// Break-glass (ADR-0035): a root approval replaces the second owner or admin.
+	if rv.Risk >= RiskHigh && fe.required && fe.approvers < 2 && !breakGlass {
 		_, err := a.tx.ExecContext(ctx, `ROLLBACK TO settle`)
 		if err == nil {
 			_, err = a.tx.ExecContext(ctx, `RELEASE settle`)
@@ -291,7 +292,7 @@ func applyChangeSetV2(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
-	applied, rv, err := settle(ctx, a, in, nil, approvals, p.GetTimeMs(), a.env.GetPayload(), func(rv *Review) error {
+	applied, rv, err := settle(ctx, a, in, nil, approvals, p.GetTimeMs(), a.env.GetPayload(), false, func(rv *Review) error {
 		return insertChangeSet(ctx, a, in, "applied", rv.Effects.Hash(), approvals)
 	})
 	if err != nil {

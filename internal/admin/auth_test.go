@@ -2,9 +2,10 @@ package admin
 
 import (
 	"context"
-	"errors"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -37,7 +38,10 @@ func TestMain(m *testing.M) {
 }
 
 // owner starts a node, joins the owner's device and returns a client for the operating-system user alice.
-func owner(t *testing.T) *Client {
+func owner(t *testing.T) *Client { t.Helper(); return ownerWith(t, nil) }
+
+// ownerWith is owner with an offline root (nil: none).
+func ownerWith(t *testing.T, root sign.Signer) *Client {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -48,7 +52,7 @@ func owner(t *testing.T) *Client {
 	dir := t.TempDir()
 	res, err := servernode.Init(context.Background(), servernode.InitOptions{Dir: dir, Logger: quiet,
 		Network: server.NetworkParams{Name: "home", NodeName: "n1", OwnerLogin: "alice", Endpoints: []string{"192.0.2.1:4242"},
-			Cidr4: netip.MustParsePrefix("10.87.0.0/16")},
+			Cidr4: netip.MustParsePrefix("10.87.0.0/16"), Root: root},
 		NodeConfig: servernode.NodeConfig{Listen: addr, APIEndpoints: []string{"https://" + addr},
 			NebulaSocket: filepath.Join(dir, "neb.sock")}})
 	if err != nil {
@@ -278,7 +282,65 @@ func TestAgentSocket(t *testing.T) {
 
 // TestFourEyes: a high change of an owner waits for a second admin, who sees it and approves it (plans/19).
 func TestFourEyes(t *testing.T) {
-	alice := owner(t)
+	alice, bob, carolID := twoAdmins(t, nil)
+	ctx := context.Background()
+	// A high change (disable a user) waits for Bob.
+	_, err := alice.Submit(ctx, Op(&raftv1.SetUserState{UserId: carolID, State: "disabled"}))
+
+	var pe *ProposedError
+	if !errors.As(err, &pe) {
+		t.Fatalf("high change: %v, want a proposal", err)
+	}
+	list, err := bob.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_UNSPECIFIED)
+	if err != nil || len(list) != 1 || list[0].GetEffects().GetRiskClass() != apiv1.RiskClass_RISK_CLASS_HIGH {
+		t.Fatalf("proposals for bob: %v %v", list, err)
+	}
+	var reviewed *apiv1.Effects
+	bob.Confirm = func(e *apiv1.Effects) error { reviewed = e; return nil }
+	r, err := bob.Decide(ctx, pe.ID, true)
+	if err != nil || r.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED || r.GetRevision() == 0 {
+		t.Fatalf("bob approves: %v %v", r, err)
+	}
+	if reviewed == nil || len(reviewed.GetEffectsHash()) != 32 {
+		t.Error("bob did not see the review")
+	}
+	users, err := userStates(ctx, alice)
+	if err != nil || users["carol"] != "disabled" {
+		t.Errorf("carol: %v %v", users, err)
+	}
+	// A rejection by Bob ends a proposal.
+	_, err = alice.Submit(ctx, Op(&raftv1.SetUserRoles{UserId: carolID, Roles: []string{"viewer"}}))
+	if !errors.As(err, &pe) {
+		t.Fatalf("critical change: %v, want a proposal", err)
+	}
+	if r, err := bob.Decide(ctx, pe.ID, false); err != nil || r.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED {
+		t.Errorf("bob rejects: %v %v", r, err)
+	}
+	if _, err := bob.Decide(ctx, pe.ID, true); err == nil {
+		t.Error("approval of a rejected change set")
+	}
+}
+
+func userStates(ctx context.Context, c *Client) (map[string]string, error) {
+	out := map[string]string{}
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.ListUsers(ctx, connect.NewRequest(&apiv1.ListUsersRequest{}))
+		if err != nil {
+			return err
+		}
+		for _, u := range resp.Msg.GetUsers() {
+			out[u.GetLogin()] = u.GetState()
+		}
+		return nil
+	})
+	return out, err
+}
+
+// twoAdmins starts a network (with an offline root, or none), with Alice (owner) and Bob (admin), both logged in
+// with a step-up, and a user Carol without roles (plans/19).
+func twoAdmins(t *testing.T, root sign.Signer) (*Client, *Client, string) {
+	t.Helper()
+	alice := ownerWith(t, root)
 	ctx := context.Background()
 	setup := func(c *Client, login string) {
 		t.Helper()
@@ -313,58 +375,32 @@ func TestFourEyes(t *testing.T) {
 	}
 	bob := newClient(t, b, "bob")
 	setup(bob, "bob")
-
-	// A high change (disable a user) waits for Bob.
 	carolID, _ := alice.NewID(ids.User)
 	if _, err := alice.Submit(ctx, Op(&raftv1.CreateUser{Id: carolID, Login: "carol", DisplayName: "Carol"})); err != nil {
 		t.Fatal(err)
 	}
-	_, err = alice.Submit(ctx, Op(&raftv1.SetUserState{UserId: carolID, State: "disabled"}))
+	return alice, bob, carolID
+}
+
+// TestBreakGlassAPI: Alice approves a high change alone with the offline root (ADR-0035); the node records an alert.
+func TestBreakGlassAPI(t *testing.T) {
+	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	alice, _, carolID := twoAdmins(t, sign.NewEd25519Signer(priv))
+	ctx := context.Background()
+	_, err := alice.Submit(ctx, Op(&raftv1.SetUserState{UserId: carolID, State: "disabled"}))
 	var pe *ProposedError
 	if !errors.As(err, &pe) {
 		t.Fatalf("high change: %v, want a proposal", err)
 	}
-	list, err := bob.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_UNSPECIFIED)
-	if err != nil || len(list) != 1 || list[0].GetEffects().GetRiskClass() != apiv1.RiskClass_RISK_CLASS_HIGH {
-		t.Fatalf("proposals for bob: %v %v", list, err)
+	_, other, _ := ed25519.GenerateKey(rand.Reader)
+	if _, err := alice.BreakGlass(ctx, pe.ID, other); err == nil {
+		t.Fatal("break-glass with another key")
 	}
-	var reviewed *apiv1.Effects
-	bob.Confirm = func(e *apiv1.Effects) error { reviewed = e; return nil }
-	r, err := bob.Decide(ctx, pe.ID, true)
-	if err != nil || r.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED || r.GetRevision() == 0 {
-		t.Fatalf("bob approves: %v %v", r, err)
+	r, err := alice.BreakGlass(ctx, pe.ID, priv)
+	if err != nil || r.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
+		t.Fatalf("break-glass: %v %v", r, err)
 	}
-	if reviewed == nil || len(reviewed.GetEffectsHash()) != 32 {
-		t.Error("bob did not see the review")
-	}
-	users, err := userStates(ctx, alice)
-	if err != nil || users["carol"] != "disabled" {
+	if users, err := userStates(ctx, alice); err != nil || users["carol"] != "disabled" {
 		t.Errorf("carol: %v %v", users, err)
 	}
-	// A rejection by Bob ends a proposal.
-	_, err = alice.Submit(ctx, Op(&raftv1.SetUserRoles{UserId: bobID, Roles: []string{"viewer"}}))
-	if !errors.As(err, &pe) {
-		t.Fatalf("critical change: %v, want a proposal", err)
-	}
-	if r, err := bob.Decide(ctx, pe.ID, false); err != nil || r.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED {
-		t.Errorf("bob rejects: %v %v", r, err)
-	}
-	if _, err := bob.Decide(ctx, pe.ID, true); err == nil {
-		t.Error("approval of a rejected change set")
-	}
-}
-
-func userStates(ctx context.Context, c *Client) (map[string]string, error) {
-	out := map[string]string{}
-	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
-		resp, err := s.ListUsers(ctx, connect.NewRequest(&apiv1.ListUsersRequest{}))
-		if err != nil {
-			return err
-		}
-		for _, u := range resp.Msg.GetUsers() {
-			out[u.GetLogin()] = u.GetState()
-		}
-		return nil
-	})
-	return out, err
 }

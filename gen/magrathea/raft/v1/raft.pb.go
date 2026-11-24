@@ -511,9 +511,12 @@ func (x *ProposeChangeSet) GetTimeMs() int64 {
 // An approval or a rejection of a proposed change set (plans/19). When the approvals are sufficient, the FSM applies
 // the change set. Signed (envelope) by the approver.
 type ApproveChangeSet struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Approval      *v1.Signed             `protobuf:"bytes,1,opt,name=approval,proto3" json:"approval,omitempty"`
-	TimeMs        int64                  `protobuf:"varint,2,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"` // set by the leader
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Approval *v1.Signed             `protobuf:"bytes,1,opt,name=approval,proto3" json:"approval,omitempty"`
+	TimeMs   int64                  `protobuf:"varint,2,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"` // set by the leader
+	// Break-glass (ADR-0035): an approval body with an empty user ID, signed by the offline root key (purpose
+	// "break-glass"). With it, the approval of an owner is sufficient for a high or critical change set.
+	RootApproval  *v1.Signed `protobuf:"bytes,3,opt,name=root_approval,json=rootApproval,proto3" json:"root_approval,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -562,11 +565,19 @@ func (x *ApproveChangeSet) GetTimeMs() int64 {
 	return 0
 }
 
+func (x *ApproveChangeSet) GetRootApproval() *v1.Signed {
+	if x != nil {
+		return x.RootApproval
+	}
+	return nil
+}
+
 type ApplyChangeSet struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ChangeSet     *v1.Signed             `protobuf:"bytes,1,opt,name=change_set,json=changeSet,proto3" json:"change_set,omitempty"`
 	Approvals     []*v1.Signed           `protobuf:"bytes,2,rep,name=approvals,proto3" json:"approvals,omitempty"`
-	TimeMs        int64                  `protobuf:"varint,3,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"` // set by the leader: expiry check and revision time
+	TimeMs        int64                  `protobuf:"varint,3,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`                  // set by the leader: expiry check and revision time
+	RootApproval  *v1.Signed             `protobuf:"bytes,4,opt,name=root_approval,json=rootApproval,proto3" json:"root_approval,omitempty"` // break-glass: part of the revision hash (ApproveChangeSet)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -620,6 +631,13 @@ func (x *ApplyChangeSet) GetTimeMs() int64 {
 		return x.TimeMs
 	}
 	return 0
+}
+
+func (x *ApplyChangeSet) GetRootApproval() *v1.Signed {
+	if x != nil {
+		return x.RootApproval
+	}
+	return nil
 }
 
 // Domain operations in a change set. Each change of the replicated configuration is one of these.
@@ -3123,15 +3141,17 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\n" +
 	"change_set\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\tchangeSet\x127\n" +
 	"\tapprovals\x18\x02 \x03(\v2\x19.magrathea.sign.v1.SignedR\tapprovals\x12\x17\n" +
-	"\atime_ms\x18\x03 \x01(\x03R\x06timeMs\"b\n" +
+	"\atime_ms\x18\x03 \x01(\x03R\x06timeMs\"\xa2\x01\n" +
 	"\x10ApproveChangeSet\x125\n" +
 	"\bapproval\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\bapproval\x12\x17\n" +
-	"\atime_ms\x18\x02 \x01(\x03R\x06timeMs\"\x9c\x01\n" +
+	"\atime_ms\x18\x02 \x01(\x03R\x06timeMs\x12>\n" +
+	"\rroot_approval\x18\x03 \x01(\v2\x19.magrathea.sign.v1.SignedR\frootApproval\"\xdc\x01\n" +
 	"\x0eApplyChangeSet\x128\n" +
 	"\n" +
 	"change_set\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\tchangeSet\x127\n" +
 	"\tapprovals\x18\x02 \x03(\v2\x19.magrathea.sign.v1.SignedR\tapprovals\x12\x17\n" +
-	"\atime_ms\x18\x03 \x01(\x03R\x06timeMs\"\x80\b\n" +
+	"\atime_ms\x18\x03 \x01(\x03R\x06timeMs\x12>\n" +
+	"\rroot_approval\x18\x04 \x01(\v2\x19.magrathea.sign.v1.SignedR\frootApproval\"\x80\b\n" +
 	"\tOperation\x12@\n" +
 	"\vcreate_user\x18\x01 \x01(\v2\x1d.magrathea.raft.v1.CreateUserH\x00R\n" +
 	"createUser\x12G\n" +
@@ -3410,42 +3430,44 @@ var file_magrathea_raft_v1_raft_proto_depIdxs = []int32{
 	43, // 5: magrathea.raft.v1.ProposeChangeSet.change_set:type_name -> magrathea.sign.v1.Signed
 	43, // 6: magrathea.raft.v1.ProposeChangeSet.approvals:type_name -> magrathea.sign.v1.Signed
 	43, // 7: magrathea.raft.v1.ApproveChangeSet.approval:type_name -> magrathea.sign.v1.Signed
-	43, // 8: magrathea.raft.v1.ApplyChangeSet.change_set:type_name -> magrathea.sign.v1.Signed
-	43, // 9: magrathea.raft.v1.ApplyChangeSet.approvals:type_name -> magrathea.sign.v1.Signed
-	9,  // 10: magrathea.raft.v1.Operation.create_user:type_name -> magrathea.raft.v1.CreateUser
-	10, // 11: magrathea.raft.v1.Operation.set_user_roles:type_name -> magrathea.raft.v1.SetUserRoles
-	11, // 12: magrathea.raft.v1.Operation.set_user_state:type_name -> magrathea.raft.v1.SetUserState
-	12, // 13: magrathea.raft.v1.Operation.create_group:type_name -> magrathea.raft.v1.CreateGroup
-	13, // 14: magrathea.raft.v1.Operation.delete_group:type_name -> magrathea.raft.v1.DeleteGroup
-	14, // 15: magrathea.raft.v1.Operation.set_group_members:type_name -> magrathea.raft.v1.SetGroupMembers
-	15, // 16: magrathea.raft.v1.Operation.put_profile:type_name -> magrathea.raft.v1.PutProfile
-	16, // 17: magrathea.raft.v1.Operation.set_policy:type_name -> magrathea.raft.v1.SetPolicy
-	17, // 18: magrathea.raft.v1.Operation.create_token:type_name -> magrathea.raft.v1.CreateToken
-	18, // 19: magrathea.raft.v1.Operation.revoke_token:type_name -> magrathea.raft.v1.RevokeToken
-	19, // 20: magrathea.raft.v1.Operation.approve_device:type_name -> magrathea.raft.v1.ApproveDevice
-	20, // 21: magrathea.raft.v1.Operation.set_device_groups:type_name -> magrathea.raft.v1.SetDeviceGroups
-	21, // 22: magrathea.raft.v1.Operation.set_device_state:type_name -> magrathea.raft.v1.SetDeviceState
-	22, // 23: magrathea.raft.v1.Operation.rename_device:type_name -> magrathea.raft.v1.RenameDevice
-	24, // 24: magrathea.raft.v1.RecordIssuedCerts.certs:type_name -> magrathea.raft.v1.IssuedCert
-	26, // 25: magrathea.raft.v1.RecordAuditEvents.events:type_name -> magrathea.raft.v1.AuditEvent
-	28, // 26: magrathea.raft.v1.RecordTOTPSteps.steps:type_name -> magrathea.raft.v1.TotpStep
-	43, // 27: magrathea.raft.v1.PublishManifest.manifest:type_name -> magrathea.sign.v1.Signed
-	43, // 28: magrathea.raft.v1.InitNetwork.manifest:type_name -> magrathea.sign.v1.Signed
-	9,  // 29: magrathea.raft.v1.InitNetwork.owner:type_name -> magrathea.raft.v1.CreateUser
-	17, // 30: magrathea.raft.v1.InitNetwork.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
-	43, // 31: magrathea.raft.v1.SetOwnCredential.change:type_name -> magrathea.sign.v1.Signed
-	43, // 32: magrathea.raft.v1.CredentialChange.session:type_name -> magrathea.sign.v1.Signed
-	34, // 33: magrathea.raft.v1.CredentialChange.records:type_name -> magrathea.raft.v1.CredentialRecord
-	36, // 34: magrathea.raft.v1.CredentialSecret.password:type_name -> magrathea.raft.v1.PasswordHash
-	37, // 35: magrathea.raft.v1.CredentialSecret.recovery:type_name -> magrathea.raft.v1.RecoveryCodes
-	43, // 36: magrathea.raft.v1.RotateDeviceKeys.rotation:type_name -> magrathea.sign.v1.Signed
-	43, // 37: magrathea.raft.v1.RevokeSession.revocation:type_name -> magrathea.sign.v1.Signed
-	8,  // 38: magrathea.raft.v1.OperationList.operations:type_name -> magrathea.raft.v1.Operation
-	39, // [39:39] is the sub-list for method output_type
-	39, // [39:39] is the sub-list for method input_type
-	39, // [39:39] is the sub-list for extension type_name
-	39, // [39:39] is the sub-list for extension extendee
-	0,  // [0:39] is the sub-list for field type_name
+	43, // 8: magrathea.raft.v1.ApproveChangeSet.root_approval:type_name -> magrathea.sign.v1.Signed
+	43, // 9: magrathea.raft.v1.ApplyChangeSet.change_set:type_name -> magrathea.sign.v1.Signed
+	43, // 10: magrathea.raft.v1.ApplyChangeSet.approvals:type_name -> magrathea.sign.v1.Signed
+	43, // 11: magrathea.raft.v1.ApplyChangeSet.root_approval:type_name -> magrathea.sign.v1.Signed
+	9,  // 12: magrathea.raft.v1.Operation.create_user:type_name -> magrathea.raft.v1.CreateUser
+	10, // 13: magrathea.raft.v1.Operation.set_user_roles:type_name -> magrathea.raft.v1.SetUserRoles
+	11, // 14: magrathea.raft.v1.Operation.set_user_state:type_name -> magrathea.raft.v1.SetUserState
+	12, // 15: magrathea.raft.v1.Operation.create_group:type_name -> magrathea.raft.v1.CreateGroup
+	13, // 16: magrathea.raft.v1.Operation.delete_group:type_name -> magrathea.raft.v1.DeleteGroup
+	14, // 17: magrathea.raft.v1.Operation.set_group_members:type_name -> magrathea.raft.v1.SetGroupMembers
+	15, // 18: magrathea.raft.v1.Operation.put_profile:type_name -> magrathea.raft.v1.PutProfile
+	16, // 19: magrathea.raft.v1.Operation.set_policy:type_name -> magrathea.raft.v1.SetPolicy
+	17, // 20: magrathea.raft.v1.Operation.create_token:type_name -> magrathea.raft.v1.CreateToken
+	18, // 21: magrathea.raft.v1.Operation.revoke_token:type_name -> magrathea.raft.v1.RevokeToken
+	19, // 22: magrathea.raft.v1.Operation.approve_device:type_name -> magrathea.raft.v1.ApproveDevice
+	20, // 23: magrathea.raft.v1.Operation.set_device_groups:type_name -> magrathea.raft.v1.SetDeviceGroups
+	21, // 24: magrathea.raft.v1.Operation.set_device_state:type_name -> magrathea.raft.v1.SetDeviceState
+	22, // 25: magrathea.raft.v1.Operation.rename_device:type_name -> magrathea.raft.v1.RenameDevice
+	24, // 26: magrathea.raft.v1.RecordIssuedCerts.certs:type_name -> magrathea.raft.v1.IssuedCert
+	26, // 27: magrathea.raft.v1.RecordAuditEvents.events:type_name -> magrathea.raft.v1.AuditEvent
+	28, // 28: magrathea.raft.v1.RecordTOTPSteps.steps:type_name -> magrathea.raft.v1.TotpStep
+	43, // 29: magrathea.raft.v1.PublishManifest.manifest:type_name -> magrathea.sign.v1.Signed
+	43, // 30: magrathea.raft.v1.InitNetwork.manifest:type_name -> magrathea.sign.v1.Signed
+	9,  // 31: magrathea.raft.v1.InitNetwork.owner:type_name -> magrathea.raft.v1.CreateUser
+	17, // 32: magrathea.raft.v1.InitNetwork.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
+	43, // 33: magrathea.raft.v1.SetOwnCredential.change:type_name -> magrathea.sign.v1.Signed
+	43, // 34: magrathea.raft.v1.CredentialChange.session:type_name -> magrathea.sign.v1.Signed
+	34, // 35: magrathea.raft.v1.CredentialChange.records:type_name -> magrathea.raft.v1.CredentialRecord
+	36, // 36: magrathea.raft.v1.CredentialSecret.password:type_name -> magrathea.raft.v1.PasswordHash
+	37, // 37: magrathea.raft.v1.CredentialSecret.recovery:type_name -> magrathea.raft.v1.RecoveryCodes
+	43, // 38: magrathea.raft.v1.RotateDeviceKeys.rotation:type_name -> magrathea.sign.v1.Signed
+	43, // 39: magrathea.raft.v1.RevokeSession.revocation:type_name -> magrathea.sign.v1.Signed
+	8,  // 40: magrathea.raft.v1.OperationList.operations:type_name -> magrathea.raft.v1.Operation
+	41, // [41:41] is the sub-list for method output_type
+	41, // [41:41] is the sub-list for method input_type
+	41, // [41:41] is the sub-list for extension type_name
+	41, // [41:41] is the sub-list for extension extendee
+	0,  // [0:41] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_raft_v1_raft_proto_init() }

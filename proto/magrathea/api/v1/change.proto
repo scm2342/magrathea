@@ -100,6 +100,7 @@ message SubmitChangeSetResponse {
 
 message ApproveChangeSetRequest {
   magrathea.sign.v1.Signed approval = 1;
+  magrathea.sign.v1.Signed root_approval = 2; // break-glass (ADR-0035): signed by the offline root key
 }
 
 message ApproveChangeSetResponse {

@@ -25,9 +25,11 @@ type adminNet struct {
 	owner party
 }
 
-func newAdminNet(t testing.TB) *adminNet {
+func newAdminNet(t testing.TB) *adminNet { t.Helper(); return newAdminNetWith(t, nil) }
+
+func newAdminNetWith(t testing.TB, edit func(*fixture)) *adminNet {
 	t.Helper()
-	n := newNet(t)
+	n := newNetWith(t, edit)
 	key, _, err := sign.GenerateEd25519()
 	if err != nil {
 		t.Fatal(err)

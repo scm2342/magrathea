@@ -29,6 +29,7 @@ const (
 	auditChangeProposed   = "change_set.proposed"
 	auditChangeApproved   = "change_set.approved"
 	auditChangeRejectedBy = "change_set.rejected_by"
+	auditBreakGlass       = "alert.break_glass"
 	auditJoinDescriptor   = "join_descriptor.made"
 	auditDeviceEnrolled   = "device.enrolled"
 	auditKeysRotated      = "device.keys_rotated"

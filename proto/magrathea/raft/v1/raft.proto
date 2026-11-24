@@ -80,12 +80,16 @@ message ProposeChangeSet {
 message ApproveChangeSet {
   magrathea.sign.v1.Signed approval = 1;
   int64 time_ms = 2; // set by the leader
+  // Break-glass (ADR-0035): an approval body with an empty user ID, signed by the offline root key (purpose
+  // "break-glass"). With it, the approval of an owner is sufficient for a high or critical change set.
+  magrathea.sign.v1.Signed root_approval = 3;
 }
 
 message ApplyChangeSet {
   magrathea.sign.v1.Signed change_set = 1;
   repeated magrathea.sign.v1.Signed approvals = 2;
   int64 time_ms = 3; // set by the leader: expiry check and revision time
+  magrathea.sign.v1.Signed root_approval = 4; // break-glass: part of the revision hash (ApproveChangeSet)
 }
 
 // Domain operations in a change set. Each change of the replicated configuration is one of these.

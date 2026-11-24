@@ -383,7 +383,8 @@ func (c *changeService) ApproveChangeSet(ctx context.Context, req *connect.Reque
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT id FROM change_sets WHERE hash = ?`, ap.GetChangeSetHash()).Scan(&id); err != nil {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no change set with this hash"))
 	}
-	payload, err := proto.Marshal(&raftv1.ApproveChangeSet{Approval: req.Msg.GetApproval(), TimeMs: s.cfg.Now().UnixMilli()})
+	payload, err := proto.Marshal(&raftv1.ApproveChangeSet{Approval: req.Msg.GetApproval(), TimeMs: s.cfg.Now().UnixMilli(),
+		RootApproval: req.Msg.GetRootApproval()})
 	if err != nil {
 		return nil, err
 	}
@@ -402,6 +403,12 @@ func (c *changeService) ApproveChangeSet(ctx context.Context, req *connect.Reque
 	action := auditChangeApproved
 	if ap.GetDecision() == raftv1.Approval_DECISION_REJECT {
 		action = auditChangeRejectedBy
+	}
+	if req.Msg.GetRootApproval() != nil {
+		// Break-glass (ADR-0035): all admins must see it.
+		action = auditBreakGlass
+		s.log.Warn("alert: break-glass approval with the offline root", "change_set", id, "user", user, "revision", rev)
+		s.metrics.alerts.WithLabelValues("break_glass").Inc()
 	}
 	s.audit(ctx, user, action, id, map[string]any{"device": deviceFrom(ctx).id, "state": state.String(), "revision": rev})
 	return connect.NewResponse(&apiv1.ApproveChangeSetResponse{State: state, Revision: rev}), nil

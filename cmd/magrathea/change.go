@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	"crypto/ed25519"
 	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +17,8 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/rootkey"
+	"golang.org/x/term"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -84,10 +89,25 @@ func changeMain(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	case "approve", "reject":
-		if fs.NArg() != 2 {
+		sub := flag.NewFlagSet("magrathea change "+fs.Arg(0), flag.ContinueOnError)
+		sub.SetOutput(stderr)
+		rootFile := sub.String("root-key", "", "break-glass (ADR-0035): approve as an owner with the offline root key in this file")
+		passFile := sub.String("root-passphrase-file", "", "file with the passphrase of the root key (default: ask)")
+		if err := sub.Parse(fs.Args()[1:]); err != nil || sub.NArg() != 1 || (*rootFile != "" && fs.Arg(0) != "approve") {
 			return usage()
 		}
-		r, err := c.Decide(ctx, fs.Arg(1), fs.Arg(0) == "approve")
+		id := sub.Arg(0)
+		var r *apiv1.ApproveChangeSetResponse
+		if *rootFile != "" {
+			key, kerr := loadRootKey(*rootFile, *passFile, stderr)
+			if kerr != nil {
+				return fail(kerr)
+			}
+			fmt.Fprintln(stdout, "Break-glass: the approval with the offline root replaces a second owner or admin. All admins see an alert.")
+			r, err = c.BreakGlass(ctx, id, key)
+		} else {
+			r, err = c.Decide(ctx, id, fs.Arg(0) == "approve")
+		}
 		if err != nil {
 			return fail(err)
 		}
@@ -181,4 +201,35 @@ func showChangeSet(ctx context.Context, c *admin.Client, id string, stdout io.Wr
 			time.UnixMilli(ap.GetTimeMs()).UTC().Format(time.RFC3339))
 	}
 	return 0
+}
+
+// loadRootKey decrypts the offline root key (internal/rootkey) with the passphrase from a file or from the terminal.
+func loadRootKey(file, passFile string, stderr io.Writer) (ed25519.PrivateKey, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	var pass string
+	if passFile != "" {
+		b, err := os.ReadFile(passFile)
+		if err != nil {
+			return nil, err
+		}
+		pass = strings.TrimRight(string(b), "\r\n")
+	} else {
+		fmt.Fprint(stderr, "Passphrase of the offline root key: ")
+		f, ok := stdin.(*os.File)
+		if ok && term.IsTerminal(int(f.Fd())) {
+			b, err := term.ReadPassword(int(f.Fd()))
+			fmt.Fprintln(stderr)
+			if err != nil {
+				return nil, err
+			}
+			pass = string(b)
+		} else {
+			line, _ := bufio.NewReader(stdin).ReadString('\n')
+			pass = strings.TrimRight(line, "\r\n")
+		}
+	}
+	return rootkey.Decrypt(data, pass)
 }

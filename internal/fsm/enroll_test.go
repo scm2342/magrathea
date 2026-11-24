@@ -25,9 +25,15 @@ type testNet struct {
 	log   [][]byte // all applied entries, in order
 }
 
-func newNet(t testing.TB) *testNet {
+func newNet(t testing.TB) *testNet { t.Helper(); return newNetWith(t, nil) }
+
+// newNetWith is newNet with a change of the fixture (for example, withRoot).
+func newNetWith(t testing.TB, edit func(*fixture)) *testNet {
 	t.Helper()
 	f := newFixture(t)
+	if edit != nil {
+		edit(f)
+	}
 	data, fp := f.build()
 	m, db := newFSM(t, fp)
 	n := &testNet{t: t, f: f, m: m, db: db, now: f.now.UnixMilli()}

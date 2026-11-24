@@ -1,12 +1,14 @@
 package fsm
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -34,7 +36,7 @@ func applyProposeChangeSet(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
-	applied, rv, err := settle(ctx, a, in, nil, approvals, now, a.env.GetPayload(), func(rv *Review) error {
+	applied, rv, err := settle(ctx, a, in, nil, approvals, now, a.env.GetPayload(), false, func(rv *Review) error {
 		return insertChangeSet(ctx, a, in, "applied", rv.Effects.Hash(), approvals)
 	})
 	if err != nil || applied {
@@ -98,7 +100,14 @@ func applyApproveChangeSet(ctx context.Context, a *apply) error {
 		id, ap.user).Scan(&n); err != nil {
 		return err
 	}
-	if n > 0 {
+	breakGlass := p.GetRootApproval() != nil
+	if breakGlass {
+		if err := verifyRootApproval(ctx, a, in, ap, p.GetRootApproval()); err != nil {
+			return err
+		}
+	}
+	// An owner who approved already (for example, the author) can approve again with the root (break-glass).
+	if n > 0 && !breakGlass {
 		return reject("user %s already decided on change set %s", ap.user, id)
 	}
 	if ap.body.GetDecision() == raftv1.Approval_DECISION_REJECT {
@@ -112,14 +121,32 @@ func applyApproveChangeSet(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
+	if n > 0 { // break-glass of an owner who approved already: the new approval replaces the recorded one
+		var keep []approval
+		var keepSigned []*signv1.Signed
+		for i, r := range recorded.approvals {
+			if r.user != ap.user {
+				keep, keepSigned = append(keep, r), append(keepSigned, recorded.signed[i])
+			}
+		}
+		recorded.approvals, recorded.signed = keep, keepSigned
+	}
 	all := append(append([]*signv1.Signed{}, recorded.signed...), p.GetApproval())
 	content, err := proto.MarshalOptions{Deterministic: true}.Marshal(&raftv1.ApplyChangeSet{ChangeSet: signedCS,
-		Approvals: all, TimeMs: now})
+		Approvals: all, TimeMs: now, RootApproval: p.GetRootApproval()})
 	if err != nil {
 		return err
 	}
-	applied, _, err := settle(ctx, a, in, recorded.approvals, []approval{ap}, now, content, func(*Review) error {
-		if err := insertApproval(ctx, a, id, ap); err != nil {
+	record := func() error {
+		if n > 0 {
+			_, err := a.tx.ExecContext(ctx, `UPDATE change_set_approvals SET signed = ?, time_ms = ? WHERE change_set_id = ? AND user_id = ?`,
+				ap.signed, ap.body.GetTimeMs(), id, ap.user)
+			return err
+		}
+		return insertApproval(ctx, a, id, ap)
+	}
+	applied, _, err := settle(ctx, a, in, recorded.approvals, []approval{ap}, now, content, breakGlass, func(*Review) error {
+		if err := record(); err != nil {
 			return err
 		}
 		_, err := a.tx.ExecContext(ctx, `UPDATE change_sets SET state = 'applied' WHERE id = ?`, id)
@@ -129,7 +156,57 @@ func applyApproveChangeSet(ctx context.Context, a *apply) error {
 		return err
 	}
 	// Not yet sufficient: the approval waits with the proposal (settle rolled the operations back).
-	return insertApproval(ctx, a, id, ap)
+	return record()
+}
+
+// verifyRootApproval checks a break-glass approval (ADR-0035): signed by the offline root key of the current
+// manifest (purpose break-glass), for the same change set, base revision and effects as the approval of the owner,
+// without a user. The approver must be an active owner.
+func verifyRootApproval(ctx context.Context, a *apply, in *csInput, ap approval, root *signv1.Signed) error {
+	var raw []byte
+	if err := a.tx.QueryRowContext(ctx, `SELECT signed FROM manifests WHERE network_id = ? ORDER BY version DESC LIMIT 1`,
+		in.net.id).Scan(&raw); err != nil {
+		return err
+	}
+	signedM, m := &signv1.Signed{}, &signv1.Manifest{}
+	if err := proto.Unmarshal(raw, signedM); err != nil {
+		return err
+	}
+	if err := proto.Unmarshal(signedM.GetBody(), m); err != nil {
+		return err
+	}
+	if len(m.GetRootPubkey()) == 0 {
+		return reject("break-glass: the network has no offline root")
+	}
+	if err := sign.VerifyAll(sign.PurposeBreakGlass, root, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519,
+		Key: m.GetRootPubkey()}); err != nil {
+		return reject("break-glass: signature of the offline root: %v", err)
+	}
+	body := &raftv1.Approval{}
+	if err := proto.Unmarshal(root.GetBody(), body); err != nil {
+		return reject("break-glass: malformed root approval")
+	}
+	switch {
+	case body.GetUserId() != "":
+		return reject("break-glass: the root approval has a user")
+	case !bytes.Equal(body.GetChangeSetHash(), in.hash[:]) || body.GetBaseRevision() != in.cs.GetBaseRevision() ||
+		!bytes.Equal(body.GetEffectsHash(), ap.body.GetEffectsHash()):
+		return reject("break-glass: the root approval is for another change set, base revision or effects")
+	case body.GetDecision() != raftv1.Approval_DECISION_APPROVE || ap.body.GetDecision() != raftv1.Approval_DECISION_APPROVE:
+		return reject("break-glass: the decision is not approve")
+	}
+	roles, err := userRoles(ctx, a, ap.user)
+	if err != nil {
+		return err
+	}
+	var state string
+	if err := a.tx.QueryRowContext(ctx, `SELECT state FROM users WHERE id = ?`, ap.user).Scan(&state); err != nil {
+		return err
+	}
+	if !roles["owner"] || state != "active" {
+		return reject("break-glass: only an active owner can use the offline root")
+	}
+	return nil
 }
 
 func cs(s *signv1.Signed) *raftv1.ChangeSet {

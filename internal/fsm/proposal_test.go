@@ -125,3 +125,69 @@ func TestProposals(t *testing.T) {
 	mustApply(t, n.apply(data))
 	wantReject(t, n.apply(n.decide(bob, id, approve, true, n.now+2000)), "expired")
 }
+
+// decideRoot returns an ApproveChangeSet of p with a break-glass approval signed by root (ADR-0035).
+func (n *adminNet) decideRoot(p party, id string, root sign.Signer, edit func(*raftv1.Approval)) []byte {
+	t := n.t
+	t.Helper()
+	env := &raftv1.Envelope{}
+	if err := proto.Unmarshal(n.decide(p, id, raftv1.Approval_DECISION_APPROVE, true, n.now), env); err != nil {
+		t.Fatal(err)
+	}
+	pl := &raftv1.ApproveChangeSet{}
+	if err := proto.Unmarshal(env.GetPayload(), pl); err != nil {
+		t.Fatal(err)
+	}
+	body := &raftv1.Approval{}
+	if err := proto.Unmarshal(pl.GetApproval().GetBody(), body); err != nil {
+		t.Fatal(err)
+	}
+	rb := proto.Clone(body).(*raftv1.Approval)
+	rb.UserId, rb.Session = "", nil
+	if edit != nil {
+		edit(rb)
+	}
+	signed, err := sign.SignMessage(sign.PurposeBreakGlass, rb, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl.RootApproval = signed
+	env.Payload, _ = proto.Marshal(pl)
+	out, _ := proto.Marshal(env)
+	return out
+}
+
+// TestBreakGlass: an owner approves a high change set alone with the offline root (ADR-0035).
+func TestBreakGlass(t *testing.T) {
+	n := newAdminNetWith(t, func(f *fixture) { f.withRoot() })
+	root := n.f.root
+	bob := n.addUser("bob", "admin")
+	carol := n.addUser("carol")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserState{UserId: n.owner.user, State: "active"},
+		&raftv1.SetUserState{UserId: bob.user, State: "active"}, &raftv1.SetUserState{UserId: carol.user, State: "active"}), nil)))
+	data, id := n.propose(n.owner, ops(&raftv1.SetUserState{UserId: carol.user, State: "disabled"}), v2{stepUp: true})
+	mustApply(t, n.apply(data))
+	if n.state(id) != "proposed" {
+		t.Fatalf("proposal: %s", n.state(id))
+	}
+	stranger, _, _ := sign.GenerateEd25519()
+	wantReject(t, n.apply(n.decideRoot(n.owner, id, stranger, nil)), "signature of the offline root")
+	wantReject(t, n.apply(n.decideRoot(n.owner, id, root, func(a *raftv1.Approval) { a.UserId = bob.user })), "has a user")
+	wantReject(t, n.apply(n.decideRoot(n.owner, id, root, func(a *raftv1.Approval) { a.EffectsHash = make([]byte, 32) })),
+		"another change set")
+	wantReject(t, n.apply(n.decideRoot(bob, id, root, nil)), "only an active owner")
+	rev := n.revision()
+	mustApply(t, n.apply(n.decideRoot(n.owner, id, root, nil)))
+	if n.state(id) != "applied" || n.revision() != rev+1 {
+		t.Errorf("break-glass: %s, revision %d", n.state(id), n.revision())
+	}
+
+	// Without an offline root, there is no break-glass path.
+	m := newAdminNet(t)
+	b2 := m.addUser("bob", "admin")
+	mustApply(t, m.apply(m.changeSet(m.owner, ops(&raftv1.SetUserState{UserId: m.owner.user, State: "active"},
+		&raftv1.SetUserState{UserId: b2.user, State: "active"}), nil)))
+	data, id = m.propose(m.owner, ops(&raftv1.SetUserRoles{UserId: b2.user, Roles: []string{"viewer"}}), v2{stepUp: true})
+	mustApply(t, m.apply(data))
+	wantReject(t, m.apply(m.decideRoot(m.owner, id, stranger, nil)), "no offline root")
+}
