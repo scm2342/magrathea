@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -33,7 +35,8 @@ func (c *Client) Nodes(ctx context.Context) (*apiv1.ListNodesResponse, error) {
 
 // AddNode adds the server node of the request text (MGN1:…) with the role (voter or nonvoter) (plans/23,
 // question 95). The next manifest with the node is signed by the offline root (root; necessary when the network
-// has one), else by the single voter. The change set is critical (step-up, four-eyes). It returns the revision.
+// has one). Without a root, a majority of the voter nodes signs it after the approvals; AddNode waits for it up to
+// one minute. The change set is critical (step-up, four-eyes). It returns the revision.
 func (c *Client) AddNode(ctx context.Context, requestText, role string, root ed25519.PrivateKey) (uint64, error) {
 	signedReq, req, err := nodejoin.Parse(requestText)
 	if err != nil {
@@ -76,7 +79,7 @@ func (c *Client) AddNode(ctx context.Context, requestText, role string, root ed2
 	if err != nil {
 		return 0, err
 	}
-	var signedM *signv1.Signed
+	signedM := &signv1.Signed{Body: body} // without a root: the voters sign it after the approvals (plans/23)
 	switch {
 	case len(chain.Current().GetRootPubkey()) > 0 && root == nil:
 		return 0, errors.New("admin: the network has an offline root: give its key (-root-key) to sign the manifest with the new node")
@@ -84,16 +87,37 @@ func (c *Client) AddNode(ctx context.Context, requestText, role string, root ed2
 		if signedM, err = sign.Sign(sign.PurposeManifest, body, sign.NewEd25519Signer(root)); err != nil {
 			return 0, err
 		}
-	default:
-		if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
-			resp, err := s.SignNodeManifest(ctx, connect.NewRequest(&apiv1.SignNodeManifestRequest{Body: body}))
-			if err == nil {
-				signedM = resp.Msg.GetManifest()
-			}
-			return err
-		}); err != nil {
+	}
+	rev, err := c.Submit(ctx, Op(&raftv1.AddNode{Request: signedReq, Role: role, Manifest: signedM}))
+	var se *SigningError
+	if !errors.As(err, &se) {
+		return rev, err
+	}
+	return c.waitApplied(ctx, se, time.Minute)
+}
+
+// waitApplied waits until the voter nodes signed the manifest of the change set and it is applied. After the time
+// limit, it returns the SigningError: the change set continues to wait.
+func (c *Client) waitApplied(ctx context.Context, se *SigningError, limit time.Duration) (uint64, error) {
+	deadline := time.Now().Add(limit)
+	for time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		case <-time.After(time.Second):
+		}
+		g, err := c.ChangeSet(ctx, se.ID)
+		if err != nil {
 			return 0, err
 		}
+		switch g.GetState() {
+		case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
+			return g.GetRevision(), nil
+		case apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING:
+			continue
+		}
+		return 0, fmt.Errorf("admin: change set %s is %s", se.ID,
+			strings.ToLower(strings.TrimPrefix(g.GetState().String(), "CHANGE_SET_STATE_")))
 	}
-	return c.Submit(ctx, Op(&raftv1.AddNode{Request: signedReq, Role: role, Manifest: signedM}))
+	return 0, se
 }

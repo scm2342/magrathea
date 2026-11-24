@@ -67,6 +67,8 @@ enum ChangeSetState {
   CHANGE_SET_STATE_REJECTED = 3;
   CHANGE_SET_STATE_EXPIRED = 4;
   CHANGE_SET_STATE_CONFLICT = 5;
+  // Approved; the manifest in it waits for the signatures of a majority of the voters (plans/23).
+  CHANGE_SET_STATE_SIGNING = 6;
 }
 
 message Effects {
@@ -117,6 +119,7 @@ message GetChangeSetResponse {
   ChangeSetState state = 2;
   Effects effects = 3;
   repeated magrathea.sign.v1.Signed approvals = 4;
+  uint64 revision = 5; // when applied
 }
 
 message ListChangeSetsRequest {

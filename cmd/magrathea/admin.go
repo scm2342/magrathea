@@ -104,6 +104,12 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 				"  magrathea change show %s; magrathea change approve %s\n", pe.ID, pe.ID, pe.ID)
 			return nil
 		}
+		var se *admin.SigningError
+		if errors.As(err, &se) {
+			fmt.Fprintf(stdout, "Approved: change set %s. Its cluster manifest waits for the signatures of the voter "+
+				"nodes; they sign it automatically when they are reachable (magrathea change show %s).\n", se.ID, se.ID)
+			return nil
+		}
 		if err == nil {
 			fmt.Fprintf(stdout, "Applied: revision %d\n", rev)
 		}

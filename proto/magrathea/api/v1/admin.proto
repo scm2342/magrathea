@@ -4,7 +4,6 @@ syntax = "proto3";
 package magrathea.api.v1;
 
 import "magrathea/api/v1/enroll.proto";
-import "magrathea/sign/v1/sign.proto";
 
 option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
 
@@ -21,9 +20,6 @@ service AdminService {
   rpc ExplainReachability(ExplainReachabilityRequest) returns (ExplainReachabilityResponse);
   // The server nodes: the state and the Raft membership (plans/23).
   rpc ListNodes(ListNodesRequest) returns (ListNodesResponse);
-  // Without an offline root: the signature of this node (a voter) on the next manifest with one new node, when
-  // this node alone is the majority of the voters (plans/23). Owners and admins.
-  rpc SignNodeManifest(SignNodeManifestRequest) returns (SignNodeManifestResponse);
   // The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
   // token value; only its hash is in the state. The value is not stored and not logged.
   rpc MakeJoinDescriptor(MakeJoinDescriptorRequest) returns (MakeJoinDescriptorResponse);
@@ -209,10 +205,3 @@ message ListNodesResponse {
   string fingerprint = 5; // the network fingerprint (hex; `server join -fingerprint`)
 }
 
-message SignNodeManifestRequest {
-  bytes body = 1; // the next manifest
-}
-
-message SignNodeManifestResponse {
-  magrathea.sign.v1.Signed manifest = 1;
-}

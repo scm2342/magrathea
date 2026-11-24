@@ -327,7 +327,11 @@ func (c *changeService) SubmitChangeSet(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, err
 	}
-	if state == apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
+	if state == apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING {
+		s.log.Info("change set approved; its manifest waits for the voters", "change_set", cs.GetId(), "author", user)
+		s.audit(ctx, user, auditChangeProposed, cs.GetId(), map[string]any{"device": deviceFrom(ctx).id,
+			"operations": len(cs.GetOperations()), "waits_for": "manifest signatures"})
+	} else if state == apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
 		s.log.Info("change set proposed", "change_set", cs.GetId(), "author", user, "origin", cs.GetOrigin())
 		details := map[string]any{"device": deviceFrom(ctx).id, "operations": len(cs.GetOperations())}
 		if cs.GetOrigin() != "" {
@@ -374,6 +378,8 @@ func (s *Server) changeSetState(ctx context.Context, id string) (apiv1.ChangeSet
 		return apiv1.ChangeSetState_CHANGE_SET_STATE_EXPIRED, 0, nil
 	case base != current:
 		return apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT, 0, nil
+	case state == "approved": // the manifest waits for the signatures of the voters (plans/23)
+		return apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING, 0, nil
 	}
 	return apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED, 0, nil
 }
@@ -429,7 +435,7 @@ func (c *changeService) ApproveChangeSet(ctx context.Context, req *connect.Reque
 
 // getChangeSet returns a change set with its state, approvals, and for a proposed change set its review now.
 func (s *Server) getChangeSet(ctx context.Context, id string, review bool) (*apiv1.GetChangeSetResponse, error) {
-	state, _, err := s.changeSetState(ctx, id)
+	state, rev, err := s.changeSetState(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -438,7 +444,7 @@ func (s *Server) getChangeSet(ctx context.Context, id string, review bool) (*api
 		Scan(&signedRaw, &effects); err != nil {
 		return nil, err
 	}
-	resp := &apiv1.GetChangeSetResponse{State: state, ChangeSet: &signv1.Signed{}, Effects: &apiv1.Effects{EffectsHash: effects}}
+	resp := &apiv1.GetChangeSetResponse{State: state, Revision: rev, ChangeSet: &signv1.Signed{}, Effects: &apiv1.Effects{EffectsHash: effects}}
 	if err := proto.Unmarshal(signedRaw, resp.ChangeSet); err != nil {
 		return nil, err
 	}

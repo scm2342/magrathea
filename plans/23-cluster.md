@@ -38,8 +38,10 @@ offline root, because the admin does not know the keys of the new node at the in
    the network has two or more owners or admins; break-glass as in 19). The FSM checks the manifest with the rules
    of the agents (16): the next version, the previous hash, the current nodes and the new node, and the signature
    of the root, or of the majority of the voters.
-3. Without an offline root, a majority of the voters of the current manifest must sign it. With one voter, the
-   client asks that node to sign it (`SignNodeManifest`) before it sends the change set. With more voters, the nodes sign it in a round (step 0.6d).
+3. Without an offline root, a majority of the voters of the current manifest must sign it. The client sends the
+   manifest without a signature. After the approvals, the change set waits in the state "approved"; each voter
+   node signs the manifest automatically (`SignManifest`), and the FSM applies the change set when a majority
+   signed (step 0.6d2).
 4. When the change set is applied, the leader adds the node to Raft (`AddVoter` or `AddNonvoter`).
 5. On the new host, `sudo magrathea server join -fingerprint <hex> https://<node>:<API port>` gets the manifest
    chain from that node, checks it against the network fingerprint (`magrathea admin node list` shows it), and
@@ -108,8 +110,6 @@ offline root, because the admin does not know the keys of the new node at the in
   - Without `-nonvoter`, the new node is a voter (the `voter_target` rule comes in 0.6d).
   - The leader adds a new node to Raft as a non-voter first. When the node is reachable for 10 s, the leader
     promotes a voter of the state to a Raft voter. Thus a new node that is not ready does not stop the quorum.
-  - Without an offline root, `SignNodeManifest` lets the single voter sign the next manifest; with more voters,
-    a network without an offline root cannot add a node until the signature round of 0.6d.
   - `server join` gets the manifests over TLS without a pin: the fingerprint and the signatures are the trust.
     It writes the chain into `trust/` (the peers before the state exists) and `node.json` with `join: true`.
   - The configuration of a server node has the other nodes in `static_host_map` and as lighthouses.
@@ -131,8 +131,21 @@ offline root, because the admin does not know the keys of the new node at the in
     - An operation with an unknown field next to a known operation is rejected: two versions could read it
       differently. Rule for the development: a new field that changes the result of the FSM needs a new
       operation or a new command version, not only a new field.
-  - 0.6d2: voter management, promote, demote and remove.
-  - 0.6d3: the signature round of the voters without an offline root.
+  - 0.6d2 (done): the signature round of the voters without an offline root. Technical defaults:
+    - A change set can change the cluster manifest only once (one manifest operation).
+    - Without an offline root, the manifest in the operation can be without signatures. When the approvals are
+      sufficient, but the signatures of the voters are not, the change set goes to the state "approved" (API:
+      `CHANGE_SET_STATE_SIGNING`), and the FSM rolls its operations back.
+    - Each node that is a voter of the current manifest looks for approved change sets (each 10 s and after each
+      Raft change). It signs the manifest body (purpose `manifest`) and sends the node-signed command
+      `SignManifest` with its signature and its time. The FSM checks the signer (a voter of the current manifest),
+      the signature, and the change set again (expiry, base revision, effects of the approvals), stores the
+      signature, and applies the change set when the signatures are a majority of the voters.
+    - Thus a node signs a manifest only after the approvals (four-eyes; break-glass is with the root, which signs
+      the manifest itself). The 0.6c function `SignNodeManifest`, which signed before the approvals, is removed.
+    - A change set that waits for signatures can get a conflict (another change set came first) or can expire;
+      then the author makes it again. `admin node add` waits for the signatures for one minute.
+  - 0.6d3: voter management, promote, demote and remove.
   - 0.6d4: credential nodes and the login on all nodes.
 - 0.6e: operation without quorum: IP pool leases, local token counters, `max_replica_staleness`, the replication
   of the issue logs and audit logs, the comparison and the alert.

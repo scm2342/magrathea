@@ -1,9 +1,7 @@
 package server
 
 import (
-	"bytes"
 	"context"
-	"crypto/ed25519"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -113,51 +111,6 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 	return connect.NewResponse(resp), rows.Err()
 }
 
-// SignNodeManifest signs the next manifest with one new node (plans/23), without an offline root, when this node
-// is the only voter (the majority alone). With more voters, the voters sign in a round (step 0.6d).
-func (a *adminService) SignNodeManifest(ctx context.Context, req *connect.Request[apiv1.SignNodeManifestRequest]) (*connect.Response[apiv1.SignNodeManifestResponse], error) {
-	s := a.s
-	if _, err := s.caller(ctx, adminRoles); err != nil {
-		return nil, err
-	}
-	chain, err := s.currentChain(ctx)
-	if err != nil {
-		return nil, err
-	}
-	cur := chain.Current()
-	refuse := func(format string, args ...any) error {
-		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(format, args...))
-	}
-	if len(cur.GetRootPubkey()) > 0 {
-		return nil, refuse("the network has an offline root: sign the manifest with the root key (-root-key)")
-	}
-	voters := manifest.Voters(cur)
-	if len(voters) != 1 || !bytes.Equal(voters[0].Key, s.cfg.NodeKey.Public().(ed25519.PublicKey)) {
-		return nil, refuse("only the single voter signs the manifest alone; with more voters, the voters sign in a round (not in this version)")
-	}
-	next := &signv1.Manifest{}
-	if err := proto.Unmarshal(req.Msg.GetBody(), next); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("malformed manifest"))
-	}
-	want := proto.Clone(cur).(*signv1.Manifest)
-	if len(next.GetNodes()) != len(cur.GetNodes())+1 {
-		return nil, refuse("the manifest must add exactly one node")
-	}
-	want.Nodes = append(want.Nodes, next.GetNodes()[len(next.GetNodes())-1])
-	body, err := chain.Next(want)
-	if err != nil {
-		return nil, err
-	}
-	if !bytes.Equal(body, req.Msg.GetBody()) {
-		return nil, refuse("the manifest is not the next manifest with one new node")
-	}
-	signed, err := sign.Sign(sign.PurposeManifest, body, s.signer)
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&apiv1.SignNodeManifestResponse{Manifest: signed}), nil
-}
-
 // Version is the version of the binary (set by main). The node reports it with its features (plans/23).
 var Version = "dev"
 
@@ -188,4 +141,82 @@ func (s *Server) ReportVersion(ctx context.Context) error {
 	}
 	s.log.Info("version reported", "version", Version, "features", len(features))
 	return nil
+}
+
+// SignManifests signs, as a voter of the current manifest, the cluster manifests of the approved change sets
+// (plans/23, the signature round without an offline root). The FSM put them into the state "approved" only after
+// the approvals; it applies a change set when a majority of the voters signed. It returns the number of
+// signatures.
+func (s *Server) SignManifests(ctx context.Context) (int, error) {
+	var manifests int
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM manifests`).Scan(&manifests); err != nil || manifests == 0 {
+		return 0, err // a new node before the snapshot
+	}
+	chain, err := s.currentChain(ctx)
+	if err != nil {
+		return 0, err
+	}
+	voter := false
+	for _, n := range chain.Current().GetNodes() {
+		voter = voter || (n.GetId() == s.cfg.NodeID && n.GetRole() == signv1.ManifestNode_ROLE_VOTER)
+	}
+	if !voter {
+		return 0, nil
+	}
+	now := s.cfg.Now().UnixMilli()
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, signed FROM change_sets
+		WHERE state = 'approved' AND expires_ms > ? AND base_revision = (SELECT coalesce(max(number), 0) FROM revisions)
+		AND id NOT IN (SELECT change_set_id FROM manifest_signatures WHERE node_id = ?) ORDER BY created_ms`, now, s.cfg.NodeID)
+	if err != nil {
+		return 0, err
+	}
+	type pending struct {
+		id   string
+		body []byte
+	}
+	var todo []pending
+	for rows.Next() {
+		var id string
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		signed, cs := &signv1.Signed{}, &raftv1.ChangeSet{}
+		if proto.Unmarshal(raw, signed) != nil || proto.Unmarshal(signed.GetBody(), cs) != nil {
+			continue
+		}
+		for _, op := range cs.GetOperations() {
+			if m := fsm.ManifestOf(op); m != nil {
+				todo = append(todo, pending{id, m.GetBody()})
+			}
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	done := 0
+	for _, p := range todo {
+		sig, err := sign.Sign(sign.PurposeManifest, p.body, s.signer)
+		if err != nil {
+			return done, err
+		}
+		entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_SIGN_MANIFEST,
+			&raftv1.SignManifest{ChangeSetId: p.id, Signature: sig.GetSignatures()[0], TimeMs: now})
+		if err != nil {
+			return done, err
+		}
+		res, err := s.cfg.Raft.Apply(ctx, entry)
+		if err != nil {
+			return done, err
+		}
+		if res.Rejected() {
+			s.log.Warn("manifest signature rejected", "change_set", p.id, "reason", res.Reason)
+			continue
+		}
+		s.log.Info("manifest signed", "change_set", p.id)
+		done++
+	}
+	return done, nil
 }

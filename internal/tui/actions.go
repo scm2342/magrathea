@@ -402,6 +402,8 @@ func (m *model) decide(d *admin.Decoded, approve bool) tea.Cmd {
 				return res, nil
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED:
 				return result{notice: title + ": rejected."}, nil
+			case apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING:
+				return result{notice: title + ": approved; the cluster manifest waits for the signatures of the voter nodes."}, nil
 			}
 			return result{notice: title + ": recorded; it waits for more approvals."}, nil
 		}}

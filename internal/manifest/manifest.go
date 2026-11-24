@@ -59,25 +59,36 @@ func New(v1 *signv1.Signed, fingerprint []byte) (*Chain, error) {
 
 // Append verifies the next manifest and adds it to the chain.
 func (c *Chain) Append(next *signv1.Signed) error {
-	cur := c.Current()
 	// Verify with the keys of the current manifest before parsing (plans/16).
-	if err := verifyBy(cur, next); err != nil {
+	if err := verifyBy(c.Current(), next); err != nil {
 		return err
 	}
-	m := &signv1.Manifest{}
-	if err := proto.Unmarshal(next.GetBody(), m); err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalid, err)
-	}
-	prev := sha256.Sum256(c.signed[len(c.signed)-1].GetBody())
-	if m.GetVersion() != cur.GetVersion()+1 || !bytes.Equal(m.GetPrevHash(), prev[:]) {
-		return ErrSequence
-	}
-	if err := validate(m, cur); err != nil {
+	m, err := c.CheckNext(next)
+	if err != nil {
 		return err
 	}
 	c.signed = append(c.signed, next)
 	c.parsed = append(c.parsed, m)
 	return nil
+}
+
+// CheckNext parses the next manifest and checks its content and its place in the chain, without its signatures.
+// Use it only for a body from an authenticated source (the FSM: a signed change set, plans/23); a client verifies
+// the signatures first (Append).
+func (c *Chain) CheckNext(next *signv1.Signed) (*signv1.Manifest, error) {
+	cur := c.Current()
+	m := &signv1.Manifest{}
+	if err := proto.Unmarshal(next.GetBody(), m); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	prev := sha256.Sum256(c.signed[len(c.signed)-1].GetBody())
+	if m.GetVersion() != cur.GetVersion()+1 || !bytes.Equal(m.GetPrevHash(), prev[:]) {
+		return nil, ErrSequence
+	}
+	if err := validate(m, cur); err != nil {
+		return nil, err
+	}
+	return m, nil
 }
 
 // Current returns the newest manifest.

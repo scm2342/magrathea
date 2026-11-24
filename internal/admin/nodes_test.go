@@ -113,3 +113,30 @@ func TestAddServerNode(t *testing.T) {
 		}
 	}
 }
+
+// TestAddServerNodeWithoutRoot (plans/23): without an offline root, the client sends the manifest without a
+// signature; the change set waits as approved until the voter (the first node) signs it, then it is applied.
+func TestAddServerNodeWithoutRoot(t *testing.T) {
+	first := ownerNode(t, nil)
+	alice := first.c
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	dir := t.TempDir()
+	text, err := servernode.PrepareJoin(servernode.PrepareOptions{Dir: dir, Name: "n2", NebulaEndpoints: []string{"192.0.2.2:4242"},
+		NodeConfig: servernode.NodeConfig{Listen: "127.0.0.1:1", APIPort: 1, APIEndpoints: []string{"https://127.0.0.1:1"},
+			NebulaSocket: filepath.Join(dir, "neb.sock")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev, err := alice.AddNode(ctx, text, "nonvoter", nil)
+	if err != nil || rev == 0 {
+		t.Fatalf("add node: revision %d, %v", rev, err)
+	}
+	nodes, err := alice.Nodes(ctx)
+	if err != nil || len(nodes.GetNodes()) != 2 || nodes.GetManifestVersion() != 2 || nodes.GetOfflineRoot() {
+		t.Fatalf("nodes: %v %v", nodes, err)
+	}
+	if _, err := servernode.Join(ctx, dir, "https://"+first.addr, first.fingerprint); err != nil {
+		t.Fatalf("join: %v", err)
+	}
+}

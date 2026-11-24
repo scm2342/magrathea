@@ -198,8 +198,8 @@ sudo nixos-rebuild switch
 ```
 
 This makes the users `magrathea` and `magrathea-nebula`, the units `magrathea-server` and
-`magrathea-server-nebula`, the commands `magrathea-server-init` and `magrathea-server-join`, and opens TCP and UDP 4242. The units wait: they
-start when the network exists.
+`magrathea-server-nebula`, the commands `magrathea-server-init` and `magrathea-server-join`, and opens TCP and UDP
+4242. The units wait: they start when the network exists.
 
 **1b. Other Linux (systemd).** In the unpacked release:
 
@@ -380,8 +380,8 @@ works only on the first node until a later step.
    The command shows the request as `MGN1:` text, also in the file
    `/var/lib/magrathea-server/join-request.mgnode`.
 
-2. Copy the request file to your device as `n2.mgnode`. Add the node. This is a critical change set (step-up, and the approval of a
-   second owner or admin when the network has one). With an offline root, give its key:
+2. Copy the request file to your device as `n2.mgnode`. Add the node. This is a critical change set (step-up, and
+   the approval of a second owner or admin when the network has one). With an offline root, give its key:
 
    ```sh
    magrathea admin node add -root-key root.key n2.mgnode
@@ -389,7 +389,9 @@ works only on the first node until a later step.
    ```
 
    `-nonvoter` adds a node that has a copy of the state but does not vote. `node list` shows the network
-   fingerprint, and the Raft role and the version of each node.
+   fingerprint, and the Raft role and the version of each node. Without an offline root, the voter nodes sign the
+   new cluster manifest after the approvals. Until a majority of them signed it, the change set has the state
+   `signing`.
 
 To upgrade a cluster, upgrade one node after the other. A new function that needs a new version of the state
 machine works only when all nodes have the new version. Until then, Magrathea refuses the change and shows the old

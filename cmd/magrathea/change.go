@@ -139,6 +139,8 @@ func changeMain(args []string, stdout, stderr io.Writer) int {
 			}
 		case apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED:
 			fmt.Fprintln(stdout, "Rejected.")
+		case apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING:
+			fmt.Fprintln(stdout, "Approved. The cluster manifest of the change set waits for the signatures of the voter nodes.")
 		default:
 			fmt.Fprintln(stdout, "Approved. The change set still waits for the approval of a second owner or admin.")
 		}

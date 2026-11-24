@@ -3,6 +3,8 @@ package fsm
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
+	"errors"
 	"net/url"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -67,27 +69,17 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 		return reject("the CA of the node is in use")
 	}
 
-	// The next manifest: the chain of the state, then the new manifest with the rules of the agents.
-	chain, err := loadChain(ctx, c.apply, c.net.id)
-	if err != nil {
-		return err
-	}
-	prev := chain.Current()
-	if err := chain.Append(o.GetManifest()); err != nil {
-		return reject("the manifest with the new node: %v", err)
-	}
-	next := chain.Current()
+	// The next manifest: the current manifest with the new node.
 	role := signv1.ManifestNode_ROLE_VOTER
 	if o.GetRole() == "nonvoter" {
 		role = signv1.ManifestNode_ROLE_NONVOTER
 	}
-	want := append(append([]*signv1.ManifestNode{}, prev.GetNodes()...), &signv1.ManifestNode{Id: req.GetNodeId(),
-		Name: req.GetName(), Role: role, ApiPubkey: req.GetApiPubkey(), TlsSpkiHash: req.GetTlsSpkiHash(),
-		CaCertificate: req.GetCaCertificate(), Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints()})
-	if len(next.GetNodes()) != len(want) || !proto.Equal(&signv1.Manifest{RootPubkey: next.GetRootPubkey(),
-		Nodes: next.GetNodes(), RemovedCaFingerprints: next.GetRemovedCaFingerprints()}, &signv1.Manifest{
-		RootPubkey: prev.GetRootPubkey(), Nodes: want, RemovedCaFingerprints: prev.GetRemovedCaFingerprints()}) {
-		return reject("the manifest is not the current manifest with the new node")
+	if err := c.nextManifest(ctx, o.GetManifest(), "the current manifest with the new node", func(m *signv1.Manifest) {
+		m.Nodes = append(m.Nodes, &signv1.ManifestNode{Id: req.GetNodeId(), Name: req.GetName(), Role: role,
+			ApiPubkey: req.GetApiPubkey(), TlsSpkiHash: req.GetTlsSpkiHash(), CaCertificate: req.GetCaCertificate(),
+			Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints()})
+	}); err != nil {
+		return err
 	}
 
 	// The host number: the smallest free number of the nodes (1 to 15; devices start at 16).
@@ -115,18 +107,12 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 	if err != nil {
 		return err
 	}
-	signedM, err := proto.MarshalOptions{Deterministic: true}.Marshal(o.GetManifest())
-	if err != nil {
-		return err
-	}
-	bodyHash := sha256.Sum256(o.GetManifest().GetBody())
 	for _, s := range []stmt{
 		{`INSERT INTO nodes VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'active', ?)`, []any{req.GetNodeId(), c.net.id, req.GetName(),
 			o.GetRole(), ip4.String(), ip6.String(), req.GetApiPubkey(), req.GetTlsSpkiHash(), c.now}},
 		{`INSERT INTO ip_allocations VALUES (?, ?, NULL, ?, NULL)`, []any{c.net.id, host, req.GetNodeId()}},
 		{`INSERT INTO node_cas VALUES (?, ?, ?, ?, ?, 'active')`, []any{caFP, c.net.id, req.GetNodeId(),
 			req.GetCaCertificate(), ca.NotAfter().UnixMilli()}},
-		{`INSERT INTO manifests VALUES (?, ?, ?, ?)`, []any{c.net.id, next.GetVersion(), signedM, bodyHash[:]}},
 	} {
 		if err := c.exec(ctx, s.q, s.args...); err != nil {
 			return err
@@ -136,6 +122,84 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 		if err := c.exec(ctx, `INSERT INTO node_endpoints VALUES (?, ?)`, req.GetNodeId(), e); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// nextManifest checks the manifest of a manifest operation (plans/23): the next version of the chain of the
+// state, equal to the current manifest with the change edit. It stores it when it is signed by the offline root or
+// by a majority of the voters: the signatures in the operation and the signatures of the voters in the state
+// (SignManifest). Without an offline root and without enough signatures, the change set waits as approved
+// (c.signing); with an offline root, the root must have signed it.
+func (c *changeSet) nextManifest(ctx context.Context, op *signv1.Signed, what string, edit func(*signv1.Manifest)) error {
+	if c.manifestOps++; c.manifestOps > 1 {
+		return reject("a change set can change the cluster manifest only once")
+	}
+	chain, err := loadChain(ctx, c.apply, c.net.id)
+	if err != nil {
+		return err
+	}
+	prev := chain.Current()
+	next, err := chain.CheckNext(op)
+	if err != nil {
+		return reject("the manifest: %v", err)
+	}
+	want := proto.Clone(prev).(*signv1.Manifest)
+	edit(want)
+	if !proto.Equal(&signv1.Manifest{RootPubkey: next.GetRootPubkey(), Nodes: next.GetNodes(),
+		RemovedCaFingerprints: next.GetRemovedCaFingerprints()}, &signv1.Manifest{RootPubkey: want.GetRootPubkey(),
+		Nodes: want.GetNodes(), RemovedCaFingerprints: want.GetRemovedCaFingerprints()}) {
+		return reject("the manifest is not %s", what)
+	}
+	signed := &signv1.Signed{Body: op.GetBody(), Signatures: append([]*signv1.Signature{}, op.GetSignatures()...)}
+	stored, err := manifestSignatures(ctx, c.apply, c.id)
+	if err != nil {
+		return err
+	}
+	signed.Signatures = append(signed.Signatures, stored...)
+	if err := chain.Append(signed); err != nil {
+		if len(prev.GetRootPubkey()) == 0 && errors.Is(err, sign.ErrMissingSignatures) {
+			c.signing = true
+			return nil
+		}
+		return reject("the manifest: %v", err)
+	}
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(signed)
+	if err != nil {
+		return err
+	}
+	bodyHash := sha256.Sum256(signed.GetBody())
+	return c.exec(ctx, `INSERT INTO manifests VALUES (?, ?, ?, ?)`, c.net.id, next.GetVersion(), raw, bodyHash[:])
+}
+
+// manifestSignatures returns the signatures of the voters for the manifest of the change set id (SignManifest).
+func manifestSignatures(ctx context.Context, a *apply, id string) ([]*signv1.Signature, error) {
+	rows, err := a.tx.QueryContext(ctx, `SELECT signature FROM manifest_signatures WHERE change_set_id = ? ORDER BY node_id`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*signv1.Signature
+	for rows.Next() {
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		s := &signv1.Signature{}
+		if err := proto.Unmarshal(raw, s); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// ManifestOf returns the manifest of a manifest operation (nil for other operations): the voters sign it
+// (plans/23).
+func ManifestOf(op *raftv1.Operation) *signv1.Signed {
+	switch o := op.GetOp().(type) {
+	case *raftv1.Operation_AddNode:
+		return o.AddNode.GetManifest()
 	}
 	return nil
 }
@@ -181,4 +245,102 @@ func loadChain(ctx context.Context, a *apply, networkID string) (*manifest.Chain
 		return nil, reject("no manifest")
 	}
 	return chain, nil
+}
+
+// applySignManifest records the signature of a voter for the manifest of an approved change set (plans/23). When
+// a majority of the voters of the current manifest signed it, the change set is applied with its recorded
+// approvals. A voter signs only a change set in the state "approved": the approvals came first.
+func applySignManifest(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.SignManifest{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed SignManifest")
+	}
+	now := p.GetTimeMs()
+	if now <= 0 {
+		return reject("time_ms not set")
+	}
+	var state string
+	var signedRaw []byte
+	err = a.tx.QueryRowContext(ctx, `SELECT state, signed FROM change_sets WHERE id = ? AND network_id = ?`,
+		p.GetChangeSetId(), net.id).Scan(&state, &signedRaw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return reject("no change set %s", p.GetChangeSetId())
+	}
+	if err != nil {
+		return err
+	}
+	if state != "approved" {
+		return reject("change set %s is %s, not approved", p.GetChangeSetId(), state)
+	}
+	signedCS := &signv1.Signed{}
+	if err := proto.Unmarshal(signedRaw, signedCS); err != nil {
+		return err
+	}
+	// Expiry and base revision at this time, as for an approval.
+	in, err := verifyChangeSet(ctx, a, net, signedCS, now, cs(signedCS).GetAuthorUserId())
+	if err != nil {
+		return err
+	}
+	var body []byte
+	for _, op := range in.cs.GetOperations() {
+		if m := ManifestOf(op); m != nil {
+			body = m.GetBody()
+		}
+	}
+	if body == nil {
+		return reject("change set %s has no manifest", p.GetChangeSetId())
+	}
+	chain, err := loadChain(ctx, a, net.id)
+	if err != nil {
+		return err
+	}
+	var key []byte
+	for _, n := range chain.Current().GetNodes() {
+		if n.GetId() == a.env.GetSigner() && n.GetRole() == signv1.ManifestNode_ROLE_VOTER {
+			key = n.GetApiPubkey()
+		}
+	}
+	if key == nil {
+		return reject("node %s is not a voter of the current manifest", a.env.GetSigner())
+	}
+	if err := sign.VerifyAll(sign.PurposeManifest, &signv1.Signed{Body: body, Signatures: []*signv1.Signature{p.GetSignature()}},
+		sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}); err != nil {
+		return reject("manifest signature: %v", err)
+	}
+	if taken, err := (&changeSet{apply: a}).exists(ctx, `SELECT 1 FROM manifest_signatures WHERE change_set_id = ? AND node_id = ?`,
+		p.GetChangeSetId(), a.env.GetSigner()); err != nil {
+		return err
+	} else if taken {
+		return reject("node %s signed the manifest of change set %s already", a.env.GetSigner(), p.GetChangeSetId())
+	}
+	sigRaw, err := proto.MarshalOptions{Deterministic: true}.Marshal(p.GetSignature())
+	if err != nil {
+		return err
+	}
+	if _, err := a.tx.ExecContext(ctx, `INSERT INTO manifest_signatures VALUES (?, ?, ?)`, p.GetChangeSetId(),
+		a.env.GetSigner(), sigRaw); err != nil {
+		return err
+	}
+	// Apply the change set when the signatures are sufficient now.
+	recorded, err := recordedApprovals(ctx, a, in, p.GetChangeSetId())
+	if err != nil {
+		return err
+	}
+	content, err := proto.MarshalOptions{Deterministic: true}.Marshal(&raftv1.ApplyChangeSet{ChangeSet: signedCS,
+		Approvals: recorded.signed, TimeMs: now})
+	if err != nil {
+		return err
+	}
+	_, _, err = settle(ctx, a, in, recorded.approvals, nil, now, content, false, func(*Review) error {
+		_, err := a.tx.ExecContext(ctx, `UPDATE change_sets SET state = 'applied' WHERE id = ?`, p.GetChangeSetId())
+		return err
+	})
+	return err
 }

@@ -94,6 +94,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_ROTATE_DEVICE_KEYS:  {1: applyRotateDeviceKeys},
 	raftv1.CommandType_COMMAND_TYPE_RECORD_AUDIT_EVENTS: {1: applyRecordAuditEvents},
 	raftv1.CommandType_COMMAND_TYPE_REPORT_NODE_VERSION: {1: applyReportNodeVersion},
+	raftv1.CommandType_COMMAND_TYPE_SIGN_MANIFEST:       {1: applySignManifest},
 }
 
 // AppliedIndex returns the index and term of the last applied entry.

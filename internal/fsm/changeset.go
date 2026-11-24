@@ -33,6 +33,8 @@ type changeSet struct {
 	revision uint64 // the revision that this change set makes
 
 	policyChanged bool // SetPolicy was applied: check the policy after all operations
+	manifestOps   int  // operations that change the cluster manifest (at most one, plans/23)
+	signing       bool // the manifest waits for the signatures of the voters (settle: state "approved")
 }
 
 // applyChangeSet applies an approved change set as one revision (plans/11, plans/16). Version 1 checks:
@@ -169,6 +171,9 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 			}
 			return err
 		}
+	}
+	if c.signing {
+		return reject("the manifest needs the signatures of the voters: use ApplyChangeSet version 2")
 	}
 	if err := checkInvariants(ctx, a, net.id); err != nil {
 		return err

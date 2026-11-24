@@ -316,13 +316,20 @@ var stateMigrations = []Migration{
 			UNIQUE (network_id, name, type, value)
 		) STRICT`,
 	)},
-	// Release 0.6 (plans/23): the versions and features of the server nodes (the feature gate, question 97).
-	{Version: 4, Name: "node versions", Up: execAll(
+	// Release 0.6 (plans/23): the versions and features of the server nodes (the feature gate, question 97), and
+	// the signatures of the voters for the manifest of an approved change set (the signature round).
+	{Version: 4, Name: "cluster", Up: execAll(
 		`CREATE TABLE node_versions (
 			node_id        TEXT PRIMARY KEY REFERENCES nodes (id),
 			binary_version TEXT NOT NULL,
 			features       TEXT NOT NULL, -- sorted, one feature on each line
 			reported_index INTEGER NOT NULL
+		) STRICT`,
+		`CREATE TABLE manifest_signatures (
+			change_set_id TEXT NOT NULL REFERENCES change_sets (id),
+			node_id       TEXT NOT NULL REFERENCES nodes (id),
+			signature     BLOB NOT NULL, -- magrathea.sign.v1.Signature
+			PRIMARY KEY (change_set_id, node_id)
 		) STRICT`,
 	)},
 }

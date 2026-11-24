@@ -539,6 +539,12 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 			log.Error("node nebula", "error", err)
 		}
 		rt.reconcileMembers()
+		// The signature round (plans/23): this node signs the manifests of approved change sets as a voter.
+		sctx, scancel := context.WithTimeout(ctx, 10*time.Second)
+		if _, err := rt.srv.SignManifests(sctx); err != nil && ctx.Err() == nil {
+			log.Warn("manifest signatures", "error", err)
+		}
+		scancel()
 		select {
 		case <-ctx.Done():
 			// A stop is not a failure: after 5 s, the remaining connections are closed.

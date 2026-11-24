@@ -89,6 +89,8 @@ const (
 	ChangeSetState_CHANGE_SET_STATE_REJECTED    ChangeSetState = 3
 	ChangeSetState_CHANGE_SET_STATE_EXPIRED     ChangeSetState = 4
 	ChangeSetState_CHANGE_SET_STATE_CONFLICT    ChangeSetState = 5
+	// Approved; the manifest in it waits for the signatures of a majority of the voters (plans/23).
+	ChangeSetState_CHANGE_SET_STATE_SIGNING ChangeSetState = 6
 )
 
 // Enum value maps for ChangeSetState.
@@ -100,6 +102,7 @@ var (
 		3: "CHANGE_SET_STATE_REJECTED",
 		4: "CHANGE_SET_STATE_EXPIRED",
 		5: "CHANGE_SET_STATE_CONFLICT",
+		6: "CHANGE_SET_STATE_SIGNING",
 	}
 	ChangeSetState_value = map[string]int32{
 		"CHANGE_SET_STATE_UNSPECIFIED": 0,
@@ -108,6 +111,7 @@ var (
 		"CHANGE_SET_STATE_REJECTED":    3,
 		"CHANGE_SET_STATE_EXPIRED":     4,
 		"CHANGE_SET_STATE_CONFLICT":    5,
+		"CHANGE_SET_STATE_SIGNING":     6,
 	}
 )
 
@@ -876,6 +880,7 @@ type GetChangeSetResponse struct {
 	State         ChangeSetState         `protobuf:"varint,2,opt,name=state,proto3,enum=magrathea.api.v1.ChangeSetState" json:"state,omitempty"`
 	Effects       *Effects               `protobuf:"bytes,3,opt,name=effects,proto3" json:"effects,omitempty"`
 	Approvals     []*v11.Signed          `protobuf:"bytes,4,rep,name=approvals,proto3" json:"approvals,omitempty"`
+	Revision      uint64                 `protobuf:"varint,5,opt,name=revision,proto3" json:"revision,omitempty"` // when applied
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -936,6 +941,13 @@ func (x *GetChangeSetResponse) GetApprovals() []*v11.Signed {
 		return x.Approvals
 	}
 	return nil
+}
+
+func (x *GetChangeSetResponse) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
 }
 
 type ListChangeSetsRequest struct {
@@ -1110,13 +1122,14 @@ const file_magrathea_api_v1_change_proto_rawDesc = "" +
 	"\x05state\x18\x01 \x01(\x0e2 .magrathea.api.v1.ChangeSetStateR\x05state\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision\"9\n" +
 	"\x13GetChangeSetRequest\x12\"\n" +
-	"\rchange_set_id\x18\x01 \x01(\tR\vchangeSetId\"\xf6\x01\n" +
+	"\rchange_set_id\x18\x01 \x01(\tR\vchangeSetId\"\x92\x02\n" +
 	"\x14GetChangeSetResponse\x128\n" +
 	"\n" +
 	"change_set\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\tchangeSet\x126\n" +
 	"\x05state\x18\x02 \x01(\x0e2 .magrathea.api.v1.ChangeSetStateR\x05state\x123\n" +
 	"\aeffects\x18\x03 \x01(\v2\x19.magrathea.api.v1.EffectsR\aeffects\x127\n" +
-	"\tapprovals\x18\x04 \x03(\v2\x19.magrathea.sign.v1.SignedR\tapprovals\"\x8b\x01\n" +
+	"\tapprovals\x18\x04 \x03(\v2\x19.magrathea.sign.v1.SignedR\tapprovals\x12\x1a\n" +
+	"\brevision\x18\x05 \x01(\x04R\brevision\"\x8b\x01\n" +
 	"\x15ListChangeSetsRequest\x126\n" +
 	"\x05state\x18\x01 \x01(\x0e2 .magrathea.api.v1.ChangeSetStateR\x05state\x12\x1d\n" +
 	"\n" +
@@ -1131,14 +1144,15 @@ const file_magrathea_api_v1_change_proto_rawDesc = "" +
 	"\x0eRISK_CLASS_LOW\x10\x01\x12\x15\n" +
 	"\x11RISK_CLASS_MEDIUM\x10\x02\x12\x13\n" +
 	"\x0fRISK_CLASS_HIGH\x10\x03\x12\x17\n" +
-	"\x13RISK_CLASS_CRITICAL\x10\x04*\xcb\x01\n" +
+	"\x13RISK_CLASS_CRITICAL\x10\x04*\xe9\x01\n" +
 	"\x0eChangeSetState\x12 \n" +
 	"\x1cCHANGE_SET_STATE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19CHANGE_SET_STATE_PROPOSED\x10\x01\x12\x1c\n" +
 	"\x18CHANGE_SET_STATE_APPLIED\x10\x02\x12\x1d\n" +
 	"\x19CHANGE_SET_STATE_REJECTED\x10\x03\x12\x1c\n" +
 	"\x18CHANGE_SET_STATE_EXPIRED\x10\x04\x12\x1d\n" +
-	"\x19CHANGE_SET_STATE_CONFLICT\x10\x052\xcf\x05\n" +
+	"\x19CHANGE_SET_STATE_CONFLICT\x10\x05\x12\x1c\n" +
+	"\x18CHANGE_SET_STATE_SIGNING\x10\x062\xcf\x05\n" +
 	"\rChangeService\x12i\n" +
 	"\x10PreviewChangeSet\x12).magrathea.api.v1.PreviewChangeSetRequest\x1a*.magrathea.api.v1.PreviewChangeSetResponse\x12f\n" +
 	"\x0fSubmitChangeSet\x12(.magrathea.api.v1.SubmitChangeSetRequest\x1a).magrathea.api.v1.SubmitChangeSetResponse\x12i\n" +

@@ -202,10 +202,22 @@ func (p *Prepared) Submit(ctx context.Context) (uint64, error) {
 	}); err != nil {
 		return 0, fmt.Errorf("admin: change set: %w", err)
 	}
-	if resp.Msg.GetState() == apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
+	switch resp.Msg.GetState() {
+	case apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED:
 		return 0, &ProposedError{ID: resp.Msg.GetChangeSetId()}
+	case apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING:
+		return 0, &SigningError{ID: resp.Msg.GetChangeSetId()}
 	}
 	return resp.Msg.GetRevision(), nil
+}
+
+// SigningError is the result of Submit when the change set is approved, but its cluster manifest waits for the
+// signatures of the voters (plans/23). The voter nodes sign it automatically.
+type SigningError struct{ ID string }
+
+func (e *SigningError) Error() string {
+	return "change set " + e.ID + " is approved; its cluster manifest waits for the signatures of the voter nodes " +
+		"(magrathea change show " + e.ID + ")"
 }
 
 // ProposalLifetime is the time after which a proposed change set expires (plans/11, plans/19).

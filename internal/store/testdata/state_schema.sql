@@ -179,6 +179,14 @@ CREATE INDEX issued_certs_device ON issued_certs (device_id) WHERE device_id IS 
 -- index issued_certs_expiry
 CREATE INDEX issued_certs_expiry ON issued_certs (network_id, not_after_ms);
 
+-- table manifest_signatures
+CREATE TABLE manifest_signatures (
+			change_set_id TEXT NOT NULL REFERENCES change_sets (id),
+			node_id       TEXT NOT NULL REFERENCES nodes (id),
+			signature     BLOB NOT NULL, -- magrathea.sign.v1.Signature
+			PRIMARY KEY (change_set_id, node_id)
+		) STRICT;
+
 -- table manifests
 CREATE TABLE manifests (
 			network_id TEXT NOT NULL REFERENCES networks (id),

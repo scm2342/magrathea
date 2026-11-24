@@ -132,7 +132,8 @@ func TestAddNode(t *testing.T) {
 		"voter")), nil)), "exists")
 }
 
-// TestAddNodeWithoutRoot: without an offline root, the voters sign the manifest (one voter: the node).
+// TestAddNodeWithoutRoot: without an offline root, a manifest signed by the voters in the operation is applied at
+// once.
 func TestAddNodeWithoutRoot(t *testing.T) {
 	n := newAdminNet(t)
 	sreq, req := n.newNodeRequest("n2")
@@ -141,5 +142,89 @@ func TestAddNodeWithoutRoot(t *testing.T) {
 	var role string
 	if err := n.db.QueryRow(`SELECT role FROM nodes WHERE id = ?`, req.GetNodeId()).Scan(&role); err != nil || role != "nonvoter" {
 		t.Fatalf("role %q %v", role, err)
+	}
+}
+
+func (n *adminNet) signManifest(by sign.Signer, signer, csID string, body []byte) []byte {
+	m, _ := sign.Sign(sign.PurposeManifest, body, by)
+	s, _ := sign.SignMessage(sign.PurposeRaftCommand, &raftv1.SignManifest{ChangeSetId: csID,
+		Signature: m.GetSignatures()[0], TimeMs: n.now}, by)
+	data, _ := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_SIGN_MANIFEST,
+		Payload: s.Body, Signer: signer, Signatures: s.Signatures})
+	return data
+}
+
+// TestSignatureRound (plans/23): without an offline root and without the signatures of the voters, an approved
+// change set with a manifest waits as "approved"; the voters sign its manifest (SignManifest), then it is applied.
+func TestSignatureRound(t *testing.T) {
+	n := newAdminNet(t)
+	node := n.f.manifest.GetNodes()[0].GetId()
+	sreq, req := n.newNodeRequest("n2")
+	m := n.nextManifest(withNode(req, signv1.ManifestNode_ROLE_VOTER)) // no signature
+	// Version 1 can not wait for the signatures.
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.AddNode{Request: sreq, Role: "voter", Manifest: m}), nil)),
+		"use ApplyChangeSet version 2")
+	data, id := n.propose(n.owner, ops(&raftv1.AddNode{Request: sreq, Role: "voter", Manifest: m}), v2{stepUp: true})
+	mustApply(t, n.apply(data))
+	if state := n.state(id); state != "approved" {
+		t.Fatalf("change set %s: %q", id, state)
+	}
+	if count(t, n.db, "nodes") != 1 || count(t, n.db, "manifests") != 1 {
+		t.Fatal("the change set was applied before the signatures")
+	}
+	// Two manifest changes in one change set.
+	sreq3, req3 := n.newNodeRequest("n3")
+	m3 := n.nextManifest(withNode(req3, signv1.ManifestNode_ROLE_VOTER))
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.AddNode{Request: sreq, Role: "voter", Manifest: m},
+		&raftv1.AddNode{Request: sreq3, Role: "voter", Manifest: m3}), nil)), "only once")
+
+	// Rejections: not a node, a signature of another body, not a change set in "approved".
+	wantReject(t, n.apply(n.signManifest(n.owner.key, node, id, m.GetBody())), "signature")
+	wantReject(t, n.apply(n.signManifest(n.f.node, node, id, []byte("other"))), "manifest signature")
+	wantReject(t, n.apply(n.signManifest(n.f.node, node, "chs_none", m.GetBody())), "no change set")
+
+	// The signature of the voter: the change set is applied with the manifest and the signature.
+	mustApply(t, n.apply(n.signManifest(n.f.node, node, id, m.GetBody())))
+	if state := n.state(id); state != "applied" {
+		t.Fatalf("state %q", state)
+	}
+	for table, want := range map[string]int{"nodes": 2, "manifests": 2} {
+		if got := count(t, n.db, table); got != want {
+			t.Errorf("%s: %d rows, want %d", table, got, want)
+		}
+	}
+	var raw []byte
+	if err := n.db.QueryRow(`SELECT signed FROM manifests WHERE version = 2`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	stored := &signv1.Signed{}
+	if err := proto.Unmarshal(raw, stored); err != nil || len(stored.GetSignatures()) != 1 {
+		t.Fatalf("stored manifest: %d signatures %v", len(stored.GetSignatures()), err)
+	}
+	wantReject(t, n.apply(n.signManifest(n.f.node, node, id, m.GetBody())), "not approved")
+}
+
+// TestSignatureRoundAfterApprovals: with four-eyes, the voters can sign only after the second approval.
+func TestSignatureRoundAfterApprovals(t *testing.T) {
+	n := newAdminNet(t)
+	node := n.f.manifest.GetNodes()[0].GetId()
+	bob := n.addUser("bob", "admin")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserState{UserId: n.owner.user, State: "active"},
+		&raftv1.SetUserState{UserId: bob.user, State: "active"}), nil)))
+	sreq, req := n.newNodeRequest("n2")
+	m := n.nextManifest(withNode(req, signv1.ManifestNode_ROLE_VOTER))
+	data, id := n.propose(n.owner, ops(&raftv1.AddNode{Request: sreq, Role: "voter", Manifest: m}), v2{stepUp: true})
+	mustApply(t, n.apply(data))
+	if state := n.state(id); state != "proposed" {
+		t.Fatalf("state %q, want proposed", state)
+	}
+	wantReject(t, n.apply(n.signManifest(n.f.node, node, id, m.GetBody())), "is proposed, not approved")
+	mustApply(t, n.apply(n.decide(bob, id, raftv1.Approval_DECISION_APPROVE, true, n.now)))
+	if state := n.state(id); state != "approved" {
+		t.Fatalf("state %q, want approved", state)
+	}
+	mustApply(t, n.apply(n.signManifest(n.f.node, node, id, m.GetBody())))
+	if state := n.state(id); state != "applied" || count(t, n.db, "nodes") != 2 {
+		t.Fatalf("state %q", state)
 	}
 }

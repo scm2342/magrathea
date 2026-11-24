@@ -61,11 +61,14 @@ func proposeChangeSet(ctx context.Context, a *apply, v2 bool) error {
 			return err
 		}
 	}
-	applied, rv, err := settle(ctx, a, in, nil, approvals, now, a.env.GetPayload(), false, func(rv *Review) error {
+	res, rv, err := settle(ctx, a, in, nil, approvals, now, a.env.GetPayload(), false, func(rv *Review) error {
 		return insertChangeSet(ctx, a, in, "applied", rv.Effects.Hash(), approvals)
 	})
-	if err != nil || applied {
+	switch {
+	case err != nil || res == settleApplied:
 		return err
+	case res == settleSigning:
+		return insertChangeSet(ctx, a, in, "approved", rv.Effects.Hash(), approvals)
 	}
 	return insertChangeSet(ctx, a, in, "proposed", rv.Effects.Hash(), approvals)
 }
@@ -170,17 +173,23 @@ func applyApproveChangeSet(ctx context.Context, a *apply) error {
 		}
 		return insertApproval(ctx, a, id, ap)
 	}
-	applied, _, err := settle(ctx, a, in, recorded.approvals, []approval{ap}, now, content, breakGlass, func(*Review) error {
+	res, _, err := settle(ctx, a, in, recorded.approvals, []approval{ap}, now, content, breakGlass, func(*Review) error {
 		if err := record(); err != nil {
 			return err
 		}
 		_, err := a.tx.ExecContext(ctx, `UPDATE change_sets SET state = 'applied' WHERE id = ?`, id)
 		return err
 	})
-	if err != nil || applied {
+	if err != nil || res == settleApplied {
 		return err
 	}
-	// Not yet sufficient: the approval waits with the proposal (settle rolled the operations back).
+	if res == settleSigning {
+		// Approved: the manifest waits for the signatures of the voters (plans/23, SignManifest).
+		if _, err := a.tx.ExecContext(ctx, `UPDATE change_sets SET state = 'approved' WHERE id = ?`, id); err != nil {
+			return err
+		}
+	}
+	// Not yet applied: the approval waits with the change set (settle rolled the operations back).
 	return record()
 }
 

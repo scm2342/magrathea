@@ -167,34 +167,45 @@ func verifyApprovals(ctx context.Context, a *apply, in *csInput, signed []*signv
 	return out, nil
 }
 
+// settleResult is the result of settle.
+type settleResult int
+
+const (
+	settleWaiting settleResult = iota // the approvals are not sufficient: the change set waits as proposed
+	settleApplied                     // applied as a new revision
+	settleSigning                     // approved; the manifest waits for the signatures of the voters
+)
+
 // settle runs the operations of in, checks the approvals (fresh: the effects and the step-up at now; recorded: the
 // effects, their step-up was checked when they were recorded), and applies the change set as a new revision when
 // the approvals are sufficient (plans/19). Else the operations are rolled back. content is the payload of the
-// revision hash; record writes the change set before the revision (the revision refers to it).
+// revision hash; record writes the change set before the revision (the revision refers to it). When the approvals
+// are sufficient, but the manifest of the change set waits for the signatures of the voters (plans/23), the
+// operations are also rolled back, and the result is settleSigning.
 func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approval, now int64, content []byte,
-	breakGlass bool, record func(*Review) error) (bool, *Review, error) {
+	breakGlass bool, record func(*Review) error) (settleResult, *Review, error) {
 	all := append(append([]approval{}, recorded...), fresh...)
 	// Four-eyes uses the state before the change: else a change that removes the second admin would pass alone.
 	fe, err := fourEyesBefore(ctx, a, in.net.id, all)
 	if err != nil {
-		return false, nil, err
+		return settleWaiting, nil, err
 	}
 	roles, err := userRoles(ctx, a, in.author)
 	if err != nil {
-		return false, nil, err
+		return settleWaiting, nil, err
 	}
 	if _, err := a.tx.ExecContext(ctx, `SAVEPOINT settle`); err != nil {
-		return false, nil, err
+		return settleWaiting, nil, err
 	}
 	c := &changeSet{apply: a, net: in.net, id: in.cs.GetId(), author: in.author, roles: roles, now: now, revision: in.current + 1}
 	rv, undo, reversible, err := c.runOperations(ctx, in.cs.GetOperations())
 	if err != nil {
-		return false, nil, err
+		return settleWaiting, nil, err
 	}
 	effects := rv.Effects.Hash()
 	for i, ap := range all {
 		if !bytes.Equal(ap.body.GetEffectsHash(), effects[:]) {
-			return false, nil, reject("approval %d: the effects of the change set changed: review it again", i)
+			return settleWaiting, nil, reject("approval %d: the effects of the change set changed: review it again", i)
 		}
 	}
 	for i, ap := range fresh {
@@ -202,45 +213,49 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 			break
 		}
 		if ap.body.GetSession() == nil {
-			return false, nil, reject("approval %d: risk %v needs a step-up (magrathea login -step-up)", i, rv.Risk)
+			return settleWaiting, nil, reject("approval %d: risk %v needs a step-up (magrathea login -step-up)", i, rv.Risk)
 		}
 		if err := verifySession(ctx, a, ap.body.GetSession(), ap.user, ap.device, now, true); err != nil {
 			if r := asRejection(err); r != nil {
-				return false, nil, reject("approval %d: risk %v needs a step-up: %s", i, rv.Risk, r.reason)
+				return settleWaiting, nil, reject("approval %d: risk %v needs a step-up: %s", i, rv.Risk, r.reason)
 			}
-			return false, nil, err
+			return settleWaiting, nil, err
 		}
 	}
 	// A change set applies only with the approval of its author (plans/22: a proposal without approvals waits for
 	// the author; another admin can not apply it alone). Break-glass (ADR-0035): a root approval replaces the second
 	// owner or admin.
 	authorApproved := slices.ContainsFunc(all, func(ap approval) bool { return ap.user == in.author })
-	if !authorApproved || (rv.Risk >= RiskHigh && fe.required && fe.approvers < 2 && !breakGlass) {
+	sufficient := authorApproved && !(rv.Risk >= RiskHigh && fe.required && fe.approvers < 2 && !breakGlass)
+	if !sufficient || c.signing {
 		_, err := a.tx.ExecContext(ctx, `ROLLBACK TO settle`)
 		if err == nil {
 			_, err = a.tx.ExecContext(ctx, `RELEASE settle`)
 		}
-		return false, rv, err
+		if sufficient {
+			return settleSigning, rv, err
+		}
+		return settleWaiting, rv, err
 	}
 	if _, err := a.tx.ExecContext(ctx, `RELEASE settle`); err != nil {
-		return false, nil, err
+		return settleWaiting, nil, err
 	}
 	if err := record(rv); err != nil {
-		return false, nil, err
+		return settleWaiting, nil, err
 	}
 	var undoRaw []byte
 	if reversible {
 		undoRaw, err = proto.MarshalOptions{Deterministic: true}.Marshal(&raftv1.OperationList{Operations: undo})
 		if err != nil {
-			return false, nil, err
+			return settleWaiting, nil, err
 		}
 	}
 	if _, err := a.tx.ExecContext(ctx, `INSERT INTO revisions VALUES (?, ?, ?, ?, ?, ?, ?)`, in.net.id, in.current+1,
 		in.cs.GetId(), RevisionHash(in.net.id, in.current+1, in.prevHash, content), in.prevHash, now, undoRaw); err != nil {
-		return false, nil, err
+		return settleWaiting, nil, err
 	}
 	_, err = a.tx.ExecContext(ctx, `UPDATE networks SET min_change_set_version = 2 WHERE id = ?`, in.net.id)
-	return true, rv, err
+	return settleApplied, rv, err
 }
 
 // insertChangeSet records a change set with its effects hash, and its approvals.
@@ -296,13 +311,15 @@ func applyChangeSetV2(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
-	applied, rv, err := settle(ctx, a, in, nil, approvals, p.GetTimeMs(), a.env.GetPayload(), false, func(rv *Review) error {
+	res, rv, err := settle(ctx, a, in, nil, approvals, p.GetTimeMs(), a.env.GetPayload(), false, func(rv *Review) error {
 		return insertChangeSet(ctx, a, in, "applied", rv.Effects.Hash(), approvals)
 	})
-	if err != nil {
+	switch {
+	case err != nil:
 		return err
-	}
-	if !applied {
+	case res == settleSigning:
+		return insertChangeSet(ctx, a, in, "approved", rv.Effects.Hash(), approvals)
+	case res != settleApplied:
 		return reject("risk %v: needs the approval of a second owner or admin (four-eyes)", rv.Risk)
 	}
 	return nil
