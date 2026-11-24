@@ -50,6 +50,7 @@ type firstNode struct {
 	c           *Client
 	addr        string // host:port of the API
 	fingerprint string // hex
+	dir         string // the data directory of the node
 }
 
 func ownerNode(t *testing.T, root sign.Signer) *firstNode {
@@ -89,7 +90,7 @@ func ownerNode(t *testing.T, root sign.Signer) *firstNode {
 	if _, err := a.Join(context.Background(), res.JoinText, "laptop", "linux", func(agent.Confirmation) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
-	return &firstNode{c: newClient(t, a, "alice"), addr: addr, fingerprint: hex.EncodeToString(res.Network.Fingerprint)}
+	return &firstNode{c: newClient(t, a, "alice"), addr: addr, fingerprint: hex.EncodeToString(res.Network.Fingerprint), dir: dir}
 }
 
 func newClient(t *testing.T, a *agent.Agent, osUser string) *Client {

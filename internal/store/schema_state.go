@@ -331,5 +331,13 @@ var stateMigrations = []Migration{
 			signature     BLOB NOT NULL, -- magrathea.sign.v1.Signature
 			PRIMARY KEY (change_set_id, node_id)
 		) STRICT`,
+		// The credential key for each credential node (plans/07: credential nodes), sealed to its share key.
+		`ALTER TABLE nodes ADD COLUMN credential_share_pubkey BLOB CHECK (length(credential_share_pubkey) = 32)`,
+		`CREATE TABLE credential_key_shares (
+			node_id           TEXT PRIMARY KEY REFERENCES nodes (id),
+			credential_pubkey BLOB NOT NULL CHECK (length(credential_pubkey) = 32),
+			sealed_key        BLOB NOT NULL,
+			shared_by         TEXT NOT NULL REFERENCES nodes (id)
+		) STRICT`,
 	)},
 }

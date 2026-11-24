@@ -29,6 +29,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -227,15 +228,17 @@ func writeKeys(dir string, n *server.Network) error {
 
 // runtime is an open node.
 type runtime struct {
-	dir     string
-	cfg     NodeConfig
-	log     *slog.Logger
-	srv     *server.Server
-	raft    *raftnode.Node
-	nodeKey ed25519.PrivateKey
-	gens    generation.Store
-	nebPub  []byte
-	closers []func() error
+	// The share key of the node (keys/credential-share.key; plans/23): for the credential key from a share.
+	sharePub, sharePriv *[32]byte
+	dir                 string
+	cfg                 NodeConfig
+	log                 *slog.Logger
+	srv                 *server.Server
+	raft                *raftnode.Node
+	nodeKey             ed25519.PrivateKey
+	gens                generation.Store
+	nebPub              []byte
+	closers             []func() error
 	// The members of Raft (plans/23): since when a node is a non-voter, and whether the leader reaches a node.
 	nonvoterSince map[string]time.Time
 	reachable     func(nodeID string) bool
@@ -315,6 +318,9 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	}
 	credPub, credPriv, err := readCredentialKey(dir)
 	if err != nil {
+		return nil, err
+	}
+	if rt.sharePub, rt.sharePriv, err = readKey(dir, "credential-share.key", "MAGRATHEA CREDENTIAL SHARE KEY"); err != nil {
 		return nil, err
 	}
 	nodeCert, err := ReadNodeCert(dir)
@@ -539,6 +545,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 			log.Error("node nebula", "error", err)
 		}
 		rt.reconcileMembers()
+		rt.credentialShares(ctx)
 		// The signature round (plans/23): this node signs the manifests of approved change sets as a voter.
 		sctx, scancel := context.WithTimeout(ctx, 10*time.Second)
 		if _, err := rt.srv.SignManifests(sctx); err != nil && ctx.Err() == nil {
@@ -590,7 +597,12 @@ func x25519Public(priv []byte) ([]byte, error) {
 
 // readCredentialKey reads keys/credential.key; a node without it is not a credential node (nil keys).
 func readCredentialKey(dir string) (*[32]byte, *[32]byte, error) {
-	b, err := os.ReadFile(filepath.Join(dir, "keys", "credential.key"))
+	return readKey(dir, "credential.key", "MAGRATHEA CREDENTIAL KEY")
+}
+
+// readKey reads an X25519 key of keys/ (nil keys when the file does not exist).
+func readKey(dir, file, pemType string) (*[32]byte, *[32]byte, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "keys", file))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil, nil
 	}
@@ -598,8 +610,8 @@ func readCredentialKey(dir string) (*[32]byte, *[32]byte, error) {
 		return nil, nil, err
 	}
 	blk, _ := pem.Decode(b)
-	if blk == nil || blk.Type != "MAGRATHEA CREDENTIAL KEY" || len(blk.Bytes) != 32 {
-		return nil, nil, errors.New("servernode: keys/credential.key is not a credential key")
+	if blk == nil || blk.Type != pemType || len(blk.Bytes) != 32 {
+		return nil, nil, fmt.Errorf("servernode: keys/%s is not a %s", file, strings.ToLower(pemType))
 	}
 	var priv, pub [32]byte
 	copy(priv[:], blk.Bytes)
@@ -811,6 +823,30 @@ func (rt *runtime) reconcileMembers() {
 			rt.log.Warn("remove this node from Raft", "error", err)
 		} else {
 			rt.log.Info("this node was removed: it left Raft")
+		}
+	}
+}
+
+// credentialShares shares the credential key with the other credential nodes, or takes it from the share of this
+// node and stores it in keys/credential.key (plans/07, plans/23).
+func (rt *runtime) credentialShares(ctx context.Context) {
+	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if rt.srv.HasCredentialKey() {
+		if _, err := rt.srv.ShareCredentialKey(cctx); err != nil && ctx.Err() == nil {
+			rt.log.Warn("credential key share", "error", err)
+		}
+		return
+	}
+	priv, err := rt.srv.OpenCredentialShare(cctx, rt.sharePub, rt.sharePriv)
+	if err != nil {
+		rt.log.Error("credential key share", "error", err)
+		return
+	}
+	if priv != nil {
+		if err := generation.WriteFileAtomic(filepath.Join(rt.dir, "keys", "credential.key"),
+			pem.EncodeToMemory(&pem.Block{Type: "MAGRATHEA CREDENTIAL KEY", Bytes: priv[:]}), 0o600); err != nil {
+			rt.log.Error("store the credential key", "error", err)
 		}
 	}
 }

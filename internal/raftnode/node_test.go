@@ -262,7 +262,7 @@ func enableUnknownCommand(t *testing.T, db *sql.DB) {
 	t.Helper()
 	for _, q := range []string{
 		`INSERT INTO networks (id, name, cidr4, cidr6, dns_zone, cert_version, created_ms) VALUES ('net_t', 't', '', '', '', 2, 0)`,
-		`INSERT INTO nodes VALUES ('nod_t', 'net_t', 'n1', 'voter', '', '', zeroblob(32), zeroblob(32), 1, 'active', 0)`,
+		`INSERT INTO nodes VALUES ('nod_t', 'net_t', 'n1', 'voter', '', '', zeroblob(32), zeroblob(32), 1, 'active', 0, NULL)`,
 		`INSERT INTO node_versions VALUES ('nod_t', '0.9.0', 'cmd/99/1', 1)`,
 	} {
 		if _, err := db.Exec(q); err != nil {

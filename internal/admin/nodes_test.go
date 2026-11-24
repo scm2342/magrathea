@@ -1,11 +1,13 @@
 package admin
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"database/sql"
 	"net"
+	"os"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -97,6 +99,20 @@ func TestAddServerNode(t *testing.T) {
 	var users int
 	if err := db.QueryRow(`SELECT count(*) FROM users`).Scan(&users); err != nil || users != 1 {
 		t.Errorf("users on n2: %d %v", users, err)
+	}
+	// n2 is a voter, thus a credential node: n1 shares the credential key with it (step 0.6d5).
+	want, err := os.ReadFile(filepath.Join(first.dir, "keys", "credential.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		got, err := os.ReadFile(filepath.Join(dir, "keys", "credential.key"))
+		if err == nil && bytes.Equal(got, want) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("n2 has not the credential key of n1: %v", err)
+		}
 	}
 	// A change through the leader reaches n2.
 	gid, _ := alice.NewID(ids.Group)

@@ -13,6 +13,7 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/sign"
+	"golang.org/x/crypto/nacl/box"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -26,7 +27,7 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 	if err := proto.Unmarshal(o.GetRequest().GetBody(), req); err != nil {
 		return reject("malformed node request")
 	}
-	if len(req.GetApiPubkey()) != 32 || len(req.GetTlsSpkiHash()) != 32 {
+	if len(req.GetApiPubkey()) != 32 || len(req.GetTlsSpkiHash()) != 32 || len(req.GetCredentialSharePubkey()) != 32 {
 		return reject("node request: key sizes")
 	}
 	if err := sign.VerifyAll(sign.PurposeNodeJoin, o.GetRequest(), sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519,
@@ -83,6 +84,11 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 		return err
 	}
 
+	credentials := 0
+	if o.GetRole() == "voter" {
+		credentials = 1
+	}
+
 	// The host number: the smallest free number of the nodes (1 to 15; devices start at 16).
 	host := uint32(0)
 	for h := uint32(1); h < FirstDeviceHost; h++ {
@@ -109,8 +115,10 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 		return err
 	}
 	for _, s := range []stmt{
-		{`INSERT INTO nodes VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'active', ?)`, []any{req.GetNodeId(), c.net.id, req.GetName(),
-			o.GetRole(), ip4.String(), ip6.String(), req.GetApiPubkey(), req.GetTlsSpkiHash(), c.now}},
+		// A voter is a credential node by default (plans/07); it gets the credential key from a credential node.
+		{`INSERT INTO nodes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`, []any{req.GetNodeId(), c.net.id, req.GetName(),
+			o.GetRole(), ip4.String(), ip6.String(), req.GetApiPubkey(), req.GetTlsSpkiHash(), credentials, c.now,
+			req.GetCredentialSharePubkey()}},
 		{`INSERT INTO ip_allocations VALUES (?, ?, NULL, ?, NULL)`, []any{c.net.id, host, req.GetNodeId()}},
 		{`INSERT INTO node_cas VALUES (?, ?, ?, ?, ?, 'active')`, []any{caFP, c.net.id, req.GetNodeId(),
 			req.GetCaCertificate(), ca.NotAfter().UnixMilli()}},
@@ -425,10 +433,52 @@ func (c *changeSet) removeNode(ctx context.Context, o *raftv1.RemoveNode) error 
 		return err
 	}
 	for _, q := range []string{`UPDATE nodes SET state = 'removed' WHERE id = ?`,
-		`UPDATE node_cas SET state = 'removed' WHERE node_id = ?`} {
+		`UPDATE node_cas SET state = 'removed' WHERE node_id = ?`, `DELETE FROM credential_key_shares WHERE node_id = ?`} {
 		if err := c.exec(ctx, q, o.GetNodeId()); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// applyShareCredentialKey stores the credential key of the network for a credential node, sealed to its share key
+// (plans/07, plans/23). The signer is an active credential node; the receiver is an active credential node with a
+// share key. The FSM can not open the box: a wrong key only makes the receiver fail to use it.
+func applyShareCredentialKey(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.ShareCredentialKey{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed ShareCredentialKey")
+	}
+	var signerCreds int
+	if err := a.tx.QueryRowContext(ctx, `SELECT credentials FROM nodes WHERE id = ?`, a.env.GetSigner()).Scan(&signerCreds); err != nil {
+		return err
+	}
+	if signerCreds != 1 {
+		return reject("node %s is not a credential node", a.env.GetSigner())
+	}
+	var creds int
+	var sharePub []byte
+	err = a.tx.QueryRowContext(ctx, `SELECT credentials, credential_share_pubkey FROM nodes WHERE id = ? AND network_id = ? AND state = 'active'`,
+		p.GetNodeId(), net.id).Scan(&creds, &sharePub)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return reject("no active node %s", p.GetNodeId())
+	case err != nil:
+		return err
+	case creds != 1 || len(sharePub) != 32:
+		return reject("node %s is not a credential node with a share key", p.GetNodeId())
+	case len(p.GetCredentialPubkey()) != 32 || len(p.GetSealedKey()) != 32+box.AnonymousOverhead:
+		return reject("key sizes")
+	}
+	_, err = a.tx.ExecContext(ctx, `INSERT INTO credential_key_shares VALUES (?, ?, ?, ?) ON CONFLICT (node_id) DO UPDATE SET
+		credential_pubkey = excluded.credential_pubkey, sealed_key = excluded.sealed_key, shared_by = excluded.shared_by`,
+		p.GetNodeId(), p.GetCredentialPubkey(), p.GetSealedKey(), a.env.GetSigner())
+	return err
 }

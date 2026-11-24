@@ -1,7 +1,9 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -15,6 +17,8 @@ import (
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/sign"
+	"golang.org/x/crypto/curve25519"
+	"golang.org/x/crypto/nacl/box"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -219,4 +223,122 @@ func (s *Server) SignManifests(ctx context.Context) (int, error) {
 		done++
 	}
 	return done, nil
+}
+
+// credentialKey returns the credential key of the network (nil: this node is not a credential node now).
+func (s *Server) credentialKey() (pub, priv *[32]byte) {
+	s.credMu.RLock()
+	defer s.credMu.RUnlock()
+	return s.cfg.CredentialPub, s.cfg.CredentialPriv
+}
+
+func (s *Server) credentialPub() *[32]byte  { p, _ := s.credentialKey(); return p }
+func (s *Server) credentialPriv() *[32]byte { _, p := s.credentialKey(); return p }
+
+// HasCredentialKey reports whether this node has the credential key.
+func (s *Server) HasCredentialKey() bool {
+	pub, priv := s.credentialKey()
+	return pub != nil && priv != nil
+}
+
+// ShareCredentialKey gives the credential key to each active credential node without its share (plans/07,
+// plans/23): sealed to the share key of the node, in the node-signed command ShareCredentialKey. Only a node
+// that has the key and is a credential node in the state shares it. It returns the number of shares.
+func (s *Server) ShareCredentialKey(ctx context.Context) (int, error) {
+	pub, priv := s.credentialKey()
+	if pub == nil || priv == nil {
+		return 0, nil
+	}
+	var mine int
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT credentials FROM nodes WHERE id = ? AND state = 'active'`,
+		s.cfg.NodeID).Scan(&mine); err != nil || mine != 1 {
+		return 0, nil // not (yet) in the state, or not a credential node
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT n.id, n.credential_share_pubkey FROM nodes n
+		LEFT JOIN credential_key_shares k ON k.node_id = n.id AND k.credential_pubkey = ?
+		WHERE n.state = 'active' AND n.credentials = 1 AND n.id != ? AND n.credential_share_pubkey IS NOT NULL
+		AND k.node_id IS NULL`, pub[:], s.cfg.NodeID)
+	if err != nil {
+		return 0, err
+	}
+	type receiver struct {
+		id  string
+		key []byte
+	}
+	var todo []receiver
+	for rows.Next() {
+		var r receiver
+		if err := rows.Scan(&r.id, &r.key); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		todo = append(todo, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	done := 0
+	for _, r := range todo {
+		var to [32]byte
+		copy(to[:], r.key)
+		sealed, err := box.SealAnonymous(nil, priv[:], &to, rand.Reader)
+		if err != nil {
+			return done, err
+		}
+		entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_SHARE_CREDENTIAL_KEY,
+			&raftv1.ShareCredentialKey{NodeId: r.id, CredentialPubkey: pub[:], SealedKey: sealed})
+		if err != nil {
+			return done, err
+		}
+		res, err := s.cfg.Raft.Apply(ctx, entry)
+		if err != nil {
+			return done, err
+		}
+		if res.Rejected() {
+			s.log.Warn("credential key share rejected", "node", r.id, "reason", res.Reason)
+			continue
+		}
+		s.log.Info("credential key shared", "node", r.id)
+		done++
+	}
+	return done, nil
+}
+
+// OpenCredentialShare takes the credential key from the share of this node in the state (plans/23), when this
+// node has no credential key yet. sharePub and sharePriv are the share key of the node. It returns the key when it
+// opened a share (the caller stores it), else nil.
+func (s *Server) OpenCredentialShare(ctx context.Context, sharePub, sharePriv *[32]byte) (*[32]byte, error) {
+	if s.HasCredentialKey() || sharePriv == nil {
+		return nil, nil
+	}
+	var credPub, sealed []byte
+	err := s.cfg.State.QueryRowContext(ctx, `SELECT k.credential_pubkey, k.sealed_key FROM credential_key_shares k
+		JOIN nodes n ON n.id = k.node_id WHERE k.node_id = ? AND n.credentials = 1 AND n.state = 'active'`,
+		s.cfg.NodeID).Scan(&credPub, &sealed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	raw, ok := box.OpenAnonymous(nil, sealed, sharePub, sharePriv)
+	if !ok || len(raw) != 32 {
+		return nil, errors.New("server: the credential key share does not open with the share key of this node")
+	}
+	var priv, pub [32]byte
+	copy(priv[:], raw)
+	p, err := curve25519.X25519(priv[:], curve25519.Basepoint)
+	if err != nil {
+		return nil, err
+	}
+	copy(pub[:], p)
+	if !bytes.Equal(pub[:], credPub) {
+		return nil, errors.New("server: the shared credential key does not match its public key")
+	}
+	s.credMu.Lock()
+	s.cfg.CredentialPub, s.cfg.CredentialPriv = &pub, &priv
+	s.credMu.Unlock()
+	s.log.Info("credential key received: this node is a credential node")
+	return &priv, nil
 }

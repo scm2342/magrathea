@@ -126,7 +126,8 @@ and backups (`VACUUM INTO`) contain the same secrets. Thus:
   key. Only nodes with `credentials: yes` have this key. Other nodes store the encrypted records, but they cannot
   read them. They forward logins to a credential node. A login thus needs one reachable credential node, not
   quorum. When a node loses the setting, Magrathea makes a new credential key. A change of the setting is a
-  critical change set.
+  critical change set. (23, step 0.6d5: the key goes to each credential node in a share sealed to its own key;
+  the "forward" is a retry of the client at the next node.)
 
 The device identity keys are only on the devices: in the local state directory of the agent, or in the
 Android Keystore.

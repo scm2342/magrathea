@@ -99,7 +99,7 @@ func requireSession(ctx context.Context, stepUp bool, now time.Time) (*signv1.Se
 type authService struct{ s *Server }
 
 func (a *authService) credentialNode() error {
-	if a.s.cfg.CredentialPub == nil || a.s.cfg.CredentialPriv == nil {
+	if pub, priv := a.s.credentialKey(); pub == nil || priv == nil {
 		return connect.NewError(connect.CodeUnavailable, errors.New("this node has no credential key"))
 	}
 	return nil
@@ -109,7 +109,8 @@ func (a *authService) GetCredentialKey(context.Context, *connect.Request[apiv1.G
 	if err := a.credentialNode(); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&apiv1.GetCredentialKeyResponse{PublicKey: a.s.cfg.CredentialPub[:]}), nil
+	pub, _ := a.s.credentialKey()
+	return connect.NewResponse(&apiv1.GetCredentialKeyResponse{PublicKey: pub[:]}), nil
 }
 
 // secrets returns the decrypted credentials of a user, by type, with their IDs and use counters.
@@ -135,7 +136,7 @@ func (a *authService) secrets(ctx context.Context, userID string) (map[string]us
 		if err := rows.Scan(&id, &typ, &data, &us.lastStep, &us.used); err != nil {
 			return nil, err
 		}
-		sec, err := credential.Open(a.s.cfg.CredentialPub, a.s.cfg.CredentialPriv, data, userID, id)
+		sec, err := credential.Open(a.s.credentialPub(), a.s.credentialPriv(), data, userID, id)
 		if err != nil {
 			a.s.log.Error("credential record can not be read", "credential", id, "error", err)
 			continue
@@ -359,7 +360,7 @@ func (a *authService) SetOwnCredential(ctx context.Context, req *connect.Request
 	}
 	now := a.s.cfg.Now()
 	for _, r := range c.GetRecords() {
-		sec, err := credential.Open(a.s.cfg.CredentialPub, a.s.cfg.CredentialPriv, r.GetData(), c.GetUserId(), r.GetId())
+		sec, err := credential.Open(a.s.credentialPub(), a.s.credentialPriv(), r.GetData(), c.GetUserId(), r.GetId())
 		if err != nil {
 			return nil, invalid("a record is not encrypted to the credential key of this network, or not for this user")
 		}

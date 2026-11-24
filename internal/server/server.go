@@ -79,6 +79,8 @@ type Server struct {
 	limits  *limiters
 	metrics *metrics
 	logKick chan struct{} // a new entry in a local log (issue log, audit log)
+
+	credMu sync.RWMutex // the credential key: from the configuration, or later from a share (plans/23)
 }
 
 // New returns a server.

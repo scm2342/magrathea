@@ -104,9 +104,8 @@ offline root, because the admin does not know the keys of the new node at the in
   - The manifest node has its API endpoints (`api_endpoints`, `https://host:port`); the dialer of the cluster
     uses them after the overlay address. A network from 0.5 has none in manifest version 1: then the dialer uses
     the hosts of the Nebula endpoints with the API port of the dialing node (the same port on all nodes).
-  - `AddNode` gives the new node the smallest free host number from 1 to 15 (devices start at 16) and the
-    credential bits 0. Thus a login on a new node fails until the credential nodes of 0.6d; the login works on
-    the first node.
+  - `AddNode` gives the new node the smallest free host number from 1 to 15 (devices start at 16). (0.6c: the
+    credential bit was 0; 0.6d5 makes voters credential nodes.)
   - Without `-nonvoter`, the new node is a voter (the `voter_target` rule comes in 0.6d).
   - The leader adds a new node to Raft as a non-voter first. When the node is reachable for 10 s, the leader
     promotes a voter of the state to a Raft voter. Thus a new node that is not ready does not stop the quorum.
@@ -174,7 +173,20 @@ offline root, because the admin does not know the keys of the new node at the in
       credential key of the network. The node thus offered a wrong credential key, and a client could encrypt
       its records to it. The key is now in `keys/credential-share.key` (for the share of 0.6d5). A node without
       the credential key answers the login calls with `Unavailable`, and the client tries the next node.
-  - 0.6d5: credential nodes and the login on all nodes.
+  - 0.6d5 (done): credential nodes (07). Technical defaults:
+    - `server prepare-join` makes a share key of the node (X25519, `keys/credential-share.key`); the request has
+      its public key. `AddNode` makes a voter a credential node (07: default `yes` for voters, `no` for
+      non-voters).
+    - A credential node that has the credential key seals it to the share key of each credential node without
+      a share (NaCl anonymous box), and sends the node-signed command `ShareCredentialKey`. The FSM accepts it
+      only from an active credential node, for an active credential node with a share key. The receiver opens
+      its share, checks the public key, keeps the key, and stores it in `keys/credential.key`.
+    - Login "forwarding" (07) is a retry of the client: a node without the credential key answers the login
+      calls with `Unavailable`, and the client calls the next node (0.6d4). Thus a login needs one reachable
+      credential node, not quorum. A forward by the server is not possible: the device signs each request for
+      one node (16).
+  - 0.6d6: the setting `credentials` of a node (a critical change set), a new credential key when a credential
+    node is removed or loses the setting (07), and voter management (question 96).
 - 0.6e: operation without quorum: IP pool leases, local token counters, `max_replica_staleness`, the replication
   of the issue logs and audit logs, the comparison and the alert.
 - 0.6f: `magrathea server recover --from-local`.

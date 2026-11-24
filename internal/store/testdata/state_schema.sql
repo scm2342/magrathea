@@ -49,6 +49,14 @@ CREATE TABLE command_rejections (
 			reason       TEXT NOT NULL
 		) STRICT;
 
+-- table credential_key_shares
+CREATE TABLE credential_key_shares (
+			node_id           TEXT PRIMARY KEY REFERENCES nodes (id),
+			credential_pubkey BLOB NOT NULL CHECK (length(credential_pubkey) = 32),
+			sealed_key        BLOB NOT NULL,
+			shared_by         TEXT NOT NULL REFERENCES nodes (id)
+		) STRICT;
+
 -- table credentials
 CREATE TABLE credentials (
 			id             TEXT PRIMARY KEY,
@@ -255,7 +263,7 @@ CREATE TABLE nodes (
 			tls_spki_hash BLOB NOT NULL CHECK (length(tls_spki_hash) = 32),
 			credentials   INTEGER NOT NULL CHECK (credentials IN (0, 1)),
 			state         TEXT NOT NULL CHECK (state IN ('active', 'removed')),
-			created_ms    INTEGER NOT NULL,
+			created_ms    INTEGER NOT NULL, credential_share_pubkey BLOB CHECK (length(credential_share_pubkey) = 32),
 			UNIQUE (network_id, name)
 		) STRICT;
 

@@ -82,19 +82,20 @@ type apply struct {
 
 // commands lists the command versions that this binary knows.
 var commands = map[raftv1.CommandType]map[uint32]handler{
-	raftv1.CommandType_COMMAND_TYPE_INIT_NETWORK:        {1: applyInitNetwork},
-	raftv1.CommandType_COMMAND_TYPE_ENROLL_DEVICE:       {1: applyEnrollDevice},
-	raftv1.CommandType_COMMAND_TYPE_APPLY_CHANGE_SET:    {1: applyChangeSet, 2: applyChangeSetV2},
-	raftv1.CommandType_COMMAND_TYPE_PROPOSE_CHANGE_SET:  {1: applyProposeChangeSet, 2: applyProposeChangeSetV2},
-	raftv1.CommandType_COMMAND_TYPE_APPROVE_CHANGE_SET:  {1: applyApproveChangeSet},
-	raftv1.CommandType_COMMAND_TYPE_SET_OWN_CREDENTIAL:  {1: applySetOwnCredential},
-	raftv1.CommandType_COMMAND_TYPE_REVOKE_SESSION:      {1: applyRevokeSession},
-	raftv1.CommandType_COMMAND_TYPE_RECORD_TOTP_STEPS:   {1: applyRecordTOTPSteps},
-	raftv1.CommandType_COMMAND_TYPE_RECORD_ISSUED_CERTS: {1: applyRecordIssuedCerts},
-	raftv1.CommandType_COMMAND_TYPE_ROTATE_DEVICE_KEYS:  {1: applyRotateDeviceKeys},
-	raftv1.CommandType_COMMAND_TYPE_RECORD_AUDIT_EVENTS: {1: applyRecordAuditEvents},
-	raftv1.CommandType_COMMAND_TYPE_REPORT_NODE_VERSION: {1: applyReportNodeVersion},
-	raftv1.CommandType_COMMAND_TYPE_SIGN_MANIFEST:       {1: applySignManifest},
+	raftv1.CommandType_COMMAND_TYPE_INIT_NETWORK:         {1: applyInitNetwork},
+	raftv1.CommandType_COMMAND_TYPE_ENROLL_DEVICE:        {1: applyEnrollDevice},
+	raftv1.CommandType_COMMAND_TYPE_APPLY_CHANGE_SET:     {1: applyChangeSet, 2: applyChangeSetV2},
+	raftv1.CommandType_COMMAND_TYPE_PROPOSE_CHANGE_SET:   {1: applyProposeChangeSet, 2: applyProposeChangeSetV2},
+	raftv1.CommandType_COMMAND_TYPE_APPROVE_CHANGE_SET:   {1: applyApproveChangeSet},
+	raftv1.CommandType_COMMAND_TYPE_SET_OWN_CREDENTIAL:   {1: applySetOwnCredential},
+	raftv1.CommandType_COMMAND_TYPE_REVOKE_SESSION:       {1: applyRevokeSession},
+	raftv1.CommandType_COMMAND_TYPE_RECORD_TOTP_STEPS:    {1: applyRecordTOTPSteps},
+	raftv1.CommandType_COMMAND_TYPE_RECORD_ISSUED_CERTS:  {1: applyRecordIssuedCerts},
+	raftv1.CommandType_COMMAND_TYPE_ROTATE_DEVICE_KEYS:   {1: applyRotateDeviceKeys},
+	raftv1.CommandType_COMMAND_TYPE_RECORD_AUDIT_EVENTS:  {1: applyRecordAuditEvents},
+	raftv1.CommandType_COMMAND_TYPE_REPORT_NODE_VERSION:  {1: applyReportNodeVersion},
+	raftv1.CommandType_COMMAND_TYPE_SIGN_MANIFEST:        {1: applySignManifest},
+	raftv1.CommandType_COMMAND_TYPE_SHARE_CREDENTIAL_KEY: {1: applyShareCredentialKey},
 }
 
 // AppliedIndex returns the index and term of the last applied entry.

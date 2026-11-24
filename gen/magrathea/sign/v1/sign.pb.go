@@ -686,8 +686,11 @@ type NodeJoinRequest struct {
 	Endpoints     []string               `protobuf:"bytes,7,rep,name=endpoints,proto3" json:"endpoints,omitempty"`
 	ApiEndpoints  []string               `protobuf:"bytes,8,rep,name=api_endpoints,json=apiEndpoints,proto3" json:"api_endpoints,omitempty"`
 	CreatedMs     int64                  `protobuf:"varint,9,opt,name=created_ms,json=createdMs,proto3" json:"created_ms,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// X25519 key of the node for its share of the credential key (plans/23): a credential node seals the
+	// credential key of the network to it.
+	CredentialSharePubkey []byte `protobuf:"bytes,10,opt,name=credential_share_pubkey,json=credentialSharePubkey,proto3" json:"credential_share_pubkey,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *NodeJoinRequest) Reset() {
@@ -781,6 +784,13 @@ func (x *NodeJoinRequest) GetCreatedMs() int64 {
 		return x.CreatedMs
 	}
 	return 0
+}
+
+func (x *NodeJoinRequest) GetCredentialSharePubkey() []byte {
+	if x != nil {
+		return x.CredentialSharePubkey
+	}
+	return nil
 }
 
 // Session (plans/13, plans/16). Signed by the node key of the issuer (purpose "session").
@@ -1048,7 +1058,7 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
 	"ROLE_VOTER\x10\x01\x12\x11\n" +
-	"\rROLE_NONVOTER\x10\x02\"\xa4\x02\n" +
+	"\rROLE_NONVOTER\x10\x02\"\xdc\x02\n" +
 	"\x0fNodeJoinRequest\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12\x12\n" +
@@ -1060,7 +1070,9 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\tendpoints\x18\a \x03(\tR\tendpoints\x12#\n" +
 	"\rapi_endpoints\x18\b \x03(\tR\fapiEndpoints\x12\x1d\n" +
 	"\n" +
-	"created_ms\x18\t \x01(\x03R\tcreatedMs\"\xb0\x02\n" +
+	"created_ms\x18\t \x01(\x03R\tcreatedMs\x126\n" +
+	"\x17credential_share_pubkey\x18\n" +
+	" \x01(\fR\x15credentialSharePubkey\"\xb0\x02\n" +
 	"\aSession\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +

@@ -367,8 +367,10 @@ need it. Magrathea makes the Nebula configuration of each host: a lighthouse tha
 configurations. Release 0.6 adds more server nodes (refer to [plan 23](plans/23-cluster.md)). Each node has its
 own CA and its own lighthouse, and has a copy of the state (Raft). The devices get all nodes.
 
-**Caution:** release 0.6 is not complete. These commands are tested in a Go test, not on real hosts yet. Only
-the first node can check logins and credentials in this version: a login needs that node (the clients go to it).
+**Caution:** release 0.6 is not complete. These commands are tested in a Go test, not on real hosts yet.
+
+Each voter is a credential node: it gets the credential key from another credential node and can check logins.
+A login needs one reachable credential node; the clients go to the next node when a node can not check logins.
 
 1. Install the new host (`n2`) as a server node (step 1a or 1b of the quick start), but do not make a network.
    Make the keys of the node and its request. The request has no secret:

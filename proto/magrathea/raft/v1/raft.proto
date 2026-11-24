@@ -33,6 +33,7 @@ enum CommandType {
   COMMAND_TYPE_REVOKE_SESSION = 13;
   COMMAND_TYPE_REPORT_NODE_VERSION = 14;
   COMMAND_TYPE_SIGN_MANIFEST = 15;
+  COMMAND_TYPE_SHARE_CREDENTIAL_KEY = 16;
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -295,6 +296,14 @@ message SignManifest {
   string change_set_id = 1;
   magrathea.sign.v1.Signature signature = 2; // purpose "manifest", over the body of the manifest in the change set
   int64 time_ms = 3; // set by the signing node: expiry check and revision time
+}
+
+// The credential key of the network for a credential node (plans/07, plans/23): sealed (NaCl anonymous box) to
+// the share key of that node. Node-signed by a credential node that has the key.
+message ShareCredentialKey {
+  string node_id = 1; // the receiver
+  bytes credential_pubkey = 2; // the public credential key of the network
+  bytes sealed_key = 3; // the private credential key, sealed to the share key of the receiver
 }
 
 message ReportNodeVersion {

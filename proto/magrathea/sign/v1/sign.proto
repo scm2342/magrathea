@@ -90,6 +90,9 @@ message NodeJoinRequest {
   repeated string endpoints = 7;
   repeated string api_endpoints = 8;
   int64 created_ms = 9;
+  // X25519 key of the node for its share of the credential key (plans/23): a credential node seals the
+  // credential key of the network to it.
+  bytes credential_share_pubkey = 10;
 }
 
 // Session (plans/13, plans/16). Signed by the node key of the issuer (purpose "session").

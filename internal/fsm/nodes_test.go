@@ -1,6 +1,7 @@
 package fsm
 
 import (
+	"bytes"
 	"crypto/rand"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
+	"golang.org/x/crypto/nacl/box"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -31,7 +33,7 @@ func (n *adminNet) newNodeRequest(name string) (*signv1.Signed, *signv1.NodeJoin
 	_, _ = rand.Read(pin)
 	req := &signv1.NodeJoinRequest{Version: 1, NodeId: newID(t, ids.Node, n.f.now), Name: name, ApiPubkey: key.Public().Key,
 		TlsSpkiHash: pin, CaCertificate: caPEM, Endpoints: []string{"192.0.2.2:4242"},
-		ApiEndpoints: []string{"https://192.0.2.2:4242"}, CreatedMs: n.now}
+		ApiEndpoints: []string{"https://192.0.2.2:4242"}, CreatedMs: n.now, CredentialSharePubkey: pin}
 	s, err := sign.SignMessage(sign.PurposeNodeJoin, req, key)
 	if err != nil {
 		t.Fatal(err)
@@ -288,4 +290,42 @@ func TestSetNodeRoleAndRemove(t *testing.T) {
 	}
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RemoveNode{NodeId: n2,
 		Manifest: n.nextManifest(func(*signv1.Manifest) {}, n.f.root)}), nil)), "no active server node")
+}
+
+func (n *adminNet) share(by sign.Signer, signer string, p *raftv1.ShareCredentialKey) []byte {
+	s, _ := sign.SignMessage(sign.PurposeRaftCommand, p, by)
+	data, _ := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_SHARE_CREDENTIAL_KEY,
+		Payload: s.Body, Signer: signer, Signatures: s.Signatures})
+	return data
+}
+
+// TestShareCredentialKey (plans/07, plans/23): a voter is a credential node; a credential node shares the key with
+// it. A non-voter is not a credential node.
+func TestShareCredentialKey(t *testing.T) {
+	n := newAdminNetWith(t, func(f *fixture) { f.withRoot() })
+	n1 := n.f.manifest.GetNodes()[0].GetId()
+	sreq2, req2 := n.newNodeRequest("n2")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.AddNode{Request: sreq2, Role: "voter",
+		Manifest: n.nextManifest(withNode(req2, signv1.ManifestNode_ROLE_VOTER), n.f.root)}), nil)))
+	sreq3, req3 := n.newNodeRequest("n3")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.AddNode{Request: sreq3, Role: "nonvoter",
+		Manifest: n.nextManifest(withNode(req3, signv1.ManifestNode_ROLE_NONVOTER), n.f.root)}), nil)))
+	var c2, c3 int
+	_ = n.db.QueryRow(`SELECT credentials FROM nodes WHERE id = ?`, req2.GetNodeId()).Scan(&c2)
+	_ = n.db.QueryRow(`SELECT credentials FROM nodes WHERE id = ?`, req3.GetNodeId()).Scan(&c3)
+	if c2 != 1 || c3 != 0 {
+		t.Fatalf("credentials: voter %d, non-voter %d", c2, c3)
+	}
+	key := bytes.Repeat([]byte{7}, 32)
+	sealed := bytes.Repeat([]byte{8}, 32+box.AnonymousOverhead)
+	good := &raftv1.ShareCredentialKey{NodeId: req2.GetNodeId(), CredentialPubkey: key, SealedKey: sealed}
+	wantReject(t, n.apply(n.share(n.owner.key, n1, good)), "signature")
+	wantReject(t, n.apply(n.share(n.f.node, n1, &raftv1.ShareCredentialKey{NodeId: req3.GetNodeId(), CredentialPubkey: key,
+		SealedKey: sealed})), "not a credential node")
+	wantReject(t, n.apply(n.share(n.f.node, n1, &raftv1.ShareCredentialKey{NodeId: req2.GetNodeId(), CredentialPubkey: key,
+		SealedKey: sealed[:40]})), "key sizes")
+	mustApply(t, n.apply(n.share(n.f.node, n1, good)))
+	if count(t, n.db, "credential_key_shares") != 1 {
+		t.Fatal("no share")
+	}
 }

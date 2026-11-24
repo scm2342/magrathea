@@ -81,7 +81,7 @@ func PrepareJoin(o PrepareOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, credPriv, err := credential.GenerateKey()
+	credPub, credPriv, err := credential.GenerateKey()
 	if err != nil {
 		return "", err
 	}
@@ -95,7 +95,7 @@ func PrepareJoin(o PrepareOptions) (string, error) {
 	}
 	req := &signv1.NodeJoinRequest{Version: 1, NodeId: id, Name: o.Name, ApiPubkey: nodeKey.Public().(ed25519.PublicKey),
 		TlsSpkiHash: pin, CaCertificate: caCert, Endpoints: o.NebulaEndpoints, ApiEndpoints: o.APIEndpoints,
-		CreatedMs: now.UnixMilli()}
+		CreatedMs: now.UnixMilli(), CredentialSharePubkey: credPub[:]}
 	signed, err := sign.SignMessage(sign.PurposeNodeJoin, req, sign.NewEd25519Signer(nodeKey))
 	if err != nil {
 		return "", err
