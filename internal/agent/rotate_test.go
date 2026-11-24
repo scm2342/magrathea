@@ -26,6 +26,10 @@ func age(t *testing.T, a *Agent) {
 	}
 }
 
+// stepWait: these steps get a new configuration at once (a new certificate or blocklist). The limit is only for
+// the compile on a loaded machine (the test failed with 300 ms in a parallel run of all packages).
+const stepWait = 5 * time.Second
+
 func TestKeyRotation(t *testing.T) {
 	n := startNode(t)
 	dir := t.TempDir()
@@ -46,7 +50,7 @@ func TestKeyRotation(t *testing.T) {
 
 	age(t, a)
 	c := a.newClient()
-	if err := a.Step(ctx, c, 300*time.Millisecond); err != nil {
+	if err := a.Step(ctx, c, stepWait); err != nil {
 		t.Fatalf("step with rotation: %v", err)
 	}
 	newKey, _ := os.ReadFile(filepath.Join(dir, "keys", "signing.key"))
@@ -61,7 +65,7 @@ func TestKeyRotation(t *testing.T) {
 		t.Error("keys/next is still there")
 	}
 	// The same client works with the new key, and the old certificates are on the blocklist.
-	if err := a.Step(ctx, c, 300*time.Millisecond); err != nil {
+	if err := a.Step(ctx, c, stepWait); err != nil {
 		t.Fatalf("step after the rotation: %v", err)
 	}
 	if fp, _ := oldHost.Fingerprint(); !containsHex(a.currentBundle().GetBlocklist(), fp) {
@@ -86,7 +90,7 @@ func TestKeyRotation(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Step(ctx, c, 300*time.Millisecond); err != nil {
+	if err := a.Step(ctx, c, stepWait); err != nil {
 		t.Fatalf("step after the lost answer: %v", err)
 	}
 	if a.state.KeyEpoch != 2 || !bytes.Equal(a.signer().Public().Key, signer.Public().Key) {
