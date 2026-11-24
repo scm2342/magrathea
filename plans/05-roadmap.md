@@ -147,7 +147,7 @@ Phase 1 scope (all items):
 - Steps of 0.3 (plan 20): 0.3a `magrathea tui`, login, badge, read views, client view (done); 0.3b device and user
   actions with the review and the step-up (done); 0.3c change sets and the policy edit (done); 0.3d "add device" with
   the QR code (question 85; done); 0.3e VM test `tui`, documentation (done), release 0.3.0.
-- Steps of 0.4 (plan 21): 0.4a spike systemd-resolved; 0.4b admin records and the zone view; 0.4c stub resolver
+- Steps of 0.4 (plan 21): 0.4a spike systemd-resolved (done); 0.4b admin records and the zone view; 0.4c stub resolver
   in the agent; 0.4d `magrathea nebula` sets resolved, DNS state; 0.4e VM test `dns`, documentation, release 0.4.0.
 - **Exit:** A small team operates one network. Each change has a review with the effects.
 

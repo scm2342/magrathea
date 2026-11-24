@@ -32,11 +32,15 @@ technical defaults.
   addresses, port 53, UDP and TCP (question 87). The agent gets only the capability `CAP_NET_BIND_SERVICE`
   (ambient in the unit, and for the agent child of `magrathea up`).
 - **`magrathea nebula`:** after the interface is up and after each reload, it sets the link DNS of systemd-resolved
-  with `resolvectl dns <dev> <addresses>` and `resolvectl domain <dev> ~<zone>` (question 86). It has
-  `CAP_NET_ADMIN` already; the child `resolvectl` gets it as an ambient capability. Without `dns.json`, or when the
-  device turns DNS off, it runs `resolvectl revert <dev>`.
+  with `resolvectl dns <dev> <addresses>` and `resolvectl domain <dev> ~<zone>` (question 86). resolved permits
+  this only for root or with polkit (spike 0.4a, `plans/spikes/resolved.md`): a polkit rule permits the user
+  `magrathea-nebula` the actions `org.freedesktop.resolve1.set-dns-servers`, `set-domains` and `revert`, and
+  nothing else. `magrathea install` and the NixOS module install the rule; without polkit, DNS is off. In
+  `magrathea up`, the root parent process sets the link DNS after each start of its Nebula child. Without
+  `dns.json`, or when the device turns DNS off, it runs `resolvectl revert <dev>`. The link DNS goes away with the
+  interface (spike R5).
 - **`magrathea status` and the TUI:** show the DNS state: on (zone, number of names), or off and why (no
-  systemd-resolved, turned off on the device, `resolvectl` failed) (question 82).
+  systemd-resolved, no polkit rule, turned off on the device, `resolvectl` failed) (question 82).
 
 ## Zone view (question 43)
 
@@ -73,9 +77,9 @@ Thus, a device can not list the devices of the network that it can not reach.
 
 ## Steps of 0.4
 
-- 0.4a: spike (NixOS VM): systemd-resolved with a per-link server on a tun device that points to the own overlay
-  address; `resolvectl` from a process with only `CAP_NET_ADMIN`; the high-port variant (question 87); the state
-  after the interface goes away. Result in `plans/spikes/`.
+- 0.4a: spike `spike-resolved` (done, `plans/spikes/resolved.md`): a per-link server on the own overlay address
+  works, split DNS operates; resolved needs root or polkit, not `CAP_NET_ADMIN`; the link DNS goes away with the
+  interface.
 - 0.4b: admin records (operations, migration 3, CLI) and the zone view in the configuration.
 - 0.4c: the stub resolver in the agent, `dns.json`, `-dns=false`.
 - 0.4d: `magrathea nebula` sets resolved; DNS state in `magrathea status` and the TUI.

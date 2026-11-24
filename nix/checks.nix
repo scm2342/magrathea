@@ -57,6 +57,10 @@
             name = "embedded-pki-reload";
           }
         );
+        # Release 0.4: systemd-resolved with a per-link server on the Nebula interface (plans/21).
+        spike-resolved = pkgs.testers.runNixOSTest (
+          import ./tests/spike-resolved.nix { inherit (config.packages) nebula; }
+        );
         spike-routing = pkgs.testers.runNixOSTest (
           import ./tests/spike-routing.nix { inherit (config.packages) nebula; }
         );
