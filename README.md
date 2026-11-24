@@ -5,9 +5,11 @@ authority, issues and renews the certificates, compiles one central firewall pol
 devices. It runs next to the lighthouses and has the same resilience as Nebula: the tunnels continue when
 Magrathea is not available.
 
-**Status: Phase 1 (`v0.1.0`).** One server node, Linux, command line. Phase 1 replaces `nebula-cert` and the manual
-distribution of certificates and configurations. More than one node, a TUI, DNS and other platforms come in later
-phases (refer to [the roadmap](plans/05-roadmap.md)). Do not use this release for production networks yet.
+**Status: release 0.2 (Phase 1, and the first part of Phase 2).** One server node, Linux, command line. Phase 1
+replaces `nebula-cert` and the manual distribution of certificates and configurations. Release 0.2 adds more users
+and roles, a review with the effects of each change, step-up and four-eyes. A TUI, DNS, more than one node and other
+platforms come in later releases (refer to [the roadmap](plans/05-roadmap.md)). Do not use this release for
+production networks yet.
 
 ## Contents
 
@@ -29,11 +31,15 @@ phases (refer to [the roadmap](plans/05-roadmap.md)). Do not use this release fo
   lifetimes from it, and the agents renew without user action.
 - **Central policy**: one policy file for the network (`allow from group:web to group:db tcp/5432`). Magrathea
   compiles the Nebula firewall of each host.
-- **Enrollment**: join files and `MGJ1:` text with signed descriptors and TLS pins. Approval modes `auto` and
-  `holding` (the device waits for an approval). Verification codes.
+- **Enrollment**: join files and `MGJ1:` text with signed descriptors and TLS pins. Approval modes `auto`,
+  `holding` and `approval` (the device waits for an approval). Verification codes.
 - **Revocation**: all certificates of a device go on the blocklist of all hosts.
 - **Signed changes**: each change is a change set, signed by the device of the admin. Revisions form a hash chain.
   You can roll back a revision.
+- **Review and governance** (0.2): each change shows its effects (who gets which access on how many hosts) and its
+  risk class before it is applied. Medium changes need a recent login (step-up); high and critical changes need a
+  second owner or admin when the network has two or more (four-eyes), or the offline root key (break-glass). More
+  users with the roles `owner`, `admin`, `approver` and `viewer`.
 - **Local users**: password, TOTP and recovery codes. Sessions are bound to the device and the operating-system
   user.
 - **Resilience**: last-known-good configurations, a rollback when a new configuration breaks the connection to

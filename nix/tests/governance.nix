@@ -1,0 +1,169 @@
+# Release 0.2 (plans/19): governance in the CLI with two admins. Alice (owner) makes Bob an admin and invites him;
+# a high change of Alice waits until Bob approves it; Bob rejects the next one; Alice uses break-glass with the
+# offline root (ADR-0035). The audit log records all of it.
+{ magratheaModule, magrathea }:
+let
+  device = user: {
+    imports = [ magratheaModule ];
+    services.magrathea.package = magrathea;
+    services.magrathea.agent.enable = true;
+    services.magrathea.agent.users = [ user ];
+    users.users.${user}.isNormalUser = true;
+  };
+in
+{
+  name = "governance";
+
+  nodes = {
+    server = {
+      imports = [ magratheaModule ];
+      services.magrathea.package = magrathea;
+      services.magrathea.server.enable = true;
+    };
+    laptop =
+      { pkgs, ... }:
+      {
+        imports = [ (device "alice") ];
+        environment.systemPackages = [ pkgs.oath-toolkit ];
+      };
+    desktop =
+      { pkgs, ... }:
+      {
+        imports = [ (device "bob") ];
+        environment.systemPackages = [ pkgs.oath-toolkit ];
+      };
+  };
+
+  testScript = ''
+    import re
+    import shlex
+
+    start_all()
+    for m in (server, laptop, desktop):
+        m.wait_for_unit("multi-user.target")
+
+    def show(title, text):
+        print(f"===== {title} =====\n{text}\n=====")
+
+    def as_user(user, cmd):
+        return f"su - {user} -c " + shlex.quote(cmd)
+
+    def diagnose():
+        for m in (server, laptop, desktop):
+            for unit in ("magrathea-agent", "magrathea-server"):
+                _, out = m.execute(f"journalctl -u {unit} --no-pager | tail -n 25")
+                show(f"{m.name} {unit}", out)
+
+    def copy_join(text, machine, path):
+        text = text.strip()
+        assert "'" not in text
+        machine.succeed(f"echo '{text}' > {path}")
+
+    used_codes = {}
+
+    def credentials_and_login(m, user):
+        # The TOTP code depends on the new secret of the same command: a FIFO gives it the code later.
+        secret = f"/home/{user}/totp.secret"
+        m.succeed(f"echo 'a long password of {user}' > /tmp/pass && chmod 0644 /tmp/pass")
+        m.succeed(
+            "mkfifo /tmp/code && chmod 0666 /tmp/code && "
+            "(" + as_user(user, "magrathea credential -password-file /tmp/pass -totp-secret-out " + secret + " setup")
+            + " 0<>/tmp/code > /tmp/setup.out 2>&1; echo $? > /tmp/setup.rc) & "
+            "for i in $(seq 100); do test -s " + secret + " && break; sleep 0.1; done; "
+            "oathtool --totp -b $(cat " + secret + ") > /tmp/code; "
+            "for i in $(seq 100); do test -s /tmp/setup.rc && break; sleep 0.1; done"
+        )
+        assert m.succeed("cat /tmp/setup.rc").strip() == "0", m.succeed("cat /tmp/setup.out")
+        code = m.succeed(f"oathtool --totp -b $(cat {secret})").strip()
+        used_codes[user] = [code]
+        m.succeed(f"echo {code} | " + as_user(user, "magrathea login -password-file /tmp/pass"))
+
+    def step_up(m, user):
+        secret = f"/home/{user}/totp.secret"
+        code = m.succeed(f"oathtool --totp -b $(cat {secret})").strip()
+        while code in used_codes[user]:
+            m.sleep(5)
+            code = m.succeed(f"oathtool --totp -b $(cat {secret})").strip()
+        used_codes[user].append(code)
+        m.succeed(f"echo {code} | " + as_user(user, "magrathea login -step-up -password-file /tmp/pass"))
+
+    def proposed_id(out):
+        found = re.search(r"Proposed: change set (chg_[0-9A-Z]+)", out)
+        assert found is not None, out
+        return found.group(1)
+
+    alice = lambda cmd: laptop.succeed(as_user("alice", "magrathea " + cmd))
+    bob = lambda cmd: desktop.succeed(as_user("bob", "magrathea " + cmd))
+
+    found = re.search(r"inet (\S+)/", server.succeed("ip -4 -o addr show dev eth1"))
+    assert found is not None
+    server_ip = found.group(1)
+
+    try:
+        with subtest("network with an offline root; Alice (owner) joins and logs in"):
+            server.succeed("echo 'correct horse battery staple' > /tmp/rootpass && chmod 0644 /tmp/rootpass")
+            server.succeed(f"magrathea-server-init -network home -owner alice -endpoint {server_ip} -cidr4 10.87.0.0/16 "
+                           "-root-key /tmp/root.key -root-passphrase-file /tmp/rootpass")
+            server.wait_for_open_port(4242)
+            copy_join(server.succeed("cat /var/lib/magrathea-server/owner.mgjoin"), laptop, "/tmp/owner.mgjoin")
+            laptop.succeed("magrathea-join -yes -name laptop /tmp/owner.mgjoin")
+            laptop.wait_for_file("/run/magrathea-agent/agent.sock")
+            credentials_and_login(laptop, "alice")
+
+        with subtest("Alice makes Bob an admin (critical; one admin: alone) and invites him"):
+            out = alice("admin user create -login bob -name Bob -roles admin")
+            show("user create", out)
+            assert "Review: risk critical" in out and "Applied" in out, out
+            alice("admin token create -user bob -out /tmp/bob.mgjoin")
+            copy_join(laptop.succeed("cat /tmp/bob.mgjoin"), desktop, "/tmp/bob.mgjoin")
+            desktop.succeed("magrathea-join -yes -name desktop /tmp/bob.mgjoin")
+            desktop.wait_for_file("/run/magrathea-agent/agent.sock")
+            credentials_and_login(desktop, "bob")
+            show("users", alice("admin user list"))
+
+        with subtest("a high change of Alice waits until Bob approves it"):
+            alice("admin user create -login carol -name Carol")
+            out = alice("admin user disable carol")
+            show("disable carol", out)
+            assert "Review: risk high" in out, out
+            chg = proposed_id(out)
+            listing = bob("change list -proposed")
+            show("proposals for Bob", listing)
+            assert chg in listing and "risk high" in listing, listing
+            show("change show", bob(f"change show {chg}"))
+            out = bob(f"change approve {chg}")
+            show("Bob approves", out)
+            assert "Applied: revision" in out, out
+            assert re.search(r"^carol\s+disabled", alice("admin user list"), re.M), alice("admin user list")
+
+        with subtest("Bob rejects the next one"):
+            step_up(laptop, "alice")
+            chg = proposed_id(alice("admin user roles bob viewer"))
+            out = bob(f"change reject {chg}")
+            assert "Rejected." in out, out
+            desktop.fail(as_user("bob", f"magrathea change approve {chg}"))
+            assert re.search(r"^bob\s+\S+\s+admin\b", alice("admin user list"), re.M), alice("admin user list")
+
+        with subtest("break-glass: Alice alone with the offline root"):
+            step_up(laptop, "alice")
+            chg = proposed_id(alice("admin user roles bob viewer"))
+            # The root key is offline; here it comes from the server host, where the test made it.
+            key = server.succeed("base64 -w0 /tmp/root.key").strip()
+            laptop.succeed(f"echo {key} | base64 -d > /tmp/root.key && chmod 0644 /tmp/root.key")
+            laptop.succeed("echo 'correct horse battery staple' > /tmp/rootpass && chmod 0644 /tmp/rootpass")
+            out = alice(f"change approve -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass {chg}")
+            show("break-glass", out)
+            assert "Applied: revision" in out, out
+            assert re.search(r"^bob\s+\S+\s+viewer\b", alice("admin user list"), re.M), alice("admin user list")
+            server.succeed("journalctl -u magrathea-server | grep -q 'alert: break-glass'")
+
+        with subtest("the audit log has the story"):
+            for action in ["change_set.proposed", "change_set.approved", "change_set.rejected_by", "alert.break_glass"]:
+                laptop.wait_until_succeeds(as_user("alice", "magrathea admin audit list -since 2h") + f" | grep -q ' {action} '",
+                                           timeout=60)
+            show("audit log", alice("admin audit list -since 2h"))
+    except Exception:
+        diagnose()
+        raise
+  '';
+}

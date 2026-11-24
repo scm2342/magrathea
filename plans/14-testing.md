@@ -98,6 +98,15 @@ or access that the policy does not permit) fails the test.
   again), `kill -9` of `up` (the agent stops, Nebula continues, the next `up` re-adopts it), `magrathea down` as
   the user and Ctrl-C (both stop, `mg0` is removed), and a second join is refused.
 
+## Governance (release 0.2)
+
+`nix/tests/governance.nix`: a server node with an offline root and two devices (Alice, the owner; Bob). Alice makes
+Bob an admin (critical; with one admin, alone with a step-up) and invites him; Bob joins and logs in. A high change
+of Alice becomes a proposal; Bob lists it, shows its review and approves it; it applies. Bob rejects the next
+proposal. Alice approves a third one alone with the offline root key (break-glass); the node logs an alert. The
+audit log has the events. Go tests: `TestRiskClasses`, `TestChangeSetV2`, `TestProposals`, `TestBreakGlass` (FSM),
+`TestFourEyes`, `TestBreakGlassAPI` (API and client).
+
 ## Upgrade tests
 
 - `nix/tests/upgrade-v0.1.0.nix`: a server node and a device start with the frozen NixOS module of v0.1.0

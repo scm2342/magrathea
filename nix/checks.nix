@@ -88,6 +88,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.2: governance with two admins (plans/19).
+        governance = pkgs.testers.runNixOSTest (
+          import ./tests/governance.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Phase 1 step 10: the end-user mode without systemd units (questions 74-76).
         up-mode = pkgs.testers.runNixOSTest (
           import ./tests/up-mode.nix {

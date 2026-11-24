@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phase 1 implemented (v0.1.1) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phase 1 and release 0.2 (governance) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -582,6 +582,35 @@ code(s, Inches(7.2), BODY_TOP + Inches(0.3), Inches(5.53), Inches(1.75), [
 add_text(s, Inches(7.2), BODY_TOP + Inches(2.25), Inches(5.53), Inches(2.4), [
     "A revoked device loses all tunnels at once (blocklist). A revocation can not be rolled back.",
 ], size=14)
+
+# 5e3 Governance
+s = new_slide("Governance: review, step-up, four-eyes, break-glass", "release 0.2, plan 19")
+table(s, MARGIN, BODY_TOP, Inches(6.6), ["Risk class", "Examples", "Approval"], [
+    ["!low", "rename, group, narrower policy", "the author"],
+    ["!medium", "policy on < 10 hosts, approve a device", "the author + step-up"],
+    ["!high", "policy on many hosts, disable a user", "+ a second owner/admin *"],
+    ["!critical", "roles, a new user with roles", "+ a second owner/admin *"],
+], [1.4, 3.1, 2.1], size=13, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: SAND_LIGHT, 3: CORAL_LIGHT})
+add_text(s, MARGIN, BODY_TOP + Inches(3.2), Inches(6.6), Inches(2.2), [
+    "* when the network has two or more active owners or admins (the state before the change).",
+    "Step-up: a login with password and TOTP in the last 10 minutes (magrathea login -step-up).",
+    "Each approval signs the effects that the server node calculates.",
+], size=13)
+code(s, Inches(7.4), BODY_TOP, Inches(5.33), Inches(2.6), [
+    "# Alice: a high change → a proposal",
+    "magrathea admin user disable carol",
+    "# Bob: review and approve (or reject)",
+    "magrathea change list -proposed",
+    "magrathea change show <ID>",
+    "magrathea change approve <ID>",
+    "# break-glass: Alice alone, root key",
+    "magrathea change approve -root-key <file> <ID>",
+], size=11)
+add_text(s, Inches(7.4), BODY_TOP + Inches(2.8), Inches(5.33), Inches(2.6), [
+    "Break-glass (ADR-0035): only an owner, with the offline root key; an alert for all admins.",
+    "Proposals expire after 7 days; a change of the base revision is a conflict.",
+    "Tested: VM test governance (two admins, break-glass).",
+], size=13)
 
 # 5f More lighthouses
 s = new_slide("Later: another server node and lighthouse", "Phase 3")
@@ -1098,7 +1127,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phase 1 implemented", "release v0.1.1 (signed tag)"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phase 1 + release 0.2", "v0.1.1 released; 0.2.0 ready"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1108,18 +1137,17 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "Signed change sets, revisions, rollback, audit log",
     "Owner with password, TOTP, recovery codes; CLI through the agent socket",
     "Rate limits, metrics, health, dead-man rollback, clock correction",
-    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0",
+    "Release 0.2: users and roles, review with effects, risk classes, step-up, four-eyes, break-glass",
+    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance",
     "Release: 11 Linux tarballs, minisign; NixOS module; magrathea install / up",
 ], size=14)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
     "Phase 1 exit test: about 10 hosts for 2 weeks on v0.1.1 (in parallel).",
-    "Phase 2, release 0.2: more users and roles, approval mode, risk classes, step-up, four-eyes with "
-    "break-glass, the effects in the review (CLI). Then TUI (0.3), DNS (0.4), MCP (0.5).",
+    "Release 0.3: the TUI on top of the governance of 0.2. Then DNS (0.4), MCP (0.5).",
     "!Limits of Phase 1",
     "One server node, thus one lighthouse (more: Phase 3)",
-    "Linux only; CLI only",
-    "Self-approval only; no risk classes yet",
+    "Linux only; CLI only (TUI in 0.3)",
     "No public upload of releases before the move to GitHub",
 ], size=14)
 
