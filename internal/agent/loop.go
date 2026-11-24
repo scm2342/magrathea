@@ -40,6 +40,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	go a.stub.Run(ctx, a.dnsCurrent, a.opt.DNSPort, 10*time.Second, a.dnsCh, func(err error) {
 		a.log.Warn("dns stub resolver", "error", err)
 	})
+	go a.keepReloaded(ctx, 2*time.Second)
 	c := a.newClient()
 	backoff := time.Second
 	for ctx.Err() == nil {
