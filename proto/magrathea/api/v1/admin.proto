@@ -196,6 +196,7 @@ message ServerNode {
   string raft = 5; // voter, nonvoter or missing (the Raft configuration, as this node sees it)
   bool leader = 6;
   repeated string api_endpoints = 7;
+  string version = 8; // the reported binary version; empty: no report yet
 }
 
 message ListNodesRequest {}

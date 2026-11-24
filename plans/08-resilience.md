@@ -177,6 +177,8 @@ other:     magrathea agent
   also applies to this node (refer to G3). Thus, the node renews for the time `max_replica_staleness` after its
   last applied entry. Then it stops all device renewals and shows an alert until you upgrade it. A rolling
   upgrade must thus finish within B.
+- The feature gate (23, question 97) enables a new command version only when all nodes reported it. Before, all
+  nodes reject the command; thus a node stops only after a downgrade, or when it is older than its report.
 
 ## Test matrix (in CI from Phase 3)
 

@@ -252,8 +252,12 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 			if n.GetLeader() {
 				leader = "leader"
 			}
-			fmt.Fprintf(stdout, "%-12s %-9s raft %-9s %-15s %-7s %s\n", n.GetName(), n.GetRole(), n.GetRaft(), n.GetIp4(), leader,
-				strings.Join(n.GetApiEndpoints(), " "))
+			version := n.GetVersion()
+			if version == "" {
+				version = "-"
+			}
+			fmt.Fprintf(stdout, "%-12s %-9s raft %-9s %-15s %-10s %-7s %s\n", n.GetName(), n.GetRole(), n.GetRaft(),
+				n.GetIp4(), version, leader, strings.Join(n.GetApiEndpoints(), " "))
 		}
 		return nil
 	case "node add":

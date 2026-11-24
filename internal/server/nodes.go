@@ -4,13 +4,17 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
@@ -82,14 +86,15 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 	for _, n := range cur.GetNodes() {
 		api[n.GetId()] = n.GetApiEndpoints()
 	}
-	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, name, role, ip4 FROM nodes WHERE state = 'active' ORDER BY name`)
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT n.id, n.name, n.role, n.ip4, coalesce(v.binary_version, '')
+		FROM nodes n LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.state = 'active' ORDER BY n.name`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		n := &apiv1.ServerNode{}
-		if err := rows.Scan(&n.Id, &n.Name, &n.Role, &n.Ip4); err != nil {
+		if err := rows.Scan(&n.Id, &n.Name, &n.Role, &n.Ip4, &n.Version); err != nil {
 			return nil, err
 		}
 		switch voter, ok := servers[n.GetId()]; {
@@ -151,4 +156,36 @@ func (a *adminService) SignNodeManifest(ctx context.Context, req *connect.Reques
 		return nil, err
 	}
 	return connect.NewResponse(&apiv1.SignNodeManifestResponse{Manifest: signed}), nil
+}
+
+// Version is the version of the binary (set by main). The node reports it with its features (plans/23).
+var Version = "dev"
+
+// ReportVersion sends the version and the features of this binary to the cluster (ReportNodeVersion), when the
+// state has another report of this node. The feature gate of the FSM uses the reports (question 97).
+func (s *Server) ReportVersion(ctx context.Context) error {
+	features := fsm.Features()
+	var version, stored string
+	err := s.cfg.State.QueryRowContext(ctx, `SELECT binary_version, features FROM node_versions WHERE node_id = ?`,
+		s.cfg.NodeID).Scan(&version, &stored)
+	if err == nil && version == Version && stored == strings.Join(features, "\n") {
+		return nil
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_REPORT_NODE_VERSION,
+		&raftv1.ReportNodeVersion{NodeId: s.cfg.NodeID, BinaryVersion: Version, Features: features})
+	if err != nil {
+		return err
+	}
+	res, err := s.cfg.Raft.Apply(ctx, entry)
+	if err != nil {
+		return err
+	}
+	if res.Rejected() {
+		return fmt.Errorf("server: version report rejected: %s", res.Reason)
+	}
+	s.log.Info("version reported", "version", Version, "features", len(features))
+	return nil
 }

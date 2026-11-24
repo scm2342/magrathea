@@ -117,6 +117,9 @@ func Init(ctx context.Context, o InitOptions) (*InitResult, error) {
 	if err := os.Chmod(filepath.Join(o.Dir, "keys"), 0o750); err != nil {
 		return nil, err
 	}
+	if o.Network.APIEndpoints == nil {
+		o.Network.APIEndpoints = o.APIEndpoints // manifest version 1 has them (plans/23)
+	}
 	n, err := server.NewNetwork(o.Network)
 	if err != nil {
 		return nil, err
@@ -509,6 +512,23 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 			}
 		})
 	}
+	// The version report for the feature gate (plans/23): after the start, until the cluster accepts it.
+	wg.Go(func() {
+		for {
+			rctx, cancel := context.WithTimeout(bctx, 30*time.Second)
+			err := rt.srv.ReportVersion(rctx)
+			cancel()
+			if err == nil {
+				return
+			}
+			log.Warn("version report", "error", err)
+			select {
+			case <-bctx.Done():
+				return
+			case <-time.After(10 * time.Second):
+			}
+		}
+	})
 	log.Info("magrathea server running", "node", cfg.NodeID, "listen", cfg.Listen)
 
 	ticker := time.NewTicker(10 * time.Second) // also the promotion of new nodes (plans/23)

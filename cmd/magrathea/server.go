@@ -105,7 +105,6 @@ func serverInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return fail("-cidr6: %v", err)
 		}
 	}
-	params.APIEndpoints = apiEndpoints
 	params.Avoid = hostNetworks()
 	if !*noRoot {
 		if *rootFile == "" {
@@ -197,6 +196,7 @@ func serverRun(args []string, stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	server.Version = Version
 	if err := servernode.RunWith(ctx, *dir, servernode.RunOptions{Logger: log, MetricsListen: *metrics,
 		MetricsToken: token}); err != nil {
 		log.Error("server stopped", "error", err)

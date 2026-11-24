@@ -303,9 +303,9 @@ func TestChangeSetRejections(t *testing.T) {
 		"other net":    {edit: func(n *adminNet, b *csBuild) { b.cs.NetworkId = newID(n.t, ids.Network, n.f.now) }, want: "network"},
 		"body version": {edit: func(n *adminNet, b *csBuild) { b.cs.Version = 2 }, want: "body version"},
 		"no ops":       {edit: func(n *adminNet, b *csBuild) { b.cs.Operations = nil }, want: "0 operations"},
-		"unknown op": {
+		"empty op": {
 			edit: func(n *adminNet, b *csBuild) { b.cs.Operations = append(b.cs.Operations, &raftv1.Operation{}) },
-			want: "operation 1: unknown operation",
+			want: "operation 1: operation without exactly one field",
 		},
 		"second op fails (atomic)": {
 			edit: func(n *adminNet, b *csBuild) {

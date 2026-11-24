@@ -1,0 +1,174 @@
+package fsm
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+)
+
+// The feature gate (plans/23, question 97). A feature is a command version ("cmd/<type>/<version>") or an
+// operation of a change set ("op/<field number>"). A feature is enabled when it is in baseFeatures, or when each
+// active server node reported it (ReportNodeVersion). The FSM checks the gate with the replicated state only, thus
+// all nodes, old and new, get the same result:
+//   - not enabled: each node rejects the entry (also a node that knows the feature);
+//   - enabled, but unknown to this binary: this node is older than the others (or was downgraded); it stops at the
+//     entry (ErrUnknownCommand) and continues after the upgrade.
+
+// baseFeatures are the features of release 0.6.0, the first release with more than one node. All 0.6 binaries
+// have them; they need no report. Until the release 0.6.0, add each new feature here. After it, do not change the
+// list: a newer feature needs the reports of all nodes.
+var baseFeatures = func() map[string]bool {
+	m := map[string]bool{}
+	for _, f := range []string{"cmd/1/1", "cmd/2/1", "cmd/2/2", "cmd/3/1", "cmd/3/2", "cmd/4/1", "cmd/6/1", "cmd/7/1",
+		"cmd/8/1", "cmd/9/1", "cmd/10/1", "cmd/11/1", "cmd/13/1", "cmd/14/1"} {
+		m[f] = true
+	}
+	for n := 1; n <= 17; n++ {
+		m[fmt.Sprintf("op/%d", n)] = true
+	}
+	return m
+}()
+
+// knownOps are the operations (field numbers of Operation.op) that this binary applies. TestKnownOps compares
+// them with the Operation message.
+var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true,
+	9: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 17: true}
+
+func featureCmd(t raftv1.CommandType, v uint32) string { return fmt.Sprintf("cmd/%d/%d", int32(t), v) }
+
+func featureOp(n protowire.Number) string { return fmt.Sprintf("op/%d", n) }
+
+// Features returns the features of this binary, sorted (ReportNodeVersion).
+func Features() []string {
+	var out []string
+	for t, vs := range commands {
+		for v := range vs {
+			out = append(out, featureCmd(t, v))
+		}
+	}
+	for n := range knownOps {
+		out = append(out, featureOp(n))
+	}
+	slices.Sort(out)
+	return out
+}
+
+// featureLack returns the active nodes that do not have the feature f ("name (version)"); empty: f is enabled.
+func featureLack(ctx context.Context, a *apply, f string) ([]string, error) {
+	if baseFeatures[f] {
+		return nil, nil
+	}
+	rows, err := a.tx.QueryContext(ctx, `SELECT n.name, coalesce(v.binary_version, ''), coalesce(v.features, '')
+		FROM nodes n LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.state = 'active' ORDER BY n.name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var lack []string
+	nodes := 0
+	for rows.Next() {
+		var name, version, features string
+		if err := rows.Scan(&name, &version, &features); err != nil {
+			return nil, err
+		}
+		nodes++
+		if version == "" {
+			lack = append(lack, name+" (no report)")
+		} else if !slices.Contains(strings.Split(features, "\n"), f) {
+			lack = append(lack, name+" ("+version+")")
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if nodes == 0 {
+		return []string{"(no node)"}, nil
+	}
+	return lack, nil
+}
+
+// opNumber returns the field number of the operation: the set field of the oneof, else the field of an operation
+// that this binary does not know (the unknown fields). It rejects an operation with more than one field.
+func opNumber(op *raftv1.Operation) (protowire.Number, error) {
+	m := op.ProtoReflect()
+	unknown := m.GetUnknown()
+	if fd := m.WhichOneof(m.Descriptor().Oneofs().ByName("op")); fd != nil {
+		if len(unknown) > 0 {
+			return 0, reject("operation %s with unknown fields", fd.Name())
+		}
+		return fd.Number(), nil
+	}
+	n, _, l := protowire.ConsumeField(unknown)
+	if l <= 0 || l != len(unknown) {
+		return 0, reject("operation without exactly one field")
+	}
+	return n, nil
+}
+
+// gateOp checks the feature gate of an operation. It returns a rejection when the feature is not enabled, and
+// ErrUnknownCommand when it is enabled but unknown to this binary.
+func (c *changeSet) gateOp(ctx context.Context, op *raftv1.Operation) error {
+	n, err := opNumber(op)
+	if err != nil {
+		return err
+	}
+	lack, err := featureLack(ctx, c.apply, featureOp(n))
+	if err != nil {
+		return err
+	}
+	if len(lack) > 0 {
+		return reject("operation %d needs a newer Magrathea on the nodes %s", n, strings.Join(lack, ", "))
+	}
+	if !knownOps[n] {
+		return fmt.Errorf("%w: operation %d is enabled in the cluster, but this binary does not know it",
+			ErrUnknownCommand, n)
+	}
+	return nil
+}
+
+var featureRE = regexp.MustCompile(`^[a-z0-9][a-z0-9/._-]{0,63}$`)
+
+// applyReportNodeVersion stores the version and the features of the signing node (plans/23).
+func applyReportNodeVersion(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.ReportNodeVersion{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed ReportNodeVersion")
+	}
+	switch fs := p.GetFeatures(); {
+	case p.GetNodeId() != a.env.GetSigner():
+		return reject("node %q is not the signer", p.GetNodeId())
+	case len(fs) == 0 || len(fs) > 4096:
+		return reject("%d features (1 to 4096)", len(fs))
+	}
+	if err := checkText("binary version", p.GetBinaryVersion(), 64); err != nil {
+		return err
+	}
+	if p.GetBinaryVersion() == "" {
+		return reject("no binary version")
+	}
+	for i, f := range p.GetFeatures() {
+		if !featureRE.MatchString(f) {
+			return reject("feature %q", f)
+		}
+		if i > 0 && f <= p.GetFeatures()[i-1] {
+			return reject("features are not sorted or not unique")
+		}
+	}
+	_, err = a.tx.ExecContext(ctx, `INSERT INTO node_versions VALUES (?, ?, ?, ?) ON CONFLICT (node_id) DO UPDATE SET
+		binary_version = excluded.binary_version, features = excluded.features, reported_index = excluded.reported_index`,
+		p.GetNodeId(), p.GetBinaryVersion(), strings.Join(p.GetFeatures(), "\n"), a.index)
+	return err
+}

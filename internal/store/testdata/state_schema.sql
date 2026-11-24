@@ -227,6 +227,14 @@ CREATE TABLE node_endpoints (
 			PRIMARY KEY (node_id, endpoint)
 		) STRICT;
 
+-- table node_versions
+CREATE TABLE node_versions (
+			node_id        TEXT PRIMARY KEY REFERENCES nodes (id),
+			binary_version TEXT NOT NULL,
+			features       TEXT NOT NULL, -- sorted, one feature on each line
+			reported_index INTEGER NOT NULL
+		) STRICT;
+
 -- table nodes
 CREATE TABLE nodes (
 			id            TEXT PRIMARY KEY,

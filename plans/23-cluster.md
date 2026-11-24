@@ -62,10 +62,11 @@ offline root, because the admin does not know the keys of the new node at the in
 
 - Each node reports its binary version and the command versions that it supports (a node command
   `ReportNodeVersion`). The replicated state has the versions of all nodes.
-- The leader uses a new command version or a new operation only when all voters support it; until then, the API
-  refuses a change that needs it, with the message which nodes are old.
-- An old node that gets an unknown command version stops its state machine at that index and continues to renew
-  until `max_replica_staleness` (08 *Upgrades*).
+- The cluster uses a new command version or a new operation only when all active nodes support it (step 0.6d1:
+  all nodes, not only the voters); until then, each node rejects a change that needs it, with the message which
+  nodes are old.
+- An old node that gets an enabled command version that it does not know stops its state machine at that index
+  and continues to renew until `max_replica_staleness` (08 *Upgrades*).
 - README: upgrade one node after the other; the upgrade VM test covers a cluster with mixed versions.
 
 ## Technical defaults
@@ -99,7 +100,8 @@ offline root, because the admin does not know the keys of the new node at the in
 - 0.6c (done): the node join (above); the manifest with the new node; lighthouses and endpoints of all nodes in
   the configuration. Technical defaults:
   - The manifest node has its API endpoints (`api_endpoints`, `https://host:port`); the dialer of the cluster
-    uses them after the overlay address.
+    uses them after the overlay address. A network from 0.5 has none in manifest version 1: then the dialer uses
+    the hosts of the Nebula endpoints with the API port of the dialing node (the same port on all nodes).
   - `AddNode` gives the new node the smallest free host number from 1 to 15 (devices start at 16) and the
     credential bits 0. Thus a login on a new node fails until the credential nodes of 0.6d; the login works on
     the first node.
@@ -112,7 +114,26 @@ offline root, because the admin does not know the keys of the new node at the in
     It writes the chain into `trust/` (the peers before the state exists) and `node.json` with `join: true`.
   - The configuration of a server node has the other nodes in `static_host_map` and as lighthouses.
 - 0.6d: node versions and the feature gate; voter management; promote, demote, remove a node (the CA goes to
-  `removed_ca_fingerprints`).
+  `removed_ca_fingerprints`). The parts:
+  - 0.6d1 (done): node versions and the feature gate (question 97). Technical defaults:
+    - A feature is a command version (`cmd/<type>/<version>`) or an operation of a change set
+      (`op/<field number>`). Each node sends `ReportNodeVersion` (node-signed: the binary version and its
+      features) after each start, when the state has another report. `admin node list` shows the versions.
+    - The gate is in the FSM, not only in the API, and it uses only the replicated state: thus old and new nodes
+      get the same result. A feature is enabled when it is in the base features of release 0.6.0, or when **each
+      active node** reported it (also the non-voters, because they apply the log too; this is stricter than
+      "all voters" in question 97, and an old non-voter thus does not stop).
+    - A feature that is not enabled: each node rejects the entry, with the names and versions of the old nodes.
+      Before 0.6d1, a node stopped at each unknown command version, and rejected an unknown operation; in a
+      cluster with two versions, the second rule makes different states.
+    - An enabled feature that a node does not know (a node older than the reports, or a downgrade): the node stops
+      at the entry (08) and continues after the upgrade.
+    - An operation with an unknown field next to a known operation is rejected: two versions could read it
+      differently. Rule for the development: a new field that changes the result of the FSM needs a new
+      operation or a new command version, not only a new field.
+  - 0.6d2: voter management, promote, demote and remove.
+  - 0.6d3: the signature round of the voters without an offline root.
+  - 0.6d4: credential nodes and the login on all nodes.
 - 0.6e: operation without quorum: IP pool leases, local token counters, `max_replica_staleness`, the replication
   of the issue logs and audit logs, the comparison and the alert.
 - 0.6f: `magrathea server recover --from-local`.

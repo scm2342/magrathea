@@ -31,6 +31,7 @@ enum CommandType {
   COMMAND_TYPE_RECORD_TOTP_STEPS = 11;
   COMMAND_TYPE_PUBLISH_MANIFEST = 12;
   COMMAND_TYPE_REVOKE_SESSION = 13;
+  COMMAND_TYPE_REPORT_NODE_VERSION = 14;
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -266,6 +267,15 @@ message AuditEvent {
 
 message RecordAuditEvents {
   repeated AuditEvent events = 1;
+}
+
+// The version of a server node and the features of its binary (plans/23, question 97): "cmd/<type>/<version>"
+// for each command version and "op/<field number>" for each operation that it can apply. Node-signed; the node
+// sends it after each start when the state has another report.
+message ReportNodeVersion {
+  string node_id = 1;
+  string binary_version = 2;
+  repeated string features = 3; // sorted, without duplicates
 }
 
 // A use of a credential: the last accepted TOTP step, or a used recovery code (plans/13). Node-signed, in batches.

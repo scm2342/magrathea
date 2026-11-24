@@ -389,7 +389,11 @@ works only on the first node until a later step.
    ```
 
    `-nonvoter` adds a node that has a copy of the state but does not vote. `node list` shows the network
-   fingerprint and the Raft role of each node.
+   fingerprint, and the Raft role and the version of each node.
+
+To upgrade a cluster, upgrade one node after the other. A new function that needs a new version of the state
+machine works only when all nodes have the new version. Until then, Magrathea refuses the change and shows the old
+nodes.
 
 3. On the new host, get the signed manifests from the first node and compare them with the fingerprint. Then the
    units start the node, and the leader sends the state:

@@ -16,6 +16,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -92,6 +93,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_RECORD_ISSUED_CERTS: {1: applyRecordIssuedCerts},
 	raftv1.CommandType_COMMAND_TYPE_ROTATE_DEVICE_KEYS:  {1: applyRotateDeviceKeys},
 	raftv1.CommandType_COMMAND_TYPE_RECORD_AUDIT_EVENTS: {1: applyRecordAuditEvents},
+	raftv1.CommandType_COMMAND_TYPE_REPORT_NODE_VERSION: {1: applyReportNodeVersion},
 }
 
 // AppliedIndex returns the index and term of the last applied entry.
@@ -127,8 +129,21 @@ func (f *FSM) Apply(ctx context.Context, index, term uint64, data []byte) (res R
 		res.Reason = "entry too large"
 	} else if err := proto.Unmarshal(data, env); err != nil {
 		res.Reason = "malformed envelope"
-	} else if h = commands[env.GetType()][env.GetVersion()]; h == nil {
-		return res, fmt.Errorf("%w: entry %d: %s version %d", ErrUnknownCommand, index, env.GetType(), env.GetVersion())
+	} else {
+		// The feature gate (features.go): the same result on old and new nodes.
+		h = commands[env.GetType()][env.GetVersion()]
+		lack, err := featureLack(ctx, &apply{tx: tx, cfg: &f.cfg, index: index, env: env},
+			featureCmd(env.GetType(), env.GetVersion()))
+		switch {
+		case err != nil:
+			return res, err
+		case len(lack) > 0:
+			h = nil
+			res.Reason = fmt.Sprintf("%s version %d needs a newer Magrathea on the nodes %s", env.GetType(),
+				env.GetVersion(), strings.Join(lack, ", "))
+		case h == nil:
+			return res, fmt.Errorf("%w: entry %d: %s version %d", ErrUnknownCommand, index, env.GetType(), env.GetVersion())
+		}
 	}
 
 	if h != nil {

@@ -256,9 +256,25 @@ func dumpState(t *testing.T, db *sql.DB) string {
 
 // TestHaltOnUnknownCommand: the node stops at an entry that it does not know. It applies no later entry, takes no
 // snapshot, and applies the entry again after a restart (here it stops again, as the binary is the same).
+// enableUnknownCommand writes a node that reported the feature of unknownCommand into the state: the feature gate
+// of the FSM (plans/23) then enables it, and a node that does not know it stops.
+func enableUnknownCommand(t *testing.T, db *sql.DB) {
+	t.Helper()
+	for _, q := range []string{
+		`INSERT INTO networks (id, name, cidr4, cidr6, dns_zone, cert_version, created_ms) VALUES ('net_t', 't', '', '', '', 2, 0)`,
+		`INSERT INTO nodes VALUES ('nod_t', 'net_t', 'n1', 'voter', '', '', zeroblob(32), zeroblob(32), 1, 'active', 0)`,
+		`INSERT INTO node_versions VALUES ('nod_t', '0.9.0', 'cmd/99/1', 1)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestHaltOnUnknownCommand(t *testing.T) {
 	dir := t.TempDir()
 	n := mustStart(t, dir, true, nil)
+	enableUnknownCommand(t, n.db)
 	n.apply(t, junk(0))
 	before := applied(t, n.db)
 	_, err := n.Apply(context.Background(), unknownCommand())

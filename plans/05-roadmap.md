@@ -162,8 +162,8 @@ transport and forwarding (done); 0.6c node join (done); 0.6d versions, voters, p
 operation without quorum; 0.6f recovery; 0.6g staged rollout; 0.6h monitoring; 0.6i resilience matrix, documentation,
 release 0.6.0.
 
-- Raft with more than one node (voters + non-voters) and one CA for each node. Nodes join with a signed
-  invitation.
+- Raft with more than one node (voters + non-voters) and one CA for each node. A new node makes its keys
+  and a signed request; an owner or admin adds it (plan 23).
 - Write forwarding with the original signatures. The FSM verifies them on each node (refer to 02).
 - Lighthouse on the same host: `magrathea server` and `magrathea nebula` (lighthouse, relay) as two processes.
 - Renewals from the local replica without quorum. Asynchronous replication of the audit logs and issue logs.

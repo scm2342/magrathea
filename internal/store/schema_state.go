@@ -316,4 +316,13 @@ var stateMigrations = []Migration{
 			UNIQUE (network_id, name, type, value)
 		) STRICT`,
 	)},
+	// Release 0.6 (plans/23): the versions and features of the server nodes (the feature gate, question 97).
+	{Version: 4, Name: "node versions", Up: execAll(
+		`CREATE TABLE node_versions (
+			node_id        TEXT PRIMARY KEY REFERENCES nodes (id),
+			binary_version TEXT NOT NULL,
+			features       TEXT NOT NULL, -- sorted, one feature on each line
+			reported_index INTEGER NOT NULL
+		) STRICT`,
+	)},
 }

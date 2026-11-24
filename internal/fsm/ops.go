@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
@@ -37,6 +38,9 @@ func (c *changeSet) require(roles []string, what string) error {
 
 // operation applies one operation of the change set.
 func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
+	if err := c.gateOp(ctx, op); err != nil {
+		return err
+	}
 	switch o := op.GetOp().(type) {
 	case *raftv1.Operation_AddNode:
 		return c.addNode(ctx, o.AddNode)
@@ -73,8 +77,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 	case *raftv1.Operation_RenameDevice:
 		return c.renameDevice(ctx, o.RenameDevice)
 	}
-	// An operation of a newer binary is unknown here. It must not be skipped: reject the whole change set.
-	return reject("unknown operation")
+	// gateOp stops the node at an enabled operation that this binary does not know.
+	return fmt.Errorf("fsm: operation %T without a handler", op.GetOp())
 }
 
 func (c *changeSet) exec(ctx context.Context, q string, args ...any) error {

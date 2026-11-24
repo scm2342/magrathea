@@ -68,18 +68,23 @@ func TestAddServerNode(t *testing.T) {
 			if nodes.GetFingerprint() != first.fingerprint {
 				t.Fatalf("fingerprint %q, want %q", nodes.GetFingerprint(), first.fingerprint)
 			}
+			// Both nodes report their version (the feature gate, question 97).
 			var n2 string
+			reported := 0
 			for _, n := range nodes.GetNodes() {
 				if n.GetName() == "n2" {
 					n2 = n.GetRaft()
 				}
+				if n.GetVersion() != "" {
+					reported++
+				}
 			}
-			if n2 == "voter" {
+			if n2 == "voter" && reported == 2 {
 				break
 			}
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("n2 is not a voter: %v %v", nodes, err)
+			t.Fatalf("n2 is not a voter, or a version is not reported: %v %v", nodes, err)
 		}
 		time.Sleep(500 * time.Millisecond)
 	}

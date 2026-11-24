@@ -401,7 +401,9 @@ func nonvoter(f *fixture) *signv1.ManifestNode {
 
 // TestUnknownCommandStops: a node stops at an entry that it does not know (plans/08). The entry is not applied
 // and not recorded, so the node applies it after an upgrade.
-func TestUnknownCommandStops(t *testing.T) {
+// TestUnknownCommandRejected: an unknown command version is not enabled by the feature gate (no node reported it),
+// thus each node rejects it (features_test.go: a node stops when the feature is enabled).
+func TestUnknownCommandRejected(t *testing.T) {
 	cases := map[string]func(*raftv1.Envelope){
 		"new version":          func(e *raftv1.Envelope) { e.Version = 2 },
 		"version 0":            func(e *raftv1.Envelope) { e.Version = 0 },
@@ -415,12 +417,12 @@ func TestUnknownCommandStops(t *testing.T) {
 			f.editEnvelope = edit
 			data, fp := f.build()
 			m, db := newFSM(t, fp)
-			before := dump(t, db)
-			_, err := m.Apply(ctx, 1, 1, data)
-			if !errors.Is(err, ErrUnknownCommand) {
-				t.Fatalf("err = %v", err)
+			before := dumpWithout(t, db, "command_rejections", "fsm_state")
+			res, err := m.Apply(ctx, 1, 1, data)
+			if err != nil || !strings.Contains(res.Reason, "needs a newer Magrathea on the nodes (no node)") {
+				t.Fatalf("%+v %v", res, err)
 			}
-			if dump(t, db) != before {
+			if dumpWithout(t, db, "command_rejections", "fsm_state") != before {
 				t.Error("state changed")
 			}
 		})
