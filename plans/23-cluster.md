@@ -56,8 +56,9 @@ offline root, because the admin does not know the keys of the new node at the in
   voter until the cluster has `voter_target` voters, then a non-voter. No automatic change.
   `magrathea admin node promote|demote <name>` is a critical change set.
 - `automatic`: when a voter is removed or unreachable for longer than a limit (default 24 hours), the leader
-  proposes to promote the non-voter with the newest replica in another failure domain; the change still needs
-  the approval of an owner or admin (a node command does not change the voters alone).
+  writes a **recommendation** into the replicated state: promote a reachable non-voter (question 98). `node
+  list`, the TUI and the MCP server show it, and an alert fires (0.6h). An owner or admin applies it with one
+  command, as a normal critical change set (a node can not be the author of a change set).
 - A cluster with 2 voters gets a warning (no fault tolerance); an even number of voters gets a warning.
 
 ## Node versions (question 97)

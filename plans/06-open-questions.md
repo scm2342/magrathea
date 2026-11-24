@@ -245,3 +245,7 @@ with the context.
     change) or `automatic` (the leader proposes promotions; an owner or admin approves them).
 97. ~~Nodes with different versions~~ (23): **Decision (2026-11-24):** a feature gate: each node reports its versions;
     the leader uses a new command version only when all voters support it.
+98. ~~The proposal of the automatic voter management~~ (23): a change set needs a user as its author; a node can
+    not be the author. **Decision (2026-11-24):** a recommendation. The leader writes it into the replicated
+    state; `node list`, the TUI and the MCP server show it, with an alert (0.6h). An owner or admin applies it with
+    one command, as a normal critical change set.
