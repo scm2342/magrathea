@@ -154,8 +154,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			if len(v.CreateUser.GetRoles()) > 0 {
 				r = RiskCritical
 			}
-		case *raftv1.Operation_SetUserRoles:
-			r = RiskCritical
+		case *raftv1.Operation_SetUserRoles, *raftv1.Operation_AddNode:
+			r = RiskCritical // AddNode: the CA of the new node can sign any certificate (question 95)
 		}
 		risk = max(risk, r)
 	}

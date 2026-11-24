@@ -198,7 +198,7 @@ sudo nixos-rebuild switch
 ```
 
 This makes the users `magrathea` and `magrathea-nebula`, the units `magrathea-server` and
-`magrathea-server-nebula`, the command `magrathea-server-init`, and opens TCP and UDP 4242. The units wait: they
+`magrathea-server-nebula`, the commands `magrathea-server-init` and `magrathea-server-join`, and opens TCP and UDP 4242. The units wait: they
 start when the network exists.
 
 **1b. Other Linux (systemd).** In the unpacked release:
@@ -208,7 +208,8 @@ sudo ./magrathea install -server
 ```
 
 This copies the binary to `/usr/local/bin`, makes the users `magrathea` and `magrathea-nebula`, installs the units
-`magrathea-server` and `magrathea-server-nebula` and the command `magrathea-server-init`, and enables the units.
+`magrathea-server` and `magrathea-server-nebula` and the commands `magrathea-server-init` and
+`magrathea-server-join`, and enables the units.
 They wait until the network exists. Open TCP and UDP 4242 in your firewall.
 
 **Then, on both:** make the network.
@@ -359,15 +360,43 @@ asks for a confirmation (`-yes`: no question). Then it makes a signed change set
 firewall for each device. The agents apply it in some seconds. Refer to [plan 17](plans/17-policy-language.md) for the
 policy language (users, devices, groups, port lists and ranges).
 
-### Later: another server node and lighthouse (not in Phase 1)
+### Later: another server node and lighthouse (release 0.6, not complete)
 
-Phase 1 has exactly one server node, thus one lighthouse. The tunnels continue when it is down, but new tunnels
-and renewals need it. Magrathea makes the Nebula configuration of each host: a lighthouse that you add by hand is
-not in these configurations.
+With one server node, there is one lighthouse. The tunnels continue when it is down, but new tunnels and renewals
+need it. Magrathea makes the Nebula configuration of each host: a lighthouse that you add by hand is not in these
+configurations. Release 0.6 adds more server nodes (refer to [plan 23](plans/23-cluster.md)). Each node has its
+own CA and its own lighthouse, and has a copy of the state (Raft). The devices get all nodes.
 
-More server nodes come in Phase 3 (refer to the [roadmap](plans/05-roadmap.md)). Each new node will join the
-network with a signed invitation, get its own CA, and run its own lighthouse; the devices then get all nodes.
-The commands are not defined yet. This section will show them.
+**Caution:** release 0.6 is not complete. These commands are tested in a Go test, not on real hosts yet. A login
+works only on the first node until a later step.
+
+1. Install the new host (`n2`) as a server node (step 1a or 1b of the quick start), but do not make a network.
+   Make the keys of the node and its request. The request has no secret:
+
+   ```sh
+   sudo magrathea-server-join prepare -name n2 -endpoint n2.example.org
+   ```
+
+   The command shows the request as `MGN1:` text, also in the file
+   `/var/lib/magrathea-server/join-request.mgnode`.
+
+2. Copy the request file to your device as `n2.mgnode`. Add the node. This is a critical change set (step-up, and the approval of a
+   second owner or admin when the network has one). With an offline root, give its key:
+
+   ```sh
+   magrathea admin node add -root-key root.key n2.mgnode
+   magrathea admin node list
+   ```
+
+   `-nonvoter` adds a node that has a copy of the state but does not vote. `node list` shows the network
+   fingerprint and the Raft role of each node.
+
+3. On the new host, get the signed manifests from the first node and compare them with the fingerprint. Then the
+   units start the node, and the leader sends the state:
+
+   ```sh
+   sudo magrathea-server-join complete -fingerprint <fingerprint> https://vpn.example.com:4242
+   ```
 
 ## Daily tasks
 

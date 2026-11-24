@@ -83,7 +83,7 @@ func installMain(args []string, stdout, stderr io.Writer) int {
 		// The overlay DNS (plans/21): magrathea-nebula may set the link DNS of systemd-resolved.
 		copies["polkit/50-magrathea.rules"] = filepath.Join(polkitDir, "50-magrathea.rules")
 	}
-	for _, c := range []string{"magrathea-join", "magrathea-server-init"} {
+	for _, c := range []string{"magrathea-join", "magrathea-server-init", "magrathea-server-join"} {
 		copies["bin/"+c] = filepath.Join(*binDir, c)
 	}
 	for _, u := range units {
@@ -241,7 +241,7 @@ func uninstallMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 	_ = exec.Command("systemctl", "daemon-reload").Run()
 	other := installed(!*server) // the other role on the same host keeps the shared files
 	if !other {
-		for _, f := range []string{"magrathea-join", "magrathea-server-init", "magrathea"} {
+		for _, f := range []string{"magrathea-join", "magrathea-server-init", "magrathea-server-join", "magrathea"} {
 			removeFile(stdout, filepath.Join(*binDir, f))
 		}
 		for _, d := range []string{"/etc/sysusers.d", "/run/sysusers.d"} {

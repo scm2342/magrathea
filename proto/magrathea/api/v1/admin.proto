@@ -4,6 +4,7 @@ syntax = "proto3";
 package magrathea.api.v1;
 
 import "magrathea/api/v1/enroll.proto";
+import "magrathea/sign/v1/sign.proto";
 
 option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
 
@@ -18,6 +19,11 @@ service AdminService {
   rpc ListDNSRecords(ListDNSRecordsRequest) returns (ListDNSRecordsResponse);
   // "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
   rpc ExplainReachability(ExplainReachabilityRequest) returns (ExplainReachabilityResponse);
+  // The server nodes: the state and the Raft membership (plans/23).
+  rpc ListNodes(ListNodesRequest) returns (ListNodesResponse);
+  // Without an offline root: the signature of this node (a voter) on the next manifest with one new node, when
+  // this node alone is the majority of the voters (plans/23). Owners and admins.
+  rpc SignNodeManifest(SignNodeManifestRequest) returns (SignNodeManifestResponse);
   // The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
   // token value; only its hash is in the state. The value is not stored and not logged.
   rpc MakeJoinDescriptor(MakeJoinDescriptorRequest) returns (MakeJoinDescriptorResponse);
@@ -180,4 +186,32 @@ message ExplainReachabilityResponse {
   repeated string outbound_rules = 4; // the Nebula rules of the source that let the packet go
   repeated PolicyLine policy_lines = 5; // the lines that give the inbound rule; empty: an invariant of Magrathea
   uint64 revision = 6; // the revision of the policy
+}
+
+message ServerNode {
+  string id = 1;
+  string name = 2;
+  string role = 3; // voter or nonvoter (the state)
+  string ip4 = 4;
+  string raft = 5; // voter, nonvoter or missing (the Raft configuration, as this node sees it)
+  bool leader = 6;
+  repeated string api_endpoints = 7;
+}
+
+message ListNodesRequest {}
+
+message ListNodesResponse {
+  repeated ServerNode nodes = 1;
+  uint64 manifest_version = 2;
+  bool offline_root = 3;
+  string answered_by = 4; // the node that answered
+  string fingerprint = 5; // the network fingerprint (hex; `server join -fingerprint`)
+}
+
+message SignNodeManifestRequest {
+  bytes body = 1; // the next manifest
+}
+
+message SignNodeManifestResponse {
+  magrathea.sign.v1.Signed manifest = 1;
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
@@ -26,6 +27,9 @@ const adminUsage = `usage: magrathea admin [-socket <agent socket>] [-yes] <comm
 
 Commands (Phase 1; each change is a change set, signed with the key of this device and self-approved):
   token create (-profile <name> | -user <login>) [-mode auto|holding|approval] [-uses N] [-valid 24h] [-out <file>]
+  node list                           the server nodes, their role and Raft membership
+  node add [-nonvoter] [-root-key <file>] <request file>
+                                      add a server node (critical; the request comes from magrathea server prepare-join)
   token show <token ID>               the join text of a token that an MCP session of this user proposed
   profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b] [-strict-outbound]
               [-key-rotation 8760h]
@@ -236,6 +240,51 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		}
 		fmt.Fprintln(stdout, text)
 		return nil
+	case "node list":
+		nodes, err := c.Nodes(ctx)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Network fingerprint %s\nManifest version %d, offline root: %v (answered by %s)\n",
+			nodes.GetFingerprint(), nodes.GetManifestVersion(), nodes.GetOfflineRoot(), nodes.GetAnsweredBy())
+		for _, n := range nodes.GetNodes() {
+			leader := ""
+			if n.GetLeader() {
+				leader = "leader"
+			}
+			fmt.Fprintf(stdout, "%-12s %-9s raft %-9s %-15s %-7s %s\n", n.GetName(), n.GetRole(), n.GetRaft(), n.GetIp4(), leader,
+				strings.Join(n.GetApiEndpoints(), " "))
+		}
+		return nil
+	case "node add":
+		fs := flag.NewFlagSet("node add", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		nonvoter := fs.Bool("nonvoter", false, "add the node as a non-voter (default: a voter)")
+		rootFile := fs.String("root-key", "", "the offline root key (necessary when the network has one)")
+		passFile := fs.String("root-passphrase-file", "", "file with the passphrase of the root key (default: ask)")
+		if err := fs.Parse(args); err != nil || fs.NArg() != 1 {
+			return errUsage
+		}
+		text, err := os.ReadFile(fs.Arg(0))
+		if err != nil {
+			return err
+		}
+		var root ed25519.PrivateKey
+		if *rootFile != "" {
+			if root, err = loadRootKey(*rootFile, *passFile, stderr); err != nil {
+				return err
+			}
+		}
+		role := "voter"
+		if *nonvoter {
+			role = "nonvoter"
+		}
+		err = applied(c.AddNode(ctx, string(text), role, root))
+		if err == nil {
+			fmt.Fprintln(stdout, "On the new host, complete the join: magrathea server join -fingerprint <network fingerprint> "+
+				"https://<this node>:<api port>")
+		}
+		return err
 	case "dns record":
 		return dnsRecord(ctx, c, args, stdout, stderr, applied)
 	case "policy show":

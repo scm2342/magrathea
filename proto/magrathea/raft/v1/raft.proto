@@ -114,6 +114,7 @@ message Operation {
     RenameDevice rename_device = 14;
     PutDNSRecord put_dns_record = 15;
     DeleteDNSRecord delete_dns_record = 16;
+    AddNode add_node = 17;
   }
 }
 
@@ -216,6 +217,14 @@ message PutDNSRecord {
 
 message DeleteDNSRecord {
   string id = 1;
+}
+
+// A new server node (plans/23): its request (signed by the new node key) and the next cluster manifest with it,
+// signed by the offline root, or by a majority of the voters. Risk class critical.
+message AddNode {
+  magrathea.sign.v1.Signed request = 1; // NodeJoinRequest
+  string role = 2; // voter or nonvoter
+  magrathea.sign.v1.Signed manifest = 3;
 }
 
 // Enrollment, made by the node that handled the request.

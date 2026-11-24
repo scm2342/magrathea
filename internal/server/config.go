@@ -184,6 +184,12 @@ func (s *Server) build(ctx context.Context, index uint64) (*snapshot, error) {
 		if h.Server {
 			c.Lighthouse.AmLighthouse = true
 			c.Listen.Host, c.Listen.Port = "[::]", nodePort(nodes, h.ID)
+			// The other nodes (plans/23): the nodes reach each other through Nebula (Raft, forwarding).
+			for _, node := range nodes {
+				if node.id != h.ID {
+					c.StaticHostMap[node.ip4] = node.endpoints
+				}
+			}
 		} else {
 			c.Listen.Host = "[::]"
 			for _, node := range nodes {

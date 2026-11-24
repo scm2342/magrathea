@@ -89,7 +89,7 @@ Commands for a device without systemd units (end-user mode):
   status    the state of this device (both modes)
 
 Installation with systemd:
-  install   sudo magrathea install [-server]: users, units and the commands magrathea-join, magrathea-server-init
+  install   sudo magrathea install [-server]: users, units and the commands magrathea-join, magrathea-server-init, magrathea-server-join
   uninstall sudo magrathea uninstall [-server] [-purge]: remove the installation (-purge: also the state, the users)
 
 Commands:

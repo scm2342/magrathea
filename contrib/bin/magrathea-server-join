@@ -1,0 +1,24 @@
+#!/bin/sh
+# Add this host as a server node to a network (plans/23), as the user magrathea, with the paths of the systemd
+# units. "magrathea-server-join prepare -name <name> -endpoint <host>" makes the keys and the request
+# (/var/lib/magrathea-server/join-request.mgnode); after "magrathea admin node add",
+# "magrathea-server-join complete -fingerprint <hex> https://<node>:4242" completes the node, and the units start.
+set -e
+dir=/var/lib/magrathea-server
+case "$1" in
+prepare)
+  shift
+  install -d -o magrathea -g magrathea -m 0750 "$dir"
+  exec runuser -u magrathea -- /usr/local/bin/magrathea server prepare-join -dir "$dir" \
+    -api-port 4242 -nebula-port 4242 -out "$dir/join-request.mgnode" \
+    -nebula-socket /run/magrathea-server/nebula.sock -nebula-socket-group magrathea "$@"
+  ;;
+complete)
+  shift
+  exec runuser -u magrathea -- /usr/local/bin/magrathea server join -dir "$dir" "$@"
+  ;;
+*)
+  echo "usage: magrathea-server-join prepare -name <name> -endpoint <host> | complete -fingerprint <hex> https://<node>:4242" >&2
+  exit 2
+  ;;
+esac

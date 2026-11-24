@@ -59,6 +59,11 @@ const (
 	// AdminServiceExplainReachabilityProcedure is the fully-qualified name of the AdminService's
 	// ExplainReachability RPC.
 	AdminServiceExplainReachabilityProcedure = "/magrathea.api.v1.AdminService/ExplainReachability"
+	// AdminServiceListNodesProcedure is the fully-qualified name of the AdminService's ListNodes RPC.
+	AdminServiceListNodesProcedure = "/magrathea.api.v1.AdminService/ListNodes"
+	// AdminServiceSignNodeManifestProcedure is the fully-qualified name of the AdminService's
+	// SignNodeManifest RPC.
+	AdminServiceSignNodeManifestProcedure = "/magrathea.api.v1.AdminService/SignNodeManifest"
 	// AdminServiceMakeJoinDescriptorProcedure is the fully-qualified name of the AdminService's
 	// MakeJoinDescriptor RPC.
 	AdminServiceMakeJoinDescriptorProcedure = "/magrathea.api.v1.AdminService/MakeJoinDescriptor"
@@ -76,6 +81,11 @@ type AdminServiceClient interface {
 	ListDNSRecords(context.Context, *connect.Request[v1.ListDNSRecordsRequest]) (*connect.Response[v1.ListDNSRecordsResponse], error)
 	// "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
 	ExplainReachability(context.Context, *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error)
+	// The server nodes: the state and the Raft membership (plans/23).
+	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
+	// Without an offline root: the signature of this node (a voter) on the next manifest with one new node, when
+	// this node alone is the majority of the voters (plans/23). Owners and admins.
+	SignNodeManifest(context.Context, *connect.Request[v1.SignNodeManifestRequest]) (*connect.Response[v1.SignNodeManifestResponse], error)
 	// The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
 	// token value; only its hash is in the state. The value is not stored and not logged.
 	MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error)
@@ -146,6 +156,18 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ExplainReachability")),
 			connect.WithClientOptions(opts...),
 		),
+		listNodes: connect.NewClient[v1.ListNodesRequest, v1.ListNodesResponse](
+			httpClient,
+			baseURL+AdminServiceListNodesProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListNodes")),
+			connect.WithClientOptions(opts...),
+		),
+		signNodeManifest: connect.NewClient[v1.SignNodeManifestRequest, v1.SignNodeManifestResponse](
+			httpClient,
+			baseURL+AdminServiceSignNodeManifestProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("SignNodeManifest")),
+			connect.WithClientOptions(opts...),
+		),
 		makeJoinDescriptor: connect.NewClient[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse](
 			httpClient,
 			baseURL+AdminServiceMakeJoinDescriptorProcedure,
@@ -166,6 +188,8 @@ type adminServiceClient struct {
 	listProfiles        *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
 	listDNSRecords      *connect.Client[v1.ListDNSRecordsRequest, v1.ListDNSRecordsResponse]
 	explainReachability *connect.Client[v1.ExplainReachabilityRequest, v1.ExplainReachabilityResponse]
+	listNodes           *connect.Client[v1.ListNodesRequest, v1.ListNodesResponse]
+	signNodeManifest    *connect.Client[v1.SignNodeManifestRequest, v1.SignNodeManifestResponse]
 	makeJoinDescriptor  *connect.Client[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse]
 }
 
@@ -214,6 +238,16 @@ func (c *adminServiceClient) ExplainReachability(ctx context.Context, req *conne
 	return c.explainReachability.CallUnary(ctx, req)
 }
 
+// ListNodes calls magrathea.api.v1.AdminService.ListNodes.
+func (c *adminServiceClient) ListNodes(ctx context.Context, req *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error) {
+	return c.listNodes.CallUnary(ctx, req)
+}
+
+// SignNodeManifest calls magrathea.api.v1.AdminService.SignNodeManifest.
+func (c *adminServiceClient) SignNodeManifest(ctx context.Context, req *connect.Request[v1.SignNodeManifestRequest]) (*connect.Response[v1.SignNodeManifestResponse], error) {
+	return c.signNodeManifest.CallUnary(ctx, req)
+}
+
 // MakeJoinDescriptor calls magrathea.api.v1.AdminService.MakeJoinDescriptor.
 func (c *adminServiceClient) MakeJoinDescriptor(ctx context.Context, req *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error) {
 	return c.makeJoinDescriptor.CallUnary(ctx, req)
@@ -231,6 +265,11 @@ type AdminServiceHandler interface {
 	ListDNSRecords(context.Context, *connect.Request[v1.ListDNSRecordsRequest]) (*connect.Response[v1.ListDNSRecordsResponse], error)
 	// "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
 	ExplainReachability(context.Context, *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error)
+	// The server nodes: the state and the Raft membership (plans/23).
+	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
+	// Without an offline root: the signature of this node (a voter) on the next manifest with one new node, when
+	// this node alone is the majority of the voters (plans/23). Owners and admins.
+	SignNodeManifest(context.Context, *connect.Request[v1.SignNodeManifestRequest]) (*connect.Response[v1.SignNodeManifestResponse], error)
 	// The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
 	// token value; only its hash is in the state. The value is not stored and not logged.
 	MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error)
@@ -297,6 +336,18 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ExplainReachability")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceListNodesHandler := connect.NewUnaryHandler(
+		AdminServiceListNodesProcedure,
+		svc.ListNodes,
+		connect.WithSchema(adminServiceMethods.ByName("ListNodes")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceSignNodeManifestHandler := connect.NewUnaryHandler(
+		AdminServiceSignNodeManifestProcedure,
+		svc.SignNodeManifest,
+		connect.WithSchema(adminServiceMethods.ByName("SignNodeManifest")),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminServiceMakeJoinDescriptorHandler := connect.NewUnaryHandler(
 		AdminServiceMakeJoinDescriptorProcedure,
 		svc.MakeJoinDescriptor,
@@ -323,6 +374,10 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListDNSRecordsHandler.ServeHTTP(w, r)
 		case AdminServiceExplainReachabilityProcedure:
 			adminServiceExplainReachabilityHandler.ServeHTTP(w, r)
+		case AdminServiceListNodesProcedure:
+			adminServiceListNodesHandler.ServeHTTP(w, r)
+		case AdminServiceSignNodeManifestProcedure:
+			adminServiceSignNodeManifestHandler.ServeHTTP(w, r)
 		case AdminServiceMakeJoinDescriptorProcedure:
 			adminServiceMakeJoinDescriptorHandler.ServeHTTP(w, r)
 		default:
@@ -368,6 +423,14 @@ func (UnimplementedAdminServiceHandler) ListDNSRecords(context.Context, *connect
 
 func (UnimplementedAdminServiceHandler) ExplainReachability(context.Context, *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ExplainReachability is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListNodes is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) SignNodeManifest(context.Context, *connect.Request[v1.SignNodeManifestRequest]) (*connect.Response[v1.SignNodeManifestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.SignNodeManifest is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error) {

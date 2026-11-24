@@ -74,7 +74,22 @@ message ManifestNode {
   bytes api_pubkey = 4;
   bytes tls_spki_hash = 5;
   bytes ca_certificate = 6; // Nebula CA certificate (PEM); empty if the node has no CA
+  repeated string endpoints = 7; // Nebula UDP endpoints (host:port)
+  repeated string api_endpoints = 8; // API endpoints (https://host:port; plans/23); empty in older manifests
+}
+
+// The request of a new server node to join the cluster (plans/23): its public keys, made on the new host. Signed
+// by the new node key (purpose "node-join"): the proof of possession. It has no secret.
+message NodeJoinRequest {
+  uint32 version = 1;
+  string node_id = 2;
+  string name = 3;
+  bytes api_pubkey = 4;
+  bytes tls_spki_hash = 5;
+  bytes ca_certificate = 6;
   repeated string endpoints = 7;
+  repeated string api_endpoints = 8;
+  int64 created_ms = 9;
 }
 
 // Session (plans/13, plans/16). Signed by the node key of the issuer (purpose "session").

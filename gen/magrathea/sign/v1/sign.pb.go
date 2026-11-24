@@ -581,7 +581,8 @@ type ManifestNode struct {
 	ApiPubkey     []byte                 `protobuf:"bytes,4,opt,name=api_pubkey,json=apiPubkey,proto3" json:"api_pubkey,omitempty"`
 	TlsSpkiHash   []byte                 `protobuf:"bytes,5,opt,name=tls_spki_hash,json=tlsSpkiHash,proto3" json:"tls_spki_hash,omitempty"`
 	CaCertificate []byte                 `protobuf:"bytes,6,opt,name=ca_certificate,json=caCertificate,proto3" json:"ca_certificate,omitempty"` // Nebula CA certificate (PEM); empty if the node has no CA
-	Endpoints     []string               `protobuf:"bytes,7,rep,name=endpoints,proto3" json:"endpoints,omitempty"`
+	Endpoints     []string               `protobuf:"bytes,7,rep,name=endpoints,proto3" json:"endpoints,omitempty"`                              // Nebula UDP endpoints (host:port)
+	ApiEndpoints  []string               `protobuf:"bytes,8,rep,name=api_endpoints,json=apiEndpoints,proto3" json:"api_endpoints,omitempty"`    // API endpoints (https://host:port; plans/23); empty in older manifests
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -665,6 +666,123 @@ func (x *ManifestNode) GetEndpoints() []string {
 	return nil
 }
 
+func (x *ManifestNode) GetApiEndpoints() []string {
+	if x != nil {
+		return x.ApiEndpoints
+	}
+	return nil
+}
+
+// The request of a new server node to join the cluster (plans/23): its public keys, made on the new host. Signed
+// by the new node key (purpose "node-join"): the proof of possession. It has no secret.
+type NodeJoinRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	NodeId        string                 `protobuf:"bytes,2,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	Name          string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	ApiPubkey     []byte                 `protobuf:"bytes,4,opt,name=api_pubkey,json=apiPubkey,proto3" json:"api_pubkey,omitempty"`
+	TlsSpkiHash   []byte                 `protobuf:"bytes,5,opt,name=tls_spki_hash,json=tlsSpkiHash,proto3" json:"tls_spki_hash,omitempty"`
+	CaCertificate []byte                 `protobuf:"bytes,6,opt,name=ca_certificate,json=caCertificate,proto3" json:"ca_certificate,omitempty"`
+	Endpoints     []string               `protobuf:"bytes,7,rep,name=endpoints,proto3" json:"endpoints,omitempty"`
+	ApiEndpoints  []string               `protobuf:"bytes,8,rep,name=api_endpoints,json=apiEndpoints,proto3" json:"api_endpoints,omitempty"`
+	CreatedMs     int64                  `protobuf:"varint,9,opt,name=created_ms,json=createdMs,proto3" json:"created_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NodeJoinRequest) Reset() {
+	*x = NodeJoinRequest{}
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NodeJoinRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NodeJoinRequest) ProtoMessage() {}
+
+func (x *NodeJoinRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NodeJoinRequest.ProtoReflect.Descriptor instead.
+func (*NodeJoinRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *NodeJoinRequest) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *NodeJoinRequest) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *NodeJoinRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *NodeJoinRequest) GetApiPubkey() []byte {
+	if x != nil {
+		return x.ApiPubkey
+	}
+	return nil
+}
+
+func (x *NodeJoinRequest) GetTlsSpkiHash() []byte {
+	if x != nil {
+		return x.TlsSpkiHash
+	}
+	return nil
+}
+
+func (x *NodeJoinRequest) GetCaCertificate() []byte {
+	if x != nil {
+		return x.CaCertificate
+	}
+	return nil
+}
+
+func (x *NodeJoinRequest) GetEndpoints() []string {
+	if x != nil {
+		return x.Endpoints
+	}
+	return nil
+}
+
+func (x *NodeJoinRequest) GetApiEndpoints() []string {
+	if x != nil {
+		return x.ApiEndpoints
+	}
+	return nil
+}
+
+func (x *NodeJoinRequest) GetCreatedMs() int64 {
+	if x != nil {
+		return x.CreatedMs
+	}
+	return 0
+}
+
 // Session (plans/13, plans/16). Signed by the node key of the issuer (purpose "session").
 type Session struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -684,7 +802,7 @@ type Session struct {
 
 func (x *Session) Reset() {
 	*x = Session{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[7]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -696,7 +814,7 @@ func (x *Session) String() string {
 func (*Session) ProtoMessage() {}
 
 func (x *Session) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[7]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -709,7 +827,7 @@ func (x *Session) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Session.ProtoReflect.Descriptor instead.
 func (*Session) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{7}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Session) GetVersion() uint32 {
@@ -797,7 +915,7 @@ type RotateDeviceKeys struct {
 
 func (x *RotateDeviceKeys) Reset() {
 	*x = RotateDeviceKeys{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[8]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -809,7 +927,7 @@ func (x *RotateDeviceKeys) String() string {
 func (*RotateDeviceKeys) ProtoMessage() {}
 
 func (x *RotateDeviceKeys) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[8]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -822,7 +940,7 @@ func (x *RotateDeviceKeys) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateDeviceKeys.ProtoReflect.Descriptor instead.
 func (*RotateDeviceKeys) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{8}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *RotateDeviceKeys) GetVersion() uint32 {
@@ -915,7 +1033,7 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\vroot_pubkey\x18\x06 \x01(\fR\n" +
 	"rootPubkey\x125\n" +
 	"\x05nodes\x18\a \x03(\v2\x1f.magrathea.sign.v1.ManifestNodeR\x05nodes\x126\n" +
-	"\x17removed_ca_fingerprints\x18\b \x03(\fR\x15removedCaFingerprints\"\xb5\x02\n" +
+	"\x17removed_ca_fingerprints\x18\b \x03(\fR\x15removedCaFingerprints\"\xda\x02\n" +
 	"\fManifestNode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x128\n" +
@@ -924,12 +1042,25 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"api_pubkey\x18\x04 \x01(\fR\tapiPubkey\x12\"\n" +
 	"\rtls_spki_hash\x18\x05 \x01(\fR\vtlsSpkiHash\x12%\n" +
 	"\x0eca_certificate\x18\x06 \x01(\fR\rcaCertificate\x12\x1c\n" +
-	"\tendpoints\x18\a \x03(\tR\tendpoints\"?\n" +
+	"\tendpoints\x18\a \x03(\tR\tendpoints\x12#\n" +
+	"\rapi_endpoints\x18\b \x03(\tR\fapiEndpoints\"?\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
 	"ROLE_VOTER\x10\x01\x12\x11\n" +
-	"\rROLE_NONVOTER\x10\x02\"\xb0\x02\n" +
+	"\rROLE_NONVOTER\x10\x02\"\xa4\x02\n" +
+	"\x0fNodeJoinRequest\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12\x17\n" +
+	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12\x1d\n" +
+	"\n" +
+	"api_pubkey\x18\x04 \x01(\fR\tapiPubkey\x12\"\n" +
+	"\rtls_spki_hash\x18\x05 \x01(\fR\vtlsSpkiHash\x12%\n" +
+	"\x0eca_certificate\x18\x06 \x01(\fR\rcaCertificate\x12\x1c\n" +
+	"\tendpoints\x18\a \x03(\tR\tendpoints\x12#\n" +
+	"\rapi_endpoints\x18\b \x03(\tR\fapiEndpoints\x12\x1d\n" +
+	"\n" +
+	"created_ms\x18\t \x01(\x03R\tcreatedMs\"\xb0\x02\n" +
 	"\aSession\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +
@@ -969,7 +1100,7 @@ func file_magrathea_sign_v1_sign_proto_rawDescGZIP() []byte {
 }
 
 var file_magrathea_sign_v1_sign_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(Algorithm)(0),           // 0: magrathea.sign.v1.Algorithm
 	(ManifestNode_Role)(0),   // 1: magrathea.sign.v1.ManifestNode.Role
@@ -980,8 +1111,9 @@ var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(*NodeCert)(nil),         // 6: magrathea.sign.v1.NodeCert
 	(*Manifest)(nil),         // 7: magrathea.sign.v1.Manifest
 	(*ManifestNode)(nil),     // 8: magrathea.sign.v1.ManifestNode
-	(*Session)(nil),          // 9: magrathea.sign.v1.Session
-	(*RotateDeviceKeys)(nil), // 10: magrathea.sign.v1.RotateDeviceKeys
+	(*NodeJoinRequest)(nil),  // 9: magrathea.sign.v1.NodeJoinRequest
+	(*Session)(nil),          // 10: magrathea.sign.v1.Session
+	(*RotateDeviceKeys)(nil), // 11: magrathea.sign.v1.RotateDeviceKeys
 }
 var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	0, // 0: magrathea.sign.v1.Signature.algorithm:type_name -> magrathea.sign.v1.Algorithm
@@ -1008,7 +1140,7 @@ func file_magrathea_sign_v1_sign_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_sign_v1_sign_proto_rawDesc), len(file_magrathea_sign_v1_sign_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

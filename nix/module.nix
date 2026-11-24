@@ -3,7 +3,7 @@
 # Magrathea process (user magrathea). Nebula starts from the current generation without Magrathea (08 G5).
 #
 # Phase 1: the enrollment and the server init run as the user magrathea through the wrappers magrathea-join and
-# magrathea-server-init (as root). The users in services.magrathea.agent.users use login, credential and admin
+# magrathea-server-init (as root); the join of a server node through magrathea-server-join (plans/23). The users in services.magrathea.agent.users use login, credential and admin
 # through the agent socket (plans/13).
 {
   config,
@@ -220,6 +220,28 @@ in
             exec ${runAs} ${bin} server init -dir ${cfg.server.dataDir} \
               -api-port ${toString cfg.server.apiPort} -nebula-port ${toString cfg.server.nebulaPort} \
               -nebula-socket /run/magrathea-server/nebula.sock -nebula-socket-group magrathea "$@"
+          '')
+          # The same as contrib/bin/magrathea-server-join (plans/23).
+          (pkgs.writeShellScriptBin "magrathea-server-join" ''
+            set -e
+            dir=${cfg.server.dataDir}
+            case "$1" in
+            prepare)
+              shift
+              exec ${runAs} ${bin} server prepare-join -dir "$dir" \
+                -api-port ${toString cfg.server.apiPort} -nebula-port ${toString cfg.server.nebulaPort} \
+                -out "$dir/join-request.mgnode" \
+                -nebula-socket /run/magrathea-server/nebula.sock -nebula-socket-group magrathea "$@"
+              ;;
+            complete)
+              shift
+              exec ${runAs} ${bin} server join -dir "$dir" "$@"
+              ;;
+            *)
+              echo "usage: magrathea-server-join prepare -name <name> -endpoint <host> | complete -fingerprint <hex> https://<node>:<port>" >&2
+              exit 2
+              ;;
+            esac
           '')
         ];
       })

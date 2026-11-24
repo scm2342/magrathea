@@ -24,24 +24,33 @@ defaults.
 
 ## Node join (question 95)
 
-1. An owner or admin runs `magrathea admin node invite -name n2 [-voter|-nonvoter] [-root-key <file>]`. This is a
-   change set of the risk class **critical** (step-up; four-eyes when the network has two or more owners or
-   admins; break-glass as in 19). It reserves the node ID, its name and its overlay addresses, and makes an
-   invitation token (single-use, valid for one hour).
-2. The invitation file (`.mgnode`, signed by the node that made it, as a join descriptor) goes to the new host.
-3. On the new host, `sudo magrathea server join <invitation>` (or `magrathea-server-init -join <file>`) makes the
-   node keys, the TLS key and the Nebula CA of the node, and sends them with the token to the cluster.
-4. The cluster makes the next manifest with the new node: with an offline root, the root must sign it (the admin
-   gives the root key at the invitation, or later with `magrathea admin node sign-manifest -root-key <file>`);
-   without an offline root, a majority of the voters of the current manifest signs it automatically when the
-   change set is applied (02).
-5. The leader adds the node to Raft (`AddVoter` or `AddNonvoter`). The new node gets a snapshot of the state.
+The new node makes its keys first, so that the new manifest can contain them and the offline root can sign it
+(step 0.6c: the direction of the first design, an invitation from the admin to the new host, does not work with an
+offline root, because the admin does not know the keys of the new node at the invitation).
+
+1. On the new host, `sudo magrathea server prepare-join -name n2 -endpoint <host> -out n2.mgnode` makes the node
+   key (also the TLS key), the Nebula CA and the Nebula key of the node, and writes a signed request
+   (`MGN1:` text): the node ID, the name, the public keys, the TLS pin, the CA certificate and the endpoints. It
+   has no secret.
+2. An owner or admin runs `magrathea admin node add [-nonvoter] [-root-key <file>] n2.mgnode`. The client
+   makes the next manifest with the new node; with an offline root, the root signs it. The change set with the
+   operation `AddNode` (the node and the signed manifest) has the risk class **critical** (step-up; four-eyes when
+   the network has two or more owners or admins; break-glass as in 19). The FSM checks the manifest with the rules
+   of the agents (16): the next version, the previous hash, the current nodes and the new node, and the signature
+   of the root, or of the majority of the voters.
+3. Without an offline root, a majority of the voters of the current manifest must sign it. With one voter, the
+   client asks that node to sign it (`SignNodeManifest`) before it sends the change set. With more voters, the nodes sign it in a round (step 0.6d).
+4. When the change set is applied, the leader adds the node to Raft (`AddVoter` or `AddNonvoter`).
+5. On the new host, `sudo magrathea server join -fingerprint <hex> https://<node>:<API port>` gets the manifest
+   chain from that node, checks it against the network fingerprint (`magrathea admin node list` shows it), and
+   checks that the newest manifest has this node with its keys. Then `magrathea server run` starts Raft without
+   state; the leader sends the snapshot and the log.
 
 ## Voters (question 96)
 
 - The network setting `voter_management`: `manual` (default) or `automatic`. The setting `voter_target`: 3
   (default) or 5.
-- `manual`: the admin chooses at the invitation (`-voter` or `-nonvoter`); without a choice, the new node is a
+- `manual`: the admin chooses with `node add` (`-nonvoter`, `-voter` from 0.6d); without a choice, the new node is a
   voter until the cluster has `voter_target` voters, then a non-voter. No automatic change.
   `magrathea admin node promote|demote <name>` is a critical change set.
 - `automatic`: when a voter is removed or unreachable for longer than a limit (default 24 hours), the leader
@@ -87,8 +96,21 @@ defaults.
   addresses of a node: its overlay address, then the hosts of its Nebula endpoints, with the API port of this
   node, until the join (0.6c) stores the API port of each node. `net/http` serves HTTP/2 on connections of the
   mux only when its TLS configuration lists `h2` (`Mux.ServeHTTP`).
-- 0.6c: node invitation and join; the manifest with the new node (root or voter majority); lighthouses and
-  endpoints of all nodes in the configuration.
+- 0.6c (done): the node join (above); the manifest with the new node; lighthouses and endpoints of all nodes in
+  the configuration. Technical defaults:
+  - The manifest node has its API endpoints (`api_endpoints`, `https://host:port`); the dialer of the cluster
+    uses them after the overlay address.
+  - `AddNode` gives the new node the smallest free host number from 1 to 15 (devices start at 16) and the
+    credential bits 0. Thus a login on a new node fails until the credential nodes of 0.6d; the login works on
+    the first node.
+  - Without `-nonvoter`, the new node is a voter (the `voter_target` rule comes in 0.6d).
+  - The leader adds a new node to Raft as a non-voter first. When the node is reachable for 10 s, the leader
+    promotes a voter of the state to a Raft voter. Thus a new node that is not ready does not stop the quorum.
+  - Without an offline root, `SignNodeManifest` lets the single voter sign the next manifest; with more voters,
+    a network without an offline root cannot add a node until the signature round of 0.6d.
+  - `server join` gets the manifests over TLS without a pin: the fingerprint and the signatures are the trust.
+    It writes the chain into `trust/` (the peers before the state exists) and `node.json` with `join: true`.
+  - The configuration of a server node has the other nodes in `static_host_map` and as lighthouses.
 - 0.6d: node versions and the feature gate; voter management; promote, demote, remove a node (the CA goes to
   `removed_ca_fingerprints`).
 - 0.6e: operation without quorum: IP pool leases, local token counters, `max_replica_staleness`, the replication

@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -42,7 +43,16 @@ func TestMain(m *testing.M) {
 func owner(t *testing.T) *Client { t.Helper(); return ownerWith(t, nil) }
 
 // ownerWith is owner with an offline root (nil: none).
-func ownerWith(t *testing.T, root sign.Signer) *Client {
+func ownerWith(t *testing.T, root sign.Signer) *Client { t.Helper(); return ownerNode(t, root).c }
+
+// firstNode is the node of ownerNode and the client of the owner.
+type firstNode struct {
+	c           *Client
+	addr        string // host:port of the API
+	fingerprint string // hex
+}
+
+func ownerNode(t *testing.T, root sign.Signer) *firstNode {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -79,7 +89,7 @@ func ownerWith(t *testing.T, root sign.Signer) *Client {
 	if _, err := a.Join(context.Background(), res.JoinText, "laptop", "linux", func(agent.Confirmation) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
-	return newClient(t, a, "alice")
+	return &firstNode{c: newClient(t, a, "alice"), addr: addr, fingerprint: hex.EncodeToString(res.Network.Fingerprint)}
 }
 
 func newClient(t *testing.T, a *agent.Agent, osUser string) *Client {

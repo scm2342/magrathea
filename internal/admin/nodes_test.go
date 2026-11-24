@@ -1,0 +1,110 @@
+package admin
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"database/sql"
+	"net"
+	"path/filepath"
+	"strconv"
+	"testing"
+	"time"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/servernode"
+	"github.com/scm2342/magrathea/internal/sign"
+)
+
+// TestAddServerNode (plans/23, step 0.6c): a second server node joins a network with an offline root: it makes its
+// keys and request, the owner adds it with the root key, the node gets the manifest chain and the state, and the
+// leader makes it a voter.
+func TestAddServerNode(t *testing.T) {
+	_, root, _ := ed25519.GenerateKey(rand.Reader)
+	first := ownerNode(t, sign.NewEd25519Signer(root))
+	alice := first.c
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+	_, port, _ := net.SplitHostPort(addr)
+	p, _ := strconv.Atoi(port)
+	dir := t.TempDir()
+	text, err := servernode.PrepareJoin(servernode.PrepareOptions{Dir: dir, Name: "n2", NebulaEndpoints: []string{"192.0.2.2:4242"},
+		NodeConfig: servernode.NodeConfig{Listen: addr, APIPort: uint16(p), APIEndpoints: []string{"https://" + addr},
+			NebulaSocket: filepath.Join(dir, "neb.sock")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Join before the node is in the manifest: refused.
+	if _, err := servernode.Join(ctx, dir, "https://"+first.addr, first.fingerprint); err == nil {
+		t.Fatal("join before admin node add")
+	}
+	if _, err := alice.AddNode(ctx, text, "voter", nil); err == nil {
+		t.Fatal("add without the root key in a network with a root")
+	}
+	if _, err := alice.AddNode(ctx, text, "voter", root); err != nil {
+		t.Fatalf("add node: %v", err)
+	}
+	if _, err := servernode.Join(ctx, dir, "https://"+first.addr, first.fingerprint); err != nil {
+		t.Fatalf("join: %v", err)
+	}
+	rctx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- servernode.RunWith(rctx, dir, servernode.RunOptions{Logger: quiet}) }()
+	t.Cleanup(func() { cancel(); <-done })
+
+	// The leader adds n2 as a non-voter, then promotes it.
+	deadline := time.Now().Add(90 * time.Second)
+	for {
+		nodes, err := alice.Nodes(ctx)
+		if err == nil && len(nodes.GetNodes()) == 2 && nodes.GetManifestVersion() == 2 && nodes.GetOfflineRoot() {
+			if nodes.GetFingerprint() != first.fingerprint {
+				t.Fatalf("fingerprint %q, want %q", nodes.GetFingerprint(), first.fingerprint)
+			}
+			var n2 string
+			for _, n := range nodes.GetNodes() {
+				if n.GetName() == "n2" {
+					n2 = n.GetRaft()
+				}
+			}
+			if n2 == "voter" {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("n2 is not a voter: %v %v", nodes, err)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	// n2 has the replicated state.
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "state.db")+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var users int
+	if err := db.QueryRow(`SELECT count(*) FROM users`).Scan(&users); err != nil || users != 1 {
+		t.Errorf("users on n2: %d %v", users, err)
+	}
+	// A change through the leader reaches n2.
+	gid, _ := alice.NewID(ids.Group)
+	if _, err := alice.Submit(ctx, Op(&raftv1.CreateGroup{Id: gid, Name: "after-join"})); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		var groups int
+		if db.QueryRow(`SELECT count(*) FROM groups WHERE name = 'after-join'`).Scan(&groups) == nil && groups == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the change did not reach n2")
+		}
+	}
+}

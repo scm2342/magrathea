@@ -32,18 +32,19 @@ const (
 
 // NetworkParams are the inputs of `server init`.
 type NetworkParams struct {
-	Name       string   // network name (DNS label)
-	NodeName   string   // name of the first node (DNS label)
-	Endpoints  []string // Nebula UDP endpoints of the node (host:port)
-	Cidr4      netip.Prefix
-	Cidr6      netip.Prefix
-	DNSZone    string // default <name>.internal
-	OwnerLogin string
-	OwnerName  string         // display name; default the login
-	Root       sign.Signer    // the offline root; nil: no root
-	Avoid      []netip.Prefix // networks of the host, for the random cidr4 (plans/15)
-	Now        time.Time
-	Rand       io.Reader // default crypto/rand
+	Name         string   // network name (DNS label)
+	NodeName     string   // name of the first node (DNS label)
+	Endpoints    []string // Nebula UDP endpoints of the node (host:port)
+	APIEndpoints []string // API endpoints of the node (https://host:port; the other nodes dial them, plans/23)
+	Cidr4        netip.Prefix
+	Cidr6        netip.Prefix
+	DNSZone      string // default <name>.internal
+	OwnerLogin   string
+	OwnerName    string         // display name; default the login
+	Root         sign.Signer    // the offline root; nil: no root
+	Avoid        []netip.Prefix // networks of the host, for the random cidr4 (plans/15)
+	Now          time.Time
+	Rand         io.Reader // default crypto/rand
 }
 
 // Network is the result of NewNetwork: the secrets of the first node, and the first Raft entry.
@@ -112,7 +113,7 @@ func NewNetwork(p NetworkParams) (*Network, error) {
 		Nodes: []*signv1.ManifestNode{{
 			Id: n.NodeID, Name: p.NodeName, Role: signv1.ManifestNode_ROLE_VOTER,
 			ApiPubkey: n.NodeKey.Public().(ed25519.PublicKey), TlsSpkiHash: n.TLSPin, CaCertificate: caPEM,
-			Endpoints: p.Endpoints,
+			Endpoints: p.Endpoints, ApiEndpoints: p.APIEndpoints,
 		}},
 	}
 	nodeSigner := sign.NewEd25519Signer(n.NodeKey)

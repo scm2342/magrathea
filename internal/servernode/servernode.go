@@ -12,6 +12,7 @@
 package servernode
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdh"
 	"crypto/ed25519"
@@ -65,6 +66,8 @@ type NodeConfig struct {
 	NebulaGroup  string   `json:"nebula_group"`   // group of the control socket; empty: only the owner
 	TunDev       string   `json:"tun_dev"`        // TUN device of the node's own Nebula
 	LogLevel     string   `json:"nebula_logging"` // logging.level of the node's own Nebula
+	// Join: the node joined a cluster (server join, plans/23); Raft starts without state, the leader sends it.
+	Join bool `json:"join,omitempty"`
 }
 
 // InitOptions are the inputs of `server init`.
@@ -230,6 +233,9 @@ type runtime struct {
 	gens    generation.Store
 	nebPub  []byte
 	closers []func() error
+	// The members of Raft (plans/23): since when a node is a non-voter, and whether the leader reaches a node.
+	nonvoterSince map[string]time.Time
+	reachable     func(nodeID string) bool
 }
 
 func (rt *runtime) close() {
@@ -330,7 +336,8 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	if err != nil {
 		return nil, err
 	}
-	rc := raftnode.Config{NodeID: cfg.NodeID, DataDir: dir, FSM: f, DB: state, Bootstrap: bootstrap, LogOutput: os.Stderr}
+	rc := raftnode.Config{NodeID: cfg.NodeID, DataDir: dir, FSM: f, DB: state, Bootstrap: bootstrap, Join: cfg.Join,
+		LogOutput: os.Stderr}
 	if nw != nil {
 		rc.Transport, rc.Forward = nw.trans, nw.forward
 	}
@@ -436,7 +443,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	if err != nil {
 		return err
 	}
-	peers := &nodePeers{apiPort: cfg.APIPort}
+	peers := &nodePeers{apiPort: cfg.APIPort, dir: dir}
 	mux := cluster.Listen(l, tlspin.ServerConfig(cert), peers, log)
 	defer mux.Close()
 	dialer := &cluster.Dialer{Cert: cert, Peers: peers}
@@ -455,6 +462,17 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	}
 	defer rt.close()
 	peers.setDB(rt.srv.StateDB())
+	rt.reachable = func(id string) bool {
+		// Each address has its own dial limit (3 s): the overlay address can fail before the public endpoint.
+		dctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		c, err := dialer.Dial(dctx, id, cluster.ALPNForward)
+		if err != nil {
+			return false
+		}
+		c.Close()
+		return true
+	}
 	// The background work stops before rt.close closes the databases.
 	bctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
@@ -493,13 +511,14 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	}
 	log.Info("magrathea server running", "node", cfg.NodeID, "listen", cfg.Listen)
 
-	ticker := time.NewTicker(time.Minute)
+	ticker := time.NewTicker(10 * time.Second) // also the promotion of new nodes (plans/23)
 	defer ticker.Stop()
 	for {
 		changed := rt.raft.Changed() // before the refresh: no change is lost
 		if err := rt.refreshNebula(ctx, false); err != nil {
 			log.Error("node nebula", "error", err)
 		}
+		rt.reconcileMembers()
 		select {
 		case <-ctx.Done():
 			// A stop is not a failure: after 5 s, the remaining connections are closed.
@@ -587,12 +606,14 @@ func readNodeKey(dir string) (ed25519.PrivateKey, error) {
 	return key, nil
 }
 
-// nodePeers are the server nodes of the replicated state (the manifest, plans/23): their TLS key pins and their
-// addresses. Until the state is open, there is no peer.
+// nodePeers are the server nodes of the newest cluster manifest (plans/23): of the replicated state, or of the
+// chain that `server join` stored before the state exists. Their TLS key pins, and their addresses: the overlay
+// address first (Nebula between the nodes, plans/02), then the API endpoints.
 type nodePeers struct {
 	mu      sync.Mutex
 	db      *sql.DB
-	apiPort uint16 // the API port of the other nodes: the port of this node until the join stores each port (0.6c)
+	dir     string
+	apiPort uint16 // the API port of a node of an older manifest without API endpoints
 }
 
 func (p *nodePeers) setDB(db *sql.DB) {
@@ -601,57 +622,140 @@ func (p *nodePeers) setDB(db *sql.DB) {
 	p.mu.Unlock()
 }
 
-func (p *nodePeers) state() *sql.DB {
+// current returns the nodes of the newest manifest.
+func (p *nodePeers) current() []*signv1.ManifestNode {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.db
-}
-
-func (p *nodePeers) NodeOfPin(pin []byte) (string, bool) {
-	db := p.state()
-	if db == nil {
-		return "", false
-	}
-	var id string
-	err := db.QueryRow(`SELECT id FROM nodes WHERE tls_spki_hash = ? AND state = 'active'`, pin).Scan(&id)
-	return id, err == nil
-}
-
-func (p *nodePeers) Pin(id string) ([]byte, bool) {
-	db := p.state()
-	if db == nil {
-		return nil, false
-	}
-	var pin []byte
-	err := db.QueryRow(`SELECT tls_spki_hash FROM nodes WHERE id = ? AND state = 'active'`, id).Scan(&pin)
-	return pin, err == nil
-}
-
-// Addresses: the overlay address of the node first (Nebula between the nodes, plans/02), then the hosts of its
-// public endpoints.
-func (p *nodePeers) Addresses(id string) []string {
-	db := p.state()
-	if db == nil {
-		return nil
-	}
-	port := strconv.Itoa(int(p.apiPort))
-	var out []string
-	var ip4 string
-	if db.QueryRow(`SELECT ip4 FROM nodes WHERE id = ?`, id).Scan(&ip4) == nil && ip4 != "" {
-		out = append(out, net.JoinHostPort(ip4, port))
-	}
-	rows, err := db.Query(`SELECT endpoint FROM node_endpoints WHERE node_id = ? ORDER BY endpoint`, id)
-	if err != nil {
-		return out
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var ep string
-		if rows.Scan(&ep) == nil {
-			if host, _, err := net.SplitHostPort(ep); err == nil {
-				out = append(out, net.JoinHostPort(host, port))
+	db := p.db
+	p.mu.Unlock()
+	var signed *signv1.Signed
+	if db != nil {
+		var raw []byte
+		if db.QueryRow(`SELECT signed FROM manifests ORDER BY version DESC LIMIT 1`).Scan(&raw) == nil {
+			signed = &signv1.Signed{}
+			if proto.Unmarshal(raw, signed) != nil {
+				signed = nil
 			}
 		}
 	}
-	return out
+	if signed == nil {
+		if chain := trustChain(p.dir); len(chain) > 0 {
+			signed = chain[len(chain)-1]
+		}
+	}
+	m := &signv1.Manifest{}
+	if signed == nil || proto.Unmarshal(signed.GetBody(), m) != nil {
+		return nil
+	}
+	return m.GetNodes()
+}
+
+func (p *nodePeers) NodeOfPin(pin []byte) (string, bool) {
+	for _, n := range p.current() {
+		if bytes.Equal(n.GetTlsSpkiHash(), pin) {
+			return n.GetId(), true
+		}
+	}
+	return "", false
+}
+
+func (p *nodePeers) Pin(id string) ([]byte, bool) {
+	for _, n := range p.current() {
+		if n.GetId() == id {
+			return n.GetTlsSpkiHash(), true
+		}
+	}
+	return nil, false
+}
+
+func (p *nodePeers) Addresses(id string) []string {
+	var node *signv1.ManifestNode
+	for _, n := range p.current() {
+		if n.GetId() == id {
+			node = n
+		}
+	}
+	if node == nil {
+		return nil
+	}
+	port := strconv.Itoa(int(p.apiPort))
+	var api []string
+	for _, e := range node.GetApiEndpoints() {
+		if hp, ok := apiHostPort(e); ok {
+			api = append(api, hp)
+			if _, pt, err := net.SplitHostPort(hp); err == nil {
+				port = pt
+			}
+		}
+	}
+	if len(api) == 0 { // an older manifest: the hosts of the Nebula endpoints with the API port of this node
+		for _, e := range node.GetEndpoints() {
+			if host, _, err := net.SplitHostPort(e); err == nil {
+				api = append(api, net.JoinHostPort(host, port))
+			}
+		}
+	}
+	var out []string
+	p.mu.Lock()
+	db := p.db
+	p.mu.Unlock()
+	var ip4 string
+	if db != nil && db.QueryRow(`SELECT ip4 FROM nodes WHERE id = ?`, id).Scan(&ip4) == nil && ip4 != "" {
+		out = append(out, net.JoinHostPort(ip4, port))
+	}
+	return append(out, api...)
+}
+
+// reconcileMembers adds the active nodes of the state to Raft (plans/23). A new node starts as a non-voter: a voter
+// that does not run yet would stop the quorum (2 voters, one missing). The leader promotes a node with the role
+// voter when it was a non-voter for 10 s and the leader reaches it. Only the leader changes the Raft configuration.
+func (rt *runtime) reconcileMembers() {
+	if !rt.raft.IsLeader() {
+		return
+	}
+	servers, err := rt.raft.Servers()
+	if err != nil {
+		return
+	}
+	rows, err := rt.srv.StateDB().Query(`SELECT id, role FROM nodes WHERE state = 'active'`)
+	if err != nil {
+		return
+	}
+	roles := map[string]string{}
+	for rows.Next() {
+		var id, role string
+		if rows.Scan(&id, &role) == nil {
+			roles[id] = role
+		}
+	}
+	rows.Close()
+	if rt.nonvoterSince == nil {
+		rt.nonvoterSince = map[string]time.Time{}
+	}
+	for id, role := range roles {
+		voter, member := servers[id]
+		switch {
+		case !member:
+			if err := rt.raft.AddNonvoter(id, 10*time.Second); err != nil {
+				rt.log.Warn("add node to Raft", "node", id, "error", err)
+				continue
+			}
+			rt.nonvoterSince[id] = time.Now()
+			rt.log.Info("node added to Raft as a non-voter", "node", id, "role", role)
+		case !voter && role == "voter":
+			since, ok := rt.nonvoterSince[id]
+			if !ok {
+				rt.nonvoterSince[id] = time.Now()
+				continue
+			}
+			if time.Since(since) < 10*time.Second || rt.reachable == nil || !rt.reachable(id) {
+				continue
+			}
+			if err := rt.raft.AddVoter(id, 30*time.Second); err != nil {
+				rt.log.Warn("promote node to voter", "node", id, "error", err)
+				continue
+			}
+			delete(rt.nonvoterSince, id)
+			rt.log.Info("node promoted to voter", "node", id)
+		}
+	}
 }

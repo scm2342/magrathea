@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/rootkey"
@@ -37,12 +38,16 @@ func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }
 
 func serverMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: magrathea server init|run [flags]")
+		fmt.Fprintln(stderr, "usage: magrathea server init|prepare-join|join|run [flags]")
 		return 2
 	}
 	switch args[0] {
 	case "init":
 		return serverInit(args[1:], stdin, stdout, stderr)
+	case "prepare-join":
+		return serverPrepareJoin(args[1:], stdout, stderr)
+	case "join":
+		return serverJoin(args[1:], stdout, stderr)
 	case "run":
 		return serverRun(args[1:], stderr)
 	}
@@ -100,6 +105,7 @@ func serverInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return fail("-cidr6: %v", err)
 		}
 	}
+	params.APIEndpoints = apiEndpoints
 	params.Avoid = hostNetworks()
 	if !*noRoot {
 		if *rootFile == "" {
@@ -196,5 +202,74 @@ func serverRun(args []string, stderr io.Writer) int {
 		log.Error("server stopped", "error", err)
 		return 1
 	}
+	return 0
+}
+
+// serverPrepareJoin makes the keys and the request of a new server node (plans/23).
+func serverPrepareJoin(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("magrathea server prepare-join", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dir := fs.String("dir", defaultServerDir, "data directory of the node")
+	name := fs.String("name", "", "name of this node (DNS label; default: the host name)")
+	var endpoints listFlag
+	fs.Var(&endpoints, "endpoint", "public host name or address of this node (more than once possible)")
+	apiPort := fs.Int("api-port", server.DefaultAPIPort, "TCP port of the Magrathea API")
+	nebulaPort := fs.Int("nebula-port", 4242, "UDP port of the Nebula lighthouse of this node")
+	out := fs.String("out", "", "write the request (MGN1 text) to this file")
+	socket := fs.String("nebula-socket", "/run/magrathea-server/nebula.sock", "control socket of the node's Nebula")
+	socketGroup := fs.String("nebula-socket-group", "", "group of the control socket")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+		return 2
+	}
+	if len(endpoints) == 0 {
+		fmt.Fprintln(stderr, "magrathea server prepare-join: -endpoint is necessary")
+		return 2
+	}
+	if *name == "" {
+		h, _ := os.Hostname()
+		*name = strings.ToLower(strings.Split(h, ".")[0])
+	}
+	var nebEPs, apiEPs []string
+	for _, e := range endpoints {
+		nebEPs = append(nebEPs, net.JoinHostPort(e, strconv.Itoa(*nebulaPort)))
+		apiEPs = append(apiEPs, "https://"+net.JoinHostPort(e, strconv.Itoa(*apiPort)))
+	}
+	text, err := servernode.PrepareJoin(servernode.PrepareOptions{Dir: *dir, Name: *name, NebulaEndpoints: nebEPs,
+		NodeConfig: servernode.NodeConfig{Listen: fmt.Sprintf("[::]:%d", *apiPort), APIPort: uint16(*apiPort),
+			APIEndpoints: apiEPs, NebulaSocket: *socket, NebulaGroup: *socketGroup}})
+	if err != nil {
+		fmt.Fprintf(stderr, "magrathea server prepare-join: %v\n", err)
+		return 1
+	}
+	if *out != "" {
+		if err := generation.WriteFileAtomic(*out, []byte(text+"\n"), 0o644); err != nil {
+			fmt.Fprintf(stderr, "magrathea server prepare-join: %v\n", err)
+			return 1
+		}
+	}
+	fmt.Fprintf(stdout, "Node %s prepared. Give this request to an owner or admin (it has no secret):\n"+
+		"  magrathea admin node add [-root-key <file>] <request file>\n%s\n", *name, text)
+	return 0
+}
+
+// serverJoin completes a prepared node after `admin node add` (plans/23).
+func serverJoin(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("magrathea server join", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dir := fs.String("dir", defaultServerDir, "data directory of the node")
+	fingerprint := fs.String("fingerprint", "", "the network fingerprint (64 hex characters; magrathea admin node list shows it)")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 1 || *fingerprint == "" {
+		fmt.Fprintln(stderr, "usage: magrathea server join -fingerprint <hex> https://<a node>:<api port>")
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cfg, err := servernode.Join(ctx, *dir, fs.Arg(0), *fingerprint)
+	if err != nil {
+		fmt.Fprintf(stderr, "magrathea server join: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "Node %s joined network %s. Start it: magrathea server run (or the systemd units); the leader "+
+		"sends the state.\n", cfg.NodeID, cfg.NetworkID)
 	return 0
 }
