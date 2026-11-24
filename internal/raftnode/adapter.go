@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/hashicorp/raft"
@@ -173,14 +174,22 @@ func copyTables(ctx context.Context, db *sql.DB, path string) (err error) {
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	// Foreign keys off for the copy, then an explicit check: the deferred foreign key counter of SQLite fails the
+	// commit when the copy replaces rows with references, although the result is consistent (TestRestoreOverState).
+	// The pragma works only outside a transaction, on this connection.
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		return err
+	}
+	defer func() {
+		if _, ferr := conn.ExecContext(ctx, `PRAGMA foreign_keys = ON`); err == nil {
+			err = ferr
+		}
+	}()
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `PRAGMA defer_foreign_keys = ON`); err != nil {
-		return err
-	}
 	for _, t := range tables {
 		for _, q := range []string{fmt.Sprintf(`DELETE FROM main."%s"`, t),
 			fmt.Sprintf(`INSERT INTO main."%s" SELECT * FROM snap."%s"`, t, t)} {
@@ -188,6 +197,25 @@ func copyTables(ctx context.Context, db *sql.DB, path string) (err error) {
 				return fmt.Errorf("raftnode: restore table %s: %w", t, err)
 			}
 		}
+	}
+	// The references of the result, before the commit.
+	rows, err = tx.QueryContext(ctx, `PRAGMA main.foreign_key_check`)
+	if err != nil {
+		return err
+	}
+	var bad []string
+	for rows.Next() {
+		var table, parent string
+		var rowid, fkid sql.NullInt64
+		if err := rows.Scan(&table, &rowid, &parent, &fkid); err != nil {
+			rows.Close()
+			return err
+		}
+		bad = append(bad, fmt.Sprintf("%s row %d -> %s", table, rowid.Int64, parent))
+	}
+	rows.Close()
+	if len(bad) > 0 {
+		return fmt.Errorf("raftnode: restore: the snapshot has dangling references: %s", strings.Join(bad[:min(len(bad), 5)], "; "))
 	}
 	return tx.Commit()
 }

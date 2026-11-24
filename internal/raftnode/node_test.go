@@ -348,3 +348,39 @@ func TestRestoreRefusesOtherFiles(t *testing.T) {
 type ioNopCloser struct{ *strings.Reader }
 
 func (ioNopCloser) Close() error { return nil }
+
+// TestRestoreOverState: a snapshot replaces a state that has rows with references (a follower that is far
+// behind, or the start after a recovery, plans/08 G8). Found by TestRecoverCluster: the deferred foreign key
+// counter of SQLite failed the commit, although the result had no dangling reference.
+func TestRestoreOverState(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "state.db"), store.KindState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, q := range []string{
+		`INSERT INTO networks (id, name, cidr4, cidr6, dns_zone, cert_version, created_ms) VALUES ('net_t', 't', '', '', '', 2, 0)`,
+		`INSERT INTO nodes VALUES ('nod_t', 'net_t', 'n1', 'voter', '', '', zeroblob(32), zeroblob(32), 1, 'active', 0, NULL)`,
+		`INSERT INTO users (id, network_id, login, display_name, kind, state, created_ms) VALUES ('usr_t', 'net_t', 'a', 'A', 'local', 'active', 0)`,
+		`INSERT INTO devices VALUES ('dev_t', 'net_t', 'd', 'usr_t', NULL, 'active', randomblob(32), randomblob(32), randomblob(16), 0, 16, '10.0.0.16', 'fd00::10', 0)`,
+		`INSERT INTO ip_allocations VALUES ('net_t', 16, 'dev_t', NULL, NULL)`,
+		`INSERT INTO ip_allocations VALUES ('net_t', 1, NULL, 'nod_t', NULL)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	snap := filepath.Join(dir, "snap.db")
+	if _, err := db.Exec(`VACUUM INTO ?`, snap); err != nil {
+		t.Fatal(err)
+	}
+	want := dumpState(t, db)
+	if err := copyTables(ctx, db, snap); err != nil {
+		t.Fatalf("restore over the state: %v", err)
+	}
+	if got := dumpState(t, db); got != want {
+		t.Errorf("state after the restore differs")
+	}
+}
