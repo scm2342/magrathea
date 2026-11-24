@@ -75,8 +75,9 @@ defaults.
 
 ## Steps of 0.6
 
-- 0.6a: spike: three nodes with hashicorp/raft over the mTLS transport in network namespaces; election,
-  partition 2/1, the loss of 2 of 3 voters, a snapshot to a new node.
+- 0.6a (done, `plans/spikes/raftcluster.md`): spike: nodes with hashicorp/raft over the mTLS transport (one
+  process, loopback; real networks in the VM tests of 0.6i); election, partition 2/1, the loss of 2 of 3 voters
+  with `RecoverCluster`, a snapshot to a new node.
 - 0.6b: the Raft network transport and the cluster service (forwarding) in `magrathea server`.
 - 0.6c: node invitation and join; the manifest with the new node (root or voter majority); lighthouses and
   endpoints of all nodes in the configuration.

@@ -157,7 +157,7 @@ Phase 1 scope (all items):
 
 ## Phase 3 – More than one node
 
-Release 0.6 has all of Phase 3 (question 94, plan 23). Steps: 0.6a spike Raft with three nodes; 0.6b Raft
+Release 0.6 has all of Phase 3 (question 94, plan 23). Steps: 0.6a spike Raft with three nodes (done); 0.6b Raft
 transport and forwarding; 0.6c node invitation and join; 0.6d versions, voters, promote and remove; 0.6e
 operation without quorum; 0.6f recovery; 0.6g staged rollout; 0.6h monitoring; 0.6i resilience matrix,
 documentation, release 0.6.0.
