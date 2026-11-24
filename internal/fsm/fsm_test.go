@@ -441,7 +441,7 @@ func TestMalformedEnvelope(t *testing.T) {
 // TestConstraintIsRejection: a constraint error of the schema is a deterministic rejection, not a stop.
 func TestConstraintIsRejection(t *testing.T) {
 	_, db := newFSM(t, bytes.Repeat([]byte{1}, 32))
-	_, err := db.Exec(`INSERT INTO networks VALUES ('net_x', 'a', '', '', '', 1, 0)`)
+	_, err := db.Exec(`INSERT INTO networks (id, name, cidr4, cidr6, dns_zone, cert_version, created_ms) VALUES ('net_x', 'a', '', '', '', 1, 0)`)
 	if err == nil {
 		t.Fatal("no constraint error")
 	}

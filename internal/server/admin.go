@@ -300,7 +300,8 @@ func (c *changeService) SubmitChangeSet(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, err
 	}
-	entry, err := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_APPLY_CHANGE_SET,
+	// Version 2 (plans/19): effects, risk class, step-up and four-eyes. After it, the network refuses version 1.
+	entry, err := proto.Marshal(&raftv1.Envelope{Version: 2, Type: raftv1.CommandType_COMMAND_TYPE_APPLY_CHANGE_SET,
 		Payload: payload, Signer: user})
 	if err != nil {
 		return nil, err

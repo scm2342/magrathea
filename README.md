@@ -277,6 +277,10 @@ magrathea whoami
   operating-system user. `admin` and `change` need it.
 - `whoami`: shows the user, the roles, the device and the session.
 
+A change of the risk class medium or higher (for example, a policy, an approval, a revocation) needs a **step-up**:
+a login with password and TOTP in the last 10 minutes. Later, renew it with `magrathea login -step-up`. When the
+network has two or more owners or admins, a change of the class high or critical also needs a second of them.
+
 ### Step 4: add a server (`db`) with an approval
 
 On the laptop, make a profile and an invitation for servers:

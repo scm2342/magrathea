@@ -85,6 +85,17 @@
         assert machine.succeed("cat /tmp/setup.rc").strip() == "0", machine.succeed("cat /tmp/setup.out")
         machine.succeed(f"oathtool --totp -b $(cat {secret}) | MAGRATHEA_SESSION_FILE=/root/session.pb " +
                         ns("laptop", "magrathea login -dir /var/lib/mg-laptop -password-file /root/pass"))
+        used_codes = [machine.succeed(f"oathtool --totp -b $(cat {secret})").strip()]
+
+    # A medium or higher change needs a step-up within 10 minutes (plans/19); each TOTP code works once.
+    def step_up():
+        code = machine.succeed(f"oathtool --totp -b $(cat {secret})").strip()
+        while code in used_codes:
+            machine.sleep(5)
+            code = machine.succeed(f"oathtool --totp -b $(cat {secret})").strip()
+        used_codes.append(code)
+        machine.succeed(f"echo {code} | MAGRATHEA_SESSION_FILE=/root/session.pb " +
+                        ns("laptop", "magrathea login -step-up -dir /var/lib/mg-laptop -password-file /root/pass"))
 
     with subtest("groups, profiles and service devices"):
         admin("admin group create web")
@@ -171,12 +182,14 @@
                        (everyone, web, ["tcp/80"])]), "matrix 1")
 
     with subtest("matrix 2: a changed policy"):
+        step_up()
         set_policy("allow from user:alice to any icmp, tcp/22\n"
                    "allow from group:db to group:web icmp\n")
         matrix(expect([(["laptop"], everyone, ["icmp", "tcp/22"]),
                        (db, web, ["icmp"])]), "matrix 2")
 
     with subtest("matrix 3: web2 revoked"):
+        step_up()
         admin("admin device revoke web2")
         devices.remove("web2")
         everyone = devices

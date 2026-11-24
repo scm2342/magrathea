@@ -121,8 +121,10 @@ func (c *Client) Submit(ctx context.Context, ops ...*raftv1.Operation) (uint64, 
 		return 0, err
 	}
 	h := sha256.Sum256(cs.GetBody())
+	// The approval signs the effects of the review, with the session as the step-up proof (plans/19).
 	ap, err := c.dev.Sign(ctx, sign.PurposeApproval, &raftv1.Approval{Version: 1, ChangeSetHash: h[:], BaseRevision: base,
-		Decision: raftv1.Approval_DECISION_APPROVE, UserId: user, TimeMs: now.UnixMilli()}, c.Session)
+		EffectsHash: prev.Msg.GetEffects().GetEffectsHash(), Decision: raftv1.Approval_DECISION_APPROVE, UserId: user,
+		TimeMs: now.UnixMilli(), Session: c.Session}, c.Session)
 	if err != nil {
 		return 0, err
 	}

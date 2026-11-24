@@ -103,6 +103,16 @@ in
             )
             assert laptop.succeed("cat /tmp/setup.rc").strip() == "0", laptop.succeed("cat /tmp/setup.out")
             laptop.succeed(f"oathtool --totp -b $(cat {secret}) | " + as_alice("magrathea login -password-file /tmp/pass"))
+            used_codes = [laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip()]
+
+            # A medium change needs a step-up within 10 minutes (plans/19); each TOTP code works once.
+            def step_up():
+                code = laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip()
+                while code in used_codes:
+                    laptop.sleep(5)
+                    code = laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip()
+                used_codes.append(code)
+                laptop.succeed(f"echo {code} | " + as_alice("magrathea login -step-up -password-file /tmp/pass"))
             laptop.succeed(as_alice("magrathea admin profile put -name short -outage-budget 2m"))
             laptop.succeed(as_alice("magrathea admin profile put -name long"))
             for name, profile in (("web", "short"), ("db", "long")):
@@ -174,6 +184,7 @@ in
             db.wait_until_succeeds("journalctl -u magrathea-agent | grep -q 'the clock differs from the server'", timeout=120)
             # A new configuration still reaches db: its signed requests have the time of the node.
             laptop.succeed("echo 'allow from user:alice to any icmp, tcp/22, tcp/80' > /tmp/policy.mgpolicy")
+            step_up()
             laptop.succeed(as_alice("magrathea admin policy set /tmp/policy.mgpolicy"))
             db.wait_until_succeeds("grep -q 'port: .80.$' /var/lib/magrathea/current/nebula.yml", timeout=120)
             laptop.succeed(f"ping -c 1 -w 6 {db_ip}")

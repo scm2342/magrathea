@@ -247,3 +247,35 @@ func TestMigrationNumbering(t *testing.T) {
 		t.Error("migration with a gap accepted")
 	}
 }
+
+// TestMigrationOfReleasedState: a state of release 0.1 (migration 1, with a network) migrates to the current
+// schema; the network keeps its data and gets min_change_set_version 1 (plans/19).
+func TestMigrationOfReleasedState(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "state.db")
+	db, err := sql.Open("sqlite", "file:"+path+"?_txlock=immediate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, db, KindState.appID(), stateMigrations[:1]); err != nil {
+		t.Fatal(err)
+	}
+	// The insert of release 0.1 (positional, 7 columns).
+	if _, err := db.Exec(`INSERT INTO networks VALUES ('net_1', 'home', '10.87.0.0/16', 'fd00::/64', 'home.internal', 2, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	db, err = Open(ctx, path, KindState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var name string
+	var v int
+	if err := db.QueryRow(`SELECT name, min_change_set_version FROM networks`).Scan(&name, &v); err != nil || name != "home" || v != 1 {
+		t.Errorf("network after the migration: %q %d %v", name, v, err)
+	}
+	if got := pragma[int](t, db, "user_version"); got != KindState.SchemaVersion() {
+		t.Errorf("user_version %d, want %d", got, KindState.SchemaVersion())
+	}
+}

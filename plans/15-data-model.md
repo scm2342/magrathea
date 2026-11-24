@@ -138,6 +138,10 @@ Rules of `Apply` (Phase 1 step 4b, `internal/fsm`):
   - `SetPolicy`: after all operations of the change set, the policy must parse, and its references must exist
     (17). This check came with the compiler (step 5), before the first release. After the first release, a
     change of a command version is not permitted.
+- **`ApplyChangeSet` version 2** (release 0.2, plan 19): the checks of version 1, plus the effects hash in each
+  approval, the risk class, the step-up session in each approval of a class medium or higher, and four-eyes for
+  high and critical. After the first version 2, the network refuses version 1 (`networks.min_change_set_version`,
+  state migration 2).
 - **`SetOwnCredential`**, **`RevokeSession`** (step 8a): the envelope signer is the user; the signature of an
   active device of the user is in the payload (purposes `credential`, `logout`), with the time of the leader.
   `SetOwnCredential` must be fresh (±5 minutes), has 1 to 3 records (`password`, `totp`, `recovery`, each type

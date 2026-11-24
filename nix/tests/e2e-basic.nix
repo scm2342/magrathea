@@ -113,6 +113,17 @@ in
             show("credential setup", laptop.succeed("cat /tmp/setup.out"))
             assert laptop.succeed("cat /tmp/setup.rc").strip() == "0"
             laptop.succeed(f"oathtool --totp -b $(cat {secret}) | " + as_alice("magrathea login -password-file /tmp/pass"))
+            used_codes = [laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip()]
+
+            # A medium or higher change needs a step-up within 10 minutes (plans/19). Each TOTP code works once:
+            # wait for a new 30 s step if necessary.
+            def step_up():
+                code = laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip()
+                while code in used_codes:
+                    laptop.sleep(5)
+                    code = laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip()
+                used_codes.append(code)
+                laptop.succeed(f"echo {code} | " + as_alice("magrathea login -step-up -password-file /tmp/pass"))
             who = laptop.succeed(as_alice("magrathea whoami"))
             show("whoami", who)
             assert "operating-system user: alice" in who and "Session: ses_" in who
@@ -194,6 +205,7 @@ in
             # The tunnel stays, but the API of the node does not answer db through the overlay.
             server.succeed("iptables -I INPUT -i mg-server -s 10.87.0.17 -p tcp --dport 4242 -j DROP")
             laptop.succeed("echo 'allow from user:alice to device:db icmp, tcp/22, tcp/80' > /tmp/policy.mgpolicy")
+            step_up()
             laptop.succeed(as_alice("magrathea admin policy set /tmp/policy.mgpolicy"))
             db.wait_until_succeeds("journalctl -u magrathea-agent | grep -q 'dead-man check failed'", timeout=180)
             show("db agent after the rollback", db.succeed("journalctl -u magrathea-agent --no-pager | tail -n 15"))
@@ -205,12 +217,14 @@ in
             # After the repair, a newer configuration is applied.
             server.succeed("iptables -D INPUT -i mg-server -s 10.87.0.17 -p tcp --dport 4242 -j DROP")
             laptop.succeed("echo 'allow from user:alice to device:db icmp, tcp/22, tcp/443' > /tmp/policy.mgpolicy")
+            step_up()
             laptop.succeed(as_alice("magrathea admin policy set /tmp/policy.mgpolicy"))
             db.wait_until_succeeds("! grep -q failed_config_hash /var/lib/magrathea/agent.json", timeout=150)
             db.succeed("grep -q 443 /var/lib/magrathea/current/nebula.yml")
 
         with subtest("revoke: the tunnel closes"):
             before = blocked()
+            step_up()
             laptop.succeed(as_alice("magrathea admin device revoke db"))
             laptop.wait_until_succeeds(
                 f"test $(grep -o '[0-9a-f]\\{{64\\}}' /var/lib/magrathea/current/nebula.yml | wc -l) -gt {before}", timeout=90)

@@ -297,4 +297,10 @@ var stateMigrations = []Migration{
 		) STRICT`,
 		`CREATE INDEX session_revocations_expiry ON session_revocations (expires_ms)`,
 	)},
+	// Release 0.2 (plans/19). The first migration after a release: migration 1 does not change any more (05).
+	{Version: 2, Name: "change set version 2", Up: execAll(
+		// After the first ApplyChangeSet version 2, the FSM refuses version 1 (no fallback to self-approval).
+		`ALTER TABLE networks ADD COLUMN min_change_set_version INTEGER NOT NULL DEFAULT 1
+			CHECK (min_change_set_version IN (1, 2))`,
+	)},
 }

@@ -48,6 +48,13 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
+	// After the first version-2 change set, the network refuses version 1 (plans/19). Entries before it replay
+	// with the rules of version 1.
+	if v, err := changeSetVersion(ctx, a, net.id); err != nil {
+		return err
+	} else if v > 1 {
+		return reject("change set version 1 is not permitted any more (the network uses version %d)", v)
+	}
 	p := &raftv1.ApplyChangeSet{}
 	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
 		return reject("malformed ApplyChangeSet")

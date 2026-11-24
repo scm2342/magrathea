@@ -73,6 +73,10 @@ preview runs in a transaction that it rolls back.
   above, and the optional `root_approval`. After the first version-2 change set of a network, the FSM refuses
   version 1 (a flag in the state). Thus, old log entries replay with the rules of version 1, and an upgraded
   network can not fall back to self-approval.
+- Technical defaults (step 0.2c): four-eyes uses the state **before** the operations (the number of active
+  owners and admins, and the roles of the approvers): else a change that removes the second admin would pass with
+  the author alone. Only active users count. The flag is the column `networks.min_change_set_version` (state
+  migration 2, the first migration after a release). The step-up is checked with the time of the command.
 - **`ProposeChangeSet`** (signed by the author): a change set that does not have enough approvals yet. The FSM
   checks the signatures, the rebase rule and the effects, stores it as `proposed` with its effects hash and risk
   class, and records the approval of the author.

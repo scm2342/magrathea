@@ -287,7 +287,7 @@ func TestEnrollBeforeInit(t *testing.T) {
 	_, fp := f.build()
 	m, db := newFSM(t, fp)
 	n := &testNet{t: t, f: f, m: m, db: db, now: f.now.UnixMilli()}
-	n.exec(`INSERT INTO networks VALUES (?, 'x', '10.87.0.0/16', 'fd12:3456:789a::/64', 'x.internal', 2, 1)`,
+	n.exec(`INSERT INTO networks (id, name, cidr4, cidr6, dns_zone, cert_version, created_ms) VALUES (?, 'x', '10.87.0.0/16', 'fd12:3456:789a::/64', 'x.internal', 2, 1)`,
 		f.payload.GetNetworkId())
 	data := n.enroll("token value", "laptop", nil)
 	n.exec(`DELETE FROM networks`)

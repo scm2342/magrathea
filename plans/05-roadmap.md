@@ -142,7 +142,7 @@ Phase 1 scope (all items):
   classes, step-up, four-eyes with break-glass (ADR-0035), the effects in the review); **0.3** the TUI; **0.4**
   overlay DNS (`split`, systemd-resolved only, question 82); **0.5** the MCP server through stdio.
 - Steps of 0.2 (plan 19): 0.2a users and roles in the CLI, pending devices first (done); 0.2b risk classes and
-  effects in the preview and the review; 0.2c `ApplyChangeSet` version 2; 0.2d proposals (four-eyes); 0.2e
+  effects in the preview and the review (done); 0.2c `ApplyChangeSet` version 2 (done); 0.2d proposals (four-eyes); 0.2e
   break-glass; 0.2f documentation, VM test with two admins, release 0.2.0.
 - **Exit:** A small team operates one network. Each change has a review with the effects.
 
