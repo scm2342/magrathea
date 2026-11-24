@@ -393,7 +393,13 @@ terminal.
 - In Policy, `e` opens the policy in `$VISUAL` or `$EDITOR` (default `vi`). After the editor, the TUI shows the
   review. When the node does not accept the text, the TUI shows the error: `e` edits again, `esc` cancels.
 
-"Add device" comes in the next step of release 0.3. Unit tests cover the TUI; the VM test comes with release 0.3.
+- In This device, `a` adds a device: the TUI creates a token for one new device of your user, valid for 24 hours,
+  and shows it as a QR code and as `MGJ1:` text. `w` writes it to a join file (`add-device-<time>.mgjoin`, mode
+  0600, in the current directory). Owners and admins get the mode `auto`. A user without a role gets the mode
+  `approval`: the new device waits until an admin approves it. The QR code needs a terminal with about 44 lines
+  and 73 columns, and a dark background.
+
+Unit tests cover the TUI; the VM test comes with release 0.3. The scan of the QR code with a phone is not tested.
 
 ## Monitoring
 

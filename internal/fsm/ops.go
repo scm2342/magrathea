@@ -349,8 +349,11 @@ func (c *changeSet) setPolicy(ctx context.Context, o *raftv1.SetPolicy) error {
 }
 
 func (c *changeSet) createToken(ctx context.Context, o *raftv1.CreateToken) error {
-	if err := c.require(rolesAdmin, "CreateToken"); err != nil {
-		return err
+	// Without the role owner or admin: "add device" for the own user (question 85). An admin approves the device.
+	if c.require(rolesAdmin, "CreateToken") != nil && (o.GetKind() != "user" || o.GetUserId() != c.author ||
+		o.GetMaxUses() != 1 || o.GetApprovalMode() != "approval") {
+		return reject("CreateToken without the role owner or admin: only a single-use token for the own user in " +
+			"the mode approval")
 	}
 	switch {
 	case !ids.Valid(ids.Token, o.GetId()):

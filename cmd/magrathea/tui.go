@@ -33,6 +33,14 @@ func (b tuiBackend) Prepare(ctx context.Context, ops ...*raftv1.Operation) (*api
 	return p.Effects, p, nil
 }
 
+func (b tuiBackend) PrepareAddDevice(ctx context.Context, valid time.Duration) (*apiv1.Effects, string, func(context.Context) (string, error), error) {
+	nd, err := b.Client.PrepareAddDevice(ctx, valid)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	return nd.Effects, nd.Mode, nd.Create, nil
+}
+
 // tuiMain runs `magrathea tui` (plans/20).
 func tuiMain(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("magrathea tui", flag.ContinueOnError)

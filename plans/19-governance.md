@@ -7,7 +7,8 @@ gives the formats and the technical defaults.
 
 ## Users, roles and invitations
 
-- Roles (13): `owner`, `admin`, `approver`, `viewer`; a user without a role manages only the own devices.
+- Roles (13): `owner`, `admin`, `approver`, `viewer`; a user without a role manages only the own devices. Since
+  0.3 (question 85, 20), such a user can also create a single-use token for the own user in the mode `approval`.
 - CLI: `magrathea admin user create -login bob [-roles admin,approver]`, `admin user list`, `admin user roles bob
   <roles>`, `admin user disable|enable bob`. The operations exist since Phase 1 (`CreateUser`, `SetUserRoles`,
   `SetUserState`).

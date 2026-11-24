@@ -96,6 +96,13 @@ The TUI does the daily tasks. The rare setup tasks stay in the CLI in 0.3.
   step-up only for approvals). The author of a proposal and a user who decided already get a message instead of
   the review. The temporary file of the policy edit is `policy-*.mgpolicy` in `<cache directory>/magrathea`; the
   TUI removes it after the apply, the cancel, or when the text did not change.
+- Technical defaults (step 0.3d): `MakeJoinDescriptor` gives a user without the role `owner` or `admin` only the
+  descriptor of a token that this user created. The QR code has the light modules as full blocks (as `qrencode -t
+  UTF8`), so it is correct on a dark terminal background; quiet zone of 2 modules; error correction level L. A
+  typical `MGJ1:` text (about 600 characters) gives 73 columns and 37 lines; the TUI uses the whole screen for it,
+  and says so when the terminal is too small. The text has no line breaks (base45 has a space), so `w` writes
+  the join file `add-device-<time>.mgjoin` (mode 0600) into the current directory. "Add device" without a session
+  opens the login form, also for a user without a role.
 - The devshell sets `GOPATH` to `.cache/go`, so that `go get` can write the cache of the checksum database in the
   sandbox.
 

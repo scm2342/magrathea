@@ -31,6 +31,9 @@ type Backend interface {
 	StepUp(ctx context.Context, password, totpCode string) error
 	// Decide approves or rejects a proposed change set (ApproveChangeSet).
 	Decide(ctx context.Context, id string, approve bool) (*apiv1.ApproveChangeSetResponse, error)
+	// PrepareAddDevice prepares a single-use token for the own user (question 85): the review, the approval mode,
+	// and the function that creates the token and returns its join text.
+	PrepareAddDevice(ctx context.Context, valid time.Duration) (*apiv1.Effects, string, func(context.Context) (string, error), error)
 }
 
 // tab is one view of the TUI (plans/20).

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"google.golang.org/protobuf/proto"
+	"rsc.io/qr"
 )
 
 var now = time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
@@ -38,6 +40,23 @@ type fake struct {
 	propose  string              // if set: Submit returns this proposal (four-eyes)
 	stepUps  int
 	decided  []string // "approve chg_A", "reject chg_A"
+}
+
+// joinText is an MGJ1 text of a typical size (plans/13: about 400 bytes, 600 base45 characters).
+var joinText = "MGJ1:" + strings.Repeat("6BFOXN*TS0BI$ZD.", 38)[:600]
+
+func (f *fake) PrepareAddDevice(_ context.Context, valid time.Duration) (*apiv1.Effects, string, func(context.Context) (string, error), error) {
+	if err := f.auth("add device"); err != nil {
+		return nil, "", nil, err
+	}
+	mode := "approval"
+	if canRead(f.who.GetRoles()) && f.who.GetRoles()[0] != "viewer" {
+		mode = "auto"
+	}
+	return &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_LOW}, mode, func(context.Context) (string, error) {
+		f.submits++
+		return joinText, nil
+	}, nil
 }
 
 func (f *fake) Decide(_ context.Context, id string, approve bool) (*apiv1.ApproveChangeSetResponse, error) {
@@ -553,5 +572,82 @@ func TestPolicyEdit(t *testing.T) {
 	wantScreen(t, m, "The policy did not change.")
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("the temporary file stays: %v", err)
+	}
+}
+
+// TestAddDevice (question 85): a user without a role logs in for "add device", sees the review (low, no step-up),
+// then the QR code and the text; w writes the join file with mode 0600.
+func TestAddDevice(t *testing.T) {
+	t.Chdir(t.TempDir())
+	f := &fake{who: &apiv1.WhoAmIResponse{UserId: "usr_carol", Login: "carol", HasCredentials: true},
+		password: "a long password", code: "123456"}
+	m := start(t, f)
+	wantScreen(t, m, "a add device (QR code)")
+	keys(t, m, "a")
+	wantScreen(t, m, "Log in as carol", `"Add device" needs a login.`)
+	keys(t, m, f.password, "enter", f.code, "enter")
+	keys(t, m, "a")
+	wantScreen(t, m, "Add a device: a token for one new device of carol, valid 24 hours", "Review: risk low",
+		"waits until an admin approves it (mode approval)", "Apply this change? y yes · n no")
+	keys(t, m, "y")
+	if f.submits != 1 {
+		t.Fatalf("%d submits", f.submits)
+	}
+	// 30 lines are not enough for the QR code: a message, and the text.
+	wantScreen(t, m, "The QR code needs", "Make the terminal larger", joinText[:100], "waits until an admin approves it")
+	run(t, m, tea.WindowSizeMsg{Width: 120, Height: 60})
+	wantScreen(t, m, "█▀", joinText[100:200])
+	dontWantScreen(t, m, "The QR code needs")
+	keys(t, m, "w")
+	files, _ := filepath.Glob("add-device-*.mgjoin")
+	if len(files) != 1 {
+		t.Fatalf("join files %v", files)
+	}
+	b, err := os.ReadFile(files[0])
+	st, _ := os.Stat(files[0])
+	if err != nil || string(b) != joinText+"\n" || st.Mode().Perm() != 0o600 {
+		t.Fatalf("join file %q %v %v", b, st.Mode(), err)
+	}
+	wantScreen(t, m, "Join file: ")
+	keys(t, m, "esc")
+	wantScreen(t, m, "Token created.", "1 This device")
+}
+
+// TestQRSize: the QR code of a typical MGJ1 text fits on 80 columns (plans/13, plans/20).
+func TestQRSize(t *testing.T) {
+	lines, err := qrLines(joinText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := len([]rune(lines[0]))
+	t.Logf("QR code of %d characters: %d columns, %d lines", len(joinText), w, len(lines))
+	if w > 80 || len(lines) > 42 {
+		t.Errorf("QR code %d columns, %d lines", w, len(lines))
+	}
+}
+
+// TestQRRendering: the half blocks give back the modules of the code, with a light quiet zone.
+func TestQRRendering(t *testing.T) {
+	lines, err := qrLines(joinText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := qr.Encode(joinText, qr.L)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const quiet = 2
+	for row, l := range lines {
+		for col, r := range []rune(l) {
+			x, y := col-quiet, 2*row-quiet
+			top := r == '█' || r == '▀'
+			bottom := r == '█' || r == '▄'
+			if top != !c.Black(x, y) {
+				t.Fatalf("module (%d,%d): light %v", x, y, top)
+			}
+			if y+1 < c.Size+quiet && bottom != !c.Black(x, y+1) {
+				t.Fatalf("module (%d,%d): light %v", x, y+1, bottom)
+			}
+		}
 	}
 }

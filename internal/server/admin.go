@@ -182,21 +182,31 @@ func (a *adminService) GetClusterStatus(context.Context, *connect.Request[apiv1.
 // revoked or expired, and have uses left. The descriptor expires with the token.
 func (a *adminService) MakeJoinDescriptor(ctx context.Context, req *connect.Request[apiv1.MakeJoinDescriptorRequest]) (*connect.Response[apiv1.MakeJoinDescriptorResponse], error) {
 	s := a.s
+	// Owners and admins get the descriptor of each token; other users only of their own tokens ("add device",
+	// question 85).
 	user, err := s.caller(ctx, adminRoles)
-	if err != nil {
-		return nil, err
+	isAdmin := err == nil
+	if !isAdmin {
+		sess, serr := requireSession(ctx, false, s.cfg.Now())
+		if serr != nil {
+			return nil, serr
+		}
+		user = sess.GetUserId()
 	}
 	h := sha256.Sum256([]byte(req.Msg.GetToken()))
 	var expires, maxUses, uses int64
 	var revoked sql.NullInt64
-	var tokenID string
-	err = s.cfg.State.QueryRowContext(ctx, `SELECT id, expires_ms, max_uses, uses, revoked_ms FROM tokens WHERE hash = ?`, h[:]).
-		Scan(&tokenID, &expires, &maxUses, &uses, &revoked)
+	var tokenID, createdBy string
+	err = s.cfg.State.QueryRowContext(ctx, `SELECT id, expires_ms, max_uses, uses, revoked_ms, created_by FROM tokens
+		WHERE hash = ?`, h[:]).Scan(&tokenID, &expires, &maxUses, &uses, &revoked, &createdBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no token with this value"))
 	}
 	if err != nil {
 		return nil, err
+	}
+	if !isAdmin && createdBy != user {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the token of another user"))
 	}
 	if revoked.Valid || expires <= s.cfg.Now().UnixMilli() || (maxUses != 0 && uses >= maxUses) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the token is revoked, expired or used"))

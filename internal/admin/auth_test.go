@@ -343,43 +343,60 @@ func userStates(ctx context.Context, c *Client) (map[string]string, error) {
 
 // twoAdmins starts a network (with an offline root, or none), with Alice (owner) and Bob (admin), both logged in
 // with a step-up, and a user Carol without roles (plans/19).
-func twoAdmins(t *testing.T, root sign.Signer) (*Client, *Client, string) {
+// setupLogin sets the first credentials of the user of c and logs in.
+func setupLogin(t *testing.T, c *Client, login string) {
 	t.Helper()
-	alice := ownerWith(t, root)
 	ctx := context.Background()
-	setup := func(c *Client, login string) {
-		t.Helper()
-		seed, _ := credential.NewTOTPSeed(rand.Reader)
-		if _, err := c.SetCredentials(ctx, Credentials{Password: "a long password for " + login, TOTPSeed: seed,
-			TOTPCode: code(seed, 0)}); err != nil {
-			t.Fatalf("%s setup: %v", login, err)
-		}
-		if err := c.Login(ctx, login, "a long password for "+login, code(seed, 1), ""); err != nil {
-			t.Fatalf("%s login: %v", login, err)
-		}
+	seed, _ := credential.NewTOTPSeed(rand.Reader)
+	if _, err := c.SetCredentials(ctx, Credentials{Password: "a long password for " + login, TOTPSeed: seed,
+		TOTPCode: code(seed, 0)}); err != nil {
+		t.Fatalf("%s setup: %v", login, err)
 	}
-	setup(alice, "alice")
-	// Bob becomes an admin (critical: with one admin, Alice alone with her step-up).
-	bobID, _ := alice.NewID(ids.User)
+	if err := c.Login(ctx, login, "a long password for "+login, code(seed, 1), ""); err != nil {
+		t.Fatalf("%s login: %v", login, err)
+	}
+}
+
+// joinWith enrolls a new device with the join text and returns its client for the operating-system user.
+func joinWith(t *testing.T, text, name, osUser string) *Client {
+	t.Helper()
+	dir := t.TempDir()
+	a := agent.New(agent.Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet})
+	if _, err := a.Join(context.Background(), text, name, "linux", func(agent.Confirmation) bool { return true }); err != nil {
+		t.Fatalf("join %s: %v", name, err)
+	}
+	return newClient(t, a, osUser)
+}
+
+// invite makes a user with the roles (by the owner alice), enrolls a device of the user, and logs the user in.
+func invite(t *testing.T, alice *Client, login string, roles ...string) (*Client, string) {
+	t.Helper()
+	ctx := context.Background()
+	id, _ := alice.NewID(ids.User)
 	tokID, _ := alice.NewID(ids.Token)
 	token, _ := server.NewToken(rand.Reader)
 	h := sha256.Sum256([]byte(token))
-	if _, err := alice.Submit(ctx, Op(&raftv1.CreateUser{Id: bobID, Login: "bob", DisplayName: "Bob", Roles: []string{"admin"}}),
-		Op(&raftv1.CreateToken{Id: tokID, Hash: h[:], Kind: "user", UserId: bobID, ApprovalMode: "auto", MaxUses: 1,
+	if _, err := alice.Submit(ctx, Op(&raftv1.CreateUser{Id: id, Login: login, DisplayName: login, Roles: roles}),
+		Op(&raftv1.CreateToken{Id: tokID, Hash: h[:], Kind: "user", UserId: id, ApprovalMode: "auto", MaxUses: 1,
 			ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})); err != nil {
-		t.Fatalf("bob: %v", err)
+		t.Fatalf("%s: %v", login, err)
 	}
 	text, err := alice.JoinDescriptor(ctx, token)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bdir := t.TempDir()
-	b := agent.New(agent.Options{Dir: bdir, NebulaSocket: filepath.Join(bdir, "neb.sock"), Log: quiet})
-	if _, err := b.Join(ctx, text, "bob-pc", "linux", func(agent.Confirmation) bool { return true }); err != nil {
-		t.Fatal(err)
-	}
-	bob := newClient(t, b, "bob")
-	setup(bob, "bob")
+	c := joinWith(t, text, login+"-pc", login)
+	setupLogin(t, c, login)
+	return c, id
+}
+
+func twoAdmins(t *testing.T, root sign.Signer) (*Client, *Client, string) {
+	t.Helper()
+	alice := ownerWith(t, root)
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	// Bob becomes an admin (critical: with one admin, Alice alone with her step-up).
+	bob, _ := invite(t, alice, "bob", "admin")
 	carolID, _ := alice.NewID(ids.User)
 	if _, err := alice.Submit(ctx, Op(&raftv1.CreateUser{Id: carolID, Login: "carol", DisplayName: "Carol"})); err != nil {
 		t.Fatal(err)
@@ -407,5 +424,46 @@ func TestBreakGlassAPI(t *testing.T) {
 	}
 	if users, err := userStates(ctx, alice); err != nil || users["carol"] != "disabled" {
 		t.Errorf("carol: %v %v", users, err)
+	}
+}
+
+// TestAddDeviceWithoutRole (question 85): a user without a role creates a token for the own next device; the
+// device waits as pending until an admin approves it. The user can not get the descriptor of another token.
+func TestAddDeviceWithoutRole(t *testing.T) {
+	alice := owner(t)
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	pat, _ := invite(t, alice, "pat")
+
+	nd, err := pat.PrepareAddDevice(ctx, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nd.Mode != "approval" || nd.Effects.GetRiskClass() != apiv1.RiskClass_RISK_CLASS_LOW {
+		t.Fatalf("mode %s, risk %v", nd.Mode, nd.Effects.GetRiskClass())
+	}
+	text, err := nd.Create(ctx)
+	if err != nil {
+		t.Fatalf("add device: %v", err)
+	}
+	joinWith(t, text, "pat-phone", "pat")
+	devs, err := alice.Devices(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if devs[0].GetName() != "pat-phone" || devs[0].GetState() != apiv1.DeviceState_DEVICE_STATE_PENDING {
+		t.Fatalf("first device %s %v, want pat-phone pending", devs[0].GetName(), devs[0].GetState())
+	}
+
+	// The token of an admin: pat can not get its descriptor.
+	and, err := alice.PrepareAddDevice(ctx, time.Hour)
+	if err != nil || and.Mode != "auto" {
+		t.Fatalf("admin token: %v, mode %v", err, and)
+	}
+	if _, err := and.Submit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pat.JoinDescriptor(ctx, and.token); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("descriptor of the token of another user: %v", err)
 	}
 }

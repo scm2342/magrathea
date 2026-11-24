@@ -385,6 +385,25 @@ func TestRoles(t *testing.T) {
 	mustApply(t, n.apply(n.changeSet(plain, ops(&raftv1.RenameDevice{DeviceId: plain.device, Name: "pat-laptop"}), nil)))
 	wantReject(t, n.apply(n.changeSet(plain, ops(&raftv1.RenameDevice{DeviceId: kiosk, Name: "mine"}), nil)), "another owner")
 	wantReject(t, n.apply(n.changeSet(plain, ops(&raftv1.RenameDevice{DeviceId: plain.device, Name: "kiosk"}), nil)), "in use")
+
+	// "Add device" (question 85): a user without roles can create only a single-use token for the own user in the
+	// mode approval. The new device waits for an admin.
+	const only = "only a single-use token for the own user in the mode approval"
+	wantReject(t, n.apply(n.changeSet(plain, ops(n.token("pat-2", "user", plain.user, "auto", 1)), nil)), only)
+	wantReject(t, n.apply(n.changeSet(plain, ops(n.token("pat-2", "user", plain.user, "holding", 1)), nil)), only)
+	wantReject(t, n.apply(n.changeSet(plain, ops(n.token("pat-2", "user", plain.user, "approval", 0)), nil)), only)
+	wantReject(t, n.apply(n.changeSet(plain, ops(n.token("pat-2", "user", plain.user, "approval", 2)), nil)), only)
+	wantReject(t, n.apply(n.changeSet(plain, ops(n.token("pat-2", "user", admin.user, "approval", 1)), nil)), only)
+	prf := n.profile("pats")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(prf), nil)))
+	wantReject(t, n.apply(n.changeSet(plain, ops(n.token("pat-2", "profile", prf.Id, "approval", 1)), nil)), only)
+	mustApply(t, n.apply(n.changeSet(plain, ops(n.token("pat-2", "user", plain.user, "approval", 1)), nil)))
+	mustApply(t, n.apply(n.enroll("pat-2", "pat-phone", nil)))
+	if s, _, _, _ := n.device("pat-phone"); s != "pending" {
+		t.Errorf("pat-phone %s, want pending", s)
+	}
+	// An approver is not an admin: the same rule.
+	wantReject(t, n.apply(n.changeSet(appr, ops(n.token("abe-2", "user", appr.user, "auto", 1)), nil)), only)
 }
 
 func TestOwnerInvariant(t *testing.T) {

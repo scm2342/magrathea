@@ -2,12 +2,18 @@ package admin
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"slices"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/joindesc"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -118,4 +124,47 @@ func (d *Decoded) WaitsFor(userID string) bool {
 		}
 	}
 	return true
+}
+
+// NewDevice is the token of "add device" before the signature (plans/20, question 85).
+type NewDevice struct {
+	*Prepared
+	Mode  string // auto for owners and admins, approval for other users
+	token string
+}
+
+// PrepareAddDevice prepares a single-use token for the own user, valid for valid: the mode auto for owners and
+// admins; approval for users without these roles (an admin approves the new device).
+func (c *Client) PrepareAddDevice(ctx context.Context, valid time.Duration) (*NewDevice, error) {
+	who, err := c.WhoAmI(ctx)
+	if err != nil {
+		return nil, err
+	}
+	mode := "approval"
+	if slices.Contains(who.GetRoles(), "owner") || slices.Contains(who.GetRoles(), "admin") {
+		mode = "auto"
+	}
+	value, err := joindesc.NewToken(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	id, err := c.NewID(ids.Token)
+	if err != nil {
+		return nil, err
+	}
+	h := sha256.Sum256([]byte(value))
+	p, err := c.Prepare(ctx, Op(&raftv1.CreateToken{Id: id, Hash: h[:], Kind: "user", UserId: who.GetUserId(),
+		ApprovalMode: mode, MaxUses: 1, ExpiresMs: c.Now().Add(valid).UnixMilli()}))
+	if err != nil {
+		return nil, err
+	}
+	return &NewDevice{Prepared: p, Mode: mode, token: value}, nil
+}
+
+// Create signs and submits the token, and returns its join text (MGJ1).
+func (n *NewDevice) Create(ctx context.Context) (string, error) {
+	if _, err := n.Submit(ctx); err != nil {
+		return "", err
+	}
+	return n.c.JoinDescriptor(ctx, n.token)
 }

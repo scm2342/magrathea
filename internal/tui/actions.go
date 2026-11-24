@@ -24,7 +24,7 @@ type review struct {
 	title   string
 	note    string // for example: "A revocation can not be rolled back."
 	effects *apiv1.Effects
-	run     func(context.Context) (string, error) // signs and submits; returns the result for the status line
+	run     func(context.Context) (result, error) // signs and submits
 	noStep  bool                                  // no step-up (a rejection)
 	ask     string                                // the question; default "Apply this change?"
 	stepUp  *loginForm                            // password and TOTP code, when the step-up is necessary and not valid
@@ -43,13 +43,21 @@ type prompt struct {
 type preparedMsg struct {
 	title, note string
 	effects     *apiv1.Effects
-	pending     Pending
+	pending     Pending                               // a change set; or:
+	run         func(context.Context) (result, error) // another signature after the review
 	err         error
 }
 
+// result is the result of a review: the text for the status line, or the join text of "add device".
+type result struct {
+	notice   string
+	joinText string
+	mode     string
+}
+
 type submittedMsg struct {
-	text string
-	err  error
+	res result
+	err error
 }
 
 type stepUpDoneMsg struct{ err error }
@@ -77,18 +85,22 @@ func (m *model) prepared(msg preparedMsg) (tea.Model, tea.Cmd) {
 		m.errLine = msg.title + ": " + msg.err.Error()
 		return m, nil
 	}
-	title, p := msg.title, msg.pending
-	m.rev = &review{title: title, note: msg.note, effects: msg.effects, run: func(ctx context.Context) (string, error) {
-		rev, err := p.Submit(ctx)
-		var proposed *admin.ProposedError
-		if errors.As(err, &proposed) {
-			return fmt.Sprintf("%s: proposed as %s; it waits for a second approval.", title, proposed.ID), nil
+	title, p, run := msg.title, msg.pending, msg.run
+	if run == nil {
+		run = func(ctx context.Context) (result, error) {
+			rev, err := p.Submit(ctx)
+			var proposed *admin.ProposedError
+			if errors.As(err, &proposed) {
+				return result{notice: fmt.Sprintf("%s: proposed as %s; it waits for a second approval.", title,
+					proposed.ID)}, nil
+			}
+			if err != nil {
+				return result{}, err
+			}
+			return result{notice: fmt.Sprintf("%s: applied, revision %d.", title, rev)}, nil
 		}
-		if err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("%s: applied, revision %d.", title, rev), nil
-	}}
+	}
+	m.rev = &review{title: title, note: msg.note, effects: msg.effects, run: run}
 	return m, nil
 }
 
@@ -134,8 +146,8 @@ func (m *model) submit() tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		text, err := run(ctx)
-		return submittedMsg{text, err}
+		res, err := run(ctx)
+		return submittedMsg{res, err}
 	}
 }
 
@@ -148,7 +160,11 @@ func (m *model) submitted(msg submittedMsg) (tea.Model, tea.Cmd) {
 		r.busy, r.err = false, msg.err.Error()
 		return m, nil
 	}
-	m.notice = msg.text
+	m.notice = msg.res.notice
+	if msg.res.joinText != "" {
+		m.showAdded(msg.res)
+		m.notice = "Token created."
+	}
 	m.rev = nil
 	m.endPolicyEdit()
 	return m, m.refresh()
@@ -366,18 +382,18 @@ func (m *model) decide(d *admin.Decoded, approve bool) tea.Cmd {
 	m.rev = &review{title: title, ask: ask, noStep: !approve, effects: d.GetEffects(),
 		note: fmt.Sprintf("By %s; %s.", m.loginOf(d.CS.GetAuthorUserId()),
 			plural(len(d.CS.GetOperations()), "operation", "operations")+" (enter on the list shows them)"),
-		run: func(ctx context.Context) (string, error) {
+		run: func(ctx context.Context) (result, error) {
 			resp, err := b.Decide(ctx, id, approve)
 			if err != nil {
-				return "", err
+				return result{}, err
 			}
 			switch resp.GetState() {
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
-				return fmt.Sprintf("%s: applied, revision %d.", title, resp.GetRevision()), nil
+				return result{notice: fmt.Sprintf("%s: applied, revision %d.", title, resp.GetRevision())}, nil
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED:
-				return title + ": rejected.", nil
+				return result{notice: title + ": rejected."}, nil
 			}
-			return title + ": recorded; it waits for more approvals.", nil
+			return result{notice: title + ": recorded; it waits for more approvals."}, nil
 		}}
 	return nil
 }

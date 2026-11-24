@@ -55,6 +55,7 @@ type model struct {
 	prm      *prompt // a question for one line (rename)
 	notice   string  // the result of the last action
 	pol      *policyEdit
+	add      *added // the join text of a new token
 }
 
 type refreshMsg struct{ s *snapshot }
@@ -186,6 +187,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
 		}
+		if m.add != nil {
+			return m.updateAdded(msg)
+		}
 		if m.login == nil && m.rev == nil && m.pol != nil && m.pol.err != "" {
 			return m.updatePolicyError(msg)
 		}
@@ -268,6 +272,13 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.filterOn = true
 			m.filter.Focus()
 			return m, textinput.Blink
+		}
+	case "a":
+		if m.active == tabDevice {
+			return m, m.addDevice()
+		}
+		if m.isList() && !m.details && m.loggedIn() {
+			return m, m.action(key)
 		}
 	case "e":
 		if m.active == tabPolicy && m.loggedIn() && m.pol == nil {
@@ -352,6 +363,9 @@ var (
 )
 
 func (m *model) View() string {
+	if m.add != nil {
+		return m.addedView()
+	}
 	var b strings.Builder
 	b.WriteString(m.header())
 	b.WriteString("\n")
@@ -495,6 +509,8 @@ func (m *model) footer() string {
 		keys = "e edit again · esc cancel"
 	case m.details:
 		keys = "esc back · j/k scroll"
+	case m.active == tabDevice:
+		keys = "a add device (QR code) · " + keys
 	case m.active == tabPolicy && m.loggedIn():
 		keys = "e edit in $EDITOR · j/k scroll · " + keys
 	case m.isList():
@@ -519,6 +535,7 @@ var helpLines = []string{
 	"  Devices: a approve, x reject (pending), R revoke, n rename",
 	"  Users: d disable, e enable",
 	"  Changes: a approve, x reject a proposal",
+	"  This device: a add device (a token for one new device of yours, as a QR code)",
 	"  Policy: e edit in $VISUAL or $EDITOR (default vi), then the review",
 	"  Each change shows the review first; y applies it, n cancels.",
 	"  q, ctrl+c               stop",

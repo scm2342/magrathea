@@ -1,0 +1,154 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"rsc.io/qr"
+)
+
+// addDeviceValid is the validity of an "add device" token (plans/20).
+const addDeviceValid = 24 * time.Hour
+
+// added is the screen with the join text of a new token: the QR code and the MGJ1 text.
+type added struct {
+	text string
+	mode string
+	qr   []string
+	file string // the join file, after w
+	err  string
+}
+
+// qrLines renders the text as a QR code with half blocks: each character is two modules on top of each other. The
+// light modules are full blocks, as with `qrencode -t UTF8`: the code is correct on a dark terminal background.
+func qrLines(text string) ([]string, error) {
+	c, err := qr.Encode(text, qr.L)
+	if err != nil {
+		return nil, err
+	}
+	const quiet = 2
+	light := func(x, y int) bool { return !c.Black(x, y) } // outside the code: light (the quiet zone)
+	var out []string
+	for y := -quiet; y < c.Size+quiet; y += 2 {
+		var b strings.Builder
+		for x := -quiet; x < c.Size+quiet; x++ {
+			top, bottom := light(x, y), y+1 < c.Size+quiet && light(x, y+1)
+			switch {
+			case top && bottom:
+				b.WriteRune('█')
+			case top:
+				b.WriteRune('▀')
+			case bottom:
+				b.WriteRune('▄')
+			default:
+				b.WriteRune(' ')
+			}
+		}
+		out = append(out, b.String())
+	}
+	return out, nil
+}
+
+// addDevice starts "add device" (key a in the view This device): the review of the token, then the QR code.
+func (m *model) addDevice() tea.Cmd {
+	if !m.loggedIn() {
+		if m.data.who.GetHasCredentials() {
+			m.login, m.skipped = newLoginForm(m.data.who.GetLogin()), false
+			m.notice = "\"Add device\" needs a login."
+		} else {
+			m.notice = "\"Add device\" needs credentials: magrathea credential setup"
+		}
+		return nil
+	}
+	b, ctx, timeout := m.b, m.ctx, m.o.Timeout
+	m.notice, m.errLine, m.loading = "", "", true
+	login := m.data.who.GetLogin()
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		e, mode, create, err := b.PrepareAddDevice(ctx, addDeviceValid)
+		title := "Add a device: a token for one new device of " + login + ", valid 24 hours"
+		note := "The new device is active at once (mode auto)."
+		if mode == "approval" {
+			note = "The new device waits until an admin approves it (mode approval)."
+		}
+		return preparedMsg{title: title, note: note, effects: e, err: err, run: func(ctx context.Context) (result, error) {
+			text, err := create(ctx)
+			return result{joinText: text, mode: mode}, err
+		}}
+	}
+}
+
+func (m *model) showAdded(r result) {
+	a := &added{text: r.joinText, mode: r.mode}
+	lines, err := qrLines(r.joinText)
+	if err != nil {
+		a.err = "QR code: " + err.Error()
+	}
+	a.qr = lines
+	m.add = a
+}
+
+// writeJoinFile writes the text to add-device-<time>.mgjoin in the current directory (mode 0600).
+func (m *model) writeJoinFile() {
+	a := m.add
+	name := "add-device-" + m.o.Now().Format("20060102-150405") + ".mgjoin"
+	if err := os.WriteFile(name, []byte(a.text+"\n"), 0o600); err != nil {
+		a.err = err.Error()
+		return
+	}
+	if abs, err := filepath.Abs(name); err == nil {
+		name = abs
+	}
+	a.file, a.err = name, ""
+}
+
+func (m *model) updateAdded(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch k.String() {
+	case "w":
+		m.writeJoinFile()
+	case "esc", "q", "enter":
+		m.add = nil
+	}
+	return m, nil
+}
+
+// addedView is the whole screen: the QR code needs more lines than the body has.
+func (m *model) addedView() string {
+	a := m.add
+	var out []string
+	out = append(out, stTitle.Render("Add a device")+stDim.Render(" · scan the code with the new device, or use the text"))
+	if a.qr != nil && len(a.qr)+7 <= m.h && lipgloss.Width(a.qr[0]) <= m.w {
+		out = append(out, a.qr...)
+	} else if a.qr != nil {
+		out = append(out, stWarn.Render(fmt.Sprintf("The QR code needs %d lines and %d columns; the terminal has %d and %d. "+
+			"Make the terminal larger, or use the text.", len(a.qr)+7, lipgloss.Width(a.qr[0]), m.h, m.w)))
+	}
+	out = append(out, "On the new device: sudo magrathea up '<text>', or magrathea-join with the join file (w).")
+	switch {
+	case a.mode == "approval":
+		out = append(out, stWarn.Render("The new device waits until an admin approves it."))
+	default:
+		out = append(out, "The new device is active at once. The token is valid for 24 hours and for one device.")
+	}
+	out = append(out, stDim.Render("Text (one line, without line breaks):"))
+	for t := a.text; t != ""; {
+		n := min(len(t), max(m.w, 20))
+		out = append(out, t[:n])
+		t = t[n:]
+	}
+	switch {
+	case a.err != "":
+		out = append(out, stErr.Render("error: "+a.err))
+	case a.file != "":
+		out = append(out, "Join file: "+a.file)
+	}
+	out = append(out, stDim.Render("w write the join file (mode 0600) · esc close"))
+	return strings.Join(out, "\n")
+}
