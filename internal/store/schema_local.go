@@ -28,4 +28,8 @@ var localMigrations = []Migration{
 			committed_ms INTEGER
 		) STRICT`,
 	)},
+	// Release 0.6 (question 100): the reason when the cluster rejected a queued command.
+	{Version: 2, Name: "queue errors", Up: execAll(
+		`ALTER TABLE local_queue ADD COLUMN error TEXT`,
+	)},
 }

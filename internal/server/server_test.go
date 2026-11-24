@@ -1181,3 +1181,94 @@ func TestStaleNodeRefusesRenewal(t *testing.T) {
 		t.Error("a staleness of one minute accepted")
 	}
 }
+
+// noQuorum is a Raft that accepts no write (the cluster has no quorum).
+type noQuorum struct{ Raft }
+
+func (noQuorum) Apply(context.Context, []byte) (fsm.Result, error) {
+	return fsm.Result{}, errors.New("raft: no quorum")
+}
+
+// TestEnrollWithoutQuorum (plans/07, plans/08 G3, question 100): without quorum, a profile token enrolls from the
+// IP pool lease into the local queue; the node knows the device (renewal, configuration); a user token needs
+// quorum; the replay puts the device into the state.
+func TestEnrollWithoutQuorum(t *testing.T) {
+	e := newEnv(t, 300*time.Millisecond)
+	owner := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	prf := mustID(ids.Profile)
+	tokenValue, _ := NewToken(rand.Reader)
+	h := sha256.Sum256([]byte(tokenValue))
+	if res := e.changeSet(owner,
+		op(&raftv1.PutProfile{Id: prf, Name: "fleet", OutageBudgetMs: 24 * 3600_000, BootstrapLifetimeMs: 90 * 24 * 3600_000,
+			ApprovalMode: "auto"}),
+		op(&raftv1.CreateToken{Id: mustID(ids.Token), Hash: h[:], Kind: "profile", ProfileId: prf, ApprovalMode: "auto",
+			ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if err := e.srv.KeepLease(ctx, 4); err != nil {
+		t.Fatal(err)
+	}
+	real := e.srv.cfg.Raft
+	e.srv.cfg.Raft = noQuorum{real}
+
+	// A user token needs quorum.
+	req, _, _ := e.enrollRequest(e.net.OwnerToken, "phone", nil)
+	if _, err := e.enrollClient().Enroll(ctx, connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("user token without quorum: %v", err)
+	}
+	// A profile token: enrolled with an address of the lease (from the top of the /16), active.
+	web := e.enroll(tokenValue, "web1")
+	if web.resp.GetState() != apiv1.DeviceState_DEVICE_STATE_ACTIVE || web.resp.GetConfig() == nil {
+		t.Fatalf("queued enrollment: %v, config %v", web.resp.GetState(), web.resp.GetConfig() != nil)
+	}
+	opCert := parseCert(t, web.resp.GetCerts().GetOperationalCert())
+	if ip := opCert.Networks()[0].Addr().String(); ip != "10.87.255.254" {
+		t.Errorf("address %s, want the top of the lease", ip)
+	}
+	boot := parseCert(t, web.resp.GetCerts().GetBootstrapCert())
+	if life := boot.NotAfter().Sub(boot.NotBefore()); life > 40*time.Hour {
+		t.Errorf("bootstrap lifetime of a queued device: %v", life)
+	}
+	// The node knows the device: a renewal.
+	if _, err := web.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true})); err != nil {
+		t.Fatalf("renewal of a queued device: %v", err)
+	}
+	var n int
+	_ = e.state.QueryRow(`SELECT count(*) FROM devices WHERE id = ?`, web.id).Scan(&n)
+	if n != 0 {
+		t.Fatal("the queued device is in the state before the replay")
+	}
+
+	// Quorum again: the replay.
+	e.srv.cfg.Raft = real
+	if done, err := e.srv.replayQueue(ctx); err != nil || !done {
+		t.Fatalf("replay: %v %v", done, err)
+	}
+	var state, ip4 string
+	if err := e.state.QueryRow(`SELECT state, ip4 FROM devices WHERE id = ?`, web.id).Scan(&state, &ip4); err != nil ||
+		state != "active" || ip4 != "10.87.255.254" {
+		t.Fatalf("after the replay: %s %s %v", state, ip4, err)
+	}
+	if view, err := e.srv.view(ctx); err != nil || view != e.state {
+		t.Errorf("the overlay stays after the replay: %v", err)
+	}
+
+	// A conflict: the name is taken in the cluster before the replay. The replay records the error.
+	e.srv.cfg.Raft = noQuorum{real}
+	queued := e.enroll(tokenValue, "web2")
+	e.srv.cfg.Raft = real
+	e.enroll(tokenValue, "web2") // with quorum, in the cluster (as on the other side of a partition)
+	if done, err := e.srv.replayQueue(ctx); err != nil || !done {
+		t.Fatalf("replay: %v %v", done, err)
+	}
+	var reason sql.NullString
+	if err := e.local.QueryRow(`SELECT error FROM local_queue ORDER BY seq DESC LIMIT 1`).Scan(&reason); err != nil ||
+		!strings.Contains(reason.String, "in use") {
+		t.Errorf("the rejected replay: %q %v", reason.String, err)
+	}
+	_ = e.state.QueryRow(`SELECT count(*) FROM devices WHERE id = ?`, queued.id).Scan(&n)
+	if n != 0 {
+		t.Error("the rejected device is in the state")
+	}
+}

@@ -87,6 +87,9 @@ type Server struct {
 	logKick chan struct{} // a new entry in a local log (issue log, audit log)
 
 	credMu sync.RWMutex // the credential key: from the configuration, or later from a share (plans/23)
+
+	over      overlay   // the state with the queued enrollments (question 100)
+	overCache *snapshot // the configurations of the overlay
 }
 
 // New returns a server.
@@ -252,6 +255,12 @@ func (s *Server) verifyRequest(r *http.Request, body []byte) (*device, error) {
 		dd := &device{}
 		err := s.cfg.State.QueryRowContext(ctx, `SELECT id, state, signing_pubkey, ip4, ip6 FROM devices
 			WHERE signing_key_id = ?`, id[:]).Scan(&dd.id, &dd.state, &key, &ip4, &ip6)
+		if errors.Is(err, sql.ErrNoRows) { // a device of the local queue (question 100)
+			if view, verr := s.view(ctx); verr == nil && view != s.cfg.State {
+				err = view.QueryRowContext(ctx, `SELECT id, state, signing_pubkey, ip4, ip6 FROM devices
+					WHERE signing_key_id = ?`, id[:]).Scan(&dd.id, &dd.state, &key, &ip4, &ip6)
+			}
+		}
 		if err != nil {
 			if !errors.Is(err, sql.ErrNoRows) {
 				lookupErr = err

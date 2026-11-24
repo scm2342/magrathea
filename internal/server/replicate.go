@@ -78,7 +78,15 @@ func (s *Server) ReplicateLogs(ctx context.Context) {
 	ticker := time.NewTicker(logInterval)
 	defer ticker.Stop()
 	for {
+		// The queued enrollments first: the issue logs of their devices need them in the state (question 100).
+		done, err := s.replayQueue(ctx)
+		if err != nil && ctx.Err() == nil {
+			s.log.Warn("local queue replay", "error", err)
+		}
 		for _, l := range []*localLog{s.issueLog(), s.auditLog()} {
+			if !done && l.command == raftv1.CommandType_COMMAND_TYPE_RECORD_ISSUED_CERTS {
+				continue
+			}
 			if _, err := s.replicate(ctx, l); err != nil && ctx.Err() == nil {
 				s.log.Warn(l.name+" replication", "error", err)
 			}

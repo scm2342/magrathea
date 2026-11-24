@@ -21,6 +21,7 @@ type metrics struct {
 	certs    *prometheus.CounterVec   // kind (bootstrap, operational, node), result
 	enrolls  *prometheus.CounterVec   // result
 	renewals *prometheus.CounterVec   // result
+	queued   prometheus.Counter       // enrollments without quorum (question 100)
 	logins   *prometheus.CounterVec   // result
 	limited  *prometheus.CounterVec   // limit
 	alerts   *prometheus.CounterVec   // kind
@@ -42,6 +43,8 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 			Help: "Enrollment requests by result."}, []string{"result"}),
 		renewals: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_renewals_total",
 			Help: "Renewal requests by result."}, []string{"result"}),
+		queued: prometheus.NewCounter(prometheus.CounterOpts{Name: "magrathea_enrollments_queued_total",
+			Help: "Enrollments without quorum, queued for the cluster (plans/07)."}),
 		logins: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_logins_total",
 			Help: "Login and step-up attempts by result."}, []string{"result"}),
 		limited: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_rate_limited_total",
@@ -56,7 +59,7 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 			Help: "Audit events written to the local audit log, by result (error: the event is only in the log)."},
 			[]string{"result"}),
 	}
-	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.logins, m.limited, m.alerts, m.issueLog,
+	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.queued, m.logins, m.limited, m.alerts, m.issueLog,
 		m.auditLog, m.audit, &stateCollector{s})
 	return m
 }

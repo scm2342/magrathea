@@ -27,7 +27,7 @@ CREATE TABLE local_queue (
 			payload      BLOB NOT NULL,
 			created_ms   INTEGER NOT NULL,
 			committed_ms INTEGER
-		) STRICT;
+		, error TEXT) STRICT;
 
 -- table sqlite_sequence
 CREATE TABLE sqlite_sequence(name,seq);

@@ -203,3 +203,20 @@ func applyLeaseIPPool(ctx context.Context, a *apply) error {
 	}
 	return nil
 }
+
+// HostAddrs returns the two addresses of a host number of the network.
+func HostAddrs(ctx context.Context, q Querier, networkID string, n uint32) (netip.Addr, netip.Addr, error) {
+	var c4, c6 string
+	if err := q.QueryRowContext(ctx, `SELECT cidr4, cidr6 FROM networks WHERE id = ?`, networkID).Scan(&c4, &c6); err != nil {
+		return netip.Addr{}, netip.Addr{}, err
+	}
+	p4, err := parseCIDR4(c4)
+	if err != nil {
+		return netip.Addr{}, netip.Addr{}, err
+	}
+	p6, err := parseCIDR6(c6)
+	if err != nil {
+		return netip.Addr{}, netip.Addr{}, err
+	}
+	return hostAddrs(p4, p6, n)
+}

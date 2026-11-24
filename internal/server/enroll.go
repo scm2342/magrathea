@@ -138,12 +138,21 @@ func (e *enrollService) enroll(ctx context.Context, req *connect.Request[apiv1.E
 		}
 		return nil, err
 	}
-	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_ENROLL_DEVICE, &raftv1.EnrollDevice{
+	p := &raftv1.EnrollDevice{
 		DeviceId: id, TokenHash: tokenHash[:], Name: body.GetDeviceName(), NebulaPubkey: body.GetNebulaPubkey(),
 		SigningPubkey: body.GetSigningPubkey(), Ip4: ip4.String(), Ip6: ip6.String(), TimeMs: now.UnixMilli(),
-	})
+	}
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_ENROLL_DEVICE, p)
 	if err == nil {
 		err = s.apply(ctx, entry)
+	}
+	// Without quorum: a profile token enrolls from the IP pool lease into the local queue (question 100).
+	queued := false
+	if connect.CodeOf(err) == connect.CodeUnavailable {
+		if err = s.enrollQueued(ctx, p, n.id); err == nil {
+			queued = true
+			s.log.Warn("device enrolled without quorum: queued for the cluster", "device", id, "name", body.GetDeviceName())
+		}
 	}
 	s.enrollMu.Unlock()
 	if err != nil {
@@ -151,9 +160,13 @@ func (e *enrollService) enroll(ctx context.Context, req *connect.Request[apiv1.E
 		return nil, err
 	}
 	s.audit(ctx, tokenID, auditDeviceEnrolled, id, map[string]any{"name": body.GetDeviceName(), "source": req.Peer().Addr,
-		"verification_code": VerificationCode(body.GetNebulaPubkey(), body.GetSigningPubkey())})
+		"verification_code": VerificationCode(body.GetNebulaPubkey(), body.GetSigningPubkey()), "queued": queued})
 
-	d, err := loadDevice(ctx, s.cfg.State, id)
+	view, err := s.view(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := loadDevice(ctx, view, id)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +200,11 @@ func (e *enrollService) GetEnrollmentStatus(ctx context.Context, req *connect.Re
 	if err != nil {
 		return nil, err
 	}
-	d, err := loadDevice(ctx, s.cfg.State, caller.id)
+	view, err := s.view(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := loadDevice(ctx, view, caller.id)
 	if err != nil {
 		return nil, err
 	}

@@ -71,7 +71,11 @@ func (a *agentService) renew(ctx context.Context, req *connect.Request[apiv1.Ren
 	if err != nil {
 		return nil, err
 	}
-	d, err := loadDevice(ctx, s.cfg.State, deviceFrom(ctx).id)
+	view, err := s.view(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := loadDevice(ctx, view, deviceFrom(ctx).id)
 	if err != nil {
 		return nil, err
 	}

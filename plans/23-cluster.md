@@ -258,10 +258,23 @@ offline root, because the admin does not know the keys of the new node at the in
     - The normal allocation (`NextDeviceAddrs`) does not use leased addresses. `EnrollDevice` with a leased
       address is accepted only from the node of the lease; the use ends the lease of the address.
     - A removed node loses its lease.
-  - 0.6e3b: the enrollment with profile tokens without quorum (question 100): local token counters, the local
-    queue, the queued devices known to their node, the replay. The bootstrap certificate of a queued device has
-    only the operational lifetime: if the replay fails (for example, the name was taken on the other side of a
-    partition), the cluster does not know the device and can not revoke it.
+  - 0.6e3b (done): the enrollment with profile tokens without quorum (question 100). Technical defaults:
+    - When Raft can not accept an `EnrollDevice` (`Unavailable`) and the token is a profile token that is valid,
+      the node makes the command again with an address of its lease that its queue does not use, and puts it
+      into the local queue (`local_queue`). A user token needs quorum (single use).
+    - The local token counter is the number of queued enrollments with the token. The part of the node is the
+      uses that are left, divided by the active nodes (a token without a limit has no part).
+    - The overlay: while the queue has enrollments, the node keeps a copy of its state (`VACUUM INTO`, a temporary
+      file) with the queued commands applied by an FSM. The authentication (when the state does not have the
+      key), the renewals, the enrollment status and the configurations use it. A write transaction on the live
+      state would block the Raft apply. Without quorum, the state does not change: the node makes the copy again
+      only for a new queued enrollment or a new applied index.
+    - The bootstrap certificate of a queued device has only the operational lifetime: if the replay fails (for
+      example, the name was taken on the other side of a partition), the cluster does not know the device and can
+      not revoke it.
+    - The replay: `ReplicateLogs` sends the queue first (in order); the issue logs wait until the queue is empty,
+      because their devices must be in the state. A rejected entry gets its reason in `local_queue.error`, a log
+      line and the alert counter `queued_enrollment_rejected`; metric `magrathea_enrollments_queued_total`.
   - 0.6e4: `magrathea admin revoke --local`.
 - 0.6f: `magrathea server recover --from-local`.
 - 0.6g: staged rollout of policy changes.

@@ -108,6 +108,11 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 	if state != "active" {
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("this server node was removed from the network"))
 	}
+	// A device of the local queue (question 100): the cluster can not revoke it before the replay; its bootstrap
+	// certificate is not longer than an operational certificate.
+	if s.isQueued(ctx, d.id) {
+		d.bootstrapLifetime = min(d.bootstrapLifetime, operationalLifetime(d.outageBudget))
+	}
 	now := s.cfg.Now()
 	networks := []netip.Prefix{netip.PrefixFrom(d.ip4, n.cidr4.Bits()), netip.PrefixFrom(d.ip6, n.cidr6.Bits())}
 	out := &apiv1.CertBundle{}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"net"
@@ -58,6 +59,14 @@ type nodeInfo struct {
 
 // config returns the snapshot at the current applied index. It compiles only when the index changed.
 func (s *Server) config(ctx context.Context) (*snapshot, error) {
+	// With queued enrollments (question 100): the configurations of the overlay, also for the queued devices.
+	view, err := s.view(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if view != s.cfg.State {
+		return s.overlayConfig(ctx, view)
+	}
 	var index uint64
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT applied_index FROM fsm_state`).Scan(&index); err != nil {
 		return nil, err
@@ -67,7 +76,7 @@ func (s *Server) config(ctx context.Context) (*snapshot, error) {
 	if s.cache != nil && s.cache.index == index {
 		return s.cache, nil
 	}
-	snap, err := s.build(ctx, index)
+	snap, err := s.build(ctx, s.cfg.State, index)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +93,7 @@ func (s *Server) config(ctx context.Context) (*snapshot, error) {
 }
 
 // build compiles the configurations of all hosts from the state.
-func (s *Server) build(ctx context.Context, index uint64) (*snapshot, error) {
+func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot, error) {
 	n, err := s.network(ctx)
 	if err != nil {
 		return nil, err
@@ -93,7 +102,7 @@ func (s *Server) build(ctx context.Context, index uint64) (*snapshot, error) {
 
 	// Manifest: the CA bundle (plans/16).
 	var signedRaw []byte
-	if err := s.cfg.State.QueryRowContext(ctx, `SELECT version, signed FROM manifests ORDER BY version DESC LIMIT 1`).
+	if err := q.QueryRowContext(ctx, `SELECT version, signed FROM manifests ORDER BY version DESC LIMIT 1`).
 		Scan(&snap.manifestVersion, &signedRaw); err != nil {
 		return nil, err
 	}
@@ -111,7 +120,7 @@ func (s *Server) build(ctx context.Context, index uint64) (*snapshot, error) {
 
 	// Nodes: the lighthouses of Phase 1.
 	var nodes []nodeInfo
-	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, ip4 FROM nodes WHERE state = 'active' ORDER BY id`)
+	rows, err := q.QueryContext(ctx, `SELECT id, ip4 FROM nodes WHERE state = 'active' ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +134,7 @@ func (s *Server) build(ctx context.Context, index uint64) (*snapshot, error) {
 	}
 	rows.Close()
 	for i := range nodes {
-		eps, err := column(ctx, s.cfg.State, `SELECT endpoint FROM node_endpoints WHERE node_id = ? ORDER BY endpoint`, nodes[i].id)
+		eps, err := column(ctx, q, `SELECT endpoint FROM node_endpoints WHERE node_id = ? ORDER BY endpoint`, nodes[i].id)
 		if err != nil {
 			return nil, err
 		}
@@ -133,23 +142,23 @@ func (s *Server) build(ctx context.Context, index uint64) (*snapshot, error) {
 	}
 
 	// The compiler model (internal/statemodel: the same model as the effects of the FSM, plans/19).
-	model, err := statemodel.Model(ctx, s.cfg.State, n.id, n.zone, s.cfg.APIPort)
+	model, err := statemodel.Model(ctx, q, n.id, n.zone, s.cfg.APIPort)
 	if err != nil {
 		return nil, err
 	}
-	ids, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE network_id = ? AND state <> 'revoked' ORDER BY id`, n.id)
+	ids, err := column(ctx, q, `SELECT id FROM devices WHERE network_id = ? AND state <> 'revoked' ORDER BY id`, n.id)
 	if err != nil {
 		return nil, err
 	}
 	rotation := map[string]time.Duration{}
 	for _, id := range ids {
-		d, err := loadDevice(ctx, s.cfg.State, id)
+		d, err := loadDevice(ctx, q, id)
 		if err != nil {
 			return nil, err
 		}
 		rotation[d.id] = d.keyRotation
 	}
-	text, err := statemodel.Policy(ctx, s.cfg.State, n.id)
+	text, err := statemodel.Policy(ctx, q, n.id)
 	if err != nil {
 		return nil, err
 	}
@@ -336,3 +345,22 @@ func (s *Server) NodeConfig(ctx context.Context) (*apiv1.ConfigBundle, error) {
 // the blocklist after a key rotation, a restart of the lighthouse); new tunnels to that host then fail until its
 // next report (plans/18).
 const lighthouseInterval = 10
+
+// overlayConfig compiles the configurations from the overlay (question 100), once for each overlay.
+func (s *Server) overlayConfig(ctx context.Context, view *sql.DB) (*snapshot, error) {
+	var index uint64
+	if err := view.QueryRowContext(ctx, `SELECT applied_index FROM fsm_state`).Scan(&index); err != nil {
+		return nil, err
+	}
+	s.cacheMu.Lock()
+	defer s.cacheMu.Unlock()
+	if s.overCache != nil && s.overCache.index == index {
+		return s.overCache, nil
+	}
+	snap, err := s.build(ctx, view, index)
+	if err != nil {
+		return nil, err
+	}
+	s.overCache = snap
+	return snap, nil
+}

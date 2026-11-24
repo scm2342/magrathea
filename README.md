@@ -441,7 +441,10 @@ Magrathea makes a new credential key; the old node has only the old key.
 
 **Without quorum:** the nodes renew device certificates from their copy of the state. A node whose copy was not
 confirmed for longer than `max_replica_staleness` (default: the outage budget of the profile) stops these
-renewals: it can not know the newest revocations. The devices then use another node. To change it (high risk):
+renewals: it can not know the newest revocations. The devices then use another node. A new device can join
+without quorum only with a profile token: the node uses its own address range and its part of the token uses,
+and sends the enrollment to the cluster when quorum returns. A user token needs quorum. To change the staleness
+limit (high risk):
 
 ```sh
 magrathea admin node settings -max-staleness 48h     # or: budget, off
