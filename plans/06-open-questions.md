@@ -225,3 +225,11 @@ with the context.
 89. ~~Records in 0.4~~ (21): **Decision (2026-11-24):** the automatic names (A, AAAA), the filtered zone view, and
     admin records A, AAAA and CNAME with priority over the automatic names. SRV, TXT, more zones, reserved names
     and the primary device come later.
+90. ~~Tools of the MCP server in 0.5~~ (22): **Decision (2026-11-24):** read, analyze and propose, also join tokens;
+    the value of a token never goes to the AI (a local file of the user; the CLI and the TUI show the join text
+    after the approval). No debug tools.
+91. ~~Approval of an MCP proposal~~ (22): **Decision (2026-11-24):** the author approves it in the CLI or the TUI
+    (the approval of the author; the risk rules stay). The change set records the origin (`mcp: <client name>`,
+    not verified).
+92. ~~`magrathea mcp --local` in 0.5~~ (22): **Decision (2026-11-24):** yes, the state of the own device.
+93. ~~Devshell `run-cluster` with MCP~~ (22): **Decision (2026-11-24):** moved to Phase 3, as IDEA-0010.

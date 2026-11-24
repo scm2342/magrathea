@@ -24,3 +24,8 @@ server gives AI tools access to Magrathea.
 - The MCP tools come from the API definition. Thus, they stay the same as the API.
 - MCP data goes to the LLM provider of the user. The admin can hide some fields.
 - Refer to `plans/11-mcp-changes-and-debugging.md`.
+
+## Related ideas
+
+- IDEA-0008 (network topology view): the MCP server can supply the same map as a resource.
+- IDEA-0010 (devshell command run-cluster with MCP): the MCP server examines a local test network.

@@ -34,3 +34,4 @@ approximately 40 seconds.
 - IDEA-0006 (Kubernetes network integration): makes it easier. A test can start a small Kubernetes cluster (for
   example, k3s) in a VM.
 - IDEA-0007 (measured boot and attestation): makes it easier. NixOS VM tests can use a software TPM (swtpm).
+- IDEA-0010 (devshell command run-cluster with MCP): uses the same NixOS VMs or network namespaces.

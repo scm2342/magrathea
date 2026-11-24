@@ -1180,6 +1180,8 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "a token for an own device, but an admin approves the device (plan 20).",
     "Answered (86–89): DNS in 0.4: magrathea nebula sets resolved, the stub listens on the overlay address :53, "
     "no node DNS yet, device names and admin A/AAAA/CNAME (plan 21).",
+    "Answered (90–93): MCP in 0.5 reads, analyzes and proposes (also join tokens, never to the AI); the author "
+    "approves in the CLI or TUI; mcp --local; run-cluster in Phase 3 (plan 22).",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Later",
@@ -1188,7 +1190,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "Which package hosting service (17)",
     "Passkey step-up for critical changes (69, from Phase 6)",
     "!Ideas",
-    "9 ideas in ideas/ (ADR-0031)",
+    "10 ideas in ideas/ (ADR-0031)",
 ], size=16)
 
 # 18 Current state

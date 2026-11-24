@@ -13,6 +13,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0007](0007-measured-boot-and-remote-attestation.md) | Measured boot and remote attestation | New | ADR-0002, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0013, ADR-0014, ADR-0024, ADR-0027, ADR-0032 |
 | [IDEA-0008](0008-network-topology-view.md) | Network topology view in the TUI and the GUI | New | ADR-0014, ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0025 |
 | [IDEA-0009](0009-webhook-notifications.md) | Webhook notifications | New | ADR-0002, ADR-0023, ADR-0024 |
+| [IDEA-0010](0010-run-cluster-with-mcp.md) | Devshell command run-cluster with MCP | New | ADR-0020, ADR-0032 |
 
 ## Rules (ADR-0031)
 

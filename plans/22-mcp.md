@@ -1,0 +1,98 @@
+# 22 – The MCP server through stdio (release 0.5)
+
+The design of Phase 2, release 0.5 (question 79): `magrathea mcp` and `magrathea mcp --local`, the MCP server
+through stdio (ADR-0020). The rules come from 11 (principle, tool classes, security); this document gives the
+scope and the technical defaults. The Streamable HTTP endpoint with OAuth comes in Phase 7.
+
+## Scope (questions 90 and 92)
+
+| Command | Session | Tools |
+|---------|---------|-------|
+| `magrathea mcp` | the session of the CLI user (`magrathea login`), through the agent socket | read, analyze, propose |
+| `magrathea mcp --local` | none; the agent socket only | the state of the own device |
+
+| Class | Tools in 0.5 |
+|-------|--------------|
+| Read | devices, users, groups, policy, certificate expiry, audit log, revisions, proposals, DNS records |
+| Analyze | "can A reach B on proto/port?" with the policy rules that permit it; the effects of a policy draft (preview) |
+| Propose | set the policy, group members, DNS records, approve a pending device, revoke a device, rename a device, a join token for a new device |
+| Local (`--local`) | the device, its certificates, the Nebula tunnels, the DNS state |
+| Never | private keys, the value of a join token, approve or reject a proposal, debug |
+
+- The MCP server is one more frontend on the client library (`internal/admin`), like the CLI and the TUI. Its
+  session has the permissions of its user; the server node and the FSM check each request (ADR-0014).
+- Each tool has the MCP annotations `readOnlyHint`, `destructiveHint` and `idempotentHint`.
+- No debug tools (the debug mode of clients is Phase 6).
+
+## Proposals (question 91)
+
+- A propose tool makes a change set and submits it **without an approval**: the FSM records it as proposed
+  (`ProposeChangeSet` with no approvals). The MCP process never signs an approval. Nothing changes until a human
+  approves the change set in the CLI (`magrathea change approve`) or the TUI.
+- The author (the user of the MCP session) can approve it; this counts as the approval of the author. The risk
+  rules stay: medium needs the step-up of the author, high and critical need four-eyes as before (19).
+- The change set records its origin: the new field `ChangeSet.origin` (signed with the change set), for example
+  `mcp: Claude Code`. The client name comes from the MCP client and is not verified; the review, `change show`,
+  `change list -proposed` and the TUI show it as "not verified".
+- The badge of the TUI and `change list -proposed` also show the own proposals that wait for the approval of the
+  author.
+- The tool returns the ID of the change set and the review (risk class, effects), and the text "waits for your
+  approval in the CLI or the TUI".
+
+## Join tokens through MCP (question 90)
+
+The value of a token must not reach the AI (11: secrets never go through MCP).
+
+1. The MCP process (it runs as the user, on the device of the user) makes the token value, and puts only its hash
+   into the change set (`CreateToken`, as the CLI does).
+2. It writes the value to `<cache directory of the user>/magrathea/tokens/<token ID>` (mode 0600), and returns to
+   the AI only the token ID and the change set ID.
+3. After the approval, the CLI (`magrathea change approve`, and `magrathea admin token show <token ID>`) and the TUI
+   (the review of the change set) find the value in that file, get the join descriptor from the node, and show the
+   `MGJ1:` text (the TUI also the QR code).
+4. Only the user on the same device can show the token. The file goes away when the token expires (each command
+   that reads the directory removes expired files).
+
+The token rules of question 85 apply: a user without the role `owner` or `admin` gets only a single-use token for
+the own user in the mode `approval`.
+
+## Data minimization (question 28)
+
+- By default, the MCP server hides the email addresses and the display names of users; it shows the login and the
+  ID. `magrathea mcp -show email,names` shows them for this session. The setting for each role (11) comes with the
+  settings (Phase 4).
+- Names, descriptions and other values that devices or users set are untrusted data (ADR-0014). The tool results
+  say so in their description, and the text of the review comes from Magrathea, not from the AI (11).
+
+## Audit
+
+- Each propose tool makes a change set: the audit log has `change_set.proposed` with the origin. The start of an MCP
+  session goes to the log of the client (stderr), not to the audit log of the network; read tools are not in the
+  audit log (11: only propose and debug).
+
+## Technical defaults
+
+- SDK: `github.com/modelcontextprotocol/go-sdk` (11), the version that `go get` gives at step 0.5a; pinned in
+  `go.mod`.
+- The tools are in a package `internal/mcp`; each tool calls `internal/admin`. The MCP server writes nothing to
+  stdout but the protocol; logs go to stderr.
+- "Can A reach B": the server node compiles the policy for the current state (the same compiler as the
+  configuration) and returns the inbound rules of B that match A (with the port and the protocol), and the policy
+  lines that made them. A new RPC `ExplainReachability` in the admin API, with the read roles.
+- The effects of a policy draft: `PreviewChangeSet` with `SetPolicy`, as the review of the CLI.
+
+## Tests (14)
+
+- Unit tests of the tools with a fake client library (as the TUI).
+- VM test `mcp`: a test script speaks JSON-RPC to `magrathea mcp` through stdio, as an MCP client: it lists the
+  tools, reads the devices, asks "can laptop reach db on tcp/22?", proposes a policy and a join token. The change
+  set waits; Alice approves it in the CLI; the join text appears only in the CLI, never in the MCP answers.
+
+## Steps of 0.5
+
+- 0.5a: `magrathea mcp` with the read tools, and `magrathea mcp --local`.
+- 0.5b: the analyze tools (`ExplainReachability`, the preview of a policy draft).
+- 0.5c: the propose tools: change sets without an approval, `ChangeSet.origin`, the origin in the review and the
+  badge.
+- 0.5d: join tokens through MCP (the local token file, `admin token show`, the join text after the approval).
+- 0.5e: VM test `mcp`, documentation (README, slides), release 0.5.0.
