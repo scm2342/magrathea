@@ -1801,8 +1801,11 @@ type ListNodesResponse struct {
 	Recommendation        *VoterRecommendation   `protobuf:"bytes,9,opt,name=recommendation,proto3" json:"recommendation,omitempty"`                                                  // automatic voter management (question 98); empty: none
 	MaxReplicaStalenessMs int64                  `protobuf:"varint,10,opt,name=max_replica_staleness_ms,json=maxReplicaStalenessMs,proto3" json:"max_replica_staleness_ms,omitempty"` // 0: the outage budget of the profile; -1: off (plans/08 G3)
 	StalenessMs           int64                  `protobuf:"varint,11,opt,name=staleness_ms,json=stalenessMs,proto3" json:"staleness_ms,omitempty"`                                   // of the node that answered
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// The unresolved differences between the issue logs and the state (plans/02, question 99), the newest first (at
+	// most 20).
+	IssueAnomalies []string `protobuf:"bytes,12,rep,name=issue_anomalies,json=issueAnomalies,proto3" json:"issue_anomalies,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ListNodesResponse) Reset() {
@@ -1910,6 +1913,13 @@ func (x *ListNodesResponse) GetStalenessMs() int64 {
 		return x.StalenessMs
 	}
 	return 0
+}
+
+func (x *ListNodesResponse) GetIssueAnomalies() []string {
+	if x != nil {
+		return x.IssueAnomalies
+	}
+	return nil
 }
 
 type VoterRecommendation struct {
@@ -2093,7 +2103,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\rapi_endpoints\x18\a \x03(\tR\fapiEndpoints\x12\x18\n" +
 	"\aversion\x18\b \x01(\tR\aversion\x12 \n" +
 	"\vcredentials\x18\t \x01(\bR\vcredentials\"\x12\n" +
-	"\x10ListNodesRequest\"\xed\x03\n" +
+	"\x10ListNodesRequest\"\x96\x04\n" +
 	"\x11ListNodesResponse\x122\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x1c.magrathea.api.v1.ServerNodeR\x05nodes\x12)\n" +
 	"\x10manifest_version\x18\x02 \x01(\x04R\x0fmanifestVersion\x12!\n" +
@@ -2107,7 +2117,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x0erecommendation\x18\t \x01(\v2%.magrathea.api.v1.VoterRecommendationR\x0erecommendation\x127\n" +
 	"\x18max_replica_staleness_ms\x18\n" +
 	" \x01(\x03R\x15maxReplicaStalenessMs\x12!\n" +
-	"\fstaleness_ms\x18\v \x01(\x03R\vstalenessMs\"G\n" +
+	"\fstaleness_ms\x18\v \x01(\x03R\vstalenessMs\x12'\n" +
+	"\x0fissue_anomalies\x18\f \x03(\tR\x0eissueAnomalies\"G\n" +
 	"\x13VoterRecommendation\x12\x18\n" +
 	"\apromote\x18\x01 \x01(\tR\apromote\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason2\xc1\b\n" +

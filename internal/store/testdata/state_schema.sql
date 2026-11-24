@@ -162,6 +162,18 @@ CREATE TABLE ip_allocations (
 -- index ip_allocations_device
 CREATE UNIQUE INDEX ip_allocations_device ON ip_allocations (device_id) WHERE device_id IS NOT NULL;
 
+-- table issue_anomalies
+CREATE TABLE issue_anomalies (
+			fingerprint    BLOB PRIMARY KEY,
+			network_id     TEXT NOT NULL REFERENCES networks (id),
+			source         TEXT NOT NULL CHECK (source IN ('content', 'observed')),
+			node_id        TEXT NOT NULL REFERENCES nodes (id), -- content: the issuer; observed: the reporter
+			device_id      TEXT,
+			reason         TEXT NOT NULL,
+			detected_index INTEGER NOT NULL,
+			resolved_index INTEGER
+		) STRICT;
+
 -- table issued_cert_groups
 CREATE TABLE issued_cert_groups (
 			fingerprint BLOB NOT NULL REFERENCES issued_certs (fingerprint) ON DELETE CASCADE,

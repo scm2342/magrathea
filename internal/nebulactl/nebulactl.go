@@ -89,8 +89,11 @@ type Tunnel struct {
 	CurrentRemote string   `json:"currentRemote"` // underlay address and port; empty or invalid without one
 	Cert          *struct {
 		Details struct {
-			Name string `json:"name"`
+			Name     string   `json:"name"`
+			Networks []string `json:"networks"`
+			Issuer   string   `json:"issuer"` // hex fingerprint of the CA
 		} `json:"details"`
+		Fingerprint string `json:"fingerprint"` // hex
 	} `json:"cert"`
 }
 

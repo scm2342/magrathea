@@ -295,6 +295,10 @@ func TestVoterRecommendation(t *testing.T) {
 	if err != nil || nodes.GetVoterManagement() != "manual" || nodes.GetVoterTarget() != 3 || len(nodes.GetWarnings()) != 1 {
 		t.Fatalf("manual: %v %v", nodes, err)
 	}
+	// The certificates of the real issue (owner device, node) are not anomalies (question 99).
+	if a := nodes.GetIssueAnomalies(); len(a) != 0 {
+		t.Errorf("anomalies of correct certificates: %q", a)
+	}
 	if _, err := alice.SetVoterSettings(ctx, "automatic", 0); err != nil {
 		t.Fatalf("settings: %v", err)
 	}

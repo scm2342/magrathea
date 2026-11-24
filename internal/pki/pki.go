@@ -201,3 +201,15 @@ func RenewalTime(c cert.Certificate, fraction float64) time.Time {
 func RenewalDue(c cert.Certificate, now time.Time, fraction float64) bool {
 	return now.After(RenewalTime(c, fraction))
 }
+
+// Lifetimes without a profile (plans/08 G4: laptop and phone; plans/02: bootstrap 90 days).
+const (
+	DefaultOutageBudget      = 24 * time.Hour
+	DefaultBootstrapLifetime = 90 * 24 * time.Hour
+)
+
+// OperationalLifetime is L = B + M + R with R = L/4, thus L = 4/3 × (B + M) (plans/08 G4): B the outage budget,
+// M the fallback margin.
+func OperationalLifetime(budget time.Duration) time.Duration {
+	return (budget + FallbackMargin) * 4 / 3
+}

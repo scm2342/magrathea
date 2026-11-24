@@ -273,6 +273,9 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		for _, w := range nodes.GetWarnings() {
 			fmt.Fprintf(stdout, "Warning: %s\n", w)
 		}
+		for _, a := range nodes.GetIssueAnomalies() {
+			fmt.Fprintf(stdout, "Certificate anomaly: %s\n", a)
+		}
 		if r := nodes.GetRecommendation(); r != nil {
 			fmt.Fprintf(stdout, "Recommendation: promote %s (%s): magrathea admin node recommendation apply\n",
 				r.GetPromote(), r.GetReason())

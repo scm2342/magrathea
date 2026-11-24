@@ -237,7 +237,19 @@ offline root, because the admin does not know the keys of the new node at the in
       alert (0.6h).
     - A node that stops at an unknown command (08 *Upgrades*) stops its process in this version; the renewals
       on it until `max_replica_staleness` come later.
-  - 0.6e2: the comparison of the issue logs, and the alert.
+  - 0.6e2 (done): the comparison of the issue logs (02, question 99). Technical defaults:
+    - Content: when the FSM records a logged device certificate (`RecordIssuedCerts`), it compares the groups
+      with the groups of the device in the state (bootstrap: the bootstrap group), and the lifetime with the
+      limit of the profile (or the defaults) plus `pki.ClockTolerance` and one minute. A difference is a row in
+      `issue_anomalies` (source `content`). A group change between the issue and the log can make a false
+      anomaly; the reason says it.
+    - Observation: each node reads the certificates of its tunnels from its Nebula (a lighthouse) each minute.
+      A certificate of an active cluster CA that is not in the replicated or the local issue log after 10
+      minutes goes to the cluster with the node-signed command `ReportUnloggedCert` (source `observed`). The
+      own certificate of a node (its CA, its overlay address) is not checked. When an issue log has the
+      certificate later, the anomaly is resolved.
+    - The alert: `node list` shows a warning and the unresolved anomalies (at most 20); the metric
+      `magrathea_issue_anomalies` is for the alert rule (0.6h).
   - 0.6e3: IP pool leases and the enrollment with profile tokens without quorum (local token counters).
   - 0.6e4: `magrathea admin revoke --local`.
 - 0.6f: `magrathea server recover --from-local`.

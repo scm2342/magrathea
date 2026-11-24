@@ -210,6 +210,9 @@ message ListNodesResponse {
   VoterRecommendation recommendation = 9; // automatic voter management (question 98); empty: none
   int64 max_replica_staleness_ms = 10; // 0: the outage budget of the profile; -1: off (plans/08 G3)
   int64 staleness_ms = 11; // of the node that answered
+  // The unresolved differences between the issue logs and the state (plans/02, question 99), the newest first (at
+  // most 20).
+  repeated string issue_anomalies = 12;
 }
 
 message VoterRecommendation {

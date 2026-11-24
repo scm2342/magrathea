@@ -1,0 +1,117 @@
+package servernode
+
+import (
+	"context"
+	"encoding/hex"
+	"net/netip"
+	"time"
+
+	"github.com/scm2342/magrathea/internal/nebulactl"
+	"github.com/scm2342/magrathea/internal/server"
+)
+
+// unloggedGrace: a certificate of a cluster CA in the hostmap that no issue log has after this time is an anomaly
+// (plans/02, question 99): the issue logs replicate within minutes.
+var unloggedGrace = 10 * time.Minute
+
+// unloggedReport is a certificate to report (ReportUnloggedCert).
+type unloggedReport struct {
+	fingerprint, issuer []byte
+	name                string
+	firstSeen           time.Time
+}
+
+// unlogged compares the certificates of the tunnels with the issue logs (question 99). cas are the CAs of the
+// cluster by hex fingerprint; known reports whether an issue log (replicated or local) has a fingerprint. seen has
+// the first time of each unknown certificate; unlogged updates it and returns the certificates that are unknown
+// for longer than the grace time. A certificate of another CA is not checked. The own certificate of a node (its
+// CA, its overlay address) is not in an issue log and is not checked.
+func unlogged(tunnels []nebulactl.Tunnel, cas map[string]server.ClusterCA, known func([]byte) bool, seen map[string]time.Time,
+	now time.Time, grace time.Duration) []unloggedReport {
+	var out []unloggedReport
+	current := map[string]bool{}
+	for _, t := range tunnels {
+		if t.Cert == nil {
+			continue
+		}
+		ca, ok := cas[t.Cert.Details.Issuer]
+		if !ok {
+			continue
+		}
+		if nodeCert(t, ca) {
+			continue
+		}
+		fp, err := hex.DecodeString(t.Cert.Fingerprint)
+		issuer, err2 := hex.DecodeString(t.Cert.Details.Issuer)
+		if err != nil || err2 != nil || len(fp) != 32 || len(issuer) != 32 {
+			continue
+		}
+		current[t.Cert.Fingerprint] = true
+		if known(fp) {
+			delete(seen, t.Cert.Fingerprint)
+			continue
+		}
+		first, ok := seen[t.Cert.Fingerprint]
+		if !ok {
+			seen[t.Cert.Fingerprint] = now
+			continue
+		}
+		if now.Sub(first) >= grace {
+			out = append(out, unloggedReport{fingerprint: fp, issuer: issuer, name: t.Cert.Details.Name, firstSeen: first})
+		}
+	}
+	for fp := range seen {
+		if !current[fp] {
+			delete(seen, fp)
+		}
+	}
+	return out
+}
+
+// nodeCert reports whether the certificate is the own certificate of the node of its CA: its first network is the
+// overlay address of that node.
+func nodeCert(t nebulactl.Tunnel, ca server.ClusterCA) bool {
+	if len(t.Cert.Details.Networks) == 0 {
+		return false
+	}
+	p, err := netip.ParsePrefix(t.Cert.Details.Networks[0])
+	return err == nil && p.Addr() == ca.IP4
+}
+
+// watchUnlogged runs the observation check of question 99 each minute on the Nebula of this node (a lighthouse).
+func (rt *runtime) watchUnlogged(ctx context.Context) {
+	seen := map[string]time.Time{}
+	reported := map[string]bool{}
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		tunnels, err := nebulactl.New(rt.cfg.NebulaSocket, 5*time.Second).Hostmap()
+		if err != nil {
+			continue // Nebula is starting or restarting
+		}
+		cas, err := rt.srv.ClusterCAs(ctx)
+		if err != nil {
+			rt.log.Warn("issue log comparison", "error", err)
+			continue
+		}
+		known := func(fp []byte) bool { ok, err := rt.srv.CertLogged(ctx, fp); return ok || err != nil }
+		for _, r := range unlogged(tunnels, cas, known, seen, time.Now(), unloggedGrace) {
+			key := hex.EncodeToString(r.fingerprint)
+			if reported[key] {
+				continue
+			}
+			rt.log.Error("a certificate of a cluster CA is not in an issue log", "name", r.name, "fingerprint", key,
+				"first_seen", r.firstSeen)
+			if err := rt.srv.ReportUnloggedCert(ctx, r.fingerprint, r.issuer, r.name, r.firstSeen); err != nil {
+				rt.log.Warn("report the certificate", "error", err)
+				continue
+			}
+			reported[key] = true
+		}
+	}
+}

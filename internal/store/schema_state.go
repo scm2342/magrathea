@@ -349,6 +349,17 @@ var stateMigrations = []Migration{
 		// max_replica_staleness (plans/08 G3): 0 the outage budget of the profile, -1 off, else milliseconds.
 		`ALTER TABLE networks ADD COLUMN max_replica_staleness_ms INTEGER NOT NULL DEFAULT 0
 			CHECK (max_replica_staleness_ms = -1 OR max_replica_staleness_ms = 0 OR max_replica_staleness_ms >= 3600000)`,
+		// Differences between the issue logs and the state (plans/02, question 99).
+		`CREATE TABLE issue_anomalies (
+			fingerprint    BLOB PRIMARY KEY,
+			network_id     TEXT NOT NULL REFERENCES networks (id),
+			source         TEXT NOT NULL CHECK (source IN ('content', 'observed')),
+			node_id        TEXT NOT NULL REFERENCES nodes (id), -- content: the issuer; observed: the reporter
+			device_id      TEXT,
+			reason         TEXT NOT NULL,
+			detected_index INTEGER NOT NULL,
+			resolved_index INTEGER
+		) STRICT`,
 		`CREATE TABLE voter_recommendations (
 			network_id      TEXT PRIMARY KEY REFERENCES networks (id),
 			promote_node_id TEXT NOT NULL REFERENCES nodes (id),

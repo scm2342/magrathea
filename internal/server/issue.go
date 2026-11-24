@@ -19,8 +19,8 @@ import (
 
 // Lifetimes without a profile (plans/08 G4: laptop and phone; plans/02: bootstrap 90 days).
 const (
-	defaultOutageBudget      = 24 * time.Hour
-	defaultBootstrapLifetime = 90 * 24 * time.Hour
+	defaultOutageBudget      = pki.DefaultOutageBudget
+	defaultBootstrapLifetime = pki.DefaultBootstrapLifetime
 	// defaultKeyRotation: the agent rotates its keys after 12 months (plans/02), or after the key rotation time of
 	// the profile when it is not 0.
 	defaultKeyRotation = 365 * 24 * time.Hour
@@ -94,9 +94,7 @@ type querier interface {
 // operationalLifetime is L = B + M + R with R = L/4, thus L = 4/3 × (B + M) (plans/08 G4). M is the fallback
 // margin: the agent installs the bootstrap certificate M before the expiry, and the tunnels to other hosts need the
 // operational certificate for the time B after the last renewal.
-func operationalLifetime(budget time.Duration) time.Duration {
-	return (budget + pki.FallbackMargin) * 4 / 3
-}
+func operationalLifetime(budget time.Duration) time.Duration { return pki.OperationalLifetime(budget) }
 
 // issue makes the certificates of a device: the bootstrap certificate (if bootstrap), and the operational
 // certificate (if operational and the device is active). Each certificate goes into the local issue log.

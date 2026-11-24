@@ -8,7 +8,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/netip"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -129,6 +131,23 @@ func (s *Server) voterInfo(ctx context.Context, resp *apiv1.ListNodesResponse) e
 		return err
 	}
 	resp.StalenessMs = s.staleness().Milliseconds()
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT hex(fingerprint), source, reason FROM issue_anomalies
+		WHERE resolved_index IS NULL ORDER BY detected_index DESC LIMIT 20`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var fp, source, reason string
+		if err := rows.Scan(&fp, &source, &reason); err != nil {
+			rows.Close()
+			return err
+		}
+		resp.IssueAnomalies = append(resp.IssueAnomalies, fmt.Sprintf("%s %s… %s", source, strings.ToLower(fp[:16]), reason))
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	voters, nonvoters := 0, 0
 	for _, n := range resp.GetNodes() {
 		if n.GetRole() == "voter" {
@@ -138,8 +157,12 @@ func (s *Server) voterInfo(ctx context.Context, resp *apiv1.ListNodesResponse) e
 		}
 	}
 	resp.Warnings = VoterWarnings(voters, nonvoters, int(resp.GetVoterTarget()))
+	if n := len(resp.GetIssueAnomalies()); n > 0 {
+		resp.Warnings = append(resp.Warnings, fmt.Sprintf("%d certificates differ from the issue logs or the state "+
+			"(question 99): examine the issuing node", n))
+	}
 	var promote, reason string
-	err := s.cfg.State.QueryRowContext(ctx, `SELECT n.name, r.reason FROM voter_recommendations r
+	err = s.cfg.State.QueryRowContext(ctx, `SELECT n.name, r.reason FROM voter_recommendations r
 		JOIN nodes n ON n.id = r.promote_node_id`).Scan(&promote, &reason)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -555,4 +578,62 @@ func (s *Server) DropStaleCredentialKey(ctx context.Context) (bool, error) {
 	s.credMu.Unlock()
 	s.log.Warn("credential key dropped: this node is not a credential node, or the key is old")
 	return true, nil
+}
+
+// ClusterCA is a CA of a server node: the node and its overlay address.
+type ClusterCA struct {
+	Node string
+	IP4  netip.Addr
+}
+
+// ClusterCAs returns the active CAs of the active server nodes by hex fingerprint (question 99).
+func (s *Server) ClusterCAs(ctx context.Context) (map[string]ClusterCA, error) {
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT c.fingerprint, n.id, n.ip4 FROM node_cas c JOIN nodes n ON n.id = c.node_id
+		WHERE c.state = 'active' AND n.state = 'active'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]ClusterCA{}
+	for rows.Next() {
+		var fp []byte
+		var node, ip string
+		if err := rows.Scan(&fp, &node, &ip); err != nil {
+			return nil, err
+		}
+		addr, err := netip.ParseAddr(ip)
+		if err != nil {
+			return nil, err
+		}
+		out[hex.EncodeToString(fp)] = ClusterCA{Node: node, IP4: addr}
+	}
+	return out, rows.Err()
+}
+
+// CertLogged reports whether the replicated issue log or the local issue log of this node has the certificate.
+func (s *Server) CertLogged(ctx context.Context, fp []byte) (bool, error) {
+	var n int
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM issued_certs WHERE fingerprint = ?`, fp).Scan(&n); err != nil || n > 0 {
+		return n > 0, err
+	}
+	err := s.cfg.Local.QueryRowContext(ctx, `SELECT count(*) FROM local_issued_certs WHERE fingerprint = ?`, fp).Scan(&n)
+	return n > 0, err
+}
+
+// ReportUnloggedCert reports a certificate of a cluster CA that no issue log has (question 99). A rejection "in
+// the issue log" is not an error: the log came in the meantime.
+func (s *Server) ReportUnloggedCert(ctx context.Context, fp, issuer []byte, name string, firstSeen time.Time) error {
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_REPORT_UNLOGGED_CERT,
+		&raftv1.ReportUnloggedCert{Fingerprint: fp, Name: name, IssuerCaFingerprint: issuer, FirstSeenMs: firstSeen.UnixMilli()})
+	if err != nil {
+		return err
+	}
+	res, err := s.cfg.Raft.Apply(ctx, entry)
+	if err != nil {
+		return err
+	}
+	if res.Rejected() && !strings.Contains(res.Reason, "in the issue log") {
+		return fmt.Errorf("server: report rejected: %s", res.Reason)
+	}
+	return nil
 }

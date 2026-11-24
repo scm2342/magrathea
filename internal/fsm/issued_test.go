@@ -2,11 +2,15 @@ package fsm
 
 import (
 	"bytes"
+	"database/sql"
+	"slices"
+	"strings"
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -82,5 +86,68 @@ func TestRecordIssuedCerts(t *testing.T) {
 	n.db.QueryRow(`SELECT count(*) FROM ip_allocations WHERE device_id = ? AND reuse_after_ms IS NULL`, dev).Scan(&held)
 	if held != 1 {
 		t.Error("the address of an active device changed")
+	}
+}
+
+// TestIssueAnomalies (plans/02, question 99): a logged certificate with other groups or a longer lifetime than
+// the state permits is an anomaly; a reported certificate that no log has is an anomaly until a log has it.
+func TestIssueAnomalies(t *testing.T) {
+	n := newAdminNet(t)
+	node := n.f.manifest.GetNodes()[0].GetId()
+	dev := n.owner.device
+	var login string
+	if err := n.db.QueryRow(`SELECT login FROM users WHERE id = ?`, n.owner.user).Scan(&login); err != nil {
+		t.Fatal(err)
+	}
+	want, err := statemodel.Groups(ctx, n.db, dev, "", n.owner.user, login)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fp := func(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
+	day := int64(24 * 3600_000)
+	cert := func(b byte, groups []string, lifeMs int64) *raftv1.IssuedCert {
+		return &raftv1.IssuedCert{Fingerprint: fp(b), DeviceId: dev, NodeId: node, Kind: "operational", Groups: groups,
+			NotBeforeMs: 1000, NotAfterMs: 1000 + lifeMs}
+	}
+	anomaly := func(b byte) string {
+		var reason string
+		_ = n.db.QueryRow(`SELECT reason FROM issue_anomalies WHERE fingerprint = ?`, fp(b)).Scan(&reason)
+		return reason
+	}
+	mustApply(t, n.apply(n.issued(n.f.node, cert(1, want, day))))
+	if r := anomaly(1); r != "" {
+		t.Errorf("a correct certificate is an anomaly: %s", r)
+	}
+	mustApply(t, n.apply(n.issued(n.f.node, cert(2, append(slices.Clone(want), "admins"), day))))
+	if r := anomaly(2); !strings.Contains(r, "groups") {
+		t.Errorf("wrong groups: %q", r)
+	}
+	mustApply(t, n.apply(n.issued(n.f.node, cert(3, want, 30*day))))
+	if r := anomaly(3); !strings.Contains(r, "lifetime") {
+		t.Errorf("long lifetime: %q", r)
+	}
+
+	// Observed: a logged certificate is not an anomaly; an unlogged one is, until a log has it.
+	var caFP []byte
+	if err := n.db.QueryRow(`SELECT fingerprint FROM node_cas`).Scan(&caFP); err != nil {
+		t.Fatal(err)
+	}
+	report := func(b byte) []byte {
+		s, _ := sign.SignMessage(sign.PurposeRaftCommand, &raftv1.ReportUnloggedCert{Fingerprint: fp(b), Name: "x",
+			IssuerCaFingerprint: caFP, FirstSeenMs: 1}, n.f.node)
+		data, _ := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_REPORT_UNLOGGED_CERT,
+			Payload: s.Body, Signer: node, Signatures: s.Signatures})
+		return data
+	}
+	wantReject(t, n.apply(report(1)), "in the issue log")
+	mustApply(t, n.apply(report(9)))
+	if r := anomaly(9); !strings.Contains(r, "not in an issue log") {
+		t.Fatalf("observed: %q", r)
+	}
+	mustApply(t, n.apply(n.issued(n.f.node, cert(9, want, day))))
+	var resolved sql.NullInt64
+	if err := n.db.QueryRow(`SELECT resolved_index FROM issue_anomalies WHERE fingerprint = ?`, fp(9)).Scan(&resolved); err != nil ||
+		!resolved.Valid {
+		t.Errorf("not resolved after the log: %v %v", resolved, err)
 	}
 }

@@ -27,7 +27,7 @@ import (
 var baseFeatures = func() map[string]bool {
 	m := map[string]bool{}
 	for _, f := range []string{"cmd/1/1", "cmd/2/1", "cmd/2/2", "cmd/3/1", "cmd/3/2", "cmd/4/1", "cmd/6/1", "cmd/7/1",
-		"cmd/8/1", "cmd/9/1", "cmd/10/1", "cmd/11/1", "cmd/13/1", "cmd/14/1", "cmd/15/1", "cmd/16/1", "cmd/17/1", "cmd/18/1"} {
+		"cmd/8/1", "cmd/9/1", "cmd/10/1", "cmd/11/1", "cmd/13/1", "cmd/14/1", "cmd/15/1", "cmd/16/1", "cmd/17/1", "cmd/18/1", "cmd/19/1"} {
 		m[f] = true
 	}
 	for n := 1; n <= 22; n++ {

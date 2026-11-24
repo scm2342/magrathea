@@ -4,10 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/netip"
+	"slices"
+	"strings"
+	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -81,6 +86,14 @@ func applyRecordIssuedCerts(ctx context.Context, a *apply) error {
 				return err
 			}
 		}
+		// The comparison with the state (question 99), and a report of a node that saw it before the log.
+		if err := recordAnomaly(ctx, a, net.id, c); err != nil {
+			return err
+		}
+		if _, err := a.tx.ExecContext(ctx, `UPDATE issue_anomalies SET resolved_index = ? WHERE fingerprint = ?
+			AND source = 'observed' AND resolved_index IS NULL`, a.index, c.GetFingerprint()); err != nil {
+			return err
+		}
 		if state != "revoked" {
 			continue
 		}
@@ -95,4 +108,95 @@ func applyRecordIssuedCerts(ctx context.Context, a *apply) error {
 		}
 	}
 	return nil
+}
+
+// lifetimeSlack: a certificate may be valid this much longer than the limit: the issuer sets notBefore
+// pki.ClockTolerance before the issue (plans/08), and rounds.
+const lifetimeSlack = pki.ClockTolerance + time.Minute
+
+// recordAnomaly compares a logged certificate of a device with the state (plans/02, question 99): the groups of
+// the device (bootstrap: the bootstrap group) and the lifetime of its profile (or the defaults). A difference is
+// an anomaly. A group change between the issue and the log can make a false anomaly; the reason says it.
+func recordAnomaly(ctx context.Context, a *apply, networkID string, c *raftv1.IssuedCert) error {
+	if c.GetDeviceId() == "" {
+		return nil
+	}
+	var user, profile, login sql.NullString
+	var budget, boot sql.NullInt64
+	if err := a.tx.QueryRowContext(ctx, `SELECT d.owner_user_id, d.owner_profile_id, u.login, p.outage_budget_ms,
+			p.bootstrap_lifetime_ms
+		FROM devices d LEFT JOIN users u ON u.id = d.owner_user_id LEFT JOIN profiles p ON p.id = d.owner_profile_id
+		WHERE d.id = ?`, c.GetDeviceId()).Scan(&user, &profile, &login, &budget, &boot); err != nil {
+		return err
+	}
+	opLife, bootLife := pki.OperationalLifetime(pki.DefaultOutageBudget), pki.DefaultBootstrapLifetime
+	if budget.Valid {
+		opLife = pki.OperationalLifetime(time.Duration(budget.Int64) * time.Millisecond)
+		bootLife = time.Duration(boot.Int64) * time.Millisecond
+	}
+	got := slices.Sorted(slices.Values(c.GetGroups()))
+	var want []string
+	var limit time.Duration
+	if c.GetKind() == "bootstrap" {
+		want, limit = pki.BootstrapGroups(), bootLife
+	} else {
+		groups, err := statemodel.Groups(ctx, a.tx, c.GetDeviceId(), profile.String, user.String, login.String)
+		if err != nil {
+			return err
+		}
+		want, limit = slices.Sorted(slices.Values(groups)), opLife
+	}
+	var reasons []string
+	if !slices.Equal(got, want) {
+		reasons = append(reasons, fmt.Sprintf("groups %v, the state has %v (also after a group change during the issue)",
+			got, want))
+	}
+	if life := time.Duration(c.GetNotAfterMs()-c.GetNotBeforeMs()) * time.Millisecond; life > limit+lifetimeSlack {
+		reasons = append(reasons, fmt.Sprintf("lifetime %v, the limit is %v", life, limit))
+	}
+	if len(reasons) == 0 {
+		return nil
+	}
+	_, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO issue_anomalies VALUES (?, ?, 'content', ?, ?, ?, ?, NULL)`,
+		c.GetFingerprint(), networkID, c.GetNodeId(), c.GetDeviceId(), c.GetKind()+" certificate: "+strings.Join(reasons, "; "), a.index)
+	return err
+}
+
+// applyReportUnloggedCert records a certificate that a node saw in its Nebula hostmap and that no issue log has
+// (question 99). A certificate in the issue log is not an anomaly: the report is rejected.
+func applyReportUnloggedCert(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.ReportUnloggedCert{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed ReportUnloggedCert")
+	}
+	if len(p.GetFingerprint()) != 32 || len(p.GetIssuerCaFingerprint()) != 32 {
+		return reject("fingerprint sizes")
+	}
+	if err := checkText("name", p.GetName(), 255); err != nil {
+		return err
+	}
+	var logged int
+	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM issued_certs WHERE fingerprint = ?`, p.GetFingerprint()).Scan(&logged); err != nil {
+		return err
+	}
+	if logged > 0 {
+		return reject("the certificate is in the issue log")
+	}
+	var issuer sql.NullString
+	if err := a.tx.QueryRowContext(ctx, `SELECT node_id FROM node_cas WHERE fingerprint = ?`, p.GetIssuerCaFingerprint()).Scan(&issuer); err != nil &&
+		!errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	reason := fmt.Sprintf("certificate %q seen since %s, not in an issue log; CA of node %s", p.GetName(),
+		time.UnixMilli(p.GetFirstSeenMs()).UTC().Format(time.RFC3339), issuer.String)
+	_, err = a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO issue_anomalies VALUES (?, ?, 'observed', ?, NULL, ?, ?, NULL)`,
+		p.GetFingerprint(), net.id, a.env.GetSigner(), reason, a.index)
+	return err
 }

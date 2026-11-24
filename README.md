@@ -447,6 +447,10 @@ renewals: it can not know the newest revocations. The devices then use another n
 magrathea admin node settings -max-staleness 48h     # or: budget, off
 ```
 
+**Certificate checks:** each node checks the certificates of the other nodes: their groups and lifetimes against
+the state, and the certificates that it sees in its tunnels against the issue logs. A difference shows in
+`node list` as "Certificate anomaly". Examine the node that issued the certificate.
+
 **Upgrade:** upgrade one node after the other. A new function that needs a new version of the state machine
 works only when all nodes have the new version. Until then, Magrathea refuses the change and shows the old nodes.
 
