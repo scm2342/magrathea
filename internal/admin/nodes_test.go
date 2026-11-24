@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -251,8 +252,9 @@ func checkRecords(t *testing.T, dir string, keyPEM []byte) {
 	}
 }
 
-// startNode prepares, adds, joins and runs a second server node with the role, and returns its directory.
-func startNode(t *testing.T, first *firstNode, name, role string, root ed25519.PrivateKey) string {
+// startNode prepares, adds, joins and runs a second server node with the role. It returns its directory and a
+// function that stops it.
+func startNode(t *testing.T, first *firstNode, name, role string, root ed25519.PrivateKey) (string, func()) {
 	t.Helper()
 	ctx := context.Background()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -276,11 +278,24 @@ func startNode(t *testing.T, first *firstNode, name, role string, root ed25519.P
 	if _, err := servernode.Join(ctx, dir, "https://"+first.addr, first.fingerprint); err != nil {
 		t.Fatalf("join %s: %v", name, err)
 	}
-	rctx, cancel := context.WithCancel(ctx)
+	return dir, runNode(t, dir)
+}
+
+// runNode runs the server node of dir until the returned function (or the end of the test) stops it.
+func runNode(t *testing.T, dir string) func() {
+	rctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- servernode.RunWith(rctx, dir, servernode.RunOptions{Logger: quiet}) }()
-	t.Cleanup(func() { cancel(); <-done })
-	return dir
+	go func() {
+		err := servernode.RunWith(rctx, dir, servernode.RunOptions{Logger: quiet})
+		if err != nil && rctx.Err() == nil {
+			t.Logf("node %s stopped: %v", dir, err)
+		}
+		done <- err
+	}()
+	var once sync.Once
+	stop := func() { once.Do(func() { cancel(); <-done }) }
+	t.Cleanup(stop)
+	return stop
 }
 
 // TestVoterRecommendation (questions 96 and 98): with the automatic voter management, the leader recommends the
@@ -290,7 +305,7 @@ func TestVoterRecommendation(t *testing.T) {
 	alice := first.c
 	ctx := context.Background()
 	setupLogin(t, alice, "alice")
-	startNode(t, first, "n2", "nonvoter", nil)
+	_, _ = startNode(t, first, "n2", "nonvoter", nil)
 	nodes, err := alice.Nodes(ctx)
 	if err != nil || nodes.GetVoterManagement() != "manual" || nodes.GetVoterTarget() != 3 || len(nodes.GetWarnings()) != 1 {
 		t.Fatalf("manual: %v %v", nodes, err)
@@ -326,5 +341,56 @@ func TestVoterRecommendation(t *testing.T) {
 	// 2 voters: the warning of question 96.
 	if w := nodes.GetWarnings(); len(w) == 0 || !strings.Contains(w[0], "2 voters") {
 		t.Errorf("warnings %q", w)
+	}
+}
+
+// TestRevokeDeviceLocal (plans/07): without quorum, an admin revokes a device on the node that answers; the node
+// stores the signed statement and sends it to the cluster when quorum returns.
+func TestRevokeDeviceLocal(t *testing.T) {
+	first := ownerNode(t, nil)
+	alice := first.c
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	invite(t, alice, "bob")
+	dir2, stop := startNode(t, first, "n2", "voter", nil)
+	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(500 * time.Millisecond) {
+		nodes, err := alice.Nodes(ctx)
+		if err == nil && len(nodes.GetNodes()) == 2 && nodes.GetNodes()[1].GetRaft() == "voter" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("n2 is not a voter: %v %v", nodes, err)
+		}
+	}
+	stop() // 2 voters, one down: no quorum
+
+	committed, err := alice.RevokeDeviceLocal(ctx, "bob-pc")
+	if err != nil || committed {
+		t.Fatalf("local revocation without quorum: committed %v, %v", committed, err)
+	}
+	local, err := sql.Open("sqlite", "file:"+filepath.Join(first.dir, "local.db")+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer local.Close()
+	var open int
+	if err := local.QueryRow(`SELECT count(*) FROM local_revocations WHERE committed_ms IS NULL`).Scan(&open); err != nil || open != 1 {
+		t.Fatalf("local revocations: %d %v", open, err)
+	}
+	// Quorum again: the replay revokes the device in the cluster.
+	runNode(t, dir2)
+	state, err := sql.Open("sqlite", "file:"+filepath.Join(first.dir, "state.db")+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer state.Close()
+	for deadline := time.Now().Add(120 * time.Second); ; time.Sleep(time.Second) {
+		var st string
+		if state.QueryRow(`SELECT state FROM devices WHERE name = 'bob-pc'`).Scan(&st) == nil && st == "revoked" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the cluster did not get the local revocation")
+		}
 	}
 }

@@ -292,3 +292,31 @@ func (c *Client) waitApplied(ctx context.Context, se *SigningError, limit time.D
 	}
 	return 0, se
 }
+
+// RevokeDeviceLocal revokes the device name on the node that answers, also without quorum (plans/07): the node
+// blocks it at once and sends the signed statement to the cluster when quorum returns. It needs a step-up. It
+// reports whether the cluster has the revocation already.
+func (c *Client) RevokeDeviceLocal(ctx context.Context, name string) (bool, error) {
+	d, err := c.Device(ctx, name)
+	if err != nil {
+		return false, err
+	}
+	user, err := c.User(ctx)
+	if err != nil {
+		return false, err
+	}
+	signed, err := c.dev.Sign(ctx, sign.PurposeRevokeLocal, &raftv1.LocalRevocation{Version: 1, DeviceId: d.GetId(),
+		UserId: user, TimeMs: c.Now().UnixMilli()}, c.Session)
+	if err != nil {
+		return false, err
+	}
+	var committed bool
+	err = c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.RevokeDeviceLocal(ctx, connect.NewRequest(&apiv1.RevokeDeviceLocalRequest{Revocation: signed}))
+		if err == nil {
+			committed = resp.Msg.GetCommitted()
+		}
+		return err
+	})
+	return committed, err
+}

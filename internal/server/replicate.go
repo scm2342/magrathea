@@ -83,6 +83,9 @@ func (s *Server) ReplicateLogs(ctx context.Context) {
 		if err != nil && ctx.Err() == nil {
 			s.log.Warn("local queue replay", "error", err)
 		}
+		if _, err := s.replayRevocations(ctx); err != nil && ctx.Err() == nil {
+			s.log.Warn("local revocation replay", "error", err)
+		}
 		for _, l := range []*localLog{s.issueLog(), s.auditLog()} {
 			if !done && l.command == raftv1.CommandType_COMMAND_TYPE_RECORD_ISSUED_CERTS {
 				continue

@@ -49,6 +49,7 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   device approve <name>
   device groups <name> [<group> …]
   device suspend|activate|revoke <name>
+  device revoke -local <name>         revoke on the node that answers, also without quorum (step-up)
   policy set <file>
   policy show
   audit list [-since 24h]  the replicated audit events (the newest some seconds later)
@@ -193,7 +194,21 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 				d.GetVerificationCode(), d.GetOwner(), strings.Join(d.GetGroups(), ","))
 		}
 		return nil
-	case "device approve", "device suspend", "device activate", "device revoke", "device groups":
+	case "device revoke":
+		if len(args) == 2 && args[0] == "-local" { // without quorum (plans/07)
+			committed, err := c.RevokeDeviceLocal(ctx, args[1])
+			if err != nil {
+				return err
+			}
+			if committed {
+				fmt.Fprintln(stdout, "Revoked in the cluster.")
+			} else {
+				fmt.Fprintln(stdout, "Revoked on this node. The cluster gets the revocation when it has quorum again.")
+			}
+			return nil
+		}
+		fallthrough
+	case "device approve", "device suspend", "device activate", "device groups":
 		if len(args) < 1 || (verb != "groups" && len(args) != 1) {
 			return errUsage
 		}

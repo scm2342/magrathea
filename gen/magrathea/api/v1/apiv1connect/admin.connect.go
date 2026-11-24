@@ -59,6 +59,9 @@ const (
 	// AdminServiceExplainReachabilityProcedure is the fully-qualified name of the AdminService's
 	// ExplainReachability RPC.
 	AdminServiceExplainReachabilityProcedure = "/magrathea.api.v1.AdminService/ExplainReachability"
+	// AdminServiceRevokeDeviceLocalProcedure is the fully-qualified name of the AdminService's
+	// RevokeDeviceLocal RPC.
+	AdminServiceRevokeDeviceLocalProcedure = "/magrathea.api.v1.AdminService/RevokeDeviceLocal"
 	// AdminServiceListNodesProcedure is the fully-qualified name of the AdminService's ListNodes RPC.
 	AdminServiceListNodesProcedure = "/magrathea.api.v1.AdminService/ListNodes"
 	// AdminServiceMakeJoinDescriptorProcedure is the fully-qualified name of the AdminService's
@@ -78,6 +81,10 @@ type AdminServiceClient interface {
 	ListDNSRecords(context.Context, *connect.Request[v1.ListDNSRecordsRequest]) (*connect.Response[v1.ListDNSRecordsResponse], error)
 	// "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
 	ExplainReachability(context.Context, *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error)
+	// Revoke a device on this node without quorum (plans/07): the node blocks it at once, and sends the signed
+	// statement (raft.v1.LocalRevocation, purpose "revoke-local") to the cluster when quorum returns. Owners and
+	// admins, with a step-up.
+	RevokeDeviceLocal(context.Context, *connect.Request[v1.RevokeDeviceLocalRequest]) (*connect.Response[v1.RevokeDeviceLocalResponse], error)
 	// The server nodes: the state and the Raft membership (plans/23).
 	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
 	// The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
@@ -150,6 +157,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ExplainReachability")),
 			connect.WithClientOptions(opts...),
 		),
+		revokeDeviceLocal: connect.NewClient[v1.RevokeDeviceLocalRequest, v1.RevokeDeviceLocalResponse](
+			httpClient,
+			baseURL+AdminServiceRevokeDeviceLocalProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("RevokeDeviceLocal")),
+			connect.WithClientOptions(opts...),
+		),
 		listNodes: connect.NewClient[v1.ListNodesRequest, v1.ListNodesResponse](
 			httpClient,
 			baseURL+AdminServiceListNodesProcedure,
@@ -176,6 +189,7 @@ type adminServiceClient struct {
 	listProfiles        *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
 	listDNSRecords      *connect.Client[v1.ListDNSRecordsRequest, v1.ListDNSRecordsResponse]
 	explainReachability *connect.Client[v1.ExplainReachabilityRequest, v1.ExplainReachabilityResponse]
+	revokeDeviceLocal   *connect.Client[v1.RevokeDeviceLocalRequest, v1.RevokeDeviceLocalResponse]
 	listNodes           *connect.Client[v1.ListNodesRequest, v1.ListNodesResponse]
 	makeJoinDescriptor  *connect.Client[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse]
 }
@@ -225,6 +239,11 @@ func (c *adminServiceClient) ExplainReachability(ctx context.Context, req *conne
 	return c.explainReachability.CallUnary(ctx, req)
 }
 
+// RevokeDeviceLocal calls magrathea.api.v1.AdminService.RevokeDeviceLocal.
+func (c *adminServiceClient) RevokeDeviceLocal(ctx context.Context, req *connect.Request[v1.RevokeDeviceLocalRequest]) (*connect.Response[v1.RevokeDeviceLocalResponse], error) {
+	return c.revokeDeviceLocal.CallUnary(ctx, req)
+}
+
 // ListNodes calls magrathea.api.v1.AdminService.ListNodes.
 func (c *adminServiceClient) ListNodes(ctx context.Context, req *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error) {
 	return c.listNodes.CallUnary(ctx, req)
@@ -247,6 +266,10 @@ type AdminServiceHandler interface {
 	ListDNSRecords(context.Context, *connect.Request[v1.ListDNSRecordsRequest]) (*connect.Response[v1.ListDNSRecordsResponse], error)
 	// "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
 	ExplainReachability(context.Context, *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error)
+	// Revoke a device on this node without quorum (plans/07): the node blocks it at once, and sends the signed
+	// statement (raft.v1.LocalRevocation, purpose "revoke-local") to the cluster when quorum returns. Owners and
+	// admins, with a step-up.
+	RevokeDeviceLocal(context.Context, *connect.Request[v1.RevokeDeviceLocalRequest]) (*connect.Response[v1.RevokeDeviceLocalResponse], error)
 	// The server nodes: the state and the Raft membership (plans/23).
 	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
 	// The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
@@ -315,6 +338,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ExplainReachability")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceRevokeDeviceLocalHandler := connect.NewUnaryHandler(
+		AdminServiceRevokeDeviceLocalProcedure,
+		svc.RevokeDeviceLocal,
+		connect.WithSchema(adminServiceMethods.ByName("RevokeDeviceLocal")),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminServiceListNodesHandler := connect.NewUnaryHandler(
 		AdminServiceListNodesProcedure,
 		svc.ListNodes,
@@ -347,6 +376,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListDNSRecordsHandler.ServeHTTP(w, r)
 		case AdminServiceExplainReachabilityProcedure:
 			adminServiceExplainReachabilityHandler.ServeHTTP(w, r)
+		case AdminServiceRevokeDeviceLocalProcedure:
+			adminServiceRevokeDeviceLocalHandler.ServeHTTP(w, r)
 		case AdminServiceListNodesProcedure:
 			adminServiceListNodesHandler.ServeHTTP(w, r)
 		case AdminServiceMakeJoinDescriptorProcedure:
@@ -394,6 +425,10 @@ func (UnimplementedAdminServiceHandler) ListDNSRecords(context.Context, *connect
 
 func (UnimplementedAdminServiceHandler) ExplainReachability(context.Context, *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ExplainReachability is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) RevokeDeviceLocal(context.Context, *connect.Request[v1.RevokeDeviceLocalRequest]) (*connect.Response[v1.RevokeDeviceLocalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.RevokeDeviceLocal is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error) {

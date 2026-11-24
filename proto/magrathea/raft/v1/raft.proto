@@ -38,6 +38,7 @@ enum CommandType {
   COMMAND_TYPE_RECOMMEND_VOTER = 18;
   COMMAND_TYPE_REPORT_UNLOGGED_CERT = 19;
   COMMAND_TYPE_LEASE_IP_POOL = 20;
+  COMMAND_TYPE_REVOKE_DEVICE_LOCAL = 21;
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -307,6 +308,22 @@ message IssuedCert {
 
 message RecordIssuedCerts {
   repeated IssuedCert certs = 1;
+}
+
+// A revocation that an owner or admin made without quorum (plans/07: `admin device revoke -local`). Signed by a
+// device of the user (purpose "revoke-local").
+message LocalRevocation {
+  uint32 version = 1;
+  string device_id = 2;
+  string user_id = 3;
+  int64 time_ms = 4;
+}
+
+// The replay of a local revocation (plans/07): node-signed (envelope), with the statement of the user. The FSM
+// checks the signature and the roles of the user, and revokes the device. It needs no base revision: a
+// revocation only removes access.
+message RevokeDeviceLocal {
+  magrathea.sign.v1.Signed revocation = 1; // LocalRevocation
 }
 
 // The IP pool lease of a node (plans/07): the FSM tops the lease of the signing node up to count free device

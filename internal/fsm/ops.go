@@ -10,6 +10,8 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
 )
 
 // Roles of the operations in Phase 1 (plans/11, plans/13; risk classes and four-eyes come in Phase 2):
@@ -547,4 +549,41 @@ func (c *changeSet) renameDevice(ctx context.Context, o *raftv1.RenameDevice) er
 		return reject("device name %q is in use", o.GetName())
 	}
 	return c.exec(ctx, `UPDATE devices SET name = ? WHERE id = ?`, o.GetName(), o.GetDeviceId())
+}
+
+// applyRevokeDeviceLocal revokes a device with the statement of an owner or admin that a node collected without
+// quorum (plans/07). Node-signed; the statement is signed by an active device of the user, who has an admin role
+// now. A device that is revoked already: no change.
+func applyRevokeDeviceLocal(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.RevokeDeviceLocal{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed RevokeDeviceLocal")
+	}
+	r := &raftv1.LocalRevocation{}
+	if err := proto.Unmarshal(p.GetRevocation().GetBody(), r); err != nil || r.GetVersion() != 1 || r.GetTimeMs() <= 0 {
+		return reject("malformed revocation")
+	}
+	if err := verifyUserSignature(ctx, a, net.id, r.GetUserId(), sign.PurposeRevokeLocal, p.GetRevocation()); err != nil {
+		return err
+	}
+	roles, err := userRoles(ctx, a, r.GetUserId())
+	if err != nil {
+		return err
+	}
+	c := &changeSet{apply: a, net: net, author: r.GetUserId(), roles: roles, now: r.GetTimeMs()}
+	state, err := c.deviceState(ctx, r.GetDeviceId())
+	if err != nil {
+		return err
+	}
+	if state == "revoked" {
+		return nil
+	}
+	return c.setDeviceState(ctx, &raftv1.SetDeviceState{DeviceId: r.GetDeviceId(), State: "revoked"})
 }

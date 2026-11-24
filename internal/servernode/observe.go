@@ -2,12 +2,17 @@ package servernode
 
 import (
 	"context"
+	"database/sql"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"net/netip"
+	"path/filepath"
 	"time"
 
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/scm2342/magrathea/internal/server"
+	"github.com/scm2342/magrathea/internal/store"
 )
 
 // unloggedGrace: a certificate of a cluster CA in the hostmap that no issue log has after this time is an anomaly
@@ -114,4 +119,32 @@ func (rt *runtime) watchUnlogged(ctx context.Context) {
 			reported[key] = true
 		}
 	}
+}
+
+// RevokeLocal revokes a device on the node of dir without quorum and without an admin session (plans/07: root
+// access on the node): `magrathea server revoke-local`. The running node blocks the device at its next
+// configuration; without a signed statement, the cluster does not get the revocation: an admin must revoke the
+// device in the cluster too (until then, an alert). device is a device ID or a name. It returns the device ID.
+func RevokeLocal(ctx context.Context, dir, device string) (string, error) {
+	state, err := store.Open(ctx, filepath.Join(dir, "state.db"), store.KindState)
+	if err != nil {
+		return "", err
+	}
+	defer state.Close()
+	local, err := store.Open(ctx, filepath.Join(dir, "local.db"), store.KindLocal)
+	if err != nil {
+		return "", err
+	}
+	defer local.Close()
+	var id string
+	err = state.QueryRowContext(ctx, `SELECT id FROM devices WHERE (id = ? OR name = ?) AND state <> 'revoked'`, device, device).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("servernode: no device %q that is not revoked", device)
+	}
+	if err != nil {
+		return "", err
+	}
+	_, err = local.ExecContext(ctx, `INSERT INTO local_revocations VALUES (?, NULL, 'root', ?, NULL, NULL)
+		ON CONFLICT (device_id) DO NOTHING`, id, time.Now().UnixMilli())
+	return id, err
 }

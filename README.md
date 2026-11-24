@@ -450,6 +450,15 @@ limit (high risk):
 magrathea admin node settings -max-staleness 48h     # or: budget, off
 ```
 
+**Revocation without quorum:** an owner or admin (with a step-up) can revoke a device on the node that
+answers. The node blocks the device at once and sends the revocation to the cluster when quorum returns. As
+root on a node, without a session, the revocation stays on that node: also revoke the device in the cluster.
+
+```sh
+magrathea admin device revoke -local laptop
+sudo -u magrathea magrathea server revoke-local laptop   # as the user of the node: the database stays writable
+```
+
 **Certificate checks:** each node checks the certificates of the other nodes: their groups and lifetimes against
 the state, and the certificates that it sees in its tunnels against the issue logs. A difference shows in
 `node list` as "Certificate anomaly". Examine the node that issued the certificate.

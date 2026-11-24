@@ -138,7 +138,9 @@ var (
 	caExpiryDesc = prometheus.NewDesc("magrathea_ca_expiry_seconds", "Seconds until the CA of this node expires.", nil, nil)
 	issueLogDesc = prometheus.NewDesc("magrathea_issue_log_unreplicated", "Entries of the local issue log that are not replicated yet.", nil, nil)
 	auditLogDesc = prometheus.NewDesc("magrathea_audit_log_unreplicated", "Entries of the local audit log that are not replicated yet.", nil, nil)
-	anomalyDesc  = prometheus.NewDesc("magrathea_issue_anomalies",
+	localRevDesc = prometheus.NewDesc("magrathea_local_revocations_open",
+		"Devices that this node revoked locally and the state has not revoked yet (plans/07).", nil, nil)
+	anomalyDesc = prometheus.NewDesc("magrathea_issue_anomalies",
 		"Unresolved differences between the issue logs and the state (plans/02, question 99).", nil, nil)
 	stalenessDesc = prometheus.NewDesc("magrathea_replica_staleness_seconds",
 		"Seconds since the state of this node was confirmed current (plans/08 G3).", nil, nil)
@@ -155,6 +157,7 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- auditAgeDesc
 	ch <- stalenessDesc
 	ch <- anomalyDesc
+	ch <- localRevDesc
 }
 
 func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
@@ -163,6 +166,9 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 	defer cancel()
 	ch <- prometheus.MustNewConstMetric(caExpiryDesc, prometheus.GaugeValue, s.cfg.CA.Cert.NotAfter().Sub(s.cfg.Now()).Seconds())
 	ch <- prometheus.MustNewConstMetric(stalenessDesc, prometheus.GaugeValue, s.staleness().Seconds())
+	if open, err := s.locallyRevoked(ctx); err == nil {
+		ch <- prometheus.MustNewConstMetric(localRevDesc, prometheus.GaugeValue, float64(len(open)))
+	}
 	var anomalies float64
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM issue_anomalies WHERE resolved_index IS NULL`).Scan(&anomalies); err == nil {
 		ch <- prometheus.MustNewConstMetric(anomalyDesc, prometheus.GaugeValue, anomalies)

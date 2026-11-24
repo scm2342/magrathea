@@ -4,6 +4,7 @@ syntax = "proto3";
 package magrathea.api.v1;
 
 import "magrathea/api/v1/enroll.proto";
+import "magrathea/sign/v1/sign.proto";
 
 option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
 
@@ -18,6 +19,10 @@ service AdminService {
   rpc ListDNSRecords(ListDNSRecordsRequest) returns (ListDNSRecordsResponse);
   // "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
   rpc ExplainReachability(ExplainReachabilityRequest) returns (ExplainReachabilityResponse);
+  // Revoke a device on this node without quorum (plans/07): the node blocks it at once, and sends the signed
+  // statement (raft.v1.LocalRevocation, purpose "revoke-local") to the cluster when quorum returns. Owners and
+  // admins, with a step-up.
+  rpc RevokeDeviceLocal(RevokeDeviceLocalRequest) returns (RevokeDeviceLocalResponse);
   // The server nodes: the state and the Raft membership (plans/23).
   rpc ListNodes(ListNodesRequest) returns (ListNodesResponse);
   // The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
@@ -194,6 +199,14 @@ message ServerNode {
   repeated string api_endpoints = 7;
   string version = 8; // the reported binary version; empty: no report yet
   bool credentials = 9; // a credential node (plans/07)
+}
+
+message RevokeDeviceLocalRequest {
+  magrathea.sign.v1.Signed revocation = 1;
+}
+
+message RevokeDeviceLocalResponse {
+  bool committed = 1; // the cluster has the revocation already (quorum)
 }
 
 message ListNodesRequest {}

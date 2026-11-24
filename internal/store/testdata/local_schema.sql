@@ -29,6 +29,16 @@ CREATE TABLE local_queue (
 			committed_ms INTEGER
 		, error TEXT) STRICT;
 
+-- table local_revocations
+CREATE TABLE local_revocations (
+			device_id    TEXT PRIMARY KEY,
+			revocation   BLOB,
+			by_user      TEXT NOT NULL,
+			created_ms   INTEGER NOT NULL,
+			committed_ms INTEGER,
+			error        TEXT
+		) STRICT;
+
 -- table sqlite_sequence
 CREATE TABLE sqlite_sequence(name,seq);
 

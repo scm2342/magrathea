@@ -88,8 +88,9 @@ type Server struct {
 
 	credMu sync.RWMutex // the credential key: from the configuration, or later from a share (plans/23)
 
-	over      overlay   // the state with the queued enrollments (question 100)
-	overCache *snapshot // the configurations of the overlay
+	over       overlay   // the state with the queued enrollments (question 100)
+	overCache  *snapshot // the configurations of the overlay
+	cacheLocal string    // the local revocations of the cached snapshot
 }
 
 // New returns a server.
@@ -184,6 +185,7 @@ type device struct {
 	ip4    netip.Addr
 	ip6    netip.Addr
 	osUser string // operating-system user in the request signature (empty for the agent itself)
+	key    []byte // the signing key of the device
 }
 
 type deviceKey struct{}
@@ -273,6 +275,7 @@ func (s *Server) verifyRequest(r *http.Request, body []byte) (*device, error) {
 		}
 		dd.ip4, _ = netip.ParseAddr(ip4)
 		dd.ip6, _ = netip.ParseAddr(ip6)
+		dd.key = key
 		d = dd
 		return sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}, true
 	}

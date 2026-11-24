@@ -31,5 +31,16 @@ var localMigrations = []Migration{
 	// Release 0.6 (question 100): the reason when the cluster rejected a queued command.
 	{Version: 2, Name: "queue errors", Up: execAll(
 		`ALTER TABLE local_queue ADD COLUMN error TEXT`,
+		// Revocations without quorum (plans/07): this node blocks the device at once and sends the signed
+		// statement to the cluster when quorum returns. A revocation by root on the node has no statement: it stays
+		// local until an admin revokes the device in the cluster.
+		`CREATE TABLE local_revocations (
+			device_id    TEXT PRIMARY KEY,
+			revocation   BLOB,
+			by_user      TEXT NOT NULL,
+			created_ms   INTEGER NOT NULL,
+			committed_ms INTEGER,
+			error        TEXT
+		) STRICT`,
 	)},
 }

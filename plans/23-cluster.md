@@ -275,7 +275,19 @@ offline root, because the admin does not know the keys of the new node at the in
     - The replay: `ReplicateLogs` sends the queue first (in order); the issue logs wait until the queue is empty,
       because their devices must be in the state. A rejected entry gets its reason in `local_queue.error`, a log
       line and the alert counter `queued_enrollment_rejected`; metric `magrathea_enrollments_queued_total`.
-  - 0.6e4: `magrathea admin revoke --local`.
+  - 0.6e4 (done): local revocation (07). Technical defaults:
+    - `magrathea admin device revoke -local <name>`: an owner or admin with a step-up. The device of the user signs
+      the statement `LocalRevocation` (purpose `revoke-local`). The node that answers blocks the device at once
+      (its blocklist in the configurations, no certificates) and stores the statement in `local_revocations`.
+    - The replay is the node-signed command `RevokeDeviceLocal` with the statement: the FSM checks the signature
+      of an active device of the user and the roles of the user, and revokes the device (also as the last
+      change: no base revision, thus no conflict). A replay as a change set would get a conflict after each other
+      change.
+    - `magrathea server revoke-local <device>` (root on the node, without a session; run as the user `magrathea`,
+      so that the database files keep their owner): only local; without a
+      signed statement, the cluster does not get it. The metric `magrathea_local_revocations_open` counts the
+      local revocations that the state does not have, for the alert (0.6h).
+    - The agents get the new blocklist with their next configuration (at most the long-poll time).
 - 0.6f: `magrathea server recover --from-local`.
 - 0.6g: staged rollout of policy changes.
 - 0.6h: `magrathea monitor`, OTLP, dashboards, alert rules, `nix run .#monitoring-stack`.

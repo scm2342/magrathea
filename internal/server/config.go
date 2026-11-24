@@ -71,11 +71,18 @@ func (s *Server) config(ctx context.Context) (*snapshot, error) {
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT applied_index FROM fsm_state`).Scan(&index); err != nil {
 		return nil, err
 	}
+	// The local revocations change the blocklist without a new index (plans/07).
+	var local string
+	if err := s.cfg.Local.QueryRowContext(ctx, `SELECT count(*) || '/' || coalesce(max(created_ms), 0) FROM local_revocations`).
+		Scan(&local); err != nil {
+		return nil, err
+	}
 	s.cacheMu.Lock()
 	defer s.cacheMu.Unlock()
-	if s.cache != nil && s.cache.index == index {
+	if s.cache != nil && s.cache.index == index && s.cacheLocal == local {
 		return s.cache, nil
 	}
+	s.cacheLocal = local
 	snap, err := s.build(ctx, s.cfg.State, index)
 	if err != nil {
 		return nil, err
@@ -265,7 +272,26 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 		devices[id] = devKey{state == "revoked", epoch}
 	}
 	rows.Close()
+	// The local revocations of this node (plans/07): blocked here before the cluster has them.
+	local, err := s.locallyRevoked(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for id := range local {
+		devices[id] = devKey{revoked: true}
+	}
 	set := map[string][]byte{}
+	for id := range local {
+		fps, err := column(ctx, s.cfg.State, `SELECT hex(fingerprint) FROM issued_certs WHERE device_id = ? AND not_after_ms > ?`, id, now)
+		if err != nil {
+			return nil, err
+		}
+		for _, h := range fps {
+			if fp, err := hex.DecodeString(h); err == nil {
+				set[string(fp)] = fp
+			}
+		}
+	}
 	rows, err = s.cfg.State.QueryContext(ctx, `SELECT c.fingerprint FROM issued_certs c JOIN devices d ON d.id = c.device_id
 		WHERE (d.state = 'revoked' OR c.key_epoch < d.key_epoch) AND c.not_after_ms > ?`, now)
 	if err != nil {

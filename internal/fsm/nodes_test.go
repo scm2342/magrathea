@@ -522,3 +522,38 @@ func TestIPPoolLease(t *testing.T) {
 		t.Errorf("lease after the removal of n2: %v", got)
 	}
 }
+
+// TestRevokeDeviceLocal (plans/07): the replay of a local revocation: signed by a device of an owner or admin; a
+// user without an admin role can not revoke; a second replay changes nothing.
+func TestRevokeDeviceLocal(t *testing.T) {
+	n := newAdminNet(t)
+	node := n.f.manifest.GetNodes()[0].GetId()
+	n.enrollOther("db")
+	var db string
+	if err := n.db.QueryRow(`SELECT id FROM devices WHERE name = 'db'`).Scan(&db); err != nil {
+		t.Fatal(err)
+	}
+	plain := n.addUser("pat")
+	revoke := func(user party) []byte {
+		r, _ := sign.SignMessage(sign.PurposeRevokeLocal, &raftv1.LocalRevocation{Version: 1, DeviceId: db,
+			UserId: user.user, TimeMs: n.now}, user.key)
+		s, _ := sign.SignMessage(sign.PurposeRaftCommand, &raftv1.RevokeDeviceLocal{Revocation: r}, n.f.node)
+		data, _ := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_REVOKE_DEVICE_LOCAL,
+			Payload: s.Body, Signer: node, Signatures: s.Signatures})
+		return data
+	}
+	wantReject(t, n.apply(revoke(plain)), "SetDeviceState needs one of the roles")
+	state := func() string {
+		var s string
+		_ = n.db.QueryRow(`SELECT state FROM devices WHERE id = ?`, db).Scan(&s)
+		return s
+	}
+	if state() == "revoked" {
+		t.Fatal("revoked by a user without an admin role")
+	}
+	mustApply(t, n.apply(revoke(n.owner)))
+	if state() != "revoked" {
+		t.Fatalf("state %s after the replay", state())
+	}
+	mustApply(t, n.apply(revoke(n.owner))) // the second replay: no change
+}

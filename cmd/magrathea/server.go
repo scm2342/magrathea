@@ -38,7 +38,7 @@ func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }
 
 func serverMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: magrathea server init|prepare-join|join|run [flags]")
+		fmt.Fprintln(stderr, "usage: magrathea server init|prepare-join|join|revoke-local|run [flags]")
 		return 2
 	}
 	switch args[0] {
@@ -48,6 +48,8 @@ func serverMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return serverPrepareJoin(args[1:], stdout, stderr)
 	case "join":
 		return serverJoin(args[1:], stdout, stderr)
+	case "revoke-local":
+		return serverRevokeLocal(args[1:], stdout, stderr)
 	case "run":
 		return serverRun(args[1:], stderr)
 	}
@@ -271,5 +273,25 @@ func serverJoin(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "Node %s joined network %s. Start it: magrathea server run (or the systemd units); the leader "+
 		"sends the state.\n", cfg.NodeID, cfg.NetworkID)
+	return 0
+}
+
+// serverRevokeLocal revokes a device on this node without quorum and without a session (plans/07, root access).
+func serverRevokeLocal(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("magrathea server revoke-local", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dir := fs.String("dir", defaultServerDir, "data directory of the node")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 1 {
+		fmt.Fprintln(stderr, "usage: magrathea server revoke-local [-dir <dir>] <device name or ID>")
+		return 2
+	}
+	id, err := servernode.RevokeLocal(context.Background(), *dir, fs.Arg(0))
+	if err != nil {
+		fmt.Fprintf(stderr, "magrathea server revoke-local: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "Device %s is revoked on this node: its next configuration blocks it, and it gets no new "+
+		"certificates here. The cluster does not get this revocation (no admin signature): revoke the device in "+
+		"the cluster too (magrathea admin device revoke).\n", id)
 	return 0
 }

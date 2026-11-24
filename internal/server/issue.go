@@ -108,6 +108,12 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 	if state != "active" {
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("this server node was removed from the network"))
 	}
+	// A device that this node revoked locally (plans/07).
+	if local, err := s.locallyRevoked(ctx); err != nil {
+		return nil, err
+	} else if local[d.id] {
+		return nil, errLocallyRevoked(d.id)
+	}
 	// A device of the local queue (question 100): the cluster can not revoke it before the replay; its bootstrap
 	// certificate is not longer than an operational certificate.
 	if s.isQueued(ctx, d.id) {
