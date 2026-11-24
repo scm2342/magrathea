@@ -15,6 +15,7 @@ import (
 
 // row is one line of a list: its cells, the text of its details, and an optional style.
 type row struct {
+	item    any // the object of the row, for the actions
 	cells   []string
 	details func() []string
 	style   *lipgloss.Style
@@ -158,7 +159,7 @@ func (m *model) rows() []row {
 	switch m.active {
 	case tabDevices:
 		for _, d := range m.data.devices {
-			r := row{cells: []string{d.GetName(), stateName(d.GetState()), d.GetIp4(), dash(d.GetVerificationCode()),
+			r := row{item: d, cells: []string{d.GetName(), stateName(d.GetState()), d.GetIp4(), dash(d.GetVerificationCode()),
 				d.GetOwner(), dash(strings.Join(d.GetGroups(), ","))}, details: protoDetails(d)}
 			switch d.GetState() {
 			case apiv1.DeviceState_DEVICE_STATE_PENDING, apiv1.DeviceState_DEVICE_STATE_QUARANTINED:
@@ -168,7 +169,7 @@ func (m *model) rows() []row {
 		}
 	case tabUsers:
 		for _, u := range m.data.users {
-			rows = append(rows, row{cells: []string{u.GetLogin(), u.GetState(), dash(strings.Join(u.GetRoles(), ",")),
+			rows = append(rows, row{item: u, cells: []string{u.GetLogin(), u.GetState(), dash(strings.Join(u.GetRoles(), ",")),
 				u.GetDisplayName()}, details: protoDetails(u)})
 		}
 	case tabGroups:

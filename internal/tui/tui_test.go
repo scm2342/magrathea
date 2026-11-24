@@ -14,6 +14,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -30,6 +31,51 @@ type fake struct {
 	changes  []*apiv1.GetChangeSetResponse
 	users    []*apiv1.User
 	calls    []string
+	risk     apiv1.RiskClass     // of each review; default medium
+	prepared []*raftv1.Operation // the operations of the last Prepare
+	submits  int                 // signed change sets
+	propose  string              // if set: Submit returns this proposal (four-eyes)
+	stepUps  int
+}
+
+func (f *fake) Prepare(_ context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, Pending, error) {
+	if err := f.auth("prepare"); err != nil {
+		return nil, nil, err
+	}
+	f.prepared = ops
+	risk := f.risk
+	if risk == apiv1.RiskClass_RISK_CLASS_UNSPECIFIED {
+		risk = apiv1.RiskClass_RISK_CLASS_MEDIUM
+	}
+	return &apiv1.Effects{RiskClass: risk, ChangedHosts: []string{"new-phone.carol"}}, fakePending{f}, nil
+}
+
+type fakePending struct{ f *fake }
+
+func (p fakePending) Submit(context.Context) (uint64, error) {
+	f := p.f
+	risk := f.risk
+	if risk == apiv1.RiskClass_RISK_CLASS_UNSPECIFIED {
+		risk = apiv1.RiskClass_RISK_CLASS_MEDIUM
+	}
+	// As the FSM: medium or higher needs a valid step-up.
+	if risk >= apiv1.RiskClass_RISK_CLASS_MEDIUM && time.UnixMilli(f.session.GetStepUpUntilMs()).Before(now) {
+		return 0, connect.NewError(connect.CodeFailedPrecondition, errors.New("needs a step-up"))
+	}
+	f.submits++
+	if f.propose != "" {
+		return 0, &admin.ProposedError{ID: f.propose}
+	}
+	return 8, nil
+}
+
+func (f *fake) StepUp(_ context.Context, password, code string) error {
+	if password != f.password || code != f.code {
+		return connect.NewError(connect.CodeUnauthenticated, errors.New("wrong credentials"))
+	}
+	f.stepUps++
+	f.session.StepUpUntilMs = now.Add(10 * time.Minute).UnixMilli()
+	return nil
 }
 
 func (f *fake) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
@@ -109,7 +155,7 @@ func exec(cmd tea.Cmd) []tea.Msg {
 				out = append(out, exec(c)...)
 			}
 			return out
-		case refreshMsg, loginDoneMsg:
+		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg:
 			return []tea.Msg{msg}
 		}
 	case <-time.After(200 * time.Millisecond): // a timer (cursor blink)
@@ -128,6 +174,8 @@ func keys(t *testing.T, m *model, ks ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyEsc}
 		case "tab":
 			msg = tea.KeyMsg{Type: tea.KeyTab}
+		case "ctrl+u":
+			msg = tea.KeyMsg{Type: tea.KeyCtrlU}
 		default:
 			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
 		}
@@ -310,5 +358,103 @@ func TestShort(t *testing.T) {
 		if got := short(d); got != want {
 			t.Errorf("short(%v) = %q, want %q", d, got, want)
 		}
+	}
+}
+
+func loggedIn(t *testing.T, f *fake) *model {
+	t.Helper()
+	m := start(t, f)
+	keys(t, m, f.password, "enter", f.code, "enter")
+	if f.logins != 1 {
+		t.Fatalf("%d logins", f.logins)
+	}
+	return m
+}
+
+// TestDeviceActions: approve with the review and the verification code; the step-up in the TUI when it is not
+// valid; cancel; reject a pending device; rename (plans/20, step 0.3b).
+func TestDeviceActions(t *testing.T) {
+	f := adminFake(t)
+	m := loggedIn(t, f)
+	keys(t, m, "2")
+	wantScreen(t, m, "a approve · x reject · R revoke · n rename")
+
+	// Approve new-phone (the first row): the review, then y; the step-up of the login is valid.
+	keys(t, m, "a")
+	wantScreen(t, m, "Approve device new-phone", "Review: risk medium", "New configuration: new-phone.carol",
+		"verification code with the code on the device: 4711", "Apply this change? y yes · n no")
+	if op := f.prepared[0].GetApproveDevice(); op == nil {
+		t.Fatalf("operations %v", f.prepared)
+	}
+	keys(t, m, "y")
+	wantScreen(t, m, "Approve device new-phone: applied, revision 8.")
+	if f.submits != 1 || f.stepUps != 0 {
+		t.Fatalf("%d submits, %d step-ups", f.submits, f.stepUps)
+	}
+
+	// The step-up expired: y asks for it; a wrong code keeps the form; then the change is applied.
+	f.session.StepUpUntilMs = 0
+	keys(t, m, "r", "x")
+	wantScreen(t, m, "Reject device new-phone", "A rejection revokes the device", "asks for the step-up")
+	if op := f.prepared[0].GetSetDeviceState(); op.GetState() != "revoked" {
+		t.Fatalf("operations %v", f.prepared)
+	}
+	keys(t, m, "y")
+	wantScreen(t, m, "Step-up for bob", "Password:")
+	keys(t, m, f.password, "enter", "000000", "enter")
+	wantScreen(t, m, "wrong credentials")
+	keys(t, m, "123456", "enter")
+	wantScreen(t, m, "Reject device new-phone: applied, revision 8.")
+	if f.submits != 2 || f.stepUps != 1 {
+		t.Fatalf("%d submits, %d step-ups", f.submits, f.stepUps)
+	}
+
+	// n cancels: nothing is signed.
+	keys(t, m, "j", "R")
+	wantScreen(t, m, "Revoke device laptop", "can not be rolled back")
+	keys(t, m, "n")
+	wantScreen(t, m, "Cancelled; nothing changed.")
+	if f.submits != 2 {
+		t.Fatalf("%d submits after a cancel", f.submits)
+	}
+
+	// Rename laptop.
+	keys(t, m, "n")
+	wantScreen(t, m, "New name of laptop", "laptop")
+	keys(t, m, "ctrl+u", "work-laptop", "enter")
+	wantScreen(t, m, "Rename device laptop to work-laptop")
+	if op := f.prepared[0].GetRenameDevice(); op.GetName() != "work-laptop" {
+		t.Fatalf("operations %v", f.prepared)
+	}
+	keys(t, m, "y")
+	wantScreen(t, m, "applied, revision 8")
+
+	// Approve is only for devices that wait.
+	keys(t, m, "a")
+	wantScreen(t, m, "laptop does not wait for an approval.")
+}
+
+// TestUserActionProposed: a high change with a second admin becomes a proposal (four-eyes).
+func TestUserActionProposed(t *testing.T) {
+	f := adminFake(t)
+	f.risk, f.propose = apiv1.RiskClass_RISK_CLASS_HIGH, "chg_X"
+	m := loggedIn(t, f)
+	keys(t, m, "3")
+	wantScreen(t, m, "d disable · e enable", "alice")
+	keys(t, m, "d")
+	wantScreen(t, m, "Disable user alice", "Review: risk high")
+	keys(t, m, "y")
+	wantScreen(t, m, "Disable user alice: proposed as chg_X; it waits for a second approval.")
+	keys(t, m, "e")
+	wantScreen(t, m, "alice is active already.")
+}
+
+// TestNoActionWithoutSession: without a session, the action keys do nothing.
+func TestNoActionWithoutSession(t *testing.T) {
+	f := adminFake(t)
+	m := start(t, f)
+	keys(t, m, "esc", "2", "a", "R")
+	if f.prepared != nil || strings.Contains(screen(m), "Review") {
+		t.Fatalf("an action without a session:\n%s", screen(m))
 	}
 }

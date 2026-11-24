@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/tui"
 	"golang.org/x/term"
@@ -21,6 +23,14 @@ type tuiBackend struct{ *admin.Client }
 func (b tuiBackend) Login(ctx context.Context, login, password, code, recovery string) error {
 	b.Session = nil
 	return b.Client.Login(ctx, login, password, code, recovery)
+}
+
+func (b tuiBackend) Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, tui.Pending, error) {
+	p, err := b.Client.Prepare(ctx, ops...)
+	if err != nil {
+		return nil, nil, err
+	}
+	return p.Effects, p, nil
 }
 
 // tuiMain runs `magrathea tui` (plans/20).

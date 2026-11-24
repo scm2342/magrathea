@@ -86,6 +86,11 @@ The TUI does the daily tasks. The rare setup tasks stay in the CLI in 0.3.
 - The list calls and the text of the review are in `internal/admin` (`Devices`, `Users`, `Groups`, `Policy`,
   `ReviewLines`, `Decode`); the CLI and the TUI use them. The Changes tab shows the logins of the users; for this,
   it also gets the users.
+- Technical defaults (step 0.3b): `admin.Client.Prepare` makes the review (`PreviewChangeSet`), and
+  `Prepared.Submit` signs it; the CLI `Submit` is both, with the `Confirm` hook between them. The TUI asks for the
+  step-up when the step-up of the session ends in less than 30 seconds, so that it is still valid when the node
+  applies the change set. "Reject" of a pending or quarantined device is `SetDeviceState` `revoked` (a device that
+  waits has no other end state); the review says that it can not be rolled back.
 - The devshell sets `GOPATH` to `.cache/go`, so that `go get` can write the cache of the checksum database in the
   sandbox.
 

@@ -48,7 +48,10 @@ type model struct {
 	filter   textinput.Model
 	filterOn bool
 	login    *loginForm
-	skipped  bool // the user closed the login form: no automatic login form again
+	skipped  bool    // the user closed the login form: no automatic login form again
+	rev      *review // the review screen of a change
+	prm      *prompt // a question for one line (rename)
+	notice   string  // the result of the last action
 }
 
 type refreshMsg struct{ s *snapshot }
@@ -168,20 +171,30 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case loginDoneMsg:
 		return m.loginDone(msg)
+	case preparedMsg:
+		return m.prepared(msg)
+	case submittedMsg:
+		return m.submitted(msg)
+	case stepUpDoneMsg:
+		return m.stepUpDone(msg)
 	case tea.KeyMsg:
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
 		}
-		if m.login != nil {
-			return m.updateLogin(msg)
-		}
-		if m.filterOn {
+		if m.login == nil && m.rev == nil && m.prm == nil && m.filterOn {
 			return m.updateFilter(msg)
 		}
-		return m.updateKey(msg)
+		if m.login == nil && m.rev == nil && m.prm == nil {
+			return m.updateKey(msg)
+		}
 	}
-	if m.login != nil {
+	switch {
+	case m.login != nil:
 		return m.updateLogin(msg)
+	case m.rev != nil:
+		return m.updateReview(msg)
+	case m.prm != nil:
+		return m.updatePrompt(msg)
 	}
 	return m, nil
 }
@@ -199,6 +212,7 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "?":
 		m.help = true
 	case "r":
+		m.notice = ""
 		return m, m.refresh()
 	case "L":
 		if m.data.who.GetHasCredentials() {
@@ -246,6 +260,10 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.filterOn = true
 			m.filter.Focus()
 			return m, textinput.Blink
+		}
+	default:
+		if m.isList() && !m.details && m.loggedIn() {
+			return m, m.action(key)
 		}
 	}
 	return m, nil
@@ -326,6 +344,10 @@ func (m *model) View() string {
 	switch {
 	case m.login != nil:
 		body = m.login.view()
+	case m.rev != nil:
+		body = m.reviewView()
+	case m.prm != nil:
+		body = m.promptView()
 	case m.help:
 		body = helpLines
 	default:
@@ -432,6 +454,8 @@ func (m *model) footer() string {
 		if !m.data.at.IsZero() {
 			status += stDim.Render(fmt.Sprintf(" (data of %s ago)", short(m.o.Now().Sub(m.data.at))))
 		}
+	case m.notice != "":
+		status = m.notice
 	case m.loading:
 		status = stDim.Render("loading …")
 	case !m.data.at.IsZero():
@@ -444,10 +468,19 @@ func (m *model) footer() string {
 	switch {
 	case m.login != nil:
 		keys = "enter log in · tab next field · ctrl+r recovery code · esc cancel"
+	case m.rev != nil && m.rev.stepUp != nil:
+		keys = "enter step-up · tab next field · esc back"
+	case m.rev != nil:
+		keys = "y apply · n cancel"
+	case m.prm != nil:
+		keys = "enter review · esc cancel"
 	case m.details:
 		keys = "esc back · j/k scroll"
 	case m.isList():
 		keys = "j/k move · enter details · / filter · " + keys
+		if a := actionKeys[m.active]; a != "" && m.loggedIn() {
+			keys = a + " · " + keys
+		}
 	}
 	return truncate(status, m.w) + "\n" + truncate(stDim.Render(keys), m.w)
 }
@@ -462,9 +495,12 @@ var helpLines = []string{
 	"  /                       filter the rows (esc clears)",
 	"  r                       refresh now (else every 5 seconds)",
 	"  L                       log in",
+	"  Devices: a approve, x reject (pending), R revoke, n rename",
+	"  Users: d disable, e enable",
+	"  Each change shows the review first; y applies it, n cancels.",
 	"  q, ctrl+c               stop",
 	"",
-	"The rare setup tasks (users, roles, tokens for other users, rollback, break-glass) are in the CLI:",
+	"The rare setup tasks (new users, roles, tokens for other users, rollback, break-glass) are in the CLI:",
 	"magrathea admin -h, magrathea change -h.",
 }
 

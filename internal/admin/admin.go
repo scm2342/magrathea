@@ -98,41 +98,64 @@ func (c *Client) User(ctx context.Context) (string, error) {
 func (c *Client) NewID(prefix string) (string, error) { return ids.New(prefix, c.Now()) }
 
 // Submit makes a change set with the operations on the current revision, signs and approves it, and submits it.
-// It returns the new revision.
+// It returns the new revision. Before the signature, Confirm (if set) gets the review.
 func (c *Client) Submit(ctx context.Context, ops ...*raftv1.Operation) (uint64, error) {
-	user, err := c.User(ctx)
+	p, err := c.Prepare(ctx, ops...)
 	if err != nil {
 		return 0, err
 	}
+	if c.Confirm != nil {
+		if err := c.Confirm(p.Effects); err != nil {
+			return 0, err
+		}
+	}
+	return p.Submit(ctx)
+}
+
+// Prepared is a change set before the signature: the operations with the review of the node (plans/19).
+type Prepared struct {
+	c       *Client
+	ops     []*raftv1.Operation
+	Effects *apiv1.Effects
+	Base    uint64 // the base revision of the review
+}
+
+// Prepare asks the node for the review of the operations at the current revision (PreviewChangeSet).
+func (c *Client) Prepare(ctx context.Context, ops ...*raftv1.Operation) (*Prepared, error) {
 	var prev *connect.Response[apiv1.PreviewChangeSetResponse]
 	if err := c.change(ctx, func(s apiv1connect.ChangeServiceClient) error {
 		var err error
 		prev, err = s.PreviewChangeSet(ctx, connect.NewRequest(&apiv1.PreviewChangeSetRequest{Operations: ops}))
 		return err
 	}); err != nil {
-		return 0, err
+		return nil, err
 	}
-	if c.Confirm != nil {
-		if err := c.Confirm(prev.Msg.GetEffects()); err != nil {
-			return 0, err
-		}
+	return &Prepared{c: c, ops: ops, Effects: prev.Msg.GetEffects(), Base: prev.Msg.GetBaseRevision()}, nil
+}
+
+// Submit signs the change set and its approval with the effects of the review, and submits it. The session of the
+// client at this time is the step-up proof. A change set that needs more approvals returns *ProposedError.
+func (p *Prepared) Submit(ctx context.Context) (uint64, error) {
+	c := p.c
+	user, err := c.User(ctx)
+	if err != nil {
+		return 0, err
 	}
 	now := c.Now()
 	id, err := c.NewID(ids.ChangeSet)
 	if err != nil {
 		return 0, err
 	}
-	base := prev.Msg.GetBaseRevision()
 	cs, err := c.dev.Sign(ctx, sign.PurposeChangeSet, &raftv1.ChangeSet{Version: 1, Id: id, NetworkId: c.networkID,
-		BaseRevision: base, Operations: ops, AuthorUserId: user, CreatedMs: now.UnixMilli(),
+		BaseRevision: p.Base, Operations: p.ops, AuthorUserId: user, CreatedMs: now.UnixMilli(),
 		ExpiresMs: now.Add(ProposalLifetime).UnixMilli()}, c.Session)
 	if err != nil {
 		return 0, err
 	}
 	h := sha256.Sum256(cs.GetBody())
 	// The approval signs the effects of the review, with the session as the step-up proof (plans/19).
-	ap, err := c.dev.Sign(ctx, sign.PurposeApproval, &raftv1.Approval{Version: 1, ChangeSetHash: h[:], BaseRevision: base,
-		EffectsHash: prev.Msg.GetEffects().GetEffectsHash(), Decision: raftv1.Approval_DECISION_APPROVE, UserId: user,
+	ap, err := c.dev.Sign(ctx, sign.PurposeApproval, &raftv1.Approval{Version: 1, ChangeSetHash: h[:], BaseRevision: p.Base,
+		EffectsHash: p.Effects.GetEffectsHash(), Decision: raftv1.Approval_DECISION_APPROVE, UserId: user,
 		TimeMs: now.UnixMilli(), Session: c.Session}, c.Session)
 	if err != nil {
 		return 0, err

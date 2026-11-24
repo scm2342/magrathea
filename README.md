@@ -384,10 +384,13 @@ terminal.
   also the login of the CLI.
 - Keys: `1` … `8` or `tab` select a view, `j`/`k` move, `enter` shows the details, `/` filters, `r` refreshes (else
   every 5 seconds), `?` shows the help, `q` stops.
+- Actions: in Devices, `a` approves a pending or quarantined device (compare the verification code), `x` rejects
+  it, `R` revokes a device and `n` renames it. In Users, `d` disables and `e` enables a user. Each action shows
+  the review first (risk class and effects); `y` applies it, `n` cancels. When the change needs a step-up, the TUI
+  asks for the password and the TOTP code. A change that needs a second admin becomes a proposal.
 
-The TUI only shows data now. The actions (approve, reject, revoke, rename, the policy edit, "add device") come in
-the next steps of release 0.3; until then, use the CLI. Unit tests cover the TUI; the VM test comes with release
-0.3.
+The decisions on proposals, the policy edit and "add device" come in the next steps of release 0.3; until then,
+use the CLI. Unit tests cover the TUI; the VM test comes with release 0.3.
 
 ## Monitoring
 

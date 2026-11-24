@@ -13,6 +13,7 @@ type loginForm struct {
 	fields   [2]textinput.Model // password, code
 	focus    int
 	recovery bool
+	stepUp   bool // the step-up of the session: password and TOTP code, no recovery code
 	busy     bool
 	err      string
 }
@@ -38,8 +39,12 @@ func (f *loginForm) codeLabel() string {
 }
 
 func (f *loginForm) view() []string {
+	title := "Log in as " + f.login
+	if f.stepUp {
+		title = "Step-up for " + f.login + ": this change needs a login in the last 10 minutes"
+	}
 	out := []string{
-		stTitle.Render("Log in as " + f.login),
+		stTitle.Render(title),
 		"",
 		"  Password:      " + f.fields[0].View(),
 		"  " + pad(f.codeLabel()+":", 15) + f.fields[1].View(),
@@ -50,6 +55,9 @@ func (f *loginForm) view() []string {
 		out = append(out, stDim.Render("  logging in …"))
 	case f.err != "":
 		out = append(out, stErr.Render("  "+f.err))
+	}
+	if f.stepUp {
+		return append(out, "", stDim.Render("  enter: step-up and apply · esc: back to the review"))
 	}
 	return append(out, "", stDim.Render("  Without a login, only the view \"This device\" has data."))
 }
@@ -69,24 +77,11 @@ func (m *model) updateLogin(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if f.busy {
 			return m, nil
 		}
-		switch k.String() {
-		case "esc":
+		switch {
+		case k.String() == "esc":
 			m.login, m.skipped = nil, true
 			return m, nil
-		case "ctrl+r":
-			f.recovery = !f.recovery
-			f.fields[1].SetValue("")
-			return m, nil
-		case "tab", "shift+tab", "up", "down":
-			f.fields[f.focus].Blur()
-			f.focus = 1 - f.focus
-			return m, f.fields[f.focus].Focus()
-		case "enter":
-			if f.focus == 0 {
-				f.fields[0].Blur()
-				f.focus = 1
-				return m, f.fields[1].Focus()
-			}
+		case k.String() == "enter" && f.focus == 1:
 			f.busy, f.err = true, ""
 			b, ctx, timeout, onLogin := m.b, m.ctx, m.o.Timeout, m.o.OnLogin
 			login, password, code, recovery := f.login, f.fields[0].Value(), f.fields[1].Value(), f.recovery
@@ -104,6 +99,8 @@ func (m *model) updateLogin(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				return loginDoneMsg{err}
 			}
+		default:
+			return m.formKey(f, k)
 		}
 	}
 	var cmd tea.Cmd
@@ -124,4 +121,23 @@ func (m *model) loginDone(msg loginDoneMsg) (tea.Model, tea.Cmd) {
 	}
 	m.login, m.noAuth = nil, false
 	return m, m.refresh()
+}
+
+// formKey handles the keys of a login or step-up form, except esc and the submit.
+func (m *model) formKey(f *loginForm, k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch k.String() {
+	case "ctrl+r":
+		if !f.stepUp {
+			f.recovery = !f.recovery
+			f.fields[1].SetValue("")
+		}
+		return m, nil
+	case "tab", "shift+tab", "up", "down", "enter":
+		f.fields[f.focus].Blur()
+		f.focus = 1 - f.focus
+		return m, f.fields[f.focus].Focus()
+	}
+	var cmd tea.Cmd
+	f.fields[f.focus], cmd = f.fields[f.focus].Update(k)
+	return m, cmd
 }
