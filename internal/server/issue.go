@@ -11,6 +11,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -40,12 +41,7 @@ type deviceInfo struct {
 
 // certName returns the name of the operational certificate (plans/02, plans/10): <device>.<login>.<zone> for a
 // device of a user, <device>.<zone> for a service device.
-func (d *deviceInfo) certName(zone string) string {
-	if d.ownerLogin != "" {
-		return d.name + "." + d.ownerLogin + "." + zone
-	}
-	return d.name + "." + zone
-}
+func (d *deviceInfo) certName(zone string) string { return statemodel.CertName(d.name, d.ownerLogin, zone) }
 
 // loadDevice reads a device and the groups of its operational certificate from q.
 func loadDevice(ctx context.Context, q querier, id string) (*deviceInfo, error) {
@@ -79,38 +75,7 @@ func loadDevice(ctx context.Context, q querier, id string) (*deviceInfo, error) 
 		d.bootstrapLifetime = time.Duration(boot.Int64) * time.Millisecond
 		d.strictOutbound = strict.Bool
 	}
-	list := func(query string, args ...any) ([]string, error) {
-		rows, err := q.QueryContext(ctx, query, args...)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		var out []string
-		for rows.Next() {
-			var g string
-			if err := rows.Scan(&g); err != nil {
-				return nil, err
-			}
-			out = append(out, g)
-		}
-		return out, rows.Err()
-	}
-	profileGroups, err := list(`SELECT g.name FROM profile_groups pg JOIN groups g ON g.id = pg.group_id
-		WHERE pg.profile_id = ? AND g.deleted_ms IS NULL`, d.profile)
-	if err != nil {
-		return nil, err
-	}
-	deviceGroups, err := list(`SELECT g.name FROM device_groups dg JOIN groups g ON g.id = dg.group_id
-		WHERE dg.device_id = ? AND g.deleted_ms IS NULL`, d.id)
-	if err != nil {
-		return nil, err
-	}
-	ownerGroups, err := list(`SELECT g.name FROM user_groups ug JOIN groups g ON g.id = ug.group_id
-		WHERE ug.user_id = ? AND g.deleted_ms IS NULL`, d.ownerUser)
-	if err != nil {
-		return nil, err
-	}
-	if d.groups, err = pki.OperationalGroups(profileGroups, deviceGroups, ownerGroups, d.ownerLogin); err != nil {
+	if d.groups, err = statemodel.Groups(ctx, q, d.id, d.profile, d.ownerUser, d.ownerLogin); err != nil {
 		return nil, err
 	}
 	return d, nil

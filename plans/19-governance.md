@@ -40,6 +40,13 @@ changed hosts.
 
 The admin can make the rules stricter (11): this setting comes after 0.2; 0.2 uses these defaults.
 
+Technical defaults (step 0.2b): the FSM and the preview calculate the effects with one function
+(`fsm.Preview`, and `runOperations` in `ApplyChangeSet` version 2): the same operation code in the transaction of
+the change set, the compiler model from `internal/statemodel` (also used by the server for the configurations)
+before and after the operations. The API port is a setting of each node, not part of the state: the effects use
+the canonical port 4242 (`statemodel.CanonicalAPIPort`), so that the effects hash is the same on each node. The
+preview runs in a transaction that it rolls back.
+
 ## Approvals and the step-up
 
 | Class | Approvals |
@@ -78,9 +85,10 @@ The admin can make the rules stricter (11): this setting comes after 0.2; 0.2 us
 
 ## CLI
 
-- `admin …` and `change rollback` show the effects and the risk class before the submission (`PreviewChangeSet`)
-  and ask for a confirmation (`-yes` for automation). A change set that needs more approvals becomes a proposal:
-  the CLI shows its ID.
+- `admin …` and `change rollback` show the effects and the risk class before the submission (`PreviewChangeSet`). In an
+  interactive terminal (stdin and stdout), they ask for a confirmation (`-yes`: no question); else (scripts, tests),
+  they show the review and continue. The question is for the ease of use; the FSM checks the approvals. A change set
+  that needs more approvals becomes a proposal: the CLI shows its ID.
 - `magrathea change list -proposed`, `change show <id>` (operations, effects, risk class, approvals),
   `change approve <id>`, `change reject <id>`.
 - `magrathea change approve -root-key <file> <id>`: break-glass on a machine with the root key file (asks for the

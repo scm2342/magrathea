@@ -131,7 +131,11 @@ func TestCLIFlow(t *testing.T) {
 	if err := os.WriteFile(policy, []byte("allow from user:alice to device:db icmp, tcp/22\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	adm("policy", "set", policy)
+	// The review of plans/19: risk class, reachability diff and the changed hosts, before the change set.
+	if out := adm("policy", "set", policy); !strings.Contains(out, "Review: risk medium") ||
+		!strings.Contains(out, "gets icmp on 1 host") || !strings.Contains(out, "New configuration:") || !strings.Contains(out, "db") {
+		t.Errorf("review of the policy change:\n%s", out)
+	}
 	if out := adm("policy", "show"); !strings.Contains(out, "device:db") {
 		t.Errorf("policy show:\n%s", out)
 	}

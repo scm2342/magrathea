@@ -1,0 +1,228 @@
+package fsm
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/policy"
+	"github.com/scm2342/magrathea/internal/statemodel"
+)
+
+// Risk is the risk class of a change set (plans/11, plans/19).
+type Risk int
+
+// Risk classes.
+const (
+	RiskLow Risk = iota + 1
+	RiskMedium
+	RiskHigh
+	RiskCritical
+)
+
+func (r Risk) String() string {
+	switch r {
+	case RiskLow:
+		return "low"
+	case RiskMedium:
+		return "medium"
+	case RiskHigh:
+		return "high"
+	case RiskCritical:
+		return "critical"
+	}
+	return "unknown"
+}
+
+// Thresholds of plans/19.
+const (
+	manyHosts       = 10 // added grants on this many hosts (or on more than half of the hosts): high
+	manyRevocations = 5  // revocations in one change set: high
+)
+
+// Review is the result of the operations of a change set: the effects (plans/17) and the risk class.
+type Review struct {
+	Effects      *policy.Effects
+	Risk         Risk
+	BaseRevision uint64 // the revision that the review is based on (Preview)
+}
+
+// compiled is the compiler model and output of the state at one moment.
+type compiled struct {
+	model *policy.Model
+	out   *policy.Output
+}
+
+// compileState compiles the policy of the state with the canonical API port (statemodel.CanonicalAPIPort). A policy
+// that does not parse compiles as an empty policy, as in the server (deny is the safe default).
+func compileState(ctx context.Context, q statemodel.Querier, networkID string) (*compiled, error) {
+	var zone string
+	if err := q.QueryRowContext(ctx, `SELECT dns_zone FROM networks WHERE id = ?`, networkID).Scan(&zone); err != nil {
+		return nil, err
+	}
+	model, err := statemodel.Model(ctx, q, networkID, zone, statemodel.CanonicalAPIPort)
+	if err != nil {
+		return nil, err
+	}
+	text, err := statemodel.Policy(ctx, q, networkID)
+	if err != nil {
+		return nil, err
+	}
+	pol, err := policy.Parse(text)
+	if err != nil {
+		pol = &policy.Policy{}
+	}
+	out, err := policy.Compile(pol, model)
+	if err != nil {
+		return nil, err
+	}
+	return &compiled{model: model, out: out}, nil
+}
+
+// runOperations applies the operations of a change set in its transaction and returns the review: the effects
+// (the compiled state before and after) and the risk class. The invariants and the policy are checked after all
+// operations. ApplyChangeSet version 2 and Preview use it.
+func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) (*Review, []*raftv1.Operation, bool, error) {
+	before, err := compileState(ctx, c.tx, c.net.id)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	// The undo operations (rollback, plans/11): the inverse of each operation from the state before it.
+	var undo []*raftv1.Operation
+	reversible := true
+	for i, op := range ops {
+		inv, ok, err := c.inverse(ctx, op)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		reversible = reversible && ok
+		if ok {
+			undo = append([]*raftv1.Operation{inv}, undo...)
+		}
+		if err := c.operation(ctx, op); err != nil {
+			if r := asRejection(err); r != nil {
+				return nil, nil, false, reject("operation %d: %s", i, r.reason)
+			}
+			return nil, nil, false, err
+		}
+	}
+	if err := checkInvariants(ctx, c.apply, c.net.id); err != nil {
+		return nil, nil, false, err
+	}
+	if c.policyChanged {
+		if err := c.checkPolicy(ctx); err != nil {
+			return nil, nil, false, err
+		}
+	}
+	after, err := compileState(ctx, c.tx, c.net.id)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	eff := policy.Diff(before.model, before.out, after.model, after.out)
+	return &Review{Effects: eff, Risk: max(c.operationsRisk(ops), effectsRisk(eff, len(after.model.Hosts)))}, undo,
+		reversible, nil
+}
+
+// operationsRisk is the highest risk class of the operations (plans/19).
+func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
+	risk := RiskLow
+	revocations := 0
+	for _, op := range ops {
+		r := RiskMedium
+		switch v := op.GetOp().(type) {
+		case *raftv1.Operation_RenameDevice, *raftv1.Operation_CreateGroup, *raftv1.Operation_RevokeToken,
+			*raftv1.Operation_SetPolicy: // SetPolicy: from the effects
+			r = RiskLow
+		case *raftv1.Operation_CreateToken:
+			t := v.CreateToken
+			switch {
+			case t.GetKind() == "user" && t.GetUserId() == c.author && t.GetMaxUses() == 1:
+				r = RiskLow
+			case t.GetKind() == "profile" && t.GetApprovalMode() == "auto" && t.GetMaxUses() != 1:
+				r = RiskHigh
+			}
+		case *raftv1.Operation_SetDeviceState:
+			if v.SetDeviceState.GetState() == "revoked" {
+				revocations++
+			}
+		case *raftv1.Operation_SetUserState:
+			if v.SetUserState.GetState() == "disabled" {
+				r = RiskHigh
+			}
+		case *raftv1.Operation_CreateUser:
+			if len(v.CreateUser.GetRoles()) > 0 {
+				r = RiskCritical
+			}
+		case *raftv1.Operation_SetUserRoles:
+			r = RiskCritical
+		}
+		risk = max(risk, r)
+	}
+	if revocations >= manyRevocations {
+		risk = max(risk, RiskHigh)
+	}
+	return risk
+}
+
+// effectsRisk is the risk class of the effects (plans/19): no added grants: low; added grants on fewer than
+// manyHosts hosts (the hosts of the added grants and the hosts with a changed certificate): medium; on manyHosts or
+// more, or on more than half of the hosts: high.
+func effectsRisk(e *policy.Effects, hosts int) Risk {
+	if len(e.Added) == 0 {
+		return RiskLow
+	}
+	affected := map[string]bool{}
+	for _, g := range e.Added {
+		affected[g.Host] = true
+	}
+	for _, h := range e.Certs {
+		affected[h] = true
+	}
+	if len(affected) >= manyHosts || 2*len(affected) > hosts {
+		return RiskHigh
+	}
+	return RiskMedium
+}
+
+// ErrPreview is the error of Preview when the FSM would reject the operations; errors.As gives the reason.
+var ErrPreview = errors.New("fsm: the change set would be rejected")
+
+// PreviewError is the rejection of Preview.
+type PreviewError struct{ Reason string }
+
+func (e *PreviewError) Error() string { return "rejected: " + e.Reason }
+func (e *PreviewError) Unwrap() error { return ErrPreview }
+
+// Preview calculates the review of operations by author at the current state, with the same code as
+// ApplyChangeSet, in a transaction that it rolls back (plans/19). It changes nothing.
+func Preview(ctx context.Context, db *sql.DB, author string, ops []*raftv1.Operation, nowMs int64) (*Review, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	a := &apply{tx: tx}
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	roles, err := userRoles(ctx, a, author)
+	if err != nil {
+		return nil, err
+	}
+	current, _, err := currentRevision(ctx, a, net.id)
+	if err != nil {
+		return nil, err
+	}
+	c := &changeSet{apply: a, net: net, id: "preview", author: author, roles: roles, now: nowMs, revision: current + 1}
+	rv, _, _, err := c.runOperations(ctx, ops)
+	if r := asRejection(err); r != nil {
+		return nil, &PreviewError{Reason: r.reason}
+	}
+	if err != nil {
+		return nil, err
+	}
+	rv.BaseRevision = current
+	return rv, nil
+}

@@ -319,9 +319,11 @@ magrathea admin policy set home.mgpolicy
 ping <overlay address of db>
 ```
 
-`policy set` checks the policy, makes a signed change set, and the server node compiles a Nebula firewall for
-each device. The agents apply it in some seconds. Refer to [plan 17](plans/17-policy-language.md) for the policy
-language (users, devices, groups, port lists and ranges).
+`policy set` first shows a **review**: the risk class (low, medium, high, critical), the reachability change (for
+example, `user:alice gets icmp on 1 host`) and the hosts that get a new configuration or certificate. In a terminal, it
+asks for a confirmation (`-yes`: no question). Then it makes a signed change set, and the server node compiles a Nebula
+firewall for each device. The agents apply it in some seconds. Refer to [plan 17](plans/17-policy-language.md) for the
+policy language (users, devices, groups, port lists and ranges).
 
 ### Later: another server node and lighthouse (not in Phase 1)
 

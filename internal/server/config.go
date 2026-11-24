@@ -15,6 +15,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/policy"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"go.yaml.in/yaml/v3"
 	"google.golang.org/protobuf/proto"
 )
@@ -131,11 +132,10 @@ func (s *Server) build(ctx context.Context, index uint64) (*snapshot, error) {
 		nodes[i].endpoints = eps
 	}
 
-	// Devices and the compiler model.
-	model := &policy.Model{APIPort: s.cfg.APIPort}
-	for _, node := range nodes {
-		model.Hosts = append(model.Hosts, policy.Host{ID: node.id, CertName: node.id, Groups: []string{policy.GroupMember},
-			Operational: true, Server: true})
+	// The compiler model (internal/statemodel: the same model as the effects of the FSM, plans/19).
+	model, err := statemodel.Model(ctx, s.cfg.State, n.id, n.zone, s.cfg.APIPort)
+	if err != nil {
+		return nil, err
 	}
 	ids, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE network_id = ? AND state <> 'revoked' ORDER BY id`, n.id)
 	if err != nil {
@@ -148,14 +148,9 @@ func (s *Server) build(ctx context.Context, index uint64) (*snapshot, error) {
 			return nil, err
 		}
 		rotation[d.id] = d.keyRotation
-		h := policy.Host{ID: d.id, Device: d.name, StrictOutbound: d.strictOutbound, Operational: d.state == "active"}
-		if h.Operational {
-			h.CertName, h.Groups = d.certName(n.zone), d.groups
-		}
-		model.Hosts = append(model.Hosts, h)
 	}
-	var text string
-	if err := s.cfg.State.QueryRowContext(ctx, `SELECT text FROM policies WHERE network_id = ?`, n.id).Scan(&text); err != nil {
+	text, err := statemodel.Policy(ctx, s.cfg.State, n.id)
+	if err != nil {
 		return nil, err
 	}
 	pol, err := policy.Parse(text)

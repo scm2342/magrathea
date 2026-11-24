@@ -12,6 +12,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/tlspin"
 	"google.golang.org/protobuf/proto"
@@ -230,16 +231,50 @@ type changeService struct{ s *Server }
 
 // PreviewChangeSet returns the current revision: the base of a new change set. The effects come with the review
 // (Phase 2, plans/11).
-func (c *changeService) PreviewChangeSet(ctx context.Context, _ *connect.Request[apiv1.PreviewChangeSetRequest]) (*connect.Response[apiv1.PreviewChangeSetResponse], error) {
+func (c *changeService) PreviewChangeSet(ctx context.Context, req *connect.Request[apiv1.PreviewChangeSetRequest]) (*connect.Response[apiv1.PreviewChangeSetResponse], error) {
 	s := c.s
-	if _, err := s.caller(ctx, readRoles); err != nil {
+	// Each user with a session can preview the own change sets; the FSM checks the roles (plans/19).
+	user, err := s.ownerOfCaller(ctx)
+	if err != nil {
 		return nil, err
 	}
-	var rev uint64
-	if err := s.cfg.State.QueryRowContext(ctx, `SELECT max(number) FROM revisions`).Scan(&rev); err != nil {
+	if len(req.Msg.GetOperations()) == 0 {
+		var rev uint64
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT max(number) FROM revisions`).Scan(&rev); err != nil {
+			return nil, err
+		}
+		return connect.NewResponse(&apiv1.PreviewChangeSetResponse{BaseRevision: rev, Effects: &apiv1.Effects{}}), nil
+	}
+	rv, err := fsm.Preview(ctx, s.cfg.State, user, req.Msg.GetOperations(), s.cfg.Now().UnixMilli())
+	var pe *fsm.PreviewError
+	if errors.As(err, &pe) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(pe.Reason))
+	}
+	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&apiv1.PreviewChangeSetResponse{BaseRevision: rev, Effects: &apiv1.Effects{}}), nil
+	eff := apiEffects(ctx, s.cfg.State, rv)
+	return connect.NewResponse(&apiv1.PreviewChangeSetResponse{BaseRevision: rv.BaseRevision, Effects: eff}), nil
+}
+
+// apiEffects is the review of plans/19 for the API: the hash that approvals sign, the risk class, the
+// reachability diff, and the names of the hosts with a new configuration or a new certificate.
+func apiEffects(ctx context.Context, q querier, rv *fsm.Review) *apiv1.Effects {
+	h := rv.Effects.Hash()
+	names := func(ids []string) []string {
+		var out []string
+		for _, id := range ids {
+			var name string
+			if q.QueryRowContext(ctx, `SELECT name FROM devices WHERE id = ? UNION ALL SELECT name FROM nodes WHERE id = ?`,
+				id, id).Scan(&name) != nil {
+				name = id
+			}
+			out = append(out, name)
+		}
+		return out
+	}
+	return &apiv1.Effects{EffectsHash: h[:], RiskClass: apiv1.RiskClass(rv.Risk), ReachabilityDiff: rv.Effects.Summary(),
+		ChangedHosts: names(rv.Effects.Hosts), NewCertificates: names(rv.Effects.Certs)}
 }
 
 // SubmitChangeSet applies a signed change set with its approvals through Raft (ApplyChangeSet). The FSM checks

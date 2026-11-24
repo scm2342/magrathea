@@ -30,6 +30,9 @@ type Client struct {
 	OSUser    string         // operating-system user of this frontend (plans/13)
 	Session   *signv1.Signed // the session, after Login (or loaded by the caller)
 	Now       func() time.Time
+	// Confirm, if set, gets the review of each change set before the signature (plans/19: effects, risk class).
+	// An error stops the change set.
+	Confirm func(*apiv1.Effects) error
 }
 
 // New returns a client that acts through the device.
@@ -99,6 +102,11 @@ func (c *Client) Submit(ctx context.Context, ops ...*raftv1.Operation) (uint64, 
 		return err
 	}); err != nil {
 		return 0, err
+	}
+	if c.Confirm != nil {
+		if err := c.Confirm(prev.Msg.GetEffects()); err != nil {
+			return 0, err
+		}
 	}
 	now := c.Now()
 	id, err := c.NewID(ids.ChangeSet)

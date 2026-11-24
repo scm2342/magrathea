@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -19,9 +21,10 @@ import (
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"golang.org/x/term"
 )
 
-const adminUsage = `usage: magrathea admin [-socket <agent socket>] <command>
+const adminUsage = `usage: magrathea admin [-socket <agent socket>] [-yes] <command>
 
 Commands (Phase 1; each change is a change set, signed with the key of this device and self-approved):
   token create (-profile <name> | -user <login>) [-mode auto|holding|approval] [-uses N] [-valid 24h] [-out <file>]
@@ -51,6 +54,7 @@ func adminMain(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	dir := fs.String("dir", clientDefaultDir(), "state directory of the agent of this device")
 	socket := fs.String("socket", "", "agent socket (default "+defaultSocket+"; the key in -dir if this user can read it)")
+	yes := fs.Bool("yes", false, "apply change sets without a question (the review is still shown)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -64,6 +68,7 @@ func adminMain(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "magrathea admin: %v\n", err)
 		return 1
 	}
+	c.Confirm = reviewer(stdout, *yes)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	err = adminCommand(ctx, c, rest[0], rest[1], rest[2:], stdout, stderr)
@@ -333,3 +338,33 @@ func splitList(s string) []string {
 	return out
 }
 
+// reviewer returns the Confirm hook of the admin client (plans/19): it shows the review of each change set (risk
+// class, effects) and, in an interactive terminal (stdin and stdout), asks for a confirmation unless yes.
+func reviewer(stdout io.Writer, yes bool) func(*apiv1.Effects) error {
+	return func(e *apiv1.Effects) error {
+		risk := strings.ToLower(strings.TrimPrefix(e.GetRiskClass().String(), "RISK_CLASS_"))
+		fmt.Fprintf(stdout, "Review: risk %s\n", risk)
+		for _, l := range e.GetReachabilityDiff() {
+			fmt.Fprintf(stdout, "  %s\n", l)
+		}
+		if h := e.GetChangedHosts(); len(h) > 0 {
+			fmt.Fprintf(stdout, "  New configuration: %s\n", strings.Join(h, ", "))
+		}
+		if c := e.GetNewCertificates(); len(c) > 0 {
+			fmt.Fprintf(stdout, "  New certificate: %s\n", strings.Join(c, ", "))
+		}
+		// Ask only in an interactive terminal: stdin and stdout. A script, or a test that reads the output, gets the
+		// review without a question (a console of a VM is a terminal for stdin).
+		f, ok := stdin.(*os.File)
+		o, ok2 := stdout.(*os.File)
+		if yes || !ok || !ok2 || !term.IsTerminal(int(f.Fd())) || !term.IsTerminal(int(o.Fd())) {
+			return nil
+		}
+		fmt.Fprint(stdout, "Apply this change? [y/N] ")
+		line, _ := bufio.NewReader(f).ReadString('\n')
+		if strings.TrimSpace(strings.ToLower(line)) != "y" {
+			return errors.New("not confirmed; nothing changed")
+		}
+		return nil
+	}
+}

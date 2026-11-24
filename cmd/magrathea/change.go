@@ -20,6 +20,7 @@ func changeMain(args []string, stdout, stderr io.Writer) int {
 	dir := fs.String("dir", clientDefaultDir(), "state directory of the agent of this device")
 	socket := fs.String("socket", "", "agent socket (default "+defaultSocket+")")
 	limit := fs.Uint("n", 20, "number of revisions")
+	yes := fs.Bool("yes", false, "roll back without a question (the review is still shown)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -38,6 +39,7 @@ func changeMain(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
+	c.Confirm = reviewer(stdout, *yes)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	switch fs.Arg(0) {
