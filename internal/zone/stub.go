@@ -108,11 +108,11 @@ func (s *Stub) listenOn(addr string) ([]*dns.Server, error) {
 func (s *Stub) Close() { _ = s.Sync(nil, 0) }
 
 // Run serves until ctx ends: it reads the file with load every interval or after a signal on changed, and keeps
-// the listeners on its addresses. logErr gets each new error.
+// the listeners on its addresses. logErr gets each new error, logListen each new list of addresses that serve.
 func (s *Stub) Run(ctx context.Context, load func() *File, port int, interval time.Duration, changed <-chan struct{},
-	logErr func(error)) {
+	logErr func(error), logListen func([]string)) {
 	defer s.Close()
-	var last string
+	var last, lastListen string
 	for {
 		f := load()
 		s.Set(f)
@@ -128,6 +128,10 @@ func (s *Stub) Run(ctx context.Context, load func() *File, port int, interval ti
 			logErr(errors.New(msg))
 		}
 		last = msg
+		if _, _, listen, _ := s.Status(); strings.Join(listen, " ") != lastListen {
+			lastListen = strings.Join(listen, " ")
+			logListen(listen)
+		}
 		select {
 		case <-ctx.Done():
 			return

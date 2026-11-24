@@ -5,11 +5,12 @@ authority, issues and renews the certificates, compiles one central firewall pol
 devices. It runs next to the lighthouses and has the same resilience as Nebula: the tunnels continue when
 Magrathea is not available.
 
-**Status: release 0.3 (Phase 1, and the first part of Phase 2).** One server node, Linux, command line and terminal
+**Status: release 0.4 (Phase 1, and the first part of Phase 2).** One server node, Linux, command line and terminal
 frontend. Phase 1 replaces `nebula-cert` and the manual distribution of certificates and configurations. Release
 0.2 adds more users and roles, a review with the effects of each change, step-up and four-eyes. Release 0.3 adds the
-TUI (`magrathea tui`). DNS, more than one node and other platforms come in later releases (refer to
-[the roadmap](plans/05-roadmap.md)). Do not use this release for production networks yet.
+TUI (`magrathea tui`). Release 0.4 adds the overlay DNS with systemd-resolved. The MCP server, more than one node and
+other platforms come in later releases (refer to [the roadmap](plans/05-roadmap.md)). Do not use this release for
+production networks yet.
 
 ## Contents
 
@@ -42,6 +43,9 @@ TUI (`magrathea tui`). DNS, more than one node and other platforms come in later
   users with the roles `owner`, `admin`, `approver` and `viewer`.
 - **TUI** (0.3): `magrathea tui` for the daily tasks: the devices (pending first), users, policy, certificates,
   audit log and proposals, with the same review and step-up as the CLI. "Add device" shows a QR code.
+- **Overlay DNS** (0.4): each device resolves `<device>.<login>.<zone>` and the admin records through
+  systemd-resolved; it knows only the names of the hosts that it can reach. The names resolve also without a server
+  node.
 - **Local users**: password, TOTP and recovery codes. Sessions are bound to the device and the operating-system
   user.
 - **Resilience**: last-known-good configurations, a rollback when a new configuration breaks the connection to
@@ -375,7 +379,7 @@ can not be rolled back; enroll the device again with a new token.
 ### Overlay DNS
 
 With systemd-resolved, each device resolves the names of the overlay zone (`<network>.internal`, for example
-`home.internal`). Release 0.4 is in development; the VM test of the whole path comes with it.
+`home.internal`). The VM test `dns` covers the whole path on NixOS; other distributions are not tested.
 
 - Names: `<device>.<login>.<zone>` for the devices of users, `<device>.<zone>` for the devices of profiles,
   `<node>.<zone>` for the server nodes, and the admin records (`magrathea admin dns record …`). An admin record

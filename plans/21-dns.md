@@ -102,4 +102,6 @@ Thus, a device can not list the devices of the network that it can not reach.
   writes it for a device (`/etc/polkit-1/rules.d`, with `-runtime` `/run/polkit-1/rules.d`), `uninstall` removes
   it, and the NixOS module uses the same file (`security.polkit.extraConfig`). The status runs `resolvectl status
   <dev>` (read only) and says whether resolved has the stub resolver and the domain.
-- 0.4e: VM test `dns`, documentation (README, slides), release 0.4.0.
+- 0.4e (done): VM test `dns`, documentation (README, slides), release 0.4.0. The VM test found that dhcpcd (through
+  resolvconf) removed the link DNS of `mg0`: the keeper now reads the state of resolved in each step and sets it
+  again, and the NixOS module tells dhcpcd not to manage the Nebula interface.

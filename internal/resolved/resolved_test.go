@@ -13,28 +13,56 @@ import (
 	"github.com/scm2342/magrathea/internal/zone"
 )
 
-// TestKeeper: the keeper sets the link DNS once for each dns.json and interface; again after a new interface (a
-// restart of Nebula) or a new zone; it reverts once in the mode off; it does nothing without dns.json.
+// fakeResolved is resolvectl with the link state of one interface.
+type fakeResolved struct {
+	servers, domains []string
+	calls            []string // the changes (not status)
+	fail             bool
+}
+
+func (r *fakeResolved) run(_ context.Context, args ...string) ([]byte, error) {
+	if args[0] == "status" {
+		out := "Link 4 (" + args[1] + ")\n    Current Scopes: DNS\n"
+		if len(r.servers) > 0 {
+			out += "       DNS Servers: " + r.servers[0] + "\n"
+			for _, s := range r.servers[1:] {
+				out += "                    " + s + "\n" // resolvectl continues a list on lines without a label
+			}
+		}
+		if len(r.domains) > 0 {
+			out += "        DNS Domain: " + strings.Join(r.domains, " ") + "\n"
+		}
+		return []byte(out + "     Default Route: no\n"), nil
+	}
+	r.calls = append(r.calls, strings.Join(args, " "))
+	if r.fail {
+		return nil, errors.New("Access denied")
+	}
+	switch args[0] {
+	case "dns":
+		r.servers = args[2:]
+	case "domain":
+		r.domains = args[2:]
+	case "revert":
+		r.servers, r.domains = nil, nil
+	}
+	return nil, nil
+}
+
+// TestKeeper: the keeper sets the link DNS when resolved does not have it: at the start, after a reset by another
+// program or a new interface; not for a new record; it reverts once in the mode off; nothing without dns.json.
 func TestKeeper(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), zone.FileName)
-	var calls []string
-	fail := false
-	idx, idxErr := 5, error(nil)
-	k := &Keeper{Path: path, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Exec: func(_ context.Context, args ...string) ([]byte, error) {
-			calls = append(calls, strings.Join(args, " "))
-			if fail {
-				return nil, errors.New("Access denied")
-			}
-			return nil, nil
-		},
-		Index: func(string) (int, error) { return idx, idxErr }}
+	r := &fakeResolved{}
+	idxErr := error(nil)
+	k := &Keeper{Path: path, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Exec: r.run,
+		Index: func(string) (int, error) { return 4, idxErr }}
 	step := func(want ...string) {
 		t.Helper()
-		calls = nil
+		r.calls = nil
 		err := k.Step(ctx)
-		if got := strings.Join(calls, "; "); got != strings.Join(want, "; ") {
+		if got := strings.Join(r.calls, "; "); got != strings.Join(want, "; ") {
 			t.Fatalf("calls %q, want %q (error %v)", got, want, err)
 		}
 	}
@@ -44,26 +72,29 @@ func TestKeeper(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	set := []string{"dns mg0 10.87.0.2 fd00::2", "domain mg0 ~home.internal"}
 	step() // no dns.json: nothing
 	f := &zone.File{Mode: zone.ModeSplit, Zone: "home.internal", Dev: "mg0", Addresses: []string{"10.87.0.2", "fd00::2"}}
 	write(f)
 	idxErr = errors.New("no such interface")
 	step() // the interface does not exist yet
 	idxErr = nil
-	step("dns mg0 10.87.0.2 fd00::2", "domain mg0 ~home.internal")
-	step() // no change
+	step(set...)
+	step() // resolved has it
 	f.Records = []zone.Record{{Name: "gitlab.home.internal", Type: "A", Value: "10.87.0.30", TTL: 300}}
 	write(f)
-	step() // a new view with the same zone and addresses: resolved does not change
-	idx = 6
-	step("dns mg0 10.87.0.2 fd00::2", "domain mg0 ~home.internal") // a new interface lost the link DNS
+	step()          // a new view with the same zone and addresses
+	r.servers = nil // another program (dhcpcd through resolvconf) removed the servers
+	step(set...)
+	r.servers, r.domains = nil, nil // a new interface
+	step(set...)
 	// An error (no polkit rule): the keeper tries again at the next step.
-	idx, fail = 7, true
+	r.servers, r.fail = nil, true
 	if err := k.Step(ctx); err == nil || !strings.Contains(err.Error(), "Access denied") {
 		t.Fatalf("error %v", err)
 	}
-	fail = false
-	step("dns mg0 10.87.0.2 fd00::2", "domain mg0 ~home.internal")
+	r.fail = false
+	step(set...)
 	write(&zone.File{Mode: zone.ModeOff, Reason: "turned off", Dev: "mg0"})
 	step("revert mg0")
 	step()
@@ -71,26 +102,32 @@ func TestKeeper(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"mode":"split","zone":"~.","dev":"mg0","addresses":["10.87.0.2"]}`), 0o640); err != nil {
 		t.Fatal(err)
 	}
-	calls = nil
-	if err := k.Step(ctx); err == nil || len(calls) != 0 {
-		t.Fatalf("bad dns.json: %v, calls %v", err, calls)
+	r.calls = nil
+	if err := k.Step(ctx); err == nil || len(r.calls) != 0 {
+		t.Fatalf("bad dns.json: %v, calls %v", err, r.calls)
 	}
 }
 
 func TestCheck(t *testing.T) {
 	ctx := context.Background()
-	f := &zone.File{Mode: zone.ModeSplit, Zone: "home.internal", Dev: "mg0", Addresses: []string{"10.87.0.2"}}
-	status := func(out string, err error) Runner {
-		return func(context.Context, ...string) ([]byte, error) { return []byte(out), err }
-	}
-	if ok, why := Check(ctx, f, status("Link 5 (mg0)\n  DNS Servers: 10.87.0.2\n  DNS Domain: ~home.internal\n", nil)); !ok {
+	f := &zone.File{Mode: zone.ModeSplit, Zone: "home.internal", Dev: "mg0", Addresses: []string{"10.87.0.1", "fd00::1"}}
+	r := &fakeResolved{servers: []string{"10.87.0.1", "fd00::1"}, domains: []string{"~home.internal"}}
+	if ok, why := Check(ctx, f, r.run); !ok {
 		t.Errorf("set: %s", why)
 	}
-	if ok, why := Check(ctx, f, status("Link 5 (mg0)\n  Current Scopes: none\n", nil)); ok || !strings.Contains(why, "log of magrathea nebula") {
-		t.Errorf("not set: %v %s", ok, why)
+	// 10.87.0.1 is not 10.87.0.16.
+	r.servers = []string{"10.87.0.16", "fd00::1"}
+	if ok, why := Check(ctx, f, r.run); ok || !strings.Contains(why, "10.87.0.1 ") {
+		t.Errorf("another address: %v %s", ok, why)
 	}
-	if ok, why := Check(ctx, f, status("", errors.New(`exec: "resolvectl": executable file not found in $PATH`))); ok ||
-		!strings.Contains(why, "not installed") {
+	r.servers, r.domains = []string{"10.87.0.1", "fd00::1"}, []string{"~home.internal.example"}
+	if ok, why := Check(ctx, f, r.run); ok || !strings.Contains(why, "domain") {
+		t.Errorf("another domain: %v %s", ok, why)
+	}
+	missing := func(context.Context, ...string) ([]byte, error) {
+		return nil, errors.New(`exec: "resolvectl": executable file not found in $PATH`)
+	}
+	if ok, why := Check(ctx, f, missing); ok || !strings.Contains(why, "not installed") {
 		t.Errorf("no resolved: %v %s", ok, why)
 	}
 }

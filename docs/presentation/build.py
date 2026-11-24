@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phase 1, releases 0.2 (governance) and 0.3 (TUI) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phase 1, releases 0.2 (governance), 0.3 (TUI), 0.4 (DNS) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -643,6 +643,35 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     "Add device: a token for your next device as a QR code; without a role in the mode approval (question 85)",
     "!Only in the CLI",
     "New users, roles, other tokens, rollback, break-glass",
+], size=13)
+
+# 5e5 DNS
+s = new_slide("Overlay DNS with systemd-resolved", "release 0.4, plan 21")
+steps = [("application", "db.alice.home.internal?"), ("systemd-resolved", "~home.internal → mg0"),
+         ("agent stub", "own overlay IP :53, zone view"), ("answer", "A / AAAA / CNAME, authoritative")]
+bw = Inches(2.75)
+for i, (title, text) in enumerate(steps):
+    x = MARGIN + i * (bw + Inches(0.35))
+    box(s, x, BODY_TOP, bw, Inches(1.0), [title, text], fill=TEAL_LIGHT if i % 2 else SAND_LIGHT,
+        line=TEAL if i % 2 else SAND, size=14)
+    if i < len(steps) - 1:
+        arrow(s, x + bw, BODY_TOP + Inches(0.5), x + bw + Inches(0.35), BODY_TOP + Inches(0.5), color=NAVY)
+add_text(s, MARGIN, BODY_TOP + Inches(1.3), Inches(6.2), Inches(4.0), [
+    "!Names",
+    "<device>.<login>.<zone>, <device>.<zone> (profiles), <node>.<zone>",
+    "Admin records A, AAAA, CNAME: magrathea admin dns record add|list|remove",
+    "Filtered view: only the hosts that the device can reach under the policy",
+    "!Resilience",
+    "The zone view comes with the configuration; the names resolve also without a server node",
+], size=13)
+add_text(s, Inches(7.1), BODY_TOP + Inches(1.3), Inches(5.63), Inches(4.0), [
+    "!Privileges (spike resolved)",
+    "Agent: only CAP_NET_BIND_SERVICE (stub on port 53)",
+    "magrathea nebula: resolvectl through a polkit rule for magrathea-nebula only",
+    "magrathea up: the root parent sets resolved",
+    "!Tested",
+    "VM tests spike-resolved and dns (policy view, admin records, node down, Nebula restart)",
+    "Found by the VM test: dhcpcd removed the link DNS; the keeper sets it again",
 ], size=13)
 
 # 5f More lighthouses
@@ -1164,7 +1193,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phase 1 + releases 0.2, 0.3", "v0.1.1 released; 0.2.0, 0.3.0 ready"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phase 1 + releases 0.2–0.4", "v0.1.1 released; 0.2–0.4 ready"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1172,17 +1201,16 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "One server node: CA, Raft + SQLite, policy compiler, API",
     "Enrollment, renewal, revocation, key rotation, bootstrap fallback",
     "Signed change sets, revisions, rollback, audit log",
-    "Owner with password, TOTP, recovery codes; CLI through the agent socket",
+    "Password, TOTP, recovery codes; CLI through the agent socket",
     "Rate limits, metrics, health, dead-man rollback, clock correction",
-    "Release 0.2: users and roles, review with effects, risk classes, step-up, four-eyes, break-glass",
-    "Release 0.3: the TUI (views, badge, actions with review and step-up, policy edit, add device with QR code)",
-    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance, tui",
+    "0.2: users, roles, review with effects, step-up, four-eyes; 0.3: the TUI; 0.4: overlay DNS",
+    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance, tui, dns",
     "Release: 11 Linux tarballs, minisign; NixOS module; magrathea install / up",
 ], size=13)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
     "Phase 1 exit test: about 10 hosts for 2 weeks on v0.1.1 (in parallel).",
-    "Release 0.4: overlay DNS (split, systemd-resolved). Then MCP (0.5).",
+    "Release 0.5: the MCP server through stdio. Then Phase 3: more nodes.",
     "!Limits of Phase 1",
     "One server node, thus one lighthouse (more: Phase 3)",
     "Linux only; CLI and TUI (web GUI and Android later)",

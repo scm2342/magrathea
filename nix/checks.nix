@@ -99,6 +99,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.4: the overlay DNS with systemd-resolved (plans/21).
+        dns = pkgs.testers.runNixOSTest (
+          import ./tests/dns.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.3: the TUI in tmux (plans/20).
         tui = pkgs.testers.runNixOSTest (
           import ./tests/tui.nix {

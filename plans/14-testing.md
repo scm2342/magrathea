@@ -107,6 +107,16 @@ proposal. Alice approves a third one alone with the offline root key (break-glas
 audit log has the events. Go tests: `TestRiskClasses`, `TestChangeSetV2`, `TestProposals`, `TestBreakGlass` (FSM),
 `TestFourEyes`, `TestBreakGlassAPI` (API and client).
 
+## Overlay DNS (release 0.4)
+
+`nix/tests/spike-resolved.nix` (spike 0.4a, plan 21): systemd-resolved with a link server on the Nebula interface,
+the privilege of `resolvectl`, the state after a restart. `nix/tests/dns.nix`: a server node, the laptop of the
+owner and a device of a profile, with systemd-resolved. The laptop resolves its own name and the node through
+resolved; the stub refuses other names; the laptop resolves `db` only after a policy rule, and `db` does not see the
+laptop; admin records A and CNAME on both devices; the names resolve without the server node and after a restart of
+Nebula. Go tests: `TestDNSRecords` (FSM), `TestAdmits` (policy), `TestZoneView` (server), `TestParse` and
+`TestStub` (zone), `TestKeeper` and `TestCheck` (resolved), `TestJoinAndLoop` (dns.json).
+
 ## TUI (release 0.3)
 
 `nix/tests/tui.nix`: a server node and three devices. Alice (owner) and Bob (no role) run `magrathea tui` in

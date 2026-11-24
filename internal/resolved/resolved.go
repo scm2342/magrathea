@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,8 +50,9 @@ func Revert(ctx context.Context, dev string, run Runner) error {
 	return err
 }
 
-// Keeper keeps the link DNS equal to dns.json. A new interface (Nebula started again) loses the link DNS
-// (spike resolved, R5); thus, the key of the last success contains the index of the interface.
+// Keeper keeps the link DNS equal to dns.json. A new interface (Nebula started again) loses the link DNS (spike
+// resolved, R5), and another program can change it (for example dhcpcd through resolvconf, VM test dns); thus,
+// each step reads the state of resolved (read only) and sets the link DNS again when it is not there.
 type Keeper struct {
 	Path     string // dns.json
 	Exec     Runner // default Resolvectl
@@ -81,20 +83,24 @@ func (k *Keeper) Step(ctx context.Context) error {
 		k.last = ""
 		return nil
 	}
-	idx, err := k.Index(f.Dev)
-	if err != nil {
+	if _, err := k.Index(f.Dev); err != nil {
 		return nil // Nebula did not make the interface yet; the next step tries again
 	}
-	// Only what resolved gets: a new record in the view does not change the link DNS.
-	key := fmt.Sprintf("%d %s %s %s", idx, f.Dev, f.Zone, strings.Join(f.Addresses, " "))
-	if key == k.last {
+	if ok, _ := Check(ctx, f, k.Exec); ok {
 		return nil
 	}
 	if err := Apply(ctx, f, k.Exec); err != nil {
 		return err
 	}
+	// Only what resolved gets (not the records): the log says when this changes, or when it was lost.
+	key := fmt.Sprintf("%s %s %s", f.Dev, f.Zone, strings.Join(f.Addresses, " "))
+	if key == k.last {
+		k.Log.Warn("systemd-resolved: the link DNS was gone (a new interface, or another program changed it); set again",
+			"dev", f.Dev)
+	} else {
+		k.Log.Info("systemd-resolved: link DNS set", "dev", f.Dev, "zone", f.Zone, "servers", strings.Join(f.Addresses, " "))
+	}
 	k.last, k.reverted = key, ""
-	k.Log.Info("systemd-resolved: link DNS set", "dev", f.Dev, "zone", f.Zone, "servers", strings.Join(f.Addresses, " "))
 	return nil
 }
 
@@ -146,12 +152,36 @@ func Check(ctx context.Context, f *zone.File, run Runner) (bool, string) {
 		}
 		return false, err.Error()
 	}
-	s := string(out)
-	switch {
-	case !strings.Contains(s, f.Addresses[0]):
-		return false, "systemd-resolved has not the stub resolver for " + f.Dev + " (see the log of magrathea nebula)"
-	case !strings.Contains(s, "~"+f.Zone):
+	servers, domains := field(string(out), "DNS Servers"), field(string(out), "DNS Domain")
+	for _, a := range f.Addresses {
+		if !slices.Contains(servers, a) {
+			return false, "systemd-resolved has not the stub resolver " + a + " for " + f.Dev + " (see the log of magrathea nebula)"
+		}
+	}
+	if !slices.Contains(domains, "~"+f.Zone) {
 		return false, "systemd-resolved has not the domain ~" + f.Zone + " for " + f.Dev
 	}
 	return true, "systemd-resolved sends " + f.Zone + " to the stub resolver"
+}
+
+// field returns the values of a field of `resolvectl status <dev>`: the words after "<name>:", and the words of
+// the next lines without a label (resolvectl continues a long list on such lines).
+func field(out, name string) []string {
+	var vals []string
+	in := false
+	for _, line := range strings.Split(out, "\n") {
+		t := strings.TrimSpace(line)
+		label, rest, labeled := strings.Cut(t, ": ")
+		if !labeled && strings.HasSuffix(t, ":") {
+			label, rest, labeled = strings.TrimSuffix(t, ":"), "", true
+		}
+		if labeled { // a new field ends the last one (an IPv6 address has no ": ")
+			in = label == name
+			t = rest
+		}
+		if in {
+			vals = append(vals, strings.Fields(t)...)
+		}
+	}
+	return vals
 }

@@ -187,6 +187,8 @@ in
             };
         systemd.paths.magrathea-agent = pathUnit "${cfg.agent.dataDir}/agent.json" "magrathea-agent.service";
         networking.firewall.trustedInterfaces = lib.mkIf cfg.agent.trustInterface [ cfg.agent.tunDev ];
+        # dhcpcd does not manage the Nebula interface: through resolvconf, it removed the link DNS (VM test dns).
+        networking.dhcpcd.denyInterfaces = [ cfg.agent.tunDev ];
         # The overlay DNS (plans/21, question 86): the same rule as contrib/polkit (magrathea install).
         security.polkit = lib.mkIf cfg.agent.dns {
           enable = lib.mkDefault true;
