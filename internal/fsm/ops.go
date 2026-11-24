@@ -56,6 +56,10 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setVoterSettings(ctx, o.SetVoterSettings)
 	case *raftv1.Operation_SetReplicaStaleness:
 		return c.setReplicaStaleness(ctx, o.SetReplicaStaleness)
+	case *raftv1.Operation_RolloutNow:
+		return nil // settle reads it: no canary phase
+	case *raftv1.Operation_ContinueRollout:
+		return c.continueRollout(ctx, o.ContinueRollout)
 	case *raftv1.Operation_PutDnsRecord:
 		return c.putDNSRecord(ctx, o.PutDnsRecord)
 	case *raftv1.Operation_DeleteDnsRecord:

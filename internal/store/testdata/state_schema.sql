@@ -13,6 +13,15 @@ CREATE TABLE audit_events (
 -- index audit_events_time
 CREATE INDEX audit_events_time ON audit_events (network_id, time_ms);
 
+-- table canary_reports
+CREATE TABLE canary_reports (
+			start_index INTEGER NOT NULL,
+			device_id   TEXT NOT NULL,
+			ok          INTEGER NOT NULL CHECK (ok IN (0, 1)),
+			reason      TEXT NOT NULL,
+			PRIMARY KEY (start_index, device_id)
+		) STRICT;
+
 -- table change_set_approvals
 CREATE TABLE change_set_approvals (
 			change_set_id TEXT NOT NULL REFERENCES change_sets (id),
@@ -342,6 +351,18 @@ CREATE TABLE revisions (
 			PRIMARY KEY (network_id, number),
 			CHECK ((number = 0) = (prev_hash IS NULL)),
 			CHECK ((number = 0) = (change_set_id IS NULL))
+		) STRICT;
+
+-- table rollouts
+CREATE TABLE rollouts (
+			network_id  TEXT PRIMARY KEY REFERENCES networks (id),
+			start_index INTEGER NOT NULL, -- the Raft index of the change
+			revision    INTEGER NOT NULL,
+			started_ms  INTEGER NOT NULL,
+			canaries    TEXT NOT NULL,    -- host IDs, one on each line
+			held        TEXT NOT NULL,    -- the other affected host IDs, one on each line
+			state       TEXT NOT NULL CHECK (state IN ('canary', 'halted', 'done')),
+			reason      TEXT NOT NULL DEFAULT ''
 		) STRICT;
 
 -- table session_revocations

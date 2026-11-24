@@ -360,6 +360,12 @@ asks for a confirmation (`-yes`: no question). Then it makes a signed change set
 firewall for each device. The agents apply it in some seconds. Refer to [plan 17](plans/17-policy-language.md) for the
 policy language (users, devices, groups, port lists and ranges).
 
+A change of the configuration of more than 20 hosts goes first to some canaries (5 % of the hosts, service devices
+first). The other hosts get it when the canaries are healthy (at least 2 minutes, at most 10). When a canary goes
+back to its last configuration, the rollout stops: `magrathea admin rollout status` shows it, and `magrathea admin
+rollout continue` sends it to all hosts (or roll the change back). A revocation is never held. To skip the
+canaries: `magrathea admin policy set -now home.mgpolicy`.
+
 ### Later: another server node and lighthouse (release 0.6, not complete)
 
 With one server node, there is one lighthouse. The tunnels continue when it is down, but new tunnels and renewals

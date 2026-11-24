@@ -62,6 +62,8 @@ const (
 	// AdminServiceRevokeDeviceLocalProcedure is the fully-qualified name of the AdminService's
 	// RevokeDeviceLocal RPC.
 	AdminServiceRevokeDeviceLocalProcedure = "/magrathea.api.v1.AdminService/RevokeDeviceLocal"
+	// AdminServiceGetRolloutProcedure is the fully-qualified name of the AdminService's GetRollout RPC.
+	AdminServiceGetRolloutProcedure = "/magrathea.api.v1.AdminService/GetRollout"
 	// AdminServiceListNodesProcedure is the fully-qualified name of the AdminService's ListNodes RPC.
 	AdminServiceListNodesProcedure = "/magrathea.api.v1.AdminService/ListNodes"
 	// AdminServiceMakeJoinDescriptorProcedure is the fully-qualified name of the AdminService's
@@ -85,6 +87,8 @@ type AdminServiceClient interface {
 	// statement (raft.v1.LocalRevocation, purpose "revoke-local") to the cluster when quorum returns. Owners and
 	// admins, with a step-up.
 	RevokeDeviceLocal(context.Context, *connect.Request[v1.RevokeDeviceLocalRequest]) (*connect.Response[v1.RevokeDeviceLocalResponse], error)
+	// The staged rollout of a large change (plans/08 G7).
+	GetRollout(context.Context, *connect.Request[v1.GetRolloutRequest]) (*connect.Response[v1.GetRolloutResponse], error)
 	// The server nodes: the state and the Raft membership (plans/23).
 	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
 	// The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
@@ -163,6 +167,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("RevokeDeviceLocal")),
 			connect.WithClientOptions(opts...),
 		),
+		getRollout: connect.NewClient[v1.GetRolloutRequest, v1.GetRolloutResponse](
+			httpClient,
+			baseURL+AdminServiceGetRolloutProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("GetRollout")),
+			connect.WithClientOptions(opts...),
+		),
 		listNodes: connect.NewClient[v1.ListNodesRequest, v1.ListNodesResponse](
 			httpClient,
 			baseURL+AdminServiceListNodesProcedure,
@@ -190,6 +200,7 @@ type adminServiceClient struct {
 	listDNSRecords      *connect.Client[v1.ListDNSRecordsRequest, v1.ListDNSRecordsResponse]
 	explainReachability *connect.Client[v1.ExplainReachabilityRequest, v1.ExplainReachabilityResponse]
 	revokeDeviceLocal   *connect.Client[v1.RevokeDeviceLocalRequest, v1.RevokeDeviceLocalResponse]
+	getRollout          *connect.Client[v1.GetRolloutRequest, v1.GetRolloutResponse]
 	listNodes           *connect.Client[v1.ListNodesRequest, v1.ListNodesResponse]
 	makeJoinDescriptor  *connect.Client[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse]
 }
@@ -244,6 +255,11 @@ func (c *adminServiceClient) RevokeDeviceLocal(ctx context.Context, req *connect
 	return c.revokeDeviceLocal.CallUnary(ctx, req)
 }
 
+// GetRollout calls magrathea.api.v1.AdminService.GetRollout.
+func (c *adminServiceClient) GetRollout(ctx context.Context, req *connect.Request[v1.GetRolloutRequest]) (*connect.Response[v1.GetRolloutResponse], error) {
+	return c.getRollout.CallUnary(ctx, req)
+}
+
 // ListNodes calls magrathea.api.v1.AdminService.ListNodes.
 func (c *adminServiceClient) ListNodes(ctx context.Context, req *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error) {
 	return c.listNodes.CallUnary(ctx, req)
@@ -270,6 +286,8 @@ type AdminServiceHandler interface {
 	// statement (raft.v1.LocalRevocation, purpose "revoke-local") to the cluster when quorum returns. Owners and
 	// admins, with a step-up.
 	RevokeDeviceLocal(context.Context, *connect.Request[v1.RevokeDeviceLocalRequest]) (*connect.Response[v1.RevokeDeviceLocalResponse], error)
+	// The staged rollout of a large change (plans/08 G7).
+	GetRollout(context.Context, *connect.Request[v1.GetRolloutRequest]) (*connect.Response[v1.GetRolloutResponse], error)
 	// The server nodes: the state and the Raft membership (plans/23).
 	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
 	// The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
@@ -344,6 +362,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("RevokeDeviceLocal")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceGetRolloutHandler := connect.NewUnaryHandler(
+		AdminServiceGetRolloutProcedure,
+		svc.GetRollout,
+		connect.WithSchema(adminServiceMethods.ByName("GetRollout")),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminServiceListNodesHandler := connect.NewUnaryHandler(
 		AdminServiceListNodesProcedure,
 		svc.ListNodes,
@@ -378,6 +402,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceExplainReachabilityHandler.ServeHTTP(w, r)
 		case AdminServiceRevokeDeviceLocalProcedure:
 			adminServiceRevokeDeviceLocalHandler.ServeHTTP(w, r)
+		case AdminServiceGetRolloutProcedure:
+			adminServiceGetRolloutHandler.ServeHTTP(w, r)
 		case AdminServiceListNodesProcedure:
 			adminServiceListNodesHandler.ServeHTTP(w, r)
 		case AdminServiceMakeJoinDescriptorProcedure:
@@ -429,6 +455,10 @@ func (UnimplementedAdminServiceHandler) ExplainReachability(context.Context, *co
 
 func (UnimplementedAdminServiceHandler) RevokeDeviceLocal(context.Context, *connect.Request[v1.RevokeDeviceLocalRequest]) (*connect.Response[v1.RevokeDeviceLocalResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.RevokeDeviceLocal is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) GetRollout(context.Context, *connect.Request[v1.GetRolloutRequest]) (*connect.Response[v1.GetRolloutResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.GetRollout is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error) {

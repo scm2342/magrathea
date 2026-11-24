@@ -459,6 +459,10 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetVoterSettings{SetVoterSettings: v}}
 	case *raftv1.SetReplicaStaleness:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetReplicaStaleness{SetReplicaStaleness: v}}
+	case *raftv1.RolloutNow:
+		return &raftv1.Operation{Op: &raftv1.Operation_RolloutNow{RolloutNow: v}}
+	case *raftv1.ContinueRollout:
+		return &raftv1.Operation{Op: &raftv1.Operation_ContinueRollout{ContinueRollout: v}}
 	}
 	panic(fmt.Sprintf("admin: no operation for %T", m))
 }

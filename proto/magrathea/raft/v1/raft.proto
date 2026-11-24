@@ -40,6 +40,8 @@ enum CommandType {
   COMMAND_TYPE_LEASE_IP_POOL = 20;
   COMMAND_TYPE_REVOKE_DEVICE_LOCAL = 21;
   COMMAND_TYPE_RECOVER_CLUSTER = 22;
+  COMMAND_TYPE_CANARY_REPORT = 23;
+  COMMAND_TYPE_END_ROLLOUT = 24;
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -129,6 +131,8 @@ message Operation {
     SetNodeCredentials set_node_credentials = 20;
     SetVoterSettings set_voter_settings = 21;
     SetReplicaStaleness set_replica_staleness = 22;
+    RolloutNow rollout_now = 23;
+    ContinueRollout continue_rollout = 24;
   }
 }
 
@@ -273,6 +277,31 @@ message SetVoterSettings {
 // hour.
 message SetReplicaStaleness {
   int64 max_staleness_ms = 1;
+}
+
+// The change set goes to all hosts at once, without the canary phase of the staged rollout (plans/08 G7: `--now`).
+message RolloutNow {}
+
+// A halted staged rollout goes to all hosts (plans/08 G7: `magrathea admin rollout continue`).
+message ContinueRollout {
+  uint64 start_index = 1; // the rollout
+}
+
+// The health of a canary of a staged rollout (plans/08 G7): the agent applied the configuration of the rollout
+// (ok), or went back to its last configuration (rollback). Node-signed by the node that got the report.
+message CanaryReport {
+  uint64 start_index = 1;
+  string device_id = 2;
+  bool ok = 3;
+  string reason = 4; // of a rollback
+}
+
+// The end of the canary phase of a staged rollout (plans/08 G7): done (all hosts get the change) or halted (a
+// canary failed; the other hosts keep their configuration). Node-signed by the leader.
+message EndRollout {
+  uint64 start_index = 1;
+  string state = 2; // done or halted
+  string reason = 3;
 }
 
 // The recommendation of the automatic voter management (question 98): promote a non-voter. An empty

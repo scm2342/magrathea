@@ -1272,3 +1272,66 @@ func TestEnrollWithoutQuorum(t *testing.T) {
 		t.Error("the rejected device is in the state")
 	}
 }
+
+// TestStagedRolloutDelivery (plans/08 G7): during the canary phase, a held host gets its configuration from before
+// the rollout, but a new blocklist at once; a canary report and the end give it the new configuration.
+func TestStagedRolloutDelivery(t *testing.T) {
+	old := rolloutWait
+	rolloutWait = 0
+	t.Cleanup(func() { rolloutWait = old })
+	e := newEnv(t, 300*time.Millisecond)
+	owner := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	prf := mustID(ids.Profile)
+	tokenValue, _ := NewToken(rand.Reader)
+	h := sha256.Sum256([]byte(tokenValue))
+	if res := e.changeSet(owner, op(&raftv1.PutProfile{Id: prf, Name: "srv", OutageBudgetMs: 24 * 3600_000,
+		BootstrapLifetimeMs: 90 * 24 * 3600_000, ApprovalMode: "auto"}),
+		op(&raftv1.CreateToken{Id: mustID(ids.Token), Hash: h[:], Kind: "profile", ProfileId: prf, ApprovalMode: "auto",
+			ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	db := e.enroll(tokenValue, "db")
+	victim := e.enroll(tokenValue, "victim")
+	before, err := e.srv.config(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := e.changeSet(owner, op(&raftv1.SetPolicy{Text: "allow from any to any tcp/22\n"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	var index uint64
+	_ = e.state.QueryRow(`SELECT applied_index FROM fsm_state`).Scan(&index)
+	if _, err := e.state.Exec(`INSERT INTO rollouts VALUES (?, ?, 9, ?, ?, ?, 'canary', '')`, e.net.NetworkID, index,
+		time.Now().UnixMilli(), owner.id, db.id); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := e.srv.config(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.srv.bundleFor(snap, db.id); !bytes.Equal(got.GetConfigHash(), before.bundles[db.id].GetConfigHash()) {
+		t.Fatal("the held host got the new configuration in the canary phase")
+	}
+	if got := e.srv.bundleFor(snap, owner.id); !bytes.Equal(got.GetConfigHash(), snap.bundles[owner.id].GetConfigHash()) {
+		t.Fatal("the canary did not get the new configuration")
+	}
+	// A revocation is not held.
+	if res := e.changeSet(owner, op(&raftv1.SetDeviceState{DeviceId: victim.id, State: "revoked"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	snap, _ = e.srv.config(ctx)
+	if got := e.srv.bundleFor(snap, db.id); !bytes.Equal(got.GetConfigHash(), snap.bundles[db.id].GetConfigHash()) {
+		t.Fatal("the held host did not get the new blocklist")
+	}
+	// The canary reports, the leader ends the canary phase.
+	e.srv.canaryReport(ctx, owner.id, index, false, "")
+	if err := e.srv.AdvanceRollout(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var state string
+	_ = e.state.QueryRow(`SELECT state FROM rollouts`).Scan(&state)
+	if state != "done" {
+		t.Fatalf("rollout %s after the canary report", state)
+	}
+}

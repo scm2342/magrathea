@@ -304,6 +304,22 @@ offline root, because the admin does not know the keys of the new node at the in
     The rule: run `rejoin` on each old node, or keep it stopped. A guard is IDEA-0011.
   - Fix: a snapshot restore over a state with references failed (the deferred foreign key counter of SQLite).
     The restore now turns the foreign keys off for the copy and checks the result with `foreign_key_check`.
-- 0.6g: staged rollout of policy changes.
+- 0.6g (done): staged rollout (08 G7). Technical defaults:
+  - The FSM starts a rollout when it applies a change set (version 2) whose review changes the configuration of
+    more than 20 hosts (`RolloutThreshold`; a constant in this version): the canaries are 5 % of the affected
+    devices, at least one, the service devices (of a profile) first, then by ID. The server nodes are never
+    canaries. The operation `RolloutNow` (`policy set -now`) skips it. One rollout at a time: a new one replaces
+    the old one.
+  - Each node keeps the configurations from before the rollout in memory and gives them to the held hosts in the
+    canary phase and while the rollout is halted. A node that does not have them (a restart) gives the new
+    configuration. A new blocklist is never held: then the host gets the new configuration.
+  - The node that gets the status report of a canary sends the node-signed command `CanaryReport` (healthy: the
+    configuration of the rollout is applied; failed: a dead-man rollback). A failure stays.
+  - The leader ends the canary phase (node-signed `EndRollout`): halted at the first failure; done after 2 minutes
+    when all canaries are healthy, or after 10 minutes without a failure (a canary that is offline does not stop
+    the fleet). A halted rollout waits for `magrathea admin rollout continue` (operation `ContinueRollout`) or
+    for a rollback change set.
+  - `magrathea admin rollout status` shows it (`GetRollout`); a halted rollout increments the alert counter
+    `rollout_halted`.
 - 0.6h: `magrathea monitor`, OTLP, dashboards, alert rules, `nix run .#monitoring-stack`.
 - 0.6i: the resilience matrix of 08 as VM tests in `check`; documentation; release 0.6.0.

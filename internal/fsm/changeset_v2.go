@@ -243,6 +243,9 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	if err := record(rv); err != nil {
 		return settleWaiting, nil, err
 	}
+	if err := startRollout(ctx, a, in, rv, now); err != nil {
+		return settleWaiting, nil, err
+	}
 	var undoRaw []byte
 	if reversible {
 		undoRaw, err = proto.MarshalOptions{Deterministic: true}.Marshal(&raftv1.OperationList{Operations: undo})

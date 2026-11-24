@@ -320,3 +320,28 @@ func (c *Client) RevokeDeviceLocal(ctx context.Context, name string) (bool, erro
 	})
 	return committed, err
 }
+
+// Rollout returns the staged rollout (plans/08 G7).
+func (c *Client) Rollout(ctx context.Context) (*apiv1.GetRolloutResponse, error) {
+	var out *apiv1.GetRolloutResponse
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.GetRollout(ctx, connect.NewRequest(&apiv1.GetRolloutRequest{}))
+		if err == nil {
+			out = resp.Msg
+		}
+		return err
+	})
+	return out, err
+}
+
+// ContinueRollout sends a halted staged rollout to all hosts.
+func (c *Client) ContinueRollout(ctx context.Context) (uint64, error) {
+	r, err := c.Rollout(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if r.GetState() != "halted" {
+		return 0, fmt.Errorf("admin: no halted rollout (state %q)", r.GetState())
+	}
+	return c.Submit(ctx, Op(&raftv1.ContinueRollout{StartIndex: r.GetStartIndex()}))
+}

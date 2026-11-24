@@ -580,6 +580,13 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 		rt.reconcileMembers()
 		rt.credentialShares(ctx)
 		rt.applyRecovery(ctx)
+		if rt.raft.IsLeader() { // the staged rollout (plans/08 G7)
+			rctx, rcancel := context.WithTimeout(ctx, 10*time.Second)
+			if err := rt.srv.AdvanceRollout(rctx); err != nil && ctx.Err() == nil {
+				log.Warn("staged rollout", "error", err)
+			}
+			rcancel()
+		}
 		leaseSize := rt.cfg.IPLeaseSize
 		if leaseSize <= 0 {
 			leaseSize = 64

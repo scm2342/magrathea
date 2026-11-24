@@ -123,7 +123,7 @@ mode. Magrathea uses these countermeasures:
 5. **Staged rollout.** Some policy changes have an effect on more than 20 hosts (configurable). Magrathea sends
    these changes first to a canary set (default: 5 % of the affected hosts, minimum 1, service devices first)
    and waits 2 minutes. It waits for the health reports of the canaries. Then it sends the change to all
-   hosts. The admin can skip this with `--now`.
+   hosts. The admin can skip this with `--now` (`policy set -now`; details in 23, step 0.6g).
 6. **Atomic local state.** The agent writes to a temporary file, does fsync, and then renames the file. It keeps
    the last 3 known-good generations.
 

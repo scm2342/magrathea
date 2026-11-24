@@ -23,6 +23,8 @@ service AdminService {
   // statement (raft.v1.LocalRevocation, purpose "revoke-local") to the cluster when quorum returns. Owners and
   // admins, with a step-up.
   rpc RevokeDeviceLocal(RevokeDeviceLocalRequest) returns (RevokeDeviceLocalResponse);
+  // The staged rollout of a large change (plans/08 G7).
+  rpc GetRollout(GetRolloutRequest) returns (GetRolloutResponse);
   // The server nodes: the state and the Raft membership (plans/23).
   rpc ListNodes(ListNodesRequest) returns (ListNodesResponse);
   // The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
@@ -207,6 +209,23 @@ message RevokeDeviceLocalRequest {
 
 message RevokeDeviceLocalResponse {
   bool committed = 1; // the cluster has the revocation already (quorum)
+}
+
+message GetRolloutRequest {}
+
+message GetRolloutResponse {
+  uint64 start_index = 1; // 0: no rollout
+  uint64 revision = 2;
+  string state = 3; // canary, halted or done
+  string reason = 4;
+  int64 started_ms = 5;
+  repeated Canary canaries = 6;
+  uint32 held = 7; // the hosts that wait for the end of the canary phase
+}
+
+message Canary {
+  string name = 1;
+  string state = 2; // waiting, healthy, failed: <reason>
 }
 
 message ListNodesRequest {}

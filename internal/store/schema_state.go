@@ -368,6 +368,24 @@ var stateMigrations = []Migration{
 			PRIMARY KEY (network_id, host_number)
 		) STRICT`,
 		`CREATE INDEX ip_leases_node ON ip_leases (node_id)`,
+		// The staged rollout of a large change (plans/08 G7): one at a time.
+		`CREATE TABLE rollouts (
+			network_id  TEXT PRIMARY KEY REFERENCES networks (id),
+			start_index INTEGER NOT NULL, -- the Raft index of the change
+			revision    INTEGER NOT NULL,
+			started_ms  INTEGER NOT NULL,
+			canaries    TEXT NOT NULL,    -- host IDs, one on each line
+			held        TEXT NOT NULL,    -- the other affected host IDs, one on each line
+			state       TEXT NOT NULL CHECK (state IN ('canary', 'halted', 'done')),
+			reason      TEXT NOT NULL DEFAULT ''
+		) STRICT`,
+		`CREATE TABLE canary_reports (
+			start_index INTEGER NOT NULL,
+			device_id   TEXT NOT NULL,
+			ok          INTEGER NOT NULL CHECK (ok IN (0, 1)),
+			reason      TEXT NOT NULL,
+			PRIMARY KEY (start_index, device_id)
+		) STRICT`,
 		`CREATE TABLE voter_recommendations (
 			network_id      TEXT PRIMARY KEY REFERENCES networks (id),
 			promote_node_id TEXT NOT NULL REFERENCES nodes (id),

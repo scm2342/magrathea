@@ -50,7 +50,8 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   device groups <name> [<group> …]
   device suspend|activate|revoke <name>
   device revoke -local <name>         revoke on the node that answers, also without quorum (step-up)
-  policy set <file>
+  policy set [-now] <file>            -now: without the canary phase (a change of more than 20 hosts)
+  rollout status|continue             the staged rollout; continue a halted one
   policy show
   audit list [-since 24h]  the replicated audit events (the newest some seconds later)
   dns record list                     the admin records of the overlay zone
@@ -233,6 +234,10 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		state := map[string]string{"suspend": "suspended", "activate": "active", "revoke": "revoked"}[verb]
 		return applied(c.Submit(ctx, admin.Op(&raftv1.SetDeviceState{DeviceId: d.GetId(), State: state})))
 	case "policy set":
+		now := len(args) == 2 && args[0] == "-now" // without the canary phase of the staged rollout (plans/08 G7)
+		if now {
+			args = args[1:]
+		}
 		if len(args) != 1 {
 			return errUsage
 		}
@@ -240,7 +245,28 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		if err != nil {
 			return err
 		}
-		return applied(c.Submit(ctx, admin.Op(&raftv1.SetPolicy{Text: string(text)})))
+		ops := []*raftv1.Operation{admin.Op(&raftv1.SetPolicy{Text: string(text)})}
+		if now {
+			ops = append(ops, admin.Op(&raftv1.RolloutNow{}))
+		}
+		return applied(c.Submit(ctx, ops...))
+	case "rollout status":
+		r, err := c.Rollout(ctx)
+		if err != nil {
+			return err
+		}
+		if r.GetStartIndex() == 0 {
+			fmt.Fprintln(stdout, "No staged rollout.")
+			return nil
+		}
+		fmt.Fprintf(stdout, "Revision %d: %s, started %s ago; %d hosts wait. %s\n", r.GetRevision(), r.GetState(),
+			time.Since(time.UnixMilli(r.GetStartedMs())).Round(time.Second), r.GetHeld(), r.GetReason())
+		for _, cn := range r.GetCanaries() {
+			fmt.Fprintf(stdout, "  canary %-20s %s\n", cn.GetName(), cn.GetState())
+		}
+		return nil
+	case "rollout continue":
+		return applied(c.ContinueRollout(ctx))
 	case "audit list":
 		fs := flag.NewFlagSet("audit list", flag.ContinueOnError)
 		fs.SetOutput(stderr)

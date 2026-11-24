@@ -87,6 +87,10 @@ func (s *Server) config(ctx context.Context) (*snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The staged rollout (plans/08 G7): the configurations from before it, for its held hosts.
+	if err := s.updateHeld(ctx, s.cache); err != nil {
+		return nil, err
+	}
 	// A host keeps its version while its configuration does not change (the version is the index of the change).
 	if s.cache != nil {
 		for id, b := range snap.bundles {
@@ -359,7 +363,7 @@ func (s *Server) NodeConfig(ctx context.Context) (*apiv1.ConfigBundle, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := snap.bundles[s.cfg.NodeID]
+	b := s.bundleFor(snap, s.cfg.NodeID)
 	if b == nil {
 		return nil, errors.New("server: this node is not an active node of the network")
 	}

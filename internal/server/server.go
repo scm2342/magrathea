@@ -91,6 +91,7 @@ type Server struct {
 	over       overlay   // the state with the queued enrollments (question 100)
 	overCache  *snapshot // the configurations of the overlay
 	cacheLocal string    // the local revocations of the cached snapshot
+	held       *heldSet  // the configurations from before a staged rollout (plans/08 G7)
 }
 
 // New returns a server.

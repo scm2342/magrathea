@@ -29,7 +29,7 @@ func (a *agentService) WatchConfig(ctx context.Context, req *connect.Request[api
 		if err != nil {
 			return nil, err
 		}
-		b := snap.bundles[id]
+		b := s.bundleFor(snap, id)
 		if b == nil {
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the device has no configuration"))
 		}
@@ -159,6 +159,8 @@ func (a *agentService) ReportStatus(ctx context.Context, req *connect.Request[ap
 		a.s.audit(ctx, id, auditConfigRollback, id, map[string]any{"config_version": m.GetAppliedConfigVersion(),
 			"reason": clip(m.GetRollbackReason())})
 	}
+	// A canary of a staged rollout (plans/08 G7).
+	a.s.canaryReport(ctx, id, m.GetAppliedConfigVersion(), m.GetRollback(), m.GetRollbackReason())
 	return connect.NewResponse(&apiv1.ReportStatusResponse{}), nil
 }
 
