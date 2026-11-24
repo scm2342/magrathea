@@ -1114,7 +1114,9 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "Answered (79–82): governance first in the CLI (0.2), then TUI (0.3), DNS (0.4), MCP (0.5); approvers get a "
     "TUI badge, the CLI list and a metric; break-glass with the offline root (ADR-0035); DNS only with "
     "systemd-resolved.",
-], size=16)
+    "Answered (83–85): the TUI does the daily tasks, start with magrathea tui; a user without a role can make "
+    "a token for an own device, but an admin approves the device (plan 20).",
+], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Later",
     "Signature on the .well-known descriptor (63)",

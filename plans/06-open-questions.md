@@ -206,4 +206,10 @@ with the context.
 82. ~~DNS without systemd-resolved~~ (10): **Decision (2026-11-24):** Phase 2 supports split DNS only with
     systemd-resolved. Without it, `magrathea status` says that DNS is off and why. The fallback through
     `resolv.conf` comes later if necessary.
-
+83. ~~Scope of the TUI~~ (20): **Decision (2026-11-24):** the daily tasks: the views, device and user actions,
+    change sets (approve, reject), the policy edit in `$EDITOR` with the review, and "add device". User creation,
+    roles, tokens for other users, profiles, rollback, break-glass and the credential setup stay in the CLI in 0.3.
+84. ~~Start of the TUI~~ (20): **Decision (2026-11-24):** only `magrathea tui`. A bare `magrathea` shows the help.
+85. ~~"Add device" for a user without a role~~ (20): **Decision (2026-11-24):** an active user without the role
+    `owner` or `admin` can create a join token only for the own user, single-use, in the mode `approval`. An admin
+    approves the new device (badge, question 80). Owners and admins keep the mode `auto` for their own tokens.

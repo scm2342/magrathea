@@ -52,7 +52,7 @@ internet, a LAN or a VPN.
 - **Go client library** (proposal: package `client`): The API client (Connect), the session handling, the
   control of the local agent (Unix socket) and the actions. Each frontend uses it. The frontends contain only
   the presentation.
-- **`magrathea tui`**: bubbletea. Admin views and the client view (refer to 05, Phase 2).
+- **`magrathea tui`**: bubbletea. Admin views and the client view (refer to 05, Phase 2, and 20).
 - **`magrathea gui`**: a local web server and the SPA (embedded through `embed.FS`). It listens only on
   `127.0.0.1` with a random port. It opens the browser with a random secret in the URL fragment. The SPA
   changes the secret into a session cookie. The server refuses requests without this cookie. It also checks the
