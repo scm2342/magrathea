@@ -105,6 +105,17 @@ func (c *Client) Preview(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.
 	return p.Effects, nil
 }
 
+// ProposeOps makes a change set of the operations and proposes it without an approval (plans/22). It returns the
+// ID and the review.
+func (c *Client) ProposeOps(ctx context.Context, origin string, ops ...*raftv1.Operation) (string, *apiv1.Effects, error) {
+	p, err := c.Prepare(ctx, ops...)
+	if err != nil {
+		return "", nil, err
+	}
+	id, err := p.Propose(ctx, origin)
+	return id, p.Effects, err
+}
+
 // RiskName is the name of the risk class of the effects: low, medium, high or critical.
 func RiskName(e *apiv1.Effects) string {
 	return strings.ToLower(strings.TrimPrefix(e.GetRiskClass().String(), "RISK_CLASS_"))
@@ -148,10 +159,10 @@ func Decode(g *apiv1.GetChangeSetResponse) *Decoded {
 	return d
 }
 
-// WaitsFor tells if a proposed change set waits for a decision of the user (the badge, question 80): another user
-// is the author, and the user did not decide yet.
+// WaitsFor tells if a proposed change set waits for a decision of the user (the badge, question 80): the user did
+// not decide yet. This includes the own proposals without the approval of the author (MCP, plans/22).
 func (d *Decoded) WaitsFor(userID string) bool {
-	if d.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED || d.CS.GetAuthorUserId() == userID {
+	if d.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
 		return false
 	}
 	for _, ap := range d.Approvals {

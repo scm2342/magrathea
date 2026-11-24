@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -465,5 +466,51 @@ func TestAddDeviceWithoutRole(t *testing.T) {
 	}
 	if _, err := pat.JoinDescriptor(ctx, and.token); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("descriptor of the token of another user: %v", err)
+	}
+}
+
+// TestProposeWithoutApproval (plans/22, question 91): a change set proposed without an approval waits for its
+// author, with its origin; the author applies it with an approval.
+func TestProposeWithoutApproval(t *testing.T) {
+	alice := owner(t)
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	gid, _ := alice.NewID(ids.Group)
+	p, err := alice.Prepare(ctx, Op(&raftv1.CreateGroup{Id: gid, Name: "from-ai"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := p.Propose(ctx, "mcp: test client")
+	if err != nil {
+		t.Fatalf("propose: %v", err)
+	}
+	list, err := alice.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("proposals: %v %v", list, err)
+	}
+	d := Decode(list[0])
+	who, _ := alice.WhoAmI(ctx)
+	if d.CS.GetId() != id || d.CS.GetOrigin() != "mcp: test client" || len(d.Approvals) != 0 || !d.WaitsFor(who.GetUserId()) {
+		t.Fatalf("proposal %+v, waits for alice %v", d.CS, d.WaitsFor(who.GetUserId()))
+	}
+	resp, err := alice.Decide(ctx, id, true)
+	if err != nil || resp.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
+		t.Fatalf("approval of the author: %+v %v", resp, err)
+	}
+	if _, err := alice.GroupID(ctx, "from-ai"); err != nil {
+		t.Errorf("group after the approval: %v", err)
+	}
+	// The audit log is replicated some seconds later.
+	found := false
+	var err2 error
+	for deadline := time.Now().Add(15 * time.Second); !found && time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
+		var events []*apiv1.AuditEvent
+		events, err2 = alice.AuditEvents(ctx, time.Now().Add(-time.Hour))
+		for _, e := range events {
+			found = found || (e.GetAction() == "change_set.proposed" && strings.Contains(e.GetDetailsJson(), "mcp: test client"))
+		}
+	}
+	if !found {
+		t.Errorf("no audit event with the origin (%v)", err2)
 	}
 }

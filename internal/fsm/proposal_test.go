@@ -2,10 +2,12 @@ package fsm
 
 import (
 	"crypto/sha256"
+	"strings"
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
 )
@@ -190,4 +192,67 @@ func TestBreakGlass(t *testing.T) {
 	data, id = m.propose(m.owner, ops(&raftv1.SetUserRoles{UserId: b2.user, Roles: []string{"viewer"}}), v2{stepUp: true})
 	mustApply(t, m.apply(data))
 	wantReject(t, m.apply(m.decideRoot(m.owner, id, stranger, nil)), "no offline root")
+}
+
+// proposeBare returns a ProposeChangeSet of the version without approvals (an MCP proposal, plans/22).
+func (n *adminNet) proposeBare(author party, list []*raftv1.Operation, version uint32, origin string) ([]byte, string) {
+	n.t.Helper()
+	env := &raftv1.Envelope{}
+	if err := proto.Unmarshal(n.changeSetV2(author, list, v2{editCS: func(c *raftv1.ChangeSet) { c.Origin = origin }}), env); err != nil {
+		n.t.Fatal(err)
+	}
+	p := &raftv1.ApplyChangeSet{}
+	if err := proto.Unmarshal(env.GetPayload(), p); err != nil {
+		n.t.Fatal(err)
+	}
+	payload, _ := proto.Marshal(&raftv1.ProposeChangeSet{ChangeSet: p.GetChangeSet(), TimeMs: p.GetTimeMs()})
+	data, _ := proto.Marshal(&raftv1.Envelope{Version: version, Type: raftv1.CommandType_COMMAND_TYPE_PROPOSE_CHANGE_SET,
+		Payload: payload, Signer: author.user})
+	return data, cs(p.GetChangeSet()).GetId()
+}
+
+// TestProposalWithoutApproval (plans/22, question 91): ProposeChangeSet version 2 records a change set without
+// approvals; it applies only with the approval of its author, with the rules of its risk class.
+func TestProposalWithoutApproval(t *testing.T) {
+	n := newAdminNet(t)
+	bob := n.addUser("bob", "admin")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserState{UserId: n.owner.user, State: "active"},
+		&raftv1.SetUserState{UserId: bob.user, State: "active"}), nil)))
+	approve := raftv1.Approval_DECISION_APPROVE
+
+	// Version 1 needs the approval of the author.
+	data, _ := n.proposeBare(n.owner, ops(n.group("v1")), 1, "")
+	wantReject(t, n.apply(data), "the author did not approve")
+	// The origin: short, without control characters.
+	data, _ = n.proposeBare(n.owner, ops(n.group("long")), 2, "mcp: "+strings.Repeat("x", 200))
+	wantReject(t, n.apply(data), "origin")
+	data, _ = n.proposeBare(n.owner, ops(n.group("ctl")), 2, "mcp: evil\napproved by bob")
+	wantReject(t, n.apply(data), "origin")
+
+	// Low, version 2 without approvals: proposed, not applied.
+	rev := n.revision()
+	data, id := n.proposeBare(n.owner, ops(n.group("ai")), 2, "mcp: Claude Code")
+	mustApply(t, n.apply(data))
+	if n.state(id) != "proposed" || n.revision() != rev {
+		t.Fatalf("bare proposal: %s, revision %d", n.state(id), n.revision())
+	}
+	// Another admin can not apply it without the author.
+	mustApply(t, n.apply(n.decide(bob, id, approve, true, n.now)))
+	if n.state(id) != "proposed" || n.revision() != rev {
+		t.Fatalf("after the approval of bob: %s, revision %d", n.state(id), n.revision())
+	}
+	// The author applies it.
+	mustApply(t, n.apply(n.decide(n.owner, id, approve, false, n.now)))
+	if n.state(id) != "applied" || n.revision() != rev+1 {
+		t.Fatalf("after the approval of the author: %s", n.state(id))
+	}
+
+	// Medium (a new user): the approval of the author needs the step-up.
+	data, id = n.proposeBare(n.owner, ops(&raftv1.CreateUser{Id: newID(t, ids.User, n.f.now), Login: "dave", DisplayName: "Dave"}), 2, "mcp: test")
+	mustApply(t, n.apply(data))
+	wantReject(t, n.apply(n.decide(n.owner, id, approve, false, n.now)), "step-up")
+	mustApply(t, n.apply(n.decide(n.owner, id, approve, true, n.now)))
+	if n.state(id) != "applied" {
+		t.Fatalf("medium after the step-up: %s", n.state(id))
+	}
 }

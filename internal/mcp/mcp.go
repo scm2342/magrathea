@@ -9,12 +9,14 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/ids"
 )
 
 // Backend is the part of the client library that the MCP server uses (*admin.Client; tests use a fake).
@@ -31,6 +33,10 @@ type Backend interface {
 	DNSRecords(ctx context.Context) (string, []*apiv1.DNSRecord, error)
 	Explain(ctx context.Context, from, to, proto string, port uint32) (*apiv1.ExplainReachabilityResponse, error)
 	Preview(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, error)
+	ProposeOps(ctx context.Context, origin string, ops ...*raftv1.Operation) (string, *apiv1.Effects, error)
+	Device(ctx context.Context, name string) (*apiv1.Device, error)
+	GroupID(ctx context.Context, name string) (string, error)
+	NewID(prefix string) (string, error)
 }
 
 // Options configure the server.
@@ -87,6 +93,18 @@ func NewServer(b Backend, o Options) *mcp.Server {
 		" compiles the current policy for it.", t.explain)
 	addRead(s, "preview_policy", "Analyze: the effects of a policy draft (who gets which access on how many hosts,"+
 		" the risk class), as Magrathea calculates them. Changes nothing.", t.previewPolicy)
+	addPropose(s, t, "propose_policy", "Propose a new firewall policy (the complete text)."+proposeNote, false, t.proposePolicy)
+	addPropose(s, t, "propose_device_groups", "Propose the groups of a device (the complete list)."+proposeNote, false,
+		t.proposeDeviceGroups)
+	addPropose(s, t, "propose_device_approve", "Propose the approval of a pending or quarantined device. The human must"+
+		" compare the verification code."+proposeNote, false, t.proposeApprove)
+	addPropose(s, t, "propose_device_revoke", "Propose the revocation of a device (it can not be rolled back)."+proposeNote,
+		true, t.proposeRevoke)
+	addPropose(s, t, "propose_device_rename", "Propose a new name for a device."+proposeNote, false, t.proposeRename)
+	addPropose(s, t, "propose_dns_record_add", "Propose an admin record of the overlay DNS zone (A, AAAA or CNAME)."+
+		proposeNote, false, t.proposeDNSAdd)
+	addPropose(s, t, "propose_dns_record_remove", "Propose the removal of admin records of the overlay DNS zone."+
+		proposeNote, true, t.proposeDNSRemove)
 	return s
 }
 
@@ -524,4 +542,163 @@ func (t *tools) previewPolicy(ctx context.Context, in PolicyDraft) (Review, erro
 		return Review{}, err
 	}
 	return Review{Risk: admin.RiskName(e), Review: admin.ReviewLines(e)}, nil
+}
+
+// proposeNote is the end of the description of each propose tool (plans/22, question 91).
+const proposeNote = " Nothing changes now: the tool makes a change proposal, and the user must review and approve it" +
+	" in the Magrathea CLI (`magrathea change approve <ID>`) or TUI. You can not approve it."
+
+// Proposed is the result of a propose tool.
+type Proposed struct {
+	ChangeSet string   `json:"change_set_id"`
+	Risk      string   `json:"risk"`
+	Review    []string `json:"review"` // calculated by Magrathea
+	Status    string   `json:"status"`
+}
+
+// addPropose adds a propose tool: it changes nothing until a human approves the proposal; destructive when the
+// approved change can not be rolled back or removes data.
+func addPropose[In any](s *mcp.Server, t *tools, name, desc string, destructive bool,
+	h func(context.Context, In) ([]*raftv1.Operation, error)) {
+	f := false
+	tool := &mcp.Tool{Name: name, Description: desc, Annotations: &mcp.ToolAnnotations{DestructiveHint: &destructive,
+		OpenWorldHint: &f}}
+	mcp.AddTool(s, tool, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Proposed, error) {
+		ops, err := h(ctx, in)
+		if err != nil {
+			return nil, Proposed{}, friendly(err)
+		}
+		id, e, err := t.b.ProposeOps(ctx, "mcp: "+clientName(req), ops...)
+		if err != nil {
+			return nil, Proposed{}, friendly(err)
+		}
+		return nil, Proposed{ChangeSet: id, Risk: admin.RiskName(e), Review: admin.ReviewLines(e),
+			Status: "proposed; it waits for the approval of the user: magrathea change approve " + id + " (or the TUI)"}, nil
+	})
+}
+
+// clientName is the name of the MCP client (from the client, not verified), without control characters.
+func clientName(req *mcp.CallToolRequest) string {
+	name := "unknown client"
+	if req != nil && req.Session != nil {
+		if p := req.Session.InitializeParams(); p != nil && p.ClientInfo != nil && p.ClientInfo.Name != "" {
+			name = p.ClientInfo.Name
+		}
+	}
+	name = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, name)
+	if r := []rune(name); len(r) > 80 {
+		name = string(r[:80])
+	}
+	return name
+}
+
+type PolicyText struct {
+	Text string `json:"text" jsonschema:"the complete new policy text"`
+}
+
+func (t *tools) proposePolicy(_ context.Context, in PolicyText) ([]*raftv1.Operation, error) {
+	return []*raftv1.Operation{admin.Op(&raftv1.SetPolicy{Text: in.Text})}, nil
+}
+
+type DeviceGroups struct {
+	Device string   `json:"device" jsonschema:"the name of the device"`
+	Groups []string `json:"groups" jsonschema:"the names of all groups of the device (the complete list)"`
+}
+
+func (t *tools) proposeDeviceGroups(ctx context.Context, in DeviceGroups) ([]*raftv1.Operation, error) {
+	d, err := t.b.Device(ctx, in.Device)
+	if err != nil {
+		return nil, err
+	}
+	var gids []string
+	for _, g := range in.Groups {
+		id, err := t.b.GroupID(ctx, g)
+		if err != nil {
+			return nil, err
+		}
+		gids = append(gids, id)
+	}
+	return []*raftv1.Operation{admin.Op(&raftv1.SetDeviceGroups{DeviceId: d.GetId(), GroupIds: gids})}, nil
+}
+
+type DeviceName struct {
+	Device string `json:"device" jsonschema:"the name of the device"`
+}
+
+func (t *tools) proposeApprove(ctx context.Context, in DeviceName) ([]*raftv1.Operation, error) {
+	d, err := t.b.Device(ctx, in.Device)
+	if err != nil {
+		return nil, err
+	}
+	return []*raftv1.Operation{admin.Op(&raftv1.ApproveDevice{DeviceId: d.GetId()})}, nil
+}
+
+func (t *tools) proposeRevoke(ctx context.Context, in DeviceName) ([]*raftv1.Operation, error) {
+	d, err := t.b.Device(ctx, in.Device)
+	if err != nil {
+		return nil, err
+	}
+	return []*raftv1.Operation{admin.Op(&raftv1.SetDeviceState{DeviceId: d.GetId(), State: "revoked"})}, nil
+}
+
+type Rename struct {
+	Device string `json:"device" jsonschema:"the name of the device"`
+	Name   string `json:"new_name" jsonschema:"the new name (a DNS label)"`
+}
+
+func (t *tools) proposeRename(ctx context.Context, in Rename) ([]*raftv1.Operation, error) {
+	d, err := t.b.Device(ctx, in.Device)
+	if err != nil {
+		return nil, err
+	}
+	return []*raftv1.Operation{admin.Op(&raftv1.RenameDevice{DeviceId: d.GetId(), Name: in.Name})}, nil
+}
+
+type DNSAdd struct {
+	Name  string `json:"name" jsonschema:"the name relative to the zone, for example gitlab"`
+	Type  string `json:"type" jsonschema:"A, AAAA or CNAME"`
+	Value string `json:"value" jsonschema:"the address, or the target name of a CNAME"`
+	TTL   int    `json:"ttl,omitempty" jsonschema:"seconds, default 300"`
+}
+
+func (t *tools) proposeDNSAdd(_ context.Context, in DNSAdd) ([]*raftv1.Operation, error) {
+	id, err := t.b.NewID(ids.DNSRecord)
+	if err != nil {
+		return nil, err
+	}
+	ttl := in.TTL
+	if ttl <= 0 {
+		ttl = 300
+	}
+	return []*raftv1.Operation{admin.Op(&raftv1.PutDNSRecord{Id: id, Name: in.Name, Type: strings.ToUpper(in.Type),
+		Value: in.Value, TtlS: uint32(min(ttl, 86400))})}, nil
+}
+
+type DNSRemove struct {
+	Name  string `json:"name" jsonschema:"the name relative to the zone"`
+	Type  string `json:"type,omitempty" jsonschema:"only records of this type"`
+	Value string `json:"value,omitempty" jsonschema:"only the record with this value"`
+}
+
+func (t *tools) proposeDNSRemove(ctx context.Context, in DNSRemove) ([]*raftv1.Operation, error) {
+	_, rs, err := t.b.DNSRecords(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ops []*raftv1.Operation
+	for _, r := range rs {
+		if r.GetName() == in.Name && (in.Type == "" || strings.EqualFold(r.GetType(), in.Type)) &&
+			(in.Value == "" || r.GetValue() == in.Value) {
+			ops = append(ops, admin.Op(&raftv1.DeleteDNSRecord{Id: r.GetId()}))
+		}
+	}
+	if len(ops) == 0 {
+		return nil, errors.New("no such DNS record")
+	}
+	return ops, nil
 }

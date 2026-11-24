@@ -43,6 +43,9 @@ message ChangeSet {
   string author_user_id = 6;
   int64 created_ms = 7;
   int64 expires_ms = 8;
+  // Where the change set comes from, for example "mcp: <client name>" (plans/22). The client sets it; it is not
+  // verified. ProposeChangeSet version 2 checks its form.
+  string origin = 9;
 }
 
 // An approval or a rejection. Signed by the approver (purpose "approval").

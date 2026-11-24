@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"slices"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -210,8 +211,11 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 			return false, nil, err
 		}
 	}
-	// Break-glass (ADR-0035): a root approval replaces the second owner or admin.
-	if rv.Risk >= RiskHigh && fe.required && fe.approvers < 2 && !breakGlass {
+	// A change set applies only with the approval of its author (plans/22: a proposal without approvals waits for
+	// the author; another admin can not apply it alone). Break-glass (ADR-0035): a root approval replaces the second
+	// owner or admin.
+	authorApproved := slices.ContainsFunc(all, func(ap approval) bool { return ap.user == in.author })
+	if !authorApproved || (rv.Risk >= RiskHigh && fe.required && fe.approvers < 2 && !breakGlass) {
 		_, err := a.tx.ExecContext(ctx, `ROLLBACK TO settle`)
 		if err == nil {
 			_, err = a.tx.ExecContext(ctx, `RELEASE settle`)

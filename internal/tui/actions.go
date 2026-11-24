@@ -337,7 +337,7 @@ func (m *model) action(key string) tea.Cmd {
 			return nil
 		}
 		if !d.WaitsFor(m.data.who.GetUserId()) {
-			m.notice = "You decided on " + d.CS.GetId() + " already (or you are its author)."
+			m.notice = "You decided on " + d.CS.GetId() + " already."
 			return nil
 		}
 		return m.decide(d, key == "a")

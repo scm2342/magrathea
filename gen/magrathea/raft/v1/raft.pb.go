@@ -234,15 +234,18 @@ func (x *Envelope) GetSignatures() []*v1.Signature {
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
 type ChangeSet struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
-	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	NetworkId     string                 `protobuf:"bytes,3,opt,name=network_id,json=networkId,proto3" json:"network_id,omitempty"`
-	BaseRevision  uint64                 `protobuf:"varint,4,opt,name=base_revision,json=baseRevision,proto3" json:"base_revision,omitempty"`
-	Operations    []*Operation           `protobuf:"bytes,5,rep,name=operations,proto3" json:"operations,omitempty"`
-	AuthorUserId  string                 `protobuf:"bytes,6,opt,name=author_user_id,json=authorUserId,proto3" json:"author_user_id,omitempty"`
-	CreatedMs     int64                  `protobuf:"varint,7,opt,name=created_ms,json=createdMs,proto3" json:"created_ms,omitempty"`
-	ExpiresMs     int64                  `protobuf:"varint,8,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Version      uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	Id           string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	NetworkId    string                 `protobuf:"bytes,3,opt,name=network_id,json=networkId,proto3" json:"network_id,omitempty"`
+	BaseRevision uint64                 `protobuf:"varint,4,opt,name=base_revision,json=baseRevision,proto3" json:"base_revision,omitempty"`
+	Operations   []*Operation           `protobuf:"bytes,5,rep,name=operations,proto3" json:"operations,omitempty"`
+	AuthorUserId string                 `protobuf:"bytes,6,opt,name=author_user_id,json=authorUserId,proto3" json:"author_user_id,omitempty"`
+	CreatedMs    int64                  `protobuf:"varint,7,opt,name=created_ms,json=createdMs,proto3" json:"created_ms,omitempty"`
+	ExpiresMs    int64                  `protobuf:"varint,8,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
+	// Where the change set comes from, for example "mcp: <client name>" (plans/22). The client sets it; it is not
+	// verified. ProposeChangeSet version 2 checks its form.
+	Origin        string `protobuf:"bytes,9,opt,name=origin,proto3" json:"origin,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -331,6 +334,13 @@ func (x *ChangeSet) GetExpiresMs() int64 {
 		return x.ExpiresMs
 	}
 	return 0
+}
+
+func (x *ChangeSet) GetOrigin() string {
+	if x != nil {
+		return x.Origin
+	}
+	return ""
 }
 
 // An approval or a rejection. Signed by the approver (purpose "approval").
@@ -3261,7 +3271,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x06signer\x18\x04 \x01(\tR\x06signer\x12<\n" +
 	"\n" +
 	"signatures\x18\x05 \x03(\v2\x1c.magrathea.sign.v1.SignatureR\n" +
-	"signatures\"\x9b\x02\n" +
+	"signatures\"\xb3\x02\n" +
 	"\tChangeSet\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1d\n" +
@@ -3275,7 +3285,8 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\n" +
 	"created_ms\x18\a \x01(\x03R\tcreatedMs\x12\x1d\n" +
 	"\n" +
-	"expires_ms\x18\b \x01(\x03R\texpiresMs\"\xbd\x03\n" +
+	"expires_ms\x18\b \x01(\x03R\texpiresMs\x12\x16\n" +
+	"\x06origin\x18\t \x01(\tR\x06origin\"\xbd\x03\n" +
 	"\bApproval\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12&\n" +
 	"\x0fchange_set_hash\x18\x02 \x01(\fR\rchangeSetHash\x12#\n" +

@@ -62,9 +62,13 @@ func changeMain(args []string, stdout, stderr io.Writer) int {
 			for _, g := range list {
 				cs := &raftv1.ChangeSet{}
 				_ = proto.Unmarshal(g.GetChangeSet().GetBody(), cs)
-				fmt.Fprintf(stdout, "%s  %s  risk %-8s %d operations, %d approvals\n", cs.GetId(),
+				line := fmt.Sprintf("%s  %s  risk %-8s %d operations, %d approvals", cs.GetId(),
 					time.UnixMilli(cs.GetCreatedMs()).UTC().Format(time.RFC3339), admin.RiskName(g.GetEffects()),
 					len(cs.GetOperations()), len(g.GetApprovals()))
+				if o := cs.GetOrigin(); o != "" {
+					line += fmt.Sprintf("  from %q (not verified)", o)
+				}
+				fmt.Fprintln(stdout, line)
 			}
 			return 0
 		}
@@ -174,9 +178,13 @@ func showChangeSet(ctx context.Context, c *admin.Client, id string, stdout io.Wr
 	}
 	d := admin.Decode(g)
 	cs := d.CS
-	fmt.Fprintf(stdout, "Change set %s, %s, by %s, base revision %d, expires %s\nOperations:\n", cs.GetId(),
+	fmt.Fprintf(stdout, "Change set %s, %s, by %s, base revision %d, expires %s\n", cs.GetId(),
 		strings.ToLower(strings.TrimPrefix(g.GetState().String(), "CHANGE_SET_STATE_")), cs.GetAuthorUserId(),
 		cs.GetBaseRevision(), time.UnixMilli(cs.GetExpiresMs()).UTC().Format(time.RFC3339))
+	if o := cs.GetOrigin(); o != "" {
+		fmt.Fprintf(stdout, "Origin: %q (set by the client, not verified)\n", o)
+	}
+	fmt.Fprintln(stdout, "Operations:")
 	for _, op := range cs.GetOperations() {
 		fmt.Fprintf(stdout, "  %s\n", protojson.Format(op))
 	}

@@ -120,7 +120,7 @@ The agent accepts a new manifest when all these are true:
 ## Change sets and approvals (11)
 
 ```
-ChangeSet { version, id, network_id, base_revision, operations[], author_user_id, created, expires }
+ChangeSet { version, id, network_id, base_revision, operations[], author_user_id, created, expires, origin }
 Approval  { version, change_set_hash, base_revision, effects_hash, decision (approve, reject), user_id,
             time, webauthn_assertion? }
 ApplyChangeSet (Raft) { change_set: { body, author signature "change-set" },

@@ -421,7 +421,11 @@ configuration of an MCP client:
 - Analyze tools: `explain_reachability` ("can laptop reach db on tcp/22?": the Nebula rules and the policy lines
   that permit it, or the reason why not) and `preview_policy` (the effects and the risk class of a policy draft;
   nothing changes).
-- The propose tools come in the next steps of release 0.5.
+- Propose tools: `propose_policy`, `propose_device_groups`, `propose_device_approve`, `propose_device_revoke`,
+  `propose_device_rename`, `propose_dns_record_add`, `propose_dns_record_remove`. A proposal changes nothing: it
+  waits until you review and approve it with `magrathea change show <ID>` and `magrathea change approve <ID>`, or
+  in the TUI (view Changes). The AI can not approve it. The proposal shows where it comes from (`mcp: <client
+  name>`, a name that the client sets). The rules of the risk classes stay (step-up, four-eyes).
 - `magrathea mcp -local`: only the state of this device (`device_status`), without a login.
 - The display names of users are hidden; `-show names` shows them to the AI.
 - Secrets (keys, the values of join tokens) never go through MCP.

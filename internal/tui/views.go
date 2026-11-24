@@ -166,7 +166,7 @@ func (m *model) columns() []string {
 	case tabAudit:
 		return []string{"TIME", "ACTION", "ACTOR", "TARGET"}
 	case tabChanges:
-		return []string{"ID", "RISK", "AUTHOR", "OPERATIONS", "EXPIRES", ""}
+		return []string{"ID", "RISK", "AUTHOR", "ORIGIN", "OPERATIONS", "EXPIRES", ""}
 	}
 	return nil
 }
@@ -233,7 +233,8 @@ func (m *model) rows() []row {
 				mark = "waits for you"
 			}
 			risk := admin.RiskName(d.GetEffects())
-			r := row{item: d, cells: []string{d.CS.GetId(), risk, m.loginOf(d.CS.GetAuthorUserId()), fmt.Sprint(len(d.CS.GetOperations())),
+			r := row{item: d, cells: []string{d.CS.GetId(), risk, m.loginOf(d.CS.GetAuthorUserId()), dash(d.CS.GetOrigin()),
+				fmt.Sprint(len(d.CS.GetOperations())),
 				short(time.UnixMilli(d.CS.GetExpiresMs()).Sub(now)), mark}, details: changeDetails(d, m.loginOf)}
 			if st, ok := riskStyle[risk]; ok {
 				r.style = &st
@@ -289,6 +290,9 @@ func changeDetails(d *admin.Decoded, login func(string) string) func() []string 
 			fmt.Sprintf("  author %s, base revision %d, expires %s", login(d.CS.GetAuthorUserId()), d.CS.GetBaseRevision(),
 				time.UnixMilli(d.CS.GetExpiresMs()).Local().Format(time.DateTime)),
 			""}
+		if o := d.CS.GetOrigin(); o != "" {
+			out = append(out[:2], append([]string{stWarn.Render(fmt.Sprintf("  from %q (set by the client, not verified)", o))}, out[2:]...)...)
+		}
 		for i, l := range admin.ReviewLines(d.GetEffects()) {
 			if i == 0 {
 				l = riskStyle[admin.RiskName(d.GetEffects())].Render(l)

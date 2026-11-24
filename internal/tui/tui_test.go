@@ -344,7 +344,7 @@ func TestLoginAndBadge(t *testing.T) {
 
 	// Changes: the proposal of Alice waits for Bob, his own does not; the details show the review.
 	keys(t, m, "8")
-	wantScreen(t, m, "› chg_A  high      alice", "waits for you", "chg_B  critical  bob")
+	wantScreen(t, m, "› chg_A  high      alice   -", "waits for you", "chg_B  critical  bob")
 	keys(t, m, "enter")
 	wantScreen(t, m, "Change set chg_A", "author alice", "Review: risk high", "- laptop.carol -> server port 22",
 		`"setUserState"`, `"usr_carol"`, "alice approve") // protojson varies the spaces on purpose
@@ -525,7 +525,7 @@ func TestDecideProposals(t *testing.T) {
 	}
 
 	keys(t, m, "j", "a")
-	wantScreen(t, m, "You decided on chg_B already (or you are its author).")
+	wantScreen(t, m, "You decided on chg_B already.")
 }
 
 // TestPolicyEdit: the policy goes into a file of mode 0600 for the editor; a rejected text can be edited again; an

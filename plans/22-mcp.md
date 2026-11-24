@@ -100,7 +100,13 @@ the own user in the mode `approval`.
   compiled alone gives the target such an inbound rule; when the empty policy already gives one, it is an
   invariant of Magrathea (no line). A pending or quarantined source has the group `mg:bootstrap`. The RPC takes the
   names of devices (not revoked) or of active server nodes.
-- 0.5c: the propose tools: change sets without an approval, `ChangeSet.origin`, the origin in the review and the
-  badge.
+- 0.5c (done): the propose tools: change sets without an approval, `ChangeSet.origin`, the origin in the review and
+  the badge. Technical defaults: `ProposeChangeSet` version 2 records a change set without approvals and checks
+  the origin (at most 120 characters, no control characters); version 1 keeps its rules, so that the log of older
+  releases gives the same state. A change set applies only with the approval of its author (`settle`; before 0.5,
+  the author always approved first): another admin can not apply an MCP proposal alone. The server sends version
+  2. `WaitsFor` (badge, "waits for you") also counts the own proposals without the approval of the author. The
+  audit event `change_set.proposed` has the origin. The client name comes from the MCP initialization, without
+  control characters, at most 80 characters.
 - 0.5d: join tokens through MCP (the local token file, `admin token show`, the join text after the approval).
 - 0.5e: VM test `mcp`, documentation (README, slides), release 0.5.0.

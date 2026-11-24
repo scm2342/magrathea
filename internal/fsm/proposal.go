@@ -5,6 +5,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -16,6 +19,20 @@ import (
 // for its risk class, the change set is applied at once (as ApplyChangeSet version 2); else it waits as proposed
 // for more approvals (ApproveChangeSet). The step-up of each approval is checked with the time of this command.
 func applyProposeChangeSet(ctx context.Context, a *apply) error {
+	return proposeChangeSet(ctx, a, false)
+}
+
+// applyProposeChangeSetV2 is version 2 (plans/22, question 91): it also records a change set without approvals (an
+// MCP proposal), and checks the form of ChangeSet.origin. Such a change set applies only with the approval of its
+// author (settle).
+func applyProposeChangeSetV2(ctx context.Context, a *apply) error {
+	return proposeChangeSet(ctx, a, true)
+}
+
+// maxOrigin is the length limit of ChangeSet.origin.
+const maxOrigin = 120
+
+func proposeChangeSet(ctx context.Context, a *apply, v2 bool) error {
 	net, err := loadNetwork(ctx, a)
 	if err != nil {
 		return err
@@ -32,9 +49,17 @@ func applyProposeChangeSet(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
-	approvals, err := verifyApprovals(ctx, a, in, p.GetApprovals())
-	if err != nil {
-		return err
+	if v2 {
+		o := in.cs.GetOrigin()
+		if len(o) > maxOrigin || !utf8.ValidString(o) || strings.IndexFunc(o, unicode.IsControl) >= 0 {
+			return reject("origin: at most %d characters, without control characters", maxOrigin)
+		}
+	}
+	var approvals []approval
+	if !v2 || len(p.GetApprovals()) > 0 {
+		if approvals, err = verifyApprovals(ctx, a, in, p.GetApprovals()); err != nil {
+			return err
+		}
 	}
 	applied, rv, err := settle(ctx, a, in, nil, approvals, now, a.env.GetPayload(), false, func(rv *Review) error {
 		return insertChangeSet(ctx, a, in, "applied", rv.Effects.Hash(), approvals)

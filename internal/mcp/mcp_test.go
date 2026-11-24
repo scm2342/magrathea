@@ -21,7 +21,27 @@ var now = time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 
 type fake struct {
 	noSession bool
+	origin    string
+	proposed  []*raftv1.Operation
 }
+
+func (f *fake) ProposeOps(_ context.Context, origin string, ops ...*raftv1.Operation) (string, *apiv1.Effects, error) {
+	if err := f.auth(); err != nil {
+		return "", nil, err
+	}
+	f.origin, f.proposed = origin, ops
+	return "chg_NEW", &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_MEDIUM, ChangedHosts: []string{"db"}}, nil
+}
+func (f *fake) Device(_ context.Context, name string) (*apiv1.Device, error) {
+	if name != "db" {
+		return nil, errors.New("no device " + name)
+	}
+	return &apiv1.Device{Name: "db", Id: "dev_2"}, f.auth()
+}
+func (f *fake) GroupID(_ context.Context, name string) (string, error) {
+	return "grp_" + name, f.auth()
+}
+func (f *fake) NewID(prefix string) (string, error) { return prefix + "_1", nil }
 
 func (f *fake) auth() error {
 	if f.noSession {
@@ -104,8 +124,12 @@ func toolNames(t *testing.T, cs *mcp.ClientSession) []string {
 	var names []string
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
-		if a := tool.Annotations; a == nil || !a.ReadOnlyHint {
-			t.Errorf("%s is not read only", tool.Name)
+		propose := strings.HasPrefix(tool.Name, "propose_")
+		if a := tool.Annotations; a == nil || a.ReadOnlyHint == propose {
+			t.Errorf("%s: read only %v", tool.Name, a != nil && a.ReadOnlyHint)
+		}
+		if propose && !strings.Contains(tool.Description, "You can not approve it.") {
+			t.Errorf("%s: description %q", tool.Name, tool.Description)
 		}
 	}
 	slices.Sort(names)
@@ -150,7 +174,8 @@ func TestReadTools(t *testing.T) {
 	cs := connect2(t, f, Options{})
 	want := []string{"device_status", "explain_reachability", "get_policy", "list_audit_events", "list_certificate_expiry",
 		"list_devices", "list_dns_records", "list_groups", "list_proposals", "list_revisions", "list_users",
-		"preview_policy", "whoami"}
+		"preview_policy", "propose_device_approve", "propose_device_groups", "propose_device_rename",
+		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_policy", "whoami"}
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Fatalf("tools %v, want %v", got, want)
 	}
@@ -204,5 +229,46 @@ func TestAnalyzeTools(t *testing.T) {
 	}
 	if out, isErr := call(t, cs, "preview_policy", map[string]any{"text": "garbage"}); !isErr || !strings.Contains(out, "unknown keyword") {
 		t.Errorf("preview of a bad draft: %v %s", isErr, out)
+	}
+}
+
+// TestProposeTools: each propose tool makes a proposal with the origin of the client (plans/22, question 91).
+func TestProposeTools(t *testing.T) {
+	f := &fake{}
+	cs := connect2(t, f, Options{})
+	out, isErr := call(t, cs, "propose_policy", map[string]any{"text": "allow from any to device:db icmp\n"})
+	if isErr || !strings.Contains(out, `"change_set_id":"chg_NEW"`) || !strings.Contains(out, "magrathea change approve chg_NEW") ||
+		!strings.Contains(out, `"risk":"medium"`) {
+		t.Fatalf("propose_policy: %s", out)
+	}
+	if f.origin != "mcp: test client" || f.proposed[0].GetSetPolicy().GetText() != "allow from any to device:db icmp\n" {
+		t.Errorf("origin %q, operations %v", f.origin, f.proposed)
+	}
+	for name, c := range map[string]struct {
+		args  map[string]any
+		check func() bool
+	}{
+		"propose_device_groups": {map[string]any{"device": "db", "groups": []string{"servers", "backup"}}, func() bool {
+			return strings.Join(f.proposed[0].GetSetDeviceGroups().GetGroupIds(), ",") == "grp_servers,grp_backup"
+		}},
+		"propose_device_approve": {map[string]any{"device": "db"}, func() bool { return f.proposed[0].GetApproveDevice().GetDeviceId() == "dev_2" }},
+		"propose_device_revoke":  {map[string]any{"device": "db"}, func() bool { return f.proposed[0].GetSetDeviceState().GetState() == "revoked" }},
+		"propose_device_rename":  {map[string]any{"device": "db", "new_name": "db2"}, func() bool { return f.proposed[0].GetRenameDevice().GetName() == "db2" }},
+		"propose_dns_record_add": {map[string]any{"name": "ci", "type": "a", "value": "10.87.0.50"}, func() bool {
+			r := f.proposed[0].GetPutDnsRecord()
+			return r.GetType() == "A" && r.GetTtlS() == 300 && r.GetId() == "dns_1"
+		}},
+		"propose_dns_record_remove": {map[string]any{"name": "gitlab"}, func() bool { return f.proposed[0].GetDeleteDnsRecord() != nil }},
+	} {
+		f.proposed = nil
+		if out, isErr := call(t, cs, name, c.args); isErr || len(f.proposed) == 0 || !c.check() {
+			t.Errorf("%s: %s, operations %v", name, out, f.proposed)
+		}
+	}
+	if out, isErr := call(t, cs, "propose_device_revoke", map[string]any{"device": "nas"}); !isErr || !strings.Contains(out, "no device nas") {
+		t.Errorf("revoke of an unknown device: %s", out)
+	}
+	if out, isErr := call(t, cs, "propose_dns_record_remove", map[string]any{"name": "nope"}); !isErr || !strings.Contains(out, "no such DNS record") {
+		t.Errorf("remove of an unknown record: %s", out)
 	}
 }

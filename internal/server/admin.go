@@ -306,13 +306,13 @@ func (c *changeService) SubmitChangeSet(ctx context.Context, req *connect.Reques
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the author is not the user of this device"))
 	}
 	// ProposeChangeSet (plans/19): applied at once when the approvals are sufficient for the risk class, else
-	// proposed for more approvals.
+	// proposed for more approvals. Version 2 (plans/22): also without approvals (an MCP proposal), with the origin.
 	payload, err := proto.Marshal(&raftv1.ProposeChangeSet{ChangeSet: req.Msg.GetChangeSet(), Approvals: req.Msg.GetApprovals(),
 		TimeMs: s.cfg.Now().UnixMilli()})
 	if err != nil {
 		return nil, err
 	}
-	entry, err := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_PROPOSE_CHANGE_SET,
+	entry, err := proto.Marshal(&raftv1.Envelope{Version: 2, Type: raftv1.CommandType_COMMAND_TYPE_PROPOSE_CHANGE_SET,
 		Payload: payload, Signer: user})
 	if err != nil {
 		return nil, err
@@ -328,9 +328,12 @@ func (c *changeService) SubmitChangeSet(ctx context.Context, req *connect.Reques
 		return nil, err
 	}
 	if state == apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
-		s.log.Info("change set proposed", "change_set", cs.GetId(), "author", user)
-		s.audit(ctx, user, auditChangeProposed, cs.GetId(), map[string]any{"device": deviceFrom(ctx).id,
-			"operations": len(cs.GetOperations())})
+		s.log.Info("change set proposed", "change_set", cs.GetId(), "author", user, "origin", cs.GetOrigin())
+		details := map[string]any{"device": deviceFrom(ctx).id, "operations": len(cs.GetOperations())}
+		if cs.GetOrigin() != "" {
+			details["origin"] = cs.GetOrigin() // not verified (plans/22)
+		}
+		s.audit(ctx, user, auditChangeProposed, cs.GetId(), details)
 	} else {
 		s.log.Info("change set applied", "change_set", cs.GetId(), "author", user, "revision", rev)
 		s.audit(ctx, user, auditChangeApplied, cs.GetId(), map[string]any{"device": deviceFrom(ctx).id, "revision": rev,

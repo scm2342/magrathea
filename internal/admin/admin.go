@@ -133,6 +133,40 @@ func (c *Client) Prepare(ctx context.Context, ops ...*raftv1.Operation) (*Prepar
 	return &Prepared{c: c, ops: ops, Effects: prev.Msg.GetEffects(), Base: prev.Msg.GetBaseRevision()}, nil
 }
 
+// Propose signs the change set without an approval and submits it (plans/22, question 91): it waits as proposed
+// until its author approves it in the CLI or the TUI. origin says where it comes from (for example "mcp: <client
+// name>"). It returns the ID of the change set.
+func (p *Prepared) Propose(ctx context.Context, origin string) (string, error) {
+	c := p.c
+	user, err := c.User(ctx)
+	if err != nil {
+		return "", err
+	}
+	now := c.Now()
+	id, err := c.NewID(ids.ChangeSet)
+	if err != nil {
+		return "", err
+	}
+	cs, err := c.dev.Sign(ctx, sign.PurposeChangeSet, &raftv1.ChangeSet{Version: 1, Id: id, NetworkId: c.networkID,
+		BaseRevision: p.Base, Operations: p.ops, AuthorUserId: user, CreatedMs: now.UnixMilli(),
+		ExpiresMs: now.Add(ProposalLifetime).UnixMilli(), Origin: origin}, c.Session)
+	if err != nil {
+		return "", err
+	}
+	var resp *connect.Response[apiv1.SubmitChangeSetResponse]
+	if err := c.change(ctx, func(s apiv1connect.ChangeServiceClient) error {
+		var err error
+		resp, err = s.SubmitChangeSet(ctx, connect.NewRequest(&apiv1.SubmitChangeSetRequest{ChangeSet: cs}))
+		return err
+	}); err != nil {
+		return "", fmt.Errorf("admin: change set: %w", err)
+	}
+	if resp.Msg.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
+		return "", fmt.Errorf("admin: change set %s is %v, not proposed", id, resp.Msg.GetState())
+	}
+	return id, nil
+}
+
 // Submit signs the change set and its approval with the effects of the review, and submits it. The session of the
 // client at this time is the step-up proof. A change set that needs more approvals returns *ProposedError.
 func (p *Prepared) Submit(ctx context.Context) (uint64, error) {
