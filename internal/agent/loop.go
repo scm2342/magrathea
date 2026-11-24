@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/slackhq/nebula/cert"
 )
@@ -218,6 +219,9 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 	now := a.opt.Now()
 	cur := a.currentCerts()
 	opDue, bootDue := due(cur.operational, now, 0.25), due(cur.bootstrap, now, 0.5)
+	// A certificate of a removed node (its CA is not in the manifest, plans/23): the other hosts do not trust it.
+	opDue = opDue || a.issuerRemoved(cur.operational)
+	bootDue = bootDue || a.issuerRemoved(cur.bootstrap)
 	if !opDue && !bootDue {
 		return nil
 	}
@@ -270,4 +274,34 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 	}
 	_, err = a.writeGeneration(b, next)
 	return err
+}
+
+// issuerRemoved reports whether the CA of the certificate is not in the current manifest (RemoveNode, plans/23).
+func (a *Agent) issuerRemoved(pemBytes []byte) bool {
+	if len(pemBytes) == 0 {
+		return false
+	}
+	c, _, err := cert.UnmarshalCertificateFromPEM(pemBytes)
+	if err != nil {
+		return false
+	}
+	a.mu.Lock()
+	var nodes []*signv1.ManifestNode
+	if a.chain != nil {
+		nodes = a.chain.Current().GetNodes()
+	}
+	a.mu.Unlock()
+	if len(nodes) == 0 {
+		return false
+	}
+	for _, n := range nodes {
+		ca, _, err := cert.UnmarshalCertificateFromPEM(n.GetCaCertificate())
+		if err != nil {
+			continue
+		}
+		if fp, err := ca.Fingerprint(); err == nil && fp == c.Issuer() {
+			return false
+		}
+	}
+	return true
 }

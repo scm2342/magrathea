@@ -235,6 +235,11 @@ func (n *Node) AddNonvoter(id string, timeout time.Duration) error {
 	return n.raft.AddNonvoter(raft.ServerID(id), raft.ServerAddress(id), 0, timeout).Error()
 }
 
+// DemoteVoter makes a voter a non-voter.
+func (n *Node) DemoteVoter(id string, timeout time.Duration) error {
+	return n.raft.DemoteVoter(raft.ServerID(id), 0, timeout).Error()
+}
+
 // RemoveServer removes a node from the Raft configuration.
 func (n *Node) RemoveServer(id string, timeout time.Duration) error {
 	return n.raft.RemoveServer(raft.ServerID(id), 0, timeout).Error()

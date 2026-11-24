@@ -3,9 +3,11 @@ package admin
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/nodejoin"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/slackhq/nebula/cert"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -42,6 +45,98 @@ func (c *Client) AddNode(ctx context.Context, requestText, role string, root ed2
 	if err != nil {
 		return 0, err
 	}
+	r, err := manifestRole(role)
+	if err != nil {
+		return 0, err
+	}
+	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
+		next.Nodes = append(next.Nodes, &signv1.ManifestNode{Id: req.GetNodeId(), Name: req.GetName(), Role: r,
+			ApiPubkey: req.GetApiPubkey(), TlsSpkiHash: req.GetTlsSpkiHash(), CaCertificate: req.GetCaCertificate(),
+			Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints()})
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return c.submitNodeOp(ctx, &raftv1.AddNode{Request: signedReq, Role: role, Manifest: m})
+}
+
+// SetNodeRole promotes (voter) or demotes (nonvoter) the server node name (plans/23): a critical change set with
+// the next manifest, as AddNode.
+func (c *Client) SetNodeRole(ctx context.Context, name, role string, root ed25519.PrivateKey) (uint64, error) {
+	r, err := manifestRole(role)
+	if err != nil {
+		return 0, err
+	}
+	var id string
+	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
+		n, err := nodeByName(next, name)
+		if err != nil {
+			return err
+		}
+		id, n.Role = n.GetId(), r
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return c.submitNodeOp(ctx, &raftv1.SetNodeRole{NodeId: id, Role: role, Manifest: m})
+}
+
+// RemoveNode removes the server node name (plans/23): the next manifest is without it and has its CA in
+// removed_ca_fingerprints. The devices with a certificate of that CA renew at another node.
+func (c *Client) RemoveNode(ctx context.Context, name string, root ed25519.PrivateKey) (uint64, error) {
+	var id string
+	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
+		n, err := nodeByName(next, name)
+		if err != nil {
+			return err
+		}
+		id = n.GetId()
+		ca, _, err := cert.UnmarshalCertificateFromPEM(n.GetCaCertificate())
+		if err != nil {
+			return fmt.Errorf("admin: CA of node %s: %w", name, err)
+		}
+		fp, err := ca.Fingerprint()
+		if err != nil {
+			return err
+		}
+		raw, err := hex.DecodeString(fp)
+		if err != nil {
+			return err
+		}
+		next.Nodes = slices.DeleteFunc(next.Nodes, func(x *signv1.ManifestNode) bool { return x.GetId() == id })
+		next.RemovedCaFingerprints = append(next.RemovedCaFingerprints, raw)
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return c.submitNodeOp(ctx, &raftv1.RemoveNode{NodeId: id, Manifest: m})
+}
+
+func manifestRole(role string) (signv1.ManifestNode_Role, error) {
+	switch role {
+	case "voter":
+		return signv1.ManifestNode_ROLE_VOTER, nil
+	case "nonvoter":
+		return signv1.ManifestNode_ROLE_NONVOTER, nil
+	}
+	return 0, fmt.Errorf("admin: role %q (voter or nonvoter)", role)
+}
+
+func nodeByName(m *signv1.Manifest, name string) (*signv1.ManifestNode, error) {
+	for _, n := range m.GetNodes() {
+		if n.GetName() == name {
+			return n, nil
+		}
+	}
+	return nil, fmt.Errorf("admin: no server node %q", name)
+}
+
+// nextManifest returns the manifest after the current one, with the change edit: signed by the offline root
+// (necessary when the network has one), else without a signature (the voters sign it after the approvals).
+func (c *Client) nextManifest(ctx context.Context, root ed25519.PrivateKey, edit func(*signv1.Manifest) error) (*signv1.Signed, error) {
 	var ms []*signv1.Signed
 	if err := c.call(ctx, func(h *http.Client, base string) error {
 		resp, err := apiv1connect.NewEnrollServiceClient(h, base).GetNetworkManifests(ctx,
@@ -51,44 +146,41 @@ func (c *Client) AddNode(ctx context.Context, requestText, role string, root ed2
 		}
 		return err
 	}); err != nil {
-		return 0, err
+		return nil, err
 	}
 	if len(ms) == 0 {
-		return 0, errors.New("admin: no manifest")
+		return nil, errors.New("admin: no manifest")
 	}
 	chain, err := manifest.New(ms[0], manifest.Fingerprint(ms[0]))
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	for _, m := range ms[1:] {
 		if err := chain.Append(m); err != nil {
-			return 0, err
+			return nil, err
 		}
-	}
-	r := signv1.ManifestNode_ROLE_VOTER
-	if role == "nonvoter" {
-		r = signv1.ManifestNode_ROLE_NONVOTER
-	} else if role != "voter" {
-		return 0, fmt.Errorf("admin: role %q (voter or nonvoter)", role)
 	}
 	next := proto.Clone(chain.Current()).(*signv1.Manifest)
-	next.Nodes = append(next.Nodes, &signv1.ManifestNode{Id: req.GetNodeId(), Name: req.GetName(), Role: r,
-		ApiPubkey: req.GetApiPubkey(), TlsSpkiHash: req.GetTlsSpkiHash(), CaCertificate: req.GetCaCertificate(),
-		Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints()})
+	if err := edit(next); err != nil {
+		return nil, err
+	}
 	body, err := chain.Next(next)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	signedM := &signv1.Signed{Body: body} // without a root: the voters sign it after the approvals (plans/23)
 	switch {
 	case len(chain.Current().GetRootPubkey()) > 0 && root == nil:
-		return 0, errors.New("admin: the network has an offline root: give its key (-root-key) to sign the manifest with the new node")
+		return nil, errors.New("admin: the network has an offline root: give its key (-root-key) to sign the cluster manifest")
 	case root != nil:
-		if signedM, err = sign.Sign(sign.PurposeManifest, body, sign.NewEd25519Signer(root)); err != nil {
-			return 0, err
-		}
+		return sign.Sign(sign.PurposeManifest, body, sign.NewEd25519Signer(root))
 	}
-	rev, err := c.Submit(ctx, Op(&raftv1.AddNode{Request: signedReq, Role: role, Manifest: signedM}))
+	return &signv1.Signed{Body: body}, nil // the voters sign it after the approvals (plans/23)
+}
+
+// submitNodeOp submits a change set with one node operation, and waits up to one minute for the signatures of the
+// voters (SigningError after that).
+func (c *Client) submitNodeOp(ctx context.Context, op proto.Message) (uint64, error) {
+	rev, err := c.Submit(ctx, Op(op))
 	var se *SigningError
 	if !errors.As(err, &se) {
 		return rev, err

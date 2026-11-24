@@ -228,3 +228,64 @@ func TestSignatureRoundAfterApprovals(t *testing.T) {
 		t.Fatalf("state %q", state)
 	}
 }
+
+// TestSetNodeRoleAndRemove (plans/23): promote, demote and remove a server node with the next manifest.
+func TestSetNodeRoleAndRemove(t *testing.T) {
+	n := newAdminNetWith(t, func(f *fixture) { f.withRoot() })
+	n1 := n.f.manifest.GetNodes()[0].GetId()
+	sreq, req := n.newNodeRequest("n2")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.AddNode{Request: sreq, Role: "voter",
+		Manifest: n.nextManifest(withNode(req, signv1.ManifestNode_ROLE_VOTER), n.f.root)}), nil)))
+	n2 := req.GetNodeId()
+	setRole := func(id string, r signv1.ManifestNode_Role) func(*signv1.Manifest) {
+		return func(m *signv1.Manifest) {
+			for _, x := range m.GetNodes() {
+				if x.GetId() == id {
+					x.Role = r
+				}
+			}
+		}
+	}
+	nodeRole := func(id string) string {
+		var r string
+		_ = n.db.QueryRow(`SELECT role FROM nodes WHERE id = ?`, id).Scan(&r)
+		return r
+	}
+
+	// Demote n2; the manifest must have the new role, signed by the root.
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeRole{NodeId: n2, Role: "nonvoter",
+		Manifest: n.nextManifest(setRole(n2, signv1.ManifestNode_ROLE_VOTER), n.f.root)}), nil)), "with the new role")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeRole{NodeId: n2, Role: "voter",
+		Manifest: n.nextManifest(setRole(n2, signv1.ManifestNode_ROLE_VOTER), n.f.root)}), nil)), "a voter already")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeRole{NodeId: n2, Role: "nonvoter",
+		Manifest: n.nextManifest(setRole(n2, signv1.ManifestNode_ROLE_NONVOTER), n.f.root)}), nil)))
+	if nodeRole(n2) != "nonvoter" || count(t, n.db, "manifests") != 3 {
+		t.Fatalf("after demote: %s, %d manifests", nodeRole(n2), count(t, n.db, "manifests"))
+	}
+	// The last voter can not be demoted or removed.
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeRole{NodeId: n1, Role: "nonvoter",
+		Manifest: n.nextManifest(setRole(n1, signv1.ManifestNode_ROLE_NONVOTER), n.f.root)}), nil)), "no voter")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RemoveNode{NodeId: n1,
+		Manifest: n.nextManifest(func(m *signv1.Manifest) { m.Nodes = m.Nodes[1:] }, n.f.root)}), nil)), "manifest")
+
+	// Remove n2: the manifest without it, with the fingerprint of its CA.
+	var caFP []byte
+	if err := n.db.QueryRow(`SELECT fingerprint FROM node_cas WHERE node_id = ?`, n2).Scan(&caFP); err != nil {
+		t.Fatal(err)
+	}
+	without := func(m *signv1.Manifest) { m.Nodes = m.Nodes[:1] }
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RemoveNode{NodeId: n2,
+		Manifest: n.nextManifest(without, n.f.root)}), nil)), "without the node")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RemoveNode{NodeId: n2,
+		Manifest: n.nextManifest(func(m *signv1.Manifest) {
+			without(m)
+			m.RemovedCaFingerprints = append(m.RemovedCaFingerprints, caFP)
+		}, n.f.root)}), nil)))
+	var state, caState string
+	if err := n.db.QueryRow(`SELECT n.state, c.state FROM nodes n JOIN node_cas c ON c.node_id = n.id WHERE n.id = ?`, n2).
+		Scan(&state, &caState); err != nil || state != "removed" || caState != "removed" {
+		t.Fatalf("after remove: %s %s %v", state, caState, err)
+	}
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RemoveNode{NodeId: n2,
+		Manifest: n.nextManifest(func(*signv1.Manifest) {}, n.f.root)}), nil)), "no active server node")
+}

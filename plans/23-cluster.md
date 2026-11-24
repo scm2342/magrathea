@@ -145,8 +145,24 @@ offline root, because the admin does not know the keys of the new node at the in
       the manifest itself). The 0.6c function `SignNodeManifest`, which signed before the approvals, is removed.
     - A change set that waits for signatures can get a conflict (another change set came first) or can expire;
       then the author makes it again. `admin node add` waits for the signatures for one minute.
-  - 0.6d3: voter management, promote, demote and remove.
-  - 0.6d4: credential nodes and the login on all nodes.
+  - 0.6d3 (done): promote, demote and remove a node. Technical defaults:
+    - `magrathea admin node promote|demote|remove <name>`: critical change sets with the operations
+      `SetNodeRole` and `RemoveNode` and the next manifest (signed by the root, or by the voters as in 0.6d2).
+    - The manifest must keep at least one voter: the last voter can not be demoted or removed.
+    - `RemoveNode`: the manifest is without the node, and has the fingerprints of its CAs in
+      `removed_ca_fingerprints`. The node and its CAs get the state `removed`. Its addresses stay allocated
+      (certificates with them can still be valid), and its name stays used.
+    - The leader follows the state in Raft: it demotes a voter that is a non-voter in the state, and removes
+      the nodes that are not active (itself last; Raft then elects a new leader). It never changes the
+      membership from an empty list of nodes.
+    - A removed node does not sign certificates any more (`Unavailable`: the agent tries the next node). The
+      admin stops it and removes its data directory.
+    - An agent renews a certificate at once when its CA is not in the current manifest (plans/02: the devices
+      get new certificates from the other nodes).
+    - Voter management (`voter_management`, `voter_target`, the warnings of question 96) comes later in 0.6.
+  - 0.6d4: agents and clients use all nodes of the manifest (TLS pins and API endpoints of each node). Before,
+    an agent used only the node of its join descriptor.
+  - 0.6d5: credential nodes and the login on all nodes.
 - 0.6e: operation without quorum: IP pool leases, local token counters, `max_replica_staleness`, the replication
   of the issue logs and audit logs, the comparison and the alert.
 - 0.6f: `magrathea server recover --from-local`.

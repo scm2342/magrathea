@@ -44,6 +44,10 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 	switch o := op.GetOp().(type) {
 	case *raftv1.Operation_AddNode:
 		return c.addNode(ctx, o.AddNode)
+	case *raftv1.Operation_SetNodeRole:
+		return c.setNodeRole(ctx, o.SetNodeRole)
+	case *raftv1.Operation_RemoveNode:
+		return c.removeNode(ctx, o.RemoveNode)
 	case *raftv1.Operation_PutDnsRecord:
 		return c.putDNSRecord(ctx, o.PutDnsRecord)
 	case *raftv1.Operation_DeleteDnsRecord:

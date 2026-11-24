@@ -144,6 +144,10 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_PutDnsRecord{PutDnsRecord: v}}
 		case *raftv1.AddNode:
 			op = &raftv1.Operation{Op: &raftv1.Operation_AddNode{AddNode: v}}
+		case *raftv1.SetNodeRole:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetNodeRole{SetNodeRole: v}}
+		case *raftv1.RemoveNode:
+			op = &raftv1.Operation{Op: &raftv1.Operation_RemoveNode{RemoveNode: v}}
 		case *raftv1.DeleteDNSRecord:
 			op = &raftv1.Operation{Op: &raftv1.Operation_DeleteDnsRecord{DeleteDnsRecord: v}}
 		case *raftv1.Operation:

@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/netip"
 	"time"
 
+	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/pki"
@@ -99,6 +101,15 @@ func operationalLifetime(budget time.Duration) time.Duration {
 // issue makes the certificates of a device: the bootstrap certificate (if bootstrap), and the operational
 // certificate (if operational and the device is active). Each certificate goes into the local issue log.
 func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, bootstrap, operational bool) (*apiv1.CertBundle, error) {
+	// A removed node (RemoveNode, plans/23) does not sign: its CA is not in the bundle any more. Unavailable: the
+	// agent tries the next node.
+	var state string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT state FROM nodes WHERE id = ?`, s.cfg.NodeID).Scan(&state); err != nil {
+		return nil, err
+	}
+	if state != "active" {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("this server node was removed from the network"))
+	}
 	now := s.cfg.Now()
 	networks := []netip.Prefix{netip.PrefixFrom(d.ip4, n.cidr4.Bits()), netip.PrefixFrom(d.ip6, n.cidr6.Bits())}
 	out := &apiv1.CertBundle{}

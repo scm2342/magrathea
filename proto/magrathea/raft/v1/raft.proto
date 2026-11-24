@@ -117,6 +117,8 @@ message Operation {
     PutDNSRecord put_dns_record = 15;
     DeleteDNSRecord delete_dns_record = 16;
     AddNode add_node = 17;
+    SetNodeRole set_node_role = 18;
+    RemoveNode remove_node = 19;
   }
 }
 
@@ -227,6 +229,20 @@ message AddNode {
   magrathea.sign.v1.Signed request = 1; // NodeJoinRequest
   string role = 2; // voter or nonvoter
   magrathea.sign.v1.Signed manifest = 3;
+}
+
+// Promote (voter) or demote (nonvoter) a server node (plans/23). The manifest is the current one with the new role.
+message SetNodeRole {
+  string node_id = 1;
+  string role = 2; // voter or nonvoter
+  magrathea.sign.v1.Signed manifest = 3;
+}
+
+// Remove a server node (plans/23): the manifest is the current one without the node, and with the fingerprints of
+// its CAs in removed_ca_fingerprints. Devices with a certificate of a removed CA renew at another node.
+message RemoveNode {
+  string node_id = 1;
+  magrathea.sign.v1.Signed manifest = 2;
 }
 
 // Enrollment, made by the node that handled the request.

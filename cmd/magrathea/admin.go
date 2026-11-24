@@ -30,6 +30,8 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   node list                           the server nodes, their role and Raft membership
   node add [-nonvoter] [-root-key <file>] <request file>
                                       add a server node (critical; the request comes from magrathea server prepare-join)
+  node promote|demote|remove [-root-key <file>] <name>
+                                      make a node a voter or a non-voter, or remove it (critical)
   token show <token ID>               the join text of a token that an MCP session of this user proposed
   profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b] [-strict-outbound]
               [-key-rotation 8760h]
@@ -293,6 +295,33 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		if err == nil {
 			fmt.Fprintln(stdout, "On the new host, complete the join: magrathea server join -fingerprint <network fingerprint> "+
 				"https://<this node>:<api port>")
+		}
+		return err
+	case "node promote", "node demote", "node remove":
+		fs := flag.NewFlagSet("node "+verb, flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		rootFile := fs.String("root-key", "", "the offline root key (necessary when the network has one)")
+		passFile := fs.String("root-passphrase-file", "", "file with the passphrase of the root key (default: ask)")
+		if err := fs.Parse(args); err != nil || fs.NArg() != 1 {
+			return errUsage
+		}
+		var root ed25519.PrivateKey
+		if *rootFile != "" {
+			var err error
+			if root, err = loadRootKey(*rootFile, *passFile, stderr); err != nil {
+				return err
+			}
+		}
+		switch verb {
+		case "promote":
+			return applied(c.SetNodeRole(ctx, fs.Arg(0), "voter", root))
+		case "demote":
+			return applied(c.SetNodeRole(ctx, fs.Arg(0), "nonvoter", root))
+		}
+		err := applied(c.RemoveNode(ctx, fs.Arg(0), root))
+		if err == nil {
+			fmt.Fprintln(stdout, "Stop the removed node and remove its data directory. Devices with a certificate of its CA "+
+				"renew at another node.")
 		}
 		return err
 	case "dns record":

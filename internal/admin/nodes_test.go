@@ -112,6 +112,45 @@ func TestAddServerNode(t *testing.T) {
 			t.Fatal("the change did not reach n2")
 		}
 	}
+
+	// Demote, promote and remove n2 (step 0.6d3): the leader follows the state in Raft.
+	waitRaft := func(want string) {
+		t.Helper()
+		var nodes any
+		for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
+			resp, err := alice.Nodes(ctx)
+			if err != nil {
+				nodes = err
+				continue
+			}
+			nodes = resp
+			got := "gone"
+			for _, n := range resp.GetNodes() {
+				if n.GetName() == "n2" {
+					got = n.GetRaft()
+				}
+			}
+			if got == want {
+				return
+			}
+		}
+		t.Fatalf("n2 is not %s in Raft: %v", want, nodes)
+	}
+	if _, err := alice.SetNodeRole(ctx, "n2", "nonvoter", root); err != nil {
+		t.Fatalf("demote: %v", err)
+	}
+	waitRaft("nonvoter")
+	if _, err := alice.SetNodeRole(ctx, "n1", "nonvoter", root); err == nil {
+		t.Fatal("the last voter was demoted")
+	}
+	if _, err := alice.SetNodeRole(ctx, "n2", "voter", root); err != nil {
+		t.Fatalf("promote: %v", err)
+	}
+	waitRaft("voter")
+	if _, err := alice.RemoveNode(ctx, "n2", root); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	waitRaft("gone")
 }
 
 // TestAddServerNodeWithoutRoot (plans/23): without an offline root, the client sends the manifest without a

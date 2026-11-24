@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/url"
+	"slices"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -200,6 +201,10 @@ func ManifestOf(op *raftv1.Operation) *signv1.Signed {
 	switch o := op.GetOp().(type) {
 	case *raftv1.Operation_AddNode:
 		return o.AddNode.GetManifest()
+	case *raftv1.Operation_SetNodeRole:
+		return o.SetNodeRole.GetManifest()
+	case *raftv1.Operation_RemoveNode:
+		return o.RemoveNode.GetManifest()
 	}
 	return nil
 }
@@ -343,4 +348,87 @@ func applySignManifest(ctx context.Context, a *apply) error {
 		return err
 	})
 	return err
+}
+
+// activeNode returns the name and the role of an active server node.
+func (c *changeSet) activeNode(ctx context.Context, id string) (name, role string, err error) {
+	err = c.tx.QueryRowContext(ctx, `SELECT name, role FROM nodes WHERE id = ? AND network_id = ? AND state = 'active'`,
+		id, c.net.id).Scan(&name, &role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", reject("no active server node %s", id)
+	}
+	return name, role, err
+}
+
+// setNodeRole promotes or demotes a server node (plans/23, question 96): the next manifest has the new role. The
+// leader then changes the Raft membership.
+func (c *changeSet) setNodeRole(ctx context.Context, o *raftv1.SetNodeRole) error {
+	if err := c.require(rolesAdmin, "SetNodeRole"); err != nil {
+		return err
+	}
+	name, role, err := c.activeNode(ctx, o.GetNodeId())
+	if err != nil {
+		return err
+	}
+	r, ok := map[string]signv1.ManifestNode_Role{"voter": signv1.ManifestNode_ROLE_VOTER,
+		"nonvoter": signv1.ManifestNode_ROLE_NONVOTER}[o.GetRole()]
+	switch {
+	case !ok:
+		return reject("node role %q (voter or nonvoter)", o.GetRole())
+	case o.GetRole() == role:
+		return reject("node %s is a %s already", name, role)
+	}
+	if err := c.nextManifest(ctx, o.GetManifest(), "the current manifest with the new role", func(m *signv1.Manifest) {
+		for _, n := range m.GetNodes() {
+			if n.GetId() == o.GetNodeId() {
+				n.Role = r
+			}
+		}
+	}); err != nil {
+		return err
+	}
+	return c.exec(ctx, `UPDATE nodes SET role = ? WHERE id = ?`, o.GetRole(), o.GetNodeId())
+}
+
+// removeNode removes a server node (plans/23, plans/02): the next manifest is without the node and has the
+// fingerprints of its CAs in removed_ca_fingerprints. The leader then removes it from Raft. Its address stays
+// allocated (certificates with it can still be valid).
+func (c *changeSet) removeNode(ctx context.Context, o *raftv1.RemoveNode) error {
+	if err := c.require(rolesAdmin, "RemoveNode"); err != nil {
+		return err
+	}
+	if _, _, err := c.activeNode(ctx, o.GetNodeId()); err != nil {
+		return err
+	}
+	rows, err := c.tx.QueryContext(ctx, `SELECT fingerprint FROM node_cas WHERE node_id = ? AND state != 'removed'
+		ORDER BY fingerprint`, o.GetNodeId())
+	if err != nil {
+		return err
+	}
+	var fps [][]byte
+	for rows.Next() {
+		var fp []byte
+		if err := rows.Scan(&fp); err != nil {
+			rows.Close()
+			return err
+		}
+		fps = append(fps, fp)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if err := c.nextManifest(ctx, o.GetManifest(), "the current manifest without the node", func(m *signv1.Manifest) {
+		m.Nodes = slices.DeleteFunc(m.Nodes, func(n *signv1.ManifestNode) bool { return n.GetId() == o.GetNodeId() })
+		m.RemovedCaFingerprints = append(m.RemovedCaFingerprints, fps...)
+	}); err != nil {
+		return err
+	}
+	for _, q := range []string{`UPDATE nodes SET state = 'removed' WHERE id = ?`,
+		`UPDATE node_cas SET state = 'removed' WHERE node_id = ?`} {
+		if err := c.exec(ctx, q, o.GetNodeId()); err != nil {
+			return err
+		}
+	}
+	return nil
 }

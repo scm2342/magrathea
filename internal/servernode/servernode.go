@@ -753,6 +753,10 @@ func (rt *runtime) reconcileMembers() {
 			roles[id] = role
 		}
 	}
+	if rows.Err() != nil || len(roles) == 0 {
+		rows.Close()
+		return // never change the membership from an incomplete list
+	}
 	rows.Close()
 	if rt.nonvoterSince == nil {
 		rt.nonvoterSince = map[string]time.Time{}
@@ -782,6 +786,31 @@ func (rt *runtime) reconcileMembers() {
 			}
 			delete(rt.nonvoterSince, id)
 			rt.log.Info("node promoted to voter", "node", id)
+		case voter && role == "nonvoter":
+			if err := rt.raft.DemoteVoter(id, 30*time.Second); err != nil {
+				rt.log.Warn("demote node", "node", id, "error", err)
+				continue
+			}
+			rt.log.Info("node demoted to non-voter", "node", id)
+		}
+	}
+	// Removed nodes (RemoveNode): out of Raft. The leader removes itself last; Raft then elects a new leader.
+	for id := range servers {
+		if _, ok := roles[id]; ok || id == rt.cfg.NodeID {
+			continue
+		}
+		if err := rt.raft.RemoveServer(id, 30*time.Second); err != nil {
+			rt.log.Warn("remove node from Raft", "node", id, "error", err)
+			continue
+		}
+		delete(rt.nonvoterSince, id)
+		rt.log.Info("node removed from Raft", "node", id)
+	}
+	if _, ok := roles[rt.cfg.NodeID]; !ok {
+		if err := rt.raft.RemoveServer(rt.cfg.NodeID, 30*time.Second); err != nil {
+			rt.log.Warn("remove this node from Raft", "error", err)
+		} else {
+			rt.log.Info("this node was removed: it left Raft")
 		}
 	}
 }

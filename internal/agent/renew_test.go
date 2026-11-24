@@ -5,7 +5,10 @@ import (
 	"testing"
 	"time"
 
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/sign"
 )
 
 // TestRenewalSpread: the renewal of a certificate is between 1/4 - renewalSpread and 1/4 of its lifetime (never
@@ -94,5 +97,50 @@ func TestPollWait(t *testing.T) {
 func TestFallbackMargin(t *testing.T) {
 	if bootstrapMargin != pki.FallbackMargin {
 		t.Errorf("bootstrapMargin %v, pki.FallbackMargin %v", bootstrapMargin, pki.FallbackMargin)
+	}
+}
+
+// TestIssuerRemoved (plans/23): a certificate whose CA is not in the current manifest (a removed node) is due now.
+func TestIssuerRemoved(t *testing.T) {
+	t0 := time.Now()
+	kept, _ := pki.NewCA("n1", 365*24*time.Hour, t0)
+	gone, _ := pki.NewCA("n2", 365*24*time.Hour, t0)
+	keptPEM, _, err := kept.MarshalPEM()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, _, _ := sign.GenerateEd25519()
+	body, err := manifest.First(&signv1.Manifest{VersionFormat: 1, NetworkId: "net_x", Nodes: []*signv1.ManifestNode{{
+		Id: "nod_1", Name: "n1", Role: signv1.ManifestNode_ROLE_VOTER, ApiPubkey: key.Public().Key, CaCertificate: keptPEM}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed, err := sign.Sign(sign.PurposeManifest, body, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chain, err := manifest.New(signed, manifest.Fingerprint(signed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &Agent{chain: chain}
+	issue := func(ca *pki.CA) []byte {
+		pub, _, _ := pki.NewNebulaKey()
+		c, err := ca.Issue(pki.HostCertRequest{Name: "h", Networks: []netip.Prefix{netip.MustParsePrefix("10.0.0.1/16")},
+			PublicKey: pub, Lifetime: time.Hour}, t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, _ := c.MarshalPEM()
+		return p
+	}
+	if a.issuerRemoved(issue(kept)) {
+		t.Error("a certificate of a CA in the manifest is due")
+	}
+	if !a.issuerRemoved(issue(gone)) {
+		t.Error("a certificate of a removed CA is not due")
+	}
+	if a.issuerRemoved(nil) {
+		t.Error("no certificate: issuerRemoved")
 	}
 }

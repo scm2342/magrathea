@@ -393,6 +393,21 @@ works only on the first node until a later step.
    new cluster manifest after the approvals. Until a majority of them signed it, the change set has the state
    `signing`.
 
+To make a node a voter or a non-voter, or to remove it (critical change sets; with an offline root, add
+`-root-key <file>`):
+
+```sh
+magrathea admin node demote n2
+magrathea admin node promote n2
+magrathea admin node remove n2
+```
+
+The last voter can not be demoted or removed. After `remove`, stop the removed node and remove its data
+directory. Devices with a certificate of its CA get a new certificate from another node.
+
+**Caution:** in this version, a device uses only the server node of its invitation for its API calls. Do not
+remove that node yet.
+
 To upgrade a cluster, upgrade one node after the other. A new function that needs a new version of the state
 machine works only when all nodes have the new version. Until then, Magrathea refuses the change and shows the old
 nodes.
