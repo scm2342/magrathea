@@ -63,7 +63,7 @@ func changeMain(args []string, stdout, stderr io.Writer) int {
 				cs := &raftv1.ChangeSet{}
 				_ = proto.Unmarshal(g.GetChangeSet().GetBody(), cs)
 				fmt.Fprintf(stdout, "%s  %s  risk %-8s %d operations, %d approvals\n", cs.GetId(),
-					time.UnixMilli(cs.GetCreatedMs()).UTC().Format(time.RFC3339), riskName(g.GetEffects()),
+					time.UnixMilli(cs.GetCreatedMs()).UTC().Format(time.RFC3339), admin.RiskName(g.GetEffects()),
 					len(cs.GetOperations()), len(g.GetApprovals()))
 			}
 			return 0
@@ -166,20 +166,14 @@ func changeMain(args []string, stdout, stderr io.Writer) int {
 	return usage()
 }
 
-func riskName(e *apiv1.Effects) string {
-	return strings.ToLower(strings.TrimPrefix(e.GetRiskClass().String(), "RISK_CLASS_"))
-}
-
 // showChangeSet shows a change set with its state, operations, review and approvals (plans/19).
 func showChangeSet(ctx context.Context, c *admin.Client, id string, stdout io.Writer, fail func(error) int) int {
 	g, err := c.ChangeSet(ctx, id)
 	if err != nil {
 		return fail(err)
 	}
-	cs := &raftv1.ChangeSet{}
-	if err := proto.Unmarshal(g.GetChangeSet().GetBody(), cs); err != nil {
-		return fail(err)
-	}
+	d := admin.Decode(g)
+	cs := d.CS
 	fmt.Fprintf(stdout, "Change set %s, %s, by %s, base revision %d, expires %s\nOperations:\n", cs.GetId(),
 		strings.ToLower(strings.TrimPrefix(g.GetState().String(), "CHANGE_SET_STATE_")), cs.GetAuthorUserId(),
 		cs.GetBaseRevision(), time.UnixMilli(cs.GetExpiresMs()).UTC().Format(time.RFC3339))
@@ -187,15 +181,12 @@ func showChangeSet(ctx context.Context, c *admin.Client, id string, stdout io.Wr
 		fmt.Fprintf(stdout, "  %s\n", protojson.Format(op))
 	}
 	if g.GetEffects().GetRiskClass() != apiv1.RiskClass_RISK_CLASS_UNSPECIFIED {
-		fmt.Fprintf(stdout, "Review: risk %s\n", riskName(g.GetEffects()))
-		for _, l := range g.GetEffects().GetReachabilityDiff() {
-			fmt.Fprintf(stdout, "  %s\n", l)
+		for _, l := range admin.ReviewLines(g.GetEffects()) {
+			fmt.Fprintln(stdout, l)
 		}
 	}
 	fmt.Fprintln(stdout, "Approvals:")
-	for _, s := range g.GetApprovals() {
-		ap := &raftv1.Approval{}
-		_ = proto.Unmarshal(s.GetBody(), ap)
+	for _, ap := range d.Approvals {
 		fmt.Fprintf(stdout, "  %s %s at %s\n", ap.GetUserId(),
 			strings.ToLower(strings.TrimPrefix(ap.GetDecision().String(), "DECISION_")),
 			time.UnixMilli(ap.GetTimeMs()).UTC().Format(time.RFC3339))

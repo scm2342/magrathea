@@ -69,8 +69,9 @@ The TUI does the daily tasks. The rare setup tasks stay in the CLI in 0.3.
 
 ## Technical defaults
 
-- Package `internal/tui`, with bubbletea, bubbles and lipgloss (04, 13). The QR code: `rsc.io/qr` (pure Go, no
-  further dependencies), with half-block characters, so that a QR code of version 12 to 15 (13) fits on 80
+- Package `internal/tui`, with bubbletea, bubbles and lipgloss (04, 13). The text input of bubbles also brings
+  `atotto/clipboard` (paste; it calls `xclip`, `xsel` or `wl-paste` only when the user pastes). The QR code: `rsc.io/qr`
+  (pure Go, no further dependencies), with half-block characters, so that a QR code of version 12 to 15 (13) fits on 80
   columns. The `MGJ1:` text is also shown, below the QR code.
 - The TUI is in all builds (pure Go, no cgo). The release build reports the size of the binaries; the increase is
   written into the release notes.
@@ -82,6 +83,11 @@ The TUI does the daily tasks. The rare setup tasks stay in the CLI in 0.3.
   that the class is clear without colors.
 - Keyboard only in 0.3 (no mouse).
 - The TUI calls the client library through an interface, so that the tests can use a fake client.
+- The list calls and the text of the review are in `internal/admin` (`Devices`, `Users`, `Groups`, `Policy`,
+  `ReviewLines`, `Decode`); the CLI and the TUI use them. The Changes tab shows the logins of the users; for this,
+  it also gets the users.
+- The devshell sets `GOPATH` to `.cache/go`, so that `go get` can write the cache of the checksum database in the
+  sandbox.
 
 ## Tests (14)
 

@@ -16,6 +16,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
@@ -36,6 +37,11 @@ type Client struct {
 	// Confirm, if set, gets the review of each change set before the signature (plans/19: effects, risk class).
 	// An error stops the change set.
 	Confirm func(*apiv1.Effects) error
+}
+
+// LocalStatus returns the status of this device from the agent (plans/20). It needs no session.
+func (c *Client) LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, error) {
+	return c.dev.Status(ctx)
 }
 
 // New returns a client that acts through the device.

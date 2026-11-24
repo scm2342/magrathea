@@ -45,6 +45,9 @@ const (
 	LocalAgentServiceSignRequestHeaderProcedure = "/magrathea.local.v1.LocalAgentService/SignRequestHeader"
 	// LocalAgentServiceSignProcedure is the fully-qualified name of the LocalAgentService's Sign RPC.
 	LocalAgentServiceSignProcedure = "/magrathea.local.v1.LocalAgentService/Sign"
+	// LocalAgentServiceGetStatusProcedure is the fully-qualified name of the LocalAgentService's
+	// GetStatus RPC.
+	LocalAgentServiceGetStatusProcedure = "/magrathea.local.v1.LocalAgentService/GetStatus"
 )
 
 // LocalAgentServiceClient is a client for the magrathea.local.v1.LocalAgentService service.
@@ -55,6 +58,8 @@ type LocalAgentServiceClient interface {
 	// Sign a change set, an approval, a credential change or a session revocation (purposes change-set, approval,
 	// credential, logout). The agent parses the body and checks it, and for most purposes a session of the caller.
 	Sign(context.Context, *connect.Request[v1.SignRequest]) (*connect.Response[v1.SignResponse], error)
+	// The status of this device for the client view of the TUI (plans/20): as `magrathea status`, without sudo.
+	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
 }
 
 // NewLocalAgentServiceClient constructs a client for the magrathea.local.v1.LocalAgentService
@@ -86,6 +91,12 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("Sign")),
 			connect.WithClientOptions(opts...),
 		),
+		getStatus: connect.NewClient[v1.GetStatusRequest, v1.GetStatusResponse](
+			httpClient,
+			baseURL+LocalAgentServiceGetStatusProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("GetStatus")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -94,6 +105,7 @@ type localAgentServiceClient struct {
 	getIdentity       *connect.Client[v1.GetIdentityRequest, v1.GetIdentityResponse]
 	signRequestHeader *connect.Client[v1.SignRequestHeaderRequest, v1.SignRequestHeaderResponse]
 	sign              *connect.Client[v1.SignRequest, v1.SignResponse]
+	getStatus         *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
 }
 
 // GetIdentity calls magrathea.local.v1.LocalAgentService.GetIdentity.
@@ -111,6 +123,11 @@ func (c *localAgentServiceClient) Sign(ctx context.Context, req *connect.Request
 	return c.sign.CallUnary(ctx, req)
 }
 
+// GetStatus calls magrathea.local.v1.LocalAgentService.GetStatus.
+func (c *localAgentServiceClient) GetStatus(ctx context.Context, req *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error) {
+	return c.getStatus.CallUnary(ctx, req)
+}
+
 // LocalAgentServiceHandler is an implementation of the magrathea.local.v1.LocalAgentService
 // service.
 type LocalAgentServiceHandler interface {
@@ -120,6 +137,8 @@ type LocalAgentServiceHandler interface {
 	// Sign a change set, an approval, a credential change or a session revocation (purposes change-set, approval,
 	// credential, logout). The agent parses the body and checks it, and for most purposes a session of the caller.
 	Sign(context.Context, *connect.Request[v1.SignRequest]) (*connect.Response[v1.SignResponse], error)
+	// The status of this device for the client view of the TUI (plans/20): as `magrathea status`, without sudo.
+	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
 }
 
 // NewLocalAgentServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -147,6 +166,12 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("Sign")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServiceGetStatusHandler := connect.NewUnaryHandler(
+		LocalAgentServiceGetStatusProcedure,
+		svc.GetStatus,
+		connect.WithSchema(localAgentServiceMethods.ByName("GetStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.local.v1.LocalAgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LocalAgentServiceGetIdentityProcedure:
@@ -155,6 +180,8 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServiceSignRequestHeaderHandler.ServeHTTP(w, r)
 		case LocalAgentServiceSignProcedure:
 			localAgentServiceSignHandler.ServeHTTP(w, r)
+		case LocalAgentServiceGetStatusProcedure:
+			localAgentServiceGetStatusHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -174,4 +201,8 @@ func (UnimplementedLocalAgentServiceHandler) SignRequestHeader(context.Context, 
 
 func (UnimplementedLocalAgentServiceHandler) Sign(context.Context, *connect.Request[v1.SignRequest]) (*connect.Response[v1.SignResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.Sign is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.GetStatus is not implemented"))
 }

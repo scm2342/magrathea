@@ -1,5 +1,4 @@
-// Command magrathea is the single binary of Magrathea (plans/04). Subcommands: nebula, server, join, agent, admin
-// (more follow in Phase 1).
+// Command magrathea is the single binary of Magrathea (plans/04). Subcommands: refer to usage.
 package main
 
 import (
@@ -50,6 +49,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return agentMain(args[1:], stderr)
 	case "admin":
 		return adminMain(args[1:], stdout, stderr)
+	case "tui":
+		return tuiMain(args[1:], stderr)
 	case "change":
 		return changeMain(args[1:], stdout, stderr)
 	case "up":
@@ -97,7 +98,8 @@ Commands:
   admin     administration with the key of this device (tokens, profiles, devices, policy); needs a login
   credential setup|password|totp|recovery: set the own credentials
   login     log in with password and TOTP (or -recovery); logout, whoami
-  change    list, show and roll back revisions
+  change    list, show, approve and reject change sets; list and roll back revisions
+  tui       the terminal frontend: this device, and the daily administration (needs a terminal)
   version   print the version
 `)
 }

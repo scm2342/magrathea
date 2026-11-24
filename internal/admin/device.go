@@ -24,6 +24,8 @@ type Device interface {
 	Call(ctx context.Context, session string, fn func(h *http.Client, base string) error) error
 	// Sign signs an object for the purpose; session is the session of the frontend (the agent socket checks it).
 	Sign(ctx context.Context, purpose sign.Purpose, msg proto.Message, session *signv1.Signed) (*signv1.Signed, error)
+	// Status returns the status of this device: certificates and Nebula tunnels (plans/20).
+	Status(ctx context.Context) (*localv1.GetStatusResponse, error)
 }
 
 // Direct is the device key in the state directory of the agent (the agent user itself, and tests).
@@ -39,6 +41,10 @@ func (d *Direct) Identity(context.Context) (string, string, string, error) {
 
 func (d *Direct) Call(ctx context.Context, session string, fn func(h *http.Client, base string) error) error {
 	return d.Agent.CallAs(ctx, d.OSUser, session, fn)
+}
+
+func (d *Direct) Status(context.Context) (*localv1.GetStatusResponse, error) {
+	return d.Agent.Status(), nil
 }
 
 func (d *Direct) Sign(_ context.Context, purpose sign.Purpose, msg proto.Message, _ *signv1.Signed) (*signv1.Signed, error) {
@@ -105,4 +111,12 @@ func (s *Socket) Sign(ctx context.Context, purpose sign.Purpose, msg proto.Messa
 		return nil, err
 	}
 	return resp.Msg.GetSigned(), nil
+}
+
+func (s *Socket) Status(ctx context.Context) (*localv1.GetStatusResponse, error) {
+	resp, err := s.local.GetStatus(ctx, connect.NewRequest(&localv1.GetStatusRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
 }

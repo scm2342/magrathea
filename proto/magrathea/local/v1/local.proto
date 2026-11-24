@@ -16,6 +16,34 @@ service LocalAgentService {
   // Sign a change set, an approval, a credential change or a session revocation (purposes change-set, approval,
   // credential, logout). The agent parses the body and checks it, and for most purposes a session of the caller.
   rpc Sign(SignRequest) returns (SignResponse);
+  // The status of this device for the client view of the TUI (plans/20): as `magrathea status`, without sudo.
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+}
+
+message GetStatusRequest {}
+
+message LocalCertificate {
+  string kind = 1; // operational or bootstrap
+  repeated string addresses = 2; // overlay addresses
+  int64 not_after_ms = 3;
+  bool in_use = 4; // the certificate that Nebula uses
+}
+
+message LocalTunnel {
+  string name = 1; // the name in the certificate of the peer
+  repeated string overlay_addresses = 2;
+  string underlay_address = 3; // address and port; empty without one
+}
+
+message GetStatusResponse {
+  string device_id = 1;
+  string device_name = 2;
+  string network_name = 3;
+  string device_state = 4;
+  repeated LocalCertificate certificates = 5;
+  bool nebula_running = 6;
+  string nebula_error = 7; // when Nebula is not reachable
+  repeated LocalTunnel tunnels = 8;
 }
 
 message GetIdentityRequest {}

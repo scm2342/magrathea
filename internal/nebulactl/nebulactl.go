@@ -84,7 +84,21 @@ func (cl *Client) Reload() error {
 
 // Tunnel is one entry of the hostmap (ctl list-hostmap).
 type Tunnel struct {
-	VpnAddrs []string `json:"vpnAddrs"`
+	VpnAddrs      []string `json:"vpnAddrs"`
+	CurrentRemote string   `json:"currentRemote"` // underlay address and port; empty or invalid without one
+	Cert          *struct {
+		Details struct {
+			Name string `json:"name"`
+		} `json:"details"`
+	} `json:"cert"`
+}
+
+// Name is the name in the certificate of the peer, or "" without a certificate.
+func (t Tunnel) Name() string {
+	if t.Cert == nil {
+		return ""
+	}
+	return t.Cert.Details.Name
 }
 
 // Hostmap returns the tunnels of the running Nebula (ctl list-hostmap).

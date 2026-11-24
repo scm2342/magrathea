@@ -1,0 +1,314 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	tea "github.com/charmbracelet/bubbletea"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"google.golang.org/protobuf/proto"
+)
+
+var now = time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+
+// fake is a Backend with fixed data. A call without a session returns Unauthenticated, as the server does.
+type fake struct {
+	who      *apiv1.WhoAmIResponse
+	session  *signv1.Session // after a valid login
+	password string
+	code     string
+	logins   int
+	devices  []*apiv1.Device
+	changes  []*apiv1.GetChangeSetResponse
+	users    []*apiv1.User
+	calls    []string
+}
+
+func (f *fake) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
+	w := proto.Clone(f.who).(*apiv1.WhoAmIResponse)
+	w.Session = f.session
+	return w, nil
+}
+
+func (f *fake) Login(_ context.Context, login, password, code, recovery string) error {
+	f.calls = append(f.calls, "login "+login)
+	if password != f.password || code != f.code || recovery != "" {
+		return connect.NewError(connect.CodeUnauthenticated, errors.New("wrong credentials"))
+	}
+	f.logins++
+	f.session = &signv1.Session{UserId: f.who.GetUserId(), ExpiresMs: now.Add(12 * time.Hour).UnixMilli(),
+		StepUpUntilMs: now.Add(10 * time.Minute).UnixMilli()}
+	return nil
+}
+
+func (f *fake) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) {
+	return &localv1.GetStatusResponse{DeviceId: "dev_1", DeviceName: "laptop", NetworkName: "home",
+		DeviceState: "active", NebulaRunning: true,
+		Certificates: []*localv1.LocalCertificate{{Kind: "operational", Addresses: []string{"10.87.0.2"},
+			NotAfterMs: now.Add(30 * time.Hour).UnixMilli(), InUse: true}},
+		Tunnels: []*localv1.LocalTunnel{{Name: "lighthouse", OverlayAddresses: []string{"10.87.0.1"},
+			UnderlayAddress: "192.0.2.1:4242"}}}, nil
+}
+
+func (f *fake) auth(what string) error {
+	f.calls = append(f.calls, what)
+	if f.session == nil {
+		return connect.NewError(connect.CodeUnauthenticated, errors.New("no session"))
+	}
+	return nil
+}
+
+func (f *fake) Devices(context.Context) ([]*apiv1.Device, error) { return f.devices, f.auth("devices") }
+func (f *fake) Users(context.Context) ([]*apiv1.User, error)     { return f.users, f.auth("users") }
+func (f *fake) Groups(context.Context) ([]*apiv1.Group, error)   { return nil, f.auth("groups") }
+func (f *fake) Policy(context.Context) (*apiv1.GetPolicyResponse, error) {
+	return &apiv1.GetPolicyResponse{Text: "allow group:eng -> group:servers port 22\n", Revision: 7}, f.auth("policy")
+}
+func (f *fake) AuditEvents(context.Context, time.Time) ([]*apiv1.AuditEvent, error) {
+	return []*apiv1.AuditEvent{{TimeMs: now.Add(-time.Hour).UnixMilli(), Action: "alert.break_glass", Actor: "alice"}},
+		f.auth("audit")
+}
+func (f *fake) ChangeSets(context.Context, apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
+	return f.changes, f.auth("change sets")
+}
+
+// run feeds msg into the model, runs the commands that it returns (not the timers), and feeds their messages back.
+func run(t *testing.T, m *model, msg tea.Msg) {
+	t.Helper()
+	queue := []tea.Msg{msg}
+	for steps := 0; len(queue) > 0; steps++ {
+		if steps > 100 {
+			t.Fatal("too many messages")
+		}
+		msg, queue = queue[0], queue[1:]
+		_, cmd := m.Update(msg)
+		queue = append(queue, exec(cmd)...)
+	}
+}
+
+func exec(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	done := make(chan tea.Msg, 1)
+	go func() { done <- cmd() }()
+	select {
+	case msg := <-done:
+		switch msg := msg.(type) {
+		case tea.BatchMsg:
+			var out []tea.Msg
+			for _, c := range msg {
+				out = append(out, exec(c)...)
+			}
+			return out
+		case refreshMsg, loginDoneMsg:
+			return []tea.Msg{msg}
+		}
+	case <-time.After(200 * time.Millisecond): // a timer (cursor blink)
+	}
+	return nil
+}
+
+func keys(t *testing.T, m *model, ks ...string) {
+	t.Helper()
+	for _, k := range ks {
+		var msg tea.KeyMsg
+		switch k {
+		case "enter":
+			msg = tea.KeyMsg{Type: tea.KeyEnter}
+		case "esc":
+			msg = tea.KeyMsg{Type: tea.KeyEsc}
+		case "tab":
+			msg = tea.KeyMsg{Type: tea.KeyTab}
+		default:
+			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+		}
+		run(t, m, msg)
+	}
+}
+
+var ansi = regexp.MustCompile("\x1b\\[[0-9;?]*[a-zA-Z]")
+
+func screen(m *model) string { return ansi.ReplaceAllString(m.View(), "") }
+
+func start(t *testing.T, f *fake) *model {
+	t.Helper()
+	m := newModel(context.Background(), f, Options{Now: func() time.Time { return now }})
+	run(t, m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	for _, c := range exec(m.Init()) {
+		run(t, m, c)
+	}
+	return m
+}
+
+func wantScreen(t *testing.T, m *model, parts ...string) {
+	t.Helper()
+	s := screen(m)
+	for _, p := range parts {
+		if !strings.Contains(s, p) {
+			t.Fatalf("screen without %q:\n%s", p, s)
+		}
+	}
+}
+
+func dontWantScreen(t *testing.T, m *model, parts ...string) {
+	t.Helper()
+	s := screen(m)
+	for _, p := range parts {
+		if strings.Contains(s, p) {
+			t.Fatalf("screen with %q:\n%s", p, s)
+		}
+	}
+}
+
+func proposal(t *testing.T, id, author string, risk apiv1.RiskClass, approvers ...string) *apiv1.GetChangeSetResponse {
+	t.Helper()
+	body, _ := proto.Marshal(&raftv1.ChangeSet{Id: id, AuthorUserId: author, ExpiresMs: now.Add(48 * time.Hour).UnixMilli(),
+		Operations: []*raftv1.Operation{{Op: &raftv1.Operation_SetUserState{SetUserState: &raftv1.SetUserState{
+			UserId: "usr_carol", State: "disabled"}}}}})
+	g := &apiv1.GetChangeSetResponse{ChangeSet: &signv1.Signed{Body: body},
+		State:   apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED,
+		Effects: &apiv1.Effects{RiskClass: risk, ReachabilityDiff: []string{"- laptop.carol -> server port 22"}}}
+	for _, a := range approvers {
+		b, _ := proto.Marshal(&raftv1.Approval{UserId: a, Decision: raftv1.Approval_DECISION_APPROVE})
+		g.Approvals = append(g.Approvals, &signv1.Signed{Body: b})
+	}
+	return g
+}
+
+func adminFake(t *testing.T) *fake {
+	return &fake{
+		who:      &apiv1.WhoAmIResponse{UserId: "usr_bob", Login: "bob", Roles: []string{"admin"}, HasCredentials: true},
+		password: "a long password", code: "123456",
+		devices: []*apiv1.Device{
+			{Name: "new-phone", State: apiv1.DeviceState_DEVICE_STATE_PENDING, Owner: "carol", VerificationCode: "4711"},
+			{Name: "laptop", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Owner: "bob", Ip4: "10.87.0.2",
+				OperationalNotAfterMs: now.Add(30 * time.Hour).UnixMilli()},
+			{Name: "server", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Owner: "bob", Ip4: "10.87.0.1",
+				OperationalNotAfterMs: now.Add(5 * time.Hour).UnixMilli()},
+		},
+		changes: []*apiv1.GetChangeSetResponse{
+			proposal(t, "chg_A", "usr_alice", apiv1.RiskClass_RISK_CLASS_HIGH, "usr_alice"),
+			proposal(t, "chg_B", "usr_bob", apiv1.RiskClass_RISK_CLASS_CRITICAL, "usr_bob"),
+		},
+		users: []*apiv1.User{{Id: "usr_alice", Login: "alice", State: "active", Roles: []string{"owner"}},
+			{Id: "usr_bob", Login: "bob", State: "active", Roles: []string{"admin"}}},
+	}
+}
+
+// TestUserWithoutRole: a user without a role sees only the client view, without a login form, and the TUI asks the
+// API for nothing but the identity (plans/20).
+func TestUserWithoutRole(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{UserId: "usr_carol", Login: "carol", HasCredentials: true}}
+	m := start(t, f)
+	wantScreen(t, m, "carol (no role)", "1 This device", "laptop (dev_1)", "network home", "operational",
+		"in use", "lighthouse", "192.0.2.1:4242", "running, 1 tunnel")
+	dontWantScreen(t, m, "2 Devices", "Log in as", "pending")
+	keys(t, m, "2", "tab")
+	wantScreen(t, m, "laptop (dev_1)")
+	if len(f.calls) != 0 {
+		t.Errorf("API calls without a read role: %v", f.calls)
+	}
+}
+
+// TestLoginAndBadge: an admin without a session gets the login form; after the login, the badge shows the pending
+// device and the proposal of another author (question 80), and the views have data.
+func TestLoginAndBadge(t *testing.T) {
+	f := adminFake(t)
+	m := start(t, f)
+	wantScreen(t, m, "Log in as bob", "Password:", "TOTP code:")
+	// A wrong code: an error, and the form stays.
+	keys(t, m, "a long password", "enter", "000000", "enter")
+	wantScreen(t, m, "wrong credentials", "Log in as bob")
+	if strings.Contains(screen(m), "a long password") {
+		t.Fatal("the password is visible")
+	}
+	keys(t, m, "123456", "enter")
+	if f.logins != 1 {
+		t.Fatalf("%d logins", f.logins)
+	}
+	wantScreen(t, m, "bob (admin)", "session 12h0m, step-up 10m", "● 1 pending device · 1 proposal", "8 Changes")
+
+	keys(t, m, "2")
+	wantScreen(t, m, "NAME", "new-phone", "pending", "4711", "laptop", "10.87.0.2")
+	keys(t, m, "/", "lap", "enter")
+	wantScreen(t, m, "laptop")
+	dontWantScreen(t, m, "new-phone")
+	keys(t, m, "esc")
+	wantScreen(t, m, "new-phone")
+
+	// Certificates: the earliest end first.
+	keys(t, m, "6")
+	s := screen(m)
+	if strings.Index(s, "server") > strings.Index(s, "laptop") || !strings.Contains(s, "5h0m") {
+		t.Fatalf("certificates:\n%s", s)
+	}
+
+	// Changes: the proposal of Alice waits for Bob, his own does not; the details show the review.
+	keys(t, m, "8")
+	wantScreen(t, m, "› chg_A  high      alice", "waits for you", "chg_B  critical  bob")
+	keys(t, m, "enter")
+	wantScreen(t, m, "Change set chg_A", "author alice", "Review: risk high", "- laptop.carol -> server port 22",
+		`"setUserState"`, `"usr_carol"`, "alice approve") // protojson varies the spaces on purpose
+	keys(t, m, "esc", "5")
+	wantScreen(t, m, "# revision 7", "allow group:eng")
+	keys(t, m, "7")
+	wantScreen(t, m, "alert.break_glass", "alice")
+}
+
+// TestSkipLogin: esc closes the login form; the admin views say how to log in, and L opens the form again.
+func TestSkipLogin(t *testing.T) {
+	f := adminFake(t)
+	m := start(t, f)
+	keys(t, m, "esc")
+	wantScreen(t, m, "not logged in (L)", "laptop (dev_1)")
+	keys(t, m, "2")
+	wantScreen(t, m, "Not logged in. Press L to log in.")
+	keys(t, m, "L")
+	wantScreen(t, m, "Log in as bob")
+}
+
+// TestExpiredSession: the server refuses the session; the TUI shows the error and the login form.
+func TestExpiredSession(t *testing.T) {
+	f := adminFake(t)
+	f.session = &signv1.Session{UserId: "usr_bob", ExpiresMs: now.Add(time.Hour).UnixMilli()}
+	m := start(t, f)
+	wantScreen(t, m, "session 1h0m", "1 pending device")
+	f.session = nil
+	f.who.Session = nil
+	// The session file still has the old session: WhoAmI reports it, the server refuses it.
+	f.who = proto.Clone(f.who).(*apiv1.WhoAmIResponse)
+	expired := &signv1.Session{UserId: "usr_bob", ExpiresMs: now.Add(-time.Minute).UnixMilli()}
+	m.b = &staleSession{f, expired}
+	keys(t, m, "r")
+	wantScreen(t, m, "Log in as bob", "unauthenticated")
+}
+
+// staleSession reports a session that the server does not accept.
+type staleSession struct {
+	*fake
+	s *signv1.Session
+}
+
+func (s *staleSession) WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error) {
+	w, err := s.fake.WhoAmI(ctx)
+	w.Session = s.s
+	return w, err
+}
+
+func TestShort(t *testing.T) {
+	for d, want := range map[time.Duration]string{-time.Second: "expired", 30 * time.Second: "30s",
+		5 * time.Minute: "5m", 90 * time.Minute: "1h30m", 50 * time.Hour: "2d2h"} {
+		if got := short(d); got != want {
+			t.Errorf("short(%v) = %q, want %q", d, got, want)
+		}
+	}
+}

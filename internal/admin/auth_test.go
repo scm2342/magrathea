@@ -233,6 +233,11 @@ func TestAgentSocket(t *testing.T) {
 	if me == "" {
 		t.Fatal("the agent did not report the operating-system user")
 	}
+	// The status of the device (plans/20) without a session; the test has no Nebula.
+	st, err := c.LocalStatus(ctx)
+	if err != nil || st.GetDeviceId() == "" || st.GetDeviceName() == "" || st.GetNebulaRunning() || st.GetNebulaError() == "" {
+		t.Errorf("status through the socket: %+v %v", st, err)
+	}
 	const password = "correct horse battery staple"
 	seed, _ := credential.NewTOTPSeed(rand.Reader)
 	if _, err := c.SetCredentials(ctx, Credentials{Password: password, TOTPSeed: seed, TOTPCode: code(seed, 0)}); err != nil {

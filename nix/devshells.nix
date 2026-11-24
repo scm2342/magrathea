@@ -32,6 +32,10 @@
             eval = "$PRJ_ROOT/.cache/go-build";
           }
           {
+            name = "GOPATH"; # the checksum database cache (pkg/sumdb) and `go install`
+            eval = "$PRJ_ROOT/.cache/go";
+          }
+          {
             name = "GOMODCACHE";
             eval = "$PRJ_ROOT/.cache/go-mod";
           }

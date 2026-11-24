@@ -13,9 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
-	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/generation"
@@ -134,15 +132,11 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		}
 		return err
 	case "user list":
-		var resp *connect.Response[apiv1.ListUsersResponse]
-		if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
-			var err error
-			resp, err = s.ListUsers(ctx, connect.NewRequest(&apiv1.ListUsersRequest{}))
-			return err
-		}); err != nil {
+		users, err := c.Users(ctx)
+		if err != nil {
 			return err
 		}
-		for _, u := range resp.Msg.GetUsers() {
+		for _, u := range users {
 			roles := strings.Join(u.GetRoles(), ",")
 			if roles == "" {
 				roles = "-"
@@ -166,15 +160,11 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		}
 		return applied(c.Submit(ctx, admin.Op(&raftv1.SetUserState{UserId: uid, State: "active"})))
 	case "device list":
-		var resp *connect.Response[apiv1.ListDevicesResponse]
-		if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
-			var err error
-			resp, err = s.ListDevices(ctx, connect.NewRequest(&apiv1.ListDevicesRequest{}))
-			return err
-		}); err != nil {
+		devices, err := c.Devices(ctx)
+		if err != nil {
 			return err
 		}
-		for _, d := range resp.Msg.GetDevices() {
+		for _, d := range devices {
 			fmt.Fprintf(stdout, "%-20s %-12s %-15s %-8s %-20s %s\n", d.GetName(),
 				strings.ToLower(strings.TrimPrefix(d.GetState().String(), "DEVICE_STATE_")), d.GetIp4(),
 				d.GetVerificationCode(), d.GetOwner(), strings.Join(d.GetGroups(), ","))
@@ -230,13 +220,11 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		}
 		return nil
 	case "policy show":
-		return c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
-			resp, err := s.GetPolicy(ctx, connect.NewRequest(&apiv1.GetPolicyRequest{}))
-			if err == nil {
-				fmt.Fprintf(stdout, "# revision %d\n%s", resp.Msg.GetRevision(), resp.Msg.GetText())
-			}
-			return err
-		})
+		p, err := c.Policy(ctx)
+		if err == nil {
+			fmt.Fprintf(stdout, "# revision %d\n%s", p.GetRevision(), p.GetText())
+		}
+		return err
 	}
 	return errUsage
 }
@@ -351,16 +339,8 @@ func splitList(s string) []string {
 // class, effects) and, in an interactive terminal (stdin and stdout), asks for a confirmation unless yes.
 func reviewer(stdout io.Writer, yes bool) func(*apiv1.Effects) error {
 	return func(e *apiv1.Effects) error {
-		risk := strings.ToLower(strings.TrimPrefix(e.GetRiskClass().String(), "RISK_CLASS_"))
-		fmt.Fprintf(stdout, "Review: risk %s\n", risk)
-		for _, l := range e.GetReachabilityDiff() {
-			fmt.Fprintf(stdout, "  %s\n", l)
-		}
-		if h := e.GetChangedHosts(); len(h) > 0 {
-			fmt.Fprintf(stdout, "  New configuration: %s\n", strings.Join(h, ", "))
-		}
-		if c := e.GetNewCertificates(); len(c) > 0 {
-			fmt.Fprintf(stdout, "  New certificate: %s\n", strings.Join(c, ", "))
+		for _, l := range admin.ReviewLines(e) {
+			fmt.Fprintln(stdout, l)
 		}
 		// Ask only in an interactive terminal: stdin and stdout. A script, or a test that reads the output, gets the
 		// review without a question (a console of a VM is a terminal for stdin).

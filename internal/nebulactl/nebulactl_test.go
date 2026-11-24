@@ -30,6 +30,11 @@ func TestParseHostmap(t *testing.T) {
 	if err != nil || len(h) != 1 || h[0].VpnAddrs[0] != "10.87.0.1" {
 		t.Fatalf("hostmap %+v, %v", h, err)
 	}
+	h, err = parseHostmap(json.RawMessage(`[{"vpnAddrs":["10.87.0.2"],"currentRemote":"192.0.2.2:4242",` +
+		`"cert":{"details":{"name":"laptop.alice","networks":["10.87.0.2/16"]},"version":2}}]`))
+	if err != nil || h[0].Name() != "laptop.alice" || h[0].CurrentRemote != "192.0.2.2:4242" {
+		t.Fatalf("hostmap with a certificate %+v, %v", h, err)
+	}
 	if h, err := parseHostmap(json.RawMessage(`[]`)); err != nil || len(h) != 0 {
 		t.Errorf("empty hostmap: %+v %v", h, err)
 	}

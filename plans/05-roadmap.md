@@ -144,7 +144,7 @@ Phase 1 scope (all items):
 - Steps of 0.2 (plan 19): 0.2a users and roles in the CLI, pending devices first (done); 0.2b risk classes and effects
   in the preview and the review (done); 0.2c `ApplyChangeSet` version 2 (done); 0.2d proposals (four-eyes; done); 0.2e
   break-glass (done); 0.2f documentation, VM test with two admins (done), release 0.2.0.
-- Steps of 0.3 (plan 20): 0.3a `magrathea tui`, login, badge, read views, client view; 0.3b device and user
+- Steps of 0.3 (plan 20): 0.3a `magrathea tui`, login, badge, read views, client view (done); 0.3b device and user
   actions with the review and the step-up; 0.3c change sets and the policy edit; 0.3d "add device" with the QR code
   (question 85); 0.3e VM test `tui`, documentation, release 0.3.0.
 - **Exit:** A small team operates one network. Each change has a review with the effects.

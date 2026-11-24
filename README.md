@@ -366,6 +366,29 @@ The commands are not defined yet. This section will show them.
 A revoked device loses all its tunnels at once: its certificates go on the blocklist of all hosts. A revocation
 can not be rolled back; enroll the device again with a new token.
 
+### The TUI (in development for release 0.3)
+
+```sh
+magrathea tui
+```
+
+`magrathea tui` is a terminal frontend. It uses the same agent socket and the same session as the CLI; it needs a
+terminal.
+
+- **This device** (each user who can use the agent socket, also without a role): the device, its certificates,
+  Nebula and the tunnels with the name of each peer.
+- With the role `owner`, `admin`, `approver` or `viewer`: the views Devices (pending first), Users, Groups,
+  Policy, Certificates (the earliest end first), Audit (24 hours) and Changes (the proposals). The header shows a
+  badge with the number of pending devices and of the proposals that wait for you.
+- Without a session, the TUI asks for the password and the TOTP code (`ctrl+r`: a recovery code). This login is
+  also the login of the CLI.
+- Keys: `1` … `8` or `tab` select a view, `j`/`k` move, `enter` shows the details, `/` filters, `r` refreshes (else
+  every 5 seconds), `?` shows the help, `q` stops.
+
+The TUI only shows data now. The actions (approve, reject, revoke, rename, the policy edit, "add device") come in
+the next steps of release 0.3; until then, use the CLI. Unit tests cover the TUI; the VM test comes with release
+0.3.
+
 ## Monitoring
 
 | Endpoint | Default | Content |

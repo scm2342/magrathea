@@ -1,0 +1,145 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/admin"
+)
+
+// Backend is the part of the client library (internal/admin) that the TUI uses. *admin.Client implements it; the
+// tests use a fake.
+type Backend interface {
+	WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error)
+	Login(ctx context.Context, login, password, totpCode, recoveryCode string) error
+	LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, error)
+	Devices(ctx context.Context) ([]*apiv1.Device, error)
+	Users(ctx context.Context) ([]*apiv1.User, error)
+	Groups(ctx context.Context) ([]*apiv1.Group, error)
+	Policy(ctx context.Context) (*apiv1.GetPolicyResponse, error)
+	AuditEvents(ctx context.Context, since time.Time) ([]*apiv1.AuditEvent, error)
+	ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error)
+}
+
+// tab is one view of the TUI (plans/20).
+type tab int
+
+const (
+	tabDevice tab = iota // the client view
+	tabDevices
+	tabUsers
+	tabGroups
+	tabPolicy
+	tabCerts
+	tabAudit
+	tabChanges
+	numTabs
+)
+
+var tabNames = [numTabs]string{"This device", "Devices", "Users", "Groups", "Policy", "Certificates", "Audit",
+	"Changes"}
+
+// readRoles are the roles that can read the network (the server checks the same list).
+var readRoles = []string{"owner", "admin", "approver", "viewer"}
+
+func canRead(roles []string) bool {
+	for _, r := range roles {
+		if slices.Contains(readRoles, r) {
+			return true
+		}
+	}
+	return false
+}
+
+// snapshot is the data of one refresh. A nil field was not fetched; the model keeps its old value.
+type snapshot struct {
+	at      time.Time
+	who     *apiv1.WhoAmIResponse
+	status  *localv1.GetStatusResponse
+	devices []*apiv1.Device
+	changes []*admin.Decoded
+	users   []*apiv1.User
+	groups  []*apiv1.Group
+	policy  *apiv1.GetPolicyResponse
+	audit   []*apiv1.AuditEvent
+	fetched map[string]bool // the names of the fetched lists (an empty list is also fetched)
+	err     error           // the first error
+	noAuth  bool            // the server wants a (new) login
+}
+
+// auditSpan is the time span of the audit view.
+const auditSpan = 24 * time.Hour
+
+// fetch gets the identity, the local status, the badge data (devices and proposals) and the data of the visible
+// tab. It asks the API only for data that the roles of the user can read.
+func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
+	s := &snapshot{at: now, fetched: map[string]bool{}}
+	note := func(what string, err error) {
+		if err == nil {
+			s.fetched[what] = true
+			return
+		}
+		if c := connect.CodeOf(err); c == connect.CodeUnauthenticated {
+			s.noAuth = true
+		}
+		if s.err == nil {
+			s.err = fmt.Errorf("%s: %w", what, err)
+		}
+	}
+	var err error
+	s.status, err = b.LocalStatus(ctx)
+	note("status", err)
+	s.who, err = b.WhoAmI(ctx)
+	note("identity", err)
+	if s.who == nil || !canRead(s.who.GetRoles()) || s.who.GetSession() == nil {
+		return s
+	}
+	s.devices, err = b.Devices(ctx)
+	note("devices", err)
+	var cs []*apiv1.GetChangeSetResponse
+	cs, err = b.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED)
+	note("change sets", err)
+	for _, g := range cs {
+		s.changes = append(s.changes, admin.Decode(g))
+	}
+	switch t {
+	case tabUsers, tabChanges: // the changes show the logins of the authors
+		s.users, err = b.Users(ctx)
+		note("users", err)
+	case tabGroups:
+		s.groups, err = b.Groups(ctx)
+		note("groups", err)
+	case tabPolicy:
+		s.policy, err = b.Policy(ctx)
+		note("policy", err)
+	case tabAudit:
+		s.audit, err = b.AuditEvents(ctx, now.Add(-auditSpan))
+		note("audit", err)
+	}
+	return s
+}
+
+func stateName(s apiv1.DeviceState) string {
+	return strings.ToLower(strings.TrimPrefix(s.String(), "DEVICE_STATE_"))
+}
+
+// short formats a duration for the screen: 3d4h, 5h20m, 12m, 40s; negative: "expired".
+func short(d time.Duration) string {
+	switch {
+	case d < 0:
+		return "expired"
+	case d >= 48*time.Hour:
+		return fmt.Sprintf("%dd%dh", int(d.Hours())/24, int(d.Hours())%24)
+	case d >= time.Hour:
+		return fmt.Sprintf("%dh%dm", int(d.Hours()), int(d.Minutes())%60)
+	case d >= time.Minute:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	}
+	return fmt.Sprintf("%ds", int(d.Seconds()))
+}
