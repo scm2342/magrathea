@@ -50,6 +50,10 @@ Phase 1 step 7c (`internal/agent`, `magrathea join`, `magrathea agent`):
 - Each generation has `nebula.yml`, `host.crt` (the operational certificate while it is valid for more than 2
   minutes, else the bootstrap certificate), `bootstrap.crt`, `operational.crt`, `ca.crt` and `bundle.pb` (the
   configuration bundle of the server; its hash is the known hash of the long-poll).
+- Later releases add files to each generation: `dns.json` (the zone view and the DNS mode, 0.4 and 0.8; 21, 24) and
+  `routing.json` (the routes as a gateway or an exit node, the full tunnel through an exit node; 0.7, 24).
+  `overrides.json` next to `agent.json` has the advanced mode and the values of the user (0.8, 24); a new
+  configuration does not change it.
 - `join` verifies the descriptor against the manifest chain (16) and asks for a confirmation (`-yes` for
   automation) **before** it makes keys or sends the token.
 - The agent calls the API first through the overlay (the lighthouse addresses of its configuration; Phase 1: the

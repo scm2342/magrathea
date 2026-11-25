@@ -54,7 +54,8 @@ of the user less convenient or less protected. It cannot give access that the ad
 | DNS hosts that the admin selects | optional. Admins can make any device a DNS server for the network (for example, a resolver with a filter). Magrathea sends its IP to the clients. |
 | Agent stub resolver | runs on each client. It answers the overlay zones from a **local cache of the zone**. It sends all other queries to the configured resolvers. |
 
-Release 0.4 has only the agent stub resolver (question 88; 21).
+Release 0.4 has only the agent stub resolver (question 88; 21). Release 0.8 adds the mode `full` through the stub
+resolver: it sends the names outside the overlay zone to the DNS servers of the admin (24).
 
 The stub resolver gives the same resilience as the rest of Magrathea (refer to 08). The names in the overlay
 zone continue to resolve when no Magrathea node is reachable.

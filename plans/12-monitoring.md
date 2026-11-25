@@ -97,7 +97,8 @@ tunnels, handshakes, lighthouse and relay state, DNS stub cache hits.
   `magrathea_security_alerts_total{kind}`, `magrathea_issue_log_unreplicated`,
   `magrathea_issue_log_replicated_total{result}`, `magrathea_audit_events_total{result}`,
   `magrathea_audit_log_unreplicated`, `magrathea_audit_log_oldest_unreplicated_seconds` (the replication lag),
-  `magrathea_audit_log_replicated_total{result}`,
+  `magrathea_audit_log_replicated_total{result}`, `magrathea_posture_reports_replicated_total{result}` (release
+  0.8),
   `magrathea_api_requests_total{procedure,code}` and `magrathea_api_request_duration_seconds{procedure}`
   (unknown paths have the label `other`), and the Go and process metrics.
 - Agent metrics: `magrathea_agent_cert_expiry_seconds{kind}`, `magrathea_agent_host_cert_operational`,

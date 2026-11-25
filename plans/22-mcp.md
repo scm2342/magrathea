@@ -11,6 +11,10 @@ scope and the technical defaults. The Streamable HTTP endpoint with OAuth comes 
 | `magrathea mcp` | the session of the CLI user (`magrathea login`), through the agent socket | read, analyze, propose |
 | `magrathea mcp --local` | none; the agent socket only | the state of the own device |
 
+Later releases add tools: 0.6 `list_server_nodes`, `get_metrics`, `tail_logs`, `get_traces` (23); 0.7
+`list_routes`, `list_exit_nodes`, `propose_route`, `propose_route_remove`, `propose_exit_node`, `propose_exit_offer`;
+0.8 `list_settings`, `propose_setting` (24). The README lists all tools.
+
 | Class | Tools in 0.5 |
 |-------|--------------|
 | Read | devices, users, groups, policy, certificate expiry, audit log, revisions, proposals, DNS records |

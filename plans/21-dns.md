@@ -8,7 +8,7 @@ technical defaults.
 
 | In 0.4 | Later |
 |--------|-------|
-| The stub resolver of the agent with a local cache of the zone (question 88) | the DNS of the server nodes, the mode `full`, DNS hosts (Phase 4) |
+| The stub resolver of the agent with a local cache of the zone (question 88) | the DNS of the server nodes, DNS hosts; the mode `full` and the search domains came in release 0.8 (24) |
 | Automatic names: `<device>.<login>.<zone>` (user devices), `<device>.<zone>` (devices of profiles), `<node>.<zone>` (server nodes); A and AAAA | SRV, TXT, more zones, reserved names, the primary device of a user |
 | Admin records A, AAAA, CNAME; they have priority over the automatic names (question 89) | |
 | The filtered zone view (question 43) | the full zone view as a setting |

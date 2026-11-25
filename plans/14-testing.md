@@ -67,7 +67,7 @@ nix log <derivation>                             # log of an earlier run
 | 1 | Unit, property, golden and fuzz tests for the core. Integration harness in one VM. Negative tests for ADR-0027. Resilience tests for one node. Security checks in CI. Module test `e2e-basic` (3 VMs with the NixOS module: init, join, quarantine, approve, policy, renewal after 1/4 of the lifetime and not earlier, revocation closes the tunnel; done in step 7e). The netns harness with the reachability matrix: `netns-matrix` (step 9f, done). |
 | 2 | Golden tests for the review texts and the reachability diff. DNS tests (split mode, stub resolver cache without nodes). MCP tool tests. |
 | 3 | System tests with 3 and 5 nodes, the full resilience matrix (08), consistency tests, upgrade tests, scale tests for renewals. |
-| 4 | Gateway and exit node tests: reachability through routes, no access to the local networks of the exit node, kill switch, routing loops. |
+| 4 | Gateway and exit node tests: reachability through routes, no access to the local networks of the exit node, kill switch, routing loops (VM test `routing`, release 0.7). Client settings (VM test `settings`, release 0.8). |
 | 5 | Android core tests and emulator tests. |
 | 6 | Web GUI tests (component tests and browser tests against the local web server). WebAuthn with a virtual authenticator. |
 | 7 | OIDC tests against a local IdP in a VM (for example, Keycloak or Dex): device grant, browser flow, phishing countermeasure. MCP OAuth and DPoP tests. |
@@ -182,6 +182,25 @@ The rows with more than one node (partitions, loss of voters) come in Phase 3.
 
 Not yet in it: 5 nodes, an upgrade with mixed versions, and the scale tests for renewals.
 
+## Routing (release 0.7)
+
+`nix/tests/routing.nix`: a server node, the laptop of the owner, two gateways `gw` and `gw2` between the overlay and
+a site network (VLAN 2, the web server `site`), and the exit node `exitn` between the overlay and an "internet"
+(VLAN 3, the host `web` with a public test address and a private address). Subtests: the route with NAT (only the
+port of the rule; the site sees the gateway); the block of new connections from the site, and
+`-site-connections`; the removal of the route (forwarding off, the table gone); the exit node with `default-on`
+(the internet through it, not its private network; the server API still); `magrathea exit use off` and on;
+`required` with the kill switch (no fallback when the exit node stops); `default-on` without the kill switch (the
+rules go and come back); two gateways with the reachability matrix, and the move of the flows when `gw` stops.
+
+## Client settings (release 0.8)
+
+`nix/tests/settings.nix`: a server node, the laptop of the owner with systemd-resolved, and the device `dns` with
+dnsmasq on its overlay address. Subtests: a locked setting (applied; the user can not change it); an advanced
+setting (MTU) only in the advanced mode, "custom settings" in the device list through the posture report, reset;
+the DNS mode `full` for a group (the review warns without a policy rule; then the laptop resolves a name of
+dnsmasq, and the overlay zone still); a lock removes the value of the user.
+
 ## Negative tests of ADR-0027 (Phase 1 step 9g)
 
 Each item of ADR-0027 that Phase 1 implements has a test that shows the rejection. Items of later phases get
@@ -196,13 +215,14 @@ their tests in that phase.
 | 5 Signed requests | sign: `TestRequestRoundTripAndReplay`, `TestRequestRejections`, `TestBadSignatureDoesNotStoreNonce`, `TestHeaderParserStrict`, `FuzzParseRequestHeader`, `FuzzVerify`; server: `TestSignedRequests`, `TestOverlaySource`. |
 | 6 Rate limits | ratelimit: all tests; server: `TestRateLimits`; admin: `TestCredentialsAndSessions` (login delay, TOTP replay, recovery code once). |
 | 7 Enrollment | server: `TestEnrollRefused` (proof of possession, token, network, time); fsm: `TestEnrollRejections`, `TestEnrollApprovalModes`; joindesc: `TestVerify`; CLI: `TestCLIFlow` (quarantined device). Access requests, OIDC and device grants: Phase 2 and later. |
-| 8 Staleness | Phase 3 (more than one node). |
-| 9 DNS, 10 Routing | Phase 2 and later. |
+| 8 Staleness | server: `TestStaleNodeRefusesRenewal`; VM: `cluster` (partition 2/1: the minority renews only while its state is fresh). |
+| 9 DNS | server: `TestZoneView` (a device knows only the names that it can reach); zone: `TestStub`; VM: `dns`. |
+| 10 Routing | policy: `TestRouteRulesOnGateways` (a rule to a route does not admit a host to the gateway), `TestExitRules` (public ranges only, never the private networks of the exit node), `TestGatewayOutbound`; fsm: `TestRoutes`, `TestRouteRisk`, `TestRoutePolicyGate`, `TestExitNodes`; gateway: `TestScript`, `TestScriptExit`, `TestFullTunnel` (the mark rule last); VM: `routing` (the gateway refuses a host without a rule, the site block, the private network of the exit node). |
 | 11 Change review | fsm: `TestChangeSetRejections` (stale base, approval of another base or hash). The effects in the approval: Phase 2. |
 | 12 MCP OAuth | Phase 2 and later. |
 | 13 Local frontends | admin: `TestAgentSocket` (operating-system user, known bodies only), `TestCredentialsAndSessions` (session of another operating-system user). |
 | 14 Secrets | credential: `TestSeal`; fsm: `TestSetOwnCredentialNeedsStepUp`. |
-| 15 Recovery | Phase 3. |
+| 15 Recovery | fsm and admin: `TestRecoverCluster` (only with the offline root key); VM: `cluster` (2 of 3 voters lost, `server recover`). |
 
 ## Records
 

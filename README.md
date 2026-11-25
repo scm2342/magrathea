@@ -535,7 +535,9 @@ With systemd-resolved, each device resolves the names of the overlay zone (`<net
   the admin records.
 - The agent answers the zone on its overlay address, port 53. `magrathea nebula` tells systemd-resolved to send only
   the zone there (a polkit rule permits this to the user `magrathea-nebula`; `magrathea install` and the NixOS
-  module install it). In `magrathea up`, root does it. All other names use the normal resolver of the device.
+  module install it). In `magrathea up`, root does it. All other names use the normal resolver of the device;
+  with the setting `dns.mode full` (release 0.8, refer to [Client settings](#client-settings-release-08)), all
+  names go to the stub resolver, and it sends the other names to the DNS servers of the admin.
 - The names resolve also when no server node is reachable: the agent has the zone view of the last configuration.
 - `magrathea status` shows the state (`DNS:`). To turn it off on a device: `magrathea agent -dns=false`, or the
   NixOS option `services.magrathea.agent.dns = false`.
@@ -743,7 +745,7 @@ You need Nix with flakes. The devshell has Go, the linters, the pinned Nebula an
 
 ```sh
 nix develop          # or: direnv allow
-check                # all checks: Go tests, lint, VM tests (takes some minutes)
+check                # all checks: Go tests, lint, VM tests, release build (about one hour)
 vm-test e2e-basic    # one NixOS VM test
 nix build            # the binary for this host
 nix build .#release  # the release tarballs and SHA256SUMS

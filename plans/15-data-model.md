@@ -45,7 +45,9 @@ commands for Phase 1. It is the base for the database schema and for `proto/magr
 | **Route** | id, name, cidrs, gateways (device, weight), routed, site_connections | Release 0.7 (24). The CIDRs do not overlap the overlay or other routes. |
 
 | **ExitNode** | id, name, device | Release 0.7 (24). |
-| **ExitOffer** | target (profile or group), mode, exit nodes, kill_switch, block_local_network | Release 0.7 (24, question 104). |
+| **ExitOffer** | target (profile or group), mode, exit nodes, kill_switch, block_local_network, priority | Release 0.7 (24, question 104); the priority from release 0.8 (question 107). |
+| **Setting** | layer (network, profile, group, device), target, key, value (JSON), rule (simple, advanced, locked), priority | Release 0.8 (24, ADR-0017). The catalogue of the keys is in 24. |
+| **DevicePosture** | device, node, reported_at, custom_settings, posture | Release 0.8 (24, question 109): the last report of each device; informational only (ADR-0014). |
 
 Later phases add: IPLease and token counters (Phase 3), DNS records and settings (Phase 2 and 4),
 OIDC rules (Phase 7).

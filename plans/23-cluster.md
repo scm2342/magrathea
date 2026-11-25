@@ -96,7 +96,9 @@ offline root, because the admin does not know the keys of the new node at the in
   `magrathea-forward/1`, else HTTP/1.1 and HTTP/2); the cluster protocols need a client certificate whose pin is
   a node of the replicated state, and the dialer checks the pin of the other node. Forwarding: one length-prefixed
   entry and a JSON result on its own connection; the leader applies it with `ApplyLocal` (no second forwarding).
-  `raftnode.Apply` on a follower forwards to the known leader. `server init` keeps the transport in memory. The
+  `raftnode.Apply` on a follower forwards to the known leader, and then waits until its own state machine has the
+  entry (read your write; it waits for the index of the state machine, not for the applied index of raft: raft
+  counts an entry as applied before the state machine has it). `server init` keeps the transport in memory. The
   addresses of a node: its overlay address, then the hosts of its Nebula endpoints, with the API port of this
   node, until the join (0.6c) stores the API port of each node. `net/http` serves HTTP/2 on connections of the
   mux only when its TLS configuration lists `h2` (`Mux.ServeHTTP`).

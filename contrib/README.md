@@ -11,7 +11,12 @@ tests `install` and `uninstall`.
 | `sysusers.d/magrathea.conf` | `/etc/sysusers.d/`, then `systemd-sysusers` |
 | `systemd/*` | `/etc/systemd/system/`, then `systemctl daemon-reload` |
 
+A subnet gateway, an exit node and a device that uses an exit node need the programs `nft` (nftables) and `ip`
+(iproute2) in the `PATH` of `magrathea-nebula.service` (release 0.7, `plans/24-routing.md`); the distributions
+put them in `/usr/sbin` or `/usr/bin`.
+
 Device: enable `magrathea-nebula.path` and `magrathea-agent.path`. Server node: enable
 `magrathea-server-nebula.path` and `magrathea-server.path`. A path unit starts its service when the first
-configuration exists (after `magrathea-join`, `magrathea-server-init` or `magrathea-server-join complete`). The units make their directories
-(`StateDirectory=`, `RuntimeDirectory=`); the commands make the state directory before the first join.
+configuration exists (after `magrathea-join`, `magrathea-server-init` or `magrathea-server-join complete`). The
+units make their directories (`StateDirectory=`, `RuntimeDirectory=`); the commands make the state directory
+before the first join.

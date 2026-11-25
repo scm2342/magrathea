@@ -72,7 +72,8 @@ routing.md`) verified the method on Linux.
     99) does not see a certificate with wrong unsafe networks. This needs a new version of `RecordIssuedCerts`.
   - When a route or a gateway is removed, the old certificate of the gateway stays valid until it expires, as after
     the removal of a group. The other hosts stop at once to send traffic of the route to it (their configuration).
-  - `nft` must be installed on the gateway (the NixOS module adds it to the unit of Nebula).
+  - `nft` must be installed on the gateway, and `ip` (iproute2) on a device with a full tunnel (the NixOS module
+    adds both to the unit of Nebula).
 
 ## Design of 0.7b (exit nodes)
 
