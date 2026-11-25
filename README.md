@@ -5,12 +5,13 @@ authority, issues and renews the certificates, compiles one central firewall pol
 devices. It runs next to the lighthouses and has the same resilience as Nebula: the tunnels continue when
 Magrathea is not available.
 
-**Status: release 0.5 (Phase 1 and Phase 2).** One server node, Linux, command line, terminal frontend and an MCP
-server. Phase 1 replaces `nebula-cert` and the manual distribution of certificates and configurations. Release 0.2
-adds more users and roles, a review with the effects of each change, step-up and four-eyes. Release 0.3 adds the TUI
-(`magrathea tui`), release 0.4 the overlay DNS with systemd-resolved, and release 0.5 the MCP server for AI tools
-(`magrathea mcp`). More than one node and other platforms come in later releases (refer to
-[the roadmap](plans/05-roadmap.md)). Do not use this release for production networks yet.
+**Status: release 0.6 (Phases 1 to 3).** Linux, command line, terminal frontend and an MCP server, with one or more
+server nodes. Phase 1 replaces `nebula-cert` and the manual distribution of certificates and configurations. Release
+0.2 adds more users and roles, a review with the effects of each change, step-up and four-eyes. Release 0.3 adds the
+TUI (`magrathea tui`), release 0.4 the overlay DNS with systemd-resolved, release 0.5 the MCP server for AI tools
+(`magrathea mcp`), and release 0.6 more server nodes (a Raft cluster with a CA for each node). Routing and other
+platforms come in later releases (refer to [the roadmap](plans/05-roadmap.md)). Do not use this release for
+production networks yet.
 
 ## Contents
 
@@ -48,6 +49,9 @@ adds more users and roles, a review with the effects of each change, step-up and
   node.
 - **MCP server** (0.5): `magrathea mcp` lets an AI tool read and analyze the network and propose changes; a human
   approves each change in the CLI or the TUI. Secrets never go to the AI.
+- **More server nodes** (0.6): a cluster of nodes, each with its own CA and lighthouse; the devices use all of them.
+  Renewals continue without quorum; recovery after the loss of the voters; staged rollout of large changes;
+  `magrathea monitor` for the telemetry of all nodes.
 - **Local users**: password, TOTP and recovery codes. Sessions are bound to the device and the operating-system
   user.
 - **Resilience**: last-known-good configurations, a rollback when a new configuration breaks the connection to
@@ -185,7 +189,8 @@ owner `alice`, and a server `db`.
 ### Step 1: the first server node (and lighthouse)
 
 The server node is the CA, the API and the state of the network. Its Nebula is the lighthouse: the devices find
-each other through it. Phase 1 has one server node.
+each other through it. Start with one node; add more nodes later (refer to
+[More server nodes](#more-server-nodes-and-lighthouses-release-06)).
 
 **1a. NixOS.** In `configuration.nix` of the server host:
 
@@ -366,7 +371,7 @@ back to its last configuration, the rollout stops: `magrathea admin rollout stat
 rollout continue` sends it to all hosts (or roll the change back). A revocation is never held. To skip the
 canaries: `magrathea admin policy set -now home.mgpolicy`.
 
-### Later: another server node and lighthouse (release 0.6, not complete)
+### More server nodes and lighthouses (release 0.6)
 
 With one server node, there is one lighthouse. The tunnels continue when it is down, but new tunnels and renewals
 need it. Magrathea makes the Nebula configuration of each host: a lighthouse that you add by hand is not in these

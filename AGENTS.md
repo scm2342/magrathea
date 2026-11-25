@@ -8,10 +8,9 @@ Magrathea is a management system for [Nebula](https://github.com/slackhq/nebula)
 certificates, central firewall policy, onboarding, DNS, routing. It runs on the lighthouses and has the same
 resilience as Nebula.
 
-**Status: Phase 1 and Phase 2 implemented: releases 0.2 (governance in the CLI, plan 19), 0.3 (TUI, plan 20), 0.4
-(overlay DNS, plan 21) and 0.5 (MCP server, plan 22)** (one node, Linux, CLI, TUI and MCP).
-The exit tests of Phase 1 and Phase 2 run on a real network; Phase 3 (more than one node) is next
-(`plans/05-roadmap.md`).
+**Status: Phases 1 to 3 implemented: releases 0.2 (governance in the CLI, plan 19), 0.3 (TUI, plan 20), 0.4
+(overlay DNS, plan 21), 0.5 (MCP server, plan 22) and 0.6 (more server nodes, plan 23)** (Linux, CLI, TUI and MCP).
+The exit tests of Phases 1 to 3 run on a real network; Phase 4 (routing) is next (`plans/05-roadmap.md`).
 
 ## Layout
 

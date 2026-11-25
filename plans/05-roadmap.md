@@ -157,10 +157,10 @@ Phase 1 scope (all items):
 
 ## Phase 3 – More than one node
 
-Release 0.6 has all of Phase 3 (question 94, plan 23). Steps: 0.6a spike Raft with three nodes (done); 0.6b Raft
-transport and forwarding (done); 0.6c node join (done); 0.6d versions, voters, promote and remove, credential nodes (done); 0.6e
-operation without quorum; 0.6f recovery; 0.6g staged rollout; 0.6h monitoring; 0.6i resilience matrix, documentation,
-release 0.6.0.
+Release 0.6 has all of Phase 3 (question 94, plan 23). Steps (all done): 0.6a spike Raft with three nodes; 0.6b
+Raft transport and forwarding; 0.6c node join; 0.6d versions, voters, promote and remove, credential nodes; 0.6e
+operation without quorum; 0.6f recovery; 0.6g staged rollout; 0.6h monitoring; 0.6i the VM test `cluster`,
+documentation, release 0.6.0.
 
 - Raft with more than one node (voters + non-voters) and one CA for each node. A new node makes its keys
   and a signed request; an owner or admin adds it (plan 23).

@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phase 1 and Phase 2 (releases 0.2–0.5) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 3 (releases 0.2–0.6) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1115,13 +1115,37 @@ table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Trade-off / deficiency", "Effect", 
     ["MCP data goes to an LLM provider", "Network data leaves the organization", "no secrets; field hiding; local LLM possible"],
 ], [3.8, 4.3, 3.9], size=12, row_h=0.37)
 
+# 5e7 More server nodes
+s = new_slide("More server nodes: release 0.6", "Phase 3, plan 23")
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Area", "Release 0.6"], [
+    ["Cluster", "Raft over mTLS on the API port; writes forwarded; voters and non-voters"],
+    ["Join", "prepare-join on the new host, node add (critical, root key), join complete"],
+    ["Manifest", "signed by the root, or by the voters after the approvals"],
+    ["Clients", "agents, CLI, TUI and MCP use all nodes (pins of the manifest)"],
+    ["Logins", "voters are credential nodes; a new credential key after a removal"],
+    ["Upgrades", "feature gate: a new command only when all nodes support it"],
+], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    "!Without quorum",
+    "Renewals from the replica until max_replica_staleness",
+    "Enrollment with a profile token from the IP pool lease; replay later",
+    "revoke -local; server recover after the loss of the voters",
+    "!Safety",
+    "Staged rollout: canaries first (more than 20 hosts)",
+    "Certificate checks: content and the tunnels against the issue logs",
+    "!Monitoring",
+    "magrathea monitor logs|traces|top|serve; alert rules; OTLP export",
+    "!Tested",
+    "VM test cluster: 3 nodes, a partition 2/1, the loss of 2 voters",
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
     ("0", "Spikes", "verify Nebula assumptions"),
     ("1", "One node", "Linux, CLI; replaces nebula-cert"),
     ("2", "Daily admin", "0.2 governance, 0.3 TUI, 0.4 DNS, 0.5 MCP"),
-    ("3", "More nodes", "Raft cluster, CA per node, chaos tests"),
+    ("3", "More nodes", "0.6 Raft cluster, CA per node, no-quorum mode"),
     ("4", "Routing", "gateways, exit nodes, settings"),
     ("5", "Android", "platform 2: client, F-Droid"),
     ("6", "Frontends", "web GUI, passkeys, approver app, debug"),
@@ -1136,9 +1160,9 @@ for i, (n, name, desc) in enumerate(phases):
     r, c = divmod(i, cols)
     x = MARGIN + c * (bw + gx)
     yy = BODY_TOP + Inches(0.1) + r * (bh + Inches(0.4))
-    done = n in ("0", "1", "2")
-    fill, line = (GREY_LIGHT, GREY) if done else ((CORAL_LIGHT, CORAL) if n == "3" else (TEAL_LIGHT, TEAL))
-    box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "3" else "")), name, desc],
+    done = n in ("0", "1", "2", "3")
+    fill, line = (GREY_LIGHT, GREY) if done else ((CORAL_LIGHT, CORAL) if n == "4" else (TEAL_LIGHT, TEAL))
+    box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "4" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.45), W - 2 * MARGIN, Inches(0.6), [
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
@@ -1202,20 +1226,21 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
-    "Answered (94–97): one release; a new node is critical and needs the offline root; voter management "
-    "configurable (manual by default); a feature gate by node versions.",
+    "All answered (94–100): one release; a new node is critical and needs the offline root; voter management "
+    "configurable (manual by default; a recommendation, 98); a feature gate by node versions; two certificate "
+    "checks (99); enrollment without quorum in 0.6 (100).",
     "!Later",
     "Signature on the .well-known descriptor (63)",
     "Routers: OpenWrt, size, packages (64)",
     "Which package hosting service (17)",
     "Passkey step-up for critical changes (69, from Phase 6)",
     "!Ideas",
-    "10 ideas in ideas/ (ADR-0031)",
+    "11 ideas in ideas/ (ADR-0031)",
 ], size=16)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 and 2", "v0.2–v0.4 out; 0.1.2, 0.5.0 ready"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 3", "v0.2–v0.5 out; 0.6.0 ready"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1226,16 +1251,18 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "Password, TOTP, recovery codes; CLI through the agent socket",
     "Rate limits, metrics, health, dead-man rollback, clock correction",
     "0.2: users, roles, review, step-up, four-eyes; 0.3: TUI; 0.4: overlay DNS; 0.5: MCP server",
-    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance, tui, dns, mcp",
+    "0.6: more server nodes, operation without quorum, recovery, staged rollout, monitoring",
+    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance, tui, dns, mcp, cluster",
     "Release: 11 Linux tarballs, minisign; NixOS module; magrathea install / up",
 ], size=13)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
     "Phase 1 exit test: about 10 hosts for 2 weeks on v0.1.2 (in parallel).",
     "Phase 2 exit test: a small team operates one network with reviews.",
-    "Phase 3: more than one node (Raft cluster, a CA for each node).",
+    "Phase 3 exit test: a cluster of 3 nodes on a real network.",
+    "Phase 4: routing (gateways, exit nodes, settings).",
     "!Limits now",
-    "One server node, thus one lighthouse (more: Phase 3)",
+    "No trace context from the agents; 5 nodes and upgrade tests later",
     "Linux only; CLI, TUI and MCP (web GUI and Android later)",
     "No public upload of releases before the move to GitHub",
 ], size=14)

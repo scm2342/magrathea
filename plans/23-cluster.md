@@ -369,4 +369,4 @@ offline root, because the admin does not know the keys of the new node at the in
     that uses the other nodes, a partition 2/1, the loss of 2 of 3 voters and `server recover`. It found that a
     follower did not have its forwarded write when the API read it (the read of the new change set failed):
     `raftnode.Apply` now waits until this node applied the entry of a forward.
-  - 0.6i2: the documentation and the slides, release 0.6.0.
+  - 0.6i2 (done): the documentation and the slides; `VERSION` 0.6.0 for the tag `v0.6.0`.
