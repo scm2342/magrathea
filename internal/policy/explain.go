@@ -21,6 +21,16 @@ func (r FirewallRule) matchesHost(h Host) bool {
 	return r.Host == "any" || (r.Host != "" && r.Host == h.CertName) || (r.Group != "" && slices.Contains(h.Groups, r.Group))
 }
 
+// AdmitsPort reports whether an inbound rule of this host (without local_cidr) admits h at the protocol and port.
+func (c *HostConfig) AdmitsPort(h Host, proto string, port int) bool {
+	for _, r := range c.Firewall.Inbound {
+		if r.LocalCIDR == "" && r.matchesHost(h) && r.matchesPort(proto, port) {
+			return true
+		}
+	}
+	return false
+}
+
 // matchesPort reports whether the rule covers the protocol and the port (ICMP: no port).
 func (r FirewallRule) matchesPort(proto string, port int) bool {
 	if r.Proto != ProtoAny && r.Proto != proto {

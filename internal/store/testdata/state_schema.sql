@@ -155,7 +155,7 @@ CREATE TABLE exit_offers (
 			mode                TEXT NOT NULL CHECK (mode IN ('off', 'optional', 'default-on', 'required')),
 			exit_node_ids       TEXT NOT NULL, -- sorted, one ID on each line; empty: none
 			kill_switch         TEXT NOT NULL CHECK (kill_switch IN ('default', 'on', 'off')),
-			block_local_network INTEGER NOT NULL CHECK (block_local_network IN (0, 1)),
+			block_local_network INTEGER NOT NULL CHECK (block_local_network IN (0, 1)), priority INTEGER NOT NULL DEFAULT 0,
 			PRIMARY KEY (network_id, target_kind, target_id)
 		) STRICT;
 
@@ -423,6 +423,19 @@ CREATE TABLE session_revocations (
 
 -- index session_revocations_expiry
 CREATE INDEX session_revocations_expiry ON session_revocations (expires_ms);
+
+-- table settings
+CREATE TABLE settings (
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			layer      TEXT NOT NULL CHECK (layer IN ('network', 'profile', 'group', 'device')),
+			target_id  TEXT NOT NULL, -- empty for the layer network
+			key        TEXT NOT NULL,
+			value      TEXT NOT NULL, -- JSON; empty: no value in this layer
+			rule       TEXT NOT NULL CHECK (rule IN ('', 'simple', 'advanced', 'locked')),
+			priority   INTEGER NOT NULL,
+			PRIMARY KEY (network_id, layer, target_id, key),
+			CHECK (value <> '' OR rule <> '')
+		) STRICT;
 
 -- table tokens
 CREATE TABLE tokens (

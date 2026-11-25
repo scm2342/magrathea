@@ -98,6 +98,16 @@ message ConfigBundle {
   // The groups of the operational certificate of this device, sorted (plans/01: a change of the groups gives a new
   // certificate): the agent renews at once when its certificate has other groups.
   repeated string cert_groups = 12;
+  // The effective client settings of this device (plans/24): the agent applies them with the user overrides that
+  // their rules permit.
+  repeated Setting settings = 13;
+}
+
+message Setting {
+  string key = 1;
+  string value = 2; // JSON
+  string rule = 3; // simple, advanced or locked
+  string source = 4; // the layer of the value, for example "group:remote" or "default"
 }
 
 message ExitOffer {

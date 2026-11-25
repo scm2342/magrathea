@@ -110,6 +110,19 @@ func (c *Client) ExitNodes(ctx context.Context) (*apiv1.ListExitNodesResponse, e
 	return out, err
 }
 
+// Settings returns the settings of all layers and, for a device (name; empty: none), its effective settings.
+func (c *Client) Settings(ctx context.Context, device string) (*apiv1.ListSettingsResponse, error) {
+	var out *apiv1.ListSettingsResponse
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.ListSettings(ctx, connect.NewRequest(&apiv1.ListSettingsRequest{Device: device}))
+		if err == nil {
+			out = resp.Msg
+		}
+		return err
+	})
+	return out, err
+}
+
 // Explain asks the node whether the host from can reach the host to with proto and port (plans/22).
 func (c *Client) Explain(ctx context.Context, from, to, proto string, port uint32) (*apiv1.ExplainReachabilityResponse, error) {
 	var out *apiv1.ExplainReachabilityResponse

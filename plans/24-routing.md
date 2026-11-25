@@ -155,6 +155,59 @@ The rules come from 10 (client settings and user overrides) and ADR-0017. Decisi
   that becomes `locked` removes the override. Advanced mode is off by default and needs the confirmation of a
   warning. `magrathea status`, the TUI and the device list show "custom settings".
 - **Posture report**: the effective settings and the overrides, informational only (ADR-0014).
-- **DNS mode `full`**: systemd-resolved sends all names (`~.`) to the DNS servers of the admin through the Nebula
-  interface; the overlay zone still goes to the stub resolver.
+- **DNS mode `full`**: systemd-resolved sends all names (`~.`) to the stub resolver of the agent on the Nebula
+  interface (one link has one list of DNS servers); the stub resolver answers the overlay zone and sends the other
+  queries to the DNS servers of the admin (10: "it sends all other queries to the configured resolvers").
+
+### Settings of 0.8
+
+| Key | Value | Default | Default rule | Effect on Linux |
+|-----|-------|---------|--------------|-----------------|
+| `exit.mode` | `off`, `optional`, `default-on`, `required` | `off` | `locked` | the exit node offer (0.7) |
+| `exit.nodes` | names of exit nodes | none | `locked` | the offered exit nodes |
+| `exit.selection` | `default`, `off` or a name | `default` | `simple` | `magrathea exit use` (an override) |
+| `exit.kill_switch` | `default`, `on`, `off` | `default` | `advanced` | the output chain |
+| `exit.local_network` | `allow`, `block` | `allow` | `simple` | the rules of `block_local_network` |
+| `dns.mode` | `split`, `full`, `off` | `split` | `advanced` | dns.json, the stub resolver, resolved |
+| `dns.servers` | IP addresses | none | `advanced` | the servers of the mode `full` |
+| `dns.search` | DNS names | none | `advanced` | the search domains of the link |
+| `routes.unused` | names of routes | none | `advanced` | the agent removes their unsafe routes |
+| `routes.excluded` | CIDRs | none | `advanced` | not through the exit node (ip rule before the tunnel) |
+| `routes.additional` | CIDRs | none | `advanced` | through the exit node in use, also without the full tunnel |
+| `tun.mtu` | 1280 to 9000 | Nebula default (1300) | `advanced` | Nebula `tun.mtu` |
+| `log.level` | `error`, `warning`, `info`, `debug` | `info` | `simple` | Nebula `logging.level` |
+
+- `exit.mode` and `exit.nodes` come only from the admin: a user override for them is not possible (the rule of
+  these keys can not be `simple` or `advanced`). The user selects with `exit.selection`.
+
+### Design of 0.8
+
+- **State** (migration 7): `settings` (layer `network`, `profile`, `group` or `device`, the target, the key, the
+  value as JSON, the rule, the priority of a group setting). `exit_offers` gets a priority (question 107). The
+  operation `SetSetting` (31): set or clear one value and/or rule; risk class high for `locked`, `dns.mode` `full`
+  and `dns.servers`, else medium (11). An offer of 0.7 is the profile/group layer of `exit.mode`, `exit.nodes`,
+  `exit.kill_switch` and `exit.local_network`.
+- **Resolution** (server): for each key, the last layer with a value gives the value, and the last layer with a rule
+  gives the rule; in the profile/group layer, the highest priority wins, then the profile, then the group name. The
+  bundle has the effective settings with their rules and sources. The review warns about a conflict (the same
+  priority, different values), and about a device in the mode `full` without a policy rule to a DNS server.
+  Changed from 0.7: the exit nodes of a device come from the offer that wins, not from the union of all offers.
+- **Device**: `overrides.json` next to `agent.json` (the advanced mode and the values). The agent uses an override
+  when the rule is `simple`, or `advanced` with the advanced mode; it removes the overrides of `locked` keys.
+  `exit.selection` is the selection of 0.7. `magrathea settings` shows the effective settings, `magrathea settings
+  set|reset|advanced on|off` changes them (the local API).
+- **Posture report**: with the status report of the agent (each new configuration and each hour); the node keeps it
+  locally and sends it in batches (`RecordPostures`, a new command type, feature-gated); the state keeps the last
+  report of each device. The device list and the TUI show "custom settings".
+
+### Steps of 0.8
+
+- 0.8a: the state, `SetSetting`, the resolution, the bundle, `magrathea admin setting`, the review. Done: the
+  bundle has only the settings that differ from the catalogue (a network without settings keeps its bundles);
+  `exit offer -priority`; a priority of an exit offer needs release 0.8 on all nodes.
+- 0.8b: the overrides and advanced mode on the device, `magrathea settings`, MTU, log level, the unused, excluded
+  and additional routes, the exit node settings through the resolution.
+- 0.8c: the DNS mode `full` (the forwarder in the stub resolver, resolved with `~.`), the search domains.
+- 0.8d: the posture report, "custom settings" in the device list and the TUI, the MCP tools.
+- 0.8e: the VM test `settings`, the documentation, release 0.8.0.
 

@@ -139,6 +139,7 @@ message Operation {
     PutExitNode put_exit_node = 28;
     DeleteExitNode delete_exit_node = 29;
     SetExitOffer set_exit_offer = 30;
+    SetSetting set_setting = 31;
   }
 }
 
@@ -333,6 +334,18 @@ message SetExitOffer {
   string kill_switch = 5; // default (on for required, off for default-on), on or off
   bool block_local_network = 6; // the local network goes through the exit node too (default: it does not)
   bool clear = 7;
+  int32 priority = 8; // the order of the offers of a device (plans/24, question 107): the highest wins
+}
+
+// One client setting of a layer (plans/10, plans/24, ADR-0017): its value and/or its override rule. Without a value
+// and a rule, the layer has no entry for the key (the entry is removed).
+message SetSetting {
+  string layer = 1; // network, profile, group or device
+  string target_id = 2; // the profile, group or device; empty for network
+  string key = 3; // for example dns.mode (plans/24: the settings of 0.8)
+  string value = 4; // JSON; empty: no value in this layer
+  string rule = 5; // simple, advanced or locked; empty: no rule in this layer
+  int32 priority = 6; // the group layer: the highest wins (question 107)
 }
 
 // The change set goes to all hosts at once, without the canary phase of the staged rollout (plans/08 G7: `--now`).

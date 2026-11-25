@@ -1477,3 +1477,64 @@ func TestExitOffer(t *testing.T) {
 		t.Errorf("ListExitNodes: %v", resp.Msg)
 	}
 }
+
+// TestSettings (plans/24): the bundle has the settings that differ from the catalogue; ListSettings shows the
+// sources; of two exit offers, the higher priority wins (question 107).
+func TestSettings(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := e.srv.config(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := snap.bundles[laptop.id].GetSettings(); len(s) != 0 {
+		t.Errorf("settings without entries: %v", s)
+	}
+	exit := e.enroll(e.makeUserToken(laptop, user, "auto"), "exit")
+	ga, gb, xa, xb := mustID(ids.Group), mustID(ids.Group), mustID(ids.ExitNode), mustID(ids.ExitNode)
+	o := func(m *raftv1.Operation) *raftv1.Operation { return m }
+	if res := e.changeSet(laptop, op(&raftv1.CreateGroup{Id: ga, Name: "a"}), op(&raftv1.CreateGroup{Id: gb, Name: "b"}),
+		op(&raftv1.SetDeviceGroups{DeviceId: laptop.id, GroupIds: []string{ga, gb}}),
+		o(&raftv1.Operation{Op: &raftv1.Operation_PutExitNode{PutExitNode: &raftv1.PutExitNode{Id: xa, Name: "eu", DeviceId: exit.id}}}),
+		o(&raftv1.Operation{Op: &raftv1.Operation_PutExitNode{PutExitNode: &raftv1.PutExitNode{Id: xb, Name: "us", DeviceId: exit.id}}}),
+		o(&raftv1.Operation{Op: &raftv1.Operation_SetExitOffer{SetExitOffer: &raftv1.SetExitOffer{TargetKind: "group", TargetId: ga,
+			Mode: "required", KillSwitch: "default", ExitNodeIds: []string{xa}}}}),
+		o(&raftv1.Operation{Op: &raftv1.Operation_SetExitOffer{SetExitOffer: &raftv1.SetExitOffer{TargetKind: "group", TargetId: gb,
+			Mode: "optional", KillSwitch: "default", ExitNodeIds: []string{xb}, Priority: 1}}}),
+		o(&raftv1.Operation{Op: &raftv1.Operation_SetSetting{SetSetting: &raftv1.SetSetting{Layer: "group", TargetId: ga,
+			Key: "tun.mtu", Value: "1400", Rule: "locked"}}}),
+		op(&raftv1.SetPolicy{Text: "allow from group:a to exit:eu any\nallow from group:b to exit:us any\n"}),
+	); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if snap, err = e.srv.config(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, s := range snap.bundles[laptop.id].GetSettings() {
+		got[s.GetKey()] = s.GetValue() + " " + s.GetRule() + " " + s.GetSource()
+	}
+	if got["tun.mtu"] != "1400 locked group:a" || got["exit.mode"] != `"optional" locked group:b` || got["log.level"] != "" {
+		t.Errorf("settings of the bundle: %v", got)
+	}
+	if off := snap.bundles[laptop.id].GetExitOffer(); off.GetMode() != "optional" || len(off.GetExitNodes()) != 1 ||
+		off.GetExitNodes()[0].GetName() != "us" {
+		t.Errorf("offer (group b has the higher priority): %v", off)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	resp, err := (&adminService{e.srv}).ListSettings(sctx, connect.NewRequest(&apiv1.ListSettingsRequest{Device: "laptop"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Msg.GetEntries()) != 1 || resp.Msg.GetEntries()[0].GetTargetName() != "a" || len(resp.Msg.GetEffective()) < 10 {
+		t.Errorf("ListSettings: %v", resp.Msg)
+	}
+}

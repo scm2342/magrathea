@@ -172,6 +172,8 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_DeleteExitNode{DeleteExitNode: v}}
 		case *raftv1.SetExitOffer:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetExitOffer{SetExitOffer: v}}
+		case *raftv1.SetSetting:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetSetting{SetSetting: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

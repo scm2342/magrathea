@@ -21,6 +21,7 @@ import (
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/settings"
 	"golang.org/x/term"
 )
 
@@ -69,9 +70,15 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       add or change an exit node (high); exit:<name> in the policy gives access
   exit remove <name>                  (high)
   exit offer (-profile <name> | -group <name>) -mode off|optional|default-on|required [-exits a,b]
-             [-kill-switch default|on|off] [-block-local-network]
+             [-kill-switch default|on|off] [-block-local-network] [-priority N]
                                       the exit nodes that the devices can select (high)
   exit offer -clear (-profile <name> | -group <name>)
+  setting list [-device <name>]       the client settings of all layers; with -device: its effective settings
+  setting set (-network | -profile <name> | -group <name> [-priority N] | -device <name>)
+              [-rule simple|advanced|locked] <key> [<value>]
+                                      a value and/or the override rule of a client setting in one layer
+                                      (locked, dns.mode full, dns.servers: high; else medium)
+  setting clear (-network | -profile <name> | -group <name> | -device <name>) <key>
 
 Change sets (magrathea change …):
   list [-n 20]          the newest revisions (hash chain checked)
@@ -466,6 +473,8 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		return route(ctx, c, verb, args, stdout, stderr, applied)
 	case "exit list", "exit put", "exit remove", "exit offer":
 		return exitAdmin(ctx, c, verb, args, stdout, stderr, applied)
+	case "setting list", "setting set", "setting clear":
+		return settingAdmin(ctx, c, verb, args, stdout, stderr, applied)
 	case "policy show":
 		p, err := c.Policy(ctx)
 		if err == nil {
@@ -782,10 +791,12 @@ func exitAdmin(ctx context.Context, c *admin.Client, verb string, args []string,
 	kill := fs.String("kill-switch", "default", "default (on for required, off for default-on), on or off")
 	block := fs.Bool("block-local-network", false, "the local network of the device goes through the exit node too")
 	clear := fs.Bool("clear", false, "remove the offer")
+	priority := fs.Int("priority", 0, "the order of the offers of a device: the highest wins (release 0.8)")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || (*profile == "") == (*group == "") || (*mode == "") != *clear {
 		return errUsage
 	}
-	op := &raftv1.SetExitOffer{Mode: *mode, KillSwitch: *kill, BlockLocalNetwork: *block, Clear: *clear}
+	op := &raftv1.SetExitOffer{Mode: *mode, KillSwitch: *kill, BlockLocalNetwork: *block, Clear: *clear,
+		Priority: int32(*priority)}
 	if *profile != "" {
 		p, err := c.Profile(ctx, *profile)
 		if err != nil {
@@ -811,6 +822,114 @@ func exitAdmin(ctx context.Context, c *admin.Client, verb string, args []string,
 		}
 	}
 	return applied(c.Submit(ctx, admin.Op(op)))
+}
+
+// settingAdmin runs `admin setting list|set|clear` (plans/24).
+func settingAdmin(ctx context.Context, c *admin.Client, verb string, args []string, stdout, stderr io.Writer,
+	applied func(uint64, error) error) error {
+	fs := flag.NewFlagSet("setting "+verb, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	network := fs.Bool("network", false, "the network defaults")
+	profile := fs.String("profile", "", "the layer of a profile")
+	group := fs.String("group", "", "the layer of a group")
+	device := fs.String("device", "", "the layer of a device (list: its effective settings)")
+	priority := fs.Int("priority", 0, "the priority of a group setting: the highest wins")
+	rule := fs.String("rule", "", "the override rule: simple, advanced or locked")
+	if err := fs.Parse(args); err != nil {
+		return errUsage
+	}
+	if verb == "list" {
+		if fs.NArg() != 0 {
+			return errUsage
+		}
+		l, err := c.Settings(ctx, *device)
+		if err != nil {
+			return err
+		}
+		if len(l.GetEntries()) == 0 {
+			fmt.Fprintln(stdout, "No settings in the layers (the exit offers: magrathea admin exit list).")
+		}
+		for _, e := range l.GetEntries() {
+			layer := e.GetLayer()
+			if e.GetTargetName() != "" {
+				layer += ":" + e.GetTargetName()
+			}
+			if e.GetPriority() != 0 {
+				layer += fmt.Sprintf(" (priority %d)", e.GetPriority())
+			}
+			fmt.Fprintf(stdout, "%-30s %-20s %-30s %s\n", layer, e.GetKey(), dash(e.GetValue()), dash(e.GetRule()))
+		}
+		if *device != "" {
+			fmt.Fprintf(stdout, "\nEffective settings of %s:\n", *device)
+			for _, e := range l.GetEffective() {
+				fmt.Fprintf(stdout, "  %-20s %-30s %-9s from %s\n", e.GetKey(), e.GetValue(), e.GetRule(), e.GetSource())
+			}
+			for _, x := range l.GetConflicts() {
+				fmt.Fprintln(stdout, "  Conflict: "+x)
+			}
+		}
+		return nil
+	}
+	op := &raftv1.SetSetting{Priority: int32(*priority), Rule: *rule}
+	layers := 0
+	for _, set := range []bool{*network, *profile != "", *group != "", *device != ""} {
+		if set {
+			layers++
+		}
+	}
+	if layers != 1 || fs.NArg() < 1 || (verb == "clear" && (fs.NArg() != 1 || *rule != "")) || fs.NArg() > 2 {
+		return errUsage
+	}
+	op.Key = fs.Arg(0)
+	def := settings.Lookup(op.Key)
+	if def == nil {
+		var keys []string
+		for _, d := range settings.Catalogue {
+			keys = append(keys, d.Key)
+		}
+		return fmt.Errorf("unknown setting %s (the settings: %s)", op.Key, strings.Join(keys, ", "))
+	}
+	if verb == "set" {
+		if fs.NArg() == 2 {
+			op.Value = def.Parse(fs.Arg(1))
+		}
+		if op.Value == "" && op.Rule == "" {
+			return errUsage
+		}
+	}
+	switch {
+	case *network:
+		op.Layer = settings.LayerNetwork
+	case *profile != "":
+		p, err := c.Profile(ctx, *profile)
+		if err != nil {
+			return err
+		}
+		if p == nil {
+			return fmt.Errorf("no profile %s", *profile)
+		}
+		op.Layer, op.TargetId = settings.LayerProfile, p.GetId()
+	case *group != "":
+		id, err := c.GroupID(ctx, *group)
+		if err != nil {
+			return err
+		}
+		op.Layer, op.TargetId = settings.LayerGroup, id
+	default:
+		d, err := c.Device(ctx, *device)
+		if err != nil {
+			return err
+		}
+		op.Layer, op.TargetId = settings.LayerDevice, d.GetId()
+	}
+	return applied(c.Submit(ctx, admin.Op(op)))
+}
+
+func dash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }
 
 // dnsRecord runs `admin dns record add|remove|list` (plans/21).

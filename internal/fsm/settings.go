@@ -1,0 +1,168 @@
+package fsm
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/netip"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/policy"
+	"github.com/scm2342/magrathea/internal/settings"
+	"github.com/scm2342/magrathea/internal/statemodel"
+)
+
+// setSetting sets or removes the value and the rule of a client setting in one layer (plans/24, ADR-0017).
+func (c *changeSet) setSetting(ctx context.Context, o *raftv1.SetSetting) error {
+	if err := c.require(rolesAdmin, "SetSetting"); err != nil {
+		return err
+	}
+	d := settings.Lookup(o.GetKey())
+	if d == nil {
+		return reject("unknown setting %q", o.GetKey())
+	}
+	value := o.GetValue()
+	if value != "" {
+		var err error
+		if value, err = d.Check(value); err != nil {
+			return reject("%v", err)
+		}
+	}
+	if err := d.CheckRule(o.GetRule()); err != nil {
+		return reject("%v", err)
+	}
+	var target string
+	switch o.GetLayer() {
+	case settings.LayerNetwork:
+		if o.GetTargetId() != "" {
+			return reject("the layer network has no target")
+		}
+	case settings.LayerProfile:
+		target = `SELECT 1 FROM profiles WHERE id = ? AND network_id = ? AND deleted_ms IS NULL`
+	case settings.LayerGroup:
+		target = `SELECT 1 FROM groups WHERE id = ? AND network_id = ? AND deleted_ms IS NULL`
+	case settings.LayerDevice:
+		target = `SELECT 1 FROM devices WHERE id = ? AND network_id = ? AND state <> 'revoked'`
+	default:
+		return reject("setting layer %q (network, profile, group or device)", o.GetLayer())
+	}
+	if target != "" {
+		if ok, err := c.exists(ctx, target, o.GetTargetId(), c.net.id); err != nil {
+			return err
+		} else if !ok {
+			return reject("setting: no %s %q", o.GetLayer(), o.GetTargetId())
+		}
+	}
+	if o.GetPriority() != 0 && o.GetLayer() != settings.LayerGroup {
+		return reject("a priority only in the layer group")
+	}
+	if value == "" && o.GetRule() == "" {
+		return c.exec(ctx, `DELETE FROM settings WHERE network_id = ? AND layer = ? AND target_id = ? AND key = ?`,
+			c.net.id, o.GetLayer(), o.GetTargetId(), o.GetKey())
+	}
+	return c.exec(ctx, `INSERT INTO settings VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (network_id, layer, target_id, key) DO UPDATE SET value = excluded.value, rule = excluded.rule,
+			priority = excluded.priority`, c.net.id, o.GetLayer(), o.GetTargetId(), o.GetKey(), value, o.GetRule(),
+		o.GetPriority())
+}
+
+// settingBefore returns the entry of the layer as a SetSetting (without a value and a rule when there is none).
+func settingBefore(ctx context.Context, q Querier, o *raftv1.SetSetting) (*raftv1.SetSetting, error) {
+	old := &raftv1.SetSetting{Layer: o.GetLayer(), TargetId: o.GetTargetId(), Key: o.GetKey()}
+	err := q.QueryRowContext(ctx, `SELECT value, rule, priority FROM settings WHERE layer = ? AND target_id = ? AND key = ?`,
+		o.GetLayer(), o.GetTargetId(), o.GetKey()).Scan(&old.Value, &old.Rule, &old.Priority)
+	if errors.Is(err, sql.ErrNoRows) {
+		return old, nil
+	}
+	return old, err
+}
+
+// settingRisk is the risk class of a SetSetting (plans/11): locked, the mode full and the DNS servers: high.
+func settingRisk(o *raftv1.SetSetting) Risk {
+	if o.GetRule() == settings.Locked || o.GetKey() == "dns.servers" ||
+		(o.GetKey() == "dns.mode" && settings.String(o.GetValue()) == "full") {
+		return RiskHigh
+	}
+	return RiskMedium
+}
+
+// maxSettingWarnings limits the warnings of one kind in a review.
+const maxSettingWarnings = 5
+
+// settingWarnings returns the warnings of the review on settings (plans/24): conflicts in the profile/group layer
+// (question 107), and devices in the DNS mode full that can not reach a DNS server in the overlay (question 108).
+// Only for a change set that changes settings, exit offers or the policy.
+func (c *changeSet) settingWarnings(ctx context.Context, ops []*raftv1.Operation, after *compiled) ([]string, error) {
+	relevant := false
+	for _, op := range ops {
+		switch op.GetOp().(type) {
+		case *raftv1.Operation_SetSetting, *raftv1.Operation_SetExitOffer, *raftv1.Operation_SetPolicy:
+			relevant = true
+		}
+	}
+	if !relevant {
+		return nil, nil
+	}
+	src, err := statemodel.LoadSettings(ctx, c.tx, c.net.id)
+	if err != nil {
+		return nil, err
+	}
+	profiles, err := statemodel.DeviceProfiles(ctx, c.tx, c.net.id)
+	if err != nil {
+		return nil, err
+	}
+	byIP := map[netip.Addr]*policy.Host{}
+	for i := range after.model.Hosts {
+		h := &after.model.Hosts[i]
+		if h.Operational {
+			byIP[h.IP4], byIP[h.IP6] = h, h
+		}
+	}
+	var conflicts, dns []string
+	seen := map[string]bool{}
+	for _, h := range after.model.Hosts {
+		if !h.Operational || h.Device == "" {
+			continue
+		}
+		eff, cs := settings.Resolve(src.Entries(h.ID, profiles[h.ID], h.Groups))
+		for _, x := range cs {
+			if !seen[x] {
+				seen[x] = true
+				conflicts = append(conflicts, x+" (device "+h.Device+")")
+			}
+		}
+		if settings.String(eff["dns.mode"].Value) != "full" {
+			continue
+		}
+		servers := settings.Strings(eff["dns.servers"].Value)
+		if len(servers) == 0 {
+			dns = append(dns, "device "+h.Device+": DNS mode full without dns.servers")
+			continue
+		}
+		for _, s := range servers {
+			a, err := netip.ParseAddr(s)
+			if err != nil {
+				continue
+			}
+			srv := byIP[a]
+			if srv == nil {
+				continue // not in the overlay (for example through the exit node)
+			}
+			if hc := after.out.Hosts[srv.ID]; hc == nil || (!hc.AdmitsPort(h, policy.ProtoUDP, 53) && !hc.AdmitsPort(h, policy.ProtoTCP, 53)) {
+				dns = append(dns, fmt.Sprintf("device %s: DNS mode full, but no policy rule lets it reach the DNS server %s "+
+					"(udp/53, tcp/53)", h.Device, s))
+			}
+		}
+	}
+	var out []string
+	for _, part := range [][]string{conflicts, dns} {
+		if len(part) > maxSettingWarnings {
+			part = append(part[:maxSettingWarnings:maxSettingWarnings], fmt.Sprintf("… and %d more", len(part)-maxSettingWarnings))
+		}
+		for _, w := range part {
+			out = append(out, "setting "+w)
+		}
+	}
+	return out, nil
+}

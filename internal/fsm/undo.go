@@ -155,6 +155,12 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 			return nil, false, err
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutExitNode{PutExitNode: old}})
+	case *raftv1.Operation_SetSetting:
+		old, err := settingBefore(ctx, q, o.SetSetting)
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetSetting{SetSetting: old}})
 	case *raftv1.Operation_SetExitOffer:
 		old, err := exitOfferBefore(ctx, q, o.SetExitOffer.GetTargetKind(), o.SetExitOffer.GetTargetId())
 		if err != nil {

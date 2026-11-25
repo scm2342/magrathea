@@ -199,7 +199,7 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	if err != nil {
 		return nil, err
 	}
-	offers, exitHosts, err := exitOffers(ctx, q, n.id, model, out)
+	devSettings, offers, exitHosts, err := deviceSettings(ctx, q, n.id, model, out)
 	if err != nil {
 		return nil, err
 	}
@@ -241,6 +241,7 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 			b.GatewayRoutes = gateways[h.ID]
 			b.ExitNode = exitHosts[h.ID]
 			b.ExitOffer = offers[h.ID]
+			b.Settings = devSettings[h.ID]
 			if h.Device != "" {
 				b.CertGroups = slices.Sorted(slices.Values(h.Groups))
 			}

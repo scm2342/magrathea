@@ -142,12 +142,23 @@ func (c *changeSet) setExitOffer(ctx context.Context, o *raftv1.SetExitOffer) er
 			return reject("exit offer: no exit node %q", id)
 		}
 	}
-	return c.exec(ctx, `INSERT INTO exit_offers VALUES (?, ?, ?, ?, ?, ?, ?)
+	// The priority (question 107) needs release 0.8 on all nodes: an older node ignores the field.
+	if o.GetPriority() != 0 {
+		lack, err := featureLack(ctx, c.apply, featureOp(31))
+		if err != nil {
+			return err
+		}
+		if len(lack) > 0 {
+			return reject("the priority of an exit offer needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
+		}
+	}
+	return c.exec(ctx, `INSERT INTO exit_offers (network_id, target_kind, target_id, mode, exit_node_ids, kill_switch,
+			block_local_network, priority) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (network_id, target_kind, target_id) DO UPDATE SET mode = excluded.mode,
 			exit_node_ids = excluded.exit_node_ids, kill_switch = excluded.kill_switch,
-			block_local_network = excluded.block_local_network`,
+			block_local_network = excluded.block_local_network, priority = excluded.priority`,
 		c.net.id, o.GetTargetKind(), o.GetTargetId(), o.GetMode(), strings.Join(exits, "\n"), o.GetKillSwitch(),
-		o.GetBlockLocalNetwork())
+		o.GetBlockLocalNetwork(), o.GetPriority())
 }
 
 // exitNodeBefore returns the exit node with the ID as a PutExitNode, or nil (for the undo operations).
@@ -164,8 +175,8 @@ func exitNodeBefore(ctx context.Context, q Querier, id string) (*raftv1.PutExitN
 func exitOfferBefore(ctx context.Context, q Querier, kind, id string) (*raftv1.SetExitOffer, error) {
 	o := &raftv1.SetExitOffer{TargetKind: kind, TargetId: id}
 	var exits string
-	err := q.QueryRowContext(ctx, `SELECT mode, exit_node_ids, kill_switch, block_local_network FROM exit_offers
-		WHERE target_kind = ? AND target_id = ?`, kind, id).Scan(&o.Mode, &exits, &o.KillSwitch, &o.BlockLocalNetwork)
+	err := q.QueryRowContext(ctx, `SELECT mode, exit_node_ids, kill_switch, block_local_network, priority FROM exit_offers
+		WHERE target_kind = ? AND target_id = ?`, kind, id).Scan(&o.Mode, &exits, &o.KillSwitch, &o.BlockLocalNetwork, &o.Priority)
 	if errors.Is(err, sql.ErrNoRows) {
 		o.Clear = true
 		return o, nil

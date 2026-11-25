@@ -8,125 +8,57 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/policy"
+	"github.com/scm2342/magrathea/internal/settings"
+	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
-// exitModeRank orders the exit modes: the strongest offer of a device decides (plans/24).
-var exitModeRank = map[string]int{"off": 0, "optional": 1, "default-on": 2, "required": 3}
-
-type exitOfferRow struct {
-	kind, target, mode, kill string
-	exits                    []string // exit node IDs
-	block                    bool
-}
-
-// exitOffers returns the exit node offer of each device (by device ID), and the device IDs of the exit nodes. A
-// device gets the offers of its profile and of its groups: the settings of the strongest mode (on the same mode,
-// the first by kind and ID), and the offered exit nodes of all these offers that the policy lets it use (out).
-func exitOffers(ctx context.Context, q querier, networkID string, model *policy.Model, out *policy.Output) (
-	map[string]*apiv1.ExitOffer, map[string]bool, error) {
+// deviceSettings returns the effective settings of each active device (plans/24, by device ID), its exit node offer
+// (from the resolved exit settings: question 106), and the device IDs of the exit nodes.
+func deviceSettings(ctx context.Context, q querier, networkID string, model *policy.Model, out *policy.Output) (
+	map[string][]*apiv1.Setting, map[string]*apiv1.ExitOffer, map[string]bool, error) {
 	exitHosts := map[string]bool{}
-	exitByID := map[string]policy.Exit{}
-	rows, err := q.QueryContext(ctx, `SELECT id, name, device_id FROM exit_nodes WHERE network_id = ?`, networkID)
-	if err != nil {
-		return nil, nil, err
-	}
-	for rows.Next() {
-		var id string
-		var e policy.Exit
-		if err := rows.Scan(&id, &e.Name, &e.HostID); err != nil {
-			rows.Close()
-			return nil, nil, err
-		}
-		exitByID[id] = e
-	}
-	rows.Close()
 	for _, e := range model.Exits {
 		exitHosts[e.HostID] = true
 	}
-	rows, err = q.QueryContext(ctx, `SELECT o.target_kind, o.target_id, coalesce(g.name, ''), o.mode, o.exit_node_ids,
-			o.kill_switch, o.block_local_network
-		FROM exit_offers o LEFT JOIN groups g ON o.target_kind = 'group' AND g.id = o.target_id AND g.deleted_ms IS NULL
-		WHERE o.network_id = ? ORDER BY o.target_kind, o.target_id`, networkID)
+	src, err := statemodel.LoadSettings(ctx, q, networkID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	byProfile, byGroup := map[string][]exitOfferRow{}, map[string][]exitOfferRow{}
-	found := false
-	for rows.Next() {
-		var r exitOfferRow
-		var group, exits string
-		if err := rows.Scan(&r.kind, &r.target, &group, &r.mode, &exits, &r.kill, &r.block); err != nil {
-			rows.Close()
-			return nil, nil, err
-		}
-		if exits != "" {
-			r.exits = strings.Split(exits, "\n")
-		}
-		found = true
-		if r.kind == "profile" {
-			byProfile[r.target] = append(byProfile[r.target], r)
-		} else if group != "" {
-			byGroup[group] = append(byGroup[group], r)
-		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, nil, err
-	}
-	offers := map[string]*apiv1.ExitOffer{}
-	if !found {
-		return offers, exitHosts, nil
-	}
-	profiles := map[string]string{}
-	prow, err := q.QueryContext(ctx, `SELECT id, coalesce(owner_profile_id, '') FROM devices WHERE network_id = ? AND state = 'active'`, networkID)
+	profiles, err := statemodel.DeviceProfiles(ctx, q, networkID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	for prow.Next() {
-		var id, p string
-		if err := prow.Scan(&id, &p); err != nil {
-			prow.Close()
-			return nil, nil, err
-		}
-		profiles[id] = p
-	}
-	prow.Close()
-	ips := map[string]policy.Host{}
+	hosts := map[string]policy.Host{}
 	for _, h := range model.Hosts {
-		ips[h.ID] = h
+		hosts[h.ID] = h
 	}
+	all, offers := map[string][]*apiv1.Setting{}, map[string]*apiv1.ExitOffer{}
 	for _, h := range model.Hosts {
 		if !h.Operational || h.Device == "" {
 			continue
 		}
-		var rs []exitOfferRow
-		rs = append(rs, byProfile[profiles[h.ID]]...)
-		for _, g := range h.Groups {
-			rs = append(rs, byGroup[g]...)
-		}
-		if len(rs) == 0 {
-			continue
-		}
-		best := rs[0]
-		names := map[string]bool{}
-		for _, r := range rs {
-			if exitModeRank[r.mode] > exitModeRank[best.mode] {
-				best = r
-			}
-			for _, id := range r.exits {
-				if e, ok := exitByID[id]; ok {
-					names[e.Name] = true
-				}
+		eff, _ := settings.Resolve(src.Entries(h.ID, profiles[h.ID], h.Groups))
+		// Only the settings that differ from the catalogue: the agent knows the defaults, and a network without
+		// settings keeps the same bundles.
+		for _, d := range settings.Catalogue {
+			if e := eff[d.Key]; e.Source != "default" || e.Rule != d.Rule {
+				all[h.ID] = append(all[h.ID], &apiv1.Setting{Key: e.Key, Value: e.Value, Rule: e.Rule, Source: e.Source})
 			}
 		}
-		o := &apiv1.ExitOffer{Mode: best.mode, BlockLocalNetwork: best.block,
-			KillSwitch: best.kill == "on" || (best.kill == "default" && best.mode == "required")}
+		mode := settings.String(eff["exit.mode"].Value)
+		if mode == "off" && eff["exit.mode"].Source == "default" {
+			continue // no offer
+		}
+		kill := settings.String(eff["exit.kill_switch"].Value)
+		o := &apiv1.ExitOffer{Mode: mode, KillSwitch: kill == "on" || (kill == "default" && mode == "required"),
+			BlockLocalNetwork: settings.String(eff["exit.local_network"].Value) == "block"}
+		names := settings.Strings(eff["exit.nodes"].Value)
 		uses := out.ExitUses[h.ID]
 		for _, e := range model.Exits {
-			if !names[e.Name] || !slices.Contains(uses, e.Name) {
+			if !slices.Contains(names, e.Name) || !slices.Contains(uses, e.Name) {
 				continue
 			}
-			gw := ips[e.HostID]
+			gw := hosts[e.HostID]
 			a := &apiv1.ExitNodeAddress{Name: e.Name}
 			if gw.IP4.IsValid() {
 				a.Ip4 = gw.IP4.String()
@@ -142,7 +74,7 @@ func exitOffers(ctx context.Context, q querier, networkID string, model *policy.
 		}
 		offers[h.ID] = o
 	}
-	return offers, exitHosts, nil
+	return all, offers, exitHosts, nil
 }
 
 // ListExitNodes returns the exit nodes and the offers (plans/24).

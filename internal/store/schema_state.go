@@ -439,4 +439,19 @@ var stateMigrations = []Migration{
 			PRIMARY KEY (network_id, target_kind, target_id)
 		) STRICT`,
 	)},
+	// Release 0.8 (plans/24): client settings in layers (ADR-0017), and the priority of the exit offers (question 107).
+	{Version: 7, Name: "settings", Up: execAll(
+		`CREATE TABLE settings (
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			layer      TEXT NOT NULL CHECK (layer IN ('network', 'profile', 'group', 'device')),
+			target_id  TEXT NOT NULL, -- empty for the layer network
+			key        TEXT NOT NULL,
+			value      TEXT NOT NULL, -- JSON; empty: no value in this layer
+			rule       TEXT NOT NULL CHECK (rule IN ('', 'simple', 'advanced', 'locked')),
+			priority   INTEGER NOT NULL,
+			PRIMARY KEY (network_id, layer, target_id, key),
+			CHECK (value <> '' OR rule <> '')
+		) STRICT`,
+		`ALTER TABLE exit_offers ADD COLUMN priority INTEGER NOT NULL DEFAULT 0`,
+	)},
 }

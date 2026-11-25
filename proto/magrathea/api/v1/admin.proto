@@ -21,6 +21,8 @@ service AdminService {
   rpc ListRoutes(ListRoutesRequest) returns (ListRoutesResponse);
   // The exit nodes and the offers of the profiles and groups (plans/24).
   rpc ListExitNodes(ListExitNodesRequest) returns (ListExitNodesResponse);
+  // The client settings of all layers, and the effective settings of one device (plans/24).
+  rpc ListSettings(ListSettingsRequest) returns (ListSettingsResponse);
   // "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
   rpc ExplainReachability(ExplainReachabilityRequest) returns (ExplainReachabilityResponse);
   // Revoke a device on this node without quorum (plans/07): the node blocks it at once, and sends the signed
@@ -214,6 +216,26 @@ message ExitOfferInfo {
   repeated string exit_nodes = 5; // names
   string kill_switch = 6;
   bool block_local_network = 7;
+}
+
+message ListSettingsRequest {
+  string device = 1; // the name of a device: also its effective settings; empty: only the entries
+}
+
+message SettingEntry {
+  string layer = 1;
+  string target_id = 2;
+  string target_name = 3;
+  string key = 4;
+  string value = 5; // JSON; empty: no value
+  string rule = 6; // empty: no rule
+  int32 priority = 7;
+}
+
+message ListSettingsResponse {
+  repeated SettingEntry entries = 1; // the settings table (the exit offers are in ListExitNodes)
+  repeated Setting effective = 2; // all settings of the device, with the source of each value
+  repeated string conflicts = 3; // of the device (question 107)
 }
 
 message ListExitNodesRequest {}

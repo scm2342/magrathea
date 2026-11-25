@@ -128,6 +128,11 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 	if err != nil {
 		return nil, nil, false, err
 	}
+	sw, err := c.settingWarnings(ctx, ops, after)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	warnings = append(warnings, sw...)
 	for _, w := range after.out.Warnings {
 		if !slices.Contains(before.out.Warnings, w) {
 			warnings = append(warnings, "policy "+w)
@@ -159,6 +164,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			if v.SetDeviceState.GetState() == "revoked" {
 				revocations++
 			}
+		case *raftv1.Operation_SetSetting:
+			r = settingRisk(v.SetSetting)
 		case *raftv1.Operation_SetUserState:
 			if v.SetUserState.GetState() == "disabled" {
 				r = RiskHigh
