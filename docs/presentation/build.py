@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 3, Phase 4 routing (releases 0.2–0.7) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 4 (releases 0.2–0.8) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1161,6 +1161,27 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     "VM test routing: NAT, site block, two gateways, exit node, kill switch",
 ], size=13)
 
+# 5e9 Client settings
+s = new_slide("Client settings: release 0.8", "Phase 4, plan 24, ADR-0017")
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Area", "Release 0.8"], [
+    ["Layers", "network → profile/group (priority) → device → user"],
+    ["Rules", "simple, advanced (advanced mode), locked"],
+    ["Settings", "exit node, DNS mode and servers, routes, MTU, log level"],
+    ["DNS full", "all names to the stub resolver; it forwards to the admin servers"],
+    ["Posture", "effective settings and overrides, replicated; custom settings"],
+    ["Admin", "magrathea admin setting; MCP list_settings, propose_setting"],
+], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    "!Decisions (105–110)",
+    "A first set of settings; relays later",
+    "Exit offers are the profile/group layer",
+    "Group conflicts: explicit priority, review warns",
+    "DNS full: the admin writes the rule; review warns",
+    "Posture replicated; advanced mode per device",
+    "!Tested",
+    "VM test settings: locked, advanced, DNS full, lock removes overrides",
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1182,9 +1203,9 @@ for i, (n, name, desc) in enumerate(phases):
     r, c = divmod(i, cols)
     x = MARGIN + c * (bw + gx)
     yy = BODY_TOP + Inches(0.1) + r * (bh + Inches(0.4))
-    done = n in ("0", "1", "2", "3")
-    fill, line = (GREY_LIGHT, GREY) if done else ((CORAL_LIGHT, CORAL) if n == "4" else (TEAL_LIGHT, TEAL))
-    box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "4" else "")), name, desc],
+    done = n in ("0", "1", "2", "3", "4")
+    fill, line = (GREY_LIGHT, GREY) if done else ((CORAL_LIGHT, CORAL) if n == "5" else (TEAL_LIGHT, TEAL))
+    box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "5" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.45), W - 2 * MARGIN, Inches(0.6), [
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
@@ -1252,7 +1273,8 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "configurable (manual by default; a recommendation, 98); a feature gate by node versions; two certificate "
     "checks (99); enrollment without quorum in 0.6 (100).",
     "!Phase 4 (plan 24)",
-    "All answered (101–104): two releases; gateways also on devices of users; risk high; exit selection by the user.",
+    "All answered (101–110): two releases; gateways also on devices of users; risk high; exit selection by the user; "
+    "settings: first set, offers as a layer, priority, DNS rule by the admin, posture replicated, advanced per device.",
     "!Later",
     "Signature on the .well-known descriptor (63)",
     "Routers: OpenWrt, size, packages (64)",
@@ -1264,7 +1286,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 3, Phase 4 routing", "v0.2–v0.6 out; 0.7.0 ready"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 4", "v0.2–v0.7 out; 0.8.0 ready"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1276,8 +1298,8 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "Rate limits, metrics, health, dead-man rollback, clock correction",
     "0.2: users, roles, review, step-up, four-eyes; 0.3: TUI; 0.4: overlay DNS; 0.5: MCP server",
     "0.6: more server nodes, operation without quorum, recovery, staged rollout, monitoring",
-    "0.7: subnet gateways and exit nodes",
-    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance, tui, dns, mcp, cluster, routing",
+    "0.7: subnet gateways and exit nodes; 0.8: client settings, DNS mode full, posture report",
+    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance, tui, dns, mcp, cluster, routing, settings",
     "Release: 11 Linux tarballs, minisign; NixOS module; magrathea install / up",
 ], size=13)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
@@ -1285,7 +1307,8 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 1 exit test: about 10 hosts for 2 weeks on v0.1.2 (in parallel).",
     "Phase 2 exit test: a small team operates one network with reviews.",
     "Phase 3 exit test: a cluster of 3 nodes on a real network.",
-    "Phase 4, release 0.8: client settings with layers, posture report, DNS mode full.",
+    "Phase 4 exit test: an office LAN and an exit node on a real network.",
+    "Phase 5: Android (spikes first: gomobile, VpnService.protect, Keystore).",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
     "Linux only; CLI, TUI and MCP (web GUI and Android later)",

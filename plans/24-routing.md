@@ -221,5 +221,8 @@ The rules come from 10 (client settings and user overrides) and ADR-0017. Decisi
   each device in `local_postures` and sends it with `RecordPostures` (command type 25, feature-gated; the newer
   report wins); `device_postures` in the state. MCP: `list_settings`, `propose_setting`, `custom_settings` in
   `list_devices`.
-- 0.8e: the VM test `settings`, the documentation, release 0.8.0.
+- 0.8e: the VM test `settings`, the documentation, release 0.8.0. Done: the VM test `settings` has 5 subtests (a
+  locked setting, an advanced setting with the advanced mode and the posture report, the DNS mode full for a group
+  with the review warning, a lock that removes a value of the user). It found that `magrathea join` did not accept
+  `-dns=false` of the NixOS module (fixed).
 

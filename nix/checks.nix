@@ -88,6 +88,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.8 (plans/24): client settings (locked, advanced, the DNS mode full, the posture report).
+        settings = pkgs.testers.runNixOSTest (
+          import ./tests/settings.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Phase 1 step 9f: the integration harness (namespaces in one VM, reachability matrix).
         netns-matrix = pkgs.testers.runNixOSTest (
           import ./tests/netns-matrix.nix { magrathea = config.packages.magrathea; }

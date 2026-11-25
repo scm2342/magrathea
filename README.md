@@ -5,14 +5,14 @@ authority, issues and renews the certificates, compiles one central firewall pol
 devices. It runs next to the lighthouses and has the same resilience as Nebula: the tunnels continue when
 Magrathea is not available.
 
-**Status: release 0.7 (Phases 1 to 3, and the routing of Phase 4).** Linux, command line, terminal frontend and an
-MCP server, with one or more server nodes. Phase 1 replaces `nebula-cert` and the manual distribution of
+**Status: release 0.8 (Phases 1 to 4).** Linux, command line, terminal frontend and an MCP server, with one or
+more server nodes. Phase 1 replaces `nebula-cert` and the manual distribution of
 certificates and configurations. Release 0.2 adds more users and roles, a review with the effects of each change,
 step-up and four-eyes. Release 0.3 adds the TUI (`magrathea tui`), release 0.4 the overlay DNS with
 systemd-resolved, release 0.5 the MCP server for AI tools (`magrathea mcp`), release 0.6 more server nodes (a Raft
-cluster with a CA for each node), and release 0.7 subnet gateways and exit nodes. Client settings and other
-platforms come in later releases (refer to [the roadmap](plans/05-roadmap.md)). Do not use this release for
-production networks yet.
+cluster with a CA for each node), release 0.7 subnet gateways and exit nodes, and release 0.8 client settings with
+layers and override rules. Other platforms come in later releases (refer to [the roadmap](plans/05-roadmap.md)).
+Do not use this release for production networks yet.
 
 ## Contents
 
@@ -55,6 +55,8 @@ production networks yet.
   `magrathea monitor` for the telemetry of all nodes.
 - **Routing** (0.7): routes to site networks through one or more gateways (`route:<name>` in the policy, enforced
   by the gateways), and exit nodes for the internet traffic of devices (`exit:<name>`; full tunnel, kill switch).
+- **Client settings** (0.8): DNS (also the mode `full`), routes, MTU, log level and the exit node settings in layers
+  (network, profile or group, device); the admin permits or locks the changes of the user; the posture report.
 - **Local users**: password, TOTP and recovery codes. Sessions are bound to the device and the operating-system
   user.
 - **Resilience**: last-known-good configurations, a rollback when a new configuration breaks the connection to
@@ -509,6 +511,7 @@ works only when all nodes have the new version. Until then, Magrathea refuses th
 | Names in the overlay zone (admin records A, AAAA, CNAME; refer to [Overlay DNS](#overlay-dns)) | `magrathea admin dns record add -name gitlab -type A -value 10.87.0.30`, `magrathea admin dns record list`, `magrathea admin dns record remove gitlab` |
 | Routes to site networks through gateways (release 0.7; refer to [Subnet gateways](#subnet-gateways-release-07)) | `magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway gw1`, `magrathea admin route list`, `magrathea admin route remove office` |
 | Exit nodes: offer them, select one on a device (release 0.7; refer to [Exit nodes](#exit-nodes-release-07)) | `magrathea admin exit put -name eu-1 -device exit1`, `magrathea admin exit offer -group remote -mode optional -exits eu-1`, `magrathea exit use eu-1` |
+| Client settings: set them for the network, a profile, a group or a device; on a device: show and change them (release 0.8; refer to [Client settings](#client-settings-release-08)) | `magrathea admin setting set -group remote dns.mode full`, `magrathea admin setting list -device laptop`, `magrathea settings` |
 | Change sets that wait for a second admin (four-eyes) | `magrathea change list -proposed`, `magrathea change show <ID>`, `magrathea change approve <ID>` or `magrathea change reject <ID>` |
 | A proposal in conflict (another change came first): propose it again at the current revision, review and approve it | `magrathea change rebase <ID>`, then `magrathea change approve <new ID>` |
 | Break-glass: approve a high or critical change alone, as an owner, when no second admin is available (all admins see an alert) | `magrathea change approve -root-key /media/usb/magrathea-root.key <ID>` |
@@ -592,10 +595,10 @@ magrathea exit use eu-1        # or: use off, use default
   exit node is not reachable for 30 seconds, and through it again when it is reachable.
 - It needs the programs `ip` (iproute2) and `nft` (the NixOS module adds them).
 
-### Client settings (release 0.8, in development)
+### Client settings (release 0.8)
 
 The admin sets client settings in layers: the network, a profile or a group, a device. The user can change a
-setting on the device when the admin permits it. Not tested in a VM test yet.
+setting on the device when the admin permits it. The VM test `settings` covers it on NixOS.
 
 ```sh
 magrathea admin setting set -group remote -rule locked tun.mtu 1400   # locked: high; else medium
