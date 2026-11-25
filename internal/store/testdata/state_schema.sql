@@ -365,6 +365,29 @@ CREATE TABLE rollouts (
 			reason      TEXT NOT NULL DEFAULT ''
 		) STRICT;
 
+-- table route_gateways
+CREATE TABLE route_gateways (
+			route_id  TEXT NOT NULL REFERENCES routes (id) ON DELETE CASCADE,
+			device_id TEXT NOT NULL REFERENCES devices (id),
+			weight    INTEGER NOT NULL CHECK (weight BETWEEN 1 AND 100),
+			PRIMARY KEY (route_id, device_id)
+		) STRICT;
+
+-- index route_gateways_device
+CREATE INDEX route_gateways_device ON route_gateways (device_id);
+
+-- table routes
+CREATE TABLE routes (
+			id               TEXT PRIMARY KEY,
+			network_id       TEXT NOT NULL REFERENCES networks (id),
+			name             TEXT NOT NULL,
+			cidrs            TEXT NOT NULL, -- sorted, one CIDR on each line
+			routed           INTEGER NOT NULL CHECK (routed IN (0, 1)),
+			site_connections INTEGER NOT NULL CHECK (site_connections IN (0, 1)),
+			created_ms       INTEGER NOT NULL,
+			UNIQUE (network_id, name)
+		) STRICT;
+
 -- table session_revocations
 CREATE TABLE session_revocations (
 			session_id TEXT PRIMARY KEY,

@@ -55,7 +55,9 @@ allow from group:ops to group:db tcp/5432, udp/53, icmp
 - `device:d` as a source matches only an operational certificate of `d`. If `d` has none (pending, quarantined,
   suspended), the rule does not apply to it, and the compiler warns. The bootstrap certificate has the device ID
   as its name (02); thus `host: <FQDN>` never matches a bootstrap certificate.
-- `route:`, `exit:` and `tag:` give the error "not available in this version" until their phase.
+- `exit:` and `tag:` give the error "not available in this version" until their phase. `route:` is available
+  from release 0.7 (24); it is a destination only, and the FSM accepts it only when all server nodes have
+  release 0.7 (release 0.6 does not parse it).
 
 ## Compiler output for each host
 
@@ -85,6 +87,15 @@ one Nebula inbound rule:
 - Strict outbound: the outbound rules of a host are the inbound rules of the other hosts that accept its
   certificate, with `host: <certificate name of the peer>`. Without strict outbound: `any` (the Nebula convention;
   not a policy rule).
+- **Routes** (release 0.7, 24): for a destination `route:r`, the compiler emits the rules on each gateway of `r`
+  with an operational certificate, one for each network of `r`, with `local_cidr: <network>`. Each host that a
+  source selector of the rule matches gets `tun.unsafe_routes` for the networks of `r`, through the overlay
+  addresses of the gateways (the same IP version) with their weights; a gateway of `r` does not get them. A rule
+  with `local_cidr` does not admit a host to the gateway itself (zone view, explain). In the effects, a grant has
+  the network (`… to 192.168.10.0/24`). The outbound rules of a gateway have `local_cidr: any`: with unsafe
+  networks in its certificate, Nebula applies a rule without `local_cidr` only to the overlay addresses, and the
+  traffic from the site must leave too (the nftables block of the agent decides). The output for a policy and a
+  network without routes is the same as before: the compiler version stays 1.
 
 ## Effects (review, 11)
 

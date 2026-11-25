@@ -75,7 +75,8 @@ func Explain(p *Policy, m *Model, out *Output, fromID, toID, proto string, port 
 	inbound := func(o *Output) []FirewallRule {
 		var rs []FirewallRule
 		for _, r := range o.Hosts[toID].Firewall.Inbound {
-			if r.matchesHost(*from) && r.matchesPort(proto, port) {
+			// A rule with local_cidr admits traffic to a route, not to the host (plans/24).
+			if r.LocalCIDR == "" && r.matchesHost(*from) && r.matchesPort(proto, port) {
 				rs = append(rs, r)
 			}
 		}

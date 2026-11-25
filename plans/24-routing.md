@@ -42,6 +42,38 @@ routing.md`) verified the method on Linux.
 - NAT (masquerade) and IP forwarding on gateways and exit nodes (spike routing). The agent must never install the
   default route of an exit node without the mark rule (the spike: the full overlay stops).
 
+## Design of 0.7a (subnet gateways)
+
+- **State** (migration 5): `routes` (name, CIDRs, `routed`, `site_connections`) and `route_gateways` (device,
+  weight 1 to 100). The operations `PutRoute` (field 26; add or change, with all gateways) and `DeleteRoute` (27),
+  risk class high, with undo operations. Owners and admins.
+- **Checks**: 1 to 16 networks for each route, in canonical form, unicast (not the default route, loopback,
+  link-local, multicast), without overlaps among them, with the overlay networks or with another route; 0 to 8
+  gateways, devices that are not revoked. A revoked gateway stays in the route, but the model ignores it.
+- **Feature gate**: `PutRoute` and `DeleteRoute` are features of release 0.7. A policy with `route:` needs the same
+  feature on all nodes: a node of release 0.6 does not parse it and rejects the change set, thus each node rejects
+  it while such a node is active.
+- **Compiler** (17): rules with `local_cidr` on the gateways, `tun.unsafe_routes` on the sources, the network in the
+  grants of the effects. The certificate of a gateway changes with its networks (`Certs` of the effects).
+- **Certificate**: the server node puts the networks of all routes of the device into its operational certificate
+  (`unsafe_networks`). The bundle of a gateway has its routes (`gateway_routes`). The agent compares them with its
+  certificate and renews at once when they differ (at most once each minute). A Nebula certificate with an IPv6
+  unsafe network needs an IPv6 address; each device has one.
+- **Data plane**: the agent writes `routing.json` into each generation (the interface, the overlay networks, the
+  routes). `magrathea nebula` (it has `CAP_NET_ADMIN`) applies it each 10 seconds: one nftables transaction
+  replaces the table `inet magrathea`, with a forward chain (replies pass; from the overlay only to the networks of
+  the routes; new connections from the site are blocked, except for routes with `site_connections`) and a NAT
+  chain (masquerade from the overlay networks to the networks of the routes without `routed`). It turns on IP
+  forwarding for the IP versions of the routes. An empty chain `forwarding_v4` or `forwarding_v6` in the table
+  records that Magrathea turned it on; Magrathea turns it off again when the routes of that version are gone. When
+  another program removes the table, the next step sets it again.
+- **Known limits of 0.7a**:
+  - The issue log does not record the unsafe networks of a certificate: the comparison with the state (question
+    99) does not see a certificate with wrong unsafe networks. This needs a new version of `RecordIssuedCerts`.
+  - When a route or a gateway is removed, the old certificate of the gateway stays valid until it expires, as after
+    the removal of a group. The other hosts stop at once to send traffic of the route to it (their configuration).
+  - `nft` must be installed on the gateway (the NixOS module adds it to the unit of Nebula).
+
 ## Steps of 0.7
 
 - 0.7a: routes and gateways in the state (operations, risk high), the CIDR in the certificate of each gateway,

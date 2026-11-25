@@ -17,10 +17,18 @@ type Grant struct {
 	Principal string // group:<g> or host:<certificate name>
 	Proto     string
 	Port      string
+	LocalCIDR string // a network of a route on a gateway (plans/24); empty: the host itself
 }
 
 func (g Grant) String() string {
-	return g.Host + " accepts " + g.Principal + " " + portText(g.Proto, g.Port)
+	return g.Host + " accepts " + g.Principal + " " + portText(g.Proto, g.Port) + g.to()
+}
+
+func (g Grant) to() string {
+	if g.LocalCIDR == "" {
+		return ""
+	}
+	return " to " + g.LocalCIDR
 }
 
 // Effects is the reachability diff of a change (plans/11, plans/17).
@@ -43,7 +51,7 @@ func Diff(oldModel *Model, oldOut *Output, newModel *Model, newOut *Output) *Eff
 		set := map[Grant]bool{}
 		for id, hc := range o.Hosts {
 			for _, r := range hc.Firewall.Inbound {
-				set[Grant{Host: id, Principal: r.principal(), Proto: r.Proto, Port: r.Port}] = true
+				set[Grant{Host: id, Principal: r.principal(), Proto: r.Proto, Port: r.Port, LocalCIDR: r.LocalCIDR}] = true
 			}
 		}
 		return set
@@ -84,6 +92,9 @@ func Diff(oldModel *Model, oldOut *Output, newModel *Model, newOut *Output) *Eff
 				g := slices.Clone(h.Groups)
 				sort.Strings(g)
 				out[h.ID] = h.CertName + "\x00" + strings.Join(g, ",")
+				for _, n := range h.UnsafeNetworks { // a gateway (plans/24)
+					out[h.ID] += "\x00" + n.String()
+				}
 			}
 		}
 		return out
@@ -103,7 +114,11 @@ func sortGrants(gs []Grant) {
 }
 
 func (g Grant) key() string {
-	return g.Host + "\x00" + g.Principal + "\x00" + g.Proto + "\x00" + g.Port
+	k := g.Host + "\x00" + g.Principal + "\x00" + g.Proto + "\x00" + g.Port
+	if g.LocalCIDR != "" { // only then: the same hash as release 0.6 for the same grants
+		k += "\x00" + g.LocalCIDR
+	}
+	return k
 }
 
 // Hash returns the effects hash (plans/16, plans/17): SHA-256 of a canonical text of the sorted diff, the changed
@@ -141,7 +156,7 @@ func (e *Effects) Summary() []string {
 	}{{"gets", e.Added}, {"loses", e.Removed}} {
 		count := map[string]int{}
 		for _, g := range part.gs {
-			count[g.Principal+" "+part.verb+" "+portText(g.Proto, g.Port)]++
+			count[g.Principal+" "+part.verb+" "+portText(g.Proto, g.Port)+g.to()]++
 		}
 		var lines []string
 		for k, n := range count {

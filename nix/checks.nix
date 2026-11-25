@@ -81,6 +81,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.7 (plans/24): subnet gateways (NAT, the site block, -site-connections).
+        routing = pkgs.testers.runNixOSTest (
+          import ./tests/routing.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Phase 1 step 9f: the integration harness (namespaces in one VM, reachability matrix).
         netns-matrix = pkgs.testers.runNixOSTest (
           import ./tests/netns-matrix.nix { magrathea = config.packages.magrathea; }

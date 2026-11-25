@@ -162,6 +162,10 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetTelemetryExport{SetTelemetryExport: v}}
 		case *raftv1.DeleteDNSRecord:
 			op = &raftv1.Operation{Op: &raftv1.Operation_DeleteDnsRecord{DeleteDnsRecord: v}}
+		case *raftv1.PutRoute:
+			op = &raftv1.Operation{Op: &raftv1.Operation_PutRoute{PutRoute: v}}
+		case *raftv1.DeleteRoute:
+			op = &raftv1.Operation{Op: &raftv1.Operation_DeleteRoute{DeleteRoute: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

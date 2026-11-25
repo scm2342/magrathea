@@ -157,7 +157,9 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 		case *raftv1.Operation_SetUserRoles, *raftv1.Operation_AddNode, *raftv1.Operation_SetNodeRole,
 			*raftv1.Operation_RemoveNode, *raftv1.Operation_SetNodeCredentials:
 			r = RiskCritical // AddNode: the CA of the new node can sign any certificate (question 95)
-		case *raftv1.Operation_SetVoterSettings, *raftv1.Operation_SetReplicaStaleness, *raftv1.Operation_SetTelemetryExport:
+		case *raftv1.Operation_SetVoterSettings, *raftv1.Operation_SetReplicaStaleness, *raftv1.Operation_SetTelemetryExport,
+			*raftv1.Operation_PutRoute, *raftv1.Operation_DeleteRoute:
+			// PutRoute, DeleteRoute: the networks that devices can reach, the groups of a site (question 103)
 			r = RiskHigh // SetReplicaStaleness: off or longer lets stale nodes ignore revocations (08 G3)
 		}
 		risk = max(risk, r)

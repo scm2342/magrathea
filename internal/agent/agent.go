@@ -30,6 +30,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/nebulactl"
@@ -90,6 +91,7 @@ type Agent struct {
 	stub  *zone.Stub                           // the stub resolver of the overlay zone (plans/21)
 	// reloadPending: the last reload of Nebula failed (Nebula was starting); keepReloaded tries again.
 	reloadPending atomic.Bool
+	unsafeTry     time.Time               // the last renewal for the unsafe networks of a gateway (plans/24)
 	dnsCh         chan struct{}           // a new dns.json
 	lastNode      atomic.Value            // string: the server node of the last successful API call (plans/23)
 	testTargets   func([]target) []target // tests: changes the targets
@@ -297,7 +299,7 @@ func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
 		return 0, err
 	}
 	files := map[string][]byte{"nebula.yml": yml, "host.crt": host, "bootstrap.crt": c.bootstrap, "ca.crt": b.GetCaBundle(),
-		"bundle.pb": raw, zone.FileName: a.dnsFile(b, host).Marshal()}
+		"bundle.pb": raw, zone.FileName: a.dnsFile(b, host).Marshal(), gateway.FileName: a.routingFile(b, host).Marshal()}
 	if len(c.operational) > 0 {
 		files["operational.crt"] = c.operational
 	}
@@ -336,6 +338,22 @@ func (a *Agent) dnsFile(b *apiv1.ConfigBundle, host []byte) *zone.File {
 	}
 	for _, r := range v.GetRecords() {
 		f.Records = append(f.Records, zone.Record{Name: r.GetName(), Type: r.GetType(), Value: r.GetValue(), TTL: r.GetTtlS()})
+	}
+	return f
+}
+
+// routingFile makes routing.json for the generation (plans/24): the routes of this host as a gateway, the Nebula
+// interface, and the overlay networks of the host certificate (the sources of the NAT).
+func (a *Agent) routingFile(b *apiv1.ConfigBundle, host []byte) *gateway.File {
+	f := &gateway.File{Dev: a.opt.TunDev}
+	if c, _, err := cert.UnmarshalCertificateFromPEM(host); err == nil {
+		for _, n := range c.Networks() {
+			f.Overlay = append(f.Overlay, n.Masked().String())
+		}
+	}
+	for _, r := range b.GetGatewayRoutes() {
+		f.Routes = append(f.Routes, gateway.Route{Name: r.GetName(), CIDRs: r.GetCidrs(), Routed: r.GetRouted(),
+			SiteConnections: r.GetSiteConnections()})
 	}
 	return f
 }

@@ -10,6 +10,7 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -49,6 +50,7 @@ type nebulaConfig struct {
 		Punch   bool `yaml:"punch"`
 		Respond bool `yaml:"respond"`
 	} `yaml:"punchy"`
+	Tun      *policy.Tun     `yaml:"tun,omitempty"` // the routes that the host can use (plans/24)
 	Firewall policy.Firewall `yaml:"firewall"`
 }
 
@@ -193,11 +195,16 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	if err != nil {
 		return nil, err
 	}
+	gateways, err := gatewayRoutes(ctx, q, n.id)
+	if err != nil {
+		return nil, err
+	}
 
 	for _, h := range model.Hosts {
 		c := &nebulaConfig{StaticHostMap: map[string][]string{}}
 		c.PKI.DisconnectInvalid = out.Hosts[h.ID].PKI.DisconnectInvalid
 		c.Firewall = out.Hosts[h.ID].Firewall
+		c.Tun = out.Hosts[h.ID].Tun
 		c.Punchy.Punch, c.Punchy.Respond = true, true
 		c.Lighthouse.Interval = lighthouseInterval
 		for _, fp := range blocklist {
@@ -226,6 +233,9 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 		// The hash covers the content, not the version.
 		b := &apiv1.ConfigBundle{NebulaConfig: yml, CaBundle: caBundle, Blocklist: blocklist,
 			KeyRotationMs: rotation[h.ID].Milliseconds(), Dns: zone.view(model, out, h)}
+		if h.Operational {
+			b.GatewayRoutes = gateways[h.ID]
+		}
 		for _, node := range nodes {
 			b.ServerNodes = append(b.ServerNodes, &apiv1.ServerNodeAddress{NodeId: node.id, Ip4: node.ip4})
 		}
@@ -238,6 +248,28 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 		snap.bundles[h.ID] = b
 	}
 	return snap, nil
+}
+
+// gatewayRoutes returns the routes of each gateway (plans/24), by device ID, sorted by name.
+func gatewayRoutes(ctx context.Context, q querier, networkID string) (map[string][]*apiv1.GatewayRoute, error) {
+	rows, err := q.QueryContext(ctx, `SELECT g.device_id, r.name, r.cidrs, r.routed, r.site_connections
+		FROM route_gateways g JOIN routes r ON r.id = g.route_id WHERE r.network_id = ? ORDER BY g.device_id, r.name`,
+		networkID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]*apiv1.GatewayRoute{}
+	for rows.Next() {
+		var device, cidrs string
+		r := &apiv1.GatewayRoute{}
+		if err := rows.Scan(&device, &r.Name, &cidrs, &r.Routed, &r.SiteConnections); err != nil {
+			return nil, err
+		}
+		r.Cidrs = strings.Split(cidrs, "\n")
+		out[device] = append(out[device], r)
+	}
+	return out, rows.Err()
 }
 
 // nodePort is the UDP port of the first endpoint of the node (default 4242, the Nebula default).

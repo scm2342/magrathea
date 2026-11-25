@@ -122,6 +122,22 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 			return nil, false, err
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutDnsRecord{PutDnsRecord: old}})
+	case *raftv1.Operation_PutRoute:
+		old, err := routeBefore(ctx, q, o.PutRoute.GetId())
+		if err != nil {
+			return nil, false, err
+		}
+		if old == nil {
+			return wrap(&raftv1.Operation{Op: &raftv1.Operation_DeleteRoute{DeleteRoute: &raftv1.DeleteRoute{
+				Id: o.PutRoute.GetId()}}})
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutRoute{PutRoute: old}})
+	case *raftv1.Operation_DeleteRoute:
+		old, err := routeBefore(ctx, q, o.DeleteRoute.GetId())
+		if err != nil || old == nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutRoute{PutRoute: old}})
 	}
 	// DeleteGroup, RevokeToken, ApproveDevice: no inverse.
 	return nil, false, nil

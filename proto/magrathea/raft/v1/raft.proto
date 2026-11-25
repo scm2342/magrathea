@@ -134,6 +134,8 @@ message Operation {
     RolloutNow rollout_now = 23;
     ContinueRollout continue_rollout = 24;
     SetTelemetryExport set_telemetry_export = 25;
+    PutRoute put_route = 26;
+    DeleteRoute delete_route = 27;
   }
 }
 
@@ -284,6 +286,26 @@ message SetReplicaStaleness {
 // https:// URL; http:// only for a loopback address). Empty: no export.
 message SetTelemetryExport {
   string otlp_endpoint = 1;
+}
+
+// A route (plans/24, ADR-0016): a site network behind one or more gateways. The CIDRs go into the certificate of
+// each gateway; `route:<name>` in the policy gives access with local_cidr rules on the gateways.
+message PutRoute {
+  string id = 1;
+  string name = 2; // a DNS label
+  repeated string cidrs = 3; // 1 to 16 IPv4 or IPv6 networks
+  repeated RouteGateway gateways = 4; // 0 to 8 devices
+  bool routed = 5; // real routing in the site network; false (default): NAT (masquerade) on the gateways
+  bool site_connections = 6; // new connections from the site into the overlay pass the gateways (ADR-0027)
+}
+
+message RouteGateway {
+  string device_id = 1;
+  uint32 weight = 2; // 1 to 100: the part of the flows (Nebula unsafe_routes via)
+}
+
+message DeleteRoute {
+  string id = 1;
 }
 
 // The change set goes to all hosts at once, without the canary phase of the staged rollout (plans/08 G7: `--now`).

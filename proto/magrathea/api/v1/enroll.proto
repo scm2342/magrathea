@@ -86,6 +86,17 @@ message ConfigBundle {
   // The overlay addresses of the server nodes: the agent calls the API of each node there first (plans/23). The
   // TLS pins and the API endpoints come from the cluster manifest.
   repeated ServerNodeAddress server_nodes = 8;
+  // The routes of this host as a gateway (plans/24): their CIDRs are the unsafe networks of its operational
+  // certificate (the agent renews at once when they differ), and `magrathea nebula` sets IP forwarding, NAT and
+  // the block of new connections from the site.
+  repeated GatewayRoute gateway_routes = 9;
+}
+
+message GatewayRoute {
+  string name = 1;
+  repeated string cidrs = 2; // sorted
+  bool routed = 3; // no NAT
+  bool site_connections = 4; // new connections from the site into the overlay pass
 }
 
 message ServerNodeAddress {

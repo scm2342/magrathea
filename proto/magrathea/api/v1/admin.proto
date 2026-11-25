@@ -17,6 +17,8 @@ service AdminService {
   rpc GetClusterStatus(GetClusterStatusRequest) returns (GetClusterStatusResponse);
   rpc ListProfiles(ListProfilesRequest) returns (ListProfilesResponse);
   rpc ListDNSRecords(ListDNSRecordsRequest) returns (ListDNSRecordsResponse);
+  // The routes and their gateways (plans/24).
+  rpc ListRoutes(ListRoutesRequest) returns (ListRoutesResponse);
   // "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
   rpc ExplainReachability(ExplainReachabilityRequest) returns (ExplainReachabilityResponse);
   // Revoke a device on this node without quorum (plans/07): the node blocks it at once, and sends the signed
@@ -168,6 +170,29 @@ message ListDNSRecordsRequest {}
 message ListDNSRecordsResponse {
   string zone = 1;
   repeated DNSRecord records = 2;
+}
+
+message Route {
+  string id = 1;
+  string name = 2;
+  repeated string cidrs = 3;
+  repeated RouteGatewayInfo gateways = 4;
+  bool routed = 5;
+  bool site_connections = 6;
+}
+
+message RouteGatewayInfo {
+  string device_id = 1;
+  string device_name = 2;
+  string owner = 3; // the login of the user that owns the device; empty for a device of a profile
+  uint32 weight = 4;
+  string state = 5; // the state of the device
+}
+
+message ListRoutesRequest {}
+
+message ListRoutesResponse {
+  repeated Route routes = 1;
 }
 
 message ExplainReachabilityRequest {

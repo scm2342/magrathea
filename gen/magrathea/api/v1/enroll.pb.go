@@ -570,7 +570,11 @@ type ConfigBundle struct {
 	Dns           *ZoneView              `protobuf:"bytes,7,opt,name=dns,proto3" json:"dns,omitempty"`                                             // the zone view of this host (plans/21)
 	// The overlay addresses of the server nodes: the agent calls the API of each node there first (plans/23). The
 	// TLS pins and the API endpoints come from the cluster manifest.
-	ServerNodes   []*ServerNodeAddress `protobuf:"bytes,8,rep,name=server_nodes,json=serverNodes,proto3" json:"server_nodes,omitempty"`
+	ServerNodes []*ServerNodeAddress `protobuf:"bytes,8,rep,name=server_nodes,json=serverNodes,proto3" json:"server_nodes,omitempty"`
+	// The routes of this host as a gateway (plans/24): their CIDRs are the unsafe networks of its operational
+	// certificate (the agent renews at once when they differ), and `magrathea nebula` sets IP forwarding, NAT and
+	// the block of new connections from the site.
+	GatewayRoutes []*GatewayRoute `protobuf:"bytes,9,rep,name=gateway_routes,json=gatewayRoutes,proto3" json:"gateway_routes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -661,6 +665,81 @@ func (x *ConfigBundle) GetServerNodes() []*ServerNodeAddress {
 	return nil
 }
 
+func (x *ConfigBundle) GetGatewayRoutes() []*GatewayRoute {
+	if x != nil {
+		return x.GatewayRoutes
+	}
+	return nil
+}
+
+type GatewayRoute struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Name            string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Cidrs           []string               `protobuf:"bytes,2,rep,name=cidrs,proto3" json:"cidrs,omitempty"`                                             // sorted
+	Routed          bool                   `protobuf:"varint,3,opt,name=routed,proto3" json:"routed,omitempty"`                                          // no NAT
+	SiteConnections bool                   `protobuf:"varint,4,opt,name=site_connections,json=siteConnections,proto3" json:"site_connections,omitempty"` // new connections from the site into the overlay pass
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *GatewayRoute) Reset() {
+	*x = GatewayRoute{}
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GatewayRoute) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GatewayRoute) ProtoMessage() {}
+
+func (x *GatewayRoute) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GatewayRoute.ProtoReflect.Descriptor instead.
+func (*GatewayRoute) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *GatewayRoute) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *GatewayRoute) GetCidrs() []string {
+	if x != nil {
+		return x.Cidrs
+	}
+	return nil
+}
+
+func (x *GatewayRoute) GetRouted() bool {
+	if x != nil {
+		return x.Routed
+	}
+	return false
+}
+
+func (x *GatewayRoute) GetSiteConnections() bool {
+	if x != nil {
+		return x.SiteConnections
+	}
+	return false
+}
+
 type ServerNodeAddress struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
@@ -671,7 +750,7 @@ type ServerNodeAddress struct {
 
 func (x *ServerNodeAddress) Reset() {
 	*x = ServerNodeAddress{}
-	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[9]
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -683,7 +762,7 @@ func (x *ServerNodeAddress) String() string {
 func (*ServerNodeAddress) ProtoMessage() {}
 
 func (x *ServerNodeAddress) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[9]
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -696,7 +775,7 @@ func (x *ServerNodeAddress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerNodeAddress.ProtoReflect.Descriptor instead.
 func (*ServerNodeAddress) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{9}
+	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ServerNodeAddress) GetNodeId() string {
@@ -724,7 +803,7 @@ type ZoneView struct {
 
 func (x *ZoneView) Reset() {
 	*x = ZoneView{}
-	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[10]
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -736,7 +815,7 @@ func (x *ZoneView) String() string {
 func (*ZoneView) ProtoMessage() {}
 
 func (x *ZoneView) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[10]
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -749,7 +828,7 @@ func (x *ZoneView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ZoneView.ProtoReflect.Descriptor instead.
 func (*ZoneView) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{10}
+	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ZoneView) GetZone() string {
@@ -778,7 +857,7 @@ type ZoneRecord struct {
 
 func (x *ZoneRecord) Reset() {
 	*x = ZoneRecord{}
-	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[11]
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -790,7 +869,7 @@ func (x *ZoneRecord) String() string {
 func (*ZoneRecord) ProtoMessage() {}
 
 func (x *ZoneRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[11]
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -803,7 +882,7 @@ func (x *ZoneRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ZoneRecord.ProtoReflect.Descriptor instead.
 func (*ZoneRecord) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{11}
+	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ZoneRecord) GetName() string {
@@ -873,7 +952,7 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\n" +
 	"CertBundle\x12%\n" +
 	"\x0ebootstrap_cert\x18\x01 \x01(\fR\rbootstrapCert\x12)\n" +
-	"\x10operational_cert\x18\x02 \x01(\fR\x0foperationalCert\"\xd4\x02\n" +
+	"\x10operational_cert\x18\x02 \x01(\fR\x0foperationalCert\"\x9b\x03\n" +
 	"\fConfigBundle\x12%\n" +
 	"\x0econfig_version\x18\x01 \x01(\x04R\rconfigVersion\x12\x1f\n" +
 	"\vconfig_hash\x18\x02 \x01(\fR\n" +
@@ -883,7 +962,13 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\tblocklist\x18\x05 \x03(\fR\tblocklist\x12&\n" +
 	"\x0fkey_rotation_ms\x18\x06 \x01(\x03R\rkeyRotationMs\x12,\n" +
 	"\x03dns\x18\a \x01(\v2\x1a.magrathea.api.v1.ZoneViewR\x03dns\x12F\n" +
-	"\fserver_nodes\x18\b \x03(\v2#.magrathea.api.v1.ServerNodeAddressR\vserverNodes\">\n" +
+	"\fserver_nodes\x18\b \x03(\v2#.magrathea.api.v1.ServerNodeAddressR\vserverNodes\x12E\n" +
+	"\x0egateway_routes\x18\t \x03(\v2\x1e.magrathea.api.v1.GatewayRouteR\rgatewayRoutes\"{\n" +
+	"\fGatewayRoute\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05cidrs\x18\x02 \x03(\tR\x05cidrs\x12\x16\n" +
+	"\x06routed\x18\x03 \x01(\bR\x06routed\x12)\n" +
+	"\x10site_connections\x18\x04 \x01(\bR\x0fsiteConnections\">\n" +
 	"\x11ServerNodeAddress\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x10\n" +
 	"\x03ip4\x18\x02 \x01(\tR\x03ip4\"V\n" +
@@ -922,7 +1007,7 @@ func file_magrathea_api_v1_enroll_proto_rawDescGZIP() []byte {
 }
 
 var file_magrathea_api_v1_enroll_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_magrathea_api_v1_enroll_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_magrathea_api_v1_enroll_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_magrathea_api_v1_enroll_proto_goTypes = []any{
 	(DeviceState)(0),                    // 0: magrathea.api.v1.DeviceState
 	(*GetNetworkManifestsRequest)(nil),  // 1: magrathea.api.v1.GetNetworkManifestsRequest
@@ -934,34 +1019,36 @@ var file_magrathea_api_v1_enroll_proto_goTypes = []any{
 	(*GetEnrollmentStatusResponse)(nil), // 7: magrathea.api.v1.GetEnrollmentStatusResponse
 	(*CertBundle)(nil),                  // 8: magrathea.api.v1.CertBundle
 	(*ConfigBundle)(nil),                // 9: magrathea.api.v1.ConfigBundle
-	(*ServerNodeAddress)(nil),           // 10: magrathea.api.v1.ServerNodeAddress
-	(*ZoneView)(nil),                    // 11: magrathea.api.v1.ZoneView
-	(*ZoneRecord)(nil),                  // 12: magrathea.api.v1.ZoneRecord
-	(*v1.Signed)(nil),                   // 13: magrathea.sign.v1.Signed
+	(*GatewayRoute)(nil),                // 10: magrathea.api.v1.GatewayRoute
+	(*ServerNodeAddress)(nil),           // 11: magrathea.api.v1.ServerNodeAddress
+	(*ZoneView)(nil),                    // 12: magrathea.api.v1.ZoneView
+	(*ZoneRecord)(nil),                  // 13: magrathea.api.v1.ZoneRecord
+	(*v1.Signed)(nil),                   // 14: magrathea.sign.v1.Signed
 }
 var file_magrathea_api_v1_enroll_proto_depIdxs = []int32{
-	13, // 0: magrathea.api.v1.GetNetworkManifestsResponse.manifests:type_name -> magrathea.sign.v1.Signed
-	13, // 1: magrathea.api.v1.EnrollRequest.body:type_name -> magrathea.sign.v1.Signed
+	14, // 0: magrathea.api.v1.GetNetworkManifestsResponse.manifests:type_name -> magrathea.sign.v1.Signed
+	14, // 1: magrathea.api.v1.EnrollRequest.body:type_name -> magrathea.sign.v1.Signed
 	0,  // 2: magrathea.api.v1.EnrollResponse.state:type_name -> magrathea.api.v1.DeviceState
 	8,  // 3: magrathea.api.v1.EnrollResponse.certs:type_name -> magrathea.api.v1.CertBundle
-	13, // 4: magrathea.api.v1.EnrollResponse.manifests:type_name -> magrathea.sign.v1.Signed
+	14, // 4: magrathea.api.v1.EnrollResponse.manifests:type_name -> magrathea.sign.v1.Signed
 	9,  // 5: magrathea.api.v1.EnrollResponse.config:type_name -> magrathea.api.v1.ConfigBundle
 	0,  // 6: magrathea.api.v1.GetEnrollmentStatusResponse.state:type_name -> magrathea.api.v1.DeviceState
 	8,  // 7: magrathea.api.v1.GetEnrollmentStatusResponse.certs:type_name -> magrathea.api.v1.CertBundle
-	11, // 8: magrathea.api.v1.ConfigBundle.dns:type_name -> magrathea.api.v1.ZoneView
-	10, // 9: magrathea.api.v1.ConfigBundle.server_nodes:type_name -> magrathea.api.v1.ServerNodeAddress
-	12, // 10: magrathea.api.v1.ZoneView.records:type_name -> magrathea.api.v1.ZoneRecord
-	3,  // 11: magrathea.api.v1.EnrollService.Enroll:input_type -> magrathea.api.v1.EnrollRequest
-	6,  // 12: magrathea.api.v1.EnrollService.GetEnrollmentStatus:input_type -> magrathea.api.v1.GetEnrollmentStatusRequest
-	1,  // 13: magrathea.api.v1.EnrollService.GetNetworkManifests:input_type -> magrathea.api.v1.GetNetworkManifestsRequest
-	5,  // 14: magrathea.api.v1.EnrollService.Enroll:output_type -> magrathea.api.v1.EnrollResponse
-	7,  // 15: magrathea.api.v1.EnrollService.GetEnrollmentStatus:output_type -> magrathea.api.v1.GetEnrollmentStatusResponse
-	2,  // 16: magrathea.api.v1.EnrollService.GetNetworkManifests:output_type -> magrathea.api.v1.GetNetworkManifestsResponse
-	14, // [14:17] is the sub-list for method output_type
-	11, // [11:14] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	12, // 8: magrathea.api.v1.ConfigBundle.dns:type_name -> magrathea.api.v1.ZoneView
+	11, // 9: magrathea.api.v1.ConfigBundle.server_nodes:type_name -> magrathea.api.v1.ServerNodeAddress
+	10, // 10: magrathea.api.v1.ConfigBundle.gateway_routes:type_name -> magrathea.api.v1.GatewayRoute
+	13, // 11: magrathea.api.v1.ZoneView.records:type_name -> magrathea.api.v1.ZoneRecord
+	3,  // 12: magrathea.api.v1.EnrollService.Enroll:input_type -> magrathea.api.v1.EnrollRequest
+	6,  // 13: magrathea.api.v1.EnrollService.GetEnrollmentStatus:input_type -> magrathea.api.v1.GetEnrollmentStatusRequest
+	1,  // 14: magrathea.api.v1.EnrollService.GetNetworkManifests:input_type -> magrathea.api.v1.GetNetworkManifestsRequest
+	5,  // 15: magrathea.api.v1.EnrollService.Enroll:output_type -> magrathea.api.v1.EnrollResponse
+	7,  // 16: magrathea.api.v1.EnrollService.GetEnrollmentStatus:output_type -> magrathea.api.v1.GetEnrollmentStatusResponse
+	2,  // 17: magrathea.api.v1.EnrollService.GetNetworkManifests:output_type -> magrathea.api.v1.GetNetworkManifestsResponse
+	15, // [15:18] is the sub-list for method output_type
+	12, // [12:15] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_enroll_proto_init() }
@@ -975,7 +1062,7 @@ func file_magrathea_api_v1_enroll_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_api_v1_enroll_proto_rawDesc), len(file_magrathea_api_v1_enroll_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

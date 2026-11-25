@@ -134,15 +134,25 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 		// The name of the bootstrap certificate is the device ID, not the FQDN (plans/02, plans/17).
 		reqs = append(reqs, req{"bootstrap", d.id, pki.BootstrapGroups(), d.bootstrapLifetime, &out.BootstrapCert})
 	}
+	var unsafe []netip.Prefix
 	if operational && d.state == "active" {
 		reqs = append(reqs, req{"operational", d.certName(n.zone), d.groups, operationalLifetime(d.outageBudget),
 			&out.OperationalCert})
+		// A gateway (plans/24): the networks of its routes.
+		var err error
+		if unsafe, err = statemodel.UnsafeNetworks(ctx, s.cfg.State, d.id); err != nil {
+			return nil, err
+		}
 	}
 	for _, r := range reqs {
 		// A certificate can not outlive its CA (pki.ErrBeyondCA): shorten it.
 		lifetime := min(r.lifetime, s.cfg.CA.Cert.NotAfter().Sub(now)-time.Minute)
-		c, err := s.cfg.CA.Issue(pki.HostCertRequest{Name: r.name, Networks: networks, Groups: r.groups,
-			PublicKey: d.nebulaPub, Lifetime: lifetime}, now)
+		req := pki.HostCertRequest{Name: r.name, Networks: networks, Groups: r.groups, PublicKey: d.nebulaPub,
+			Lifetime: lifetime}
+		if r.kind == "operational" {
+			req.UnsafeNetworks = unsafe
+		}
+		c, err := s.cfg.CA.Issue(req, now)
 		if err != nil {
 			s.metrics.certs.WithLabelValues(r.kind, "error").Inc()
 			return nil, fmt.Errorf("issue %s certificate of %s: %w", r.kind, d.id, err)

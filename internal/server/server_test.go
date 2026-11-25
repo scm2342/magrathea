@@ -1342,3 +1342,65 @@ func TestStagedRolloutDelivery(t *testing.T) {
 		t.Fatalf("rollout %s after the canary report", state)
 	}
 }
+
+// TestRoutes (plans/24): the networks of a route in the certificate of its gateway, the gateway routes in its
+// bundle, the unsafe routes in the configuration of a device that the policy lets use the route, and ListRoutes.
+func TestRoutes(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	gw := e.enroll(e.makeUserToken(laptop, user, "auto"), "gw")
+	route := &raftv1.PutRoute{Id: mustID(ids.Route), Name: "office", Cidrs: []string{"192.168.10.0/24"},
+		Gateways: []*raftv1.RouteGateway{{DeviceId: gw.id, Weight: 2}}}
+	if res := e.changeSet(laptop, &raftv1.Operation{Op: &raftv1.Operation_PutRoute{PutRoute: route}},
+		op(&raftv1.SetPolicy{Text: "allow from device:laptop to route:office tcp/443\n"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	r, err := gw.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := parseCert(t, r.Msg.GetCerts().GetOperationalCert())
+	if got := fmt.Sprint(c.UnsafeNetworks()); got != "[192.168.10.0/24]" {
+		t.Errorf("unsafe networks of the gateway: %s", got)
+	}
+	snap, err := e.srv.config(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := snap.bundles[gw.id].GetGatewayRoutes(); len(g) != 1 || g[0].GetName() != "office" || g[0].GetRouted() {
+		t.Errorf("gateway routes: %v", g)
+	}
+	if g := snap.bundles[laptop.id].GetGatewayRoutes(); len(g) != 0 {
+		t.Errorf("laptop has gateway routes: %v", g)
+	}
+	var ip4 string
+	if err := e.state.QueryRow(`SELECT ip4 FROM devices WHERE id = ?`, gw.id).Scan(&ip4); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{laptop.id: "route: 192.168.10.0/24", gw.id: "local_cidr: 192.168.10.0/24"} {
+		yml := string(snap.bundles[id].GetNebulaConfig())
+		if !strings.Contains(yml, want) {
+			t.Errorf("%s: no %q in\n%s", id, want, yml)
+		}
+	}
+	if yml := string(snap.bundles[laptop.id].GetNebulaConfig()); !strings.Contains(yml, "gateway: "+ip4) {
+		t.Errorf("laptop: no gateway %s in\n%s", ip4, yml)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	resp, err := (&adminService{e.srv}).ListRoutes(sctx, connect.NewRequest(&apiv1.ListRoutesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rs := resp.Msg.GetRoutes(); len(rs) != 1 || len(rs[0].GetGateways()) != 1 || rs[0].GetGateways()[0].GetDeviceName() != "gw" ||
+		rs[0].GetGateways()[0].GetOwner() != "alice" || rs[0].GetGateways()[0].GetWeight() != 2 {
+		t.Errorf("ListRoutes: %v", rs)
+	}
+}

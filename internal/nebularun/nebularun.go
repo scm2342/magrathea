@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/scm2342/magrathea/internal/resolved"
 	"github.com/scm2342/magrathea/internal/zone"
@@ -81,6 +82,9 @@ func Main(args []string, build string) int {
 		k := &resolved.Keeper{Path: filepath.Join(filepath.Dir(*configPath), zone.FileName), Log: l}
 		go k.Run(ctrl.Context())
 	}
+	// A subnet gateway (plans/24): forwarding, NAT and the site block from routing.json next to the configuration.
+	g := &gateway.Keeper{Path: filepath.Join(filepath.Dir(*configPath), gateway.FileName), Log: l}
+	go g.Run(ctrl.Context())
 	go ctrl.ShutdownBlock()
 	notifyReady()
 

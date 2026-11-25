@@ -90,6 +90,7 @@ production networks yet.
 - The server host needs a public address or host name, TCP 4242 (API) and UDP 4242 (Nebula) open.
 - The TUN device (`/dev/net/tun`) and `CAP_NET_ADMIN` for Nebula.
 - For the overlay DNS (optional): systemd-resolved, and polkit for the systemd installation.
+- For a subnet gateway (optional, release 0.7): the program `nft` (nftables) and a kernel with nftables and NAT.
 - An authenticator app (TOTP) for the owner.
 
 ## Installation
@@ -502,6 +503,7 @@ works only when all nodes have the new version. Until then, Magrathea refuses th
 | Suspend, activate or revoke a device | `magrathea admin device suspend\|activate\|revoke <name>` |
 | Show the policy | `magrathea admin policy show` |
 | Names in the overlay zone (admin records A, AAAA, CNAME; refer to [Overlay DNS](#overlay-dns)) | `magrathea admin dns record add -name gitlab -type A -value 10.87.0.30`, `magrathea admin dns record list`, `magrathea admin dns record remove gitlab` |
+| Routes to site networks through gateways (release 0.7; refer to [Subnet gateways](#subnet-gateways-release-07-in-development)) | `magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway gw1`, `magrathea admin route list`, `magrathea admin route remove office` |
 | Change sets that wait for a second admin (four-eyes) | `magrathea change list -proposed`, `magrathea change show <ID>`, `magrathea change approve <ID>` or `magrathea change reject <ID>` |
 | A proposal in conflict (another change came first): propose it again at the current revision, review and approve it | `magrathea change rebase <ID>`, then `magrathea change approve <new ID>` |
 | Break-glass: approve a high or critical change alone, as an owner, when no second admin is available (all admins see an alert) | `magrathea change approve -root-key /media/usb/magrathea-root.key <ID>` |
@@ -529,6 +531,34 @@ With systemd-resolved, each device resolves the names of the overlay zone (`<net
 - The names resolve also when no server node is reachable: the agent has the zone view of the last configuration.
 - `magrathea status` shows the state (`DNS:`). To turn it off on a device: `magrathea agent -dns=false`, or the
   NixOS option `services.magrathea.agent.dns = false`.
+
+### Subnet gateways (release 0.7, in development)
+
+A **route** makes a site network (for example the office LAN) reachable through one or more **gateways** (devices
+with an agent in the overlay and in the site network). The VM test `routing` covers it on NixOS; other
+distributions are not tested.
+
+```sh
+magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway gw1,gw2:3   # high: step-up, four-eyes
+echo 'allow from group:developers to route:office tcp/443' >> net.mgpolicy
+magrathea admin policy set net.mgpolicy
+magrathea admin route list
+```
+
+- The networks of the route go into the certificate of each gateway. The agent of a gateway renews its certificate
+  at once when its routes change.
+- A device that a policy rule with `route:<name>` lets use the route gets it in its Nebula configuration
+  (`tun.unsafe_routes`), through all gateways (`:3` is the weight of the gateway: the part of the flows). The
+  gateways enforce the rules (`local_cidr`). A rule to a route does not give access to the gateway itself.
+- `magrathea nebula` on the gateway sets IP forwarding and an nftables table `magrathea`: NAT (masquerade) to the
+  site network (without `-routed`), and a block of new connections from the site into the overlay. Replies always
+  pass. It needs the program `nft` (the NixOS module adds it). When the routes are gone, it removes the table and
+  turns forwarding off again, if it turned it on. A route with IPv6 networks turns on IPv6 forwarding: then Linux
+  does not accept router advertisements on the interfaces of the gateway (set `accept_ra = 2` if necessary).
+- `-site-connections` permits new connections from the site into the overlay. Then the hosts of the site act with
+  the groups of the gateway: give a gateway a profile with few groups. On a device of a user, the user controls
+  the block.
+- `-routed`: no NAT; the site network needs a route to the overlay network through the gateways.
 
 ### The MCP server
 

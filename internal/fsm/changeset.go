@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -302,7 +303,19 @@ func (c *changeSet) checkPolicy(ctx context.Context) error {
 	if err != nil {
 		return reject("policy: %v", err)
 	}
-	names := policy.Names{Groups: map[string]bool{}, Users: map[string]bool{}, Devices: map[string]bool{}}
+	// A route selector needs the routes on all nodes (plans/24): a node of release 0.6 does not parse it and
+	// rejects the change set; thus all nodes reject it while one node has no PutRoute.
+	if p.Uses(policy.KindRoute) {
+		lack, err := featureLack(ctx, c.apply, featureOp(26))
+		if err != nil {
+			return err
+		}
+		if len(lack) > 0 {
+			return reject("policy: route: needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
+		}
+	}
+	names := policy.Names{Groups: map[string]bool{}, Users: map[string]bool{}, Devices: map[string]bool{},
+		Routes: map[string]bool{}}
 	for _, q := range []struct {
 		set   map[string]bool
 		query string
@@ -310,6 +323,7 @@ func (c *changeSet) checkPolicy(ctx context.Context) error {
 		{names.Groups, `SELECT name FROM groups WHERE network_id = ? AND deleted_ms IS NULL`},
 		{names.Users, `SELECT login FROM users WHERE network_id = ?`},
 		{names.Devices, `SELECT name FROM devices WHERE network_id = ? AND state <> 'revoked'`},
+		{names.Routes, `SELECT name FROM routes WHERE network_id = ?`},
 	} {
 		rows, err := c.tx.QueryContext(ctx, q.query, c.net.id)
 		if err != nil {

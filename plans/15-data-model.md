@@ -42,8 +42,10 @@ commands for Phase 1. It is the base for the database schema and for `proto/magr
 | **AuditEvent** | id, time, node_id, actor, action, target, details | Node-local first, then replicated in batches. |
 | **SessionRevocation** | session_id, revoked_at, expires | Sessions are signed tokens (13); only revocations are state. |
 
-Later phases add: IPLease and token counters (Phase 3), Route and Exit (Phase 4), DNS records and settings
-(Phase 2 and 4), OIDC rules (Phase 7).
+| **Route** | id, name, cidrs, gateways (device, weight), routed, site_connections | Release 0.7 (24). The CIDRs do not overlap the overlay or other routes. |
+
+Later phases add: IPLease and token counters (Phase 3), Exit (Phase 4), DNS records and settings (Phase 2 and 4),
+OIDC rules (Phase 7).
 
 ## IP allocation
 

@@ -84,6 +84,19 @@ func (c *Client) DNSRecords(ctx context.Context) (string, []*apiv1.DNSRecord, er
 	return out.GetZone(), out.GetRecords(), err
 }
 
+// Routes returns the routes and their gateways (plans/24).
+func (c *Client) Routes(ctx context.Context) ([]*apiv1.Route, error) {
+	var out []*apiv1.Route
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.ListRoutes(ctx, connect.NewRequest(&apiv1.ListRoutesRequest{}))
+		if err == nil {
+			out = resp.Msg.GetRoutes()
+		}
+		return err
+	})
+	return out, err
+}
+
 // Explain asks the node whether the host from can reach the host to with proto and port (plans/22).
 func (c *Client) Explain(ctx context.Context, from, to, proto string, port uint32) (*apiv1.ExplainReachabilityResponse, error) {
 	var out *apiv1.ExplainReachabilityResponse

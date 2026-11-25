@@ -7,6 +7,9 @@ package statemodel
 import (
 	"context"
 	"database/sql"
+	"net/netip"
+	"slices"
+	"strings"
 
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
@@ -73,20 +76,40 @@ func CertName(device, ownerLogin, zone string) string {
 // sorted by ID.
 func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint16) (*policy.Model, error) {
 	model := &policy.Model{APIPort: apiPort}
-	nodes, err := list(ctx, q, `SELECT id FROM nodes WHERE network_id = ? AND state = 'active' ORDER BY id`, networkID)
+	nrows, err := q.QueryContext(ctx, `SELECT id, ip4, ip6 FROM nodes WHERE network_id = ? AND state = 'active' ORDER BY id`, networkID)
 	if err != nil {
 		return nil, err
 	}
-	for _, id := range nodes {
-		model.Hosts = append(model.Hosts, policy.Host{ID: id, CertName: id, Groups: []string{policy.GroupMember},
-			Operational: true, Server: true})
+	for nrows.Next() {
+		var id, ip4, ip6 string
+		if err := nrows.Scan(&id, &ip4, &ip6); err != nil {
+			nrows.Close()
+			return nil, err
+		}
+		h := policy.Host{ID: id, CertName: id, Groups: []string{policy.GroupMember}, Operational: true, Server: true}
+		h.IP4, _ = netip.ParseAddr(ip4)
+		h.IP6, _ = netip.ParseAddr(ip6)
+		model.Hosts = append(model.Hosts, h)
+	}
+	nrows.Close()
+	if err := nrows.Err(); err != nil {
+		return nil, err
+	}
+	if model.Routes, err = Routes(ctx, q, networkID); err != nil {
+		return nil, err
+	}
+	unsafe := map[string][]netip.Prefix{}
+	for _, rt := range model.Routes {
+		for _, g := range rt.Gateways {
+			unsafe[g.HostID] = append(unsafe[g.HostID], rt.CIDRs...)
+		}
 	}
 	type device struct {
-		id, name, state, user, profile, login string
-		strict                                bool
+		id, name, state, user, profile, login, ip4, ip6 string
+		strict                                          bool
 	}
 	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.state, coalesce(d.owner_user_id, ''),
-			coalesce(d.owner_profile_id, ''), coalesce(u.login, ''), coalesce(p.strict_outbound, 0)
+			coalesce(d.owner_profile_id, ''), coalesce(u.login, ''), coalesce(p.strict_outbound, 0), d.ip4, d.ip6
 		FROM devices d LEFT JOIN users u ON u.id = d.owner_user_id LEFT JOIN profiles p ON p.id = d.owner_profile_id
 		WHERE d.network_id = ? AND d.state <> 'revoked' ORDER BY d.id`, networkID)
 	if err != nil {
@@ -95,7 +118,7 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 	var devices []device
 	for rows.Next() {
 		var d device
-		if err := rows.Scan(&d.id, &d.name, &d.state, &d.user, &d.profile, &d.login, &d.strict); err != nil {
+		if err := rows.Scan(&d.id, &d.name, &d.state, &d.user, &d.profile, &d.login, &d.strict, &d.ip4, &d.ip6); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -107,7 +130,10 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 	}
 	for _, d := range devices {
 		h := policy.Host{ID: d.id, Device: d.name, StrictOutbound: d.strict, Operational: d.state == "active"}
+		h.IP4, _ = netip.ParseAddr(d.ip4)
+		h.IP6, _ = netip.ParseAddr(d.ip6)
 		if h.Operational {
+			h.UnsafeNetworks = SortPrefixes(unsafe[d.id])
 			h.CertName = CertName(d.name, d.login, zone)
 			if h.Groups, err = Groups(ctx, q, d.id, d.profile, d.user, d.login); err != nil {
 				return nil, err
@@ -116,6 +142,79 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 		model.Hosts = append(model.Hosts, h)
 	}
 	return model, nil
+}
+
+// Routes returns the routes of the network (plans/24), sorted by name, each with its gateways that are not revoked
+// (sorted by device ID).
+func Routes(ctx context.Context, q Querier, networkID string) ([]policy.Route, error) {
+	rows, err := q.QueryContext(ctx, `SELECT r.name, r.cidrs, coalesce(g.device_id, ''), coalesce(g.weight, 0)
+		FROM routes r LEFT JOIN route_gateways g ON g.route_id = r.id
+			AND g.device_id IN (SELECT id FROM devices WHERE state <> 'revoked')
+		WHERE r.network_id = ? ORDER BY r.name, g.device_id`, networkID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []policy.Route
+	for rows.Next() {
+		var name, cidrs, device string
+		var weight int
+		if err := rows.Scan(&name, &cidrs, &device, &weight); err != nil {
+			return nil, err
+		}
+		if len(out) == 0 || out[len(out)-1].Name != name {
+			rt := policy.Route{Name: name}
+			for _, c := range strings.Split(cidrs, "\n") {
+				p, err := netip.ParsePrefix(c)
+				if err != nil {
+					return nil, err
+				}
+				rt.CIDRs = append(rt.CIDRs, p)
+			}
+			out = append(out, rt)
+		}
+		if device != "" {
+			rt := &out[len(out)-1]
+			rt.Gateways = append(rt.Gateways, policy.Gateway{HostID: device, Weight: weight})
+		}
+	}
+	return out, rows.Err()
+}
+
+// UnsafeNetworks returns the networks of the routes of a device as a gateway (plans/24), sorted: the unsafe
+// networks of its operational certificate.
+func UnsafeNetworks(ctx context.Context, q Querier, deviceID string) ([]netip.Prefix, error) {
+	cidrs, err := list(ctx, q, `SELECT r.cidrs FROM routes r JOIN route_gateways g ON g.route_id = r.id
+		WHERE g.device_id = ?`, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	var out []netip.Prefix
+	for _, c := range cidrs {
+		for _, s := range strings.Split(c, "\n") {
+			p, err := netip.ParsePrefix(s)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, p)
+		}
+	}
+	return SortPrefixes(out), nil
+}
+
+// SortPrefixes sorts the networks (address, then length) and removes duplicates.
+func SortPrefixes(ps []netip.Prefix) []netip.Prefix {
+	if len(ps) == 0 {
+		return nil
+	}
+	out := slices.Clone(ps)
+	slices.SortFunc(out, func(a, b netip.Prefix) int {
+		if c := a.Addr().Compare(b.Addr()); c != 0 {
+			return c
+		}
+		return a.Bits() - b.Bits()
+	})
+	return slices.Compact(out)
 }
 
 // Policy returns the text of the policy of the network.

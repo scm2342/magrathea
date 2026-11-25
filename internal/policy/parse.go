@@ -26,6 +26,7 @@ const (
 	KindGroup  = "group"
 	KindUser   = "user"
 	KindDevice = "device"
+	KindRoute  = "route" // only a destination: the networks of a route, through its gateways (plans/24)
 )
 
 // Protocols of a port item.
@@ -88,6 +89,23 @@ type Rule struct {
 // Policy is a parsed policy.
 type Policy struct {
 	Rules []Rule
+}
+
+// Uses reports whether a rule of the policy has a selector of the kind.
+func (p *Policy) Uses(kind string) bool {
+	for _, r := range p.Rules {
+		for _, s := range r.From {
+			if s.Kind == kind {
+				return true
+			}
+		}
+		for _, s := range r.To {
+			if s.Kind == kind {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Error is an error at a line of the policy text.
@@ -201,11 +219,13 @@ func parseSelector(s string, destination bool) (Selector, error) {
 	}
 	switch kind {
 	case KindGroup, KindUser, KindDevice:
-	case "route", "exit":
+	case KindRoute, "exit":
 		if !destination {
 			return Selector{}, fmt.Errorf("selector %q: %s is only permitted after to", s, kind)
 		}
-		return Selector{}, fmt.Errorf("selector %q: %s is not available in this version", s, kind)
+		if kind == "exit" {
+			return Selector{}, fmt.Errorf("selector %q: %s is not available in this version", s, kind)
+		}
 	case "tag":
 		return Selector{}, fmt.Errorf("selector %q: tag is not available in this version", s)
 	default:

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,6 +59,11 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   dns record add -name <name> -type A|AAAA|CNAME -value <value> [-ttl 300]
                                       <name> is relative to the zone (gitlab → gitlab.<zone>)
   dns record remove <name> [-type T] [-value V]
+  route list                          the routes to site networks and their gateways
+  route put -name <name> -cidr <cidr>[,…] [-gateway <device>[:<weight>],…] [-routed] [-site-connections]
+                                      add or change a route (high); without -routed: NAT on the gateways;
+                                      a change without -gateway keeps the gateways
+  route remove <name>                 (high)
 
 Change sets (magrathea change …):
   list [-n 20]          the newest revisions (hash chain checked)
@@ -448,6 +454,8 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		return err
 	case "dns record":
 		return dnsRecord(ctx, c, args, stdout, stderr, applied)
+	case "route list", "route put", "route remove":
+		return route(ctx, c, verb, args, stdout, stderr, applied)
 	case "policy show":
 		p, err := c.Policy(ctx)
 		if err == nil {
@@ -585,6 +593,103 @@ func reviewer(stdout io.Writer, yes bool) func(*apiv1.Effects) error {
 		}
 		return nil
 	}
+}
+
+// route runs `admin route list|put|remove` (plans/24).
+func route(ctx context.Context, c *admin.Client, verb string, args []string, stdout, stderr io.Writer,
+	applied func(uint64, error) error) error {
+	routes, err := c.Routes(ctx)
+	if err != nil {
+		return err
+	}
+	byName := func(name string) *apiv1.Route {
+		for _, r := range routes {
+			if r.GetName() == name {
+				return r
+			}
+		}
+		return nil
+	}
+	switch verb {
+	case "list":
+		if len(args) != 0 {
+			return errUsage
+		}
+		if len(routes) == 0 {
+			fmt.Fprintln(stdout, "No routes.")
+		}
+		for _, r := range routes {
+			mode := "nat"
+			if r.GetRouted() {
+				mode = "routed"
+			}
+			if r.GetSiteConnections() {
+				mode += ", new connections from the site pass"
+			}
+			fmt.Fprintf(stdout, "%-20s %s (%s)\n", r.GetName(), strings.Join(r.GetCidrs(), ","), mode)
+			if len(r.GetGateways()) == 0 {
+				fmt.Fprintln(stdout, "  no gateway")
+			}
+			for _, g := range r.GetGateways() {
+				owner := "service device"
+				if g.GetOwner() != "" {
+					owner = "device of the user " + g.GetOwner()
+				}
+				fmt.Fprintf(stdout, "  gateway %-20s weight %-3d %-10s %s\n", g.GetDeviceName(), g.GetWeight(), g.GetState(), owner)
+			}
+		}
+		return nil
+	case "remove":
+		if len(args) != 1 {
+			return errUsage
+		}
+		r := byName(args[0])
+		if r == nil {
+			return fmt.Errorf("no route %s", args[0])
+		}
+		return applied(c.Submit(ctx, admin.Op(&raftv1.DeleteRoute{Id: r.GetId()})))
+	}
+	fs := flag.NewFlagSet("route put", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	name := fs.String("name", "", "name of the route (route:<name> in the policy)")
+	cidrs := fs.String("cidr", "", "the site networks, separated by commas")
+	gateways := fs.String("gateway", "", "the gateway devices, separated by commas; <device>:<weight> sets the weight (default 1)")
+	routed := fs.Bool("routed", false, "real routing in the site network (the site needs routes to the overlay); default: NAT")
+	site := fs.Bool("site-connections", false, "new connections from the site into the overlay pass the gateways: the "+
+		"hosts of the site act with the groups of the gateway")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *name == "" || *cidrs == "" {
+		return errUsage
+	}
+	op := &raftv1.PutRoute{Name: *name, Cidrs: strings.Split(*cidrs, ","), Routed: *routed, SiteConnections: *site}
+	gatewaySet := false
+	fs.Visit(func(f *flag.Flag) { gatewaySet = gatewaySet || f.Name == "gateway" })
+	if r := byName(*name); r != nil {
+		op.Id = r.GetId()
+		if !gatewaySet { // a change without -gateway keeps the gateways
+			for _, g := range r.GetGateways() {
+				op.Gateways = append(op.Gateways, &raftv1.RouteGateway{DeviceId: g.GetDeviceId(), Weight: g.GetWeight()})
+			}
+		}
+	} else if op.Id, err = c.NewID(ids.Route); err != nil {
+		return err
+	}
+	if *gateways != "" {
+		for _, g := range strings.Split(*gateways, ",") {
+			dev, w, hasWeight := strings.Cut(g, ":")
+			weight := 1
+			if hasWeight {
+				if weight, err = strconv.Atoi(w); err != nil {
+					return fmt.Errorf("gateway %s: weight %q", dev, w)
+				}
+			}
+			d, err := c.Device(ctx, dev)
+			if err != nil {
+				return err
+			}
+			op.Gateways = append(op.Gateways, &raftv1.RouteGateway{DeviceId: d.GetId(), Weight: uint32(weight)})
+		}
+	}
+	return applied(c.Submit(ctx, admin.Op(op)))
 }
 
 // dnsRecord runs `admin dns record add|remove|list` (plans/21).

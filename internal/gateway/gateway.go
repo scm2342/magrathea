@@ -1,0 +1,347 @@
+// Package gateway is the data plane of a subnet gateway (plans/24, ADR-0016): the file routing.json of a
+// generation, and the keeper in `magrathea nebula` that sets IP forwarding, NAT (masquerade) and the block of new
+// connections from the site into the overlay (ADR-0027) with nftables.
+package gateway
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/netip"
+	"os"
+	"os/exec"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+// FileName is the name of the file in a generation.
+const FileName = "routing.json"
+
+// Table is the nftables table of Magrathea (family inet).
+const Table = "magrathea"
+
+// File is the content of routing.json: the routes of this host as a gateway.
+type File struct {
+	Dev     string   `json:"dev"`               // the Nebula interface
+	Overlay []string `json:"overlay,omitempty"` // the overlay networks (the sources of the NAT)
+	Routes  []Route  `json:"routes,omitempty"`
+}
+
+// Route is one route of the gateway.
+type Route struct {
+	Name            string   `json:"name"`
+	CIDRs           []string `json:"cidrs"`
+	Routed          bool     `json:"routed,omitempty"`           // no NAT
+	SiteConnections bool     `json:"site_connections,omitempty"` // new connections from the site pass
+}
+
+var (
+	labelRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	devRE   = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,15}$`)
+)
+
+// Parse reads and checks routing.json. The values go into an nft script: the check is strict.
+func Parse(b []byte) (*File, error) {
+	f := &File{}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(f); err != nil {
+		return nil, fmt.Errorf("routing.json: %w", err)
+	}
+	if !devRE.MatchString(f.Dev) {
+		return nil, fmt.Errorf("routing.json: interface %q", f.Dev)
+	}
+	for _, s := range f.Overlay {
+		if _, err := canonical(s); err != nil {
+			return nil, err
+		}
+	}
+	for _, r := range f.Routes {
+		if !labelRE.MatchString(r.Name) {
+			return nil, fmt.Errorf("routing.json: route name %q", r.Name)
+		}
+		if len(r.CIDRs) == 0 {
+			return nil, fmt.Errorf("routing.json: route %s without networks", r.Name)
+		}
+		for _, s := range r.CIDRs {
+			if _, err := canonical(s); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return f, nil
+}
+
+func canonical(s string) (netip.Prefix, error) {
+	p, err := netip.ParsePrefix(s)
+	if err != nil || p != p.Masked() {
+		return netip.Prefix{}, fmt.Errorf("routing.json: network %q", s)
+	}
+	return p, nil
+}
+
+// Marshal returns routing.json.
+func (f *File) Marshal() []byte {
+	b, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		panic(err) // only strings and bools
+	}
+	return append(b, '\n')
+}
+
+// families splits networks into IPv4 and IPv6.
+func families(cidrs []string) (v4, v6 []string) {
+	for _, s := range cidrs {
+		if p, err := netip.ParsePrefix(s); err == nil && p.Addr().Is4() {
+			v4 = append(v4, s)
+		} else if err == nil {
+			v6 = append(v6, s)
+		}
+	}
+	return v4, v6
+}
+
+func set(cidrs []string) string { return "{ " + strings.Join(cidrs, ", ") + " }" }
+
+// Script returns the nft script of the file, and which IP versions need forwarding. It replaces the table at once
+// (one transaction). markers are the chains that say that Magrathea turned forwarding on (forwarding_v4,
+// forwarding_v6): Magrathea turns it off again when the routes are gone.
+func (f *File) Script(markers []string) (script string, v4, v6 bool) {
+	var all, site, nat []string
+	for _, r := range f.Routes {
+		all = append(all, r.CIDRs...)
+		if r.SiteConnections {
+			site = append(site, r.CIDRs...)
+		}
+		if !r.Routed {
+			nat = append(nat, r.CIDRs...)
+		}
+	}
+	all4, all6 := families(all)
+	site4, site6 := families(site)
+	nat4, nat6 := families(nat)
+	ov4, ov6 := families(f.Overlay)
+	dev := `"` + f.Dev + `"`
+	var b strings.Builder
+	fmt.Fprintf(&b, "table inet %s\ndelete table inet %s\ntable inet %s {\n", Table, Table, Table)
+	b.WriteString("\tchain forward {\n\t\ttype filter hook forward priority filter; policy accept;\n")
+	// Replies always pass (plans/10); the traffic from the overlay goes only to the networks of the routes (the
+	// Nebula firewall of the gateway already checked the policy), and new connections from the site are blocked.
+	b.WriteString("\t\tct state established,related accept\n")
+	if len(all4) > 0 {
+		fmt.Fprintf(&b, "\t\tiifname %s ip daddr %s accept\n", dev, set(all4))
+	}
+	if len(all6) > 0 {
+		fmt.Fprintf(&b, "\t\tiifname %s ip6 daddr %s accept\n", dev, set(all6))
+	}
+	fmt.Fprintf(&b, "\t\tiifname %s counter drop\n", dev)
+	if len(site4) > 0 {
+		fmt.Fprintf(&b, "\t\toifname %s ip saddr %s accept\n", dev, set(site4))
+	}
+	if len(site6) > 0 {
+		fmt.Fprintf(&b, "\t\toifname %s ip6 saddr %s accept\n", dev, set(site6))
+	}
+	fmt.Fprintf(&b, "\t\toifname %s counter drop\n\t}\n", dev)
+	// NAT: the hosts of the site see the address of the gateway (in postrouting, the input interface is not known:
+	// the source is an overlay address).
+	b.WriteString("\tchain postrouting {\n\t\ttype nat hook postrouting priority srcnat; policy accept;\n")
+	if len(nat4) > 0 && len(ov4) > 0 {
+		fmt.Fprintf(&b, "\t\tip saddr %s ip daddr %s masquerade\n", set(ov4), set(nat4))
+	}
+	if len(nat6) > 0 && len(ov6) > 0 {
+		fmt.Fprintf(&b, "\t\tip6 saddr %s ip6 daddr %s masquerade\n", set(ov6), set(nat6))
+	}
+	b.WriteString("\t}\n")
+	for _, m := range markers {
+		fmt.Fprintf(&b, "\tchain %s {\n\t}\n", m)
+	}
+	b.WriteString("}\n")
+	return b.String(), len(all4) > 0, len(all6) > 0
+}
+
+// Sysctls of the forwarding.
+const (
+	Forward4 = "/proc/sys/net/ipv4/ip_forward"
+	Forward6 = "/proc/sys/net/ipv6/conf/all/forwarding"
+)
+
+// System is the access of the keeper to the host: nft and the sysctls. Tests replace it.
+type System interface {
+	Nft(ctx context.Context, stdin string, args ...string) (string, error)
+	ReadSysctl(path string) (string, error)
+	WriteSysctl(path, value string) error
+}
+
+// Host is the System of the real host: the nft program (in PATH) and /proc/sys. CAP_NET_ADMIN is sufficient for
+// both (the unit of `magrathea nebula` has it).
+type Host struct{}
+
+func (Host) Nft(ctx context.Context, stdin string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "nft", args...)
+	cmd.Stdin = strings.NewReader(stdin)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return string(out), fmt.Errorf("nft %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+	}
+	return string(out), nil
+}
+
+func (Host) ReadSysctl(path string) (string, error) {
+	b, err := os.ReadFile(path)
+	return strings.TrimSpace(string(b)), err
+}
+
+func (Host) WriteSysctl(path, value string) error {
+	return os.WriteFile(path, []byte(value+"\n"), 0o644)
+}
+
+// Keeper keeps the nftables table and the forwarding equal to routing.json. Another program can remove the table
+// (for example a firewall that flushes the full ruleset): each step checks that the table is there.
+type Keeper struct {
+	Path     string // routing.json
+	Sys      System
+	Log      *slog.Logger
+	Interval time.Duration // default 10 s
+	last     string        // the last script that was applied
+	owned    []string      // the markers of the last script: also when another program removed the table
+}
+
+// markers returns the marker chains of the table (empty: no table).
+func (k *Keeper) markers(ctx context.Context) (exists bool, markers []string) {
+	out, err := k.Sys.Nft(ctx, "", "list", "table", "inet", Table)
+	if err != nil {
+		return false, nil
+	}
+	for _, m := range []string{"forwarding_v4", "forwarding_v6"} {
+		if strings.Contains(out, "chain "+m+" ") {
+			markers = append(markers, m)
+		}
+	}
+	return true, markers
+}
+
+// Step does one comparison and, if necessary, one change.
+func (k *Keeper) Step(ctx context.Context) error {
+	b, err := os.ReadFile(k.Path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil // no routing.json (a server node, or an older agent): Magrathea does not touch the host
+	}
+	if err != nil {
+		return err
+	}
+	f, err := Parse(b)
+	if err != nil {
+		return err
+	}
+	exists, markers := k.markers(ctx)
+	for _, m := range k.owned {
+		if !slices.Contains(markers, m) {
+			markers = append(markers, m)
+		}
+	}
+	if len(f.Routes) == 0 {
+		if !exists && len(markers) == 0 {
+			k.last = ""
+			return nil
+		}
+		if exists {
+			if _, err := k.Sys.Nft(ctx, "", "delete", "table", "inet", Table); err != nil {
+				return err
+			}
+		}
+		for _, m := range markers {
+			if err := k.Sys.WriteSysctl(map[string]string{"forwarding_v4": Forward4, "forwarding_v6": Forward6}[m], "0"); err != nil {
+				return err
+			}
+		}
+		k.Log.Info("gateway: no routes; nftables table removed", "forwarding_off", strings.Join(markers, " "))
+		k.last, k.owned = "", nil
+		return nil
+	}
+	_, v4, v6 := f.Script(nil)
+	// A version without routes now: forwarding off again, if Magrathea turned it on.
+	for _, w := range []struct {
+		on     bool
+		path   string
+		marker string
+	}{{v4, Forward4, "forwarding_v4"}, {v6, Forward6, "forwarding_v6"}} {
+		if i := slices.Index(markers, w.marker); i >= 0 && !w.on {
+			if err := k.Sys.WriteSysctl(w.path, "0"); err != nil {
+				return err
+			}
+			markers = slices.Delete(markers, i, i+1)
+		}
+	}
+	for _, w := range []struct {
+		on     bool
+		path   string
+		marker string
+	}{{v4, Forward4, "forwarding_v4"}, {v6, Forward6, "forwarding_v6"}} {
+		if !w.on || slices.Contains(markers, w.marker) {
+			continue
+		}
+		if v, err := k.Sys.ReadSysctl(w.path); err == nil && v == "0" {
+			markers = append(markers, w.marker) // Magrathea turns it on, and later off
+		}
+	}
+	slices.Sort(markers)
+	script, _, _ := f.Script(markers)
+	if exists && script == k.last {
+		return nil
+	}
+	if _, err := k.Sys.Nft(ctx, script, "-f", "-"); err != nil {
+		return err
+	}
+	for _, w := range []struct {
+		on   bool
+		path string
+	}{{v4, Forward4}, {v6, Forward6}} {
+		if w.on {
+			if err := k.Sys.WriteSysctl(w.path, "1"); err != nil {
+				return err
+			}
+		}
+	}
+	if k.last != "" && !exists {
+		k.Log.Warn("gateway: the nftables table was gone (another program removed it); set again")
+	} else {
+		var names []string
+		for _, r := range f.Routes {
+			names = append(names, r.Name)
+		}
+		k.Log.Info("gateway: forwarding, NAT and the site block set", "routes", strings.Join(names, " "))
+	}
+	k.last, k.owned = script, markers
+	return nil
+}
+
+// Run calls Step until ctx ends. It logs each new error once.
+func (k *Keeper) Run(ctx context.Context) {
+	if k.Sys == nil {
+		k.Sys = Host{}
+	}
+	if k.Interval == 0 {
+		k.Interval = 10 * time.Second
+	}
+	var lastErr string
+	for {
+		msg := ""
+		if err := k.Step(ctx); err != nil {
+			msg = err.Error()
+		}
+		if msg != "" && msg != lastErr {
+			k.Log.Warn("gateway: routing not set (nft must be installed; the unit needs CAP_NET_ADMIN)", "error", msg)
+		}
+		lastErr = msg
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(k.Interval):
+		}
+	}
+}

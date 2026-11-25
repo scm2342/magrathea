@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"maps"
 	"math/rand/v2"
+	"net/netip"
 	"strconv"
 	"time"
 
@@ -222,6 +224,12 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 	// A certificate of a removed node (its CA is not in the manifest, plans/23): the other hosts do not trust it.
 	opDue = opDue || a.issuerRemoved(cur.operational)
 	bootDue = bootDue || a.issuerRemoved(cur.bootstrap)
+	// A new or changed gateway (plans/24): its certificate needs the networks of its routes. At most once in
+	// unsafeRetry, so that a node that does not issue them (an older release) does not get a renewal at each step.
+	if !opDue && len(cur.operational) > 0 && now.Sub(a.unsafeTry) >= unsafeRetry && !unsafeMatch(cur.operational, a.currentBundle()) {
+		a.log.Info("the routes of this gateway changed: renewal of the operational certificate")
+		a.unsafeTry, opDue = now, true
+	}
 	if !opDue && !bootDue {
 		return nil
 	}
@@ -274,6 +282,34 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 	}
 	_, err = a.writeGeneration(b, next)
 	return err
+}
+
+// unsafeRetry is the shortest time between two renewals for the unsafe networks of a gateway.
+const unsafeRetry = time.Minute
+
+// unsafeMatch reports whether the unsafe networks of the certificate are the networks of the gateway routes of the
+// bundle (plans/24). Without a bundle or a valid certificate, there is nothing to compare: true.
+func unsafeMatch(pemBytes []byte, b *apiv1.ConfigBundle) bool {
+	if b == nil {
+		return true
+	}
+	c, _, err := cert.UnmarshalCertificateFromPEM(pemBytes)
+	if err != nil {
+		return true
+	}
+	want := map[netip.Prefix]bool{}
+	for _, r := range b.GetGatewayRoutes() {
+		for _, s := range r.GetCidrs() {
+			if p, err := netip.ParsePrefix(s); err == nil {
+				want[p] = true
+			}
+		}
+	}
+	got := map[netip.Prefix]bool{}
+	for _, p := range c.UnsafeNetworks() {
+		got[p] = true
+	}
+	return maps.Equal(want, got)
 }
 
 // issuerRemoved reports whether the CA of the certificate is not in the current manifest (RemoveNode, plans/23).
