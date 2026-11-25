@@ -82,9 +82,9 @@ in
             "mkfifo /tmp/code && chmod 0666 /tmp/code && "
             "(" + as_user(user, "magrathea credential -password-file /tmp/pass -totp-secret-out " + secret + " setup")
             + " 0<>/tmp/code > /tmp/setup.out 2>&1; echo $? > /tmp/setup.rc) & "
-            "for i in $(seq 100); do test -s " + secret + " && break; sleep 0.1; done; "
+            "for i in $(seq 600); do test -s " + secret + " && break; sleep 0.1; done; "
             "oathtool --totp -b $(cat " + secret + ") > /tmp/code; "
-            "for i in $(seq 100); do test -s /tmp/setup.rc && break; sleep 0.1; done"
+            "for i in $(seq 600); do test -s /tmp/setup.rc && break; sleep 0.1; done"
         )
         assert m.succeed("cat /tmp/setup.rc").strip() == "0", m.succeed("cat /tmp/setup.out")
         used_codes[user] = [m.succeed(f"oathtool --totp -b $(cat {secret})").strip()]

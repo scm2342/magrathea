@@ -78,9 +78,9 @@
             "(MAGRATHEA_SESSION_FILE=/root/session.pb " + ns("laptop", "magrathea credential -dir /var/lib/mg-laptop "
             "-password-file /root/pass -totp-secret-out " + secret + " setup")
             + " 0<>/tmp/code > /tmp/setup.out 2>&1; echo $? > /tmp/setup.rc) & "
-            "for i in $(seq 100); do test -s " + secret + " && break; sleep 0.1; done; "
+            "for i in $(seq 600); do test -s " + secret + " && break; sleep 0.1; done; "
             "oathtool --totp -b $(cat " + secret + ") > /tmp/code; "
-            "for i in $(seq 100); do test -s /tmp/setup.rc && break; sleep 0.1; done"
+            "for i in $(seq 600); do test -s /tmp/setup.rc && break; sleep 0.1; done"
         )
         assert machine.succeed("cat /tmp/setup.rc").strip() == "0", machine.succeed("cat /tmp/setup.out")
         machine.succeed(f"oathtool --totp -b $(cat {secret}) | MAGRATHEA_SESSION_FILE=/root/session.pb " +

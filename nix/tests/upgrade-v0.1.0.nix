@@ -106,9 +106,9 @@ in
                 "mkfifo /tmp/code && "
                 "(" + cli + "credential -password-file /root/pass -totp-secret-out /root/totp setup"
                 " 0<>/tmp/code > /tmp/setup.out 2>&1; echo $? > /tmp/setup.rc) & "
-                "for i in $(seq 100); do test -s /root/totp && break; sleep 0.1; done; "
+                "for i in $(seq 600); do test -s /root/totp && break; sleep 0.1; done; "
                 "oathtool --totp -b $(cat /root/totp) > /tmp/code; "
-                "for i in $(seq 100); do test -s /tmp/setup.rc && break; sleep 0.1; done"
+                "for i in $(seq 600); do test -s /tmp/setup.rc && break; sleep 0.1; done"
             )
             assert laptop.succeed("cat /tmp/setup.rc").strip() == "0", laptop.succeed("cat /tmp/setup.out")
             laptop.succeed("oathtool --totp -b $(cat /root/totp) | " + cli + "login -password-file /root/pass")

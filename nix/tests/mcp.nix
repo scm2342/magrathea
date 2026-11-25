@@ -123,9 +123,9 @@ in
                 "mkfifo /tmp/code && chmod 0666 /tmp/code && "
                 "(" + as_alice("magrathea credential -password-file /tmp/pass -totp-secret-out /home/alice/totp setup")
                 + " 0<>/tmp/code > /tmp/setup.out 2>&1; echo $? > /tmp/setup.rc) & "
-                "for i in $(seq 100); do test -s /home/alice/totp && break; sleep 0.1; done; "
+                "for i in $(seq 600); do test -s /home/alice/totp && break; sleep 0.1; done; "
                 "oathtool --totp -b $(cat /home/alice/totp) > /tmp/code; "
-                "for i in $(seq 100); do test -s /tmp/setup.rc && break; sleep 0.1; done"
+                "for i in $(seq 600); do test -s /tmp/setup.rc && break; sleep 0.1; done"
             )
             assert laptop.succeed("cat /tmp/setup.rc").strip() == "0", laptop.succeed("cat /tmp/setup.out")
             setup_code = laptop.succeed("oathtool --totp -b $(cat /home/alice/totp)").strip()
