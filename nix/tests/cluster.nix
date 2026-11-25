@@ -53,6 +53,10 @@ in
             for unit in ("magrathea-agent", "magrathea-server", "magrathea-server-nebula"):
                 _, out = m.execute(f"journalctl -u {unit} --no-pager | tail -n 30")
                 show(f"{m.name} {unit}", out)
+            # The API and the change sets of the node, without the lines of Raft.
+            _, out = m.execute("journalctl -u magrathea-server --no-pager | grep -v '\"@module\":\"raft\"' | "
+                               "grep -i 'change set\\|raft apply\\|forward\\|not apply' | tail -n 30")
+            show(f"{m.name} change sets", out)
 
     def as_alice(cmd):
         return "su - alice -c " + shlex.quote(cmd)
