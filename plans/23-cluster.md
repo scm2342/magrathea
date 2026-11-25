@@ -335,6 +335,21 @@ offline root, because the admin does not know the keys of the new node at the in
       `~/.config/magrathea/monitor.token` (made with mode 0600). The Unix socket of 12 comes later.
     - `monitor top` reads the metrics of each node: leader, quorum, applied index, staleness, renewals,
       anomalies, open local revocations.
-  - 0.6h2: Prometheus alert rules, Grafana dashboards, `nix run .#monitoring-stack`.
+  - 0.6h2 (done): alert rules, the dashboard, `nix run .#monitoring-stack` (12). Technical defaults:
+    - `contrib/monitoring/prometheus/alerts.yml`: the alerts of 12 (no quorum, a node down, the state machine
+      stopped, replica staleness over 1 h, a CA expires in 30 days, the shortest validity under 50 % of B,
+      renewal failures, an IP pool lease under 8 addresses, a proposal older than 24 h), and the signals of 0.6
+      (certificate anomalies, open local revocations, a halted rollout, security alerts). `alerts_test.yml` has
+      unit tests (`promtool test rules`).
+    - New metrics of the node for them: `magrathea_fleet_min_validity_budget_ratio`, `magrathea_ip_lease_free`,
+      `magrathea_change_set_oldest_proposal_seconds`.
+    - `contrib/monitoring/grafana/magrathea-cluster.json`: one dashboard (cluster health, PKI and renewals,
+      enrollment, change sets, devices, anomalies). Separate dashboards for each area come later.
+    - The check `monitoring-rules`: `promtool check rules`, `promtool test rules`, the syntax of the generated
+      Prometheus configuration, and the dashboard JSON.
+    - `nix run .#monitoring-stack`: Prometheus (127.0.0.1:9090) and Grafana (127.0.0.1:3000, anonymous viewer) in
+      `$XDG_STATE_HOME/magrathea-monitoring`; the targets come from `magrathea monitor serve` (`/sd`, with its
+      token file). Loki and Tempo come with the logs and traces of 0.6h3. The NixOS option
+      `services.magrathea.monitoring` of 12 comes later.
   - 0.6h3: traces, the OTLP export, and the MCP tools for telemetry.
 - 0.6i: the resilience matrix of 08 as VM tests in `check`; documentation; release 0.6.0.

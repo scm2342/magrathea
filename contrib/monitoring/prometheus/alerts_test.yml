@@ -1,0 +1,45 @@
+# Unit tests of alerts.yml (promtool test rules; the check monitoring-rules).
+rule_files:
+  - alerts.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'magrathea_raft_quorum{node="n1"}'
+        values: '1 0 0 0 0'
+      - series: 'magrathea_raft_quorum{node="n2"}'
+        values: '1 0 0 0 0'
+      - series: 'magrathea_issue_anomalies{node="n1"}'
+        values: '0 0 2 2 2'
+      - series: 'magrathea_fleet_min_validity_budget_ratio{node="n1"}'
+        values: '1.3x30 0.4x30'
+      - series: 'magrathea_monitor_node_up{node="n3"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: MagratheaNoQuorum
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "No node knows a Raft leader: admin changes are not possible (renewals continue, plans/08 G3)."
+      - eval_time: 3m
+        alertname: MagratheaIssueAnomaly
+        exp_alerts:
+          - exp_labels: {severity: critical, node: n1}
+            exp_annotations:
+              summary: "2 certificates differ from the issue logs or the state (magrathea admin node list): examine the issuing node."
+      - eval_time: 20m
+        alertname: MagratheaFleetValidityLow
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: MagratheaFleetValidityLow
+        exp_alerts:
+          - exp_labels: {severity: warning, node: n1}
+            exp_annotations:
+              summary: "A device has less than 50 % of its outage budget of certificate validity left (ratio 0.4)."
+      - eval_time: 6m
+        alertname: MagratheaNodeDown
+        exp_alerts:
+          - exp_labels: {severity: warning, node: n3}
+            exp_annotations:
+              summary: "A server node does not answer: n3."

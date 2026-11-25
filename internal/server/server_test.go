@@ -747,11 +747,18 @@ func TestMetricsAndHealth(t *testing.T) {
 			t.Errorf("%s: %d", p, resp.StatusCode)
 		}
 	}
+	if _, err := e.srv.ReplicateIssueLogOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	text, err := telemetry.Text(e.reg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, w := range []string{
+		// The metrics of the alert rules (plans/12, step 0.6h2): B 24 h, operational lifetime 4/3 (B + M).
+		`magrathea_fleet_min_validity_budget_ratio 1.`,
+		`magrathea_ip_lease_free 0`,
+		`magrathea_change_set_oldest_proposal_seconds 0`,
 		`magrathea_enrollments_total{result="ok"} 1`,
 		`magrathea_enrollments_total{result="failed_precondition"} 1`,
 		`magrathea_certs_issued_total{kind="bootstrap",result="ok"} 2`,

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"strconv"
 	"strings"
@@ -140,6 +141,11 @@ var (
 	auditLogDesc = prometheus.NewDesc("magrathea_audit_log_unreplicated", "Entries of the local audit log that are not replicated yet.", nil, nil)
 	localRevDesc = prometheus.NewDesc("magrathea_local_revocations_open",
 		"Devices that this node revoked locally and the state has not revoked yet (plans/07).", nil, nil)
+	fleetValidityDesc = prometheus.NewDesc("magrathea_fleet_min_validity_budget_ratio",
+		"The shortest remaining validity of an active device (its newest operational certificate) in relation to its outage budget B (plans/12).", nil, nil)
+	leaseFreeDesc      = prometheus.NewDesc("magrathea_ip_lease_free", "Addresses in the IP pool lease of this node (plans/07).", nil, nil)
+	oldestProposalDesc = prometheus.NewDesc("magrathea_change_set_oldest_proposal_seconds",
+		"Age of the oldest change set that waits for an approval or for signatures (0: none).", nil, nil)
 	anomalyDesc = prometheus.NewDesc("magrathea_issue_anomalies",
 		"Unresolved differences between the issue logs and the state (plans/02, question 99).", nil, nil)
 	stalenessDesc = prometheus.NewDesc("magrathea_replica_staleness_seconds",
@@ -157,6 +163,9 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- auditAgeDesc
 	ch <- stalenessDesc
 	ch <- anomalyDesc
+	ch <- fleetValidityDesc
+	ch <- leaseFreeDesc
+	ch <- oldestProposalDesc
 	ch <- localRevDesc
 }
 
@@ -169,6 +178,7 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 	if open, err := s.locallyRevoked(ctx); err == nil {
 		ch <- prometheus.MustNewConstMetric(localRevDesc, prometheus.GaugeValue, float64(len(open)))
 	}
+	s.collectFleet(ctx, ch)
 	var anomalies float64
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM issue_anomalies WHERE resolved_index IS NULL`).Scan(&anomalies); err == nil {
 		ch <- prometheus.MustNewConstMetric(anomalyDesc, prometheus.GaugeValue, anomalies)
@@ -207,5 +217,45 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 			age = max(0, s.cfg.Now().Sub(time.UnixMilli(oldest)).Seconds())
 		}
 		ch <- prometheus.MustNewConstMetric(auditAgeDesc, prometheus.GaugeValue, age)
+	}
+}
+
+// collectFleet adds the metrics of the alert rules of plans/12: the shortest validity of the fleet in relation to
+// the outage budget, the free addresses of the IP pool lease, and the age of the oldest proposal.
+func (s *Server) collectFleet(ctx context.Context, ch chan<- prometheus.Metric) {
+	now := s.cfg.Now().UnixMilli()
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT max(c.not_after_ms), coalesce(p.outage_budget_ms, ?)
+		FROM devices d JOIN issued_certs c ON c.device_id = d.id AND c.kind = 'operational'
+		LEFT JOIN profiles p ON p.id = d.owner_profile_id
+		WHERE d.state = 'active' GROUP BY d.id`, defaultOutageBudget.Milliseconds())
+	if err == nil {
+		minRatio, found := 0.0, false
+		for rows.Next() {
+			var notAfter, budget int64
+			if rows.Scan(&notAfter, &budget) != nil || budget <= 0 {
+				continue
+			}
+			r := float64(notAfter-now) / float64(budget)
+			if !found || r < minRatio {
+				minRatio, found = r, true
+			}
+		}
+		rows.Close()
+		if found {
+			ch <- prometheus.MustNewConstMetric(fleetValidityDesc, prometheus.GaugeValue, minRatio)
+		}
+	}
+	var free float64
+	if s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM ip_leases WHERE node_id = ?`, s.cfg.NodeID).Scan(&free) == nil {
+		ch <- prometheus.MustNewConstMetric(leaseFreeDesc, prometheus.GaugeValue, free)
+	}
+	var oldest sql.NullInt64
+	if s.cfg.State.QueryRowContext(ctx, `SELECT min(created_ms) FROM change_sets WHERE state IN ('proposed', 'approved')
+		AND expires_ms > ?`, now).Scan(&oldest) == nil {
+		age := 0.0
+		if oldest.Valid {
+			age = float64(now-oldest.Int64) / 1000
+		}
+		ch <- prometheus.MustNewConstMetric(oldestProposalDesc, prometheus.GaugeValue, age)
 	}
 }

@@ -614,7 +614,13 @@ magrathea monitor serve                        # Prometheus: http://127.0.0.1:94
 ```
 
 `serve` listens only on a loopback address and needs the bearer token in `~/.config/magrathea/monitor.token`
-(it makes the file with mode 0600).
+(it makes the file with mode 0600). With Nix, a local Prometheus and Grafana with the alert rules and the dashboard
+of Magrathea (`contrib/monitoring/`) use it:
+
+```sh
+magrathea monitor serve &
+nix run "git+https://<repository URL>#monitoring-stack"   # Prometheus :9090, Grafana :3000
+```
 
 ## Development
 
