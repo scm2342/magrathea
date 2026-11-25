@@ -148,6 +148,11 @@ func TestCluster(t *testing.T) {
 	if err != nil || !res.Rejected() {
 		t.Fatalf("forwarded apply: %+v %v", res, err)
 	}
+	// Read your write: the follower has the entry when the forwarded Apply returns (found by the VM test cluster:
+	// the API read the new change set from the state of the follower).
+	if got := rejections(t, n3.db); got != 1 {
+		t.Fatalf("the follower has %d rejections after its forwarded Apply, want 1", got)
+	}
 	waitRejections := func(want int, nodes ...*clusterNode) {
 		t.Helper()
 		deadline := time.Now().Add(10 * time.Second)

@@ -199,7 +199,11 @@ func (n *Node) apply(ctx context.Context, entry []byte, forward bool) (fsm.Resul
 	deadline := time.Now().Add(leaderWait)
 	for n.raft.State() != raft.Leader {
 		if _, leader := n.raft.LeaderWithID(); leader != "" && forward && n.forward != nil {
-			return n.forward(ctx, string(leader), entry)
+			res, err := n.forward(ctx, string(leader), entry)
+			if err == nil {
+				err = n.waitApplied(ctx, res.Index)
+			}
+			return res, err
 		}
 		if time.Now().After(deadline) {
 			return fsm.Result{}, ErrNotLeader
@@ -344,6 +348,28 @@ func Recover(cfg Config) error {
 	conf := raft.Configuration{Servers: []raft.Server{{Suffrage: raft.Voter, ID: rc.LocalID, Address: addr}}}
 	if err := raft.RecoverCluster(rc, ad, w, w, snaps, trans, conf); err != nil {
 		return fmt.Errorf("raftnode: recover: %w", err)
+	}
+	return nil
+}
+
+// waitApplied waits until this node applied the entry at index (read your write after a forwarded Apply: the
+// caller reads the state of this node next). It waits at most 10 s, or until ctx ends.
+func (n *Node) waitApplied(ctx context.Context, index uint64) error {
+	if index == 0 {
+		return nil
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for n.raft.AppliedIndex() < index {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("raftnode: the leader applied entry %d, but this node did not apply it in 10 s", index)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-n.Fatal():
+			return n.Err()
+		case <-time.After(5 * time.Millisecond):
+		}
 	}
 	return nil
 }
