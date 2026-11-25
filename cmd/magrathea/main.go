@@ -63,6 +63,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return downMain(args[1:], stdout, stderr)
 	case "status":
 		return statusMain(args[1:], stdout, stderr)
+	case "exit":
+		return exitMain(args[1:], stdout, stderr)
 	case "install":
 		return installMain(args[1:], stdout, stderr)
 	case "uninstall":
@@ -89,6 +91,7 @@ Commands for a device without systemd units (end-user mode):
   up        sudo magrathea up [<join file | MGJ1 text>]: join if necessary, run Nebula and the agent until Ctrl-C
   down      stop magrathea up
   status    the state of this device (both modes)
+  exit      the exit node of this device: exit, exit use <name>|off|default (needs the agent socket)
 
 Installation with systemd:
   install   sudo magrathea install [-server]: users, units and the commands magrathea-join, magrathea-server-init, magrathea-server-join

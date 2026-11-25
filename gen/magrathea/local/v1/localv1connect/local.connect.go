@@ -48,6 +48,9 @@ const (
 	// LocalAgentServiceGetStatusProcedure is the fully-qualified name of the LocalAgentService's
 	// GetStatus RPC.
 	LocalAgentServiceGetStatusProcedure = "/magrathea.local.v1.LocalAgentService/GetStatus"
+	// LocalAgentServiceSetExitProcedure is the fully-qualified name of the LocalAgentService's SetExit
+	// RPC.
+	LocalAgentServiceSetExitProcedure = "/magrathea.local.v1.LocalAgentService/SetExit"
 )
 
 // LocalAgentServiceClient is a client for the magrathea.local.v1.LocalAgentService service.
@@ -60,6 +63,8 @@ type LocalAgentServiceClient interface {
 	Sign(context.Context, *connect.Request[v1.SignRequest]) (*connect.Response[v1.SignResponse], error)
 	// The status of this device for the client view of the TUI (plans/20): as `magrathea status`, without sudo.
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
+	// Select the exit node of this device (plans/24: `magrathea exit use`), within the offer of the admin.
+	SetExit(context.Context, *connect.Request[v1.SetExitRequest]) (*connect.Response[v1.SetExitResponse], error)
 }
 
 // NewLocalAgentServiceClient constructs a client for the magrathea.local.v1.LocalAgentService
@@ -97,6 +102,12 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("GetStatus")),
 			connect.WithClientOptions(opts...),
 		),
+		setExit: connect.NewClient[v1.SetExitRequest, v1.SetExitResponse](
+			httpClient,
+			baseURL+LocalAgentServiceSetExitProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("SetExit")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -106,6 +117,7 @@ type localAgentServiceClient struct {
 	signRequestHeader *connect.Client[v1.SignRequestHeaderRequest, v1.SignRequestHeaderResponse]
 	sign              *connect.Client[v1.SignRequest, v1.SignResponse]
 	getStatus         *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
+	setExit           *connect.Client[v1.SetExitRequest, v1.SetExitResponse]
 }
 
 // GetIdentity calls magrathea.local.v1.LocalAgentService.GetIdentity.
@@ -128,6 +140,11 @@ func (c *localAgentServiceClient) GetStatus(ctx context.Context, req *connect.Re
 	return c.getStatus.CallUnary(ctx, req)
 }
 
+// SetExit calls magrathea.local.v1.LocalAgentService.SetExit.
+func (c *localAgentServiceClient) SetExit(ctx context.Context, req *connect.Request[v1.SetExitRequest]) (*connect.Response[v1.SetExitResponse], error) {
+	return c.setExit.CallUnary(ctx, req)
+}
+
 // LocalAgentServiceHandler is an implementation of the magrathea.local.v1.LocalAgentService
 // service.
 type LocalAgentServiceHandler interface {
@@ -139,6 +156,8 @@ type LocalAgentServiceHandler interface {
 	Sign(context.Context, *connect.Request[v1.SignRequest]) (*connect.Response[v1.SignResponse], error)
 	// The status of this device for the client view of the TUI (plans/20): as `magrathea status`, without sudo.
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
+	// Select the exit node of this device (plans/24: `magrathea exit use`), within the offer of the admin.
+	SetExit(context.Context, *connect.Request[v1.SetExitRequest]) (*connect.Response[v1.SetExitResponse], error)
 }
 
 // NewLocalAgentServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -172,6 +191,12 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("GetStatus")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServiceSetExitHandler := connect.NewUnaryHandler(
+		LocalAgentServiceSetExitProcedure,
+		svc.SetExit,
+		connect.WithSchema(localAgentServiceMethods.ByName("SetExit")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.local.v1.LocalAgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LocalAgentServiceGetIdentityProcedure:
@@ -182,6 +207,8 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServiceSignHandler.ServeHTTP(w, r)
 		case LocalAgentServiceGetStatusProcedure:
 			localAgentServiceGetStatusHandler.ServeHTTP(w, r)
+		case LocalAgentServiceSetExitProcedure:
+			localAgentServiceSetExitHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -205,4 +232,8 @@ func (UnimplementedLocalAgentServiceHandler) Sign(context.Context, *connect.Requ
 
 func (UnimplementedLocalAgentServiceHandler) GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.GetStatus is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) SetExit(context.Context, *connect.Request[v1.SetExitRequest]) (*connect.Response[v1.SetExitResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.SetExit is not implemented"))
 }

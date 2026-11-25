@@ -125,6 +125,15 @@ func (s *Socket) Sign(ctx context.Context, purpose sign.Purpose, msg proto.Messa
 	return resp.Msg.GetSigned(), nil
 }
 
+// SetExit selects the exit node of this device (plans/24): a name, off, or default.
+func (s *Socket) SetExit(ctx context.Context, selection string) (*localv1.LocalExit, error) {
+	resp, err := s.local.SetExit(ctx, connect.NewRequest(&localv1.SetExitRequest{Selection: selection}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetExit(), nil
+}
+
 func (s *Socket) Status(ctx context.Context) (*localv1.GetStatusResponse, error) {
 	resp, err := s.local.GetStatus(ctx, connect.NewRequest(&localv1.GetStatusRequest{}))
 	if err != nil {

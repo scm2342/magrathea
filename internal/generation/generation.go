@@ -223,6 +223,15 @@ type Local struct {
 	ControlGroup  string // group that can use the control socket; empty: only the owner
 	TunDev        string
 	LogLevel      string
+	// Exit is the exit node that this device uses (plans/24), or nil: the unsafe routes 0.0.0.0/0 and ::/0 through it
+	// without a route in the kernel (`magrathea nebula` makes the full tunnel), and the mark of the Nebula packets.
+	Exit *ExitRoute
+}
+
+// ExitRoute is the exit node of a device: its overlay addresses (empty: not that IP version), and the mark.
+type ExitRoute struct {
+	IP4, IP6 string
+	Mark     int
 }
 
 // Complete adds the local parts to the Nebula configuration of the server (YAML) and returns the file.
@@ -251,6 +260,17 @@ func Complete(serverYAML []byte, l Local) ([]byte, error) {
 	}
 	if l.LogLevel != "" {
 		section("logging")["level"] = l.LogLevel
+	}
+	if e := l.Exit; e != nil {
+		tun := section("tun")
+		routes, _ := tun["unsafe_routes"].([]any)
+		for _, r := range []struct{ route, via string }{{"0.0.0.0/0", e.IP4}, {"::/0", e.IP6}} {
+			if r.via != "" {
+				routes = append(routes, map[string]any{"route": r.route, "via": r.via, "install": false})
+			}
+		}
+		tun["unsafe_routes"] = routes
+		section("listen")["so_mark"] = e.Mark
 	}
 	return yaml.Marshal(cfg)
 }

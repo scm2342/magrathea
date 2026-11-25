@@ -36,6 +36,7 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 			cancel()
 		}
 	}
+	out.Exit = exitStatus(a.currentBundle(), a.exitSelection())
 	host, _ := os.ReadFile(a.path("current", "host.crt"))
 	for _, kind := range []string{"operational", "bootstrap"} {
 		pemBytes, err := os.ReadFile(a.path("current", kind+".crt"))

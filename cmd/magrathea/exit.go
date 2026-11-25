@@ -1,0 +1,92 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/admin"
+)
+
+const exitUsage = `usage: magrathea exit [-socket <agent socket>] [use <name>|off|default]
+
+Without a command: the exit node offer of this device and the exit node in use (plans/24).
+  use <name>   send the internet traffic of this device through this exit node
+  use off      no exit node (not possible when the admin set the mode required)
+  use default  the default of the mode: none for optional, the first exit node for default-on and required
+`
+
+// exitMain runs `magrathea exit` through the agent socket: the selection is stored on the device (question 104).
+func exitMain(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("magrathea exit", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	socket := fs.String("socket", defaultSocket, "agent socket")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	rest := fs.Args()
+	if len(rest) != 0 && (len(rest) != 2 || rest[0] != "use") {
+		fmt.Fprint(stderr, exitUsage)
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	s, err := admin.DialSocket(ctx, *socket)
+	if err != nil {
+		fmt.Fprintf(stderr, "magrathea exit: agent socket %s: %v (is the agent running, and are you in its group?)\n", *socket, err)
+		return 1
+	}
+	var e *localv1.LocalExit
+	if len(rest) == 2 {
+		e, err = s.SetExit(ctx, rest[1])
+	} else {
+		var st *localv1.GetStatusResponse
+		if st, err = s.Status(ctx); err == nil {
+			e = st.GetExit()
+		}
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "magrathea exit: %v\n", err)
+		return 1
+	}
+	for _, l := range exitLines(e) {
+		fmt.Fprintln(stdout, l)
+	}
+	return 0
+}
+
+// exitLines describes the exit node of the device (also `magrathea status`).
+func exitLines(e *localv1.LocalExit) []string {
+	if e.GetMode() == "" || e.GetMode() == "off" && len(e.GetExitNodes()) == 0 {
+		line := "Exit node:   none"
+		if e.GetReason() != "" {
+			line += " (" + e.GetReason() + ")"
+		}
+		return []string{line}
+	}
+	active := "none"
+	if e.GetActive() != "" {
+		active = e.GetActive()
+	} else if e.GetReason() != "" {
+		active += " (" + e.GetReason() + ")"
+	}
+	sel := e.GetSelection()
+	if sel == "" {
+		sel = "default"
+	}
+	opts := []string{"mode " + e.GetMode(), "selection " + sel}
+	if e.GetKillSwitch() {
+		opts = append(opts, "kill switch on")
+	}
+	if e.GetBlockLocalNetwork() {
+		opts = append(opts, "local network through the exit node")
+	}
+	return []string{
+		"Exit node:   " + active,
+		"             offered: " + strings.Join(e.GetExitNodes(), ", ") + "; " + strings.Join(opts, ", "),
+	}
+}

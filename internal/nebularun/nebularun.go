@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"time"
@@ -83,7 +84,8 @@ func Main(args []string, build string) int {
 		go k.Run(ctrl.Context())
 	}
 	// A subnet gateway (plans/24): forwarding, NAT and the site block from routing.json next to the configuration.
-	g := &gateway.Keeper{Path: filepath.Join(filepath.Dir(*configPath), gateway.FileName), Log: l}
+	g := &gateway.Keeper{Path: filepath.Join(filepath.Dir(*configPath), gateway.FileName), Log: l,
+		Tunnels: tunnels{ctrl}}
 	go g.Run(ctrl.Context())
 	go ctrl.ShutdownBlock()
 	notifyReady()
@@ -97,6 +99,12 @@ func Main(args []string, build string) int {
 	l.Info("Goodbye")
 	return 0
 }
+
+// tunnels is the view of the gateway keeper on Nebula: the tunnel to the exit node (plans/24).
+type tunnels struct{ c *nebula.Control }
+
+func (t tunnels) Up(addr netip.Addr) bool { return t.c.GetHostInfoByVpnAddr(addr, false) != nil }
+func (t tunnels) Connect(addr netip.Addr) { t.c.CreateTunnel(addr) }
 
 func ctl(configPath string, args []string) int {
 	if len(args) == 0 {

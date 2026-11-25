@@ -15,6 +15,7 @@ import (
 	"github.com/scm2342/magrathea/internal/resolved"
 	"github.com/scm2342/magrathea/internal/zone"
 
+	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/slackhq/nebula/cert"
 )
@@ -102,6 +103,27 @@ func statusMain(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "Nebula:      not reachable (%v)\n", err)
 	}
 	fmt.Fprintf(stdout, "DNS:         %s\n", dnsLine(filepath.Join(*dir, "current", zone.FileName)))
+	if b, err := os.ReadFile(filepath.Join(*dir, "current", gateway.FileName)); err == nil {
+		if f, err := gateway.Parse(b); err == nil {
+			if ft := f.FullTunnel; ft != nil {
+				line := "Exit node:   " + ft.Exit + " (the full tunnel; magrathea exit shows the offer"
+				if ft.KillSwitch {
+					line += ", kill switch on"
+				}
+				fmt.Fprintln(stdout, line+")")
+			}
+			if len(f.Routes) > 0 || f.Exit {
+				var names []string
+				for _, r := range f.Routes {
+					names = append(names, r.Name)
+				}
+				if f.Exit {
+					names = append(names, "exit node")
+				}
+				fmt.Fprintf(stdout, "Gateway:     %s\n", strings.Join(names, ", "))
+			}
+		}
+	}
 	if pid, ok := alive(filepath.Join(*dir, "run", "up.pid")); ok {
 		fmt.Fprintf(stdout, "Mode:        magrathea up (pid %d)\n", pid)
 	}

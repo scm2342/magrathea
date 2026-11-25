@@ -90,7 +90,8 @@ production networks yet.
 - The server host needs a public address or host name, TCP 4242 (API) and UDP 4242 (Nebula) open.
 - The TUN device (`/dev/net/tun`) and `CAP_NET_ADMIN` for Nebula.
 - For the overlay DNS (optional): systemd-resolved, and polkit for the systemd installation.
-- For a subnet gateway (optional, release 0.7): the program `nft` (nftables) and a kernel with nftables and NAT.
+- For a subnet gateway or an exit node, and on a device that uses an exit node (optional, release 0.7): the
+  programs `nft` (nftables) and `ip` (iproute2), and a kernel with nftables and NAT.
 - An authenticator app (TOTP) for the owner.
 
 ## Installation
@@ -504,6 +505,7 @@ works only when all nodes have the new version. Until then, Magrathea refuses th
 | Show the policy | `magrathea admin policy show` |
 | Names in the overlay zone (admin records A, AAAA, CNAME; refer to [Overlay DNS](#overlay-dns)) | `magrathea admin dns record add -name gitlab -type A -value 10.87.0.30`, `magrathea admin dns record list`, `magrathea admin dns record remove gitlab` |
 | Routes to site networks through gateways (release 0.7; refer to [Subnet gateways](#subnet-gateways-release-07-in-development)) | `magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway gw1`, `magrathea admin route list`, `magrathea admin route remove office` |
+| Exit nodes: offer them, select one on a device (release 0.7; refer to [Exit nodes](#exit-nodes-release-07-in-development)) | `magrathea admin exit put -name eu-1 -device exit1`, `magrathea admin exit offer -group remote -mode optional -exits eu-1`, `magrathea exit use eu-1` |
 | Change sets that wait for a second admin (four-eyes) | `magrathea change list -proposed`, `magrathea change show <ID>`, `magrathea change approve <ID>` or `magrathea change reject <ID>` |
 | A proposal in conflict (another change came first): propose it again at the current revision, review and approve it | `magrathea change rebase <ID>`, then `magrathea change approve <new ID>` |
 | Break-glass: approve a high or critical change alone, as an owner, when no second admin is available (all admins see an alert) | `magrathea change approve -root-key /media/usb/magrathea-root.key <ID>` |
@@ -559,6 +561,33 @@ magrathea admin route list
   the groups of the gateway: give a gateway a profile with few groups. On a device of a user, the user controls
   the block.
 - `-routed`: no NAT; the site network needs a route to the overlay network through the gateways.
+
+### Exit nodes (release 0.7, in development)
+
+An **exit node** sends the internet traffic of other devices (a full tunnel). The admin offers exit nodes to a
+profile or a group; the user selects one. The VM test `routing` covers it on NixOS (Linux only).
+
+```sh
+magrathea admin exit put -name eu-1 -device exit1                              # high
+magrathea admin exit offer -group remote -mode default-on -exits eu-1          # high
+echo 'allow from group:remote to exit:eu-1 any' >> net.mgpolicy
+magrathea admin policy set net.mgpolicy
+magrathea exit                 # on a device: the offer and the exit node in use
+magrathea exit use eu-1        # or: use off, use default
+```
+
+- Modes: `off`; `optional` (the user selects an exit node, default none); `default-on` (the first offered exit node,
+  the user can turn it off); `required` (the user can not turn it off; a compliance setting, not a security
+  control). The strongest offer of the profile and the groups of a device decides.
+- `exit:<name>` gives access to the public address ranges only, never to the private networks of the exit node
+  (its LAN, link-local, the metadata service of a cloud). The exit node also blocks them.
+- On the device, `magrathea nebula` makes a route table (4647) with the default route through the Nebula interface
+  and the rules of WireGuard: Nebula marks its own packets (`0x4d47`), so that they do not go into the tunnel. The
+  local network does not go through the exit node, unless the offer has `-block-local-network`.
+- The kill switch (`-kill-switch on`; default on for `required`): an nftables chain blocks all traffic outside the
+  tunnel, except Nebula, DHCP and the local network. Without the kill switch, the traffic goes directly when the
+  exit node is not reachable for 30 seconds, and through it again when it is reachable.
+- It needs the programs `ip` (iproute2) and `nft` (the NixOS module adds them).
 
 ### The MCP server
 

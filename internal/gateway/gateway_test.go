@@ -15,6 +15,8 @@ type fakeSystem struct {
 	table   string // empty: no table
 	sysctls map[string]string
 	calls   []string
+	rules   map[string][]string // by version (-4, -6)
+	routes  map[string]bool     // the default route of the table, by version
 }
 
 func (f *fakeSystem) Nft(_ context.Context, stdin string, args ...string) (string, error) {
@@ -35,6 +37,33 @@ func (f *fakeSystem) Nft(_ context.Context, stdin string, args ...string) (strin
 		return "", nil
 	}
 	return "", os.ErrInvalid
+}
+
+// IP keeps the rules of each version as lines "<pref>:\t<args>" and the routes of the table.
+func (f *fakeSystem) IP(_ context.Context, args ...string) (string, error) {
+	f.calls = append(f.calls, "ip "+strings.Join(args, " "))
+	if f.rules == nil {
+		f.rules, f.routes = map[string][]string{}, map[string]bool{}
+	}
+	fam, rest := args[0], args[1:]
+	switch strings.Join(rest[:2], " ") {
+	case "rule show":
+		return strings.Join(f.rules[fam], "\n"), nil
+	case "rule add":
+		f.rules[fam] = append(f.rules[fam], rest[3]+":\t"+strings.Join(rest[4:], " ")+" ")
+	case "rule del":
+		for i, l := range f.rules[fam] {
+			if strings.HasPrefix(l, rest[3]+":") {
+				f.rules[fam] = append(f.rules[fam][:i:i], f.rules[fam][i+1:]...)
+				break
+			}
+		}
+	case "route replace":
+		f.routes[fam] = true
+	case "route flush":
+		f.routes[fam] = false
+	}
+	return "", nil
 }
 
 func (f *fakeSystem) ReadSysctl(path string) (string, error) { return f.sysctls[path], nil }

@@ -94,10 +94,21 @@ routing.md`) verified the method on Linux.
   its private networks (the ranges above, and IPv6 outside `2000::/3`; a route of the same device can permit one),
   with NAT to all other interfaces, and blocks new connections into the overlay. Forwarding for IPv4 and IPv6.
 - **CLI**: `magrathea admin exit list|put|remove|offer`.
-- **Device** (0.7b2): `magrathea exit use <name>|off` and `magrathea exit` (stored on the device); the agent adds
-  the unsafe routes `0.0.0.0/0` and `::/0` through the selected exit node (`install: false`) and `listen.so_mark`
-  to the Nebula configuration; `magrathea nebula` makes the route table and the rules of the spike, the block of the
-  local network, and the kill switch.
+- **Device** (0.7b2): `magrathea exit use <name>|off|default` and `magrathea exit` through the agent socket; the
+  selection is in `agent.json`. `off` is refused for `required`; a selection that is not offered any more falls
+  back to the default of the mode (`optional`: none; `default-on`, `required`: the first offered exit node). The
+  agent adds the unsafe routes `0.0.0.0/0` and `::/0` through the exit node (`install: false`) and
+  `listen.so_mark` (`0x4d47`) to the Nebula configuration, and the full tunnel to `routing.json`.
+- **Full tunnel** (`magrathea nebula`, with `ip`): route table 4647 with the default route through the Nebula
+  interface; the rules `table main suppress_prefixlength 0` (pref 5208) and `not fwmark 0x4d47 table 4647` (pref
+  5209, installed last and removed first: spike routing, E0). With `block_local_network`, the private networks
+  (RFC 1918, `100.64.0.0/10`, ULA) also go to the table (pref 5207); link-local stays local. At the start,
+  `magrathea nebula` removes old rules of a full tunnel.
+- **Kill switch**: an output chain in the table `inet magrathea` drops all traffic that does not go to the Nebula
+  interface, except the marked packets of Nebula, loopback, DHCP, the neighbor discovery and (unless blocked) the
+  local network. The rules stay when the exit node is not reachable. Without the kill switch, `magrathea nebula`
+  removes the rules when Nebula has no tunnel to the exit node for 30 seconds (and starts a handshake each step),
+  and installs them again when the tunnel is there.
 
 ## Steps of 0.7
 

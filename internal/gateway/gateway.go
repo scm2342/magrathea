@@ -27,12 +27,33 @@ const FileName = "routing.json"
 // Table is the nftables table of Magrathea (family inet).
 const Table = "magrathea"
 
+// The full tunnel through an exit node (plans/24, spike routing): Nebula marks its own packets (listen.so_mark);
+// the rules send the other traffic to the route table, whose default route is the Nebula interface.
+const (
+	Mark       = 0x4d47 // "MG"
+	RouteTable = 4647
+	prefBlock  = 5207 // the local network into the tunnel (block_local_network)
+	prefMain   = 5208 // the main table without its default routes
+	prefTunnel = 5209 // all unmarked traffic into the route table
+)
+
 // File is the content of routing.json: the routes of this host as a gateway.
 type File struct {
 	Dev     string   `json:"dev"`               // the Nebula interface
 	Overlay []string `json:"overlay,omitempty"` // the overlay networks (the sources of the NAT)
 	Routes  []Route  `json:"routes,omitempty"`
 	Exit    bool     `json:"exit,omitempty"` // an exit node: forward to the public address ranges, with NAT
+	// FullTunnel: this device sends its traffic through an exit node (plans/24).
+	FullTunnel *FullTunnel `json:"full_tunnel,omitempty"`
+}
+
+// FullTunnel is the exit node that a device uses.
+type FullTunnel struct {
+	Exit              string `json:"exit"`
+	IP4               string `json:"ip4,omitempty"` // the overlay addresses of the exit node
+	IP6               string `json:"ip6,omitempty"`
+	KillSwitch        bool   `json:"kill_switch,omitempty"`
+	BlockLocalNetwork bool   `json:"block_local_network,omitempty"`
 }
 
 // Route is one route of the gateway.
@@ -62,6 +83,16 @@ func Parse(b []byte) (*File, error) {
 	for _, s := range f.Overlay {
 		if _, err := canonical(s); err != nil {
 			return nil, err
+		}
+	}
+	if ft := f.FullTunnel; ft != nil {
+		if !labelRE.MatchString(ft.Exit) {
+			return nil, fmt.Errorf("routing.json: exit node %q", ft.Exit)
+		}
+		a4, err4 := netip.ParseAddr(ft.IP4)
+		a6, err6 := netip.ParseAddr(ft.IP6)
+		if (ft.IP4 != "" && (err4 != nil || !a4.Is4())) || (ft.IP6 != "" && (err6 != nil || !a6.Is6())) || ft.IP4+ft.IP6 == "" {
+			return nil, fmt.Errorf("routing.json: exit node addresses %q %q", ft.IP4, ft.IP6)
 		}
 	}
 	for _, r := range f.Routes {
@@ -132,51 +163,67 @@ func (f *File) Script(markers []string) (script string, v4, v6 bool) {
 	dev := `"` + f.Dev + `"`
 	var b strings.Builder
 	fmt.Fprintf(&b, "table inet %s\ndelete table inet %s\ntable inet %s {\n", Table, Table, Table)
-	b.WriteString("\tchain forward {\n\t\ttype filter hook forward priority filter; policy accept;\n")
-	// Replies always pass (plans/10); the traffic from the overlay goes only to the networks of the routes (the
-	// Nebula firewall of the gateway already checked the policy), and new connections from the site are blocked.
-	b.WriteString("\t\tct state established,related accept\n")
-	if len(all4) > 0 {
-		fmt.Fprintf(&b, "\t\tiifname %s ip daddr %s accept\n", dev, set(all4))
-	}
-	if len(all6) > 0 {
-		fmt.Fprintf(&b, "\t\tiifname %s ip6 daddr %s accept\n", dev, set(all6))
-	}
-	if f.Exit {
-		// An exit node (ADR-0027): not to its own private networks (a route above can permit them), else all.
-		v4, v6 := families(prefixStrings(policy.NotPublic()))
-		fmt.Fprintf(&b, "\t\tiifname %s ip daddr %s counter drop\n", dev, set(v4))
-		fmt.Fprintf(&b, "\t\tiifname %s ip6 daddr %s counter drop\n", dev, set(v6))
-		fmt.Fprintf(&b, "\t\tiifname %s accept\n", dev)
-	}
-	fmt.Fprintf(&b, "\t\tiifname %s counter drop\n", dev)
-	if len(site4) > 0 {
-		fmt.Fprintf(&b, "\t\toifname %s ip saddr %s accept\n", dev, set(site4))
-	}
-	if len(site6) > 0 {
-		fmt.Fprintf(&b, "\t\toifname %s ip6 saddr %s accept\n", dev, set(site6))
-	}
-	fmt.Fprintf(&b, "\t\toifname %s counter drop\n\t}\n", dev)
-	// NAT: the hosts of the site see the address of the gateway (in postrouting, the input interface is not known:
-	// the source is an overlay address).
-	b.WriteString("\tchain postrouting {\n\t\ttype nat hook postrouting priority srcnat; policy accept;\n")
-	if f.Exit {
-		// All traffic from the overlay to other interfaces (the sets of the routes would overlap 0.0.0.0/0).
-		nat4, nat6 = nil, nil
-		if len(ov4) > 0 {
-			fmt.Fprintf(&b, "\t\tip saddr %s oifname != %s masquerade\n", set(ov4), dev)
+	if len(f.Routes) > 0 || f.Exit {
+		b.WriteString("\tchain forward {\n\t\ttype filter hook forward priority filter; policy accept;\n")
+		// Replies always pass (plans/10); the traffic from the overlay goes only to the networks of the routes (the
+		// Nebula firewall of the gateway already checked the policy), and new connections from the site are blocked.
+		b.WriteString("\t\tct state established,related accept\n")
+		if len(all4) > 0 {
+			fmt.Fprintf(&b, "\t\tiifname %s ip daddr %s accept\n", dev, set(all4))
 		}
-		if len(ov6) > 0 {
-			fmt.Fprintf(&b, "\t\tip6 saddr %s oifname != %s masquerade\n", set(ov6), dev)
+		if len(all6) > 0 {
+			fmt.Fprintf(&b, "\t\tiifname %s ip6 daddr %s accept\n", dev, set(all6))
 		}
+		if f.Exit {
+			// An exit node (ADR-0027): not to its own private networks (a route above can permit them), else all.
+			v4, v6 := families(prefixStrings(policy.NotPublic()))
+			fmt.Fprintf(&b, "\t\tiifname %s ip daddr %s counter drop\n", dev, set(v4))
+			fmt.Fprintf(&b, "\t\tiifname %s ip6 daddr %s counter drop\n", dev, set(v6))
+			fmt.Fprintf(&b, "\t\tiifname %s accept\n", dev)
+		}
+		fmt.Fprintf(&b, "\t\tiifname %s counter drop\n", dev)
+		if len(site4) > 0 {
+			fmt.Fprintf(&b, "\t\toifname %s ip saddr %s accept\n", dev, set(site4))
+		}
+		if len(site6) > 0 {
+			fmt.Fprintf(&b, "\t\toifname %s ip6 saddr %s accept\n", dev, set(site6))
+		}
+		fmt.Fprintf(&b, "\t\toifname %s counter drop\n\t}\n", dev)
+		// NAT: the hosts of the site see the address of the gateway (in postrouting, the input interface is not known:
+		// the source is an overlay address).
+		b.WriteString("\tchain postrouting {\n\t\ttype nat hook postrouting priority srcnat; policy accept;\n")
+		if f.Exit {
+			// All traffic from the overlay to other interfaces (the sets of the routes would overlap 0.0.0.0/0).
+			nat4, nat6 = nil, nil
+			if len(ov4) > 0 {
+				fmt.Fprintf(&b, "\t\tip saddr %s oifname != %s masquerade\n", set(ov4), dev)
+			}
+			if len(ov6) > 0 {
+				fmt.Fprintf(&b, "\t\tip6 saddr %s oifname != %s masquerade\n", set(ov6), dev)
+			}
+		}
+		if len(nat4) > 0 && len(ov4) > 0 {
+			fmt.Fprintf(&b, "\t\tip saddr %s ip daddr %s oifname != %s masquerade\n", set(ov4), set(nat4), dev)
+		}
+		if len(nat6) > 0 && len(ov6) > 0 {
+			fmt.Fprintf(&b, "\t\tip6 saddr %s ip6 daddr %s oifname != %s masquerade\n", set(ov6), set(nat6), dev)
+		}
+		b.WriteString("\t}\n")
 	}
-	if len(nat4) > 0 && len(ov4) > 0 {
-		fmt.Fprintf(&b, "\t\tip saddr %s ip daddr %s oifname != %s masquerade\n", set(ov4), set(nat4), dev)
+	if f.killSwitch() {
+		// The kill switch (plans/10): no traffic of this device leaves outside the tunnel, except the packets of
+		// Nebula (marked), DHCP, the neighbor discovery and, unless it is blocked, the local network.
+		b.WriteString("\tchain output {\n\t\ttype filter hook output priority filter; policy accept;\n")
+		fmt.Fprintf(&b, "\t\toifname \"lo\" accept\n\t\tmeta mark 0x%x accept\n\t\toifname %s accept\n", Mark, dev)
+		b.WriteString("\t\tudp dport { 67, 68, 546, 547 } accept\n")
+		b.WriteString("\t\ticmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept\n")
+		if !f.FullTunnel.BlockLocalNetwork {
+			v4, _ := families(prefixStrings(policy.NotPublic()))
+			fmt.Fprintf(&b, "\t\tip daddr %s accept\n", set(v4))
+			b.WriteString("\t\tip6 daddr { fc00::/7, fe80::/10, ff00::/8 } accept\n")
+		}
+		b.WriteString("\t\tcounter drop\n\t}\n")
 	}
-	if len(nat6) > 0 && len(ov6) > 0 {
-		fmt.Fprintf(&b, "\t\tip6 saddr %s ip6 daddr %s oifname != %s masquerade\n", set(ov6), set(nat6), dev)
-	}
-	b.WriteString("\t}\n")
 	for _, m := range markers {
 		fmt.Fprintf(&b, "\tchain %s {\n\t}\n", m)
 	}
@@ -203,6 +250,7 @@ type System interface {
 	Nft(ctx context.Context, stdin string, args ...string) (string, error)
 	ReadSysctl(path string) (string, error)
 	WriteSysctl(path, value string) error
+	IP(ctx context.Context, args ...string) (string, error)
 }
 
 // Host is the System of the real host: the nft program (in PATH) and /proc/sys. CAP_NET_ADMIN is sufficient for
@@ -231,12 +279,17 @@ func (Host) WriteSysctl(path, value string) error {
 // Keeper keeps the nftables table and the forwarding equal to routing.json. Another program can remove the table
 // (for example a firewall that flushes the full ruleset): each step checks that the table is there.
 type Keeper struct {
-	Path     string // routing.json
-	Sys      System
-	Log      *slog.Logger
-	Interval time.Duration // default 10 s
-	last     string        // the last script that was applied
-	owned    []string      // the markers of the last script: also when another program removed the table
+	Path      string // routing.json
+	Sys       System
+	Log       *slog.Logger
+	Interval  time.Duration // default 10 s
+	last      string        // the last script that was applied
+	owned     []string      // the markers of the last script: also when another program removed the table
+	Tunnels   Tunnels       // nil: the keeper assumes a tunnel to the exit node
+	exitOn    string        // the exit node of the installed full tunnel
+	exitKey   string        // its settings (the exit node, its addresses, block_local_network)
+	cleaned   bool          // the rules of a full tunnel were removed (once after the start)
+	downSince time.Time     // since then, no tunnel to the exit node
 }
 
 // markers returns the marker chains of the table (empty: no table).
@@ -266,13 +319,25 @@ func (k *Keeper) Step(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// The kill switch first (it blocks), then the routes of the full tunnel.
+	if err := k.table(ctx, f); err != nil {
+		return err
+	}
+	return k.tunnel(ctx, f)
+}
+
+// killSwitch reports whether the file needs the output chain of the kill switch.
+func (f *File) killSwitch() bool { return f.FullTunnel != nil && f.FullTunnel.KillSwitch }
+
+// table keeps the nftables table and the forwarding.
+func (k *Keeper) table(ctx context.Context, f *File) error {
 	exists, markers := k.markers(ctx)
 	for _, m := range k.owned {
 		if !slices.Contains(markers, m) {
 			markers = append(markers, m)
 		}
 	}
-	if len(f.Routes) == 0 && !f.Exit {
+	if len(f.Routes) == 0 && !f.Exit && !f.killSwitch() {
 		if !exists && len(markers) == 0 {
 			k.last = ""
 			return nil
@@ -287,7 +352,7 @@ func (k *Keeper) Step(ctx context.Context) error {
 				return err
 			}
 		}
-		k.Log.Info("gateway: no routes; nftables table removed", "forwarding_off", strings.Join(markers, " "))
+		k.Log.Info("gateway: no routes and no kill switch; nftables table removed", "forwarding_off", strings.Join(markers, " "))
 		k.last, k.owned = "", nil
 		return nil
 	}
@@ -342,7 +407,8 @@ func (k *Keeper) Step(ctx context.Context) error {
 		for _, r := range f.Routes {
 			names = append(names, r.Name)
 		}
-		k.Log.Info("gateway: forwarding, NAT and the site block set", "routes", strings.Join(names, " "), "exit_node", f.Exit)
+		k.Log.Info("gateway: forwarding, NAT and the site block set", "routes", strings.Join(names, " "), "exit_node", f.Exit,
+			"kill_switch", f.killSwitch())
 	}
 	k.last, k.owned = script, markers
 	return nil

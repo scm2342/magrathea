@@ -34,8 +34,12 @@ let
     inherit description;
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
-    # nft: forwarding, NAT and the site block of a subnet gateway (routing.json, plans/24).
-    path = [ pkgs.nftables ];
+    # nft and ip: forwarding, NAT and the site block of a subnet gateway or an exit node, the full tunnel through an
+    # exit node (routing.json, plans/24).
+    path = [
+      pkgs.nftables
+      pkgs.iproute2
+    ];
     serviceConfig = {
       ExecStart = "${bin} nebula -config ${base}/current/nebula.yml";
       ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";

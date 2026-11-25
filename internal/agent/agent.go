@@ -57,6 +57,8 @@ type State struct {
 	// FailedConfigHash (hex) is a configuration that failed the dead-man check (plans/18). The agent does not
 	// apply it again; the long-poll waits for another configuration.
 	FailedConfigHash string `json:"failed_config_hash,omitempty"`
+	// Exit is the exit node selection of the user (plans/24): a name, "off", or empty (the default of the mode).
+	Exit string `json:"exit,omitempty"`
 }
 
 // Options configure the agent.
@@ -91,6 +93,7 @@ type Agent struct {
 	stub  *zone.Stub                           // the stub resolver of the overlay zone (plans/21)
 	// reloadPending: the last reload of Nebula failed (Nebula was starting); keepReloaded tries again.
 	reloadPending atomic.Bool
+	genMu         sync.Mutex // one writeGeneration at a time (the loop, and SetExit from the socket)
 	unsafeTry     time.Time               // the last renewal for the unsafe networks of a gateway (plans/24)
 	dnsCh         chan struct{}           // a new dns.json
 	lastNode      atomic.Value            // string: the server node of the last successful API call (plans/23)
@@ -284,13 +287,20 @@ const bootstrapMargin = 2 * time.Minute
 // host certificate is the operational certificate while it is usable, else the bootstrap certificate (spike
 // two-certs).
 func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
+	a.genMu.Lock()
+	defer a.genMu.Unlock()
 	host := c.operational
 	if !usable(c.operational, a.opt.Now(), bootstrapMargin) {
 		host = c.bootstrap
 	}
-	yml, err := generation.Complete(b.GetNebulaConfig(), generation.Local{
+	exit, _ := exitChoice(b.GetExitOffer(), a.exitSelection())
+	local := generation.Local{
 		CA: a.gens.CurrentPath("ca.crt"), Cert: a.gens.CurrentPath("host.crt"), Key: a.path("keys", "nebula.key"),
-		ControlSocket: a.opt.NebulaSocket, ControlGroup: a.opt.NebulaGroup, TunDev: a.opt.TunDev, LogLevel: a.opt.LogLevel})
+		ControlSocket: a.opt.NebulaSocket, ControlGroup: a.opt.NebulaGroup, TunDev: a.opt.TunDev, LogLevel: a.opt.LogLevel}
+	if exit != nil {
+		local.Exit = &generation.ExitRoute{IP4: exit.GetIp4(), IP6: exit.GetIp6(), Mark: gateway.Mark}
+	}
+	yml, err := generation.Complete(b.GetNebulaConfig(), local)
 	if err != nil {
 		return 0, err
 	}
@@ -354,6 +364,11 @@ func (a *Agent) routingFile(b *apiv1.ConfigBundle, host []byte) *gateway.File {
 	for _, r := range b.GetGatewayRoutes() {
 		f.Routes = append(f.Routes, gateway.Route{Name: r.GetName(), CIDRs: r.GetCidrs(), Routed: r.GetRouted(),
 			SiteConnections: r.GetSiteConnections()})
+	}
+	if e, _ := exitChoice(b.GetExitOffer(), a.exitSelection()); e != nil {
+		o := b.GetExitOffer()
+		f.FullTunnel = &gateway.FullTunnel{Exit: e.GetName(), IP4: e.GetIp4(), IP6: e.GetIp6(), KillSwitch: o.GetKillSwitch(),
+			BlockLocalNetwork: o.GetBlockLocalNetwork()}
 	}
 	return f
 }
