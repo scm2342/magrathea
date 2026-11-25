@@ -105,6 +105,8 @@ loop:
   long-poll the configuration version from any node in the manifest (signed requests, 16)
   new configuration or new manifest → new generation → apply with the dead-man check
   operational certificate older than 1/4 of its lifetime (+ random delay) → renew
+  the configuration has other groups (cert_groups, 01) or other unsafe networks (a gateway or an exit node, 24)
+      than the operational certificate → renew at once (at most once each minute)
   renewal fails and the operational certificate expires in less than 2 min + clock error
       → install the bootstrap certificate (spike two-certs), continue the renewal through it
   bootstrap certificate older than 1/2 of its lifetime → renew it with the next renewal (02)

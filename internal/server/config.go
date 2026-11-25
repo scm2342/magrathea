@@ -241,6 +241,9 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 			b.GatewayRoutes = gateways[h.ID]
 			b.ExitNode = exitHosts[h.ID]
 			b.ExitOffer = offers[h.ID]
+			if h.Device != "" {
+				b.CertGroups = slices.Sorted(slices.Values(h.Groups))
+			}
 		}
 		for _, node := range nodes {
 			b.ServerNodes = append(b.ServerNodes, &apiv1.ServerNodeAddress{NodeId: node.id, Ip4: node.ip4})

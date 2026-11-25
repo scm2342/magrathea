@@ -1450,6 +1450,10 @@ func TestExitOffer(t *testing.T) {
 		o.GetExitNodes()[0].GetIp4() == "" || o.GetExitNodes()[0].GetIp6() == "" {
 		t.Errorf("offer: %v", o)
 	}
+	// The groups of the operational certificate (plans/01): the agent renews at once for a new group.
+	if g := snap.bundles[laptop.id].GetCertGroups(); !slices.Contains(g, "remote") || !slices.IsSorted(g) {
+		t.Errorf("cert groups of the laptop: %v", g)
+	}
 	if !snap.bundles[exit.id].GetExitNode() || snap.bundles[laptop.id].GetExitNode() {
 		t.Error("exit_node flag")
 	}

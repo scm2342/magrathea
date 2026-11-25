@@ -95,6 +95,9 @@ message ConfigBundle {
   bool exit_node = 10;
   // The exit node offer for this device: the mode and the exit nodes that the policy lets it use (plans/24).
   ExitOffer exit_offer = 11;
+  // The groups of the operational certificate of this device, sorted (plans/01: a change of the groups gives a new
+  // certificate): the agent renews at once when its certificate has other groups.
+  repeated string cert_groups = 12;
 }
 
 message ExitOffer {

@@ -63,3 +63,38 @@ func TestUnsafeMatch(t *testing.T) {
 		}
 	}
 }
+
+// TestGroupsMatch: the agent renews when the groups of the bundle differ from its certificate (plans/01).
+func TestGroupsMatch(t *testing.T) {
+	now := time.Now()
+	ca, err := pki.NewCA("test", 24*time.Hour, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, _, err := pki.NewNebulaKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := ca.Issue(pki.HostCertRequest{Name: "laptop", Networks: []netip.Prefix{netip.MustParsePrefix("10.87.0.5/16")},
+		Groups: []string{pki.GroupMember, "u:alice"}, PublicKey: pub, Lifetime: time.Hour}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemBytes, err := c.MarshalPEM()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		groups []string
+		want   bool
+	}{
+		"older server node": {nil, true},
+		"same":              {[]string{pki.GroupMember, "u:alice"}, true},
+		"new group":         {[]string{pki.GroupMember, "remote", "u:alice"}, false},
+		"group removed":     {[]string{pki.GroupMember}, false},
+	} {
+		if got := groupsMatch(pemBytes, &apiv1.ConfigBundle{CertGroups: tc.groups}); got != tc.want {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+}

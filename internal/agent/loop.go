@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"net/netip"
+	"slices"
 	"strconv"
 	"time"
 
@@ -224,11 +225,18 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 	// A certificate of a removed node (its CA is not in the manifest, plans/23): the other hosts do not trust it.
 	opDue = opDue || a.issuerRemoved(cur.operational)
 	bootDue = bootDue || a.issuerRemoved(cur.bootstrap)
-	// A new or changed gateway (plans/24): its certificate needs the networks of its routes. At most once in
-	// unsafeRetry, so that a node that does not issue them (an older release) does not get a renewal at each step.
-	if !opDue && len(cur.operational) > 0 && now.Sub(a.unsafeTry) >= unsafeRetry && !unsafeMatch(cur.operational, a.currentBundle()) {
-		a.log.Info("the routes of this gateway changed: renewal of the operational certificate")
-		a.unsafeTry, opDue = now, true
+	// New groups (plans/01: a change of the groups gives a new certificate), or a new or changed gateway or exit node
+	// (plans/24: the networks of its routes). At most once in unsafeRetry, so that a node that does not issue them
+	// (an older release) does not get a renewal at each step.
+	if !opDue && len(cur.operational) > 0 && now.Sub(a.unsafeTry) >= unsafeRetry {
+		b := a.currentBundle()
+		if !groupsMatch(cur.operational, b) {
+			a.log.Info("the groups of this device changed: renewal of the operational certificate")
+			a.unsafeTry, opDue = now, true
+		} else if !unsafeMatch(cur.operational, b) {
+			a.log.Info("the routes of this gateway changed: renewal of the operational certificate")
+			a.unsafeTry, opDue = now, true
+		}
 	}
 	if !opDue && !bootDue {
 		return nil
@@ -313,6 +321,19 @@ func unsafeMatch(pemBytes []byte, b *apiv1.ConfigBundle) bool {
 		got[p] = true
 	}
 	return maps.Equal(want, got)
+}
+
+// groupsMatch reports whether the certificate has the groups of the bundle. A bundle without groups (a server node
+// of an older release) matches.
+func groupsMatch(pemBytes []byte, b *apiv1.ConfigBundle) bool {
+	if len(b.GetCertGroups()) == 0 {
+		return true
+	}
+	c, _, err := cert.UnmarshalCertificateFromPEM(pemBytes)
+	if err != nil {
+		return true
+	}
+	return slices.Equal(slices.Sorted(slices.Values(c.Groups())), b.GetCertGroups())
 }
 
 // issuerRemoved reports whether the CA of the certificate is not in the current manifest (RemoveNode, plans/23).

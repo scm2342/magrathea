@@ -579,7 +579,10 @@ type ConfigBundle struct {
 	// address ranges, with NAT.
 	ExitNode bool `protobuf:"varint,10,opt,name=exit_node,json=exitNode,proto3" json:"exit_node,omitempty"`
 	// The exit node offer for this device: the mode and the exit nodes that the policy lets it use (plans/24).
-	ExitOffer     *ExitOffer `protobuf:"bytes,11,opt,name=exit_offer,json=exitOffer,proto3" json:"exit_offer,omitempty"`
+	ExitOffer *ExitOffer `protobuf:"bytes,11,opt,name=exit_offer,json=exitOffer,proto3" json:"exit_offer,omitempty"`
+	// The groups of the operational certificate of this device, sorted (plans/01: a change of the groups gives a new
+	// certificate): the agent renews at once when its certificate has other groups.
+	CertGroups    []string `protobuf:"bytes,12,rep,name=cert_groups,json=certGroups,proto3" json:"cert_groups,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -687,6 +690,13 @@ func (x *ConfigBundle) GetExitNode() bool {
 func (x *ConfigBundle) GetExitOffer() *ExitOffer {
 	if x != nil {
 		return x.ExitOffer
+	}
+	return nil
+}
+
+func (x *ConfigBundle) GetCertGroups() []string {
+	if x != nil {
+		return x.CertGroups
 	}
 	return nil
 }
@@ -1107,7 +1117,7 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\n" +
 	"CertBundle\x12%\n" +
 	"\x0ebootstrap_cert\x18\x01 \x01(\fR\rbootstrapCert\x12)\n" +
-	"\x10operational_cert\x18\x02 \x01(\fR\x0foperationalCert\"\xf4\x03\n" +
+	"\x10operational_cert\x18\x02 \x01(\fR\x0foperationalCert\"\x95\x04\n" +
 	"\fConfigBundle\x12%\n" +
 	"\x0econfig_version\x18\x01 \x01(\x04R\rconfigVersion\x12\x1f\n" +
 	"\vconfig_hash\x18\x02 \x01(\fR\n" +
@@ -1122,7 +1132,9 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\texit_node\x18\n" +
 	" \x01(\bR\bexitNode\x12:\n" +
 	"\n" +
-	"exit_offer\x18\v \x01(\v2\x1b.magrathea.api.v1.ExitOfferR\texitOffer\"\xca\x01\n" +
+	"exit_offer\x18\v \x01(\v2\x1b.magrathea.api.v1.ExitOfferR\texitOffer\x12\x1f\n" +
+	"\vcert_groups\x18\f \x03(\tR\n" +
+	"certGroups\"\xca\x01\n" +
 	"\tExitOffer\x12\x12\n" +
 	"\x04mode\x18\x01 \x01(\tR\x04mode\x12@\n" +
 	"\n" +
