@@ -417,4 +417,26 @@ var stateMigrations = []Migration{
 		) STRICT`,
 		`CREATE INDEX route_gateways_device ON route_gateways (device_id)`,
 	)},
+	// Release 0.7 (plans/24): exit nodes and the offers of the profiles and groups (question 104).
+	{Version: 6, Name: "exit nodes", Up: execAll(
+		`CREATE TABLE exit_nodes (
+			id         TEXT PRIMARY KEY,
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			name       TEXT NOT NULL,
+			device_id  TEXT NOT NULL REFERENCES devices (id),
+			created_ms INTEGER NOT NULL,
+			UNIQUE (network_id, name)
+		) STRICT`,
+		`CREATE INDEX exit_nodes_device ON exit_nodes (device_id)`,
+		`CREATE TABLE exit_offers (
+			network_id          TEXT NOT NULL REFERENCES networks (id),
+			target_kind         TEXT NOT NULL CHECK (target_kind IN ('profile', 'group')),
+			target_id           TEXT NOT NULL,
+			mode                TEXT NOT NULL CHECK (mode IN ('off', 'optional', 'default-on', 'required')),
+			exit_node_ids       TEXT NOT NULL, -- sorted, one ID on each line; empty: none
+			kill_switch         TEXT NOT NULL CHECK (kill_switch IN ('default', 'on', 'off')),
+			block_local_network INTEGER NOT NULL CHECK (block_local_network IN (0, 1)),
+			PRIMARY KEY (network_id, target_kind, target_id)
+		) STRICT`,
+	)},
 }

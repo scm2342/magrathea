@@ -54,6 +54,9 @@ func TestUnsafeMatch(t *testing.T) {
 		"same, other order": {issue("fd10::/64", "192.168.10.0/24"), bundle([]string{"192.168.10.0/24"}, []string{"fd10::/64"}), true},
 		"route removed":     {issue("192.168.10.0/24"), bundle(), false},
 		"route changed":     {issue("192.168.10.0/24"), bundle([]string{"192.168.11.0/24"}), false},
+		"new exit node":     {issue(), &apiv1.ConfigBundle{ExitNode: true}, false},
+		"exit node":         {issue("0.0.0.0/0", "::/0"), &apiv1.ConfigBundle{ExitNode: true}, true},
+		"exit node removed": {issue("0.0.0.0/0", "::/0"), bundle(), false},
 	} {
 		if got := unsafeMatch(c.cert, c.bundle); got != c.want {
 			t.Errorf("%s: %v, want %v", name, got, c.want)

@@ -90,6 +90,25 @@ message ConfigBundle {
   // certificate (the agent renews at once when they differ), and `magrathea nebula` sets IP forwarding, NAT and
   // the block of new connections from the site.
   repeated GatewayRoute gateway_routes = 9;
+  // This host is an exit node (plans/24): `magrathea nebula` forwards the traffic of the overlay to the public
+  // address ranges, with NAT.
+  bool exit_node = 10;
+  // The exit node offer for this device: the mode and the exit nodes that the policy lets it use (plans/24).
+  ExitOffer exit_offer = 11;
+}
+
+message ExitOffer {
+  string mode = 1; // off, optional, default-on, required
+  repeated ExitNodeAddress exit_nodes = 2; // sorted by name
+  bool kill_switch = 3;
+  bool block_local_network = 4;
+  string reason = 5; // why the mode is off (for example: no exit node that the policy permits)
+}
+
+message ExitNodeAddress {
+  string name = 1;
+  string ip4 = 2;
+  string ip6 = 3;
 }
 
 message GatewayRoute {

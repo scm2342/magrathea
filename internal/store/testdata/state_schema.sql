@@ -134,6 +134,31 @@ CREATE TABLE dns_records (
 			UNIQUE (network_id, name, type, value)
 		) STRICT;
 
+-- table exit_nodes
+CREATE TABLE exit_nodes (
+			id         TEXT PRIMARY KEY,
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			name       TEXT NOT NULL,
+			device_id  TEXT NOT NULL REFERENCES devices (id),
+			created_ms INTEGER NOT NULL,
+			UNIQUE (network_id, name)
+		) STRICT;
+
+-- index exit_nodes_device
+CREATE INDEX exit_nodes_device ON exit_nodes (device_id);
+
+-- table exit_offers
+CREATE TABLE exit_offers (
+			network_id          TEXT NOT NULL REFERENCES networks (id),
+			target_kind         TEXT NOT NULL CHECK (target_kind IN ('profile', 'group')),
+			target_id           TEXT NOT NULL,
+			mode                TEXT NOT NULL CHECK (mode IN ('off', 'optional', 'default-on', 'required')),
+			exit_node_ids       TEXT NOT NULL, -- sorted, one ID on each line; empty: none
+			kill_switch         TEXT NOT NULL CHECK (kill_switch IN ('default', 'on', 'off')),
+			block_local_network INTEGER NOT NULL CHECK (block_local_network IN (0, 1)),
+			PRIMARY KEY (network_id, target_kind, target_id)
+		) STRICT;
+
 -- table fsm_state
 CREATE TABLE fsm_state (
 			id            INTEGER PRIMARY KEY CHECK (id = 1),

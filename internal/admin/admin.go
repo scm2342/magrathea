@@ -469,6 +469,12 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_PutRoute{PutRoute: v}}
 	case *raftv1.DeleteRoute:
 		return &raftv1.Operation{Op: &raftv1.Operation_DeleteRoute{DeleteRoute: v}}
+	case *raftv1.PutExitNode:
+		return &raftv1.Operation{Op: &raftv1.Operation_PutExitNode{PutExitNode: v}}
+	case *raftv1.DeleteExitNode:
+		return &raftv1.Operation{Op: &raftv1.Operation_DeleteExitNode{DeleteExitNode: v}}
+	case *raftv1.SetExitOffer:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetExitOffer{SetExitOffer: v}}
 	}
 	panic(fmt.Sprintf("admin: no operation for %T", m))
 }

@@ -44,7 +44,10 @@ commands for Phase 1. It is the base for the database schema and for `proto/magr
 
 | **Route** | id, name, cidrs, gateways (device, weight), routed, site_connections | Release 0.7 (24). The CIDRs do not overlap the overlay or other routes. |
 
-Later phases add: IPLease and token counters (Phase 3), Exit (Phase 4), DNS records and settings (Phase 2 and 4),
+| **ExitNode** | id, name, device | Release 0.7 (24). |
+| **ExitOffer** | target (profile or group), mode, exit nodes, kill_switch, block_local_network | Release 0.7 (24, question 104). |
+
+Later phases add: IPLease and token counters (Phase 3), DNS records and settings (Phase 2 and 4),
 OIDC rules (Phase 7).
 
 ## IP allocation

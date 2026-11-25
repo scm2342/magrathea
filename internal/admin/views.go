@@ -97,6 +97,19 @@ func (c *Client) Routes(ctx context.Context) ([]*apiv1.Route, error) {
 	return out, err
 }
 
+// ExitNodes returns the exit nodes and the offers (plans/24).
+func (c *Client) ExitNodes(ctx context.Context) (*apiv1.ListExitNodesResponse, error) {
+	var out *apiv1.ListExitNodesResponse
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.ListExitNodes(ctx, connect.NewRequest(&apiv1.ListExitNodesRequest{}))
+		if err == nil {
+			out = resp.Msg
+		}
+		return err
+	})
+	return out, err
+}
+
 // Explain asks the node whether the host from can reach the host to with proto and port (plans/22).
 func (c *Client) Explain(ctx context.Context, from, to, proto string, port uint32) (*apiv1.ExplainReachabilityResponse, error) {
 	var out *apiv1.ExplainReachabilityResponse

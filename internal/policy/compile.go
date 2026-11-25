@@ -28,7 +28,7 @@ const LargeEffect = 50
 
 // Names are the groups, users (logins) and devices that exist. Check uses them.
 type Names struct {
-	Groups, Users, Devices, Routes map[string]bool
+	Groups, Users, Devices, Routes, Exits map[string]bool
 }
 
 // Check reports references to groups, users or devices that do not exist (plans/17: this finds typing errors).
@@ -50,6 +50,8 @@ func (p *Policy) Check(n Names) error {
 				known = n.Devices[s.Name]
 			case KindRoute:
 				known = n.Routes[s.Name]
+			case KindExit:
+				known = n.Exits[s.Name]
 			}
 			if !known {
 				errs = append(errs, Error{r.Line, fmt.Sprintf("%s does not exist", s)})
@@ -92,10 +94,17 @@ type Gateway struct {
 	Weight int
 }
 
+// Exit is an exit node of the model (plans/24).
+type Exit struct {
+	Name   string
+	HostID string
+}
+
 // Model is the input of the compiler besides the policy.
 type Model struct {
 	Hosts   []Host
 	Routes  []Route // sorted by name
+	Exits   []Exit  // sorted by name
 	APIPort uint16  // TCP port of the Magrathea API on the overlay IP of the server nodes
 }
 
@@ -196,6 +205,9 @@ func (c *HostConfig) Hash() [32]byte { return sha256.Sum256(c.YAML()) }
 type Output struct {
 	Hosts    map[string]*HostConfig // by host ID
 	Warnings []string
+	// ExitUses are the exit nodes that the policy lets each host use (by host ID; names, sorted). The device
+	// selects one; its agent makes the unsafe route (plans/24).
+	ExitUses map[string][]string
 }
 
 // compiled is the state of one compilation.
@@ -229,6 +241,11 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 	for i := range m.Routes {
 		c.routes[m.Routes[i].Name] = &m.Routes[i]
 	}
+	exits := map[string]*Exit{}
+	for i := range m.Exits {
+		exits[m.Exits[i].Name] = &m.Exits[i]
+	}
+	exitUses := map[string]map[string]bool{}
 	uses := map[string]map[string]bool{} // host ID -> the names of the routes that it can use
 
 	// Policy rules: for each destination host, each source selector and each port item, one rule.
@@ -264,6 +281,33 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 			for _, gw := range gws {
 				for _, p := range rt.CIDRs {
 					routeDsts = append(routeDsts, routeDst{gw, p.String()})
+				}
+			}
+		}
+		// Exit nodes (plans/24, ADR-0027): the rules go to the exit node, with local_cidr for each public range.
+		for _, sel := range r.To {
+			if sel.Kind != KindExit {
+				continue
+			}
+			ex := exits[sel.Name]
+			if ex == nil {
+				c.warnf("line %d: exit node %s does not exist; the rule does not apply to it", r.Line, sel.Name)
+				continue
+			}
+			h := c.byID[ex.HostID]
+			if h == nil || !h.Operational {
+				c.warnf("line %d: exit node %s has no operational certificate", r.Line, sel.Name)
+				continue
+			}
+			for _, p := range PublicRanges() {
+				routeDsts = append(routeDsts, routeDst{h, p.String()})
+			}
+			for i := range m.Hosts {
+				if src := &m.Hosts[i]; src.Operational && src.ID != h.ID && c.isSource(r.From, src) {
+					if exitUses[src.ID] == nil {
+						exitUses[src.ID] = map[string]bool{}
+					}
+					exitUses[src.ID][ex.Name] = true
 				}
 			}
 		}
@@ -334,6 +378,15 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 			}
 		}
 		c.out.Hosts[h.ID] = hc
+	}
+	for id, names := range exitUses {
+		if c.out.ExitUses == nil {
+			c.out.ExitUses = map[string][]string{}
+		}
+		for n := range names {
+			c.out.ExitUses[id] = append(c.out.ExitUses[id], n)
+		}
+		sort.Strings(c.out.ExitUses[id])
 	}
 	for w := range c.warn {
 		c.out.Warnings = append(c.out.Warnings, w)

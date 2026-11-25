@@ -55,9 +55,9 @@ allow from group:ops to group:db tcp/5432, udp/53, icmp
 - `device:d` as a source matches only an operational certificate of `d`. If `d` has none (pending, quarantined,
   suspended), the rule does not apply to it, and the compiler warns. The bootstrap certificate has the device ID
   as its name (02); thus `host: <FQDN>` never matches a bootstrap certificate.
-- `exit:` and `tag:` give the error "not available in this version" until their phase. `route:` is available
-  from release 0.7 (24); it is a destination only, and the FSM accepts it only when all server nodes have
-  release 0.7 (release 0.6 does not parse it).
+- `tag:` gives the error "not available in this version" until its phase. `route:` and `exit:` are available
+  from release 0.7 (24); they are destinations only, and the FSM accepts them only when all server nodes have
+  release 0.7 (release 0.6 does not parse them).
 
 ## Compiler output for each host
 
@@ -96,6 +96,9 @@ one Nebula inbound rule:
   networks in its certificate, Nebula applies a rule without `local_cidr` only to the overlay addresses, and the
   traffic from the site must leave too (the nftables block of the agent decides). The output for a policy and a
   network without routes is the same as before: the compiler version stays 1.
+- **Exit nodes** (release 0.7, 24): for a destination `exit:e`, the compiler emits the rules on the exit node, one
+  for each public range (`local_cidr`), never for its private networks (ADR-0027). The hosts that a source
+  selector matches can use `e`; their agent makes the unsafe route to the selected exit node.
 
 ## Effects (review, 11)
 

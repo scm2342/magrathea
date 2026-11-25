@@ -136,6 +136,9 @@ message Operation {
     SetTelemetryExport set_telemetry_export = 25;
     PutRoute put_route = 26;
     DeleteRoute delete_route = 27;
+    PutExitNode put_exit_node = 28;
+    DeleteExitNode delete_exit_node = 29;
+    SetExitOffer set_exit_offer = 30;
   }
 }
 
@@ -306,6 +309,30 @@ message RouteGateway {
 
 message DeleteRoute {
   string id = 1;
+}
+
+// An exit node (plans/24, ADR-0016): a device that sends the internet traffic of other devices. 0.0.0.0/0 and ::/0
+// go into its certificate; `exit:<name>` in the policy gives access to the public address ranges only (ADR-0027).
+message PutExitNode {
+  string id = 1;
+  string name = 2; // a DNS label
+  string device_id = 3;
+}
+
+message DeleteExitNode {
+  string id = 1;
+}
+
+// The exit node offer of a profile or a group (plans/24, question 104): the mode, the offered exit nodes and the
+// settings of the full tunnel. clear removes the offer.
+message SetExitOffer {
+  string target_kind = 1; // profile or group
+  string target_id = 2;
+  string mode = 3; // off, optional, default-on, required
+  repeated string exit_node_ids = 4;
+  string kill_switch = 5; // default (on for required, off for default-on), on or off
+  bool block_local_network = 6; // the local network goes through the exit node too (default: it does not)
+  bool clear = 7;
 }
 
 // The change set goes to all hosts at once, without the canary phase of the staged rollout (plans/08 G7: `--now`).

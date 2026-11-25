@@ -19,6 +19,8 @@ service AdminService {
   rpc ListDNSRecords(ListDNSRecordsRequest) returns (ListDNSRecordsResponse);
   // The routes and their gateways (plans/24).
   rpc ListRoutes(ListRoutesRequest) returns (ListRoutesResponse);
+  // The exit nodes and the offers of the profiles and groups (plans/24).
+  rpc ListExitNodes(ListExitNodesRequest) returns (ListExitNodesResponse);
   // "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
   rpc ExplainReachability(ExplainReachabilityRequest) returns (ExplainReachabilityResponse);
   // Revoke a device on this node without quorum (plans/07): the node blocks it at once, and sends the signed
@@ -193,6 +195,32 @@ message ListRoutesRequest {}
 
 message ListRoutesResponse {
   repeated Route routes = 1;
+}
+
+message ExitNode {
+  string id = 1;
+  string name = 2;
+  string device_id = 3;
+  string device_name = 4;
+  string owner = 5; // the login of the owner; empty for a device of a profile
+  string state = 6; // the state of the device
+}
+
+message ExitOfferInfo {
+  string target_kind = 1;
+  string target_id = 2;
+  string target_name = 3;
+  string mode = 4;
+  repeated string exit_nodes = 5; // names
+  string kill_switch = 6;
+  bool block_local_network = 7;
+}
+
+message ListExitNodesRequest {}
+
+message ListExitNodesResponse {
+  repeated ExitNode exit_nodes = 1;
+  repeated ExitOfferInfo offers = 2;
 }
 
 message ExplainReachabilityRequest {

@@ -138,6 +138,29 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 			return nil, false, err
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutRoute{PutRoute: old}})
+	case *raftv1.Operation_PutExitNode:
+		old, err := exitNodeBefore(ctx, q, o.PutExitNode.GetId())
+		if err != nil {
+			return nil, false, err
+		}
+		if old == nil {
+			return wrap(&raftv1.Operation{Op: &raftv1.Operation_DeleteExitNode{DeleteExitNode: &raftv1.DeleteExitNode{
+				Id: o.PutExitNode.GetId()}}})
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutExitNode{PutExitNode: old}})
+	case *raftv1.Operation_DeleteExitNode:
+		// The offers lose the exit node; the undo does not give it back to them.
+		old, err := exitNodeBefore(ctx, q, o.DeleteExitNode.GetId())
+		if err != nil || old == nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutExitNode{PutExitNode: old}})
+	case *raftv1.Operation_SetExitOffer:
+		old, err := exitOfferBefore(ctx, q, o.SetExitOffer.GetTargetKind(), o.SetExitOffer.GetTargetId())
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetExitOffer{SetExitOffer: old}})
 	}
 	// DeleteGroup, RevokeToken, ApproveDevice: no inverse.
 	return nil, false, nil

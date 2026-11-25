@@ -58,6 +58,9 @@ const (
 	AdminServiceListDNSRecordsProcedure = "/magrathea.api.v1.AdminService/ListDNSRecords"
 	// AdminServiceListRoutesProcedure is the fully-qualified name of the AdminService's ListRoutes RPC.
 	AdminServiceListRoutesProcedure = "/magrathea.api.v1.AdminService/ListRoutes"
+	// AdminServiceListExitNodesProcedure is the fully-qualified name of the AdminService's
+	// ListExitNodes RPC.
+	AdminServiceListExitNodesProcedure = "/magrathea.api.v1.AdminService/ListExitNodes"
 	// AdminServiceExplainReachabilityProcedure is the fully-qualified name of the AdminService's
 	// ExplainReachability RPC.
 	AdminServiceExplainReachabilityProcedure = "/magrathea.api.v1.AdminService/ExplainReachability"
@@ -85,6 +88,8 @@ type AdminServiceClient interface {
 	ListDNSRecords(context.Context, *connect.Request[v1.ListDNSRecordsRequest]) (*connect.Response[v1.ListDNSRecordsResponse], error)
 	// The routes and their gateways (plans/24).
 	ListRoutes(context.Context, *connect.Request[v1.ListRoutesRequest]) (*connect.Response[v1.ListRoutesResponse], error)
+	// The exit nodes and the offers of the profiles and groups (plans/24).
+	ListExitNodes(context.Context, *connect.Request[v1.ListExitNodesRequest]) (*connect.Response[v1.ListExitNodesResponse], error)
 	// "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
 	ExplainReachability(context.Context, *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error)
 	// Revoke a device on this node without quorum (plans/07): the node blocks it at once, and sends the signed
@@ -165,6 +170,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ListRoutes")),
 			connect.WithClientOptions(opts...),
 		),
+		listExitNodes: connect.NewClient[v1.ListExitNodesRequest, v1.ListExitNodesResponse](
+			httpClient,
+			baseURL+AdminServiceListExitNodesProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListExitNodes")),
+			connect.WithClientOptions(opts...),
+		),
 		explainReachability: connect.NewClient[v1.ExplainReachabilityRequest, v1.ExplainReachabilityResponse](
 			httpClient,
 			baseURL+AdminServiceExplainReachabilityProcedure,
@@ -209,6 +220,7 @@ type adminServiceClient struct {
 	listProfiles        *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
 	listDNSRecords      *connect.Client[v1.ListDNSRecordsRequest, v1.ListDNSRecordsResponse]
 	listRoutes          *connect.Client[v1.ListRoutesRequest, v1.ListRoutesResponse]
+	listExitNodes       *connect.Client[v1.ListExitNodesRequest, v1.ListExitNodesResponse]
 	explainReachability *connect.Client[v1.ExplainReachabilityRequest, v1.ExplainReachabilityResponse]
 	revokeDeviceLocal   *connect.Client[v1.RevokeDeviceLocalRequest, v1.RevokeDeviceLocalResponse]
 	getRollout          *connect.Client[v1.GetRolloutRequest, v1.GetRolloutResponse]
@@ -261,6 +273,11 @@ func (c *adminServiceClient) ListRoutes(ctx context.Context, req *connect.Reques
 	return c.listRoutes.CallUnary(ctx, req)
 }
 
+// ListExitNodes calls magrathea.api.v1.AdminService.ListExitNodes.
+func (c *adminServiceClient) ListExitNodes(ctx context.Context, req *connect.Request[v1.ListExitNodesRequest]) (*connect.Response[v1.ListExitNodesResponse], error) {
+	return c.listExitNodes.CallUnary(ctx, req)
+}
+
 // ExplainReachability calls magrathea.api.v1.AdminService.ExplainReachability.
 func (c *adminServiceClient) ExplainReachability(ctx context.Context, req *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error) {
 	return c.explainReachability.CallUnary(ctx, req)
@@ -298,6 +315,8 @@ type AdminServiceHandler interface {
 	ListDNSRecords(context.Context, *connect.Request[v1.ListDNSRecordsRequest]) (*connect.Response[v1.ListDNSRecordsResponse], error)
 	// The routes and their gateways (plans/24).
 	ListRoutes(context.Context, *connect.Request[v1.ListRoutesRequest]) (*connect.Response[v1.ListRoutesResponse], error)
+	// The exit nodes and the offers of the profiles and groups (plans/24).
+	ListExitNodes(context.Context, *connect.Request[v1.ListExitNodesRequest]) (*connect.Response[v1.ListExitNodesResponse], error)
 	// "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
 	ExplainReachability(context.Context, *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error)
 	// Revoke a device on this node without quorum (plans/07): the node blocks it at once, and sends the signed
@@ -374,6 +393,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ListRoutes")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceListExitNodesHandler := connect.NewUnaryHandler(
+		AdminServiceListExitNodesProcedure,
+		svc.ListExitNodes,
+		connect.WithSchema(adminServiceMethods.ByName("ListExitNodes")),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminServiceExplainReachabilityHandler := connect.NewUnaryHandler(
 		AdminServiceExplainReachabilityProcedure,
 		svc.ExplainReachability,
@@ -424,6 +449,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListDNSRecordsHandler.ServeHTTP(w, r)
 		case AdminServiceListRoutesProcedure:
 			adminServiceListRoutesHandler.ServeHTTP(w, r)
+		case AdminServiceListExitNodesProcedure:
+			adminServiceListExitNodesHandler.ServeHTTP(w, r)
 		case AdminServiceExplainReachabilityProcedure:
 			adminServiceExplainReachabilityHandler.ServeHTTP(w, r)
 		case AdminServiceRevokeDeviceLocalProcedure:
@@ -477,6 +504,10 @@ func (UnimplementedAdminServiceHandler) ListDNSRecords(context.Context, *connect
 
 func (UnimplementedAdminServiceHandler) ListRoutes(context.Context, *connect.Request[v1.ListRoutesRequest]) (*connect.Response[v1.ListRoutesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListRoutes is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListExitNodes(context.Context, *connect.Request[v1.ListExitNodesRequest]) (*connect.Response[v1.ListExitNodesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListExitNodes is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) ExplainReachability(context.Context, *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error) {

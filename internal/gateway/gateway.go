@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/policy"
 )
 
 // FileName is the name of the file in a generation.
@@ -30,6 +32,7 @@ type File struct {
 	Dev     string   `json:"dev"`               // the Nebula interface
 	Overlay []string `json:"overlay,omitempty"` // the overlay networks (the sources of the NAT)
 	Routes  []Route  `json:"routes,omitempty"`
+	Exit    bool     `json:"exit,omitempty"` // an exit node: forward to the public address ranges, with NAT
 }
 
 // Route is one route of the gateway.
@@ -139,6 +142,13 @@ func (f *File) Script(markers []string) (script string, v4, v6 bool) {
 	if len(all6) > 0 {
 		fmt.Fprintf(&b, "\t\tiifname %s ip6 daddr %s accept\n", dev, set(all6))
 	}
+	if f.Exit {
+		// An exit node (ADR-0027): not to its own private networks (a route above can permit them), else all.
+		v4, v6 := families(prefixStrings(policy.NotPublic()))
+		fmt.Fprintf(&b, "\t\tiifname %s ip daddr %s counter drop\n", dev, set(v4))
+		fmt.Fprintf(&b, "\t\tiifname %s ip6 daddr %s counter drop\n", dev, set(v6))
+		fmt.Fprintf(&b, "\t\tiifname %s accept\n", dev)
+	}
 	fmt.Fprintf(&b, "\t\tiifname %s counter drop\n", dev)
 	if len(site4) > 0 {
 		fmt.Fprintf(&b, "\t\toifname %s ip saddr %s accept\n", dev, set(site4))
@@ -150,18 +160,36 @@ func (f *File) Script(markers []string) (script string, v4, v6 bool) {
 	// NAT: the hosts of the site see the address of the gateway (in postrouting, the input interface is not known:
 	// the source is an overlay address).
 	b.WriteString("\tchain postrouting {\n\t\ttype nat hook postrouting priority srcnat; policy accept;\n")
+	if f.Exit {
+		// All traffic from the overlay to other interfaces (the sets of the routes would overlap 0.0.0.0/0).
+		nat4, nat6 = nil, nil
+		if len(ov4) > 0 {
+			fmt.Fprintf(&b, "\t\tip saddr %s oifname != %s masquerade\n", set(ov4), dev)
+		}
+		if len(ov6) > 0 {
+			fmt.Fprintf(&b, "\t\tip6 saddr %s oifname != %s masquerade\n", set(ov6), dev)
+		}
+	}
 	if len(nat4) > 0 && len(ov4) > 0 {
-		fmt.Fprintf(&b, "\t\tip saddr %s ip daddr %s masquerade\n", set(ov4), set(nat4))
+		fmt.Fprintf(&b, "\t\tip saddr %s ip daddr %s oifname != %s masquerade\n", set(ov4), set(nat4), dev)
 	}
 	if len(nat6) > 0 && len(ov6) > 0 {
-		fmt.Fprintf(&b, "\t\tip6 saddr %s ip6 daddr %s masquerade\n", set(ov6), set(nat6))
+		fmt.Fprintf(&b, "\t\tip6 saddr %s ip6 daddr %s oifname != %s masquerade\n", set(ov6), set(nat6), dev)
 	}
 	b.WriteString("\t}\n")
 	for _, m := range markers {
 		fmt.Fprintf(&b, "\tchain %s {\n\t}\n", m)
 	}
 	b.WriteString("}\n")
-	return b.String(), len(all4) > 0, len(all6) > 0
+	return b.String(), len(all4) > 0 || f.Exit, len(all6) > 0 || f.Exit
+}
+
+func prefixStrings(ps []netip.Prefix) []string {
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		out[i] = p.String()
+	}
+	return out
 }
 
 // Sysctls of the forwarding.
@@ -244,7 +272,7 @@ func (k *Keeper) Step(ctx context.Context) error {
 			markers = append(markers, m)
 		}
 	}
-	if len(f.Routes) == 0 {
+	if len(f.Routes) == 0 && !f.Exit {
 		if !exists && len(markers) == 0 {
 			k.last = ""
 			return nil
@@ -314,7 +342,7 @@ func (k *Keeper) Step(ctx context.Context) error {
 		for _, r := range f.Routes {
 			names = append(names, r.Name)
 		}
-		k.Log.Info("gateway: forwarding, NAT and the site block set", "routes", strings.Join(names, " "))
+		k.Log.Info("gateway: forwarding, NAT and the site block set", "routes", strings.Join(names, " "), "exit_node", f.Exit)
 	}
 	k.last, k.owned = script, markers
 	return nil

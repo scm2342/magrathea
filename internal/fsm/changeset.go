@@ -13,6 +13,7 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -305,17 +306,24 @@ func (c *changeSet) checkPolicy(ctx context.Context) error {
 	}
 	// A route selector needs the routes on all nodes (plans/24): a node of release 0.6 does not parse it and
 	// rejects the change set; thus all nodes reject it while one node has no PutRoute.
-	if p.Uses(policy.KindRoute) {
-		lack, err := featureLack(ctx, c.apply, featureOp(26))
+	for _, g := range []struct {
+		kind string
+		op   protowire.Number
+	}{{policy.KindRoute, 26}, {policy.KindExit, 28}} { // a slice: the same order (the reason) on each node
+		kind := g.kind
+		if !p.Uses(kind) {
+			continue
+		}
+		lack, err := featureLack(ctx, c.apply, featureOp(g.op))
 		if err != nil {
 			return err
 		}
 		if len(lack) > 0 {
-			return reject("policy: route: needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
+			return reject("policy: %s: needs a newer Magrathea on the nodes %s", kind, strings.Join(lack, ", "))
 		}
 	}
 	names := policy.Names{Groups: map[string]bool{}, Users: map[string]bool{}, Devices: map[string]bool{},
-		Routes: map[string]bool{}}
+		Routes: map[string]bool{}, Exits: map[string]bool{}}
 	for _, q := range []struct {
 		set   map[string]bool
 		query string
@@ -324,6 +332,7 @@ func (c *changeSet) checkPolicy(ctx context.Context) error {
 		{names.Users, `SELECT login FROM users WHERE network_id = ?`},
 		{names.Devices, `SELECT name FROM devices WHERE network_id = ? AND state <> 'revoked'`},
 		{names.Routes, `SELECT name FROM routes WHERE network_id = ?`},
+		{names.Exits, `SELECT name FROM exit_nodes WHERE network_id = ?`},
 	} {
 		rows, err := c.tx.QueryContext(ctx, q.query, c.net.id)
 		if err != nil {

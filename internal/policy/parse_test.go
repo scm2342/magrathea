@@ -47,7 +47,7 @@ func TestParseErrors(t *testing.T) {
 		"allow from group:mg:member to group:b any":  "not a DNS label",
 		"allow from group:u:alice to group:b any":    "not a DNS label",
 		"allow from host:x to group:b any":           "unknown kind",
-		"allow from group:a to exit:eu-1 any":        "not available in this version",
+		"allow from exit:eu-1 to group:a any":        "only permitted after to",
 		"allow from route:office to group:a any":     "only permitted after to",
 		"allow from exit:x to group:b any":           "only permitted after to",
 		"allow from tag:x to group:b any":            "not available in this version",

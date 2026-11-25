@@ -38,7 +38,7 @@ func (f *fakeSystem) Nft(_ context.Context, stdin string, args ...string) (strin
 }
 
 func (f *fakeSystem) ReadSysctl(path string) (string, error) { return f.sysctls[path], nil }
-func (f *fakeSystem) WriteSysctl(path, v string) error      { f.sysctls[path] = v; return nil }
+func (f *fakeSystem) WriteSysctl(path, v string) error       { f.sysctls[path] = v; return nil }
 
 func office(site bool) *File {
 	return &File{Dev: "mg0", Overlay: []string{"10.87.0.0/16", "fd00::/64"}, Routes: []Route{
@@ -60,8 +60,8 @@ func TestScript(t *testing.T) {
 		`iifname "mg0" counter drop`,
 		`oifname "mg0" counter drop`,
 		// NAT only for the route without -routed
-		"ip saddr { 10.87.0.0/16 } ip daddr { 192.168.10.0/24 } masquerade",
-		"ip6 saddr { fd00::/64 } ip6 daddr { fd10::/64 } masquerade",
+		`ip saddr { 10.87.0.0/16 } ip daddr { 192.168.10.0/24 } oifname != "mg0" masquerade`,
+		`ip6 saddr { fd00::/64 } ip6 daddr { fd10::/64 } oifname != "mg0" masquerade`,
 		"chain forwarding_v4 {",
 	} {
 		if !strings.Contains(s, want) {
@@ -75,6 +75,37 @@ func TestScript(t *testing.T) {
 	if !strings.Contains(s, `oifname "mg0" ip saddr { 192.168.10.0/24 } accept`) ||
 		strings.Index(s, `oifname "mg0" ip saddr`) > strings.Index(s, `oifname "mg0" counter drop`) {
 		t.Errorf("site connections not before the block:\n%s", s)
+	}
+}
+
+// TestScriptExit: an exit node forwards to all but its private networks; a route on the same host permits a
+// private network before the block. Forwarding for both IP versions.
+func TestScriptExit(t *testing.T) {
+	f := &File{Dev: "mg0", Overlay: []string{"10.87.0.0/16", "fd00::/64"}, Exit: true,
+		Routes: []Route{{Name: "lan", CIDRs: []string{"192.168.50.0/24"}}}}
+	s, v4, v6 := f.Script(nil)
+	if !v4 || !v6 {
+		t.Errorf("v4 %v v6 %v", v4, v6)
+	}
+	order := []string{
+		`iifname "mg0" ip daddr { 192.168.50.0/24 } accept`,
+		`iifname "mg0" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } counter drop`,
+		`iifname "mg0" ip6 daddr { ::/3, 4000::/2, 8000::/1 } counter drop`,
+		`iifname "mg0" accept`,
+		`oifname "mg0" counter drop`,
+		`ip saddr { 10.87.0.0/16 } oifname != "mg0" masquerade`,
+		`ip6 saddr { fd00::/64 } oifname != "mg0" masquerade`,
+	}
+	last := -1
+	for _, want := range order {
+		i := strings.Index(s, want)
+		if i < 0 || i < last {
+			t.Fatalf("script without %q (or in the wrong order):\n%s", want, s)
+		}
+		last = i
+	}
+	if strings.Count(s, "masquerade") != 2 {
+		t.Errorf("more NAT rules than the two of the exit node:\n%s", s)
 	}
 }
 

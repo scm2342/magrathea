@@ -27,6 +27,7 @@ const (
 	KindUser   = "user"
 	KindDevice = "device"
 	KindRoute  = "route" // only a destination: the networks of a route, through its gateways (plans/24)
+	KindExit   = "exit"  // only a destination: the public address ranges through an exit node (plans/24)
 )
 
 // Protocols of a port item.
@@ -219,12 +220,9 @@ func parseSelector(s string, destination bool) (Selector, error) {
 	}
 	switch kind {
 	case KindGroup, KindUser, KindDevice:
-	case KindRoute, "exit":
+	case KindRoute, KindExit:
 		if !destination {
 			return Selector{}, fmt.Errorf("selector %q: %s is only permitted after to", s, kind)
-		}
-		if kind == "exit" {
-			return Selector{}, fmt.Errorf("selector %q: %s is not available in this version", s, kind)
 		}
 	case "tag":
 		return Selector{}, fmt.Errorf("selector %q: tag is not available in this version", s)

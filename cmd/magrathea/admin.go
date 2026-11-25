@@ -64,6 +64,14 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       add or change a route (high); without -routed: NAT on the gateways;
                                       a change without -gateway keeps the gateways
   route remove <name>                 (high)
+  exit list                           the exit nodes and the offers of the profiles and groups
+  exit put -name <name> -device <device>
+                                      add or change an exit node (high); exit:<name> in the policy gives access
+  exit remove <name>                  (high)
+  exit offer (-profile <name> | -group <name>) -mode off|optional|default-on|required [-exits a,b]
+             [-kill-switch default|on|off] [-block-local-network]
+                                      the exit nodes that the devices can select (high)
+  exit offer -clear (-profile <name> | -group <name>)
 
 Change sets (magrathea change …):
   list [-n 20]          the newest revisions (hash chain checked)
@@ -456,6 +464,8 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		return dnsRecord(ctx, c, args, stdout, stderr, applied)
 	case "route list", "route put", "route remove":
 		return route(ctx, c, verb, args, stdout, stderr, applied)
+	case "exit list", "exit put", "exit remove", "exit offer":
+		return exitAdmin(ctx, c, verb, args, stdout, stderr, applied)
 	case "policy show":
 		p, err := c.Policy(ctx)
 		if err == nil {
@@ -687,6 +697,117 @@ func route(ctx context.Context, c *admin.Client, verb string, args []string, std
 				return err
 			}
 			op.Gateways = append(op.Gateways, &raftv1.RouteGateway{DeviceId: d.GetId(), Weight: uint32(weight)})
+		}
+	}
+	return applied(c.Submit(ctx, admin.Op(op)))
+}
+
+// exitAdmin runs `admin exit list|put|remove|offer` (plans/24).
+func exitAdmin(ctx context.Context, c *admin.Client, verb string, args []string, stdout, stderr io.Writer,
+	applied func(uint64, error) error) error {
+	list, err := c.ExitNodes(ctx)
+	if err != nil {
+		return err
+	}
+	byName := func(name string) *apiv1.ExitNode {
+		for _, e := range list.GetExitNodes() {
+			if e.GetName() == name {
+				return e
+			}
+		}
+		return nil
+	}
+	switch verb {
+	case "list":
+		if len(args) != 0 {
+			return errUsage
+		}
+		if len(list.GetExitNodes()) == 0 {
+			fmt.Fprintln(stdout, "No exit nodes.")
+		}
+		for _, e := range list.GetExitNodes() {
+			owner := "service device"
+			if e.GetOwner() != "" {
+				owner = "device of the user " + e.GetOwner()
+			}
+			fmt.Fprintf(stdout, "%-20s device %-20s %-10s %s\n", e.GetName(), e.GetDeviceName(), e.GetState(), owner)
+		}
+		for _, o := range list.GetOffers() {
+			line := fmt.Sprintf("offer %s %s: %s", o.GetTargetKind(), o.GetTargetName(), o.GetMode())
+			if len(o.GetExitNodes()) > 0 {
+				line += ", exit nodes " + strings.Join(o.GetExitNodes(), ",")
+			}
+			line += ", kill switch " + o.GetKillSwitch()
+			if o.GetBlockLocalNetwork() {
+				line += ", local network blocked"
+			}
+			fmt.Fprintln(stdout, line)
+		}
+		return nil
+	case "remove":
+		if len(args) != 1 {
+			return errUsage
+		}
+		e := byName(args[0])
+		if e == nil {
+			return fmt.Errorf("no exit node %s", args[0])
+		}
+		return applied(c.Submit(ctx, admin.Op(&raftv1.DeleteExitNode{Id: e.GetId()})))
+	case "put":
+		fs := flag.NewFlagSet("exit put", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		name := fs.String("name", "", "name of the exit node (exit:<name> in the policy)")
+		device := fs.String("device", "", "the device that sends the internet traffic")
+		if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *name == "" || *device == "" {
+			return errUsage
+		}
+		d, err := c.Device(ctx, *device)
+		if err != nil {
+			return err
+		}
+		op := &raftv1.PutExitNode{Name: *name, DeviceId: d.GetId()}
+		if e := byName(*name); e != nil {
+			op.Id = e.GetId()
+		} else if op.Id, err = c.NewID(ids.ExitNode); err != nil {
+			return err
+		}
+		return applied(c.Submit(ctx, admin.Op(op)))
+	}
+	fs := flag.NewFlagSet("exit offer", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	profile := fs.String("profile", "", "the offer of the devices of this profile")
+	group := fs.String("group", "", "the offer of the devices with this group")
+	mode := fs.String("mode", "", "off, optional, default-on or required")
+	exits := fs.String("exits", "", "the offered exit nodes, separated by commas")
+	kill := fs.String("kill-switch", "default", "default (on for required, off for default-on), on or off")
+	block := fs.Bool("block-local-network", false, "the local network of the device goes through the exit node too")
+	clear := fs.Bool("clear", false, "remove the offer")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || (*profile == "") == (*group == "") || (*mode == "") != *clear {
+		return errUsage
+	}
+	op := &raftv1.SetExitOffer{Mode: *mode, KillSwitch: *kill, BlockLocalNetwork: *block, Clear: *clear}
+	if *profile != "" {
+		p, err := c.Profile(ctx, *profile)
+		if err != nil {
+			return err
+		}
+		if p == nil {
+			return fmt.Errorf("no profile %s", *profile)
+		}
+		op.TargetKind, op.TargetId = "profile", p.GetId()
+	} else {
+		if op.TargetId, err = c.GroupID(ctx, *group); err != nil {
+			return err
+		}
+		op.TargetKind = "group"
+	}
+	if *exits != "" {
+		for _, n := range strings.Split(*exits, ",") {
+			e := byName(n)
+			if e == nil {
+				return fmt.Errorf("no exit node %s", n)
+			}
+			op.ExitNodeIds = append(op.ExitNodeIds, e.GetId())
 		}
 	}
 	return applied(c.Submit(ctx, admin.Op(op)))

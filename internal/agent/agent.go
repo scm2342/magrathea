@@ -345,7 +345,7 @@ func (a *Agent) dnsFile(b *apiv1.ConfigBundle, host []byte) *zone.File {
 // routingFile makes routing.json for the generation (plans/24): the routes of this host as a gateway, the Nebula
 // interface, and the overlay networks of the host certificate (the sources of the NAT).
 func (a *Agent) routingFile(b *apiv1.ConfigBundle, host []byte) *gateway.File {
-	f := &gateway.File{Dev: a.opt.TunDev}
+	f := &gateway.File{Dev: a.opt.TunDev, Exit: b.GetExitNode()}
 	if c, _, err := cert.UnmarshalCertificateFromPEM(host); err == nil {
 		for _, n := range c.Networks() {
 			f.Overlay = append(f.Overlay, n.Masked().String())

@@ -199,6 +199,10 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	if err != nil {
 		return nil, err
 	}
+	offers, exitHosts, err := exitOffers(ctx, q, n.id, model, out)
+	if err != nil {
+		return nil, err
+	}
 
 	for _, h := range model.Hosts {
 		c := &nebulaConfig{StaticHostMap: map[string][]string{}}
@@ -235,6 +239,8 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 			KeyRotationMs: rotation[h.ID].Milliseconds(), Dns: zone.view(model, out, h)}
 		if h.Operational {
 			b.GatewayRoutes = gateways[h.ID]
+			b.ExitNode = exitHosts[h.ID]
+			b.ExitOffer = offers[h.ID]
 		}
 		for _, node := range nodes {
 			b.ServerNodes = append(b.ServerNodes, &apiv1.ServerNodeAddress{NodeId: node.id, Ip4: node.ip4})

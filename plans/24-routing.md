@@ -74,6 +74,31 @@ routing.md`) verified the method on Linux.
     the removal of a group. The other hosts stop at once to send traffic of the route to it (their configuration).
   - `nft` must be installed on the gateway (the NixOS module adds it to the unit of Nebula).
 
+## Design of 0.7b (exit nodes)
+
+- **State** (migration 6): `exit_nodes` (name, device) and `exit_offers` (for a profile or a group: the mode, the
+  offered exit nodes, the kill switch `default`, `on` or `off`, and `block_local_network`). The operations
+  `PutExitNode` (28), `DeleteExitNode` (29; the offers lose the exit node) and `SetExitOffer` (30; `clear` removes
+  the offer), risk class high, with undo operations. A policy with `exit:` needs these features on all nodes.
+- **Certificate**: an exit node gets `0.0.0.0/0` and `::/0` as unsafe networks (with the networks of its routes).
+- **Compiler** (17): `exit:<name>` gives the rules on the exit node with `local_cidr` for each public range: all of
+  IPv4 without `0.0.0.0/8`, the RFC 1918 networks, `100.64.0.0/10`, loopback, link-local (with the metadata
+  service of the cloud) and `224.0.0.0/3` (51 ranges), and `2000::/3`. The output has the exit nodes that the
+  policy lets each host use (`ExitUses`); the compiler does not make their unsafe routes: the device selects one.
+- **Offer**: a device gets the offers of its profile and of its groups. The offer with the strongest mode (`off` <
+  `optional` < `default-on` < `required`) gives the settings; the exit nodes are the offered exit nodes of all
+  these offers that the policy lets the device use. Without such an exit node, the mode is `off`, with the reason.
+  The kill switch `default` is on for `required` and off for the other modes (10). The local network does not go
+  through the exit node unless `block_local_network` (10: "allow local network", default on).
+- **Exit node**: its bundle has `exit_node`; `magrathea nebula` forwards the traffic from the overlay, except to
+  its private networks (the ranges above, and IPv6 outside `2000::/3`; a route of the same device can permit one),
+  with NAT to all other interfaces, and blocks new connections into the overlay. Forwarding for IPv4 and IPv6.
+- **CLI**: `magrathea admin exit list|put|remove|offer`.
+- **Device** (0.7b2): `magrathea exit use <name>|off` and `magrathea exit` (stored on the device); the agent adds
+  the unsafe routes `0.0.0.0/0` and `::/0` through the selected exit node (`install: false`) and `listen.so_mark`
+  to the Nebula configuration; `magrathea nebula` makes the route table and the rules of the spike, the block of the
+  local network, and the kill switch.
+
 ## Steps of 0.7
 
 - 0.7a: routes and gateways in the state (operations, risk high), the CIDR in the certificate of each gateway,

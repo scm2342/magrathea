@@ -104,6 +104,12 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 			unsafe[g.HostID] = append(unsafe[g.HostID], rt.CIDRs...)
 		}
 	}
+	if model.Exits, err = Exits(ctx, q, networkID); err != nil {
+		return nil, err
+	}
+	for _, e := range model.Exits {
+		unsafe[e.HostID] = append(unsafe[e.HostID], DefaultRoutes...)
+	}
 	type device struct {
 		id, name, state, user, profile, login, ip4, ip6 string
 		strict                                          bool
@@ -181,8 +187,30 @@ func Routes(ctx context.Context, q Querier, networkID string) ([]policy.Route, e
 	return out, rows.Err()
 }
 
-// UnsafeNetworks returns the networks of the routes of a device as a gateway (plans/24), sorted: the unsafe
-// networks of its operational certificate.
+// DefaultRoutes are the unsafe networks of an exit node (plans/24).
+var DefaultRoutes = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0")}
+
+// Exits returns the exit nodes of the network whose device is not revoked, sorted by name (plans/24).
+func Exits(ctx context.Context, q Querier, networkID string) ([]policy.Exit, error) {
+	rows, err := q.QueryContext(ctx, `SELECT e.name, e.device_id FROM exit_nodes e JOIN devices d ON d.id = e.device_id
+		WHERE e.network_id = ? AND d.state <> 'revoked' ORDER BY e.name`, networkID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []policy.Exit
+	for rows.Next() {
+		var e policy.Exit
+		if err := rows.Scan(&e.Name, &e.HostID); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// UnsafeNetworks returns the networks of the routes of a device as a gateway, and the default routes of an exit
+// node (plans/24), sorted: the unsafe networks of its operational certificate.
 func UnsafeNetworks(ctx context.Context, q Querier, deviceID string) ([]netip.Prefix, error) {
 	cidrs, err := list(ctx, q, `SELECT r.cidrs FROM routes r JOIN route_gateways g ON g.route_id = r.id
 		WHERE g.device_id = ?`, deviceID)
@@ -190,6 +218,11 @@ func UnsafeNetworks(ctx context.Context, q Querier, deviceID string) ([]netip.Pr
 		return nil, err
 	}
 	var out []netip.Prefix
+	if exit, err := list(ctx, q, `SELECT id FROM exit_nodes WHERE device_id = ? LIMIT 1`, deviceID); err != nil {
+		return nil, err
+	} else if len(exit) > 0 {
+		out = append(out, DefaultRoutes...)
+	}
 	for _, c := range cidrs {
 		for _, s := range strings.Split(c, "\n") {
 			p, err := netip.ParsePrefix(s)

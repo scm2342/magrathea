@@ -66,6 +66,12 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.putRoute(ctx, o.PutRoute)
 	case *raftv1.Operation_DeleteRoute:
 		return c.deleteRoute(ctx, o.DeleteRoute)
+	case *raftv1.Operation_PutExitNode:
+		return c.putExitNode(ctx, o.PutExitNode)
+	case *raftv1.Operation_DeleteExitNode:
+		return c.deleteExitNode(ctx, o.DeleteExitNode)
+	case *raftv1.Operation_SetExitOffer:
+		return c.setExitOffer(ctx, o.SetExitOffer)
 	case *raftv1.Operation_PutDnsRecord:
 		return c.putDNSRecord(ctx, o.PutDnsRecord)
 	case *raftv1.Operation_DeleteDnsRecord:

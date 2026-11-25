@@ -298,6 +298,9 @@ func unsafeMatch(pemBytes []byte, b *apiv1.ConfigBundle) bool {
 		return true
 	}
 	want := map[netip.Prefix]bool{}
+	if b.GetExitNode() {
+		want[netip.MustParsePrefix("0.0.0.0/0")], want[netip.MustParsePrefix("::/0")] = true, true
+	}
 	for _, r := range b.GetGatewayRoutes() {
 		for _, s := range r.GetCidrs() {
 			if p, err := netip.ParsePrefix(s); err == nil {

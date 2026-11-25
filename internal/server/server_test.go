@@ -1404,3 +1404,72 @@ func TestRoutes(t *testing.T) {
 		t.Errorf("ListRoutes: %v", rs)
 	}
 }
+
+// TestExitOffer (plans/24): the exit node gets 0.0.0.0/0 and ::/0 in its certificate and exit_node in its bundle;
+// a device of the offered group gets the offer with the exit nodes that the policy lets it use.
+func TestExitOffer(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	exit := e.enroll(e.makeUserToken(laptop, user, "auto"), "exit")
+	gid, xid := mustID(ids.Group), mustID(ids.ExitNode)
+	wrap := func(o *raftv1.Operation) *raftv1.Operation { return o }
+	if res := e.changeSet(laptop, op(&raftv1.CreateGroup{Id: gid, Name: "remote"}),
+		wrap(&raftv1.Operation{Op: &raftv1.Operation_SetGroupMembers{SetGroupMembers: &raftv1.SetGroupMembers{GroupId: gid,
+			DeviceIds: []string{laptop.id}}}}),
+		wrap(&raftv1.Operation{Op: &raftv1.Operation_PutExitNode{PutExitNode: &raftv1.PutExitNode{Id: xid, Name: "eu-1",
+			DeviceId: exit.id}}}),
+		wrap(&raftv1.Operation{Op: &raftv1.Operation_SetExitOffer{SetExitOffer: &raftv1.SetExitOffer{TargetKind: "group",
+			TargetId: gid, Mode: "required", KillSwitch: "default", ExitNodeIds: []string{xid}}}}),
+	); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	snap, err := e.srv.config(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Without a policy rule: no usable exit node.
+	if o := snap.bundles[laptop.id].GetExitOffer(); o.GetMode() != "off" || o.GetReason() == "" {
+		t.Errorf("offer without the policy: %v", o)
+	}
+	if res := e.changeSet(laptop, op(&raftv1.SetPolicy{Text: "allow from group:remote to exit:eu-1 any\n"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if snap, err = e.srv.config(ctx); err != nil {
+		t.Fatal(err)
+	}
+	o := snap.bundles[laptop.id].GetExitOffer()
+	if o.GetMode() != "required" || !o.GetKillSwitch() || len(o.GetExitNodes()) != 1 || o.GetExitNodes()[0].GetName() != "eu-1" ||
+		o.GetExitNodes()[0].GetIp4() == "" || o.GetExitNodes()[0].GetIp6() == "" {
+		t.Errorf("offer: %v", o)
+	}
+	if !snap.bundles[exit.id].GetExitNode() || snap.bundles[laptop.id].GetExitNode() {
+		t.Error("exit_node flag")
+	}
+	if o := snap.bundles[exit.id].GetExitOffer(); o != nil {
+		t.Errorf("the exit node has an offer: %v", o)
+	}
+	r, err := exit.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(parseCert(t, r.Msg.GetCerts().GetOperationalCert()).UnsafeNetworks()); got != "[0.0.0.0/0 ::/0]" {
+		t.Errorf("unsafe networks of the exit node: %s", got)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	resp, err := (&adminService{e.srv}).ListExitNodes(sctx, connect.NewRequest(&apiv1.ListExitNodesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Msg.GetExitNodes()) != 1 || len(resp.Msg.GetOffers()) != 1 || resp.Msg.GetOffers()[0].GetTargetName() != "remote" ||
+		resp.Msg.GetOffers()[0].GetExitNodes()[0] != "eu-1" {
+		t.Errorf("ListExitNodes: %v", resp.Msg)
+	}
+}
