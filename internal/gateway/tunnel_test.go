@@ -109,3 +109,17 @@ func TestFullTunnel(t *testing.T) {
 		t.Errorf("off: %v %q %q", err, sys.rules, sys.table)
 	}
 }
+
+// TestExcluded: the networks of routes.excluded get a rule to the main table before the tunnel, for their version.
+func TestExcluded(t *testing.T) {
+	r := rules("-4", false, []string{"203.0.113.0/24", "2001:db8::/32"})
+	if len(r) != 3 || r[0].pref != prefExcluded || strings.Join(r[0].args, " ") != "to 203.0.113.0/24 table main" {
+		t.Errorf("-4: %+v", r)
+	}
+	if r := rules("-6", false, []string{"203.0.113.0/24", "2001:db8::/32"}); r[0].args[1] != "2001:db8::/32" {
+		t.Errorf("-6: %+v", r)
+	}
+	if _, err := Parse([]byte(`{"dev":"mg0","full_tunnel":{"exit":"eu","ip4":"10.87.0.2","excluded":["1.2.3.4/8"]}}`)); err == nil {
+		t.Error("an excluded network that is not canonical")
+	}
+}

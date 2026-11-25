@@ -20,6 +20,40 @@ service LocalAgentService {
   rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
   // Select the exit node of this device (plans/24: `magrathea exit use`), within the offer of the admin.
   rpc SetExit(SetExitRequest) returns (SetExitResponse);
+  // The client settings of this device with the overrides of the user (plans/24, ADR-0017).
+  rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse);
+  // Set or remove an override (an empty value removes it; reset_all removes all).
+  rpc SetOverride(SetOverrideRequest) returns (GetSettingsResponse);
+  // Turn the advanced mode on (confirmed: the user saw the warning) or off.
+  rpc SetAdvanced(SetAdvancedRequest) returns (GetSettingsResponse);
+}
+
+message GetSettingsRequest {}
+
+message LocalSetting {
+  string key = 1;
+  string value = 2; // the effective value (JSON)
+  string rule = 3;
+  string source = 4; // the layer of the value; "user": an override
+  string override = 5; // the override of the user (JSON), also when it does not apply; empty: none
+  bool applies = 6; // the override is in use (the rule permits it)
+  string doc = 7;
+}
+
+message GetSettingsResponse {
+  bool advanced = 1;
+  repeated LocalSetting settings = 2;
+}
+
+message SetOverrideRequest {
+  string key = 1;
+  string value = 2; // JSON; empty: remove the override
+  bool reset_all = 3;
+}
+
+message SetAdvancedRequest {
+  bool on = 1;
+  bool confirmed = 2; // necessary to turn it on
 }
 
 message SetExitRequest {
@@ -67,6 +101,7 @@ message GetStatusResponse {
   repeated LocalTunnel tunnels = 8;
   LocalDNS dns = 9;
   LocalExit exit = 10;
+  bool custom_settings = 11; // the advanced mode is on, or an override is in use (plans/24)
 }
 
 // The overlay DNS of this device (plans/21).

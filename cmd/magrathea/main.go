@@ -65,6 +65,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return statusMain(args[1:], stdout, stderr)
 	case "exit":
 		return exitMain(args[1:], stdout, stderr)
+	case "settings":
+		return settingsMain(args[1:], stdin, stdout, stderr)
 	case "install":
 		return installMain(args[1:], stdout, stderr)
 	case "uninstall":
@@ -92,6 +94,7 @@ Commands for a device without systemd units (end-user mode):
   down      stop magrathea up
   status    the state of this device (both modes)
   exit      the exit node of this device: exit, exit use <name>|off|default (needs the agent socket)
+  settings  the client settings of this device: settings, settings set|reset|advanced (needs the agent socket)
 
 Installation with systemd:
   install   sudo magrathea install [-server]: users, units and the commands magrathea-join, magrathea-server-init, magrathea-server-join

@@ -101,6 +101,8 @@ message ConfigBundle {
   // The effective client settings of this device (plans/24): the agent applies them with the user overrides that
   // their rules permit.
   repeated Setting settings = 13;
+  // The routes that this host can use, with their networks (plans/24): the setting routes.unused names them.
+  repeated GatewayRoute routes = 14;
 }
 
 message Setting {

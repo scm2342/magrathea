@@ -43,8 +43,13 @@ type rule struct {
 
 // rules returns the ip rules of one IP version (fam -4 or -6), in the order of installation: the mark rule comes
 // last, so that the traffic goes to the route table only when the other rules are there (spike routing, E0).
-func rules(fam string, block bool) []rule {
+func rules(fam string, block bool, excluded []string) []rule {
 	var out []rule
+	for _, p := range excluded { // the setting routes.excluded (plans/24): not through the exit node
+		if pp, err := netip.ParsePrefix(p); err == nil && pp.Addr().Is4() == (fam == "-4") {
+			out = append(out, rule{prefExcluded, []string{"to", p, "table", "main"}})
+		}
+	}
 	if block {
 		list := private4
 		if fam == "-6" {
@@ -81,7 +86,7 @@ func (k *Keeper) tunnelOff(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		for _, pref := range []int{prefTunnel, prefMain, prefBlock} {
+		for _, pref := range []int{prefTunnel, prefMain, prefBlock, prefExcluded} {
 			for i := 0; i < 16 && hasPref(list, pref, ""); i++ {
 				if _, err := k.Sys.IP(ctx, fam, "rule", "del", "pref", strconv.Itoa(pref)); err != nil {
 					return err
@@ -113,7 +118,7 @@ func (k *Keeper) tunnelOn(ctx context.Context, f *File) error {
 		if err != nil {
 			return err
 		}
-		for _, r := range rules(v.fam, ft.BlockLocalNetwork) {
+		for _, r := range rules(v.fam, ft.BlockLocalNetwork, ft.Excluded) {
 			to := ""
 			if r.args[0] == "to" {
 				to = r.args[1]
@@ -173,7 +178,7 @@ func (k *Keeper) tunnel(ctx context.Context, f *File) error {
 		}
 		return nil
 	}
-	key := fmt.Sprintf("%s %s %s %v", ft.Exit, ft.IP4, ft.IP6, ft.BlockLocalNetwork)
+	key := fmt.Sprintf("%s %s %s %v %v", ft.Exit, ft.IP4, ft.IP6, ft.BlockLocalNetwork, ft.Excluded)
 	if k.exitOn != "" && k.exitKey != key {
 		if err := k.tunnelOff(ctx); err != nil { // other settings: the rules can differ
 			return err

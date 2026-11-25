@@ -141,6 +141,33 @@ func (s *Socket) SetExit(ctx context.Context, selection string) (*localv1.LocalE
 	return resp.Msg.GetExit(), nil
 }
 
+// Settings returns the client settings of this device with the overrides (plans/24).
+func (s *Socket) Settings(ctx context.Context) (*localv1.GetSettingsResponse, error) {
+	resp, err := s.local.GetSettings(ctx, connect.NewRequest(&localv1.GetSettingsRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+// SetOverride sets (value JSON) or removes (empty value; or all) an override of this device.
+func (s *Socket) SetOverride(ctx context.Context, key, value string, all bool) (*localv1.GetSettingsResponse, error) {
+	resp, err := s.local.SetOverride(ctx, connect.NewRequest(&localv1.SetOverrideRequest{Key: key, Value: value, ResetAll: all}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+// SetAdvanced turns the advanced mode of this device on (confirmed) or off.
+func (s *Socket) SetAdvanced(ctx context.Context, on, confirmed bool) (*localv1.GetSettingsResponse, error) {
+	resp, err := s.local.SetAdvanced(ctx, connect.NewRequest(&localv1.SetAdvancedRequest{On: on, Confirmed: confirmed}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
 func (s *Socket) Status(ctx context.Context) (*localv1.GetStatusResponse, error) {
 	resp, err := s.local.GetStatus(ctx, connect.NewRequest(&localv1.GetStatusRequest{}))
 	if err != nil {

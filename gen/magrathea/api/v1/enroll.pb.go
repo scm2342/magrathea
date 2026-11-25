@@ -585,7 +585,9 @@ type ConfigBundle struct {
 	CertGroups []string `protobuf:"bytes,12,rep,name=cert_groups,json=certGroups,proto3" json:"cert_groups,omitempty"`
 	// The effective client settings of this device (plans/24): the agent applies them with the user overrides that
 	// their rules permit.
-	Settings      []*Setting `protobuf:"bytes,13,rep,name=settings,proto3" json:"settings,omitempty"`
+	Settings []*Setting `protobuf:"bytes,13,rep,name=settings,proto3" json:"settings,omitempty"`
+	// The routes that this host can use, with their networks (plans/24): the setting routes.unused names them.
+	Routes        []*GatewayRoute `protobuf:"bytes,14,rep,name=routes,proto3" json:"routes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -707,6 +709,13 @@ func (x *ConfigBundle) GetCertGroups() []string {
 func (x *ConfigBundle) GetSettings() []*Setting {
 	if x != nil {
 		return x.Settings
+	}
+	return nil
+}
+
+func (x *ConfigBundle) GetRoutes() []*GatewayRoute {
+	if x != nil {
+		return x.Routes
 	}
 	return nil
 }
@@ -1195,7 +1204,7 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\n" +
 	"CertBundle\x12%\n" +
 	"\x0ebootstrap_cert\x18\x01 \x01(\fR\rbootstrapCert\x12)\n" +
-	"\x10operational_cert\x18\x02 \x01(\fR\x0foperationalCert\"\xcc\x04\n" +
+	"\x10operational_cert\x18\x02 \x01(\fR\x0foperationalCert\"\x84\x05\n" +
 	"\fConfigBundle\x12%\n" +
 	"\x0econfig_version\x18\x01 \x01(\x04R\rconfigVersion\x12\x1f\n" +
 	"\vconfig_hash\x18\x02 \x01(\fR\n" +
@@ -1213,7 +1222,8 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"exit_offer\x18\v \x01(\v2\x1b.magrathea.api.v1.ExitOfferR\texitOffer\x12\x1f\n" +
 	"\vcert_groups\x18\f \x03(\tR\n" +
 	"certGroups\x125\n" +
-	"\bsettings\x18\r \x03(\v2\x19.magrathea.api.v1.SettingR\bsettings\"]\n" +
+	"\bsettings\x18\r \x03(\v2\x19.magrathea.api.v1.SettingR\bsettings\x126\n" +
+	"\x06routes\x18\x0e \x03(\v2\x1e.magrathea.api.v1.GatewayRouteR\x06routes\"]\n" +
 	"\aSetting\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12\x12\n" +
@@ -1309,19 +1319,20 @@ var file_magrathea_api_v1_enroll_proto_depIdxs = []int32{
 	13, // 10: magrathea.api.v1.ConfigBundle.gateway_routes:type_name -> magrathea.api.v1.GatewayRoute
 	11, // 11: magrathea.api.v1.ConfigBundle.exit_offer:type_name -> magrathea.api.v1.ExitOffer
 	10, // 12: magrathea.api.v1.ConfigBundle.settings:type_name -> magrathea.api.v1.Setting
-	12, // 13: magrathea.api.v1.ExitOffer.exit_nodes:type_name -> magrathea.api.v1.ExitNodeAddress
-	16, // 14: magrathea.api.v1.ZoneView.records:type_name -> magrathea.api.v1.ZoneRecord
-	3,  // 15: magrathea.api.v1.EnrollService.Enroll:input_type -> magrathea.api.v1.EnrollRequest
-	6,  // 16: magrathea.api.v1.EnrollService.GetEnrollmentStatus:input_type -> magrathea.api.v1.GetEnrollmentStatusRequest
-	1,  // 17: magrathea.api.v1.EnrollService.GetNetworkManifests:input_type -> magrathea.api.v1.GetNetworkManifestsRequest
-	5,  // 18: magrathea.api.v1.EnrollService.Enroll:output_type -> magrathea.api.v1.EnrollResponse
-	7,  // 19: magrathea.api.v1.EnrollService.GetEnrollmentStatus:output_type -> magrathea.api.v1.GetEnrollmentStatusResponse
-	2,  // 20: magrathea.api.v1.EnrollService.GetNetworkManifests:output_type -> magrathea.api.v1.GetNetworkManifestsResponse
-	18, // [18:21] is the sub-list for method output_type
-	15, // [15:18] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	13, // 13: magrathea.api.v1.ConfigBundle.routes:type_name -> magrathea.api.v1.GatewayRoute
+	12, // 14: magrathea.api.v1.ExitOffer.exit_nodes:type_name -> magrathea.api.v1.ExitNodeAddress
+	16, // 15: magrathea.api.v1.ZoneView.records:type_name -> magrathea.api.v1.ZoneRecord
+	3,  // 16: magrathea.api.v1.EnrollService.Enroll:input_type -> magrathea.api.v1.EnrollRequest
+	6,  // 17: magrathea.api.v1.EnrollService.GetEnrollmentStatus:input_type -> magrathea.api.v1.GetEnrollmentStatusRequest
+	1,  // 18: magrathea.api.v1.EnrollService.GetNetworkManifests:input_type -> magrathea.api.v1.GetNetworkManifestsRequest
+	5,  // 19: magrathea.api.v1.EnrollService.Enroll:output_type -> magrathea.api.v1.EnrollResponse
+	7,  // 20: magrathea.api.v1.EnrollService.GetEnrollmentStatus:output_type -> magrathea.api.v1.GetEnrollmentStatusResponse
+	2,  // 21: magrathea.api.v1.EnrollService.GetNetworkManifests:output_type -> magrathea.api.v1.GetNetworkManifestsResponse
+	19, // [19:22] is the sub-list for method output_type
+	16, // [16:19] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_enroll_proto_init() }

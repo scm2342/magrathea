@@ -242,6 +242,17 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 			b.ExitNode = exitHosts[h.ID]
 			b.ExitOffer = offers[h.ID]
 			b.Settings = devSettings[h.ID]
+			for _, name := range out.RouteUses[h.ID] {
+				for _, rt := range model.Routes {
+					if rt.Name == name {
+						r := &apiv1.GatewayRoute{Name: name}
+						for _, p := range rt.CIDRs {
+							r.Cidrs = append(r.Cidrs, p.String())
+						}
+						b.Routes = append(b.Routes, r)
+					}
+				}
+			}
 			if h.Device != "" {
 				b.CertGroups = slices.Sorted(slices.Values(h.Groups))
 			}

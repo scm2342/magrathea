@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/settings"
 )
 
 // exitChoice returns the exit node that the device uses (plans/24, question 104), from the offer of the admin and
@@ -54,40 +56,47 @@ func exitStatus(b *apiv1.ConfigBundle, selection string) *localv1.LocalExit {
 	return out
 }
 
-// SetExit stores the selection of the user ("default", "off" or a name) and writes a new generation with it.
-func (a *Agent) SetExit(selection string) (*localv1.LocalExit, error) {
-	b := a.currentBundle()
-	o := b.GetExitOffer()
+// checkSelection checks a selection of the user against the offer: off is not possible for required; a name must
+// be offered.
+func checkSelection(o *apiv1.ExitOffer, selection string) error {
 	switch {
 	case selection == "default":
-		selection = ""
 	case selection == "off":
 		if o.GetMode() == "required" {
-			return nil, errors.New("the exit mode is required: an admin set it, the device can not turn it off")
+			return errors.New("the exit mode is required: an admin set it, the device can not turn it off")
 		}
 	case slices.ContainsFunc(o.GetExitNodes(), func(e *apiv1.ExitNodeAddress) bool { return e.GetName() == selection }):
 	default:
-		return nil, errors.New("exit node " + selection + " is not offered to this device (magrathea exit shows the offer)")
+		return errors.New("exit node " + selection + " is not offered to this device (magrathea exit shows the offer)")
 	}
-	a.mu.Lock()
-	a.state.Exit = selection
-	a.mu.Unlock()
-	if err := a.saveState(); err != nil {
-		return nil, err
-	}
-	if b != nil {
-		if _, err := a.writeGeneration(b, a.currentCerts()); err != nil {
-			return nil, err
-		}
-	}
-	a.log.Info("exit node selection", "selection", selection)
-	return exitStatus(b, selection), nil
+	return nil
 }
 
-func (a *Agent) exitSelection() string {
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	return a.state.Exit
+// SetExit stores the selection of the user ("default", "off" or a name) as the override of exit.selection
+// (plans/24) and writes a new generation with it. "default" removes the override.
+func (a *Agent) SetExit(selection string) (*localv1.LocalExit, error) {
+	b := a.currentBundle()
+	if err := checkSelection(b.GetExitOffer(), selection); err != nil {
+		return nil, err
+	}
+	value := ""
+	if selection != "default" {
+		value = strconv.Quote(selection)
+	}
+	if err := a.SetOverride("exit.selection", value, false); err != nil {
+		return nil, err
+	}
+	a.log.Info("exit node selection", "selection", selection)
+	return exitStatus(b, a.exitSelection(b)), nil
+}
+
+// exitSelection returns the effective exit.selection of the device: "" (the default of the mode), "off" or a name.
+func (a *Agent) exitSelection(b *apiv1.ConfigBundle) string {
+	sel := settings.String(a.settingValues(b)["exit.selection"].Value)
+	if sel == "default" {
+		return ""
+	}
+	return sel
 }
 
 func (l *localService) SetExit(ctx context.Context, req *connect.Request[localv1.SetExitRequest]) (*connect.Response[localv1.SetExitResponse], error) {

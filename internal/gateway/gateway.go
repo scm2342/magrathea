@@ -30,11 +30,12 @@ const Table = "magrathea"
 // The full tunnel through an exit node (plans/24, spike routing): Nebula marks its own packets (listen.so_mark);
 // the rules send the other traffic to the route table, whose default route is the Nebula interface.
 const (
-	Mark       = 0x4d47 // "MG"
-	RouteTable = 4647
-	prefBlock  = 5207 // the local network into the tunnel (block_local_network)
-	prefMain   = 5208 // the main table without its default routes
-	prefTunnel = 5209 // all unmarked traffic into the route table
+	Mark         = 0x4d47 // "MG"
+	RouteTable   = 4647
+	prefExcluded = 5206 // the networks of routes.excluded: the main table
+	prefBlock    = 5207 // the local network into the tunnel (block_local_network)
+	prefMain     = 5208 // the main table without its default routes
+	prefTunnel   = 5209 // all unmarked traffic into the route table
 )
 
 // File is the content of routing.json: the routes of this host as a gateway.
@@ -54,6 +55,8 @@ type FullTunnel struct {
 	IP6               string `json:"ip6,omitempty"`
 	KillSwitch        bool   `json:"kill_switch,omitempty"`
 	BlockLocalNetwork bool   `json:"block_local_network,omitempty"`
+	// Excluded networks do not go through the exit node (the setting routes.excluded, plans/24).
+	Excluded []string `json:"excluded,omitempty"`
 }
 
 // Route is one route of the gateway.
@@ -93,6 +96,11 @@ func Parse(b []byte) (*File, error) {
 		a6, err6 := netip.ParseAddr(ft.IP6)
 		if (ft.IP4 != "" && (err4 != nil || !a4.Is4())) || (ft.IP6 != "" && (err6 != nil || !a6.Is6())) || ft.IP4+ft.IP6 == "" {
 			return nil, fmt.Errorf("routing.json: exit node addresses %q %q", ft.IP4, ft.IP6)
+		}
+		for _, s := range ft.Excluded {
+			if _, err := canonical(s); err != nil {
+				return nil, err
+			}
 		}
 	}
 	for _, r := range f.Routes {

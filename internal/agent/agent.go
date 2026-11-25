@@ -18,8 +18,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -34,6 +36,7 @@ import (
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/nebulactl"
+	"github.com/scm2342/magrathea/internal/settings"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula/cert"
@@ -293,12 +296,39 @@ func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
 	if !usable(c.operational, a.opt.Now(), bootstrapMargin) {
 		host = c.bootstrap
 	}
-	exit, _ := exitChoice(b.GetExitOffer(), a.exitSelection())
+	// The client settings (plans/24): the bundle with the overrides that their rules permit.
+	a.pruneLocked(b)
+	eff := a.settingValues(b)
+	exit, _ := exitChoice(b.GetExitOffer(), a.exitSelection(b))
 	local := generation.Local{
 		CA: a.gens.CurrentPath("ca.crt"), Cert: a.gens.CurrentPath("host.crt"), Key: a.path("keys", "nebula.key"),
 		ControlSocket: a.opt.NebulaSocket, ControlGroup: a.opt.NebulaGroup, TunDev: a.opt.TunDev, LogLevel: a.opt.LogLevel}
+	if e := eff["log.level"]; e.Source != "default" {
+		local.LogLevel = settings.String(e.Value)
+	}
+	if e := eff["tun.mtu"]; e.Source != "default" {
+		local.MTU, _ = strconv.Atoi(e.Value)
+	}
+	unused := settings.Strings(eff["routes.unused"].Value)
+	for _, r := range b.GetRoutes() {
+		if slices.Contains(unused, r.GetName()) {
+			local.RemoveRoutes = append(local.RemoveRoutes, r.GetCidrs()...)
+		}
+	}
 	if exit != nil {
 		local.Exit = &generation.ExitRoute{IP4: exit.GetIp4(), IP6: exit.GetIp6(), Mark: gateway.Mark}
+	} else if add := settings.Strings(eff["routes.additional"].Value); len(add) > 0 && len(b.GetExitOffer().GetExitNodes()) > 0 {
+		// Without the full tunnel: these networks through the first offered exit node.
+		e := b.GetExitOffer().GetExitNodes()[0]
+		for _, c := range add {
+			via := e.GetIp4()
+			if p, err := netip.ParsePrefix(c); err == nil && p.Addr().Is6() {
+				via = e.GetIp6()
+			}
+			if via != "" {
+				local.Additional = append(local.Additional, generation.Route{Route: c, Via: via})
+			}
+		}
 	}
 	yml, err := generation.Complete(b.GetNebulaConfig(), local)
 	if err != nil {
@@ -365,10 +395,13 @@ func (a *Agent) routingFile(b *apiv1.ConfigBundle, host []byte) *gateway.File {
 		f.Routes = append(f.Routes, gateway.Route{Name: r.GetName(), CIDRs: r.GetCidrs(), Routed: r.GetRouted(),
 			SiteConnections: r.GetSiteConnections()})
 	}
-	if e, _ := exitChoice(b.GetExitOffer(), a.exitSelection()); e != nil {
-		o := b.GetExitOffer()
-		f.FullTunnel = &gateway.FullTunnel{Exit: e.GetName(), IP4: e.GetIp4(), IP6: e.GetIp6(), KillSwitch: o.GetKillSwitch(),
-			BlockLocalNetwork: o.GetBlockLocalNetwork()}
+	if e, _ := exitChoice(b.GetExitOffer(), a.exitSelection(b)); e != nil {
+		eff := a.settingValues(b)
+		kill := settings.String(eff["exit.kill_switch"].Value)
+		f.FullTunnel = &gateway.FullTunnel{Exit: e.GetName(), IP4: e.GetIp4(), IP6: e.GetIp6(),
+			KillSwitch:        kill == "on" || (kill == "default" && b.GetExitOffer().GetMode() == "required"),
+			BlockLocalNetwork: settings.String(eff["exit.local_network"].Value) == "block",
+			Excluded:          settings.Strings(eff["routes.excluded"].Value)}
 	}
 	return f
 }

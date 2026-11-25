@@ -206,7 +206,10 @@ The rules come from 10 (client settings and user overrides) and ADR-0017. Decisi
   bundle has only the settings that differ from the catalogue (a network without settings keeps its bundles);
   `exit offer -priority`; a priority of an exit offer needs release 0.8 on all nodes.
 - 0.8b: the overrides and advanced mode on the device, `magrathea settings`, MTU, log level, the unused, excluded
-  and additional routes, the exit node settings through the resolution.
+  and additional routes, the exit node settings through the resolution. Done: the bundle has the usable routes
+  with their networks (for `routes.unused`); `routes.excluded` is an ip rule (pref 5206) to the main table before
+  the tunnel; `routes.additional` goes through the first offered exit node when the full tunnel is off; the
+  selection of 0.7 in `agent.json` moves to `overrides.json`.
 - 0.8c: the DNS mode `full` (the forwarder in the stub resolver, resolved with `~.`), the search domains.
 - 0.8d: the posture report, "custom settings" in the device list and the TUI, the MCP tools.
 - 0.8e: the VM test `settings`, the documentation, release 0.8.0.

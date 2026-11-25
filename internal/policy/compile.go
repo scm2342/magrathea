@@ -208,6 +208,8 @@ type Output struct {
 	// ExitUses are the exit nodes that the policy lets each host use (by host ID; names, sorted). The device
 	// selects one; its agent makes the unsafe route (plans/24).
 	ExitUses map[string][]string
+	// RouteUses are the routes that each host can use (by host ID; names, sorted): its tun.unsafe_routes.
+	RouteUses map[string][]string
 }
 
 // compiled is the state of one compilation.
@@ -364,6 +366,17 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 		hc.PKI.DisconnectInvalid = true
 		hc.Firewall.Inbound = sortRules(inbound[h.ID])
 		hc.Tun = c.unsafeRoutes(h, uses[h.ID])
+		if hc.Tun != nil {
+			if c.out.RouteUses == nil {
+				c.out.RouteUses = map[string][]string{}
+			}
+			for name := range uses[h.ID] {
+				if rt := c.routes[name]; rt != nil && !slices.ContainsFunc(c.gateways(rt), func(g *Host) bool { return g.ID == h.ID }) {
+					c.out.RouteUses[h.ID] = append(c.out.RouteUses[h.ID], name)
+				}
+			}
+			sort.Strings(c.out.RouteUses[h.ID])
+		}
 		if h.StrictOutbound {
 			hc.Firewall.Outbound = c.strictOutbound(h, inbound)
 		} else {

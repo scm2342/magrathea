@@ -226,6 +226,16 @@ type Local struct {
 	// Exit is the exit node that this device uses (plans/24), or nil: the unsafe routes 0.0.0.0/0 and ::/0 through it
 	// without a route in the kernel (`magrathea nebula` makes the full tunnel), and the mark of the Nebula packets.
 	Exit *ExitRoute
+	// The client settings (plans/24): the MTU (0: the server's), the unsafe routes that the device does not use
+	// (their networks), and additional unsafe routes (through an exit node, installed in the kernel).
+	MTU          int
+	RemoveRoutes []string
+	Additional   []Route
+}
+
+// Route is an additional unsafe route.
+type Route struct {
+	Route, Via string
 }
 
 // ExitRoute is the exit node of a device: its overlay addresses (empty: not that IP version), and the mark.
@@ -260,6 +270,28 @@ func Complete(serverYAML []byte, l Local) ([]byte, error) {
 	}
 	if l.LogLevel != "" {
 		section("logging")["level"] = l.LogLevel
+	}
+	if l.MTU > 0 {
+		section("tun")["mtu"] = l.MTU
+	}
+	if len(l.RemoveRoutes) > 0 || len(l.Additional) > 0 {
+		tun := section("tun")
+		routes, _ := tun["unsafe_routes"].([]any)
+		var kept []any
+		for _, r := range routes {
+			if m, ok := r.(map[string]any); ok && slices.Contains(l.RemoveRoutes, fmt.Sprint(m["route"])) {
+				continue
+			}
+			kept = append(kept, r)
+		}
+		for _, r := range l.Additional {
+			kept = append(kept, map[string]any{"route": r.Route, "via": r.Via})
+		}
+		if len(kept) == 0 {
+			delete(tun, "unsafe_routes")
+		} else {
+			tun["unsafe_routes"] = kept
+		}
 	}
 	if e := l.Exit; e != nil {
 		tun := section("tun")

@@ -592,6 +592,31 @@ magrathea exit use eu-1        # or: use off, use default
   exit node is not reachable for 30 seconds, and through it again when it is reachable.
 - It needs the programs `ip` (iproute2) and `nft` (the NixOS module adds them).
 
+### Client settings (release 0.8, in development)
+
+The admin sets client settings in layers: the network, a profile or a group, a device. The user can change a
+setting on the device when the admin permits it. Not tested in a VM test yet.
+
+```sh
+magrathea admin setting set -group remote -rule locked tun.mtu 1400   # locked: high; else medium
+magrathea admin setting list -device laptop                            # the effective settings and their source
+magrathea settings                                                     # on the device
+magrathea settings advanced on                                         # after a warning
+magrathea settings set routes.excluded 203.0.113.0/24
+magrathea settings reset
+```
+
+- Settings: `exit.selection`, `exit.kill_switch`, `exit.local_network`, `exit.mode` and `exit.nodes` (the exit
+  offers are this layer), `routes.unused`, `routes.excluded`, `routes.additional`, `tun.mtu`, `log.level`, and
+  `dns.mode`, `dns.servers`, `dns.search` (the devices do not apply the DNS settings yet). `magrathea settings`
+  shows each with its rule and source.
+- Override rules: `simple` (the user can change it), `advanced` (only in the advanced mode), `locked` (not on the
+  device; the admin's lock removes the value of the user). A rule is not a security control: the user controls
+  the device.
+- In the layer of the profiles and groups, the highest `-priority` wins, then the profile, then the first group
+  name. The review warns about two values with the same priority.
+- `magrathea exit use` sets `exit.selection`.
+
 ### The MCP server
 
 `magrathea mcp` is an MCP server through stdio for an AI tool on this device (for example Claude Code or another
