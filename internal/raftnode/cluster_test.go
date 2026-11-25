@@ -134,9 +134,28 @@ func TestCluster(t *testing.T) {
 		t.Fatal(err)
 	}
 	n2, n3 := startClusterNode(t, p, "nod_2", false), startClusterNode(t, p, "nod_3", false)
+	nodes := []*clusterNode{n1, n2, n3}
 	for _, n := range []*clusterNode{n2, n3} {
-		if err := n1.n.AddVoter(n.id, 10*time.Second); err != nil {
-			t.Fatalf("add %s: %v", n.id, err)
+		// Through the current leader, again after a lost leadership: under load (check runs the VM tests at the
+		// same time) an election can come between (the reconciliation of servernode also tries again).
+		deadline := time.Now().Add(60 * time.Second)
+		for {
+			var err error
+			for _, l := range nodes {
+				if l.n.IsLeader() {
+					err = l.n.AddVoter(n.id, 10*time.Second)
+					break
+				}
+			}
+			if err == nil {
+				if s, _ := n1.n.Servers(); s[n.id] {
+					break
+				}
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("add %s: %v", n.id, err)
+			}
+			time.Sleep(200 * time.Millisecond)
 		}
 	}
 	servers, err := n1.n.Servers()
