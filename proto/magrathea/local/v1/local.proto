@@ -23,9 +23,9 @@ service LocalAgentService {
   // The client settings of this device with the overrides of the user (plans/24, ADR-0017).
   rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse);
   // Set or remove an override (an empty value removes it; reset_all removes all).
-  rpc SetOverride(SetOverrideRequest) returns (GetSettingsResponse);
+  rpc SetOverride(SetOverrideRequest) returns (SetOverrideResponse);
   // Turn the advanced mode on (confirmed: the user saw the warning) or off.
-  rpc SetAdvanced(SetAdvancedRequest) returns (GetSettingsResponse);
+  rpc SetAdvanced(SetAdvancedRequest) returns (SetAdvancedResponse);
 }
 
 message GetSettingsRequest {}
@@ -49,6 +49,14 @@ message SetOverrideRequest {
   string key = 1;
   string value = 2; // JSON; empty: remove the override
   bool reset_all = 3;
+}
+
+message SetOverrideResponse {
+  GetSettingsResponse settings = 1;
+}
+
+message SetAdvancedResponse {
+  GetSettingsResponse settings = 1;
 }
 
 message SetAdvancedRequest {

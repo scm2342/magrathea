@@ -204,7 +204,7 @@ func (l *localService) GetSettings(ctx context.Context, _ *connect.Request[local
 	return connect.NewResponse(l.a.localSettings()), nil
 }
 
-func (l *localService) SetOverride(ctx context.Context, req *connect.Request[localv1.SetOverrideRequest]) (*connect.Response[localv1.GetSettingsResponse], error) {
+func (l *localService) SetOverride(ctx context.Context, req *connect.Request[localv1.SetOverrideRequest]) (*connect.Response[localv1.SetOverrideResponse], error) {
 	p, err := peer(ctx)
 	if err != nil {
 		return nil, err
@@ -213,10 +213,10 @@ func (l *localService) SetOverride(ctx context.Context, req *connect.Request[loc
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 	l.a.log.Info("override through the agent socket", "caller", p, "key", req.Msg.GetKey())
-	return connect.NewResponse(l.a.localSettings()), nil
+	return connect.NewResponse(&localv1.SetOverrideResponse{Settings: l.a.localSettings()}), nil
 }
 
-func (l *localService) SetAdvanced(ctx context.Context, req *connect.Request[localv1.SetAdvancedRequest]) (*connect.Response[localv1.GetSettingsResponse], error) {
+func (l *localService) SetAdvanced(ctx context.Context, req *connect.Request[localv1.SetAdvancedRequest]) (*connect.Response[localv1.SetAdvancedResponse], error) {
 	p, err := peer(ctx)
 	if err != nil {
 		return nil, err
@@ -225,7 +225,7 @@ func (l *localService) SetAdvanced(ctx context.Context, req *connect.Request[loc
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 	l.a.log.Info("advanced mode through the agent socket", "caller", p, "on", req.Msg.GetOn())
-	return connect.NewResponse(l.a.localSettings()), nil
+	return connect.NewResponse(&localv1.SetAdvancedResponse{Settings: l.a.localSettings()}), nil
 }
 
 // settingValues returns the effective settings of the bundle with the overrides (for the generation).

@@ -77,9 +77,9 @@ type LocalAgentServiceClient interface {
 	// The client settings of this device with the overrides of the user (plans/24, ADR-0017).
 	GetSettings(context.Context, *connect.Request[v1.GetSettingsRequest]) (*connect.Response[v1.GetSettingsResponse], error)
 	// Set or remove an override (an empty value removes it; reset_all removes all).
-	SetOverride(context.Context, *connect.Request[v1.SetOverrideRequest]) (*connect.Response[v1.GetSettingsResponse], error)
+	SetOverride(context.Context, *connect.Request[v1.SetOverrideRequest]) (*connect.Response[v1.SetOverrideResponse], error)
 	// Turn the advanced mode on (confirmed: the user saw the warning) or off.
-	SetAdvanced(context.Context, *connect.Request[v1.SetAdvancedRequest]) (*connect.Response[v1.GetSettingsResponse], error)
+	SetAdvanced(context.Context, *connect.Request[v1.SetAdvancedRequest]) (*connect.Response[v1.SetAdvancedResponse], error)
 }
 
 // NewLocalAgentServiceClient constructs a client for the magrathea.local.v1.LocalAgentService
@@ -129,13 +129,13 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("GetSettings")),
 			connect.WithClientOptions(opts...),
 		),
-		setOverride: connect.NewClient[v1.SetOverrideRequest, v1.GetSettingsResponse](
+		setOverride: connect.NewClient[v1.SetOverrideRequest, v1.SetOverrideResponse](
 			httpClient,
 			baseURL+LocalAgentServiceSetOverrideProcedure,
 			connect.WithSchema(localAgentServiceMethods.ByName("SetOverride")),
 			connect.WithClientOptions(opts...),
 		),
-		setAdvanced: connect.NewClient[v1.SetAdvancedRequest, v1.GetSettingsResponse](
+		setAdvanced: connect.NewClient[v1.SetAdvancedRequest, v1.SetAdvancedResponse](
 			httpClient,
 			baseURL+LocalAgentServiceSetAdvancedProcedure,
 			connect.WithSchema(localAgentServiceMethods.ByName("SetAdvanced")),
@@ -152,8 +152,8 @@ type localAgentServiceClient struct {
 	getStatus         *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
 	setExit           *connect.Client[v1.SetExitRequest, v1.SetExitResponse]
 	getSettings       *connect.Client[v1.GetSettingsRequest, v1.GetSettingsResponse]
-	setOverride       *connect.Client[v1.SetOverrideRequest, v1.GetSettingsResponse]
-	setAdvanced       *connect.Client[v1.SetAdvancedRequest, v1.GetSettingsResponse]
+	setOverride       *connect.Client[v1.SetOverrideRequest, v1.SetOverrideResponse]
+	setAdvanced       *connect.Client[v1.SetAdvancedRequest, v1.SetAdvancedResponse]
 }
 
 // GetIdentity calls magrathea.local.v1.LocalAgentService.GetIdentity.
@@ -187,12 +187,12 @@ func (c *localAgentServiceClient) GetSettings(ctx context.Context, req *connect.
 }
 
 // SetOverride calls magrathea.local.v1.LocalAgentService.SetOverride.
-func (c *localAgentServiceClient) SetOverride(ctx context.Context, req *connect.Request[v1.SetOverrideRequest]) (*connect.Response[v1.GetSettingsResponse], error) {
+func (c *localAgentServiceClient) SetOverride(ctx context.Context, req *connect.Request[v1.SetOverrideRequest]) (*connect.Response[v1.SetOverrideResponse], error) {
 	return c.setOverride.CallUnary(ctx, req)
 }
 
 // SetAdvanced calls magrathea.local.v1.LocalAgentService.SetAdvanced.
-func (c *localAgentServiceClient) SetAdvanced(ctx context.Context, req *connect.Request[v1.SetAdvancedRequest]) (*connect.Response[v1.GetSettingsResponse], error) {
+func (c *localAgentServiceClient) SetAdvanced(ctx context.Context, req *connect.Request[v1.SetAdvancedRequest]) (*connect.Response[v1.SetAdvancedResponse], error) {
 	return c.setAdvanced.CallUnary(ctx, req)
 }
 
@@ -212,9 +212,9 @@ type LocalAgentServiceHandler interface {
 	// The client settings of this device with the overrides of the user (plans/24, ADR-0017).
 	GetSettings(context.Context, *connect.Request[v1.GetSettingsRequest]) (*connect.Response[v1.GetSettingsResponse], error)
 	// Set or remove an override (an empty value removes it; reset_all removes all).
-	SetOverride(context.Context, *connect.Request[v1.SetOverrideRequest]) (*connect.Response[v1.GetSettingsResponse], error)
+	SetOverride(context.Context, *connect.Request[v1.SetOverrideRequest]) (*connect.Response[v1.SetOverrideResponse], error)
 	// Turn the advanced mode on (confirmed: the user saw the warning) or off.
-	SetAdvanced(context.Context, *connect.Request[v1.SetAdvancedRequest]) (*connect.Response[v1.GetSettingsResponse], error)
+	SetAdvanced(context.Context, *connect.Request[v1.SetAdvancedRequest]) (*connect.Response[v1.SetAdvancedResponse], error)
 }
 
 // NewLocalAgentServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -323,10 +323,10 @@ func (UnimplementedLocalAgentServiceHandler) GetSettings(context.Context, *conne
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.GetSettings is not implemented"))
 }
 
-func (UnimplementedLocalAgentServiceHandler) SetOverride(context.Context, *connect.Request[v1.SetOverrideRequest]) (*connect.Response[v1.GetSettingsResponse], error) {
+func (UnimplementedLocalAgentServiceHandler) SetOverride(context.Context, *connect.Request[v1.SetOverrideRequest]) (*connect.Response[v1.SetOverrideResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.SetOverride is not implemented"))
 }
 
-func (UnimplementedLocalAgentServiceHandler) SetAdvanced(context.Context, *connect.Request[v1.SetAdvancedRequest]) (*connect.Response[v1.GetSettingsResponse], error) {
+func (UnimplementedLocalAgentServiceHandler) SetAdvanced(context.Context, *connect.Request[v1.SetAdvancedRequest]) (*connect.Response[v1.SetAdvancedResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.SetAdvanced is not implemented"))
 }

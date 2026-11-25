@@ -156,7 +156,7 @@ func (s *Socket) SetOverride(ctx context.Context, key, value string, all bool) (
 	if err != nil {
 		return nil, err
 	}
-	return resp.Msg, nil
+	return resp.Msg.GetSettings(), nil
 }
 
 // SetAdvanced turns the advanced mode of this device on (confirmed) or off.
@@ -165,7 +165,7 @@ func (s *Socket) SetAdvanced(ctx context.Context, on, confirmed bool) (*localv1.
 	if err != nil {
 		return nil, err
 	}
-	return resp.Msg, nil
+	return resp.Msg.GetSettings(), nil
 }
 
 func (s *Socket) Status(ctx context.Context) (*localv1.GetStatusResponse, error) {
