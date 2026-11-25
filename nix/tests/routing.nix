@@ -298,7 +298,9 @@ in
                            "> /tmp/policy.mgpolicy")
             show("review", alice("admin -yes policy set /tmp/policy.mgpolicy"))
             site_get = f"curl -sf --max-time 3 http://{site_ip}/ | grep -q site"
-            laptop.wait_until_succeeds(site_get, timeout=90)
+            # Nebula gives some flows to gw2 at once; gw2 drops them until it renewed its certificate with the
+            # network of the route (some seconds, plans/24): wait for 5 good requests in a row.
+            laptop.wait_until_succeeds(f"for i in 1 2 3 4 5; do {site_get} || exit 1; done", timeout=90)
             gw2.wait_until_succeeds("nft list table inet magrathea", timeout=60)
             # The matrix: (source, target, allowed). exitn has no rule to the site; gw2 is not in group remote.
             matrix = [(laptop, site_get, True), (laptop, web_get, True),

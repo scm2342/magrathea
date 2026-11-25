@@ -74,6 +74,10 @@ routing.md`) verified the method on Linux.
     the removal of a group. The other hosts stop at once to send traffic of the route to it (their configuration).
   - `nft` must be installed on the gateway, and `ip` (iproute2) on a device with a full tunnel (the NixOS module
     adds both to the unit of Nebula).
+  - When a gateway is added to a route, the devices use it at once; Nebula gives some flows to it, and these fail
+    until the gateway has renewed its certificate with the networks of the route (some seconds; VM test
+    `routing`). The server can not send the new gateway only after its renewal, because the issue log does not
+    record the unsafe networks (the first limit above).
 
 ## Design of 0.7b (exit nodes)
 

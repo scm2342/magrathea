@@ -556,7 +556,7 @@ magrathea admin route list
 ```
 
 - The networks of the route go into the certificate of each gateway. The agent of a gateway renews its certificate
-  at once when its routes change.
+  at once when its routes change. Until then (some seconds), flows that Nebula gives to a new gateway fail.
 - A device that a policy rule with `route:<name>` lets use the route gets it in its Nebula configuration
   (`tun.unsafe_routes`), through all gateways (`:3` is the weight of the gateway: the part of the flows). The
   gateways enforce the rules (`local_cidr`). A rule to a route does not give access to the gateway itself.
