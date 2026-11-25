@@ -64,6 +64,21 @@ func (s *Server) auditLog() *localLog {
 		counter: s.metrics.auditLog}
 }
 
+// postureLog is the last posture report of each device (plans/24, question 109).
+func (s *Server) postureLog() *localLog {
+	return &localLog{name: "posture reports", table: "local_postures", key: "device_id", order: "reported_ms",
+		batch: fsm.MaxPosturesBatch, command: raftv1.CommandType_COMMAND_TYPE_RECORD_POSTURES,
+		item: func() proto.Message { return &raftv1.DevicePosture{} },
+		message: func(m []proto.Message) proto.Message {
+			p := &raftv1.RecordPostures{}
+			for _, d := range m {
+				p.Postures = append(p.Postures, d.(*raftv1.DevicePosture))
+			}
+			return p
+		},
+		counter: s.metrics.postureLog}
+}
+
 // kickLogs tells the replicator that a local log has a new entry.
 func (s *Server) kickLogs() {
 	select {
@@ -86,7 +101,7 @@ func (s *Server) ReplicateLogs(ctx context.Context) {
 		if _, err := s.replayRevocations(ctx); err != nil && ctx.Err() == nil {
 			s.log.Warn("local revocation replay", "error", err)
 		}
-		for _, l := range []*localLog{s.issueLog(), s.auditLog()} {
+		for _, l := range []*localLog{s.issueLog(), s.auditLog(), s.postureLog()} {
 			if !done && l.command == raftv1.CommandType_COMMAND_TYPE_RECORD_ISSUED_CERTS {
 				continue
 			}

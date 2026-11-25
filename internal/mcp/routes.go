@@ -235,3 +235,88 @@ func (t *tools) proposeExitOffer(ctx context.Context, in ExitOfferInput) ([]*raf
 	}
 	return []*raftv1.Operation{admin.Op(op)}, nil
 }
+
+type SettingsInput struct {
+	Device string `json:"device,omitempty" jsonschema:"a device name: also its effective settings"`
+}
+
+type SettingEntry struct {
+	Layer    string `json:"layer"` // network, profile:<name>, group:<name>, device:<name>
+	Key      string `json:"key"`
+	Value    string `json:"value,omitempty"` // JSON
+	Rule     string `json:"rule,omitempty"`
+	Priority int32  `json:"priority,omitempty"`
+}
+
+type EffectiveSetting struct {
+	Key    string `json:"key"`
+	Value  string `json:"value"`
+	Rule   string `json:"rule"`
+	Source string `json:"source"`
+}
+
+type SettingList struct {
+	Entries   []SettingEntry     `json:"entries"`
+	Effective []EffectiveSetting `json:"effective,omitempty"`
+	Conflicts []string           `json:"conflicts,omitempty"`
+}
+
+func (t *tools) listSettings(ctx context.Context, in SettingsInput) (SettingList, error) {
+	l, err := t.b.Settings(ctx, in.Device)
+	if err != nil {
+		return SettingList{}, err
+	}
+	out := SettingList{Entries: []SettingEntry{}, Conflicts: l.GetConflicts()}
+	for _, e := range l.GetEntries() {
+		layer := e.GetLayer()
+		if e.GetTargetName() != "" {
+			layer += ":" + e.GetTargetName()
+		}
+		out.Entries = append(out.Entries, SettingEntry{Layer: layer, Key: e.GetKey(), Value: e.GetValue(), Rule: e.GetRule(),
+			Priority: e.GetPriority()})
+	}
+	for _, e := range l.GetEffective() {
+		out.Effective = append(out.Effective, EffectiveSetting{Key: e.GetKey(), Value: e.GetValue(), Rule: e.GetRule(), Source: e.GetSource()})
+	}
+	return out, nil
+}
+
+type SettingInput struct {
+	Layer    string `json:"layer" jsonschema:"network, profile, group or device"`
+	Target   string `json:"target,omitempty" jsonschema:"the name of the profile, group or device"`
+	Key      string `json:"key" jsonschema:"for example dns.mode, tun.mtu, routes.excluded"`
+	Value    string `json:"value,omitempty" jsonschema:"the value as JSON, for example \"full\", 1400, [\"10.87.0.53\"]"`
+	Rule     string `json:"rule,omitempty" jsonschema:"simple, advanced or locked"`
+	Priority int32  `json:"priority,omitempty" jsonschema:"the layer group: the highest wins"`
+}
+
+func (t *tools) proposeSetting(ctx context.Context, in SettingInput) ([]*raftv1.Operation, error) {
+	op := &raftv1.SetSetting{Layer: in.Layer, Key: in.Key, Value: in.Value, Rule: in.Rule, Priority: in.Priority}
+	switch in.Layer {
+	case "network":
+	case "profile":
+		p, err := t.b.Profile(ctx, in.Target)
+		if err != nil {
+			return nil, err
+		}
+		if p == nil {
+			return nil, errors.New("no such profile")
+		}
+		op.TargetId = p.GetId()
+	case "group":
+		id, err := t.b.GroupID(ctx, in.Target)
+		if err != nil {
+			return nil, err
+		}
+		op.TargetId = id
+	case "device":
+		d, err := t.b.Device(ctx, in.Target)
+		if err != nil {
+			return nil, err
+		}
+		op.TargetId = d.GetId()
+	default:
+		return nil, errors.New("layer: network, profile, group or device")
+	}
+	return []*raftv1.Operation{admin.Op(op)}, nil
+}

@@ -11,6 +11,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -159,6 +160,12 @@ func (a *agentService) ReportStatus(ctx context.Context, req *connect.Request[ap
 		a.s.audit(ctx, id, auditConfigRollback, id, map[string]any{"config_version": m.GetAppliedConfigVersion(),
 			"reason": clip(m.GetRollbackReason())})
 	}
+	// The posture report (plans/24, question 109): informational only; the last one of each device.
+	if p := m.GetPosture(); len(p) > 0 {
+		if err := a.s.recordPosture(ctx, id, p); err != nil {
+			a.s.log.Info("posture report not recorded", "device", id, "error", err)
+		}
+	}
 	// A canary of a staged rollout (plans/08 G7).
 	a.s.canaryReport(ctx, id, m.GetAppliedConfigVersion(), m.GetRollback(), m.GetRollbackReason())
 	return connect.NewResponse(&apiv1.ReportStatusResponse{}), nil
@@ -191,5 +198,27 @@ func (s *Server) checkStaleness(ctx context.Context, outageBudget time.Duration)
 		return connect.NewError(connect.CodeUnavailable, fmt.Errorf("the state of this server node is stale "+
 			"(not confirmed for %s, limit %s): try another node", st.Round(time.Second), limit))
 	}
+	return nil
+}
+
+// recordPosture keeps the posture report of a device in the local log (the last one); the replicator sends it.
+func (s *Server) recordPosture(ctx context.Context, device string, posture []byte) error {
+	if len(posture) > fsm.MaxPostureSize {
+		return fmt.Errorf("posture of %d bytes", len(posture))
+	}
+	if err := proto.Unmarshal(posture, &apiv1.Posture{}); err != nil {
+		return err
+	}
+	now := s.cfg.Now().UnixMilli()
+	payload, err := proto.Marshal(&raftv1.DevicePosture{DeviceId: device, ReportedMs: now, Posture: posture})
+	if err != nil {
+		return err
+	}
+	if _, err := s.cfg.Local.ExecContext(ctx, `INSERT INTO local_postures VALUES (?, ?, ?, NULL)
+		ON CONFLICT (device_id) DO UPDATE SET payload = excluded.payload, reported_ms = excluded.reported_ms,
+			replicated_ms = NULL`, device, payload, now); err != nil {
+		return err
+	}
+	s.kickLogs()
 	return nil
 }

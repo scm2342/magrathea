@@ -90,6 +90,16 @@ CREATE TABLE device_groups (
 -- index device_groups_group
 CREATE INDEX device_groups_group ON device_groups (group_id);
 
+-- table device_postures
+CREATE TABLE device_postures (
+			device_id       TEXT PRIMARY KEY REFERENCES devices (id),
+			network_id      TEXT NOT NULL REFERENCES networks (id),
+			node_id         TEXT NOT NULL REFERENCES nodes (id),
+			reported_ms     INTEGER NOT NULL,
+			custom_settings INTEGER NOT NULL CHECK (custom_settings IN (0, 1)),
+			posture         BLOB NOT NULL -- magrathea.api.v1.Posture
+		) STRICT;
+
 -- table devices
 CREATE TABLE devices (
 			id               TEXT PRIMARY KEY,

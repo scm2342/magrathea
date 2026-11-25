@@ -215,6 +215,11 @@ The rules come from 10 (client settings and user overrides) and ADR-0017. Decisi
   SERVFAIL when no server answers); a server that is an address of the stub itself is ignored; without servers,
   the device stays in the mode `split` with the reason; in `split`, a search domain outside the zone is ignored (it
   would go to the stub resolver and fail). The polkit rule needs no new action (`~.` is a domain).
-- 0.8d: the posture report, "custom settings" in the device list and the TUI, the MCP tools.
+- 0.8d: the posture report, "custom settings" in the device list and the TUI, the MCP tools. Done: the agent sends
+  the posture (the advanced mode, the overrides in use, the settings that differ from the catalogue) in
+  `ReportStatus`, with each configuration, each hour and soon after an override; the node keeps the last report of
+  each device in `local_postures` and sends it with `RecordPostures` (command type 25, feature-gated; the newer
+  report wins); `device_postures` in the state. MCP: `list_settings`, `propose_setting`, `custom_settings` in
+  `list_devices`.
 - 0.8e: the VM test `settings`, the documentation, release 0.8.0.
 

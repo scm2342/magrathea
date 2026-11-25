@@ -82,6 +82,13 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 		if d.state == "active" {
 			dev.Groups = d.groups
 		}
+		var custom sql.NullBool
+		var reported sql.NullInt64
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT custom_settings, reported_ms FROM device_postures WHERE device_id = ?`,
+			id).Scan(&custom, &reported); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		dev.CustomSettings, dev.PostureReportedMs = custom.Bool, reported.Int64
 		resp.Devices = append(resp.Devices, dev)
 	}
 	return connect.NewResponse(resp), nil

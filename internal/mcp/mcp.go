@@ -34,6 +34,7 @@ type Backend interface {
 	DNSRecords(ctx context.Context) (string, []*apiv1.DNSRecord, error)
 	Routes(ctx context.Context) ([]*apiv1.Route, error)
 	ExitNodes(ctx context.Context) (*apiv1.ListExitNodesResponse, error)
+	Settings(ctx context.Context, device string) (*apiv1.ListSettingsResponse, error)
 	Nodes(ctx context.Context) (*apiv1.ListNodesResponse, error)
 	NodeMetrics(ctx context.Context, id string) (*apiv1.GetMetricsResponse, error)
 	NodeLogs(ctx context.Context, id string, req *apiv1.StreamLogsRequest, fn func(*apiv1.LogEntry)) error
@@ -103,6 +104,9 @@ func NewServer(b Backend, o Options) *mcp.Server {
 		" Policy rules give access with `route:<name>`.", t.listRoutes)
 	addRead(s, "list_exit_nodes", "The exit nodes and the offers of the profiles and groups (mode, offered exit"+
 		" nodes, kill switch). Policy rules give access with `exit:<name>` (public address ranges only).", t.listExitNodes)
+	addRead(s, "list_settings", "The client settings (plans/24): the entries of the layers network, profile, group and"+
+		" device (value, override rule simple/advanced/locked, priority); with a device: its effective settings,"+
+		" their sources and the conflicts.", t.listSettings)
 	addRead(s, "list_server_nodes", "The server nodes (voter or non-voter, Raft state, version, credential node),"+
 		" the voter management, its warnings, and the recommendation of a promotion (a human applies it with"+
 		" `magrathea admin node recommendation apply`).", t.serverNodes)
@@ -138,6 +142,9 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addPropose(s, t, "propose_route_remove", "Propose the removal of a route."+proposeNote, true, t.proposeRouteRemove)
 	addPropose(s, t, "propose_exit_node", "Propose an exit node: a device that sends the internet traffic of other"+
 		" devices. Risk high."+proposeNote, false, t.proposeExitNode)
+	addPropose(s, t, "propose_setting", "Propose a client setting in one layer: a value and/or an override rule"+
+		" (locked, the DNS mode full and the DNS servers: risk high). Without value and rule: remove the entry."+
+		proposeNote, false, t.proposeSetting)
 	addPropose(s, t, "propose_exit_offer", "Propose the exit node offer of a profile or a group (mode off, optional,"+
 		" default-on or required; the offered exit nodes). Risk high."+proposeNote, false, t.proposeExitOffer)
 	return s
@@ -269,6 +276,7 @@ type Device struct {
 	Groups           []string `json:"groups"`
 	CertValidUntil   string   `json:"certificate_valid_until,omitempty"`
 	VerificationCode string   `json:"verification_code,omitempty"`
+	CustomSettings   bool     `json:"custom_settings,omitempty"` // the posture report (informational, plans/24)
 }
 
 type DeviceList struct {
@@ -284,7 +292,8 @@ func (t *tools) listDevices(ctx context.Context, _ none) (DeviceList, error) {
 	for _, d := range ds {
 		out.Devices = append(out.Devices, Device{Name: d.GetName(), ID: d.GetId(), State: state(d.GetState()),
 			Owner: d.GetOwner(), IPv4: d.GetIp4(), IPv6: d.GetIp6(), Groups: nonNil(d.GetGroups()),
-			CertValidUntil: timeText(d.GetOperationalNotAfterMs()), VerificationCode: d.GetVerificationCode()})
+			CertValidUntil: timeText(d.GetOperationalNotAfterMs()), VerificationCode: d.GetVerificationCode(),
+			CustomSettings: d.GetCustomSettings()})
 	}
 	return out, nil
 }

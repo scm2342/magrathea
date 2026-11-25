@@ -17,18 +17,19 @@ import (
 // metrics are the server metrics of plans/12 (Phase 1 basics). Labels have no names of users or devices, and no
 // secrets (plans/12).
 type metrics struct {
-	requests *prometheus.CounterVec   // procedure, code (HTTP status)
-	duration *prometheus.HistogramVec // procedure
-	certs    *prometheus.CounterVec   // kind (bootstrap, operational, node), result
-	enrolls  *prometheus.CounterVec   // result
-	renewals *prometheus.CounterVec   // result
-	queued   prometheus.Counter       // enrollments without quorum (question 100)
-	logins   *prometheus.CounterVec   // result
-	limited  *prometheus.CounterVec   // limit
-	alerts   *prometheus.CounterVec   // kind
-	issueLog *prometheus.CounterVec   // result
-	auditLog *prometheus.CounterVec   // result
-	audit    *prometheus.CounterVec   // result of the local write (ok, error)
+	requests   *prometheus.CounterVec   // procedure, code (HTTP status)
+	duration   *prometheus.HistogramVec // procedure
+	certs      *prometheus.CounterVec   // kind (bootstrap, operational, node), result
+	enrolls    *prometheus.CounterVec   // result
+	renewals   *prometheus.CounterVec   // result
+	queued     prometheus.Counter       // enrollments without quorum (question 100)
+	logins     *prometheus.CounterVec   // result
+	limited    *prometheus.CounterVec   // limit
+	alerts     *prometheus.CounterVec   // kind
+	issueLog   *prometheus.CounterVec   // result
+	auditLog   *prometheus.CounterVec   // result
+	postureLog *prometheus.CounterVec   // result
+	audit      *prometheus.CounterVec   // result of the local write (ok, error)
 }
 
 func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
@@ -56,12 +57,14 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 			Help: "Entries of the local issue log sent to the cluster, by result."}, []string{"result"}),
 		auditLog: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_audit_log_replicated_total",
 			Help: "Entries of the local audit log sent to the cluster, by result."}, []string{"result"}),
+		postureLog: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_posture_reports_replicated_total",
+			Help: "Posture reports of devices sent to the cluster, by result (plans/24)."}, []string{"result"}),
 		audit: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_audit_events_total",
 			Help: "Audit events written to the local audit log, by result (error: the event is only in the log)."},
 			[]string{"result"}),
 	}
 	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.queued, m.logins, m.limited, m.alerts, m.issueLog,
-		m.auditLog, m.audit, &stateCollector{s})
+		m.auditLog, m.postureLog, m.audit, &stateCollector{s})
 	return m
 }
 

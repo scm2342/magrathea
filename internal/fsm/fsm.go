@@ -104,6 +104,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_RECOVER_CLUSTER:       {1: applyRecoverCluster},
 	raftv1.CommandType_COMMAND_TYPE_CANARY_REPORT:         {1: applyCanaryReport},
 	raftv1.CommandType_COMMAND_TYPE_END_ROLLOUT:           {1: applyEndRollout},
+	raftv1.CommandType_COMMAND_TYPE_RECORD_POSTURES:       {1: applyRecordPostures},
 }
 
 // AppliedIndex returns the index and term of the last applied entry.

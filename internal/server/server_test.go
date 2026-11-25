@@ -1538,3 +1538,34 @@ func TestSettings(t *testing.T) {
 		t.Errorf("ListSettings: %v", resp.Msg)
 	}
 }
+
+// TestPostureReport (question 109): the report of the agent goes into the local log, the replicator sends it, and
+// the device list shows the custom settings.
+func TestPostureReport(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	posture, _ := proto.Marshal(&apiv1.Posture{Overrides: []*apiv1.Setting{{Key: "tun.mtu", Value: "1400", Source: "user"}}})
+	if _, err := laptop.client.ReportStatus(ctx, connect.NewRequest(&apiv1.ReportStatusRequest{AppliedConfigVersion: 1,
+		Posture: posture})); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.srv.replicate(ctx, e.srv.postureLog()); err != nil || n != 1 {
+		t.Fatalf("replicated %d: %v", n, err)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	resp, err := (&adminService{e.srv}).ListDevices(sctx, connect.NewRequest(&apiv1.ListDevicesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := resp.Msg.GetDevices()[0]; !d.GetCustomSettings() || d.GetPostureReportedMs() == 0 {
+		t.Errorf("device: %v", d)
+	}
+}

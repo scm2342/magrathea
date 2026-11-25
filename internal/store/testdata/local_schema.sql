@@ -20,6 +20,17 @@ CREATE TABLE local_issued_certs (
 -- index local_issued_certs_pending
 CREATE INDEX local_issued_certs_pending ON local_issued_certs (created_ms) WHERE replicated_ms IS NULL;
 
+-- table local_postures
+CREATE TABLE local_postures (
+			device_id     TEXT PRIMARY KEY,
+			payload       BLOB NOT NULL, -- raft.v1.DevicePosture
+			reported_ms   INTEGER NOT NULL,
+			replicated_ms INTEGER
+		) STRICT;
+
+-- index local_postures_pending
+CREATE INDEX local_postures_pending ON local_postures (reported_ms) WHERE replicated_ms IS NULL;
+
 -- table local_queue
 CREATE TABLE local_queue (
 			seq          INTEGER PRIMARY KEY AUTOINCREMENT,

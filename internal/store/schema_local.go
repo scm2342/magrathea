@@ -43,4 +43,14 @@ var localMigrations = []Migration{
 			error        TEXT
 		) STRICT`,
 	)},
+	// Release 0.8 (plans/24, question 109): the last posture report of each device, until it is replicated.
+	{Version: 3, Name: "postures", Up: execAll(
+		`CREATE TABLE local_postures (
+			device_id     TEXT PRIMARY KEY,
+			payload       BLOB NOT NULL, -- raft.v1.DevicePosture
+			reported_ms   INTEGER NOT NULL,
+			replicated_ms INTEGER
+		) STRICT`,
+		`CREATE INDEX local_postures_pending ON local_postures (reported_ms) WHERE replicated_ms IS NULL`,
+	)},
 }

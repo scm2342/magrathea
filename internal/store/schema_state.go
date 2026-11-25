@@ -453,5 +453,14 @@ var stateMigrations = []Migration{
 			CHECK (value <> '' OR rule <> '')
 		) STRICT`,
 		`ALTER TABLE exit_offers ADD COLUMN priority INTEGER NOT NULL DEFAULT 0`,
+		// The last posture report of each device (question 109): informational only (ADR-0014).
+		`CREATE TABLE device_postures (
+			device_id       TEXT PRIMARY KEY REFERENCES devices (id),
+			network_id      TEXT NOT NULL REFERENCES networks (id),
+			node_id         TEXT NOT NULL REFERENCES nodes (id),
+			reported_ms     INTEGER NOT NULL,
+			custom_settings INTEGER NOT NULL CHECK (custom_settings IN (0, 1)),
+			posture         BLOB NOT NULL -- magrathea.api.v1.Posture
+		) STRICT`,
 	)},
 }

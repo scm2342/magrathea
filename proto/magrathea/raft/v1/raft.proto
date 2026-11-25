@@ -42,6 +42,7 @@ enum CommandType {
   COMMAND_TYPE_RECOVER_CLUSTER = 22;
   COMMAND_TYPE_CANARY_REPORT = 23;
   COMMAND_TYPE_END_ROLLOUT = 24;
+  COMMAND_TYPE_RECORD_POSTURES = 25;
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -603,4 +604,16 @@ message SessionRevocation {
 // The undo operations of a revision (rollback, plans/11): the inverse of each operation, in reverse order.
 message OperationList {
   repeated Operation operations = 1;
+}
+
+// The posture reports of the devices that a node received (plans/10, plans/24, question 109): informational only
+// (ADR-0014). Node-signed, in batches; the state keeps the last report of each device.
+message RecordPostures {
+  repeated DevicePosture postures = 1;
+}
+
+message DevicePosture {
+  string device_id = 1;
+  int64 reported_ms = 2; // the time of the node
+  bytes posture = 3; // magrathea.api.v1.Posture, from the device (not trusted)
 }

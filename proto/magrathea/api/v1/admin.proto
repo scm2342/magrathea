@@ -72,6 +72,10 @@ message Device {
   repeated string groups = 7;
   int64 operational_not_after_ms = 8;
   string verification_code = 9;
+  // The last posture report (plans/24): the device has custom settings (the advanced mode or an override in use);
+  // informational only.
+  bool custom_settings = 10;
+  int64 posture_reported_ms = 11; // 0: no report
 }
 
 message ListDevicesRequest {

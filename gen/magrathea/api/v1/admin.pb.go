@@ -295,8 +295,12 @@ type Device struct {
 	Groups                []string               `protobuf:"bytes,7,rep,name=groups,proto3" json:"groups,omitempty"`
 	OperationalNotAfterMs int64                  `protobuf:"varint,8,opt,name=operational_not_after_ms,json=operationalNotAfterMs,proto3" json:"operational_not_after_ms,omitempty"`
 	VerificationCode      string                 `protobuf:"bytes,9,opt,name=verification_code,json=verificationCode,proto3" json:"verification_code,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// The last posture report (plans/24): the device has custom settings (the advanced mode or an override in use);
+	// informational only.
+	CustomSettings    bool  `protobuf:"varint,10,opt,name=custom_settings,json=customSettings,proto3" json:"custom_settings,omitempty"`
+	PostureReportedMs int64 `protobuf:"varint,11,opt,name=posture_reported_ms,json=postureReportedMs,proto3" json:"posture_reported_ms,omitempty"` // 0: no report
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Device) Reset() {
@@ -390,6 +394,20 @@ func (x *Device) GetVerificationCode() string {
 		return x.VerificationCode
 	}
 	return ""
+}
+
+func (x *Device) GetCustomSettings() bool {
+	if x != nil {
+		return x.CustomSettings
+	}
+	return false
+}
+
+func (x *Device) GetPostureReportedMs() int64 {
+	if x != nil {
+		return x.PostureReportedMs
+	}
+	return 0
 }
 
 type ListDevicesRequest struct {
@@ -2962,7 +2980,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x05token\x18\x01 \x01(\tR\x05token\"D\n" +
 	"\x1aMakeJoinDescriptorResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
-	"\x04link\x18\x02 \x01(\tR\x04link\"\x99\x02\n" +
+	"\x04link\x18\x02 \x01(\tR\x04link\"\xf2\x02\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -2972,7 +2990,10 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x03ip6\x18\x06 \x01(\tR\x03ip6\x12\x16\n" +
 	"\x06groups\x18\a \x03(\tR\x06groups\x127\n" +
 	"\x18operational_not_after_ms\x18\b \x01(\x03R\x15operationalNotAfterMs\x12+\n" +
-	"\x11verification_code\x18\t \x01(\tR\x10verificationCode\"\x9b\x01\n" +
+	"\x11verification_code\x18\t \x01(\tR\x10verificationCode\x12'\n" +
+	"\x0fcustom_settings\x18\n" +
+	" \x01(\bR\x0ecustomSettings\x12.\n" +
+	"\x13posture_reported_ms\x18\v \x01(\x03R\x11postureReportedMs\"\x9b\x01\n" +
 	"\x12ListDevicesRequest\x123\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1d.magrathea.api.v1.DeviceStateR\x05state\x12\x14\n" +
 	"\x05owner\x18\x02 \x01(\tR\x05owner\x12\x1d\n" +

@@ -52,6 +52,7 @@ const (
 	CommandType_COMMAND_TYPE_RECOVER_CLUSTER       CommandType = 22
 	CommandType_COMMAND_TYPE_CANARY_REPORT         CommandType = 23
 	CommandType_COMMAND_TYPE_END_ROLLOUT           CommandType = 24
+	CommandType_COMMAND_TYPE_RECORD_POSTURES       CommandType = 25
 )
 
 // Enum value maps for CommandType.
@@ -82,6 +83,7 @@ var (
 		22: "COMMAND_TYPE_RECOVER_CLUSTER",
 		23: "COMMAND_TYPE_CANARY_REPORT",
 		24: "COMMAND_TYPE_END_ROLLOUT",
+		25: "COMMAND_TYPE_RECORD_POSTURES",
 	}
 	CommandType_value = map[string]int32{
 		"COMMAND_TYPE_UNSPECIFIED":           0,
@@ -109,6 +111,7 @@ var (
 		"COMMAND_TYPE_RECOVER_CLUSTER":       22,
 		"COMMAND_TYPE_CANARY_REPORT":         23,
 		"COMMAND_TYPE_END_ROLLOUT":           24,
+		"COMMAND_TYPE_RECORD_POSTURES":       25,
 	}
 )
 
@@ -5276,6 +5279,112 @@ func (x *OperationList) GetOperations() []*Operation {
 	return nil
 }
 
+// The posture reports of the devices that a node received (plans/10, plans/24, question 109): informational only
+// (ADR-0014). Node-signed, in batches; the state keeps the last report of each device.
+type RecordPostures struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Postures      []*DevicePosture       `protobuf:"bytes,1,rep,name=postures,proto3" json:"postures,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordPostures) Reset() {
+	*x = RecordPostures{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[71]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordPostures) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordPostures) ProtoMessage() {}
+
+func (x *RecordPostures) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[71]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordPostures.ProtoReflect.Descriptor instead.
+func (*RecordPostures) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{71}
+}
+
+func (x *RecordPostures) GetPostures() []*DevicePosture {
+	if x != nil {
+		return x.Postures
+	}
+	return nil
+}
+
+type DevicePosture struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	ReportedMs    int64                  `protobuf:"varint,2,opt,name=reported_ms,json=reportedMs,proto3" json:"reported_ms,omitempty"` // the time of the node
+	Posture       []byte                 `protobuf:"bytes,3,opt,name=posture,proto3" json:"posture,omitempty"`                          // magrathea.api.v1.Posture, from the device (not trusted)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DevicePosture) Reset() {
+	*x = DevicePosture{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[72]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DevicePosture) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DevicePosture) ProtoMessage() {}
+
+func (x *DevicePosture) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[72]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DevicePosture.ProtoReflect.Descriptor instead.
+func (*DevicePosture) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{72}
+}
+
+func (x *DevicePosture) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *DevicePosture) GetReportedMs() int64 {
+	if x != nil {
+		return x.ReportedMs
+	}
+	return 0
+}
+
+func (x *DevicePosture) GetPosture() []byte {
+	if x != nil {
+		return x.Posture
+	}
+	return nil
+}
+
 var File_magrathea_raft_v1_raft_proto protoreflect.FileDescriptor
 
 const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
@@ -5678,7 +5787,14 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\rOperationList\x12<\n" +
 	"\n" +
 	"operations\x18\x01 \x03(\v2\x1c.magrathea.raft.v1.OperationR\n" +
-	"operations*\xfd\x06\n" +
+	"operations\"N\n" +
+	"\x0eRecordPostures\x12<\n" +
+	"\bpostures\x18\x01 \x03(\v2 .magrathea.raft.v1.DevicePostureR\bpostures\"g\n" +
+	"\rDevicePosture\x12\x1b\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
+	"\vreported_ms\x18\x02 \x01(\x03R\n" +
+	"reportedMs\x12\x18\n" +
+	"\aposture\x18\x03 \x01(\fR\aposture*\x9f\a\n" +
 	"\vCommandType\x12\x1c\n" +
 	"\x18COMMAND_TYPE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19COMMAND_TYPE_INIT_NETWORK\x10\x01\x12!\n" +
@@ -5705,7 +5821,8 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	" COMMAND_TYPE_REVOKE_DEVICE_LOCAL\x10\x15\x12 \n" +
 	"\x1cCOMMAND_TYPE_RECOVER_CLUSTER\x10\x16\x12\x1e\n" +
 	"\x1aCOMMAND_TYPE_CANARY_REPORT\x10\x17\x12\x1c\n" +
-	"\x18COMMAND_TYPE_END_ROLLOUT\x10\x18B;Z9github.com/scm2342/magrathea/gen/magrathea/raft/v1;raftv1b\x06proto3"
+	"\x18COMMAND_TYPE_END_ROLLOUT\x10\x18\x12 \n" +
+	"\x1cCOMMAND_TYPE_RECORD_POSTURES\x10\x19B;Z9github.com/scm2342/magrathea/gen/magrathea/raft/v1;raftv1b\x06proto3"
 
 var (
 	file_magrathea_raft_v1_raft_proto_rawDescOnce sync.Once
@@ -5720,7 +5837,7 @@ func file_magrathea_raft_v1_raft_proto_rawDescGZIP() []byte {
 }
 
 var file_magrathea_raft_v1_raft_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_magrathea_raft_v1_raft_proto_msgTypes = make([]protoimpl.MessageInfo, 71)
+var file_magrathea_raft_v1_raft_proto_msgTypes = make([]protoimpl.MessageInfo, 73)
 var file_magrathea_raft_v1_raft_proto_goTypes = []any{
 	(CommandType)(0),            // 0: magrathea.raft.v1.CommandType
 	(Approval_Decision)(0),      // 1: magrathea.raft.v1.Approval.Decision
@@ -5795,22 +5912,24 @@ var file_magrathea_raft_v1_raft_proto_goTypes = []any{
 	(*RevokeSession)(nil),       // 70: magrathea.raft.v1.RevokeSession
 	(*SessionRevocation)(nil),   // 71: magrathea.raft.v1.SessionRevocation
 	(*OperationList)(nil),       // 72: magrathea.raft.v1.OperationList
-	(*v1.Signature)(nil),        // 73: magrathea.sign.v1.Signature
-	(*v1.Signed)(nil),           // 74: magrathea.sign.v1.Signed
+	(*RecordPostures)(nil),      // 73: magrathea.raft.v1.RecordPostures
+	(*DevicePosture)(nil),       // 74: magrathea.raft.v1.DevicePosture
+	(*v1.Signature)(nil),        // 75: magrathea.sign.v1.Signature
+	(*v1.Signed)(nil),           // 76: magrathea.sign.v1.Signed
 }
 var file_magrathea_raft_v1_raft_proto_depIdxs = []int32{
 	0,  // 0: magrathea.raft.v1.Envelope.type:type_name -> magrathea.raft.v1.CommandType
-	73, // 1: magrathea.raft.v1.Envelope.signatures:type_name -> magrathea.sign.v1.Signature
+	75, // 1: magrathea.raft.v1.Envelope.signatures:type_name -> magrathea.sign.v1.Signature
 	8,  // 2: magrathea.raft.v1.ChangeSet.operations:type_name -> magrathea.raft.v1.Operation
 	1,  // 3: magrathea.raft.v1.Approval.decision:type_name -> magrathea.raft.v1.Approval.Decision
-	74, // 4: magrathea.raft.v1.Approval.session:type_name -> magrathea.sign.v1.Signed
-	74, // 5: magrathea.raft.v1.ProposeChangeSet.change_set:type_name -> magrathea.sign.v1.Signed
-	74, // 6: magrathea.raft.v1.ProposeChangeSet.approvals:type_name -> magrathea.sign.v1.Signed
-	74, // 7: magrathea.raft.v1.ApproveChangeSet.approval:type_name -> magrathea.sign.v1.Signed
-	74, // 8: magrathea.raft.v1.ApproveChangeSet.root_approval:type_name -> magrathea.sign.v1.Signed
-	74, // 9: magrathea.raft.v1.ApplyChangeSet.change_set:type_name -> magrathea.sign.v1.Signed
-	74, // 10: magrathea.raft.v1.ApplyChangeSet.approvals:type_name -> magrathea.sign.v1.Signed
-	74, // 11: magrathea.raft.v1.ApplyChangeSet.root_approval:type_name -> magrathea.sign.v1.Signed
+	76, // 4: magrathea.raft.v1.Approval.session:type_name -> magrathea.sign.v1.Signed
+	76, // 5: magrathea.raft.v1.ProposeChangeSet.change_set:type_name -> magrathea.sign.v1.Signed
+	76, // 6: magrathea.raft.v1.ProposeChangeSet.approvals:type_name -> magrathea.sign.v1.Signed
+	76, // 7: magrathea.raft.v1.ApproveChangeSet.approval:type_name -> magrathea.sign.v1.Signed
+	76, // 8: magrathea.raft.v1.ApproveChangeSet.root_approval:type_name -> magrathea.sign.v1.Signed
+	76, // 9: magrathea.raft.v1.ApplyChangeSet.change_set:type_name -> magrathea.sign.v1.Signed
+	76, // 10: magrathea.raft.v1.ApplyChangeSet.approvals:type_name -> magrathea.sign.v1.Signed
+	76, // 11: magrathea.raft.v1.ApplyChangeSet.root_approval:type_name -> magrathea.sign.v1.Signed
 	9,  // 12: magrathea.raft.v1.Operation.create_user:type_name -> magrathea.raft.v1.CreateUser
 	10, // 13: magrathea.raft.v1.Operation.set_user_roles:type_name -> magrathea.raft.v1.SetUserRoles
 	11, // 14: magrathea.raft.v1.Operation.set_user_state:type_name -> magrathea.raft.v1.SetUserState
@@ -5842,36 +5961,37 @@ var file_magrathea_raft_v1_raft_proto_depIdxs = []int32{
 	36, // 40: magrathea.raft.v1.Operation.delete_exit_node:type_name -> magrathea.raft.v1.DeleteExitNode
 	37, // 41: magrathea.raft.v1.Operation.set_exit_offer:type_name -> magrathea.raft.v1.SetExitOffer
 	38, // 42: magrathea.raft.v1.Operation.set_setting:type_name -> magrathea.raft.v1.SetSetting
-	74, // 43: magrathea.raft.v1.AddNode.request:type_name -> magrathea.sign.v1.Signed
-	74, // 44: magrathea.raft.v1.AddNode.manifest:type_name -> magrathea.sign.v1.Signed
-	74, // 45: magrathea.raft.v1.SetNodeRole.manifest:type_name -> magrathea.sign.v1.Signed
-	74, // 46: magrathea.raft.v1.RemoveNode.manifest:type_name -> magrathea.sign.v1.Signed
+	76, // 43: magrathea.raft.v1.AddNode.request:type_name -> magrathea.sign.v1.Signed
+	76, // 44: magrathea.raft.v1.AddNode.manifest:type_name -> magrathea.sign.v1.Signed
+	76, // 45: magrathea.raft.v1.SetNodeRole.manifest:type_name -> magrathea.sign.v1.Signed
+	76, // 46: magrathea.raft.v1.RemoveNode.manifest:type_name -> magrathea.sign.v1.Signed
 	33, // 47: magrathea.raft.v1.PutRoute.gateways:type_name -> magrathea.raft.v1.RouteGateway
 	45, // 48: magrathea.raft.v1.RecordIssuedCerts.certs:type_name -> magrathea.raft.v1.IssuedCert
-	74, // 49: magrathea.raft.v1.RevokeDeviceLocal.revocation:type_name -> magrathea.sign.v1.Signed
-	74, // 50: magrathea.raft.v1.RecoverCluster.manifest:type_name -> magrathea.sign.v1.Signed
+	76, // 49: magrathea.raft.v1.RevokeDeviceLocal.revocation:type_name -> magrathea.sign.v1.Signed
+	76, // 50: magrathea.raft.v1.RecoverCluster.manifest:type_name -> magrathea.sign.v1.Signed
 	52, // 51: magrathea.raft.v1.RecordAuditEvents.events:type_name -> magrathea.raft.v1.AuditEvent
-	73, // 52: magrathea.raft.v1.SignManifest.signature:type_name -> magrathea.sign.v1.Signature
+	75, // 52: magrathea.raft.v1.SignManifest.signature:type_name -> magrathea.sign.v1.Signature
 	58, // 53: magrathea.raft.v1.RotateCredentialKey.records:type_name -> magrathea.raft.v1.SealedCredential
 	55, // 54: magrathea.raft.v1.RotateCredentialKey.shares:type_name -> magrathea.raft.v1.ShareCredentialKey
 	59, // 55: magrathea.raft.v1.RecordTOTPSteps.steps:type_name -> magrathea.raft.v1.TotpStep
-	74, // 56: magrathea.raft.v1.PublishManifest.manifest:type_name -> magrathea.sign.v1.Signed
-	74, // 57: magrathea.raft.v1.InitNetwork.manifest:type_name -> magrathea.sign.v1.Signed
+	76, // 56: magrathea.raft.v1.PublishManifest.manifest:type_name -> magrathea.sign.v1.Signed
+	76, // 57: magrathea.raft.v1.InitNetwork.manifest:type_name -> magrathea.sign.v1.Signed
 	9,  // 58: magrathea.raft.v1.InitNetwork.owner:type_name -> magrathea.raft.v1.CreateUser
 	17, // 59: magrathea.raft.v1.InitNetwork.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
-	74, // 60: magrathea.raft.v1.SetOwnCredential.change:type_name -> magrathea.sign.v1.Signed
-	74, // 61: magrathea.raft.v1.CredentialChange.session:type_name -> magrathea.sign.v1.Signed
+	76, // 60: magrathea.raft.v1.SetOwnCredential.change:type_name -> magrathea.sign.v1.Signed
+	76, // 61: magrathea.raft.v1.CredentialChange.session:type_name -> magrathea.sign.v1.Signed
 	65, // 62: magrathea.raft.v1.CredentialChange.records:type_name -> magrathea.raft.v1.CredentialRecord
 	67, // 63: magrathea.raft.v1.CredentialSecret.password:type_name -> magrathea.raft.v1.PasswordHash
 	68, // 64: magrathea.raft.v1.CredentialSecret.recovery:type_name -> magrathea.raft.v1.RecoveryCodes
-	74, // 65: magrathea.raft.v1.RotateDeviceKeys.rotation:type_name -> magrathea.sign.v1.Signed
-	74, // 66: magrathea.raft.v1.RevokeSession.revocation:type_name -> magrathea.sign.v1.Signed
+	76, // 65: magrathea.raft.v1.RotateDeviceKeys.rotation:type_name -> magrathea.sign.v1.Signed
+	76, // 66: magrathea.raft.v1.RevokeSession.revocation:type_name -> magrathea.sign.v1.Signed
 	8,  // 67: magrathea.raft.v1.OperationList.operations:type_name -> magrathea.raft.v1.Operation
-	68, // [68:68] is the sub-list for method output_type
-	68, // [68:68] is the sub-list for method input_type
-	68, // [68:68] is the sub-list for extension type_name
-	68, // [68:68] is the sub-list for extension extendee
-	0,  // [0:68] is the sub-list for field type_name
+	74, // 68: magrathea.raft.v1.RecordPostures.postures:type_name -> magrathea.raft.v1.DevicePosture
+	69, // [69:69] is the sub-list for method output_type
+	69, // [69:69] is the sub-list for method input_type
+	69, // [69:69] is the sub-list for extension type_name
+	69, // [69:69] is the sub-list for extension extendee
+	0,  // [0:69] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_raft_v1_raft_proto_init() }
@@ -5923,7 +6043,7 @@ func file_magrathea_raft_v1_raft_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_raft_v1_raft_proto_rawDesc), len(file_magrathea_raft_v1_raft_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   71,
+			NumMessages:   73,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

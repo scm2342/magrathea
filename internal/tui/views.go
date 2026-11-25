@@ -84,6 +84,8 @@ func (m *model) deviceView() []string {
 		fmt.Sprintf("  Device:   %s (%s)", st.GetDeviceName(), st.GetDeviceId()),
 		fmt.Sprintf("  Network:  %s", st.GetNetworkName()),
 		fmt.Sprintf("  State:    %s", st.GetDeviceState()),
+		"  Settings: " + map[bool]string{true: "custom (the advanced mode or your values; magrathea settings)",
+			false: "as the admin set them"}[st.GetCustomSettings()],
 		"",
 		stHeader.Render("Certificates"),
 	}
@@ -194,7 +196,11 @@ func (m *model) rows() []row {
 	switch m.active {
 	case tabDevices:
 		for _, d := range m.data.devices {
-			r := row{item: d, cells: []string{d.GetName(), stateName(d.GetState()), d.GetIp4(), dash(d.GetVerificationCode()),
+			state := stateName(d.GetState())
+			if d.GetCustomSettings() {
+				state += ", custom settings" // the posture report (plans/24)
+			}
+			r := row{item: d, cells: []string{d.GetName(), state, d.GetIp4(), dash(d.GetVerificationCode()),
 				d.GetOwner(), dash(strings.Join(d.GetGroups(), ","))}, details: protoDetails(d)}
 			switch d.GetState() {
 			case apiv1.DeviceState_DEVICE_STATE_PENDING, apiv1.DeviceState_DEVICE_STATE_QUARANTINED:

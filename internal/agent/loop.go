@@ -7,15 +7,19 @@ import (
 	"maps"
 	"math/rand/v2"
 	"net/netip"
+	"runtime"
 	"slices"
 	"strconv"
 	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/settings"
 	"github.com/slackhq/nebula/cert"
 )
 
@@ -78,6 +82,10 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	if err := a.renew(ctx, c); err != nil {
 		return err
 	}
+	// The posture report also each hour (plans/24): a change of the overrides between two configurations.
+	if b := a.currentBundle(); b != nil && a.opt.Now().Sub(time.UnixMilli(a.lastReport.Load())) >= postureInterval {
+		a.report(ctx, c, b.GetConfigVersion(), "")
+	}
 	wctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	req := &apiv1.WatchConfigRequest{KnownManifestVersion: a.state.ManifestVersion}
@@ -135,14 +143,38 @@ func (a *Agent) checkClock(serverMs int64) {
 
 // report sends the status after a new configuration; rollbackReason is not empty after a dead-man rollback.
 func (a *Agent) report(ctx context.Context, c *client, version uint64, rollbackReason string) {
+	a.lastReport.Store(a.opt.Now().UnixMilli())
+	posture, _ := proto.Marshal(a.posture(version))
 	err := c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
 		_, err := s.ReportStatus(ctx, connect.NewRequest(&apiv1.ReportStatusRequest{AppliedConfigVersion: version,
-			AgentVersion: Version, Rollback: rollbackReason != "", RollbackReason: rollbackReason}))
+			AgentVersion: Version, Rollback: rollbackReason != "", RollbackReason: rollbackReason, Posture: posture}))
 		return err
 	})
 	if err != nil {
 		a.log.Info("status report", "error", err)
 	}
+}
+
+// postureInterval is the time between two posture reports without a new configuration.
+const postureInterval = time.Hour
+
+// posture is the posture report (plans/10, plans/24): the advanced mode, the overrides in use, and the effective
+// settings that differ from the catalogue.
+func (a *Agent) posture(version uint64) *apiv1.Posture {
+	b := a.currentBundle()
+	o := a.loadOverrides()
+	p := &apiv1.Posture{Advanced: o.Advanced, ConfigVersion: version, Platform: runtime.GOOS + "/" + runtime.GOARCH}
+	eff := effective(b, o)
+	for _, d := range settings.Catalogue {
+		e := eff[d.Key]
+		if e.Source == "user" {
+			p.Overrides = append(p.Overrides, &apiv1.Setting{Key: e.Key, Value: e.Value, Rule: e.Rule, Source: e.Source})
+		}
+		if e.Source != "default" || e.Rule != d.Rule {
+			p.Settings = append(p.Settings, &apiv1.Setting{Key: e.Key, Value: e.Value, Rule: e.Rule, Source: e.Source})
+		}
+	}
+	return p
 }
 
 // renewalSpread is the random part of the renewal time, as a part of the lifetime (plans/08, plans/18). The agent

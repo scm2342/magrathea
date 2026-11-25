@@ -140,6 +140,15 @@ func (f *fake) ExitNodes(context.Context) (*apiv1.ListExitNodesResponse, error) 
 			KillSwitch: "default"}}}, f.auth()
 }
 
+func (f *fake) Settings(_ context.Context, device string) (*apiv1.ListSettingsResponse, error) {
+	r := &apiv1.ListSettingsResponse{Entries: []*apiv1.SettingEntry{{Layer: "group", TargetName: "remote", Key: "dns.mode",
+		Value: `"full"`, Rule: "locked"}}}
+	if device != "" {
+		r.Effective = []*apiv1.Setting{{Key: "dns.mode", Value: `"full"`, Rule: "locked", Source: "group:remote"}}
+	}
+	return r, f.auth()
+}
+
 func connect2(t *testing.T, b Backend, o Options) *mcp.ClientSession {
 	t.Helper()
 	o.Now = func() time.Time { return now }
@@ -215,15 +224,16 @@ func TestReadTools(t *testing.T) {
 	cs := connect2(t, f, Options{})
 	want := []string{"device_status", "explain_reachability", "get_metrics", "get_policy", "get_traces", "list_audit_events", "list_certificate_expiry",
 		"list_devices", "list_dns_records", "list_exit_nodes", "list_groups", "list_proposals", "list_revisions", "list_routes",
-		"list_server_nodes", "list_users", "preview_policy", "propose_device_approve", "propose_device_groups", "propose_device_rename",
+		"list_server_nodes", "list_settings", "list_users", "preview_policy", "propose_device_approve", "propose_device_groups", "propose_device_rename",
 		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_exit_node", "propose_exit_offer",
-		"propose_join_token", "propose_policy", "propose_route", "propose_route_remove", "tail_logs", "whoami"}
+		"propose_join_token", "propose_policy", "propose_route", "propose_route_remove", "propose_setting", "tail_logs", "whoami"}
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Fatalf("tools %v, want %v", got, want)
 	}
 	for name, parts := range map[string][]string{
 		"whoami":                  {`"login":"alice"`, `"roles":["owner"]`},
 		"list_routes":             {`"name":"office"`, `"device":"db"`, `"cidrs":["192.168.10.0/24"]`},
+		"list_settings":           {`"layer":"group:remote"`, `"key":"dns.mode"`, `"rule":"locked"`},
 		"list_exit_nodes":         {`"name":"eu-1"`, `"target":"group:remote"`, `"mode":"optional"`},
 		"get_metrics":             {`magrathea_raft_leader 1`},
 		"tail_logs":               {`"message":"renewal refused"`},
@@ -314,6 +324,10 @@ func TestProposeTools(t *testing.T) {
 				r.GetSiteConnections()
 		}},
 		"propose_route_remove": {map[string]any{"name": "office"}, func() bool { return f.proposed[0].GetDeleteRoute().GetId() == "rte_office" }},
+		"propose_setting": {map[string]any{"layer": "group", "target": "remote", "key": "tun.mtu", "value": "1400", "rule": "locked"}, func() bool {
+			s := f.proposed[0].GetSetSetting()
+			return s.GetTargetId() == "grp_remote" && s.GetValue() == "1400" && s.GetRule() == "locked"
+		}},
 		"propose_exit_node": {map[string]any{"name": "us-1", "device": "db"}, func() bool {
 			e := f.proposed[0].GetPutExitNode()
 			return e.GetId() == "exn_1" && e.GetDeviceId() == "dev_2"

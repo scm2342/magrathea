@@ -97,6 +97,7 @@ type Agent struct {
 	stub  *zone.Stub                           // the stub resolver of the overlay zone (plans/21)
 	// reloadPending: the last reload of Nebula failed (Nebula was starting); keepReloaded tries again.
 	reloadPending atomic.Bool
+	lastReport    atomic.Int64            // the last status report with the posture (unix ms; plans/24)
 	genMu         sync.Mutex              // one writeGeneration at a time (the loop, and SetExit from the socket)
 	unsafeTry     time.Time               // the last renewal for the unsafe networks of a gateway (plans/24)
 	dnsCh         chan struct{}           // a new dns.json

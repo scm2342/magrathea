@@ -63,7 +63,17 @@ message ReportStatusRequest {
   string rollback_reason = 3;
   string agent_version = 4;
   string nebula_version = 5;
-  bytes posture = 6;
+  bytes posture = 6; // Posture (plans/24): informational only
+}
+
+// The posture report of a device (plans/10, plans/24): its effective client settings and the overrides of the user.
+// A malicious client can send false data (ADR-0014).
+message Posture {
+  bool advanced = 1;
+  repeated Setting overrides = 2; // the overrides in use (key, value)
+  repeated Setting settings = 3; // the effective settings that differ from the catalogue, with their source
+  uint64 config_version = 4;
+  string platform = 5; // for example linux/amd64
 }
 
 message ReportStatusResponse {}

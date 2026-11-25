@@ -619,6 +619,9 @@ magrathea settings reset
 - In the layer of the profiles and groups, the highest `-priority` wins, then the profile, then the first group
   name. The review warns about two values with the same priority.
 - `magrathea exit use` sets `exit.selection`.
+- The posture report: each agent reports its effective settings and your values (with each new configuration and
+  each hour). `magrathea admin device list`, the TUI and MCP show "custom settings" for a device with the advanced
+  mode or a value of the user. This is information only: the user controls the device.
 
 ### The MCP server
 
@@ -632,14 +635,16 @@ configuration of an MCP client:
 
 - Read tools: `whoami`, `device_status`, `list_devices`, `list_users`, `list_groups`, `get_policy`,
   `list_certificate_expiry`, `list_audit_events`, `list_revisions`, `list_proposals`, `list_dns_records`,
-  `list_server_nodes`, `list_routes`, `list_exit_nodes` (release 0.7), and the telemetry of a server node:
+  `list_server_nodes`, `list_routes`, `list_exit_nodes` (release 0.7), `list_settings` (0.8), and the telemetry of a
+  server node:
   `get_metrics`, `tail_logs`, `get_traces`.
 - Analyze tools: `explain_reachability` ("can laptop reach db on tcp/22?": the Nebula rules and the policy lines
   that permit it, or the reason why not) and `preview_policy` (the effects and the risk class of a policy draft;
   nothing changes).
 - Propose tools: `propose_policy`, `propose_device_groups`, `propose_device_approve`, `propose_device_revoke`,
   `propose_device_rename`, `propose_dns_record_add`, `propose_dns_record_remove`, and from release 0.7
-  `propose_route`, `propose_route_remove`, `propose_exit_node`, `propose_exit_offer`. A proposal changes nothing: it
+  `propose_route`, `propose_route_remove`, `propose_exit_node`, `propose_exit_offer`, and from 0.8 `propose_setting`.
+  A proposal changes nothing: it
   waits until you review and approve it with `magrathea change show <ID>` and `magrathea change approve <ID>`, or
   in the TUI (view Changes). The AI can not approve it. The proposal shows where it comes from (`mcp: <client
   name>`, a name that the client sets). The rules of the risk classes stay (step-up, four-eyes).
