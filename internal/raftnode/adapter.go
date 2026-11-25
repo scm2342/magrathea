@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/hashicorp/raft"
 	"github.com/scm2342/magrathea/internal/fsm"
@@ -36,6 +37,8 @@ type adapter struct {
 	halted  error
 	fatal   chan struct{} // closed at the first fatal error
 	changed chan struct{} // closed and replaced after each applied entry
+
+	beforeApply atomic.Pointer[func()] // tests: a slow state machine
 }
 
 // notify wakes the waiters of Changed.
@@ -73,6 +76,9 @@ func (a *adapter) haltErr() error {
 func (a *adapter) Apply(l *raft.Log) any {
 	if err := a.haltErr(); err != nil {
 		return response{err: fmt.Errorf("%w: %v", ErrHalted, err)}
+	}
+	if f := a.beforeApply.Load(); f != nil {
+		(*f)()
 	}
 	res, err := a.fsm.Apply(context.Background(), l.Index, l.Term, l.Data)
 	if err != nil {

@@ -162,7 +162,11 @@ func TestCluster(t *testing.T) {
 	if err != nil || len(servers) != 3 || !servers["nod_3"] {
 		t.Fatalf("servers %v %v", servers, err)
 	}
-	// A follower forwards; the FSM rejects the junk entry deterministically on all nodes.
+	// A follower forwards; the FSM rejects the junk entry deterministically on all nodes. The state machine of the
+	// follower is slow: raft counts an entry as applied when it gives it to the state machine, not when it is in the
+	// state (the VM test cluster: "no change set" after a forwarded submit).
+	slow := func() { time.Sleep(300 * time.Millisecond) }
+	n3.n.adapter.beforeApply.Store(&slow)
 	res, err := n3.n.Apply(context.Background(), junk(1))
 	if err != nil || !res.Rejected() {
 		t.Fatalf("forwarded apply: %+v %v", res, err)
@@ -172,6 +176,7 @@ func TestCluster(t *testing.T) {
 	if got := rejections(t, n3.db); got != 1 {
 		t.Fatalf("the follower has %d rejections after its forwarded Apply, want 1", got)
 	}
+	n3.n.adapter.beforeApply.Store(nil)
 	waitRejections := func(want int, nodes ...*clusterNode) {
 		t.Helper()
 		deadline := time.Now().Add(10 * time.Second)

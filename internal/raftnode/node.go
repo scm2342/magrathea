@@ -358,8 +358,17 @@ func (n *Node) waitApplied(ctx context.Context, index uint64) error {
 	if index == 0 {
 		return nil
 	}
+	// The index of the state machine, not raft.AppliedIndex: raft counts an entry as applied when it gives it to
+	// the state machine (processLogs), before the state has it.
 	deadline := time.Now().Add(10 * time.Second)
-	for n.raft.AppliedIndex() < index {
+	for {
+		applied, _, err := n.adapter.fsm.AppliedIndex(ctx)
+		if err != nil {
+			return err
+		}
+		if applied >= index {
+			return nil
+		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("raftnode: the leader applied entry %d, but this node did not apply it in 10 s", index)
 		}
@@ -371,5 +380,4 @@ func (n *Node) waitApplied(ctx context.Context, index uint64) error {
 		case <-time.After(5 * time.Millisecond):
 		}
 	}
-	return nil
 }
