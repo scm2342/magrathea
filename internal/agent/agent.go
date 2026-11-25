@@ -24,6 +24,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -378,6 +379,29 @@ func (a *Agent) dnsFile(b *apiv1.ConfigBundle, host []byte) *zone.File {
 	}
 	for _, r := range v.GetRecords() {
 		f.Records = append(f.Records, zone.Record{Name: r.GetName(), Type: r.GetType(), Value: r.GetValue(), TTL: r.GetTtlS()})
+	}
+	// The DNS settings (plans/24): the mode, the servers of the mode full, the search domains.
+	eff := a.settingValues(b)
+	switch settings.String(eff["dns.mode"].Value) {
+	case "off":
+		return &zone.File{Mode: zone.ModeOff, Reason: "the setting dns.mode is off (" + eff["dns.mode"].Source + ")"}
+	case "full":
+		for _, s := range settings.Strings(eff["dns.servers"].Value) {
+			if !slices.Contains(f.Addresses, s) { // not the stub itself (a loop)
+				f.Servers = append(f.Servers, s)
+			}
+		}
+		if len(f.Servers) > 0 {
+			f.Mode = zone.ModeFull
+		} else {
+			f.Reason = "the setting dns.mode is full, but dns.servers has no server: the mode split"
+		}
+	}
+	for _, d := range settings.Strings(eff["dns.search"].Value) {
+		// In the mode split, only the zone goes to the stub resolver: a search domain outside it would fail.
+		if f.Mode == zone.ModeFull || d == f.Zone || strings.HasSuffix(d, "."+f.Zone) {
+			f.Search = append(f.Search, d)
+		}
 	}
 	return f
 }

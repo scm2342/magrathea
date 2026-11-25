@@ -140,12 +140,16 @@ func dnsLine(path string) string {
 	if err != nil {
 		return "off (" + err.Error() + ")"
 	}
-	if f.Mode != zone.ModeSplit {
+	if !f.Active() {
 		return "off (" + f.Reason + ")"
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	_, detail := resolved.Check(ctx, f, resolved.Resolvectl)
-	return fmt.Sprintf("split, zone %s, %d records, stub resolver on %s port 53; %s", f.Zone, len(f.Records),
+	mode := f.Mode
+	if f.Mode == zone.ModeFull {
+		mode += " (the other names to " + strings.Join(f.Servers, " ") + ")"
+	}
+	return fmt.Sprintf("%s, zone %s, %d records, stub resolver on %s port 53; %s", mode, f.Zone, len(f.Records),
 		strings.Join(f.Addresses, " "), detail)
 }

@@ -16,6 +16,7 @@ const FileName = "dns.json"
 // Modes of the DNS on a device (plans/10, plans/21).
 const (
 	ModeSplit = "split" // only the overlay zone goes to the stub resolver
+	ModeFull  = "full"  // all names go to the stub resolver; it sends the names outside the zone to Servers (plans/24)
 	ModeOff   = "off"
 )
 
@@ -28,7 +29,12 @@ type File struct {
 	Dev       string   `json:"dev,omitempty"`       // the Nebula interface
 	Addresses []string `json:"addresses,omitempty"` // the stub resolver: the overlay addresses of this host, port 53
 	Records   []Record `json:"records,omitempty"`
+	Servers   []string `json:"servers,omitempty"` // the mode full: the DNS servers of the admin
+	Search    []string `json:"search,omitempty"`  // search domains of the link (the setting dns.search)
 }
+
+// Active reports whether the stub resolver serves (the mode split or full).
+func (f *File) Active() bool { return f != nil && (f.Mode == ModeSplit || f.Mode == ModeFull) }
 
 // Record is one record of the zone view.
 type Record struct {
@@ -66,8 +72,25 @@ func Parse(b []byte) (*File, error) {
 	case ModeOff:
 		return f, nil
 	case ModeSplit:
+	case ModeFull:
+		if len(f.Servers) == 0 || len(f.Servers) > 4 {
+			return nil, fmt.Errorf("zone: the mode full needs 1 to 4 servers")
+		}
+		for _, a := range f.Servers {
+			if ip, err := netip.ParseAddr(a); err != nil || ip.Zone() != "" || ip.IsUnspecified() || ip.IsMulticast() {
+				return nil, fmt.Errorf("zone: server %q", a)
+			}
+		}
 	default:
 		return nil, fmt.Errorf("zone: mode %q", f.Mode)
+	}
+	if len(f.Search) > 8 {
+		return nil, fmt.Errorf("zone: more than 8 search domains")
+	}
+	for _, d := range f.Search {
+		if !ValidName(d) {
+			return nil, fmt.Errorf("zone: search domain %q", d)
+		}
 	}
 	if !ValidName(f.Zone) {
 		return nil, fmt.Errorf("zone: %q is not a DNS name", f.Zone)

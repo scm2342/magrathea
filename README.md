@@ -607,9 +607,12 @@ magrathea settings reset
 ```
 
 - Settings: `exit.selection`, `exit.kill_switch`, `exit.local_network`, `exit.mode` and `exit.nodes` (the exit
-  offers are this layer), `routes.unused`, `routes.excluded`, `routes.additional`, `tun.mtu`, `log.level`, and
-  `dns.mode`, `dns.servers`, `dns.search` (the devices do not apply the DNS settings yet). `magrathea settings`
-  shows each with its rule and source.
+  offers are this layer), `routes.unused`, `routes.excluded`, `routes.additional`, `tun.mtu`, `log.level`,
+  `dns.mode`, `dns.servers`, `dns.search`. `magrathea settings` shows each with its rule and source.
+- `dns.mode full` (with `dns.servers`): systemd-resolved sends all names to the stub resolver of the agent; it
+  answers the overlay zone and sends the other names to these servers. Write a policy rule that lets the devices
+  reach the servers (udp/53, tcp/53); the review warns when it is missing. In the mode `split`, `dns.search` can
+  only have the zone and names in it.
 - Override rules: `simple` (the user can change it), `advanced` (only in the advanced mode), `locked` (not on the
   device; the admin's lock removes the value of the user). A rule is not a security control: the user controls
   the device.

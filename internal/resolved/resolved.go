@@ -34,14 +34,24 @@ func Resolvectl(ctx context.Context, args ...string) ([]byte, error) {
 // Apply sets the link DNS of f.Dev: the stub resolver on the overlay addresses and the routing domain ~<zone>. In
 // the mode off, it reverts the link.
 func Apply(ctx context.Context, f *zone.File, run Runner) error {
-	if f.Mode != zone.ModeSplit {
+	if !f.Active() {
 		return nil
 	}
 	if _, err := run(ctx, append([]string{"dns", f.Dev}, f.Addresses...)...); err != nil {
 		return err
 	}
-	_, err := run(ctx, "domain", f.Dev, "~"+f.Zone)
+	_, err := run(ctx, append([]string{"domain", f.Dev}, Domains(f)...)...)
 	return err
+}
+
+// Domains returns the domains of the link: the routing domain of the zone, "~." in the mode full (all names to the
+// stub resolver; plans/24), and the search domains.
+func Domains(f *zone.File) []string {
+	out := []string{"~" + f.Zone}
+	if f.Mode == zone.ModeFull {
+		out = append(out, "~.")
+	}
+	return append(out, f.Search...)
 }
 
 // Revert removes the link DNS of the interface.
@@ -73,7 +83,7 @@ func (k *Keeper) Step(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if f.Mode != zone.ModeSplit {
+	if !f.Active() {
 		if f.Dev != "" && k.reverted != f.Dev {
 			if err := Revert(ctx, f.Dev, k.Exec); err != nil {
 				return err
@@ -93,7 +103,7 @@ func (k *Keeper) Step(ctx context.Context) error {
 		return err
 	}
 	// Only what resolved gets (not the records): the log says when this changes, or when it was lost.
-	key := fmt.Sprintf("%s %s %s", f.Dev, f.Zone, strings.Join(f.Addresses, " "))
+	key := fmt.Sprintf("%s %s %s %s", f.Dev, strings.Join(Domains(f), " "), strings.Join(f.Addresses, " "), f.Mode)
 	if key == k.last {
 		k.Log.Warn("systemd-resolved: the link DNS was gone (a new interface, or another program changed it); set again",
 			"dev", f.Dev)
@@ -142,7 +152,7 @@ func (k *Keeper) Run(ctx context.Context) {
 
 // Check reports whether resolved has the link DNS of f (for the status, plans/21): read only, no privilege.
 func Check(ctx context.Context, f *zone.File, run Runner) (bool, string) {
-	if f == nil || f.Mode != zone.ModeSplit {
+	if !f.Active() {
 		return false, "off"
 	}
 	out, err := run(ctx, "status", f.Dev)
@@ -158,8 +168,13 @@ func Check(ctx context.Context, f *zone.File, run Runner) (bool, string) {
 			return false, "systemd-resolved has not the stub resolver " + a + " for " + f.Dev + " (see the log of magrathea nebula)"
 		}
 	}
-	if !slices.Contains(domains, "~"+f.Zone) {
-		return false, "systemd-resolved has not the domain ~" + f.Zone + " for " + f.Dev
+	for _, d := range Domains(f) {
+		if !slices.Contains(domains, d) {
+			return false, "systemd-resolved has not the domain " + d + " for " + f.Dev
+		}
+	}
+	if f.Mode == zone.ModeFull {
+		return true, "systemd-resolved sends all names to the stub resolver (the mode full)"
 	}
 	return true, "systemd-resolved sends " + f.Zone + " to the stub resolver"
 }

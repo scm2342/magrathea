@@ -131,3 +131,11 @@ func TestCheck(t *testing.T) {
 		t.Errorf("no resolved: %v %s", ok, why)
 	}
 }
+
+// TestDomainsFull: the mode full adds ~. (all names to the stub resolver), and the search domains (plans/24).
+func TestDomainsFull(t *testing.T) {
+	f := &zone.File{Mode: zone.ModeFull, Zone: "home.internal", Search: []string{"corp.example"}}
+	if got := strings.Join(Domains(f), " "); got != "~home.internal ~. corp.example" {
+		t.Errorf("domains: %s", got)
+	}
+}

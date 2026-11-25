@@ -210,7 +210,11 @@ The rules come from 10 (client settings and user overrides) and ADR-0017. Decisi
   with their networks (for `routes.unused`); `routes.excluded` is an ip rule (pref 5206) to the main table before
   the tunnel; `routes.additional` goes through the first offered exit node when the full tunnel is off; the
   selection of 0.7 in `agent.json` moves to `overrides.json`.
-- 0.8c: the DNS mode `full` (the forwarder in the stub resolver, resolved with `~.`), the search domains.
+- 0.8c: the DNS mode `full` (the forwarder in the stub resolver, resolved with `~.`), the search domains. Done: the
+  stub resolver sends the names outside the zone to the servers in order (UDP, TCP for a truncated answer;
+  SERVFAIL when no server answers); a server that is an address of the stub itself is ignored; without servers,
+  the device stays in the mode `split` with the reason; in `split`, a search domain outside the zone is ignored (it
+  would go to the stub resolver and fail). The polkit rule needs no new action (`~.` is a domain).
 - 0.8d: the posture report, "custom settings" in the device list and the TUI, the MCP tools.
 - 0.8e: the VM test `settings`, the documentation, release 0.8.0.
 

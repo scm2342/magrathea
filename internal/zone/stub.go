@@ -18,6 +18,7 @@ import (
 type Stub struct {
 	mu      sync.RWMutex
 	zone    string
+	forward []string            // the mode full: the DNS servers for the names outside the zone (plans/24)
 	names   map[string][]Record // by lower-case name
 	servers map[string][]*dns.Server
 	listen  []string // the addresses that serve
@@ -31,14 +32,18 @@ func NewStub() *Stub { return &Stub{names: map[string][]Record{}, servers: map[s
 func (s *Stub) Set(f *File) {
 	names := map[string][]Record{}
 	zone := ""
-	if f != nil && f.Mode == ModeSplit {
+	var forward []string
+	if f.Active() {
 		zone = f.Zone
 		for _, r := range f.Records {
 			names[r.Name] = append(names[r.Name], r)
 		}
+		if f.Mode == ModeFull {
+			forward = slices.Clone(f.Servers)
+		}
 	}
 	s.mu.Lock()
-	s.zone, s.names = zone, names
+	s.zone, s.names, s.forward = zone, names, forward
 	s.mu.Unlock()
 }
 
@@ -117,7 +122,7 @@ func (s *Stub) Run(ctx context.Context, load func() *File, port int, interval ti
 		f := load()
 		s.Set(f)
 		var addrs []string
-		if f != nil && f.Mode == ModeSplit {
+		if f.Active() {
 			addrs = f.Addresses
 		}
 		msg := ""
@@ -141,6 +146,37 @@ func (s *Stub) Run(ctx context.Context, load func() *File, port int, interval ti
 	}
 }
 
+// forwardTimeout is the time for one DNS server.
+const forwardTimeout = 2 * time.Second
+
+// Forward sends the query to the servers in order (UDP; TCP when the answer is truncated, or when the client used
+// TCP), and returns the first answer, or SERVFAIL.
+func Forward(req *dns.Msg, servers []string, udp bool) *dns.Msg {
+	for _, srv := range servers {
+		addr := srv
+		if _, _, err := net.SplitHostPort(srv); err != nil {
+			addr = net.JoinHostPort(srv, "53") // an address without a port (tests give one)
+		}
+		c := &dns.Client{Net: "udp", Timeout: forwardTimeout}
+		if !udp {
+			c.Net = "tcp"
+		}
+		r, _, err := c.Exchange(req, addr)
+		if err == nil && r.Truncated && udp {
+			c.Net = "tcp"
+			if rt, _, err2 := c.Exchange(req, addr); err2 == nil {
+				r = rt
+			}
+		}
+		if err == nil && r != nil {
+			return r
+		}
+	}
+	m := new(dns.Msg)
+	m.SetRcode(req, dns.RcodeServerFailure)
+	return m
+}
+
 // maxCNAME is the length limit of a CNAME chain in the zone.
 const maxCNAME = 8
 
@@ -158,9 +194,15 @@ func (s *Stub) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 	q := req.Question[0]
 	name := strings.ToLower(strings.TrimSuffix(q.Name, "."))
 	s.mu.RLock()
-	zone, names := s.zone, s.names
+	zone, names, forward := s.zone, s.names, s.forward
 	s.mu.RUnlock()
 	switch {
+	case zone != "" && name != zone && !strings.HasSuffix(name, "."+zone) && len(forward) > 0:
+		// The mode full: the DNS servers of the admin answer (plans/24).
+		_, udp := w.RemoteAddr().(*net.UDPAddr)
+		r := Forward(req, forward, udp)
+		_ = w.WriteMsg(r)
+		return
 	case zone == "" || (name != zone && !strings.HasSuffix(name, "."+zone)):
 		m.Rcode = dns.RcodeRefused
 		m.Authoritative = false
