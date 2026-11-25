@@ -47,11 +47,13 @@ func readToken(file string) (string, error) {
 
 const defaultAgentDir = "/var/lib/magrathea"
 
-func agentFlags(fs *flag.FlagSet) (dir, socket, group, tun *string) {
+// agentFlags are the flags of join and agent: the NixOS module gives both the same flags (magrathea-join).
+func agentFlags(fs *flag.FlagSet) (dir, socket, group, tun *string, dns *bool) {
 	dir = fs.String("dir", defaultAgentDir, "state directory of the agent")
 	socket = fs.String("nebula-socket", "/run/magrathea/nebula.sock", "control socket of magrathea-nebula")
 	group = fs.String("nebula-socket-group", "", "group of the control socket")
 	tun = fs.String("tun-dev", "mg0", "TUN device of Nebula")
+	dns = fs.Bool("dns", true, "the overlay DNS: a stub resolver on the overlay addresses, port 53 (needs CAP_NET_BIND_SERVICE)")
 	return
 }
 
@@ -59,7 +61,7 @@ func agentFlags(fs *flag.FlagSet) (dir, socket, group, tun *string) {
 func joinMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("magrathea join", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	dir, socket, group, tun := agentFlags(fs)
+	dir, socket, group, tun, dns := agentFlags(fs)
 	name := fs.String("name", "", "name of this device (DNS label; default: the host name)")
 	yes := fs.Bool("yes", false, "confirm the network without a question (only for automation)")
 	if err := fs.Parse(args); err != nil {
@@ -82,7 +84,7 @@ func joinMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		h, _ := os.Hostname()
 		*name = strings.ToLower(strings.Split(h, ".")[0])
 	}
-	a := agent.New(agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaGroup: *group, TunDev: *tun,
+	a := agent.New(agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaGroup: *group, TunDev: *tun, NoDNS: !*dns,
 		Log: slog.New(slog.NewTextHandler(stderr, nil))})
 	in := bufio.NewReader(stdin)
 	confirm := func(c agent.Confirmation) bool {
@@ -113,13 +115,12 @@ func joinMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 func agentMain(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("magrathea agent", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	dir, socket, group, tun := agentFlags(fs)
+	dir, socket, group, tun, dns := agentFlags(fs)
 	agentSocket := fs.String("socket", defaultSocket, "agent socket for local frontends (empty: none)")
 	socketGroup := fs.String("socket-group", "", "group of the users that can use the agent socket")
 	logFlags := addLogFlags(fs)
 	metrics := fs.String("metrics-listen", "127.0.0.1:9465", "address of /metrics, /healthz and /readyz (empty: none)")
 	deadMan := fs.Duration("dead-man", agent.DefaultDeadMan, "time in which a new configuration must reach a node through the overlay")
-	dns := fs.Bool("dns", true, "the overlay DNS: a stub resolver on the overlay addresses, port 53 (needs CAP_NET_BIND_SERVICE)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
