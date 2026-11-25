@@ -364,4 +364,9 @@ offline root, because the admin does not know the keys of the new node at the in
     - The trace context from the agent (the agents have no tracing, 12: debug mode) and from a follower to the
       leader (the forward protocol of 0.6b has no field for it) come later.
     - MCP read tools `get_metrics`, `tail_logs`, `get_traces` (for one node; the session of the user).
-- 0.6i: the resilience matrix of 08 as VM tests in `check`; documentation; release 0.6.0.
+- 0.6i: the resilience matrix of 08 as VM tests in `check`; documentation; release 0.6.0. The parts:
+  - 0.6i1 (done): the VM test `cluster` (14): the join of `n2` and `n3` with the commands of the README, a device
+    that uses the other nodes, a partition 2/1, the loss of 2 of 3 voters and `server recover`. It found that a
+    follower did not have its forwarded write when the API read it (the read of the new change set failed):
+    `raftnode.Apply` now waits until this node applied the entry of a forward.
+  - 0.6i2: the documentation and the slides, release 0.6.0.

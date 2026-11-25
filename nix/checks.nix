@@ -74,6 +74,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.6 step 0.6i1: three server nodes; join, partition 2/1, loss of 2 of 3 voters (plans/08, plans/23).
+        cluster = pkgs.testers.runNixOSTest (
+          import ./tests/cluster.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Phase 1 step 9f: the integration harness (namespaces in one VM, reachability matrix).
         netns-matrix = pkgs.testers.runNixOSTest (
           import ./tests/netns-matrix.nix { magrathea = config.packages.magrathea; }

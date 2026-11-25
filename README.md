@@ -374,7 +374,8 @@ configurations. Release 0.6 adds more server nodes (refer to [plan 23](plans/23-
 own CA and its own lighthouse, and has a copy of the state (Raft). The devices use all server nodes: when one
 node is not reachable, they use the next one.
 
-**Caution:** release 0.6 is not complete. These commands are tested in a Go test, not on real hosts yet.
+These commands are tested with real hosts in the VM test `cluster` (three nodes: the join, a partition 2/1 and
+a recovery); refer to [plan 14](plans/14-testing.md).
 
 **Add a node:**
 

@@ -1,0 +1,197 @@
+# Release 0.6, step 0.6i1: the multi-node rows of the resilience matrix of plans/08 with real hosts (plans/23).
+# Three server nodes (n1 with an offline root; n2 and n3 join with the commands of the README), the owner's laptop
+# and web (outage budget 3 min). Scenarios: the join of two nodes, a device that uses the other nodes, a partition
+# 2/1 (both sides renew, only the majority accepts changes), the loss of 2 of 3 voters and `server recover`.
+{ magratheaModule, magrathea }:
+let
+  common = {
+    imports = [ magratheaModule ];
+    services.magrathea.package = magrathea;
+  };
+  server = {
+    imports = [ common ];
+    services.magrathea.server.enable = true;
+  };
+in
+{
+  name = "cluster";
+
+  nodes = {
+    n1 = server;
+    n2 = server;
+    n3 = server;
+    laptop =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.agent.enable = true;
+        services.magrathea.agent.users = [ "alice" ];
+        users.users.alice.isNormalUser = true;
+        environment.systemPackages = [ pkgs.oath-toolkit ];
+      };
+    web = {
+      imports = [ common ];
+      services.magrathea.agent.enable = true;
+    };
+  };
+
+  testScript = ''
+    import base64
+    import re
+    import shlex
+
+    start_all()
+    nodes = (n1, n2, n3)
+    for m in (*nodes, laptop, web):
+        m.wait_for_unit("multi-user.target")
+
+    def show(title, text):
+        print(f"===== {title} =====\n{text}\n=====")
+
+    def diagnose():
+        for m in (*nodes, laptop, web):
+            for unit in ("magrathea-agent", "magrathea-server", "magrathea-server-nebula"):
+                _, out = m.execute(f"journalctl -u {unit} --no-pager | tail -n 30")
+                show(f"{m.name} {unit}", out)
+
+    def as_alice(cmd):
+        return "su - alice -c " + shlex.quote(cmd)
+
+    def copy(src, path, dst, dpath, mode="0644"):
+        data = base64.b64encode(src.succeed(f"cat {path}").encode()).decode()
+        dst.succeed(f"echo {data} | base64 -d > {dpath} && chmod {mode} {dpath}")
+
+    def ip_of(m):
+        found = re.search(r"inet (\S+)/", m.succeed("ip -4 -o addr show dev eth1"))
+        assert found is not None
+        return found.group(1)
+
+    def cert_of(m):
+        return m.succeed("sha256sum /var/lib/magrathea/current/operational.crt").split()[0]
+
+    def node_list():
+        out = laptop.succeed(as_alice("magrathea admin node list"))
+        show("node list", out)
+        return out
+
+    def raft_role(out, name):
+        for line in out.splitlines():
+            f = line.split()
+            if f and f[0] == name:
+                return f[3]
+        return ""
+
+    def stop_node(m):
+        m.succeed("systemctl stop magrathea-server.path magrathea-server-nebula.path magrathea-server magrathea-server-nebula")
+
+    def start_node(m):
+        m.succeed("systemctl start magrathea-server.path magrathea-server-nebula.path")
+        m.wait_for_open_port(4242)
+
+    ips = {m.name: ip_of(m) for m in nodes}
+    used_codes = []
+
+    try:
+        with subtest("setup: n1 with an offline root, the owner, web"):
+            n1.succeed("echo 'root passphrase' > /tmp/pass && chmod 0644 /tmp/pass")
+            n1.succeed("magrathea-server-init -network home -owner alice -node-name n1 "
+                       f"-endpoint {ips['n1']} -cidr4 10.87.0.0/16 -root-key /tmp/root.key -root-passphrase-file /tmp/pass")
+            n1.wait_for_unit("magrathea-server.service")
+            n1.wait_for_open_port(4242)
+            copy(n1, "/var/lib/magrathea-server/owner.mgjoin", laptop, "/tmp/owner.mgjoin")
+            laptop.succeed("magrathea-join -yes -name laptop /tmp/owner.mgjoin")
+            laptop.wait_for_file("/run/magrathea-agent/agent.sock")
+            # The root key on the laptop of the owner (for `admin node add`), as in the README.
+            copy(n1, "/tmp/root.key", laptop, "/tmp/root.key")
+            copy(n1, "/tmp/pass", laptop, "/tmp/rootpass")
+            laptop.succeed("echo 'correct horse battery staple' > /tmp/pass && chmod 0644 /tmp/pass")
+            secret = "/home/alice/totp.secret"
+            laptop.succeed(
+                "mkfifo /tmp/code && chmod 0666 /tmp/code && "
+                "(" + as_alice("magrathea credential -password-file /tmp/pass -totp-secret-out " + secret + " setup")
+                + " 0<>/tmp/code > /tmp/setup.out 2>&1; echo $? > /tmp/setup.rc) & "
+                "for i in $(seq 600); do test -s " + secret + " && break; sleep 0.1; done; "
+                "oathtool --totp -b $(cat " + secret + ") > /tmp/code; "
+                "for i in $(seq 600); do test -s /tmp/setup.rc && break; sleep 0.1; done"
+            )
+            assert laptop.succeed("cat /tmp/setup.rc").strip() == "0", laptop.succeed("cat /tmp/setup.out")
+
+            def login(step_up=False):
+                code = laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip()
+                while code in used_codes:
+                    laptop.sleep(5)
+                    code = laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip()
+                used_codes.append(code)
+                flag = "-step-up " if step_up else ""
+                laptop.succeed(f"echo {code} | " + as_alice(f"magrathea login {flag}-password-file /tmp/pass"))
+
+            login()
+            laptop.succeed(as_alice("magrathea admin profile put -name short -outage-budget 3m"))
+            laptop.succeed(as_alice("magrathea admin token create -profile short -mode auto -out /tmp/web.mgjoin"))
+            copy(laptop, "/tmp/web.mgjoin", web, "/tmp/join.mgjoin")
+            web.succeed("magrathea-join -yes -name web /tmp/join.mgjoin")
+            web.wait_for_file("/var/lib/magrathea/current/operational.crt")
+
+        with subtest("n2 and n3 join (prepare, admin node add with the root key, complete)"):
+            fp = re.search(r"Network fingerprint ([0-9a-f]{64})", node_list())
+            assert fp is not None
+            fingerprint = fp.group(1)
+            for m in (n2, n3):
+                show(f"{m.name} prepare", m.succeed(f"magrathea-server-join prepare -name {m.name} -endpoint {ips[m.name]}"))
+                copy(m, "/var/lib/magrathea-server/join-request.mgnode", laptop, f"/tmp/{m.name}.mgnode")
+                login(step_up=True)
+                show(f"add {m.name}", laptop.succeed(as_alice(
+                    f"magrathea admin -yes node add -voter -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass /tmp/{m.name}.mgnode")))
+                m.succeed(f"magrathea-server-join complete -fingerprint {fingerprint} https://{ips['n1']}:4242")
+                m.wait_for_unit("magrathea-server.service")
+                m.wait_for_open_port(4242)
+                laptop.wait_until_succeeds(as_alice("magrathea admin node list") + f" | grep -E '^{m.name} +voter +raft voter'", timeout=180)
+            out = node_list()
+            assert all(raft_role(out, n) == "voter" for n in ("n1", "n2", "n3")), out
+            assert out.count("credentials") >= 3, out  # voters are credential nodes
+
+        with subtest("web uses the other nodes when n1 is down"):
+            stop_node(n1)
+            before = cert_of(web)
+            # Outage budget 3 min: the operational certificate is renewed after at most 1/4 of 4/3 × (3 + 2) min.
+            web.wait_until_succeeds(f"test $(sha256sum /var/lib/magrathea/current/operational.crt | cut -d' ' -f1) != {before}", timeout=240)
+            show("web agent", web.succeed("journalctl -u magrathea-agent --no-pager | tail -n 15"))
+            start_node(n1)
+
+        with subtest("partition 2/1: both sides renew, only the majority accepts changes"):
+            for other in ("n1", "n2"):
+                n3.succeed(f"iptables -I INPUT -s {ips[other]} -j DROP && iptables -I OUTPUT -d {ips[other]} -j DROP")
+            n3.wait_until_succeeds("curl -sf http://127.0.0.1:9464/metrics | grep -q '^magrathea_raft_quorum 0'", timeout=60)
+            # The majority accepts a change.
+            laptop.succeed(as_alice("magrathea admin group create during-partition"))
+            # n3 renews from its replica (web reaches it directly; its state is fresh for the outage budget).
+            before = cert_of(web)
+            web.succeed(f"iptables -I OUTPUT -d {ips['n1']} -j DROP && iptables -I OUTPUT -d {ips['n2']} -j DROP")
+            web.wait_until_succeeds(f"test $(sha256sum /var/lib/magrathea/current/operational.crt | cut -d' ' -f1) != {before}", timeout=240)
+            show("n3 during the partition", n3.succeed("journalctl -u magrathea-server --no-pager | tail -n 20"))
+            web.succeed("iptables -F OUTPUT")
+            n3.succeed("iptables -F INPUT && iptables -F OUTPUT")
+            n3.wait_until_succeeds("curl -sf http://127.0.0.1:9464/metrics | grep -q '^magrathea_raft_quorum 1'", timeout=120)
+            # n3 has the change of the majority: the same revision as n1.
+            rev = n1.succeed("curl -sf http://127.0.0.1:9464/metrics | sed -n 's/^magrathea_revision //p'").strip()
+            n3.wait_until_succeeds(f"curl -sf http://127.0.0.1:9464/metrics | grep -q '^magrathea_revision {rev}$'", timeout=60)
+
+        with subtest("2 of 3 voters destroyed: recover with the root key, changes work again"):
+            stop_node(n2)
+            stop_node(n3)
+            laptop.fail(as_alice("timeout 60 magrathea admin group create without-quorum"))
+            stop_node(n1)
+            show("recover", n1.succeed("magrathea server recover -dir /var/lib/magrathea-server -root-key /tmp/root.key "
+                                       "-root-passphrase-file /tmp/pass -yes"))
+            n1.succeed("chown -R magrathea:magrathea /var/lib/magrathea-server")
+            start_node(n1)
+            laptop.wait_until_succeeds(as_alice("magrathea admin group create after-recovery"), timeout=120)
+            out = node_list()
+            assert re.search(r"^n2 +nonvoter", out, re.M) and re.search(r"^n3 +nonvoter", out, re.M), out
+            before = cert_of(web)
+            web.wait_until_succeeds(f"test $(sha256sum /var/lib/magrathea/current/operational.crt | cut -d' ' -f1) != {before}", timeout=240)
+    except Exception:
+        diagnose()
+        raise
+  '';
+}

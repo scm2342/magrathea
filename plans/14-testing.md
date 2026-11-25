@@ -168,6 +168,20 @@ to one node:
 
 The rows with more than one node (partitions, loss of voters) come in Phase 3.
 
+## Resilience tests for more than one node (release 0.6, step 0.6i1)
+
+`nix/tests/cluster.nix`: five VMs with the NixOS module: `n1` (with an offline root), `n2` and `n3` (they join with
+`magrathea-server-join` and `admin node add`, as in the README), the owner's laptop, and `web` (an outage budget of
+3 minutes).
+
+| Row of 08 | Subtest |
+|-----------|---------|
+| (A node is down.) | `n1` stops; `web` renews at `n2` or `n3` (the agent uses all nodes of the manifest, 23). |
+| Partition the cluster 2/1. | `n3` is cut off from `n1` and `n2`: `n3` has no quorum; the majority accepts a change from the laptop; `web`, which reaches only `n3`, renews from the replica of `n3`; after the end of the partition, `n3` has the change. |
+| Destroy 2 of 3 voters permanently. | `n2` and `n3` stop: no change is possible; `magrathea server recover` with the root key on `n1`; the laptop makes a change again; `n2` and `n3` are non-voters in the new manifest; `web` renews. |
+
+Not yet in it: 5 nodes, an upgrade with mixed versions, and the scale tests for renewals.
+
 ## Negative tests of ADR-0027 (Phase 1 step 9g)
 
 Each item of ADR-0027 that Phase 1 implements has a test that shows the rejection. Items of later phases get
