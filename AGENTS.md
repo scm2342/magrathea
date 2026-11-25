@@ -9,8 +9,9 @@ certificates, central firewall policy, onboarding, DNS, routing. It runs on the 
 resilience as Nebula.
 
 **Status: Phases 1 to 3 implemented: releases 0.2 (governance in the CLI, plan 19), 0.3 (TUI, plan 20), 0.4
-(overlay DNS, plan 21), 0.5 (MCP server, plan 22) and 0.6 (more server nodes, plan 23)** (Linux, CLI, TUI and MCP).
-The exit tests of Phases 1 to 3 run on a real network; Phase 4 (routing) is next (`plans/05-roadmap.md`).
+(overlay DNS, plan 21), 0.5 (MCP server, plan 22) and 0.6 (more server nodes, plan 23); Phase 4: release 0.7
+(subnet gateways and exit nodes, plan 24)** (Linux, CLI, TUI and MCP). The exit tests of Phases 1 to 3 run on a real
+network; release 0.8 (client settings, DNS mode `full`) is next (`plans/05-roadmap.md`).
 
 ## Layout
 

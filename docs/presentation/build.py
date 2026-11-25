@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-11-24"
+DATE = "2026-11-25"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 3 (releases 0.2–0.6) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 3, Phase 4 routing (releases 0.2–0.7) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1139,6 +1139,28 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     "VM test cluster: 3 nodes, a partition 2/1, the loss of 2 voters",
 ], size=13)
 
+# 5e8 Routing
+s = new_slide("Routing: release 0.7", "Phase 4, plan 24")
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Area", "Release 0.7"], [
+    ["Routes", "a site network through gateways; route:<name> in the policy"],
+    ["Gateway", "local_cidr rules; NAT; new connections from the site blocked"],
+    ["Exit nodes", "exit:<name> gives the public ranges only (ADR-0027)"],
+    ["Offers", "profile or group: off, optional, default-on, required"],
+    ["Device", "magrathea exit use; full tunnel with so_mark; kill switch"],
+    ["Review", "high; warns about devices of users and the groups of a site"],
+], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    "!Decisions (101–104)",
+    "Two releases: 0.7 routing, 0.8 settings and DNS full",
+    "Each device can be a gateway; the review shows the groups of the site",
+    "Routing changes: risk high",
+    "The admin offers, the user selects (CLI and TUI)",
+    "!Also",
+    "A new group gives a new certificate at once",
+    "!Tested",
+    "VM test routing: NAT, site block, two gateways, exit node, kill switch",
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1146,7 +1168,7 @@ phases = [
     ("1", "One node", "Linux, CLI; replaces nebula-cert"),
     ("2", "Daily admin", "0.2 governance, 0.3 TUI, 0.4 DNS, 0.5 MCP"),
     ("3", "More nodes", "0.6 Raft cluster, CA per node, no-quorum mode"),
-    ("4", "Routing", "gateways, exit nodes, settings"),
+    ("4", "Routing", "0.7 gateways, exit nodes; 0.8 settings"),
     ("5", "Android", "platform 2: client, F-Droid"),
     ("6", "Frontends", "web GUI, passkeys, approver app, debug"),
     ("7", "Public + OIDC", "join link, .well-known, MCP HTTP"),
@@ -1229,6 +1251,8 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "All answered (94–100): one release; a new node is critical and needs the offline root; voter management "
     "configurable (manual by default; a recommendation, 98); a feature gate by node versions; two certificate "
     "checks (99); enrollment without quorum in 0.6 (100).",
+    "!Phase 4 (plan 24)",
+    "All answered (101–104): two releases; gateways also on devices of users; risk high; exit selection by the user.",
     "!Later",
     "Signature on the .well-known descriptor (63)",
     "Routers: OpenWrt, size, packages (64)",
@@ -1240,7 +1264,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 3", "v0.2–v0.5 out; 0.6.0 ready"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 3, Phase 4 routing", "v0.2–v0.6 out; 0.7.0 ready"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1252,7 +1276,8 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "Rate limits, metrics, health, dead-man rollback, clock correction",
     "0.2: users, roles, review, step-up, four-eyes; 0.3: TUI; 0.4: overlay DNS; 0.5: MCP server",
     "0.6: more server nodes, operation without quorum, recovery, staged rollout, monitoring",
-    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance, tui, dns, mcp, cluster",
+    "0.7: subnet gateways and exit nodes",
+    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance, tui, dns, mcp, cluster, routing",
     "Release: 11 Linux tarballs, minisign; NixOS module; magrathea install / up",
 ], size=13)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
@@ -1260,7 +1285,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 1 exit test: about 10 hosts for 2 weeks on v0.1.2 (in parallel).",
     "Phase 2 exit test: a small team operates one network with reviews.",
     "Phase 3 exit test: a cluster of 3 nodes on a real network.",
-    "Phase 4: routing (gateways, exit nodes, settings).",
+    "Phase 4, release 0.8: client settings with layers, posture report, DNS mode full.",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
     "Linux only; CLI, TUI and MCP (web GUI and Android later)",

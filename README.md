@@ -5,11 +5,12 @@ authority, issues and renews the certificates, compiles one central firewall pol
 devices. It runs next to the lighthouses and has the same resilience as Nebula: the tunnels continue when
 Magrathea is not available.
 
-**Status: release 0.6 (Phases 1 to 3).** Linux, command line, terminal frontend and an MCP server, with one or more
-server nodes. Phase 1 replaces `nebula-cert` and the manual distribution of certificates and configurations. Release
-0.2 adds more users and roles, a review with the effects of each change, step-up and four-eyes. Release 0.3 adds the
-TUI (`magrathea tui`), release 0.4 the overlay DNS with systemd-resolved, release 0.5 the MCP server for AI tools
-(`magrathea mcp`), and release 0.6 more server nodes (a Raft cluster with a CA for each node). Routing and other
+**Status: release 0.7 (Phases 1 to 3, and the routing of Phase 4).** Linux, command line, terminal frontend and an
+MCP server, with one or more server nodes. Phase 1 replaces `nebula-cert` and the manual distribution of
+certificates and configurations. Release 0.2 adds more users and roles, a review with the effects of each change,
+step-up and four-eyes. Release 0.3 adds the TUI (`magrathea tui`), release 0.4 the overlay DNS with
+systemd-resolved, release 0.5 the MCP server for AI tools (`magrathea mcp`), release 0.6 more server nodes (a Raft
+cluster with a CA for each node), and release 0.7 subnet gateways and exit nodes. Client settings and other
 platforms come in later releases (refer to [the roadmap](plans/05-roadmap.md)). Do not use this release for
 production networks yet.
 
@@ -52,6 +53,8 @@ production networks yet.
 - **More server nodes** (0.6): a cluster of nodes, each with its own CA and lighthouse; the devices use all of them.
   Renewals continue without quorum; recovery after the loss of the voters; staged rollout of large changes;
   `magrathea monitor` for the telemetry of all nodes.
+- **Routing** (0.7): routes to site networks through one or more gateways (`route:<name>` in the policy, enforced
+  by the gateways), and exit nodes for the internet traffic of devices (`exit:<name>`; full tunnel, kill switch).
 - **Local users**: password, TOTP and recovery codes. Sessions are bound to the device and the operating-system
   user.
 - **Resilience**: last-known-good configurations, a rollback when a new configuration breaks the connection to
@@ -504,8 +507,8 @@ works only when all nodes have the new version. Until then, Magrathea refuses th
 | Suspend, activate or revoke a device | `magrathea admin device suspend\|activate\|revoke <name>` |
 | Show the policy | `magrathea admin policy show` |
 | Names in the overlay zone (admin records A, AAAA, CNAME; refer to [Overlay DNS](#overlay-dns)) | `magrathea admin dns record add -name gitlab -type A -value 10.87.0.30`, `magrathea admin dns record list`, `magrathea admin dns record remove gitlab` |
-| Routes to site networks through gateways (release 0.7; refer to [Subnet gateways](#subnet-gateways-release-07-in-development)) | `magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway gw1`, `magrathea admin route list`, `magrathea admin route remove office` |
-| Exit nodes: offer them, select one on a device (release 0.7; refer to [Exit nodes](#exit-nodes-release-07-in-development)) | `magrathea admin exit put -name eu-1 -device exit1`, `magrathea admin exit offer -group remote -mode optional -exits eu-1`, `magrathea exit use eu-1` |
+| Routes to site networks through gateways (release 0.7; refer to [Subnet gateways](#subnet-gateways-release-07)) | `magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway gw1`, `magrathea admin route list`, `magrathea admin route remove office` |
+| Exit nodes: offer them, select one on a device (release 0.7; refer to [Exit nodes](#exit-nodes-release-07)) | `magrathea admin exit put -name eu-1 -device exit1`, `magrathea admin exit offer -group remote -mode optional -exits eu-1`, `magrathea exit use eu-1` |
 | Change sets that wait for a second admin (four-eyes) | `magrathea change list -proposed`, `magrathea change show <ID>`, `magrathea change approve <ID>` or `magrathea change reject <ID>` |
 | A proposal in conflict (another change came first): propose it again at the current revision, review and approve it | `magrathea change rebase <ID>`, then `magrathea change approve <new ID>` |
 | Break-glass: approve a high or critical change alone, as an owner, when no second admin is available (all admins see an alert) | `magrathea change approve -root-key /media/usb/magrathea-root.key <ID>` |
@@ -534,7 +537,7 @@ With systemd-resolved, each device resolves the names of the overlay zone (`<net
 - `magrathea status` shows the state (`DNS:`). To turn it off on a device: `magrathea agent -dns=false`, or the
   NixOS option `services.magrathea.agent.dns = false`.
 
-### Subnet gateways (release 0.7, in development)
+### Subnet gateways (release 0.7)
 
 A **route** makes a site network (for example the office LAN) reachable through one or more **gateways** (devices
 with an agent in the overlay and in the site network). The VM test `routing` covers it on NixOS; other
@@ -562,7 +565,7 @@ magrathea admin route list
   the block.
 - `-routed`: no NAT; the site network needs a route to the overlay network through the gateways.
 
-### Exit nodes (release 0.7, in development)
+### Exit nodes (release 0.7)
 
 An **exit node** sends the internet traffic of other devices (a full tunnel). The admin offers exit nodes to a
 profile or a group; the user selects one. The VM test `routing` covers it on NixOS (Linux only).

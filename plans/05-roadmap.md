@@ -179,6 +179,8 @@ documentation, release 0.6.0.
   voters.
 
 ## Phase 4 – Routing and client settings
+Two releases (question 101, plan 24): 0.7 subnet gateways and exit nodes (done); 0.8 the settings with layers, the
+simple and advanced mode, the posture report and the DNS mode `full`.
 - Subnet gateways with minimal default groups (refer to 10).
 - Exit nodes on Linux: modes, allow local network, kill switch. No access to the local networks of the exit node.
 - Settings with layers and override rules. Simple mode and advanced mode in the CLI and the TUI.

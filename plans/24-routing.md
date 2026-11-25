@@ -125,4 +125,6 @@ routing.md`) verified the method on Linux.
   adds. The MCP tools `list_routes`, `list_exit_nodes`, `propose_route`, `propose_route_remove`,
   `propose_exit_node`, `propose_exit_offer`. The TUI shows the exit node of the device; `x` selects it.
 - 0.7d: the VM test `routing` (an office LAN through two gateways, an exit node, the reachability matrix agrees with
-  the policy), documentation, release 0.7.0.
+  the policy), documentation, release 0.7.0. Done: the VM test `routing` has 9 subtests (NAT, the site block,
+  site connections, removal, the exit node with default-on, the selection, required with the kill switch, the
+  fallback, two gateways with the matrix and the move of the flows).

@@ -3,8 +3,9 @@
 # the policy rule on the gateway (local_cidr), the block of new connections from the site, and the permission of
 # them (-site-connections). Step 0.7b: the exit node exitn between the overlay and an "internet" (VLAN 3, the host
 # web with a public test address and a private address); the full tunnel of the laptop with the modes default-on
-# and required, magrathea exit use, the kill switch and the fallback without it. 0.7d adds more gateways and the
-# reachability matrix.
+# and required, magrathea exit use, the kill switch and the fallback without it. Step 0.7d: a second gateway gw2
+# for the site (the flows move when gw stops), and the reachability matrix (laptop, gw2, exitn to the site and to
+# the internet) agrees with the policy.
 { magratheaModule, magrathea }:
 let
   common = {
@@ -43,6 +44,17 @@ in
       ];
       services.magrathea.agent.enable = true;
     };
+    gw2 =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        environment.systemPackages = [ pkgs.nftables ];
+        virtualisation.vlans = [
+          1
+          2
+        ];
+        services.magrathea.agent.enable = true;
+      };
     exitn =
       { pkgs, ... }:
       {
@@ -101,7 +113,7 @@ in
     import shlex
 
     start_all()
-    for m in (server, laptop, gw, site, exitn, web):
+    for m in (server, laptop, gw, gw2, site, exitn, web):
         m.wait_for_unit("multi-user.target")
 
     def show(title, text):
@@ -179,6 +191,10 @@ in
             copy_join(laptop.succeed("cat /tmp/exitn.mgjoin"), exitn, "/tmp/exitn.mgjoin")
             exitn.succeed("magrathea-join -yes -name exitn /tmp/exitn.mgjoin")
             exitn.wait_until_succeeds("ip -4 addr show dev mg0 | grep -q 10.87", timeout=60)
+            alice("admin -yes token create -profile gateways -out /tmp/gw2.mgjoin")
+            copy_join(laptop.succeed("cat /tmp/gw2.mgjoin"), gw2, "/tmp/gw2.mgjoin")
+            gw2.succeed("magrathea-join -yes -name gw2 /tmp/gw2.mgjoin")
+            gw2.wait_until_succeeds("ip -4 addr show dev mg0 | grep -q 10.87", timeout=60)
             # The site is not reachable before the route.
             laptop.fail(f"curl -sf --max-time 3 http://{site_ip}/")
 
@@ -275,6 +291,28 @@ in
             exitn.succeed("systemctl start magrathea-nebula.path")
             laptop.wait_until_succeeds("ip rule | grep -q 5209", timeout=120)
             laptop.wait_until_succeeds(web_get, timeout=60)
+        with subtest("two gateways: the reachability matrix agrees with the policy; the flows move when gw stops"):
+            login(step_up=True)
+            alice("admin -yes route put -name office -cidr 192.168.2.0/24 -gateway gw,gw2")
+            laptop.succeed("printf 'allow from device:laptop to route:office tcp/80\\nallow from group:remote to exit:eu-1 any\\n' "
+                           "> /tmp/policy.mgpolicy")
+            show("review", alice("admin -yes policy set /tmp/policy.mgpolicy"))
+            site_get = f"curl -sf --max-time 3 http://{site_ip}/ | grep -q site"
+            laptop.wait_until_succeeds(site_get, timeout=90)
+            gw2.wait_until_succeeds("nft list table inet magrathea", timeout=60)
+            # The matrix: (source, target, allowed). exitn has no rule to the site; gw2 is not in group remote.
+            matrix = [(laptop, site_get, True), (laptop, web_get, True),
+                      (exitn, site_get, False), (gw2, web_get, False), (gw, web_get, False)]
+            for m, cmd, allowed in matrix:
+                if allowed:
+                    m.succeed(cmd)
+                else:
+                    m.fail(cmd)
+            # gw stops: the flows of the laptop move to gw2.
+            gw.succeed("systemctl stop magrathea-nebula.path magrathea-nebula")
+            laptop.wait_until_succeeds(f"for i in 1 2 3 4 5; do {site_get} || exit 1; done", timeout=60)
+            show("gw2 counters", gw2.succeed("nft list table inet magrathea"))
+            gw.succeed("systemctl start magrathea-nebula.path")
     except Exception:
         diagnose()
         raise
