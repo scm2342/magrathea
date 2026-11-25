@@ -258,3 +258,16 @@ with the context.
     IP pool leases; a node enrolls with a profile token from its lease with local token counters; it treats its
     queued devices as known (authentication, renewal, configuration) until the cluster has them; it sends the
     queue when quorum returns.
+
+### Questions from the Phase 4 design
+
+101. ~~Releases of Phase 4~~ (24): **Decision (2026-11-25):** two releases: 0.7 routing (subnet gateways and exit
+     nodes), 0.8 the settings with layers, advanced mode, the posture report and the DNS mode `full`.
+102. ~~Which devices can be a gateway or an exit node~~ (24): **Decision (2026-11-25):** each device that an admin
+     assigns, also devices of users. The review shows the groups that the hosts behind the gateway get (24).
+103. ~~Risk class of routing changes~~ (24): **Decision (2026-11-25):** high (step-up; four-eyes with two or more
+     owners or admins); also the permission of new connections from a site, with a warning in the review.
+104. ~~The exit node selection in 0.7~~ (24): **Decision (2026-11-25):** the admin sets the exit mode and the offered
+     exit nodes for each profile or group; the user selects with `magrathea exit use <name>|off` (stored on the
+     device; also in the TUI).
+

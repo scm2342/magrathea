@@ -29,6 +29,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [21-dns.md](21-dns.md) | Overlay DNS (release 0.4): stub resolver, systemd-resolved, zone view, admin records |
 | [22-mcp.md](22-mcp.md) | The MCP server through stdio (release 0.5): tools, proposals, join tokens, data minimization |
 | [23-cluster.md](23-cluster.md) | More than one server node (release 0.6, Phase 3): node join, voters, versions, steps |
+| [24-routing.md](24-routing.md) | Routing and client settings (Phase 4): subnet gateways, exit nodes, settings, steps |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).
 The presentation is in [`../docs/`](../docs/README.md). Rules for agents are in [`../AGENTS.md`](../AGENTS.md).
