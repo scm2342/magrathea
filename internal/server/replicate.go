@@ -203,7 +203,7 @@ func (s *Server) applyLog(ctx context.Context, l *localLog, items []proto.Messag
 	if err != nil {
 		return "", err
 	}
-	res, err := s.cfg.Raft.Apply(ctx, entry)
+	res, err := s.raftApply(ctx, entry)
 	if err != nil {
 		return "", err
 	}

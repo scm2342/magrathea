@@ -158,6 +158,8 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_RolloutNow{RolloutNow: v}}
 		case *raftv1.ContinueRollout:
 			op = &raftv1.Operation{Op: &raftv1.Operation_ContinueRollout{ContinueRollout: v}}
+		case *raftv1.SetTelemetryExport:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetTelemetryExport{SetTelemetryExport: v}}
 		case *raftv1.DeleteDNSRecord:
 			op = &raftv1.Operation{Op: &raftv1.Operation_DeleteDnsRecord{DeleteDnsRecord: v}}
 		case *raftv1.Operation:

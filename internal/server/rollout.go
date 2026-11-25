@@ -112,7 +112,7 @@ func (s *Server) canaryReport(ctx context.Context, device string, version uint64
 	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_CANARY_REPORT,
 		&raftv1.CanaryReport{StartIndex: r.start, DeviceId: device, Ok: !rollback, Reason: clip(reason)})
 	if err == nil {
-		_, err = s.cfg.Raft.Apply(ctx, entry)
+		_, err = s.raftApply(ctx, entry)
 	}
 	if err != nil {
 		s.log.Warn("canary report", "device", device, "error", err)
@@ -164,7 +164,7 @@ func (s *Server) AdvanceRollout(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	res, err := s.cfg.Raft.Apply(ctx, entry)
+	res, err := s.raftApply(ctx, entry)
 	if err != nil {
 		return err
 	}

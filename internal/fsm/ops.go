@@ -60,6 +60,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return nil // settle reads it: no canary phase
 	case *raftv1.Operation_ContinueRollout:
 		return c.continueRollout(ctx, o.ContinueRollout)
+	case *raftv1.Operation_SetTelemetryExport:
+		return c.setTelemetryExport(ctx, o.SetTelemetryExport)
 	case *raftv1.Operation_PutDnsRecord:
 		return c.putDNSRecord(ctx, o.PutDnsRecord)
 	case *raftv1.Operation_DeleteDnsRecord:

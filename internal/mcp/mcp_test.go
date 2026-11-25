@@ -115,6 +115,17 @@ func (f *fake) Nodes(context.Context) (*apiv1.ListNodesResponse, error) {
 		Recommendation: &apiv1.VoterRecommendation{Promote: "n3", Reason: "2 voters, target 3"},
 		Nodes:          []*apiv1.ServerNode{{Name: "n1", Role: "voter", Raft: "voter", Leader: true, Version: "0.6.0", Credentials: true}}}, f.auth()
 }
+func (f *fake) NodeMetrics(context.Context, string) (*apiv1.GetMetricsResponse, error) {
+	return &apiv1.GetMetricsResponse{NodeName: "n1", Text: []byte("# HELP x\nmagrathea_raft_leader 1\ngo_goroutines 9\n")}, f.auth()
+}
+func (f *fake) NodeLogs(_ context.Context, _ string, _ *apiv1.StreamLogsRequest, fn func(*apiv1.LogEntry)) error {
+	fn(&apiv1.LogEntry{TimeMs: now.UnixMilli(), Level: "WARN", Message: "renewal refused", Attrs: map[string]string{"device": "dev_1"}})
+	return f.auth()
+}
+func (f *fake) NodeSpans(_ context.Context, _ string, _ *apiv1.StreamSpansRequest, fn func(*apiv1.SpanEntry)) error {
+	fn(&apiv1.SpanEntry{Name: "raft.apply", StartMs: now.UnixMilli(), DurationUs: 1500, TraceId: "abc"})
+	return f.auth()
+}
 func (f *fake) DNSRecords(context.Context) (string, []*apiv1.DNSRecord, error) {
 	return "home.internal", []*apiv1.DNSRecord{{Name: "gitlab", Type: "A", Value: "10.87.0.99", TtlS: 300}}, f.auth()
 }
@@ -192,16 +203,19 @@ func TestLocal(t *testing.T) {
 func TestReadTools(t *testing.T) {
 	f := &fake{}
 	cs := connect2(t, f, Options{})
-	want := []string{"device_status", "explain_reachability", "get_policy", "list_audit_events", "list_certificate_expiry",
+	want := []string{"device_status", "explain_reachability", "get_metrics", "get_policy", "get_traces", "list_audit_events", "list_certificate_expiry",
 		"list_devices", "list_dns_records", "list_groups", "list_proposals", "list_revisions", "list_server_nodes", "list_users",
 		"preview_policy", "propose_device_approve", "propose_device_groups", "propose_device_rename",
 		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_join_token",
-		"propose_policy", "whoami"}
+		"propose_policy", "tail_logs", "whoami"}
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Fatalf("tools %v, want %v", got, want)
 	}
 	for name, parts := range map[string][]string{
 		"whoami":                  {`"login":"alice"`, `"roles":["owner"]`},
+		"get_metrics":             {`magrathea_raft_leader 1`},
+		"tail_logs":               {`"message":"renewal refused"`},
+		"get_traces":              {`"name":"raft.apply"`, `"duration_ms":1.5`},
 		"list_server_nodes":       {`"name":"n1"`, `"recommendation":"promote n3: 2 voters, target 3"`, `"voter_management":"automatic"`},
 		"list_devices":            {`"name":"db"`, `"ipv4":"10.87.0.16"`, `"owner":"profile:servers"`},
 		"get_policy":              {`allow from user:alice to device:db tcp/22`, `"revision":4`},

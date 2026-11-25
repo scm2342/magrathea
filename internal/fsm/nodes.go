@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"net"
 	"net/url"
 	"slices"
 	"strings"
@@ -790,4 +791,24 @@ func applyRecoverCluster(ctx context.Context, a *apply) error {
 		}
 	}
 	return nil
+}
+
+// setTelemetryExport sets the OTLP endpoint of the server nodes (plans/12; risk high: logs and traces go out of the
+// cluster). https://, or http:// for a loopback address (a local collector).
+func (c *changeSet) setTelemetryExport(ctx context.Context, o *raftv1.SetTelemetryExport) error {
+	if err := c.require(rolesAdmin, "SetTelemetryExport"); err != nil {
+		return err
+	}
+	if e := o.GetOtlpEndpoint(); e != "" {
+		u, err := url.Parse(e)
+		if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || len(e) > 255 {
+			return reject("OTLP endpoint %q: an URL https://host[:port][/path]", e)
+		}
+		ip := net.ParseIP(u.Hostname())
+		loopback := u.Hostname() == "localhost" || (ip != nil && ip.IsLoopback())
+		if u.Scheme != "https" && !(u.Scheme == "http" && loopback) {
+			return reject("OTLP endpoint %q: https (http only for a loopback address)", e)
+		}
+	}
+	return c.exec(ctx, `UPDATE networks SET otlp_endpoint = ? WHERE id = ?`, o.GetOtlpEndpoint(), c.net.id)
 }

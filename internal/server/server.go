@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"connectrpc.com/otelconnect"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -26,6 +27,7 @@ import (
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/scm2342/magrathea/internal/tlspin"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // maxRequestBody is the largest request body (plans/16: signed bodies up to 16 MiB are possible, but the API of
@@ -60,6 +62,7 @@ type Config struct {
 	// The telemetry of the node for the monitoring API (plans/12): its metrics and its log ring buffer.
 	Gatherer prometheus.Gatherer
 	Ring     *telemetry.Ring
+	Spans    *telemetry.SpanRing
 	// Recheck checks the freshness now (raftnode.CheckFresh) before a stale node refuses a renewal: after the
 	// start, the periodic check has not run yet.
 	Recheck func() bool
@@ -91,10 +94,12 @@ type Server struct {
 
 	credMu sync.RWMutex // the credential key: from the configuration, or later from a share (plans/23)
 
-	over       overlay   // the state with the queued enrollments (question 100)
-	overCache  *snapshot // the configurations of the overlay
-	cacheLocal string    // the local revocations of the cached snapshot
-	held       *heldSet  // the configurations from before a staged rollout (plans/08 G7)
+	over       overlay              // the state with the queued enrollments (question 100)
+	tracer     trace.Tracer         // spans of the node (plans/12); nil: none
+	tp         trace.TracerProvider // for the interceptor of the API
+	overCache  *snapshot            // the configurations of the overlay
+	cacheLocal string               // the local revocations of the cached snapshot
+	held       *heldSet             // the configurations from before a staged rollout (plans/08 G7)
 }
 
 // New returns a server.
@@ -148,18 +153,25 @@ func (s *Server) StateDB() *sql.DB { return s.cfg.State }
 // requests of a device.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	path, h := apiv1connect.NewEnrollServiceHandler(&enrollService{s})
+	// A span for each API call (plans/12); the context of the caller is not trusted (a new trace with a link).
+	var opts []connect.HandlerOption
+	if s.tp != nil {
+		if ic, err := otelconnect.NewInterceptor(otelconnect.WithTracerProvider(s.tp), otelconnect.WithoutMetrics()); err == nil {
+			opts = append(opts, connect.WithInterceptors(ic))
+		}
+	}
+	path, h := apiv1connect.NewEnrollServiceHandler(&enrollService{s}, opts...)
 	mux.Handle(path, s.authenticate(h, apiv1connect.EnrollServiceEnrollProcedure,
 		apiv1connect.EnrollServiceGetNetworkManifestsProcedure))
-	path, h = apiv1connect.NewAgentServiceHandler(&agentService{s})
+	path, h = apiv1connect.NewAgentServiceHandler(&agentService{s}, opts...)
 	mux.Handle(path, s.authenticate(h))
-	path, h = apiv1connect.NewAdminServiceHandler(&adminService{s})
+	path, h = apiv1connect.NewAdminServiceHandler(&adminService{s}, opts...)
 	mux.Handle(path, s.authenticate(h))
-	path, h = apiv1connect.NewChangeServiceHandler(&changeService{s})
+	path, h = apiv1connect.NewChangeServiceHandler(&changeService{s}, opts...)
 	mux.Handle(path, s.authenticate(h))
-	path, h = apiv1connect.NewAuthServiceHandler(&authService{s})
+	path, h = apiv1connect.NewAuthServiceHandler(&authService{s}, opts...)
 	mux.Handle(path, s.authenticate(h))
-	path, h = apiv1connect.NewMonitorServiceHandler(&monitorService{s: s})
+	path, h = apiv1connect.NewMonitorServiceHandler(&monitorService{s: s}, opts...)
 	mux.Handle(path, s.authenticate(h))
 	health := telemetry.HealthHandler(s.Ready)
 	mux.Handle("GET /healthz", health)
@@ -346,7 +358,7 @@ func (s *Server) network(ctx context.Context) (*networkInfo, error) {
 
 // apply puts a node command into the Raft log and maps the results to API errors.
 func (s *Server) apply(ctx context.Context, entry []byte) error {
-	res, err := s.cfg.Raft.Apply(ctx, entry)
+	res, err := s.raftApply(ctx, entry)
 	if err != nil {
 		s.log.Error("raft apply", "error", err)
 		return connect.NewError(connect.CodeUnavailable, errors.New("the cluster can not accept the change now"))

@@ -38,6 +38,8 @@ The telemetry of all server nodes (plans/12). It needs a session with the role o
 
   logs [-node <name>] [-level warn] [-component raft] [-follow] [-json]
                                      the recent logs of the nodes (their ring buffers)
+  traces [-node <name>] [-operation <prefix>] [-follow]
+                                     the recent spans of the nodes (sampled; their ring buffers)
   top [-once] [-interval 2s]         a live summary: nodes, leader, quorum, staleness, renewals, anomalies
   serve [-listen 127.0.0.1:9466] [-token-file <file>]
                                      /metrics of all nodes (label node), /metrics/<node>, /sd (Prometheus HTTP
@@ -67,6 +69,8 @@ func monitorMain(args []string, stdout, stderr io.Writer) int {
 		err = monitorLogs(ctx, c, rest, stdout, stderr)
 	case "top":
 		err = monitorTop(ctx, c, rest, stdout, stderr)
+	case "traces":
+		err = monitorTraces(ctx, c, rest, stdout, stderr)
 	case "serve":
 		err = monitorServe(ctx, c, rest, stdout, stderr)
 	default:
@@ -415,4 +419,54 @@ func mergeMetrics(texts map[string][]byte) []byte {
 		_ = enc.Encode(merged[n])
 	}
 	return b.Bytes()
+}
+
+func monitorTraces(ctx context.Context, c *admin.Client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("traces", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	node := fs.String("node", "all", "the name of a server node, or all")
+	operation := fs.String("operation", "", "only spans whose name starts with it (for example magrathea.api.v1.EnrollService)")
+	follow := fs.Bool("follow", false, "also the new spans, until Ctrl-C")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+		return errUsage
+	}
+	nodes, err := monitorNodes(ctx, c, *node)
+	if err != nil {
+		return err
+	}
+	var mu sync.Mutex
+	var all []*apiv1.SpanEntry
+	print := func(e *apiv1.SpanEntry) {
+		status := ""
+		if e.GetError() != "" {
+			status = " ERROR " + e.GetError()
+		}
+		fmt.Fprintf(stdout, "%s %-8s %8.1fms %s trace=%s span=%s parent=%s%s\n", time.UnixMilli(e.GetStartMs()).Format("15:04:05.000"),
+			e.GetNodeName(), float64(e.GetDurationUs())/1000, e.GetName(), e.GetTraceId(), e.GetSpanId(), e.GetParentId(), status)
+	}
+	var wg sync.WaitGroup
+	for _, n := range nodes {
+		wg.Go(func() {
+			err := c.NodeSpans(ctx, n.id, &apiv1.StreamSpansRequest{Operation: *operation, Follow: *follow}, func(e *apiv1.SpanEntry) {
+				mu.Lock()
+				defer mu.Unlock()
+				if *follow {
+					print(e)
+				} else {
+					all = append(all, e)
+				}
+			})
+			if err != nil {
+				mu.Lock()
+				fmt.Fprintf(stderr, "node %s: %v\n", n.name, err)
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	sort.SliceStable(all, func(i, j int) bool { return all[i].GetStartMs() < all[j].GetStartMs() })
+	for _, e := range all {
+		print(e)
+	}
+	return nil
 }

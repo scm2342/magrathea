@@ -351,5 +351,17 @@ offline root, because the admin does not know the keys of the new node at the in
       `$XDG_STATE_HOME/magrathea-monitoring`; the targets come from `magrathea monitor serve` (`/sd`, with its
       token file). Loki and Tempo come with the logs and traces of 0.6h3. The NixOS option
       `services.magrathea.monitoring` of 12 comes later.
-  - 0.6h3: traces, the OTLP export, and the MCP tools for telemetry.
+  - 0.6h3 (done): traces, the OTLP export, the MCP tools (12). Technical defaults:
+    - Each node has an OpenTelemetry tracer provider: 10 % of the new traces (a sampled parent decides first),
+      into a ring buffer of 2000 spans. Spans: each API call (`otelconnect`; the context of the caller is not
+      trusted: a new trace), `raft.apply`, `config.compile`. `MonitorService.StreamSpans` and
+      `magrathea monitor traces` read the ring.
+    - The OTLP export: the network setting `otlp_endpoint` (operation `SetTelemetryExport`, risk high: logs and
+      traces go out of the cluster; `magrathea admin node settings -otlp <url>|off`). https, or http only for a
+      loopback address. Each node follows the setting without a restart and sends its spans and logs with
+      OTLP/HTTP (`/v1/traces`, `/v1/logs`) in batches with bounded queues (data is dropped when the collector is
+      slow). The metrics stay with Prometheus (pull); metrics with OTLP come later.
+    - The trace context from the agent (the agents have no tracing, 12: debug mode) and from a follower to the
+      leader (the forward protocol of 0.6b has no field for it) come later.
+    - MCP read tools `get_metrics`, `tail_logs`, `get_traces` (for one node; the session of the user).
 - 0.6i: the resilience matrix of 08 as VM tests in `check`; documentation; release 0.6.0.

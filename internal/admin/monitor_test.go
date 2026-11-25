@@ -36,6 +36,20 @@ func TestMonitor(t *testing.T) {
 	if !found || logs[0].GetNodeName() != "n1" {
 		t.Fatalf("logs: %d entries, server start found %v", len(logs), found)
 	}
+	// Spans (sampled, 10 %): 100 API calls give spans with a very high probability (0.9^100 ≈ 0.003 % none).
+	for range 100 {
+		if _, err := alice.NodeMetrics(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var spans []*apiv1.SpanEntry
+	if err := alice.NodeSpans(ctx, id, &apiv1.StreamSpansRequest{Operation: "magrathea.api.v1.MonitorService"},
+		func(e *apiv1.SpanEntry) { spans = append(spans, e) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(spans) == 0 || spans[0].GetNodeName() != "n1" || spans[0].GetTraceId() == "" {
+		t.Errorf("spans of the API calls: %v", spans)
+	}
 	// The role monitor: telemetry, not the state.
 	mon, _ := invite(t, alice, "mona", "monitor")
 	if _, err := mon.NodeMetrics(ctx, id); err != nil {

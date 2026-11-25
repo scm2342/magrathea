@@ -12,6 +12,8 @@ service MonitorService {
   // The recent logs of this node from its ring buffer; with follow, also the new ones (for a limited time; the
   // client continues with since_seq).
   rpc StreamLogs(StreamLogsRequest) returns (stream StreamLogsResponse);
+  // The recent spans of this node (sampled) from its ring buffer; with follow as StreamLogs.
+  rpc StreamSpans(StreamSpansRequest) returns (stream StreamSpansResponse);
 }
 
 message GetMetricsRequest {}
@@ -42,4 +44,28 @@ message LogEntry {
   map<string, string> attrs = 6;
   string node_id = 7;
   string node_name = 8;
+}
+
+message StreamSpansRequest {
+  string operation = 1; // only spans whose name starts with it (for example magrathea.api.v1.EnrollService)
+  bool follow = 2;
+  uint64 since_seq = 3;
+}
+
+message StreamSpansResponse {
+  SpanEntry span = 1;
+}
+
+message SpanEntry {
+  uint64 seq = 1;
+  string trace_id = 2;
+  string span_id = 3;
+  string parent_id = 4;
+  string name = 5;
+  int64 start_ms = 6;
+  int64 duration_us = 7;
+  string error = 8;
+  map<string, string> attrs = 9;
+  string node_id = 10;
+  string node_name = 11;
 }

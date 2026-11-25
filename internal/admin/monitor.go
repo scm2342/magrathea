@@ -7,6 +7,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/agent"
 )
 
@@ -54,4 +55,34 @@ func (c *Client) NodeLogs(ctx context.Context, id string, req *apiv1.StreamLogsR
 			return err
 		}
 	}
+}
+
+// NodeSpans streams the recent spans of the server node id to fn (as NodeLogs).
+func (c *Client) NodeSpans(ctx context.Context, id string, req *apiv1.StreamSpansRequest, fn func(*apiv1.SpanEntry)) error {
+	for {
+		err := c.monitorOn(ctx, id, func(s apiv1connect.MonitorServiceClient) error {
+			stream, err := s.StreamSpans(ctx, connect.NewRequest(req))
+			if err != nil {
+				return err
+			}
+			defer stream.Close()
+			for stream.Receive() {
+				e := stream.Msg().GetSpan()
+				req.SinceSeq = e.GetSeq()
+				fn(e)
+			}
+			return stream.Err()
+		})
+		if err != nil || !req.GetFollow() || ctx.Err() != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+// SetTelemetryExport sets the OTLP endpoint of the server nodes (plans/12): an https:// URL, or "" for none.
+func (c *Client) SetTelemetryExport(ctx context.Context, endpoint string) (uint64, error) {
+	return c.Submit(ctx, Op(&raftv1.SetTelemetryExport{OtlpEndpoint: endpoint}))
 }

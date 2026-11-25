@@ -261,7 +261,7 @@ func (s *Server) replayQueue(ctx context.Context) (bool, error) {
 		return err == nil, err
 	}
 	for _, q := range qs {
-		res, err := s.cfg.Raft.Apply(ctx, q.entry)
+		res, err := s.raftApply(ctx, q.entry)
 		if err != nil {
 			return false, nil // still no quorum
 		}

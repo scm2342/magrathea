@@ -126,7 +126,7 @@ func (s *Server) replayRevocations(ctx context.Context) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		res, err := s.cfg.Raft.Apply(ctx, entry)
+		res, err := s.raftApply(ctx, entry)
 		if err != nil {
 			return false, nil // no quorum yet
 		}

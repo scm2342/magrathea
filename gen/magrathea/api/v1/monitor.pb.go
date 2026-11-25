@@ -332,6 +332,234 @@ func (x *LogEntry) GetNodeName() string {
 	return ""
 }
 
+type StreamSpansRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Operation     string                 `protobuf:"bytes,1,opt,name=operation,proto3" json:"operation,omitempty"` // only spans whose name starts with it (for example magrathea.api.v1.EnrollService)
+	Follow        bool                   `protobuf:"varint,2,opt,name=follow,proto3" json:"follow,omitempty"`
+	SinceSeq      uint64                 `protobuf:"varint,3,opt,name=since_seq,json=sinceSeq,proto3" json:"since_seq,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StreamSpansRequest) Reset() {
+	*x = StreamSpansRequest{}
+	mi := &file_magrathea_api_v1_monitor_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StreamSpansRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StreamSpansRequest) ProtoMessage() {}
+
+func (x *StreamSpansRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_monitor_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StreamSpansRequest.ProtoReflect.Descriptor instead.
+func (*StreamSpansRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_monitor_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *StreamSpansRequest) GetOperation() string {
+	if x != nil {
+		return x.Operation
+	}
+	return ""
+}
+
+func (x *StreamSpansRequest) GetFollow() bool {
+	if x != nil {
+		return x.Follow
+	}
+	return false
+}
+
+func (x *StreamSpansRequest) GetSinceSeq() uint64 {
+	if x != nil {
+		return x.SinceSeq
+	}
+	return 0
+}
+
+type StreamSpansResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Span          *SpanEntry             `protobuf:"bytes,1,opt,name=span,proto3" json:"span,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StreamSpansResponse) Reset() {
+	*x = StreamSpansResponse{}
+	mi := &file_magrathea_api_v1_monitor_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StreamSpansResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StreamSpansResponse) ProtoMessage() {}
+
+func (x *StreamSpansResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_monitor_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StreamSpansResponse.ProtoReflect.Descriptor instead.
+func (*StreamSpansResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_monitor_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *StreamSpansResponse) GetSpan() *SpanEntry {
+	if x != nil {
+		return x.Span
+	}
+	return nil
+}
+
+type SpanEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Seq           uint64                 `protobuf:"varint,1,opt,name=seq,proto3" json:"seq,omitempty"`
+	TraceId       string                 `protobuf:"bytes,2,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
+	SpanId        string                 `protobuf:"bytes,3,opt,name=span_id,json=spanId,proto3" json:"span_id,omitempty"`
+	ParentId      string                 `protobuf:"bytes,4,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`
+	Name          string                 `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
+	StartMs       int64                  `protobuf:"varint,6,opt,name=start_ms,json=startMs,proto3" json:"start_ms,omitempty"`
+	DurationUs    int64                  `protobuf:"varint,7,opt,name=duration_us,json=durationUs,proto3" json:"duration_us,omitempty"`
+	Error         string                 `protobuf:"bytes,8,opt,name=error,proto3" json:"error,omitempty"`
+	Attrs         map[string]string      `protobuf:"bytes,9,rep,name=attrs,proto3" json:"attrs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	NodeId        string                 `protobuf:"bytes,10,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	NodeName      string                 `protobuf:"bytes,11,opt,name=node_name,json=nodeName,proto3" json:"node_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpanEntry) Reset() {
+	*x = SpanEntry{}
+	mi := &file_magrathea_api_v1_monitor_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpanEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpanEntry) ProtoMessage() {}
+
+func (x *SpanEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_monitor_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpanEntry.ProtoReflect.Descriptor instead.
+func (*SpanEntry) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_monitor_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *SpanEntry) GetSeq() uint64 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
+}
+
+func (x *SpanEntry) GetTraceId() string {
+	if x != nil {
+		return x.TraceId
+	}
+	return ""
+}
+
+func (x *SpanEntry) GetSpanId() string {
+	if x != nil {
+		return x.SpanId
+	}
+	return ""
+}
+
+func (x *SpanEntry) GetParentId() string {
+	if x != nil {
+		return x.ParentId
+	}
+	return ""
+}
+
+func (x *SpanEntry) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SpanEntry) GetStartMs() int64 {
+	if x != nil {
+		return x.StartMs
+	}
+	return 0
+}
+
+func (x *SpanEntry) GetDurationUs() int64 {
+	if x != nil {
+		return x.DurationUs
+	}
+	return 0
+}
+
+func (x *SpanEntry) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *SpanEntry) GetAttrs() map[string]string {
+	if x != nil {
+		return x.Attrs
+	}
+	return nil
+}
+
+func (x *SpanEntry) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *SpanEntry) GetNodeName() string {
+	if x != nil {
+		return x.NodeName
+	}
+	return ""
+}
+
 var File_magrathea_api_v1_monitor_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_monitor_proto_rawDesc = "" +
@@ -361,12 +589,37 @@ const file_magrathea_api_v1_monitor_proto_rawDesc = "" +
 	"\n" +
 	"AttrsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x012\xc4\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"g\n" +
+	"\x12StreamSpansRequest\x12\x1c\n" +
+	"\toperation\x18\x01 \x01(\tR\toperation\x12\x16\n" +
+	"\x06follow\x18\x02 \x01(\bR\x06follow\x12\x1b\n" +
+	"\tsince_seq\x18\x03 \x01(\x04R\bsinceSeq\"F\n" +
+	"\x13StreamSpansResponse\x12/\n" +
+	"\x04span\x18\x01 \x01(\v2\x1b.magrathea.api.v1.SpanEntryR\x04span\"\x82\x03\n" +
+	"\tSpanEntry\x12\x10\n" +
+	"\x03seq\x18\x01 \x01(\x04R\x03seq\x12\x19\n" +
+	"\btrace_id\x18\x02 \x01(\tR\atraceId\x12\x17\n" +
+	"\aspan_id\x18\x03 \x01(\tR\x06spanId\x12\x1b\n" +
+	"\tparent_id\x18\x04 \x01(\tR\bparentId\x12\x12\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name\x12\x19\n" +
+	"\bstart_ms\x18\x06 \x01(\x03R\astartMs\x12\x1f\n" +
+	"\vduration_us\x18\a \x01(\x03R\n" +
+	"durationUs\x12\x14\n" +
+	"\x05error\x18\b \x01(\tR\x05error\x12<\n" +
+	"\x05attrs\x18\t \x03(\v2&.magrathea.api.v1.SpanEntry.AttrsEntryR\x05attrs\x12\x17\n" +
+	"\anode_id\x18\n" +
+	" \x01(\tR\x06nodeId\x12\x1b\n" +
+	"\tnode_name\x18\v \x01(\tR\bnodeName\x1a8\n" +
+	"\n" +
+	"AttrsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x012\xa2\x02\n" +
 	"\x0eMonitorService\x12W\n" +
 	"\n" +
 	"GetMetrics\x12#.magrathea.api.v1.GetMetricsRequest\x1a$.magrathea.api.v1.GetMetricsResponse\x12Y\n" +
 	"\n" +
-	"StreamLogs\x12#.magrathea.api.v1.StreamLogsRequest\x1a$.magrathea.api.v1.StreamLogsResponse0\x01B9Z7github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1b\x06proto3"
+	"StreamLogs\x12#.magrathea.api.v1.StreamLogsRequest\x1a$.magrathea.api.v1.StreamLogsResponse0\x01\x12\\\n" +
+	"\vStreamSpans\x12$.magrathea.api.v1.StreamSpansRequest\x1a%.magrathea.api.v1.StreamSpansResponse0\x01B9Z7github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1b\x06proto3"
 
 var (
 	file_magrathea_api_v1_monitor_proto_rawDescOnce sync.Once
@@ -380,27 +633,35 @@ func file_magrathea_api_v1_monitor_proto_rawDescGZIP() []byte {
 	return file_magrathea_api_v1_monitor_proto_rawDescData
 }
 
-var file_magrathea_api_v1_monitor_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_magrathea_api_v1_monitor_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_magrathea_api_v1_monitor_proto_goTypes = []any{
-	(*GetMetricsRequest)(nil),  // 0: magrathea.api.v1.GetMetricsRequest
-	(*GetMetricsResponse)(nil), // 1: magrathea.api.v1.GetMetricsResponse
-	(*StreamLogsRequest)(nil),  // 2: magrathea.api.v1.StreamLogsRequest
-	(*StreamLogsResponse)(nil), // 3: magrathea.api.v1.StreamLogsResponse
-	(*LogEntry)(nil),           // 4: magrathea.api.v1.LogEntry
-	nil,                        // 5: magrathea.api.v1.LogEntry.AttrsEntry
+	(*GetMetricsRequest)(nil),   // 0: magrathea.api.v1.GetMetricsRequest
+	(*GetMetricsResponse)(nil),  // 1: magrathea.api.v1.GetMetricsResponse
+	(*StreamLogsRequest)(nil),   // 2: magrathea.api.v1.StreamLogsRequest
+	(*StreamLogsResponse)(nil),  // 3: magrathea.api.v1.StreamLogsResponse
+	(*LogEntry)(nil),            // 4: magrathea.api.v1.LogEntry
+	(*StreamSpansRequest)(nil),  // 5: magrathea.api.v1.StreamSpansRequest
+	(*StreamSpansResponse)(nil), // 6: magrathea.api.v1.StreamSpansResponse
+	(*SpanEntry)(nil),           // 7: magrathea.api.v1.SpanEntry
+	nil,                         // 8: magrathea.api.v1.LogEntry.AttrsEntry
+	nil,                         // 9: magrathea.api.v1.SpanEntry.AttrsEntry
 }
 var file_magrathea_api_v1_monitor_proto_depIdxs = []int32{
 	4, // 0: magrathea.api.v1.StreamLogsResponse.entry:type_name -> magrathea.api.v1.LogEntry
-	5, // 1: magrathea.api.v1.LogEntry.attrs:type_name -> magrathea.api.v1.LogEntry.AttrsEntry
-	0, // 2: magrathea.api.v1.MonitorService.GetMetrics:input_type -> magrathea.api.v1.GetMetricsRequest
-	2, // 3: magrathea.api.v1.MonitorService.StreamLogs:input_type -> magrathea.api.v1.StreamLogsRequest
-	1, // 4: magrathea.api.v1.MonitorService.GetMetrics:output_type -> magrathea.api.v1.GetMetricsResponse
-	3, // 5: magrathea.api.v1.MonitorService.StreamLogs:output_type -> magrathea.api.v1.StreamLogsResponse
-	4, // [4:6] is the sub-list for method output_type
-	2, // [2:4] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	8, // 1: magrathea.api.v1.LogEntry.attrs:type_name -> magrathea.api.v1.LogEntry.AttrsEntry
+	7, // 2: magrathea.api.v1.StreamSpansResponse.span:type_name -> magrathea.api.v1.SpanEntry
+	9, // 3: magrathea.api.v1.SpanEntry.attrs:type_name -> magrathea.api.v1.SpanEntry.AttrsEntry
+	0, // 4: magrathea.api.v1.MonitorService.GetMetrics:input_type -> magrathea.api.v1.GetMetricsRequest
+	2, // 5: magrathea.api.v1.MonitorService.StreamLogs:input_type -> magrathea.api.v1.StreamLogsRequest
+	5, // 6: magrathea.api.v1.MonitorService.StreamSpans:input_type -> magrathea.api.v1.StreamSpansRequest
+	1, // 7: magrathea.api.v1.MonitorService.GetMetrics:output_type -> magrathea.api.v1.GetMetricsResponse
+	3, // 8: magrathea.api.v1.MonitorService.StreamLogs:output_type -> magrathea.api.v1.StreamLogsResponse
+	6, // 9: magrathea.api.v1.MonitorService.StreamSpans:output_type -> magrathea.api.v1.StreamSpansResponse
+	7, // [7:10] is the sub-list for method output_type
+	4, // [4:7] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_monitor_proto_init() }
@@ -414,7 +675,7 @@ func file_magrathea_api_v1_monitor_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_api_v1_monitor_proto_rawDesc), len(file_magrathea_api_v1_monitor_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

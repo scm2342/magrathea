@@ -386,6 +386,8 @@ var stateMigrations = []Migration{
 			reason      TEXT NOT NULL,
 			PRIMARY KEY (start_index, device_id)
 		) STRICT`,
+		// The OTLP export of the server nodes (plans/12): empty is none.
+		`ALTER TABLE networks ADD COLUMN otlp_endpoint TEXT NOT NULL DEFAULT ''`,
 		`CREATE TABLE voter_recommendations (
 			network_id      TEXT PRIMARY KEY REFERENCES networks (id),
 			promote_node_id TEXT NOT NULL REFERENCES nodes (id),

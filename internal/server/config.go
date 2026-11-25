@@ -105,6 +105,8 @@ func (s *Server) config(ctx context.Context) (*snapshot, error) {
 
 // build compiles the configurations of all hosts from the state.
 func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot, error) {
+	ctx, span := s.tracerOf().Start(ctx, "config.compile")
+	defer span.End()
 	n, err := s.network(ctx)
 	if err != nil {
 		return nil, err

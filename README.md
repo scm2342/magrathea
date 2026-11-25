@@ -536,7 +536,7 @@ configuration of an MCP client:
 
 - Read tools: `whoami`, `device_status`, `list_devices`, `list_users`, `list_groups`, `get_policy`,
   `list_certificate_expiry`, `list_audit_events`, `list_revisions`, `list_proposals`, `list_dns_records`,
-  `list_server_nodes`.
+  `list_server_nodes`, and the telemetry of a server node: `get_metrics`, `tail_logs`, `get_traces`.
 - Analyze tools: `explain_reachability` ("can laptop reach db on tcp/22?": the Nebula rules and the policy lines
   that permit it, or the reason why not) and `preview_policy` (the effects and the risk class of a policy draft;
   nothing changes).
@@ -610,8 +610,14 @@ audit log.
 ```sh
 magrathea monitor logs -level warn -follow     # the recent logs of all nodes (their memory, 5000 lines each)
 magrathea monitor top                          # nodes, leader, quorum, staleness, renewals, anomalies
+magrathea monitor traces -operation raft       # the recent sampled spans (10 % of the requests)
 magrathea monitor serve                        # Prometheus: http://127.0.0.1:9466/metrics (label node), /sd
 ```
+
+To send the logs and traces of all server nodes to an OpenTelemetry collector (OTLP/HTTP; a change set with
+the risk high, because the data goes out of the cluster): `magrathea admin node settings -otlp
+https://otel.example.org:4318` (`-otlp off` stops it). The MCP server has the read tools `get_metrics`,
+`tail_logs` and `get_traces`.
 
 `serve` listens only on a loopback address and needs the bearer token in `~/.config/magrathea/monitor.token`
 (it makes the file with mode 0600). With Nix, a local Prometheus and Grafana with the alert rules and the dashboard

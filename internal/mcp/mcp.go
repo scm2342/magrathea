@@ -33,6 +33,9 @@ type Backend interface {
 	ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error)
 	DNSRecords(ctx context.Context) (string, []*apiv1.DNSRecord, error)
 	Nodes(ctx context.Context) (*apiv1.ListNodesResponse, error)
+	NodeMetrics(ctx context.Context, id string) (*apiv1.GetMetricsResponse, error)
+	NodeLogs(ctx context.Context, id string, req *apiv1.StreamLogsRequest, fn func(*apiv1.LogEntry)) error
+	NodeSpans(ctx context.Context, id string, req *apiv1.StreamSpansRequest, fn func(*apiv1.SpanEntry)) error
 	Explain(ctx context.Context, from, to, proto string, port uint32) (*apiv1.ExplainReachabilityResponse, error)
 	Preview(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, error)
 	ProposeOps(ctx context.Context, origin string, ops ...*raftv1.Operation) (string, *apiv1.Effects, error)
@@ -96,6 +99,10 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addRead(s, "list_server_nodes", "The server nodes (voter or non-voter, Raft state, version, credential node),"+
 		" the voter management, its warnings, and the recommendation of a promotion (a human applies it with"+
 		" `magrathea admin node recommendation apply`).", t.serverNodes)
+	addRead(s, "get_metrics", "The Prometheus metrics of a server node (telemetry, plans/12): Raft, renewals,"+
+		" enrollments, staleness, anomalies. Optional filter: a metric name prefix.", t.getMetrics)
+	addRead(s, "tail_logs", "The newest log records of a server node (its ring buffer)."+untrusted, t.tailLogs)
+	addRead(s, "get_traces", "The newest sampled spans of a server node (API calls, Raft apply, compile).", t.getTraces)
 	addRead(s, "explain_reachability", "Analyze: can the device (or server node) `from` reach `to` with the protocol"+
 		" and port? Gives the Nebula rules and the policy lines that permit it, or the reason why not. Magrathea"+
 		" compiles the current policy for it.", t.explain)
@@ -812,4 +819,128 @@ func (t *tools) proposeJoinToken(ctx context.Context, req *mcp.CallToolRequest, 
 	return nil, JoinTokenProposed{Token: tokID, Proposed: Proposed{ChangeSet: chg, Risk: admin.RiskName(e),
 		Review: admin.ReviewLines(e), Status: "proposed; after the approval (magrathea change approve " + chg +
 			", or the TUI) the user sees the join text there; it does not come to you"}}, nil
+}
+
+// NodeIn selects a server node of the telemetry tools (its name; empty: the first node).
+type NodeIn struct {
+	Node   string `json:"node,omitempty" jsonschema:"the name of a server node (default: the first)"`
+	Prefix string `json:"prefix,omitempty" jsonschema:"only metrics or spans whose name starts with it"`
+	Level  string `json:"level,omitempty" jsonschema:"the lowest log level: debug, info, warn, error (default warn)"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"at most this many records (default 50, at most 500)"`
+}
+
+func (t *tools) nodeID(ctx context.Context, name string) (string, string, error) {
+	r, err := t.b.Nodes(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	for _, n := range r.GetNodes() {
+		if name == "" || n.GetName() == name {
+			return n.GetId(), n.GetName(), nil
+		}
+	}
+	return "", "", fmt.Errorf("no server node %q", name)
+}
+
+func limit(n int) int {
+	if n <= 0 {
+		return 50
+	}
+	return min(n, 500)
+}
+
+// Metrics is the result of get_metrics.
+type Metrics struct {
+	Node string `json:"node"`
+	Text string `json:"text"`
+}
+
+func (t *tools) getMetrics(ctx context.Context, in NodeIn) (Metrics, error) {
+	id, name, err := t.nodeID(ctx, in.Node)
+	if err != nil {
+		return Metrics{}, err
+	}
+	r, err := t.b.NodeMetrics(ctx, id)
+	if err != nil {
+		return Metrics{}, err
+	}
+	var lines []string
+	for _, l := range strings.Split(string(r.GetText()), "\n") {
+		if strings.HasPrefix(l, "#") || l == "" {
+			continue
+		}
+		if in.Prefix == "" && !strings.HasPrefix(l, "magrathea_") {
+			continue // without a filter: only the metrics of Magrathea (not Go and process)
+		}
+		if strings.HasPrefix(l, in.Prefix) {
+			lines = append(lines, l)
+		}
+	}
+	return Metrics{Node: name, Text: strings.Join(lines, "\n")}, nil
+}
+
+// LogLine is a record of tail_logs.
+type LogLine struct {
+	Time    string            `json:"time"`
+	Level   string            `json:"level"`
+	Message string            `json:"message"`
+	Attrs   map[string]string `json:"attrs,omitempty"`
+}
+
+// Logs is the result of tail_logs.
+type Logs struct {
+	Node    string    `json:"node"`
+	Records []LogLine `json:"records"`
+}
+
+func (t *tools) tailLogs(ctx context.Context, in NodeIn) (Logs, error) {
+	id, name, err := t.nodeID(ctx, in.Node)
+	if err != nil {
+		return Logs{}, err
+	}
+	level := in.Level
+	if level == "" {
+		level = "warn"
+	}
+	out := Logs{Node: name, Records: []LogLine{}}
+	err = t.b.NodeLogs(ctx, id, &apiv1.StreamLogsRequest{MinLevel: level}, func(e *apiv1.LogEntry) {
+		out.Records = append(out.Records, LogLine{Time: time.UnixMilli(e.GetTimeMs()).UTC().Format(time.RFC3339),
+			Level: e.GetLevel(), Message: e.GetMessage(), Attrs: e.GetAttrs()})
+	})
+	if n := limit(in.Limit); len(out.Records) > n {
+		out.Records = out.Records[len(out.Records)-n:]
+	}
+	return out, err
+}
+
+// SpanLine is a span of get_traces.
+type SpanLine struct {
+	Name     string  `json:"name"`
+	Start    string  `json:"start"`
+	Millis   float64 `json:"duration_ms"`
+	TraceID  string  `json:"trace_id"`
+	ParentID string  `json:"parent_id,omitempty"`
+	Error    string  `json:"error,omitempty"`
+}
+
+// Traces is the result of get_traces.
+type Traces struct {
+	Node  string     `json:"node"`
+	Spans []SpanLine `json:"spans"`
+}
+
+func (t *tools) getTraces(ctx context.Context, in NodeIn) (Traces, error) {
+	id, name, err := t.nodeID(ctx, in.Node)
+	if err != nil {
+		return Traces{}, err
+	}
+	out := Traces{Node: name, Spans: []SpanLine{}}
+	err = t.b.NodeSpans(ctx, id, &apiv1.StreamSpansRequest{Operation: in.Prefix}, func(e *apiv1.SpanEntry) {
+		out.Spans = append(out.Spans, SpanLine{Name: e.GetName(), Start: time.UnixMilli(e.GetStartMs()).UTC().Format(time.RFC3339Nano),
+			Millis: float64(e.GetDurationUs()) / 1000, TraceID: e.GetTraceId(), ParentID: e.GetParentId(), Error: e.GetError()})
+	})
+	if n := limit(in.Limit); len(out.Spans) > n {
+		out.Spans = out.Spans[len(out.Spans)-n:]
+	}
+	return out, err
 }

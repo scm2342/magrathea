@@ -33,8 +33,8 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   node promote|demote|remove [-root-key <file>] <name>
                                       make a node a voter or a non-voter, or remove it (critical)
   node credentials <name> on|off      a credential node checks logins (critical; off: a new credential key)
-  node settings [-management manual|automatic] [-target 3|5] [-max-staleness budget|off|<duration>]
-                                      the voter management and max_replica_staleness (high)
+  node settings [-management manual|automatic] [-target 3|5] [-max-staleness budget|off|<duration>] [-otlp <url>|off]
+                                      the voter management, max_replica_staleness, the OTLP export (high)
   node recommendation apply [-root-key <file>]
                                       promote the non-voter of the recommendation (critical)
   token show <token ID>               the join text of a token that an MCP session of this user proposed
@@ -379,11 +379,21 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		management := fs.String("management", "", "manual or automatic")
 		target := fs.Uint("target", 0, "the voter target: 3 or 5")
 		staleness := fs.String("max-staleness", "", "max_replica_staleness: budget (the outage budget of the profile), off, or a duration (at least 1h)")
+		otlp := fs.String("otlp", "", "the OTLP/HTTP endpoint of the server nodes (https://…; off: none) for their logs and traces")
 		if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 			return errUsage
 		}
 		if *staleness != "" {
-			if err := applied(c.SetReplicaStaleness(ctx, *staleness)); err != nil || (*management == "" && *target == 0) {
+			if err := applied(c.SetReplicaStaleness(ctx, *staleness)); err != nil || (*management == "" && *target == 0 && *otlp == "") {
+				return err
+			}
+		}
+		if *otlp != "" {
+			endpoint := *otlp
+			if endpoint == "off" {
+				endpoint = ""
+			}
+			if err := applied(c.SetTelemetryExport(ctx, endpoint)); err != nil || (*management == "" && *target == 0) {
 				return err
 			}
 		}

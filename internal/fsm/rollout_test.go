@@ -84,3 +84,15 @@ func TestStagedRollout(t *testing.T) {
 		t.Errorf("a rollout with RolloutNow")
 	}
 }
+
+// TestTelemetryExport (plans/12): the OTLP endpoint is https, or http for a loopback address.
+func TestTelemetryExport(t *testing.T) {
+	n := newAdminNet(t)
+	for e, want := range map[string]string{"http://collector.example:4318": "http only", "https://u:p@c.example": "URL",
+		"ftp://c.example": "https"} {
+		wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetTelemetryExport{OtlpEndpoint: e}), nil)), want)
+	}
+	for _, e := range []string{"https://otel.example:4318", "http://127.0.0.1:4318", ""} {
+		mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetTelemetryExport{OtlpEndpoint: e}), nil)))
+	}
+}

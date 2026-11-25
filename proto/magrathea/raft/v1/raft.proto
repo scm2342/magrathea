@@ -133,6 +133,7 @@ message Operation {
     SetReplicaStaleness set_replica_staleness = 22;
     RolloutNow rollout_now = 23;
     ContinueRollout continue_rollout = 24;
+    SetTelemetryExport set_telemetry_export = 25;
   }
 }
 
@@ -277,6 +278,12 @@ message SetVoterSettings {
 // hour.
 message SetReplicaStaleness {
   int64 max_staleness_ms = 1;
+}
+
+// The OTLP export of the server nodes (plans/12): the traces and the logs go to the collector at endpoint (an
+// https:// URL; http:// only for a loopback address). Empty: no export.
+message SetTelemetryExport {
+  string otlp_endpoint = 1;
 }
 
 // The change set goes to all hosts at once, without the canary phase of the staged rollout (plans/08 G7: `--now`).

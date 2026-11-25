@@ -208,7 +208,7 @@ func (s *Server) Recommend(ctx context.Context, rec *raftv1.RecommendVoter) erro
 	if err != nil {
 		return err
 	}
-	res, err := s.cfg.Raft.Apply(ctx, entry)
+	res, err := s.raftApply(ctx, entry)
 	if err != nil {
 		return err
 	}
@@ -246,7 +246,7 @@ func (s *Server) ReportVersion(ctx context.Context, sharePub []byte) error {
 	if err != nil {
 		return err
 	}
-	res, err := s.cfg.Raft.Apply(ctx, entry)
+	res, err := s.raftApply(ctx, entry)
 	if err != nil {
 		return err
 	}
@@ -321,7 +321,7 @@ func (s *Server) SignManifests(ctx context.Context) (int, error) {
 		if err != nil {
 			return done, err
 		}
-		res, err := s.cfg.Raft.Apply(ctx, entry)
+		res, err := s.raftApply(ctx, entry)
 		if err != nil {
 			return done, err
 		}
@@ -401,7 +401,7 @@ func (s *Server) ShareCredentialKey(ctx context.Context) (int, error) {
 		if err != nil {
 			return done, err
 		}
-		res, err := s.cfg.Raft.Apply(ctx, entry)
+		res, err := s.raftApply(ctx, entry)
 		if err != nil {
 			return done, err
 		}
@@ -533,7 +533,7 @@ func (s *Server) RotateCredentialKey(ctx context.Context) (*[32]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	res, err := s.cfg.Raft.Apply(ctx, entry)
+	res, err := s.raftApply(ctx, entry)
 	if err != nil {
 		return nil, err
 	}
@@ -628,7 +628,7 @@ func (s *Server) ReportUnloggedCert(ctx context.Context, fp, issuer []byte, name
 	if err != nil {
 		return err
 	}
-	res, err := s.cfg.Raft.Apply(ctx, entry)
+	res, err := s.raftApply(ctx, entry)
 	if err != nil {
 		return err
 	}
@@ -657,7 +657,7 @@ func (s *Server) KeepLease(ctx context.Context, size int) error {
 	if err != nil {
 		return err
 	}
-	res, err := s.cfg.Raft.Apply(ctx, entry)
+	res, err := s.raftApply(ctx, entry)
 	if err != nil {
 		return err
 	}
@@ -674,7 +674,7 @@ func (s *Server) ApplyRecovery(ctx context.Context, m *signv1.Signed) error {
 	if err != nil {
 		return err
 	}
-	res, err := s.cfg.Raft.Apply(ctx, entry)
+	res, err := s.raftApply(ctx, entry)
 	if err != nil {
 		return err
 	}

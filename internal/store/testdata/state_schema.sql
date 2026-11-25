@@ -256,7 +256,7 @@ CREATE TABLE networks (
 			CHECK (min_change_set_version IN (1, 2)), credential_rotation_due INTEGER NOT NULL DEFAULT 0
 			CHECK (credential_rotation_due IN (0, 1)), voter_management TEXT NOT NULL DEFAULT 'manual'
 			CHECK (voter_management IN ('manual', 'automatic')), voter_target INTEGER NOT NULL DEFAULT 3 CHECK (voter_target IN (3, 5)), max_replica_staleness_ms INTEGER NOT NULL DEFAULT 0
-			CHECK (max_replica_staleness_ms = -1 OR max_replica_staleness_ms = 0 OR max_replica_staleness_ms >= 3600000)) STRICT;
+			CHECK (max_replica_staleness_ms = -1 OR max_replica_staleness_ms = 0 OR max_replica_staleness_ms >= 3600000), otlp_endpoint TEXT NOT NULL DEFAULT '') STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (

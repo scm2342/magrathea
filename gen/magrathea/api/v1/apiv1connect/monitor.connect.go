@@ -42,6 +42,9 @@ const (
 	// MonitorServiceStreamLogsProcedure is the fully-qualified name of the MonitorService's StreamLogs
 	// RPC.
 	MonitorServiceStreamLogsProcedure = "/magrathea.api.v1.MonitorService/StreamLogs"
+	// MonitorServiceStreamSpansProcedure is the fully-qualified name of the MonitorService's
+	// StreamSpans RPC.
+	MonitorServiceStreamSpansProcedure = "/magrathea.api.v1.MonitorService/StreamSpans"
 )
 
 // MonitorServiceClient is a client for the magrathea.api.v1.MonitorService service.
@@ -51,6 +54,8 @@ type MonitorServiceClient interface {
 	// The recent logs of this node from its ring buffer; with follow, also the new ones (for a limited time; the
 	// client continues with since_seq).
 	StreamLogs(context.Context, *connect.Request[v1.StreamLogsRequest]) (*connect.ServerStreamForClient[v1.StreamLogsResponse], error)
+	// The recent spans of this node (sampled) from its ring buffer; with follow as StreamLogs.
+	StreamSpans(context.Context, *connect.Request[v1.StreamSpansRequest]) (*connect.ServerStreamForClient[v1.StreamSpansResponse], error)
 }
 
 // NewMonitorServiceClient constructs a client for the magrathea.api.v1.MonitorService service. By
@@ -76,13 +81,20 @@ func NewMonitorServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(monitorServiceMethods.ByName("StreamLogs")),
 			connect.WithClientOptions(opts...),
 		),
+		streamSpans: connect.NewClient[v1.StreamSpansRequest, v1.StreamSpansResponse](
+			httpClient,
+			baseURL+MonitorServiceStreamSpansProcedure,
+			connect.WithSchema(monitorServiceMethods.ByName("StreamSpans")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // monitorServiceClient implements MonitorServiceClient.
 type monitorServiceClient struct {
-	getMetrics *connect.Client[v1.GetMetricsRequest, v1.GetMetricsResponse]
-	streamLogs *connect.Client[v1.StreamLogsRequest, v1.StreamLogsResponse]
+	getMetrics  *connect.Client[v1.GetMetricsRequest, v1.GetMetricsResponse]
+	streamLogs  *connect.Client[v1.StreamLogsRequest, v1.StreamLogsResponse]
+	streamSpans *connect.Client[v1.StreamSpansRequest, v1.StreamSpansResponse]
 }
 
 // GetMetrics calls magrathea.api.v1.MonitorService.GetMetrics.
@@ -95,6 +107,11 @@ func (c *monitorServiceClient) StreamLogs(ctx context.Context, req *connect.Requ
 	return c.streamLogs.CallServerStream(ctx, req)
 }
 
+// StreamSpans calls magrathea.api.v1.MonitorService.StreamSpans.
+func (c *monitorServiceClient) StreamSpans(ctx context.Context, req *connect.Request[v1.StreamSpansRequest]) (*connect.ServerStreamForClient[v1.StreamSpansResponse], error) {
+	return c.streamSpans.CallServerStream(ctx, req)
+}
+
 // MonitorServiceHandler is an implementation of the magrathea.api.v1.MonitorService service.
 type MonitorServiceHandler interface {
 	// The metrics of this node (Prometheus text format).
@@ -102,6 +119,8 @@ type MonitorServiceHandler interface {
 	// The recent logs of this node from its ring buffer; with follow, also the new ones (for a limited time; the
 	// client continues with since_seq).
 	StreamLogs(context.Context, *connect.Request[v1.StreamLogsRequest], *connect.ServerStream[v1.StreamLogsResponse]) error
+	// The recent spans of this node (sampled) from its ring buffer; with follow as StreamLogs.
+	StreamSpans(context.Context, *connect.Request[v1.StreamSpansRequest], *connect.ServerStream[v1.StreamSpansResponse]) error
 }
 
 // NewMonitorServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -123,12 +142,20 @@ func NewMonitorServiceHandler(svc MonitorServiceHandler, opts ...connect.Handler
 		connect.WithSchema(monitorServiceMethods.ByName("StreamLogs")),
 		connect.WithHandlerOptions(opts...),
 	)
+	monitorServiceStreamSpansHandler := connect.NewServerStreamHandler(
+		MonitorServiceStreamSpansProcedure,
+		svc.StreamSpans,
+		connect.WithSchema(monitorServiceMethods.ByName("StreamSpans")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.MonitorService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case MonitorServiceGetMetricsProcedure:
 			monitorServiceGetMetricsHandler.ServeHTTP(w, r)
 		case MonitorServiceStreamLogsProcedure:
 			monitorServiceStreamLogsHandler.ServeHTTP(w, r)
+		case MonitorServiceStreamSpansProcedure:
+			monitorServiceStreamSpansHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -144,4 +171,8 @@ func (UnimplementedMonitorServiceHandler) GetMetrics(context.Context, *connect.R
 
 func (UnimplementedMonitorServiceHandler) StreamLogs(context.Context, *connect.Request[v1.StreamLogsRequest], *connect.ServerStream[v1.StreamLogsResponse]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.MonitorService.StreamLogs is not implemented"))
+}
+
+func (UnimplementedMonitorServiceHandler) StreamSpans(context.Context, *connect.Request[v1.StreamSpansRequest], *connect.ServerStream[v1.StreamSpansResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.MonitorService.StreamSpans is not implemented"))
 }

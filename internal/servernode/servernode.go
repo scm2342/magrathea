@@ -249,7 +249,8 @@ type runtime struct {
 	// The members of Raft (plans/23): since when a node is a non-voter, and whether the leader reaches a node.
 	nonvoterSince map[string]time.Time
 	reachable     func(nodeID string) bool
-	freshAt       atomic.Int64 // Unix ms: the state was confirmed current (plans/08 G3); also in <dir>/fresh-at
+	export        *telemetry.Export // the OTLP export (plans/12)
+	freshAt       atomic.Int64      // Unix ms: the state was confirmed current (plans/08 G3); also in <dir>/fresh-at
 }
 
 func (rt *runtime) close() {
@@ -461,18 +462,26 @@ type RunOptions struct {
 // logRingSize: the recent log records that a node keeps in memory (plans/12).
 const logRingSize = 5000
 
+// spanRingSize: the recent spans that a node keeps in memory (plans/12).
+const spanRingSize = 2000
+
 // RunWith runs the node until ctx ends.
 func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}
-	// The ring buffer of the recent logs for `magrathea monitor logs` (plans/12).
-	ring := telemetry.NewRing(logRingSize)
-	log := slog.New(ring.Handler(o.Logger.Handler()))
 	cfg, err := LoadConfig(dir)
 	if err != nil {
 		return err
 	}
+	// The telemetry of plans/12: the ring buffers of the recent logs and spans (`magrathea monitor`), the spans,
+	// and the OTLP export (a network setting; the logs go to it too).
+	ring, spans := telemetry.NewRing(logRingSize), telemetry.NewSpanRing(spanRingSize)
+	tp := telemetry.NewTracerProvider("magrathea-server", cfg.NodeID, server.Version, spans)
+	defer tp.Shutdown(context.Background())
+	export := telemetry.NewExport(tp, "magrathea-server", cfg.NodeID, o.Logger)
+	defer export.Set(context.Background(), "")
+	log := slog.New(ring.Handler(export.Handler(o.Logger.Handler())))
 	reg := telemetry.NewRegistry()
 	// The cluster network (plans/23): one TLS port for the API, Raft and the forwarding of writes, split by ALPN.
 	nodeKey, err := readNodeKey(dir)
@@ -504,7 +513,8 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	if err != nil {
 		return err
 	}
-	rt.srv.SetTelemetry(reg, ring)
+	rt.srv.SetTelemetry(reg, ring, spans, tp)
+	rt.export = export
 	defer rt.close()
 	peers.setDB(rt.srv.StateDB())
 	rt.reachable = func(id string) bool {
@@ -589,6 +599,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 		rt.reconcileMembers()
 		rt.credentialShares(ctx)
 		rt.applyRecovery(ctx)
+		rt.updateExport(ctx)
 		if rt.raft.IsLeader() { // the staged rollout (plans/08 G7)
 			rctx, rcancel := context.WithTimeout(ctx, 10*time.Second)
 			if err := rt.srv.AdvanceRollout(rctx); err != nil && ctx.Err() == nil {
@@ -1045,5 +1056,19 @@ func (rt *runtime) trackFreshness(ctx context.Context) {
 			return
 		case <-t.C:
 		}
+	}
+}
+
+// updateExport follows the network setting of the OTLP export (plans/12).
+func (rt *runtime) updateExport(ctx context.Context) {
+	if rt.export == nil {
+		return
+	}
+	var endpoint string
+	if err := rt.srv.StateDB().QueryRowContext(ctx, `SELECT otlp_endpoint FROM networks`).Scan(&endpoint); err != nil {
+		return
+	}
+	if err := rt.export.Set(ctx, endpoint); err != nil {
+		rt.log.Warn("OTLP export", "error", err)
 	}
 }
