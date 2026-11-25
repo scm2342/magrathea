@@ -271,3 +271,18 @@ with the context.
      exit nodes for each profile or group; the user selects with `magrathea exit use <name>|off` (stored on the
      device; also in the TUI).
 
+### Questions from the design of release 0.8 (24)
+
+105. ~~Settings of release 0.8~~ (24): **Decision (2026-11-25):** a first set: the exit node settings, the DNS mode
+     with the DNS servers and the search domains, the use of a subnet route, the additional and excluded routes,
+     MTU and log level. Relay use, listen port and the underlay ranges come later.
+106. ~~The exit node offers of 0.7 and the layers~~ (24): **Decision (2026-11-25):** one model: the offer is the
+     profile/group layer of the exit node settings; `SetExitOffer` stays an operation.
+107. ~~Conflicts in the profile/group layer~~ (24): **Decision (2026-11-25):** an explicit priority for each group
+     setting; on the same priority the profile before the groups, then the group name; the review warns.
+108. ~~The DNS servers of the mode `full`~~ (24): **Decision (2026-11-25):** the admin writes the policy rule; the
+     review warns when a device in the mode `full` can not reach its DNS server.
+109. ~~The posture report~~ (24): **Decision (2026-11-25):** replicated to all nodes asynchronously in batches,
+     only the last report of each device.
+110. ~~Advanced mode~~ (24): **Decision (2026-11-25):** for the device; each user of the agent socket can turn it on
+     after the warning.

@@ -128,3 +128,33 @@ routing.md`) verified the method on Linux.
   the policy), documentation, release 0.7.0. Done: the VM test `routing` has 9 subtests (NAT, the site block,
   site connections, removal, the exit node with default-on, the selection, required with the kill switch, the
   fallback, two gateways with the matrix and the move of the flows).
+
+## Release 0.8: client settings
+
+The rules come from 10 (client settings and user overrides) and ADR-0017. Decisions (questions 105 to 110):
+
+- 105: the settings of 0.8: the exit node (selection, mode, kill switch, local network), the DNS mode with the DNS
+  servers and the search domains, the use of a subnet route, the additional and excluded routes, MTU, log level.
+- 106: the exit node offers of 0.7 are the profile/group layer of the exit node settings (one model).
+- 107: an explicit priority for each group setting; on the same priority the profile before the groups, then the
+  group name. The review warns about the conflict.
+- 108: no automatic policy rule for the DNS servers of the mode `full`; the review warns when a device in this mode
+  can not reach its DNS server.
+- 109: the posture report is replicated (asynchronously in batches; only the last report of each device).
+- 110: advanced mode is a setting of the device; each user of the agent socket can turn it on after the warning.
+
+- **Layers**: network defaults → profile or group → device → the user override on the device. A layer replaces
+  the value of the layer before it.
+- **Override rule** for each setting and layer: `simple`, `advanced` or `locked` (defaults in 10). The rule of the
+  last layer that sets one decides. `locked` is a compliance setting, not a security control (ADR-0014).
+- **Never overridable**: certificates, the CA bundle, the blocklist, the lighthouses, the Magrathea endpoints, the
+  inbound firewall (ADR-0017), and the routes to the server nodes and lighthouses (08 G7).
+- **Risk classes** (11): a setting with `locked` and the DNS servers of the mode `full`: high; other settings:
+  medium.
+- **Device**: the agent keeps the overrides in a separate file; a new configuration does not delete them; a rule
+  that becomes `locked` removes the override. Advanced mode is off by default and needs the confirmation of a
+  warning. `magrathea status`, the TUI and the device list show "custom settings".
+- **Posture report**: the effective settings and the overrides, informational only (ADR-0014).
+- **DNS mode `full`**: systemd-resolved sends all names (`~.`) to the DNS servers of the admin through the Nebula
+  interface; the overlay zone still goes to the stub resolver.
+
