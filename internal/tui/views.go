@@ -118,6 +118,22 @@ func (m *model) deviceView() []string {
 			}
 		}
 	}
+	if e := st.GetExit(); e != nil && (e.GetMode() != "off" || len(e.GetExitNodes()) > 0) {
+		out = append(out, "", stHeader.Render("Exit node"))
+		active := e.GetActive()
+		if active == "" {
+			active = "none: " + e.GetReason()
+		}
+		sel := e.GetSelection()
+		if sel == "" {
+			sel = "default"
+		}
+		out = append(out, "  in use:   "+active,
+			fmt.Sprintf("  offered:  %s (mode %s, selection %s)", strings.Join(e.GetExitNodes(), ", "), e.GetMode(), sel))
+		if e.GetKillSwitch() {
+			out = append(out, "  kill switch on: no traffic outside the tunnel")
+		}
+	}
 	out = append(out, "", stHeader.Render("Nebula"))
 	if !st.GetNebulaRunning() {
 		return append(out, stErr.Render("  not reachable: "+st.GetNebulaError()))

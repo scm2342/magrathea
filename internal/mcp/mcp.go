@@ -32,6 +32,8 @@ type Backend interface {
 	Revisions(ctx context.Context, limit uint32) ([]*apiv1.Revision, error)
 	ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error)
 	DNSRecords(ctx context.Context) (string, []*apiv1.DNSRecord, error)
+	Routes(ctx context.Context) ([]*apiv1.Route, error)
+	ExitNodes(ctx context.Context) (*apiv1.ListExitNodesResponse, error)
 	Nodes(ctx context.Context) (*apiv1.ListNodesResponse, error)
 	NodeMetrics(ctx context.Context, id string) (*apiv1.GetMetricsResponse, error)
 	NodeLogs(ctx context.Context, id string, req *apiv1.StreamLogsRequest, fn func(*apiv1.LogEntry)) error
@@ -96,6 +98,11 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addRead(s, "list_proposals", "The change sets that wait for an approval, with the risk class and the effects that"+
 		" Magrathea calculated."+untrusted, t.proposals)
 	addRead(s, "list_dns_records", "The admin records of the overlay DNS zone.", t.dnsRecords)
+	addRead(s, "list_routes", "The routes to site networks (plans/24): the networks, the gateways (with their owner:"+
+		" a device of a user or a service device), NAT or routed, and whether new connections from the site pass."+
+		" Policy rules give access with `route:<name>`.", t.listRoutes)
+	addRead(s, "list_exit_nodes", "The exit nodes and the offers of the profiles and groups (mode, offered exit"+
+		" nodes, kill switch). Policy rules give access with `exit:<name>` (public address ranges only).", t.listExitNodes)
 	addRead(s, "list_server_nodes", "The server nodes (voter or non-voter, Raft state, version, credential node),"+
 		" the voter management, its warnings, and the recommendation of a promotion (a human applies it with"+
 		" `magrathea admin node recommendation apply`).", t.serverNodes)
@@ -125,6 +132,14 @@ func NewServer(b Backend, o Options) *mcp.Server {
 		proposeNote, false, t.proposeDNSAdd)
 	addPropose(s, t, "propose_dns_record_remove", "Propose the removal of admin records of the overlay DNS zone."+
 		proposeNote, true, t.proposeDNSRemove)
+	addPropose(s, t, "propose_route", "Propose a route to site networks through gateway devices (add, or change with"+
+		" the complete definition). Risk high. With site_connections, the hosts of the site act with the groups of"+
+		" the gateway."+proposeNote, false, t.proposeRoute)
+	addPropose(s, t, "propose_route_remove", "Propose the removal of a route."+proposeNote, true, t.proposeRouteRemove)
+	addPropose(s, t, "propose_exit_node", "Propose an exit node: a device that sends the internet traffic of other"+
+		" devices. Risk high."+proposeNote, false, t.proposeExitNode)
+	addPropose(s, t, "propose_exit_offer", "Propose the exit node offer of a profile or a group (mode off, optional,"+
+		" default-on or required; the offered exit nodes). Risk high."+proposeNote, false, t.proposeExitOffer)
 	return s
 }
 

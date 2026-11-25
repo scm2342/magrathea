@@ -20,6 +20,8 @@ type Backend interface {
 	WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error)
 	Login(ctx context.Context, login, password, totpCode, recoveryCode string) error
 	LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, error)
+	// SetExit selects the exit node of this device (plans/24, question 104): a name, off, or default.
+	SetExit(ctx context.Context, selection string) (*localv1.LocalExit, error)
 	Devices(ctx context.Context) ([]*apiv1.Device, error)
 	Users(ctx context.Context) ([]*apiv1.User, error)
 	Groups(ctx context.Context) ([]*apiv1.Group, error)

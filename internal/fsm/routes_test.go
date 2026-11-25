@@ -132,3 +132,33 @@ func TestRoutePolicyGate(t *testing.T) {
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetPolicy{Text: "allow from any to route:office tcp/443\n"}), nil)),
 		"route: needs a newer Magrathea")
 }
+
+// TestRouteWarnings: the review names a gateway that is a device of a user, the site connections with the groups of
+// the gateway (question 102), and the new warnings of the compiler.
+func TestRouteWarnings(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	r := n.route("office", []string{"192.168.10.0/24"}, n.owner.device)
+	r.SiteConnections = true
+	rv, err := Preview(context.Background(), n.db, n.owner.user, ops(r,
+		&raftv1.SetPolicy{Text: "allow from any to route:office tcp/443\n"}), n.f.now.UnixMilli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(rv.Warnings, "\n")
+	for _, want := range []string{"new connections from 192.168.10.0/24 into the overlay pass the gateway",
+		"is a device of the user", "mg:member"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("warnings without %q:\n%s", want, all)
+		}
+	}
+	// A route without a gateway: the compiler warns, and the review shows it.
+	rv, err = Preview(context.Background(), n.db, n.owner.user, ops(n.route("lab", []string{"10.1.0.0/24"}),
+		&raftv1.SetPolicy{Text: "allow from any to route:lab tcp/443\n"}), n.f.now.UnixMilli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(rv.Warnings, "\n"), "policy line 1: route lab has no gateway") {
+		t.Errorf("warnings: %q", rv.Warnings)
+	}
+}

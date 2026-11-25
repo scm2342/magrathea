@@ -40,7 +40,8 @@ type fake struct {
 	submits  int                 // signed change sets
 	propose  string              // if set: Submit returns this proposal (four-eyes)
 	stepUps  int
-	decided  []string // "approve chg_A", "reject chg_A"
+	exit     *localv1.LocalExit // the exit node of this device (plans/24); SetExit changes the selection
+	decided  []string           // "approve chg_A", "reject chg_A"
 }
 
 // joinText is an MGJ1 text of a typical size (plans/13: about 400 bytes, 600 base45 characters).
@@ -153,7 +154,25 @@ func (f *fake) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) 
 		Tunnels: []*localv1.LocalTunnel{{Name: "lighthouse", OverlayAddresses: []string{"10.87.0.1"},
 			UnderlayAddress: "192.0.2.1:4242"}},
 		Dns: &localv1.LocalDNS{Mode: "split", Zone: "home.internal", Names: 3, Listen: []string{"10.87.0.2:53"},
-			Resolved: true, ResolvedDetail: "systemd-resolved sends home.internal to the stub resolver"}}, nil
+			Resolved: true, ResolvedDetail: "systemd-resolved sends home.internal to the stub resolver"}, Exit: f.exit}, nil
+}
+
+func (f *fake) SetExit(_ context.Context, selection string) (*localv1.LocalExit, error) {
+	if f.exit == nil {
+		return nil, errors.New("no offer")
+	}
+	if selection == "off" && f.exit.GetMode() == "required" {
+		return nil, errors.New("the exit mode is required")
+	}
+	f.exit.Selection = map[string]string{"default": ""}[selection]
+	if selection != "default" {
+		f.exit.Selection = selection
+	}
+	f.exit.Active = map[string]string{"": "eu-1", "off": ""}[f.exit.GetSelection()]
+	if f.exit.Active == "" && f.exit.GetSelection() != "off" {
+		f.exit.Active = f.exit.GetSelection()
+	}
+	return f.exit, nil
 }
 
 func (f *fake) auth(what string) error {
@@ -698,4 +717,28 @@ func TestBadgeRecommendation(t *testing.T) {
 	f.nodes = &apiv1.ListNodesResponse{Recommendation: &apiv1.VoterRecommendation{Promote: "n3", Reason: "2 voters, target 3"}}
 	m := start(t, f)
 	wantScreen(t, m, "● promote node n3")
+}
+
+// TestExitNode (plans/24, question 104): the view This device shows the exit node; x selects the next one: the
+// default, the offered exit nodes, off.
+func TestExitNode(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}, exit: &localv1.LocalExit{Mode: "default-on",
+		ExitNodes: []string{"eu-1", "us-1"}, Active: "eu-1"}}
+	m := start(t, f)
+	wantScreen(t, m, "Exit node", "in use:   eu-1", "offered:  eu-1, us-1 (mode default-on, selection default)",
+		"x next exit node")
+	for _, want := range []string{"eu-1", "us-1", "off", "default"} {
+		keys(t, m, "x")
+		if sel := f.exit.GetSelection(); sel != map[string]string{"default": ""}[want] && sel != want {
+			t.Fatalf("after x: selection %q, want %q", sel, want)
+		}
+	}
+	// required: no off in the cycle.
+	f.exit = &localv1.LocalExit{Mode: "required", ExitNodes: []string{"eu-1"}, Active: "eu-1", KillSwitch: true}
+	keys(t, m, "r")
+	wantScreen(t, m, "kill switch on")
+	keys(t, m, "x", "x")
+	if f.exit.GetSelection() == "off" {
+		t.Error("off in the mode required")
+	}
 }

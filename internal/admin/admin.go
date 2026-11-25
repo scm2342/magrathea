@@ -44,6 +44,11 @@ func (c *Client) LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, e
 	return c.dev.Status(ctx)
 }
 
+// SetExit selects the exit node of this device (plans/24): a name, off, or default.
+func (c *Client) SetExit(ctx context.Context, selection string) (*localv1.LocalExit, error) {
+	return c.dev.SetExit(ctx, selection)
+}
+
 // New returns a client that acts through the device.
 func New(ctx context.Context, dev Device) (*Client, error) {
 	id, net, osUser, err := dev.Identity(ctx)

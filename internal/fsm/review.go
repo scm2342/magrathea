@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/policy"
@@ -46,6 +47,9 @@ type Review struct {
 	Effects      *policy.Effects
 	Risk         Risk
 	BaseRevision uint64 // the revision that the review is based on (Preview)
+	// Warnings for the reviewer (not in the effects hash): the notes on routes and exit nodes (plans/24, question
+	// 102), and the warnings of the compiler that the change adds.
+	Warnings []string
 }
 
 // compiled is the compiler model and output of the state at one moment.
@@ -120,8 +124,17 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 		return nil, nil, false, err
 	}
 	eff := policy.Diff(before.model, before.out, after.model, after.out)
-	return &Review{Effects: eff, Risk: max(c.operationsRisk(ops), effectsRisk(eff, len(after.model.Hosts)))}, undo,
-		reversible, nil
+	warnings, err := c.routeWarnings(ctx, ops)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	for _, w := range after.out.Warnings {
+		if !slices.Contains(before.out.Warnings, w) {
+			warnings = append(warnings, "policy "+w)
+		}
+	}
+	return &Review{Effects: eff, Risk: max(c.operationsRisk(ops), effectsRisk(eff, len(after.model.Hosts))),
+		Warnings: warnings}, undo, reversible, nil
 }
 
 // operationsRisk is the highest risk class of the operations (plans/19).

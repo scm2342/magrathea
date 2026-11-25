@@ -4,12 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
 // Limits of a route (plans/24).
@@ -216,4 +218,70 @@ func routeBefore(ctx context.Context, q Querier, id string) (*raftv1.PutRoute, e
 		r.Gateways = append(r.Gateways, g)
 	}
 	return r, rows.Err()
+}
+
+// routeWarnings returns the notes of the review on routes and exit nodes (plans/24, question 102), from the state
+// after the operations: the hosts of a site act with the groups of its gateway; on a device of a user, the user
+// controls the block and the forwarding; required is a compliance setting.
+func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) ([]string, error) {
+	type device struct{ name, login, groups string }
+	load := func(id string) (*device, error) {
+		var d device
+		var user, profile string
+		err := c.tx.QueryRowContext(ctx, `SELECT d.name, coalesce(u.login, ''), coalesce(d.owner_user_id, ''),
+				coalesce(d.owner_profile_id, '') FROM devices d LEFT JOIN users u ON u.id = d.owner_user_id WHERE d.id = ?`, id).
+			Scan(&d.name, &d.login, &user, &profile)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		groups, err := statemodel.Groups(ctx, c.tx, id, profile, user, d.login)
+		if err != nil {
+			return nil, err
+		}
+		d.groups = strings.Join(groups, ", ")
+		return &d, nil
+	}
+	var out []string
+	for _, op := range ops {
+		switch v := op.GetOp().(type) {
+		case *raftv1.Operation_PutRoute:
+			r := v.PutRoute
+			nets := strings.Join(r.GetCidrs(), ", ")
+			for _, g := range r.GetGateways() {
+				d, err := load(g.GetDeviceId())
+				if err != nil {
+					return nil, err
+				}
+				if d == nil {
+					continue
+				}
+				if r.GetSiteConnections() {
+					out = append(out, fmt.Sprintf("route %s: new connections from %s into the overlay pass the gateway %s: "+
+						"the hosts of the site act with its groups (%s)", r.GetName(), nets, d.name, d.groups))
+				}
+				if d.login != "" {
+					out = append(out, fmt.Sprintf("route %s: the gateway %s is a device of the user %s: the user controls the "+
+						"block of new connections from the site; the hosts of %s can act with its groups (%s)", r.GetName(),
+						d.name, d.login, nets, d.groups))
+				}
+			}
+		case *raftv1.Operation_PutExitNode:
+			d, err := load(v.PutExitNode.GetDeviceId())
+			if err != nil {
+				return nil, err
+			}
+			if d != nil && d.login != "" {
+				out = append(out, fmt.Sprintf("exit node %s: the device %s of the user %s forwards the traffic; the user "+
+					"controls the forwarding and the block of its private networks", v.PutExitNode.GetName(), d.name, d.login))
+			}
+		case *raftv1.Operation_SetExitOffer:
+			if v.SetExitOffer.GetMode() == "required" {
+				out = append(out, "exit mode required: a compliance setting, not a security control (the user controls the device)")
+			}
+		}
+	}
+	return out, nil
 }

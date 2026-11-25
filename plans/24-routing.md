@@ -119,6 +119,10 @@ routing.md`) verified the method on Linux.
 - 0.7b: exit nodes: `exit:<name>`, the public `local_cidr` rules, the block of the private networks on the exit
   node; the exit mode and the offered exit nodes of a profile or group; `magrathea exit use|off`; the full tunnel of
   the spike (route table, `so_mark`, mark rule), "allow local network", the kill switch.
-- 0.7c: the review texts (the groups of the site, devices of users), the TUI, the MCP tools.
+- 0.7c: the review texts (the groups of the site, devices of users), the TUI, the MCP tools. Done: the review has
+  warnings (not in the effects hash): a gateway or an exit node that is a device of a user, `-site-connections`
+  with the groups that the site gets, `required` as a compliance setting, and the compiler warnings that the change
+  adds. The MCP tools `list_routes`, `list_exit_nodes`, `propose_route`, `propose_route_remove`,
+  `propose_exit_node`, `propose_exit_offer`. The TUI shows the exit node of the device; `x` selects it.
 - 0.7d: the VM test `routing` (an office LAN through two gateways, an exit node, the reachability matrix agrees with
   the policy), documentation, release 0.7.0.

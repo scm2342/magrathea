@@ -179,6 +179,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.loginDone(msg)
 	case preparedMsg:
 		return m.prepared(msg)
+	case exitSetMsg:
+		if msg.err != nil {
+			m.errLine = msg.err.Error()
+			return m, nil
+		}
+		m.errLine, m.notice = "", "Exit node selection: "+msg.selection
+		return m, m.refresh()
 	case submittedMsg:
 		return m.submitted(msg)
 	case stepUpDoneMsg:
@@ -274,6 +281,13 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.filterOn = true
 			m.filter.Focus()
 			return m, textinput.Blink
+		}
+	case "x":
+		if m.active == tabDevice {
+			return m, m.nextExit()
+		}
+		if m.isList() && !m.details && m.loggedIn() {
+			return m, m.action(key)
 		}
 	case "a":
 		if m.active == tabDevice {
@@ -517,6 +531,9 @@ func (m *model) footer() string {
 		keys = "esc back · j/k scroll"
 	case m.active == tabDevice:
 		keys = "a add device (QR code) · " + keys
+		if e := m.data.status.GetExit(); e != nil && len(e.GetExitNodes()) > 0 {
+			keys = "x next exit node · " + keys
+		}
 	case m.active == tabPolicy && m.loggedIn():
 		keys = "e edit in $EDITOR · j/k scroll · " + keys
 	case m.isList():

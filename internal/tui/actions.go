@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 )
@@ -438,4 +440,41 @@ func (m *model) selectedUser() *apiv1.User {
 	}
 	u, _ := rows[c].item.(*apiv1.User)
 	return u
+}
+
+// exitChoices are the selections of the exit node in the order of the key x: the default of the mode, the offered
+// exit nodes, and off (not for the mode required).
+func exitChoices(e *localv1.LocalExit) []string {
+	out := append([]string{"default"}, e.GetExitNodes()...)
+	if e.GetMode() != "required" {
+		out = append(out, "off")
+	}
+	return out
+}
+
+// nextExit selects the next exit node of this device (plans/24, question 104).
+func (m *model) nextExit() tea.Cmd {
+	e := m.data.status.GetExit()
+	if e == nil || len(e.GetExitNodes()) == 0 {
+		return nil
+	}
+	choices := exitChoices(e)
+	cur := e.GetSelection()
+	if cur == "" {
+		cur = "default"
+	}
+	next := choices[(slices.Index(choices, cur)+1)%len(choices)]
+	b := m.b
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_, err := b.SetExit(ctx, next)
+		return exitSetMsg{next, err}
+	}
+}
+
+// exitSetMsg is the result of a selection of the exit node.
+type exitSetMsg struct {
+	selection string
+	err       error
 }

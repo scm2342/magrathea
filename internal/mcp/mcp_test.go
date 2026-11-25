@@ -130,6 +130,16 @@ func (f *fake) DNSRecords(context.Context) (string, []*apiv1.DNSRecord, error) {
 	return "home.internal", []*apiv1.DNSRecord{{Name: "gitlab", Type: "A", Value: "10.87.0.99", TtlS: 300}}, f.auth()
 }
 
+func (f *fake) Routes(context.Context) ([]*apiv1.Route, error) {
+	return []*apiv1.Route{{Id: "rte_office", Name: "office", Cidrs: []string{"192.168.10.0/24"},
+		Gateways: []*apiv1.RouteGatewayInfo{{DeviceId: "dev_2", DeviceName: "db", Weight: 1, State: "active"}}}}, f.auth()
+}
+func (f *fake) ExitNodes(context.Context) (*apiv1.ListExitNodesResponse, error) {
+	return &apiv1.ListExitNodesResponse{ExitNodes: []*apiv1.ExitNode{{Id: "exn_eu", Name: "eu-1", DeviceName: "db", State: "active"}},
+		Offers: []*apiv1.ExitOfferInfo{{TargetKind: "group", TargetName: "remote", Mode: "optional", ExitNodes: []string{"eu-1"},
+			KillSwitch: "default"}}}, f.auth()
+}
+
 func connect2(t *testing.T, b Backend, o Options) *mcp.ClientSession {
 	t.Helper()
 	o.Now = func() time.Time { return now }
@@ -204,15 +214,17 @@ func TestReadTools(t *testing.T) {
 	f := &fake{}
 	cs := connect2(t, f, Options{})
 	want := []string{"device_status", "explain_reachability", "get_metrics", "get_policy", "get_traces", "list_audit_events", "list_certificate_expiry",
-		"list_devices", "list_dns_records", "list_groups", "list_proposals", "list_revisions", "list_server_nodes", "list_users",
-		"preview_policy", "propose_device_approve", "propose_device_groups", "propose_device_rename",
-		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_join_token",
-		"propose_policy", "tail_logs", "whoami"}
+		"list_devices", "list_dns_records", "list_exit_nodes", "list_groups", "list_proposals", "list_revisions", "list_routes",
+		"list_server_nodes", "list_users", "preview_policy", "propose_device_approve", "propose_device_groups", "propose_device_rename",
+		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_exit_node", "propose_exit_offer",
+		"propose_join_token", "propose_policy", "propose_route", "propose_route_remove", "tail_logs", "whoami"}
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Fatalf("tools %v, want %v", got, want)
 	}
 	for name, parts := range map[string][]string{
 		"whoami":                  {`"login":"alice"`, `"roles":["owner"]`},
+		"list_routes":             {`"name":"office"`, `"device":"db"`, `"cidrs":["192.168.10.0/24"]`},
+		"list_exit_nodes":         {`"name":"eu-1"`, `"target":"group:remote"`, `"mode":"optional"`},
 		"get_metrics":             {`magrathea_raft_leader 1`},
 		"tail_logs":               {`"message":"renewal refused"`},
 		"get_traces":              {`"name":"raft.apply"`, `"duration_ms":1.5`},
@@ -295,6 +307,21 @@ func TestProposeTools(t *testing.T) {
 			return r.GetType() == "A" && r.GetTtlS() == 300 && r.GetId() == "dns_1"
 		}},
 		"propose_dns_record_remove": {map[string]any{"name": "gitlab"}, func() bool { return f.proposed[0].GetDeleteDnsRecord() != nil }},
+		"propose_route": {map[string]any{"name": "office", "cidrs": []string{"192.168.10.0/24"}, "gateways": []string{"db:3"},
+			"site_connections": true}, func() bool {
+			r := f.proposed[0].GetPutRoute()
+			return r.GetId() == "rte_office" && r.GetGateways()[0].GetDeviceId() == "dev_2" && r.GetGateways()[0].GetWeight() == 3 &&
+				r.GetSiteConnections()
+		}},
+		"propose_route_remove": {map[string]any{"name": "office"}, func() bool { return f.proposed[0].GetDeleteRoute().GetId() == "rte_office" }},
+		"propose_exit_node": {map[string]any{"name": "us-1", "device": "db"}, func() bool {
+			e := f.proposed[0].GetPutExitNode()
+			return e.GetId() == "exn_1" && e.GetDeviceId() == "dev_2"
+		}},
+		"propose_exit_offer": {map[string]any{"group": "remote", "mode": "required", "exit_nodes": []string{"eu-1"}}, func() bool {
+			o := f.proposed[0].GetSetExitOffer()
+			return o.GetTargetId() == "grp_remote" && o.GetKillSwitch() == "default" && o.GetExitNodeIds()[0] == "exn_eu"
+		}},
 	} {
 		f.proposed = nil
 		if out, isErr := call(t, cs, name, c.args); isErr || len(f.proposed) == 0 || !c.check() {

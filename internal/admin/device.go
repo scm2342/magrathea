@@ -26,6 +26,8 @@ type Device interface {
 	Sign(ctx context.Context, purpose sign.Purpose, msg proto.Message, session *signv1.Signed) (*signv1.Signed, error)
 	// Status returns the status of this device: certificates and Nebula tunnels (plans/20).
 	Status(ctx context.Context) (*localv1.GetStatusResponse, error)
+	// SetExit selects the exit node of this device in the running agent (plans/24).
+	SetExit(ctx context.Context, selection string) (*localv1.LocalExit, error)
 }
 
 // Direct is the device key in the state directory of the agent (the agent user itself, and tests).
@@ -45,6 +47,11 @@ func (d *Direct) Call(ctx context.Context, session string, fn func(h *http.Clien
 
 func (d *Direct) Status(context.Context) (*localv1.GetStatusResponse, error) {
 	return d.Agent.Status(), nil
+}
+
+// SetExit needs the running agent: the agent of Direct is a copy that does not run.
+func (d *Direct) SetExit(context.Context, string) (*localv1.LocalExit, error) {
+	return nil, errors.New("admin: the exit node selection needs the agent socket (magrathea exit, as a member of its group)")
 }
 
 func (d *Direct) Sign(_ context.Context, purpose sign.Purpose, msg proto.Message, _ *signv1.Signed) (*signv1.Signed, error) {

@@ -601,12 +601,14 @@ configuration of an MCP client:
 
 - Read tools: `whoami`, `device_status`, `list_devices`, `list_users`, `list_groups`, `get_policy`,
   `list_certificate_expiry`, `list_audit_events`, `list_revisions`, `list_proposals`, `list_dns_records`,
-  `list_server_nodes`, and the telemetry of a server node: `get_metrics`, `tail_logs`, `get_traces`.
+  `list_server_nodes`, `list_routes`, `list_exit_nodes` (release 0.7), and the telemetry of a server node:
+  `get_metrics`, `tail_logs`, `get_traces`.
 - Analyze tools: `explain_reachability` ("can laptop reach db on tcp/22?": the Nebula rules and the policy lines
   that permit it, or the reason why not) and `preview_policy` (the effects and the risk class of a policy draft;
   nothing changes).
 - Propose tools: `propose_policy`, `propose_device_groups`, `propose_device_approve`, `propose_device_revoke`,
-  `propose_device_rename`, `propose_dns_record_add`, `propose_dns_record_remove`. A proposal changes nothing: it
+  `propose_device_rename`, `propose_dns_record_add`, `propose_dns_record_remove`, and from release 0.7
+  `propose_route`, `propose_route_remove`, `propose_exit_node`, `propose_exit_offer`. A proposal changes nothing: it
   waits until you review and approve it with `magrathea change show <ID>` and `magrathea change approve <ID>`, or
   in the TUI (view Changes). The AI can not approve it. The proposal shows where it comes from (`mcp: <client
   name>`, a name that the client sets). The rules of the risk classes stay (step-up, four-eyes).
@@ -652,6 +654,9 @@ terminal.
   0600, in the current directory). Owners and admins get the mode `auto`. A user without a role gets the mode
   `approval`: the new device waits until an admin approves it. The QR code needs a terminal with about 44 lines
   and 73 columns, and a dark background.
+- In This device, the section "Exit node" shows the offer and the exit node in use (release 0.7). `x` selects the
+  next one: the default of the mode, each offered exit node, and off (not for the mode `required`). This is the
+  same as `magrathea exit use` and needs the agent socket.
 
 The VM test `tui` covers the login, "add device", the approval and the policy edit. The scan of the QR code with
 a phone is not tested.

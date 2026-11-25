@@ -52,6 +52,9 @@ The TUI does the daily tasks. The rare setup tasks stay in the CLI in 0.3.
 - The data comes from the agent through the local socket: a new local RPC `GetStatus` (`local.proto`). The agent
   reads the same files and the same Nebula control socket as `magrathea status`. Thus, a user in the group of the
   agent socket sees the status without sudo. A user without a role can not list the devices of the network.
+- **Exit node** (release 0.7, plan 24, question 104): This device shows the offer and the exit node in use; the
+  key `x` selects the next one (the default of the mode, the offered exit nodes, off; not off for `required`)
+  through the agent socket (`SetExit`).
 - **Add device** (key `a`, question 85): the TUI creates a single-use user token for the own user, valid for 24
   hours, and shows the `MGJ1:` text as a QR code (and as text, to copy). Owners and admins get the mode `auto`.
   A user without a role gets the mode `approval`: the new device waits for an admin, and it is in the badge.
