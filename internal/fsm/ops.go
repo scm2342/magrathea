@@ -110,6 +110,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setDeviceGroups(ctx, o.SetDeviceGroups)
 	case *raftv1.Operation_SetNodeGroups:
 		return c.setNodeGroups(ctx, o.SetNodeGroups)
+	case *raftv1.Operation_SetNodeStrictOutbound:
+		return c.setNodeStrictOutbound(ctx, o.SetNodeStrictOutbound)
 	case *raftv1.Operation_SetDeviceState:
 		return c.setDeviceState(ctx, o.SetDeviceState)
 	case *raftv1.Operation_RenameDevice:
@@ -541,6 +543,21 @@ func (c *changeSet) setNodeGroups(ctx context.Context, o *raftv1.SetNodeGroups) 
 		}
 	}
 	return nil
+}
+
+// setNodeStrictOutbound turns the strict outbound rules of a server node on or off (plan 26, question 119). The risk
+// class comes from the effects.
+func (c *changeSet) setNodeStrictOutbound(ctx context.Context, o *raftv1.SetNodeStrictOutbound) error {
+	if err := c.require(rolesAdmin, "SetNodeStrictOutbound"); err != nil {
+		return err
+	}
+	if ok, err := c.exists(ctx, `SELECT 1 FROM nodes WHERE id = ? AND network_id = ? AND state = 'active'`, o.GetNodeId(),
+		c.net.id); err != nil {
+		return err
+	} else if !ok {
+		return reject("no active server node %q", o.GetNodeId())
+	}
+	return c.exec(ctx, `UPDATE nodes SET strict_outbound = ? WHERE id = ?`, o.GetStrict(), o.GetNodeId())
 }
 
 // setDeviceState suspends, reactivates or revokes a device. Pending and quarantined devices become active only

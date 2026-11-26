@@ -316,6 +316,7 @@ message ServerNode {
   string version = 8; // the reported binary version; empty: no report yet
   bool credentials = 9; // a credential node (plans/07)
   repeated string groups = 10; // the groups of the admin (plan 26), without mg:member; sorted
+  bool strict_outbound = 11; // plan 26, question 119
 }
 
 message RevokeDeviceLocalRequest {

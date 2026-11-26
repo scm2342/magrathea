@@ -490,6 +490,8 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_AuthorizeUnmanagedCertificate{AuthorizeUnmanagedCertificate: v}}
 	case *raftv1.SetNodeGroups:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeGroups{SetNodeGroups: v}}
+	case *raftv1.SetNodeStrictOutbound:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeStrictOutbound{SetNodeStrictOutbound: v}}
 	}
 	panic(fmt.Sprintf("admin: no operation for %T", m))
 }

@@ -381,7 +381,8 @@ policy language (users, devices, groups, port lists and ranges).
 A server node is not a device. To allow a service on a server node (for example on the lighthouse), use
 `node:<name>` (release 0.9.1): `allow from user:alice to node:n1 tcp/443`, or give the node a group (release 0.9.2):
 `magrathea admin node groups n1 services`. Each grant on a server node has the risk class high: the node has a CA
-key.
+key. With `magrathea admin node strict-outbound n1 on` (release 0.9.3), the node opens connections only to the hosts
+that accept it; the API of the other nodes always stays reachable.
 
 A change of the configuration of more than 20 hosts goes first to some canaries (5 % of the hosts, service devices
 first). The other hosts get it when the canaries are healthy (at least 2 minutes, at most 10). When a canary goes

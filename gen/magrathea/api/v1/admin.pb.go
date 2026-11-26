@@ -2642,19 +2642,20 @@ func (x *ExplainReachabilityResponse) GetRevision() uint64 {
 }
 
 type ServerNode struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Role          string                 `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"` // voter or nonvoter (the state)
-	Ip4           string                 `protobuf:"bytes,4,opt,name=ip4,proto3" json:"ip4,omitempty"`
-	Raft          string                 `protobuf:"bytes,5,opt,name=raft,proto3" json:"raft,omitempty"` // voter, nonvoter or missing (the Raft configuration, as this node sees it)
-	Leader        bool                   `protobuf:"varint,6,opt,name=leader,proto3" json:"leader,omitempty"`
-	ApiEndpoints  []string               `protobuf:"bytes,7,rep,name=api_endpoints,json=apiEndpoints,proto3" json:"api_endpoints,omitempty"`
-	Version       string                 `protobuf:"bytes,8,opt,name=version,proto3" json:"version,omitempty"`          // the reported binary version; empty: no report yet
-	Credentials   bool                   `protobuf:"varint,9,opt,name=credentials,proto3" json:"credentials,omitempty"` // a credential node (plans/07)
-	Groups        []string               `protobuf:"bytes,10,rep,name=groups,proto3" json:"groups,omitempty"`           // the groups of the admin (plan 26), without mg:member; sorted
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name           string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Role           string                 `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"` // voter or nonvoter (the state)
+	Ip4            string                 `protobuf:"bytes,4,opt,name=ip4,proto3" json:"ip4,omitempty"`
+	Raft           string                 `protobuf:"bytes,5,opt,name=raft,proto3" json:"raft,omitempty"` // voter, nonvoter or missing (the Raft configuration, as this node sees it)
+	Leader         bool                   `protobuf:"varint,6,opt,name=leader,proto3" json:"leader,omitempty"`
+	ApiEndpoints   []string               `protobuf:"bytes,7,rep,name=api_endpoints,json=apiEndpoints,proto3" json:"api_endpoints,omitempty"`
+	Version        string                 `protobuf:"bytes,8,opt,name=version,proto3" json:"version,omitempty"`                                       // the reported binary version; empty: no report yet
+	Credentials    bool                   `protobuf:"varint,9,opt,name=credentials,proto3" json:"credentials,omitempty"`                              // a credential node (plans/07)
+	Groups         []string               `protobuf:"bytes,10,rep,name=groups,proto3" json:"groups,omitempty"`                                        // the groups of the admin (plan 26), without mg:member; sorted
+	StrictOutbound bool                   `protobuf:"varint,11,opt,name=strict_outbound,json=strictOutbound,proto3" json:"strict_outbound,omitempty"` // plan 26, question 119
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ServerNode) Reset() {
@@ -2755,6 +2756,13 @@ func (x *ServerNode) GetGroups() []string {
 		return x.Groups
 	}
 	return nil
+}
+
+func (x *ServerNode) GetStrictOutbound() bool {
+	if x != nil {
+		return x.StrictOutbound
+	}
+	return false
 }
 
 type RevokeDeviceLocalRequest struct {
@@ -3451,7 +3459,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\rinbound_rules\x18\x03 \x03(\tR\finboundRules\x12%\n" +
 	"\x0eoutbound_rules\x18\x04 \x03(\tR\routboundRules\x12?\n" +
 	"\fpolicy_lines\x18\x05 \x03(\v2\x1c.magrathea.api.v1.PolicyLineR\vpolicyLines\x12\x1a\n" +
-	"\brevision\x18\x06 \x01(\x04R\brevision\"\xfb\x01\n" +
+	"\brevision\x18\x06 \x01(\x04R\brevision\"\xa4\x02\n" +
 	"\n" +
 	"ServerNode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -3464,7 +3472,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\aversion\x18\b \x01(\tR\aversion\x12 \n" +
 	"\vcredentials\x18\t \x01(\bR\vcredentials\x12\x16\n" +
 	"\x06groups\x18\n" +
-	" \x03(\tR\x06groups\"U\n" +
+	" \x03(\tR\x06groups\x12'\n" +
+	"\x0fstrict_outbound\x18\v \x01(\bR\x0estrictOutbound\"U\n" +
 	"\x18RevokeDeviceLocalRequest\x129\n" +
 	"\n" +
 	"revocation\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\n" +

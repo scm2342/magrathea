@@ -129,7 +129,7 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 	}
 	for _, s := range []stmt{
 		// A voter is a credential node by default (plans/07); it gets the credential key from a credential node.
-		{`INSERT INTO nodes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`, []any{req.GetNodeId(), c.net.id, req.GetName(),
+		{`INSERT INTO nodes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 0)`, []any{req.GetNodeId(), c.net.id, req.GetName(),
 			o.GetRole(), ip4.String(), ip6.String(), req.GetApiPubkey(), req.GetTlsSpkiHash(), credentials, c.now,
 			req.GetCredentialSharePubkey()}},
 		{`INSERT INTO ip_allocations VALUES (?, ?, NULL, ?, NULL)`, []any{c.net.id, host, req.GetNodeId()}},

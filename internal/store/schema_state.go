@@ -484,4 +484,8 @@ var stateMigrations = []Migration{
 		) STRICT`,
 		`CREATE INDEX node_groups_group ON node_groups (group_id)`,
 	)},
+	// Release 0.9.3 (plan 26, question 119): strict outbound rules for a server node.
+	{Version: 10, Name: "node strict outbound", Up: execAll(
+		`ALTER TABLE nodes ADD COLUMN strict_outbound INTEGER NOT NULL DEFAULT 0 CHECK (strict_outbound IN (0, 1))`,
+	)},
 }

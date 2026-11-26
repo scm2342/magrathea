@@ -15,6 +15,7 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"golang.org/x/crypto/nacl/box"
@@ -649,5 +650,39 @@ func TestNodeGroups(t *testing.T) {
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.DeleteGroup{GroupId: g.Id}), nil)))
 	if groups, err := statemodel.NodeGroups(ctx, n.db, node); err != nil || !slices.Equal(groups, []string{"mg:member"}) {
 		t.Errorf("after the deletion: %v %v", groups, err)
+	}
+}
+
+// TestNodeStrictOutbound (plan 26, question 119): strict outbound rules of a server node: the gate, the undo, and
+// the compiled outbound rules of the node (not "any").
+func TestNodeStrictOutbound(t *testing.T) {
+	n := newAdminNet(t)
+	ctx := context.Background()
+	var node string
+	if err := n.db.QueryRow(`SELECT id FROM nodes LIMIT 1`).Scan(&node); err != nil {
+		t.Fatal(err)
+	}
+	on := &raftv1.SetNodeStrictOutbound{NodeId: node, Strict: true}
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(on), nil)), "needs a newer Magrathea")
+	n.enableAll()
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeStrictOutbound{NodeId: "nod_nope", Strict: true}), nil)),
+		"no active server node")
+	outbound := func() []policy.FirewallRule {
+		c, err := compileState(ctx, n.db, n.f.payload.GetNetworkId())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.out.Hosts[node].Firewall.Outbound
+	}
+	anyRule := policy.FirewallRule{Port: "any", Proto: policy.ProtoAny, Host: "any"}
+	if !slices.Contains(outbound(), anyRule) {
+		t.Fatalf("outbound before: %v", outbound())
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(on), nil)))
+	if slices.Contains(outbound(), anyRule) {
+		t.Errorf("outbound with strict: %v", outbound())
+	}
+	if u := n.lastUndo(); len(u) != 1 || u[0].GetSetNodeStrictOutbound().GetStrict() {
+		t.Errorf("undo: %v", u)
 	}
 }

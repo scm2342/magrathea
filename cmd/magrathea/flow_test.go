@@ -175,6 +175,14 @@ func TestCLIFlow(t *testing.T) {
 	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "suspend", "n1"); !strings.Contains(errOut, `no device "n1"`) {
 		t.Errorf("suspend of a server node: %s", errOut)
 	}
+	adm("node", "strict-outbound", "n1", "on")
+	if out := adm("node", "list"); !strings.Contains(out, "strict outbound") {
+		t.Errorf("node list after strict-outbound on:\n%s", out)
+	}
+	adm("node", "strict-outbound", "n1", "off")
+	if out := adm("node", "list"); strings.Contains(out, "strict outbound") {
+		t.Errorf("node list after strict-outbound off:\n%s", out)
+	}
 	// Rename (plan 26): a name of a server node is not free.
 	adm("device", "rename", "db", "db-1")
 	adm("device", "rename", "db-1", "db")

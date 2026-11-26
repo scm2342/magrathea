@@ -49,4 +49,7 @@ network for its reachability. The guards come from ADR-0002: a server node has a
   also for a server node; the VM test `dns`); the nodes in the views (done: `ListDevicesRequest.include_nodes`
   and `Device.server_node`; `device list`, the TUI device tab and MCP `list_devices` and `list_certificate_expiry`
   show the nodes last, with their groups and the end of their certificate; the lookups of the device commands do
-  not find a node, and the TUI refuses its device actions); the nodes in the views; strict outbound for nodes; the documentation.
+  not find a node, and the TUI refuses its device actions); strict outbound (done: operation 36
+  `SetNodeStrictOutbound`, feature-gated, undo; state migration 10; `magrathea admin node strict-outbound`; `node
+  list` shows it; the API port of the other nodes stays an outbound rule, because it is an inbound invariant of the
+  nodes). the nodes in the views; strict outbound for nodes; the documentation.

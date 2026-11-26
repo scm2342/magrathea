@@ -145,6 +145,7 @@ message Operation {
     AddUnmanagedDevice add_unmanaged_device = 33;
     AuthorizeUnmanagedCertificate authorize_unmanaged_certificate = 34;
     SetNodeGroups set_node_groups = 35;
+    SetNodeStrictOutbound set_node_strict_outbound = 36;
   }
 }
 
@@ -369,6 +370,12 @@ message AuthorizeUnmanagedCertificate {
 message SetNodeGroups {
   string node_id = 1;
   repeated string group_ids = 2;
+}
+
+// Strict outbound rules for a server node (plan 26, question 119): as the profile flag of the devices (02).
+message SetNodeStrictOutbound {
+  string node_id = 1;
+  bool strict = 2;
 }
 
 // One client setting of a layer (plans/10, plans/24, ADR-0017): its value and/or its override rule. Without a value

@@ -87,18 +87,19 @@ func CertName(device, ownerLogin, zone string) string {
 // sorted by ID.
 func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint16) (*policy.Model, error) {
 	model := &policy.Model{APIPort: apiPort}
-	nrows, err := q.QueryContext(ctx, `SELECT id, name, ip4, ip6 FROM nodes WHERE network_id = ? AND state = 'active' ORDER BY id`, networkID)
+	nrows, err := q.QueryContext(ctx, `SELECT id, name, ip4, ip6, strict_outbound FROM nodes WHERE network_id = ? AND state = 'active' ORDER BY id`, networkID)
 	if err != nil {
 		return nil, err
 	}
 	for nrows.Next() {
 		var id, name, ip4, ip6 string
-		if err := nrows.Scan(&id, &name, &ip4, &ip6); err != nil {
+		var strict bool
+		if err := nrows.Scan(&id, &name, &ip4, &ip6, &strict); err != nil {
 			nrows.Close()
 			return nil, err
 		}
 		h := policy.Host{ID: id, Node: name, CertName: id, Groups: []string{policy.GroupMember}, Operational: true,
-			Server: true}
+			Server: true, StrictOutbound: strict}
 		h.IP4, _ = netip.ParseAddr(ip4)
 		h.IP6, _ = netip.ParseAddr(ip6)
 		model.Hosts = append(model.Hosts, h)
