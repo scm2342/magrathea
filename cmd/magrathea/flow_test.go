@@ -201,6 +201,28 @@ func TestCLIFlow(t *testing.T) {
 		t.Errorf("bob not disabled: %q", l)
 	}
 	adm("user", "enable", "bob")
+	// Groups of users (plan 26): the devices of the user get the group; the device members stay.
+	adm("group", "create", "admins")
+	adm("device", "groups", "laptop", "admins")
+	adm("group", "members", "admins", "alice", "bob")
+	groupLine := func() string {
+		for _, l := range strings.Split(adm("group", "list"), "\n") {
+			if strings.HasPrefix(l, "admins ") {
+				return l
+			}
+		}
+		return ""
+	}
+	if l := groupLine(); !strings.Contains(l, "alice,bob") || !strings.Contains(l, "laptop") {
+		t.Errorf("group list: %q", l)
+	}
+	adm("group", "members", "admins")
+	if l := groupLine(); strings.Contains(l, "alice") || !strings.Contains(l, "laptop") {
+		t.Errorf("group list without users: %q", l)
+	}
+	if errOut := cliFails(t, "admin", "-dir", laptop, "group", "members", "nope", "alice"); !strings.Contains(errOut, `no group "nope"`) {
+		t.Errorf("members of a missing group: %s", errOut)
+	}
 	if l := userLine("alice"); !strings.Contains(l, "owner") {
 		t.Errorf("user list, alice: %q", l)
 	}

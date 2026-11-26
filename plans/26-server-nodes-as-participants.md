@@ -16,7 +16,9 @@ network for its reachability. The guards come from ADR-0002: a server node has a
 - **Names**: device names and node names are one namespace, because both can be `<name>.<zone>` in the DNS (21).
   The FSM rejects a device name that an active node has, and a node name that a device has (not revoked).
 - **Groups of users**: the operation `SetGroupMembers` exists (15). The CLI gets `magrathea admin group members
-  <group> [<login> …]` (the complete list), `group list` shows the members. TUI and MCP get the same.
+  <group> [<login> …]` (the complete list; the device members stay), `group list` shows the members. MCP:
+  `list_groups` with the users and devices, `propose_group_users`. The TUI shows the members in the details of a
+  group; it has no edit action for them yet.
 - **Groups of nodes**: a new operation `SetNodeGroups` (node, groups), risk class from the effects, plus high when
   a node gets a grant (116). The groups go into the operational certificate of the node; the node renews it at once
   when its groups change. Feature-gated. The groups of a node are `mg:member` and its groups; no `u:`.

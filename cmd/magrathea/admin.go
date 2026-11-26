@@ -43,6 +43,8 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b] [-strict-outbound]
               [-key-rotation 8760h]
   group create <name>
+  group list                          the groups with their users and devices
+  group members <group> [<login> …]   the users of the group (the complete list); their devices get the group
   user create -login <login> [-name <display name>] [-roles owner,admin,approver,viewer,monitor]
   user list
   user roles <login> [<role> …]       set the roles (no role: only the own devices)
@@ -167,6 +169,29 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 			return err
 		}
 		return applied(c.Submit(ctx, admin.Op(&raftv1.CreateGroup{Id: id, Name: args[0]})))
+	case "group list":
+		if len(args) != 0 {
+			return errUsage
+		}
+		gs, err := c.Groups(ctx)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "%-20s %-30s %s\n", "GROUP", "USERS", "DEVICES")
+		for _, g := range gs {
+			fmt.Fprintf(stdout, "%-20s %-30s %s\n", g.GetName(), dashList(g.GetUsers()), dashList(g.GetDevices()))
+		}
+		return nil
+	case "group members":
+		// The users of the group (the complete list; none: no users). Each device of a user gets the group.
+		if len(args) < 1 {
+			return errUsage
+		}
+		op, err := c.GroupUsersOp(ctx, args[0], args[1:])
+		if err != nil {
+			return err
+		}
+		return applied(c.Submit(ctx, admin.Op(op)))
 	case "user create":
 		fs := flag.NewFlagSet("user create", flag.ContinueOnError)
 		fs.SetOutput(stderr)
@@ -1013,4 +1038,12 @@ func dnsRecord(ctx context.Context, c *admin.Client, args []string, stdout, stde
 		return applied(c.Submit(ctx, ops...))
 	}
 	return errUsage
+}
+
+// dashList is the comma list, or "-" for none.
+func dashList(l []string) string {
+	if len(l) == 0 {
+		return "-"
+	}
+	return strings.Join(l, ",")
 }

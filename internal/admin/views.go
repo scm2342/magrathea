@@ -293,3 +293,37 @@ func (n *NewDevice) Create(ctx context.Context) (string, error) {
 	}
 	return n.c.JoinDescriptor(ctx, n.token)
 }
+
+// GroupUsersOp makes the operation that sets the user members of a group to logins (the complete list). The
+// device members stay (SetGroupMembers replaces both lists). Plan 26.
+func (c *Client) GroupUsersOp(ctx context.Context, group string, logins []string) (*raftv1.SetGroupMembers, error) {
+	groups, err := c.Groups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var g *apiv1.Group
+	for _, x := range groups {
+		if x.GetName() == group {
+			g = x
+		}
+	}
+	if g == nil {
+		return nil, fmt.Errorf("admin: no group %q", group)
+	}
+	op := &raftv1.SetGroupMembers{GroupId: g.GetId()}
+	for _, login := range logins {
+		id, err := c.UserID(ctx, login)
+		if err != nil {
+			return nil, err
+		}
+		op.UserIds = append(op.UserIds, id)
+	}
+	for _, name := range g.GetDevices() {
+		d, err := c.Device(ctx, name)
+		if err != nil {
+			return nil, err
+		}
+		op.DeviceIds = append(op.DeviceIds, d.GetId())
+	}
+	return op, nil
+}

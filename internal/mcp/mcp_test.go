@@ -44,6 +44,13 @@ func (f *fake) GroupID(_ context.Context, name string) (string, error) {
 	return "grp_" + name, f.auth()
 }
 func (f *fake) NewID(prefix string) (string, error) { return prefix + "_1", nil }
+func (f *fake) GroupUsersOp(_ context.Context, group string, logins []string) (*raftv1.SetGroupMembers, error) {
+	op := &raftv1.SetGroupMembers{GroupId: "grp_" + group, DeviceIds: []string{"dev_2"}}
+	for _, l := range logins {
+		op.UserIds = append(op.UserIds, "usr_"+l)
+	}
+	return op, f.auth()
+}
 func (f *fake) UserID(_ context.Context, login string) (string, error) {
 	return "usr_" + login, f.auth()
 }
@@ -226,7 +233,7 @@ func TestReadTools(t *testing.T) {
 		"list_devices", "list_dns_records", "list_exit_nodes", "list_groups", "list_proposals", "list_revisions", "list_routes",
 		"list_server_nodes", "list_settings", "list_users", "preview_policy", "propose_device_approve", "propose_device_groups", "propose_device_rename",
 		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_exit_node", "propose_exit_offer",
-		"propose_join_token", "propose_policy", "propose_route", "propose_route_remove", "propose_setting", "tail_logs", "whoami"}
+		"propose_group_users", "propose_join_token", "propose_policy", "propose_route", "propose_route_remove", "propose_setting", "tail_logs", "whoami"}
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Fatalf("tools %v, want %v", got, want)
 	}
@@ -308,6 +315,11 @@ func TestProposeTools(t *testing.T) {
 	}{
 		"propose_device_groups": {map[string]any{"device": "db", "groups": []string{"servers", "backup"}}, func() bool {
 			return strings.Join(f.proposed[0].GetSetDeviceGroups().GetGroupIds(), ",") == "grp_servers,grp_backup"
+		}},
+		"propose_group_users": {map[string]any{"group": "admins", "users": []string{"alice", "bob"}}, func() bool {
+			m := f.proposed[0].GetSetGroupMembers()
+			return m.GetGroupId() == "grp_admins" && strings.Join(m.GetUserIds(), ",") == "usr_alice,usr_bob" &&
+				strings.Join(m.GetDeviceIds(), ",") == "dev_2"
 		}},
 		"propose_device_approve": {map[string]any{"device": "db"}, func() bool { return f.proposed[0].GetApproveDevice().GetDeviceId() == "dev_2" }},
 		"propose_device_revoke":  {map[string]any{"device": "db"}, func() bool { return f.proposed[0].GetSetDeviceState().GetState() == "revoked" }},

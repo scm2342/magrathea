@@ -511,6 +511,7 @@ works only when all nodes have the new version. Until then, Magrathea refuses th
 | Task | Command |
 |------|---------|
 | Make a group, set the groups of a device | `magrathea admin group create web`, `magrathea admin device groups web1 web` |
+| Put users into a group: each device of the user gets the group (the complete list of users; release 0.9.2) | `magrathea admin group members admins alice bob`, `magrathea admin group list` |
 | Add a user and invite the user | `magrathea admin user create -login bob [-roles admin]`, then `magrathea admin token create -user bob -out bob.mgjoin`: Bob joins with it and runs `magrathea credential setup` |
 | Show the users, change roles, disable a user | `magrathea admin user list`, `magrathea admin user roles bob approver viewer`, `magrathea admin user disable bob` |
 | Token for another device of a user | `magrathea admin token create -user alice` |

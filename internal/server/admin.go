@@ -155,7 +155,22 @@ func (a *adminService) ListGroups(ctx context.Context, _ *connect.Request[apiv1.
 		}
 		resp.Groups = append(resp.Groups, g)
 	}
-	return connect.NewResponse(resp), rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	// The members (plan 26: the groups of users).
+	for _, g := range resp.Groups {
+		if g.Users, err = column(ctx, s.cfg.State, `SELECT u.login FROM user_groups ug JOIN users u ON u.id = ug.user_id
+			WHERE ug.group_id = ? ORDER BY u.login`, g.GetId()); err != nil {
+			return nil, err
+		}
+		if g.Devices, err = column(ctx, s.cfg.State, `SELECT d.name FROM device_groups dg JOIN devices d ON d.id = dg.device_id
+			WHERE dg.group_id = ? AND d.state <> 'revoked' ORDER BY d.name`, g.GetId()); err != nil {
+			return nil, err
+		}
+	}
+	return connect.NewResponse(resp), nil
 }
 
 func (a *adminService) ListProfiles(ctx context.Context, _ *connect.Request[apiv1.ListProfilesRequest]) (*connect.Response[apiv1.ListProfilesResponse], error) {

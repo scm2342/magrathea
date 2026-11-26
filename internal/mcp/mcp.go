@@ -27,6 +27,7 @@ type Backend interface {
 	Devices(ctx context.Context) ([]*apiv1.Device, error)
 	Users(ctx context.Context) ([]*apiv1.User, error)
 	Groups(ctx context.Context) ([]*apiv1.Group, error)
+	GroupUsersOp(ctx context.Context, group string, logins []string) (*raftv1.SetGroupMembers, error)
 	Policy(ctx context.Context) (*apiv1.GetPolicyResponse, error)
 	AuditEvents(ctx context.Context, since time.Time) ([]*apiv1.AuditEvent, error)
 	Revisions(ctx context.Context, limit uint32) ([]*apiv1.Revision, error)
@@ -87,7 +88,7 @@ func NewServer(b Backend, o Options) *mcp.Server {
 		" addresses, groups and the end of the operational certificate."+untrusted, t.listDevices)
 	addRead(s, "list_users", "The users of the network: login, ID, roles and state (display names only if the"+
 		" session shows them)."+untrusted, t.listUsers)
-	addRead(s, "list_groups", "The groups of the network with the number of members."+untrusted, t.listGroups)
+	addRead(s, "list_groups", "The groups of the network with their users and devices."+untrusted, t.listGroups)
 	addRead(s, "get_policy", "The firewall policy of the network as text, with its revision. The language: `allow from"+
 		" <selector> to <selector> <proto>/<port>, …`; selectors any, group:<g>, user:<login>, device:<name>.",
 		t.getPolicy)
@@ -122,6 +123,8 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addPropose(s, t, "propose_policy", "Propose a new firewall policy (the complete text)."+proposeNote, false, t.proposePolicy)
 	addPropose(s, t, "propose_device_groups", "Propose the groups of a device (the complete list)."+proposeNote, false,
 		t.proposeDeviceGroups)
+	addPropose(s, t, "propose_group_users", "Propose the users of a group (the complete list; each device of a user"+
+		" gets the group). The device members stay."+proposeNote, false, t.proposeGroupUsers)
 	addPropose(s, t, "propose_device_approve", "Propose the approval of a pending or quarantined device. The human must"+
 		" compare the verification code."+proposeNote, false, t.proposeApprove)
 	addPropose(s, t, "propose_device_revoke", "Propose the revocation of a device (it can not be rolled back)."+proposeNote,
@@ -329,10 +332,12 @@ func (t *tools) listUsers(ctx context.Context, _ none) (UserList, error) {
 }
 
 type Group struct {
-	Name        string `json:"name"`
-	ID          string `json:"id"`
-	Members     uint32 `json:"members"`
-	Description string `json:"description,omitempty"`
+	Name        string   `json:"name"`
+	ID          string   `json:"id"`
+	Members     uint32   `json:"members"`
+	Users       []string `json:"users"`   // logins; each device of a user has the group (plan 26)
+	Devices     []string `json:"devices"` // device names
+	Description string   `json:"description,omitempty"`
 }
 
 type GroupList struct {
@@ -347,7 +352,7 @@ func (t *tools) listGroups(ctx context.Context, _ none) (GroupList, error) {
 	out := GroupList{Groups: []Group{}}
 	for _, g := range gs {
 		out.Groups = append(out.Groups, Group{Name: g.GetName(), ID: g.GetId(), Members: g.GetMemberCount(),
-			Description: g.GetDescription()})
+			Users: nonNil(g.GetUsers()), Devices: nonNil(g.GetDevices()), Description: g.GetDescription()})
 	}
 	return out, nil
 }
@@ -707,6 +712,19 @@ func (t *tools) proposeDeviceGroups(ctx context.Context, in DeviceGroups) ([]*ra
 		gids = append(gids, id)
 	}
 	return []*raftv1.Operation{admin.Op(&raftv1.SetDeviceGroups{DeviceId: d.GetId(), GroupIds: gids})}, nil
+}
+
+type GroupUsers struct {
+	Group string   `json:"group" jsonschema:"the name of the group"`
+	Users []string `json:"users" jsonschema:"the logins of all users of the group (the complete list)"`
+}
+
+func (t *tools) proposeGroupUsers(ctx context.Context, in GroupUsers) ([]*raftv1.Operation, error) {
+	op, err := t.b.GroupUsersOp(ctx, in.Group, in.Users)
+	if err != nil {
+		return nil, err
+	}
+	return []*raftv1.Operation{admin.Op(op)}, nil
 }
 
 type DeviceName struct {

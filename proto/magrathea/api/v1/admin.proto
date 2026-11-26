@@ -118,6 +118,8 @@ message Group {
   string name = 2;
   string description = 3;
   uint32 member_count = 4;
+  repeated string users = 5; // the logins of the user members (their devices have the group), sorted
+  repeated string devices = 6; // the names of the device members (not revoked), sorted
 }
 
 message ListGroupsRequest {}
