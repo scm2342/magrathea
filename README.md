@@ -520,7 +520,7 @@ works only when all nodes have the new version. Until then, Magrathea refuses th
 | Token for another device of a user | `magrathea admin token create -user alice` |
 | Show the devices (pending and quarantined first, with the verification code) | `magrathea admin device list` |
 | Suspend, activate or revoke a device | `magrathea admin device suspend\|activate\|revoke <name>` |
-| Rename a device (a name of a server node is not free; release 0.9.3) | `magrathea admin device rename <name> <new name>` |
+| Rename a device (a name of a server node is not free; release 0.9.2) | `magrathea admin device rename <name> <new name>` |
 | Show the policy | `magrathea admin policy show` |
 | Names in the overlay zone (admin records A, AAAA, CNAME; refer to [Overlay DNS](#overlay-dns)) | `magrathea admin dns record add -name gitlab -type A -value 10.87.0.30`, `magrathea admin dns record list`, `magrathea admin dns record remove gitlab` |
 | Routes to site networks through gateways (release 0.7; refer to [Subnet gateways](#subnet-gateways-release-07)) | `magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway gw1`, `magrathea admin route list`, `magrathea admin route remove office` |
