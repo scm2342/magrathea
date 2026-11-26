@@ -125,7 +125,8 @@ func (f *fake) Preview(_ context.Context, ops ...*raftv1.Operation) (*apiv1.Effe
 func (f *fake) Nodes(context.Context) (*apiv1.ListNodesResponse, error) {
 	return &apiv1.ListNodesResponse{VoterManagement: "automatic", VoterTarget: 3, Warnings: []string{"2 voters: no fault tolerance"},
 		Recommendation: &apiv1.VoterRecommendation{Promote: "n3", Reason: "2 voters, target 3"},
-		Nodes:          []*apiv1.ServerNode{{Name: "n1", Role: "voter", Raft: "voter", Leader: true, Version: "0.6.0", Credentials: true}}}, f.auth()
+		Nodes: []*apiv1.ServerNode{{Name: "n1", Id: "nod_1", Role: "voter", Raft: "voter", Leader: true, Version: "0.6.0", Credentials: true,
+			Groups: []string{"web"}, StrictOutbound: true}}}, f.auth()
 }
 func (f *fake) NodeMetrics(context.Context, string) (*apiv1.GetMetricsResponse, error) {
 	return &apiv1.GetMetricsResponse{NodeName: "n1", Text: []byte("# HELP x\nmagrathea_raft_leader 1\ngo_goroutines 9\n")}, f.auth()
@@ -238,7 +239,7 @@ func TestReadTools(t *testing.T) {
 		"list_devices", "list_dns_records", "list_exit_nodes", "list_groups", "list_proposals", "list_revisions", "list_routes",
 		"list_server_nodes", "list_settings", "list_users", "preview_policy", "propose_device_approve", "propose_device_groups", "propose_device_rename",
 		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_exit_node", "propose_exit_offer",
-		"propose_group_users", "propose_join_token", "propose_policy", "propose_route", "propose_route_remove", "propose_setting", "tail_logs", "whoami"}
+		"propose_group_users", "propose_join_token", "propose_node_groups", "propose_node_strict_outbound", "propose_policy", "propose_route", "propose_route_remove", "propose_setting", "tail_logs", "whoami"}
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Fatalf("tools %v, want %v", got, want)
 	}
@@ -250,7 +251,7 @@ func TestReadTools(t *testing.T) {
 		"get_metrics":             {`magrathea_raft_leader 1`},
 		"tail_logs":               {`"message":"renewal refused"`},
 		"get_traces":              {`"name":"raft.apply"`, `"duration_ms":1.5`},
-		"list_server_nodes":       {`"name":"n1"`, `"recommendation":"promote n3: 2 voters, target 3"`, `"voter_management":"automatic"`},
+		"list_server_nodes":       {`"name":"n1"`, `"recommendation":"promote n3: 2 voters, target 3"`, `"voter_management":"automatic"`, `"groups":["web"]`, `"strict_outbound":true`},
 		"list_devices":            {`"name":"db"`, `"ipv4":"10.87.0.16"`, `"owner":"profile:servers"`, `"server_node":true`},
 		"get_policy":              {`allow from user:alice to device:db tcp/22`, `"revision":4`},
 		"list_dns_records":        {`"zone":"home.internal"`, `"name":"gitlab"`},
@@ -320,6 +321,14 @@ func TestProposeTools(t *testing.T) {
 	}{
 		"propose_device_groups": {map[string]any{"device": "db", "groups": []string{"servers", "backup"}}, func() bool {
 			return strings.Join(f.proposed[0].GetSetDeviceGroups().GetGroupIds(), ",") == "grp_servers,grp_backup"
+		}},
+		"propose_node_groups": {map[string]any{"node": "n1", "groups": []string{"web", "backup"}}, func() bool {
+			m := f.proposed[0].GetSetNodeGroups()
+			return m.GetNodeId() == "nod_1" && strings.Join(m.GetGroupIds(), ",") == "grp_web,grp_backup"
+		}},
+		"propose_node_strict_outbound": {map[string]any{"node": "n1", "strict": true}, func() bool {
+			m := f.proposed[0].GetSetNodeStrictOutbound()
+			return m.GetNodeId() == "nod_1" && m.GetStrict()
 		}},
 		"propose_group_users": {map[string]any{"group": "admins", "users": []string{"alice", "bob"}}, func() bool {
 			m := f.proposed[0].GetSetGroupMembers()

@@ -18,7 +18,7 @@ network for its reachability. The guards come from ADR-0002: a server node has a
 - **Groups of users**: the operation `SetGroupMembers` exists (15). The CLI gets `magrathea admin group members
   <group> [<login> …]` (the complete list; the device members stay), `group list` shows the members. MCP:
   `list_groups` with the users and devices, `propose_group_users`. The TUI shows the members in the details of a
-  group; it has no edit action for them yet.
+  group; `u` sets the users (release 0.9.4).
 - **Groups of nodes**: a new operation `SetNodeGroups` (node, groups), risk class from the effects, plus high when
   a node gets a grant (116). The groups go into the operational certificate of the node; the node renews it at once
   when its groups change. Feature-gated. The groups of a node are `mg:member` and its groups; no `u:`.
@@ -53,3 +53,6 @@ network for its reachability. The guards come from ADR-0002: a server node has a
   `SetNodeStrictOutbound`, feature-gated, undo; state migration 10; `magrathea admin node strict-outbound`; `node
   list` shows it; the API port of the other nodes stays an outbound rule, because it is an inbound invariant of the
   nodes). the nodes in the views; strict outbound for nodes; the documentation.
+- 0.9.4: the gaps of the TUI and MCP: in the TUI, `m` (groups) and `o` (strict outbound) on a server node, `u`
+  (users) on a group; in MCP, `propose_node_groups` and `propose_node_strict_outbound`, and `list_server_nodes` with
+  the groups and strict outbound.

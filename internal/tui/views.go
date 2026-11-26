@@ -221,7 +221,7 @@ func (m *model) rows() []row {
 		}
 	case tabGroups:
 		for _, g := range m.data.groups {
-			rows = append(rows, row{cells: []string{g.GetName(), fmt.Sprint(g.GetMemberCount()), g.GetDescription()},
+			rows = append(rows, row{item: g, cells: []string{g.GetName(), fmt.Sprint(g.GetMemberCount()), g.GetDescription()},
 				details: protoDetails(g)})
 		}
 	case tabCerts:

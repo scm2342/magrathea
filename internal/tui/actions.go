@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"slices"
 	"time"
 
@@ -279,7 +280,11 @@ func (m *model) updatePrompt(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.prm = nil
-			return m, m.change(p.title(v), "", p.done(v)...)
+			ops := p.done(v)
+			if len(ops) == 0 { // done refused the input and set the notice
+				return m, nil
+			}
+			return m, m.change(p.title(v), "", ops...)
 		}
 	}
 	var cmd tea.Cmd
@@ -301,8 +306,7 @@ func (m *model) action(key string) tea.Cmd {
 			return nil
 		}
 		if d.GetServerNode() { // plan 26: a server node is a host, not a device
-			m.notice = d.GetName() + " is a server node: magrathea admin node groups|settings (the CLI)."
-			return nil
+			return m.nodeAction(key, d)
 		}
 		name, id := d.GetName(), d.GetId()
 		state := d.GetState()
@@ -347,6 +351,33 @@ func (m *model) action(key string) tea.Cmd {
 			return nil
 		}
 		return m.decide(d, key == "a")
+	case tabGroups:
+		g := m.selectedGroup()
+		if g == nil || key != "u" {
+			return nil
+		}
+		return m.openPrompt("Users of the group "+g.GetName()+" (logins, separated by spaces; - for none)",
+			listValue(g.GetUsers()), func(string) string { return "Users of the group " + g.GetName() },
+			func(v string) []*raftv1.Operation {
+				op := &raftv1.SetGroupMembers{GroupId: g.GetId()}
+				for _, login := range listInput(v) {
+					id := m.userID(login)
+					if id == "" {
+						m.notice = "No user " + login + "; nothing changed."
+						return nil
+					}
+					op.UserIds = append(op.UserIds, id)
+				}
+				// SetGroupMembers replaces both lists: the device members stay.
+				for _, name := range g.GetDevices() {
+					for _, d := range m.data.devices {
+						if d.GetName() == name && !d.GetServerNode() {
+							op.DeviceIds = append(op.DeviceIds, d.GetId())
+						}
+					}
+				}
+				return []*raftv1.Operation{admin.Op(op)}
+			})
 	case tabUsers:
 		u := m.selectedUser()
 		if u == nil {
@@ -372,8 +403,9 @@ func (m *model) action(key string) tea.Cmd {
 
 // actionKeys are the keys of the row actions of each tab, for the footer.
 var actionKeys = map[tab]string{
-	tabDevices: "a approve · x reject · R revoke · n rename",
+	tabDevices: "a approve · x reject · R revoke · n rename · server node: m groups · o strict outbound",
 	tabUsers:   "d disable · e enable",
+	tabGroups:  "u users",
 	tabChanges: "a approve · x reject",
 }
 
@@ -481,4 +513,90 @@ func (m *model) nextExit() tea.Cmd {
 type exitSetMsg struct {
 	selection string
 	err       error
+}
+
+// nodeAction is a row action on a server node of the device tab (plan 26): its groups (m, membership; g is the first
+// row) and strict outbound (o).
+// The device actions do not apply to a node.
+func (m *model) nodeAction(key string, d *apiv1.Device) tea.Cmd {
+	name, id := d.GetName(), d.GetId()
+	switch key {
+	case "m":
+		var own []string
+		for _, g := range d.GetGroups() {
+			if !strings.HasPrefix(g, "mg:") {
+				own = append(own, g)
+			}
+		}
+		return m.openPrompt("Groups of the server node "+name+" (separated by spaces; - for none)", listValue(own),
+			func(string) string { return "Groups of the server node " + name },
+			func(v string) []*raftv1.Operation {
+				op := &raftv1.SetNodeGroups{NodeId: id}
+				for _, g := range listInput(v) {
+					gid := m.groupID(g)
+					if gid == "" {
+						m.notice = "No group " + g + "; nothing changed."
+						return nil
+					}
+					op.GroupIds = append(op.GroupIds, gid)
+				}
+				return []*raftv1.Operation{admin.Op(op)}
+			})
+	case "o":
+		return m.openPrompt("Strict outbound rules of the server node "+name+" (on or off)", "on",
+			func(v string) string { return "Strict outbound of the server node " + name + ": " + v },
+			func(v string) []*raftv1.Operation {
+				if v != "on" && v != "off" {
+					m.notice = "Strict outbound: on or off; nothing changed."
+					return nil
+				}
+				return []*raftv1.Operation{admin.Op(&raftv1.SetNodeStrictOutbound{NodeId: id, Strict: v == "on"})}
+			})
+	case "a", "x", "R", "n":
+		m.notice = name + " is a server node, not a device: m groups · o strict outbound."
+	}
+	return nil
+}
+
+func (m *model) selectedGroup() *apiv1.Group {
+	rows := m.rows()
+	c := m.cursor[m.active]
+	if c < 0 || c >= len(rows) {
+		return nil
+	}
+	g, _ := rows[c].item.(*apiv1.Group)
+	return g
+}
+
+func (m *model) groupID(name string) string {
+	for _, g := range m.data.groups {
+		if g.GetName() == name {
+			return g.GetId()
+		}
+	}
+	return ""
+}
+
+func (m *model) userID(login string) string {
+	for _, u := range m.data.users {
+		if u.GetLogin() == login {
+			return u.GetId()
+		}
+	}
+	return ""
+}
+
+// listValue is a list for a prompt ("-" for none); listInput reads it back.
+func listValue(l []string) string {
+	if len(l) == 0 {
+		return "-"
+	}
+	return strings.Join(l, " ")
+}
+
+func listInput(v string) []string {
+	if strings.TrimSpace(v) == "-" {
+		return nil
+	}
+	return strings.Fields(strings.ReplaceAll(v, ",", " "))
 }

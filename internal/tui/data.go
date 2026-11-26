@@ -131,7 +131,12 @@ func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
 	case tabUsers, tabChanges: // the changes show the logins of the authors
 		s.users, err = b.Users(ctx)
 		note("users", err)
-	case tabGroups:
+	case tabGroups: // the users: for the key u (plan 26)
+		s.groups, err = b.Groups(ctx)
+		note("groups", err)
+		s.users, err = b.Users(ctx)
+		note("users", err)
+	case tabDevices: // the groups: for the key g of a server node (plan 26)
 		s.groups, err = b.Groups(ctx)
 		note("groups", err)
 	case tabPolicy:

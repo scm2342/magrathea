@@ -699,7 +699,8 @@ configuration of an MCP client:
   nothing changes).
 - Propose tools: `propose_policy`, `propose_device_groups`, `propose_device_approve`, `propose_device_revoke`,
   `propose_device_rename`, `propose_dns_record_add`, `propose_dns_record_remove`, and from release 0.7
-  `propose_route`, `propose_route_remove`, `propose_exit_node`, `propose_exit_offer`, and from 0.8 `propose_setting`.
+  `propose_route`, `propose_route_remove`, `propose_exit_node`, `propose_exit_offer`, from 0.8 `propose_setting`,
+  from 0.9.2 `propose_group_users`, and from 0.9.4 `propose_node_groups` and `propose_node_strict_outbound`.
   A proposal changes nothing: it
   waits until you review and approve it with `magrathea change show <ID>` and `magrathea change approve <ID>`, or
   in the TUI (view Changes). The AI can not approve it. The proposal shows where it comes from (`mcp: <client
@@ -733,7 +734,9 @@ terminal.
 - Keys: `1` … `8` or `tab` select a view, `j`/`k` move, `enter` shows the details, `/` filters, `r` refreshes (else
   every 5 seconds), `?` shows the help, `q` stops.
 - Actions: in Devices, `a` approves a pending or quarantined device (compare the verification code), `x` rejects
-  it, `R` revokes a device and `n` renames it. In Users, `d` disables and `e` enables a user. Each action shows
+  it, `R` revokes a device and `n` renames it; on a server node (release 0.9.4), `m` sets its groups and `o` its
+  strict outbound rules. In Groups, `u` sets the users of a group. In Users, `d` disables and `e` enables a user.
+  Each action shows
   the review first (risk class and effects); `y` applies it, `n` cancels. When the change needs a step-up, the TUI
   asks for the password and the TOTP code. A change that needs a second admin becomes a proposal.
 - In Changes, `a` approves and `x` rejects a proposal of another user, after its review. A rejection needs no

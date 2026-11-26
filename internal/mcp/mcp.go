@@ -126,6 +126,10 @@ func NewServer(b Backend, o Options) *mcp.Server {
 		t.proposeDeviceGroups)
 	addPropose(s, t, "propose_group_users", "Propose the users of a group (the complete list; each device of a user"+
 		" gets the group). The device members stay."+proposeNote, false, t.proposeGroupUsers)
+	addPropose(s, t, "propose_node_groups", "Propose the groups of a server node (the complete list; plan 26). A server"+
+		" node has a CA key: a grant on it through a group has the risk class high."+proposeNote, false, t.proposeNodeGroups)
+	addPropose(s, t, "propose_node_strict_outbound", "Propose strict outbound rules for a server node (on: it opens"+
+		" connections only to the hosts that accept it; plan 26)."+proposeNote, false, t.proposeNodeStrict)
 	addPropose(s, t, "propose_device_approve", "Propose the approval of a pending or quarantined device. The human must"+
 		" compare the verification code."+proposeNote, false, t.proposeApprove)
 	addPropose(s, t, "propose_device_revoke", "Propose the revocation of a device (it can not be rolled back)."+proposeNote,
@@ -543,6 +547,9 @@ type ServerNode struct {
 	Leader      bool   `json:"leader,omitempty"`
 	Version     string `json:"version,omitempty"`
 	Credentials bool   `json:"credential_node,omitempty"`
+	// Plan 26: the groups of the admin and strict outbound rules.
+	Groups         []string `json:"groups"`
+	StrictOutbound bool     `json:"strict_outbound,omitempty"`
 }
 
 // ServerNodes is the result of list_server_nodes.
@@ -563,7 +570,8 @@ func (t *tools) serverNodes(ctx context.Context, _ none) (ServerNodes, error) {
 		Warnings: r.GetWarnings()}
 	for _, n := range r.GetNodes() {
 		out.Nodes = append(out.Nodes, ServerNode{Name: n.GetName(), Role: n.GetRole(), Raft: n.GetRaft(),
-			Leader: n.GetLeader(), Version: n.GetVersion(), Credentials: n.GetCredentials()})
+			Leader: n.GetLeader(), Version: n.GetVersion(), Credentials: n.GetCredentials(), Groups: nonNil(n.GetGroups()),
+			StrictOutbound: n.GetStrictOutbound()})
 	}
 	if rec := r.GetRecommendation(); rec != nil {
 		out.Recommendation = fmt.Sprintf("promote %s: %s", rec.GetPromote(), rec.GetReason())
@@ -731,6 +739,55 @@ func (t *tools) proposeGroupUsers(ctx context.Context, in GroupUsers) ([]*raftv1
 		return nil, err
 	}
 	return []*raftv1.Operation{admin.Op(op)}, nil
+}
+
+// namedNodeID returns the ID of the active server node with the name (not the first node for an empty name, as
+// nodeID: a change needs a named node).
+func (t *tools) namedNodeID(ctx context.Context, name string) (string, error) {
+	r, err := t.b.Nodes(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, n := range r.GetNodes() {
+		if n.GetName() == name {
+			return n.GetId(), nil
+		}
+	}
+	return "", fmt.Errorf("no server node %q", name)
+}
+
+type NodeGroups struct {
+	Node   string   `json:"node" jsonschema:"the name of the server node"`
+	Groups []string `json:"groups" jsonschema:"the names of all groups of the node (the complete list)"`
+}
+
+func (t *tools) proposeNodeGroups(ctx context.Context, in NodeGroups) ([]*raftv1.Operation, error) {
+	id, err := t.namedNodeID(ctx, in.Node)
+	if err != nil {
+		return nil, err
+	}
+	op := &raftv1.SetNodeGroups{NodeId: id}
+	for _, g := range in.Groups {
+		gid, err := t.b.GroupID(ctx, g)
+		if err != nil {
+			return nil, err
+		}
+		op.GroupIds = append(op.GroupIds, gid)
+	}
+	return []*raftv1.Operation{admin.Op(op)}, nil
+}
+
+type NodeStrict struct {
+	Node   string `json:"node" jsonschema:"the name of the server node"`
+	Strict bool   `json:"strict" jsonschema:"true: strict outbound rules; false: outbound to any host"`
+}
+
+func (t *tools) proposeNodeStrict(ctx context.Context, in NodeStrict) ([]*raftv1.Operation, error) {
+	id, err := t.namedNodeID(ctx, in.Node)
+	if err != nil {
+		return nil, err
+	}
+	return []*raftv1.Operation{admin.Op(&raftv1.SetNodeStrictOutbound{NodeId: id, Strict: in.Strict})}, nil
 }
 
 type DeviceName struct {

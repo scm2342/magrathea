@@ -36,6 +36,7 @@ type fake struct {
 	changes  []*apiv1.GetChangeSetResponse
 	nodes    *apiv1.ListNodesResponse
 	users    []*apiv1.User
+	groups   []*apiv1.Group
 	calls    []string
 	risk     apiv1.RiskClass     // of each review; default medium
 	prepared []*raftv1.Operation // the operations of the last Prepare
@@ -187,7 +188,7 @@ func (f *fake) auth(what string) error {
 
 func (f *fake) Hosts(context.Context) ([]*apiv1.Device, error) { return f.devices, f.auth("devices") }
 func (f *fake) Users(context.Context) ([]*apiv1.User, error)   { return f.users, f.auth("users") }
-func (f *fake) Groups(context.Context) ([]*apiv1.Group, error) { return nil, f.auth("groups") }
+func (f *fake) Groups(context.Context) ([]*apiv1.Group, error) { return f.groups, f.auth("groups") }
 func (f *fake) Policy(context.Context) (*apiv1.GetPolicyResponse, error) {
 	return &apiv1.GetPolicyResponse{Text: "allow group:eng -> group:servers port 22\n", Revision: 7}, f.auth("policy")
 }
@@ -763,13 +764,48 @@ func TestLoginEcho(t *testing.T) {
 func TestServerNodeRow(t *testing.T) {
 	f := adminFake(t)
 	f.devices = append(f.devices, &apiv1.Device{Name: "n1", Id: "nod_1", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE,
-		Owner: "server node", Ip4: "10.87.0.1", ServerNode: true})
+		Owner: "server node", Ip4: "10.87.0.1", ServerNode: true, Groups: []string{"mg:member"}})
+	f.groups = []*apiv1.Group{{Id: "grp_web", Name: "web"}, {Id: "grp_backup", Name: "backup"}}
 	m := loggedIn(t, f)
 	keys(t, m, "2")
 	wantScreen(t, m, "active, server node")
 	keys(t, m, "j", "j", "j", "R")
-	wantScreen(t, m, "n1 is a server node")
+	wantScreen(t, m, "n1 is a server node, not a device")
 	if len(f.prepared) != 0 {
 		t.Fatalf("operations for a server node: %v", f.prepared)
+	}
+	// m: the groups of the node (the IDs from the group list; not mg:member); an unknown group changes nothing.
+	keys(t, m, "m")
+	wantScreen(t, m, "Groups of the server node n1")
+	keys(t, m, "ctrl+u", "web nope", "enter")
+	wantScreen(t, m, "No group nope; nothing changed.")
+	keys(t, m, "m", "ctrl+u", "web backup", "enter")
+	wantScreen(t, m, "Groups of the server node n1", "Apply this change?")
+	if op := f.prepared[0].GetSetNodeGroups(); op.GetNodeId() != "nod_1" || strings.Join(op.GetGroupIds(), ",") != "grp_web,grp_backup" {
+		t.Fatalf("operations %v", f.prepared)
+	}
+	keys(t, m, "n")
+	// o: strict outbound.
+	keys(t, m, "o", "ctrl+u", "off", "enter")
+	if op := f.prepared[0].GetSetNodeStrictOutbound(); op.GetNodeId() != "nod_1" || op.GetStrict() {
+		t.Fatalf("operations %v", f.prepared)
+	}
+}
+
+// TestGroupUsers (plan 26): u in the group tab sets the users of a group; the device members stay.
+func TestGroupUsers(t *testing.T) {
+	f := adminFake(t)
+	f.devices[1].Id = "dev_laptop"
+	f.groups = []*apiv1.Group{{Id: "grp_admins", Name: "admins", Users: []string{"alice"}, Devices: []string{"laptop"}}}
+	m := loggedIn(t, f)
+	keys(t, m, "4")
+	wantScreen(t, m, "u users")
+	keys(t, m, "u")
+	wantScreen(t, m, "Users of the group admins", "alice")
+	keys(t, m, "ctrl+u", "alice bob", "enter")
+	op := f.prepared[0].GetSetGroupMembers()
+	if op.GetGroupId() != "grp_admins" || strings.Join(op.GetUserIds(), ",") != "usr_alice,usr_bob" ||
+		strings.Join(op.GetDeviceIds(), ",") != "dev_laptop" {
+		t.Fatalf("operations %v", f.prepared)
 	}
 }
