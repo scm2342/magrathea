@@ -21,3 +21,27 @@ func TestPrintTOTP(t *testing.T) {
 		t.Errorf("pipe:\n%s", pipe.String())
 	}
 }
+
+// TestNewSecret: in a terminal, a new password two times; two different entries are refused. Without a terminal
+// (automation), one line.
+func TestNewSecret(t *testing.T) {
+	tty := func(entries ...string) *prompter {
+		p := newPrompter(strings.NewReader(""), &bytes.Buffer{})
+		p.password = func() ([]byte, error) {
+			e := entries[0]
+			entries = entries[1:]
+			return []byte(e), nil
+		}
+		return p
+	}
+	if s, err := newSecret(tty("a long password", "a long password"), "", "New password"); err != nil || s != "a long password" {
+		t.Errorf("same: %q %v", s, err)
+	}
+	if _, err := newSecret(tty("a long password", "a long passwort"), "", "New password"); err == nil {
+		t.Error("two different entries accepted")
+	}
+	if s, err := newSecret(newPrompter(strings.NewReader("from a pipe\n"), &bytes.Buffer{}), "", "New password"); err != nil ||
+		s != "from a pipe" {
+		t.Errorf("pipe: %q %v", s, err)
+	}
+}

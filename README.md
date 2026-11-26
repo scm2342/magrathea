@@ -314,7 +314,7 @@ magrathea login
 magrathea whoami
 ```
 
-- `credential setup`: asks for a new password (at least 12 characters), shows a TOTP account for your
+- `credential setup`: asks for a new password (at least 12 characters; two times), shows a TOTP account for your
   authenticator app (in a terminal as a QR code, and always as an `otpauth://` link and as a secret) and asks for a
   code from the app. The QR code needs a terminal with about 25 lines and 50 columns, and a dark background. Then
   it shows 10 **recovery codes**: keep them offline; each one works once (`magrathea login -recovery`).

@@ -125,19 +125,23 @@ func printTOTP(w io.Writer, uri, secret string, tty bool) {
 
 // prompter reads secrets: from the terminal without echo, else one line each from stdin (automation).
 type prompter struct {
-	raw io.Reader
-	in  *bufio.Reader
-	out io.Writer
+	in       *bufio.Reader
+	out      io.Writer
+	password func() ([]byte, error) // a terminal: reads without echo; nil: no terminal (one line each)
 }
 
 func newPrompter(stdin io.Reader, out io.Writer) *prompter {
-	return &prompter{raw: stdin, in: bufio.NewReader(stdin), out: out}
+	p := &prompter{in: bufio.NewReader(stdin), out: out}
+	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+		p.password = func() ([]byte, error) { return term.ReadPassword(int(f.Fd())) }
+	}
+	return p
 }
 
 func (p *prompter) secret(label string) (string, error) {
 	fmt.Fprint(p.out, label+": ")
-	if f, ok := p.raw.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
-		b, err := term.ReadPassword(int(f.Fd()))
+	if p.password != nil {
+		b, err := p.password()
 		fmt.Fprintln(p.out)
 		return string(b), err
 	}
@@ -146,6 +150,23 @@ func (p *prompter) secret(label string) (string, error) {
 		return "", fmt.Errorf("%s: %w", strings.ToLower(label), err)
 	}
 	return strings.TrimRight(line, "\r\n"), nil
+}
+
+// newSecret reads a new secret (a new password): from the file, or in a terminal two times (a typing error would
+// make it useless), else one line (automation).
+func newSecret(p *prompter, file, label string) (string, error) {
+	first, err := fromFileOr(p, file, label)
+	if err != nil || file != "" || p.password == nil {
+		return first, err
+	}
+	second, err := p.secret("The same " + strings.ToLower(label[:1]) + label[1:] + " again")
+	if err != nil {
+		return "", err
+	}
+	if first != second {
+		return "", errors.New("the two entries are not the same; nothing changed")
+	}
+	return first, nil
 }
 
 func fromFileOr(p *prompter, file, label string) (string, error) {
@@ -256,7 +277,7 @@ func authMain(cmd string, args []string, stdin io.Reader, stdout, stderr io.Writ
 		var cr admin.Credentials
 		what := fs.Arg(0)
 		if what == "setup" || what == "password" {
-			if cr.Password, err = fromFileOr(p, *passFile, "New password"); err != nil {
+			if cr.Password, err = newSecret(p, *passFile, "New password"); err != nil {
 				return fail(err)
 			}
 			if len(cr.Password) < credential.MinPassword {
