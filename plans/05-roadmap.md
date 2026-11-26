@@ -193,6 +193,7 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   configuration (ADR-0036, plan 25, questions 111 to 115). Phase 5 starts with release 0.10.
 - Done: the gate, both ways (the public key of the device; the key of the CLI), `nebula.yml`, the QR codes, the
   marks in the views; VM test `unmanaged` with the Nebula of nixpkgs.
+- Release 0.9.1: the policy selector `node:<name>` for the server nodes (question 116, 17).
 
 ## Phase 5 – Android client
 - Spikes first: gomobile build of the Nebula core; exit node with `VpnService.protect()`; the signing key in the

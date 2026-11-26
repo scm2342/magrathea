@@ -26,6 +26,7 @@ const (
 	KindGroup  = "group"
 	KindUser   = "user"
 	KindDevice = "device"
+	KindNode   = "node"  // a server node, by its name (plans/17, question 116)
 	KindRoute  = "route" // only a destination: the networks of a route, through its gateways (plans/24)
 	KindExit   = "exit"  // only a destination: the public address ranges through an exit node (plans/24)
 )
@@ -219,7 +220,7 @@ func parseSelector(s string, destination bool) (Selector, error) {
 		return Selector{}, fmt.Errorf("selector %q: expected any or kind:name", s)
 	}
 	switch kind {
-	case KindGroup, KindUser, KindDevice:
+	case KindGroup, KindUser, KindDevice, KindNode:
 	case KindRoute, KindExit:
 		if !destination {
 			return Selector{}, fmt.Errorf("selector %q: %s is only permitted after to", s, kind)

@@ -13,8 +13,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// The feature gate (plans/23, question 97). A feature is a command version ("cmd/<type>/<version>") or an
-// operation of a change set ("op/<field number>"). A feature is enabled when it is in baseFeatures, or when each
+// The feature gate (plans/23, question 97). A feature is a command version ("cmd/<type>/<version>"), an
+// operation of a change set ("op/<field number>") or a part of the policy language ("policy/<name>"). A feature is enabled when it is in baseFeatures, or when each
 // active server node reported it (ReportNodeVersion). The FSM checks the gate with the replicated state only, thus
 // all nodes, old and new, get the same result:
 //   - not enabled: each node rejects the entry (also a node that knows the feature);
@@ -42,6 +42,13 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 	9: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 17: true, 18: true, 19: true, 20: true, 21: true, 22: true, 23: true, 24: true, 25: true,
 	26: true, 27: true, 28: true, 29: true, 30: true, 31: true, 32: true, 33: true, 34: true}
 
+// policyFeatures are the parts of the policy language after release 0.6 that are not an operation: a node of an
+// older release rejects a policy that uses them.
+var policyFeatures = []string{featurePolicyNode}
+
+// featurePolicyNode: the selector node:<name> (plans/17, question 116).
+const featurePolicyNode = "policy/node"
+
 func featureCmd(t raftv1.CommandType, v uint32) string { return fmt.Sprintf("cmd/%d/%d", int32(t), v) }
 
 func featureOp(n protowire.Number) string { return fmt.Sprintf("op/%d", n) }
@@ -57,6 +64,7 @@ func Features() []string {
 	for n := range knownOps {
 		out = append(out, featureOp(n))
 	}
+	out = append(out, policyFeatures...)
 	slices.Sort(out)
 	return out
 }

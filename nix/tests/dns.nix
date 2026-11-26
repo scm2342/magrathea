@@ -1,7 +1,8 @@
 # Release 0.4 (plans/21): the overlay DNS with systemd-resolved. A server node, the laptop of the owner and a
 # server db (a device of a profile). The laptop resolves the names of the zone through resolved, the polkit rule
 # and the stub resolver of the agent; the view follows the policy; admin records; the names resolve also without
-# the server node; a restart of Nebula sets the link DNS again.
+# the server node; a restart of Nebula sets the link DNS again. The selector node: (question 116) opens a port on
+# the server node for one user.
 { magratheaModule, magrathea }:
 let
   common = {
@@ -154,6 +155,16 @@ in
             laptop.wait_until_succeeds("ip link show mg0", timeout=60)
             resolves(laptop, "db.home.internal", db_ip, timeout=60)
             show("laptop nebula log", laptop.succeed("journalctl -u magrathea-nebula --no-pager | grep -i resolved | tail -n 5"))
+
+        with subtest("node: in the policy (question 116): the laptop reaches the server node, db does not"):
+            laptop.fail("ping -c 2 -W 2 10.87.0.1")
+            laptop.succeed("printf 'allow from user:alice to device:db tcp/22\\nallow from user:alice to node:n1 icmp\\n' "
+                           "> /tmp/policy.mgpolicy")
+            out = alice("admin -yes policy set /tmp/policy.mgpolicy")
+            show("policy set with node:n1", out)
+            assert "Review: risk high" in out and "server node n1 (a CA host)" in out, out
+            laptop.wait_until_succeeds("ping -c 1 -W 2 10.87.0.1", timeout=60)
+            db.fail("ping -c 2 -W 2 10.87.0.1")
     except Exception:
         diagnose()
         raise

@@ -28,7 +28,7 @@ const LargeEffect = 50
 
 // Names are the groups, users (logins) and devices that exist. Check uses them.
 type Names struct {
-	Groups, Users, Devices, Routes, Exits map[string]bool
+	Groups, Users, Devices, Routes, Exits, Nodes map[string]bool
 }
 
 // Check reports references to groups, users or devices that do not exist (plans/17: this finds typing errors).
@@ -48,6 +48,8 @@ func (p *Policy) Check(n Names) error {
 				known = n.Users[s.Name]
 			case KindDevice:
 				known = n.Devices[s.Name]
+			case KindNode:
+				known = n.Nodes[s.Name]
 			case KindRoute:
 				known = n.Routes[s.Name]
 			case KindExit:
@@ -68,6 +70,7 @@ func (p *Policy) Check(n Names) error {
 type Host struct {
 	ID       string   // device ID or node ID
 	Device   string   // device name (DNS label); empty for a node
+	Node     string   // node name (DNS label); empty for a device
 	CertName string   // name of the operational certificate (plans/02: the FQDN)
 	Groups   []string // groups of the operational certificate (with mg:member and u:<owner>)
 	// Operational: the host has an operational certificate (an active device, or a node). Other hosts have only
@@ -216,6 +219,7 @@ type Output struct {
 type compiled struct {
 	m        *Model
 	byDevice map[string]*Host
+	byNode   map[string]*Host
 	byID     map[string]*Host
 	routes   map[string]*Route
 	out      *Output
@@ -229,7 +233,7 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 	if err := validateModel(m); err != nil {
 		return nil, err
 	}
-	c := &compiled{m: m, byDevice: map[string]*Host{}, byID: map[string]*Host{}, routes: map[string]*Route{},
+	c := &compiled{m: m, byDevice: map[string]*Host{}, byNode: map[string]*Host{}, byID: map[string]*Host{}, routes: map[string]*Route{},
 		out: &Output{Hosts: map[string]*HostConfig{}}, warn: map[string]bool{}}
 	inbound := map[string]map[FirewallRule]bool{}
 	for i := range m.Hosts {
@@ -238,6 +242,9 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 		c.byID[h.ID] = h
 		if h.Device != "" {
 			c.byDevice[h.Device] = h
+		}
+		if h.Server && h.Node != "" {
+			c.byNode[h.Node] = h
 		}
 	}
 	for i := range m.Routes {
@@ -418,6 +425,13 @@ func (c *compiled) source(s Selector, line int) (FirewallRule, bool) {
 		return FirewallRule{Group: s.Name}, true
 	case KindUser:
 		return FirewallRule{Group: userPrefix + s.Name}, true
+	case KindNode:
+		h := c.byNode[s.Name]
+		if h == nil {
+			c.warnf("line %d: server node %s is not active; the rule does not apply to it", line, s.Name)
+			return FirewallRule{}, false
+		}
+		return FirewallRule{Host: h.CertName}, true
 	}
 	h := c.byDevice[s.Name]
 	if h == nil || !h.Operational {
@@ -535,6 +549,10 @@ func matchesAny(sels []Selector, h *Host) bool {
 			}
 		case KindDevice:
 			if h.Device == s.Name {
+				return true
+			}
+		case KindNode:
+			if h.Server && h.Node == s.Name {
 				return true
 			}
 		}

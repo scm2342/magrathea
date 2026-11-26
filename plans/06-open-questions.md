@@ -304,7 +304,9 @@ with the context.
 
 ### Questions from real use
 
-116. **Policy rules for the server nodes** (17, 08 G7): a server node is not a device. Its operational certificate
+116. ~~Policy rules for the server nodes~~ (17, 08 G7): **Decision (2026-11-26):** a selector `node:<name>`, as source
+     and destination; a rule that opens a port on a server node has the risk class high and a warning (a CA host,
+     ADR-0002); a feature gate; release 0.9.1. The question: a server node is not a device. Its operational certificate
      has only `mg:member`, so the policy can select it only with `any` (that also selects all devices). An admin
      who runs services on a server node (a lighthouse) can not allow them for some users only. The options:
      (a) a selector `node:<name>` (the node name, as in `<node>.<zone>`), as source and destination; (b) a system

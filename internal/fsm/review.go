@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
+	"strconv"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/policy"
@@ -139,8 +141,43 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 			warnings = append(warnings, "policy "+w)
 		}
 	}
-	return &Review{Effects: eff, Risk: max(c.operationsRisk(ops), effectsRisk(eff, len(after.model.Hosts))),
-		Warnings: warnings}, undo, reversible, nil
+	risk := max(c.operationsRisk(ops), effectsRisk(eff, len(after.model.Hosts)))
+	if nw := serverNodeGrants(eff, after.model); len(nw) > 0 {
+		warnings = append(warnings, nw...)
+		risk = max(risk, RiskHigh)
+	}
+	return &Review{Effects: eff, Risk: risk, Warnings: warnings}, undo, reversible, nil
+}
+
+// serverNodeGrants are the warnings for added grants on a server node (question 116): a server node has a CA key,
+// thus each open port is a larger attack surface (ADR-0002). The API port is an invariant (08 G7), not a grant of
+// the policy.
+func serverNodeGrants(eff *policy.Effects, m *policy.Model) []string {
+	api := strconv.Itoa(int(m.APIPort))
+	nodes := map[string]string{}
+	for _, h := range m.Hosts {
+		if h.Server {
+			nodes[h.ID] = h.Node
+		}
+	}
+	var out []string
+	for _, g := range eff.Added {
+		name, ok := nodes[g.Host]
+		if !ok || (g.Proto == policy.ProtoTCP && g.Port == api &&
+			(g.Principal == "group:"+policy.GroupMember || g.Principal == "group:"+policy.GroupBootstrap)) {
+			continue
+		}
+		if name == "" {
+			name = g.Host
+		}
+		port := g.Proto
+		if g.Port != "" {
+			port += "/" + g.Port
+		}
+		out = append(out, fmt.Sprintf("server node %s (a CA host) accepts %s %s: a larger attack surface of the CA",
+			name, g.Principal, port))
+	}
+	return out
 }
 
 // operationsRisk is the highest risk class of the operations (plans/19).

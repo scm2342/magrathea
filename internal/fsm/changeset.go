@@ -322,8 +322,18 @@ func (c *changeSet) checkPolicy(ctx context.Context) error {
 			return reject("policy: %s: needs a newer Magrathea on the nodes %s", kind, strings.Join(lack, ", "))
 		}
 	}
+	// node: (question 116) is not an operation: a feature of the policy language.
+	if p.Uses(policy.KindNode) {
+		lack, err := featureLack(ctx, c.apply, featurePolicyNode)
+		if err != nil {
+			return err
+		}
+		if len(lack) > 0 {
+			return reject("policy: node: needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
+		}
+	}
 	names := policy.Names{Groups: map[string]bool{}, Users: map[string]bool{}, Devices: map[string]bool{},
-		Routes: map[string]bool{}, Exits: map[string]bool{}}
+		Routes: map[string]bool{}, Exits: map[string]bool{}, Nodes: map[string]bool{}}
 	for _, q := range []struct {
 		set   map[string]bool
 		query string
@@ -333,6 +343,7 @@ func (c *changeSet) checkPolicy(ctx context.Context) error {
 		{names.Devices, `SELECT name FROM devices WHERE network_id = ? AND state <> 'revoked'`},
 		{names.Routes, `SELECT name FROM routes WHERE network_id = ?`},
 		{names.Exits, `SELECT name FROM exit_nodes WHERE network_id = ?`},
+		{names.Nodes, `SELECT name FROM nodes WHERE network_id = ? AND state = 'active'`},
 	} {
 		rows, err := c.tx.QueryContext(ctx, q.query, c.net.id)
 		if err != nil {

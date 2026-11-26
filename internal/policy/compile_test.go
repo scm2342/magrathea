@@ -223,6 +223,8 @@ func specAllows(p *Policy, m *Model, src, dst *Host, pr probe) bool {
 				srcOK = srcOK || slices.Contains(src.Groups, "u:"+s.Name)
 			case KindDevice:
 				srcOK = srcOK || src.Device == s.Name
+			case KindNode:
+				srcOK = srcOK || (src.Server && src.Node == s.Name)
 			}
 		}
 		if !srcOK {
@@ -251,7 +253,7 @@ func randomModel(r *rand.Rand) *Model {
 	for i := range n {
 		h := Host{ID: fmt.Sprintf("h%02d", i), Operational: r.IntN(4) != 0, StrictOutbound: r.IntN(3) == 0}
 		if i == 0 || r.IntN(5) == 0 {
-			h.Server, h.Operational = true, true
+			h.Server, h.Operational, h.Node = true, true, fmt.Sprintf("n%d", i)
 		} else {
 			h.Device = fmt.Sprintf("d%d", i)
 		}
@@ -273,9 +275,13 @@ func randomModel(r *rand.Rand) *Model {
 }
 
 func randomSelector(r *rand.Rand) string {
-	switch r.IntN(5) {
+	switch r.IntN(6) {
 	case 0:
 		return "any"
+	case 4:
+		return fmt.Sprintf("node:n%d", r.IntN(11)) // also names of devices and of no host
+	case 5:
+		return fmt.Sprintf("device:n%d", r.IntN(11)) // a device selector never matches a node
 	case 1, 2:
 		return "group:" + append(groupPool, "zz")[r.IntN(len(groupPool)+1)]
 	case 3:
@@ -449,5 +455,50 @@ func TestExplain(t *testing.T) {
 	// nas has strict outbound rules: it answers only what its peers admit from it.
 	if e := Explain(p, m, out, "dev_nas", "dev_laptop", "tcp", 22); e.Allowed {
 		t.Errorf("nas -> laptop: %+v", e)
+	}
+}
+
+// TestNodeSelector (question 116): node:<name> selects a server node as destination and as source, and never a
+// device; Check knows the node names.
+func TestNodeSelector(t *testing.T) {
+	m := homeModel()
+	m.Hosts[0].Node = "n1"
+	p, err := Parse("allow from user:alice to node:n1 tcp/443\nallow from node:n1 to device:db tcp/5432\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Check(Names{Users: map[string]bool{"alice": true}, Devices: map[string]bool{"db": true}}); err == nil ||
+		!strings.Contains(err.Error(), "node:n1 does not exist") {
+		t.Errorf("check without the node: %v", err)
+	}
+	if err := p.Check(Names{Users: map[string]bool{"alice": true}, Devices: map[string]bool{"db": true},
+		Nodes: map[string]bool{"n1": true}}); err != nil {
+		t.Errorf("check: %v", err)
+	}
+	out, err := Compile(p, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := FirewallRule{Port: "443", Proto: ProtoTCP, Group: "u:alice"}
+	if !slices.Contains(out.Hosts["nod_1"].Firewall.Inbound, want) {
+		t.Errorf("node inbound: %v", out.Hosts["nod_1"].Firewall.Inbound)
+	}
+	for id, hc := range out.Hosts {
+		if id != "nod_1" && slices.Contains(hc.Firewall.Inbound, want) {
+			t.Errorf("%s got the rule of the node", id)
+		}
+	}
+	if !slices.Contains(out.Hosts["dev_db"].Firewall.Inbound, FirewallRule{Port: "5432", Proto: ProtoTCP, Host: "n1.home.internal"}) {
+		t.Errorf("db inbound: %v", out.Hosts["dev_db"].Firewall.Inbound)
+	}
+	// A node that is not active: the rule does not apply, with a warning.
+	m.Hosts[0].Node = "other"
+	if out, err = Compile(p, m); err != nil || !slices.ContainsFunc(out.Warnings, func(w string) bool {
+		return strings.Contains(w, "server node n1 is not active")
+	}) {
+		t.Errorf("warnings %v, %v", out.Warnings, err)
+	}
+	if _, err := Parse("allow from any to node:N1 icmp\n"); err == nil {
+		t.Error("node:N1 parsed")
 	}
 }

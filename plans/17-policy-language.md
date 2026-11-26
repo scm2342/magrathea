@@ -16,6 +16,7 @@ selectors = selector { "," selector }
 selector  = "any" | kind ":" name
 kind      = "group" | "user" | "device"                 (Phase 1)
           | "route" | "exit"                            (Phase 4; only after "to")
+          | "node"                                      (release 0.9.1, question 116)
           | "tag"                                       (reserved)
 ports     = port_item { "," port_item }
 port_item = "any" | "icmp" | proto "/" range | range    (a bare range uses the proto of the item before it)
@@ -40,6 +41,7 @@ allow from group:ops to group:db tcp/5432, udp/53, icmp
 | `group:g` | devices whose operational certificate has group `g` | devices with group `g` |
 | `user:u` | all devices of user `u` (group `u:u`) | all devices of user `u` |
 | `device:d` | the device `d` (its certificate name) | the device `d` |
+| `node:n` | the server node `n` (its certificate name) | the server node `n` |
 | `any` | **each device with an operational certificate** (group `mg:member`) | each device |
 
 - **`any` never means Nebula `host: any`.** Nebula `any` also matches the bootstrap certificates of quarantined
@@ -55,6 +57,11 @@ allow from group:ops to group:db tcp/5432, udp/53, icmp
 - `device:d` as a source matches only an operational certificate of `d`. If `d` has none (pending, quarantined,
   suspended), the rule does not apply to it, and the compiler warns. The bootstrap certificate has the device ID
   as its name (02); thus `host: <FQDN>` never matches a bootstrap certificate.
+- `node:n` (release 0.9.1, question 116) selects a server node by its name (`<node>.<zone>` in the DNS); a node
+  is never a device, so `device:` never selects it. The FSM accepts it only when all server nodes report the
+  feature `policy/node`, and only for an active node. A grant on a server node (also from `to any`; not the
+  invariant of the API port) has the risk class high, and the review warns: the node has a CA key, so each open
+  port makes the attack surface of the CA larger (ADR-0002).
 - `tag:` gives the error "not available in this version" until its phase. `route:` and `exit:` are available
   from release 0.7 (24); they are destinations only, and the FSM accepts them only when all server nodes have
   release 0.7 (release 0.6 does not parse them).

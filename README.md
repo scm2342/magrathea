@@ -377,6 +377,10 @@ asks for a confirmation (`-yes`: no question). Then it makes a signed change set
 firewall for each device. The agents apply it in some seconds. Refer to [plan 17](plans/17-policy-language.md) for the
 policy language (users, devices, groups, port lists and ranges).
 
+A server node is not a device. To allow a service on a server node (for example on the lighthouse), use
+`node:<name>` (release 0.9.1): `allow from user:alice to node:n1 tcp/443`. Each grant on a server node has the risk
+class high: the node has a CA key.
+
 A change of the configuration of more than 20 hosts goes first to some canaries (5 % of the hosts, service devices
 first). The other hosts get it when the canaries are healthy (at least 2 minutes, at most 10). When a canary goes
 back to its last configuration, the rollout stops: `magrathea admin rollout status` shows it, and `magrathea admin

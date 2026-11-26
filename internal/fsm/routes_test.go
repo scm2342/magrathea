@@ -162,3 +162,42 @@ func TestRouteWarnings(t *testing.T) {
 		t.Errorf("warnings: %q", rv.Warnings)
 	}
 }
+
+// TestNodePolicy (question 116): node: needs the feature of all nodes; the node must exist; a grant on a server node
+// has the risk class high and a warning, also from any; a rule only from a node is medium.
+func TestNodePolicy(t *testing.T) {
+	n := newAdminNet(t)
+	var node string
+	if err := n.db.QueryRow(`SELECT name FROM nodes LIMIT 1`).Scan(&node); err != nil {
+		t.Fatal(err)
+	}
+	set := func(text string) []*raftv1.Operation { return ops(&raftv1.SetPolicy{Text: text}) }
+	wantReject(t, n.apply(n.changeSet(n.owner, set("allow from any to node:"+node+" tcp/443\n"), nil)),
+		"node: needs a newer Magrathea")
+	n.enableAll()
+	wantReject(t, n.apply(n.changeSet(n.owner, set("allow from any to node:nope tcp/443\n"), nil)),
+		"node:nope does not exist")
+	for _, text := range []string{"allow from any to node:" + node + " tcp/443\n", "allow from any to any tcp/443\n"} {
+		rv, err := Preview(context.Background(), n.db, n.owner.user, set(text), n.f.now.UnixMilli())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rv.Risk != RiskHigh || !strings.Contains(strings.Join(rv.Warnings, "\n"),
+			"server node "+node+" (a CA host) accepts group:mg:member tcp/443") {
+			t.Errorf("%q: risk %v, warnings %q", text, rv.Risk, rv.Warnings)
+		}
+	}
+	var login string
+	if err := n.db.QueryRow(`SELECT login FROM users WHERE id = ?`, n.owner.user).Scan(&login); err != nil {
+		t.Fatal(err)
+	}
+	rv, err := Preview(context.Background(), n.db, n.owner.user, set("allow from node:"+node+" to user:"+login+" tcp/22\n"),
+		n.f.now.UnixMilli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rv.Risk != RiskMedium || len(rv.Warnings) != 0 {
+		t.Errorf("from the node: risk %v, warnings %q", rv.Risk, rv.Warnings)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, set("allow from any to node:"+node+" tcp/443\n"), nil)))
+}
