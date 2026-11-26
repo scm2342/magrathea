@@ -78,11 +78,10 @@ func installMain(args []string, stdout, stderr io.Writer) int {
 	if *server {
 		stateDir = "/var/lib/magrathea-server"
 	}
-	copies := map[string]string{"sysusers.d/magrathea.conf": filepath.Join(sysusersDir, "magrathea.conf")}
-	if !*server {
-		// The overlay DNS (plans/21): magrathea-nebula may set the link DNS of systemd-resolved.
-		copies["polkit/50-magrathea.rules"] = filepath.Join(polkitDir, "50-magrathea.rules")
-	}
+	// The overlay DNS (plans/21; on a server node: plan 26): magrathea-nebula may set the link DNS of
+	// systemd-resolved.
+	copies := map[string]string{"sysusers.d/magrathea.conf": filepath.Join(sysusersDir, "magrathea.conf"),
+		"polkit/50-magrathea.rules": filepath.Join(polkitDir, "50-magrathea.rules")}
 	for _, c := range []string{"magrathea-join", "magrathea-server-init", "magrathea-server-join"} {
 		copies["bin/"+c] = filepath.Join(*binDir, c)
 	}
@@ -248,7 +247,7 @@ func uninstallMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 			removeFile(stdout, filepath.Join(d, "magrathea.conf"))
 		}
 	}
-	if !*server {
+	if !other { // both roles use the rule of the overlay DNS (plan 26)
 		for _, d := range []string{"/etc/polkit-1/rules.d", "/run/polkit-1/rules.d"} {
 			removeFile(stdout, filepath.Join(d, "50-magrathea.rules"))
 		}

@@ -148,6 +148,11 @@ in
         default = "127.0.0.1:9464";
         description = "Address of /metrics, /healthz and /readyz of the node (plans/12); empty: none.";
       };
+      dns = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "The overlay DNS on the host of the node (plan 26): the node answers the overlay zone on its overlay addresses, and systemd-resolved sends the zone there.";
+      };
     };
   };
 
@@ -212,9 +217,25 @@ in
             "magrathea-server";
         systemd.paths.magrathea-server-nebula = pathUnit "${cfg.server.dataDir}/nebula/current/nebula.yml" "magrathea-server-nebula.service";
         systemd.services.magrathea-server =
-          magratheaUnit "Magrathea server node"
-            "${bin} server run -dir ${cfg.server.dataDir} -metrics-listen '${cfg.server.metricsListen}'"
-            null;
+          lib.recursiveUpdate
+            (magratheaUnit "Magrathea server node"
+              "${bin} server run -dir ${cfg.server.dataDir} -metrics-listen '${cfg.server.metricsListen}'${
+                lib.optionalString (!cfg.server.dns) " -dns=false"
+              }"
+              null
+            )
+            {
+              # Only this capability: the stub resolver of the overlay DNS on the overlay addresses, port 53 (plan 26).
+              serviceConfig.AmbientCapabilities = [ "CAP_NET_BIND_SERVICE" ];
+              serviceConfig.CapabilityBoundingSet = [ "CAP_NET_BIND_SERVICE" ];
+            };
+        # dhcpcd does not manage the Nebula interface of the node (as for the agent; plan 26).
+        networking.dhcpcd.denyInterfaces = [ "mg-server" ];
+        # The overlay DNS (plan 26): the same rule as contrib/polkit (magrathea install -server).
+        security.polkit = lib.mkIf cfg.server.dns {
+          enable = lib.mkDefault true;
+          extraConfig = builtins.readFile ../contrib/polkit/50-magrathea.rules;
+        };
         systemd.paths.magrathea-server = pathUnit "${cfg.server.dataDir}/node.json" "magrathea-server.service";
         networking.firewall = lib.mkIf cfg.server.openFirewall {
           allowedTCPPorts = [ cfg.server.apiPort ];

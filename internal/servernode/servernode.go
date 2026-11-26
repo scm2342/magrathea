@@ -37,6 +37,7 @@ import (
 
 	"github.com/hashicorp/raft"
 	"github.com/prometheus/client_golang/prometheus"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/cluster"
@@ -52,6 +53,7 @@ import (
 	"github.com/scm2342/magrathea/internal/store"
 	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/scm2342/magrathea/internal/tlspin"
+	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula/cert"
 	"golang.org/x/crypto/curve25519"
 	"google.golang.org/protobuf/proto"
@@ -252,6 +254,10 @@ type runtime struct {
 	reachable     func(nodeID string) bool
 	export        *telemetry.Export // the OTLP export (plans/12)
 	freshAt       atomic.Int64      // Unix ms: the state was confirmed current (plans/08 G3); also in <dir>/fresh-at
+	// The overlay DNS on the host of the node (plan 26, question 118): dns.json in the generation of its Nebula
+	// (magrathea nebula sets the link DNS), and the stub resolver.
+	noDNS bool
+	dnsCh chan struct{}
 }
 
 func (rt *runtime) close() {
@@ -436,9 +442,16 @@ func (rt *runtime) refreshNebula(ctx context.Context, force bool) error {
 		return err
 	}
 	n, err := rt.gens.Write(map[string][]byte{"nebula.yml": yml, "host.crt": certPEM, "ca.crt": b.GetCaBundle(),
-		"bundle.hash": []byte(hex.EncodeToString(b.GetConfigHash()))})
+		"bundle.hash": []byte(hex.EncodeToString(b.GetConfigHash())),
+		zone.FileName: nodeDNSFile(b, certPEM, rt.cfg.TunDev, rt.noDNS).Marshal()})
 	if err != nil {
 		return err
+	}
+	if rt.dnsCh != nil {
+		select {
+		case rt.dnsCh <- struct{}{}:
+		default:
+		}
 	}
 	rt.log.Info("node nebula generation written", "generation", n, "renewed_cert", renew, "config_changed", changed)
 	cl := nebulactl.New(rt.cfg.NebulaSocket, 5*time.Second)
@@ -446,6 +459,45 @@ func (rt *runtime) refreshNebula(ctx context.Context, force bool) error {
 		rt.log.Info("node nebula not reloaded (not running?)", "error", err)
 	}
 	return nil
+}
+
+// nodeDNSFile is the dns.json of the node's own Nebula (plan 26, question 118): the zone view of the node, served by
+// its stub resolver on its overlay addresses (mode split, as on a device without settings; plans/21).
+func nodeDNSFile(b *apiv1.ConfigBundle, certPEM []byte, tunDev string, off bool) *zone.File {
+	v := b.GetDns()
+	switch {
+	case off:
+		return &zone.File{Mode: zone.ModeOff, Reason: "turned off on this node (magrathea server run -dns=false)"}
+	case v.GetZone() == "":
+		return &zone.File{Mode: zone.ModeOff, Reason: "no zone view"}
+	}
+	f := &zone.File{Mode: zone.ModeSplit, Zone: v.GetZone(), Dev: tunDev}
+	if c, _, err := cert.UnmarshalCertificateFromPEM(certPEM); err == nil {
+		for _, n := range c.Networks() {
+			f.Addresses = append(f.Addresses, n.Addr().String())
+		}
+	}
+	if len(f.Addresses) == 0 {
+		return &zone.File{Mode: zone.ModeOff, Reason: "no overlay address in the node certificate"}
+	}
+	for _, r := range v.GetRecords() {
+		f.Records = append(f.Records, zone.Record{Name: r.GetName(), Type: r.GetType(), Value: r.GetValue(), TTL: r.GetTtlS()})
+	}
+	return f
+}
+
+// dnsCurrent reads the dns.json of the current generation (nil: none).
+func (rt *runtime) dnsCurrent() *zone.File {
+	b, err := rt.gens.Read(zone.FileName)
+	if err != nil {
+		return nil
+	}
+	f, err := zone.Parse(b)
+	if err != nil {
+		rt.log.Warn("dns.json", "error", err)
+		return nil
+	}
+	return f
 }
 
 // Run serves the API of the node until ctx ends or the state machine stops.
@@ -463,6 +515,9 @@ type RunOptions struct {
 	// OnLeader, if set, is called once when this node is the Raft leader and its API listens (tests: a node can
 	// accept changes only after its election, which can take some seconds on a slow disk).
 	OnLeader func()
+	// NoDNS: no overlay DNS on the host of the node (plan 26); DNSPort: the port of its stub resolver (0: 53).
+	NoDNS   bool
+	DNSPort int
 }
 
 // logRingSize: the recent log records that a node keeps in memory (plans/12).
@@ -522,6 +577,21 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	rt.srv.SetTelemetry(reg, ring, spans, tp)
 	rt.export = export
 	defer rt.close()
+	rt.noDNS, rt.dnsCh = o.NoDNS, make(chan struct{}, 1)
+	// The stub resolver of the overlay zone (plan 26, as the agent: plans/21): it binds the overlay addresses when
+	// Nebula made the interface, and tries again every 10 s.
+	if !o.NoDNS {
+		port := o.DNSPort
+		if port == 0 {
+			port = 53
+		}
+		stub := zone.NewStub()
+		go stub.Run(ctx, rt.dnsCurrent, port, 10*time.Second, rt.dnsCh, func(err error) {
+			log.Warn("dns stub resolver (it tries again every 10 s)", "error", err)
+		}, func(listen []string) {
+			log.Info("dns stub resolver", "listen", listen)
+		})
+	}
 	peers.setDB(rt.srv.StateDB())
 	rt.reachable = func(id string) bool {
 		// Each address has its own dial limit (3 s): the overlay address can fail before the public endpoint.

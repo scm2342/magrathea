@@ -556,6 +556,9 @@ With systemd-resolved, each device resolves the names of the overlay zone (`<net
 - The names resolve also when no server node is reachable: the agent has the zone view of the last configuration.
 - `magrathea status` shows the state (`DNS:`). To turn it off on a device: `magrathea agent -dns=false`, or the
   NixOS option `services.magrathea.agent.dns = false`.
+- The host of a server node also resolves the zone (release 0.9.3): its own names and the hosts that the node can
+  reach under the policy. The node answers on its overlay address, port 53. To turn it off: `magrathea server run
+  -dns=false`, or the NixOS option `services.magrathea.server.dns = false`.
 
 ### Subnet gateways (release 0.7)
 

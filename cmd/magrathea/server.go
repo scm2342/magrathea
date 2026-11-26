@@ -216,6 +216,8 @@ func serverRun(args []string, stderr io.Writer) int {
 	logFlags := addLogFlags(fs)
 	metrics := fs.String("metrics-listen", "127.0.0.1:9464", "address of /metrics, /healthz and /readyz (empty: none)")
 	tokenFile := fs.String("metrics-token-file", "", "file with a bearer token that /metrics needs")
+	dns := fs.Bool("dns", true, "the overlay DNS on this host: the stub resolver and dns.json for systemd-resolved (plan 26)")
+	dnsPort := fs.Int("dns-port", 53, "port of the stub resolver on the overlay addresses")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -233,7 +235,7 @@ func serverRun(args []string, stderr io.Writer) int {
 	defer stop()
 	server.Version = Version
 	if err := servernode.RunWith(ctx, *dir, servernode.RunOptions{Logger: log, MetricsListen: *metrics,
-		MetricsToken: token}); err != nil {
+		MetricsToken: token, NoDNS: !*dns, DNSPort: *dnsPort}); err != nil {
 		log.Error("server stopped", "error", err)
 		return 1
 	}

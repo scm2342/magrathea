@@ -2,7 +2,8 @@
 # server db (a device of a profile). The laptop resolves the names of the zone through resolved, the polkit rule
 # and the stub resolver of the agent; the view follows the policy; admin records; the names resolve also without
 # the server node; a restart of Nebula sets the link DNS again. The selector node: (question 116) opens a port on
-# the server node for one user; a group of the server node (plan 26) goes into its certificate.
+# the server node for one user; a group of the server node (plan 26) goes into its certificate; the host of the
+# server node resolves its zone view.
 { magratheaModule, magrathea }:
 let
   common = {
@@ -19,6 +20,7 @@ in
       imports = [ magratheaModule ];
       services.magrathea.package = magrathea;
       services.magrathea.server.enable = true;
+      services.resolved.enable = true; # the overlay DNS on the node (plan 26)
     };
     laptop =
       { pkgs, ... }:
@@ -73,7 +75,8 @@ in
 
     def diagnose():
         for m in (server, laptop, db):
-            for unit in ("magrathea-nebula", "magrathea-agent", "magrathea-server", "systemd-resolved"):
+            for unit in ("magrathea-nebula", "magrathea-agent", "magrathea-server", "magrathea-server-nebula",
+                         "systemd-resolved"):
                 _, out = m.execute(f"journalctl -u {unit} --no-pager | tail -n 25")
                 show(f"{m.name} {unit}", out)
             _, out = m.execute("resolvectl status mg0; cat /var/lib/magrathea/current/dns.json")
@@ -181,6 +184,14 @@ in
             out = alice("admin group list")
             show("group list", out)
             assert re.search(r"^services\s.*\bn1\b", out, re.M), out
+
+        with subtest("the overlay DNS on the server node (plan 26): its zone view through resolved"):
+            # The view of the node: itself, db (it reaches db through group:services), not the laptop.
+            resolves(server, "n1.home.internal", "10.87.0.1")
+            resolves(server, "db.home.internal", db_ip)
+            show("server: the laptop", unknown(server, "laptop.alice.home.internal"))
+            out = server.succeed("resolvectl status mg-server")
+            show("server resolvectl", out)
     except Exception:
         diagnose()
         raise
