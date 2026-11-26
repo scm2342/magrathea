@@ -52,9 +52,38 @@ const defaultSocket = "/run/magrathea-agent/agent.sock"
 
 // openClient returns a client for the device: through the agent socket, or (if this user can read the device key,
 // that is the agent user) directly with the key in dir. It loads the session of this operating-system user.
+// upSocket returns the agent socket of a running `magrathea up` with the state directory dir, or "".
+func upSocket(dir string) string {
+	if _, ok := alive(filepath.Join(dir, "run", "up.pid")); !ok {
+		return ""
+	}
+	p := filepath.Join(dir, "run", "agent.sock")
+	if _, err := os.Stat(p); err != nil {
+		return ""
+	}
+	return p
+}
+
+// frontendSocket is the agent socket of a frontend that needs the running agent (exit, settings): the flag, else
+// the agent of `magrathea up` of this user, else the agent of the systemd installation.
+func frontendSocket(flagValue string) string {
+	if flagValue != "" {
+		return flagValue
+	}
+	if s := upSocket(clientDefaultDir()); s != "" {
+		return s
+	}
+	return defaultSocket
+}
+
 func openClient(dir, socket string) (*admin.Client, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	// With `magrathea up`: its agent (the device key in dir would give an agent object with the paths of the
+	// systemd installation: the TUI showed the wrong Nebula).
+	if socket == "" {
+		socket = upSocket(dir)
+	}
 	var dev admin.Device
 	if _, err := os.ReadFile(filepath.Join(dir, "keys", "signing.key")); err == nil && socket == "" {
 		a := agent.New(agent.Options{Dir: dir, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})

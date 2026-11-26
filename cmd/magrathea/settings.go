@@ -31,7 +31,7 @@ custom settings. "magrathea settings reset" removes your values.`
 func settingsMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("magrathea settings", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	socket := fs.String("socket", defaultSocket, "agent socket")
+	socket := fs.String("socket", "", "agent socket (default: the agent of magrathea up, else "+defaultSocket+")")
 	yes := fs.Bool("yes", false, "confirm the warning of the advanced mode")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -40,6 +40,7 @@ func settingsMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	usage := func() int { fmt.Fprint(stderr, settingsUsage); return 2 }
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	*socket = frontendSocket(*socket)
 	s, err := admin.DialSocket(ctx, *socket)
 	if err != nil {
 		fmt.Fprintf(stderr, "magrathea settings: agent socket %s: %v (is the agent running, and are you in its group?)\n", *socket, err)

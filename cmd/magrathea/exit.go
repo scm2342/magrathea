@@ -24,7 +24,7 @@ Without a command: the exit node offer of this device and the exit node in use (
 func exitMain(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("magrathea exit", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	socket := fs.String("socket", defaultSocket, "agent socket")
+	socket := fs.String("socket", "", "agent socket (default: the agent of magrathea up, else "+defaultSocket+")")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -35,6 +35,7 @@ func exitMain(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	*socket = frontendSocket(*socket)
 	s, err := admin.DialSocket(ctx, *socket)
 	if err != nil {
 		fmt.Fprintf(stderr, "magrathea exit: agent socket %s: %v (is the agent running, and are you in its group?)\n", *socket, err)

@@ -108,6 +108,10 @@
             assert laptop.succeed("cat /tmp/setup.rc").strip() == "0", laptop.succeed("cat /tmp/setup.out")
             laptop.succeed(f"oathtool --totp -b $(cat {secret}) | " + as_alice("magrathea login -password-file /tmp/pass"))
             show("device list", laptop.succeed(as_alice("magrathea admin device list")))
+            # The frontends use the agent of up (its socket in the state directory), not the paths of the systemd
+            # installation: the local settings and the exit node, and the Nebula of up in the status of the agent.
+            show("settings", laptop.succeed(as_alice("magrathea settings")))
+            show("exit", laptop.succeed(as_alice("magrathea exit")))
 
         with subtest("a crash of the agent: Nebula continues, up starts the agent again"):
             neb, agent = pid("nebula"), pid("agent")
