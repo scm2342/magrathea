@@ -322,3 +322,13 @@ with the context.
 119. ~~Server nodes in the views~~ (26): **Decision (2026-11-26):** the device list, the TUI and MCP show them as
      hosts of the kind "node"; strict outbound for a node; no gateway, exit node or client settings on a node
      (IDEA-0014). Containers or virtual machines are an option, never a requirement.
+
+### Questions about gateways and exit nodes on server nodes (27)
+
+120. ~~A gate~~ (27): **Decision (2026-11-26):** yes: a server node can be a gateway or an exit node only when a gate
+     of the network is on; off by default; to turn it on is critical (ADR-0038).
+121. ~~Constrained node CAs first~~ (27): **Decision (2026-11-26):** no, IDEA-0004 is not a condition: every node signs
+     for all devices and groups, so a constraint can only limit the overlay ranges.
+122. ~~The risk class~~ (27): **Decision (2026-11-26):** critical for a route with a server node as a gateway and for
+     an exit node on a server node (high for a device).
+123. ~~The release~~ (27): **Decision (2026-11-26):** 0.9.5; Phase 5 (Android) stays at 0.10.

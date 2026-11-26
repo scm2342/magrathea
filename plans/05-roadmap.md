@@ -195,7 +195,9 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   marks in the views; VM test `unmanaged` with the Nebula of nixpkgs.
 - Releases 0.9.2 and 0.9.3: server nodes as participants (ADR-0037, plan 26, questions 116 to 119): `node:<name>`,
   the name clash, the groups of users and nodes (0.9.2; 0.9.1 was not released); the overlay DNS on the node, the
-  nodes in the views, strict outbound (0.9.3). Done.
+  nodes in the views, strict outbound (0.9.3); the TUI and MCP for them (0.9.4). Done.
+- Release 0.9.5: subnet gateways and exit nodes on server nodes, behind a gate (ADR-0038, plan 27, questions 120 to
+  123). Phase 5 starts with release 0.10.
 
 ## Phase 5 – Android client
 - Spikes first: gomobile build of the Nebula core; exit node with `VpnService.protect()`; the signing key in the

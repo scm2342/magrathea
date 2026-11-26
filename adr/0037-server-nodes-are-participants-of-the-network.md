@@ -1,6 +1,6 @@
 # ADR-0037: Server nodes are participants of the network
 
-- Status: Accepted
+- Status: Accepted; the part on subnet gateways and exit nodes is superseded by ADR-0038
 - Date: 2026-11-26
 
 ## Context

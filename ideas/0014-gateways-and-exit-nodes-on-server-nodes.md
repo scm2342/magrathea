@@ -1,8 +1,8 @@
 # IDEA-0014: Subnet gateways and exit nodes on server nodes
 
-- Status: New
+- Status: Promoted to ADR-0038 (release 0.9.5)
 - Date: 2026-11-26
-- Related ADRs: ADR-0037 (keeps them out for now), ADR-0016, ADR-0027, ADR-0002
+- Related ADRs: ADR-0038 (the decision), ADR-0037 (kept them out until ADR-0038), ADR-0016, ADR-0027, ADR-0002
 
 ## Idea
 
