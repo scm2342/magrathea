@@ -1633,3 +1633,31 @@ func TestUnmanagedCertificate(t *testing.T) {
 		t.Errorf("managed device: %v", err)
 	}
 }
+
+// TestDeviceListExpiry: the device list has the end of the newest operational certificate of each device, from the
+// replicated issue log (the TUI view Certificates and MCP list_certificate_expiry use it).
+func TestDeviceListExpiry(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.srv.ReplicateIssueLogOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var want int64
+	if err := e.state.QueryRow(`SELECT max(not_after_ms) FROM issued_certs WHERE device_id = ? AND kind = 'operational'`,
+		laptop.id).Scan(&want); err != nil || want == 0 {
+		t.Fatalf("issue log: %d %v", want, err)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	resp, err := (&adminService{e.srv}).ListDevices(sctx, connect.NewRequest(&apiv1.ListDevicesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := resp.Msg.GetDevices()[0].GetOperationalNotAfterMs(); got != want {
+		t.Errorf("operational_not_after_ms = %d, want %d", got, want)
+	}
+}

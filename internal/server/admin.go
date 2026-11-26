@@ -82,6 +82,14 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 		if d.state == "active" {
 			dev.Groups = d.groups
 		}
+		// The end of the newest operational certificate, from the replicated issue log (a new certificate is there
+		// after the next batch of its node, some seconds later).
+		var notAfter sql.NullInt64
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT max(not_after_ms) FROM issued_certs WHERE device_id = ?
+			AND kind = 'operational'`, id).Scan(&notAfter); err != nil {
+			return nil, err
+		}
+		dev.OperationalNotAfterMs = notAfter.Int64
 		var custom sql.NullBool
 		var reported sql.NullInt64
 		if err := s.cfg.State.QueryRowContext(ctx, `SELECT custom_settings, reported_ms FROM device_postures WHERE device_id = ?`,
