@@ -35,5 +35,10 @@ routing is the routing of plan 24; this plan only adds the server nodes.
 
 ## Steps
 
-- 0.9.5a: the gate, the data, the operations, the risk class, the compiler, the node certificate.
+- 0.9.5a: the gate, the data, the operations, the risk class, the compiler, the node certificate. Done: operation
+  37 `SetNodeRouting` (critical when on; undo), state migration 11 (`networks.node_routing`, the table
+  `route_node_gateways`, `exit_nodes` with `device_id` or `node_id`), `RouteGateway.node_id` and
+  `PutExitNode.node_id` (they need the gate and the operation 37 on all nodes, because an older node would see a
+  gateway without a device), the review warnings, the model (only with the gate on), the unsafe networks in the
+  certificate of the node (it renews when they change), `routing.json` in the generation of the node Nebula.
 - 0.9.5b: `routing.json` on the node, the CLI, TUI and MCP, the VM test, the documentation, release 0.9.5.

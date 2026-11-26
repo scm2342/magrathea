@@ -44,4 +44,11 @@ func TestNodeDNSFile(t *testing.T) {
 	if f := nodeDNSFile(&apiv1.ConfigBundle{}, certPEM, "mg-server", false); f.Mode != zone.ModeOff {
 		t.Errorf("no zone: %+v", f)
 	}
+	// routing.json of the node (plan 27): its routes and its exit node, never a full tunnel.
+	rf := nodeRoutingFile(&apiv1.ConfigBundle{ExitNode: true, GatewayRoutes: []*apiv1.GatewayRoute{{Name: "office",
+		Cidrs: []string{"192.168.2.0/24"}}}}, certPEM, "mg-server")
+	if !rf.Exit || rf.Dev != "mg-server" || len(rf.Routes) != 1 || rf.Routes[0].Name != "office" || rf.FullTunnel != nil ||
+		len(rf.Overlay) != 1 || rf.Overlay[0] != "10.87.0.0/16" {
+		t.Errorf("routing.json: %+v", rf)
+	}
 }

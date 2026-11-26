@@ -34,15 +34,61 @@ func (c *changeSet) putExitNode(ctx context.Context, o *raftv1.PutExitNode) erro
 	} else if dup {
 		return reject("an exit node %q exists", o.GetName())
 	}
-	if ok, err := c.exists(ctx, `SELECT 1 FROM devices WHERE id = ? AND network_id = ? AND state <> 'revoked'`,
-		o.GetDeviceId(), c.net.id); err != nil {
+	var device, node any // exactly one (plan 27)
+	switch {
+	case (o.GetDeviceId() == "") == (o.GetNodeId() == ""):
+		return reject("exit node %s: exactly one of a device and a server node", o.GetName())
+	case o.GetNodeId() != "":
+		if err := c.nodeRoutingHost(ctx, o.GetNodeId()); err != nil {
+			return err
+		}
+		node = o.GetNodeId()
+	default:
+		if ok, err := c.exists(ctx, `SELECT 1 FROM devices WHERE id = ? AND network_id = ? AND state <> 'revoked'`,
+			o.GetDeviceId(), c.net.id); err != nil {
+			return err
+		} else if !ok {
+			return reject("exit node %s: no device %s that is not revoked", o.GetName(), o.GetDeviceId())
+		}
+		device = o.GetDeviceId()
+	}
+	return c.exec(ctx, `INSERT INTO exit_nodes (id, network_id, name, device_id, node_id, created_ms) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET name = excluded.name, device_id = excluded.device_id, node_id = excluded.node_id`,
+		o.GetId(), c.net.id, o.GetName(), device, node, c.now)
+}
+
+// nodeRoutingHost checks a server node as a gateway or an exit node (plan 27, ADR-0038): the gate is on, and the
+// node is active.
+func (c *changeSet) nodeRoutingHost(ctx context.Context, nodeID string) error {
+	// An older node does not know node_id in RouteGateway and PutExitNode: it would see a gateway without a device.
+	if lack, err := featureLack(ctx, c.apply, featureOp(37)); err != nil {
+		return err
+	} else if len(lack) > 0 {
+		return reject("a server node as a gateway or an exit node needs a newer Magrathea on the nodes %s",
+			strings.Join(lack, ", "))
+	}
+	var on bool
+	if err := c.tx.QueryRowContext(ctx, `SELECT node_routing FROM networks WHERE id = ?`, c.net.id).Scan(&on); err != nil {
+		return err
+	}
+	if !on {
+		return reject("gateways and exit nodes on server nodes are off in this network (magrathea admin node routing on)")
+	}
+	if ok, err := c.exists(ctx, `SELECT 1 FROM nodes WHERE id = ? AND network_id = ? AND state = 'active'`, nodeID,
+		c.net.id); err != nil {
 		return err
 	} else if !ok {
-		return reject("exit node %s: no device %s that is not revoked", o.GetName(), o.GetDeviceId())
+		return reject("no active server node %q", nodeID)
 	}
-	return c.exec(ctx, `INSERT INTO exit_nodes (id, network_id, name, device_id, created_ms) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET name = excluded.name, device_id = excluded.device_id`,
-		o.GetId(), c.net.id, o.GetName(), o.GetDeviceId(), c.now)
+	return nil
+}
+
+// setNodeRouting turns the gate of the routing on server nodes on or off (plan 27, ADR-0038): critical when on.
+func (c *changeSet) setNodeRouting(ctx context.Context, o *raftv1.SetNodeRouting) error {
+	if err := c.require(rolesAdmin, "SetNodeRouting"); err != nil {
+		return err
+	}
+	return c.exec(ctx, `UPDATE networks SET node_routing = ? WHERE id = ?`, o.GetEnabled(), c.net.id)
 }
 
 // deleteExitNode removes an exit node; the offers lose it.
@@ -164,7 +210,8 @@ func (c *changeSet) setExitOffer(ctx context.Context, o *raftv1.SetExitOffer) er
 // exitNodeBefore returns the exit node with the ID as a PutExitNode, or nil (for the undo operations).
 func exitNodeBefore(ctx context.Context, q Querier, id string) (*raftv1.PutExitNode, error) {
 	e := &raftv1.PutExitNode{Id: id}
-	err := q.QueryRowContext(ctx, `SELECT name, device_id FROM exit_nodes WHERE id = ?`, id).Scan(&e.Name, &e.DeviceId)
+	err := q.QueryRowContext(ctx, `SELECT name, coalesce(device_id, ''), coalesce(node_id, '') FROM exit_nodes WHERE id = ?`,
+		id).Scan(&e.Name, &e.DeviceId, &e.NodeId)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

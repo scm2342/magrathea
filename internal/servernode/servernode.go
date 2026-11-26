@@ -43,6 +43,7 @@ import (
 	"github.com/scm2342/magrathea/internal/cluster"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/nebulactl"
@@ -50,6 +51,7 @@ import (
 	"github.com/scm2342/magrathea/internal/raftnode"
 	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"github.com/scm2342/magrathea/internal/store"
 	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/scm2342/magrathea/internal/tlspin"
@@ -417,12 +419,18 @@ func (rt *runtime) refreshNebula(ctx context.Context, force bool) error {
 	if err != nil {
 		return err
 	}
+	unsafe, err := rt.srv.NodeUnsafeNetworks(ctx)
+	if err != nil {
+		return err
+	}
 	certPEM, err := rt.gens.Read("host.crt")
 	renew := err != nil
 	if err == nil {
 		c, _, perr := cert.UnmarshalCertificateFromPEM(certPEM)
 		// A change of the groups of the node (plan 26): a new certificate at once.
-		renew = perr != nil || pki.RenewalDue(c, time.Now(), 0.25) || !slices.Equal(sortedCopy(c.Groups()), groups)
+		// A change of its routes or exit node (plan 27): the unsafe networks of the certificate.
+		renew = perr != nil || pki.RenewalDue(c, time.Now(), 0.25) || !slices.Equal(sortedCopy(c.Groups()), groups) ||
+			!slices.Equal(statemodel.SortPrefixes(c.UnsafeNetworks()), unsafe)
 	}
 	oldHash, _ := rt.gens.Read("bundle.hash")
 	changed := hex.EncodeToString(b.GetConfigHash()) != string(oldHash)
@@ -442,8 +450,9 @@ func (rt *runtime) refreshNebula(ctx context.Context, force bool) error {
 		return err
 	}
 	n, err := rt.gens.Write(map[string][]byte{"nebula.yml": yml, "host.crt": certPEM, "ca.crt": b.GetCaBundle(),
-		"bundle.hash": []byte(hex.EncodeToString(b.GetConfigHash())),
-		zone.FileName: nodeDNSFile(b, certPEM, rt.cfg.TunDev, rt.noDNS).Marshal()})
+		"bundle.hash":    []byte(hex.EncodeToString(b.GetConfigHash())),
+		zone.FileName:    nodeDNSFile(b, certPEM, rt.cfg.TunDev, rt.noDNS).Marshal(),
+		gateway.FileName: nodeRoutingFile(b, certPEM, rt.cfg.TunDev).Marshal()})
 	if err != nil {
 		return err
 	}
@@ -482,6 +491,22 @@ func nodeDNSFile(b *apiv1.ConfigBundle, certPEM []byte, tunDev string, off bool)
 	}
 	for _, r := range v.GetRecords() {
 		f.Records = append(f.Records, zone.Record{Name: r.GetName(), Type: r.GetType(), Value: r.GetValue(), TTL: r.GetTtlS()})
+	}
+	return f
+}
+
+// nodeRoutingFile is the routing.json of the node's own Nebula (plan 27): its routes as a gateway and its exit node,
+// as on a device (plans/24); a node uses no exit node itself (no full tunnel).
+func nodeRoutingFile(b *apiv1.ConfigBundle, certPEM []byte, tunDev string) *gateway.File {
+	f := &gateway.File{Dev: tunDev, Exit: b.GetExitNode()}
+	if c, _, err := cert.UnmarshalCertificateFromPEM(certPEM); err == nil {
+		for _, n := range c.Networks() {
+			f.Overlay = append(f.Overlay, n.Masked().String())
+		}
+	}
+	for _, r := range b.GetGatewayRoutes() {
+		f.Routes = append(f.Routes, gateway.Route{Name: r.GetName(), CIDRs: r.GetCidrs(), Routed: r.GetRouted(),
+			SiteConnections: r.GetSiteConnections()})
 	}
 	return f
 }

@@ -488,4 +488,32 @@ var stateMigrations = []Migration{
 	{Version: 10, Name: "node strict outbound", Up: execAll(
 		`ALTER TABLE nodes ADD COLUMN strict_outbound INTEGER NOT NULL DEFAULT 0 CHECK (strict_outbound IN (0, 1))`,
 	)},
+	// Release 0.9.5 (plan 27, ADR-0038): subnet gateways and exit nodes on server nodes, behind a gate.
+	{Version: 11, Name: "routing on server nodes", Up: execAll(
+		`ALTER TABLE networks ADD COLUMN node_routing INTEGER NOT NULL DEFAULT 0 CHECK (node_routing IN (0, 1))`,
+		`CREATE TABLE route_node_gateways (
+			route_id TEXT NOT NULL REFERENCES routes (id) ON DELETE CASCADE,
+			node_id  TEXT NOT NULL REFERENCES nodes (id),
+			weight   INTEGER NOT NULL CHECK (weight BETWEEN 1 AND 100),
+			PRIMARY KEY (route_id, node_id)
+		) STRICT`,
+		// An exit node on a device or on a server node: no foreign key refers to exit_nodes (the offers keep the IDs
+		// as text), so the table can be made again.
+		`CREATE TABLE exit_nodes_new (
+			id         TEXT PRIMARY KEY,
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			name       TEXT NOT NULL,
+			device_id  TEXT REFERENCES devices (id),
+			created_ms INTEGER NOT NULL,
+			node_id    TEXT REFERENCES nodes (id),
+			UNIQUE (network_id, name),
+			CHECK ((device_id IS NULL) <> (node_id IS NULL))
+		) STRICT`,
+		`INSERT INTO exit_nodes_new (id, network_id, name, device_id, created_ms)
+			SELECT id, network_id, name, device_id, created_ms FROM exit_nodes`,
+		`DROP TABLE exit_nodes`,
+		`ALTER TABLE exit_nodes_new RENAME TO exit_nodes`,
+		`CREATE INDEX exit_nodes_device ON exit_nodes (device_id)`,
+		`CREATE INDEX exit_nodes_node ON exit_nodes (node_id)`,
+	)},
 }

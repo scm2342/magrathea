@@ -271,11 +271,17 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	return snap, nil
 }
 
-// gatewayRoutes returns the routes of each gateway (plans/24), by device ID, sorted by name.
+// gatewayRoutes returns the routes of each gateway (plans/24), by host ID (a device, or a server node when the gate
+// of plan 27 is on), sorted by name.
 func gatewayRoutes(ctx context.Context, q querier, networkID string) (map[string][]*apiv1.GatewayRoute, error) {
-	rows, err := q.QueryContext(ctx, `SELECT g.device_id, r.name, r.cidrs, r.routed, r.site_connections
-		FROM route_gateways g JOIN routes r ON r.id = g.route_id WHERE r.network_id = ? ORDER BY g.device_id, r.name`,
-		networkID)
+	nodes, err := statemodel.NodeRouting(ctx, q, networkID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT g.host, r.name, r.cidrs, r.routed, r.site_connections
+		FROM (SELECT route_id, device_id AS host FROM route_gateways
+			UNION ALL SELECT route_id, node_id FROM route_node_gateways WHERE ?) g
+		JOIN routes r ON r.id = g.route_id WHERE r.network_id = ? ORDER BY g.host, r.name`, nodes, networkID)
 	if err != nil {
 		return nil, err
 	}

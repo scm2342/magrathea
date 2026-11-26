@@ -146,6 +146,7 @@ message Operation {
     AuthorizeUnmanagedCertificate authorize_unmanaged_certificate = 34;
     SetNodeGroups set_node_groups = 35;
     SetNodeStrictOutbound set_node_strict_outbound = 36;
+    SetNodeRouting set_node_routing = 37;
   }
 }
 
@@ -312,6 +313,7 @@ message PutRoute {
 message RouteGateway {
   string device_id = 1;
   uint32 weight = 2; // 1 to 100: the part of the flows (Nebula unsafe_routes via)
+  string node_id = 3; // a server node instead of a device (plan 27, ADR-0038): exactly one of device_id and node_id
 }
 
 message DeleteRoute {
@@ -324,6 +326,7 @@ message PutExitNode {
   string id = 1;
   string name = 2; // a DNS label
   string device_id = 3;
+  string node_id = 4; // a server node instead of a device (plan 27, ADR-0038): exactly one of device_id and node_id
 }
 
 message DeleteExitNode {
@@ -370,6 +373,11 @@ message AuthorizeUnmanagedCertificate {
 message SetNodeGroups {
   string node_id = 1;
   repeated string group_ids = 2;
+}
+
+// The gate of the routing on server nodes (plan 27, ADR-0038): a server node can be a gateway or an exit node.
+message SetNodeRouting {
+  bool enabled = 1;
 }
 
 // Strict outbound rules for a server node (plan 26, question 119): as the profile flag of the devices (02).

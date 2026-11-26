@@ -146,13 +146,22 @@ func (c *changeSet) putRoute(ctx context.Context, o *raftv1.PutRoute) error {
 	}
 	seen := map[string]bool{}
 	for _, g := range o.GetGateways() {
+		host := g.GetDeviceId() + g.GetNodeId()
 		switch {
-		case seen[g.GetDeviceId()]:
-			return reject("gateway %s twice", g.GetDeviceId())
+		case (g.GetDeviceId() == "") == (g.GetNodeId() == ""):
+			return reject("gateway: exactly one of a device and a server node")
+		case seen[host]:
+			return reject("gateway %s twice", host)
 		case g.GetWeight() < 1 || g.GetWeight() > maxRouteWeight:
-			return reject("gateway %s: weight %d (1 to %d)", g.GetDeviceId(), g.GetWeight(), maxRouteWeight)
+			return reject("gateway %s: weight %d (1 to %d)", host, g.GetWeight(), maxRouteWeight)
 		}
-		seen[g.GetDeviceId()] = true
+		seen[host] = true
+		if g.GetNodeId() != "" { // plan 27, ADR-0038
+			if err := c.nodeRoutingHost(ctx, g.GetNodeId()); err != nil {
+				return err
+			}
+			continue
+		}
 		ok, err := c.exists(ctx, `SELECT 1 FROM devices WHERE id = ? AND network_id = ? AND state <> 'revoked'`,
 			g.GetDeviceId(), c.net.id)
 		if err != nil {
@@ -172,7 +181,16 @@ func (c *changeSet) putRoute(ctx context.Context, o *raftv1.PutRoute) error {
 	if err := c.exec(ctx, `DELETE FROM route_gateways WHERE route_id = ?`, o.GetId()); err != nil {
 		return err
 	}
+	if err := c.exec(ctx, `DELETE FROM route_node_gateways WHERE route_id = ?`, o.GetId()); err != nil {
+		return err
+	}
 	for _, g := range o.GetGateways() {
+		if g.GetNodeId() != "" {
+			if err := c.exec(ctx, `INSERT INTO route_node_gateways VALUES (?, ?, ?)`, o.GetId(), g.GetNodeId(), g.GetWeight()); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := c.exec(ctx, `INSERT INTO route_gateways VALUES (?, ?, ?)`, o.GetId(), g.GetDeviceId(), g.GetWeight()); err != nil {
 			return err
 		}
@@ -205,14 +223,15 @@ func routeBefore(ctx context.Context, q Querier, id string) (*raftv1.PutRoute, e
 		return nil, err
 	}
 	r.Cidrs = strings.Split(cidrs, "\n")
-	rows, err := q.QueryContext(ctx, `SELECT device_id, weight FROM route_gateways WHERE route_id = ? ORDER BY device_id`, id)
+	rows, err := q.QueryContext(ctx, `SELECT device_id, '', weight FROM route_gateways WHERE route_id = ?
+		UNION ALL SELECT '', node_id, weight FROM route_node_gateways WHERE route_id = ? ORDER BY 1, 2`, id, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		g := &raftv1.RouteGateway{}
-		if err := rows.Scan(&g.DeviceId, &g.Weight); err != nil {
+		if err := rows.Scan(&g.DeviceId, &g.NodeId, &g.Weight); err != nil {
 			return nil, err
 		}
 		r.Gateways = append(r.Gateways, g)
@@ -251,6 +270,11 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 			r := v.PutRoute
 			nets := strings.Join(r.GetCidrs(), ", ")
 			for _, g := range r.GetGateways() {
+				if g.GetNodeId() != "" { // plan 27, ADR-0038
+					out = append(out, fmt.Sprintf("route %s: the server node %s (a CA host) forwards the traffic of %s, with NAT "+
+						"and firewall rules on the host of its CA key (ADR-0038)", r.GetName(), c.nodeName(ctx, g.GetNodeId()), nets))
+					continue
+				}
 				d, err := load(g.GetDeviceId())
 				if err != nil {
 					return nil, err
@@ -268,7 +292,17 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 						d.name, d.login, nets, d.groups))
 				}
 			}
+		case *raftv1.Operation_SetNodeRouting:
+			if v.SetNodeRouting.GetEnabled() {
+				out = append(out, "server nodes can be gateways and exit nodes: they forward the traffic of other hosts on "+
+					"the hosts of the CA keys (ADR-0038)")
+			}
 		case *raftv1.Operation_PutExitNode:
+			if id := v.PutExitNode.GetNodeId(); id != "" {
+				out = append(out, fmt.Sprintf("exit node %s: the server node %s (a CA host) forwards the internet traffic of "+
+					"other hosts (ADR-0038)", v.PutExitNode.GetName(), c.nodeName(ctx, id)))
+				continue
+			}
 			d, err := load(v.PutExitNode.GetDeviceId())
 			if err != nil {
 				return nil, err
@@ -284,4 +318,13 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 		}
 	}
 	return out, nil
+}
+
+// nodeName is the name of a server node for the review (the ID when it has none).
+func (c *changeSet) nodeName(ctx context.Context, id string) string {
+	var name string
+	if err := c.tx.QueryRowContext(ctx, `SELECT name FROM nodes WHERE id = ?`, id).Scan(&name); err != nil {
+		return id
+	}
+	return name
 }

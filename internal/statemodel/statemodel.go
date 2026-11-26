@@ -128,6 +128,9 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 	for _, e := range model.Exits {
 		unsafe[e.HostID] = append(unsafe[e.HostID], DefaultRoutes...)
 	}
+	for i := range model.Hosts { // only the nodes so far (plan 27)
+		model.Hosts[i].UnsafeNetworks = SortPrefixes(unsafe[model.Hosts[i].ID])
+	}
 	type device struct {
 		id, name, state, user, profile, login, ip4, ip6 string
 		strict                                          bool
@@ -168,13 +171,29 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 	return model, nil
 }
 
+// NodeRouting reports whether the gate of the routing on server nodes is on (plan 27, ADR-0038). When it is off, the
+// routes and exit nodes on server nodes stay in the state, but the model has them not.
+func NodeRouting(ctx context.Context, q Querier, networkID string) (bool, error) {
+	var on bool
+	err := q.QueryRowContext(ctx, `SELECT node_routing FROM networks WHERE id = ?`, networkID).Scan(&on)
+	return on, err
+}
+
 // Routes returns the routes of the network (plans/24), sorted by name, each with its gateways that are not revoked
-// (sorted by device ID).
+// (sorted by the host ID): devices, and active server nodes when the gate is on (plan 27).
 func Routes(ctx context.Context, q Querier, networkID string) ([]policy.Route, error) {
-	rows, err := q.QueryContext(ctx, `SELECT r.name, r.cidrs, coalesce(g.device_id, ''), coalesce(g.weight, 0)
-		FROM routes r LEFT JOIN route_gateways g ON g.route_id = r.id
-			AND g.device_id IN (SELECT id FROM devices WHERE state <> 'revoked')
-		WHERE r.network_id = ? ORDER BY r.name, g.device_id`, networkID)
+	nodes, err := NodeRouting(ctx, q, networkID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT r.name, r.cidrs, coalesce(g.host, ''), coalesce(g.weight, 0)
+		FROM routes r LEFT JOIN (
+			SELECT route_id, device_id AS host, weight FROM route_gateways
+				WHERE device_id IN (SELECT id FROM devices WHERE state <> 'revoked')
+			UNION ALL SELECT route_id, node_id, weight FROM route_node_gateways
+				WHERE ? AND node_id IN (SELECT id FROM nodes WHERE state = 'active')
+		) g ON g.route_id = r.id
+		WHERE r.network_id = ? ORDER BY r.name, g.host`, nodes, networkID)
 	if err != nil {
 		return nil, err
 	}
@@ -210,8 +229,13 @@ var DefaultRoutes = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.Mus
 
 // Exits returns the exit nodes of the network whose device is not revoked, sorted by name (plans/24).
 func Exits(ctx context.Context, q Querier, networkID string) ([]policy.Exit, error) {
-	rows, err := q.QueryContext(ctx, `SELECT e.name, e.device_id FROM exit_nodes e JOIN devices d ON d.id = e.device_id
-		WHERE e.network_id = ? AND d.state <> 'revoked' ORDER BY e.name`, networkID)
+	nodes, err := NodeRouting(ctx, q, networkID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT e.name, coalesce(e.device_id, e.node_id) FROM exit_nodes e
+		LEFT JOIN devices d ON d.id = e.device_id LEFT JOIN nodes n ON n.id = e.node_id
+		WHERE e.network_id = ? AND (d.state <> 'revoked' OR (? AND n.state = 'active')) ORDER BY e.name`, networkID, nodes)
 	if err != nil {
 		return nil, err
 	}
@@ -273,4 +297,36 @@ func Policy(ctx context.Context, q Querier, networkID string) (string, error) {
 	var text string
 	err := q.QueryRowContext(ctx, `SELECT text FROM policies WHERE network_id = ?`, networkID).Scan(&text)
 	return text, err
+}
+
+// NodeUnsafeNetworks returns the unsafe networks of the operational certificate of a server node (plan 27): the
+// networks of its routes as a gateway and the default routes of an exit node, when the gate is on. Sorted.
+func NodeUnsafeNetworks(ctx context.Context, q Querier, nodeID string) ([]netip.Prefix, error) {
+	var networkID string
+	if err := q.QueryRowContext(ctx, `SELECT network_id FROM nodes WHERE id = ?`, nodeID).Scan(&networkID); err != nil {
+		return nil, err
+	}
+	routes, err := Routes(ctx, q, networkID)
+	if err != nil {
+		return nil, err
+	}
+	var out []netip.Prefix
+	for _, rt := range routes {
+		for _, g := range rt.Gateways {
+			if g.HostID == nodeID {
+				out = append(out, rt.CIDRs...)
+			}
+		}
+	}
+	exits, err := Exits(ctx, q, networkID)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range exits {
+		if e.HostID == nodeID {
+			out = append(out, DefaultRoutes...)
+			break
+		}
+	}
+	return SortPrefixes(out), nil
 }

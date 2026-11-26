@@ -210,6 +210,11 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			r = settingRisk(v.SetSetting)
 		case *raftv1.Operation_SetUnmanagedClients:
 			r = RiskCritical // an exception from the short-lived certificates (ADR-0036)
+		case *raftv1.Operation_SetNodeRouting:
+			r = RiskLow // off: less forwarding on the CA hosts
+			if v.SetNodeRouting.GetEnabled() {
+				r = RiskCritical // ADR-0038 (question 120)
+			}
 		case *raftv1.Operation_AddUnmanagedDevice, *raftv1.Operation_AuthorizeUnmanagedCertificate:
 			r = RiskHigh
 		case *raftv1.Operation_SetUserState:
@@ -228,6 +233,9 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			*raftv1.Operation_DeleteExitNode, *raftv1.Operation_SetExitOffer:
 			// PutRoute, DeleteRoute: the networks that devices can reach, the groups of a site (question 103)
 			r = RiskHigh // SetReplicaStaleness: off or longer lets stale nodes ignore revocations (08 G3)
+			if onServerNode(op) {
+				r = RiskCritical // a CA host forwards the traffic of other hosts (ADR-0038, question 122)
+			}
 		}
 		risk = max(risk, r)
 	}
@@ -297,4 +305,18 @@ func Preview(ctx context.Context, db *sql.DB, author string, ops []*raftv1.Opera
 	}
 	rv.BaseRevision = current
 	return rv, nil
+}
+
+// onServerNode reports whether a PutRoute has a server node as a gateway, or a PutExitNode is on a server node
+// (plan 27).
+func onServerNode(op *raftv1.Operation) bool {
+	if e := op.GetPutExitNode(); e != nil {
+		return e.GetNodeId() != ""
+	}
+	for _, g := range op.GetPutRoute().GetGateways() {
+		if g.GetNodeId() != "" {
+			return true
+		}
+	}
+	return false
 }

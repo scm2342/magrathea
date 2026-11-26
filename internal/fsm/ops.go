@@ -112,6 +112,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setNodeGroups(ctx, o.SetNodeGroups)
 	case *raftv1.Operation_SetNodeStrictOutbound:
 		return c.setNodeStrictOutbound(ctx, o.SetNodeStrictOutbound)
+	case *raftv1.Operation_SetNodeRouting:
+		return c.setNodeRouting(ctx, o.SetNodeRouting)
 	case *raftv1.Operation_SetDeviceState:
 		return c.setDeviceState(ctx, o.SetDeviceState)
 	case *raftv1.Operation_RenameDevice:

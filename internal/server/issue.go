@@ -205,6 +205,12 @@ func (s *Server) NodeGroups(ctx context.Context) ([]string, error) {
 	return statemodel.NodeGroups(ctx, s.cfg.State, s.cfg.NodeID)
 }
 
+// NodeUnsafeNetworks returns the unsafe networks that the certificate of this node must have (plan 27): the
+// networks of its routes as a gateway and the default routes of an exit node.
+func (s *Server) NodeUnsafeNetworks(ctx context.Context) ([]netip.Prefix, error) {
+	return statemodel.NodeUnsafeNetworks(ctx, s.cfg.State, s.cfg.NodeID)
+}
+
 // NodeCertificate issues the Nebula certificate of this node from its own CA (plans/02): name = node ID, the
 // addresses of the node, its groups (NodeGroups).
 func (s *Server) NodeCertificate(ctx context.Context, nebulaPub []byte) ([]byte, error) {
@@ -229,7 +235,11 @@ func (s *Server) NodeCertificate(ctx context.Context, nebulaPub []byte) ([]byte,
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.cfg.CA.Issue(pki.HostCertRequest{Name: s.cfg.NodeID, Groups: groups, PublicKey: nebulaPub,
+	unsafe, err := s.NodeUnsafeNetworks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.cfg.CA.Issue(pki.HostCertRequest{Name: s.cfg.NodeID, Groups: groups, PublicKey: nebulaPub, UnsafeNetworks: unsafe,
 		Networks: []netip.Prefix{netip.PrefixFrom(a4, n.cidr4.Bits()), netip.PrefixFrom(a6, n.cidr6.Bits())},
 		Lifetime: min(NodeCertLifetime, s.cfg.CA.Cert.NotAfter().Sub(now)-time.Minute)}, now)
 	if err != nil {

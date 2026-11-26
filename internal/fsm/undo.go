@@ -82,6 +82,12 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetPolicy{SetPolicy: &raftv1.SetPolicy{Text: text}}})
 	case *raftv1.Operation_CreateToken:
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_RevokeToken{RevokeToken: &raftv1.RevokeToken{TokenId: o.CreateToken.GetId()}}})
+	case *raftv1.Operation_SetNodeRouting:
+		var on bool
+		if err := q.QueryRowContext(ctx, `SELECT node_routing FROM networks`).Scan(&on); err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetNodeRouting{SetNodeRouting: &raftv1.SetNodeRouting{Enabled: on}}})
 	case *raftv1.Operation_SetNodeStrictOutbound:
 		var strict bool
 		if err := q.QueryRowContext(ctx, `SELECT strict_outbound FROM nodes WHERE id = ?`,

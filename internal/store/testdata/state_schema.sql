@@ -145,17 +145,22 @@ CREATE TABLE dns_records (
 		) STRICT;
 
 -- table exit_nodes
-CREATE TABLE exit_nodes (
+CREATE TABLE "exit_nodes" (
 			id         TEXT PRIMARY KEY,
 			network_id TEXT NOT NULL REFERENCES networks (id),
 			name       TEXT NOT NULL,
-			device_id  TEXT NOT NULL REFERENCES devices (id),
+			device_id  TEXT REFERENCES devices (id),
 			created_ms INTEGER NOT NULL,
-			UNIQUE (network_id, name)
+			node_id    TEXT REFERENCES nodes (id),
+			UNIQUE (network_id, name),
+			CHECK ((device_id IS NULL) <> (node_id IS NULL))
 		) STRICT;
 
 -- index exit_nodes_device
 CREATE INDEX exit_nodes_device ON exit_nodes (device_id);
+
+-- index exit_nodes_node
+CREATE INDEX exit_nodes_node ON exit_nodes (node_id);
 
 -- table exit_offers
 CREATE TABLE exit_offers (
@@ -292,7 +297,7 @@ CREATE TABLE networks (
 			CHECK (credential_rotation_due IN (0, 1)), voter_management TEXT NOT NULL DEFAULT 'manual'
 			CHECK (voter_management IN ('manual', 'automatic')), voter_target INTEGER NOT NULL DEFAULT 3 CHECK (voter_target IN (3, 5)), max_replica_staleness_ms INTEGER NOT NULL DEFAULT 0
 			CHECK (max_replica_staleness_ms = -1 OR max_replica_staleness_ms = 0 OR max_replica_staleness_ms >= 3600000), otlp_endpoint TEXT NOT NULL DEFAULT '', unmanaged_max_lifetime_ms INTEGER NOT NULL DEFAULT 0
-			CHECK (unmanaged_max_lifetime_ms >= 0)) STRICT;
+			CHECK (unmanaged_max_lifetime_ms >= 0), node_routing INTEGER NOT NULL DEFAULT 0 CHECK (node_routing IN (0, 1))) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (
@@ -421,6 +426,14 @@ CREATE TABLE route_gateways (
 
 -- index route_gateways_device
 CREATE INDEX route_gateways_device ON route_gateways (device_id);
+
+-- table route_node_gateways
+CREATE TABLE route_node_gateways (
+			route_id TEXT NOT NULL REFERENCES routes (id) ON DELETE CASCADE,
+			node_id  TEXT NOT NULL REFERENCES nodes (id),
+			weight   INTEGER NOT NULL CHECK (weight BETWEEN 1 AND 100),
+			PRIMARY KEY (route_id, node_id)
+		) STRICT;
 
 -- table routes
 CREATE TABLE routes (

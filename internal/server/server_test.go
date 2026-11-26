@@ -626,6 +626,12 @@ func op(m proto.Message) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_CreateGroup{CreateGroup: v}}
 	case *raftv1.SetNodeGroups:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeGroups{SetNodeGroups: v}}
+	case *raftv1.SetNodeRouting:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeRouting{SetNodeRouting: v}}
+	case *raftv1.PutRoute:
+		return &raftv1.Operation{Op: &raftv1.Operation_PutRoute{PutRoute: v}}
+	case *raftv1.PutExitNode:
+		return &raftv1.Operation{Op: &raftv1.Operation_PutExitNode{PutExitNode: v}}
 	case *raftv1.RenameDevice:
 		return &raftv1.Operation{Op: &raftv1.Operation_RenameDevice{RenameDevice: v}}
 	case *raftv1.SetReplicaStaleness:
@@ -1727,5 +1733,45 @@ func TestNodeNameClashWarning(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(resp.Msg.GetWarnings(), "\n"), "the server node "+node+" and a device have the same name") {
 		t.Errorf("warnings: %q", resp.Msg.GetWarnings())
+	}
+}
+
+// TestNodeRoutingBundle (plan 27, ADR-0038): a server node as a gateway and an exit node: its bundle has the routes
+// and the exit node (routing.json), and its certificate the networks.
+func TestNodeRoutingBundle(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	node := e.srv.cfg.NodeID
+	if res := e.changeSet(laptop, op(&raftv1.SetNodeRouting{Enabled: true}),
+		op(&raftv1.PutRoute{Id: mustID(ids.Route), Name: "office", Cidrs: []string{"192.168.2.0/24"},
+			Gateways: []*raftv1.RouteGateway{{NodeId: node, Weight: 1}}}),
+		op(&raftv1.PutExitNode{Id: mustID(ids.ExitNode), Name: "eu-1", NodeId: node})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	b, err := e.srv.NodeConfig(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.GetGatewayRoutes()) != 1 || b.GetGatewayRoutes()[0].GetName() != "office" || !b.GetExitNode() {
+		t.Errorf("bundle of the node: routes %v, exit %v", b.GetGatewayRoutes(), b.GetExitNode())
+	}
+	pub, _, err := pki.NewNebulaKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemBytes, err := e.srv.NodeCertificate(ctx, pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range parseCert(t, pemBytes).UnsafeNetworks() {
+		got = append(got, p.String())
+	}
+	if strings.Join(got, ",") != "0.0.0.0/0,192.168.2.0/24,::/0" {
+		t.Errorf("unsafe networks of the node certificate: %v", got)
 	}
 }
