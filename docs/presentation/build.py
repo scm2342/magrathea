@@ -1249,6 +1249,7 @@ rows = [
     ["0033", "Private development first, then GitHub", "Superseded"],
     ["0034", "Local checks, Gitea for git hosting", "Accepted"],
     ["0035", "Break-glass with the offline root", "Accepted"],
+    ["0036", "Unmanaged Nebula clients behind a gate", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1275,6 +1276,8 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 4 (plan 24)",
     "All answered (101–110): two releases; gateways also on devices of users; risk high; exit selection by the user; "
     "settings: first set, offers as a layer, priority, DNS rule by the admin, posture replicated, advanced per device.",
+    "!Unmanaged clients (plan 25)",
+    "All answered (111–115): behind a gate; 30 days, at most 90; the admin enters the key; both ways; release 0.9.",
     "!Later",
     "Signature on the .well-known descriptor (63)",
     "Routers: OpenWrt, size, packages (64)",
@@ -1308,7 +1311,8 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 2 exit test: a small team operates one network with reviews.",
     "Phase 3 exit test: a cluster of 3 nodes on a real network.",
     "Phase 4 exit test: an office LAN and an exit node on a real network.",
-    "Phase 5: Android (spikes first: gomobile, VpnService.protect, Keystore).",
+    "Release 0.9: unmanaged Nebula clients (Mobile Nebula, routers) behind a gate.",
+    "Phase 5 (from 0.10): Android (spikes first: gomobile, VpnService.protect, Keystore).",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
     "Linux only; CLI, TUI and MCP (web GUI and Android later)",

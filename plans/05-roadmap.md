@@ -188,6 +188,10 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - **Exit:** Traffic to an office LAN and through an exit node operates. The reachability tests agree with the
   policy.
 
+## Release 0.9 – Unmanaged Nebula clients (before Phase 5)
+- Devices with a plain Nebula (Mobile Nebula, routers): long-lived certificates behind a gate, the export of the
+  configuration (ADR-0036, plan 25, questions 111 to 115). Phase 5 starts with release 0.10.
+
 ## Phase 5 – Android client
 - Spikes first: gomobile build of the Nebula core; exit node with `VpnService.protect()`; the signing key in the
   Android Keystore (refer to `plans/spikes/README.md`).

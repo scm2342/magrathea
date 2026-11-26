@@ -286,3 +286,18 @@ with the context.
      only the last report of each device.
 110. ~~Advanced mode~~ (24): **Decision (2026-11-25):** for the device; each user of the agent socket can turn it on
      after the warning.
+
+### Questions about unmanaged Nebula clients (25)
+
+111. ~~Unmanaged Nebula clients~~ (25): **Decision (2026-11-26):** yes, an exception from the short-lived
+     certificates with automatic renewal (01), only behind a gate of the network (off by default; ADR-0036).
+112. ~~Their certificate lifetime~~ (25): **Decision (2026-11-26):** default 30 days, at most 90 days.
+113. ~~Who gives the public key~~ (25): **Decision (2026-11-26):** the admin enters it; a token flow for the user is
+     an idea (IDEA-0012).
+114. ~~The formats~~ (25): **Decision (2026-11-26):** both ways: (1) the device makes the key; Magrathea gives the
+     certificate and the CA bundle as QR codes and as text, and the lighthouse and the firewall as text; (2) the
+     CLI of the admin makes the key and writes one YAML file with all parts, for the import "from file" of Mobile
+     Nebula (the key leaves the device of the admin: a conflict, ADR-0036). Also a `nebula.yml` for the Nebula
+     CLI.
+115. ~~When~~ (25): **Decision (2026-11-26):** release 0.9, before Phase 5 (Android); Phase 5 starts with 0.10.
+

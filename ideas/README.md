@@ -15,6 +15,8 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0009](0009-webhook-notifications.md) | Webhook notifications | New | ADR-0002, ADR-0023, ADR-0024 |
 | [IDEA-0010](0010-run-cluster-with-mcp.md) | Devshell command run-cluster with MCP | New | ADR-0020, ADR-0032 |
 | [IDEA-0011](0011-guard-against-old-voters-after-a-recovery.md) | Guard against old voters after a recovery | New | ADR-0027 |
+| [IDEA-0012](0012-token-flow-for-unmanaged-clients.md) | A token flow for the public key of an unmanaged device | New | ADR-0036, ADR-0027 |
+| [IDEA-0013](0013-renewal-helper-for-unmanaged-routers.md) | A small renewal helper for unmanaged routers | New | ADR-0036, ADR-0007, ADR-0014 |
 
 ## Rules (ADR-0031)
 
