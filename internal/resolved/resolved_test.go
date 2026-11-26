@@ -139,3 +139,26 @@ func TestDomainsFull(t *testing.T) {
 		t.Errorf("domains: %s", got)
 	}
 }
+
+// TestNotRunning: the errors of resolvectl when systemd-resolved does not run (osborne1: NixOS without resolved).
+func TestNotRunning(t *testing.T) {
+	for _, msg := range []string{
+		`resolvectl dns mg0 10.87.0.16: exit status 1: Failed to set DNS configuration: Could not activate remote peer 'org.freedesktop.resolve1': activation request failed: unknown unit`,
+		`resolvectl status mg0: exit status 1: Failed to connect to service /run/systemd/resolve/io.systemd.Resolve: No such file or directory`,
+		`exec: "resolvectl": executable file not found in $PATH`,
+	} {
+		if !NotRunning(errors.New(msg)) {
+			t.Errorf("not detected: %s", msg)
+		}
+	}
+	if NotRunning(errors.New("resolvectl dns mg0: Access denied")) {
+		t.Error("a missing permission is not 'does not run'")
+	}
+	ok, detail := Check(context.Background(), &zone.File{Mode: zone.ModeSplit, Zone: "home.internal", Dev: "mg0",
+		Addresses: []string{"10.87.0.16"}}, func(context.Context, ...string) ([]byte, error) {
+		return nil, errors.New("resolvectl status mg0: exit status 1: Failed to connect to service /run/systemd/resolve/io.systemd.Resolve")
+	})
+	if ok || !strings.Contains(detail, "does not run") {
+		t.Errorf("Check: %v %q", ok, detail)
+	}
+}

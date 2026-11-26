@@ -7,6 +7,7 @@ package resolved
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -138,8 +139,13 @@ func (k *Keeper) Run(ctx context.Context) {
 			msg = err.Error()
 		}
 		if msg != "" && msg != lastErr {
-			k.Log.Warn("systemd-resolved: link DNS not set (without root, the polkit rule of magrathea is necessary)",
-				"error", msg)
+			if err := errors.New(msg); NotRunning(err) {
+				k.Log.Warn("systemd-resolved is not installed or does not run on this host: the overlay DNS is off; names of the zone do " +
+					"not resolve (the overlay addresses work)")
+			} else {
+				k.Log.Warn("systemd-resolved: link DNS not set (without root, the polkit rule of magrathea is necessary)",
+					"error", msg)
+			}
 		}
 		lastErr = msg
 		select {
@@ -157,8 +163,8 @@ func Check(ctx context.Context, f *zone.File, run Runner) (bool, string) {
 	}
 	out, err := run(ctx, "status", f.Dev)
 	if err != nil {
-		if strings.Contains(err.Error(), "executable file not found") {
-			return false, "systemd-resolved is not installed (resolvectl not found)"
+		if NotRunning(err) {
+			return false, notRunning
 		}
 		return false, err.Error()
 	}
@@ -177,6 +183,23 @@ func Check(ctx context.Context, f *zone.File, run Runner) (bool, string) {
 		return true, "systemd-resolved sends all names to the stub resolver (the mode full)"
 	}
 	return true, "systemd-resolved sends " + f.Zone + " to the stub resolver"
+}
+
+const notRunning = "systemd-resolved is not installed or does not run on this host: the overlay DNS needs it (plans/21)"
+
+// NotRunning reports whether resolvectl failed because systemd-resolved is not installed or does not run (and not,
+// for example, because of a missing permission).
+func NotRunning(err error) bool {
+	if err == nil {
+		return false
+	}
+	for _, s := range []string{"executable file not found", "Could not activate remote peer", "unknown unit",
+		"Failed to connect to service", "org.freedesktop.resolve1 was not provided"} {
+		if strings.Contains(err.Error(), s) {
+			return true
+		}
+	}
+	return false
 }
 
 // field returns the values of a field of `resolvectl status <dev>`: the words after "<name>:", and the words of
