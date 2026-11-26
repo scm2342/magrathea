@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -104,6 +105,9 @@ func (a *adminService) IssueUnmanagedCertificate(ctx context.Context, req *conne
 		if resp.Tun, err = yaml.Marshal(map[string]any{"tun": nc.Tun}); err != nil {
 			return nil, err
 		}
+	}
+	for _, fp := range b.GetBlocklist() {
+		resp.Blocklist = append(resp.Blocklist, hex.EncodeToString(fp))
 	}
 	for _, node := range b.GetServerNodes() {
 		resp.Lighthouses = append(resp.Lighthouses, &apiv1.UnmanagedLighthouse{Node: node.GetNodeId(), Ip4: node.GetIp4(),

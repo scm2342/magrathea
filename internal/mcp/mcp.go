@@ -277,6 +277,7 @@ type Device struct {
 	CertValidUntil   string   `json:"certificate_valid_until,omitempty"`
 	VerificationCode string   `json:"verification_code,omitempty"`
 	CustomSettings   bool     `json:"custom_settings,omitempty"` // the posture report (informational, plans/24)
+	Unmanaged        bool     `json:"unmanaged,omitempty"`       // a plain Nebula without the agent (plans/25)
 }
 
 type DeviceList struct {
@@ -293,7 +294,7 @@ func (t *tools) listDevices(ctx context.Context, _ none) (DeviceList, error) {
 		out.Devices = append(out.Devices, Device{Name: d.GetName(), ID: d.GetId(), State: state(d.GetState()),
 			Owner: d.GetOwner(), IPv4: d.GetIp4(), IPv6: d.GetIp6(), Groups: nonNil(d.GetGroups()),
 			CertValidUntil: timeText(d.GetOperationalNotAfterMs()), VerificationCode: d.GetVerificationCode(),
-			CustomSettings: d.GetCustomSettings()})
+			CustomSettings: d.GetCustomSettings(), Unmanaged: d.GetUnmanagedLifetimeMs() > 0})
 	}
 	return out, nil
 }
@@ -369,6 +370,8 @@ type CertExpiry struct {
 	State      string `json:"state"`
 	ValidUntil string `json:"valid_until,omitempty"`
 	Remaining  string `json:"remaining,omitempty"`
+	// Unmanaged: the device does not renew by itself; an admin renews it (plans/25).
+	Unmanaged bool `json:"unmanaged,omitempty"`
 }
 
 type CertExpiryList struct {
@@ -396,7 +399,7 @@ func (t *tools) certExpiry(ctx context.Context, _ none) (CertExpiryList, error) 
 	out := CertExpiryList{Devices: []CertExpiry{}}
 	now := t.o.Now()
 	for _, d := range ds {
-		e := CertExpiry{Device: d.GetName(), State: state(d.GetState())}
+		e := CertExpiry{Device: d.GetName(), State: state(d.GetState()), Unmanaged: d.GetUnmanagedLifetimeMs() > 0}
 		if ms := d.GetOperationalNotAfterMs(); ms > 0 {
 			e.ValidUntil = timeText(ms)
 			e.Remaining = time.UnixMilli(ms).Sub(now).Round(time.Minute).String()

@@ -16,7 +16,11 @@ import (
 
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/credential"
+	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/servernode"
+	"github.com/slackhq/nebula/cert"
+	"go.yaml.in/yaml/v3"
+	"golang.org/x/crypto/curve25519"
 )
 
 func TestMain(m *testing.M) {
@@ -223,6 +227,7 @@ func TestCLIFlow(t *testing.T) {
 	if errOut := cliFails(t, "admin", "-dir", laptop, "dns", "record", "remove", "gitlab"); !strings.Contains(errOut, "no DNS record gitlab") {
 		t.Errorf("second remove: %s", errOut)
 	}
+	unmanagedFlow(t, base, adm)
 	cli(t, "logout", "-dir", laptop)
 	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "list"); !strings.Contains(errOut, "login necessary") {
 		t.Errorf("admin after logout: %s", errOut)
@@ -255,4 +260,125 @@ func (l *lazyLine) Read(p []byte) (int, error) {
 		l.data = strings.NewReader(l.f())
 	}
 	return l.data.Read(p)
+}
+
+// unmanagedFlow (plans/25): the gate, both ways (the public key of the device; the key of the CLI), the files, the
+// mark in the device list, and the renewal.
+func unmanagedFlow(t *testing.T, base string, adm func(...string) string) {
+	t.Helper()
+	pub, _, err := pki.NewNebulaKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pubFile := filepath.Join(base, "device.pub")
+	if err := os.WriteFile(pubFile, cert.MarshalPublicKeyToPEM(cert.Curve_CURVE25519, pub), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if errOut := cliFails(t, "admin", "-dir", filepath.Join(base, "laptop"), "unmanaged", "add", "-name", "simon",
+		"-user", "alice", "-pubkey", pubFile); !strings.Contains(errOut, "off in this network") {
+		t.Errorf("add without the gate: %s", errOut)
+	}
+	adm("unmanaged", "gate", "90d")
+	way1 := filepath.Join(base, "simon")
+	out := adm("unmanaged", "add", "-name", "simon", "-user", "alice", "-pubkey", pubFile, "-lifetime", "30d", "-out", way1)
+	for _, want := range []string{"Unmanaged device simon", "BEGIN NEBULA CERTIFICATE", "Lighthouses", "→ 127.0.0.1:",
+		"firewall:", "ca.crt", "nebula.yml"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("add (way 1) without %q:\n%s", want, out)
+		}
+	}
+	checkUnmanagedFiles(t, way1, pub, 30, false)
+
+	way2 := filepath.Join(base, "router")
+	out = adm("unmanaged", "add", "-name", "router", "-profile", "server", "-make-key", "-lifetime", "10d", "-out", way2)
+	if !strings.Contains(out, "Warning: the private key of router") {
+		t.Errorf("add (way 2):\n%s", out)
+	}
+	keyPEM, err := os.ReadFile(filepath.Join(way2, "router.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	priv, _, _, err := cert.UnmarshalPrivateKeyFromPEM(keyPEM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	routerPub, err := curve25519.X25519(priv, curve25519.Basepoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkUnmanagedFiles(t, way2, routerPub, 10, true)
+
+	list := adm("device", "list")
+	// The mark; the end of the certificate follows with the replicated issue log.
+	for _, l := range strings.Split(list, "\n") {
+		if (strings.HasPrefix(l, "simon ") || strings.HasPrefix(l, "router ")) && !strings.Contains(l, "(unmanaged") {
+			t.Errorf("device list, line %q", l)
+		}
+	}
+	// The renewal: a new certificate for the same key; with -key, the configuration has the key again.
+	adm("unmanaged", "renew", "-lifetime", "20d", "-key", filepath.Join(way2, "router.key"), "-out", way2, "router")
+	checkUnmanagedFiles(t, way2, routerPub, 20, true)
+	if errOut := cliFails(t, "admin", "-dir", filepath.Join(base, "laptop"), "unmanaged", "renew", "-lifetime", "91d",
+		"simon"); !strings.Contains(errOut, "lifetime") {
+		t.Errorf("renew over the gate: %s", errOut)
+	}
+}
+
+// checkUnmanagedFiles checks ca.crt, host.crt and nebula.yml in dir: the certificate is for pub, signed by the CA
+// bundle, with the lifetime in days; nebula.yml has the key inline (mode 0600) or the key path.
+func checkUnmanagedFiles(t *testing.T, dir string, pub []byte, days int, inline bool) {
+	t.Helper()
+	caPEM, err := os.ReadFile(filepath.Join(dir, "ca.crt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostPEM, err := os.ReadFile(filepath.Join(dir, "host.crt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := cert.NewCAPoolFromPEM(caPEM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _, err := cert.UnmarshalCertificateFromPEM(hostPEM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.VerifyCertificate(time.Now(), c); err != nil {
+		t.Errorf("%s: the certificate does not verify: %v", dir, err)
+	}
+	if !bytes.Equal(c.PublicKey(), pub) {
+		t.Errorf("%s: the certificate is for another key", dir)
+	}
+	if life := c.NotAfter().Sub(c.NotBefore()); life < time.Duration(days)*24*time.Hour-time.Hour ||
+		life > time.Duration(days)*24*time.Hour+time.Hour {
+		t.Errorf("%s: lifetime %v, want %d days", dir, life, days)
+	}
+	cfgFile := filepath.Join(dir, "nebula.yml")
+	b, err := os.ReadFile(cfgFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		PKI struct {
+			CA, Cert, Key     string
+			DisconnectInvalid bool `yaml:"disconnect_invalid"`
+		}
+		StaticHostMap map[string][]string `yaml:"static_host_map"`
+		Lighthouse    struct{ Hosts []string }
+		Firewall      struct{ Inbound, Outbound []map[string]any }
+	}
+	if err := yaml.Unmarshal(b, &cfg); err != nil {
+		t.Fatalf("%s: %v\n%s", cfgFile, err, b)
+	}
+	if cfg.PKI.Cert != string(hostPEM) || cfg.PKI.CA != string(caPEM) || !cfg.PKI.DisconnectInvalid ||
+		len(cfg.Lighthouse.Hosts) != 1 || len(cfg.StaticHostMap[cfg.Lighthouse.Hosts[0]]) == 0 {
+		t.Errorf("%s:\n%s", cfgFile, b)
+	}
+	if got := strings.Contains(cfg.PKI.Key, "BEGIN NEBULA X25519 PRIVATE KEY"); got != inline {
+		t.Errorf("%s: key %q, inline %v", cfgFile, cfg.PKI.Key, inline)
+	}
+	if st, err := os.Stat(cfgFile); err != nil || (inline && st.Mode().Perm() != 0o600) {
+		t.Errorf("%s: mode %v %v", cfgFile, st.Mode(), err)
+	}
 }

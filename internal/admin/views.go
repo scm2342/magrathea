@@ -123,6 +123,20 @@ func (c *Client) Settings(ctx context.Context, device string) (*apiv1.ListSettin
 	return out, err
 }
 
+// IssueUnmanaged asks the node for the certificate of an unmanaged device (plans/25), in the window of its
+// authorization.
+func (c *Client) IssueUnmanaged(ctx context.Context, device string) (*apiv1.IssueUnmanagedCertificateResponse, error) {
+	var out *apiv1.IssueUnmanagedCertificateResponse
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.IssueUnmanagedCertificate(ctx, connect.NewRequest(&apiv1.IssueUnmanagedCertificateRequest{Device: device}))
+		if err == nil {
+			out = resp.Msg
+		}
+		return err
+	})
+	return out, err
+}
+
 // Explain asks the node whether the host from can reach the host to with proto and port (plans/22).
 func (c *Client) Explain(ctx context.Context, from, to, proto string, port uint32) (*apiv1.ExplainReachabilityResponse, error) {
 	var out *apiv1.ExplainReachabilityResponse

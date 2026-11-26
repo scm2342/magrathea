@@ -48,8 +48,11 @@ only the public key.
 - **CLI**: `magrathea admin unmanaged add -name <device> (-user <login> | -profile <name>) (-pubkey <file> |
   -make-key) [-lifetime 30d] [-out <dir>]`, and `magrathea admin unmanaged renew <device>`. With `-pubkey`: the QR
   codes and the text of the certificate and the CA, the lighthouses and the firewall as text, and in `-out` the
-  files `ca.crt`, `host.crt` and `nebula.yml`. With `-make-key`: the file `<device>.yml` for Mobile Nebula
-  (inline key, mode 0600) and the same as above; a warning that the key left the device.
+  files `ca.crt`, `host.crt` and `nebula.yml`. With `-make-key` (needs `-out`): the key `<device>.key` and a
+  `nebula.yml` with the key inline (mode 0600), also for the import "from file" of Mobile Nebula; a warning that the
+  key left the device. `renew -key <file>` puts the key into `nebula.yml` again. `magrathea admin unmanaged gate
+  <days>d|off` sets the gate. When the change set waits for four-eyes, `magrathea admin unmanaged issue <device>`
+  gets the certificate after the approval, in the window.
 
 ## Known limits
 
@@ -67,6 +70,9 @@ only the public key.
   `AddUnmanagedDevice` reverts to a revocation), the mark in `ListDevices` (`unmanaged_lifetime_ms`). The RPC takes
   the firewall, the unsafe routes, the CA bundle and the lighthouses from the configuration bundle that the node
   compiles for the device.
-- 0.9b: the CLI (both ways, QR codes, `nebula.yml`, the YAML file for Mobile Nebula), the marks in the views, MCP.
+- 0.9b: the CLI (both ways, QR codes, `nebula.yml`), the marks in the views, MCP. Done: `admin unmanaged
+  gate|add|renew|issue`; the RPC also gives the blocklist (into `pki.blocklist`); the mark "unmanaged" in the device
+  list, the TUI and MCP (`list_devices`, `list_certificate_expiry`). The device list shows the end of the
+  certificate after the replication of the issue log.
 - 0.9c: the VM test `unmanaged` (a plain Nebula from nixpkgs with the files of both ways reaches a managed device
   under the policy; a revocation blocks it on the managed side), the documentation, release 0.9.0.

@@ -57,6 +57,8 @@ Do not use this release for production networks yet.
   by the gateways), and exit nodes for the internet traffic of devices (`exit:<name>`; full tunnel, kill switch).
 - **Client settings** (0.8): DNS (also the mode `full`), routes, MTU, log level and the exit node settings in layers
   (network, profile or group, device); the admin permits or locks the changes of the user; the posture report.
+- **Unmanaged Nebula clients** (0.9, in development): devices with a plain Nebula (Mobile Nebula on a phone, a
+  router) behind a gate of the network, with certificates of at most 90 days that an admin renews.
 - **Local users**: password, TOTP and recovery codes. Sessions are bound to the device and the operating-system
   user.
 - **Resilience**: last-known-good configurations, a rollback when a new configuration breaks the connection to
@@ -515,6 +517,7 @@ works only when all nodes have the new version. Until then, Magrathea refuses th
 | Routes to site networks through gateways (release 0.7; refer to [Subnet gateways](#subnet-gateways-release-07)) | `magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway gw1`, `magrathea admin route list`, `magrathea admin route remove office` |
 | Exit nodes: offer them, select one on a device (release 0.7; refer to [Exit nodes](#exit-nodes-release-07)) | `magrathea admin exit put -name eu-1 -device exit1`, `magrathea admin exit offer -group remote -mode optional -exits eu-1`, `magrathea exit use eu-1` |
 | Client settings: set them for the network, a profile, a group or a device; on a device: show and change them (release 0.8; refer to [Client settings](#client-settings-release-08)) | `magrathea admin setting set -group remote dns.mode full`, `magrathea admin setting list -device laptop`, `magrathea settings` |
+| A device with a plain Nebula, for example Mobile Nebula (release 0.9; refer to [Unmanaged Nebula clients](#unmanaged-nebula-clients-release-09)) | `magrathea admin unmanaged gate 90d`, `magrathea admin unmanaged add -name simon -user alice -pubkey device.pub -out simon`, `magrathea admin unmanaged renew -out simon simon` |
 | Change sets that wait for a second admin (four-eyes) | `magrathea change list -proposed`, `magrathea change show <ID>`, `magrathea change approve <ID>` or `magrathea change reject <ID>` |
 | A proposal in conflict (another change came first): propose it again at the current revision, review and approve it | `magrathea change rebase <ID>`, then `magrathea change approve <new ID>` |
 | Break-glass: approve a high or critical change alone, as an owner, when no second admin is available (all admins see an alert) | `magrathea change approve -root-key /media/usb/magrathea-root.key <ID>` |
@@ -630,6 +633,37 @@ magrathea settings reset
 - The posture report: each agent reports its effective settings and your values (with each new configuration and
   each hour). `magrathea admin device list`, the TUI and MCP show "custom settings" for a device with the advanced
   mode or a value of the user. This is information only: the user controls the device.
+
+### Unmanaged Nebula clients (release 0.9)
+
+A device with a plain Nebula, without the agent: Mobile Nebula on a phone, a router, the Nebula CLI. The policy
+treats it as each device, and the other hosts enforce the policy. But the device does not change by itself: it does
+not get new revocations, new server nodes or changes of its firewall, and its certificate does not renew. Thus,
+the network must allow it first (a gate), and its certificates have a short lifetime (ADR-0036).
+
+```sh
+magrathea admin unmanaged gate 90d          # critical: allow unmanaged devices, certificates of at most 90 days
+magrathea admin unmanaged add -name simon -user alice -pubkey device.pub -out simon   # high; -lifetime 30d
+magrathea admin unmanaged renew -out simon simon                                      # before the end
+magrathea admin unmanaged gate off
+```
+
+- Way 1 (recommended): the device makes its key. In Mobile Nebula, make a new site, open "Certificate" and share
+  the public key (`device.pub`). After `add`, scan the QR codes of the certificate and the CA bundle (or paste the
+  text), and enter the lighthouses and the firewall that the command shows. For the Nebula CLI, make the key with
+  `nebula-cert keygen` and use `nebula.yml` of `-out` (it reads the key from `/etc/nebula/host.key`).
+- Way 2: `-make-key` (with `-out`) makes the key on your device and writes `<name>.key` and a `nebula.yml` with the
+  key inline (mode 0600). Import the file into Mobile Nebula ("from file") or use it with the Nebula CLI. Then
+  remove the files from your device: the key left the device (ADR-0036). For a renewal, give the key again:
+  `magrathea admin unmanaged renew -key simon/simon.key -out simon simon`.
+- Each certificate needs `add` or `renew`: high risk, thus step-up and, with a second admin, four-eyes. After the
+  approval, the nodes issue it in the next hour: `magrathea admin unmanaged issue [-key <file>] -out <dir> <name>`.
+- `magrathea admin device list`, the TUI and MCP mark the device as "unmanaged". `magrathea admin device revoke`
+  blocks it on all managed hosts.
+- No overlay DNS, no client settings and no exit node selection on the device; only the fixed unsafe routes of its
+  `route:` rules.
+- After a change of the server nodes, renew the device: the CA bundle and the lighthouses changed.
+- The steps in Mobile Nebula are not tested; the VM test `unmanaged` uses the Nebula CLI (release 0.9).
 
 ### The MCP server
 

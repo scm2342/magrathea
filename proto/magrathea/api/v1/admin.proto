@@ -248,6 +248,7 @@ message IssueUnmanagedCertificateResponse {
   string ip6 = 8;
   int64 not_after_ms = 9;
   string network = 10;
+  repeated string blocklist = 11; // hex fingerprints: the revocations at the time of the export
 }
 
 message ListSettingsRequest {

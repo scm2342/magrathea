@@ -2000,6 +2000,7 @@ type IssueUnmanagedCertificateResponse struct {
 	Ip6           string                 `protobuf:"bytes,8,opt,name=ip6,proto3" json:"ip6,omitempty"`
 	NotAfterMs    int64                  `protobuf:"varint,9,opt,name=not_after_ms,json=notAfterMs,proto3" json:"not_after_ms,omitempty"`
 	Network       string                 `protobuf:"bytes,10,opt,name=network,proto3" json:"network,omitempty"`
+	Blocklist     []string               `protobuf:"bytes,11,rep,name=blocklist,proto3" json:"blocklist,omitempty"` // hex fingerprints: the revocations at the time of the export
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2102,6 +2103,13 @@ func (x *IssueUnmanagedCertificateResponse) GetNetwork() string {
 		return x.Network
 	}
 	return ""
+}
+
+func (x *IssueUnmanagedCertificateResponse) GetBlocklist() []string {
+	if x != nil {
+		return x.Blocklist
+	}
+	return nil
 }
 
 type ListSettingsRequest struct {
@@ -3338,7 +3346,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x13UnmanagedLighthouse\x12\x12\n" +
 	"\x04node\x18\x01 \x01(\tR\x04node\x12\x10\n" +
 	"\x03ip4\x18\x02 \x01(\tR\x03ip4\x12\x1c\n" +
-	"\tendpoints\x18\x03 \x03(\tR\tendpoints\"\xcd\x02\n" +
+	"\tendpoints\x18\x03 \x03(\tR\tendpoints\"\xeb\x02\n" +
 	"!IssueUnmanagedCertificateResponse\x12 \n" +
 	"\vcertificate\x18\x01 \x01(\fR\vcertificate\x12\x1b\n" +
 	"\tca_bundle\x18\x02 \x01(\fR\bcaBundle\x12G\n" +
@@ -3351,7 +3359,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\fnot_after_ms\x18\t \x01(\x03R\n" +
 	"notAfterMs\x12\x18\n" +
 	"\anetwork\x18\n" +
-	" \x01(\tR\anetwork\"-\n" +
+	" \x01(\tR\anetwork\x12\x1c\n" +
+	"\tblocklist\x18\v \x03(\tR\tblocklist\"-\n" +
 	"\x13ListSettingsRequest\x12\x16\n" +
 	"\x06device\x18\x01 \x01(\tR\x06device\"\xba\x01\n" +
 	"\fSettingEntry\x12\x14\n" +

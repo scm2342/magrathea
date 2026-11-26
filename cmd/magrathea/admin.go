@@ -73,6 +73,14 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
              [-kill-switch default|on|off] [-block-local-network] [-priority N]
                                       the exit nodes that the devices can select (high)
   exit offer -clear (-profile <name> | -group <name>)
+  unmanaged gate <days>d|off          devices with a plain Nebula (plans/25): the maximum lifetime (critical)
+  unmanaged add -name <device> (-user <login> | -profile <name>) (-pubkey <file> | -make-key)
+              [-lifetime 30d] [-out <dir>]
+                                      add the device and issue its certificate (high); -make-key needs -out
+  unmanaged renew [-lifetime 30d] [-key <file>] [-out <dir>] <device>
+                                      a new certificate for the same key (high)
+  unmanaged issue [-key <file>] [-out <dir>] <device>
+                                      the certificate after a four-eyes approval (in the hour after it)
   setting list [-device <name>]       the client settings of all layers; with -device: its effective settings
   setting set (-network | -profile <name> | -group <name> [-priority N] | -device <name>)
               [-rule simple|advanced|locked] <key> [<value>]
@@ -214,6 +222,13 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 			custom := ""
 			if d.GetCustomSettings() {
 				custom = "  (custom settings)" // the posture report (plans/24)
+			}
+			if d.GetUnmanagedLifetimeMs() > 0 { // plans/25
+				custom += "  (unmanaged"
+				if ms := d.GetOperationalNotAfterMs(); ms > 0 {
+					custom += ", valid until " + time.UnixMilli(ms).Local().Format(time.DateOnly)
+				}
+				custom += ")"
 			}
 			fmt.Fprintf(stdout, "%-20s %-12s %-15s %-8s %-20s %s%s\n", d.GetName(),
 				strings.ToLower(strings.TrimPrefix(d.GetState().String(), "DEVICE_STATE_")), d.GetIp4(),
@@ -477,6 +492,8 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		return route(ctx, c, verb, args, stdout, stderr, applied)
 	case "exit list", "exit put", "exit remove", "exit offer":
 		return exitAdmin(ctx, c, verb, args, stdout, stderr, applied)
+	case "unmanaged gate", "unmanaged add", "unmanaged renew", "unmanaged issue":
+		return unmanagedAdmin(ctx, c, verb, args, stdout, stderr, applied)
 	case "setting list", "setting set", "setting clear":
 		return settingAdmin(ctx, c, verb, args, stdout, stderr, applied)
 	case "policy show":
