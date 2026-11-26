@@ -42,4 +42,6 @@ network for its reachability. The guards come from ADR-0002: a server node has a
   migration 9 (`node_groups`), `magrathea admin node groups`, the groups in `node list`, `group list` and MCP
   `list_groups`; the node renews its certificate when its groups change; the name check is the feature
   `check/host-names`; the VM test `dns` (a group of the node in its certificate).
-- 0.9.3: the overlay DNS on the node host; the nodes in the views; strict outbound for nodes; the documentation.
+- 0.9.3: a warning in `magrathea admin node list` for a device and a node with the same name from before the
+  feature `check/host-names`, and `magrathea admin device rename` (the CLI had no rename). The overlay DNS on the
+  node host; the nodes in the views; strict outbound for nodes; the documentation.

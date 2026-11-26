@@ -168,6 +168,17 @@ func (s *Server) voterInfo(ctx context.Context, resp *apiv1.ListNodesResponse) e
 		resp.Warnings = append(resp.Warnings, fmt.Sprintf("%d certificates differ from the issue logs or the state "+
 			"(question 99): examine the issuing node", n))
 	}
+	// A name of a device and of a node from before the check of plan 26 (check/host-names): both are
+	// <name>.<zone> in the DNS, and explain selects the device.
+	clashes, err := column(ctx, s.cfg.State, `SELECT DISTINCT n.name FROM nodes n JOIN devices d ON d.network_id = n.network_id
+		AND d.name = n.name WHERE n.state = 'active' AND d.state <> 'revoked' ORDER BY n.name`)
+	if err != nil {
+		return err
+	}
+	for _, name := range clashes {
+		resp.Warnings = append(resp.Warnings, fmt.Sprintf("the server node %s and a device have the same name: the DNS "+
+			"name has the addresses of both; rename the device (magrathea admin device rename %s <new name>)", name, name))
+	}
 	var promote, reason string
 	err = s.cfg.State.QueryRowContext(ctx, `SELECT n.name, r.reason FROM voter_recommendations r
 		JOIN nodes n ON n.id = r.promote_node_id`).Scan(&promote, &reason)

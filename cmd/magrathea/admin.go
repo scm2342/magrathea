@@ -53,6 +53,7 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   device list                         pending and quarantined devices first
   device approve <name>
   device groups <name> [<group> …]
+  device rename <name> <new name>
   device suspend|activate|revoke <name>
   device revoke -local <name>         revoke on the node that answers, also without quorum (step-up)
   policy set [-now] <file>            -now: without the canary phase (a change of more than 20 hosts)
@@ -300,6 +301,15 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		}
 		state := map[string]string{"suspend": "suspended", "activate": "active", "revoke": "revoked"}[verb]
 		return applied(c.Submit(ctx, admin.Op(&raftv1.SetDeviceState{DeviceId: d.GetId(), State: state})))
+	case "device rename":
+		if len(args) != 2 {
+			return errUsage
+		}
+		d, err := c.Device(ctx, args[0])
+		if err != nil {
+			return err
+		}
+		return applied(c.Submit(ctx, admin.Op(&raftv1.RenameDevice{DeviceId: d.GetId(), Name: args[1]})))
 	case "policy set":
 		now := len(args) == 2 && args[0] == "-now" // without the canary phase of the staged rollout (plans/08 G7)
 		if now {

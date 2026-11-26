@@ -167,6 +167,12 @@ func TestCLIFlow(t *testing.T) {
 	if !strings.Contains(list, "db") || !strings.Contains(list, "active") {
 		t.Errorf("device list:\n%s", list)
 	}
+	// Rename (plan 26): a name of a server node is not free.
+	adm("device", "rename", "db", "db-1")
+	adm("device", "rename", "db-1", "db")
+	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "rename", "db", "n1"); !strings.Contains(errOut, "in use by a server node") {
+		t.Errorf("rename to the node name: %s", errOut)
+	}
 	adm("device", "revoke", "db")
 	if errOut := cliFails(t, "change", "-dir", laptop, "rollback", top()); !strings.Contains(errOut, "can not be reverted") {
 		t.Errorf("rollback of a revocation: %s", errOut)

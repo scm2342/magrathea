@@ -626,6 +626,8 @@ func op(m proto.Message) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_CreateGroup{CreateGroup: v}}
 	case *raftv1.SetNodeGroups:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeGroups{SetNodeGroups: v}}
+	case *raftv1.RenameDevice:
+		return &raftv1.Operation{Op: &raftv1.Operation_RenameDevice{RenameDevice: v}}
 	case *raftv1.SetReplicaStaleness:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetReplicaStaleness{SetReplicaStaleness: v}}
 	case *raftv1.SetDeviceGroups:
@@ -1698,5 +1700,32 @@ func TestNodeCertificateGroups(t *testing.T) {
 	}
 	if c := parseCert(t, pemBytes); !slices.Equal(c.Groups(), []string{"mg:member", "services"}) {
 		t.Errorf("groups of the node certificate: %v", c.Groups())
+	}
+}
+
+// TestNodeNameClashWarning (plan 26): a device and a node with the same name from before the check
+// check/host-names: node list warns.
+func TestNodeNameClashWarning(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	laptop := e.enroll(e.net.OwnerToken, "laptop") // no ReportVersion: the check is not on, as before 0.9.2
+	var node string
+	if err := e.state.QueryRow(`SELECT name FROM nodes`).Scan(&node); err != nil {
+		t.Fatal(err)
+	}
+	if res := e.changeSet(laptop, op(&raftv1.RenameDevice{DeviceId: laptop.id, Name: node})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	resp, err := (&adminService{e.srv}).ListNodes(sctx, connect.NewRequest(&apiv1.ListNodesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(resp.Msg.GetWarnings(), "\n"), "the server node "+node+" and a device have the same name") {
+		t.Errorf("warnings: %q", resp.Msg.GetWarnings())
 	}
 }
