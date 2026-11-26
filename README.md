@@ -235,7 +235,8 @@ sudo magrathea-server-init -network home -owner alice -endpoint vpn.example.com 
 - `-owner alice`: the login of the first user. This user has the role `owner`.
 - `-endpoint vpn.example.com`: the public name or address. The devices connect to it (API: TCP 4242, Nebula: UDP
   4242). Repeat the option for more names.
-- `-root-key …`: makes the offline root key in this file. The command asks for its passphrase. The root key
+- `-root-key …`: makes the offline root key in this file (it belongs to root, mode 0600). The command asks for
+  its passphrase two times; the terminal does not show it. The root key
   confirms the server nodes of the network. Move the file to an offline place (for example, a USB drive in a
   safe). Without it, use `-no-offline-root`: then the fingerprint in the invitation is the only trust anchor
   (trust on first use).

@@ -1,7 +1,39 @@
 #!/bin/sh
 # Make a network with this server node as the user magrathea, with the paths of the systemd units.
+# server init runs as magrathea: it can not write the offline root key to a place of root (for example /root). It
+# writes the key into a temporary directory; this script then moves it to the path of -root-key (root, 0600).
 set -e
 install -d -o magrathea -g magrathea -m 0750 /var/lib/magrathea-server
-exec runuser -u magrathea -- /usr/local/bin/magrathea server init -dir /var/lib/magrathea-server \
+tmp=$(mktemp -d)
+chown magrathea "$tmp"
+key='' next=''
+for a do
+  shift
+  if [ -n "$next" ]; then
+    key=$a next=''
+    set -- "$@" "$tmp/root.key"
+    continue
+  fi
+  case $a in
+  -root-key | --root-key) next=1 ;;
+  -root-key=* | --root-key=*) key=${a#*=} a="-root-key=$tmp/root.key" ;;
+  esac
+  set -- "$@" "$a"
+done
+if [ -n "$key" ] && { [ -e "$key" ] || [ ! -d "$(dirname -- "$key")" ]; }; then
+  echo "magrathea-server-init: $key exists, or its directory does not exist" >&2
+  rm -rf "$tmp"
+  exit 1
+fi
+rc=0
+runuser -u magrathea -- /usr/local/bin/magrathea server init -dir /var/lib/magrathea-server \
   -api-port 4242 -nebula-port 4242 \
-  -nebula-socket /run/magrathea-server/nebula.sock -nebula-socket-group magrathea "$@"
+  -nebula-socket /run/magrathea-server/nebula.sock -nebula-socket-group magrathea "$@" || rc=$?
+if [ "$rc" = 0 ] && [ -n "$key" ]; then
+  if ! install -m 0600 -o root -g root "$tmp/root.key" "$key"; then
+    echo "magrathea-server-init: the offline root key is in $tmp/root.key: move it now" >&2
+    exit 1
+  fi
+fi
+rm -rf "$tmp"
+exit "$rc"

@@ -222,10 +222,44 @@ in
           trustedInterfaces = [ "mg-server" ];
         };
         environment.systemPackages = [
+          # The same as contrib/bin/magrathea-server-init: server init runs as magrathea; the script moves the
+          # offline root key to the path of -root-key (root, 0600).
           (pkgs.writeShellScriptBin "magrathea-server-init" ''
-            exec ${runAs} ${bin} server init -dir ${cfg.server.dataDir} \
+            set -e
+            PATH=${lib.makeBinPath [ pkgs.coreutils ]}:$PATH
+            tmp=$(mktemp -d)
+            chown magrathea "$tmp"
+            key="" next=""
+            for a do
+              shift
+              if [ -n "$next" ]; then
+                key=$a next=""
+                set -- "$@" "$tmp/root.key"
+                continue
+              fi
+              case $a in
+              -root-key | --root-key) next=1 ;;
+              -root-key=* | --root-key=*) key=''${a#*=} a="-root-key=$tmp/root.key" ;;
+              esac
+              set -- "$@" "$a"
+            done
+            if [ -n "$key" ] && { [ -e "$key" ] || [ ! -d "$(dirname -- "$key")" ]; }; then
+              echo "magrathea-server-init: $key exists, or its directory does not exist" >&2
+              rm -rf "$tmp"
+              exit 1
+            fi
+            rc=0
+            ${runAs} ${bin} server init -dir ${cfg.server.dataDir} \
               -api-port ${toString cfg.server.apiPort} -nebula-port ${toString cfg.server.nebulaPort} \
-              -nebula-socket /run/magrathea-server/nebula.sock -nebula-socket-group magrathea "$@"
+              -nebula-socket /run/magrathea-server/nebula.sock -nebula-socket-group magrathea "$@" || rc=$?
+            if [ "$rc" = 0 ] && [ -n "$key" ]; then
+              if ! install -m 0600 -o root -g root "$tmp/root.key" "$key"; then
+                echo "magrathea-server-init: the offline root key is in $tmp/root.key: move it now" >&2
+                exit 1
+              fi
+            fi
+            rm -rf "$tmp"
+            exit "$rc"
           '')
           # The same as contrib/bin/magrathea-server-join (plans/23).
           (pkgs.writeShellScriptBin "magrathea-server-join" ''

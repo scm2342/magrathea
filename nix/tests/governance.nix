@@ -102,9 +102,19 @@ in
 
     try:
         with subtest("network with an offline root; Alice (owner) joins and logs in"):
-            server.succeed("echo 'correct horse battery staple' > /tmp/rootpass && chmod 0644 /tmp/rootpass")
-            server.succeed(f"magrathea-server-init -network home -owner alice -endpoint {server_ip} -cidr4 10.87.0.0/16 "
-                           "-root-key /tmp/root.key -root-passphrase-file /tmp/rootpass")
+            # As in the README: the root key in /root, the passphrase typed twice into a terminal (script makes one).
+            # The passphrase must not appear on the terminal; the key belongs to root, mode 0600.
+            init = (f"magrathea-server-init -network home -owner alice -endpoint {server_ip} -cidr4 10.87.0.0/16 "
+                    "-root-key /root/magrathea-root.key")
+            rc, _ = server.execute("(sleep 3; printf 'correct horse battery staple\\ncorrect horse battery staple\\n'; sleep 30) | "
+                                   f"script -qec {shlex.quote(init)} /tmp/init.typescript > /dev/null")
+            typed = server.succeed("cat -v /tmp/init.typescript")
+            show("server init (terminal)", typed)
+            assert rc == 0, f"server init: exit code {rc}"
+            assert "correct horse battery staple" not in typed, "the passphrase is visible on the terminal"
+            assert "Network home made" in typed, typed
+            server.succeed("test \"$(stat -c '%U %a' /root/magrathea-root.key)\" = 'root 600'")
+            server.succeed("cp /root/magrathea-root.key /tmp/root.key && chmod 0644 /tmp/root.key")
             server.wait_for_open_port(4242)
             copy_join(server.succeed("cat /var/lib/magrathea-server/owner.mgjoin"), laptop, "/tmp/owner.mgjoin")
             laptop.succeed("magrathea-join -yes -name laptop /tmp/owner.mgjoin")

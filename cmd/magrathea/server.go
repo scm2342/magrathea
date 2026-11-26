@@ -21,6 +21,8 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/term"
+
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/rootkey"
 	"github.com/scm2342/magrathea/internal/server"
@@ -119,6 +121,13 @@ func serverInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if _, err := os.Stat(*rootFile); err == nil {
 			return fail("%s exists", *rootFile)
 		}
+		// Before the passphrase: can this user write the key there?
+		probe, err := os.OpenFile(*rootFile+".tmp", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err != nil {
+			return fail("can not write the root key: %v", err)
+		}
+		probe.Close()
+		os.Remove(*rootFile + ".tmp")
 		pass, err := readPassphrase(*passFile, stdin, stderr)
 		if err != nil {
 			return fail("%v", err)
@@ -151,13 +160,33 @@ func serverInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// readPassphrase reads the passphrase from a file or from the first line of stdin.
+// readPassphrase reads the passphrase of a new root key from a file, from a terminal (without echo, two times), or
+// from the first line of stdin.
 func readPassphrase(file string, stdin io.Reader, stderr io.Writer) (string, error) {
 	if file != "" {
 		b, err := os.ReadFile(file)
 		return strings.TrimRight(string(b), "\r\n"), err
 	}
-	fmt.Fprintf(stderr, "Passphrase for the offline root key (at least %d characters): ", rootkey.MinPassphraseLength)
+	prompt := fmt.Sprintf("Passphrase for the offline root key (at least %d characters): ", rootkey.MinPassphraseLength)
+	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+		fmt.Fprint(stderr, prompt)
+		first, err := term.ReadPassword(int(f.Fd()))
+		fmt.Fprintln(stderr)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprint(stderr, "The same passphrase again: ")
+		second, err := term.ReadPassword(int(f.Fd()))
+		fmt.Fprintln(stderr)
+		if err != nil {
+			return "", err
+		}
+		if string(first) != string(second) {
+			return "", errors.New("the two passphrases are not the same")
+		}
+		return string(first), nil
+	}
+	fmt.Fprint(stderr, prompt)
 	line, err := bufio.NewReader(stdin).ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return "", err
