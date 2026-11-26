@@ -95,6 +95,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.9 (plans/25): unmanaged Nebula clients (the plain Nebula of nixpkgs, both ways).
+        unmanaged = pkgs.testers.runNixOSTest (
+          import ./tests/unmanaged.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Phase 1 step 9f: the integration harness (namespaces in one VM, reachability matrix).
         netns-matrix = pkgs.testers.runNixOSTest (
           import ./tests/netns-matrix.nix { magrathea = config.packages.magrathea; }

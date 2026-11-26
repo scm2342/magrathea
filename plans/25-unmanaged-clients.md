@@ -75,4 +75,7 @@ only the public key.
   list, the TUI and MCP (`list_devices`, `list_certificate_expiry`). The device list shows the end of the
   certificate after the replication of the issue log.
 - 0.9c: the VM test `unmanaged` (a plain Nebula from nixpkgs with the files of both ways reaches a managed device
-  under the policy; a revocation blocks it on the managed side), the documentation, release 0.9.0.
+  under the policy; a revocation blocks it on the managed side), the documentation, release 0.9.0. Done: the VM
+  test (also: the renewal gives the new firewall; the policy applies on the managed side). It found that Nebula
+  before 1.12 refuses a rule without a port: the RPC writes `port: any` into the ICMP rules. The plain Nebula on
+  Linux uses the interface `tun0` (no `tun.dev` in `nebula.yml`).

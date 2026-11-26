@@ -663,7 +663,8 @@ magrathea admin unmanaged gate off
 - No overlay DNS, no client settings and no exit node selection on the device; only the fixed unsafe routes of its
   `route:` rules.
 - After a change of the server nodes, renew the device: the CA bundle and the lighthouses changed.
-- The steps in Mobile Nebula are not tested; the VM test `unmanaged` uses the Nebula CLI (release 0.9).
+- The steps in Mobile Nebula are not tested. The VM test `unmanaged` uses the Nebula CLI of nixpkgs (1.10) with the
+  files of both ways: the policy, the renewal and a revocation.
 
 ### The MCP server
 
