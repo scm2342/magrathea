@@ -102,7 +102,7 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 		return err
 	})
 	if err != nil {
-		if wctx.Err() != nil && ctx.Err() == nil {
+		if longPollEnded(ctx, wctx, err) {
 			return nil // the long-poll ended without an answer
 		}
 		return err
@@ -396,4 +396,14 @@ func (a *Agent) issuerRemoved(pemBytes []byte) bool {
 		}
 	}
 	return true
+}
+
+// longPollEnded reports whether err is the normal end of the long-poll wctx, while the caller's ctx is still valid:
+// the time of wctx ended, or the server answered deadline_exceeded (it knows the deadline from the timeout header,
+// and its answer can come before the timer of the client fires).
+func longPollEnded(ctx, wctx context.Context, err error) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	return wctx.Err() != nil || connect.CodeOf(err) == connect.CodeDeadlineExceeded
 }

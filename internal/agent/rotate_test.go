@@ -26,8 +26,9 @@ func age(t *testing.T, a *Agent) {
 	}
 }
 
-// stepWait: these steps get a new configuration at once (a new certificate or blocklist). The limit is only for
-// the compile on a loaded machine (the test failed with 300 ms in a parallel run of all packages).
+// stepWait limits the long-poll of a step. The first step after the rotation gets a new configuration at once (a
+// new certificate and blocklist); the limit is for the compile on a loaded machine (the test failed with 300 ms in a
+// parallel run of all packages). The second step has no new configuration: its long-poll ends after stepWait.
 const stepWait = 5 * time.Second
 
 func TestKeyRotation(t *testing.T) {
