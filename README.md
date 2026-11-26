@@ -5,13 +5,13 @@ authority, issues and renews the certificates, compiles one central firewall pol
 devices. It runs next to the lighthouses and has the same resilience as Nebula: the tunnels continue when
 Magrathea is not available.
 
-**Status: release 0.9.3 (Phases 1 to 4, unmanaged Nebula clients, server nodes as participants).** Linux, command line, terminal frontend and an MCP server, with one or
+**Status: release 0.9.4 (Phases 1 to 4, unmanaged Nebula clients, server nodes as participants).** Linux, command line, terminal frontend and an MCP server, with one or
 more server nodes. Phase 1 replaces `nebula-cert` and the manual distribution of
 certificates and configurations. Release 0.2 adds more users and roles, a review with the effects of each change,
 step-up and four-eyes. Release 0.3 adds the TUI (`magrathea tui`), release 0.4 the overlay DNS with
 systemd-resolved, release 0.5 the MCP server for AI tools (`magrathea mcp`), release 0.6 more server nodes (a Raft
 cluster with a CA for each node), release 0.7 subnet gateways and exit nodes, release 0.8 client settings with
-layers and override rules, release 0.9 devices with a plain Nebula (Mobile Nebula, routers) behind a gate, releases 0.9.2 and 0.9.3 make the server nodes
+layers and override rules, release 0.9 devices with a plain Nebula (Mobile Nebula, routers) behind a gate, releases 0.9.2 and 0.9.4 make the server nodes
 participants: rules and groups for them (`node:`), the overlay DNS on their hosts, and groups of users. Other platforms come in later releases (refer to [the roadmap](plans/05-roadmap.md)).
 Do not use this release for production networks yet.
 
@@ -381,7 +381,7 @@ policy language (users, devices, groups, port lists and ranges).
 A server node is not a device. To allow a service on a server node (for example on the lighthouse), use
 `node:<name>` (release 0.9.1): `allow from user:alice to node:n1 tcp/443`, or give the node a group (release 0.9.2):
 `magrathea admin node groups n1 services`. Each grant on a server node has the risk class high: the node has a CA
-key. With `magrathea admin node strict-outbound n1 on` (release 0.9.3), the node opens connections only to the hosts
+key. With `magrathea admin node strict-outbound n1 on` (release 0.9.4), the node opens connections only to the hosts
 that accept it; the API of the other nodes always stays reachable.
 
 A change of the configuration of more than 20 hosts goes first to some canaries (5 % of the hosts, service devices
@@ -519,7 +519,7 @@ works only when all nodes have the new version. Until then, Magrathea refuses th
 | Add a user and invite the user | `magrathea admin user create -login bob [-roles admin]`, then `magrathea admin token create -user bob -out bob.mgjoin`: Bob joins with it and runs `magrathea credential setup` |
 | Show the users, change roles, disable a user | `magrathea admin user list`, `magrathea admin user roles bob approver viewer`, `magrathea admin user disable bob` |
 | Token for another device of a user | `magrathea admin token create -user alice` |
-| Show the devices (pending and quarantined first, with the verification code; the server nodes last, from release 0.9.3) | `magrathea admin device list` |
+| Show the devices (pending and quarantined first, with the verification code; the server nodes last, from release 0.9.4) | `magrathea admin device list` |
 | Suspend, activate or revoke a device | `magrathea admin device suspend\|activate\|revoke <name>` |
 | Rename a device (a name of a server node is not free; release 0.9.2) | `magrathea admin device rename <name> <new name>` |
 | Show the policy | `magrathea admin policy show` |
@@ -557,7 +557,7 @@ With systemd-resolved, each device resolves the names of the overlay zone (`<net
 - The names resolve also when no server node is reachable: the agent has the zone view of the last configuration.
 - `magrathea status` shows the state (`DNS:`). To turn it off on a device: `magrathea agent -dns=false`, or the
   NixOS option `services.magrathea.agent.dns = false`.
-- The host of a server node also resolves the zone (release 0.9.3): its own names and the hosts that the node can
+- The host of a server node also resolves the zone (release 0.9.4): its own names and the hosts that the node can
   reach under the policy. The node answers on its overlay address, port 53. To turn it off: `magrathea server run
   -dns=false`, or the NixOS option `services.magrathea.server.dns = false`.
 

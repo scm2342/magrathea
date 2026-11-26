@@ -1275,6 +1275,7 @@ rows = [
     ["0035", "Break-glass with the offline root", "Accepted"],
     ["0036", "Unmanaged Nebula clients behind a gate", "Accepted"],
     ["0037", "Server nodes are participants of the network", "Accepted"],
+    ["0038", "Gateways and exit nodes on server nodes behind a gate", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1312,11 +1313,12 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "All answered (111–115): behind a gate; 30 days, at most 90; the admin enters the key; both ways; release 0.9.",
     "!Server nodes as participants (plan 26, ADR-0037)",
     "All answered (116–119): node:<name>; groups of nodes and users; DNS on the node; nodes in the views.",
+    "Gateways and exit nodes on nodes (120–123, plan 27): behind a gate; critical; release 0.9.5.",
 ], size=15)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 4, 0.9.x", "v0.2–v0.9.0 out; 0.9.2, 0.9.3 ready"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 4, 0.9.x", "v0.2–v0.9.0 out; 0.9.2, 0.9.4 ready"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1325,7 +1327,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.6: more server nodes, operation without quorum, recovery, staged rollout, monitoring",
     "0.7: subnet gateways and exit nodes; 0.8: client settings, DNS mode full, posture report",
     "0.9: unmanaged Nebula clients (Mobile Nebula, routers) behind a gate",
-    "0.9.2/0.9.3: server nodes as participants (node:, groups, DNS on the node, views); groups of users",
+    "0.9.2/0.9.4: server nodes as participants (node:, groups, DNS on the node, views); groups of users",
     "15 VM tests (e2e, matrix, resilience, governance, tui, dns, mcp, cluster, routing, settings, unmanaged, …)",
     "Release: 11 Linux tarballs, minisign; NixOS module; magrathea install / up",
 ], size=13)
@@ -1336,6 +1338,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 3 exit test: a cluster of 3 nodes on a real network.",
     "Phase 4 exit test: an office LAN and an exit node on a real network.",
     "Use 0.9 with Mobile Nebula on a phone (the app steps are not tested).",
+    "0.9.5: gateways and exit nodes on server nodes, behind a gate (plan 27).",
     "Phase 5 (from 0.10): Android (spikes first: gomobile, VpnService.protect, Keystore).",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
