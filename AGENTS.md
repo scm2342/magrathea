@@ -10,8 +10,9 @@ resilience as Nebula.
 
 **Status: Phases 1 to 3 implemented: releases 0.2 (governance in the CLI, plan 19), 0.3 (TUI, plan 20), 0.4
 (overlay DNS, plan 21), 0.5 (MCP server, plan 22) and 0.6 (more server nodes, plan 23); Phase 4: releases 0.7
-(subnet gateways and exit nodes) and 0.8 (client settings), plan 24** (Linux, CLI, TUI and MCP). The exit tests of
-Phases 1 to 4 run on a real network; Phase 5 (Android) is next (`plans/05-roadmap.md`).
+(subnet gateways and exit nodes) and 0.8 (client settings), plan 24; release 0.9 (unmanaged Nebula clients, plan
+25)** (Linux, CLI, TUI and MCP). The exit tests of Phases 1 to 4 run on a real network; Phase 5 (Android, from
+release 0.10) is next (`plans/05-roadmap.md`).
 
 ## Layout
 

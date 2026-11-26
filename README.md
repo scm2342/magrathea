@@ -5,13 +5,13 @@ authority, issues and renews the certificates, compiles one central firewall pol
 devices. It runs next to the lighthouses and has the same resilience as Nebula: the tunnels continue when
 Magrathea is not available.
 
-**Status: release 0.8 (Phases 1 to 4).** Linux, command line, terminal frontend and an MCP server, with one or
+**Status: release 0.9 (Phases 1 to 4, and unmanaged Nebula clients).** Linux, command line, terminal frontend and an MCP server, with one or
 more server nodes. Phase 1 replaces `nebula-cert` and the manual distribution of
 certificates and configurations. Release 0.2 adds more users and roles, a review with the effects of each change,
 step-up and four-eyes. Release 0.3 adds the TUI (`magrathea tui`), release 0.4 the overlay DNS with
 systemd-resolved, release 0.5 the MCP server for AI tools (`magrathea mcp`), release 0.6 more server nodes (a Raft
-cluster with a CA for each node), release 0.7 subnet gateways and exit nodes, and release 0.8 client settings with
-layers and override rules. Other platforms come in later releases (refer to [the roadmap](plans/05-roadmap.md)).
+cluster with a CA for each node), release 0.7 subnet gateways and exit nodes, release 0.8 client settings with
+layers and override rules, and release 0.9 devices with a plain Nebula (Mobile Nebula, routers) behind a gate. Other platforms come in later releases (refer to [the roadmap](plans/05-roadmap.md)).
 Do not use this release for production networks yet.
 
 ## Contents
@@ -57,7 +57,7 @@ Do not use this release for production networks yet.
   by the gateways), and exit nodes for the internet traffic of devices (`exit:<name>`; full tunnel, kill switch).
 - **Client settings** (0.8): DNS (also the mode `full`), routes, MTU, log level and the exit node settings in layers
   (network, profile or group, device); the admin permits or locks the changes of the user; the posture report.
-- **Unmanaged Nebula clients** (0.9, in development): devices with a plain Nebula (Mobile Nebula on a phone, a
+- **Unmanaged Nebula clients** (0.9): devices with a plain Nebula (Mobile Nebula on a phone, a
   router) behind a gate of the network, with certificates of at most 90 days that an admin renews.
 - **Local users**: password, TOTP and recovery codes. Sessions are bound to the device and the operating-system
   user.

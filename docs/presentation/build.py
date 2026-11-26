@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-11-25"
+DATE = "2026-11-26"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 4 (releases 0.2–0.8) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 4 (releases 0.2–0.8), release 0.9 – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1182,6 +1182,30 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     "VM test settings: locked, advanced, DNS full, lock removes overrides",
 ], size=13)
 
+# 5e10 Unmanaged Nebula clients
+s = new_slide("Unmanaged Nebula clients: release 0.9", "plan 25, ADR-0036")
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", "Release 0.9"], [
+    ["Gate", "off by default; on: certificates of 1 to 90 days (critical)"],
+    ["Way 1", "the device makes the key; the CLI shows QR codes, writes nebula.yml"],
+    ["Way 2", "-make-key: nebula.yml with the key inline (0600), a warning"],
+    ["Certificate", "add or renew (high): the nodes issue it in the next hour"],
+    ["Enforcement", "on the managed hosts; a revocation blocks the device"],
+    ["Views", "\"unmanaged\" in the device list, the TUI and MCP"],
+], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    "!Decisions (111–115)",
+    "Only behind a gate of the network",
+    "Default 30 days, at most 90 days",
+    "The admin enters the public key (token flow: idea 12)",
+    "Both ways; nebula.yml for the Nebula CLI",
+    "Release 0.9, before Android",
+    "!Limits",
+    "No DNS, settings or exit selection on the device",
+    "No new revocations or policy changes without a renewal",
+    "!Tested",
+    "VM test unmanaged: the Nebula of nixpkgs, both ways, renewal, revocation",
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1189,7 +1213,7 @@ phases = [
     ("1", "One node", "Linux, CLI; replaces nebula-cert"),
     ("2", "Daily admin", "0.2 governance, 0.3 TUI, 0.4 DNS, 0.5 MCP"),
     ("3", "More nodes", "0.6 Raft cluster, CA per node, no-quorum mode"),
-    ("4", "Routing", "0.7 gateways, exit nodes; 0.8 settings"),
+    ("4", "Routing", "0.7 gateways, exit nodes; 0.8 settings; 0.9 unmanaged"),
     ("5", "Android", "platform 2: client, F-Droid"),
     ("6", "Frontends", "web GUI, passkeys, approver app, debug"),
     ("7", "Public + OIDC", "join link, .well-known, MCP HTTP"),
@@ -1284,12 +1308,12 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "Which package hosting service (17)",
     "Passkey step-up for critical changes (69, from Phase 6)",
     "!Ideas",
-    "11 ideas in ideas/ (ADR-0031)",
+    "13 ideas in ideas/ (ADR-0031)",
 ], size=16)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 4", "v0.2–v0.7 out; 0.8.0 ready"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 4, 0.9", "v0.2–v0.8 out; 0.9.0 ready"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1302,7 +1326,8 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.2: users, roles, review, step-up, four-eyes; 0.3: TUI; 0.4: overlay DNS; 0.5: MCP server",
     "0.6: more server nodes, operation without quorum, recovery, staged rollout, monitoring",
     "0.7: subnet gateways and exit nodes; 0.8: client settings, DNS mode full, posture report",
-    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance, tui, dns, mcp, cluster, routing, settings",
+    "0.9: unmanaged Nebula clients (Mobile Nebula, routers) behind a gate",
+    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance, tui, dns, mcp, cluster, routing, settings, unmanaged",
     "Release: 11 Linux tarballs, minisign; NixOS module; magrathea install / up",
 ], size=13)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
@@ -1311,7 +1336,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 2 exit test: a small team operates one network with reviews.",
     "Phase 3 exit test: a cluster of 3 nodes on a real network.",
     "Phase 4 exit test: an office LAN and an exit node on a real network.",
-    "Release 0.9: unmanaged Nebula clients (Mobile Nebula, routers) behind a gate.",
+    "Use 0.9 with Mobile Nebula on a phone (the app steps are not tested).",
     "Phase 5 (from 0.10): Android (spikes first: gomobile, VpnService.protect, Keystore).",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
