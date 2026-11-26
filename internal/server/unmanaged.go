@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"go.yaml.in/yaml/v3"
 )
@@ -98,6 +99,14 @@ func (a *adminService) IssueUnmanagedCertificate(ctx context.Context, req *conne
 	}
 	resp := &apiv1.IssueUnmanagedCertificateResponse{Certificate: pem, CaBundle: b.GetCaBundle(), Name: d.certName(n.zone),
 		Ip4: d.ip4.String(), Ip6: d.ip6.String(), NotAfterMs: c.NotAfter().UnixMilli(), Network: n.name}
+	// Nebula before 1.12 (for example 1.10 of nixpkgs) refuses a rule without a port; the agent has a newer one.
+	for _, rules := range [][]policy.FirewallRule{nc.Firewall.Inbound, nc.Firewall.Outbound} {
+		for i := range rules {
+			if rules[i].Port == "" {
+				rules[i].Port = "any"
+			}
+		}
+	}
 	if resp.Firewall, err = yaml.Marshal(map[string]any{"firewall": nc.Firewall}); err != nil {
 		return nil, err
 	}

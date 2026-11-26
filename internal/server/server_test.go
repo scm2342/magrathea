@@ -36,6 +36,7 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/manifest"
+	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/raftnode"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/store"
@@ -1623,6 +1624,16 @@ func TestUnmanagedCertificate(t *testing.T) {
 	if len(r.GetCaBundle()) == 0 || len(r.GetLighthouses()) != 1 || r.GetLighthouses()[0].GetIp4() != "10.87.0.1" ||
 		len(r.GetLighthouses()[0].GetEndpoints()) == 0 || !strings.Contains(string(r.GetFirewall()), "laptop.alice.home.internal") {
 		t.Errorf("configuration: lighthouses %v, firewall\n%s", r.GetLighthouses(), r.GetFirewall())
+	}
+	// Each rule has a port: Nebula before 1.12 refuses an ICMP rule without one (the VM test unmanaged found it).
+	var fw struct{ Firewall policy.Firewall }
+	if err := yaml.Unmarshal(r.GetFirewall(), &fw); err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range append(fw.Firewall.Inbound, fw.Firewall.Outbound...) {
+		if rule.Port == "" {
+			t.Errorf("a rule without a port: %+v", rule)
+		}
 	}
 	var n int
 	if err := e.local.QueryRow(`SELECT count(*) FROM local_issued_certs`).Scan(&n); err != nil || n == 0 {
