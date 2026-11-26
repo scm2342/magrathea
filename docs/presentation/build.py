@@ -1316,22 +1316,17 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 4, 0.9.x", "v0.2–v0.9.0 out; 0.9.2 ready"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 4, 0.9.x", "v0.2–v0.9.0 out; 0.9.2, 0.9.3 ready"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
-    "Phase 0 spikes: all assumptions about Nebula verified (plans/spikes)",
-    "One server node: CA, Raft + SQLite, policy compiler, API",
-    "Enrollment, renewal, revocation, key rotation, bootstrap fallback",
-    "Signed change sets, revisions, rollback, audit log",
-    "Password, TOTP, recovery codes; CLI through the agent socket",
-    "Rate limits, metrics, health, dead-man rollback, clock correction",
+    "Phase 0 spikes; 0.1: CA, Raft + SQLite, compiler, enrollment, renewal, revocation, rotation, rollback, audit",
     "0.2: users, roles, review, step-up, four-eyes; 0.3: TUI; 0.4: overlay DNS; 0.5: MCP server",
     "0.6: more server nodes, operation without quorum, recovery, staged rollout, monitoring",
     "0.7: subnet gateways and exit nodes; 0.8: client settings, DNS mode full, posture report",
     "0.9: unmanaged Nebula clients (Mobile Nebula, routers) behind a gate",
-    "0.9.2: server nodes in the policy (node:, groups); groups of users",
-    "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance, tui, dns, mcp, cluster, routing, settings, unmanaged",
+    "0.9.2/0.9.3: server nodes as participants (node:, groups, DNS on the node, views); groups of users",
+    "15 VM tests (e2e, matrix, resilience, governance, tui, dns, mcp, cluster, routing, settings, unmanaged, …)",
     "Release: 11 Linux tarballs, minisign; NixOS module; magrathea install / up",
 ], size=13)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
@@ -1341,7 +1336,6 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 3 exit test: a cluster of 3 nodes on a real network.",
     "Phase 4 exit test: an office LAN and an exit node on a real network.",
     "Use 0.9 with Mobile Nebula on a phone (the app steps are not tested).",
-    "0.9.3: overlay DNS on the server node, nodes in the views, strict outbound (plan 26).",
     "Phase 5 (from 0.10): Android (spikes first: gomobile, VpnService.protect, Keystore).",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
