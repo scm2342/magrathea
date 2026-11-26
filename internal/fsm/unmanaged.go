@@ -96,11 +96,8 @@ func (c *changeSet) addUnmanagedDevice(ctx context.Context, o *raftv1.AddUnmanag
 		}
 		profile = o.GetOwnerProfileId()
 	}
-	if used, err := c.exists(ctx, `SELECT 1 FROM devices WHERE network_id = ? AND name = ? AND state <> 'revoked'`,
-		c.net.id, o.GetName()); err != nil {
+	if err := c.deviceNameFree(ctx, o.GetName(), o.GetDeviceId()); err != nil {
 		return err
-	} else if used {
-		return reject("device name %q is in use", o.GetName())
 	}
 	signing := unmanagedSigningKey(o.GetDeviceId())
 	if used, err := c.exists(ctx, `SELECT 1 FROM devices WHERE id = ? OR nebula_pubkey = ? OR signing_pubkey = ?`,

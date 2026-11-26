@@ -104,12 +104,8 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 
 	// Name and keys must be free. The schema checks them again.
 	var n int
-	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM devices WHERE network_id = ? AND name = ? AND state <> 'revoked'`,
-		net.id, p.GetName()).Scan(&n); err != nil {
+	if err := deviceNameFree(ctx, a, net.id, p.GetName(), ""); err != nil {
 		return err
-	}
-	if n != 0 {
-		return reject("device name %q is in use", p.GetName())
 	}
 	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM devices WHERE nebula_pubkey = ? OR signing_pubkey = ?`,
 		p.GetNebulaPubkey(), p.GetSigningPubkey()).Scan(&n); err != nil {

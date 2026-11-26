@@ -150,7 +150,7 @@ const (
 	qProfile       = `SELECT 1 FROM profiles WHERE id = ? AND network_id = ? AND deleted_ms IS NULL`
 	qLiveDevice    = `SELECT 1 FROM devices WHERE id = ? AND network_id = ? AND state <> 'revoked'`
 	qUnrevokedTok  = `SELECT 1 FROM tokens WHERE id = ? AND network_id = ? AND revoked_ms IS NULL`
-	qNameOfDevice  = `SELECT 1 FROM devices WHERE network_id = ? AND name = ? AND state <> 'revoked' AND id <> ?`
+	qNameOfDevice  = `SELECT 1 FROM devices WHERE network_id = ?1 AND name = ?2 AND state <> 'revoked' AND id <> ?3`
 	qNameOfGroup   = `SELECT 1 FROM groups WHERE network_id = ? AND name = ? AND deleted_ms IS NULL`
 	qNameOfProfile = `SELECT 1 FROM profiles WHERE network_id = ? AND name = ? AND deleted_ms IS NULL AND id <> ?`
 	qLoginOfUser   = `SELECT 1 FROM users WHERE network_id = ? AND login = ?`
@@ -567,10 +567,8 @@ func (c *changeSet) renameDevice(ctx context.Context, o *raftv1.RenameDevice) er
 	if !validName(o.GetName()) {
 		return reject("device name %q is not a DNS label", o.GetName())
 	}
-	if taken, err := c.exists(ctx, qNameOfDevice, c.net.id, o.GetName(), o.GetDeviceId()); err != nil {
+	if err := c.deviceNameFree(ctx, o.GetName(), o.GetDeviceId()); err != nil {
 		return err
-	} else if taken {
-		return reject("device name %q is in use", o.GetName())
 	}
 	return c.exec(ctx, `UPDATE devices SET name = ? WHERE id = ?`, o.GetName(), o.GetDeviceId())
 }
@@ -610,4 +608,33 @@ func applyRevokeDeviceLocal(ctx context.Context, a *apply) error {
 		return nil
 	}
 	return c.setDeviceState(ctx, &raftv1.SetDeviceState{DeviceId: r.GetDeviceId(), State: "revoked"})
+}
+
+// qNameOfNode: an active server node has the name.
+const qNameOfNode = `SELECT 1 FROM nodes WHERE network_id = ? AND name = ? AND state = 'active'`
+
+// deviceNameFree rejects a device name that another device (not revoked) has, or, with the feature
+// check/host-names, an active server node (plan 26: both can be <name>.<zone> in the DNS).
+func (c *changeSet) deviceNameFree(ctx context.Context, name, deviceID string) error {
+	return deviceNameFree(ctx, c.apply, c.net.id, name, deviceID)
+}
+
+func deviceNameFree(ctx context.Context, a *apply, networkID, name, deviceID string) error {
+	var one int
+	err := a.tx.QueryRowContext(ctx, qNameOfDevice, networkID, name, deviceID).Scan(&one)
+	if err == nil {
+		return reject("device name %q is in use", name)
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if on, err := a.enabled(ctx, featureHostNames); err != nil || !on {
+		return err
+	}
+	err = a.tx.QueryRowContext(ctx, qNameOfNode, networkID, name).Scan(&one)
+	if err == nil {
+		return reject("device name %q is in use by a server node", name)
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	return nil
 }

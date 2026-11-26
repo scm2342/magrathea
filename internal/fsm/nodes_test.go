@@ -587,3 +587,23 @@ func TestRecoverCluster(t *testing.T) {
 		Payload: s.Body, Signer: m.f.manifest.GetNodes()[0].GetId(), Signatures: s.Signatures})
 	wantReject(t, m.apply(data), "without an offline root")
 }
+
+// TestHostNamesOneNamespace (plan 26, ADR-0037): devices and server nodes share the names, because both can be
+// <name>.<zone> in the DNS and both are selectors of the policy.
+func TestHostNamesOneNamespace(t *testing.T) {
+	n := newAdminNetWith(t, func(f *fixture) { f.withRoot() })
+	var node, device string
+	if err := n.db.QueryRow(`SELECT name FROM nodes LIMIT 1`).Scan(&node); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.db.QueryRow(`SELECT name FROM devices WHERE id = ?`, n.owner.device).Scan(&device); err != nil {
+		t.Fatal(err)
+	}
+	// The check is a feature (check/host-names): an older node would accept the name.
+	n.enableAll()
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RenameDevice{DeviceId: n.owner.device, Name: node}), nil)),
+		"is in use")
+	sreq, req := n.newNodeRequest(device)
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.AddNode{Request: sreq, Role: "voter",
+		Manifest: n.nextManifest(withNode(req, signv1.ManifestNode_ROLE_VOTER), n.f.root)}), nil)), "is in use")
+}
