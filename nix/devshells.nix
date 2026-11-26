@@ -4,7 +4,9 @@
     { pkgs, config, ... }:
     {
       devshells.default = {
-        name = "magrathea";
+        # Not "magrathea": devshell puts an entry point with this name into PATH, and it would hide the magrathea
+        # binary of the system (`magrathea login` ran the login of util-linux).
+        name = "magrathea-dev";
         packages = with pkgs; [
           go_1_27
           gopls
