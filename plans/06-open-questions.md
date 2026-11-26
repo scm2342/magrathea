@@ -301,3 +301,15 @@ with the context.
      CLI.
 115. ~~When~~ (25): **Decision (2026-11-26):** release 0.9, before Phase 5 (Android); Phase 5 starts with 0.10.
 
+
+### Questions from real use
+
+116. **Policy rules for the server nodes** (17, 08 G7): a server node is not a device. Its operational certificate
+     has only `mg:member`, so the policy can select it only with `any` (that also selects all devices). An admin
+     who runs services on a server node (a lighthouse) can not allow them for some users only. The options:
+     (a) a selector `node:<name>` (the node name, as in `<node>.<zone>`), as source and destination; (b) a system
+     group `mg:server` for all server nodes; (c) groups of the admin for the nodes (in their certificates); (d) the
+     agent as a second device on the same host (two Nebula interfaces in the same overlay network: route conflicts,
+     not tested). A rule that opens a port on a server node makes the attack surface of a CA host larger (ADR-0002):
+     thus the review gives it the risk class high and a warning. Old nodes do not parse the selector: a feature gate,
+     as `route:` (24). **Recommendation:** (a), with the risk class high and the warning, in a small release 0.9.1.
