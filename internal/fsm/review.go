@@ -133,6 +133,7 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 		return nil, nil, false, err
 	}
 	warnings = append(warnings, sw...)
+	warnings = append(warnings, unmanagedWarnings(ops)...)
 	for _, w := range after.out.Warnings {
 		if !slices.Contains(before.out.Warnings, w) {
 			warnings = append(warnings, "policy "+w)
@@ -166,6 +167,10 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			}
 		case *raftv1.Operation_SetSetting:
 			r = settingRisk(v.SetSetting)
+		case *raftv1.Operation_SetUnmanagedClients:
+			r = RiskCritical // an exception from the short-lived certificates (ADR-0036)
+		case *raftv1.Operation_AddUnmanagedDevice, *raftv1.Operation_AuthorizeUnmanagedCertificate:
+			r = RiskHigh
 		case *raftv1.Operation_SetUserState:
 			if v.SetUserState.GetState() == "disabled" {
 				r = RiskHigh

@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/pki"
+
 	"connectrpc.com/connect"
 	"github.com/hashicorp/raft"
 	"github.com/prometheus/client_golang/prometheus"
@@ -1567,5 +1569,67 @@ func TestPostureReport(t *testing.T) {
 	}
 	if d := resp.Msg.GetDevices()[0]; !d.GetCustomSettings() || d.GetPostureReportedMs() == 0 {
 		t.Errorf("device: %v", d)
+	}
+}
+
+// TestUnmanagedCertificate (plans/25): the node issues the certificate of an unmanaged device only in the window of
+// an authorization, for its public key, with the lifetime of the authorization, and returns the parts of the
+// configuration.
+func TestUnmanagedCertificate(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	pub, _, err := pki.NewNebulaKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := int64(24 * time.Hour / time.Millisecond)
+	id := mustID(ids.Device)
+	o := func(m *raftv1.Operation) *raftv1.Operation { return m }
+	if res := e.changeSet(laptop,
+		o(&raftv1.Operation{Op: &raftv1.Operation_SetUnmanagedClients{SetUnmanagedClients: &raftv1.SetUnmanagedClients{MaxLifetimeMs: 90 * day}}}),
+		o(&raftv1.Operation{Op: &raftv1.Operation_AddUnmanagedDevice{AddUnmanagedDevice: &raftv1.AddUnmanagedDevice{DeviceId: id,
+			Name: "simon", OwnerUserId: user, NebulaPubkey: pub, LifetimeMs: 30 * day}}}),
+		op(&raftv1.SetPolicy{Text: "allow from device:laptop to device:simon icmp\n"}),
+	); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	svc := &adminService{e.srv}
+	if _, err := svc.IssueUnmanagedCertificate(sctx, connect.NewRequest(&apiv1.IssueUnmanagedCertificateRequest{Device: "simon"})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("without an authorization: %v", err)
+	}
+	if res := e.changeSet(laptop, o(&raftv1.Operation{Op: &raftv1.Operation_AuthorizeUnmanagedCertificate{
+		AuthorizeUnmanagedCertificate: &raftv1.AuthorizeUnmanagedCertificate{DeviceId: id, LifetimeMs: 30 * day}}})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	resp, err := svc.IssueUnmanagedCertificate(sctx, connect.NewRequest(&apiv1.IssueUnmanagedCertificateRequest{Device: "simon"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := resp.Msg
+	c := parseCert(t, r.GetCertificate())
+	life := c.NotAfter().Sub(c.NotBefore())
+	if !bytes.Equal(c.PublicKey(), pub) || c.Name() != "simon.alice.home.internal" || life < 29*24*time.Hour || life > 31*24*time.Hour {
+		t.Errorf("certificate: %s, %v, key %v", c.Name(), life, bytes.Equal(c.PublicKey(), pub))
+	}
+	if len(r.GetCaBundle()) == 0 || len(r.GetLighthouses()) != 1 || r.GetLighthouses()[0].GetIp4() != "10.87.0.1" ||
+		len(r.GetLighthouses()[0].GetEndpoints()) == 0 || !strings.Contains(string(r.GetFirewall()), "laptop.alice.home.internal") {
+		t.Errorf("configuration: lighthouses %v, firewall\n%s", r.GetLighthouses(), r.GetFirewall())
+	}
+	var n int
+	if err := e.local.QueryRow(`SELECT count(*) FROM local_issued_certs`).Scan(&n); err != nil || n == 0 {
+		t.Errorf("issue log: %d %v", n, err)
+	}
+	// A device with an agent is not unmanaged.
+	if _, err := svc.IssueUnmanagedCertificate(sctx, connect.NewRequest(&apiv1.IssueUnmanagedCertificateRequest{Device: "laptop"})); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("managed device: %v", err)
 	}
 }

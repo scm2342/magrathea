@@ -74,6 +74,12 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setExitOffer(ctx, o.SetExitOffer)
 	case *raftv1.Operation_SetSetting:
 		return c.setSetting(ctx, o.SetSetting)
+	case *raftv1.Operation_SetUnmanagedClients:
+		return c.setUnmanagedClients(ctx, o.SetUnmanagedClients)
+	case *raftv1.Operation_AddUnmanagedDevice:
+		return c.addUnmanagedDevice(ctx, o.AddUnmanagedDevice)
+	case *raftv1.Operation_AuthorizeUnmanagedCertificate:
+		return c.authorizeUnmanagedCertificate(ctx, o.AuthorizeUnmanagedCertificate)
 	case *raftv1.Operation_PutDnsRecord:
 		return c.putDNSRecord(ctx, o.PutDnsRecord)
 	case *raftv1.Operation_DeleteDnsRecord:

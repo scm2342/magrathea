@@ -141,6 +141,9 @@ message Operation {
     DeleteExitNode delete_exit_node = 29;
     SetExitOffer set_exit_offer = 30;
     SetSetting set_setting = 31;
+    SetUnmanagedClients set_unmanaged_clients = 32;
+    AddUnmanagedDevice add_unmanaged_device = 33;
+    AuthorizeUnmanagedCertificate authorize_unmanaged_certificate = 34;
   }
 }
 
@@ -336,6 +339,29 @@ message SetExitOffer {
   bool block_local_network = 6; // the local network goes through the exit node too (default: it does not)
   bool clear = 7;
   int32 priority = 8; // the order of the offers of a device (plans/24, question 107): the highest wins
+}
+
+// The gate of unmanaged devices (plans/25, ADR-0036): 0 turns it off; else the maximum lifetime of their
+// certificates (1 to 90 days).
+message SetUnmanagedClients {
+  int64 max_lifetime_ms = 1;
+}
+
+// A device with a plain Nebula (plans/25): the admin gives its Nebula public key. It has no signing key and no agent.
+message AddUnmanagedDevice {
+  string device_id = 1;
+  string name = 2;
+  string owner_user_id = 3; // exactly one of the owners
+  string owner_profile_id = 4;
+  bytes nebula_pubkey = 5; // X25519, 32 bytes
+  int64 lifetime_ms = 6; // of its certificates; at most the gate
+}
+
+// Permits the issue of certificates for an unmanaged device for 1 hour (plans/25): the RPC IssueUnmanagedCertificate
+// of each node then signs, with this lifetime.
+message AuthorizeUnmanagedCertificate {
+  string device_id = 1;
+  int64 lifetime_ms = 2;
 }
 
 // One client setting of a layer (plans/10, plans/24, ADR-0017): its value and/or its override rule. Without a value

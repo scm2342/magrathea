@@ -151,6 +151,16 @@ func recordAnomaly(ctx context.Context, a *apply, networkID string, c *raftv1.Is
 		reasons = append(reasons, fmt.Sprintf("groups %v, the state has %v (also after a group change during the issue)",
 			got, want))
 	}
+	// An unmanaged device (plans/25): the limit is the lifetime of its authorization, or of the device.
+	var umLife, umIssue int64
+	switch err := a.tx.QueryRowContext(ctx, `SELECT lifetime_ms, issue_lifetime_ms FROM unmanaged_devices WHERE device_id = ?`,
+		c.GetDeviceId()).Scan(&umLife, &umIssue); {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return err
+	case c.GetKind() == "operational":
+		limit = time.Duration(max(umLife, umIssue)) * time.Millisecond
+	}
 	if life := time.Duration(c.GetNotAfterMs()-c.GetNotBeforeMs()) * time.Millisecond; life > limit+lifetimeSlack {
 		reasons = append(reasons, fmt.Sprintf("lifetime %v, the limit is %v", life, limit))
 	}

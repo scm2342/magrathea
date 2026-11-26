@@ -155,6 +155,16 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 			return nil, false, err
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutExitNode{PutExitNode: old}})
+	case *raftv1.Operation_SetUnmanagedClients:
+		old, err := unmanagedGateBefore(ctx, q)
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetUnmanagedClients{SetUnmanagedClients: old}})
+	case *raftv1.Operation_AddUnmanagedDevice:
+		// There is no delete operation: the rollback revokes the device.
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetDeviceState{SetDeviceState: &raftv1.SetDeviceState{
+			DeviceId: o.AddUnmanagedDevice.GetDeviceId(), State: "revoked"}}})
 	case *raftv1.Operation_SetSetting:
 		old, err := settingBefore(ctx, q, o.SetSetting)
 		if err != nil {

@@ -23,6 +23,9 @@ service AdminService {
   rpc ListExitNodes(ListExitNodesRequest) returns (ListExitNodesResponse);
   // The client settings of all layers, and the effective settings of one device (plans/24).
   rpc ListSettings(ListSettingsRequest) returns (ListSettingsResponse);
+  // Issues the certificate of an unmanaged device in the window of its authorization (plans/25), with the parts of
+  // its configuration.
+  rpc IssueUnmanagedCertificate(IssueUnmanagedCertificateRequest) returns (IssueUnmanagedCertificateResponse);
   // "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
   rpc ExplainReachability(ExplainReachabilityRequest) returns (ExplainReachabilityResponse);
   // Revoke a device on this node without quorum (plans/07): the node blocks it at once, and sends the signed
@@ -76,6 +79,8 @@ message Device {
   // informational only.
   bool custom_settings = 10;
   int64 posture_reported_ms = 11; // 0: no report
+  // A device with a plain Nebula (plans/25): no agent, long-lived certificates. 0: not unmanaged.
+  int64 unmanaged_lifetime_ms = 12;
 }
 
 message ListDevicesRequest {
@@ -220,6 +225,29 @@ message ExitOfferInfo {
   repeated string exit_nodes = 5; // names
   string kill_switch = 6;
   bool block_local_network = 7;
+}
+
+message IssueUnmanagedCertificateRequest {
+  string device = 1; // the name
+}
+
+message UnmanagedLighthouse {
+  string node = 1;
+  string ip4 = 2; // overlay
+  repeated string endpoints = 3; // host:port (UDP)
+}
+
+message IssueUnmanagedCertificateResponse {
+  bytes certificate = 1; // PEM
+  bytes ca_bundle = 2; // PEM: the CAs of the active nodes
+  repeated UnmanagedLighthouse lighthouses = 3;
+  bytes firewall = 4; // YAML of the Nebula firewall section (the compiled policy of the device)
+  bytes tun = 5; // YAML of the Nebula tun section (unsafe routes), or empty
+  string name = 6; // the certificate name
+  string ip4 = 7;
+  string ip6 = 8;
+  int64 not_after_ms = 9;
+  string network = 10;
 }
 
 message ListSettingsRequest {

@@ -62,7 +62,11 @@ only the public key.
 ## Steps of 0.9
 
 - 0.9a: the gate, `AddUnmanagedDevice`, `AuthorizeUnmanagedCertificate`, `IssueUnmanagedCertificate`, the issue log
-  and the comparison, the risk classes.
+  and the comparison, the risk classes. Done: operations 32 to 34 (feature-gated), migration 8 (the column
+  `unmanaged_max_lifetime_ms` of the network, the table `unmanaged_devices`), the review warnings, the undo (the gate;
+  `AddUnmanagedDevice` reverts to a revocation), the mark in `ListDevices` (`unmanaged_lifetime_ms`). The RPC takes
+  the firewall, the unsafe routes, the CA bundle and the lighthouses from the configuration bundle that the node
+  compiles for the device.
 - 0.9b: the CLI (both ways, QR codes, `nebula.yml`, the YAML file for Mobile Nebula), the marks in the views, MCP.
 - 0.9c: the VM test `unmanaged` (a plain Nebula from nixpkgs with the files of both ways reaches a managed device
   under the policy; a revocation blocks it on the managed side), the documentation, release 0.9.0.

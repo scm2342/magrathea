@@ -291,7 +291,8 @@ CREATE TABLE networks (
 			CHECK (min_change_set_version IN (1, 2)), credential_rotation_due INTEGER NOT NULL DEFAULT 0
 			CHECK (credential_rotation_due IN (0, 1)), voter_management TEXT NOT NULL DEFAULT 'manual'
 			CHECK (voter_management IN ('manual', 'automatic')), voter_target INTEGER NOT NULL DEFAULT 3 CHECK (voter_target IN (3, 5)), max_replica_staleness_ms INTEGER NOT NULL DEFAULT 0
-			CHECK (max_replica_staleness_ms = -1 OR max_replica_staleness_ms = 0 OR max_replica_staleness_ms >= 3600000), otlp_endpoint TEXT NOT NULL DEFAULT '') STRICT;
+			CHECK (max_replica_staleness_ms = -1 OR max_replica_staleness_ms = 0 OR max_replica_staleness_ms >= 3600000), otlp_endpoint TEXT NOT NULL DEFAULT '', unmanaged_max_lifetime_ms INTEGER NOT NULL DEFAULT 0
+			CHECK (unmanaged_max_lifetime_ms >= 0)) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (
@@ -465,6 +466,14 @@ CREATE TABLE tokens (
 			revoked_ms    INTEGER,
 			CHECK ((kind = 'user' AND user_id IS NOT NULL AND profile_id IS NULL)
 				OR (kind = 'profile' AND profile_id IS NOT NULL AND user_id IS NULL))
+		) STRICT;
+
+-- table unmanaged_devices
+CREATE TABLE unmanaged_devices (
+			device_id         TEXT PRIMARY KEY REFERENCES devices (id),
+			lifetime_ms       INTEGER NOT NULL CHECK (lifetime_ms > 0),
+			issue_until_ms    INTEGER NOT NULL, -- the window of AuthorizeUnmanagedCertificate (0: none)
+			issue_lifetime_ms INTEGER NOT NULL  -- the lifetime of that authorization
 		) STRICT;
 
 -- table user_groups

@@ -174,6 +174,12 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetExitOffer{SetExitOffer: v}}
 		case *raftv1.SetSetting:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetSetting{SetSetting: v}}
+		case *raftv1.SetUnmanagedClients:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetUnmanagedClients{SetUnmanagedClients: v}}
+		case *raftv1.AddUnmanagedDevice:
+			op = &raftv1.Operation{Op: &raftv1.Operation_AddUnmanagedDevice{AddUnmanagedDevice: v}}
+		case *raftv1.AuthorizeUnmanagedCertificate:
+			op = &raftv1.Operation{Op: &raftv1.Operation_AuthorizeUnmanagedCertificate{AuthorizeUnmanagedCertificate: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

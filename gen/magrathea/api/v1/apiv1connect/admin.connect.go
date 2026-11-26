@@ -64,6 +64,9 @@ const (
 	// AdminServiceListSettingsProcedure is the fully-qualified name of the AdminService's ListSettings
 	// RPC.
 	AdminServiceListSettingsProcedure = "/magrathea.api.v1.AdminService/ListSettings"
+	// AdminServiceIssueUnmanagedCertificateProcedure is the fully-qualified name of the AdminService's
+	// IssueUnmanagedCertificate RPC.
+	AdminServiceIssueUnmanagedCertificateProcedure = "/magrathea.api.v1.AdminService/IssueUnmanagedCertificate"
 	// AdminServiceExplainReachabilityProcedure is the fully-qualified name of the AdminService's
 	// ExplainReachability RPC.
 	AdminServiceExplainReachabilityProcedure = "/magrathea.api.v1.AdminService/ExplainReachability"
@@ -95,6 +98,9 @@ type AdminServiceClient interface {
 	ListExitNodes(context.Context, *connect.Request[v1.ListExitNodesRequest]) (*connect.Response[v1.ListExitNodesResponse], error)
 	// The client settings of all layers, and the effective settings of one device (plans/24).
 	ListSettings(context.Context, *connect.Request[v1.ListSettingsRequest]) (*connect.Response[v1.ListSettingsResponse], error)
+	// Issues the certificate of an unmanaged device in the window of its authorization (plans/25), with the parts of
+	// its configuration.
+	IssueUnmanagedCertificate(context.Context, *connect.Request[v1.IssueUnmanagedCertificateRequest]) (*connect.Response[v1.IssueUnmanagedCertificateResponse], error)
 	// "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
 	ExplainReachability(context.Context, *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error)
 	// Revoke a device on this node without quorum (plans/07): the node blocks it at once, and sends the signed
@@ -187,6 +193,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ListSettings")),
 			connect.WithClientOptions(opts...),
 		),
+		issueUnmanagedCertificate: connect.NewClient[v1.IssueUnmanagedCertificateRequest, v1.IssueUnmanagedCertificateResponse](
+			httpClient,
+			baseURL+AdminServiceIssueUnmanagedCertificateProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("IssueUnmanagedCertificate")),
+			connect.WithClientOptions(opts...),
+		),
 		explainReachability: connect.NewClient[v1.ExplainReachabilityRequest, v1.ExplainReachabilityResponse](
 			httpClient,
 			baseURL+AdminServiceExplainReachabilityProcedure,
@@ -222,22 +234,23 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 
 // adminServiceClient implements AdminServiceClient.
 type adminServiceClient struct {
-	listDevices         *connect.Client[v1.ListDevicesRequest, v1.ListDevicesResponse]
-	listUsers           *connect.Client[v1.ListUsersRequest, v1.ListUsersResponse]
-	listGroups          *connect.Client[v1.ListGroupsRequest, v1.ListGroupsResponse]
-	getPolicy           *connect.Client[v1.GetPolicyRequest, v1.GetPolicyResponse]
-	listAuditEvents     *connect.Client[v1.ListAuditEventsRequest, v1.ListAuditEventsResponse]
-	getClusterStatus    *connect.Client[v1.GetClusterStatusRequest, v1.GetClusterStatusResponse]
-	listProfiles        *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
-	listDNSRecords      *connect.Client[v1.ListDNSRecordsRequest, v1.ListDNSRecordsResponse]
-	listRoutes          *connect.Client[v1.ListRoutesRequest, v1.ListRoutesResponse]
-	listExitNodes       *connect.Client[v1.ListExitNodesRequest, v1.ListExitNodesResponse]
-	listSettings        *connect.Client[v1.ListSettingsRequest, v1.ListSettingsResponse]
-	explainReachability *connect.Client[v1.ExplainReachabilityRequest, v1.ExplainReachabilityResponse]
-	revokeDeviceLocal   *connect.Client[v1.RevokeDeviceLocalRequest, v1.RevokeDeviceLocalResponse]
-	getRollout          *connect.Client[v1.GetRolloutRequest, v1.GetRolloutResponse]
-	listNodes           *connect.Client[v1.ListNodesRequest, v1.ListNodesResponse]
-	makeJoinDescriptor  *connect.Client[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse]
+	listDevices               *connect.Client[v1.ListDevicesRequest, v1.ListDevicesResponse]
+	listUsers                 *connect.Client[v1.ListUsersRequest, v1.ListUsersResponse]
+	listGroups                *connect.Client[v1.ListGroupsRequest, v1.ListGroupsResponse]
+	getPolicy                 *connect.Client[v1.GetPolicyRequest, v1.GetPolicyResponse]
+	listAuditEvents           *connect.Client[v1.ListAuditEventsRequest, v1.ListAuditEventsResponse]
+	getClusterStatus          *connect.Client[v1.GetClusterStatusRequest, v1.GetClusterStatusResponse]
+	listProfiles              *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
+	listDNSRecords            *connect.Client[v1.ListDNSRecordsRequest, v1.ListDNSRecordsResponse]
+	listRoutes                *connect.Client[v1.ListRoutesRequest, v1.ListRoutesResponse]
+	listExitNodes             *connect.Client[v1.ListExitNodesRequest, v1.ListExitNodesResponse]
+	listSettings              *connect.Client[v1.ListSettingsRequest, v1.ListSettingsResponse]
+	issueUnmanagedCertificate *connect.Client[v1.IssueUnmanagedCertificateRequest, v1.IssueUnmanagedCertificateResponse]
+	explainReachability       *connect.Client[v1.ExplainReachabilityRequest, v1.ExplainReachabilityResponse]
+	revokeDeviceLocal         *connect.Client[v1.RevokeDeviceLocalRequest, v1.RevokeDeviceLocalResponse]
+	getRollout                *connect.Client[v1.GetRolloutRequest, v1.GetRolloutResponse]
+	listNodes                 *connect.Client[v1.ListNodesRequest, v1.ListNodesResponse]
+	makeJoinDescriptor        *connect.Client[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse]
 }
 
 // ListDevices calls magrathea.api.v1.AdminService.ListDevices.
@@ -295,6 +308,11 @@ func (c *adminServiceClient) ListSettings(ctx context.Context, req *connect.Requ
 	return c.listSettings.CallUnary(ctx, req)
 }
 
+// IssueUnmanagedCertificate calls magrathea.api.v1.AdminService.IssueUnmanagedCertificate.
+func (c *adminServiceClient) IssueUnmanagedCertificate(ctx context.Context, req *connect.Request[v1.IssueUnmanagedCertificateRequest]) (*connect.Response[v1.IssueUnmanagedCertificateResponse], error) {
+	return c.issueUnmanagedCertificate.CallUnary(ctx, req)
+}
+
 // ExplainReachability calls magrathea.api.v1.AdminService.ExplainReachability.
 func (c *adminServiceClient) ExplainReachability(ctx context.Context, req *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error) {
 	return c.explainReachability.CallUnary(ctx, req)
@@ -336,6 +354,9 @@ type AdminServiceHandler interface {
 	ListExitNodes(context.Context, *connect.Request[v1.ListExitNodesRequest]) (*connect.Response[v1.ListExitNodesResponse], error)
 	// The client settings of all layers, and the effective settings of one device (plans/24).
 	ListSettings(context.Context, *connect.Request[v1.ListSettingsRequest]) (*connect.Response[v1.ListSettingsResponse], error)
+	// Issues the certificate of an unmanaged device in the window of its authorization (plans/25), with the parts of
+	// its configuration.
+	IssueUnmanagedCertificate(context.Context, *connect.Request[v1.IssueUnmanagedCertificateRequest]) (*connect.Response[v1.IssueUnmanagedCertificateResponse], error)
 	// "Can A reach B with this protocol and port?" with the rules and the policy lines (plans/22).
 	ExplainReachability(context.Context, *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error)
 	// Revoke a device on this node without quorum (plans/07): the node blocks it at once, and sends the signed
@@ -424,6 +445,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ListSettings")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceIssueUnmanagedCertificateHandler := connect.NewUnaryHandler(
+		AdminServiceIssueUnmanagedCertificateProcedure,
+		svc.IssueUnmanagedCertificate,
+		connect.WithSchema(adminServiceMethods.ByName("IssueUnmanagedCertificate")),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminServiceExplainReachabilityHandler := connect.NewUnaryHandler(
 		AdminServiceExplainReachabilityProcedure,
 		svc.ExplainReachability,
@@ -478,6 +505,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListExitNodesHandler.ServeHTTP(w, r)
 		case AdminServiceListSettingsProcedure:
 			adminServiceListSettingsHandler.ServeHTTP(w, r)
+		case AdminServiceIssueUnmanagedCertificateProcedure:
+			adminServiceIssueUnmanagedCertificateHandler.ServeHTTP(w, r)
 		case AdminServiceExplainReachabilityProcedure:
 			adminServiceExplainReachabilityHandler.ServeHTTP(w, r)
 		case AdminServiceRevokeDeviceLocalProcedure:
@@ -539,6 +568,10 @@ func (UnimplementedAdminServiceHandler) ListExitNodes(context.Context, *connect.
 
 func (UnimplementedAdminServiceHandler) ListSettings(context.Context, *connect.Request[v1.ListSettingsRequest]) (*connect.Response[v1.ListSettingsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListSettings is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) IssueUnmanagedCertificate(context.Context, *connect.Request[v1.IssueUnmanagedCertificateRequest]) (*connect.Response[v1.IssueUnmanagedCertificateResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.IssueUnmanagedCertificate is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) ExplainReachability(context.Context, *connect.Request[v1.ExplainReachabilityRequest]) (*connect.Response[v1.ExplainReachabilityResponse], error) {

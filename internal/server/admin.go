@@ -89,6 +89,10 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 			return nil, err
 		}
 		dev.CustomSettings, dev.PostureReportedMs = custom.Bool, reported.Int64
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT lifetime_ms FROM unmanaged_devices WHERE device_id = ?`, id).
+			Scan(&dev.UnmanagedLifetimeMs); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
 		resp.Devices = append(resp.Devices, dev)
 	}
 	return connect.NewResponse(resp), nil

@@ -34,6 +34,7 @@ const (
 	auditDeviceEnrolled   = "device.enrolled"
 	auditKeysRotated      = "device.keys_rotated"
 	auditConfigRollback   = "agent.config_rollback"
+	auditUnmanagedCert    = "device.unmanaged_certificate"
 	auditAlertLogins      = "alert.login_failures"
 	auditAlertEnrollments = "alert.enroll_failures"
 )

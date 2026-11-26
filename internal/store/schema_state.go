@@ -463,4 +463,16 @@ var stateMigrations = []Migration{
 			posture         BLOB NOT NULL -- magrathea.api.v1.Posture
 		) STRICT`,
 	)},
+	// Release 0.9 (plans/25, ADR-0036): unmanaged devices with a plain Nebula, behind a gate of the network.
+	{Version: 8, Name: "unmanaged devices", Up: execAll(
+		// 0: off; else the maximum lifetime of their certificates.
+		`ALTER TABLE networks ADD COLUMN unmanaged_max_lifetime_ms INTEGER NOT NULL DEFAULT 0
+			CHECK (unmanaged_max_lifetime_ms >= 0)`,
+		`CREATE TABLE unmanaged_devices (
+			device_id         TEXT PRIMARY KEY REFERENCES devices (id),
+			lifetime_ms       INTEGER NOT NULL CHECK (lifetime_ms > 0),
+			issue_until_ms    INTEGER NOT NULL, -- the window of AuthorizeUnmanagedCertificate (0: none)
+			issue_lifetime_ms INTEGER NOT NULL  -- the lifetime of that authorization
+		) STRICT`,
+	)},
 }
