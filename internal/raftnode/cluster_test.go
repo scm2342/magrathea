@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -167,7 +168,15 @@ func TestCluster(t *testing.T) {
 	// state (the VM test cluster: "no change set" after a forwarded submit).
 	slow := func() { time.Sleep(300 * time.Millisecond) }
 	n3.n.adapter.beforeApply.Store(&slow)
-	res, err := n3.n.Apply(context.Background(), junk(1))
+	// An election can come between under load (as above): the leader then refuses the entry before it appends it,
+	// so the same entry again is safe.
+	var res fsm.Result
+	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		res, err = n3.n.Apply(context.Background(), junk(1))
+		if err == nil || !strings.Contains(err.Error(), "not the leader") || time.Now().After(deadline) {
+			break
+		}
+	}
 	if err != nil || !res.Rejected() {
 		t.Fatalf("forwarded apply: %+v %v", res, err)
 	}
