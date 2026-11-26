@@ -300,6 +300,10 @@ func (m *model) action(key string) tea.Cmd {
 		if d == nil {
 			return nil
 		}
+		if d.GetServerNode() { // plan 26: a server node is a host, not a device
+			m.notice = d.GetName() + " is a server node: magrathea admin node groups|settings (the CLI)."
+			return nil
+		}
 		name, id := d.GetName(), d.GetId()
 		state := d.GetState()
 		switch key {

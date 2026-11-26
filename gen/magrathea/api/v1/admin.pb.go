@@ -301,8 +301,10 @@ type Device struct {
 	PostureReportedMs int64 `protobuf:"varint,11,opt,name=posture_reported_ms,json=postureReportedMs,proto3" json:"posture_reported_ms,omitempty"` // 0: no report
 	// A device with a plain Nebula (plans/25): no agent, long-lived certificates. 0: not unmanaged.
 	UnmanagedLifetimeMs int64 `protobuf:"varint,12,opt,name=unmanaged_lifetime_ms,json=unmanagedLifetimeMs,proto3" json:"unmanaged_lifetime_ms,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// A server node (plan 26, ADR-0037): a host of the network, not a device (ListDevicesRequest.include_nodes).
+	ServerNode    bool `protobuf:"varint,13,opt,name=server_node,json=serverNode,proto3" json:"server_node,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Device) Reset() {
@@ -419,12 +421,20 @@ func (x *Device) GetUnmanagedLifetimeMs() int64 {
 	return 0
 }
 
+func (x *Device) GetServerNode() bool {
+	if x != nil {
+		return x.ServerNode
+	}
+	return false
+}
+
 type ListDevicesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	State         DeviceState            `protobuf:"varint,1,opt,name=state,proto3,enum=magrathea.api.v1.DeviceState" json:"state,omitempty"` // optional filter
 	Owner         string                 `protobuf:"bytes,2,opt,name=owner,proto3" json:"owner,omitempty"`
 	PageToken     string                 `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	PageSize      uint32                 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	IncludeNodes  bool                   `protobuf:"varint,5,opt,name=include_nodes,json=includeNodes,proto3" json:"include_nodes,omitempty"` // also the active server nodes, after the devices (plan 26); not for a lookup by name
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -485,6 +495,13 @@ func (x *ListDevicesRequest) GetPageSize() uint32 {
 		return x.PageSize
 	}
 	return 0
+}
+
+func (x *ListDevicesRequest) GetIncludeNodes() bool {
+	if x != nil {
+		return x.IncludeNodes
+	}
+	return false
 }
 
 type ListDevicesResponse struct {
@@ -3249,7 +3266,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x05token\x18\x01 \x01(\tR\x05token\"D\n" +
 	"\x1aMakeJoinDescriptorResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
-	"\x04link\x18\x02 \x01(\tR\x04link\"\xa6\x03\n" +
+	"\x04link\x18\x02 \x01(\tR\x04link\"\xc7\x03\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -3263,13 +3280,16 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x0fcustom_settings\x18\n" +
 	" \x01(\bR\x0ecustomSettings\x12.\n" +
 	"\x13posture_reported_ms\x18\v \x01(\x03R\x11postureReportedMs\x122\n" +
-	"\x15unmanaged_lifetime_ms\x18\f \x01(\x03R\x13unmanagedLifetimeMs\"\x9b\x01\n" +
+	"\x15unmanaged_lifetime_ms\x18\f \x01(\x03R\x13unmanagedLifetimeMs\x12\x1f\n" +
+	"\vserver_node\x18\r \x01(\bR\n" +
+	"serverNode\"\xc0\x01\n" +
 	"\x12ListDevicesRequest\x123\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1d.magrathea.api.v1.DeviceStateR\x05state\x12\x14\n" +
 	"\x05owner\x18\x02 \x01(\tR\x05owner\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\x03 \x01(\tR\tpageToken\x12\x1b\n" +
-	"\tpage_size\x18\x04 \x01(\rR\bpageSize\"q\n" +
+	"\tpage_size\x18\x04 \x01(\rR\bpageSize\x12#\n" +
+	"\rinclude_nodes\x18\x05 \x01(\bR\fincludeNodes\"q\n" +
 	"\x13ListDevicesResponse\x122\n" +
 	"\adevices\x18\x01 \x03(\v2\x18.magrathea.api.v1.DeviceR\adevices\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"{\n" +

@@ -203,6 +203,9 @@ func (m *model) rows() []row {
 			if d.GetUnmanagedLifetimeMs() > 0 {
 				state += ", unmanaged" // plans/25
 			}
+			if d.GetServerNode() {
+				state += ", server node" // plan 26
+			}
 			r := row{item: d, cells: []string{d.GetName(), state, d.GetIp4(), dash(d.GetVerificationCode()),
 				d.GetOwner(), dash(strings.Join(d.GetGroups(), ","))}, details: protoDetails(d)}
 			switch d.GetState() {

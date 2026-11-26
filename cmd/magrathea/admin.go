@@ -50,7 +50,7 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   user list
   user roles <login> [<role> …]       set the roles (no role: only the own devices)
   user disable|enable <login>
-  device list                         pending and quarantined devices first
+  device list                         pending and quarantined devices first; the server nodes last
   device approve <name>
   device groups <name> [<group> …]
   device rename <name> <new name>
@@ -242,12 +242,19 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		}
 		return applied(c.Submit(ctx, admin.Op(&raftv1.SetUserState{UserId: uid, State: "active"})))
 	case "device list":
-		devices, err := c.Devices(ctx)
+		devices, err := c.Hosts(ctx)
 		if err != nil {
 			return err
 		}
 		for _, d := range devices {
 			custom := ""
+			if d.GetServerNode() { // plan 26: a host of the kind node
+				custom = "  (server node"
+				if ms := d.GetOperationalNotAfterMs(); ms > 0 {
+					custom += ", certificate until " + time.UnixMilli(ms).Local().Format(time.DateOnly)
+				}
+				custom += ")"
+			}
 			if d.GetCustomSettings() {
 				custom = "  (custom settings)" // the posture report (plans/24)
 			}

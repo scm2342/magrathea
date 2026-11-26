@@ -185,9 +185,9 @@ func (f *fake) auth(what string) error {
 	return nil
 }
 
-func (f *fake) Devices(context.Context) ([]*apiv1.Device, error) { return f.devices, f.auth("devices") }
-func (f *fake) Users(context.Context) ([]*apiv1.User, error)     { return f.users, f.auth("users") }
-func (f *fake) Groups(context.Context) ([]*apiv1.Group, error)   { return nil, f.auth("groups") }
+func (f *fake) Hosts(context.Context) ([]*apiv1.Device, error) { return f.devices, f.auth("devices") }
+func (f *fake) Users(context.Context) ([]*apiv1.User, error)   { return f.users, f.auth("users") }
+func (f *fake) Groups(context.Context) ([]*apiv1.Group, error) { return nil, f.auth("groups") }
 func (f *fake) Policy(context.Context) (*apiv1.GetPolicyResponse, error) {
 	return &apiv1.GetPolicyResponse{Text: "allow group:eng -> group:servers port 22\n", Revision: 7}, f.auth("policy")
 }
@@ -756,5 +756,20 @@ func TestLoginEcho(t *testing.T) {
 	m.formKey(f, tea.KeyMsg{Type: tea.KeyCtrlR})
 	if !f.recovery || f.fields[1].EchoMode != textinput.EchoPassword {
 		t.Errorf("recovery code visible: %v %v", f.recovery, f.fields[1].EchoMode)
+	}
+}
+
+// TestServerNodeRow (plan 26): the device tab shows a server node as a host; the device actions refuse it.
+func TestServerNodeRow(t *testing.T) {
+	f := adminFake(t)
+	f.devices = append(f.devices, &apiv1.Device{Name: "n1", Id: "nod_1", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE,
+		Owner: "server node", Ip4: "10.87.0.1", ServerNode: true})
+	m := loggedIn(t, f)
+	keys(t, m, "2")
+	wantScreen(t, m, "active, server node")
+	keys(t, m, "j", "j", "j", "R")
+	wantScreen(t, m, "n1 is a server node")
+	if len(f.prepared) != 0 {
+		t.Fatalf("operations for a server node: %v", f.prepared)
 	}
 }

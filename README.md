@@ -518,7 +518,7 @@ works only when all nodes have the new version. Until then, Magrathea refuses th
 | Add a user and invite the user | `magrathea admin user create -login bob [-roles admin]`, then `magrathea admin token create -user bob -out bob.mgjoin`: Bob joins with it and runs `magrathea credential setup` |
 | Show the users, change roles, disable a user | `magrathea admin user list`, `magrathea admin user roles bob approver viewer`, `magrathea admin user disable bob` |
 | Token for another device of a user | `magrathea admin token create -user alice` |
-| Show the devices (pending and quarantined first, with the verification code) | `magrathea admin device list` |
+| Show the devices (pending and quarantined first, with the verification code; the server nodes last, from release 0.9.3) | `magrathea admin device list` |
 | Suspend, activate or revoke a device | `magrathea admin device suspend\|activate\|revoke <name>` |
 | Rename a device (a name of a server node is not free; release 0.9.2) | `magrathea admin device rename <name> <new name>` |
 | Show the policy | `magrathea admin policy show` |

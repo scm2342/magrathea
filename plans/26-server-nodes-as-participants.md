@@ -46,4 +46,7 @@ network for its reachability. The guards come from ADR-0002: a server node has a
   feature `check/host-names`, and `magrathea admin device rename` (the CLI had no rename).
 - 0.9.3: the overlay DNS on the node host (done: `dns.json` in the generation of the node Nebula, the stub resolver
   in `server run`, `-dns`/`-dns-port`, the NixOS option `server.dns`, `CAP_NET_BIND_SERVICE` and the polkit rule
-  also for a server node; the VM test `dns`); the nodes in the views; strict outbound for nodes; the documentation.
+  also for a server node; the VM test `dns`); the nodes in the views (done: `ListDevicesRequest.include_nodes`
+  and `Device.server_node`; `device list`, the TUI device tab and MCP `list_devices` and `list_certificate_expiry`
+  show the nodes last, with their groups and the end of their certificate; the lookups of the device commands do
+  not find a node, and the TUI refuses its device actions); the nodes in the views; strict outbound for nodes; the documentation.

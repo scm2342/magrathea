@@ -32,6 +32,20 @@ func (c *Client) Devices(ctx context.Context) ([]*apiv1.Device, error) {
 	return out, err
 }
 
+// Hosts returns the devices and the server nodes (plan 26: hosts of the kind "node", after the devices), for the
+// views. Commands that change a device use Device, which never returns a node.
+func (c *Client) Hosts(ctx context.Context) ([]*apiv1.Device, error) {
+	var out []*apiv1.Device
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.ListDevices(ctx, connect.NewRequest(&apiv1.ListDevicesRequest{IncludeNodes: true}))
+		if err == nil {
+			out = resp.Msg.GetDevices()
+		}
+		return err
+	})
+	return out, err
+}
+
 // Users returns the users of the network.
 func (c *Client) Users(ctx context.Context) ([]*apiv1.User, error) {
 	var out []*apiv1.User

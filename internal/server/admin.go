@@ -14,6 +14,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"github.com/scm2342/magrathea/internal/tlspin"
 	"google.golang.org/protobuf/proto"
 )
@@ -102,6 +103,37 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 			return nil, err
 		}
 		resp.Devices = append(resp.Devices, dev)
+	}
+	// The server nodes (plan 26): hosts of the network for the views, after the devices.
+	if req.Msg.GetIncludeNodes() && (req.Msg.GetState() == apiv1.DeviceState_DEVICE_STATE_UNSPECIFIED ||
+		req.Msg.GetState() == apiv1.DeviceState_DEVICE_STATE_ACTIVE) {
+		rows, err := s.cfg.State.QueryContext(ctx, `SELECT n.id, n.name, n.ip4, n.ip6, (SELECT max(c.not_after_ms)
+			FROM issued_certs c WHERE c.node_id = n.id AND c.device_id IS NULL AND c.kind = 'operational')
+			FROM nodes n WHERE n.state = 'active' ORDER BY n.name`)
+		if err != nil {
+			return nil, err
+		}
+		var nodes []*apiv1.Device
+		for rows.Next() {
+			d := &apiv1.Device{State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Owner: "server node", ServerNode: true}
+			var notAfter sql.NullInt64
+			if err := rows.Scan(&d.Id, &d.Name, &d.Ip4, &d.Ip6, &notAfter); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			d.OperationalNotAfterMs = notAfter.Int64
+			nodes = append(nodes, d)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		for _, d := range nodes {
+			if d.Groups, err = statemodel.NodeGroups(ctx, s.cfg.State, d.GetId()); err != nil {
+				return nil, err
+			}
+		}
+		resp.Devices = append(resp.Devices, nodes...)
 	}
 	return connect.NewResponse(resp), nil
 }

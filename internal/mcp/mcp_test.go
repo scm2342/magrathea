@@ -89,6 +89,11 @@ func (f *fake) Devices(context.Context) ([]*apiv1.Device, error) {
 			OperationalNotAfterMs: now.Add(30 * time.Hour).UnixMilli()},
 	}, f.auth()
 }
+func (f *fake) Hosts(ctx context.Context) ([]*apiv1.Device, error) {
+	ds, err := f.Devices(ctx)
+	return append(ds, &apiv1.Device{Name: "n1", Id: "nod_1", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE,
+		Owner: "server node", ServerNode: true, Ip4: "10.87.0.1"}), err
+}
 func (f *fake) Users(context.Context) ([]*apiv1.User, error) {
 	return []*apiv1.User{{Id: "usr_alice", Login: "alice", DisplayName: "Alice Liddell", Roles: []string{"owner"}, State: "active"}}, f.auth()
 }
@@ -246,7 +251,7 @@ func TestReadTools(t *testing.T) {
 		"tail_logs":               {`"message":"renewal refused"`},
 		"get_traces":              {`"name":"raft.apply"`, `"duration_ms":1.5`},
 		"list_server_nodes":       {`"name":"n1"`, `"recommendation":"promote n3: 2 voters, target 3"`, `"voter_management":"automatic"`},
-		"list_devices":            {`"name":"db"`, `"ipv4":"10.87.0.16"`, `"owner":"profile:servers"`},
+		"list_devices":            {`"name":"db"`, `"ipv4":"10.87.0.16"`, `"owner":"profile:servers"`, `"server_node":true`},
 		"get_policy":              {`allow from user:alice to device:db tcp/22`, `"revision":4`},
 		"list_dns_records":        {`"zone":"home.internal"`, `"name":"gitlab"`},
 		"list_certificate_expiry": {`{"devices":[{"device":"db","remaining":"5h0m0s"`},

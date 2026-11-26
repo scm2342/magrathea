@@ -25,6 +25,7 @@ type Backend interface {
 	WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error)
 	LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, error)
 	Devices(ctx context.Context) ([]*apiv1.Device, error)
+	Hosts(ctx context.Context) ([]*apiv1.Device, error)
 	Users(ctx context.Context) ([]*apiv1.User, error)
 	Groups(ctx context.Context) ([]*apiv1.Group, error)
 	GroupUsersOp(ctx context.Context, group string, logins []string) (*raftv1.SetGroupMembers, error)
@@ -281,6 +282,7 @@ type Device struct {
 	VerificationCode string   `json:"verification_code,omitempty"`
 	CustomSettings   bool     `json:"custom_settings,omitempty"` // the posture report (informational, plans/24)
 	Unmanaged        bool     `json:"unmanaged,omitempty"`       // a plain Nebula without the agent (plans/25)
+	ServerNode       bool     `json:"server_node,omitempty"`     // a server node, not a device (plan 26)
 }
 
 type DeviceList struct {
@@ -288,7 +290,7 @@ type DeviceList struct {
 }
 
 func (t *tools) listDevices(ctx context.Context, _ none) (DeviceList, error) {
-	ds, err := t.b.Devices(ctx)
+	ds, err := t.b.Hosts(ctx)
 	if err != nil {
 		return DeviceList{}, err
 	}
@@ -297,7 +299,7 @@ func (t *tools) listDevices(ctx context.Context, _ none) (DeviceList, error) {
 		out.Devices = append(out.Devices, Device{Name: d.GetName(), ID: d.GetId(), State: state(d.GetState()),
 			Owner: d.GetOwner(), IPv4: d.GetIp4(), IPv6: d.GetIp6(), Groups: nonNil(d.GetGroups()),
 			CertValidUntil: timeText(d.GetOperationalNotAfterMs()), VerificationCode: d.GetVerificationCode(),
-			CustomSettings: d.GetCustomSettings(), Unmanaged: d.GetUnmanagedLifetimeMs() > 0})
+			CustomSettings: d.GetCustomSettings(), Unmanaged: d.GetUnmanagedLifetimeMs() > 0, ServerNode: d.GetServerNode()})
 	}
 	return out, nil
 }
@@ -378,6 +380,8 @@ type CertExpiry struct {
 	Remaining  string `json:"remaining,omitempty"`
 	// Unmanaged: the device does not renew by itself; an admin renews it (plans/25).
 	Unmanaged bool `json:"unmanaged,omitempty"`
+	// ServerNode: a server node; it renews by itself (plan 26).
+	ServerNode bool `json:"server_node,omitempty"`
 }
 
 type CertExpiryList struct {
@@ -385,7 +389,7 @@ type CertExpiryList struct {
 }
 
 func (t *tools) certExpiry(ctx context.Context, _ none) (CertExpiryList, error) {
-	ds, err := t.b.Devices(ctx)
+	ds, err := t.b.Hosts(ctx)
 	if err != nil {
 		return CertExpiryList{}, err
 	}
@@ -405,7 +409,8 @@ func (t *tools) certExpiry(ctx context.Context, _ none) (CertExpiryList, error) 
 	out := CertExpiryList{Devices: []CertExpiry{}}
 	now := t.o.Now()
 	for _, d := range ds {
-		e := CertExpiry{Device: d.GetName(), State: state(d.GetState()), Unmanaged: d.GetUnmanagedLifetimeMs() > 0}
+		e := CertExpiry{Device: d.GetName(), State: state(d.GetState()), Unmanaged: d.GetUnmanagedLifetimeMs() > 0,
+			ServerNode: d.GetServerNode()}
 		if ms := d.GetOperationalNotAfterMs(); ms > 0 {
 			e.ValidUntil = timeText(ms)
 			e.Remaining = time.UnixMilli(ms).Sub(now).Round(time.Minute).String()

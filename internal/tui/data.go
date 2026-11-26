@@ -22,7 +22,7 @@ type Backend interface {
 	LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, error)
 	// SetExit selects the exit node of this device (plans/24, question 104): a name, off, or default.
 	SetExit(ctx context.Context, selection string) (*localv1.LocalExit, error)
-	Devices(ctx context.Context) ([]*apiv1.Device, error)
+	Hosts(ctx context.Context) ([]*apiv1.Device, error) // the devices and the server nodes (plan 26)
 	Users(ctx context.Context) ([]*apiv1.User, error)
 	Groups(ctx context.Context) ([]*apiv1.Group, error)
 	Policy(ctx context.Context) (*apiv1.GetPolicyResponse, error)
@@ -117,7 +117,7 @@ func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
 	if s.who == nil || !canRead(s.who.GetRoles()) || s.who.GetSession() == nil {
 		return s
 	}
-	s.devices, err = b.Devices(ctx)
+	s.devices, err = b.Hosts(ctx)
 	note("devices", err)
 	var cs []*apiv1.GetChangeSetResponse
 	cs, err = b.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED)

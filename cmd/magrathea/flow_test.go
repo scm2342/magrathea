@@ -167,6 +167,14 @@ func TestCLIFlow(t *testing.T) {
 	if !strings.Contains(list, "db") || !strings.Contains(list, "active") {
 		t.Errorf("device list:\n%s", list)
 	}
+	// The server node is a host of the list (plan 26), the last row; device commands do not find it.
+	if lines := strings.Split(strings.TrimSpace(list), "\n"); !strings.HasPrefix(lines[len(lines)-1], "n1 ") ||
+		!strings.Contains(lines[len(lines)-1], "(server node, certificate until") {
+		t.Errorf("device list without the server node:\n%s", list)
+	}
+	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "suspend", "n1"); !strings.Contains(errOut, `no device "n1"`) {
+		t.Errorf("suspend of a server node: %s", errOut)
+	}
 	// Rename (plan 26): a name of a server node is not free.
 	adm("device", "rename", "db", "db-1")
 	adm("device", "rename", "db-1", "db")

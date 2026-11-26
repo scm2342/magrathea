@@ -81,6 +81,8 @@ message Device {
   int64 posture_reported_ms = 11; // 0: no report
   // A device with a plain Nebula (plans/25): no agent, long-lived certificates. 0: not unmanaged.
   int64 unmanaged_lifetime_ms = 12;
+  // A server node (plan 26, ADR-0037): a host of the network, not a device (ListDevicesRequest.include_nodes).
+  bool server_node = 13;
 }
 
 message ListDevicesRequest {
@@ -88,6 +90,7 @@ message ListDevicesRequest {
   string owner = 2;
   string page_token = 3;
   uint32 page_size = 4;
+  bool include_nodes = 5; // also the active server nodes, after the devices (plan 26); not for a lookup by name
 }
 
 message ListDevicesResponse {
