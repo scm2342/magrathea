@@ -332,3 +332,15 @@ with the context.
 122. ~~The risk class~~ (27): **Decision (2026-11-26):** critical for a route with a server node as a gateway and for
      an exit node on a server node (high for a device).
 123. ~~The release~~ (27): **Decision (2026-11-26):** 0.9.5; Phase 5 (Android) stays at 0.10.
+
+### Questions of Phase 5, the Android client (28)
+
+124. ~~Scope of release 0.10~~ (28): **Decision (2026-11-27):** the client only; admin and approver functions in
+     Phase 6 (ADR-0039).
+125. ~~Minimum Android version~~ (28): **Decision (2026-11-27):** Android 13, API 33.
+126. ~~The keys of an Android device~~ (28): **Decision (2026-11-27):** the signing key is ECDSA P-256 in the Android
+     Keystore; the Nebula X25519 key is in the app storage, encrypted with an AES key from the Keystore.
+127. ~~The Android SDK in Nix~~ (28): **Decision (2026-11-27):** yes; the flake accepts the Android SDK License.
+128. ~~Tests of the app~~ (28): **Decision (2026-11-27):** the Go core in the checks on Linux, and an emulator test in
+     `check`; a manual test on a phone for each release.
+129. ~~Application ID~~ (28): **Decision (2026-11-27):** `io.github.scm2342.magrathea`.

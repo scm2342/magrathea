@@ -1,0 +1,54 @@
+# 28 – Android client (Phase 5, release 0.10)
+
+The second platform (ADR-0013): an Android app with the Nebula core and the agent logic in Go through gomobile
+(ADR-0004), and a Kotlin/Compose UI. The foundations are in ADR-0039 (questions 124 to 129).
+
+## Decisions (questions 124 to 129)
+
+- 124: release 0.10 is the client only. Admin and approver functions stay in Phase 6.
+- 125: the minimum is Android 13 (API 33).
+- 126: the signing key is ECDSA P-256 in the Android Keystore; the Nebula X25519 key is in the app storage,
+  encrypted with an AES key from the Keystore.
+- 127: Nix builds the `.aar` and the APK with `androidenv`; the flake accepts the Android SDK License.
+- 128: the Go core in the checks on Linux, and an emulator test in `check`; a manual test on a phone for each
+  release.
+- 129: the application ID is `io.github.scm2342.magrathea`.
+
+## Design
+
+- **One process** (plan 08): the VpnService runs the Go core: Nebula with the TUN file descriptor of the
+  VpnService, the control loop of the agent (renewal, the long-poll of the configuration, the bootstrap fallback),
+  and the stub resolver of the overlay zone. `recover()` boundaries isolate the control loop from Nebula.
+- **Go core** (`mobile/`, the package for `gomobile bind`): a small API for Kotlin: join, start with a file
+  descriptor, stop, status, settings, exit node selection, login. It uses the agent packages; the platform parts
+  are interfaces: the signer (the Keystore key), the key store (the wrapped X25519 key), `protect()` of the Nebula
+  UDP socket, the routes and the DNS servers of the VpnService.
+- **Routes and DNS**: the VpnService gets the overlay networks, the unsafe routes of the device, the default routes
+  for the exit node (with the excluded and local networks), and the stub resolver as the DNS server with the zone
+  as a search domain. A change of the routes makes a new TUN (Android has no change of the routes of a running
+  VpnService); Nebula continues with the new file descriptor.
+- **Exit node**: `protect()` on the Nebula UDP socket keeps the underlay traffic out of the tunnel (no routing
+  loop, plan 10). The kill switch is the "always-on VPN" and "block connections without VPN" of Android: the app
+  shows how to turn them on; it can not turn them on itself.
+- **Join**: a join file (open with, share) or an `MGJ1:` QR code (camera, a free QR library, ADR-0039).
+- **UI**: "This device" (state, addresses, server nodes, certificates, DNS, exit node), settings (simple and
+  advanced mode, plan 24), the exit node selection, the login of the user (password and TOTP; plan 13).
+- **Build**: `nix build .#android-aar` and `.#android-apk`; the Gradle dependencies through Nix; a build script
+  without Nix for F-Droid (plan 09).
+
+## Spikes (first)
+
+- **gomobile**: a minimal `.aar` with the Nebula core, built by Nix; in the emulator it reads a TUN file descriptor
+  from a VpnService and reaches a Nebula host.
+- **exit-node (Android)**: `protect()` and the default routes without a routing loop.
+- **keys**: a P-256 key in the Keystore signs a Magrathea request; an AES key in the Keystore wraps the X25519 key
+  (API 33).
+- **emulator in Nix**: an emulator test that a NixOS VM test or a `check` derivation can run (KVM).
+
+## Steps
+
+- 0.10a: the spikes, with reports in `plans/spikes/`.
+- 0.10b: the Go core (`mobile/`) and its tests on Linux (a TUN file descriptor, the signer interface).
+- 0.10c: the app: VpnService, join, "This device", renewal, DNS, routes, exit node, settings, login.
+- 0.10d: the Nix build, the emulator test in `check`, the F-Droid metadata and the signing of the APK, the
+  documentation, release 0.10.0.

@@ -42,3 +42,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0036](0036-unmanaged-nebula-clients-behind-a-gate.md) | Unmanaged Nebula clients behind a gate | Accepted |
 | [ADR-0037](0037-server-nodes-are-participants-of-the-network.md) | Server nodes are participants of the network | Accepted (in part superseded by ADR-0038) |
 | [ADR-0038](0038-gateways-and-exit-nodes-on-server-nodes-behind-a-gate.md) | Subnet gateways and exit nodes on server nodes behind a gate | Accepted |
+| [ADR-0039](0039-android-client-foundations.md) | Foundations of the Android client | Accepted |

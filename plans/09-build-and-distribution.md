@@ -177,7 +177,9 @@ cannot send code to the fleet. The agent refuses a version that is older than it
 
 ## Android
 
-- The Go core (Nebula + agent logic) is a gomobile `.aar`. Nix builds it with the NDK from `androidenv`.
+- The Go core (Nebula + agent logic) is a gomobile `.aar`. Nix builds it with the NDK from `androidenv`; the flake
+  accepts the Android SDK License (question 127). The application ID is `io.github.scm2342.magrathea`, the minimum
+  is API 33 (ADR-0039).
 - The Kotlin app uses Gradle. Nix fetches the Gradle dependencies (`gradle.fetchDeps`). Thus, the build operates
   offline and is reproducible.
 - F-Droid does not use Nix. Its build server runs Gradle and the gomobile build itself. Thus, the build must also
@@ -197,8 +199,8 @@ Before the move to GitHub, the release is a local build (questions 71–73):
   reproducible (sorted names, fixed times and owners, `gzip -n`); `nix build --rebuild .#release` gives the same
   bytes. The check `release` builds them at each `check` (Tier 2: build each commit).
 - `contrib/`: the installation files for systemd, equal to the NixOS module: units (Nebula with only
-  `CAP_NET_ADMIN`, the agent with only `CAP_NET_BIND_SERVICE` (release 0.4, DNS), the node without capabilities,
-  none as root; the units make their directories),
+  `CAP_NET_ADMIN`, the agent with only `CAP_NET_BIND_SERVICE` (release 0.4, DNS), the node with only
+  `CAP_NET_BIND_SERVICE` (release 0.9.4, DNS on the node), none as root; the units make their directories),
   path units, a sysusers file, and the commands `magrathea-join` and `magrathea-server-init` (`runuser` to the user
   `magrathea`). The binary contains them (package `contrib`): `sudo magrathea install [-server]` writes them and
   enables the units, `sudo magrathea uninstall [-server] [-purge]` removes them (questions 77, 78). `-runtime`
