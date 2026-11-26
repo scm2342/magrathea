@@ -142,7 +142,11 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 		}
 	}
 	risk := max(c.operationsRisk(ops), effectsRisk(eff, len(after.model.Hosts)))
-	if nw := serverNodeGrants(eff, after.model); len(nw) > 0 {
+	// The risk class decides the approvals: the rule applies only when all nodes have it (an older node would
+	// accept the change set with fewer approvals).
+	if on, err := c.enabled(ctx, featurePolicyNode); err != nil {
+		return nil, nil, false, err
+	} else if nw := serverNodeGrants(eff, after.model); on && len(nw) > 0 {
 		warnings = append(warnings, nw...)
 		risk = max(risk, RiskHigh)
 	}

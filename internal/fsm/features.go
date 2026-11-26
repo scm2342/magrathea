@@ -42,12 +42,23 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 	9: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 17: true, 18: true, 19: true, 20: true, 21: true, 22: true, 23: true, 24: true, 25: true,
 	26: true, 27: true, 28: true, 29: true, 30: true, 31: true, 32: true, 33: true, 34: true}
 
-// policyFeatures are the parts of the policy language after release 0.6 that are not an operation: a node of an
-// older release rejects a policy that uses them.
-var policyFeatures = []string{featurePolicyNode}
+// otherFeatures are the features after release 0.6 that are not an operation or a command: parts of the policy
+// language, and new checks of the FSM. A node of an older release has a different result for them; thus they apply
+// only when all nodes report them.
+var otherFeatures = []string{featurePolicyNode, featureHostNames}
 
-// featurePolicyNode: the selector node:<name> (plans/17, question 116).
-const featurePolicyNode = "policy/node"
+const (
+	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
+	featurePolicyNode = "policy/node"
+	// featureHostNames: devices and server nodes share the names (plan 26).
+	featureHostNames = "check/host-names"
+)
+
+// enabled reports whether all active nodes have the feature f.
+func (a *apply) enabled(ctx context.Context, f string) (bool, error) {
+	lack, err := featureLack(ctx, a, f)
+	return len(lack) == 0, err
+}
 
 func featureCmd(t raftv1.CommandType, v uint32) string { return fmt.Sprintf("cmd/%d/%d", int32(t), v) }
 
@@ -64,7 +75,7 @@ func Features() []string {
 	for n := range knownOps {
 		out = append(out, featureOp(n))
 	}
-	out = append(out, policyFeatures...)
+	out = append(out, otherFeatures...)
 	slices.Sort(out)
 	return out
 }

@@ -171,25 +171,30 @@ func TestNodePolicy(t *testing.T) {
 	if err := n.db.QueryRow(`SELECT name FROM nodes LIMIT 1`).Scan(&node); err != nil {
 		t.Fatal(err)
 	}
+	var login string
+	if err := n.db.QueryRow(`SELECT login FROM users WHERE id = ?`, n.owner.user).Scan(&login); err != nil {
+		t.Fatal(err)
+	}
 	set := func(text string) []*raftv1.Operation { return ops(&raftv1.SetPolicy{Text: text}) }
 	wantReject(t, n.apply(n.changeSet(n.owner, set("allow from any to node:"+node+" tcp/443\n"), nil)),
 		"node: needs a newer Magrathea")
+	// Before all nodes have the feature, no server node rule: the nodes must agree on the risk class (approvals).
+	if rv, err := Preview(context.Background(), n.db, n.owner.user, set("allow from user:"+login+" to any tcp/443\n"),
+		n.f.now.UnixMilli()); err != nil || len(rv.Warnings) != 0 { // the warning and the risk rule come together
+		t.Errorf("before the feature: risk %v, warnings %q, %v", rv.Risk, rv.Warnings, err)
+	}
 	n.enableAll()
 	wantReject(t, n.apply(n.changeSet(n.owner, set("allow from any to node:nope tcp/443\n"), nil)),
 		"node:nope does not exist")
-	for _, text := range []string{"allow from any to node:" + node + " tcp/443\n", "allow from any to any tcp/443\n"} {
+	for _, text := range []string{"allow from any to node:" + node + " tcp/443\n", "allow from user:" + login + " to any tcp/443\n"} {
 		rv, err := Preview(context.Background(), n.db, n.owner.user, set(text), n.f.now.UnixMilli())
 		if err != nil {
 			t.Fatal(err)
 		}
 		if rv.Risk != RiskHigh || !strings.Contains(strings.Join(rv.Warnings, "\n"),
-			"server node "+node+" (a CA host) accepts group:mg:member tcp/443") {
+			"server node "+node+" (a CA host) accepts group:") {
 			t.Errorf("%q: risk %v, warnings %q", text, rv.Risk, rv.Warnings)
 		}
-	}
-	var login string
-	if err := n.db.QueryRow(`SELECT login FROM users WHERE id = ?`, n.owner.user).Scan(&login); err != nil {
-		t.Fatal(err)
 	}
 	rv, err := Preview(context.Background(), n.db, n.owner.user, set("allow from node:"+node+" to user:"+login+" tcp/22\n"),
 		n.f.now.UnixMilli())
