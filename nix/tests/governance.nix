@@ -106,8 +106,13 @@ in
             # The passphrase must not appear on the terminal; the key belongs to root, mode 0600.
             init = (f"magrathea-server-init -network home -owner alice -endpoint {server_ip} -cidr4 10.87.0.0/16 "
                     "-root-key /root/magrathea-root.key")
-            rc, _ = server.execute("(sleep 3; printf 'correct horse battery staple\\ncorrect horse battery staple\\n'; sleep 30) | "
-                                   f"script -qec {shlex.quote(init)} /tmp/init.typescript > /dev/null")
+            # Type each line after its prompt, as a person does: input before the prompt comes while the terminal
+            # still echoes (a race under load, found in check).
+            wait = lambda text: f"until grep -q '{text}' /tmp/init.typescript 2>/dev/null; do sleep 0.2; done; sleep 1; "
+            rc, _ = server.execute("(" + wait("Passphrase for the offline root key") +
+                                   "printf 'correct horse battery staple\\n'; " + wait("The same passphrase again") +
+                                   "printf 'correct horse battery staple\\n'; sleep 30) | "
+                                   f"script -qfec {shlex.quote(init)} /tmp/init.typescript > /dev/null")
             typed = server.succeed("cat -v /tmp/init.typescript")
             show("server init (terminal)", typed)
             assert rc == 0, f"server init: exit code {rc}"
