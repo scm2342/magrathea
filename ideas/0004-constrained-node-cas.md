@@ -3,7 +3,7 @@
 - Status: Parked
 - Date: 2026-11-22
 - Related ADRs: ADR-0006 (one CA for each node; makes this possible), ADR-0027 (a node CA can sign any group and
-  IP; this idea limits that)
+  IP; this idea limits that), ADR-0037 (server nodes run services: this idea is more important)
 
 ## Idea
 

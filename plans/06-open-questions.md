@@ -315,3 +315,10 @@ with the context.
      not tested). A rule that opens a port on a server node makes the attack surface of a CA host larger (ADR-0002):
      thus the review gives it the risk class high and a warning. Old nodes do not parse the selector: a feature gate,
      as `route:` (24). **Recommendation:** (a), with the risk class high and the warning, in a small release 0.9.1.
+117. ~~Groups of server nodes and of users~~ (26): **Decision (2026-11-26):** the admin gives groups to server
+     nodes (into their operational certificates) and to users (the commands for `SetGroupMembers`); ADR-0037.
+118. ~~The overlay DNS on the host of a server node~~ (26): **Decision (2026-11-26):** yes, the zone view of the
+     node, as on a device (21).
+119. ~~Server nodes in the views~~ (26): **Decision (2026-11-26):** the device list, the TUI and MCP show them as
+     hosts of the kind "node"; strict outbound for a node; no gateway, exit node or client settings on a node
+     (IDEA-0014). Containers or virtual machines are an option, never a requirement.

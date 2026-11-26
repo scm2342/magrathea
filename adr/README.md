@@ -40,3 +40,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0034](0034-local-checks-and-git-hosting-on-gitea.md) | Local checks, and git hosting on a private Gitea | Accepted |
 | [ADR-0035](0035-break-glass-with-the-offline-root.md) | Break-glass approval with the offline root | Accepted |
 | [ADR-0036](0036-unmanaged-nebula-clients-behind-a-gate.md) | Unmanaged Nebula clients behind a gate | Accepted |
+| [ADR-0037](0037-server-nodes-are-participants-of-the-network.md) | Server nodes are participants of the network | Accepted |
