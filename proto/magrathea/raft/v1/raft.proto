@@ -144,6 +144,7 @@ message Operation {
     SetUnmanagedClients set_unmanaged_clients = 32;
     AddUnmanagedDevice add_unmanaged_device = 33;
     AuthorizeUnmanagedCertificate authorize_unmanaged_certificate = 34;
+    SetNodeGroups set_node_groups = 35;
   }
 }
 
@@ -362,6 +363,12 @@ message AddUnmanagedDevice {
 message AuthorizeUnmanagedCertificate {
   string device_id = 1;
   int64 lifetime_ms = 2;
+}
+
+// The groups of a server node (plan 26, ADR-0037): the complete list. They go into its operational certificate.
+message SetNodeGroups {
+  string node_id = 1;
+  repeated string group_ids = 2;
 }
 
 // One client setting of a layer (plans/10, plans/24, ADR-0017): its value and/or its override rule. Without a value

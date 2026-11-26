@@ -142,6 +142,7 @@ func (a *adminService) ListGroups(ctx context.Context, _ *connect.Request[apiv1.
 	}
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT g.id, g.name, g.description,
 			(SELECT count(*) FROM user_groups WHERE group_id = g.id) + (SELECT count(*) FROM device_groups WHERE group_id = g.id)
+			+ (SELECT count(*) FROM node_groups WHERE group_id = g.id)
 		FROM groups g WHERE g.deleted_ms IS NULL ORDER BY g.name`)
 	if err != nil {
 		return nil, err
@@ -167,6 +168,10 @@ func (a *adminService) ListGroups(ctx context.Context, _ *connect.Request[apiv1.
 		}
 		if g.Devices, err = column(ctx, s.cfg.State, `SELECT d.name FROM device_groups dg JOIN devices d ON d.id = dg.device_id
 			WHERE dg.group_id = ? AND d.state <> 'revoked' ORDER BY d.name`, g.GetId()); err != nil {
+			return nil, err
+		}
+		if g.Nodes, err = column(ctx, s.cfg.State, `SELECT n.name FROM node_groups ng JOIN nodes n ON n.id = ng.node_id
+			WHERE ng.group_id = ? AND n.state = 'active' ORDER BY n.name`, g.GetId()); err != nil {
 			return nil, err
 		}
 	}

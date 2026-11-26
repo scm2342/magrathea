@@ -475,4 +475,13 @@ var stateMigrations = []Migration{
 			issue_lifetime_ms INTEGER NOT NULL  -- the lifetime of that authorization
 		) STRICT`,
 	)},
+	// Release 0.9.2 (plan 26, ADR-0037): the groups of the server nodes.
+	{Version: 9, Name: "node groups", Up: execAll(
+		`CREATE TABLE node_groups (
+			node_id  TEXT NOT NULL REFERENCES nodes (id),
+			group_id TEXT NOT NULL REFERENCES groups (id),
+			PRIMARY KEY (node_id, group_id)
+		) STRICT`,
+		`CREATE INDEX node_groups_group ON node_groups (group_id)`,
+	)},
 }

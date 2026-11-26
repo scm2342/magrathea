@@ -200,8 +200,13 @@ func (s *Server) recordIssued(ctx context.Context, deviceID string, keyEpoch uin
 // 1/4 of the lifetime with its own CA).
 const NodeCertLifetime = 30 * 24 * time.Hour
 
+// NodeGroups returns the groups that the certificate of this node must have (plan 26): its groups and mg:member.
+func (s *Server) NodeGroups(ctx context.Context) ([]string, error) {
+	return statemodel.NodeGroups(ctx, s.cfg.State, s.cfg.NodeID)
+}
+
 // NodeCertificate issues the Nebula certificate of this node from its own CA (plans/02): name = node ID, the
-// addresses of the node, group mg:member.
+// addresses of the node, its groups (NodeGroups).
 func (s *Server) NodeCertificate(ctx context.Context, nebulaPub []byte) ([]byte, error) {
 	n, err := s.network(ctx)
 	if err != nil {
@@ -220,7 +225,10 @@ func (s *Server) NodeCertificate(ctx context.Context, nebulaPub []byte) ([]byte,
 		return nil, err
 	}
 	now := s.cfg.Now()
-	groups := []string{pki.GroupMember}
+	groups, err := s.NodeGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
 	c, err := s.cfg.CA.Issue(pki.HostCertRequest{Name: s.cfg.NodeID, Groups: groups, PublicKey: nebulaPub,
 		Networks: []netip.Prefix{netip.PrefixFrom(a4, n.cidr4.Bits()), netip.PrefixFrom(a6, n.cidr6.Bits())},
 		Lifetime: min(NodeCertLifetime, s.cfg.CA.Cert.NotAfter().Sub(now)-time.Minute)}, now)

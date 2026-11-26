@@ -180,6 +180,8 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_AddUnmanagedDevice{AddUnmanagedDevice: v}}
 		case *raftv1.AuthorizeUnmanagedCertificate:
 			op = &raftv1.Operation{Op: &raftv1.Operation_AuthorizeUnmanagedCertificate{AuthorizeUnmanagedCertificate: v}}
+		case *raftv1.SetNodeGroups:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetNodeGroups{SetNodeGroups: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

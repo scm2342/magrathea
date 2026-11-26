@@ -337,6 +337,7 @@ type Group struct {
 	Members     uint32   `json:"members"`
 	Users       []string `json:"users"`   // logins; each device of a user has the group (plan 26)
 	Devices     []string `json:"devices"` // device names
+	Nodes       []string `json:"server_nodes"`
 	Description string   `json:"description,omitempty"`
 }
 
@@ -352,7 +353,7 @@ func (t *tools) listGroups(ctx context.Context, _ none) (GroupList, error) {
 	out := GroupList{Groups: []Group{}}
 	for _, g := range gs {
 		out.Groups = append(out.Groups, Group{Name: g.GetName(), ID: g.GetId(), Members: g.GetMemberCount(),
-			Users: nonNil(g.GetUsers()), Devices: nonNil(g.GetDevices()), Description: g.GetDescription()})
+			Users: nonNil(g.GetUsers()), Devices: nonNil(g.GetDevices()), Nodes: nonNil(g.GetNodes()), Description: g.GetDescription()})
 	}
 	return out, nil
 }

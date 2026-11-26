@@ -63,6 +63,17 @@ func Groups(ctx context.Context, q Querier, deviceID, profileID, ownerUserID, ow
 	return pki.OperationalGroups(profileGroups, deviceGroups, ownerGroups, ownerLogin)
 }
 
+// NodeGroups returns the groups of the operational certificate of a server node (plan 26, ADR-0037): its groups and
+// mg:member, sorted.
+func NodeGroups(ctx context.Context, q Querier, nodeID string) ([]string, error) {
+	groups, err := list(ctx, q, `SELECT g.name FROM node_groups ng JOIN groups g ON g.id = ng.group_id
+		WHERE ng.node_id = ? AND g.deleted_ms IS NULL`, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	return pki.OperationalGroups(nil, groups, nil, "")
+}
+
 // CertName is the name of the operational certificate (plans/02, plans/10): <device>.<login>.<zone> for a device of
 // a user, <device>.<zone> for a service device.
 func CertName(device, ownerLogin, zone string) string {
@@ -95,6 +106,11 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 	nrows.Close()
 	if err := nrows.Err(); err != nil {
 		return nil, err
+	}
+	for i := range model.Hosts { // only the nodes so far
+		if model.Hosts[i].Groups, err = NodeGroups(ctx, q, model.Hosts[i].ID); err != nil {
+			return nil, err
+		}
 	}
 	if model.Routes, err = Routes(ctx, q, networkID); err != nil {
 		return nil, err

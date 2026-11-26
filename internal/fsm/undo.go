@@ -82,6 +82,13 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetPolicy{SetPolicy: &raftv1.SetPolicy{Text: text}}})
 	case *raftv1.Operation_CreateToken:
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_RevokeToken{RevokeToken: &raftv1.RevokeToken{TokenId: o.CreateToken.GetId()}}})
+	case *raftv1.Operation_SetNodeGroups:
+		groups, err := column(ctx, q, `SELECT group_id FROM node_groups WHERE node_id = ? ORDER BY group_id`, o.SetNodeGroups.GetNodeId())
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetNodeGroups{SetNodeGroups: &raftv1.SetNodeGroups{
+			NodeId: o.SetNodeGroups.GetNodeId(), GroupIds: groups}}})
 	case *raftv1.Operation_SetDeviceGroups:
 		groups, err := column(ctx, q, `SELECT group_id FROM device_groups WHERE device_id = ? ORDER BY group_id`, o.SetDeviceGroups.GetDeviceId())
 		if err != nil {

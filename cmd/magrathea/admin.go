@@ -29,7 +29,8 @@ const adminUsage = `usage: magrathea admin [-socket <agent socket>] [-yes] <comm
 
 Commands (Phase 1; each change is a change set, signed with the key of this device and self-approved):
   token create (-profile <name> | -user <login>) [-mode auto|holding|approval] [-uses N] [-valid 24h] [-out <file>]
-  node list                           the server nodes, their role and Raft membership
+  node list                           the server nodes, their role, Raft membership and groups
+  node groups <node> [<group> …]      the groups of a server node (the complete list; plan 26)
   node add [-nonvoter] [-root-key <file>] <request file>
                                       add a server node (critical; the request comes from magrathea server prepare-join)
   node promote|demote|remove [-root-key <file>] <name>
@@ -177,9 +178,10 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "%-20s %-30s %s\n", "GROUP", "USERS", "DEVICES")
+		fmt.Fprintf(stdout, "%-20s %-30s %-30s %s\n", "GROUP", "USERS", "DEVICES", "SERVER NODES")
 		for _, g := range gs {
-			fmt.Fprintf(stdout, "%-20s %-30s %s\n", g.GetName(), dashList(g.GetUsers()), dashList(g.GetDevices()))
+			fmt.Fprintf(stdout, "%-20s %-30s %-30s %s\n", g.GetName(), dashList(g.GetUsers()), dashList(g.GetDevices()),
+				dashList(g.GetNodes()))
 		}
 		return nil
 	case "group members":
@@ -359,6 +361,32 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		}
 		fmt.Fprintln(stdout, text)
 		return nil
+	case "node groups":
+		// The groups of a server node (plan 26, ADR-0037): the complete list. A grant on a node is high.
+		if len(args) < 1 {
+			return errUsage
+		}
+		nodes, err := c.Nodes(ctx)
+		if err != nil {
+			return err
+		}
+		op := &raftv1.SetNodeGroups{}
+		for _, n := range nodes.GetNodes() {
+			if n.GetName() == args[0] {
+				op.NodeId = n.GetId()
+			}
+		}
+		if op.NodeId == "" {
+			return fmt.Errorf("no server node %q", args[0])
+		}
+		for _, g := range args[1:] {
+			id, err := c.GroupID(ctx, g)
+			if err != nil {
+				return err
+			}
+			op.GroupIds = append(op.GroupIds, id)
+		}
+		return applied(c.Submit(ctx, admin.Op(op)))
 	case "node list":
 		nodes, err := c.Nodes(ctx)
 		if err != nil {
@@ -399,8 +427,8 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 			if n.GetCredentials() {
 				creds = "credentials"
 			}
-			fmt.Fprintf(stdout, "%-12s %-9s raft %-9s %-15s %-10s %-11s %-7s %s\n", n.GetName(), n.GetRole(), n.GetRaft(),
-				n.GetIp4(), version, creds, leader, strings.Join(n.GetApiEndpoints(), " "))
+			fmt.Fprintf(stdout, "%-12s %-9s raft %-9s %-15s %-10s %-11s %-7s %s  groups %s\n", n.GetName(), n.GetRole(),
+				n.GetRaft(), n.GetIp4(), version, creds, leader, strings.Join(n.GetApiEndpoints(), " "), dashList(n.GetGroups()))
 		}
 		return nil
 	case "node add":

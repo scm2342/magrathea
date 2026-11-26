@@ -624,6 +624,8 @@ func op(m proto.Message) *raftv1.Operation {
 	switch v := m.(type) {
 	case *raftv1.CreateGroup:
 		return &raftv1.Operation{Op: &raftv1.Operation_CreateGroup{CreateGroup: v}}
+	case *raftv1.SetNodeGroups:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeGroups{SetNodeGroups: v}}
 	case *raftv1.SetReplicaStaleness:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetReplicaStaleness{SetReplicaStaleness: v}}
 	case *raftv1.SetDeviceGroups:
@@ -1670,5 +1672,31 @@ func TestDeviceListExpiry(t *testing.T) {
 	}
 	if got := resp.Msg.GetDevices()[0].GetOperationalNotAfterMs(); got != want {
 		t.Errorf("operational_not_after_ms = %d, want %d", got, want)
+	}
+}
+
+// TestNodeCertificateGroups (plan 26, ADR-0037): the certificate of a server node has its groups.
+func TestNodeCertificateGroups(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	gid := mustID(ids.Group)
+	if res := e.changeSet(laptop, op(&raftv1.CreateGroup{Id: gid, Name: "services"}),
+		op(&raftv1.SetNodeGroups{NodeId: e.srv.cfg.NodeID, GroupIds: []string{gid}})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	pub, _, err := pki.NewNebulaKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemBytes, err := e.srv.NodeCertificate(ctx, pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := parseCert(t, pemBytes); !slices.Equal(c.Groups(), []string{"mg:member", "services"}) {
+		t.Errorf("groups of the node certificate: %v", c.Groups())
 	}
 }

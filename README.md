@@ -378,8 +378,9 @@ firewall for each device. The agents apply it in some seconds. Refer to [plan 17
 policy language (users, devices, groups, port lists and ranges).
 
 A server node is not a device. To allow a service on a server node (for example on the lighthouse), use
-`node:<name>` (release 0.9.1): `allow from user:alice to node:n1 tcp/443`. Each grant on a server node has the risk
-class high: the node has a CA key.
+`node:<name>` (release 0.9.1): `allow from user:alice to node:n1 tcp/443`, or give the node a group (release 0.9.2):
+`magrathea admin node groups n1 services`. Each grant on a server node has the risk class high: the node has a CA
+key.
 
 A change of the configuration of more than 20 hosts goes first to some canaries (5 % of the hosts, service devices
 first). The other hosts get it when the canaries are healthy (at least 2 minutes, at most 10). When a canary goes
@@ -512,6 +513,7 @@ works only when all nodes have the new version. Until then, Magrathea refuses th
 |------|---------|
 | Make a group, set the groups of a device | `magrathea admin group create web`, `magrathea admin device groups web1 web` |
 | Put users into a group: each device of the user gets the group (the complete list of users; release 0.9.2) | `magrathea admin group members admins alice bob`, `magrathea admin group list` |
+| Give a server node groups: they go into its certificate (the complete list; release 0.9.2) | `magrathea admin node groups n1 services`, `magrathea admin node list` |
 | Add a user and invite the user | `magrathea admin user create -login bob [-roles admin]`, then `magrathea admin token create -user bob -out bob.mgjoin`: Bob joins with it and runs `magrathea credential setup` |
 | Show the users, change roles, disable a user | `magrathea admin user list`, `magrathea admin user roles bob approver viewer`, `magrathea admin user disable bob` |
 | Token for another device of a user | `magrathea admin token create -user alice` |

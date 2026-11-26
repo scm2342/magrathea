@@ -38,5 +38,8 @@ network for its reachability. The guards come from ADR-0002: a server node has a
 
 - 0.9.1: `node:` (question 116). Done.
 - 0.9.2: the name clash (a bug fix, failing test first); the groups of users (CLI, TUI, MCP); `SetNodeGroups` and
-  the node certificate with groups; the VM test.
+  the node certificate with groups; the VM test. Done: operation 35 `SetNodeGroups` (feature-gated, undo), state
+  migration 9 (`node_groups`), `magrathea admin node groups`, the groups in `node list`, `group list` and MCP
+  `list_groups`; the node renews its certificate when its groups change; the name check is the feature
+  `check/host-names`; the VM test `dns` (a group of the node in its certificate).
 - 0.9.3: the overlay DNS on the node host; the nodes in the views; strict outbound for nodes; the documentation.

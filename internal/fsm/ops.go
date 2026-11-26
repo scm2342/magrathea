@@ -108,6 +108,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.approveDevice(ctx, o.ApproveDevice)
 	case *raftv1.Operation_SetDeviceGroups:
 		return c.setDeviceGroups(ctx, o.SetDeviceGroups)
+	case *raftv1.Operation_SetNodeGroups:
+		return c.setNodeGroups(ctx, o.SetNodeGroups)
 	case *raftv1.Operation_SetDeviceState:
 		return c.setDeviceState(ctx, o.SetDeviceState)
 	case *raftv1.Operation_RenameDevice:
@@ -272,7 +274,7 @@ func (c *changeSet) deleteGroup(ctx context.Context, o *raftv1.DeleteGroup) erro
 		return err
 	}
 	for _, q := range []string{`DELETE FROM user_groups WHERE group_id = ?`, `DELETE FROM device_groups WHERE group_id = ?`,
-		`DELETE FROM profile_groups WHERE group_id = ?`} {
+		`DELETE FROM profile_groups WHERE group_id = ?`, `DELETE FROM node_groups WHERE group_id = ?`} {
 		if err := c.exec(ctx, q, o.GetGroupId()); err != nil {
 			return err
 		}
@@ -513,6 +515,32 @@ func (c *changeSet) setDeviceGroups(ctx context.Context, o *raftv1.SetDeviceGrou
 		return err
 	}
 	return c.setDeviceGroupRows(ctx, o.GetDeviceId(), o.GetGroupIds())
+}
+
+// setNodeGroups sets the groups of a server node (plan 26, ADR-0037); the node renews its certificate. The risk
+// class comes from the effects; a grant on a node is high (review).
+func (c *changeSet) setNodeGroups(ctx context.Context, o *raftv1.SetNodeGroups) error {
+	if err := c.require(rolesAdmin, "SetNodeGroups"); err != nil {
+		return err
+	}
+	if ok, err := c.exists(ctx, `SELECT 1 FROM nodes WHERE id = ? AND network_id = ? AND state = 'active'`, o.GetNodeId(),
+		c.net.id); err != nil {
+		return err
+	} else if !ok {
+		return reject("no active server node %q", o.GetNodeId())
+	}
+	if err := c.checkIDs(ctx, "group", o.GetGroupIds(), qGroup); err != nil {
+		return err
+	}
+	if err := c.exec(ctx, `DELETE FROM node_groups WHERE node_id = ?`, o.GetNodeId()); err != nil {
+		return err
+	}
+	for _, g := range o.GetGroupIds() {
+		if err := c.exec(ctx, `INSERT INTO node_groups VALUES (?, ?)`, o.GetNodeId(), g); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // setDeviceState suspends, reactivates or revokes a device. Pending and quarantined devices become active only

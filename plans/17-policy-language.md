@@ -38,7 +38,7 @@ allow from group:ops to group:db tcp/5432, udp/53, icmp
 
 | Selector | As source (`from`) | As destination (`to`) |
 |----------|--------------------|------------------------|
-| `group:g` | devices whose operational certificate has group `g` | devices with group `g` |
+| `group:g` | devices and server nodes whose operational certificate has group `g` | devices and server nodes with group `g` |
 | `user:u` | all devices of user `u` (group `u:u`) | all devices of user `u` |
 | `device:d` | the device `d` (its certificate name) | the device `d` |
 | `node:n` | the server node `n` (its certificate name) | the server node `n` |

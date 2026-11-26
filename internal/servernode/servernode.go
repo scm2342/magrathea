@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -406,11 +407,16 @@ func (rt *runtime) refreshNebula(ctx context.Context, force bool) error {
 	if err != nil {
 		return err
 	}
+	groups, err := rt.srv.NodeGroups(ctx)
+	if err != nil {
+		return err
+	}
 	certPEM, err := rt.gens.Read("host.crt")
 	renew := err != nil
 	if err == nil {
 		c, _, perr := cert.UnmarshalCertificateFromPEM(certPEM)
-		renew = perr != nil || pki.RenewalDue(c, time.Now(), 0.25)
+		// A change of the groups of the node (plan 26): a new certificate at once.
+		renew = perr != nil || pki.RenewalDue(c, time.Now(), 0.25) || !slices.Equal(sortedCopy(c.Groups()), groups)
 	}
 	oldHash, _ := rt.gens.Read("bundle.hash")
 	changed := hex.EncodeToString(b.GetConfigHash()) != string(oldHash)
@@ -1071,4 +1077,10 @@ func (rt *runtime) updateExport(ctx context.Context) {
 	if err := rt.export.Set(ctx, endpoint); err != nil {
 		rt.log.Warn("OTLP export", "error", err)
 	}
+}
+
+func sortedCopy(l []string) []string {
+	out := slices.Clone(l)
+	slices.Sort(out)
+	return out
 }

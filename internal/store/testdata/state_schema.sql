@@ -314,6 +314,16 @@ CREATE TABLE node_endpoints (
 			PRIMARY KEY (node_id, endpoint)
 		) STRICT;
 
+-- table node_groups
+CREATE TABLE node_groups (
+			node_id  TEXT NOT NULL REFERENCES nodes (id),
+			group_id TEXT NOT NULL REFERENCES groups (id),
+			PRIMARY KEY (node_id, group_id)
+		) STRICT;
+
+-- index node_groups_group
+CREATE INDEX node_groups_group ON node_groups (group_id);
+
 -- table node_versions
 CREATE TABLE node_versions (
 			node_id        TEXT PRIMARY KEY REFERENCES nodes (id),

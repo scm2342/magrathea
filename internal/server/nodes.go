@@ -118,6 +118,13 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	rows.Close()
+	for _, n := range resp.Nodes { // plan 26
+		if n.Groups, err = column(ctx, s.cfg.State, `SELECT g.name FROM node_groups ng JOIN groups g ON g.id = ng.group_id
+			WHERE ng.node_id = ? AND g.deleted_ms IS NULL ORDER BY g.name`, n.GetId()); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.voterInfo(ctx, resp); err != nil {
 		return nil, err
 	}

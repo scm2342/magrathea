@@ -120,6 +120,7 @@ message Group {
   uint32 member_count = 4;
   repeated string users = 5; // the logins of the user members (their devices have the group), sorted
   repeated string devices = 6; // the names of the device members (not revoked), sorted
+  repeated string nodes = 7; // the names of the server node members (plan 26), sorted
 }
 
 message ListGroupsRequest {}
@@ -311,6 +312,7 @@ message ServerNode {
   repeated string api_endpoints = 7;
   string version = 8; // the reported binary version; empty: no report yet
   bool credentials = 9; // a credential node (plans/07)
+  repeated string groups = 10; // the groups of the admin (plan 26), without mg:member; sorted
 }
 
 message RevokeDeviceLocalRequest {

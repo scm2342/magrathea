@@ -2,9 +2,11 @@ package fsm
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"golang.org/x/crypto/nacl/box"
 	"google.golang.org/protobuf/proto"
 )
@@ -606,4 +609,45 @@ func TestHostNamesOneNamespace(t *testing.T) {
 	sreq, req := n.newNodeRequest(device)
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.AddNode{Request: sreq, Role: "voter",
 		Manifest: n.nextManifest(withNode(req, signv1.ManifestNode_ROLE_VOTER), n.f.root)}), nil)), "is in use")
+}
+
+// TestNodeGroups (plan 26, ADR-0037): the groups of a server node: the gate, the checks, the undo, the certificate
+// of the node in the effects, and a grant through a group on the node is high.
+func TestNodeGroups(t *testing.T) {
+	n := newAdminNet(t)
+	ctx := context.Background()
+	var node, name string
+	if err := n.db.QueryRow(`SELECT id, name FROM nodes LIMIT 1`).Scan(&node, &name); err != nil {
+		t.Fatal(err)
+	}
+	g := n.group("services")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(g), nil)))
+	set := &raftv1.SetNodeGroups{NodeId: node, GroupIds: []string{g.Id}}
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(set), nil)), "needs a newer Magrathea")
+	n.enableAll()
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeGroups{NodeId: "nod_nope"}), nil)), "no active server node")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeGroups{NodeId: node, GroupIds: []string{"grp_nope"}}), nil)),
+		"does not exist")
+	rv, err := Preview(ctx, n.db, n.owner.user, ops(set), n.f.now.UnixMilli())
+	if err != nil || !slices.Contains(rv.Effects.Certs, node) {
+		t.Fatalf("effects: %+v %v", rv, err)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(set), nil)))
+	if u := n.lastUndo(); len(u) != 1 || u[0].GetSetNodeGroups().GetNodeId() != node || len(u[0].GetSetNodeGroups().GetGroupIds()) != 0 {
+		t.Errorf("undo: %v", u)
+	}
+	groups, err := statemodel.NodeGroups(ctx, n.db, node)
+	if err != nil || !slices.Equal(groups, []string{"mg:member", "services"}) {
+		t.Errorf("node groups %v %v", groups, err)
+	}
+	rv, err = Preview(ctx, n.db, n.owner.user, ops(&raftv1.SetPolicy{Text: "allow from any to group:services tcp/443\n"}),
+		n.f.now.UnixMilli())
+	if err != nil || rv.Risk != RiskHigh || !strings.Contains(strings.Join(rv.Warnings, "\n"), "server node "+name+" (a CA host)") {
+		t.Errorf("grant through a group: risk %v, warnings %q, %v", rv.Risk, rv.Warnings, err)
+	}
+	// A deleted group leaves the node.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.DeleteGroup{GroupId: g.Id}), nil)))
+	if groups, err := statemodel.NodeGroups(ctx, n.db, node); err != nil || !slices.Equal(groups, []string{"mg:member"}) {
+		t.Errorf("after the deletion: %v %v", groups, err)
+	}
 }

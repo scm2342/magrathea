@@ -727,6 +727,7 @@ type Group struct {
 	MemberCount   uint32                 `protobuf:"varint,4,opt,name=member_count,json=memberCount,proto3" json:"member_count,omitempty"`
 	Users         []string               `protobuf:"bytes,5,rep,name=users,proto3" json:"users,omitempty"`     // the logins of the user members (their devices have the group), sorted
 	Devices       []string               `protobuf:"bytes,6,rep,name=devices,proto3" json:"devices,omitempty"` // the names of the device members (not revoked), sorted
+	Nodes         []string               `protobuf:"bytes,7,rep,name=nodes,proto3" json:"nodes,omitempty"`     // the names of the server node members (plan 26), sorted
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -799,6 +800,13 @@ func (x *Group) GetUsers() []string {
 func (x *Group) GetDevices() []string {
 	if x != nil {
 		return x.Devices
+	}
+	return nil
+}
+
+func (x *Group) GetNodes() []string {
+	if x != nil {
+		return x.Nodes
 	}
 	return nil
 }
@@ -2627,6 +2635,7 @@ type ServerNode struct {
 	ApiEndpoints  []string               `protobuf:"bytes,7,rep,name=api_endpoints,json=apiEndpoints,proto3" json:"api_endpoints,omitempty"`
 	Version       string                 `protobuf:"bytes,8,opt,name=version,proto3" json:"version,omitempty"`          // the reported binary version; empty: no report yet
 	Credentials   bool                   `protobuf:"varint,9,opt,name=credentials,proto3" json:"credentials,omitempty"` // a credential node (plans/07)
+	Groups        []string               `protobuf:"bytes,10,rep,name=groups,proto3" json:"groups,omitempty"`           // the groups of the admin (plan 26), without mg:member; sorted
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2722,6 +2731,13 @@ func (x *ServerNode) GetCredentials() bool {
 		return x.Credentials
 	}
 	return false
+}
+
+func (x *ServerNode) GetGroups() []string {
+	if x != nil {
+		return x.Groups
+	}
+	return nil
 }
 
 type RevokeDeviceLocalRequest struct {
@@ -3269,14 +3285,15 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\tpage_size\x18\x02 \x01(\rR\bpageSize\"i\n" +
 	"\x11ListUsersResponse\x12,\n" +
 	"\x05users\x18\x01 \x03(\v2\x16.magrathea.api.v1.UserR\x05users\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xa0\x01\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xb6\x01\n" +
 	"\x05Group\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x03 \x01(\tR\vdescription\x12!\n" +
 	"\fmember_count\x18\x04 \x01(\rR\vmemberCount\x12\x14\n" +
 	"\x05users\x18\x05 \x03(\tR\x05users\x12\x18\n" +
-	"\adevices\x18\x06 \x03(\tR\adevices\"\x13\n" +
+	"\adevices\x18\x06 \x03(\tR\adevices\x12\x14\n" +
+	"\x05nodes\x18\a \x03(\tR\x05nodes\"\x13\n" +
 	"\x11ListGroupsRequest\"E\n" +
 	"\x12ListGroupsResponse\x12/\n" +
 	"\x06groups\x18\x01 \x03(\v2\x17.magrathea.api.v1.GroupR\x06groups\".\n" +
@@ -3414,7 +3431,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\rinbound_rules\x18\x03 \x03(\tR\finboundRules\x12%\n" +
 	"\x0eoutbound_rules\x18\x04 \x03(\tR\routboundRules\x12?\n" +
 	"\fpolicy_lines\x18\x05 \x03(\v2\x1c.magrathea.api.v1.PolicyLineR\vpolicyLines\x12\x1a\n" +
-	"\brevision\x18\x06 \x01(\x04R\brevision\"\xe3\x01\n" +
+	"\brevision\x18\x06 \x01(\x04R\brevision\"\xfb\x01\n" +
 	"\n" +
 	"ServerNode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -3425,7 +3442,9 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x06leader\x18\x06 \x01(\bR\x06leader\x12#\n" +
 	"\rapi_endpoints\x18\a \x03(\tR\fapiEndpoints\x12\x18\n" +
 	"\aversion\x18\b \x01(\tR\aversion\x12 \n" +
-	"\vcredentials\x18\t \x01(\bR\vcredentials\"U\n" +
+	"\vcredentials\x18\t \x01(\bR\vcredentials\x12\x16\n" +
+	"\x06groups\x18\n" +
+	" \x03(\tR\x06groups\"U\n" +
 	"\x18RevokeDeviceLocalRequest\x129\n" +
 	"\n" +
 	"revocation\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\n" +

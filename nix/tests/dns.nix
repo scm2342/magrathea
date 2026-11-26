@@ -2,7 +2,7 @@
 # server db (a device of a profile). The laptop resolves the names of the zone through resolved, the polkit rule
 # and the stub resolver of the agent; the view follows the policy; admin records; the names resolve also without
 # the server node; a restart of Nebula sets the link DNS again. The selector node: (question 116) opens a port on
-# the server node for one user.
+# the server node for one user; a group of the server node (plan 26) goes into its certificate.
 { magratheaModule, magrathea }:
 let
   common = {
@@ -165,6 +165,22 @@ in
             assert "Review: risk high" in out and "server node n1 (a CA host)" in out, out
             laptop.wait_until_succeeds("ping -c 1 -W 2 10.87.0.1", timeout=60)
             db.fail("ping -c 2 -W 2 10.87.0.1")
+
+        with subtest("groups of a server node (plan 26): its new certificate has them; db accepts the group"):
+            server.fail(f"ping -c 2 -W 2 {db_ip}")
+            alice("admin -yes group create services")
+            out = alice("admin -yes node groups n1 services")
+            show("node groups", out)
+            laptop.succeed("printf 'allow from user:alice to device:db tcp/22\\nallow from user:alice to node:n1 icmp\\n"
+                           "allow from group:services to device:db icmp\\n' > /tmp/policy.mgpolicy")
+            alice("admin -yes policy set /tmp/policy.mgpolicy")
+            server.wait_until_succeeds(f"ping -c 1 -W 2 {db_ip}", timeout=60)
+            out = alice("admin node list")
+            show("node list", out)
+            assert "groups services" in out, out
+            out = alice("admin group list")
+            show("group list", out)
+            assert re.search(r"^services\s.*\bn1\b", out, re.M), out
     except Exception:
         diagnose()
         raise
