@@ -1274,6 +1274,7 @@ rows = [
     ["0034", "Local checks, Gitea for git hosting", "Accepted"],
     ["0035", "Break-glass with the offline root", "Accepted"],
     ["0036", "Unmanaged Nebula clients behind a gate", "Accepted"],
+    ["0037", "Server nodes are participants of the network", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1291,6 +1292,13 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "All answered, also the release (71–73): local build, offline minisign key, SemVer.",
     "!Phase 2",
     "All answered (79–93): governance (plan 19), TUI (20), DNS (21), MCP (22).",
+    "!Later",
+    "Signature on the .well-known descriptor (63)",
+    "Routers: OpenWrt, size, packages (64)",
+    "Which package hosting service (17)",
+    "Passkey step-up for critical changes (69, from Phase 6)",
+    "!Ideas",
+    "14 ideas in ideas/ (ADR-0031)",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
@@ -1302,18 +1310,13 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "settings: first set, offers as a layer, priority, DNS rule by the admin, posture replicated, advanced per device.",
     "!Unmanaged clients (plan 25)",
     "All answered (111–115): behind a gate; 30 days, at most 90; the admin enters the key; both ways; release 0.9.",
-    "!Later",
-    "Signature on the .well-known descriptor (63)",
-    "Routers: OpenWrt, size, packages (64)",
-    "Which package hosting service (17)",
-    "Passkey step-up for critical changes (69, from Phase 6)",
-    "!Ideas",
-    "13 ideas in ideas/ (ADR-0031)",
-], size=16)
+    "!Server nodes as participants (plan 26, ADR-0037)",
+    "All answered (116–119): node:<name>; groups of nodes and users; DNS on the node; nodes in the views.",
+], size=15)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 4, 0.9", "v0.2–v0.8 out; 0.9.0 ready"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 4, 0.9.x", "v0.2–v0.9.0 out; 0.9.2 ready"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1327,6 +1330,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.6: more server nodes, operation without quorum, recovery, staged rollout, monitoring",
     "0.7: subnet gateways and exit nodes; 0.8: client settings, DNS mode full, posture report",
     "0.9: unmanaged Nebula clients (Mobile Nebula, routers) behind a gate",
+    "0.9.2: server nodes in the policy (node:, groups); groups of users",
     "VM tests: e2e-basic, netns-matrix, resilience-single, plain-systemd, up-mode, upgrade-v0.1.0, governance, tui, dns, mcp, cluster, routing, settings, unmanaged",
     "Release: 11 Linux tarballs, minisign; NixOS module; magrathea install / up",
 ], size=13)
@@ -1337,6 +1341,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 3 exit test: a cluster of 3 nodes on a real network.",
     "Phase 4 exit test: an office LAN and an exit node on a real network.",
     "Use 0.9 with Mobile Nebula on a phone (the app steps are not tested).",
+    "0.9.3: overlay DNS on the server node, nodes in the views, strict outbound (plan 26).",
     "Phase 5 (from 0.10): Android (spikes first: gomobile, VpnService.protect, Keystore).",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
