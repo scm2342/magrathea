@@ -1599,7 +1599,9 @@ type RouteGatewayInfo struct {
 	DeviceName    string                 `protobuf:"bytes,2,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	Owner         string                 `protobuf:"bytes,3,opt,name=owner,proto3" json:"owner,omitempty"` // the login of the user that owns the device; empty for a device of a profile
 	Weight        uint32                 `protobuf:"varint,4,opt,name=weight,proto3" json:"weight,omitempty"`
-	State         string                 `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"` // the state of the device
+	State         string                 `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`                 // the state of the device
+	NodeId        string                 `protobuf:"bytes,6,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"` // a server node as the gateway (plan 27): device_name is its name, device_id is empty
+	ServerNode    bool                   `protobuf:"varint,7,opt,name=server_node,json=serverNode,proto3" json:"server_node,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1667,6 +1669,20 @@ func (x *RouteGatewayInfo) GetState() string {
 		return x.State
 	}
 	return ""
+}
+
+func (x *RouteGatewayInfo) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *RouteGatewayInfo) GetServerNode() bool {
+	if x != nil {
+		return x.ServerNode
+	}
+	return false
 }
 
 type ListRoutesRequest struct {
@@ -1755,8 +1771,10 @@ type ExitNode struct {
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	DeviceId      string                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	DeviceName    string                 `protobuf:"bytes,4,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
-	Owner         string                 `protobuf:"bytes,5,opt,name=owner,proto3" json:"owner,omitempty"` // the login of the owner; empty for a device of a profile
-	State         string                 `protobuf:"bytes,6,opt,name=state,proto3" json:"state,omitempty"` // the state of the device
+	Owner         string                 `protobuf:"bytes,5,opt,name=owner,proto3" json:"owner,omitempty"`                 // the login of the owner; empty for a device of a profile
+	State         string                 `protobuf:"bytes,6,opt,name=state,proto3" json:"state,omitempty"`                 // the state of the device
+	NodeId        string                 `protobuf:"bytes,7,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"` // an exit node on a server node (plan 27): device_name is its name, device_id is empty
+	ServerNode    bool                   `protobuf:"varint,8,opt,name=server_node,json=serverNode,proto3" json:"server_node,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1831,6 +1849,20 @@ func (x *ExitNode) GetState() string {
 		return x.State
 	}
 	return ""
+}
+
+func (x *ExitNode) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *ExitNode) GetServerNode() bool {
+	if x != nil {
+		return x.ServerNode
+	}
+	return false
 }
 
 type ExitOfferInfo struct {
@@ -3085,6 +3117,7 @@ type ListNodesResponse struct {
 	// The unresolved differences between the issue logs and the state (plans/02, question 99), the newest first (at
 	// most 20).
 	IssueAnomalies []string `protobuf:"bytes,12,rep,name=issue_anomalies,json=issueAnomalies,proto3" json:"issue_anomalies,omitempty"`
+	NodeRouting    bool     `protobuf:"varint,13,opt,name=node_routing,json=nodeRouting,proto3" json:"node_routing,omitempty"` // the gate: server nodes can be gateways and exit nodes (plan 27, ADR-0038)
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -3201,6 +3234,13 @@ func (x *ListNodesResponse) GetIssueAnomalies() []string {
 		return x.IssueAnomalies
 	}
 	return nil
+}
+
+func (x *ListNodesResponse) GetNodeRouting() bool {
+	if x != nil {
+		return x.NodeRouting
+	}
+	return false
 }
 
 type VoterRecommendation struct {
@@ -3373,17 +3413,20 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x05cidrs\x18\x03 \x03(\tR\x05cidrs\x12>\n" +
 	"\bgateways\x18\x04 \x03(\v2\".magrathea.api.v1.RouteGatewayInfoR\bgateways\x12\x16\n" +
 	"\x06routed\x18\x05 \x01(\bR\x06routed\x12)\n" +
-	"\x10site_connections\x18\x06 \x01(\bR\x0fsiteConnections\"\x94\x01\n" +
+	"\x10site_connections\x18\x06 \x01(\bR\x0fsiteConnections\"\xce\x01\n" +
 	"\x10RouteGatewayInfo\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
 	"deviceName\x12\x14\n" +
 	"\x05owner\x18\x03 \x01(\tR\x05owner\x12\x16\n" +
 	"\x06weight\x18\x04 \x01(\rR\x06weight\x12\x14\n" +
-	"\x05state\x18\x05 \x01(\tR\x05state\"\x13\n" +
+	"\x05state\x18\x05 \x01(\tR\x05state\x12\x17\n" +
+	"\anode_id\x18\x06 \x01(\tR\x06nodeId\x12\x1f\n" +
+	"\vserver_node\x18\a \x01(\bR\n" +
+	"serverNode\"\x13\n" +
 	"\x11ListRoutesRequest\"E\n" +
 	"\x12ListRoutesResponse\x12/\n" +
-	"\x06routes\x18\x01 \x03(\v2\x17.magrathea.api.v1.RouteR\x06routes\"\x98\x01\n" +
+	"\x06routes\x18\x01 \x03(\v2\x17.magrathea.api.v1.RouteR\x06routes\"\xd2\x01\n" +
 	"\bExitNode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
@@ -3391,7 +3434,10 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\vdevice_name\x18\x04 \x01(\tR\n" +
 	"deviceName\x12\x14\n" +
 	"\x05owner\x18\x05 \x01(\tR\x05owner\x12\x14\n" +
-	"\x05state\x18\x06 \x01(\tR\x05state\"\xf2\x01\n" +
+	"\x05state\x18\x06 \x01(\tR\x05state\x12\x17\n" +
+	"\anode_id\x18\a \x01(\tR\x06nodeId\x12\x1f\n" +
+	"\vserver_node\x18\b \x01(\bR\n" +
+	"serverNode\"\xf2\x01\n" +
 	"\rExitOfferInfo\x12\x1f\n" +
 	"\vtarget_kind\x18\x01 \x01(\tR\n" +
 	"targetKind\x12\x1b\n" +
@@ -3494,7 +3540,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x06Canary\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\"\x12\n" +
-	"\x10ListNodesRequest\"\x96\x04\n" +
+	"\x10ListNodesRequest\"\xb9\x04\n" +
 	"\x11ListNodesResponse\x122\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x1c.magrathea.api.v1.ServerNodeR\x05nodes\x12)\n" +
 	"\x10manifest_version\x18\x02 \x01(\x04R\x0fmanifestVersion\x12!\n" +
@@ -3509,7 +3555,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x18max_replica_staleness_ms\x18\n" +
 	" \x01(\x03R\x15maxReplicaStalenessMs\x12!\n" +
 	"\fstaleness_ms\x18\v \x01(\x03R\vstalenessMs\x12'\n" +
-	"\x0fissue_anomalies\x18\f \x03(\tR\x0eissueAnomalies\"G\n" +
+	"\x0fissue_anomalies\x18\f \x03(\tR\x0eissueAnomalies\x12!\n" +
+	"\fnode_routing\x18\r \x01(\bR\vnodeRouting\"G\n" +
 	"\x13VoterRecommendation\x12\x18\n" +
 	"\apromote\x18\x01 \x01(\tR\apromote\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason2\xa9\r\n" +

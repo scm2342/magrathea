@@ -102,6 +102,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.9.5 (plan 27): a server node as a gateway and as an exit node, behind a gate.
+        node-routing = pkgs.testers.runNixOSTest (
+          import ./tests/node-routing.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Phase 1 step 9f: the integration harness (namespaces in one VM, reachability matrix).
         netns-matrix = pkgs.testers.runNixOSTest (
           import ./tests/netns-matrix.nix { magrathea = config.packages.magrathea; }

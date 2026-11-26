@@ -20,10 +20,11 @@ type RouteInfo struct {
 }
 
 type GatewayInfo struct {
-	Device string `json:"device"`
-	Owner  string `json:"owner,omitempty"` // the login; empty: a service device
-	Weight uint32 `json:"weight"`
-	State  string `json:"state"`
+	Device     string `json:"device"`          // the name of the device or of the server node
+	Owner      string `json:"owner,omitempty"` // the login; empty: a service device
+	Weight     uint32 `json:"weight"`
+	State      string `json:"state"`
+	ServerNode bool   `json:"server_node,omitempty"` // plan 27
 }
 
 type RouteList struct {
@@ -41,7 +42,7 @@ func (t *tools) listRoutes(ctx context.Context, _ none) (RouteList, error) {
 			Gateways: []GatewayInfo{}}
 		for _, g := range r.GetGateways() {
 			ri.Gateways = append(ri.Gateways, GatewayInfo{Device: g.GetDeviceName(), Owner: g.GetOwner(), Weight: g.GetWeight(),
-				State: g.GetState()})
+				State: g.GetState(), ServerNode: g.GetServerNode()})
 		}
 		out.Routes = append(out.Routes, ri)
 	}
@@ -49,10 +50,11 @@ func (t *tools) listRoutes(ctx context.Context, _ none) (RouteList, error) {
 }
 
 type ExitNodeInfo struct {
-	Name   string `json:"name"`
-	Device string `json:"device"`
-	Owner  string `json:"owner,omitempty"`
-	State  string `json:"state"`
+	Name       string `json:"name"`
+	Device     string `json:"device"` // the name of the device or of the server node
+	Owner      string `json:"owner,omitempty"`
+	State      string `json:"state"`
+	ServerNode bool   `json:"server_node,omitempty"` // plan 27
 }
 
 type ExitOffer struct {
@@ -76,7 +78,7 @@ func (t *tools) listExitNodes(ctx context.Context, _ none) (ExitNodeList, error)
 	out := ExitNodeList{ExitNodes: []ExitNodeInfo{}, Offers: []ExitOffer{}}
 	for _, e := range l.GetExitNodes() {
 		out.ExitNodes = append(out.ExitNodes, ExitNodeInfo{Name: e.GetName(), Device: e.GetDeviceName(), Owner: e.GetOwner(),
-			State: e.GetState()})
+			State: e.GetState(), ServerNode: e.GetServerNode()})
 	}
 	for _, o := range l.GetOffers() {
 		out.Offers = append(out.Offers, ExitOffer{Target: o.GetTargetKind() + ":" + o.GetTargetName(), Mode: o.GetMode(),
@@ -119,11 +121,11 @@ func (t *tools) proposeRoute(ctx context.Context, in RouteInput) ([]*raftv1.Oper
 			}
 			name, weight = g[:i], w
 		}
-		d, err := t.b.Device(ctx, name)
+		device, node, err := t.hostID(ctx, name)
 		if err != nil {
 			return nil, err
 		}
-		op.Gateways = append(op.Gateways, &raftv1.RouteGateway{DeviceId: d.GetId(), Weight: weight})
+		op.Gateways = append(op.Gateways, &raftv1.RouteGateway{DeviceId: device, NodeId: node, Weight: weight})
 	}
 	return []*raftv1.Operation{admin.Op(op)}, nil
 }
@@ -156,11 +158,23 @@ func (t *tools) proposeRouteRemove(ctx context.Context, in RouteName) ([]*raftv1
 
 type ExitNodeInput struct {
 	Name   string `json:"name" jsonschema:"the name of the exit node (exit:<name> in the policy)"`
-	Device string `json:"device" jsonschema:"the device that sends the internet traffic"`
+	Device string `json:"device" jsonschema:"the device or server node (plan 27) that sends the internet traffic"`
+}
+
+// hostID returns the ID of the device, or else of the server node, with the name (one namespace, plan 26).
+func (t *tools) hostID(ctx context.Context, name string) (device, node string, err error) {
+	d, derr := t.b.Device(ctx, name)
+	if derr == nil {
+		return d.GetId(), "", nil
+	}
+	if id, err := t.namedNodeID(ctx, name); err == nil {
+		return "", id, nil
+	}
+	return "", "", derr
 }
 
 func (t *tools) proposeExitNode(ctx context.Context, in ExitNodeInput) ([]*raftv1.Operation, error) {
-	d, err := t.b.Device(ctx, in.Device)
+	device, node, err := t.hostID(ctx, in.Device)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +182,7 @@ func (t *tools) proposeExitNode(ctx context.Context, in ExitNodeInput) ([]*raftv
 	if err != nil {
 		return nil, err
 	}
-	op := &raftv1.PutExitNode{Name: in.Name, DeviceId: d.GetId()}
+	op := &raftv1.PutExitNode{Name: in.Name, DeviceId: device, NodeId: node}
 	for _, e := range l.GetExitNodes() {
 		if e.GetName() == in.Name {
 			op.Id = e.GetId()

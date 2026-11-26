@@ -88,8 +88,11 @@ func (a *adminService) ListExitNodes(ctx context.Context, _ *connect.Request[api
 		return nil, err
 	}
 	resp := &apiv1.ListExitNodesResponse{}
-	rows, err := s.cfg.State.QueryContext(ctx, `SELECT e.id, e.name, e.device_id, d.name, coalesce(u.login, ''), d.state
-		FROM exit_nodes e JOIN devices d ON d.id = e.device_id LEFT JOIN users u ON u.id = d.owner_user_id
+	// On a device or on a server node (plan 27).
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT e.id, e.name, coalesce(e.device_id, ''), coalesce(e.node_id, ''),
+			coalesce(d.name, nd.name), coalesce(u.login, ''), coalesce(d.state, nd.state)
+		FROM exit_nodes e LEFT JOIN devices d ON d.id = e.device_id LEFT JOIN users u ON u.id = d.owner_user_id
+			LEFT JOIN nodes nd ON nd.id = e.node_id
 		WHERE e.network_id = ? ORDER BY e.name`, n.id)
 	if err != nil {
 		return nil, err
@@ -97,10 +100,11 @@ func (a *adminService) ListExitNodes(ctx context.Context, _ *connect.Request[api
 	names := map[string]string{}
 	for rows.Next() {
 		e := &apiv1.ExitNode{}
-		if err := rows.Scan(&e.Id, &e.Name, &e.DeviceId, &e.DeviceName, &e.Owner, &e.State); err != nil {
+		if err := rows.Scan(&e.Id, &e.Name, &e.DeviceId, &e.NodeId, &e.DeviceName, &e.Owner, &e.State); err != nil {
 			rows.Close()
 			return nil, err
 		}
+		e.ServerNode = e.GetNodeId() != ""
 		names[e.GetId()] = e.GetName()
 		resp.ExitNodes = append(resp.ExitNodes, e)
 	}

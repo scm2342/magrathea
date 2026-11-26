@@ -32,6 +32,7 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   node list                           the server nodes, their role, Raft membership and groups
   node groups <node> [<group> …]      the groups of a server node (the complete list; plan 26)
   node strict-outbound <node> on|off  outbound rules of the node only to the hosts that accept it (plan 26)
+  node routing on|off                 server nodes can be gateways and exit nodes (plan 27; on: critical)
   node add [-nonvoter] [-root-key <file>] <request file>
                                       add a server node (critical; the request comes from magrathea server prepare-join)
   node promote|demote|remove [-root-key <file>] <name>
@@ -66,13 +67,14 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       <name> is relative to the zone (gitlab → gitlab.<zone>)
   dns record remove <name> [-type T] [-value V]
   route list                          the routes to site networks and their gateways
-  route put -name <name> -cidr <cidr>[,…] [-gateway <device>[:<weight>],…] [-routed] [-site-connections]
-                                      add or change a route (high); without -routed: NAT on the gateways;
-                                      a change without -gateway keeps the gateways
+  route put -name <name> -cidr <cidr>[,…] [-gateway <device or node>[:<weight>],…] [-routed] [-site-connections]
+                                      add or change a route (high; critical with a server node, plan 27);
+                                      without -routed: NAT on the gateways; a change without -gateway keeps them
   route remove <name>                 (high)
   exit list                           the exit nodes and the offers of the profiles and groups
-  exit put -name <name> -device <device>
-                                      add or change an exit node (high); exit:<name> in the policy gives access
+  exit put -name <name> -device <device or node>
+                                      add or change an exit node (high; critical on a server node, plan 27);
+                                      exit:<name> in the policy gives access
   exit remove <name>                  (high)
   exit offer (-profile <name> | -group <name>) -mode off|optional|default-on|required [-exits a,b]
              [-kill-switch default|on|off] [-block-local-network] [-priority N]
@@ -379,6 +381,12 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		}
 		fmt.Fprintln(stdout, text)
 		return nil
+	case "node routing":
+		// The gate: server nodes can be gateways and exit nodes (plan 27, ADR-0038); on is critical.
+		if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
+			return errUsage
+		}
+		return applied(c.Submit(ctx, admin.Op(&raftv1.SetNodeRouting{Enabled: args[0] == "on"})))
 	case "node strict-outbound":
 		// Outbound rules only from the inbound rules of the peers (plan 26, question 119; as the profile flag, 02).
 		if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
@@ -415,6 +423,7 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		fmt.Fprintf(stdout, "Network fingerprint %s\nManifest version %d, offline root: %v (answered by %s)\n",
 			nodes.GetFingerprint(), nodes.GetManifestVersion(), nodes.GetOfflineRoot(), nodes.GetAnsweredBy())
 		fmt.Fprintf(stdout, "Voter management %s, target %d\n", nodes.GetVoterManagement(), nodes.GetVoterTarget())
+		fmt.Fprintf(stdout, "Gateways and exit nodes on server nodes: %s\n", map[bool]string{true: "on", false: "off"}[nodes.GetNodeRouting()])
 		limit := "the outage budget of the profile"
 		switch ms := nodes.GetMaxReplicaStalenessMs(); {
 		case ms < 0:
@@ -750,7 +759,10 @@ func route(ctx context.Context, c *admin.Client, verb string, args []string, std
 			}
 			for _, g := range r.GetGateways() {
 				owner := "service device"
-				if g.GetOwner() != "" {
+				switch {
+				case g.GetServerNode():
+					owner = "server node (plan 27)"
+				case g.GetOwner() != "":
 					owner = "device of the user " + g.GetOwner()
 				}
 				fmt.Fprintf(stdout, "  gateway %-20s weight %-3d %-10s %s\n", g.GetDeviceName(), g.GetWeight(), g.GetState(), owner)
@@ -771,7 +783,7 @@ func route(ctx context.Context, c *admin.Client, verb string, args []string, std
 	fs.SetOutput(stderr)
 	name := fs.String("name", "", "name of the route (route:<name> in the policy)")
 	cidrs := fs.String("cidr", "", "the site networks, separated by commas")
-	gateways := fs.String("gateway", "", "the gateway devices, separated by commas; <device>:<weight> sets the weight (default 1)")
+	gateways := fs.String("gateway", "", "the gateways (devices or server nodes), separated by commas; <name>:<weight> sets the weight (default 1)")
 	routed := fs.Bool("routed", false, "real routing in the site network (the site needs routes to the overlay); default: NAT")
 	site := fs.Bool("site-connections", false, "new connections from the site into the overlay pass the gateways: the "+
 		"hosts of the site act with the groups of the gateway")
@@ -785,7 +797,8 @@ func route(ctx context.Context, c *admin.Client, verb string, args []string, std
 		op.Id = r.GetId()
 		if !gatewaySet { // a change without -gateway keeps the gateways
 			for _, g := range r.GetGateways() {
-				op.Gateways = append(op.Gateways, &raftv1.RouteGateway{DeviceId: g.GetDeviceId(), Weight: g.GetWeight()})
+				op.Gateways = append(op.Gateways, &raftv1.RouteGateway{DeviceId: g.GetDeviceId(), NodeId: g.GetNodeId(),
+					Weight: g.GetWeight()})
 			}
 		}
 	} else if op.Id, err = c.NewID(ids.Route); err != nil {
@@ -800,11 +813,11 @@ func route(ctx context.Context, c *admin.Client, verb string, args []string, std
 					return fmt.Errorf("gateway %s: weight %q", dev, w)
 				}
 			}
-			d, err := c.Device(ctx, dev)
+			device, node, err := hostID(ctx, c, dev)
 			if err != nil {
 				return err
 			}
-			op.Gateways = append(op.Gateways, &raftv1.RouteGateway{DeviceId: d.GetId(), Weight: uint32(weight)})
+			op.Gateways = append(op.Gateways, &raftv1.RouteGateway{DeviceId: device, NodeId: node, Weight: uint32(weight)})
 		}
 	}
 	return applied(c.Submit(ctx, admin.Op(op)))
@@ -834,11 +847,14 @@ func exitAdmin(ctx context.Context, c *admin.Client, verb string, args []string,
 			fmt.Fprintln(stdout, "No exit nodes.")
 		}
 		for _, e := range list.GetExitNodes() {
-			owner := "service device"
-			if e.GetOwner() != "" {
+			owner, kind := "service device", "device"
+			switch {
+			case e.GetServerNode():
+				owner, kind = "server node (plan 27)", "node  "
+			case e.GetOwner() != "":
 				owner = "device of the user " + e.GetOwner()
 			}
-			fmt.Fprintf(stdout, "%-20s device %-20s %-10s %s\n", e.GetName(), e.GetDeviceName(), e.GetState(), owner)
+			fmt.Fprintf(stdout, "%-20s %s %-20s %-10s %s\n", e.GetName(), kind, e.GetDeviceName(), e.GetState(), owner)
 		}
 		for _, o := range list.GetOffers() {
 			line := fmt.Sprintf("offer %s %s: %s", o.GetTargetKind(), o.GetTargetName(), o.GetMode())
@@ -865,15 +881,15 @@ func exitAdmin(ctx context.Context, c *admin.Client, verb string, args []string,
 		fs := flag.NewFlagSet("exit put", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		name := fs.String("name", "", "name of the exit node (exit:<name> in the policy)")
-		device := fs.String("device", "", "the device that sends the internet traffic")
+		device := fs.String("device", "", "the device or server node (plan 27) that sends the internet traffic")
 		if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *name == "" || *device == "" {
 			return errUsage
 		}
-		d, err := c.Device(ctx, *device)
+		dev, node, err := hostID(ctx, c, *device)
 		if err != nil {
 			return err
 		}
-		op := &raftv1.PutExitNode{Name: *name, DeviceId: d.GetId()}
+		op := &raftv1.PutExitNode{Name: *name, DeviceId: dev, NodeId: node}
 		if e := byName(*name); e != nil {
 			op.Id = e.GetId()
 		} else if op.Id, err = c.NewID(ids.ExitNode); err != nil {
@@ -1113,4 +1129,17 @@ func nodeID(ctx context.Context, c *admin.Client, name string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("no server node %q", name)
+}
+
+// hostID returns the ID of the device, or else of the active server node, with the name (one namespace, plan 26): a
+// gateway or an exit node (plan 27).
+func hostID(ctx context.Context, c *admin.Client, name string) (device, node string, err error) {
+	d, derr := c.Device(ctx, name)
+	if derr == nil {
+		return d.GetId(), "", nil
+	}
+	if id, err := nodeID(ctx, c, name); err == nil {
+		return "", id, nil
+	}
+	return "", "", derr
 }

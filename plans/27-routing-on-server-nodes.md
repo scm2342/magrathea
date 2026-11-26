@@ -41,4 +41,8 @@ routing is the routing of plan 24; this plan only adds the server nodes.
   `PutExitNode.node_id` (they need the gate and the operation 37 on all nodes, because an older node would see a
   gateway without a device), the review warnings, the model (only with the gate on), the unsafe networks in the
   certificate of the node (it renews when they change), `routing.json` in the generation of the node Nebula.
-- 0.9.5b: `routing.json` on the node, the CLI, TUI and MCP, the VM test, the documentation, release 0.9.5.
+- 0.9.5b: `routing.json` on the node, the CLI, TUI and MCP, the VM test, the documentation, release 0.9.5. Done:
+  `magrathea admin node routing on|off` (`node list` shows the gate); `route put -gateway` and `exit put -device`
+  take a server node by its name; `route list`, `exit list` and MCP `list_routes` and `list_exit_nodes` mark
+  server nodes; MCP `propose_route` and `propose_exit_node` take a server node; the VM test `node-routing`. The TUI
+  has no views of routes and exit nodes, so it has no change.

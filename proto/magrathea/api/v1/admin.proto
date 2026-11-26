@@ -206,6 +206,8 @@ message RouteGatewayInfo {
   string owner = 3; // the login of the user that owns the device; empty for a device of a profile
   uint32 weight = 4;
   string state = 5; // the state of the device
+  string node_id = 6; // a server node as the gateway (plan 27): device_name is its name, device_id is empty
+  bool server_node = 7;
 }
 
 message ListRoutesRequest {}
@@ -221,6 +223,8 @@ message ExitNode {
   string device_name = 4;
   string owner = 5; // the login of the owner; empty for a device of a profile
   string state = 6; // the state of the device
+  string node_id = 7; // an exit node on a server node (plan 27): device_name is its name, device_id is empty
+  bool server_node = 8;
 }
 
 message ExitOfferInfo {
@@ -361,6 +365,7 @@ message ListNodesResponse {
   // The unresolved differences between the issue logs and the state (plans/02, question 99), the newest first (at
   // most 20).
   repeated string issue_anomalies = 12;
+  bool node_routing = 13; // the gate: server nodes can be gateways and exit nodes (plan 27, ADR-0038)
 }
 
 message VoterRecommendation {

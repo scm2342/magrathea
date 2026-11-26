@@ -589,6 +589,22 @@ magrathea admin route list
   the block.
 - `-routed`: no NAT; the site network needs a route to the overlay network through the gateways.
 
+#### A server node as a gateway or an exit node (release 0.9.5)
+
+A server node, for example a lighthouse with a public address, can be a gateway and an exit node when the gate of
+the network is on. The server node has a CA key, and it then forwards the traffic of other hosts (ADR-0038).
+
+```sh
+magrathea admin node routing on                                       # critical: step-up, four-eyes
+magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway n1   # critical with a server node
+magrathea admin exit put -name eu-1 -device n1                          # critical on a server node
+magrathea admin node routing off       # the routes and exit nodes stay, but the nodes stop the routing
+```
+
+- `-gateway` and `-device` take the name of a device or of a server node. The lists show "server node".
+- The node renews its certificate for the networks at once, and its `magrathea nebula` sets forwarding and the
+  table `magrathea`, as on a device. The VM test `node-routing` covers it.
+
 ### Exit nodes (release 0.7)
 
 An **exit node** sends the internet traffic of other devices (a full tunnel). The admin offers exit nodes to a

@@ -343,11 +343,11 @@ func TestProposeTools(t *testing.T) {
 			return r.GetType() == "A" && r.GetTtlS() == 300 && r.GetId() == "dns_1"
 		}},
 		"propose_dns_record_remove": {map[string]any{"name": "gitlab"}, func() bool { return f.proposed[0].GetDeleteDnsRecord() != nil }},
-		"propose_route": {map[string]any{"name": "office", "cidrs": []string{"192.168.10.0/24"}, "gateways": []string{"db:3"},
+		"propose_route": {map[string]any{"name": "office", "cidrs": []string{"192.168.10.0/24"}, "gateways": []string{"db:3", "n1"},
 			"site_connections": true}, func() bool {
 			r := f.proposed[0].GetPutRoute()
 			return r.GetId() == "rte_office" && r.GetGateways()[0].GetDeviceId() == "dev_2" && r.GetGateways()[0].GetWeight() == 3 &&
-				r.GetSiteConnections()
+				r.GetSiteConnections() && r.GetGateways()[1].GetNodeId() == "nod_1" && r.GetGateways()[1].GetDeviceId() == ""
 		}},
 		"propose_route_remove": {map[string]any{"name": "office"}, func() bool { return f.proposed[0].GetDeleteRoute().GetId() == "rte_office" }},
 		"propose_setting": {map[string]any{"layer": "group", "target": "remote", "key": "tun.mtu", "value": "1400", "rule": "locked"}, func() bool {
@@ -358,13 +358,18 @@ func TestProposeTools(t *testing.T) {
 			e := f.proposed[0].GetPutExitNode()
 			return e.GetId() == "exn_1" && e.GetDeviceId() == "dev_2"
 		}},
+		"propose_exit_node node": {map[string]any{"name": "eu-2", "device": "n1"}, func() bool { // a server node (plan 27)
+			e := f.proposed[0].GetPutExitNode()
+			return e.GetNodeId() == "nod_1" && e.GetDeviceId() == ""
+		}},
 		"propose_exit_offer": {map[string]any{"group": "remote", "mode": "required", "exit_nodes": []string{"eu-1"}}, func() bool {
 			o := f.proposed[0].GetSetExitOffer()
 			return o.GetTargetId() == "grp_remote" && o.GetKillSwitch() == "default" && o.GetExitNodeIds()[0] == "exn_eu"
 		}},
 	} {
 		f.proposed = nil
-		if out, isErr := call(t, cs, name, c.args); isErr || len(f.proposed) == 0 || !c.check() {
+		// A key can have a suffix after a space: a second case of the same tool.
+		if out, isErr := call(t, cs, strings.Fields(name)[0], c.args); isErr || len(f.proposed) == 0 || !c.check() {
 			t.Errorf("%s: %s, operations %v", name, out, f.proposed)
 		}
 	}
