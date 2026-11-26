@@ -8,9 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/qrtext"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"rsc.io/qr"
 )
 
 // addDeviceValid is the validity of an "add device" token (plans/20).
@@ -25,35 +26,8 @@ type added struct {
 	err  string
 }
 
-// qrLines renders the text as a QR code with half blocks: each character is two modules on top of each other. The
-// light modules are full blocks, as with `qrencode -t UTF8`: the code is correct on a dark terminal background.
-func qrLines(text string) ([]string, error) {
-	c, err := qr.Encode(text, qr.L)
-	if err != nil {
-		return nil, err
-	}
-	const quiet = 2
-	light := func(x, y int) bool { return !c.Black(x, y) } // outside the code: light (the quiet zone)
-	var out []string
-	for y := -quiet; y < c.Size+quiet; y += 2 {
-		var b strings.Builder
-		for x := -quiet; x < c.Size+quiet; x++ {
-			top, bottom := light(x, y), y+1 < c.Size+quiet && light(x, y+1)
-			switch {
-			case top && bottom:
-				b.WriteRune('█')
-			case top:
-				b.WriteRune('▀')
-			case bottom:
-				b.WriteRune('▄')
-			default:
-				b.WriteRune(' ')
-			}
-		}
-		out = append(out, b.String())
-	}
-	return out, nil
-}
+// qrLines renders the text as a QR code (internal/qrtext).
+func qrLines(text string) ([]string, error) { return qrtext.Lines(text) }
 
 // addDevice starts "add device" (key a in the view This device): the review of the token, then the QR code.
 func (m *model) addDevice() tea.Cmd {

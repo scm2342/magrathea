@@ -21,6 +21,7 @@ import (
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/generation"
+	"github.com/scm2342/magrathea/internal/qrtext"
 	"golang.org/x/term"
 	"google.golang.org/protobuf/proto"
 )
@@ -105,6 +106,21 @@ func saveSession(c *admin.Client) error {
 		return err
 	}
 	return generation.WriteFileAtomic(f, b, 0o600)
+}
+
+// printTOTP shows the TOTP account for the authenticator app: in a terminal (tty) also as a QR code; a script or a
+// test reads the link and the secret.
+func printTOTP(w io.Writer, uri, secret string, tty bool) {
+	fmt.Fprintln(w, "Add this account to your authenticator app:")
+	if tty {
+		if lines, err := qrtext.Lines(uri); err == nil {
+			fmt.Fprintln(w, "Scan this QR code, or use the link or the secret:")
+			for _, l := range lines {
+				fmt.Fprintln(w, "  "+l)
+			}
+		}
+	}
+	fmt.Fprintf(w, "  %s\n  secret: %s\n", uri, secret)
 }
 
 // prompter reads secrets: from the terminal without echo, else one line each from stdin (automation).
@@ -252,8 +268,9 @@ func authMain(cmd string, args []string, stdin io.Reader, stdout, stderr io.Writ
 				return fail(err)
 			}
 			secret := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(cr.TOTPSeed)
-			fmt.Fprintf(stdout, "Add this account to your authenticator app:\n  %s\n  secret: %s\n",
-				credential.TOTPURI(cr.TOTPSeed, "Magrathea", c.OSUser), secret)
+			f, ok := stdout.(*os.File)
+			printTOTP(stdout, credential.TOTPURI(cr.TOTPSeed, "Magrathea", c.OSUser), secret,
+				ok && term.IsTerminal(int(f.Fd())))
 			if *secretOut != "" {
 				if err := generation.WriteFileAtomic(*secretOut, []byte(secret+"\n"), 0o600); err != nil {
 					return fail(err)
