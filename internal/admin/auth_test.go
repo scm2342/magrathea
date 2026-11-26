@@ -160,7 +160,7 @@ func TestCredentialsAndSessions(t *testing.T) {
 	}
 	session := c.Session
 	who, err := c.WhoAmI(ctx)
-	if err != nil || who.GetSession() == nil || who.GetSession().GetOsUser() != "alice" {
+	if err != nil || who.GetSession() == nil || who.GetSession().GetOsUser() != "alice" || who.GetNetworkName() == "" {
 		t.Fatalf("whoami: %+v %v", who, err)
 	}
 	// The same code a second time: replay (plans/13).

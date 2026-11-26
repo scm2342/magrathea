@@ -71,4 +71,5 @@ message WhoAmIResponse {
   string os_user = 5;
   bool has_credentials = 6;
   magrathea.sign.v1.Session session = 7; // the session of the request, if any
+  string network_name = 8; // for example the account of the TOTP: <login>@<network>
 }

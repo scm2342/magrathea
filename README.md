@@ -315,9 +315,10 @@ magrathea whoami
 ```
 
 - `credential setup`: asks for a new password (at least 12 characters; two times), shows a TOTP account for your
-  authenticator app (in a terminal as a QR code, and always as an `otpauth://` link and as a secret) and asks for a
-  code from the app. The QR code needs a terminal with about 25 lines and 50 columns, and a dark background. Then
-  it shows 10 **recovery codes**: keep them offline; each one works once (`magrathea login -recovery`).
+  authenticator app (`Magrathea`, account `<login>@<network>`; in a terminal as a QR code, and always as an
+  `otpauth://` link and as a secret) and asks for a code from the app. The QR code needs a terminal with about 25
+  lines and 50 columns, and a dark background. Then it shows 10 **recovery codes**: keep them offline; each one
+  works once (`magrathea login -recovery`).
 - `login`: asks for the password and a TOTP code, and starts a session for 12 hours on this device and for this
   operating-system user. `admin` and `change` need it.
 - `whoami`: shows the user, the roles, the device and the session.

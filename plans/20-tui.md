@@ -41,7 +41,8 @@ The TUI does the daily tasks. The rare setup tasks stay in the CLI in 0.3.
   approval".
 - **Login and step-up:** without a valid session, the TUI shows a login form (password and TOTP code, or a
   recovery code). Before the signature of a change set of class `medium` or higher, the TUI asks for the step-up
-  (password and TOTP code) when the step-up of the session is not valid. The input of a secret is not visible.
+  (password and TOTP code) when the step-up of the session is not valid. The password and a recovery code are not
+  visible; the TOTP code is (it is valid only once and for 30 seconds; also in the CLI).
 - **Help:** `?` shows all keys. `q` or `ctrl+c` stops the TUI.
 
 ## Client view: This device

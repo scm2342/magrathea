@@ -405,6 +405,9 @@ func (a *authService) SetOwnCredential(ctx context.Context, req *connect.Request
 func (a *authService) WhoAmI(ctx context.Context, _ *connect.Request[apiv1.WhoAmIRequest]) (*connect.Response[apiv1.WhoAmIResponse], error) {
 	d := deviceFrom(ctx)
 	resp := &apiv1.WhoAmIResponse{DeviceId: d.id, OsUser: d.osUser, Session: sessionFrom(ctx)}
+	if n, err := a.s.network(ctx); err == nil {
+		resp.NetworkName = n.name
+	}
 	user := ""
 	if resp.Session != nil {
 		user = resp.Session.GetUserId()

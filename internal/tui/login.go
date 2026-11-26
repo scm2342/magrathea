@@ -27,6 +27,8 @@ func newLoginForm(login string) *loginForm {
 		t.Prompt = ""
 		f.fields[i] = t
 	}
+	// The TOTP code is visible (valid only once and for 30 s); a recovery code is not.
+	f.fields[1].EchoMode = textinput.EchoNormal
 	f.fields[0].Focus()
 	return f
 }
@@ -130,6 +132,7 @@ func (m *model) formKey(f *loginForm, k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if !f.stepUp {
 			f.recovery = !f.recovery
 			f.fields[1].SetValue("")
+			f.fields[1].EchoMode = map[bool]textinput.EchoMode{true: textinput.EchoPassword, false: textinput.EchoNormal}[f.recovery]
 		}
 		return m, nil
 	case "tab", "shift+tab", "up", "down", "enter":

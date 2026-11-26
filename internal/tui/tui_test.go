@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/bubbles/textinput"
+
 	"connectrpc.com/connect"
 	tea "github.com/charmbracelet/bubbletea"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -740,5 +742,19 @@ func TestExitNode(t *testing.T) {
 	keys(t, m, "x", "x")
 	if f.exit.GetSelection() == "off" {
 		t.Error("off in the mode required")
+	}
+}
+
+// TestLoginEcho: the TOTP code is visible in the login form (valid once, for 30 s); the password and a recovery
+// code are not.
+func TestLoginEcho(t *testing.T) {
+	f := newLoginForm("alice")
+	if f.fields[0].EchoMode != textinput.EchoPassword || f.fields[1].EchoMode != textinput.EchoNormal {
+		t.Errorf("echo: password %v, code %v", f.fields[0].EchoMode, f.fields[1].EchoMode)
+	}
+	m := newModel(context.Background(), &fake{who: &apiv1.WhoAmIResponse{}}, Options{Now: func() time.Time { return now }})
+	m.formKey(f, tea.KeyMsg{Type: tea.KeyCtrlR})
+	if !f.recovery || f.fields[1].EchoMode != textinput.EchoPassword {
+		t.Errorf("recovery code visible: %v %v", f.recovery, f.fields[1].EchoMode)
 	}
 }

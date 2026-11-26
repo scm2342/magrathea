@@ -100,7 +100,9 @@ func TestCLIFlow(t *testing.T) {
 	}
 	stdin = totpInput(t, secretFile, 0)
 	out = cli(t, "credential", "-dir", laptop, "-password-file", passFile, "-totp-secret-out", secretFile, "setup")
-	if !strings.Contains(out, "otpauth://totp/") || strings.Count(out, "-") < 30 {
+	// The account in the authenticator app: the issuer Magrathea, <login>@<network>.
+	if !strings.Contains(out, "otpauth://totp/Magrathea:alice@home?") || !strings.Contains(out, "issuer=Magrathea") ||
+		strings.Count(out, "-") < 30 {
 		t.Errorf("credential setup:\n%s", out)
 	}
 	stdin = totpInput(t, secretFile, 0)

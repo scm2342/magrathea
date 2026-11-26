@@ -167,6 +167,16 @@ func newPrompter(stdin io.Reader, out io.Writer) *prompter {
 	return p
 }
 
+// code reads a TOTP code: also in a terminal with echo (it is valid only once and for 30 s).
+func (p *prompter) code(label string) (string, error) {
+	fmt.Fprint(p.out, label+": ")
+	line, err := p.in.ReadString('\n')
+	if err != nil && !(errors.Is(err, io.EOF) && line != "") {
+		return "", fmt.Errorf("%s: %w", strings.ToLower(label), err)
+	}
+	return strings.TrimSpace(line), nil
+}
+
 func (p *prompter) secret(label string) (string, error) {
 	fmt.Fprint(p.out, label+": ")
 	if p.password != nil {
@@ -264,7 +274,7 @@ func authMain(cmd string, args []string, stdin io.Reader, stdout, stderr io.Writ
 			return fail(err)
 		}
 		if *stepUp {
-			code, err := p.secret("TOTP code")
+			code, err := p.code("TOTP code")
 			if err != nil {
 				return fail(err)
 			}
@@ -283,7 +293,7 @@ func authMain(cmd string, args []string, stdin io.Reader, stdout, stderr io.Writ
 			if *recovery {
 				rc, err = p.secret("Recovery code")
 			} else {
-				code, err = p.secret("TOTP code")
+				code, err = p.code("TOTP code")
 			}
 			if err != nil {
 				return fail(err)
@@ -319,14 +329,22 @@ func authMain(cmd string, args []string, stdin io.Reader, stdout, stderr io.Writ
 			}
 			secret := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(cr.TOTPSeed)
 			f, ok := stdout.(*os.File)
-			printTOTP(stdout, credential.TOTPURI(cr.TOTPSeed, "Magrathea", c.OSUser), secret,
+			// The account in the authenticator app: <login>@<network> (more networks, more users on one app).
+			account := c.OSUser
+			if who, err := c.WhoAmI(ctx); err == nil && who.GetLogin() != "" {
+				account = who.GetLogin()
+				if who.GetNetworkName() != "" {
+					account += "@" + who.GetNetworkName()
+				}
+			}
+			printTOTP(stdout, credential.TOTPURI(cr.TOTPSeed, "Magrathea", account), secret,
 				ok && term.IsTerminal(int(f.Fd())))
 			if *secretOut != "" {
 				if err := generation.WriteFileAtomic(*secretOut, []byte(secret+"\n"), 0o600); err != nil {
 					return fail(err)
 				}
 			}
-			if cr.TOTPCode, err = p.secret("Code from the authenticator"); err != nil {
+			if cr.TOTPCode, err = p.code("Code from the authenticator"); err != nil {
 				return fail(err)
 			}
 		}
