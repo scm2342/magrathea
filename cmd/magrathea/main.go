@@ -75,6 +75,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return uninstallMain(args[1:], stdin, stdout, stderr)
 	case "login", "logout", "whoami", "credential":
 		return authMain(args[0], args[1:], stdin, stdout, stderr)
+	case "completion":
+		return completionMain(args[1:], stdout, stderr)
+	case "__complete": // hidden: the completion scripts call it
+		return completeMain(args[1:], stdout)
 	case "version":
 		fmt.Fprintf(stdout, "magrathea %s (nebula %s)\n", Version, nebulaVersion)
 		return 0
@@ -115,6 +119,7 @@ Commands:
   gui       the local web GUI in the browser (on localhost only): this device, add a device
   mcp       the MCP server for an AI tool through stdio (-local: only this device, without a login)
   monitor   the telemetry of all server nodes: logs, top, serve (Prometheus)
+  completion bash|zsh|fish: print the shell completion script (for example: source <(magrathea completion bash))
   version   print the version
 `)
 }

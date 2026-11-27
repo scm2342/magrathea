@@ -191,6 +191,18 @@ The module has these options:
 restart the running services. The restart of Nebula stops the tunnels for some seconds. The server node migrates
 its state database at the start.
 
+### Shell completion (release 0.14)
+
+`magrathea completion bash|zsh|fish` prints a completion script. It completes the commands, the flags, fixed
+values (for example `on|off`) and file names, but not the names of devices or users. The Nix package installs
+the scripts (on NixOS, the shells load them automatically). For the release binary:
+
+```sh
+source <(magrathea completion bash)            # bash: put this line into ~/.bashrc
+source <(magrathea completion zsh)             # zsh: put this line into ~/.zshrc (after compinit)
+magrathea completion fish | source             # fish: or save it as ~/.config/fish/completions/magrathea.fish
+```
+
 ### The Android app (release 0.10)
 
 The app is a client only: it joins a network, but it does not run a server node or the admin functions.

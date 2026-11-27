@@ -2,6 +2,7 @@
 {
   lib,
   buildGoModule,
+  installShellFiles,
   nebula,
   version ? "dev",
 }:
@@ -33,6 +34,14 @@ buildGoModule {
     "-w"
     "-X main.Version=${version}"
   ];
+  # Shell completion (plans/13): the scripts from the binary.
+  nativeBuildInputs = [ installShellFiles ];
+  postInstall = ''
+    installShellCompletion --cmd magrathea \
+      --bash <($out/bin/magrathea completion bash) \
+      --zsh <($out/bin/magrathea completion zsh) \
+      --fish <($out/bin/magrathea completion fish)
+  '';
   meta = {
     description = "Management for Nebula overlay networks";
     license = with lib.licenses; [

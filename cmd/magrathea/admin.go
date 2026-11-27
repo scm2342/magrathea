@@ -42,14 +42,14 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       also high; the web GUI makes it) (critical)
   auth step-up-each-change on|off     on: each change set needs a step-up for it (the password and TOTP code, or a
                                       passkey); for hosts with untrusted programs (critical)
-  node add [-nonvoter] [-root-key <file>] <request file>
+  node add [-voter | -nonvoter] [-root-key <file>] [-root-passphrase-file <file>] <request file>
                                       add a server node (critical; the request comes from magrathea server prepare-join)
-  node promote|demote|remove [-root-key <file>] <name>
+  node promote|demote|remove [-root-key <file>] [-root-passphrase-file <file>] <name>
                                       make a node a voter or a non-voter, or remove it (critical)
   node credentials <name> on|off      a credential node checks logins (critical; off: a new credential key)
   node settings [-management manual|automatic] [-target 3|5] [-max-staleness budget|off|<duration>] [-otlp <url>|off]
                                       the voter management, max_replica_staleness, the OTLP export (high)
-  node recommendation apply [-root-key <file>]
+  node recommendation [-root-key <file>] [-root-passphrase-file <file>] apply
                                       promote the non-voter of the recommendation (critical)
   token show <token ID>               the join text of a token that an MCP session of this user proposed
   profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b] [-strict-outbound]

@@ -244,7 +244,8 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   the decisions, the files of `magrathea up`, the GUI cookie and its link, the approval of MCP proposals, the
   settings of the host, the control characters) and the checks `golangci-lint`, `govulncheck` and `fuzz`. Done.
 - Release 0.14 (questions 142 and 147): groups C (one compromised server node is contained), D and E (the key
-  lifecycle, the audit, backup and restore), and the setting `auth.step_up.each_change` (question 141). Next.
+  lifecycle, the audit, backup and restore), and the setting `auth.step_up.each_change` (question 141). Also
+  shell completion for bash, zsh and fish (refer to 13). Next.
 
 ## Phase 7 – Optional public parts and OIDC
 - Spikes first: "Continue in app" intent URL in the main Android browsers; MCP clients with a TLS certificate that

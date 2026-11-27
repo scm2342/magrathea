@@ -52,6 +52,12 @@ internet, a LAN or a VPN.
 - **Go client library** (proposal: package `client`): The API client (Connect), the session handling, the
   control of the local agent (Unix socket) and the actions. Each frontend uses it. The frontends contain only
   the presentation.
+- **Command line**: the subcommands of `magrathea`. Shell completion (release 0.14, a request of the user):
+  `magrathea completion bash|zsh|fish` prints a script; the script calls the hidden command `magrathea __complete`
+  with the words of the command line. It completes the commands, the flags, the fixed values (for example
+  `on|off`) and the file names. The tree of the admin and monitor commands comes from their usage texts; a test
+  compares each flag with the flags of the command. No names from the network (devices, users): the completion
+  needs no login and does not connect.
 - **`magrathea tui`**: bubbletea. Admin views and the client view (refer to 05, Phase 2, and 20).
 - **`magrathea gui`**: a local web server with pages from the Go server (embedded through `embed.FS`, ADR-0041).
   It listens only on `127.0.0.1` with a random port. It opens the browser with a random secret in the URL
