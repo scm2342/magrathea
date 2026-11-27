@@ -21,8 +21,8 @@
 {{end}}</pre>
     <p><strong>Approvals</strong></p>{{if .Approvals}}<ul>{{range .Approvals}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="dim">none</p>{{end}}
     {{if .Waits}}
-    <form method="post" action="/changes/{{.ID}}/approve"><button type="submit">Approve …</button></form>
-    <form method="post" action="/changes/{{.ID}}/reject"><button type="submit" class="secondary">Reject …</button></form>
+    <form method="post" action="{{base}}/changes/{{.ID}}/approve"><button type="submit">Approve …</button></form>
+    <form method="post" action="{{base}}/changes/{{.ID}}/reject"><button type="submit" class="secondary">Reject …</button></form>
     {{end}}
   </div>
   </details>

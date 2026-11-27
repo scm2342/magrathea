@@ -4,11 +4,13 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"html"
 	"io"
 	"log/slog"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"syscall"
 	"time"
@@ -110,20 +112,49 @@ func guiMain(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// openBrowser opens the link in the browser of the user. Other local users can read the arguments of the process:
-// thus the secret in the link is valid only once and for 60 seconds (ADR-0027).
+// openBrowser opens the link in the browser of the user. The link (with the secret) is not in the arguments of a
+// process, where other local users can read it (F41 of the security review): the browser opens a file of mode 0600
+// in a new directory of mode 0700, and the file sends the browser to the link. The file goes after 60 seconds (the
+// validity of the secret).
 func openBrowser(u string) error {
+	file, err := linkFile(u)
+	if err != nil {
+		return err
+	}
+	time.AfterFunc(70*time.Second, func() { _ = os.RemoveAll(filepath.Dir(file)) })
 	name := "xdg-open"
 	if runtime.GOOS == "darwin" {
 		name = "open"
 	}
-	cmd := exec.Command(name, u)
+	cmd := exec.Command(name, file)
 	cmd.Stdout, cmd.Stderr = nil, nil
 	if err := cmd.Start(); err != nil {
+		_ = os.RemoveAll(filepath.Dir(file))
 		return err
 	}
 	go func() { _ = cmd.Wait() }()
 	return nil
+}
+
+// linkFile writes the page that sends the browser to u: in $XDG_RUNTIME_DIR if it is set (a directory of the user),
+// else in the temporary directory.
+func linkFile(u string) (string, error) {
+	dir, err := os.MkdirTemp(os.Getenv("XDG_RUNTIME_DIR"), "magrathea-gui-")
+	if err != nil {
+		return "", err
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return "", err
+	}
+	e := html.EscapeString(u)
+	page := `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=` + e +
+		`"><title>Magrathea</title><a href="` + e + `">Open the Magrathea GUI</a>` + "\n"
+	file := filepath.Join(dir, "gui.html")
+	if err := os.WriteFile(file, []byte(page), 0o600); err != nil {
+		_ = os.RemoveAll(dir)
+		return "", err
+	}
+	return file, nil
 }
 
 // webauthnLogin is `magrathea login -webauthn` (plans/13, plans/29): the TUI and the CLI have no cgo for a security

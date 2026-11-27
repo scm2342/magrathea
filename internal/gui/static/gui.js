@@ -1,23 +1,26 @@
 // magrathea gui (plans/29, ADR-0041): the only script of the GUI. No inline scripts (Content Security Policy).
 "use strict";
 
+// The path of the pages (/s/<random>/, F40 of the security review): the cookie of the GUI is only for this path.
+const base = document.documentElement.dataset.base || "/";
+
 // The start: change the single-use secret of the URL fragment into the cookie (plans/13). The browser does not
 // send the fragment to the server; the secret leaves the address bar at once.
 async function start(el) {
   const secret = location.hash.slice(1);
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", base);
   if (!secret) {
     el.textContent = "Open the link that magrathea gui printed (it is valid once and for 60 seconds).";
     return;
   }
-  const r = await fetch("/auth", {
+  const r = await fetch(base + "auth", {
     method: "POST",
     headers: {"Content-Type": "application/x-www-form-urlencoded"},
     body: new URLSearchParams({secret}),
     credentials: "same-origin",
   });
   if (r.ok) {
-    location.replace("/device");
+    location.replace(base + "device");
     return;
   }
   el.textContent = await r.text();
@@ -120,12 +123,12 @@ async function passkey(button) {
   button.disabled = true;
   try {
     say("Waiting for the passkey (touch the key, or enter its PIN) …");
-    const begin = await postJSON("/webauthn/begin", {kind});
+    const begin = await postJSON(base + "webauthn/begin", {kind});
     const cred = kind === "register"
       ? await navigator.credentials.create({publicKey: creationOptions(begin.options)})
       : await navigator.credentials.get({publicKey: requestOptions(begin.options)});
-    const done = await postJSON("/webauthn/finish", {id: begin.id, name, response: credentialJSON(cred),
-      next: button.dataset.next || location.pathname});
+    const done = await postJSON(base + "webauthn/finish", {id: begin.id, name, response: credentialJSON(cred),
+      next: button.dataset.next || "/" + location.pathname.slice(base.length)});
     if (button.dataset.then === "apply") {
       // The step-up of a review: then apply it (the step-up is valid now; the password fields are not necessary).
       const form = button.closest("form");

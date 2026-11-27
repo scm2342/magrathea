@@ -163,7 +163,7 @@ func (s *Server) webauthnFinish(w http.ResponseWriter, r *http.Request) {
 	if s.o.LoginOnly && c.kind == "login" {
 		next = "/done"
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"next": next})
+	writeJSON(w, http.StatusOK, map[string]string{"next": s.url(next)})
 }
 
 // ---- Account (plans/29): the credentials of the own user, the passkeys.

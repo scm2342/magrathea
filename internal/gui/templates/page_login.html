@@ -5,7 +5,7 @@
 <p><button type="button" data-passkey="login" data-next="{{.Next}}">Log in with a passkey</button></p>
 <p id="passkey-status" role="status"></p>
 <p class="dim">Or with the password and a TOTP code:</p>
-<form method="post" action="/login" class="form">
+<form method="post" action="{{base}}/login" class="form">
   <input type="hidden" name="next" value="{{.Next}}">
   <label>Password <input type="password" name="password" autocomplete="current-password" required autofocus></label>
   {{if .Recovery}}
@@ -16,6 +16,6 @@
   {{end}}
   <button type="submit">Log in</button>
 </form>
-<p class="dim">{{if .Recovery}}<a href="/login?next={{.Next}}">Use a TOTP code</a>{{else}}<a href="/login?recovery=1&amp;next={{.Next}}">Use a recovery code</a>{{end}}</p>
+<p class="dim">{{if .Recovery}}<a href="{{base}}/login?next={{.Next}}">Use a TOTP code</a>{{else}}<a href="{{base}}/login?recovery=1&amp;next={{.Next}}">Use a recovery code</a>{{end}}</p>
 {{end}}
 {{end}}

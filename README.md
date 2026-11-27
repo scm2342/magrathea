@@ -872,10 +872,13 @@ TUI:
   this session.
 
 Protections: the link that `magrathea gui` prints (and gives to the browser) contains a secret that is valid once
-and for 60 seconds; the browser changes it into a cookie for this browser session. The GUI refuses requests for
-other host names and form posts from other pages, and it does not permit frames or scripts of other origins.
-`-no-browser` only prints the link. The GUI stops after 12 hours without a request (`-idle-stop`), or with
-`ctrl+c`. A new browser session needs a new start of `magrathea gui`.
+and for 60 seconds; the browser changes it into a cookie for this browser session. The pages are below a random
+path (`/s/<random>/`), and the cookie is only for this path: other web servers on `localhost` do not get it (from
+release 0.13). The browser gets the link from a file of mode 0600, not from the arguments of a process. When the
+link is used a second time (possibly by another program that used it first), the GUI ends all its sessions and
+stops: start it again. The GUI refuses requests for other host names and form posts from other pages, and it does
+not permit frames or scripts of other origins. `-no-browser` only prints the link. The GUI stops after 12 hours
+without a request (`-idle-stop`), or with `ctrl+c`. A new browser session needs a new start of `magrathea gui`.
 
 Tested: the unit tests of the GUI (the secret, the cookie, the host and origin checks, the headers, the login, the
 review and step-up, "add device", the admin pages and their actions, the proposals, the policy edit), and the VM test

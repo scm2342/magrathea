@@ -124,6 +124,7 @@ func (f *fake) PrepareAddDevice(context.Context, time.Duration) (*apiv1.Effects,
 
 // env is a GUI with a fake backend; host is the Host header of the requests.
 type env struct {
+	raw    bool // the paths and the redirects with the base
 	t      *testing.T
 	s      *Server
 	f      *fake
@@ -163,6 +164,10 @@ func (e *env) req(method, path string, form url.Values, hdr map[string]string) *
 	if form != nil {
 		body = strings.NewReader(form.Encode())
 	}
+	// The pages are below the base (F40); the tests use the paths without it.
+	if strings.HasPrefix(path, "/") && !strings.HasPrefix(path, e.s.prefix) && !e.raw {
+		path = e.s.prefix + path[1:]
+	}
 	r := httptest.NewRequest(method, path, body)
 	r.Host = e.host
 	if form != nil {
@@ -183,6 +188,20 @@ func (e *env) req(method, path string, form url.Values, hdr map[string]string) *
 	}
 	w := httptest.NewRecorder()
 	e.h.ServeHTTP(w, r)
+	return e.unbase(w)
+}
+
+// unbase takes the base out of the redirect and the body (the tests use the paths without it).
+func (e *env) unbase(w *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+	if e.raw {
+		return w
+	}
+	if loc := w.Header().Get("Location"); strings.HasPrefix(loc, e.s.prefix) {
+		w.Header().Set("Location", "/"+loc[len(e.s.prefix):])
+	}
+	b := strings.ReplaceAll(w.Body.String(), e.s.prefix, "/")
+	w.Body.Reset()
+	w.Body.WriteString(b)
 	return w
 }
 
@@ -213,7 +232,7 @@ func TestSecretIsSingleUseAndShortLived(t *testing.T) {
 	}
 	e.login()
 	c := e.cookie
-	if !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Path != "/" {
+	if !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Path != e.s.prefix {
 		t.Fatalf("cookie attributes: %+v", c)
 	}
 	e.cookie = nil
@@ -781,7 +800,7 @@ func (e *env) ceremony(kind, name string) (map[string]any, *httptest.ResponseRec
 
 func (e *env) postJSON(path string, body any) *httptest.ResponseRecorder {
 	b, _ := json.Marshal(body)
-	r := httptest.NewRequest("POST", path, strings.NewReader(string(b)))
+	r := httptest.NewRequest("POST", e.s.prefix+strings.TrimPrefix(path, "/"), strings.NewReader(string(b)))
 	r.Host = e.host
 	r.Header.Set("Origin", "http://"+e.host)
 	r.Header.Set("Content-Type", "application/json")
@@ -790,7 +809,7 @@ func (e *env) postJSON(path string, body any) *httptest.ResponseRecorder {
 	}
 	w := httptest.NewRecorder()
 	e.h.ServeHTTP(w, r)
-	return w
+	return e.unbase(w)
 }
 
 func TestPasskeyCeremonies(t *testing.T) {

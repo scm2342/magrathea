@@ -28,7 +28,7 @@
 <h2>Exit node</h2>
 <p>In use: {{.InUse}}<br>Offered: {{join .Offered ", "}} <span class="dim">(mode {{.Mode}}, selection {{.Selection}})</span></p>
 {{if .KillSwitch}}<p>Kill switch on: no traffic outside the tunnel.</p>{{end}}
-<form method="post" action="/exit" class="inline">
+<form method="post" action="{{base}}/exit" class="inline">
   <label>Selection <select name="selection">{{$sel := .Selection}}{{range .Choices}}<option value="{{.}}"{{if eq . $sel}} selected{{end}}>{{.}}</option>{{end}}</select></label>
   <button type="submit">Select</button>
 </form>
@@ -46,6 +46,6 @@
 {{end}}
 <h2>Add a device</h2>
 <p>A single-use token for one new device of your user, valid 24 hours: the QR code for the phone, or the join file.</p>
-<form method="post" action="/add-device" class="inline"><button type="submit">Add a device …</button></form>
+<form method="post" action="{{base}}/add-device" class="inline"><button type="submit">Add a device …</button></form>
 {{end}}
 {{end}}

@@ -1,20 +1,20 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-base="{{base}}/">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} · Magrathea</title>
-<link rel="stylesheet" href="/static/gui.css">
-<script src="/static/gui.js" defer></script>
+<link rel="stylesheet" href="{{base}}/static/gui.css">
+<script src="{{base}}/static/gui.js" defer></script>
 </head>
 <body>
 <header>
   <span class="brand">Magrathea</span>
   {{with .Who}}<span class="who">{{.NetworkName}} · {{.Login}}{{if .Roles}} ({{join .Roles ", "}}){{end}}</span>{{end}}
-  {{if .Badge}}<a class="badge" href="/devices">{{.Badge}}</a>{{end}}
-  <span class="session">{{if .LoggedIn}}{{.Session}}{{else if .Who}}{{if .Who.HasCredentials}}<a href="/login">Log in</a>{{else}}no credentials yet: <code>magrathea credential setup</code>{{end}}{{end}}</span>
+  {{if .Badge}}<a class="badge" href="{{base}}/devices">{{.Badge}}</a>{{end}}
+  <span class="session">{{if .LoggedIn}}{{.Session}}{{else if .Who}}{{if .Who.HasCredentials}}<a href="{{base}}/login">Log in</a>{{else}}no credentials yet: <code>magrathea credential setup</code>{{end}}{{end}}</span>
 </header>
-{{if .Tabs}}<nav>{{range .Tabs}}<a href="{{.Path}}"{{if .Active}} class="active" aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
+{{if .Tabs}}<nav>{{range .Tabs}}<a href="{{base}}{{.Path}}"{{if .Active}} class="active" aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
 <main id="main"{{if .Refresh}} data-refresh="5"{{end}}>{{template "main" .}}</main>
 </body>
 </html>

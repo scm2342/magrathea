@@ -1,8 +1,10 @@
 # The browser of the VM test gui (plans/29): headless Chromium through Selenium, against `magrathea gui`.
 # Usage: gui-driver <url of magrathea gui> <password> <totp secret file> <used code> <file for the join text>
 # It prints each step; an exception (with the page source) fails the test.
+import http.server
 import os
 import subprocess
+import threading
 import sys
 import time
 
@@ -77,7 +79,7 @@ def text_present(t):
 try:
     step("start: the secret of the link becomes the cookie")
     d.get(url)
-    wait.until(ec.url_matches(r"/device$"))
+    wait.until(ec.url_matches(r"/s/[^/?]+/device$"))
     assert "#" not in d.current_url, d.current_url
     text_present("This device")
     text_present("laptop")
@@ -85,22 +87,47 @@ try:
     # HttpOnly: invisible to the scripts of the page, but WebDriver sees it.
     c = d.get_cookie("magrathea_gui")
     assert c and c["httpOnly"] and c["sameSite"] == "Strict", c
+    gpath = url.split("#")[0].split(":", 2)[2].split("/", 1)[1]
+    assert c["path"] == "/" + gpath and gpath.startswith("s/"), (c, gpath)
+
+    step("F40: another web server on localhost does not get the cookie of the GUI")
+    seen = []
+
+    class Spy(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append((self.path, self.headers.get("Cookie", "")))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"spy")
+
+        def log_message(self, *args):
+            pass
+
+    spy = http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Spy)
+    threading.Thread(target=spy.serve_forever, daemon=True).start()
+    for p in ("/", "/device", "/s/guess/device"):
+        d.get("http://localhost:8099" + p)
+    spy.shutdown()
+    print(seen, flush=True)
+    assert len(seen) >= 3 and not any("magrathea_gui" in c for _, c in seen), seen
+    d.get(url.split("#")[0] + "device")
+    text_present("This device")
 
     step("the page loads only the script and the style of the GUI")
     scripts = [s.get_attribute("src") for s in d.find_elements(By.TAG_NAME, "script")]
     assert len(scripts) == 1 and scripts[0].endswith("/static/gui.js"), scripts
 
     step("add a device without a session: the login first")
-    d.find_element(By.CSS_SELECTOR, "form[action='/add-device'] button").click()
+    d.find_element(By.CSS_SELECTOR, "form[action$='/add-device'] button").click()
     wait.until(ec.url_contains("/login"))
     d.find_element(By.NAME, "password").send_keys(password)
     d.find_element(By.NAME, "code").send_keys(totp())
-    d.find_element(By.CSS_SELECTOR, "form[action='/login'] button").click()
-    wait.until(ec.url_matches(r"/device$"))
+    d.find_element(By.CSS_SELECTOR, "form[action$='/login'] button").click()
+    wait.until(ec.url_matches(r"/s/[^/?]+/device$"))
     text_present("session until")
 
     step("add a device: the review, then the QR code and the join text")
-    d.find_element(By.CSS_SELECTOR, "form[action='/add-device'] button").click()
+    d.find_element(By.CSS_SELECTOR, "form[action$='/add-device'] button").click()
     wait.until(ec.url_contains("/review/"))
     text_present("Review: risk low")
     text_present("active at once (mode auto)")
@@ -194,11 +221,11 @@ try:
     d.add_virtual_authenticator(o)
     d.get(base + "account")
     text_present("Passkeys")
-    if d.find_elements(By.CSS_SELECTOR, "form[action='/account/step-up']"):
+    if d.find_elements(By.CSS_SELECTOR, "form[action$='/account/step-up']"):
         step("the account asks for the step-up")
         d.find_element(By.NAME, "password").send_keys(password)
         d.find_element(By.NAME, "code").send_keys(totp())
-        d.find_element(By.CSS_SELECTOR, "form[action='/account/step-up'] button[type='submit']").click()
+        d.find_element(By.CSS_SELECTOR, "form[action$='/account/step-up'] button[type='submit']").click()
         text_present("Step-up done")
     d.find_element(By.ID, "passkey-name").send_keys("vm key")
     d.find_element(By.CSS_SELECTOR, "[data-passkey='register']").click()
@@ -209,7 +236,7 @@ try:
     subprocess.run(["su", "-", "alice", "-c", "magrathea logout"], check=True)
     d.get(base + "login?next=/device")
     d.find_element(By.CSS_SELECTOR, "[data-passkey='login']").click()
-    until(ec.url_matches(r"/device$"))
+    until(ec.url_matches(r"/s/[^/?]+/device$"))
     text_present("session until")
     who = subprocess.run(["su", "-", "alice", "-c", "magrathea whoami"], capture_output=True, text=True, check=True).stdout
     assert "Session:" in who, who
@@ -230,12 +257,10 @@ try:
     who = subprocess.run(["su", "-", "alice", "-c", "magrathea whoami"], capture_output=True, text=True, check=True).stdout
     assert "Session:" in who, who
 
-    step("a second browser: the used link does not operate")
+    step("F41: a second browser with the used link: a theft, the GUI stops")
     d2 = browser()
     d2.get(url)
-    WebDriverWait(d2, 30).until(lambda drv: "not valid" in drv.find_element(By.TAG_NAME, "body").text)
-    d2.get(url.split("#")[0] + "device")
-    assert "not authorized" in d2.find_element(By.TAG_NAME, "body").text, d2.page_source
+    WebDriverWait(d2, 30).until(lambda drv: "used before" in drv.find_element(By.TAG_NAME, "body").text)
     d2.quit()
 
     step("done")

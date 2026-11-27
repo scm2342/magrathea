@@ -8,17 +8,17 @@
 <div class="qrbox">{{.QR}}</div>
 {{if eq .Mode "approval"}}<p class="warn">The new device waits until an admin approves it.</p>{{else}}<p>The new device is active at once. The token is valid for 24 hours and for one device.</p>{{end}}
 <p>On a Linux device: <code>sudo magrathea up '&lt;text&gt;'</code>, or <code>magrathea-join</code> with the join file.</p>
-<p><a class="button" href="/review/{{$.Page.ID}}/join" download>Download the join file</a></p>
+<p><a class="button" href="{{base}}/review/{{$.Page.ID}}/join" download>Download the join file</a></p>
 <details><summary>Text</summary><pre class="wrap">{{.JoinText}}</pre></details>
 {{else}}<p>{{.Notice}}</p>{{end}}
-<p><a href="/device">Back</a></p>
+<p><a href="{{base}}/device">Back</a></p>
 {{end}}{{else}}
 <section class="review risk-{{.Risk}}">
 <p class="risk">Review: risk {{.Risk}}</p>
 {{if .Lines}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{end}}
 </section>
 {{if .Note}}<p class="warn">{{.Note}}</p>{{end}}
-<form method="post" action="/review/{{.ID}}" class="form">
+<form method="post" action="{{base}}/review/{{.ID}}" class="form">
   {{if .StepUp}}
   {{if .PasskeyOnly}}
   <p>This critical change needs a step-up with a passkey (the setting of the network).</p>

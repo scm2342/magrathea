@@ -121,22 +121,27 @@
             laptop.wait_until_succeeds("grep -q 'Magrathea GUI: http://localhost:' /tmp/gui.out", timeout=60)
             out = laptop.succeed("cat /tmp/gui.out")
             show("magrathea gui", out)
-            m = re.search(r"(http://localhost:(\d+)/#\S+)", out)
+            m = re.search(r"(http://localhost:(\d+)(/s/[A-Za-z0-9_-]+/)#\S+)", out)
             assert m is not None, out
-            url, port = m.group(1), m.group(2)
+            url, port, base = m.group(1), m.group(2), m.group(3)
             # Only on the loopback addresses.
             listen = laptop.succeed(f"ss -ltnH 'sport = :{port}'")
             show("listen", listen)
             assert all(("127.0.0.1:" in l or "[::1]:" in l) for l in listen.splitlines() if l.strip()), listen
             # Another host name (DNS rebinding) and a page without the cookie are refused.
-            assert "421" in laptop.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -H 'Host: evil.example:{port}' http://127.0.0.1:{port}/device")
-            assert "403" in laptop.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' http://localhost:{port}/device")
+            assert "421" in laptop.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -H 'Host: evil.example:{port}' http://127.0.0.1:{port}{base}device")
+            assert "403" in laptop.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' http://localhost:{port}{base}device")
+            # F40: the pages are only below the random base.
+            assert "404" in laptop.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' http://localhost:{port}/device")
 
         with subtest("the browser: start, login, add a device, the updates, the admin pages, a used link"):
             out = laptop.succeed(f"gui-driver '{url}' 'a long password of alice' /home/alice/totp.secret {','.join(used)} "
                                  "/tmp/added.mgjoin 2>&1")
             show("gui-driver", out)
             assert "gui-driver: done" in out, out
+            # F41: the second use of the link stopped the GUI, with an alert.
+            laptop.wait_until_fails(f"ss -ltnH 'sport = :{port}' | grep -q .", timeout=30)
+            assert "used twice" in laptop.succeed("cat /tmp/gui.out")
 
         with subtest("the phone joins with the token from the GUI and is active"):
             copy_join(laptop.succeed("cat /tmp/added.mgjoin"), phone, "/tmp/phone.mgjoin")

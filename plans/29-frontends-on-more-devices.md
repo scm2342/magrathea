@@ -57,7 +57,13 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
   uses `internal/admin` (the actions) and the agent socket (`GetStatus`, `SetExit`, the signatures), as
   `internal/tui` does.
 - **Start:** `magrathea gui [-dir …] [-socket …] [-no-browser]`. It prints the URL and opens the browser
-  (`xdg-open`); with `-no-browser`, it only prints the URL. It stops with `ctrl+c`, or after 12 hours without a
+  (`xdg-open` of a file of mode 0600 that sends the browser to the URL: the URL is not in the arguments of a
+  process; release 0.13, F41 of plan 30); with `-no-browser`, it only prints the URL.
+- **The path of the pages** (release 0.13, F40 of plan 30): all pages are below a random path `/s/<random>/` (new
+  at each start), and the cookie has this path ("the path of the GUI", plan 13). A browser sends a cookie of
+  `localhost` to each port; thus another local web server gets the cookie only when it knows the path. The origin
+  stays `http://localhost:<port>` (the RP ID of the passkeys). A second use of the secret is a theft: the GUI ends
+  all sessions, logs an alert and stops. It stops with `ctrl+c`, or after 12 hours without a
   request.
 - **Pages:** a page for each tab of the TUI (plan 20): This device, Devices, Users, Groups, Policy, Certificates,
   Audit, Changes. The header has the network, the user and the roles, the session and the badge (pending devices,

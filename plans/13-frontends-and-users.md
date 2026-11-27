@@ -60,8 +60,8 @@ internet, a LAN or a VPN.
   `Host` and `Origin` headers.
   - The command that opens the browser (for example, `xdg-open`) has the URL in its arguments. Other local users
     can read process arguments. Thus, the secret is **single-use** and expires after 60 seconds (ADR-0027).
-  - The cookie is `HttpOnly`, `SameSite=Strict` and has the path of the GUI. The server also sets a strict
-    Content Security Policy and `X-Frame-Options: DENY`.
+  - The cookie is `HttpOnly`, `SameSite=Strict` and has the path of the GUI (a random path, refer to 29).
+    The server also sets a strict Content Security Policy and `X-Frame-Options: DENY`.
 - **Web GUI on the server nodes**: optional. Only with a TLS certificate that the browsers trust. By default,
   only through Nebula.
 - **Android app**: the Kotlin UI uses the same library through gomobile.

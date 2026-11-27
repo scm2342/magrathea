@@ -32,7 +32,12 @@ var funcs = template.FuncMap{
 	},
 }
 
-func parsePages() (*pageSet, error) {
+// parsePages parses the pages; {{base}} is the path of the pages without the last slash (F40).
+func parsePages(base string) (*pageSet, error) {
+	fm := template.FuncMap{"base": func() string { return strings.TrimSuffix(base, "/") }}
+	for k, v := range funcs {
+		fm[k] = v
+	}
 	ps := &pageSet{t: map[string]*template.Template{}}
 	names, err := fs.Glob(files, "templates/page_*.html")
 	if err != nil {
@@ -40,7 +45,7 @@ func parsePages() (*pageSet, error) {
 	}
 	for _, n := range names {
 		name := strings.TrimSuffix(strings.TrimPrefix(n, "templates/page_"), ".html")
-		t, err := template.New("layout.html").Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/parts.html", n)
+		t, err := template.New("layout.html").Funcs(fm).ParseFS(files, "templates/layout.html", "templates/parts.html", n)
 		if err != nil {
 			return nil, err
 		}

@@ -4,7 +4,10 @@
 //
 // The protections of the local web server (plans/13, ADR-0027): a single-use secret in the URL fragment (60 s)
 // that the browser changes into a cookie (HttpOnly, SameSite=Strict); the Host check (DNS rebinding); the Origin
-// check of each POST (CSRF); a strict Content Security Policy; no frames.
+// check of each POST (CSRF); a strict Content Security Policy; no frames. All pages are below a random path (the
+// base, /s/<random>/), and the cookie has this path: a browser sends the cookie of localhost to each port, thus
+// another local web server gets it only when it knows the base (F40 of the security review). A second use of the
+// secret is a theft: the GUI stops (F41).
 package gui
 
 import (
@@ -20,6 +23,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -105,7 +109,10 @@ type Server struct {
 	mu         sync.Mutex
 	hosts      map[string]bool // the permitted Host headers: localhost, 127.0.0.1 and [::1] with the port
 	port       int
+	prefix     string    // the path of the pages: /s/<random>/
 	secret     string    // the single-use secret of the URL; empty after its use
+	used       string    // the secret after its use: a second use is a theft (F41)
+	stopServe  func()    // stops Serve
 	secretEnd  time.Time // the end of the validity of the secret
 	cookies    map[string]bool
 	reviews    map[string]*review
@@ -129,12 +136,13 @@ func New(b Backend, o Options) (*Server, error) {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	p, err := parsePages()
+	base := "/s/" + randomToken()[:22] + "/"
+	p, err := parsePages(base)
 	if err != nil {
 		return nil, err
 	}
 	return &Server{b: b, o: o, cookies: map[string]bool{}, reviews: map[string]*review{}, ceremonies: map[string]*ceremony{},
-		pages: p}, nil
+		pages: p, prefix: base}, nil
 }
 
 // Listen binds 127.0.0.1 on a random port, and [::1] on the same port if possible (a browser can resolve localhost
@@ -167,13 +175,16 @@ func (s *Server) Listen() ([]net.Listener, error) {
 func (s *Server) URL() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return fmt.Sprintf("http://localhost:%d/#%s", s.port, s.secret)
+	return fmt.Sprintf("http://localhost:%d%s#%s", s.port, s.prefix, s.secret)
 }
 
 // Serve serves on the listeners until ctx ends or the GUI was idle for IdleStop.
 func (s *Server) Serve(ctx context.Context, ls []net.Listener) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	s.mu.Lock()
+	s.stopServe = cancel
+	s.mu.Unlock()
 	hs := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
 		BaseContext: func(net.Listener) context.Context { return ctx }}
 	s.lastAccess.Store(s.o.Now().UnixMilli())
@@ -220,8 +231,50 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	mux.HandleFunc("POST /auth", s.auth)
 	mux.Handle("/", s.withCookie(s.routes()))
-	return s.checks(mux)
+	return s.checks(s.below(mux))
 }
+
+// below serves the pages below the base (F40): the handlers see the paths without it, and a redirect to a path
+// gets it again.
+func (s *Server) below(next http.Handler) http.Handler {
+	inner := http.StripPrefix(strings.TrimSuffix(s.prefix, "/"), next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, s.prefix) {
+			http.Error(w, "magrathea gui: not found; open the link that magrathea gui printed", http.StatusNotFound)
+			return
+		}
+		inner.ServeHTTP(&baseWriter{ResponseWriter: w, base: s.prefix}, r)
+	})
+}
+
+// baseWriter puts the base before the path of a redirect.
+type baseWriter struct {
+	http.ResponseWriter
+	base  string
+	wrote bool
+}
+
+func (b *baseWriter) WriteHeader(code int) {
+	if !b.wrote {
+		b.wrote = true
+		h := b.Header()
+		if loc := h.Get("Location"); strings.HasPrefix(loc, "/") && !strings.HasPrefix(loc, "//") &&
+			!strings.HasPrefix(loc, b.base) {
+			h.Set("Location", b.base+loc[1:])
+		}
+	}
+	b.ResponseWriter.WriteHeader(code)
+}
+
+func (b *baseWriter) Write(p []byte) (int, error) {
+	if !b.wrote {
+		b.WriteHeader(http.StatusOK)
+	}
+	return b.ResponseWriter.Write(p)
+}
+
+// url is path below the base (for the script of the GUI).
+func (s *Server) url(path string) string { return s.prefix + strings.TrimPrefix(path, "/") }
 
 // checks: the Host header, the security headers of each answer, and the Origin of each POST.
 func (s *Server) checks(next http.Handler) http.Handler {
@@ -262,18 +315,35 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 	ok := s.secret != "" && s.o.Now().Before(s.secretEnd) &&
 		subtle.ConstantTimeCompare([]byte(given), []byte(s.secret)) == 1
 	var c string
+	theft := false
 	if ok {
-		s.secret = "" // single use
+		s.used, s.secret = s.secret, "" // single use
 		c = randomToken()
 		s.cookies[c] = true
+	} else if s.used != "" && subtle.ConstantTimeCompare([]byte(given), []byte(s.used)) == 1 {
+		// A second use (F41): another program used the link first, or this browser repeats it. Each session of
+		// the GUI ends, and the GUI stops.
+		theft = true
+		s.cookies = map[string]bool{}
 	}
+	stop := s.stopServe
 	s.mu.Unlock()
+	if theft {
+		s.o.Log.Error("alert: the link of the GUI was used twice; possibly another program used it first. The GUI stops; " +
+			"start it again")
+		http.Error(w, "magrathea gui: this link was used before, possibly by another program on this computer. "+
+			"The GUI stops; start magrathea gui again", http.StatusForbidden)
+		if stop != nil {
+			go stop()
+		}
+		return
+	}
 	if !ok {
 		http.Error(w, "magrathea gui: the link is not valid (used or older than 60 s); start magrathea gui again",
 			http.StatusForbidden)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: c, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: c, Path: s.prefix, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	w.WriteHeader(http.StatusNoContent)
 }
 

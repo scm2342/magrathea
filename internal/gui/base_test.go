@@ -1,0 +1,91 @@
+package gui
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+// TestPagesBelowBase (F40 of the security review of 0.11.0): a browser sends the cookie of localhost to each port.
+// Thus the pages are below a random path, and the cookie has this path: another local web server gets the cookie
+// only when it knows the path.
+func TestPagesBelowBase(t *testing.T) {
+	e := newEnv(t)
+	e.raw = true
+	base := e.s.prefix
+	if len(base) < 20 || !strings.HasPrefix(base, "/s/") || !strings.HasSuffix(base, "/") {
+		t.Fatalf("base %q", base)
+	}
+	u, _ := url.Parse(e.s.URL())
+	if u.Path != base {
+		t.Fatalf("URL %s", e.s.URL())
+	}
+	w := e.req("POST", base+"auth", url.Values{"secret": {u.Fragment}}, nil)
+	var path string
+	for _, c := range w.Result().Cookies() {
+		if c.Name == cookieName {
+			path = c.Path
+			e.cookie = c
+		}
+	}
+	if path != base {
+		t.Fatalf("cookie path %q, want %q", path, base)
+	}
+	if w := e.req("GET", "/device", nil, nil); w.Code != http.StatusNotFound {
+		t.Errorf("a page outside the base: %d", w.Code)
+	}
+	b := e.req("GET", base+"device", nil, nil).Body.String()
+	if !strings.Contains(b, `href="`+base+`static/gui.css"`) || !strings.Contains(b, `data-base="`+base+`"`) ||
+		strings.Contains(b, `href="/device"`) {
+		t.Errorf("links without the base: %s", b)
+	}
+	if w := e.req("GET", base+"account", nil, nil); w.Code != http.StatusSeeOther ||
+		!strings.HasPrefix(w.Header().Get("Location"), base+"login?next=/account") {
+		t.Errorf("redirect %d %s", w.Code, w.Header().Get("Location"))
+	}
+}
+
+// TestSecondUseStops (F41): a second use of the secret is a theft: each session ends, and the GUI stops.
+func TestSecondUseStops(t *testing.T) {
+	e := newEnv(t)
+	sec := e.secret()
+	e.login() // the thief
+	ls, err := e.s.Listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(e.s.URL())
+	e.host = u.Host
+	e.s.mu.Lock()
+	e.s.secret, e.s.used = "", sec // Listen made a new secret: the state after the use of sec
+	e.s.mu.Unlock()
+	done := make(chan error, 1)
+	go func() { done <- e.s.Serve(context.Background(), ls) }()
+	for i := 0; i < 100; i++ {
+		e.s.mu.Lock()
+		up := e.s.stopServe != nil
+		e.s.mu.Unlock()
+		if up {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	thief := e.cookie
+	e.cookie = nil
+	if w := e.req("POST", "/auth", url.Values{"secret": {sec}}, nil); w.Code != http.StatusForbidden ||
+		!strings.Contains(w.Body.String(), "used before") {
+		t.Fatalf("second use: %d %s", w.Code, w.Body)
+	}
+	e.cookie = thief
+	if w := e.req("GET", "/device", nil, nil); w.Code == http.StatusOK && !strings.Contains(w.Body.String(), `id="start"`) {
+		t.Error("the session of the thief is still valid")
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the GUI did not stop")
+	}
+}

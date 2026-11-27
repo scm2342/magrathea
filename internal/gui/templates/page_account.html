@@ -14,7 +14,7 @@ login alone, and a step-up. The password and TOTP stay as the fallback.</p>
 <table>
 <thead><tr><th>Name</th><th>Registered</th><th></th></tr></thead>
 <tbody>{{range .Passkeys}}<tr><td>{{.Name}}</td><td>{{time .CreatedMs}}</td>
-<td><form method="post" action="/account/passkeys/{{.Id}}/remove"><button type="submit" class="secondary">Remove</button></form></td></tr>{{end}}</tbody>
+<td><form method="post" action="{{base}}/account/passkeys/{{.Id}}/remove"><button type="submit" class="secondary">Remove</button></form></td></tr>{{end}}</tbody>
 </table>
 {{else}}<p>No passkey yet.</p>{{end}}
 {{if .StepUp}}
@@ -27,7 +27,7 @@ login alone, and a step-up. The password and TOTP stay as the fallback.</p>
   <p class="dim">Step-up valid until {{.StepUpUntil}}: the registration and the removal need it.</p>
 {{else}}
   <p>The registration and the removal of a passkey need a step-up (a login in the last 10 minutes).</p>
-  <form method="post" action="/account/step-up" class="form">
+  <form method="post" action="{{base}}/account/step-up" class="form">
     <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
     <label>TOTP code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
     <div class="buttons"><button type="submit">Step-up</button>

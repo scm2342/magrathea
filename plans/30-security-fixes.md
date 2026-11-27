@@ -55,9 +55,11 @@ follow the recommendation of the review to stop the work on features; the fixes 
 
 ## Group B: local attackers (malware, AI tools in the account of the user)
 
-- [ ] F40: the cookie of the GUI goes to each server on localhost. The session is bound to the origin (a token in a
-  header or a form field), not only to a cookie.
-- [ ] F41: the start secret of the GUI is in the arguments of the browser process. The secret goes through a file
+- [x] F40: the cookie of the GUI goes to each server on localhost. The session is bound to the origin (a token in a
+  header or a form field), not only to a cookie. Done otherwise (refer to 29): the pages are below a random path
+  and the cookie has this path, as plan 13 says; a token in each request needs a script for each navigation, and
+  a host name of its own breaks the passkeys with the RP ID `localhost`.
+- [x] F41: the start secret of the GUI is in the arguments of the browser process. The secret goes through a file
   (mode 0600); a second use of the secret is a theft: the GUI stops and warns.
 - [ ] F31: a process of the user (for example an AI agent with a shell) can approve its own proposals. An approval
   needs a fresh human factor, and `magrathea change approve` needs a terminal.
