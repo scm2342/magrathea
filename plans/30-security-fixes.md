@@ -1,7 +1,7 @@
 # 30 – Security fixes from the assessment (release 0.13)
 
-The security review of release 0.11.0 (`assessment/`, 2026-11-27, commit fe2fc15) found 46 points: 3 high, 24
-medium, 19 low. Release 0.13 fixes groups A and B (decision of the user, 2026-11-27). The features that plan 29 had
+The security review of release 0.11.0 (`assessment/`, not in git; 2026-11-27, commit fe2fc15) found 46 points: 3 high,
+24 medium, 19 low. Release 0.13 fixes groups A and B (decision of the user, 2026-11-27). The features that plan 29 had
 for 0.13 (the Android admin functions, the debug mode, `auto-restricted`) move to release 0.14. The user does not
 follow the recommendation of the review to stop the work on features; the fixes of groups A and B come first.
 
