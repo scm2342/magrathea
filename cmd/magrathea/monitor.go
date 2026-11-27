@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"io"
 	"net"
 	"net/http"
@@ -141,8 +142,10 @@ func monitorLogs(ctx context.Context, c *admin.Client, args []string, stdout, st
 		for _, k := range keys {
 			kv = append(kv, k+"="+e.GetAttrs()[k])
 		}
-		fmt.Fprintf(stdout, "%s %-8s %-5s %s %s\n", time.UnixMilli(e.GetTimeMs()).Format("15:04:05.000"), e.GetNodeName(),
-			e.GetLevel(), e.GetMessage(), strings.Join(kv, " "))
+		// The records of a node have text of other parties (F33): no control characters for the terminal.
+		fmt.Fprintf(stdout, "%s %-8s %-5s %s %s\n", time.UnixMilli(e.GetTimeMs()).Format("15:04:05.000"),
+			textsafe.Clean(e.GetNodeName()), textsafe.Clean(e.GetLevel()), textsafe.Clean(e.GetMessage()),
+			textsafe.Clean(strings.Join(kv, " ")))
 	}
 	var wg sync.WaitGroup
 	for _, n := range nodes {

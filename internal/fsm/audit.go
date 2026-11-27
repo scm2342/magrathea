@@ -3,6 +3,7 @@ package fsm
 import (
 	"context"
 	"encoding/json"
+	"github.com/scm2342/magrathea/internal/textsafe"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
@@ -33,6 +34,12 @@ func applyRecordAuditEvents(ctx context.Context, a *apply) error {
 	if n := len(p.GetEvents()); n == 0 || n > MaxAuditEventsBatch {
 		return reject("%d events in the batch (1 to %d)", n, MaxAuditEventsBatch)
 	}
+	// F32 of the security review: with the feature gate, the text fields without control characters. A change of
+	// textsafe.Clean changes the state: it needs a new feature gate.
+	clean, err := a.enabled(ctx, featureCleanAudit)
+	if err != nil {
+		return err
+	}
 	for i, e := range p.GetEvents() {
 		switch {
 		case !ids.Valid(ids.AuditEvent, e.GetId()):
@@ -51,8 +58,12 @@ func applyRecordAuditEvents(ctx context.Context, a *apply) error {
 		if len(e.GetDetails()) > 0 {
 			details = e.GetDetails()
 		}
+		actor, action, target := e.GetActor(), e.GetAction(), e.GetTarget()
+		if clean {
+			actor, action, target = textsafe.Clean(actor), textsafe.Clean(action), textsafe.Clean(target)
+		}
 		if _, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO audit_events VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			e.GetId(), net.id, e.GetTimeMs(), e.GetNodeId(), e.GetActor(), e.GetAction(), e.GetTarget(), details); err != nil {
+			e.GetId(), net.id, e.GetTimeMs(), e.GetNodeId(), actor, action, target, details); err != nil {
 			return err
 		}
 	}

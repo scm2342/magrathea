@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"slices"
 	"strings"
 	"time"
@@ -454,8 +455,10 @@ func (t *tools) auditEvents(ctx context.Context, in AuditInput) (AuditList, erro
 	slices.SortStableFunc(es, func(a, b *apiv1.AuditEvent) int { return int(b.GetTimeMs() - a.GetTimeMs()) })
 	out := AuditList{Events: []AuditEvent{}}
 	for _, e := range es {
-		out.Events = append(out.Events, AuditEvent{Time: timeText(e.GetTimeMs()), Action: e.GetAction(),
-			Actor: e.GetActor(), Target: e.GetTarget(), Details: e.GetDetailsJson()})
+		// Text of other parties goes to the AI: no control characters (F32 of the security review).
+		out.Events = append(out.Events, AuditEvent{Time: timeText(e.GetTimeMs()), Action: textsafe.Clean(e.GetAction()),
+			Actor: textsafe.Clean(e.GetActor()), Target: textsafe.Clean(e.GetTarget()),
+			Details: textsafe.Clean(e.GetDetailsJson())})
 	}
 	return out, nil
 }
@@ -1012,8 +1015,12 @@ func (t *tools) tailLogs(ctx context.Context, in NodeIn) (Logs, error) {
 	}
 	out := Logs{Node: name, Records: []LogLine{}}
 	err = t.b.NodeLogs(ctx, id, &apiv1.StreamLogsRequest{MinLevel: level}, func(e *apiv1.LogEntry) {
+		attrs := map[string]string{}
+		for k, v := range e.GetAttrs() {
+			attrs[textsafe.Clean(k)] = textsafe.Clean(v)
+		}
 		out.Records = append(out.Records, LogLine{Time: time.UnixMilli(e.GetTimeMs()).UTC().Format(time.RFC3339),
-			Level: e.GetLevel(), Message: e.GetMessage(), Attrs: e.GetAttrs()})
+			Level: textsafe.Clean(e.GetLevel()), Message: textsafe.Clean(e.GetMessage()), Attrs: attrs})
 	})
 	if n := limit(in.Limit); len(out.Records) > n {
 		out.Records = out.Records[len(out.Records)-n:]

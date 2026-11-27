@@ -22,6 +22,7 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/settings"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"golang.org/x/term"
 )
 
@@ -370,8 +371,10 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 			return err
 		}
 		for _, e := range events {
+			// Text of other parties: no control characters for the terminal (F32 of the security review).
 			fmt.Fprintf(stdout, "%s %-22s %-30s %-30s %s\n", time.UnixMilli(e.GetTimeMs()).UTC().Format(time.RFC3339),
-				e.GetAction(), e.GetActor(), e.GetTarget(), e.GetDetailsJson())
+				textsafe.Clean(e.GetAction()), textsafe.Clean(e.GetActor()), textsafe.Clean(e.GetTarget()),
+				textsafe.Clean(e.GetDetailsJson()))
 		}
 		return nil
 	case "token show":

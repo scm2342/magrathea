@@ -165,9 +165,15 @@ who gets which groups.
   repository. Import of text through a change set (GitOps) is a later option.
 - The audit log also records approvals, rejections, logins, debug queries and MCP sessions. Each node keeps the
   audit log locally and replicates it (refer to 07).
+- **No control characters** (release 0.13, F32 and F33 of plan 30): one function (`internal/textsafe`) changes
+  each control character, each control of the text direction and each byte that is not UTF-8 into a visible
+  escape (`\x1b`). The node uses it for the audit events and the records of its log ring; the FSM stores the
+  clean actor, action and target (feature gate `check/clean-audit`); the CLI, the TUI and MCP use it for the
+  audit events and the logs of the nodes.
 - Phase 1 (step 9g): the node records these events (actor, action, target, and details as JSON):
   `login`, `login.failed`, `step_up`, `step_up.failed`, `logout`, `credential.set` (actor: the user; for an
-  unknown login `login:<name>`), `change_set.applied`, `change_set.rejected` (the FSM rejected it),
+  unknown login `login:(unknown)`: from release 0.13, the node does not copy an unknown login, F32 of plan 30),
+  `change_set.applied`, `change_set.rejected` (the FSM rejected it),
   `join_descriptor.made`, `device.enrolled` (actor: the token), `device.keys_rotated`, `agent.config_rollback`
   (the device reports it; informational, ADR-0014), `alert.login_failures`, `alert.enroll_failures` (actor:
   `source:<address>`). An attempt that a rate limit delayed is not a `login.failed`: it did not check the

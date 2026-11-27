@@ -3,6 +3,7 @@ package telemetry
 import (
 	"context"
 	"fmt"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"log/slog"
 	"strings"
 	"sync"
@@ -77,15 +78,17 @@ type ringHandler struct {
 func (h *ringHandler) Enabled(ctx context.Context, l slog.Level) bool { return h.next.Enabled(ctx, l) }
 
 func (h *ringHandler) Handle(ctx context.Context, rec slog.Record) error {
-	e := Entry{Time: rec.Time, Level: rec.Level, Message: rec.Message, Attrs: map[string]string{}}
+	// Text of other parties (a URL path, a login) is in the records: the ring keeps it clean for the terminals and
+	// the AI agents of the admins (F33 of the security review).
+	e := Entry{Time: rec.Time, Level: rec.Level, Message: textsafe.Clean(rec.Message), Attrs: map[string]string{}}
 	if len(h.groups) > 0 {
 		e.Component = h.groups[0]
 	}
 	add := func(a slog.Attr) bool {
 		if a.Key == "component" {
-			e.Component = a.Value.String()
+			e.Component = textsafe.Clean(a.Value.String())
 		} else if a.Key != "" {
-			e.Attrs[a.Key] = fmt.Sprint(a.Value.Resolve().Any())
+			e.Attrs[textsafe.Clean(a.Key)] = textsafe.Clean(fmt.Sprint(a.Value.Resolve().Any()))
 		}
 		return true
 	}

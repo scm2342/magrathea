@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -286,15 +288,20 @@ func (a *authService) Login(ctx context.Context, req *connect.Request[apiv1.Logi
 			return nil, err
 		}
 	}
-	userKey := userID
+	userKey, actor := userID, userID
 	if userID == "" {
-		userKey = "login:" + login // an unknown login has delays too
+		// An unknown login has delays too. It is input of the device: it does not go into the audit log, and only
+		// a valid login is a key of the limits (F32 of the security review).
+		userKey, actor = "login:(invalid)", "login:(unknown)"
+		if loginRE.MatchString(login) {
+			userKey = "login:" + login
+		}
 	}
 	auth, err := a.limited(ctx, userKey, sourceKey(req.Peer().Addr), check)
 	if err != nil {
-		a.s.log.Info("login failed", "login", login, "device", d.id)
+		a.s.log.Info("login failed", "login", textsafe.Clean(login), "device", d.id)
 		if connect.CodeOf(err) != connect.CodeResourceExhausted { // a delayed attempt is not a check
-			a.s.audit(ctx, userKey, auditLoginFailed, d.id, map[string]any{"source": req.Peer().Addr, "error": errText(err)})
+			a.s.audit(ctx, actor, auditLoginFailed, d.id, map[string]any{"source": req.Peer().Addr, "error": errText(err)})
 		}
 		return nil, err
 	}
@@ -314,6 +321,9 @@ func (a *authService) Login(ctx context.Context, req *connect.Request[apiv1.Logi
 		"factors": auth})
 	return connect.NewResponse(&apiv1.LoginResponse{Session: signed}), nil
 }
+
+// loginRE is the form of a login (a DNS label, plans/15).
+var loginRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // StepUp checks the credentials again and returns the session with a new step-up time (plans/11).
 func (a *authService) StepUp(ctx context.Context, req *connect.Request[apiv1.StepUpRequest]) (*connect.Response[apiv1.StepUpResponse], error) {
@@ -356,7 +366,7 @@ func (a *authService) StepUp(ctx context.Context, req *connect.Request[apiv1.Ste
 	next := proto.Clone(sess).(*signv1.Session)
 	next.IssuerNodeId = a.s.cfg.NodeID
 	next.StepUpUntilMs = a.s.cfg.Now().Add(StepUpLifetime).UnixMilli()
-	next.StepUpAuth = factors // question 133: the factors of this step-up
+	next.StepUpAuth = factors                         // question 133: the factors of this step-up
 	next.StepUpChangeSet = req.Msg.GetChangeSetHash() // F31: the step-up for this change set (or none)
 	signed, err := a.issue(next)
 	if err != nil {

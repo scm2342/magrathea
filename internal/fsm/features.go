@@ -49,7 +49,7 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 // only when all nodes report them.
 var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP256, featureWebAuthn, featureDisableSuspends,
 	featureReservedAny, featureDecisionRoles,
-	featureHumanApproval}
+	featureHumanApproval, featureCleanAudit}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
@@ -71,6 +71,8 @@ const (
 	// featureHumanApproval: the approval of a proposal with an origin (MCP) needs a step-up for this change set
 	// (F31 of the security review).
 	featureHumanApproval = "check/human-approval"
+	// featureCleanAudit: the text fields of the audit events without control characters (F32 of the review).
+	featureCleanAudit = "check/clean-audit"
 )
 
 // enabled reports whether all active nodes have the feature f.

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"slices"
 	"strings"
 	"time"
@@ -276,6 +277,12 @@ func (m *model) rows() []row {
 			rows = append(rows, r)
 		}
 	}
+	// The cells have text of other parties (an audit event, a name): no control characters (F32 of the review).
+	for i := range rows {
+		for j, c := range rows[i].cells {
+			rows[i].cells[j] = textsafe.Clean(c)
+		}
+	}
 	if f := strings.ToLower(m.filter.Value()); f != "" {
 		rows = slices.DeleteFunc(rows, func(r row) bool {
 			return !strings.Contains(strings.ToLower(strings.Join(r.cells, " ")), f)
@@ -313,7 +320,7 @@ func protoDetails(msg proto.Message) func() []string {
 		if err != nil {
 			return []string{err.Error()}
 		}
-		return strings.Split(string(b), "\n")
+		return strings.Split(textsafe.Clean(string(b)), "\n")
 	}
 }
 

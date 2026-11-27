@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"strconv"
 	"strings"
 
@@ -50,8 +51,8 @@ func (s *Server) audit(ctx context.Context, actor, action, target string, detail
 		if err != nil {
 			return err
 		}
-		e := &raftv1.AuditEvent{Id: id, TimeMs: now.UnixMilli(), NodeId: s.cfg.NodeID, Actor: clip(actor),
-			Action: action, Target: clip(target)}
+		e := &raftv1.AuditEvent{Id: id, TimeMs: now.UnixMilli(), NodeId: s.cfg.NodeID, Actor: clip(textsafe.Clean(actor)),
+			Action: action, Target: clip(textsafe.Clean(target))}
 		if len(details) > 0 {
 			b, err := json.Marshal(details)
 			if err != nil {

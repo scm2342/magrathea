@@ -68,8 +68,9 @@ follow the recommendation of the review to stop the work on features; the fixes 
 - [x] F26: the members of `magrathea-users` change the DNS and the routes of the whole host. Separate methods (and
   rights) for the signatures and for the settings of the host. Done (refer to 18): the group `magrathea-settings`
   (default no members) or root for the changes of the settings; the socket group keeps the signatures.
-- [ ] F32, F33: control characters from unauthenticated input reach the audit log, the node log and the terminals of
-  the admins. Logins are checked; one function cleans each output.
+- [x] F32, F33: control characters from unauthenticated input reach the audit log, the node log and the terminals of
+  the admins. Logins are checked; one function cleans each output. Done (refer to 11): `textsafe.Clean`; an unknown
+  login is not in the audit log; the FSM stores clean text; the outputs of the CLI, the TUI and MCP are clean.
 
 ## Process (decision of the user)
 
