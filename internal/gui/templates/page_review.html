@@ -19,7 +19,11 @@
 </section>
 {{if .Note}}<p class="warn">{{.Note}}</p>{{end}}
 <form method="post" action="{{base}}/review/{{.ID}}" class="form">
-  {{if .StepUp}}
+  {{if .PasskeyApprove}}
+  <p>This change needs a passkey in the approval (the policy of the network).</p>
+  <p><button type="button" data-passkey="approve" data-then="apply" data-review="{{.ID}}">Approve with a passkey</button></p>
+  <p id="passkey-status" role="status"></p>
+  {{else if .StepUp}}
   {{if .PasskeyOnly}}
   <p>This critical change needs a step-up with a passkey (the setting of the network).</p>
   <p><button type="button" data-passkey="step-up" data-then="apply" data-review="{{.ID}}">Use a passkey and apply</button></p>

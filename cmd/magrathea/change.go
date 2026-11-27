@@ -122,6 +122,9 @@ func changeMain(args []string, stdout, stderr io.Writer) int {
 			r, err = c.BreakGlass(ctx, id, key)
 		} else {
 			if fs.Arg(0) == "approve" {
+				if err := passkeyHint(ctx, c, id); err != nil {
+					return fail(err)
+				}
 				if err := humanStepUp(ctx, c, id, *pwFile, stdout); err != nil {
 					return fail(err)
 				}
@@ -302,4 +305,24 @@ func humanStepUp(ctx context.Context, c *admin.Client, id, pwFile string, stdout
 		return err
 	}
 	return saveSession(c)
+}
+
+// passkeyHint refuses an approval that needs a passkey in it (the policy of the network, F21 and question 150): the
+// CLI has no passkeys (no cgo); the web GUI makes the assertion.
+func passkeyHint(ctx context.Context, c *admin.Client, id string) error {
+	who, err := c.WhoAmI(ctx)
+	if err != nil {
+		return err
+	}
+	g, err := c.ChangeSet(ctx, id)
+	if err != nil {
+		return err
+	}
+	risk, policy := g.GetEffects().GetRiskClass(), who.GetStepUpCritical()
+	if (policy == "webauthn" && risk >= apiv1.RiskClass_RISK_CLASS_CRITICAL) ||
+		(policy == "webauthn-high" && risk >= apiv1.RiskClass_RISK_CLASS_HIGH) {
+		return fmt.Errorf("this approval needs a passkey in it (auth.step_up.critical %s): approve it in magrathea gui "+
+			"(page Changes)", policy)
+	}
+	return nil
 }

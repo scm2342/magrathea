@@ -143,7 +143,8 @@ func (c *Client) RegisterPasskey(ctx context.Context, name string, challenge *si
 		return err
 	}
 	change := &raftv1.CredentialChange{Version: 1, UserId: user, DeviceId: c.deviceID, Session: c.Session,
-		CreatedMs: c.Now().UnixMilli(), Records: []*raftv1.CredentialRecord{{Id: id, Type: "webauthn", Data: data}}}
+		CreatedMs: c.Now().UnixMilli(), Records: []*raftv1.CredentialRecord{{Id: id, Type: "webauthn", Data: data,
+			PasskeyCredentialId: pk.GetCredentialId(), PasskeyPublicKey: pk.GetPublicKey()}}}
 	return c.setOwnCredential(ctx, change, &apiv1.WebAuthnResult{Challenge: challenge, Response: response})
 }
 

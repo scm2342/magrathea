@@ -45,11 +45,16 @@ func stepUpPolicy(ctx context.Context, q querier, networkID string) (string, err
 	return p, err
 }
 
-// adminsWithoutPasskey are the logins of the active owners and admins without a passkey.
-func adminsWithoutPasskey(ctx context.Context, q querier, networkID string) ([]string, error) {
+// adminsWithoutPasskey are the logins of the active owners and admins without a passkey; with keys, without a
+// passkey whose public key is in the state (F21: the state machine checks the assertions with it).
+func adminsWithoutPasskey(ctx context.Context, q querier, networkID string, keys bool) ([]string, error) {
+	table := `credentials c WHERE c.user_id = u.id AND c.type = 'webauthn'`
+	if keys {
+		table = `passkey_keys c WHERE c.user_id = u.id`
+	}
 	return column(ctx, q, `SELECT u.login FROM users u WHERE u.network_id = ? AND u.state = 'active'
 		AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role IN ('owner', 'admin'))
-		AND NOT EXISTS (SELECT 1 FROM credentials c WHERE c.user_id = u.id AND c.type = 'webauthn')
+		AND NOT EXISTS (SELECT 1 FROM `+table+`)
 		ORDER BY u.login`, networkID)
 }
 
@@ -78,7 +83,7 @@ func (c *changeSet) setAuthMethods(ctx context.Context, o *raftv1.SetAuthMethods
 		if err != nil {
 			return err
 		}
-		if p == StepUpWebAuthn {
+		if needsPasskeys(p) {
 			return reject("the step-up for critical changes needs passkeys: set it to any first")
 		}
 	}
@@ -109,9 +114,20 @@ func (c *changeSet) setStepUpCritical(ctx context.Context, o *raftv1.SetStepUpCr
 	if err := c.require(rolesAdmin, "SetStepUpCritical"); err != nil {
 		return err
 	}
+	keys, err := c.enabled(ctx, featurePasskeyApproval)
+	if err != nil {
+		return err
+	}
 	switch o.GetPolicy() {
 	case StepUpAny:
-	case StepUpWebAuthn:
+	case StepUpWebAuthn, StepUpWebAuthnHigh:
+		if o.GetPolicy() == StepUpWebAuthnHigh && !keys {
+			lack, err := featureLack(ctx, c.apply, featurePasskeyApproval)
+			if err != nil {
+				return err
+			}
+			return reject("the policy webauthn-high needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
+		}
 		ms, err := authMethods(ctx, c.tx, c.net.id)
 		if err != nil {
 			return err
@@ -119,7 +135,7 @@ func (c *changeSet) setStepUpCritical(ctx context.Context, o *raftv1.SetStepUpCr
 		if !ms["webauthn"] {
 			return reject("passkeys are off in this network (auth.methods without webauthn)")
 		}
-		lack, err := adminsWithoutPasskey(ctx, c.tx, c.net.id)
+		lack, err := adminsWithoutPasskey(ctx, c.tx, c.net.id, keys)
 		if err != nil {
 			return err
 		}
@@ -127,7 +143,7 @@ func (c *changeSet) setStepUpCritical(ctx context.Context, o *raftv1.SetStepUpCr
 			return reject("these owners and admins have no passkey yet: %s", strings.Join(lack, ", "))
 		}
 	default:
-		return reject("step-up policy %q (any or webauthn)", o.GetPolicy())
+		return reject("step-up policy %q (any, webauthn or webauthn-high)", o.GetPolicy())
 	}
 	return c.exec(ctx, `UPDATE networks SET step_up_critical = ? WHERE id = ?`, o.GetPolicy(), c.net.id)
 }

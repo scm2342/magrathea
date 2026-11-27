@@ -5,11 +5,14 @@ package gui
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -65,14 +68,18 @@ func (s *Server) webauthnBegin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch in.Kind {
-	case "register", "login", "step-up":
+	case "register", "login", "step-up", "approve":
 	default:
-		jsonError(w, http.StatusBadRequest, "kind: register, login or step-up")
+		jsonError(w, http.StatusBadRequest, "kind: register, login, step-up or approve")
 		return
 	}
 	if r.Host != "localhost:"+strconv.Itoa(s.port) {
 		jsonError(w, http.StatusBadRequest, "passkeys need the address http://localhost:"+strconv.Itoa(s.port)+
 			" (the RP ID of the passkeys is localhost)")
+		return
+	}
+	if in.Kind == "approve" {
+		s.beginApproval(w, r, in.Review)
 		return
 	}
 	var options []byte
@@ -140,6 +147,10 @@ func (s *Server) webauthnFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next := safeNext(in.Next)
+	if c.kind == "approve" {
+		s.finishApproval(w, c, in.Response, next)
+		return
+	}
 	err := s.do(r, func(ctx context.Context) error {
 		switch c.kind {
 		case "register":
@@ -261,4 +272,58 @@ func (s *Server) donePage(w http.ResponseWriter, r *http.Request) {
 			s.o.Done()
 		}()
 	}
+}
+
+// beginApproval starts the passkey of an approval (F21, question 150): the review makes the approval; its hash is
+// the challenge. The options are those of navigator.credentials.get for the passkeys of the GUI (RP ID localhost).
+func (s *Server) beginApproval(w http.ResponseWriter, r *http.Request, reviewID string) {
+	rv := s.getReview(reviewID)
+	if rv == nil || !rv.passkeyApprove || rv.passkeyBegin == nil {
+		jsonError(w, http.StatusConflict, "The review is no longer valid; nothing changed.")
+		return
+	}
+	var challenge []byte
+	if err := s.do(r, func(ctx context.Context) (err error) { challenge, err = rv.passkeyBegin(ctx); return err }); err != nil {
+		jsonError(w, http.StatusConflict, passkeyError("approve", err))
+		return
+	}
+	options, err := json.Marshal(map[string]any{"challenge": base64.RawURLEncoding.EncodeToString(challenge),
+		"rpId": "localhost", "userVerification": "required", "timeout": int(ceremonyLife / time.Millisecond)})
+	if err != nil {
+		jsonError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	id := randomToken()[:16]
+	s.mu.Lock()
+	s.ceremonies[id] = &ceremony{kind: "approve", review: reviewID, created: s.o.Now()}
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "options": json.RawMessage(options)})
+}
+
+// finishApproval keeps the assertion of the browser in the review; the script then applies the review.
+func (s *Server) finishApproval(w http.ResponseWriter, c *ceremony, response json.RawMessage, next string) {
+	rv := s.getReview(c.review)
+	if rv == nil {
+		jsonError(w, http.StatusConflict, "The review is no longer valid; nothing changed.")
+		return
+	}
+	var resp struct {
+		RawID    string `json:"rawId"`
+		Response struct {
+			AuthenticatorData string `json:"authenticatorData"`
+			ClientDataJSON    string `json:"clientDataJSON"`
+			Signature         string `json:"signature"`
+		} `json:"response"`
+	}
+	dec := func(s string) []byte { b, _ := base64.RawURLEncoding.DecodeString(strings.TrimRight(s, "=")); return b }
+	if json.Unmarshal(response, &resp) != nil {
+		jsonError(w, http.StatusBadRequest, "malformed passkey response")
+		return
+	}
+	pa := &raftv1.PasskeyAssertion{CredentialId: dec(resp.RawID), AuthenticatorData: dec(resp.Response.AuthenticatorData),
+		ClientDataJson: dec(resp.Response.ClientDataJSON), Signature: dec(resp.Response.Signature)}
+	s.mu.Lock()
+	rv.assertion = pa
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]string{"next": s.url(next)})
 }

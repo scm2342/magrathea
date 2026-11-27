@@ -16,6 +16,7 @@ type v2 struct {
 	editSession func(*signv1.Session)   // changes each session
 	effects     []byte                  // default: the effects of Preview
 	editCS      func(*raftv1.ChangeSet) // changes the change set before the signature
+	editAppr    func(*raftv1.Approval)  // changes each approval last, before the signature
 }
 
 // changeSetV2 returns an ApplyChangeSet version 2 of author (plans/19).
@@ -49,6 +50,9 @@ func (n *adminNet) changeSetV2(author party, list []*raftv1.Operation, o v2) []b
 						o.editSession(s)
 					}
 				}, nil)
+			}
+			if o.editAppr != nil {
+				o.editAppr(a)
 			}
 		}
 	})

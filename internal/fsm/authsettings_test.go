@@ -1,6 +1,7 @@
 package fsm
 
 import (
+	"github.com/scm2342/magrathea/internal/passkeytest"
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -55,12 +56,19 @@ func TestAuthSettings(t *testing.T) {
 		t.Errorf("the undo of an addition: %v", u)
 	}
 	wantReject(t, n.apply(refused(&raftv1.SetStepUpCritical{Policy: StepUpWebAuthn}, nil)), "have no passkey yet: alice")
-	wantReject(t, n.apply(refused(&raftv1.SetStepUpCritical{Policy: "pin"}, nil)), "any or webauthn")
-	mustApply(t, n.apply(n.credential(n.session(nil, nil), nil, "webauthn")))
+	wantReject(t, n.apply(refused(&raftv1.SetStepUpCritical{Policy: "pin"}, nil)), "any, webauthn")
+	key, err := passkeytest.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, n.apply(n.credential(n.session(nil, nil), func(c *raftv1.CredentialChange) {
+		c.Records[0].PasskeyCredentialId, c.Records[0].PasskeyPublicKey = key.ID, key.COSE()
+	}, "webauthn")))
 	mustApply(t, n.apply(change(&raftv1.SetStepUpCritical{Policy: StepUpWebAuthn}, nil)))
 
-	// Now a critical change needs a step-up with a passkey: also the change back to any.
-	wantReject(t, n.apply(change(&raftv1.SetStepUpCritical{Policy: StepUpAny}, nil)), "step-up with a passkey")
+	// Now a critical change needs a passkey in the approval (F21; before 0.14: a step-up with a passkey): also the
+	// change back to any.
+	wantReject(t, n.apply(change(&raftv1.SetStepUpCritical{Policy: StepUpAny}, passkeySession)), "passkey in the approval")
 	wantReject(t, n.apply(refused(&raftv1.SetAuthMethods{Methods: []string{"password", "totp"}}, passkeySession)), "set it to any first")
 	// The last passkey of the owner stays.
 	var pk string
@@ -70,7 +78,8 @@ func TestAuthSettings(t *testing.T) {
 	wantReject(t, n.apply(n.credential(n.session(nil, nil), func(c *raftv1.CredentialChange) { c.RemoveIds = []string{pk} })), "last passkey")
 	// A change that is not critical needs no passkey.
 	mustApply(t, n.apply(change(n.group("ops"), nil)))
-	mustApply(t, n.apply(change(&raftv1.SetStepUpCritical{Policy: StepUpAny}, passkeySession)))
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetStepUpCritical{Policy: StepUpAny}),
+		v2{stepUp: true, editAppr: assertWith(t, key, "localhost", "http://localhost:4000", nil)})))
 	mustApply(t, n.apply(n.credential(n.session(nil, nil), func(c *raftv1.CredentialChange) { c.RemoveIds = []string{pk} })))
 	if count("webauthn") != 0 {
 		t.Fatal("the passkey was not removed")

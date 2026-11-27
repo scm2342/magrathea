@@ -37,7 +37,9 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   auth show                           the authentication methods and the step-up for critical changes
   auth methods <method> …             the methods: password totp [recovery] [webauthn] (critical; a method that is
                                       turned off loses the credentials of all users)
-  auth step-up-critical any|webauthn  webauthn: critical changes need a step-up with a passkey (critical)
+  auth step-up-critical any|webauthn|webauthn-high
+                                      webauthn: a passkey in the approval of each critical change (webauthn-high:
+                                      also high; the web GUI makes it) (critical)
   node add [-nonvoter] [-root-key <file>] <request file>
                                       add a server node (critical; the request comes from magrathea server prepare-join)
   node promote|demote|remove [-root-key <file>] <name>
@@ -407,7 +409,7 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		return applied(c.Submit(ctx, admin.Op(&raftv1.SetAuthMethods{Methods: args})))
 	case "auth step-up-critical":
 		// question 133; critical.
-		if len(args) != 1 || (args[0] != "any" && args[0] != "webauthn") {
+		if len(args) != 1 || (args[0] != "any" && args[0] != "webauthn" && args[0] != "webauthn-high") {
 			return errUsage
 		}
 		return applied(c.Submit(ctx, admin.Op(&raftv1.SetStepUpCritical{Policy: args[0]})))

@@ -505,6 +505,25 @@ func (f *fake) Policy(context.Context) (*apiv1.GetPolicyResponse, error) {
 	return &apiv1.GetPolicyResponse{Revision: 7, Text: f.policy}, nil
 }
 
+// fakeDecision is a decision whose passkey assertion comes later (F21).
+type fakeDecision struct {
+	f       *fake
+	id      string
+	approve bool
+}
+
+func (d *fakeDecision) Challenge() []byte { return []byte("challenge of " + d.id) }
+
+func (d *fakeDecision) Submit(ctx context.Context, a *raftv1.PasskeyAssertion) (*apiv1.ApproveChangeSetResponse, error) {
+	d.f.record(fmt.Sprintf("assertion %x", a.GetCredentialId()))
+	return d.f.Decide(ctx, d.id, d.approve)
+}
+
+func (f *fake) PrepareDecision(_ context.Context, id string, approve bool) (Decision, error) {
+	f.record(fmt.Sprintf("prepare %s %v", id, approve))
+	return &fakeDecision{f: f, id: id, approve: approve}, nil
+}
+
 func (f *fake) Decide(_ context.Context, id string, approve bool) (*apiv1.ApproveChangeSetResponse, error) {
 	f.record(fmt.Sprintf("decide %s %v", id, approve))
 	if !approve {

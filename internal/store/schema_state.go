@@ -557,6 +557,21 @@ var stateMigrations = []Migration{
 	{Version: 17, Name: "token proof keys", Up: execAll(
 		`ALTER TABLE tokens ADD COLUMN proof_pubkey BLOB CHECK (proof_pubkey IS NULL OR length(proof_pubkey) = 32)`,
 	)},
+	// Release 0.14 (F21 of the security review, question 150): the public keys of the passkeys in plain text; the
+	// state machine checks the passkey assertions of approvals with them.
+	{Version: 18, Name: "passkey keys", Up: func(ctx context.Context, tx *sql.Tx) error {
+		if err := execAll(`CREATE TABLE passkey_keys (
+			record_id     TEXT PRIMARY KEY REFERENCES credentials (id) ON DELETE CASCADE,
+			user_id       TEXT NOT NULL REFERENCES users (id),
+			credential_id BLOB NOT NULL UNIQUE CHECK (length(credential_id) BETWEEN 1 AND 1023),
+			public_key    BLOB NOT NULL CHECK (length(public_key) BETWEEN 1 AND 1023)
+		) STRICT`)(ctx, tx); err != nil {
+			return err
+		}
+		// The policy webauthn-high: a passkey also for the risk class high.
+		return looserCheck("networks", "CHECK (step_up_critical IN ('any', 'webauthn'))",
+			"CHECK (step_up_critical IN ('any', 'webauthn', 'webauthn-high'))")(ctx, tx)
+	}},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

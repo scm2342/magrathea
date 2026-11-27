@@ -176,34 +176,76 @@ func (p *Prepared) Propose(ctx context.Context, origin string) (string, error) {
 // Submit signs the change set and its approval with the effects of the review, and submits it. The session of the
 // client at this time is the step-up proof. A change set that needs more approvals returns *ProposedError.
 func (p *Prepared) Submit(ctx context.Context) (uint64, error) {
+	q, err := p.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return q.Submit(ctx, nil)
+}
+
+// PreparedSubmit is a signed change set with the approval of its author before the signature of the approval:
+// Challenge is the WebAuthn challenge of a passkey in the approval (F21 of the security review: the policy
+// webauthn).
+type PreparedSubmit struct {
+	c         *Client
+	cs        *signv1.Signed
+	body      *raftv1.Approval
+	challenge []byte
+}
+
+// Begin signs the change set and makes the approval of the author.
+func (p *Prepared) Begin(ctx context.Context) (*PreparedSubmit, error) {
 	c := p.c
 	user, err := c.User(ctx)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	now := c.Now()
 	id, err := c.NewID(ids.ChangeSet)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	cs, err := c.dev.Sign(ctx, sign.PurposeChangeSet, &raftv1.ChangeSet{Version: 1, Id: id, NetworkId: c.networkID,
 		BaseRevision: p.Base, Operations: p.ops, AuthorUserId: user, CreatedMs: now.UnixMilli(),
 		ExpiresMs: now.Add(ProposalLifetime).UnixMilli()}, c.Session)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	h := sha256.Sum256(cs.GetBody())
 	// The approval signs the effects of the review, with the session as the step-up proof (plans/19).
-	ap, err := c.dev.Sign(ctx, sign.PurposeApproval, &raftv1.Approval{Version: 1, ChangeSetHash: h[:], BaseRevision: p.Base,
+	body := &raftv1.Approval{Version: 1, ChangeSetHash: h[:], BaseRevision: p.Base,
 		EffectsHash: p.Effects.GetEffectsHash(), Decision: raftv1.Approval_DECISION_APPROVE, UserId: user,
-		TimeMs: now.UnixMilli(), Session: c.Session}, c.Session)
+		TimeMs: now.UnixMilli(), Session: c.Session}
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	ch := sha256.Sum256(raw)
+	return &PreparedSubmit{c: c, cs: cs, body: body, challenge: ch[:]}, nil
+}
+
+// Challenge is the WebAuthn challenge of the approval.
+func (q *PreparedSubmit) Challenge() []byte { return q.challenge }
+
+// Submit signs the approval (with the passkey assertion over Challenge; nil: none) and submits the change set.
+func (q *PreparedSubmit) Submit(ctx context.Context, assertion *raftv1.PasskeyAssertion) (uint64, error) {
+	c := q.c
+	body := proto.Clone(q.body).(*raftv1.Approval)
+	if assertion != nil {
+		raw, err := proto.Marshal(assertion)
+		if err != nil {
+			return 0, err
+		}
+		body.WebauthnAssertion = raw
+	}
+	ap, err := c.dev.Sign(ctx, sign.PurposeApproval, body, c.Session)
 	if err != nil {
 		return 0, err
 	}
 	var resp *connect.Response[apiv1.SubmitChangeSetResponse]
 	if err := c.change(ctx, func(s apiv1connect.ChangeServiceClient) error {
 		var err error
-		resp, err = s.SubmitChangeSet(ctx, connect.NewRequest(&apiv1.SubmitChangeSetRequest{ChangeSet: cs, Approvals: []*signv1.Signed{ap}}))
+		resp, err = s.SubmitChangeSet(ctx, connect.NewRequest(&apiv1.SubmitChangeSetRequest{ChangeSet: q.cs, Approvals: []*signv1.Signed{ap}}))
 		return err
 	}); err != nil {
 		return 0, fmt.Errorf("admin: change set: %w", err)
@@ -280,6 +322,29 @@ func (c *Client) BreakGlass(ctx context.Context, id string, root ed25519.Private
 }
 
 func (c *Client) decide(ctx context.Context, id string, approve bool, root ed25519.PrivateKey) (*apiv1.ApproveChangeSetResponse, error) {
+	p, err := c.PrepareDecision(ctx, id, approve)
+	if err != nil {
+		return nil, err
+	}
+	return p.submit(ctx, nil, root)
+}
+
+// PendingDecision is an approval or a rejection before its signature. Challenge is the WebAuthn challenge of a
+// passkey in the approval (F21 of the security review: the policy webauthn): the SHA-256 of the approval without the
+// assertion; the state machine computes the same.
+type PendingDecision struct {
+	c         *Client
+	body      *raftv1.Approval
+	Effects   *apiv1.Effects
+	challenge []byte
+}
+
+// Challenge is the WebAuthn challenge of the approval.
+func (p *PendingDecision) Challenge() []byte { return p.challenge }
+
+// PrepareDecision makes the approval (approve) or the rejection of a proposed change set (plans/19). The approval
+// signs the effects of the review now (Confirm shows them), with the session as the step-up proof.
+func (c *Client) PrepareDecision(ctx context.Context, id string, approve bool) (*PendingDecision, error) {
 	user, err := c.User(ctx)
 	if err != nil {
 		return nil, err
@@ -309,6 +374,29 @@ func (c *Client) decide(ctx context.Context, id string, approve bool, root ed255
 	body := &raftv1.Approval{Version: 1, ChangeSetHash: h[:], BaseRevision: cs.GetBaseRevision(),
 		EffectsHash: got.GetEffects().GetEffectsHash(), Decision: decision, UserId: user, TimeMs: c.Now().UnixMilli(),
 		Session: c.Session}
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	ch := sha256.Sum256(raw)
+	return &PendingDecision{c: c, body: body, Effects: got.GetEffects(), challenge: ch[:]}, nil
+}
+
+// Submit signs and sends the decision; assertion is the passkey over Challenge (nil: none).
+func (p *PendingDecision) Submit(ctx context.Context, assertion *raftv1.PasskeyAssertion) (*apiv1.ApproveChangeSetResponse, error) {
+	return p.submit(ctx, assertion, nil)
+}
+
+func (p *PendingDecision) submit(ctx context.Context, assertion *raftv1.PasskeyAssertion, root ed25519.PrivateKey) (*apiv1.ApproveChangeSetResponse, error) {
+	c := p.c
+	body := proto.Clone(p.body).(*raftv1.Approval)
+	if assertion != nil {
+		raw, err := proto.Marshal(assertion)
+		if err != nil {
+			return nil, err
+		}
+		body.WebauthnAssertion = raw
+	}
 	ap, err := c.dev.Sign(ctx, sign.PurposeApproval, body, c.Session)
 	if err != nil {
 		return nil, err
@@ -316,7 +404,7 @@ func (c *Client) decide(ctx context.Context, id string, approve bool, root ed255
 	req := &apiv1.ApproveChangeSetRequest{Approval: ap}
 	if root != nil {
 		rb := proto.Clone(body).(*raftv1.Approval)
-		rb.UserId, rb.Session = "", nil
+		rb.UserId, rb.Session, rb.WebauthnAssertion = "", nil, nil
 		if req.RootApproval, err = sign.SignMessage(sign.PurposeBreakGlass, rb, sign.NewEd25519Signer(root)); err != nil {
 			return nil, err
 		}

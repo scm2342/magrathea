@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"github.com/go-webauthn/webauthn/protocol/webauthncose"
 	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -199,8 +200,12 @@ func applySetOwnCredential(ctx context.Context, a *apply) error {
 		if err != nil {
 			return err
 		}
-		if policy == StepUpWebAuthn {
-			lack, err := adminsWithoutPasskey(ctx, a.tx, net.id)
+		keys, err := a.enabled(ctx, featurePasskeyApproval)
+		if err != nil {
+			return err
+		}
+		if needsPasskeys(policy) {
+			lack, err := adminsWithoutPasskey(ctx, a.tx, net.id, keys)
 			if err != nil {
 				return err
 			}
@@ -225,6 +230,9 @@ func applySetOwnCredential(ctx context.Context, a *apply) error {
 		}
 		if _, err := a.tx.ExecContext(ctx, `INSERT INTO credentials VALUES (?, ?, ?, ?, ?, NULL, 0)`, r.GetId(),
 			c.GetUserId(), r.GetType(), r.GetData(), now); err != nil {
+			return err
+		}
+		if err := storePasskeyKey(ctx, a, c.GetUserId(), r); err != nil {
 			return err
 		}
 	}
@@ -299,4 +307,33 @@ func applyRecordTOTPSteps(ctx context.Context, a *apply) error {
 		}
 	}
 	return nil
+}
+
+// storePasskeyKey keeps the public key of a new passkey in plain text (F21, question 150): with the gate, each new
+// passkey has it; the state machine checks the assertions of approvals with it. The node checked that it is the key
+// of the registration.
+func storePasskeyKey(ctx context.Context, a *apply, user string, r *raftv1.CredentialRecord) error {
+	if r.GetType() != "webauthn" {
+		return nil
+	}
+	on, err := a.enabled(ctx, featurePasskeyApproval)
+	if err != nil || !on {
+		return err
+	}
+	id, key := r.GetPasskeyCredentialId(), r.GetPasskeyPublicKey()
+	if len(id) == 0 || len(id) > 1023 || len(key) == 0 || len(key) > 1023 {
+		return reject("a passkey needs its credential ID and its public key in plain text")
+	}
+	if _, err := webauthncose.ParsePublicKey(key); err != nil {
+		return reject("the public key of the passkey: %v", err)
+	}
+	var n int
+	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM passkey_keys WHERE credential_id = ?`, id).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return reject("a passkey with this credential ID exists")
+	}
+	_, err = a.tx.ExecContext(ctx, `INSERT INTO passkey_keys VALUES (?, ?, ?, ?)`, r.GetId(), user, id, key)
+	return err
 }

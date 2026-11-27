@@ -150,7 +150,14 @@ settings and "add device".
   compromised node can make one. Thus, with `webauthn`, the approval of a critical change set also contains a passkey
   assertion over the approval (its hash is the challenge), and the FSM checks it with the public key of the passkey
   in the state. A new value of the setting also includes the risk class high. The assertion needs the browser (the
-  GUI, or a link that the CLI and the TUI show).
+  GUI, or a link that the CLI and the TUI show). Technical defaults (done): the field `Approval.webauthn_assertion`
+  has a `PasskeyAssertion`; the challenge is the SHA-256 of the deterministic encoding of the approval without it;
+  RP ID `localhost`, origin `http://localhost[:port]`, user verification; a new passkey has its credential ID and
+  public key in plain text (`CredentialRecord.passkey_*`, table `passkey_keys`, state migration 18; the node checks
+  them against the registration); a passkey of 0.12 or 0.13 must be registered again. A valid assertion is also the
+  step-up of that approval (one touch). The value `webauthn-high`. The GUI: "Approve with a passkey" on the review
+  page (the ceremony of the kind `approve`); the CLI and the TUI send the user to the GUI (no link yet). Feature gate
+  `check/passkey-approval`; without it, the step-up with a passkey of 0.12 applies.
 
 Security keys in the TUI and the CLI: The binary has no cgo, and CTAP through USB HID usually needs cgo. Thus,
 the TUI and the CLI use password + TOTP. For a passkey or a security key, `magrathea login --webauthn` opens the

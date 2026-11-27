@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"html/template"
 	"net/http"
 	"slices"
@@ -31,9 +32,18 @@ type review struct {
 	reject          bool   // a rejection: a step-up with each method, also without a passkey (F17)
 	passkeyDone     bool   // a passkey of this review did the step-up for stepUpFor
 	stepUpFor       []byte // the approval of an MCP proposal: a step-up for this change set, at each risk (F31)
-	run             func(ctx context.Context) (result, error)
-	created         time.Time
-	done            *result // after the confirmation: the result (the join text of "add device")
+	// passkeyApprove: the approval needs a passkey assertion over it (F21: the policy webauthn); pending is the
+	// approval of the ceremony, assertion its result.
+	passkeyApprove bool
+	changeID       string
+	pending        Decision
+	asserted       Asserted
+	assertion      *raftv1.PasskeyAssertion
+	// passkeyBegin makes the approval and returns its challenge (the ceremony of the kind approve).
+	passkeyBegin func(ctx context.Context) ([]byte, error)
+	run          func(ctx context.Context) (result, error)
+	created      time.Time
+	done         *result // after the confirmation: the result (the join text of "add device")
 }
 
 // result is the result of a review: the notice, or the join text of "add device".
@@ -105,6 +115,7 @@ type reviewPage struct {
 	StepUp          bool
 	PasskeyOnly     bool // the step-up only with a passkey (question 133)
 	ForChange       bool // the step-up is for this change set (an MCP proposal, F31)
+	PasskeyApprove  bool // the approval needs a passkey (F21)
 	Done            *doneView
 }
 
@@ -162,8 +173,8 @@ func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageData, rv *review, status int) {
 	p := &reviewPage{ID: rv.id, Title: rv.title, Note: rv.note, Risk: admin.RiskName(rv.effects),
-		StepUp:      rv.stepUpFor != nil || !rv.noStepUp && needsStepUp(rv.effects, d.Who, s.o.Now(), rv.reject),
-		ForChange:   rv.stepUpFor != nil,
+		StepUp:    !rv.passkeyApprove && (rv.stepUpFor != nil || !rv.noStepUp && needsStepUp(rv.effects, d.Who, s.o.Now(), rv.reject)),
+		ForChange: rv.stepUpFor != nil, PasskeyApprove: rv.passkeyApprove,
 		PasskeyOnly: !rv.reject && passkeyOnly(rv.effects, d.Who)}
 	lines := admin.ReviewLines(rv.effects)
 	for i, l := range lines {
@@ -203,7 +214,15 @@ func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if rv.stepUpFor != nil && rv.passkeyDone {
+		s.mu.Lock()
+		asserted := rv.assertion != nil
+		s.mu.Unlock()
+		if rv.passkeyApprove {
+			// F21: the passkey assertion over the approval is its step-up; the password form is not on the page.
+			if !asserted {
+				return errors.New("this approval needs a passkey: \"Approve with a passkey\"")
+			}
+		} else if rv.stepUpFor != nil && rv.passkeyDone {
 			// The passkey of this review did the step-up for the change set (webauthnFinish).
 		} else if rv.stepUpFor != nil || !rv.noStepUp && needsStepUp(rv.effects, who, s.o.Now(), rv.reject) {
 			if !rv.reject && passkeyOnly(rv.effects, who) {

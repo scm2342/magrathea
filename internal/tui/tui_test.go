@@ -828,8 +828,9 @@ func TestGroupUsers(t *testing.T) {
 	}
 }
 
-// TestPasskeyOnlyCritical: under auth.step_up.critical webauthn, the TUI does not ask for the password of a critical
-// change: it names magrathea login -webauthn (question 133; the TUI has no passkeys).
+// TestPasskeyOnlyCritical: under auth.step_up.critical webauthn, a critical change needs a passkey in the
+// approval (F21, question 150); the TUI has no passkeys: it names the web GUI and submits nothing, also after a
+// passkey login.
 func TestPasskeyOnlyCritical(t *testing.T) {
 	f := adminFake(t)
 	f.who.StepUpCritical = "webauthn"
@@ -838,15 +839,11 @@ func TestPasskeyOnlyCritical(t *testing.T) {
 	keys(t, m, "2", "j", "R")
 	wantScreen(t, m, "Revoke device laptop", "Review: risk critical")
 	keys(t, m, "y")
-	wantScreen(t, m, "needs a step-up with a passkey: run magrathea login -webauthn")
+	wantScreen(t, m, "needs a passkey in the approval", "approve it in magrathea gui")
+	f.session.StepUpAuth = []string{"webauthn"} // a passkey login is not enough
+	keys(t, m, "y")
+	wantScreen(t, m, "approve it in magrathea gui")
 	if f.submits != 0 || f.stepUps != 0 {
 		t.Fatalf("%d submits, %d step-ups", f.submits, f.stepUps)
-	}
-	f.session.StepUpAuth = []string{"webauthn"} // after magrathea login -webauthn
-	keys(t, m, "r")
-	keys(t, m, "R", "y")
-	wantScreen(t, m, "Revoke device laptop: applied")
-	if f.submits != 1 {
-		t.Fatalf("%d submits", f.submits)
 	}
 }

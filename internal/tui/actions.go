@@ -135,11 +135,9 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.notice = "Cancelled; nothing changed."
 		m.endPolicyEdit()
 	case "y":
-		if !r.noStep && !r.reject && r.effects.GetRiskClass() >= apiv1.RiskClass_RISK_CLASS_CRITICAL &&
-			m.data.who.GetStepUpCritical() == "webauthn" &&
-			!slices.Contains(m.data.who.GetSession().GetStepUpAuth(), "webauthn") {
-			// question 133: the TUI has no passkeys (no cgo); the GUI or magrathea login -webauthn does the step-up.
-			r.err = "this critical change needs a step-up with a passkey: run magrathea login -webauthn (or use magrathea gui), then y again"
+		if !r.noStep && !r.reject && passkeyApproval(m.data.who.GetStepUpCritical(), r.effects.GetRiskClass()) {
+			// Question 150 (F21): the approval itself needs a passkey assertion; the TUI has no passkeys (no cgo).
+			r.err = "this change needs a passkey in the approval (the policy of the network): approve it in magrathea gui"
 			return m, nil
 		}
 		if r.forCS != nil || !r.noStep && m.needsStepUp(r.effects) {
@@ -619,4 +617,11 @@ func changeSetFor(d *admin.Decoded, approve bool) []byte {
 	}
 	h := sha256.Sum256(d.GetChangeSet().GetBody())
 	return h[:]
+}
+
+// passkeyApproval reports whether the policy of the network needs a passkey in an approval of this risk class
+// (F21, question 150; the state machine checks it).
+func passkeyApproval(policy string, risk apiv1.RiskClass) bool {
+	return (policy == "webauthn" && risk >= apiv1.RiskClass_RISK_CLASS_CRITICAL) ||
+		(policy == "webauthn-high" && risk >= apiv1.RiskClass_RISK_CLASS_HIGH)
 }

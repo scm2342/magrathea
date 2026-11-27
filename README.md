@@ -880,6 +880,10 @@ TUI:
   totp recovery webauthn` (critical; `magrathea admin auth show` shows the setting). When each owner and admin has a
   passkey, `magrathea admin auth step-up-critical webauthn` (critical) makes the critical changes need a step-up
   with a passkey; the GUI then offers only the passkey for them, and the TUI asks for `magrathea login -webauthn`.
+  From release 0.14, the passkey is in the approval itself (a node can not make it): the GUI shows "Approve with a
+  passkey" on the review page; the CLI and the TUI send you to the GUI. `webauthn-high` also includes the high
+  changes. A passkey of 0.12 or 0.13 must be registered again for it (its public key goes into the state), and the
+  policy works so only when all nodes have 0.14.
 - `magrathea login -webauthn` logs in with a passkey from a terminal: it opens the login page of the GUI in the
   browser (`-no-browser`: it only prints the link) and stops after the login. The CLI, the TUI and the GUI then use
   this session.

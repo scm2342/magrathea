@@ -311,7 +311,7 @@ CREATE TABLE networks (
 			CHECK (credential_rotation_due IN (0, 1)), voter_management TEXT NOT NULL DEFAULT 'manual'
 			CHECK (voter_management IN ('manual', 'automatic')), voter_target INTEGER NOT NULL DEFAULT 3 CHECK (voter_target IN (3, 5)), max_replica_staleness_ms INTEGER NOT NULL DEFAULT 0
 			CHECK (max_replica_staleness_ms = -1 OR max_replica_staleness_ms = 0 OR max_replica_staleness_ms >= 3600000), otlp_endpoint TEXT NOT NULL DEFAULT '', unmanaged_max_lifetime_ms INTEGER NOT NULL DEFAULT 0
-			CHECK (unmanaged_max_lifetime_ms >= 0), node_routing INTEGER NOT NULL DEFAULT 0 CHECK (node_routing IN (0, 1)), step_up_critical TEXT NOT NULL DEFAULT 'any' CHECK (step_up_critical IN ('any', 'webauthn'))) STRICT;
+			CHECK (unmanaged_max_lifetime_ms >= 0), node_routing INTEGER NOT NULL DEFAULT 0 CHECK (node_routing IN (0, 1)), step_up_critical TEXT NOT NULL DEFAULT 'any' CHECK (step_up_critical IN ('any', 'webauthn', 'webauthn-high'))) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (
@@ -365,6 +365,14 @@ CREATE TABLE nodes (
 			state         TEXT NOT NULL CHECK (state IN ('active', 'removed')),
 			created_ms    INTEGER NOT NULL, credential_share_pubkey BLOB CHECK (length(credential_share_pubkey) = 32), strict_outbound INTEGER NOT NULL DEFAULT 0 CHECK (strict_outbound IN (0, 1)),
 			UNIQUE (network_id, name)
+		) STRICT;
+
+-- table passkey_keys
+CREATE TABLE passkey_keys (
+			record_id     TEXT PRIMARY KEY REFERENCES credentials (id) ON DELETE CASCADE,
+			user_id       TEXT NOT NULL REFERENCES users (id),
+			credential_id BLOB NOT NULL UNIQUE CHECK (length(credential_id) BETWEEN 1 AND 1023),
+			public_key    BLOB NOT NULL CHECK (length(public_key) BETWEEN 1 AND 1023)
 		) STRICT;
 
 -- table policies

@@ -52,7 +52,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureReservedAny, featureDecisionRoles,
 	featureHumanApproval, featureCleanAudit,
 	featureEnvelopeSeal, featureRatchet,
-	featureTokenProof}
+	featureTokenProof, featurePasskeyApproval}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
@@ -84,6 +84,9 @@ const (
 	featureRatchet = "gate/ratchet"
 	// featureTokenProof: a token has the public key from its value, and an enrollment needs its signature (F21).
 	featureTokenProof = "check/token-proof"
+	// featurePasskeyApproval: under the policy webauthn (webauthn-high), an approval contains a passkey assertion
+	// that the state machine checks; the passkeys have their public keys in plain text (F21, question 150).
+	featurePasskeyApproval = "check/passkey-approval"
 )
 
 // enabled reports whether all active nodes have the feature f.

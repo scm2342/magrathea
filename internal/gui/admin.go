@@ -248,7 +248,11 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 func (s *Server) change(w http.ResponseWriter, r *http.Request, back, title, note string, ops ...*raftv1.Operation) {
 	var effects *apiv1.Effects
 	var p Pending
+	var who *apiv1.WhoAmIResponse
 	err := s.do(r, func(ctx context.Context) (err error) {
+		if who, err = s.b.WhoAmI(ctx); err != nil {
+			return err
+		}
 		effects, p, err = s.b.Prepare(ctx, ops...)
 		return err
 	})
@@ -256,10 +260,42 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request, back, title, not
 		redirect(w, r, back, title+": "+err.Error())
 		return
 	}
-	id := s.addReview(&review{title: title, note: note, back: back, effects: effects,
-		run: func(ctx context.Context) (result, error) { return submitResult(ctx, title, p) }})
+	id := s.addReview(s.changeReview(&review{title: title, note: note, back: back, effects: effects}, title, p, who))
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 }
+
+// changeReview sets the run of a review of an own change set; under the policy webauthn for its risk class, the
+// approval waits for a passkey assertion (F21).
+func (s *Server) changeReview(rv *review, title string, p Pending, who *apiv1.WhoAmIResponse) *review {
+	pp, ok := p.(PasskeyPending)
+	if ok && passkeyApproval(who.GetStepUpCritical(), rv.effects.GetRiskClass()) {
+		rv.passkeyApprove = true
+		rv.passkeyBegin = func(ctx context.Context) ([]byte, error) {
+			a, err := pp.Begin(ctx)
+			if err != nil {
+				return nil, err
+			}
+			s.mu.Lock()
+			rv.asserted, rv.assertion = a, nil
+			s.mu.Unlock()
+			return a.Challenge(), nil
+		}
+	}
+	rv.run = func(ctx context.Context) (result, error) {
+		s.mu.Lock()
+		a, assertion := rv.asserted, rv.assertion
+		s.mu.Unlock()
+		if a != nil && assertion != nil {
+			return submitResult(ctx, title, submitFunc(func(ctx context.Context) (uint64, error) { return a.Submit(ctx, assertion) }))
+		}
+		return submitResult(ctx, title, p)
+	}
+	return rv
+}
+
+type submitFunc func(ctx context.Context) (uint64, error)
+
+func (f submitFunc) Submit(ctx context.Context) (uint64, error) { return f(ctx) }
 
 // submitResult signs and submits a prepared change set; a change that needs a second admin becomes a proposal.
 func submitResult(ctx context.Context, title string, p Pending) (result, error) {

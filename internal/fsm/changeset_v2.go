@@ -202,6 +202,10 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	if err != nil {
 		return settleWaiting, nil, err
 	}
+	passkeys, err := a.enabled(ctx, featurePasskeyApproval) // the assertion in the approval (F21)
+	if err != nil {
+		return settleWaiting, nil, err
+	}
 	c := &changeSet{apply: a, net: in.net, id: in.cs.GetId(), author: in.author, roles: roles, now: now, revision: in.current + 1}
 	rv, undo, reversible, err := c.runOperations(ctx, in.cs.GetOperations())
 	if err != nil {
@@ -220,19 +224,37 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 		if rv.Risk < RiskMedium {
 			break
 		}
+		// A passkey assertion over the approval (F21, with the gate) is the step-up of this approval: a session
+		// is signed by a node, the assertion by the passkey of the user.
+		asserted := false
+		if passkeys && len(ap.body.GetWebauthnAssertion()) > 0 {
+			if err := checkPasskeyAssertion(ctx, a, ap); err != nil {
+				if r := asRejection(err); r != nil {
+					return settleWaiting, nil, reject("approval %d: %s", i, r.reason)
+				}
+				return settleWaiting, nil, err
+			}
+			asserted = true
+		}
 		if ap.body.GetSession() == nil {
 			return settleWaiting, nil, reject("approval %d: risk %v needs a step-up (magrathea login -step-up)", i, rv.Risk)
 		}
-		if err := verifySession(ctx, a, ap.body.GetSession(), ap.user, ap.device, now, true); err != nil {
+		if err := verifySession(ctx, a, ap.body.GetSession(), ap.user, ap.device, now, !asserted); err != nil {
 			if r := asRejection(err); r != nil {
 				return settleWaiting, nil, reject("approval %d: risk %v needs a step-up: %s", i, rv.Risk, r.reason)
 			}
 			return settleWaiting, nil, err
 		}
-		if rv.Risk >= RiskCritical && policy == StepUpWebAuthn {
-			if err := passkeyStepUp(ap.body.GetSession()); err != nil {
-				r := asRejection(err)
-				return settleWaiting, nil, reject("approval %d: %s", i, r.reason)
+		if passkeyPolicy(policy, rv.Risk) && !asserted {
+			check := func() error { return passkeyStepUp(ap.body.GetSession()) }
+			if passkeys {
+				check = func() error { return checkPasskeyAssertion(ctx, a, ap) }
+			}
+			if err := check(); err != nil {
+				if r := asRejection(err); r != nil {
+					return settleWaiting, nil, reject("approval %d: %s", i, r.reason)
+				}
+				return settleWaiting, nil, err
 			}
 		}
 	}

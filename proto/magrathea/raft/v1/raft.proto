@@ -80,7 +80,7 @@ message Approval {
   Decision decision = 5;
   string user_id = 6;
   int64 time_ms = 7;
-  bytes webauthn_assertion = 8; // optional step-up
+  bytes webauthn_assertion = 8; // a PasskeyAssertion (release 0.14: the policy auth.step_up.critical webauthn)
   // The step-up proof of a medium, high or critical change set (ApplyChangeSet version 2, plans/19): the session
   // of the approver, signed by a node, with a step-up that is valid at the time of the command.
   magrathea.sign.v1.Signed session = 9;
@@ -632,6 +632,19 @@ message CredentialRecord {
   string id = 1; // crd_…
   string type = 2; // password, totp, recovery, webauthn
   bytes data = 3; // sealed box of CredentialSecret
+  // A passkey (type webauthn) also in plain text (release 0.14, F21 of plan 30): the state machine checks the
+  // passkey assertions of approvals with it. Not secret.
+  bytes passkey_credential_id = 4;
+  bytes passkey_public_key = 5; // COSE
+}
+
+// A WebAuthn assertion in Approval.webauthn_assertion (release 0.14, F21 of plan 30, question 150). Its challenge
+// is the SHA-256 of the deterministic encoding of the approval without the field webauthn_assertion.
+message PasskeyAssertion {
+  bytes credential_id = 1;
+  bytes authenticator_data = 2;
+  bytes client_data_json = 3;
+  bytes signature = 4;
 }
 
 // The content of an encrypted credential record.

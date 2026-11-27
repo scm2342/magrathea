@@ -1,6 +1,7 @@
 package fsm
 
 import (
+	"github.com/scm2342/magrathea/internal/passkeytest"
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -36,7 +37,15 @@ func (n *adminNet) credential(session *signv1.Signed, edit func(*raftv1.Credenti
 	t.Helper()
 	c := &raftv1.CredentialChange{Version: 1, UserId: n.owner.user, DeviceId: n.owner.device, Session: session, CreatedMs: n.now}
 	for _, ty := range types {
-		c.Records = append(c.Records, &raftv1.CredentialRecord{Id: newID(t, ids.Credential, n.f.now), Type: ty, Data: []byte("sealed " + ty)})
+		r := &raftv1.CredentialRecord{Id: newID(t, ids.Credential, n.f.now), Type: ty, Data: []byte("sealed " + ty)}
+		if ty == "webauthn" { // a passkey has its public key in plain text (F21); the edit can remove it
+			k, err := passkeytest.New()
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.PasskeyCredentialId, r.PasskeyPublicKey = k.ID, k.COSE()
+		}
+		c.Records = append(c.Records, r)
 	}
 	if edit != nil {
 		edit(c)

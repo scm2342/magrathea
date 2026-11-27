@@ -296,9 +296,12 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 			out = append(out, "authentication methods: "+strings.Join(v.SetAuthMethods.GetMethods(), ", ")+
 				"; a method that is turned off loses the credentials of all users (plans/13)")
 		case *raftv1.Operation_SetStepUpCritical:
-			if v.SetStepUpCritical.GetPolicy() == StepUpWebAuthn {
+			switch v.SetStepUpCritical.GetPolicy() {
+			case StepUpWebAuthn:
 				out = append(out, "critical changes need a step-up with a passkey; each owner and admin needs a passkey")
-			} else {
+			case StepUpWebAuthnHigh:
+				out = append(out, "high and critical changes need a passkey in the approval; each owner and admin needs a passkey")
+			default:
 				out = append(out, "critical changes accept a step-up with the password and TOTP again")
 			}
 		case *raftv1.Operation_SetNodeRouting:

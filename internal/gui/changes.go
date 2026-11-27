@@ -145,36 +145,67 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 		title = "Reject change set " + id
 	}
 	b := s.b
-	rid := s.addReview(&review{title: title, back: back, effects: d.GetEffects(), noStepUp: !approve && d.CS.GetAuthorUserId() == who.GetUserId(),
-		reject: !approve, stepUpFor: changeSetFor(d, approve),
+	rv := &review{title: title, back: back, effects: d.GetEffects(), noStepUp: !approve && d.CS.GetAuthorUserId() == who.GetUserId(),
+		reject: !approve, stepUpFor: changeSetFor(d, approve), changeID: id,
+		passkeyApprove: approve && passkeyApproval(who.GetStepUpCritical(), d.GetEffects().GetRiskClass()),
 		note: fmt.Sprintf("By %s; %s (the page Changes shows them).", loginOf(users)(d.CS.GetAuthorUserId()),
 			plural(len(d.CS.GetOperations()), "operation", "operations")),
-		run: func(ctx context.Context) (result, error) {
-			resp, err := b.Decide(ctx, id, approve)
-			if err != nil {
-				return result{}, err
-			}
-			switch resp.GetState() {
-			case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
-				res := result{notice: fmt.Sprintf("%s: applied, revision %d.", title, resp.GetRevision())}
-				// A join token of an MCP proposal: its value is on this device; show the join text (plans/22).
-				for _, op := range d.CS.GetOperations() {
-					if t := op.GetCreateToken(); t != nil {
-						if text, ok := b.JoinTexts(ctx, d)[t.GetId()]; ok {
-							res.joinText, res.mode = text, t.GetApprovalMode()
-							break
-						}
+	}
+	rv.run = func(ctx context.Context) (result, error) {
+		s.mu.Lock()
+		pending, assertion := rv.pending, rv.assertion
+		s.mu.Unlock()
+		var resp *apiv1.ApproveChangeSetResponse
+		var err error
+		if pending != nil && assertion != nil {
+			resp, err = pending.Submit(ctx, assertion) // the approval of the passkey ceremony (F21)
+		} else {
+			resp, err = b.Decide(ctx, id, approve)
+		}
+		if err != nil {
+			return result{}, err
+		}
+		switch resp.GetState() {
+		case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
+			res := result{notice: fmt.Sprintf("%s: applied, revision %d.", title, resp.GetRevision())}
+			// A join token of an MCP proposal: its value is on this device; show the join text (plans/22).
+			for _, op := range d.CS.GetOperations() {
+				if t := op.GetCreateToken(); t != nil {
+					if text, ok := b.JoinTexts(ctx, d)[t.GetId()]; ok {
+						res.joinText, res.mode = text, t.GetApprovalMode()
+						break
 					}
 				}
-				return res, nil
-			case apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED:
-				return result{notice: title + ": rejected."}, nil
-			case apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING:
-				return result{notice: title + ": approved; the cluster manifest waits for the signatures of the voter nodes."}, nil
 			}
-			return result{notice: title + ": recorded; it waits for more approvals."}, nil
-		}})
+			return res, nil
+		case apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED:
+			return result{notice: title + ": rejected."}, nil
+		case apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING:
+			return result{notice: title + ": approved; the cluster manifest waits for the signatures of the voter nodes."}, nil
+		}
+		return result{notice: title + ": recorded; it waits for more approvals."}, nil
+	}
+	if rv.passkeyApprove {
+		rv.passkeyBegin = func(ctx context.Context) ([]byte, error) {
+			p, err := b.PrepareDecision(ctx, id, true)
+			if err != nil {
+				return nil, err
+			}
+			s.mu.Lock()
+			rv.pending, rv.assertion = p, nil
+			s.mu.Unlock()
+			return p.Challenge(), nil
+		}
+	}
+	rid := s.addReview(rv)
 	http.Redirect(w, r, "/review/"+rid, http.StatusSeeOther)
+}
+
+// passkeyApproval reports whether the policy of the network needs a passkey in an approval of this risk class
+// (F21, question 150; the state machine checks it).
+func passkeyApproval(policy string, risk apiv1.RiskClass) bool {
+	return (policy == "webauthn" && risk >= apiv1.RiskClass_RISK_CLASS_CRITICAL) ||
+		(policy == "webauthn-high" && risk >= apiv1.RiskClass_RISK_CLASS_HIGH)
 }
 
 // ---- Policy (plans/17): the text, and the edit in the browser instead of $EDITOR (plans/29).
@@ -210,7 +241,11 @@ func (s *Server) policyEditPost(w http.ResponseWriter, r *http.Request) {
 	var effects *apiv1.Effects
 	var p Pending
 	var prepErr error
+	var who *apiv1.WhoAmIResponse
 	err := s.do(r, func(ctx context.Context) (err error) {
+		if who, err = s.b.WhoAmI(ctx); err != nil {
+			return err
+		}
 		if cur, err = s.b.Policy(ctx); err != nil {
 			return err
 		}
@@ -237,10 +272,8 @@ func (s *Server) policyEditPost(w http.ResponseWriter, r *http.Request) {
 		s.pages.renderStatus(w, r, "policy", d, http.StatusUnprocessableEntity)
 		return
 	}
-	id := s.addReview(&review{title: "Set the policy", back: "/policy", effects: effects,
-		run: func(ctx context.Context) (result, error) {
-			return submitResult(ctx, "Set the policy", p)
-		}})
+	id := s.addReview(s.changeReview(&review{title: "Set the policy", back: "/policy", effects: effects}, "Set the policy",
+		p, who))
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 }
 

@@ -3,6 +3,8 @@ package gui
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -110,6 +112,47 @@ func TestApproveProposalStepUpFor(t *testing.T) {
 	}
 	e.req("POST", loc, url.Values{"action": {"apply"}, "password": {"pw"}, "code": {"123456"}}, nil)
 	if !e.f.called(fmt.Sprintf("stepup-for %x", h)) || !e.f.called("decide chg_1 true") {
+		t.Fatalf("calls %v", e.f.calls)
+	}
+}
+
+// TestPasskeyApproval (F21, question 150): under the policy webauthn-high, the approval of a high proposal needs a
+// passkey assertion over the approval: the review shows only the passkey button; the ceremony of the kind approve
+// gets the challenge of the approval; the apply submits the approval with the assertion.
+func TestPasskeyApproval(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.stepUpPolicy = "webauthn-high" // the fake proposal chg_1 is high
+	w := e.req("POST", "/changes/chg_1/approve", url.Values{}, nil)
+	loc := w.Header().Get("Location")
+	rid := strings.TrimPrefix(loc, "/review/")
+	rev := e.req("GET", loc, nil, nil).Body.String()
+	if !strings.Contains(rev, `data-passkey="approve"`) || strings.Contains(rev, `name="password"`) {
+		t.Fatalf("review: %s", rev)
+	}
+	// Without the assertion, the apply is refused.
+	if w := e.req("POST", loc, url.Values{"action": {"apply"}}, nil); e.f.called("decide chg_1 true") {
+		t.Fatalf("applied without a passkey: %d", w.Code)
+	}
+	begin := e.postJSON("/webauthn/begin", map[string]any{"kind": "approve", "review": rid})
+	var b struct {
+		ID      string `json:"id"`
+		Options struct {
+			Challenge, RpID string
+		} `json:"options"`
+	}
+	if err := json.Unmarshal(begin.Body.Bytes(), &b); err != nil || b.Options.RpID != "localhost" ||
+		b.Options.Challenge != base64.RawURLEncoding.EncodeToString([]byte("challenge of chg_1")) {
+		t.Fatalf("begin: %s", begin.Body)
+	}
+	resp := map[string]any{"rawId": base64.RawURLEncoding.EncodeToString([]byte{0xab, 0xcd}), "response": map[string]any{
+		"authenticatorData": "AAAA", "clientDataJSON": "e30", "signature": "AQ"}}
+	if fin := e.postJSON("/webauthn/finish", map[string]any{"id": b.ID, "response": resp, "next": loc}); fin.Code != http.StatusOK {
+		t.Fatalf("finish: %d %s", fin.Code, fin.Body)
+	}
+	e.req("POST", loc, url.Values{"action": {"apply"}}, nil)
+	if !e.f.called("prepare chg_1 true") || !e.f.called("assertion abcd") || !e.f.called("decide chg_1 true") {
 		t.Fatalf("calls %v", e.f.calls)
 	}
 }

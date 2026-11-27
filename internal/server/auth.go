@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/base64"
@@ -448,6 +449,12 @@ func (a *authService) SetOwnCredential(ctx context.Context, req *connect.Request
 			}
 			if err := a.verifyRegistration(ctx, c, req.Msg.GetWebauthnRegistration(), sec.GetWebauthn()); err != nil {
 				return nil, err
+			}
+			// The public key in plain text (F21): the same as in the record (which the registration checked).
+			if (len(r.GetPasskeyCredentialId()) > 0 || len(r.GetPasskeyPublicKey()) > 0) &&
+				(!bytes.Equal(r.GetPasskeyCredentialId(), sec.GetWebauthn().GetCredentialId()) ||
+					!bytes.Equal(r.GetPasskeyPublicKey(), sec.GetWebauthn().GetPublicKey())) {
+				return nil, invalid("the plain passkey key is not the key of the record")
 			}
 		default:
 			return nil, invalid("record type")

@@ -60,7 +60,16 @@ func (b guiBackend) Prepare(ctx context.Context, ops ...*raftv1.Operation) (*api
 	if err != nil {
 		return nil, nil, err
 	}
-	return p.Effects, p, nil
+	return p.Effects, guiPrepared{p}, nil
+}
+
+// guiPrepared is an admin.Prepared that can also wait for a passkey assertion (gui.PasskeyPending, F21).
+type guiPrepared struct{ *admin.Prepared }
+
+func (p guiPrepared) Begin(ctx context.Context) (gui.Asserted, error) { return p.Prepared.Begin(ctx) }
+
+func (b guiBackend) PrepareDecision(ctx context.Context, id string, approve bool) (gui.Decision, error) {
+	return b.Client.PrepareDecision(ctx, id, approve)
 }
 
 // guiMain runs `magrathea gui` (plans/29): the local web GUI on the loopback addresses.

@@ -63,6 +63,8 @@ type Backend interface {
 	Policy(ctx context.Context) (*apiv1.GetPolicyResponse, error)
 	// Decide approves or rejects a proposed change set (ApproveChangeSet).
 	Decide(ctx context.Context, id string, approve bool) (*apiv1.ApproveChangeSetResponse, error)
+	// PrepareDecision makes an approval whose passkey assertion comes later (F21: the policy webauthn).
+	PrepareDecision(ctx context.Context, id string, approve bool) (Decision, error)
 	// JoinTexts returns the join texts of the tokens of the change set whose values are on this device (an MCP
 	// proposal of this user, plans/22).
 	JoinTexts(ctx context.Context, d *admin.Decoded) map[string]string
@@ -75,6 +77,23 @@ type Backend interface {
 	RegisterPasskey(ctx context.Context, name string, challenge *signv1.Signed, response []byte) error
 	RemovePasskey(ctx context.Context, id string) error
 	OwnCredentials(ctx context.Context) ([]*apiv1.OwnCredential, error)
+}
+
+// Asserted is an own change set whose approval gets a passkey assertion (admin.PreparedSubmit, F21).
+type Asserted interface {
+	Challenge() []byte
+	Submit(ctx context.Context, assertion *raftv1.PasskeyAssertion) (uint64, error)
+}
+
+// PasskeyPending is a Pending that can wait for a passkey assertion in its approval (the policy webauthn).
+type PasskeyPending interface {
+	Begin(ctx context.Context) (Asserted, error)
+}
+
+// Decision is an approval before its signature, with the challenge of its passkey (admin.PendingDecision).
+type Decision interface {
+	Challenge() []byte
+	Submit(ctx context.Context, assertion *raftv1.PasskeyAssertion) (*apiv1.ApproveChangeSetResponse, error)
 }
 
 // Pending is a change set after the review of the node and before the signature (admin.Prepared).
