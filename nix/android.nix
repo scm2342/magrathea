@@ -375,6 +375,13 @@
                 sleep 1
               done
               echo "booted after $i s"
+              # sys.boot_completed can come before the network of the emulator has a route ("network is
+              # unreachable"): wait until the emulator reaches the build host.
+              for i in $(seq 120); do
+                adb shell ping -c 1 -W 1 10.0.2.2 > /dev/null 2>&1 && break
+                sleep 1
+              done
+              echo "network after $i s"
               adb install ${androidApk}/magrathea-debug.apk
               adb shell appops set io.github.scm2342.magrathea ACTIVATE_VPN allow
               test() { adb shell am start -W -n io.github.scm2342.magrathea/.TestActivity "$@" > /dev/null; }
@@ -391,6 +398,7 @@
                 adb logcat -d -s Magrathea | grep -q "test: joined" && break
                 adb logcat -d -s Magrathea | grep "test: failed" | grep -q "dial tcp" || break
                 echo "join: a TCP connect failed (try $try)"
+                sleep 5
               done
               adb logcat -d -s Magrathea | grep "test: joined" || fail "the join"
 
