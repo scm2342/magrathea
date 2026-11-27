@@ -7,9 +7,10 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
 
 ## Decisions (questions 131 to 137)
 
-- 131: three releases. **0.11** the local web GUI; **0.12** passkeys; **0.15** (first planned as 0.13) the Android
-  admin functions, the debug mode and `auto-restricted`; releases 0.13 and 0.14 fix the findings of the security
-  review (plan 30; questions 142, 147). The exit test of the phase comes after 0.15.
+- 131: three releases. **0.11** the local web GUI; **0.12** passkeys; **0.16** (first planned as 0.13, then 0.15)
+  the Android admin functions, the debug mode and `auto-restricted`; releases 0.13 and 0.14 fix the findings of the
+  security review (plan 30; questions 142, 147); **0.15** has all admin functions in the web GUI (question 157).
+  The exit test of the phase comes after 0.16.
 - 132: the web GUI is pages that the Go server makes (`html/template`), with a small JavaScript file of our own and
   no JavaScript toolchain (ADR-0041; supersedes question 10).
 - 133: the network setting `auth.step_up.critical` = `any` (default: password + TOTP or a passkey) or `webauthn`
@@ -156,6 +157,29 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
 
 - 0.12: passkeys: the registration and the login in the web GUI (RP ID `localhost`), `magrathea login --webauthn`,
   `auth.methods` with `webauthn`, the step-up setting (question 133). Android: with Phase 7 (question 139).
-- 0.15 (was 0.13; plan 30, questions 142, 147): the Android admin functions (question 134), the debug mode on Linux
-  and Android with the queries in the CLI, the TUI, the GUI and MCP (plan 11; the role `debugger`, the consent of
-  the user for MCP, questions 143, 144, 146), `auto-restricted` (questions 136, 145).
+- 0.15 (question 157): all admin functions in the web GUI (refer to the section of 0.15).
+- 0.16 (was 0.13, then 0.15; plan 30, questions 142, 147, 157): the Android admin functions (question 134), the
+  debug mode on Linux and Android with the queries in the CLI, the TUI, the GUI and MCP (plan 11; the role
+  `debugger`, the consent of the user for MCP, questions 143, 144, 146), `auto-restricted` (questions 136, 145).
+
+## Release 0.15: all admin functions in the web GUI (decision of the user, 2026-11-27; question 157)
+
+The exit of Phase 6 (05) is "an admin can do all tasks without the CLI". The web GUI of 0.11 has the functions of
+the TUI; the other admin functions are only in the CLI. They come into the GUI in two steps, in release 0.15
+(after 0.14; the other functions of this plan move to 0.16):
+
+1. **The daily admin work, on the normal pages:** profiles and join tokens (all options of `token create`), users
+   (create, roles), DNS records, routes, exit nodes and their offers, the client settings in their layers, the
+   revisions with rollback, and rebase of a proposal in conflict.
+2. **"Advanced"** (a section of its own, behind a warning): the server nodes (add, promote, demote, remove,
+   groups, strict outbound, routing, credential nodes, settings, the recommendation), the authentication settings
+   (`auth methods`, `step-up-critical`, `step-up-each-change`) and the unmanaged devices.
+
+- "Advanced" is ease of use, not a control: the server nodes check the roles, the risk class, the step-up, the
+  four-eyes rule and the passkey approval of each change, from each frontend (ADR-0014). The GUI shows each change
+  with the same review page as today.
+- Not in the GUI: the commands on a server node itself (`server init`, `prepare-join`, `join`, `recover`,
+  `rejoin`, `revoke-local`), the offline root key (break-glass and `-root-key`: a file that stays offline; the GUI
+  shows the CLI command), and `monitor serve`. A change that needs the root key shows the command of the CLI.
+- Each new form uses the actions of `internal/admin` that the CLI uses; the VM test `gui` gets each page.
+

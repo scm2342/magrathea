@@ -218,9 +218,9 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   test on phones is open.
 
 ## Phase 6 – Frontends on more devices
-- Plan 29 (questions 131 to 137): release 0.11 the local web GUI, 0.12 passkeys, 0.15 the Android admin functions,
-  the debug mode and `auto-restricted` (moved from 0.13: releases 0.13 and 0.14 fix the findings of the security
-  review, plan 30, questions 142 and 147).
+- Plan 29 (questions 131 to 137): release 0.11 the local web GUI, 0.12 passkeys, 0.15 all admin functions in the
+  web GUI (question 157), 0.16 the Android admin functions, the debug mode and `auto-restricted` (moved from 0.13:
+  releases 0.13 and 0.14 fix the findings of the security review, plan 30, questions 142 and 147).
 - Local web GUI: `magrathea gui` (local web server on `127.0.0.1`, pages from the Go server, ADR-0041), with the
   admin and client functions of the TUI (ADR-0025).
 - Passkeys and security keys for local users in the local web GUI (release 0.12). Passkeys on Android: Phase 7
@@ -229,7 +229,8 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - Android approver functions: list of pending devices, approve or deny, show "add device" QR codes.
 - Debug mode for clients (opt-in), with control in all UIs and MCP debug tools (refer to 11).
 - Mode `auto-restricted`.
-- **Exit:** An admin can do all tasks without the CLI.
+- **Exit:** An admin can do all tasks without the CLI. The web GUI gets all admin functions in two steps (the daily
+  admin work, then "Advanced"; plan 29, question 157) in release 0.15.
 - Release 0.11 (plan 29): done. `magrathea gui` (`internal/gui`): the local web server (the single-use secret, the
   cookie, the Host and Origin checks, a strict CSP), This device, the login, add device, the pages of the TUI with
   their actions, the review and step-up, the proposals, the policy edit; the VM test `gui` with headless Chromium.

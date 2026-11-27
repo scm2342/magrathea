@@ -2,7 +2,8 @@
 
 The security review of release 0.11.0 (`assessment/`, not in git; 2026-11-27, commit fe2fc15) found 46 points: 3 high,
 24 medium, 19 low. Release 0.13 fixes groups A and B (decision of the user, 2026-11-27). The features that plan 29 had
-for 0.13 (the Android admin functions, the debug mode, `auto-restricted`) move to release 0.14. The user does not
+for 0.13 (the Android admin functions, the debug mode, `auto-restricted`) move to release 0.16 (questions 142 and
+157; 0.14 has groups C, D and E, 0.15 the admin functions in the web GUI). The user does not
 follow the recommendation of the review to stop the work on features; the fixes of groups A and B come first.
 
 ## Rules
@@ -84,7 +85,7 @@ follow the recommendation of the review to stop the work on features; the fixes 
 
 ## Release 0.14: groups C, D, E of the review (questions 142 and 147)
 
-Decision of the user: all three groups in release 0.14, before the functions of plan 29 (0.15). The decisions of the
+Decision of the user: all three groups in release 0.14, before the functions of plan 29 (0.15 and 0.16). The decisions of the
 concept are questions 148 to 155 (ADR-0043 to ADR-0046); the other fixes are technical defaults. Each new check of
 the FSM is behind a feature gate; a new gate stays on (the ratchet, question 152).
 

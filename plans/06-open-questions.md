@@ -435,3 +435,9 @@ with the context.
      [-server]` already stops the units and removes the state and the users (a server node asks for the name of the
      network; VM test `plain-systemd`). The state of `magrathea up` has no command: `magrathea down`, then
      `rm -r ~/.local/state/magrathea` (doc/installation.md).
+
+### Questions of the admin functions in the web GUI (29)
+
+157. ~~The release of the admin functions in the web GUI~~ (29, 05): **Decision (2026-11-27):** the user wants them,
+     in two steps (the daily admin work, then "Advanced"), in release 0.15, right after 0.14; the functions of
+     plan 29 (the Android admin functions, the debug mode, `auto-restricted`) move to 0.16.
