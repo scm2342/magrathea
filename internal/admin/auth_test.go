@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -100,6 +101,7 @@ func ownerNodeOpts(t *testing.T, root sign.Signer, edit func(*servernode.RunOpti
 	case <-time.After(60 * time.Second):
 		t.Fatal("the server node did not become the leader")
 	}
+	waitReport(t, dir)
 	adir := t.TempDir()
 	a := agent.New(agent.Options{Dir: adir, NebulaSocket: filepath.Join(adir, "neb.sock"), Log: quiet})
 	if _, err := a.Join(context.Background(), res.JoinText, "laptop", "linux", func(agent.Confirmation) bool { return true }); err != nil {
@@ -107,6 +109,26 @@ func ownerNodeOpts(t *testing.T, root sign.Signer, edit func(*servernode.RunOpti
 	}
 	return &firstNode{c: newClient(t, a, "alice"), addr: addr, fingerprint: hex.EncodeToString(res.Network.Fingerprint), dir: dir,
 		stop: stop}
+}
+
+// waitReport waits until the node of dir reported its features (plans/23): before, the feature gate refuses the
+// operations of newer releases (for example a token with a proof key, F21), as in a real network.
+func waitReport(t *testing.T, dir string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "state.db")+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		var n int
+		if db.QueryRow(`SELECT count(*) FROM node_versions`).Scan(&n) == nil && n > 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the node did not report its features")
+		}
+	}
 }
 
 func newClient(t *testing.T, a *agent.Agent, osUser string) *Client {
