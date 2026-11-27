@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -345,10 +347,16 @@ func TestRestoreRefusesOtherFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := n.adapter.Restore(f); !errors.Is(err, store.ErrWrongFile) {
+	// From another node: a plain database file (the snapshot of a release before 0.13) can not be checked.
+	if err := n.adapter.Restore(f); !errors.Is(err, ErrSnapshotRefused) {
 		t.Errorf("err = %v", err)
 	}
-	if err := n.adapter.Restore(ioNopCloser{strings.NewReader("not sqlite")}); err == nil {
+	// The own snapshot (the start after a power loss): an older format is read, but not a database of another kind.
+	f, _ = os.Open(local)
+	if err := n.adapter.restore(f, false); !errors.Is(err, store.ErrWrongFile) {
+		t.Errorf("err = %v", err)
+	}
+	if err := n.adapter.Restore(ioNopCloser{strings.NewReader("not sqlite, and long enough")}); err == nil {
 		t.Error("garbage restored")
 	}
 }
@@ -471,3 +479,105 @@ func TestCheckpoints(t *testing.T) {
 	}
 }
 
+// TestSnapshotChecked (ADR-0042, F16): a node restores the snapshot of another node only with the checkpoint that
+// the voters attest; a changed checkpoint is refused, and the state stays as it was.
+func TestSnapshotChecked(t *testing.T) {
+	ctx := context.Background()
+	var mu sync.Mutex
+	attested := map[uint64][32]byte{}
+	testCheckpointEvery = 4
+	testOnCheckpoint = func(i uint64, h [32]byte) {
+		mu.Lock()
+		defer mu.Unlock()
+		attested[i] = h
+	}
+	defer func() { testCheckpointEvery, testOnCheckpoint = 0, nil }()
+	a := mustStart(t, t.TempDir(), true, nil)
+	defer a.stop(t)
+	for i := range 10 {
+		a.apply(t, junk(i))
+	}
+	applied, _, err := a.adapter.fsm.AppliedIndex(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapPath := filepath.Join(t.TempDir(), "s.snap")
+	if err := a.adapter.writeSnapshot(snapPath, applied); err != nil {
+		t.Fatal(err)
+	}
+	snap, _ := os.ReadFile(snapPath)
+	cpIndex := binary.BigEndian.Uint64(snap[len(snapshotMagic):])
+	if cpIndex == 0 {
+		t.Fatal("no checkpoint in the snapshot")
+	}
+
+	b := mustStart(t, t.TempDir(), true, nil)
+	defer b.stop(t)
+	b.apply(t, junk(100))
+	before, _ := fsm.StateHash(ctx, b.db)
+	check := func(_ context.Context, _ *sql.DB, index uint64, h [32]byte) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if attested[index] != h {
+			return errors.New("the voters attest another state hash")
+		}
+		return nil
+	}
+
+	// No check on the node: refused.
+	if err := b.adapter.Restore(io.NopCloser(bytes.NewReader(snap))); !errors.Is(err, ErrSnapshotRefused) {
+		t.Fatalf("a snapshot without a check: %v", err)
+	}
+	b.adapter.checkSnapshot = check
+
+	// A changed checkpoint: one more row in the state of the checkpoint.
+	forged := forgeCheckpoint(t, snap)
+	if err := b.adapter.Restore(io.NopCloser(bytes.NewReader(forged))); !errors.Is(err, ErrSnapshotRefused) ||
+		!strings.Contains(err.Error(), "another state hash") {
+		t.Fatalf("a forged checkpoint: %v", err)
+	} else {
+		t.Logf("refused: %v", err)
+	}
+	if after, _ := fsm.StateHash(ctx, b.db); after != before {
+		t.Fatal("the state changed with a refused snapshot")
+	}
+
+	// The real snapshot: the same state as on a.
+	if err := b.adapter.Restore(io.NopCloser(bytes.NewReader(snap))); err != nil {
+		t.Fatalf("the real snapshot: %v", err)
+	}
+	ha, _ := fsm.StateHash(ctx, a.db)
+	hb, _ := fsm.StateHash(ctx, b.db)
+	if ha != hb {
+		t.Fatal("the state after the restore is not the state of the sender")
+	}
+}
+
+// forgeCheckpoint returns the snapshot with a row added to the state of its checkpoint.
+func forgeCheckpoint(t *testing.T, snap []byte) []byte {
+	t.Helper()
+	off := len(snapshotMagic) + 8
+	size := binary.BigEndian.Uint64(snap[off:])
+	cp := snap[off+8 : off+8+int(size)]
+	rest := snap[off+8+int(size):]
+	path := filepath.Join(t.TempDir(), "cp.db")
+	if err := os.WriteFile(path, cp, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(context.Background(), path, store.KindState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO command_rejections VALUES (999999, 1, 1, 'nod_evil', 'forged')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	b, _ := os.ReadFile(path)
+	out := append([]byte{}, snap[:off]...)
+	out = binary.BigEndian.AppendUint64(out, uint64(len(b)))
+	out = append(out, b...)
+	return append(out, rest...)
+}

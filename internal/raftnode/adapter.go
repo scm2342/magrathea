@@ -18,7 +18,6 @@ import (
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/raft"
 	"github.com/scm2342/magrathea/internal/fsm"
-	"github.com/scm2342/magrathea/internal/store"
 )
 
 // ErrHalted means that the state machine stopped at an entry (fsm.ErrUnknownCommand or a database failure). The
@@ -48,6 +47,8 @@ type adapter struct {
 
 	checkpointDir string                                 // the copies of the last checkpoints (ADR-0042)
 	onCheckpoint  func(index uint64, stateHash [32]byte) // may be nil
+	logs          raft.LogStore                          // the entries of a snapshot
+	checkSnapshot func(ctx context.Context, checkpoint *sql.DB, index uint64, stateHash [32]byte) error
 }
 
 // keepCheckpoints is the number of checkpoint copies that a node keeps.
@@ -182,62 +183,33 @@ func (a *adapter) Apply(l *raft.Log) any {
 	return response{res: res}
 }
 
-// Snapshot copies the state database (VACUUM INTO). It refuses after a fatal error: a snapshot would tell raft that
-// the entry that stopped the state machine is applied.
+// Snapshot writes the snapshot of ADR-0042: the last checkpoint and the entries after it. It refuses after a fatal
+// error: a snapshot would tell raft that the entry that stopped the state machine is applied.
 func (a *adapter) Snapshot() (raft.FSMSnapshot, error) {
 	if err := a.haltErr(); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrHalted, err)
 	}
-	f, err := os.CreateTemp(a.tmpDir, "snapshot-*.db")
+	applied, _, err := a.fsm.AppliedIndex(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.CreateTemp(a.tmpDir, "snapshot-*.snap")
 	if err != nil {
 		return nil, err
 	}
 	path := f.Name()
 	f.Close()
-	os.Remove(path) // VACUUM INTO needs a file that does not exist
-	if _, err := a.db.Exec(`VACUUM INTO ?`, path); err != nil {
+	os.Remove(path)
+	if err := a.writeSnapshot(path, applied); err != nil {
 		os.Remove(path)
 		return nil, err
 	}
 	return &snapshot{path: path}, nil
 }
 
-// Restore replaces the state with the snapshot. The snapshot file is opened as a state database (which checks the
-// kind and migrates an older schema; a newer schema is refused), then all tables are copied into the live database
-// in one transaction. The live *sql.DB stays the same for its other users.
-func (a *adapter) Restore(rc io.ReadCloser) error {
-	defer rc.Close()
-	f, err := os.CreateTemp(a.tmpDir, "restore-*.db")
-	if err != nil {
-		return err
-	}
-	path := f.Name()
-	defer func() {
-		for _, s := range []string{"", "-wal", "-shm"} {
-			os.Remove(path + s)
-		}
-	}()
-	if _, err := io.Copy(f, rc); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	ctx := context.Background()
-	snap, err := store.Open(ctx, path, store.KindState)
-	if err != nil {
-		return fmt.Errorf("raftnode: snapshot: %w", err)
-	}
-	if err := snap.Close(); err != nil {
-		return err
-	}
-	if err := copyTables(ctx, a.db, path); err != nil {
-		return err
-	}
-	a.notify()
-	return nil
-}
+// Restore replaces the state with the snapshot of another node (InstallSnapshot), after the checks of ADR-0042.
+// The live *sql.DB stays the same for its other users.
+func (a *adapter) Restore(rc io.ReadCloser) error { return a.restore(rc, true) }
 
 // copyTables replaces the content of each table of db with the content of the same table in the file at path.
 func copyTables(ctx context.Context, db *sql.DB, path string) (err error) {

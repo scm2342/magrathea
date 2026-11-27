@@ -1,0 +1,118 @@
+package admin
+
+import (
+	"context"
+	"database/sql"
+	"encoding/binary"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/hashicorp/raft"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/servernode"
+)
+
+// TestJoinBySnapshot (ADR-0042, F16): the first node takes snapshots early and keeps no log; a new node gets the
+// state only through a snapshot with a checkpoint, and restores it after the attestation of the voter (through the
+// cluster connection, ALPN magrathea-attest/1).
+func TestJoinBySnapshot(t *testing.T) {
+	const every = 8
+	tune := func(c *raft.Config) {
+		c.SnapshotThreshold, c.SnapshotInterval, c.TrailingLogs = 4, 200*time.Millisecond, 0
+	}
+	first := ownerNodeOpts(t, nil, func(o *servernode.RunOptions) { o.CheckpointEvery, o.RaftTune = every, tune })
+	alice := first.c
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	for i := range 12 {
+		id, err := alice.NewID(ids.Group)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := alice.Submit(ctx, Op(&raftv1.CreateGroup{Id: id, Name: fmt.Sprintf("g%d", i)})); err != nil {
+			t.Fatalf("group %d: %v", i, err)
+		}
+	}
+	// n1 has a checkpoint and a snapshot.
+	deadline := time.Now().Add(60 * time.Second)
+	for {
+		cps, _ := filepath.Glob(filepath.Join(first.dir, "raft", "checkpoints", "checkpoint-*.db"))
+		snaps, _ := os.ReadDir(filepath.Join(first.dir, "raft", "snapshots"))
+		if len(cps) > 0 && len(snaps) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("n1: %d checkpoints, %d snapshots", len(cps), len(snaps))
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+	_, port, _ := net.SplitHostPort(addr)
+	p, _ := strconv.Atoi(port)
+	dir := t.TempDir()
+	text, err := servernode.PrepareJoin(servernode.PrepareOptions{Dir: dir, Name: "n2", NebulaEndpoints: []string{"192.0.2.2:4242"},
+		NodeConfig: servernode.NodeConfig{Listen: addr, APIPort: uint16(p), APIEndpoints: []string{"https://" + addr},
+			NebulaSocket: filepath.Join(dir, "neb.sock")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := alice.AddNode(ctx, text, "nonvoter", nil); err != nil {
+		t.Fatalf("add node: %v", err)
+	}
+	if _, err := servernode.Join(ctx, dir, "https://"+first.addr, first.fingerprint); err != nil {
+		t.Fatalf("join: %v", err)
+	}
+	rctx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() {
+		// n2: the same checkpoints, but no early snapshots of its own: its store keeps the snapshot of n1.
+		done <- servernode.RunWith(rctx, dir, servernode.RunOptions{Logger: quiet, CheckpointEvery: every})
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+
+	// n2 has the groups of n1, from the snapshot (it has the snapshot in its store).
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "state.db")+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	deadline = time.Now().Add(90 * time.Second)
+	for {
+		var groups int
+		err := db.QueryRow(`SELECT count(*) FROM groups WHERE name LIKE 'g%'`).Scan(&groups)
+		snaps, _ := filepath.Glob(filepath.Join(dir, "raft", "snapshots", "snapshots", "*", "state.bin"))
+		if err == nil && groups == 12 && len(snaps) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("n2: %d groups (%v), %d snapshots", groups, err, len(snaps))
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	// The snapshot of n2 came from n1 with a checkpoint: its restore needed the attestation of the voter n1.
+	files, _ := filepath.Glob(filepath.Join(dir, "raft", "snapshots", "snapshots", "*", "state.bin"))
+	if len(files) == 0 {
+		t.Fatal("no snapshot file on n2")
+	}
+	b, err := os.ReadFile(files[0])
+	if err != nil || len(b) < 16 || string(b[:8]) != "MGSNAP2\n" {
+		t.Fatalf("the snapshot of n2 is not of ADR-0042 (%v)", err)
+	}
+	if cp := binary.BigEndian.Uint64(b[8:16]); cp == 0 {
+		t.Fatal("the snapshot of n2 has no checkpoint")
+	} else {
+		t.Logf("n2 restored the snapshot with checkpoint %d", cp)
+	}
+}

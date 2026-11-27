@@ -41,6 +41,9 @@ type Config struct {
 	CheckpointEvery uint64
 }
 
+// Config returns the configuration of the state machine (raftnode: the state machine of a snapshot restore).
+func (f *FSM) Config() Config { return f.cfg }
+
 // DefaultCheckpointEvery is the distance of the checkpoints (ADR-0042).
 const DefaultCheckpointEvery = 1024
 

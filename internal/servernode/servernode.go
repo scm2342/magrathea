@@ -16,6 +16,7 @@ import (
 	"context"
 	"crypto/ecdh"
 	"crypto/ed25519"
+	"crypto/tls"
 	"crypto/x509"
 	"database/sql"
 	"encoding/hex"
@@ -286,6 +287,10 @@ func LoadConfig(dir string) (NodeConfig, error) {
 type network struct {
 	trans   raft.Transport
 	forward func(ctx context.Context, leader string, entry []byte) (fsm.Result, error)
+	cert    tls.Certificate // the node certificate for the connections to the other nodes (ADR-0042: attestations)
+
+	checkpointEvery uint64             // RunOptions.CheckpointEvery
+	tune            func(*raft.Config) // RunOptions.RaftTune
 }
 
 func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *slog.Logger, reg prometheus.Registerer,
@@ -372,7 +377,11 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 		return nil, err
 	}
 	rt.closers = append(rt.closers, local.Close)
-	f, err := fsm.New(state, fsm.Config{NetworkFingerprint: fp})
+	fc := fsm.Config{NetworkFingerprint: fp}
+	if nw != nil {
+		fc.CheckpointEvery = nw.checkpointEvery
+	}
+	f, err := fsm.New(state, fc)
 	if err != nil {
 		return nil, err
 	}
@@ -385,6 +394,8 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 		}}
 	if nw != nil {
 		rc.Transport, rc.Forward = nw.trans, nw.forward
+		rc.CheckSnapshot = checkSnapshot(fp, cfg.NodeID, state, rt.attest, nw.cert, cfg.APIPort)
+		rc.Tune = nw.tune
 	}
 	rt.raft, err = raftnode.Open(ctx, rc)
 	if err != nil {
@@ -550,6 +561,10 @@ type RunOptions struct {
 	// NoDNS: no overlay DNS on the host of the node (plan 26); DNSPort: the port of its stub resolver (0: 53).
 	NoDNS   bool
 	DNSPort int
+	// CheckpointEvery and RaftTune are for tests only: the distance of the checkpoints of the state (ADR-0042; all
+	// nodes of a cluster need the same value; 0: 1024) and a change of the Raft configuration.
+	CheckpointEvery uint64
+	RaftTune        func(*raft.Config)
 }
 
 // logRingSize: the recent log records that a node keeps in memory (plans/12).
@@ -595,7 +610,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	dialer := &cluster.Dialer{Cert: cert, Peers: peers}
 	trans := raft.NewNetworkTransportWithConfig(&raft.NetworkTransportConfig{Stream: mux.StreamLayer(dialer), MaxPool: 3,
 		Timeout: 10 * time.Second, ServerAddressProvider: cluster.IDProvider{}})
-	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans,
+	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune,
 		forward: func(ctx context.Context, leader string, entry []byte) (fsm.Result, error) {
 			r, err := dialer.Forward(ctx, leader, entry)
 			if err == nil && r.Error != "" {
@@ -892,10 +907,20 @@ func (p *nodePeers) Addresses(id string) []string {
 			node = n
 		}
 	}
+	p.mu.Lock()
+	db := p.db
+	p.mu.Unlock()
+	return nodeAddresses(node, p.apiPort, db)
+}
+
+// nodeAddresses are the addresses of the API of a node of a manifest: the overlay address (from db, if known)
+// first, then the API endpoints.
+func nodeAddresses(node *signv1.ManifestNode, apiPort uint16, db *sql.DB) []string {
 	if node == nil {
 		return nil
 	}
-	port := strconv.Itoa(int(p.apiPort))
+	id := node.GetId()
+	port := strconv.Itoa(int(apiPort))
 	var api []string
 	for _, e := range node.GetApiEndpoints() {
 		if hp, ok := apiHostPort(e); ok {
@@ -913,9 +938,6 @@ func (p *nodePeers) Addresses(id string) []string {
 		}
 	}
 	var out []string
-	p.mu.Lock()
-	db := p.db
-	p.mu.Unlock()
 	var ip4 string
 	if db != nil && db.QueryRow(`SELECT ip4 FROM nodes WHERE id = ?`, id).Scan(&ip4) == nil && ip4 != "" {
 		out = append(out, net.JoinHostPort(ip4, port))

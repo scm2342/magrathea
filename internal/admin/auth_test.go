@@ -57,6 +57,12 @@ type firstNode struct {
 
 func ownerNode(t *testing.T, root sign.Signer) *firstNode {
 	t.Helper()
+	return ownerNodeOpts(t, root, nil)
+}
+
+// ownerNodeOpts is ownerNode with changes of the run options of the node.
+func ownerNodeOpts(t *testing.T, root sign.Signer, edit func(*servernode.RunOptions)) *firstNode {
+	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +82,11 @@ func ownerNode(t *testing.T, root sign.Signer) *firstNode {
 	done := make(chan error, 1)
 	leader := make(chan struct{})
 	go func() {
-		done <- servernode.RunWith(ctx, dir, servernode.RunOptions{Logger: quiet, OnLeader: func() { close(leader) }})
+		o := servernode.RunOptions{Logger: quiet, OnLeader: func() { close(leader) }}
+		if edit != nil {
+			edit(&o)
+		}
+		done <- servernode.RunWith(ctx, dir, o)
 	}()
 	var once sync.Once
 	stop := func() { once.Do(func() { cancel(); <-done }) }

@@ -54,6 +54,10 @@ type Config struct {
 	// OnCheckpoint is called after each checkpoint of the state (ADR-0042), with its index and its state hash, in
 	// the goroutine of the state machine: the server node signs its attestation. Optional.
 	OnCheckpoint func(index uint64, stateHash [32]byte)
+	// CheckSnapshot checks the checkpoint of a snapshot from another node (ADR-0042): the manifest chain and the
+	// attestations of more than half of the voters for its state hash. Without it, the node refuses each snapshot
+	// with a checkpoint from another node.
+	CheckSnapshot func(ctx context.Context, checkpoint *sql.DB, index uint64, stateHash [32]byte) error
 }
 
 // Node is one member of the Raft cluster.
@@ -96,7 +100,8 @@ func Open(ctx context.Context, cfg Config) (*Node, error) {
 		return nil, err
 	}
 	ad := &adapter{fsm: cfg.FSM, db: cfg.DB, tmpDir: filepath.Join(base, "tmp"), fatal: make(chan struct{}), changed: make(chan struct{}),
-		log: logger, checkpointDir: filepath.Join(base, "checkpoints"), onCheckpoint: cfg.OnCheckpoint}
+		log: logger, checkpointDir: filepath.Join(base, "checkpoints"), onCheckpoint: cfg.OnCheckpoint, logs: w,
+		checkSnapshot: cfg.CheckSnapshot}
 	if err := os.MkdirAll(ad.checkpointDir, 0o700); err != nil {
 		return nil, err
 	}
@@ -159,7 +164,7 @@ func restoreIfBehind(ctx context.Context, ad *adapter, snaps raft.SnapshotStore)
 	if err != nil {
 		return err
 	}
-	if err := ad.Restore(rc); err != nil {
+	if err := ad.restore(rc, false); err != nil { // its own snapshot
 		return fmt.Errorf("raftnode: restore snapshot %s (database at index %d): %w", newest.ID, applied, err)
 	}
 	return nil
@@ -347,7 +352,7 @@ func Recover(cfg Config) error {
 		return ErrNoState
 	}
 	ad := &adapter{fsm: cfg.FSM, db: cfg.DB, tmpDir: filepath.Join(base, "tmp"), fatal: make(chan struct{}), changed: make(chan struct{}),
-		log: logger}
+		log: logger, logs: w}
 	rc := raft.DefaultConfig()
 	rc.LocalID = raft.ServerID(cfg.NodeID)
 	rc.Logger = logger
