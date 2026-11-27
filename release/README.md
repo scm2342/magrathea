@@ -6,14 +6,28 @@ binary contains this public key for the self-update (question 18).
 
 Release procedure (Phase 1, questions 71 and 73; no upload before the move to GitHub):
 
-1. Set `VERSION` to the release version, commit, and tag the commit `v<VERSION>` (`git tag -s`).
-2. `release-sign <path of the secret key> [tag]`: builds the release from the tree of the tag (not the working
-   tree), copies the tarballs and `SHA256SUMS` to `dist/<tag>/`, signs all files with one password prompt, and
-   verifies the signatures with `minisign.pub` of the tag and the checksums.
-3. Android (from 0.10, plan 28): `release-sign-android <keystore> [tag]` builds the release APK from the tree of
-   the tag, signs it with the APK signing key of the owner (a keystore, kept offline like the minisign key) and
-   writes `dist/<tag>/magrathea-<VERSION>.apk` and its SHA-256. Then `minisign -S -s <key> -m dist/<tag>/*.apk`.
-4. Set `VERSION` to the next version on `main` (the next minor version: `main` gets new functions).
+The devshell command `release` does steps 2 and 3. There are two offline keys, in two files:
+
+| Key | File | Made with |
+|-----|------|-----------|
+| The release key (minisign) | the secret key of `minisign -G` (its first line: `untrusted comment: … secret key`) | `minisign -G` |
+| The APK signing key (Android, plan 28) | a Java keystore (PKCS12) with the key `magrathea` | `release apk-key <file>` (once) |
+
+A lost APK key means a new app for the users (plan 09). Keep both keys offline, with a backup.
+
+1. A full `check` passes on the release commit (`AGENTS.md`).
+2. Set `VERSION` to the release version (if it is not), commit, and tag the commit `v<VERSION>` (`git tag -s`).
+3. `release sign <minisign secret key> <APK keystore> [tag]` (default `v<VERSION>`):
+   - It checks first: the two key files (a swapped or wrong file stops with a message, before a build or a
+     password prompt), the tag, `VERSION` of the tag, and `release/minisign.pub` of the tag.
+   - It builds the Linux tarballs and the release APK from the tree of the tag (not the working tree).
+   - It signs the APK with the APK key (the password of the keystore), and adds it to `SHA256SUMS`.
+   - It signs all files with minisign in one call (one password prompt; the default trusted comment has the time
+     and the file name), and verifies each signature with `minisign.pub` of the tag and all checksums.
+   - The result is in `dist/<tag>/`: the tarballs, `magrathea-<VERSION>.apk`, `SHA256SUMS`, and a `.minisig` for
+     each file.
+4. Push `main` and the tag. Set `VERSION` to the next version on `main` (the next minor version: `main` gets new
+   functions).
 
 Patch releases (for example, fixes from the exit test of a phase): make the branch `release-<major>.<minor>` from
 the last tag of that version when the first fix is necessary (`git switch -c release-0.1 v0.1.1`). Each fix goes

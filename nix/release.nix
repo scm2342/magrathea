@@ -1,5 +1,5 @@
 # The release build of Phase 1 step 9i (plans/09, questions 71 and 73): static Linux tarballs for all targets of
-# stage 1 and SHA256SUMS. `release-sign` (devshell) signs them with minisign; there is no upload yet.
+# stage 1 and SHA256SUMS. `release sign` (devshell, release/README.md) signs them with minisign; there is no upload yet.
 {
   lib,
   runCommand,

@@ -96,52 +96,19 @@
             '';
           }
           {
-            name = "release-sign";
-            help = "build and sign a release from its tag: release-sign <minisign secret key> [tag] (questions 71-73)";
-            command = ''
-              set -euo pipefail
-              key="''${1:?usage: release-sign <minisign secret key> [tag, default v<VERSION>]}"
-              cd "$PRJ_ROOT"
-              tag="''${2:-v$(cat VERSION)}"
-              v="''${tag#v}"
-              git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "no tag $tag"; exit 1; }
-              test "$(git show "$tag:VERSION")" = "$v" || { echo "VERSION in $tag is not $v"; exit 1; }
-              pub=$(mktemp)
-              trap 'rm -f "$pub"' EXIT
-              git show "$tag:release/minisign.pub" > "$pub" || { echo "$tag has no release/minisign.pub (question 72)"; exit 1; }
-              # The tree of the tag, not the working tree.
-              nix build "git+file://$PRJ_ROOT?ref=refs/tags/$tag#release" -o result-release
-              rm -rf "dist/$tag" && mkdir -p "dist/$tag" && cp result-release/* "dist/$tag/" && chmod u+w "dist/$tag"/*
-              # One call for all files: one password prompt. The default trusted comment has the time and the file name.
-              minisign -S -s "$key" -m "dist/$tag"/*
-              for f in "dist/$tag"/*.tar.gz "dist/$tag/SHA256SUMS"; do
-                minisign -V -q -p "$pub" -m "$f"
-              done
-              (cd "dist/$tag" && sha256sum -c --quiet SHA256SUMS)
-              echo "signed and verified: dist/$tag"
-            '';
-          }
-          {
-            name = "release-sign-android";
-            help = "sign the release APK of a tag: release-sign-android <keystore> [tag] (plan 28; after release-sign)";
-            command = ''
-              set -euo pipefail
-              ks="''${1:?usage: release-sign-android <keystore of the APK signing key> [tag, default v<VERSION>]}"
-              export PATH=${pkgs.jdk17_headless}/bin:$PATH # apksigner is a Java program
-              cd "$PRJ_ROOT"
-              tag="''${2:-v$(cat VERSION)}"
-              v="''${tag#v}"
-              git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "no tag $tag"; exit 1; }
-              # The tree of the tag, not the working tree; the SDK of the flake for apksigner.
-              apk=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#android-release")
-              bt="$(nix build --no-link --print-out-paths "$PRJ_ROOT#android-sdk")/libexec/android-sdk/build-tools/37.0.0"
-              mkdir -p "dist/$tag"
-              out="dist/$tag/magrathea-$v.apk"
-              "$bt/apksigner" sign --ks "$ks" --out "$out" "$apk/magrathea-$v-unsigned.apk"
-              "$bt/apksigner" verify --print-certs "$out"
-              (cd "dist/$tag" && sha256sum "magrathea-$v.apk" > "magrathea-$v.apk.sha256")
-              echo "signed and verified: $out (sign it with minisign too: minisign -S -s <key> -m $out)"
-            '';
+            name = "release";
+            help = "the release of a tag: release apk-key <keystore> | release sign <minisign key> <APK keystore> [tag] (release/README.md)";
+            package = pkgs.writeShellApplication {
+              name = "release";
+              runtimeInputs = [
+                pkgs.minisign
+                pkgs.jdk17_headless # keytool, and apksigner is a Java program
+                pkgs.git
+                pkgs.coreutils
+                pkgs.gnugrep
+              ];
+              text = builtins.readFile ./release-tool.sh;
+            };
           }
           {
             name = "vm-test";

@@ -1,0 +1,109 @@
+# `release` in the devshell (release/README.md; questions 71 to 73, plan 28): one tool for the release of a tag.
+#   release apk-key <keystore>                          make the APK signing key (once; keep it offline)
+#   release sign <minisign secret key> <APK keystore> [tag]
+#                                                       build the Linux release and the APK from the tag, sign all
+#                                                       files, verify them: dist/<tag>/
+# The devshell gives PRJ_ROOT; writeShellApplication gives minisign, keytool and the other tools.
+
+usage() {
+  cat >&2 <<'EOF'
+usage:
+  release apk-key <keystore>
+      make the APK signing key (EC P-256, alias magrathea) in a new keystore; keep it offline, as the minisign key
+  release sign <minisign secret key> <APK keystore> [tag, default v<VERSION>]
+      build the release of the tag (Linux tarballs and the Android APK), sign the APK with the APK key, sign all
+      files with minisign (one password prompt), and verify all: dist/<tag>/
+EOF
+  exit 2
+}
+
+die() {
+  echo "release: $*" >&2
+  exit 1
+}
+
+# minisign_key: the file must be a minisign secret key (the first line of `minisign -G`).
+minisign_key() {
+  test -f "$1" || die "no file $1"
+  head -n 1 "$1" | grep -q '^untrusted comment: .*secret key' ||
+    die "$1 is not a minisign secret key (its first line is not \"untrusted comment: … secret key\")"
+}
+
+# apk_keystore: the file must be a Java keystore: PKCS12 (DER, first byte 0x30) or JKS (magic FEEDFEED). A
+# minisign key here gives "toDerInputStream rejects tag type 117" in apksigner: 117 is the "u" of "untrusted".
+apk_keystore() {
+  test -f "$1" || die "no file $1 (make the APK key with: release apk-key $1)"
+  if head -n 1 "$1" | grep -q '^untrusted comment:'; then
+    die "$1 is a minisign key, not the APK keystore (the order is: release sign <minisign key> <APK keystore>)"
+  fi
+  local magic
+  magic=$(head -c 4 "$1" | od -An -tx1 | tr -d ' \n')
+  case "$magic" in
+  30*) ;;       # PKCS12
+  feedfeed) ;;  # JKS
+  *) die "$1 is not a Java keystore (PKCS12 or JKS); make the APK key with: release apk-key <file>" ;;
+  esac
+}
+
+cmd_apk_key() {
+  [ $# -eq 1 ] || usage
+  ks=$1
+  [ -e "$ks" ] && die "$ks exists; the tool does not overwrite a signing key"
+  # A lost key means a new app for the users (plan 09): keep the keystore offline, with a backup.
+  keytool -genkeypair -keystore "$ks" -storetype PKCS12 -alias magrathea -keyalg EC -groupname secp256r1 \
+    -validity 10000 -dname "CN=Magrathea"
+  echo
+  echo "The certificate of the APK key (record its SHA-256 fingerprint):"
+  keytool -list -v -keystore "$ks" -alias magrathea | grep -E 'SHA256:|Owner:|Valid'
+}
+
+cmd_sign() {
+  [ $# -ge 2 ] && [ $# -le 3 ] || usage
+  key=$1 ks=$2
+  cd "$PRJ_ROOT"
+  tag=${3:-v$(cat VERSION)}
+  v=${tag#v}
+  # All checks first: a wrong file or tag stops before the build and before a password prompt.
+  minisign_key "$key"
+  apk_keystore "$ks"
+  git rev-parse -q --verify "refs/tags/$tag" >/dev/null || die "no tag $tag (git tag -s $tag <commit>)"
+  [ "$(git show "$tag:VERSION")" = "$v" ] || die "VERSION in $tag is not $v"
+  pub=$(mktemp)
+  trap 'rm -f "$pub"' EXIT
+  git show "$tag:release/minisign.pub" >"$pub" || die "$tag has no release/minisign.pub (question 72)"
+
+  echo "release: build $tag from the tree of the tag (not the working tree)"
+  rel=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#release")
+  apk=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#android-release")
+  bt="$(nix build --no-link --print-out-paths "$PRJ_ROOT#android-sdk")/libexec/android-sdk/build-tools/37.0.0"
+
+  out="dist/$tag"
+  rm -rf "$out" && mkdir -p "$out"
+  cp "$rel"/* "$out/" && chmod u+w "$out"/*
+
+  echo "release: sign the APK with the APK key (the password of the keystore)"
+  "$bt/apksigner" sign --ks "$ks" --out "$out/magrathea-$v.apk" "$apk/magrathea-$v-unsigned.apk"
+  rm -f "$out/magrathea-$v.apk.idsig"
+  "$bt/apksigner" verify --print-certs "$out/magrathea-$v.apk" | grep -E 'SHA-256|DN'
+  (cd "$out" && sha256sum "magrathea-$v.apk" >>SHA256SUMS)
+
+  echo "release: sign all files with minisign (the password of the minisign key)"
+  minisign -S -s "$key" -m "$out"/*.tar.gz "$out/magrathea-$v.apk" "$out/SHA256SUMS"
+
+  echo "release: verify"
+  for f in "$out"/*.tar.gz "$out/magrathea-$v.apk" "$out/SHA256SUMS"; do
+    minisign -V -q -p "$pub" -m "$f"
+  done
+  (cd "$out" && sha256sum -c --quiet SHA256SUMS)
+  echo "release: signed and verified: $out"
+  ls -1 "$out"
+}
+
+[ $# -ge 1 ] || usage
+sub=$1
+shift
+case "$sub" in
+apk-key) cmd_apk_key "$@" ;;
+sign) cmd_sign "$@" ;;
+*) usage ;;
+esac

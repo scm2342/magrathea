@@ -194,10 +194,10 @@ cannot send code to the fleet. The agent refuses a version that is older than it
   (after a change: `nix build .#android-apk.mitmCache.updateScript && ./result`; in a sandbox without user
   namespaces with `USE_BWRAP=0`). No R8 (gomobile reaches the classes through JNI); no dependency metadata block
   and no VCS information in the APK (F-Droid, reproducible builds).
-- Signing: `release-sign-android <keystore> [tag]` (after `release-sign`) builds `android-release` from the tree
-  of the tag, signs it with `apksigner` and writes `dist/<tag>/magrathea-<VERSION>.apk` and its SHA-256. The owner
-  makes the keystore offline (for example `keytool -genkeypair -keystore magrathea-apk.jks -alias magrathea
-  -keyalg EC -groupname secp256r1 -validity 10000`) and keeps it; a lost key means a new app for the users.
+- Signing: `release sign` (devshell, `release/README.md`) builds `android-release` from the tree of the tag, signs
+  it with `apksigner` and the APK key of the owner, adds it to `SHA256SUMS` and signs it with minisign too. The
+  owner makes the keystore once with `release apk-key <file>` (EC P-256, alias `magrathea`, PKCS12) and keeps it
+  offline; a lost key means a new app for the users.
 - Without Nix (F-Droid): `android/build-core.sh` (Go 1.27.4 or later, `patch`, the SDK and the NDK; it applies the
   Nebula patches, ADR-0040) writes `android/app/libs/magrathea-core.aar`, then Gradle 9.4.1
   (`android/gradle/wrapper/gradle-wrapper.properties`) builds the app. The metadata: `fastlane/metadata/android/` and
@@ -226,10 +226,12 @@ Before the move to GitHub, the release is a local build (questions 71–73):
 - On the mips family and NetBSD arm64, the binary has no `magrathea server` (build tags; no SQLite, spike
   cross-sqlite). `magrathea server` there prints a message and exits with 1. The client packages do not import
   the server packages.
-- `release-sign <secret key> [tag]` (devshell): builds the release from the tree of the tag (default
-  `v<VERSION>`; `VERSION` in the tag must match) into `dist/<tag>/`, signs all files in one minisign call (one
-  password prompt; the default trusted comment has the time and the file name), and verifies each signature with
-  `release/minisign.pub` of the tag and the checksums. The procedure is in `release/README.md`.
+- `release sign <minisign secret key> <APK keystore> [tag]` (devshell, since 0.11; before: `release-sign` and
+  `release-sign-android`): checks the key files and the tag, builds the release and the APK from the tree of the
+  tag (default `v<VERSION>`; `VERSION` in the tag must match) into `dist/<tag>/`, signs the APK, signs all files in
+  one minisign call (one password prompt; the default trusted comment has the time and the file name), and
+  verifies each signature with `release/minisign.pub` of the tag and the checksums. The procedure is in
+  `release/README.md`.
 - Later, with GitHub and CI: upload to GitHub Releases, keyless `cosign`, SLSA provenance and the SBOM (below).
 
 ## Signatures and supply chain

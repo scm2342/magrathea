@@ -93,8 +93,8 @@
         # The app: Gradle with the Maven dependencies of android-deps.json (gradle.fetchDeps; after a change of the
         # dependencies: nix build .#android-apk.mitmCache.updateScript && ./result). aapt2 comes from the SDK.
         gradle = pkgs.gradle_9;
-        # The debug APK (the emulator test; with TestActivity) and the release APK (unsigned: release-sign-android
-        # signs it with the key of the owner).
+        # The debug APK (the emulator test; with TestActivity) and the release APK (unsigned: `release sign` of the
+        # devshell signs it with the key of the owner).
         mkApp = version: pkgs.stdenv.mkDerivation (finalAttrs: {
           pname = "magrathea-android";
           inherit version;
