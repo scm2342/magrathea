@@ -96,7 +96,7 @@ func (a *Agent) Join(ctx context.Context, text, name, platform string, confirm f
 			return nil, err
 		}
 	}
-	nebPub, signer, err := newKeys(a.path("keys"))
+	nebPub, signer, err := a.keys.Make(SlotCurrent)
 	if err != nil {
 		return nil, err
 	}

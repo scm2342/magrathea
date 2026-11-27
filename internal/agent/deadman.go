@@ -11,7 +11,6 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
-	"github.com/scm2342/magrathea/internal/nebulactl"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -41,7 +40,7 @@ func (a *Agent) overlayProbe(ctx context.Context, c *client) error {
 	if len(lhs) == 0 {
 		return errors.New("the configuration has no lighthouses")
 	}
-	tunnels, err := nebulactl.New(a.opt.NebulaSocket, 5*time.Second).Hostmap()
+	tunnels, err := a.nebula.Hostmap()
 	if err != nil {
 		return fmt.Errorf("hostmap: %w", err)
 	}
@@ -129,7 +128,7 @@ func (a *Agent) applyConfig(ctx context.Context, c *client, b *apiv1.ConfigBundl
 		if rerr != nil {
 			return fmt.Errorf("dead-man rollback of generation %d: %w (check: %v)", n, rerr, err)
 		}
-		if lerr := nebulactl.New(a.opt.NebulaSocket, 5*time.Second).Reload(); lerr != nil {
+		if lerr := a.nebula.Reload(); lerr != nil {
 			a.log.Warn("nebula not reloaded after the rollback", "error", lerr)
 		}
 		a.state.FailedConfigHash = hash

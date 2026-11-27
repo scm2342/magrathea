@@ -76,7 +76,7 @@ func TestKeyRotation(t *testing.T) {
 
 	// The answer to a rotation is lost: the node applied it, the agent still has the keys in keys/next/.
 	next := filepath.Join(dir, "keys", "next")
-	nebPub, signer, err := newKeys(next)
+	nebPub, signer, err := FileKeys{Dir: filepath.Join(dir, "keys")}.Make(SlotNext)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestKeyRotation(t *testing.T) {
 
 	// The agent stopped after the Nebula key was moved, before the signing key and the state: Load completes the
 	// rotation.
-	_, signer, err = newKeys(next)
+	_, signer, err = FileKeys{Dir: filepath.Join(dir, "keys")}.Make(SlotNext)
 	if err != nil {
 		t.Fatal(err)
 	}

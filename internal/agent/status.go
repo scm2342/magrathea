@@ -9,7 +9,6 @@ import (
 
 	"connectrpc.com/connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
-	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/scm2342/magrathea/internal/resolved"
 	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula/cert"
@@ -56,7 +55,7 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 		}
 		out.Certificates = append(out.Certificates, lc)
 	}
-	tunnels, err := nebulactl.New(a.opt.NebulaSocket, 3*time.Second).Hostmap()
+	tunnels, err := a.nebula.Hostmap()
 	if err != nil {
 		out.NebulaError = err.Error()
 		return out

@@ -10,11 +10,8 @@ package agent
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -36,7 +33,6 @@ import (
 	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/manifest"
-	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/scm2342/magrathea/internal/settings"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/zone"
@@ -80,21 +76,29 @@ type Options struct {
 	DeadMan      time.Duration         // dead-man check of a new configuration (plans/18); 0: 60 s; < 0: off
 	NoDNS        bool                  // the device turns the overlay DNS off (plans/21)
 	DNSPort      int                   // port of the stub resolver; 0: 53
+	// The platform (plan 28). Nil: the files in <dir>/keys and magrathea-nebula through NebulaSocket.
+	Keys   Keys
+	Nebula Nebula
+	// NoStub: the agent does not run the stub resolver; the platform answers the queries of the zone from dns.json
+	// (Android: the core in the TUN, because an app can not bind port 53).
+	NoStub bool
 }
 
 // Agent is an enrolled (or new) device.
 type Agent struct {
-	mu    sync.RWMutex    // the chain and the manifest version: the loop writes, the socket reads
-	clock apiclient.Clock // clock of the node - local clock: the time of signed requests (plans/16)
-	opt   Options
-	gens  generation.Store
-	state *State
-	sign  sign.Signer
-	chain *manifest.Chain
-	log   *slog.Logger
-	m     *metrics
-	probe func(context.Context, *client) error // dead-man probe (tests); nil: overlayProbe
-	stub  *zone.Stub                           // the stub resolver of the overlay zone (plans/21)
+	mu     sync.RWMutex    // the chain and the manifest version: the loop writes, the socket reads
+	clock  apiclient.Clock // clock of the node - local clock: the time of signed requests (plans/16)
+	opt    Options
+	gens   generation.Store
+	state  *State
+	sign   sign.Signer
+	keys   Keys
+	nebula Nebula
+	chain  *manifest.Chain
+	log    *slog.Logger
+	m      *metrics
+	probe  func(context.Context, *client) error // dead-man probe (tests); nil: overlayProbe
+	stub   *zone.Stub                           // the stub resolver of the overlay zone (plans/21)
 	// reloadPending: the last reload of Nebula failed (Nebula was starting); keepReloaded tries again.
 	reloadPending atomic.Bool
 	lastReport    atomic.Int64            // the last status report with the posture (unix ms; plans/24)
@@ -122,7 +126,13 @@ func New(opt Options) *Agent {
 	if opt.DNSPort == 0 {
 		opt.DNSPort = 53
 	}
-	a := &Agent{opt: opt, gens: generation.Store{Base: opt.Dir}, log: opt.Log, stub: zone.NewStub(),
+	if opt.Keys == nil {
+		opt.Keys = FileKeys{Dir: filepath.Join(opt.Dir, "keys")}
+	}
+	if opt.Nebula == nil {
+		opt.Nebula = ctlNebula{socket: opt.NebulaSocket}
+	}
+	a := &Agent{opt: opt, keys: opt.Keys, nebula: opt.Nebula, gens: generation.Store{Base: opt.Dir}, log: opt.Log, stub: zone.NewStub(),
 		dnsCh: make(chan struct{}, 1)}
 	a.m = newMetrics(a, opt.Registry)
 	return a
@@ -146,21 +156,9 @@ func (a *Agent) Load() error {
 	if err := json.Unmarshal(b, st); err != nil {
 		return fmt.Errorf("agent.json: %w", err)
 	}
-	keyPEM, err := os.ReadFile(a.path("keys", "signing.key"))
+	signer, err := a.keys.Signer(SlotCurrent)
 	if err != nil {
 		return err
-	}
-	blk, _ := pem.Decode(keyPEM)
-	if blk == nil {
-		return errors.New("agent: keys/signing.key is not PEM")
-	}
-	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
-	if err != nil {
-		return err
-	}
-	priv, ok := k.(ed25519.PrivateKey)
-	if !ok {
-		return errors.New("agent: keys/signing.key is not Ed25519")
 	}
 	fp, err := hex.DecodeString(st.Fingerprint)
 	if err != nil {
@@ -171,7 +169,7 @@ func (a *Agent) Load() error {
 		return err
 	}
 	a.mu.Lock()
-	a.state, a.sign, a.chain = st, sign.NewEd25519Signer(priv), chain
+	a.state, a.sign, a.chain = st, signer, chain
 	a.mu.Unlock()
 	return a.loadKeyState()
 }
@@ -449,7 +447,7 @@ func (a *Agent) dnsCurrent() *zone.File {
 // control socket does not listen yet), the reload stays pending: a Nebula that started just before the new
 // generation would else keep the older configuration (VM test resilience-single).
 func (a *Agent) reloadNebula() bool {
-	if err := nebulactl.New(a.opt.NebulaSocket, 5*time.Second).Reload(); err != nil {
+	if err := a.nebula.Reload(); err != nil {
 		a.reloadPending.Store(true)
 		a.log.Info("nebula not reloaded (not running yet?); the agent tries again", "error", err)
 		return false
