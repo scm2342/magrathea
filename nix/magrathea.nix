@@ -1,6 +1,7 @@
 # The magrathea binary (plans/04, plans/09). Static, without cgo.
 {
   lib,
+  stdenv,
   buildGoModule,
   installShellFiles,
   nebula,
@@ -34,9 +35,9 @@ buildGoModule {
     "-w"
     "-X main.Version=${version}"
   ];
-  # Shell completion (plans/13): the scripts from the binary.
+  # Shell completion (plans/13): the scripts from the binary; not in a cross build (the binary does not run here).
   nativeBuildInputs = [ installShellFiles ];
-  postInstall = ''
+  postInstall = lib.optionalString (stdenv.buildPlatform.canExecute stdenv.hostPlatform) ''
     installShellCompletion --cmd magrathea \
       --bash <($out/bin/magrathea completion bash) \
       --zsh <($out/bin/magrathea completion zsh) \

@@ -37,6 +37,8 @@ let
           if lib.hasPrefix "mips64" t.goarch then { GOMIPS64 = t.gomips; } else { GOMIPS = t.gomips; }
         );
       doCheck = false;
+      # No shell completion: the binary of another architecture does not run here (the tarball has no share/).
+      postInstall = "";
     });
   name = t: "magrathea-${version}-linux-${t.name}";
 in
