@@ -49,6 +49,12 @@ const (
 	AuthServiceSetOwnCredentialProcedure = "/magrathea.api.v1.AuthService/SetOwnCredential"
 	// AuthServiceWhoAmIProcedure is the fully-qualified name of the AuthService's WhoAmI RPC.
 	AuthServiceWhoAmIProcedure = "/magrathea.api.v1.AuthService/WhoAmI"
+	// AuthServiceBeginWebAuthnProcedure is the fully-qualified name of the AuthService's BeginWebAuthn
+	// RPC.
+	AuthServiceBeginWebAuthnProcedure = "/magrathea.api.v1.AuthService/BeginWebAuthn"
+	// AuthServiceListOwnCredentialsProcedure is the fully-qualified name of the AuthService's
+	// ListOwnCredentials RPC.
+	AuthServiceListOwnCredentialsProcedure = "/magrathea.api.v1.AuthService/ListOwnCredentials"
 )
 
 // AuthServiceClient is a client for the magrathea.api.v1.AuthService service.
@@ -63,6 +69,11 @@ type AuthServiceClient interface {
 	// step-up, except for the first credentials of an invited user).
 	SetOwnCredential(context.Context, *connect.Request[v1.SetOwnCredentialRequest]) (*connect.Response[v1.SetOwnCredentialResponse], error)
 	WhoAmI(context.Context, *connect.Request[v1.WhoAmIRequest]) (*connect.Response[v1.WhoAmIResponse], error)
+	// The challenge of a passkey ceremony (plans/29): the options for the browser and a challenge token signed by
+	// the node. register and step-up need a session; login needs the login of the user.
+	BeginWebAuthn(context.Context, *connect.Request[v1.BeginWebAuthnRequest]) (*connect.Response[v1.BeginWebAuthnResponse], error)
+	// The credentials of the own user without the secrets: the passkeys with their names (plans/29).
+	ListOwnCredentials(context.Context, *connect.Request[v1.ListOwnCredentialsRequest]) (*connect.Response[v1.ListOwnCredentialsResponse], error)
 }
 
 // NewAuthServiceClient constructs a client for the magrathea.api.v1.AuthService service. By
@@ -112,17 +123,31 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(authServiceMethods.ByName("WhoAmI")),
 			connect.WithClientOptions(opts...),
 		),
+		beginWebAuthn: connect.NewClient[v1.BeginWebAuthnRequest, v1.BeginWebAuthnResponse](
+			httpClient,
+			baseURL+AuthServiceBeginWebAuthnProcedure,
+			connect.WithSchema(authServiceMethods.ByName("BeginWebAuthn")),
+			connect.WithClientOptions(opts...),
+		),
+		listOwnCredentials: connect.NewClient[v1.ListOwnCredentialsRequest, v1.ListOwnCredentialsResponse](
+			httpClient,
+			baseURL+AuthServiceListOwnCredentialsProcedure,
+			connect.WithSchema(authServiceMethods.ByName("ListOwnCredentials")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // authServiceClient implements AuthServiceClient.
 type authServiceClient struct {
-	getCredentialKey *connect.Client[v1.GetCredentialKeyRequest, v1.GetCredentialKeyResponse]
-	login            *connect.Client[v1.LoginRequest, v1.LoginResponse]
-	stepUp           *connect.Client[v1.StepUpRequest, v1.StepUpResponse]
-	logout           *connect.Client[v1.LogoutRequest, v1.LogoutResponse]
-	setOwnCredential *connect.Client[v1.SetOwnCredentialRequest, v1.SetOwnCredentialResponse]
-	whoAmI           *connect.Client[v1.WhoAmIRequest, v1.WhoAmIResponse]
+	getCredentialKey   *connect.Client[v1.GetCredentialKeyRequest, v1.GetCredentialKeyResponse]
+	login              *connect.Client[v1.LoginRequest, v1.LoginResponse]
+	stepUp             *connect.Client[v1.StepUpRequest, v1.StepUpResponse]
+	logout             *connect.Client[v1.LogoutRequest, v1.LogoutResponse]
+	setOwnCredential   *connect.Client[v1.SetOwnCredentialRequest, v1.SetOwnCredentialResponse]
+	whoAmI             *connect.Client[v1.WhoAmIRequest, v1.WhoAmIResponse]
+	beginWebAuthn      *connect.Client[v1.BeginWebAuthnRequest, v1.BeginWebAuthnResponse]
+	listOwnCredentials *connect.Client[v1.ListOwnCredentialsRequest, v1.ListOwnCredentialsResponse]
 }
 
 // GetCredentialKey calls magrathea.api.v1.AuthService.GetCredentialKey.
@@ -155,6 +180,16 @@ func (c *authServiceClient) WhoAmI(ctx context.Context, req *connect.Request[v1.
 	return c.whoAmI.CallUnary(ctx, req)
 }
 
+// BeginWebAuthn calls magrathea.api.v1.AuthService.BeginWebAuthn.
+func (c *authServiceClient) BeginWebAuthn(ctx context.Context, req *connect.Request[v1.BeginWebAuthnRequest]) (*connect.Response[v1.BeginWebAuthnResponse], error) {
+	return c.beginWebAuthn.CallUnary(ctx, req)
+}
+
+// ListOwnCredentials calls magrathea.api.v1.AuthService.ListOwnCredentials.
+func (c *authServiceClient) ListOwnCredentials(ctx context.Context, req *connect.Request[v1.ListOwnCredentialsRequest]) (*connect.Response[v1.ListOwnCredentialsResponse], error) {
+	return c.listOwnCredentials.CallUnary(ctx, req)
+}
+
 // AuthServiceHandler is an implementation of the magrathea.api.v1.AuthService service.
 type AuthServiceHandler interface {
 	// The public credential key (X25519): the client encrypts its credential records to it (plans/16).
@@ -167,6 +202,11 @@ type AuthServiceHandler interface {
 	// step-up, except for the first credentials of an invited user).
 	SetOwnCredential(context.Context, *connect.Request[v1.SetOwnCredentialRequest]) (*connect.Response[v1.SetOwnCredentialResponse], error)
 	WhoAmI(context.Context, *connect.Request[v1.WhoAmIRequest]) (*connect.Response[v1.WhoAmIResponse], error)
+	// The challenge of a passkey ceremony (plans/29): the options for the browser and a challenge token signed by
+	// the node. register and step-up need a session; login needs the login of the user.
+	BeginWebAuthn(context.Context, *connect.Request[v1.BeginWebAuthnRequest]) (*connect.Response[v1.BeginWebAuthnResponse], error)
+	// The credentials of the own user without the secrets: the passkeys with their names (plans/29).
+	ListOwnCredentials(context.Context, *connect.Request[v1.ListOwnCredentialsRequest]) (*connect.Response[v1.ListOwnCredentialsResponse], error)
 }
 
 // NewAuthServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -212,6 +252,18 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(authServiceMethods.ByName("WhoAmI")),
 		connect.WithHandlerOptions(opts...),
 	)
+	authServiceBeginWebAuthnHandler := connect.NewUnaryHandler(
+		AuthServiceBeginWebAuthnProcedure,
+		svc.BeginWebAuthn,
+		connect.WithSchema(authServiceMethods.ByName("BeginWebAuthn")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceListOwnCredentialsHandler := connect.NewUnaryHandler(
+		AuthServiceListOwnCredentialsProcedure,
+		svc.ListOwnCredentials,
+		connect.WithSchema(authServiceMethods.ByName("ListOwnCredentials")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.AuthService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AuthServiceGetCredentialKeyProcedure:
@@ -226,6 +278,10 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 			authServiceSetOwnCredentialHandler.ServeHTTP(w, r)
 		case AuthServiceWhoAmIProcedure:
 			authServiceWhoAmIHandler.ServeHTTP(w, r)
+		case AuthServiceBeginWebAuthnProcedure:
+			authServiceBeginWebAuthnHandler.ServeHTTP(w, r)
+		case AuthServiceListOwnCredentialsProcedure:
+			authServiceListOwnCredentialsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -257,4 +313,12 @@ func (UnimplementedAuthServiceHandler) SetOwnCredential(context.Context, *connec
 
 func (UnimplementedAuthServiceHandler) WhoAmI(context.Context, *connect.Request[v1.WhoAmIRequest]) (*connect.Response[v1.WhoAmIResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AuthService.WhoAmI is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) BeginWebAuthn(context.Context, *connect.Request[v1.BeginWebAuthnRequest]) (*connect.Response[v1.BeginWebAuthnResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AuthService.BeginWebAuthn is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) ListOwnCredentials(context.Context, *connect.Request[v1.ListOwnCredentialsRequest]) (*connect.Response[v1.ListOwnCredentialsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AuthService.ListOwnCredentials is not implemented"))
 }

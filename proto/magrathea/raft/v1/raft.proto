@@ -578,6 +578,9 @@ message InitNetwork {
   CreateUser owner = 7;
   CreateToken owner_invitation = 8;
   int64 time_ms = 9;
+  // The authentication methods of the network (plans/13). Empty: password, totp, recovery (the entries of the
+  // releases before 0.12; the FSM must give the same result for them).
+  repeated string auth_methods = 10;
 }
 
 // SetOwnCredential (plans/13, plans/16): the leader adds the time to the change that the user's device signed.
@@ -596,11 +599,12 @@ message CredentialChange {
   magrathea.sign.v1.Signed session = 4;
   repeated CredentialRecord records = 5;
   int64 created_ms = 6;
+  repeated string remove_ids = 7; // passkeys to remove (plans/29); never the password or TOTP
 }
 
 message CredentialRecord {
   string id = 1; // crd_…
-  string type = 2; // password, totp, recovery
+  string type = 2; // password, totp, recovery, webauthn
   bytes data = 3; // sealed box of CredentialSecret
 }
 
@@ -613,7 +617,20 @@ message CredentialSecret {
     PasswordHash password = 4;
     bytes totp_seed = 5;
     RecoveryCodes recovery = 6;
+    WebAuthnCredential webauthn = 7;
   }
+}
+
+// A passkey (plans/29). Not secret, but encrypted as the other records (one format; the method can be removed).
+message WebAuthnCredential {
+  bytes credential_id = 1;
+  bytes public_key = 2; // COSE
+  string name = 3;
+  bool backup_eligible = 4; // the flags of the registration: the login checks them again
+  bool backup_state = 5;
+  bytes aaguid = 6;
+  repeated string transports = 7;
+  int64 created_ms = 8;
 }
 
 message PasswordHash {

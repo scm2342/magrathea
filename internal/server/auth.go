@@ -250,22 +250,48 @@ func (a *authService) Login(ctx context.Context, req *connect.Request[apiv1.Logi
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("login only from an active device"))
 	}
 	var userID string
-	err := a.s.cfg.State.QueryRowContext(ctx, `SELECT id FROM users WHERE login = ? AND state = 'active'`, req.Msg.GetLogin()).Scan(&userID)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
-	userKey := userID
-	if userID == "" {
-		userKey = "login:" + req.Msg.GetLogin() // an unknown login has delays too
-	}
-	auth, err := a.limited(ctx, userKey, sourceKey(req.Peer().Addr), func() ([]string, error) {
+	login := req.Msg.GetLogin()
+	check := func() ([]string, error) {
 		if userID == "" {
 			return nil, errLogin
 		}
 		return a.checkFactors(ctx, userID, req.Msg.GetPassword(), req.Msg.GetTotpCode(), req.Msg.GetRecoveryCode())
-	})
+	}
+	if w := req.Msg.GetWebauthn(); w != nil { // a passkey alone (question 138)
+		if err := a.webauthnEnabled(ctx); err != nil {
+			return nil, err
+		}
+		ch, data, err := a.challenge(ctx, w, webauthnLogin)
+		if err != nil {
+			return nil, err
+		}
+		login = ch.GetUserId()
+		check = func() ([]string, error) {
+			if userID == "" {
+				return nil, errLogin
+			}
+			if err := a.verifyAssertion(ctx, ch, data, w.GetResponse()); err != nil {
+				return nil, err
+			}
+			return []string{"webauthn"}, nil
+		}
+		err = a.s.cfg.State.QueryRowContext(ctx, `SELECT id FROM users WHERE id = ? AND state = 'active'`, ch.GetUserId()).Scan(&userID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+	} else {
+		err := a.s.cfg.State.QueryRowContext(ctx, `SELECT id FROM users WHERE login = ? AND state = 'active'`, login).Scan(&userID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+	}
+	userKey := userID
+	if userID == "" {
+		userKey = "login:" + login // an unknown login has delays too
+	}
+	auth, err := a.limited(ctx, userKey, sourceKey(req.Peer().Addr), check)
 	if err != nil {
-		a.s.log.Info("login failed", "login", req.Msg.GetLogin(), "device", d.id)
+		a.s.log.Info("login failed", "login", login, "device", d.id)
 		if connect.CodeOf(err) != connect.CodeResourceExhausted { // a delayed attempt is not a check
 			a.s.audit(ctx, userKey, auditLoginFailed, d.id, map[string]any{"source": req.Peer().Addr, "error": errText(err)})
 		}
@@ -297,9 +323,25 @@ func (a *authService) StepUp(ctx context.Context, req *connect.Request[apiv1.Ste
 	if err != nil {
 		return nil, err
 	}
-	if _, err := a.limited(ctx, sess.GetUserId(), sourceKey(req.Peer().Addr), func() ([]string, error) {
+	check := func() ([]string, error) {
 		return a.checkFactors(ctx, sess.GetUserId(), req.Msg.GetPassword(), req.Msg.GetTotpCode(), "")
-	}); err != nil {
+	}
+	if w := req.Msg.GetWebauthn(); w != nil { // a step-up with a passkey (question 138)
+		if err := a.webauthnEnabled(ctx); err != nil {
+			return nil, err
+		}
+		ch, data, err := a.challenge(ctx, w, webauthnStepUp)
+		if err != nil {
+			return nil, err
+		}
+		if ch.GetUserId() != sess.GetUserId() {
+			return nil, errLogin
+		}
+		check = func() ([]string, error) {
+			return []string{"webauthn"}, a.verifyAssertion(ctx, ch, data, w.GetResponse())
+		}
+	}
+	if _, err := a.limited(ctx, sess.GetUserId(), sourceKey(req.Peer().Addr), check); err != nil {
 		if connect.CodeOf(err) != connect.CodeResourceExhausted {
 			a.s.audit(ctx, sess.GetUserId(), auditStepUpFailed, sess.GetSessionId(), map[string]any{
 				"source": req.Peer().Addr, "error": errText(err)})
@@ -379,6 +421,16 @@ func (a *authService) SetOwnCredential(ctx context.Context, req *connect.Request
 		case "recovery":
 			if len(sec.GetRecovery().GetHashes()) != credential.RecoveryCodes {
 				return nil, invalid("recovery codes")
+			}
+		case "webauthn":
+			if sec.GetWebauthn() == nil {
+				return nil, invalid("a webauthn record without a passkey")
+			}
+			if err := a.webauthnEnabled(ctx); err != nil {
+				return nil, err
+			}
+			if err := a.verifyRegistration(ctx, c, req.Msg.GetWebauthnRegistration(), sec.GetWebauthn()); err != nil {
+				return nil, err
 			}
 		default:
 			return nil, invalid("record type")

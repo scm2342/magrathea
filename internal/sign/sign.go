@@ -38,6 +38,7 @@ const (
 	PurposeBreakGlass  Purpose = "break-glass"  // approval of a change set by the offline root (ADR-0035)
 	PurposeNodeJoin    Purpose = "node-join"    // the request of a new server node (plans/23)
 	PurposeRevokeLocal Purpose = "revoke-local" // a revocation without quorum (plans/07)
+	PurposeWebAuthn    Purpose = "webauthn"     // the challenge of a passkey ceremony, signed by a node (plans/29)
 )
 
 // Limits against resource exhaustion by large or malformed objects.

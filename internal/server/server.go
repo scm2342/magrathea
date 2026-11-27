@@ -88,6 +88,8 @@ type Server struct {
 	totpMu    sync.Mutex
 	totpSteps map[string]uint64 // last accepted TOTP step for each credential, before the replication
 
+	webauthnUsed usedChallenges // the passkey challenges that this node accepted (plans/29)
+
 	limits  *limiters
 	metrics *metrics
 	logKick chan struct{} // a new entry in a local log (issue log, audit log)

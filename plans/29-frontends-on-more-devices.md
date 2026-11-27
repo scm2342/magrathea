@@ -134,7 +134,9 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
 ### Steps of 0.12
 
 - 0.12a: the server and the FSM: `BeginWebAuthn`, the registration, the login, the step-up, the removal, the
-  feature gate, `auth.methods`; unit tests with the software authenticator.
+  feature gate, `auth.methods`; unit tests with the software authenticator. Done; the methods of a new network are
+  in `InitNetwork.auth_methods` (an entry without them keeps password, totp and recovery: the FSM gives the same
+  result on each node); `ListOwnCredentials` gives the names of the passkeys.
 - 0.12b: the GUI (Account, the passkey login, the step-up with a passkey), `magrathea login -webauthn`, the VM test.
 - 0.12c: `auth.step_up.critical` (question 133), the documentation, release 0.12.0.
 

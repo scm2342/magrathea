@@ -14,6 +14,7 @@ import (
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/manifest"
@@ -157,6 +158,7 @@ func NewNetwork(p NetworkParams) (*Network, error) {
 		Owner: &raftv1.CreateUser{Id: userID, Login: p.OwnerLogin, DisplayName: p.OwnerName, Roles: []string{"owner"}},
 		OwnerInvitation: &raftv1.CreateToken{Id: tokenID, Hash: hash[:], Kind: "user", UserId: userID,
 			ApprovalMode: "auto", MaxUses: 1, ExpiresMs: n.OwnerTokenExpires.UnixMilli()},
+		AuthMethods: fsm.DefaultAuthMethods,
 	}
 	if n.InitEntry, err = nodeCommand(nodeSigner, n.NodeID, raftv1.CommandType_COMMAND_TYPE_INIT_NETWORK, cmd); err != nil {
 		return nil, err

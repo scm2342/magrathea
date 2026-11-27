@@ -158,3 +158,49 @@ func TestRecordTOTPSteps(t *testing.T) {
 	}
 	wantReject(t, n.apply(record(n.f.node, &raftv1.TotpStep{CredentialId: rec, UsedRecoveryCode: 11})), "recovery code index")
 }
+
+func TestPasskeyRecords(t *testing.T) {
+	n := newAdminNet(t)
+	first := newAdminNet(t) // the first credentials can not remove anything
+	first.enableAll()
+	wantReject(t, first.apply(first.credential(nil, func(c *raftv1.CredentialChange) { c.RemoveIds = []string{"crd_x"} },
+		"password", "totp")), "need a password and TOTP")
+	mustApply(t, n.apply(n.credential(nil, nil, "password", "totp")))
+	sess := n.session(nil, nil)
+	// Not all nodes know passkeys yet (the feature gate), then the network does not permit them (auth.methods of an
+	// InitNetwork of an older release: password, totp, recovery).
+	wantReject(t, n.apply(n.credential(sess, nil, "webauthn")), "release 0.12 on all server nodes")
+	n.enableAll()
+	wantReject(t, n.apply(n.credential(sess, nil, "webauthn")), "passkeys are off")
+	if _, err := n.db.Exec(`INSERT INTO network_auth_methods SELECT id, 'webauthn' FROM networks`); err != nil {
+		t.Fatal(err)
+	}
+
+	// Passkeys are added, not replaced; at most 10.
+	for i := 0; i < maxPasskeys; i++ {
+		mustApply(t, n.apply(n.credential(sess, nil, "webauthn")))
+	}
+	wantReject(t, n.apply(n.credential(sess, nil, "webauthn")), "at most 10 passkeys")
+	var pw, pk string
+	if err := n.db.QueryRow(`SELECT (SELECT id FROM credentials WHERE type = 'password'),
+		(SELECT id FROM credentials WHERE type = 'webauthn' LIMIT 1)`).Scan(&pw, &pk); err != nil {
+		t.Fatal(err)
+	}
+
+	// Only passkeys can be removed (the password and TOTP stay as the fallback, question 140).
+	remove := func(id string) func(*raftv1.CredentialChange) {
+		return func(c *raftv1.CredentialChange) { c.RemoveIds = []string{id} }
+	}
+	wantReject(t, n.apply(n.credential(sess, remove(pw))), "no passkey")
+	wantReject(t, n.apply(n.credential(nil, remove(pk))), "session with a step-up is necessary")
+	wantReject(t, n.apply(n.credential(n.session(func(s *signv1.Session) { s.StepUpUntilMs = n.now - 1 }, nil), remove(pk))), "step-up")
+	mustApply(t, n.apply(n.credential(sess, remove(pk))))
+	wantReject(t, n.apply(n.credential(sess, remove(pk))), "no passkey")
+	var left int
+	if err := n.db.QueryRow(`SELECT count(*) FROM credentials WHERE type = 'webauthn'`).Scan(&left); err != nil || left != maxPasskeys-1 {
+		t.Fatalf("%d passkeys left (%v)", left, err)
+	}
+	if count(t, n.db, "credentials") != 2+maxPasskeys-1 {
+		t.Fatalf("%d credentials", count(t, n.db, "credentials"))
+	}
+}

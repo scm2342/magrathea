@@ -16,8 +16,9 @@ the code of the other projects.
   `nebula.src`:
   - the devshell makes the link at each start;
   - the Nix builds of `magrathea` and of the Android core make it in their build directory;
-  - `android/build-core.sh` (the build without Nix) downloads the module, compares its hash with `go.sum`, and
-    applies the patches.
+  - `android/build-core.sh` (the build without Nix) downloads the module, compares its hash with
+    `third_party/nebula.sum` (the module hash of the release; `go mod tidy` removes the lines of a replaced module
+    from `go.sum`), and applies the patches.
 - A Go build without the link fails ("replacement directory … does not exist"). Thus, no build uses Nebula without
   the patches by accident.
 
@@ -38,7 +39,8 @@ runs the conntrack and firewall tests of Nebula.
    and `chmod -R u+w x`.
 2. Apply the patches, change the code, and write the patch again with `diff -ruN` (paths `a/` and `b/`).
 3. For an upgrade, change the version and the hash in `nix/nebula.nix`, the version in `go.mod` and in
-   `android/build-core.sh`, and the lines of Nebula in `go.sum`.
+   `android/build-core.sh`, and the module hash in `nebula.sum` (`go mod download -json
+   github.com/slackhq/nebula@<version>`, the field `Sum`).
 4. Run `update-vendor-hash`, the check `nebula-patches`, then `check`. The hash of `mobileModules` in
    `nix/android.nix` can change too.
 5. Remove a patch when upstream has the fix.

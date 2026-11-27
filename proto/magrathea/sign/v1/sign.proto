@@ -95,6 +95,20 @@ message NodeJoinRequest {
   bytes credential_share_pubkey = 10;
 }
 
+// The challenge of a passkey ceremony (plans/29, release 0.12). Signed by the node key of the issuer (purpose
+// "webauthn"); each node of the cluster accepts it until expires_ms.
+message WebAuthnChallenge {
+  uint32 version = 1;
+  string kind = 2; // register, login or step-up
+  string user_id = 3;
+  string device_id = 4; // the device and the operating-system user of the request that began the ceremony
+  string os_user = 5;
+  string origin = 6; // http://localhost:<port> of the local web GUI
+  string issuer_node_id = 7;
+  int64 expires_ms = 8;
+  bytes session = 9; // the session data of go-webauthn (JSON): the challenge, the allowed credentials
+}
+
 // Session (plans/13, plans/16). Signed by the node key of the issuer (purpose "session").
 message Session {
   uint32 version = 1;

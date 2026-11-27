@@ -14,8 +14,15 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// Default authentication methods of a new network (plans/13). webauthn comes in Phase 6, oidc in Phase 7.
-var defaultAuthMethods = []string{"password", "totp", "recovery"}
+// DefaultAuthMethods are the authentication methods of a new network (plans/13): with webauthn since release 0.12
+// (plans/29); oidc comes in Phase 7. `server init` puts them into InitNetwork.auth_methods.
+var DefaultAuthMethods = []string{"password", "totp", "recovery", "webauthn"}
+
+// oldAuthMethods are the methods of an InitNetwork without auth_methods (the releases before 0.12).
+var oldAuthMethods = []string{"password", "totp", "recovery"}
+
+// authMethodKnown: the methods that a network can have (oidc: Phase 7).
+var authMethodKnown = map[string]bool{"password": true, "totp": true, "recovery": true, "webauthn": true}
 
 // applyInitNetwork applies the first command of a network (plans/15): the network, the first node and its CA,
 // manifest version 1, the first owner (invited), the invitation token, the empty policy (default deny, plans/17)
@@ -158,7 +165,16 @@ func applyInitNetwork(ctx context.Context, a *apply) error {
 	for _, r := range owner.GetRoles() {
 		stmts = append(stmts, stmt{`INSERT INTO user_roles VALUES (?, ?)`, []any{owner.GetId(), r}})
 	}
-	for _, am := range defaultAuthMethods {
+	methods := p.GetAuthMethods()
+	if len(methods) == 0 {
+		methods = oldAuthMethods
+	}
+	seen := map[string]bool{}
+	for _, am := range methods {
+		if !authMethodKnown[am] || seen[am] {
+			return reject("authentication method %q unknown or twice", am)
+		}
+		seen[am] = true
 		stmts = append(stmts, stmt{`INSERT INTO network_auth_methods VALUES (?, ?)`, []any{netID, am}})
 	}
 	for _, s := range stmts {

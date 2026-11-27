@@ -169,7 +169,7 @@
           dontFixup = true;
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
-          outputHash = "sha256-aBdYd5FdRo8UuBmsXiL8yB7Y0G5FRfFlGRjSkxuZa08=";
+          outputHash = "sha256-umbnUXcxEIUd4y/StNBDW/6icNv7rWgKw21mdaVsofA=";
         };
         mkAar = version: pkgs.stdenv.mkDerivation {
           pname = "magrathea-core-aar";

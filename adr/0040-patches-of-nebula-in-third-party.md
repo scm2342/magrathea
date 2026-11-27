@@ -32,8 +32,9 @@ no longer allows (plans/spikes/pki-reload.md).
   (`nebula.src` in `nix/nebula.nix`). The pinned `nebula` binary comes from it.
 - `go.mod` replaces Nebula with `./third_party/nebula`, a link to the patched source that git ignores. The devshell
   and the Nix builds make the link; the build without Nix (`android/build-core.sh`) downloads the module, compares
-  its hash with `go.sum` and applies the patches. Thus, `magrathea nebula`, the Android core and the pinned binary
-  have the same code, and a build without the patched source fails (it does not use upstream Nebula silently).
+  its hash with `third_party/nebula.sum` and applies the patches. Thus, `magrathea nebula`, the Android core and the
+  pinned binary have the same code, and a build without the patched source fails (it does not use upstream Nebula
+  silently).
 - The check `nebula-patches` builds the patched source and runs the tests of the patches.
 - Patch 0001 (`conntrack-denied`): a conntrack entry that fails the new rules stays, marked denied. It drops the
   packets of the flow in both directions, and the packets of the flow keep it until it expires (the conntrack

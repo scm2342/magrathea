@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -19,7 +20,10 @@ const (
 	credentialFreshMs    = 5 * 60 * 1000 // a credential change must be signed within ±5 minutes of time_ms
 )
 
-var credentialTypes = map[string]bool{"password": true, "totp": true, "recovery": true}
+var credentialTypes = map[string]bool{"password": true, "totp": true, "recovery": true, "webauthn": true}
+
+// maxPasskeys is the number of webauthn records of a user (plans/29).
+const maxPasskeys = 10
 
 // userDeviceKey returns the signing key of an active device of the user.
 func userDeviceKey(ctx context.Context, a *apply, networkID, userID, deviceID string) (sign.PublicKey, error) {
@@ -115,8 +119,11 @@ func applySetOwnCredential(ctx context.Context, a *apply) error {
 	if d := c.GetCreatedMs() - now; d > credentialFreshMs || -d > credentialFreshMs {
 		return reject("the credential change is not fresh")
 	}
-	if n := len(c.GetRecords()); n == 0 || n > maxCredentialRecords {
-		return reject("%d records (1 to %d)", n, maxCredentialRecords)
+	if n := len(c.GetRecords()); (n == 0 && len(c.GetRemoveIds()) == 0) || n > maxCredentialRecords {
+		return reject("%d records (1 to %d, or a removal)", n, maxCredentialRecords)
+	}
+	if len(c.GetRemoveIds()) > maxPasskeys {
+		return reject("more than %d removals", maxPasskeys)
 	}
 	types := map[string]bool{}
 	for _, r := range c.GetRecords() {
@@ -129,6 +136,24 @@ func applySetOwnCredential(ctx context.Context, a *apply) error {
 			return reject("record data: empty or longer than %d bytes", maxCredentialData)
 		}
 		types[r.GetType()] = true
+	}
+	if types["webauthn"] || len(c.GetRemoveIds()) > 0 {
+		// Passkeys (plans/29): all nodes must know them, and the network must permit them (auth.methods).
+		if lack, err := featureLack(ctx, a, featureWebAuthn); err != nil {
+			return err
+		} else if len(lack) > 0 {
+			return reject("passkeys need release 0.12 on all server nodes (not yet: %s)", strings.Join(lack, ", "))
+		}
+	}
+	if types["webauthn"] {
+		var on int
+		if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM network_auth_methods WHERE network_id = ? AND method = 'webauthn'`,
+			net.id).Scan(&on); err != nil {
+			return err
+		}
+		if on == 0 {
+			return reject("passkeys are off in this network (auth.methods)")
+		}
 	}
 
 	var existing int
@@ -144,12 +169,31 @@ func applySetOwnCredential(ctx context.Context, a *apply) error {
 		if err := verifySession(ctx, a, c.GetSession(), c.GetUserId(), c.GetDeviceId(), now, true); err != nil {
 			return err
 		}
-	} else if !types["password"] || !types["totp"] {
+	} else if !types["password"] || !types["totp"] || len(c.GetRemoveIds()) > 0 {
 		return reject("the first credentials need a password and TOTP")
 	}
 
+	// Only passkeys can be removed; the password and TOTP stay as the fallback (question 140).
+	for _, id := range c.GetRemoveIds() {
+		res, err := a.tx.ExecContext(ctx, `DELETE FROM credentials WHERE id = ? AND user_id = ? AND type = 'webauthn'`, id, c.GetUserId())
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return reject("no passkey %q of this user", id)
+		}
+	}
 	for _, r := range c.GetRecords() {
-		if _, err := a.tx.ExecContext(ctx, `DELETE FROM credentials WHERE user_id = ? AND type = ?`, c.GetUserId(), r.GetType()); err != nil {
+		if r.GetType() == "webauthn" { // added, not replaced
+			var n int
+			if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM credentials WHERE user_id = ? AND type = 'webauthn'`,
+				c.GetUserId()).Scan(&n); err != nil {
+				return err
+			}
+			if n >= maxPasskeys {
+				return reject("at most %d passkeys for each user", maxPasskeys)
+			}
+		} else if _, err := a.tx.ExecContext(ctx, `DELETE FROM credentials WHERE user_id = ? AND type = ?`, c.GetUserId(), r.GetType()); err != nil {
 			return err
 		}
 		if _, err := a.tx.ExecContext(ctx, `INSERT INTO credentials VALUES (?, ?, ?, ?, ?, NULL, 0)`, r.GetId(),

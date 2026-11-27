@@ -10,13 +10,15 @@ version=${MAGRATHEA_VERSION:-$(cat VERSION)}
 bin=$(mktemp -d)
 trap 'rm -rf "$bin"' EXIT
 # go.mod replaces Nebula with ./third_party/nebula: the upstream release with the Magrathea patches (ADR-0040).
-# Without Nix, get the module (checked against go.sum) and apply the patches. Needs patch(1).
+# Without Nix, get the module, check its hash (third_party/nebula.sum: go mod tidy removes the lines of a replaced
+# module from go.sum) and apply the patches. Needs patch(1).
 if [ ! -e third_party/nebula ]; then
-  # Outside the module (its replace directory does not exist yet); then compare the hash with go.sum.
+  # Outside the module (its replace directory does not exist yet); then compare the hash with nebula.sum.
   info=$(cd "$bin" && GOFLAGS= go mod download -json github.com/slackhq/nebula@v1.12.0)
   field() { printf '%s\n' "$info" | sed -n "s/^[[:space:]]*\"$1\": \"\(.*\)\",\{0,1\}$/\1/p"; }
   nebula_dir=$(field Dir)
-  grep -qF "github.com/slackhq/nebula v1.12.0 $(field Sum)" go.sum || { echo "Nebula: hash not in go.sum" >&2; exit 1; }
+  grep -qxF "github.com/slackhq/nebula v1.12.0 $(field Sum)" third_party/nebula.sum ||
+    { echo "Nebula: the hash is not the one in third_party/nebula.sum" >&2; exit 1; }
   cp -R "$nebula_dir" third_party/nebula
   chmod -R u+w third_party/nebula
   for p in third_party/patches/nebula/*.patch; do

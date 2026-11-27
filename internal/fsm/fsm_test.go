@@ -358,6 +358,8 @@ func TestInitNetworkRejections(t *testing.T) {
 		"token for another user": func(f *fixture) { f.payload.OwnerInvitation.UserId = newID(f.t, ids.User, f.now) },
 		"token not single-use":   func(f *fixture) { f.payload.OwnerInvitation.MaxUses = 0 },
 		"token expired":          func(f *fixture) { f.payload.OwnerInvitation.ExpiresMs = f.now.UnixMilli() },
+		"unknown auth method":    func(f *fixture) { f.payload.AuthMethods = []string{"password", "oidc"} },
+		"auth method twice":      func(f *fixture) { f.payload.AuthMethods = []string{"totp", "totp"} },
 		"token hash short":       func(f *fixture) { f.payload.OwnerInvitation.Hash = []byte{1} },
 		"token approval mode":    func(f *fixture) { f.payload.OwnerInvitation.ApprovalMode = "yes" },
 		"CA expired at time":     func(f *fixture) { f.payload.TimeMs = f.now.Add(400 * 24 * time.Hour).UnixMilli() },
@@ -480,5 +482,30 @@ func TestRevisionHashSeparation(t *testing.T) {
 		if bytes.Equal(a, b) {
 			t.Error("hash collision of different revisions")
 		}
+	}
+}
+
+// TestInitNetworkAuthMethods: a new network has the methods of the entry (release 0.12: with webauthn); an entry
+// without them (an older release) gets password, totp and recovery, the same on each node.
+func TestInitNetworkAuthMethods(t *testing.T) {
+	for name, c := range map[string]struct {
+		methods []string
+		want    string
+	}{
+		"0.12":  {DefaultAuthMethods, "password,recovery,totp,webauthn"},
+		"older": {nil, "password,recovery,totp"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.payload.AuthMethods = c.methods
+			res, _, db := f.run()
+			if res.Rejected() {
+				t.Fatalf("result %+v", res)
+			}
+			var got string
+			if err := db.QueryRow(`SELECT group_concat(method, ',') FROM (SELECT method FROM network_auth_methods ORDER BY method)`).Scan(&got); err != nil || got != c.want {
+				t.Fatalf("methods %q (%v), want %q", got, err, c.want)
+			}
+		})
 	}
 }

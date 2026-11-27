@@ -18,6 +18,41 @@ service AuthService {
   // step-up, except for the first credentials of an invited user).
   rpc SetOwnCredential(SetOwnCredentialRequest) returns (SetOwnCredentialResponse);
   rpc WhoAmI(WhoAmIRequest) returns (WhoAmIResponse);
+  // The challenge of a passkey ceremony (plans/29): the options for the browser and a challenge token signed by
+  // the node. register and step-up need a session; login needs the login of the user.
+  rpc BeginWebAuthn(BeginWebAuthnRequest) returns (BeginWebAuthnResponse);
+  // The credentials of the own user without the secrets: the passkeys with their names (plans/29).
+  rpc ListOwnCredentials(ListOwnCredentialsRequest) returns (ListOwnCredentialsResponse);
+}
+
+message BeginWebAuthnRequest {
+  string kind = 1; // register, login or step-up
+  string login = 2; // for login
+  string origin = 3; // http://localhost:<port> of the local web GUI
+}
+
+message BeginWebAuthnResponse {
+  bytes options = 1; // JSON: the publicKey options of navigator.credentials.create or .get
+  magrathea.sign.v1.Signed challenge = 2; // sign.v1.WebAuthnChallenge
+}
+
+// The result of a passkey ceremony: the challenge token and the response of the browser.
+message WebAuthnResult {
+  magrathea.sign.v1.Signed challenge = 1;
+  bytes response = 2; // JSON of the PublicKeyCredential of the browser
+}
+
+message ListOwnCredentialsRequest {}
+
+message ListOwnCredentialsResponse {
+  repeated OwnCredential credentials = 1;
+}
+
+message OwnCredential {
+  string id = 1;
+  string type = 2;
+  string name = 3; // of a passkey
+  int64 created_ms = 4;
 }
 
 message GetCredentialKeyRequest {}
@@ -31,6 +66,7 @@ message LoginRequest {
   string password = 2;
   string totp_code = 3;
   string recovery_code = 4;
+  WebAuthnResult webauthn = 5; // a passkey instead of the password and the second factor (question 138)
 }
 
 message LoginResponse {
@@ -41,6 +77,7 @@ message LoginResponse {
 message StepUpRequest {
   string password = 1;
   string totp_code = 2;
+  WebAuthnResult webauthn = 3; // a passkey instead of the password and TOTP
 }
 
 message StepUpResponse {
@@ -57,6 +94,8 @@ message SetOwnCredentialRequest {
   magrathea.sign.v1.Signed change = 1; // raft.v1.CredentialChange, signed by the device (purpose "credential")
   // The plaintext of a new TOTP seed is not sent; the code proves that the authenticator has it.
   string totp_confirmation_code = 2;
+  // A new passkey record: its registration (the challenge token and the response of the browser).
+  WebAuthnResult webauthn_registration = 3;
 }
 
 message SetOwnCredentialResponse {}
