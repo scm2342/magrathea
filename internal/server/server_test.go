@@ -1812,3 +1812,12 @@ func TestNodeRoutingBundle(t *testing.T) {
 		t.Errorf("unsafe networks of the node certificate: %v", got)
 	}
 }
+
+// TestNewNetworkOwnerAny (F19): the login any is reserved; the InitNetwork command has no feature gate, thus the
+// init refuses it.
+func TestNewNetworkOwnerAny(t *testing.T) {
+	if _, err := NewNetwork(NetworkParams{Name: "home", NodeName: "n1", OwnerLogin: "any"}); err == nil ||
+		!strings.Contains(err.Error(), "reserved") {
+		t.Fatalf("err %v", err)
+	}
+}

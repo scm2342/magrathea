@@ -37,8 +37,11 @@ follow the recommendation of the review to stop the work on features; the fixes 
   their certificates go on the blocklist. Done: the disable suspends the active devices of the user (feature gate
   `check/disable-suspends`), the enable makes active again only these; the renewal refuses a suspended device; the
   certificates of the suspended devices go on the blocklist.
-- [ ] F19: a group named `any` is a wildcard in Nebula. `any` is reserved as a group name and a login; the compiler
-  refuses `any` in its output that it did not make.
+- [x] F19: a group named `any` is a wildcard in Nebula. `any` is reserved as a group name and a login; the compiler
+  refuses `any` in its output that it did not make. Done: feature gate `check/reserved-any`; `magrathea init`
+  refuses the owner login `any`; `group:any` of an older group matches nothing (with a warning), and the compiler
+  refuses an inbound rule with the group or the host `any`. Until all nodes have the gate, the FSM keeps the old
+  effects (the same on each node); the configurations of the hosts have the new output at once.
 - [ ] F17, F02: a user without a role can reject each proposal and read each change set. A decision needs a role
   that can approve (and a step-up for medium and higher); reading needs a reading role (or the own proposals).
 - [ ] F25: `sudo magrathea up` does file operations as root in the directory of the user. No root file operation

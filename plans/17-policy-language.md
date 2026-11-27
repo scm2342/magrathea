@@ -46,7 +46,9 @@ allow from group:ops to group:db tcp/5432, udp/53, icmp
 
 - **`any` never means Nebula `host: any`.** Nebula `any` also matches the bootstrap certificates of quarantined
   devices. Thus, each operational certificate has the system group `mg:member`, and `any` as a source compiles
-  to `group: mg:member`. The compiler never emits `host: any` for a policy rule.
+  to `group: mg:member`. The compiler never emits `host: any` or `group: any` for a policy rule, and it refuses an
+  inbound rule with them (release 0.13, F19 of plan 30). The name `any` is reserved (15); `group:any` of a group
+  from an older release matches nothing, with a warning.
 - The groups of a device (in its operational certificate) are: the groups of its profile, its own groups, the
   groups of its owner, `u:<owner>`, and `mg:member`. The bootstrap certificate has only `mg:bootstrap`.
 - References to groups, users or devices that do not exist are errors. This finds typing errors. A rule for a

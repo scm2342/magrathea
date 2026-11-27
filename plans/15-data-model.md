@@ -17,6 +17,8 @@ commands for Phase 1. It is the base for the database schema and for `proto/magr
 - **Reserved group prefixes**: `mg:` (Magrathea system groups, for example `mg:bootstrap`, `mg:gateway`,
   `mg:new-device`, `mg:monitoring`, and `mg:member` on each operational certificate) and `u:` (per-user groups,
   `u:<login>`). Admins cannot make or change them.
+- **Reserved name `any`** (release 0.13, F19 of plan 30; feature gate `check/reserved-any`): Nebula reads the
+  group `any` as each host. Thus `any` is not a group name and not a login (a login is the group `u:<login>`).
 - **Secrets in the state** (07): credential records are encrypted with the credential key. Token values are not
   stored; only SHA-256 hashes.
 - **Deleted rows** stay as tombstones when other data refers to them (audit, issue log, IP reuse).

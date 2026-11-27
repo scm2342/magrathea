@@ -74,6 +74,10 @@ func NewNetwork(p NetworkParams) (*Network, error) {
 	if p.DNSZone == "" {
 		p.DNSZone = p.Name + ".internal"
 	}
+	if p.OwnerLogin == "any" {
+		// F19: Nebula reads the group any as each host; a login is a group too (u:<login>).
+		return nil, errors.New("server: the login any is reserved")
+	}
 	if p.OwnerName == "" {
 		p.OwnerName = p.OwnerLogin
 	}

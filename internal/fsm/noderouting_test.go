@@ -67,7 +67,7 @@ func TestNodeRouting(t *testing.T) {
 	if err != nil || !slices.Equal(unsafe, statemodel.SortPrefixes(want)) {
 		t.Errorf("unsafe networks of the node: %v %v", unsafe, err)
 	}
-	c, err := compileState(ctx, n.db, n.f.payload.GetNetworkId())
+	c, err := compileState(ctx, n.db, n.f.payload.GetNetworkId(), false)
 	if err != nil {
 		t.Fatal(err)
 	}

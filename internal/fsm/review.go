@@ -62,7 +62,9 @@ type compiled struct {
 
 // compileState compiles the policy of the state with the canonical API port (statemodel.CanonicalAPIPort). A policy
 // that does not parse compiles as an empty policy, as in the server (deny is the safe default).
-func compileState(ctx context.Context, q statemodel.Querier, networkID string) (*compiled, error) {
+// legacyAny keeps the output of the older releases for a group with the name any (F19), until all nodes have the
+// check: else the nodes get different effects.
+func compileState(ctx context.Context, q statemodel.Querier, networkID string, legacyAny bool) (*compiled, error) {
 	var zone string
 	if err := q.QueryRowContext(ctx, `SELECT dns_zone FROM networks WHERE id = ?`, networkID).Scan(&zone); err != nil {
 		return nil, err
@@ -71,6 +73,7 @@ func compileState(ctx context.Context, q statemodel.Querier, networkID string) (
 	if err != nil {
 		return nil, err
 	}
+	model.LegacyAnyGroup = legacyAny
 	text, err := statemodel.Policy(ctx, q, networkID)
 	if err != nil {
 		return nil, err
@@ -90,7 +93,11 @@ func compileState(ctx context.Context, q statemodel.Querier, networkID string) (
 // (the compiled state before and after) and the risk class. The invariants and the policy are checked after all
 // operations. ApplyChangeSet version 2 and Preview use it.
 func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) (*Review, []*raftv1.Operation, bool, error) {
-	before, err := compileState(ctx, c.tx, c.net.id)
+	reservedAny, err := c.enabled(ctx, featureReservedAny)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	before, err := compileState(ctx, c.tx, c.net.id, !reservedAny)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -121,7 +128,7 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 			return nil, nil, false, err
 		}
 	}
-	after, err := compileState(ctx, c.tx, c.net.id)
+	after, err := compileState(ctx, c.tx, c.net.id, !reservedAny)
 	if err != nil {
 		return nil, nil, false, err
 	}

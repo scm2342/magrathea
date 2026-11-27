@@ -193,6 +193,9 @@ func (c *changeSet) createUser(ctx context.Context, o *raftv1.CreateUser) error 
 	if err := checkUser(o); err != nil {
 		return err
 	}
+	if err := c.reservedAny(ctx, "login", o.GetLogin()); err != nil {
+		return err
+	}
 	if taken, err := c.exists(ctx, qLoginOfUser, c.net.id, o.GetLogin()); err != nil || taken {
 		if err != nil {
 			return err
@@ -273,6 +276,18 @@ func (c *changeSet) ownerDisabled(ctx context.Context, deviceID string) (bool, e
 		WHERE d.id = ? AND u.state = 'disabled'`, deviceID)
 }
 
+// reservedAny refuses the name any (F19): Nebula reads the group any as each host, and a login is the name of a
+// group too (u:<login>). The check applies when all nodes have it.
+func (c *changeSet) reservedAny(ctx context.Context, what, name string) error {
+	if name != "any" {
+		return nil
+	}
+	if on, err := c.enabled(ctx, featureReservedAny); err != nil || !on {
+		return err
+	}
+	return reject("%s any is reserved (Nebula reads the group any as each host)", what)
+}
+
 func (c *changeSet) createGroup(ctx context.Context, o *raftv1.CreateGroup) error {
 	if err := c.require(rolesAdmin, "CreateGroup"); err != nil {
 		return err
@@ -283,6 +298,9 @@ func (c *changeSet) createGroup(ctx context.Context, o *raftv1.CreateGroup) erro
 	// DNS label: the reserved prefixes mg: and u: (plans/15) can not match, because ':' is not permitted.
 	if err := pki.CheckGroupName(o.GetName()); err != nil {
 		return reject("group name %q: %v", o.GetName(), err)
+	}
+	if err := c.reservedAny(ctx, "group name", o.GetName()); err != nil {
+		return err
 	}
 	if len(o.GetDescription()) > maxDescription {
 		return reject("description too long")

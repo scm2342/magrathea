@@ -668,7 +668,7 @@ func TestNodeStrictOutbound(t *testing.T) {
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeStrictOutbound{NodeId: "nod_nope", Strict: true}), nil)),
 		"no active server node")
 	outbound := func() []policy.FirewallRule {
-		c, err := compileState(ctx, n.db, n.f.payload.GetNetworkId())
+		c, err := compileState(ctx, n.db, n.f.payload.GetNetworkId(), false)
 		if err != nil {
 			t.Fatal(err)
 		}
