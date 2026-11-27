@@ -103,7 +103,8 @@ the FSM is behind a feature gate; a new gate stays on (the ratchet, question 152
 - [ ] F21: the enrollment needs a proof with a key from the token secret (the state has its public key, not only a
   hash); with the policy `auth.step_up.critical webauthn`, a critical approval contains a passkey assertion over the
   approval, checked in the FSM; the policy can also include high (question 150).
-- [ ] F23: the ratchet of the feature gate (question 152).
+- [x] F23: the ratchet of the feature gate (question 152). Done (refer to 23): the feature `gate/ratchet`, the table
+  `enabled_features` (state migration 16), the stop of a binary that does not know an enabled feature.
 
 ### Group D
 

@@ -155,6 +155,13 @@ func (f *FSM) Apply(ctx context.Context, index, term uint64, data []byte) (res R
 	}
 	res.Checkpoint = applied > 0 && index/every > applied/every
 
+	// The ratchet of the feature gate (F23): a feature that the cluster enabled and that this binary does not know
+	// stops this node, as an unknown command does, until an upgrade.
+	if f, err := unknownEnabled(ctx, tx); err != nil {
+		return res, err
+	} else if f != "" {
+		return res, fmt.Errorf("%w: entry %d: the cluster enabled the feature %s", ErrUnknownCommand, index, f)
+	}
 	env := &raftv1.Envelope{}
 	var h handler
 	if len(data) > maxEntrySize {

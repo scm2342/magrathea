@@ -546,6 +546,12 @@ var stateMigrations = []Migration{
 		) STRICT, WITHOUT ROWID`,
 		`CREATE INDEX envelope_seen_time ON envelope_seen (time_ms)`,
 	)},
+	// Release 0.14 (F23 of the security review): the ratchet of the feature gate: the features that were enabled.
+	{Version: 16, Name: "enabled features", Up: execAll(
+		`CREATE TABLE enabled_features (
+			feature TEXT PRIMARY KEY
+		) STRICT, WITHOUT ROWID`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

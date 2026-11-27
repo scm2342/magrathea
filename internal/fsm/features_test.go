@@ -52,7 +52,9 @@ func TestFeatureGate(t *testing.T) {
 	node := n.f.manifest.GetNodes()[0].GetId()
 
 	// Reports: only the node itself, with sorted features.
-	good := &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.6.0", Features: Features()}
+	// Without the ratchet (it has its own test, TestFeatureRatchet): the gate follows the reports.
+	noRatchet := slices.DeleteFunc(Features(), func(f string) bool { return f == featureRatchet })
+	good := &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.6.0", Features: noRatchet}
 	wantReject(t, n.apply(n.report(n.owner.key, node, good)), "signature")
 	wantReject(t, n.apply(n.report(n.f.node, node, &raftv1.ReportNodeVersion{NodeId: "nod_x", BinaryVersion: "1",
 		Features: []string{"op/1"}})), "is not the signer")
@@ -77,7 +79,7 @@ func TestFeatureGate(t *testing.T) {
 
 	// Each node reports op/99 (a newer binary): now this binary does not know an enabled operation and stops.
 	newer := &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.7.0",
-		Features: append(slices.Clone(Features()), "op/99")}
+		Features: append(slices.Clone(noRatchet), "op/99")}
 	slices.Sort(newer.Features)
 	mustApply(t, n.apply(n.report(n.f.node, node, newer)))
 	before := dump(t, n.db)

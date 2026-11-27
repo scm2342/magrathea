@@ -144,6 +144,11 @@ CREATE TABLE dns_records (
 			UNIQUE (network_id, name, type, value)
 		) STRICT;
 
+-- table enabled_features
+CREATE TABLE enabled_features (
+			feature TEXT PRIMARY KEY
+		) STRICT, WITHOUT ROWID;
+
 -- table envelope_seen
 CREATE TABLE envelope_seen (
 			digest  BLOB PRIMARY KEY CHECK (length(digest) = 32),

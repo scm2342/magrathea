@@ -3,6 +3,7 @@ package fsm
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"fmt"
 	"regexp"
 	"slices"
@@ -50,7 +51,7 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP256, featureWebAuthn, featureDisableSuspends,
 	featureReservedAny, featureDecisionRoles,
 	featureHumanApproval, featureCleanAudit,
-	featureEnvelopeSeal}
+	featureEnvelopeSeal, featureRatchet}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
@@ -77,6 +78,9 @@ const (
 	// featureEnvelopeSeal: each entry has the seal of the node that submits it; replays and old times are refused
 	// (F08 and F20 of the security review).
 	featureEnvelopeSeal = "check/envelope-seal"
+	// featureRatchet: an enabled feature stays enabled (table enabled_features); a node can not turn a check off
+	// for the cluster with a report of fewer features (F23 of the security review).
+	featureRatchet = "gate/ratchet"
 )
 
 // enabled reports whether all active nodes have the feature f.
@@ -110,6 +114,94 @@ func featureLack(ctx context.Context, a *apply, f string) ([]string, error) {
 	if baseFeatures[f] {
 		return nil, nil
 	}
+	if on, err := recorded(ctx, a, f); err != nil || on {
+		return nil, err
+	}
+	lack, err := reportLack(ctx, a, f)
+	if err != nil || len(lack) > 0 {
+		return lack, err
+	}
+	// Enabled now: with the ratchet, it stays enabled.
+	if on, err := recorded(ctx, a, featureRatchet); err != nil {
+		return nil, err
+	} else if on {
+		_, err = a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO enabled_features VALUES (?)`, f)
+		return nil, err
+	}
+	return nil, nil
+}
+
+// recorded reports whether the ratchet recorded the feature f.
+func recorded(ctx context.Context, a *apply, f string) (bool, error) {
+	var n int
+	err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM enabled_features WHERE feature = ?`, f).Scan(&n)
+	return n > 0, err
+}
+
+// recordEnabled records each feature that all active nodes report, when the ratchet is enabled (after a report).
+func recordEnabled(ctx context.Context, a *apply) error {
+	on, err := recorded(ctx, a, featureRatchet)
+	if err != nil {
+		return err
+	}
+	if !on {
+		lack, err := reportLack(ctx, a, featureRatchet)
+		if err != nil || len(lack) > 0 {
+			return err
+		}
+	}
+	rows, err := a.tx.QueryContext(ctx, `SELECT coalesce(v.features, '') FROM nodes n
+		LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.state = 'active'`)
+	if err != nil {
+		return err
+	}
+	var common map[string]bool
+	for rows.Next() {
+		var fs string
+		if err := rows.Scan(&fs); err != nil {
+			rows.Close()
+			return err
+		}
+		next := map[string]bool{}
+		for _, f := range strings.Split(fs, "\n") {
+			if f != "" && (common == nil || common[f]) {
+				next[f] = true
+			}
+		}
+		common = next
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, f := range sortedKeys(common) {
+		if baseFeatures[f] {
+			continue
+		}
+		if _, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO enabled_features VALUES (?)`, f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// unknownEnabled returns a recorded feature that this binary does not know (a newer node enabled it); empty: none.
+func unknownEnabled(ctx context.Context, tx *sql.Tx) (string, error) {
+	fs, err := column(ctx, tx, `SELECT feature FROM enabled_features ORDER BY feature`)
+	if err != nil {
+		return "", err
+	}
+	known := Features()
+	for _, f := range fs {
+		if _, ok := slices.BinarySearch(known, f); !ok {
+			return f, nil
+		}
+	}
+	return "", nil
+}
+
+// reportLack returns the active nodes whose report does not have the feature f.
+func reportLack(ctx context.Context, a *apply, f string) ([]string, error) {
 	rows, err := a.tx.QueryContext(ctx, `SELECT n.name, coalesce(v.binary_version, ''), coalesce(v.features, '')
 		FROM nodes n LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.state = 'active' ORDER BY n.name`)
 	if err != nil {
@@ -242,7 +334,10 @@ func applyReportNodeVersion(ctx context.Context, a *apply) error {
 	_, err = a.tx.ExecContext(ctx, `INSERT INTO node_versions VALUES (?, ?, ?, ?) ON CONFLICT (node_id) DO UPDATE SET
 		binary_version = excluded.binary_version, features = excluded.features, reported_index = excluded.reported_index`,
 		p.GetNodeId(), p.GetBinaryVersion(), strings.Join(p.GetFeatures(), "\n"), a.index)
-	return err
+	if err != nil {
+		return err
+	}
+	return recordEnabled(ctx, a)
 }
 
 // checkDeviceKey checks a new signing key of a device (enrollment, key rotation): Ed25519, or P-256 when all nodes

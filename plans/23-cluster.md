@@ -73,7 +73,11 @@ offline root, because the admin does not know the keys of the new node at the in
 - README: upgrade one node after the other; the upgrade VM test covers a cluster with mixed versions.
 - **Ratchet** (release 0.14, F23 of plan 30, question 152): a feature that was enabled stays enabled, also when a node
   reports fewer features later (for example after a downgrade of its binary). That node stops at the next entry that
-  needs the feature, until it is upgraded. One node can not turn a check off for the cluster.
+  needs the feature, until it is upgraded. One node can not turn a check off for the cluster. Technical defaults: the
+  ratchet is a feature itself (`gate/ratchet`: it starts when all nodes have it); state migration 16 has the table
+  `enabled_features`; after each report, the features of all active nodes go into it, and a feature also when an
+  entry finds it enabled. Before each entry, a feature in the table that the binary does not know stops the node
+  (`ErrUnknownCommand`). A binary before 0.14 can not open the newer schema of the state.
 
 ## Technical defaults
 

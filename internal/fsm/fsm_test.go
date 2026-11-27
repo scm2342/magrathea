@@ -213,7 +213,14 @@ func dump(t *testing.T, db *sql.DB) string {
 	rows.Close()
 	var b strings.Builder
 	for _, tb := range tables {
-		r, err := db.Query(`SELECT * FROM ` + tb + ` ORDER BY 1, 2`)
+		order := " ORDER BY 1, 2"
+		if c, err := db.Query(`SELECT * FROM ` + tb + ` LIMIT 0`); err == nil {
+			if cols, _ := c.Columns(); len(cols) == 1 {
+				order = " ORDER BY 1"
+			}
+			c.Close()
+		}
+		r, err := db.Query(`SELECT * FROM ` + tb + order)
 		if err != nil {
 			t.Fatal(err)
 		}
