@@ -218,8 +218,9 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   test on phones is open.
 
 ## Phase 6 – Frontends on more devices
-- Plan 29 (questions 131 to 137): release 0.11 the local web GUI, 0.12 passkeys, 0.13 the Android admin functions,
-  the debug mode and `auto-restricted`.
+- Plan 29 (questions 131 to 137): release 0.11 the local web GUI, 0.12 passkeys, 0.14 the Android admin functions,
+  the debug mode and `auto-restricted` (moved from 0.13: release 0.13 fixes the findings of the security review,
+  plan 30).
 - Local web GUI: `magrathea gui` (local web server on `127.0.0.1`, pages from the Go server, ADR-0041), with the
   admin and client functions of the TUI (ADR-0025).
 - Passkeys and security keys for local users in the local web GUI (release 0.12). Passkeys on Android: Phase 7

@@ -358,6 +358,7 @@ with the context.
 
 131. ~~Releases of Phase 6~~ (29): **Decision (2026-11-27):** three releases: 0.11 the local web GUI, 0.12 passkeys,
      0.13 the Android admin functions, the debug mode and `auto-restricted`; the exit test after 0.13 (29).
+     Changed (2026-11-27): these move to 0.14; 0.13 fixes the findings of the security review (plan 30).
 132. ~~Technology of the web GUI~~ (29, ADR-0025, 09): **Decision (2026-11-27):** pages from the Go server
      (`html/template`, a small JavaScript file of our own), no JavaScript toolchain (ADR-0041; supersedes question 10).
 133. ~~Passkey step-up for critical changes~~ (29, question 69): **Decision (2026-11-27):** the setting

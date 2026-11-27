@@ -7,8 +7,9 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
 
 ## Decisions (questions 131 to 137)
 
-- 131: three releases. **0.11** the local web GUI; **0.12** passkeys; **0.13** the Android admin functions, the debug
-  mode and `auto-restricted`. The exit test of the phase comes after 0.13.
+- 131: three releases. **0.11** the local web GUI; **0.12** passkeys; **0.14** (first planned as 0.13) the Android
+  admin functions, the debug mode and `auto-restricted`; release 0.13 fixes the findings of the security review
+  (plan 30). The exit test of the phase comes after 0.14.
 - 132: the web GUI is pages that the Go server makes (`html/template`), with a small JavaScript file of our own and
   no JavaScript toolchain (ADR-0041; supersedes question 10).
 - 133: the network setting `auth.step_up.critical` = `any` (default: password + TOTP or a passkey) or `webauthn`
@@ -149,5 +150,5 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
 
 - 0.12: passkeys: the registration and the login in the web GUI (RP ID `localhost`), `magrathea login --webauthn`,
   `auth.methods` with `webauthn`, the step-up setting (question 133). Android: with Phase 7 (question 139).
-- 0.13: the Android admin functions (question 134), the debug mode on Linux and Android with the queries in the
-  CLI, the TUI, the GUI and MCP (plan 11), `auto-restricted` (question 136).
+- 0.14 (was 0.13; plan 30): the Android admin functions (question 134), the debug mode on Linux and Android with the
+  queries in the CLI, the TUI, the GUI and MCP (plan 11), `auto-restricted` (question 136).

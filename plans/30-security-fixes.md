@@ -1,0 +1,57 @@
+# 30 – Security fixes from the assessment (release 0.13)
+
+The security review of release 0.11.0 (`assessment/`, 2026-11-27, commit fe2fc15) found 46 points: 3 high, 24
+medium, 19 low. Release 0.13 fixes groups A and B (decision of the user, 2026-11-27). The features that plan 29 had
+for 0.13 (the Android admin functions, the debug mode, `auto-restricted`) move to release 0.14. The user does not
+follow the recommendation of the review to stop the work on features; the fixes of groups A and B come first.
+
+## Rules
+
+- Each fix starts with a test that fails (AGENTS.md); the commit names the finding (`F15`).
+- A fix that changes the FSM keeps the result the same on each node: a new check behind the feature gate, when an
+  older node would decide otherwise (plans/23).
+- The report of the review stays as it is; this plan records what is done.
+
+## Group A: before anyone else uses it
+
+- [ ] F15 (high): one malformed change set halts every node, also after a restart. The state machine must be total:
+  each error that depends only on the entry is a rejection; only a real I/O failure halts the node. Unknown fields
+  are refused before the feature gate; integer ranges are checked.
+- [ ] F01: parallel previews take the write lock; SQLITE_BUSY halts the state machine. A read-only handle for the
+  previews and the reads; SQLITE_BUSY in Apply is retried.
+- [ ] F16 (high): a Raft snapshot is restored without a check. The receiver checks the manifest chain against the
+  network fingerprint and refuses a chain that does not extend its own.
+- [ ] F34 (high): a disabled user keeps working devices. The renewal refuses the devices of a disabled owner, and
+  their certificates go on the blocklist.
+- [ ] F19: a group named `any` is a wildcard in Nebula. `any` is reserved as a group name and a login; the compiler
+  refuses `any` in its output that it did not make.
+- [ ] F17, F02: a user without a role can reject each proposal and read each change set. A decision needs a role
+  that can approve (and a step-up for medium and higher); reading needs a reading role (or the own proposals).
+- [ ] F25: `sudo magrathea up` does file operations as root in the directory of the user. No root file operation
+  there: the files are opened without following symbolic links in a checked directory, or by the user.
+
+## Group B: local attackers (malware, AI tools in the account of the user)
+
+- [ ] F40: the cookie of the GUI goes to each server on localhost. The session is bound to the origin (a token in a
+  header or a form field), not only to a cookie.
+- [ ] F41: the start secret of the GUI is in the arguments of the browser process. The secret goes through a file
+  (mode 0600); a second use of the secret is a theft: the GUI stops and warns.
+- [ ] F31: a process of the user (for example an AI agent with a shell) can approve its own proposals. An approval
+  needs a fresh human factor, and `magrathea change approve` needs a terminal.
+- [ ] F26: the members of `magrathea-users` change the DNS and the routes of the whole host. Separate methods (and
+  rights) for the signatures and for the settings of the host.
+- [ ] F32, F33: control characters from unauthenticated input reach the audit log, the node log and the terminals of
+  the admins. Logins are checked; one function cleans each output.
+
+## Process (decision of the user)
+
+- [ ] `govulncheck` in `check` (with a pinned copy of the vulnerability database).
+- [ ] Fuzzing of the Raft commands (FSM.Apply: all command types and operations) and of the snapshot restore; a
+  short run in `check`.
+- [ ] `golangci-lint` in `check`.
+
+## Later (groups C, D, E of the review)
+
+C: one compromised node is contained (F06, F09, F28, F20, F21, F08, F23). D: F27, F42, F18, F07. E: the key
+lifecycle (F10, F11, F12, F29), the audit (F22, F36), the upstream report (F46), backup and restore. The user decides
+the order after release 0.13.
