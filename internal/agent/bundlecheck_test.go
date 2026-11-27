@@ -42,6 +42,7 @@ func TestBundleChecks(t *testing.T) {
 		return b
 	}
 	refused := 0
+	var lastRefused []byte
 	for _, tc := range []struct {
 		name string
 		b    *apiv1.ConfigBundle
@@ -59,7 +60,13 @@ func TestBundleChecks(t *testing.T) {
 			t.Errorf("%s: applied (generation %d, was %d)", tc.name, g, start)
 		}
 		refused++
+		lastRefused = tc.b.GetConfigHash()
 		wantMetrics(t, reg, "magrathea_agent_bundles_refused_total "+strconv.Itoa(refused))
+	}
+
+	// After a refusal, the long-poll waits for another bundle than the refused one (no loop of refusals).
+	if string(a.refusedHash) != string(lastRefused) {
+		t.Error("the long-poll does not wait for another bundle than the refused one")
 	}
 
 	// A valid newer bundle with a CA bundle of the node that is not the one of the manifest: applied, with the CA
@@ -72,6 +79,9 @@ func TestBundleChecks(t *testing.T) {
 	}
 	if g, _ := a.gens.Current(); g == start {
 		t.Fatal("the valid bundle is not applied")
+	}
+	if a.refusedHash != nil {
+		t.Error("the mark of the refused bundle stays after a valid one")
 	}
 	ca, err := os.ReadFile(a.gens.CurrentPath("ca.crt"))
 	if err != nil {

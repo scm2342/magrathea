@@ -46,6 +46,10 @@ firewall:
       proto: tcp
       group: web
       local_cidr: 192.168.2.0/24
+    - port: any
+      proto: any
+      host: any
+      local_cidr: any
 `
 
 func TestParseAndCheck(t *testing.T) {
@@ -64,7 +68,7 @@ func TestParseAndCheck(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the output does not parse: %v\n%s", err, out)
 	}
-	if again.CheckDevice() != nil || len(again.Firewall.Inbound) != 3 || again.Tun == nil {
+	if again.CheckDevice() != nil || len(again.Firewall.Inbound) != 4 || again.Tun == nil {
 		t.Errorf("round trip:\n%s", out)
 	}
 }

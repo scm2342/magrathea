@@ -104,6 +104,9 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	if f, err := hex.DecodeString(a.state.FailedConfigHash); err == nil && len(f) > 0 {
 		req.KnownHash = f // wait for a configuration other than the failed one
 	}
+	if a.refusedHash != nil {
+		req.KnownHash = a.refusedHash // the node waits until it has another one than the refused one
+	}
 	if a.pending != nil {
 		req.KnownHash = a.pending.GetConfigHash() // the node waits until it has another one
 	}
@@ -141,7 +144,7 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 			from, _ := a.lastNode.Load().(string)
 			return a.consider(ctx, c, b, from)
 		}
-		a.pending = nil // the node has the current configuration again
+		a.pending, a.refusedHash = nil, nil // the node has the current configuration again
 	}
 	return nil
 }

@@ -123,6 +123,7 @@ type Agent struct {
 	// bundle of one of them (tests replace both). pending is a new bundle that no second node confirmed yet.
 	peers       func(from string) []string
 	peerBundle  func(ctx context.Context, c *client, node string) (*apiv1.ConfigBundle, error)
+	refusedHash []byte // the hash of the last bundle that the checks refused: the long-poll waits for another one
 	pending     *apiv1.ConfigBundle
 	pendingFrom string
 	pendingAt   time.Time

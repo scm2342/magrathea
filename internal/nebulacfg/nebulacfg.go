@@ -143,7 +143,7 @@ func checkRule(r policy.FirewallRule) error {
 	if strings.ContainsAny(r.Host+r.Group, " \t\n") {
 		return errors.New("a space in the host or the group")
 	}
-	if r.LocalCIDR != "" {
+	if r.LocalCIDR != "" && r.LocalCIDR != "any" { // any: each network of a gateway (plans/24)
 		if _, err := netip.ParsePrefix(r.LocalCIDR); err != nil {
 			return fmt.Errorf("local_cidr %q", r.LocalCIDR)
 		}

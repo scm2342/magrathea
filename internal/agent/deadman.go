@@ -118,6 +118,7 @@ func (a *Agent) applyConfig(ctx context.Context, c *client, b *apiv1.ConfigBundl
 	if err := a.checkBundle(b); err != nil {
 		// The current configuration stays; Nebula continues (ADR-0043).
 		a.m.refused.Inc()
+		a.refusedHash = b.GetConfigHash()
 		a.log.Warn("configuration of the node refused", "config_version", b.GetConfigVersion(), "error", err)
 		return nil
 	}
@@ -126,6 +127,7 @@ func (a *Agent) applyConfig(ctx context.Context, c *client, b *apiv1.ConfigBundl
 	if err != nil {
 		return err
 	}
+	a.refusedHash = nil
 	if noCurrent != nil { // the first generation: nothing to go back to
 		a.report(ctx, c, b.GetConfigVersion(), "")
 		return nil
