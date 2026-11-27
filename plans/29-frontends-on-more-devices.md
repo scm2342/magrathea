@@ -97,9 +97,46 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
   keeps the password and TOTP; the Android-only factor is IDEA-0015.
 - 140: the registration in the web GUI with a session and a valid step-up; a name; more than one per user; list and
   remove (with a step-up). The first credentials stay password and TOTP, as the fallback. No attestation.
-- Spike first: WebAuthn with the RP ID `localhost` and the origin `http://localhost:<port>` in Chromium and
-  Firefox (a security key; the virtual authenticator of WebDriver in the VM test); `go-webauthn` on the server
-  with the origin of the port that the local web server tells it (signed with the device key, plan 13).
+
+### Design (0.12)
+
+- **Challenge:** a new call `BeginWebAuthn` on a credential node (kinds: `register`, `login`, `step-up`). It returns
+  the options for the browser (`navigator.credentials.create` or `.get`) and a challenge token that the node signs
+  with its key (purpose `webauthn`): the random challenge, the kind, the user, the device, the operating-system
+  user, the origin and the end of the validity (5 minutes). Each node of the cluster accepts the token (no state
+  between the two calls). A node accepts a token only once (in memory, until it expires); on another node a second
+  use is possible within the 5 minutes, for the same device and the same operating-system user only. This is the
+  accepted risk of the TOTP replay (plans/13).
+- **Origin:** only `http://localhost:<port>`. The device signs each request (the agent), thus the origin is bound to
+  the device (the mitigation of plans/13). RP ID `localhost`.
+- **Registration:** `SetOwnCredential` with a record of the type `webauthn` (`CredentialSecret.webauthn`: the
+  credential ID, the COSE public key, the name, the time; encrypted to the credential key, as the other records)
+  and the registration (the challenge token and the response of the browser). The credential node verifies the
+  response (`go-webauthn`; attestation `none`; user verification required; the RP ID and the origin) and compares it
+  with the record. The FSM adds `webauthn` records (it does not replace them; at most 10 for each user), removes
+  them by ID (`CredentialChange.remove_ids`, only `webauthn`; never the password or TOTP), and needs a session with a
+  step-up and the method `webauthn` in `auth.methods`.
+- **Login and step-up:** `LoginRequest.webauthn` and `StepUpRequest.webauthn` (the challenge token and the response
+  of the browser); the session has the factor `webauthn`. The same rate limits as for a password.
+- **No sign counter:** synced passkeys report 0, and a check needs a write through Raft at each login. Magrathea does
+  not record the counter (no detection of a cloned key).
+- **Feature gate:** `credential/webauthn` (all nodes must have it; plans/23), as for the P-256 device keys.
+- **`auth.methods`:** a new network has `webauthn` in the default list. An existing network keeps its setting; the
+  GUI shows the command for the admin to add `webauthn`.
+- **The GUI:** a page "Account": the passkeys of the user (register with a name, list, remove); the login page: "Log
+  in with a passkey"; the review page: the step-up with a passkey. The script of the GUI calls the WebAuthn API of
+  the browser and posts the result to the GUI; the Go server of the GUI calls the API of the node.
+- **`magrathea login -webauthn`:** starts the GUI for the login only, opens the browser, and stops after the login
+  (the session file is the same).
+- **Tests:** unit tests with a software authenticator in Go (ES256, user verification); the VM test `gui` with the
+  virtual authenticator of WebDriver (Chromium).
+
+### Steps of 0.12
+
+- 0.12a: the server and the FSM: `BeginWebAuthn`, the registration, the login, the step-up, the removal, the
+  feature gate, `auth.methods`; unit tests with the software authenticator.
+- 0.12b: the GUI (Account, the passkey login, the step-up with a passkey), `magrathea login -webauthn`, the VM test.
+- 0.12c: `auth.step_up.critical` (question 133), the documentation, release 0.12.0.
 
 ## Later releases
 
