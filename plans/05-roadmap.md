@@ -218,9 +218,9 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   test on phones is open.
 
 ## Phase 6 – Frontends on more devices
-- Plan 29 (questions 131 to 137): release 0.11 the local web GUI, 0.12 passkeys, 0.14 the Android admin functions,
-  the debug mode and `auto-restricted` (moved from 0.13: release 0.13 fixes the findings of the security review,
-  plan 30).
+- Plan 29 (questions 131 to 137): release 0.11 the local web GUI, 0.12 passkeys, 0.15 the Android admin functions,
+  the debug mode and `auto-restricted` (moved from 0.13: releases 0.13 and 0.14 fix the findings of the security
+  review, plan 30, questions 142 and 147).
 - Local web GUI: `magrathea gui` (local web server on `127.0.0.1`, pages from the Go server, ADR-0041), with the
   admin and client functions of the TUI (ADR-0025).
 - Passkeys and security keys for local users in the local web GUI (release 0.12). Passkeys on Android: Phase 7
@@ -237,6 +237,14 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   registration and the removal in the GUI, the login with a passkey alone, the step-up, `magrathea login -webauthn`;
   `auth.methods` and `auth.step_up.critical` (question 133); the VM test with the virtual authenticator.
   Android passkeys: Phase 7 (question 139).
+
+## Security fixes – releases 0.13 and 0.14 (plan 30, within Phase 6)
+- The security review of release 0.11.0 (46 findings). Release 0.13: groups A and B (the state machine is total,
+  the snapshots are attested by the voters (ADR-0042), the disable of a user, the reserved name `any`, the roles of
+  the decisions, the files of `magrathea up`, the GUI cookie and its link, the approval of MCP proposals, the
+  settings of the host, the control characters) and the checks `golangci-lint`, `govulncheck` and `fuzz`. Done.
+- Release 0.14 (questions 142 and 147): groups C (one compromised server node is contained), D and E (the key
+  lifecycle, the audit, backup and restore), and the setting `auth.step_up.each_change` (question 141). Next.
 
 ## Phase 7 – Optional public parts and OIDC
 - Spikes first: "Continue in app" intent URL in the main Android browsers; MCP clients with a TLS certificate that
@@ -263,7 +271,8 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 
 ## Phase 9 – Hardening
 - Keep the device signing keys in a TPM or the Secure Enclave. Keep the node CA keys in an HSM or a TPM.
-- Encrypted backup and restore, disaster recovery documentation.
+- Encrypted backup and restore, disaster recovery documentation (backup and restore: release 0.14, group E of plan
+  30).
 - External security review of the enrollment endpoints, the credential storage, TOTP and WebAuthn (ADR-0026).
 - Review of the telemetry for secrets and personal data.
 

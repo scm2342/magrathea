@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 4 (releases 0.2–0.8), release 0.9 – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 5, Phase 6 in part (releases 0.2–0.12), security fixes 0.13 – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -252,7 +252,7 @@ add_text(s, MARGIN, BODY_TOP, Inches(7.4), Inches(5.2), [
 callout(s, Inches(8.4), BODY_TOP + Inches(0.2), Inches(4.3), Inches(4.4),
         "Magrathea gives:",
         "• central certificates and policy\n• short-lived certificates with automatic renewal\n"
-        "• no single point of failure\n• onboarding in less than one minute\n• later: TUI, web GUI and Android app",
+        "• no single point of failure\n• onboarding in less than one minute\n• CLI, TUI, web GUI, MCP and an Android app",
         fill=TEAL_LIGHT, line=TEAL, size=18)
 
 # 3 Design goals
@@ -700,7 +700,7 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
 ], size=13)
 
 # 5f More lighthouses
-s = new_slide("Later: another server node and lighthouse", "Phase 3")
+s = new_slide("More server nodes and lighthouses", "Phase 1 → Phase 3 (0.6)")
 box(s, MARGIN, BODY_TOP, Inches(5.9), Inches(0.8), ["Phase 1: one lighthouse",
     "the Nebula of the server node"], fill=CORAL_LIGHT, line=CORAL, size=16)
 add_text(s, MARGIN, BODY_TOP + Inches(1.0), Inches(5.9), Inches(4.4), [
@@ -708,7 +708,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.0), Inches(5.9), Inches(4.4), [
     "Tunnels continue when the lighthouse is down (G1). New tunnels need it.",
     "Magrathea makes the Nebula config of each host. A lighthouse that you add by hand is not in these configs.",
     "The profile flag lighthouse exists in the state, but Phase 1 does not use it yet.",
-    "!Thus: more lighthouses need Phase 3.",
+    "!Since release 0.6: each server node is a lighthouse.",
 ], size=15)
 box(s, Inches(6.9), BODY_TOP, Inches(5.83), Inches(0.8), ["Phase 3: each server node is a lighthouse",
     "magrathea server + magrathea nebula on each"], fill=TEAL_LIGHT, line=TEAL, size=16)
@@ -977,8 +977,8 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.83), Inches(5.3), [
 s = new_slide("Monitoring", "ADR-0023")
 table(s, MARGIN, BODY_TOP, Inches(6.6), ["Signal", "How"], [
     ["!Prometheus", "Phase 1: node 127.0.0.1:9464 (optional token), agent 127.0.0.1:9465. Later: Nebula IP + mg:monitoring, Nebula stats"],
-    ["!Logs", "Phase 1: log/slog, JSON or text, journald; audit log separate. Later: OTLP, ring buffer"],
-    ["!OpenTelemetry", "Later: OTLP traces, metrics, logs; trace context agent → server → leader"],
+    ["!Logs", "Phase 1: log/slog, JSON or text, journald; audit log separate. 0.6: ring buffer, OTLP"],
+    ["!OpenTelemetry", "0.6: OTLP traces and logs of the nodes. Later: trace context agent → server → leader"],
     ["!Health", "/healthz, /readyz on the metrics port and on the API port (Phase 1)"],
 ], [1.6, 5.0], size=13, row_h=0.75)
 add_text(s, MARGIN, BODY_TOP + Inches(3.95), Inches(6.6), Inches(1.5), [
@@ -993,7 +993,7 @@ box(s, Inches(7.5), BODY_TOP, Inches(5.23), Inches(2.3),
      "top: live summary in the terminal"],
     fill=WHITE, line=NAVY, size=15, align=PP_ALIGN.LEFT)
 add_text(s, Inches(7.5), BODY_TOP + Inches(2.55), Inches(5.23), Inches(2.8), [
-    "Later phase. Uses the admin session through Nebula, like magrathea mcp.",
+    "Release 0.6. Uses the admin session through Nebula, like magrathea mcp.",
     "Continues when a node is not reachable.",
     "We supply Grafana dashboards and alert rules.",
     "nix run .#monitoring-stack: local Prometheus, Grafana, Loki, Tempo.",
@@ -1019,15 +1019,15 @@ add_text(s, MARGIN, BODY_TOP + Inches(4.75), W - 2 * MARGIN, Inches(0.6), [
 # 11 Security (1/2)
 s = new_slide("Security (1/2): infrastructure", "always on the agenda")
 table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Threat", "Countermeasure", "State"], [
-    ["Attacker gets access to a node / CA key", "One CA for each node. Remove it from the bundle. Later: TPM/HSM.", "Phase 3"],
+    ["Attacker gets access to a node / CA key", "One CA for each node; remove it from the bundle (0.6). Later: TPM/HSM.", "partly"],
     ["Unauthorized node joins the cluster", "Signed cluster manifest with a version (offline root by default).", "Phase 1 ✓"],
     ["Compromised node forges admin changes", "Change sets signed by users; the FSM verifies them (ADR-0027). Snapshots: checkpoints attested by the voters (ADR-0042).", "0.13 ✓"],
     ["False API caller", "Request signature with the device key, replay check, overlay source check.", "Phase 1 ✓"],
-    ["Admin error or stolen admin account", "Revisions, rollback, audit log, TOTP (Phase 1). Risk classes, four-eyes later.", "partly"],
+    ["Admin error or stolen admin account", "Revisions, rollback, audit, TOTP; risk classes, four-eyes, step-up (0.2); passkeys (0.12).", "0.12 ✓"],
     ["Change of the audit history", "Hash chain of the revisions.", "Phase 1 ✓"],
     ["Supply chain", "Reproducible Nix builds, minisign (Phase 1). cosign, SLSA, SBOM later.", "partly"],
     ["Attack on the public endpoint", "Only enrollment + agent API. Rate limits, delays, alerts.", "Phase 1 ✓"],
-    ["Isolated node issues to revoked devices", "After max_replica_staleness = B, the node stops all renewals.", "Phase 3"],
+    ["Isolated node issues to revoked devices", "After max_replica_staleness = B, the node stops all renewals.", "Phase 3 ✓"],
     ["Telemetry leaks data", "Metrics only on 127.0.0.1, optional token; no secrets, no names in labels.", "Phase 1 ✓"],
 ], [3.6, 6.8, 1.4], size=13, row_h=0.44)
 
@@ -1038,7 +1038,7 @@ table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Threat", "Countermeasure", "State"]
     ["Leaked join token", "Hash only, expiry, uses, rate limits, audit (Phase 1). URL fragment: Phase 7.", "Phase 1 ✓"],
     ["Join link from an attacker", "Confirmation with the network fingerprint in the CLI. Never automatic.", "Phase 1 ✓"],
     ["Malicious client or user override", "No control on the client: certificates, gateways, other hosts (ADR-0014).", "accepted"],
-    ["False DNS answers in the overlay", "Answers only from Nebula IPs of known DNS hosts.", "Phase 2"],
+    ["False DNS answers in the overlay", "The agent answers the zone itself, from the signed configuration.", "0.4 ✓"],
     ["Prompt injection through MCP", "MCP only proposes. A human approves the diff, with a step-up for this change set (0.13).", "0.13 ✓"],
     ["Secrets go to the LLM provider", "Keys and tokens never go through MCP. Admin can hide fields.", "accepted"],
     ["Abuse of the debug mode", "Opt-in by the user, time limit, read-only, visible queries, audit log.", "accepted"],
@@ -1213,12 +1213,12 @@ phases = [
     ("1", "One node", "Linux, CLI; replaces nebula-cert"),
     ("2", "Daily admin", "0.2 governance, 0.3 TUI, 0.4 DNS, 0.5 MCP"),
     ("3", "More nodes", "0.6 Raft cluster, CA per node, no-quorum mode"),
-    ("4", "Routing", "0.7 gateways, exit nodes; 0.8 settings; 0.9 unmanaged"),
-    ("5", "Android", "platform 2: client, F-Droid"),
-    ("6", "Frontends", "web GUI, passkeys, approver app, debug"),
+    ("4", "Routing", "0.7 gateways, exit nodes; 0.8 settings; 0.9–0.9.5 unmanaged, nodes"),
+    ("5", "Android", "0.10 the Android client"),
+    ("6", "Frontends", "0.11 web GUI ✓, 0.12 passkeys ✓; 0.15 approver app, debug"),
     ("7", "Public + OIDC", "join link, .well-known, MCP HTTP"),
     ("8", "Other platforms", "macOS, Windows, FreeBSD, Open/NetBSD"),
-    ("9", "Hardening", "TPM/HSM, backup, review"),
+    ("9", "Hardening", "TPM/HSM, external review"),
 ]
 cols = 5
 bw, bh = Inches(2.3), Inches(1.75)
@@ -1227,11 +1227,12 @@ for i, (n, name, desc) in enumerate(phases):
     r, c = divmod(i, cols)
     x = MARGIN + c * (bw + gx)
     yy = BODY_TOP + Inches(0.1) + r * (bh + Inches(0.4))
-    done = n in ("0", "1", "2", "3", "4")
-    fill, line = (GREY_LIGHT, GREY) if done else ((CORAL_LIGHT, CORAL) if n == "5" else (TEAL_LIGHT, TEAL))
-    box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "5" else "")), name, desc],
+    done = n in ("0", "1", "2", "3", "4", "5")
+    fill, line = (GREY_LIGHT, GREY) if done else ((CORAL_LIGHT, CORAL) if n == "6" else (TEAL_LIGHT, TEAL))
+    box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – in part" if n == "6" else "")), name, desc],
         fill=fill, line=line, size=15)
-add_text(s, MARGIN, BODY_TOP + Inches(4.45), W - 2 * MARGIN, Inches(0.6), [
+add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
+    "Security fixes (plan 30): 0.13 groups A, B ✓; next: 0.14 groups C, D, E (node containment, key lifecycle, backup).",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
