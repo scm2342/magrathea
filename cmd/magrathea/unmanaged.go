@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -37,143 +36,146 @@ func parseDays(s string) (time.Duration, error) {
 }
 
 // unmanagedAdmin runs `admin unmanaged gate|add|renew|issue` (plans/25, ADR-0036).
-func unmanagedAdmin(ctx context.Context, c *admin.Client, verb string, args []string, stdout, stderr io.Writer,
-	applied func(uint64, error) error) error {
-	fs := flag.NewFlagSet("unmanaged "+verb, flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	name := fs.String("name", "", "name of the device (add)")
-	user := fs.String("user", "", "login of the owner (add)")
-	profile := fs.String("profile", "", "profile of the device instead of a user (add)")
-	pubFile := fs.String("pubkey", "", "the Nebula public key of the device (PEM, for example device.pub of Mobile Nebula)")
-	makeKey := fs.Bool("make-key", false, "make the key here (it leaves this device: ADR-0036); needs -out")
-	keyFile := fs.String("key", "", "the private key that -make-key wrote (issue, renew): the configuration with the key inline")
-	lifetime := fs.String("lifetime", "30d", "lifetime of the certificate (at most the gate)")
-	out := fs.String("out", "", "directory for ca.crt, host.crt and nebula.yml")
-	if err := fs.Parse(args); err != nil {
-		return errUsage
-	}
-	if verb == "gate" {
-		if fs.NArg() != 1 {
-			return errUsage
-		}
-		var ms int64
-		if fs.Arg(0) != "off" {
-			d, err := parseDays(fs.Arg(0))
+// unmanagedAdmin is admin unmanaged gate|add|renew|issue (one flag set for the four).
+func unmanagedAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		name := fs.String("name", "", "name of the device (add)")
+		user := fs.String("user", "", "login of the owner (add)")
+		profile := fs.String("profile", "", "profile of the device instead of a user (add)")
+		pubFile := fs.String("pubkey", "", "the Nebula public key `file` of the device (PEM, for example device.pub of Mobile Nebula)")
+		makeKey := fs.Bool("make-key", false, "make the key here (it leaves this device: ADR-0036); needs -out")
+		keyFile := fs.String("key", "", "the private key `file` that -make-key wrote (issue, renew): the configuration with the key inline")
+		lifetime := fs.String("lifetime", "30d", "lifetime of the certificate (at most the gate)")
+		out := fs.String("out", "", "`dir`ectory for ca.crt, host.crt and nebula.yml")
+		return func() error {
+			ctx := st.ctx
+			c := st.c
+			stdout := x.stdout
+			applied := appliedTo(stdout)
+			if verb == "gate" {
+				if fs.NArg() != 1 {
+					return errUsage
+				}
+				var ms int64
+				if fs.Arg(0) != "off" {
+					d, err := parseDays(fs.Arg(0))
+					if err != nil {
+						return err
+					}
+					ms = d.Milliseconds()
+				}
+				return applied(c.Submit(ctx, admin.Op(&raftv1.SetUnmanagedClients{MaxLifetimeMs: ms})))
+			}
+			life, err := parseDays(*lifetime)
 			if err != nil {
 				return err
 			}
-			ms = d.Milliseconds()
-		}
-		return applied(c.Submit(ctx, admin.Op(&raftv1.SetUnmanagedClients{MaxLifetimeMs: ms})))
-	}
-	life, err := parseDays(*lifetime)
-	if err != nil {
-		return err
-	}
-	var device, key string
-	switch verb {
-	case "add":
-		if fs.NArg() != 0 || *name == "" || (*user == "") == (*profile == "") || (*pubFile == "") == !*makeKey {
-			return errUsage
-		}
-		if *makeKey && *out == "" {
-			return errors.New("-make-key needs -out (the key goes there at once)")
-		}
-		op := &raftv1.AddUnmanagedDevice{Name: *name, LifetimeMs: life.Milliseconds()}
-		if op.DeviceId, err = c.NewID(ids.Device); err != nil {
-			return err
-		}
-		if *user != "" {
-			if op.OwnerUserId, err = c.UserID(ctx, *user); err != nil {
-				return err
+			var device, key string
+			switch verb {
+			case "add":
+				if fs.NArg() != 0 || *name == "" || (*user == "") == (*profile == "") || (*pubFile == "") == !*makeKey {
+					return errUsage
+				}
+				if *makeKey && *out == "" {
+					return errors.New("-make-key needs -out (the key goes there at once)")
+				}
+				op := &raftv1.AddUnmanagedDevice{Name: *name, LifetimeMs: life.Milliseconds()}
+				if op.DeviceId, err = c.NewID(ids.Device); err != nil {
+					return err
+				}
+				if *user != "" {
+					if op.OwnerUserId, err = c.UserID(ctx, *user); err != nil {
+						return err
+					}
+				} else {
+					p, err := c.Profile(ctx, *profile)
+					if err != nil {
+						return err
+					}
+					if p == nil {
+						return fmt.Errorf("no profile %s", *profile)
+					}
+					op.OwnerProfileId = p.GetId()
+				}
+				if *makeKey {
+					pub, priv, err := pki.NewNebulaKey()
+					if err != nil {
+						return err
+					}
+					if err := os.MkdirAll(*out, 0o700); err != nil {
+						return err
+					}
+					key = filepath.Join(*out, *name+".key")
+					if _, err := os.Stat(key); err == nil {
+						return fmt.Errorf("%s exists", key)
+					}
+					if err := generation.WriteFileAtomic(key, pki.MarshalNebulaPrivateKeyPEM(priv), 0o600); err != nil {
+						return err
+					}
+					op.NebulaPubkey = pub
+					fmt.Fprintf(stdout, "Warning: the private key of %s was made on this device (%s, mode 0600); move it to the device "+
+						"and remove it here (ADR-0036).\n", *name, key)
+				} else {
+					b, err := os.ReadFile(*pubFile)
+					if err != nil {
+						return err
+					}
+					pub, _, curve, err := cert.UnmarshalPublicKeyFromPEM(b)
+					if err != nil {
+						return fmt.Errorf("%s: %w (a Nebula X25519 public key in PEM)", *pubFile, err)
+					}
+					if curve != cert.Curve_CURVE25519 {
+						return fmt.Errorf("%s: curve %v (Magrathea uses X25519)", *pubFile, curve)
+					}
+					op.NebulaPubkey = pub
+				}
+				device = *name
+				_, err := c.Submit(ctx, admin.Op(op), admin.Op(&raftv1.AuthorizeUnmanagedCertificate{DeviceId: op.DeviceId,
+					LifetimeMs: life.Milliseconds()}))
+				if done, err := proposedOrErr(err, device, key, *out, stdout); done || err != nil {
+					return err
+				}
+			case "renew", "issue":
+				if fs.NArg() != 1 {
+					return errUsage
+				}
+				device, key = fs.Arg(0), *keyFile
+				if verb == "renew" {
+					d, err := c.Device(ctx, device)
+					if err != nil {
+						return err
+					}
+					_, err = c.Submit(ctx, admin.Op(&raftv1.AuthorizeUnmanagedCertificate{DeviceId: d.GetId(),
+						LifetimeMs: life.Milliseconds()}))
+					if done, err := proposedOrErr(err, device, key, *out, stdout); done || err != nil {
+						return err
+					}
+				}
+			default:
+				return errUsage
 			}
-		} else {
-			p, err := c.Profile(ctx, *profile)
+			resp, err := c.IssueUnmanaged(ctx, device)
 			if err != nil {
 				return err
 			}
-			if p == nil {
-				return fmt.Errorf("no profile %s", *profile)
+			var keyPEM []byte
+			if key != "" {
+				if keyPEM, err = os.ReadFile(key); err != nil {
+					return err
+				}
 			}
-			op.OwnerProfileId = p.GetId()
-		}
-		if *makeKey {
-			pub, priv, err := pki.NewNebulaKey()
-			if err != nil {
-				return err
+			f, ok := stdout.(*os.File)
+			printUnmanaged(stdout, resp, ok && term.IsTerminal(int(f.Fd())))
+			if *out != "" {
+				files, err := writeUnmanaged(*out, resp, keyPEM)
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(stdout, "Files: %s\n", strings.Join(files, ", "))
 			}
-			if err := os.MkdirAll(*out, 0o700); err != nil {
-				return err
-			}
-			key = filepath.Join(*out, *name+".key")
-			if _, err := os.Stat(key); err == nil {
-				return fmt.Errorf("%s exists", key)
-			}
-			if err := generation.WriteFileAtomic(key, pki.MarshalNebulaPrivateKeyPEM(priv), 0o600); err != nil {
-				return err
-			}
-			op.NebulaPubkey = pub
-			fmt.Fprintf(stdout, "Warning: the private key of %s was made on this device (%s, mode 0600); move it to the device "+
-				"and remove it here (ADR-0036).\n", *name, key)
-		} else {
-			b, err := os.ReadFile(*pubFile)
-			if err != nil {
-				return err
-			}
-			pub, _, curve, err := cert.UnmarshalPublicKeyFromPEM(b)
-			if err != nil {
-				return fmt.Errorf("%s: %w (a Nebula X25519 public key in PEM)", *pubFile, err)
-			}
-			if curve != cert.Curve_CURVE25519 {
-				return fmt.Errorf("%s: curve %v (Magrathea uses X25519)", *pubFile, curve)
-			}
-			op.NebulaPubkey = pub
-		}
-		device = *name
-		_, err := c.Submit(ctx, admin.Op(op), admin.Op(&raftv1.AuthorizeUnmanagedCertificate{DeviceId: op.DeviceId,
-			LifetimeMs: life.Milliseconds()}))
-		if done, err := proposedOrErr(err, device, key, *out, stdout); done || err != nil {
-			return err
-		}
-	case "renew", "issue":
-		if fs.NArg() != 1 {
-			return errUsage
-		}
-		device, key = fs.Arg(0), *keyFile
-		if verb == "renew" {
-			d, err := c.Device(ctx, device)
-			if err != nil {
-				return err
-			}
-			_, err = c.Submit(ctx, admin.Op(&raftv1.AuthorizeUnmanagedCertificate{DeviceId: d.GetId(),
-				LifetimeMs: life.Milliseconds()}))
-			if done, err := proposedOrErr(err, device, key, *out, stdout); done || err != nil {
-				return err
-			}
-		}
-	default:
-		return errUsage
-	}
-	resp, err := c.IssueUnmanaged(ctx, device)
-	if err != nil {
-		return err
-	}
-	var keyPEM []byte
-	if key != "" {
-		if keyPEM, err = os.ReadFile(key); err != nil {
-			return err
+			return nil
 		}
 	}
-	f, ok := stdout.(*os.File)
-	printUnmanaged(stdout, resp, ok && term.IsTerminal(int(f.Fd())))
-	if *out != "" {
-		files, err := writeUnmanaged(*out, resp, keyPEM)
-		if err != nil {
-			return err
-		}
-		fmt.Fprintf(stdout, "Files: %s\n", strings.Join(files, ", "))
-	}
-	return nil
 }
 
 // proposedOrErr handles a change set that waits for a second admin (four-eyes): the next step is issue.

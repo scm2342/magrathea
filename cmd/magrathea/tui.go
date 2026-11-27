@@ -4,7 +4,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"os/signal"
 	"syscall"
@@ -42,30 +41,31 @@ func (b tuiBackend) PrepareAddDevice(ctx context.Context, valid time.Duration) (
 }
 
 // tuiMain runs `magrathea tui` (plans/20).
-func tuiMain(args []string, stderr io.Writer) int {
-	fs := flag.NewFlagSet("magrathea tui", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	dir := fs.String("dir", clientDefaultDir(), "state directory of the agent of this device")
-	socket := fs.String("socket", "", "agent socket (default "+defaultSocket+"; the key in -dir if this user can read it)")
+func tuiMain(fs *flag.FlagSet, x cmdIO) func() int {
+	stderr := x.stderr
+	dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent of this device")
+	socket := fs.String("socket", "", "agent socket `file` (default "+defaultSocket+"; the key in -dir if this user can read it)")
 	interval := fs.Duration("interval", 5*time.Second, "time between two refreshes")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
-		return 2
+	return func() int {
+		if fs.NArg() != 0 {
+			return 2
+		}
+		if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
+			fmt.Fprintln(stderr, "magrathea tui: needs a terminal; use the CLI in scripts (magrathea admin -h)")
+			return 1
+		}
+		c, err := openClient(*dir, *socket)
+		if err != nil {
+			fmt.Fprintf(stderr, "magrathea tui: %v\n", err)
+			return 1
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+		defer stop()
+		err = tui.Run(ctx, tuiBackend{c}, tui.Options{Interval: *interval, OnLogin: func() error { return saveSession(c) }})
+		if err != nil {
+			fmt.Fprintf(stderr, "magrathea tui: %v\n", err)
+			return 1
+		}
+		return 0
 	}
-	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
-		fmt.Fprintln(stderr, "magrathea tui: needs a terminal; use the CLI in scripts (magrathea admin -h)")
-		return 1
-	}
-	c, err := openClient(*dir, *socket)
-	if err != nil {
-		fmt.Fprintf(stderr, "magrathea tui: %v\n", err)
-		return 1
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
-	defer stop()
-	err = tui.Run(ctx, tuiBackend{c}, tui.Options{Interval: *interval, OnLogin: func() error { return saveSession(c) }})
-	if err != nil {
-		fmt.Fprintf(stderr, "magrathea tui: %v\n", err)
-		return 1
-	}
-	return 0
 }

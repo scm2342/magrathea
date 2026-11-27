@@ -3,13 +3,17 @@
 package main
 
 import (
+	"flag"
 	"fmt"
-	"io"
 )
 
-// serverMain on a platform without modernc.org/sqlite (plans/09, spike cross-sqlite): this host can be an agent,
+// serverCommand on a platform without modernc.org/sqlite (plans/09, spike cross-sqlite): this host can be an agent,
 // a gateway or a lighthouse, but not a Magrathea node.
-func serverMain(_ []string, _ io.Reader, _, stderr io.Writer) int {
-	fmt.Fprintln(stderr, "magrathea server: not available on this platform (no SQLite); this host can only be an agent")
-	return 1
+func serverCommand() *command {
+	return leaf("server", func(_ *flag.FlagSet, x cmdIO) func() int {
+		return func() int {
+			fmt.Fprintln(x.stderr, "magrathea server: not available on this platform (no SQLite); this host can only be an agent")
+			return 1
+		}
+	})
 }

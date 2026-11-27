@@ -55,9 +55,13 @@ internet, a LAN or a VPN.
 - **Command line**: the subcommands of `magrathea`. Shell completion (release 0.14, a request of the user):
   `magrathea completion bash|zsh|fish` prints a script; the script calls the hidden command `magrathea __complete`
   with the words of the command line. It completes the commands, the flags, the fixed values (for example
-  `on|off`) and the file names. The tree of the admin and monitor commands comes from their usage texts; a test
-  compares each flag with the flags of the command. No names from the network (devices, users): the completion
-  needs no login and does not connect.
+  `on|off`) and the file names. The binary has one command tree (`cmd/magrathea/command.go`; decision of the user:
+  no CLI library, because they use GNU flags such as `--root-key`): each command has a setup function that
+  registers its flags on a `flag.FlagSet` and returns its function. The dispatcher and the completion use the same
+  tree, so the completion has each flag of the parser and only these; a flag of a path says `file` or `dir` in its
+  usage. The dispatcher parses the flags of the whole chain before the work (a wrong flag or `-h` needs no agent;
+  `-h` ends with 0). A test compares the usage texts of admin and monitor with the tree. No names from the network
+  (devices, users): the completion needs no login and does not connect.
 - **`magrathea tui`**: bubbletea. Admin views and the client view (refer to 05, Phase 2, and 20).
 - **`magrathea gui`**: a local web server with pages from the Go server (embedded through `embed.FS`, ADR-0041).
   It listens only on `127.0.0.1` with a random port. It opens the browser with a random secret in the URL

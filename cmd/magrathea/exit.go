@@ -4,7 +4,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
@@ -21,43 +20,42 @@ Without a command: the exit node offer of this device and the exit node in use (
 `
 
 // exitMain runs `magrathea exit` through the agent socket: the selection is stored on the device (question 104).
-func exitMain(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("magrathea exit", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	socket := fs.String("socket", "", "agent socket (default: the agent of magrathea up, else "+defaultSocket+")")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	rest := fs.Args()
-	if len(rest) != 0 && (len(rest) != 2 || rest[0] != "use") {
-		fmt.Fprint(stderr, exitUsage)
-		return 2
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	*socket = frontendSocket(*socket)
-	s, err := admin.DialSocket(ctx, *socket)
-	if err != nil {
-		fmt.Fprintf(stderr, "magrathea exit: agent socket %s: %v (is the agent running, and are you in its group?)\n", *socket, err)
-		return 1
-	}
-	var e *localv1.LocalExit
-	if len(rest) == 2 {
-		e, err = s.SetExit(ctx, rest[1])
-	} else {
-		var st *localv1.GetStatusResponse
-		if st, err = s.Status(ctx); err == nil {
-			e = st.GetExit()
+func exitMain(fs *flag.FlagSet, x cmdIO) func() int {
+	stdout := x.stdout
+	stderr := x.stderr
+	socket := fs.String("socket", "", "agent socket `file` (default: the agent of magrathea up, else "+defaultSocket+")")
+	return func() int {
+		rest := fs.Args()
+		if len(rest) != 0 && (len(rest) != 2 || rest[0] != "use") {
+			fmt.Fprint(stderr, exitUsage)
+			return 2
 		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		*socket = frontendSocket(*socket)
+		s, err := admin.DialSocket(ctx, *socket)
+		if err != nil {
+			fmt.Fprintf(stderr, "magrathea exit: agent socket %s: %v (is the agent running, and are you in its group?)\n", *socket, err)
+			return 1
+		}
+		var e *localv1.LocalExit
+		if len(rest) == 2 {
+			e, err = s.SetExit(ctx, rest[1])
+		} else {
+			var st *localv1.GetStatusResponse
+			if st, err = s.Status(ctx); err == nil {
+				e = st.GetExit()
+			}
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "magrathea exit: %v\n", err)
+			return 1
+		}
+		for _, l := range exitLines(e) {
+			fmt.Fprintln(stdout, l)
+		}
+		return 0
 	}
-	if err != nil {
-		fmt.Fprintf(stderr, "magrathea exit: %v\n", err)
-		return 1
-	}
-	for _, l := range exitLines(e) {
-		fmt.Fprintln(stdout, l)
-	}
-	return 0
 }
 
 // exitLines describes the exit node of the device (also `magrathea status`).
@@ -90,4 +88,12 @@ func exitLines(e *localv1.LocalExit) []string {
 		"Exit node:   " + active,
 		"             offered: " + strings.Join(e.GetExitNodes(), ", ") + "; " + strings.Join(opts, ", "),
 	}
+}
+
+// exitCommand is `magrathea exit`; its function handles the words (the subcommands are for the completion and the
+// check of the first word).
+func exitCommand() *command {
+	return &command{name: "exit", setup: exitMain, usage: exitUsage, subs: []*command{
+		group("use", group("off"), group("default")),
+	}}
 }

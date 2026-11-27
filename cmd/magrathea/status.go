@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,92 +41,91 @@ func clientDefaultDir() string {
 }
 
 // statusMain shows the state of this device: magrathea status [-dir …].
-func statusMain(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("magrathea status", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	dir := fs.String("dir", clientDefaultDir(), "state directory of the agent")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	b, err := os.ReadFile(filepath.Join(*dir, "agent.json"))
-	if err != nil {
-		fmt.Fprintf(stderr, "magrathea status: %v (not enrolled, or no access: try sudo)\n", err)
-		return 1
-	}
-	var st struct {
-		DeviceID    string `json:"device_id"`
-		DeviceName  string `json:"device_name"`
-		NetworkName string `json:"network_name"`
-		DeviceState string `json:"device_state"`
-	}
-	if err := json.Unmarshal(b, &st); err != nil {
-		fmt.Fprintf(stderr, "magrathea status: %v\n", err)
-		return 1
-	}
-	fmt.Fprintf(stdout, "Device:      %s (%s), network %s, state %s\n", st.DeviceName, st.DeviceID, st.NetworkName,
-		st.DeviceState)
-	fmt.Fprintf(stdout, "State:       %s\n", *dir)
-	now := time.Now()
-	for _, kind := range []string{"operational", "bootstrap"} {
-		pemBytes, err := os.ReadFile(filepath.Join(*dir, "current", kind+".crt"))
-		if err != nil || len(pemBytes) == 0 {
-			fmt.Fprintf(stdout, "%-12s none\n", strings.ToUpper(kind[:1])+kind[1:]+":")
-			continue
-		}
-		c, _, err := cert.UnmarshalCertificateFromPEM(pemBytes)
+func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
+	stdout := x.stdout
+	stderr := x.stderr
+	dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent")
+	return func() int {
+		b, err := os.ReadFile(filepath.Join(*dir, "agent.json"))
 		if err != nil {
-			continue
+			fmt.Fprintf(stderr, "magrathea status: %v (not enrolled, or no access: try sudo)\n", err)
+			return 1
 		}
-		var nets []string
-		for _, n := range c.Networks() {
-			nets = append(nets, n.Addr().String())
+		var st struct {
+			DeviceID    string `json:"device_id"`
+			DeviceName  string `json:"device_name"`
+			NetworkName string `json:"network_name"`
+			DeviceState string `json:"device_state"`
 		}
-		fmt.Fprintf(stdout, "%-12s %s, valid until %s (%s)\n", strings.ToUpper(kind[:1])+kind[1:]+":",
-			strings.Join(nets, " "), c.NotAfter().Local().Format(time.DateTime), c.NotAfter().Sub(now).Round(time.Minute))
-	}
-	if host, err1 := os.ReadFile(filepath.Join(*dir, "current", "host.crt")); err1 == nil {
-		if op, err2 := os.ReadFile(filepath.Join(*dir, "current", "operational.crt")); err2 == nil && string(op) == string(host) {
-			fmt.Fprintln(stdout, "In use:      the operational certificate")
-		} else {
-			fmt.Fprintln(stdout, "In use:      the bootstrap certificate (only the Magrathea API)")
+		if err := json.Unmarshal(b, &st); err != nil {
+			fmt.Fprintf(stderr, "magrathea status: %v\n", err)
+			return 1
 		}
-	}
-	ctl, err := nebulactl.FromConfig(filepath.Join(*dir, "current", "nebula.yml"), 3*time.Second)
-	if err == nil {
-		if _, err = ctl.Version(); err == nil {
-			tunnels, _ := ctl.Hostmap()
-			fmt.Fprintf(stdout, "Nebula:      running, %d tunnels\n", len(tunnels))
-		}
-	}
-	if err != nil {
-		fmt.Fprintf(stdout, "Nebula:      not reachable (%v)\n", err)
-	}
-	fmt.Fprintf(stdout, "DNS:         %s\n", dnsLine(filepath.Join(*dir, "current", zone.FileName)))
-	if b, err := os.ReadFile(filepath.Join(*dir, "current", gateway.FileName)); err == nil {
-		if f, err := gateway.Parse(b); err == nil {
-			if ft := f.FullTunnel; ft != nil {
-				line := "Exit node:   " + ft.Exit + " (the full tunnel; magrathea exit shows the offer"
-				if ft.KillSwitch {
-					line += ", kill switch on"
-				}
-				fmt.Fprintln(stdout, line+")")
+		fmt.Fprintf(stdout, "Device:      %s (%s), network %s, state %s\n", st.DeviceName, st.DeviceID, st.NetworkName,
+			st.DeviceState)
+		fmt.Fprintf(stdout, "State:       %s\n", *dir)
+		now := time.Now()
+		for _, kind := range []string{"operational", "bootstrap"} {
+			pemBytes, err := os.ReadFile(filepath.Join(*dir, "current", kind+".crt"))
+			if err != nil || len(pemBytes) == 0 {
+				fmt.Fprintf(stdout, "%-12s none\n", strings.ToUpper(kind[:1])+kind[1:]+":")
+				continue
 			}
-			if len(f.Routes) > 0 || f.Exit {
-				var names []string
-				for _, r := range f.Routes {
-					names = append(names, r.Name)
-				}
-				if f.Exit {
-					names = append(names, "exit node")
-				}
-				fmt.Fprintf(stdout, "Gateway:     %s\n", strings.Join(names, ", "))
+			c, _, err := cert.UnmarshalCertificateFromPEM(pemBytes)
+			if err != nil {
+				continue
+			}
+			var nets []string
+			for _, n := range c.Networks() {
+				nets = append(nets, n.Addr().String())
+			}
+			fmt.Fprintf(stdout, "%-12s %s, valid until %s (%s)\n", strings.ToUpper(kind[:1])+kind[1:]+":",
+				strings.Join(nets, " "), c.NotAfter().Local().Format(time.DateTime), c.NotAfter().Sub(now).Round(time.Minute))
+		}
+		if host, err1 := os.ReadFile(filepath.Join(*dir, "current", "host.crt")); err1 == nil {
+			if op, err2 := os.ReadFile(filepath.Join(*dir, "current", "operational.crt")); err2 == nil && string(op) == string(host) {
+				fmt.Fprintln(stdout, "In use:      the operational certificate")
+			} else {
+				fmt.Fprintln(stdout, "In use:      the bootstrap certificate (only the Magrathea API)")
 			}
 		}
+		ctl, err := nebulactl.FromConfig(filepath.Join(*dir, "current", "nebula.yml"), 3*time.Second)
+		if err == nil {
+			if _, err = ctl.Version(); err == nil {
+				tunnels, _ := ctl.Hostmap()
+				fmt.Fprintf(stdout, "Nebula:      running, %d tunnels\n", len(tunnels))
+			}
+		}
+		if err != nil {
+			fmt.Fprintf(stdout, "Nebula:      not reachable (%v)\n", err)
+		}
+		fmt.Fprintf(stdout, "DNS:         %s\n", dnsLine(filepath.Join(*dir, "current", zone.FileName)))
+		if b, err := os.ReadFile(filepath.Join(*dir, "current", gateway.FileName)); err == nil {
+			if f, err := gateway.Parse(b); err == nil {
+				if ft := f.FullTunnel; ft != nil {
+					line := "Exit node:   " + ft.Exit + " (the full tunnel; magrathea exit shows the offer"
+					if ft.KillSwitch {
+						line += ", kill switch on"
+					}
+					fmt.Fprintln(stdout, line+")")
+				}
+				if len(f.Routes) > 0 || f.Exit {
+					var names []string
+					for _, r := range f.Routes {
+						names = append(names, r.Name)
+					}
+					if f.Exit {
+						names = append(names, "exit node")
+					}
+					fmt.Fprintf(stdout, "Gateway:     %s\n", strings.Join(names, ", "))
+				}
+			}
+		}
+		if pid, ok := alive(filepath.Join(*dir, "run", "up.pid")); ok {
+			fmt.Fprintf(stdout, "Mode:        magrathea up (pid %d)\n", pid)
+		}
+		return 0
 	}
-	if pid, ok := alive(filepath.Join(*dir, "run", "up.pid")); ok {
-		fmt.Fprintf(stdout, "Mode:        magrathea up (pid %d)\n", pid)
-	}
-	return 0
 }
 
 // dnsLine describes the overlay DNS of the current generation (plans/21, question 82).

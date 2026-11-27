@@ -27,16 +27,29 @@ import (
 // Main runs `magrathea nebula [-config <file>] [-test] [ctl <command> [args]]` and returns the exit code.
 func Main(args []string, build string) int {
 	fs := flag.NewFlagSet("magrathea nebula", flag.ContinueOnError)
-	configPath := fs.String("config", "", "path of the Nebula configuration file or directory")
-	configTest := fs.Bool("test", false, "test the configuration; a non-zero exit code means a faulty configuration")
-	setResolved := fs.Bool("resolved", true, "set the link DNS of systemd-resolved from dns.json next to the configuration (plans/21)")
+	run := Setup(fs, build)
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
 	}
-	if *configPath == "" {
+	return run()
+}
+
+// Setup registers the flags of `magrathea nebula` on fs and returns the function that runs it after the parse (the
+// command tree of the binary and its shell completion use the flags).
+func Setup(fs *flag.FlagSet, build string) func() int {
+	configPath := fs.String("config", "", "path of the Nebula configuration `file` or directory")
+	configTest := fs.Bool("test", false, "test the configuration; a non-zero exit code means a faulty configuration")
+	setResolved := fs.Bool("resolved", true, "set the link DNS of systemd-resolved from dns.json next to the configuration (plans/21)")
+	return func() int {
+		return run(fs, build, *configPath, *configTest, *setResolved)
+	}
+}
+
+func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved bool) int {
+	if configPath == "" {
 		fmt.Fprintln(os.Stderr, "magrathea nebula: -config is necessary")
 		return 2
 	}
@@ -45,12 +58,12 @@ func Main(args []string, build string) int {
 			fmt.Fprintf(os.Stderr, "magrathea nebula: unknown word %q (use: ctl <command>)\n", rest[0])
 			return 2
 		}
-		return ctl(*configPath, rest[1:])
+		return ctl(configPath, rest[1:])
 	}
 
 	l := logging.NewLogger(os.Stdout)
 	c := config.NewC(l)
-	if err := c.Load(*configPath); err != nil {
+	if err := c.Load(configPath); err != nil {
 		fmt.Fprintf(os.Stderr, "magrathea nebula: load config: %v\n", err)
 		return 1
 	}
@@ -65,12 +78,12 @@ func Main(args []string, build string) int {
 		}
 	})
 
-	ctrl, err := nebula.Main(c, *configTest, build, l, nil)
+	ctrl, err := nebula.Main(c, configTest, build, l, nil)
 	if err != nil {
 		util.LogWithContextIfNeeded("Failed to start", err, l)
 		return 1
 	}
-	if *configTest {
+	if configTest {
 		return 0
 	}
 	if err := ctrl.Start(); err != nil {
@@ -78,13 +91,13 @@ func Main(args []string, build string) int {
 		return 1
 	}
 	local := localapi.Wire(ctrl.Context(), l, c, ctrl.Commands(), ctrl.InfoHandler())
-	if *setResolved {
+	if setResolved {
 		// The overlay DNS (plans/21, question 86): after the interface is up, and again after each change.
-		k := &resolved.Keeper{Path: filepath.Join(filepath.Dir(*configPath), zone.FileName), Log: l}
+		k := &resolved.Keeper{Path: filepath.Join(filepath.Dir(configPath), zone.FileName), Log: l}
 		go k.Run(ctrl.Context())
 	}
 	// A subnet gateway (plans/24): forwarding, NAT and the site block from routing.json next to the configuration.
-	g := &gateway.Keeper{Path: filepath.Join(filepath.Dir(*configPath), gateway.FileName), Log: l,
+	g := &gateway.Keeper{Path: filepath.Join(filepath.Dir(configPath), gateway.FileName), Log: l,
 		Tunnels: tunnels{ctrl}}
 	go g.Run(ctrl.Context())
 	go ctrl.ShutdownBlock()

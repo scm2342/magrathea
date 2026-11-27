@@ -141,164 +141,167 @@ func systemdActive() bool {
 // upMain runs the end-user mode (questions 74–76): join if necessary, Nebula as a child process with only
 // CAP_NET_ADMIN, the agent in the foreground, both as the calling user. Ctrl-C, SIGTERM and `magrathea down` stop
 // both; a crash of the agent does not stop Nebula.
-func upMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("magrathea up", flag.ContinueOnError)
-	fs.SetOutput(stderr)
+func upMain(fs *flag.FlagSet, x cmdIO) func() int {
+	stdin := x.stdin
+	stdout := x.stdout
+	stderr := x.stderr
 	name := fs.String("name", "", "name of this device at the first join (default: the host name)")
 	yes := fs.Bool("yes", false, "confirm the network without a question (only for automation)")
 	tun := fs.String("tun-dev", "mg0", "TUN device of Nebula")
-	if err := fs.Parse(args); err != nil || fs.NArg() > 1 {
-		fmt.Fprintln(stderr, "usage: sudo magrathea up [-name <device>] [-yes] [<join file | MGJ1 text>]")
-		return 2
-	}
-	log := slog.New(slog.NewTextHandler(stderr, nil)).With("component", "up")
-	fail := func(err error) int {
-		fmt.Fprintf(stderr, "magrathea up: %v\n", err)
-		return 1
-	}
-	u, err := lookupUpUser()
-	if err != nil {
-		return fail(err)
-	}
-	p := newUpPaths(u.home)
-	if systemdActive() {
-		return fail(errors.New("the systemd units of Magrathea run on this host; use them, or stop them first"))
-	}
-	// The files of root in the directory of the user: without symbolic links, by the file descriptor (F25).
-	d, err := u.dir()
-	if err != nil {
-		return fail(err)
-	}
-	defer d.close()
-	if err := d.mkdirAll(p.rel(p.dir), 0o755); err != nil {
-		return fail(err)
-	}
-	if err := d.mkdirAll(p.rel(p.run), 0o700); err != nil {
-		return fail(err)
-	}
-	if pid, ok := d.alive(p.rel(p.upPid)); ok {
-		return fail(fmt.Errorf("already running (pid %d); stop it with: magrathea down", pid))
-	}
-	self, err := os.Executable()
-	if err != nil {
-		return fail(err)
-	}
-	env := []string{"HOME=" + u.home, "USER=" + u.name, "LOGNAME=" + u.name, "PATH=" + os.Getenv("PATH")}
-	asUser := func(args ...string) *exec.Cmd {
-		c := exec.Command(self, args...)
-		c.Env = env
-		c.Dir = u.home
-		c.SysProcAttr = &syscall.SysProcAttr{Credential: u.cred}
-		return c
-	}
-	_, enrolled := os.Stat(filepath.Join(p.dir, "agent.json"))
-	if fs.NArg() == 1 {
-		if enrolled == nil {
-			return fail(fmt.Errorf("this device is already enrolled (%s); start it with: sudo magrathea up", p.dir))
+	return func() int {
+		if fs.NArg() > 1 {
+			fmt.Fprintln(stderr, "usage: sudo magrathea up [-name <device>] [-yes] [<join file | MGJ1 text>]")
+			return 2
 		}
-		// Root reads the join file (it can be a file of root); the join runs as the user. The user gets only a valid
-		// join text, never other content of a file (F25: a symbolic link of the user to a secret file of root).
-		text := fs.Arg(0)
-		if !strings.HasPrefix(text, "MGJ1:") && !strings.HasPrefix(text, "https://") {
-			if text, err = readJoinFile(text); err != nil {
-				return fail(err)
+		log := slog.New(slog.NewTextHandler(stderr, nil)).With("component", "up")
+		fail := func(err error) int {
+			fmt.Fprintf(stderr, "magrathea up: %v\n", err)
+			return 1
+		}
+		u, err := lookupUpUser()
+		if err != nil {
+			return fail(err)
+		}
+		p := newUpPaths(u.home)
+		if systemdActive() {
+			return fail(errors.New("the systemd units of Magrathea run on this host; use them, or stop them first"))
+		}
+		// The files of root in the directory of the user: without symbolic links, by the file descriptor (F25).
+		d, err := u.dir()
+		if err != nil {
+			return fail(err)
+		}
+		defer d.close()
+		if err := d.mkdirAll(p.rel(p.dir), 0o755); err != nil {
+			return fail(err)
+		}
+		if err := d.mkdirAll(p.rel(p.run), 0o700); err != nil {
+			return fail(err)
+		}
+		if pid, ok := d.alive(p.rel(p.upPid)); ok {
+			return fail(fmt.Errorf("already running (pid %d); stop it with: magrathea down", pid))
+		}
+		self, err := os.Executable()
+		if err != nil {
+			return fail(err)
+		}
+		env := []string{"HOME=" + u.home, "USER=" + u.name, "LOGNAME=" + u.name, "PATH=" + os.Getenv("PATH")}
+		asUser := func(args ...string) *exec.Cmd {
+			c := exec.Command(self, args...)
+			c.Env = env
+			c.Dir = u.home
+			c.SysProcAttr = &syscall.SysProcAttr{Credential: u.cred}
+			return c
+		}
+		_, enrolled := os.Stat(filepath.Join(p.dir, "agent.json"))
+		if fs.NArg() == 1 {
+			if enrolled == nil {
+				return fail(fmt.Errorf("this device is already enrolled (%s); start it with: sudo magrathea up", p.dir))
 			}
-		}
-		jargs := []string{"join", "-dir", p.dir, "-nebula-socket", p.nebulaSock, "-tun-dev", *tun}
-		if *name != "" {
-			jargs = append(jargs, "-name", *name)
-		}
-		if *yes {
-			jargs = append(jargs, "-yes")
-		}
-		j := asUser(append(jargs, text)...)
-		j.Stdin, j.Stdout, j.Stderr = stdin, stdout, stderr
-		if err := j.Run(); err != nil {
-			return fail(fmt.Errorf("join: %w", err))
-		}
-	} else if enrolled != nil {
-		return fail(errors.New("this device is not enrolled yet: sudo magrathea up <join file | MGJ1 text>"))
-	}
-	if err := d.writePid(p.rel(p.upPid), os.Getpid()); err != nil {
-		return fail(err)
-	}
-	defer func() { _ = d.remove(p.rel(p.upPid)) }()
-
-	n := &upNebula{p: p, d: d, self: self, cred: u.cred, env: env, log: log}
-	if err := n.ensure(); err != nil {
-		return fail(err)
-	}
-	sigs := make(chan os.Signal, 2)
-	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(sigs)
-
-	startAgent := func() (*exec.Cmd, chan error, error) {
-		a := asUser("agent", "-dir", p.dir, "-nebula-socket", p.nebulaSock, "-tun-dev", *tun, "-socket", p.agentSock,
-			"-log-format", "text")
-		a.Stdout, a.Stderr = stdout, stderr
-		// The agent stops when `up` dies; Nebula does not (it is in its own session).
-		a.SysProcAttr.Pdeathsig = syscall.SIGTERM
-		// Only this capability: the stub resolver on the overlay addresses, port 53 (question 87).
-		a.SysProcAttr.AmbientCaps = []uintptr{capNetBindService}
-		if err := a.Start(); err != nil {
-			return nil, nil, err
-		}
-		_ = d.writePid(p.rel(p.agentPid), a.Process.Pid)
-		done := make(chan error, 1)
-		go func() { done <- a.Wait() }()
-		return a, done, nil
-	}
-	agentCmd, agentDone, err := startAgent()
-	if err != nil {
-		n.stop()
-		return fail(err)
-	}
-	// The overlay DNS (plans/21, question 86): root sets the link DNS of systemd-resolved from dns.json of the
-	// current generation. zone.Parse checks the file strictly; resolvectl runs without a shell.
-	dnsCtx, dnsStop := context.WithCancel(context.Background())
-	defer dnsStop()
-	go (&resolved.Keeper{Path: filepath.Join(p.dir, "current", zone.FileName), Log: log, Read: func() ([]byte, error) {
-		return d.readBeneath(p.rel(p.dir), filepath.Join("current", zone.FileName), 1<<20)
-	}}).Run(dnsCtx)
-	fmt.Fprintf(stdout, "Magrathea is up (state %s). Stop it with Ctrl-C or: magrathea down\n", p.dir)
-	backoff := time.Second
-	health := time.NewTicker(5 * time.Second)
-	defer health.Stop()
-	for {
-		select {
-		case <-sigs:
-			// Ctrl-C (also delivered to the agent) or SIGTERM: stop both (question 76).
-			_ = agentCmd.Process.Signal(syscall.SIGTERM)
-			select {
-			case <-agentDone:
-			case <-time.After(10 * time.Second):
-				_ = agentCmd.Process.Kill()
-				<-agentDone
+			// Root reads the join file (it can be a file of root); the join runs as the user. The user gets only a valid
+			// join text, never other content of a file (F25: a symbolic link of the user to a secret file of root).
+			text := fs.Arg(0)
+			if !strings.HasPrefix(text, "MGJ1:") && !strings.HasPrefix(text, "https://") {
+				if text, err = readJoinFile(text); err != nil {
+					return fail(err)
+				}
 			}
-			_ = d.remove(p.rel(p.agentPid))
+			jargs := []string{"join", "-dir", p.dir, "-nebula-socket", p.nebulaSock, "-tun-dev", *tun}
+			if *name != "" {
+				jargs = append(jargs, "-name", *name)
+			}
+			if *yes {
+				jargs = append(jargs, "-yes")
+			}
+			j := asUser(append(jargs, text)...)
+			j.Stdin, j.Stdout, j.Stderr = stdin, stdout, stderr
+			if err := j.Run(); err != nil {
+				return fail(fmt.Errorf("join: %w", err))
+			}
+		} else if enrolled != nil {
+			return fail(errors.New("this device is not enrolled yet: sudo magrathea up <join file | MGJ1 text>"))
+		}
+		if err := d.writePid(p.rel(p.upPid), os.Getpid()); err != nil {
+			return fail(err)
+		}
+		defer func() { _ = d.remove(p.rel(p.upPid)) }()
+
+		n := &upNebula{p: p, d: d, self: self, cred: u.cred, env: env, log: log}
+		if err := n.ensure(); err != nil {
+			return fail(err)
+		}
+		sigs := make(chan os.Signal, 2)
+		signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+		defer signal.Stop(sigs)
+
+		startAgent := func() (*exec.Cmd, chan error, error) {
+			a := asUser("agent", "-dir", p.dir, "-nebula-socket", p.nebulaSock, "-tun-dev", *tun, "-socket", p.agentSock,
+				"-log-format", "text")
+			a.Stdout, a.Stderr = stdout, stderr
+			// The agent stops when `up` dies; Nebula does not (it is in its own session).
+			a.SysProcAttr.Pdeathsig = syscall.SIGTERM
+			// Only this capability: the stub resolver on the overlay addresses, port 53 (question 87).
+			a.SysProcAttr.AmbientCaps = []uintptr{capNetBindService}
+			if err := a.Start(); err != nil {
+				return nil, nil, err
+			}
+			_ = d.writePid(p.rel(p.agentPid), a.Process.Pid)
+			done := make(chan error, 1)
+			go func() { done <- a.Wait() }()
+			return a, done, nil
+		}
+		agentCmd, agentDone, err := startAgent()
+		if err != nil {
 			n.stop()
-			fmt.Fprintln(stdout, "Magrathea is down.")
-			return 0
-		case err := <-agentDone:
-			_ = d.remove(p.rel(p.agentPid))
-			if err == nil {
-				// The agent stopped normally (magrathea down as the user): stop Nebula too.
+			return fail(err)
+		}
+		// The overlay DNS (plans/21, question 86): root sets the link DNS of systemd-resolved from dns.json of the
+		// current generation. zone.Parse checks the file strictly; resolvectl runs without a shell.
+		dnsCtx, dnsStop := context.WithCancel(context.Background())
+		defer dnsStop()
+		go (&resolved.Keeper{Path: filepath.Join(p.dir, "current", zone.FileName), Log: log, Read: func() ([]byte, error) {
+			return d.readBeneath(p.rel(p.dir), filepath.Join("current", zone.FileName), 1<<20)
+		}}).Run(dnsCtx)
+		fmt.Fprintf(stdout, "Magrathea is up (state %s). Stop it with Ctrl-C or: magrathea down\n", p.dir)
+		backoff := time.Second
+		health := time.NewTicker(5 * time.Second)
+		defer health.Stop()
+		for {
+			select {
+			case <-sigs:
+				// Ctrl-C (also delivered to the agent) or SIGTERM: stop both (question 76).
+				_ = agentCmd.Process.Signal(syscall.SIGTERM)
+				select {
+				case <-agentDone:
+				case <-time.After(10 * time.Second):
+					_ = agentCmd.Process.Kill()
+					<-agentDone
+				}
+				_ = d.remove(p.rel(p.agentPid))
 				n.stop()
 				fmt.Fprintln(stdout, "Magrathea is down.")
 				return 0
-			}
-			// A crash: Nebula continues; start the agent again.
-			log.Error("the agent stopped; Nebula continues; the agent starts again", "error", err, "in", backoff)
-			time.Sleep(backoff)
-			backoff = min(2*backoff, 30*time.Second)
-			if agentCmd, agentDone, err = startAgent(); err != nil {
-				log.Error("agent", "error", err)
-				n.stop()
-				return 1
-			}
-		case <-health.C:
-			if err := n.ensure(); err != nil {
-				log.Error("nebula", "error", err)
+			case err := <-agentDone:
+				_ = d.remove(p.rel(p.agentPid))
+				if err == nil {
+					// The agent stopped normally (magrathea down as the user): stop Nebula too.
+					n.stop()
+					fmt.Fprintln(stdout, "Magrathea is down.")
+					return 0
+				}
+				// A crash: Nebula continues; start the agent again.
+				log.Error("the agent stopped; Nebula continues; the agent starts again", "error", err, "in", backoff)
+				time.Sleep(backoff)
+				backoff = min(2*backoff, 30*time.Second)
+				if agentCmd, agentDone, err = startAgent(); err != nil {
+					log.Error("agent", "error", err)
+					n.stop()
+					return 1
+				}
+			case <-health.C:
+				if err := n.ensure(); err != nil {
+					log.Error("nebula", "error", err)
+				}
 			}
 		}
 	}
@@ -409,71 +412,74 @@ func (n *upNebula) stop() {
 
 // downMain stops `up` (question 76). As the user: the agent stops, and `up` then stops Nebula. As root: `up`
 // stops both. Without `up` (for example, after a crash of `up`), it stops a remaining Nebula.
-func downMain(_ []string, stdout, stderr io.Writer) int {
-	fail := func(err error) int {
-		fmt.Fprintf(stderr, "magrathea down: %v\n", err)
-		return 1
-	}
-	root := os.Geteuid() == 0
-	var home string
-	var uid, gid int
-	if root {
-		u, err := lookupUpUser()
-		if err != nil {
+func downMain(_ *flag.FlagSet, x cmdIO) func() int {
+	stdout, stderr := x.stdout, x.stderr
+	return func() int {
+		fail := func(err error) int {
+			fmt.Fprintf(stderr, "magrathea down: %v\n", err)
+			return 1
+		}
+		root := os.Geteuid() == 0
+		var home string
+		var uid, gid int
+		if root {
+			u, err := lookupUpUser()
+			if err != nil {
+				return fail(errors.New("no user (run it as the user of `up`, or with sudo)"))
+			}
+			home, uid, gid = u.home, int(u.cred.Uid), int(u.cred.Gid)
+		} else {
+			home, uid, gid = os.Getenv("HOME"), os.Getuid(), os.Getgid()
+			if h, err := os.UserHomeDir(); err == nil {
+				home = h
+			}
+		}
+		if home == "" {
 			return fail(errors.New("no user (run it as the user of `up`, or with sudo)"))
 		}
-		home, uid, gid = u.home, int(u.cred.Uid), int(u.cred.Gid)
-	} else {
-		home, uid, gid = os.Getenv("HOME"), os.Getuid(), os.Getgid()
-		if h, err := os.UserHomeDir(); err == nil {
-			home = h
-		}
-	}
-	if home == "" {
-		return fail(errors.New("no user (run it as the user of `up`, or with sudo)"))
-	}
-	p := newUpPaths(home)
-	// Root reads the pid files of the user without symbolic links, and signals only `up` or a process of the user
-	// (F25).
-	d, err := openUserDir(p.home, uid, gid)
-	if err != nil {
-		return fail(err)
-	}
-	defer d.close()
-	wait := func(file string) {
-		for i := 0; i < 75; i++ {
-			if _, ok := d.alive(file); !ok {
-				return
-			}
-			time.Sleep(200 * time.Millisecond)
-		}
-	}
-	upPid, agentPid, nebulaPid := p.rel(p.upPid), p.rel(p.agentPid), p.rel(p.nebulaPid)
-	if pid, ok := d.alive(upPid); ok {
-		var err error
-		if root {
-			err = signalUpProcess(pid, syscall.SIGTERM)
-		} else if apid, ok := d.alive(agentPid); ok {
-			err = syscall.Kill(apid, syscall.SIGTERM)
-		} else {
-			err = syscall.Kill(pid, syscall.SIGTERM)
-		}
+		p := newUpPaths(home)
+		// Root reads the pid files of the user without symbolic links, and signals only `up` or a process of the user
+		// (F25).
+		d, err := openUserDir(p.home, uid, gid)
 		if err != nil {
 			return fail(err)
 		}
-		wait(upPid)
-		fmt.Fprintln(stdout, "Magrathea is down.")
-		return 0
-	}
-	if pid, ok := d.alive(nebulaPid); ok {
-		if err := signalUserProcess(pid, uid, syscall.SIGTERM); err != nil {
-			return fail(err)
+		defer d.close()
+		wait := func(file string) {
+			for i := 0; i < 75; i++ {
+				if _, ok := d.alive(file); !ok {
+					return
+				}
+				time.Sleep(200 * time.Millisecond)
+			}
 		}
-		wait(nebulaPid)
-		_ = d.remove(nebulaPid)
-		fmt.Fprintln(stdout, "Nebula stopped.")
+		upPid, agentPid, nebulaPid := p.rel(p.upPid), p.rel(p.agentPid), p.rel(p.nebulaPid)
+		if pid, ok := d.alive(upPid); ok {
+			var err error
+			if root {
+				err = signalUpProcess(pid, syscall.SIGTERM)
+			} else if apid, ok := d.alive(agentPid); ok {
+				err = syscall.Kill(apid, syscall.SIGTERM)
+			} else {
+				err = syscall.Kill(pid, syscall.SIGTERM)
+			}
+			if err != nil {
+				return fail(err)
+			}
+			wait(upPid)
+			fmt.Fprintln(stdout, "Magrathea is down.")
+			return 0
+		}
+		if pid, ok := d.alive(nebulaPid); ok {
+			if err := signalUserProcess(pid, uid, syscall.SIGTERM); err != nil {
+				return fail(err)
+			}
+			wait(nebulaPid)
+			_ = d.remove(nebulaPid)
+			fmt.Fprintln(stdout, "Nebula stopped.")
+			return 0
+		}
+		fmt.Fprintln(stdout, "Magrathea is not running.")
 		return 0
 	}
-	fmt.Fprintln(stdout, "Magrathea is not running.")
-	return 0
 }

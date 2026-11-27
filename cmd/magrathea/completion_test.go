@@ -2,127 +2,135 @@ package main
 
 import (
 	"bytes"
-	"context"
-	"io"
-	"os"
 	"reflect"
 	"regexp"
 	"sort"
 	"strings"
 	"testing"
-
-	"github.com/scm2342/magrathea/internal/admin"
 )
 
-// helpFlags parses the flags of the output of a flag.FlagSet (-h): name → the flag has a value.
-func helpFlags(out string) map[string]bool {
-	re := regexp.MustCompile(`(?m)^  -([a-zA-Z0-9-]+)(?: (\S+))?(?:\t|$)`)
-	flags := map[string]bool{}
-	for _, m := range re.FindAllStringSubmatch(out, -1) {
-		flags[m[1]] = m[2] != ""
-	}
-	return flags
-}
-
-func treeFlags(n *compNode) map[string]bool {
-	flags := map[string]bool{}
-	for name, f := range n.flags {
-		flags[name] = f.value
-	}
-	return flags
-}
-
-// captureHelp runs f and returns its output and the output on os.Stderr (magrathea nebula writes there).
-func captureHelp(t *testing.T, f func(stdout, stderr io.Writer)) string {
-	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	saved := os.Stderr
-	os.Stderr = w
-	var buf, piped bytes.Buffer
-	done := make(chan struct{})
-	go func() { _, _ = io.Copy(&piped, r); close(done) }()
-	func() {
-		defer func() { _ = recover() }() // a command that uses its client before the flags (nil here)
-		f(&buf, &buf)
-	}()
-	os.Stderr = saved
-	_ = w.Close()
-	<-done
-	return buf.String() + piped.String()
-}
-
-type compPath struct {
+type cmdPath struct {
 	words []string
-	node  *compNode
+	c     *command
 }
 
-func walk(n *compNode, words []string, out *[]compPath) {
-	*out = append(*out, compPath{append([]string{}, words...), n})
-	for name, c := range n.subs {
-		walk(c, append(words, name), out)
+func walkCommands(c *command, words []string, out *[]cmdPath) {
+	*out = append(*out, cmdPath{append([]string{}, words...), c})
+	for _, s := range c.subs {
+		walkCommands(s, append(words, s.name), out)
 	}
 }
 
-// TestCompletionFlags: the completion has each flag of each command, and only these, with its kind (a value or a
-// bool), compared with the output of -h.
-func TestCompletionFlags(t *testing.T) {
-	root := completionTree()
-	var paths []compPath
-	walk(root, nil, &paths)
-	monitorCmds := map[string]func(context.Context, *admin.Client, []string, io.Writer, io.Writer) error{
-		"logs": monitorLogs, "traces": monitorTraces, "top": monitorTop, "serve": monitorServe,
-	}
-	checked := 0
+// TestCommandSetup: the setup of each command only registers flags (the completion calls it without a client and
+// without input), and each value list of the completion is of a flag that the command has.
+func TestCommandSetup(t *testing.T) {
+	var paths []cmdPath
+	walkCommands(commands(), nil, &paths)
 	for _, p := range paths {
-		if len(p.words) == 0 {
-			continue
-		}
-		var out string
+		name := strings.Join(p.words, " ")
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Errorf("%s: the setup does more than register flags: %v", name, r)
+				}
+			}()
+			fs := p.c.describe()
+			for flagName := range p.c.values {
+				if fs.Lookup(flagName) == nil {
+					t.Errorf("%s: values for the flag -%s, which it does not have", name, flagName)
+				}
+			}
+		}()
+	}
+	if len(paths) < 100 {
+		t.Errorf("only %d commands", len(paths))
+	}
+}
+
+// usageCommands reads the command lines of a usage text: each line with an indent of two spaces is a command (its
+// words, its flags and its arguments, up to two spaces before the description); a line with a larger indent that
+// starts with [ or ( continues it. The list ends at the first line without an indent after the commands.
+func usageCommands(usage string) map[string][]string {
+	var synopses []string
+	started := false
+lines:
+	for _, line := range strings.Split(usage, "\n") {
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		rest := strings.TrimSpace(line)
 		switch {
-		case p.words[0] == "admin" && len(p.words) >= 3:
-			args := append(append([]string{}, p.words[3:]...), "-h")
-			out = captureHelp(t, func(stdout, stderr io.Writer) {
-				_ = adminCommand(context.Background(), nil, p.words[1], p.words[2], args, stdout, stderr)
-			})
-		case p.words[0] == "monitor" && len(p.words) == 2:
-			out = captureHelp(t, func(stdout, stderr io.Writer) {
-				_ = monitorCmds[p.words[1]](context.Background(), nil, []string{"-h"}, stdout, stderr)
-			})
-		case p.words[0] == "monitor" || p.words[0] == "admin" && len(p.words) == 2:
-			continue // monitor: a usage of its own; admin <noun>: no command
-		case p.words[0] == "completion" || p.words[0] == "help" || p.words[0] == "version":
-			continue
-		default:
-			// The flags of a command are before its subcommand: credential -h, not credential setup -h.
-			words := p.words
-			if len(p.node.subs) == 0 && len(p.node.flags) == 0 && len(words) > 1 {
+		case indent == 2 && rest != "":
+			started = true
+			if i := strings.Index(rest, "  "); i >= 0 {
+				rest = rest[:i]
+			}
+			synopses = append(synopses, rest)
+		case indent > 2 && indent < 30 && len(synopses) > 0 && (rest[0] == '[' || rest[0] == '('):
+			if i := strings.Index(rest, "  "); i >= 0 {
+				rest = rest[:i]
+			}
+			synopses[len(synopses)-1] += " " + rest
+		case indent == 0 && rest != "" && started:
+			break lines
+		}
+	}
+	word := regexp.MustCompile(`^[a-z][a-z0-9-]*(\|[a-z0-9-]+)*$`)
+	flagRe := regexp.MustCompile(`(?:^|[\s\[(|])-([a-z][a-z0-9-]*)`)
+	out := map[string][]string{}
+	for _, s := range synopses {
+		tokens := strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(s, "<x>"))
+		i := 0
+		for i < len(tokens) && word.MatchString(tokens[i]) {
+			i++
+		}
+		var flags []string
+		for _, m := range flagRe.FindAllStringSubmatch(strings.Join(tokens[i:], " "), -1) {
+			flags = append(flags, m[1])
+		}
+		// a|b in a word: each alternative.
+		paths := []string{""}
+		for _, w := range tokens[:i] {
+			var next []string
+			for _, p := range paths {
+				for _, alt := range strings.Split(w, "|") {
+					next = append(next, strings.TrimSpace(p+" "+alt))
+				}
+			}
+			paths = next
+		}
+		for _, p := range paths {
+			out[p] = append(out[p], flags...)
+		}
+	}
+	return out
+}
+
+// TestUsageTexts: each command and each flag of the usage texts of admin and monitor is in the command tree (the
+// usage is the documentation of these commands).
+func TestUsageTexts(t *testing.T) {
+	root := commands()
+	for _, u := range []struct{ cmd, usage string }{{"admin", adminUsage}, {"monitor", monitorUsage}} {
+		lines := usageCommands(u.usage)
+		if len(lines) < 4 {
+			t.Fatalf("%s: only %d usage lines", u.cmd, len(lines))
+		}
+		for path, flags := range lines {
+			c := root.sub(u.cmd)
+			for _, w := range strings.Fields(path) {
+				if c = c.sub(w); c == nil {
+					break
+				}
+			}
+			if c == nil {
+				t.Errorf("%s %s: in the usage, but not a command", u.cmd, path)
 				continue
 			}
-			out = captureHelp(t, func(stdout, stderr io.Writer) {
-				run(append(append([]string{}, words...), "-h"), stdout, stderr)
-			})
-		}
-		// Each flag of the completion is a flag of the command, with the same kind. Some commands share a flag
-		// set (unmanaged, setting), and some use the client before they parse the flags (no -h output here).
-		got, want := treeFlags(p.node), helpFlags(out)
-		if len(want) == 0 || strings.Join(p.words, " ") == "change list" { // list -proposed is an argument
-			continue
-		}
-		for name, value := range got {
-			if v, ok := want[name]; !ok || v != value {
-				t.Errorf("%s: flag -%s (value %v) is not in -h: %v", strings.Join(p.words, " "), name, value, want)
+			fs := c.describe()
+			for _, f := range flags {
+				if fs.Lookup(f) == nil {
+					t.Errorf("%s %s: the usage has -%s, the command does not", u.cmd, path, f)
+				}
 			}
 		}
-		if len(got) == 0 && strings.Join(p.words, " ") != "admin unmanaged gate" { // gate: the flag set of unmanaged
-			t.Errorf("%s: no flags in the completion, -h %v", strings.Join(p.words, " "), want)
-		}
-		checked++
-	}
-	if checked < 40 {
-		t.Errorf("only %d commands checked", checked)
 	}
 }
 
@@ -132,7 +140,6 @@ func TestComplete(t *testing.T) {
 		words []string
 		want  []string
 	}{
-		{[]string{""}, nil}, // all commands: checked below
 		{[]string{"st"}, []string{"status"}},
 		{[]string{"server", ""}, []string{"init", "join", "prepare-join", "recover", "rejoin", "revoke-local", "run"}},
 		{[]string{"server", "run", "-log-l"}, []string{"-log-level"}},
@@ -141,42 +148,46 @@ func TestComplete(t *testing.T) {
 		{[]string{"server", "init", "-dir", ""}, []string{":dir"}},
 		{[]string{"join", ""}, []string{":file"}},
 		{[]string{"join", "-yes", ""}, []string{":file"}},
+		{[]string{"nebula", "-config", ""}, []string{":file"}},
 		{[]string{"admin", "-yes", "tok"}, []string{"token"}},
 		{[]string{"admin", "token", ""}, []string{"create", "show"}},
 		{[]string{"admin", "token", "create", "-mode", ""}, []string{"approval", "auto", "holding"}},
 		{[]string{"admin", "token", "create", "-out", ""}, []string{":file"}},
 		{[]string{"admin", "node", "routing", ""}, []string{"off", "on"}},
+		{[]string{"admin", "node", "recommendation", "-root-key", "k", ""}, []string{"apply"}},
 		{[]string{"admin", "dns", "record", ""}, []string{"add", "list", "remove"}},
 		{[]string{"admin", "dns", "record", "add", "-type", ""}, []string{"A", "AAAA", "CNAME"}},
+		{[]string{"admin", "dns", "record", "list", "-"}, nil},
 		{[]string{"admin", "policy", "set", "-now", ""}, []string{":file"}},
 		{[]string{"admin", "unmanaged", "add", "-out", ""}, []string{":dir"}},
 		{[]string{"admin", "auth", "step-up-critical", ""}, []string{"any", "webauthn", "webauthn-high"}},
+		{[]string{"admin", "device", "revoke", "-"}, []string{"-local"}},
 		{[]string{"admin", "device", "revoke", "-local", ""}, nil},
+		{[]string{"admin", "route", "list", "-"}, nil},
+		{[]string{"admin", "route", "put", "-ro"}, []string{"-routed"}},
 		{[]string{"admin", "user", ""}, []string{"create", "disable", "enable", "list", "roles"}},
 		{[]string{"monitor", "logs", "-"}, []string{"-component", "-follow", "-json", "-level", "-node"}},
 		{[]string{"credential", ""}, []string{"password", "recovery", "setup", "totp"}},
-		{[]string{"change", "list", "-"}, []string{"-proposed"}},
-		// The flags of approve and reject: after the client, thus not in TestCompletionFlags.
+		{[]string{"change", "list", "-"}, []string{"-n", "-proposed"}},
 		{[]string{"change", "approve", "-"}, []string{"-password-file", "-root-key", "-root-passphrase-file"}},
 		{[]string{"change", "approve", "-root-key", ""}, []string{":file"}},
+		{[]string{"exit", "use", ""}, []string{"default", "off"}},
+		{[]string{"settings", "advanced", ""}, []string{"off", "on"}},
 		{[]string{"completion", ""}, []string{"bash", "fish", "zsh"}},
 		{[]string{"status", "x", ""}, nil},
 	} {
-		got := complete(root, c.words)
-		if c.want == nil && c.words[0] == "" {
-			for _, cmd := range []string{"admin", "server", "up", "completion", "credential", "monitor"} {
-				if !contains(got, cmd) {
-					t.Errorf("no command %s: %v", cmd, got)
-				}
-			}
-			if contains(got, "__complete") {
-				t.Error("the hidden command is in the completion")
-			}
-			continue
-		}
-		if !reflect.DeepEqual(got, c.want) {
+		if got := complete(root, c.words); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%q: %q, want %q", c.words, got, c.want)
 		}
+	}
+	got := complete(root, []string{""})
+	for _, cmd := range []string{"admin", "server", "up", "completion", "credential", "monitor", "login"} {
+		if !contains(got, cmd) {
+			t.Errorf("no command %s: %v", cmd, got)
+		}
+	}
+	if contains(got, "__complete") {
+		t.Error("the hidden command is in the completion")
 	}
 }
 
@@ -190,11 +201,6 @@ func TestCompletionCommands(t *testing.T) {
 	for _, m := range re.FindAllStringSubmatch(buf.String(), -1) {
 		if root.subs[m[1]] == nil {
 			missing = append(missing, m[1])
-		}
-	}
-	for _, cmd := range []string{"login", "logout", "whoami"} {
-		if root.subs[cmd] == nil {
-			missing = append(missing, cmd)
 		}
 	}
 	sort.Strings(missing)
@@ -212,9 +218,38 @@ func TestCompletionScripts(t *testing.T) {
 	}
 	var out, errb bytes.Buffer
 	if code := run([]string{"__complete", "server", "re"}, &out, &errb); code != 0 || out.String() != "recover\nrejoin\nrevoke-local\n" {
-		t.Errorf("__complete: code %d, %q", code, out.String())
+		t.Errorf("__complete: code %d, %q %q", code, out.String(), errb.String())
+	}
+	out.Reset()
+	if code := run([]string{"__complete", "-"}, &out, &errb); code != 0 {
+		t.Errorf("__complete -: code %d, %q", code, errb.String())
 	}
 	if code := run([]string{"completion", "tcsh"}, &out, &errb); code != 2 {
 		t.Errorf("tcsh: code %d", code)
+	}
+}
+
+// TestExec: the dispatcher parses the flags of the whole chain before the work (a wrong flag of a subcommand
+// needs no agent), and -h ends with 0.
+func TestExec(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		code int
+		out  string
+	}{
+		{[]string{"admin", "-dir", "/nonexistent", "token", "create", "-nonsense"}, 2, "flag provided but not defined: -nonsense"},
+		{[]string{"admin", "token", "create", "-h"}, 0, "-mode"},
+		{[]string{"change", "list", "-h"}, 0, "-proposed"},
+		{[]string{"nosuch"}, 2, `unknown command "nosuch"`},
+		{[]string{"admin", "nosuch", "x"}, 2, `unknown command "nosuch"`},
+		{[]string{"exit", "nosuch"}, 2, `unknown command "nosuch"`},
+		{[]string{"-h"}, 0, "Usage: magrathea <command>"},
+		{[]string{}, 2, "Usage: magrathea <command>"},
+	} {
+		var out, errb bytes.Buffer
+		code := run(c.args, &out, &errb)
+		if code != c.code || !strings.Contains(out.String()+errb.String(), c.out) {
+			t.Errorf("%q: code %d, output %q %q", c.args, code, out.String(), errb.String())
+		}
 	}
 }

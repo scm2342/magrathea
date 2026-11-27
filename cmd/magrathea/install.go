@@ -22,121 +22,123 @@ import (
 // installMain installs Magrathea with systemd (question 77): the binary, the commands magrathea-join and
 // magrathea-server-init, the users and the units of a device or of a server node. It enables the path units; the
 // services start when the first configuration exists.
-func installMain(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("magrathea install", flag.ContinueOnError)
-	fs.SetOutput(stderr)
+func installMain(fs *flag.FlagSet, x cmdIO) func() int {
+	stdout := x.stdout
+	stderr := x.stderr
 	server := fs.Bool("server", false, "install the units of a server node (default: the units of a device)")
-	binDir := fs.String("bin-dir", "/usr/local/bin", "directory of the binary and the commands (the units use it)")
+	binDir := fs.String("bin-dir", "/usr/local/bin", "`dir`ectory of the binary and the commands (the units use it)")
 	runtime := fs.Bool("runtime", false, "units and users only until the next restart (/run; for tests and a read-only /etc)")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
-		fmt.Fprintln(stderr, "usage: magrathea install [-server] [-bin-dir /usr/local/bin] [-runtime]")
-		return 2
-	}
-	fail := func(err error) int {
-		fmt.Fprintf(stderr, "magrathea install: %v\n", err)
-		return 1
-	}
-	if os.Geteuid() != 0 {
-		return fail(errors.New("root is necessary: sudo magrathea install"))
-	}
-	if _, err := exec.LookPath("systemctl"); err != nil {
-		return fail(errors.New("systemctl not found: without systemd, use `sudo magrathea up`"))
-	}
-	unitDir, sysusersDir, polkitDir := "/etc/systemd/system", "/etc/sysusers.d", "/etc/polkit-1/rules.d"
-	if *runtime {
-		unitDir, sysusersDir, polkitDir = "/run/systemd/system", "/run/sysusers.d", "/run/polkit-1/rules.d"
-	}
-	if home := upHomeOfCaller(); home != "" {
-		if _, err := os.Stat(filepath.Join(home, upStateDir, "agent.json")); err == nil {
-			fmt.Fprintf(stderr, "warning: %s has a device of `magrathea up`; do not run `up` and the units on one host\n",
-				filepath.Join(home, upStateDir))
+	return func() int {
+		if fs.NArg() != 0 {
+			fmt.Fprintln(stderr, "usage: magrathea install [-server] [-bin-dir /usr/local/bin] [-runtime]")
+			return 2
 		}
-	}
+		fail := func(err error) int {
+			fmt.Fprintf(stderr, "magrathea install: %v\n", err)
+			return 1
+		}
+		if os.Geteuid() != 0 {
+			return fail(errors.New("root is necessary: sudo magrathea install"))
+		}
+		if _, err := exec.LookPath("systemctl"); err != nil {
+			return fail(errors.New("systemctl not found: without systemd, use `sudo magrathea up`"))
+		}
+		unitDir, sysusersDir, polkitDir := "/etc/systemd/system", "/etc/sysusers.d", "/etc/polkit-1/rules.d"
+		if *runtime {
+			unitDir, sysusersDir, polkitDir = "/run/systemd/system", "/run/sysusers.d", "/run/polkit-1/rules.d"
+		}
+		if home := upHomeOfCaller(); home != "" {
+			if _, err := os.Stat(filepath.Join(home, upStateDir, "agent.json")); err == nil {
+				fmt.Fprintf(stderr, "warning: %s has a device of `magrathea up`; do not run `up` and the units on one host\n",
+					filepath.Join(home, upStateDir))
+			}
+		}
 
-	// The binary.
-	self, err := os.Executable()
-	if err != nil {
-		return fail(err)
-	}
-	if self, err = filepath.EvalSymlinks(self); err != nil {
-		return fail(err)
-	}
-	target := filepath.Join(*binDir, "magrathea")
-	if self != target {
-		b, err := os.ReadFile(self)
+		// The binary.
+		self, err := os.Executable()
 		if err != nil {
 			return fail(err)
 		}
-		if err := writeFile(target, b, 0o755); err != nil {
+		if self, err = filepath.EvalSymlinks(self); err != nil {
 			return fail(err)
 		}
-	}
-	// The commands, the users and the units. The files use /usr/local/bin.
-	fix := func(b []byte) []byte { return bytes.ReplaceAll(b, []byte("/usr/local/bin/"), []byte(*binDir+"/")) }
-	units := roleUnits[*server]
-	stateDir := "/var/lib/magrathea"
-	if *server {
-		stateDir = "/var/lib/magrathea-server"
-	}
-	// The overlay DNS (plans/21; on a server node: plan 26): magrathea-nebula may set the link DNS of
-	// systemd-resolved.
-	copies := map[string]string{"sysusers.d/magrathea.conf": filepath.Join(sysusersDir, "magrathea.conf"),
-		"polkit/50-magrathea.rules": filepath.Join(polkitDir, "50-magrathea.rules")}
-	for _, c := range []string{"magrathea-join", "magrathea-server-init", "magrathea-server-join"} {
-		copies["bin/"+c] = filepath.Join(*binDir, c)
-	}
-	for _, u := range units {
-		for _, ext := range []string{".service", ".path"} {
-			copies["systemd/"+u+ext] = filepath.Join(unitDir, u+ext)
+		target := filepath.Join(*binDir, "magrathea")
+		if self != target {
+			b, err := os.ReadFile(self)
+			if err != nil {
+				return fail(err)
+			}
+			if err := writeFile(target, b, 0o755); err != nil {
+				return fail(err)
+			}
 		}
-	}
-	for src, dst := range copies {
-		b, err := iofs.ReadFile(contrib.Files, src)
-		if err != nil {
+		// The commands, the users and the units. The files use /usr/local/bin.
+		fix := func(b []byte) []byte { return bytes.ReplaceAll(b, []byte("/usr/local/bin/"), []byte(*binDir+"/")) }
+		units := roleUnits[*server]
+		stateDir := "/var/lib/magrathea"
+		if *server {
+			stateDir = "/var/lib/magrathea-server"
+		}
+		// The overlay DNS (plans/21; on a server node: plan 26): magrathea-nebula may set the link DNS of
+		// systemd-resolved.
+		copies := map[string]string{"sysusers.d/magrathea.conf": filepath.Join(sysusersDir, "magrathea.conf"),
+			"polkit/50-magrathea.rules": filepath.Join(polkitDir, "50-magrathea.rules")}
+		for _, c := range []string{"magrathea-join", "magrathea-server-init", "magrathea-server-join"} {
+			copies["bin/"+c] = filepath.Join(*binDir, c)
+		}
+		for _, u := range units {
+			for _, ext := range []string{".service", ".path"} {
+				copies["systemd/"+u+ext] = filepath.Join(unitDir, u+ext)
+			}
+		}
+		for src, dst := range copies {
+			b, err := iofs.ReadFile(contrib.Files, src)
+			if err != nil {
+				return fail(err)
+			}
+			mode := os.FileMode(0o644)
+			if path.Dir(src) == "bin" {
+				mode = 0o755
+			}
+			if err := writeFile(dst, fix(b), mode); err != nil {
+				return fail(err)
+			}
+			fmt.Fprintf(stdout, "wrote %s\n", dst)
+		}
+		run := func(name string, args ...string) error {
+			out, err := exec.Command(name, args...).CombinedOutput()
+			if err != nil {
+				return fmt.Errorf("%s %s: %v: %s", name, strings.Join(args, " "), err, bytes.TrimSpace(out))
+			}
+			return nil
+		}
+		if err := run("systemd-sysusers", filepath.Join(sysusersDir, "magrathea.conf")); err != nil {
 			return fail(err)
 		}
-		mode := os.FileMode(0o644)
-		if path.Dir(src) == "bin" {
-			mode = 0o755
-		}
-		if err := writeFile(dst, fix(b), mode); err != nil {
+		// The state directory exists before the first join (the units make it too, with the same owner and mode).
+		if err := run("install", "-d", "-o", "magrathea", "-g", "magrathea", "-m", "0750", stateDir); err != nil {
 			return fail(err)
 		}
-		fmt.Fprintf(stdout, "wrote %s\n", dst)
-	}
-	run := func(name string, args ...string) error {
-		out, err := exec.Command(name, args...).CombinedOutput()
-		if err != nil {
-			return fmt.Errorf("%s %s: %v: %s", name, strings.Join(args, " "), err, bytes.TrimSpace(out))
+		if err := run("systemctl", "daemon-reload"); err != nil {
+			return fail(err)
 		}
-		return nil
+		enable := []string{"enable", "--now"}
+		if *runtime {
+			enable = append(enable, "--runtime")
+		}
+		for _, u := range units {
+			enable = append(enable, u+".path")
+		}
+		if err := run("systemctl", enable...); err != nil {
+			return fail(err)
+		}
+		if *server {
+			fmt.Fprintln(stdout, "Installed a server node. Next: sudo magrathea-server-init -network <name> -owner <login> -endpoint <host>")
+		} else {
+			fmt.Fprintln(stdout, "Installed a device. Next: sudo magrathea-join <join file>; add CLI users with: sudo usermod -a -G magrathea-users <user>")
+		}
+		return 0
 	}
-	if err := run("systemd-sysusers", filepath.Join(sysusersDir, "magrathea.conf")); err != nil {
-		return fail(err)
-	}
-	// The state directory exists before the first join (the units make it too, with the same owner and mode).
-	if err := run("install", "-d", "-o", "magrathea", "-g", "magrathea", "-m", "0750", stateDir); err != nil {
-		return fail(err)
-	}
-	if err := run("systemctl", "daemon-reload"); err != nil {
-		return fail(err)
-	}
-	enable := []string{"enable", "--now"}
-	if *runtime {
-		enable = append(enable, "--runtime")
-	}
-	for _, u := range units {
-		enable = append(enable, u+".path")
-	}
-	if err := run("systemctl", enable...); err != nil {
-		return fail(err)
-	}
-	if *server {
-		fmt.Fprintln(stdout, "Installed a server node. Next: sudo magrathea-server-init -network <name> -owner <login> -endpoint <host>")
-	} else {
-		fmt.Fprintln(stdout, "Installed a device. Next: sudo magrathea-join <join file>; add CLI users with: sudo usermod -a -G magrathea-users <user>")
-	}
-	return 0
 }
 
 // writeFile writes a file atomically (a running binary can be replaced).
@@ -184,100 +186,103 @@ func installed(server bool) bool {
 
 // uninstallMain removes an installation of `install` (question 78). It keeps the state and the users, unless
 // -purge.
-func uninstallMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("magrathea uninstall", flag.ContinueOnError)
-	fs.SetOutput(stderr)
+func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
+	stdin := x.stdin
+	stdout := x.stdout
+	stderr := x.stderr
 	server := fs.Bool("server", false, "remove the units of a server node (default: the units of a device)")
-	binDir := fs.String("bin-dir", "/usr/local/bin", "directory of the binary and the commands")
+	binDir := fs.String("bin-dir", "/usr/local/bin", "`dir`ectory of the binary and the commands")
 	purge := fs.Bool("purge", false, "also remove the state directory and the users")
 	yes := fs.Bool("yes", false, "with -purge -server: do not ask for the name of the network (automation)")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
-		fmt.Fprintln(stderr, "usage: magrathea uninstall [-server] [-purge [-yes]] [-bin-dir /usr/local/bin]")
-		return 2
-	}
-	fail := func(err error) int {
-		fmt.Fprintf(stderr, "magrathea uninstall: %v\n", err)
-		return 1
-	}
-	if os.Geteuid() != 0 {
-		return fail(errors.New("root is necessary: sudo magrathea uninstall"))
-	}
-	stateDir := "/var/lib/magrathea"
-	if *server {
-		stateDir = "/var/lib/magrathea-server"
-	}
-	// A server node: the state is the network. Ask before the units stop.
-	if *purge && *server && !*yes {
-		var cfg struct {
-			NetworkName string `json:"network_name"`
+	return func() int {
+		if fs.NArg() != 0 {
+			fmt.Fprintln(stderr, "usage: magrathea uninstall [-server] [-purge [-yes]] [-bin-dir /usr/local/bin]")
+			return 2
 		}
-		if b, err := os.ReadFile(filepath.Join(stateDir, "node.json")); err == nil && json.Unmarshal(b, &cfg) == nil &&
-			cfg.NetworkName != "" {
-			fmt.Fprintf(stdout, "This removes the network %q: its CA, its devices and its history. Without another node,\n"+
-				"no device can renew its certificates after that. Type the name of the network to continue: ", cfg.NetworkName)
-			line, _ := bufio.NewReader(stdin).ReadString('\n')
-			if strings.TrimSpace(line) != cfg.NetworkName {
-				return fail(errors.New("not confirmed; nothing changed"))
+		fail := func(err error) int {
+			fmt.Fprintf(stderr, "magrathea uninstall: %v\n", err)
+			return 1
+		}
+		if os.Geteuid() != 0 {
+			return fail(errors.New("root is necessary: sudo magrathea uninstall"))
+		}
+		stateDir := "/var/lib/magrathea"
+		if *server {
+			stateDir = "/var/lib/magrathea-server"
+		}
+		// A server node: the state is the network. Ask before the units stop.
+		if *purge && *server && !*yes {
+			var cfg struct {
+				NetworkName string `json:"network_name"`
+			}
+			if b, err := os.ReadFile(filepath.Join(stateDir, "node.json")); err == nil && json.Unmarshal(b, &cfg) == nil &&
+				cfg.NetworkName != "" {
+				fmt.Fprintf(stdout, "This removes the network %q: its CA, its devices and its history. Without another node,\n"+
+					"no device can renew its certificates after that. Type the name of the network to continue: ", cfg.NetworkName)
+				line, _ := bufio.NewReader(stdin).ReadString('\n')
+				if strings.TrimSpace(line) != cfg.NetworkName {
+					return fail(errors.New("not confirmed; nothing changed"))
+				}
 			}
 		}
-	}
-	units := roleUnits[*server]
-	var stop []string
-	for _, u := range units {
-		stop = append(stop, u+".path", u+".service") // the path units first: else they start the services again
-	}
-	_ = exec.Command("systemctl", append([]string{"stop"}, stop...)...).Run()
-	for _, flagSet := range [][]string{{"disable"}, {"disable", "--runtime"}} {
-		_ = exec.Command("systemctl", append(flagSet, stop...)...).Run()
-	}
-	for _, d := range unitDirs {
+		units := roleUnits[*server]
+		var stop []string
 		for _, u := range units {
-			for _, ext := range []string{".service", ".path"} {
-				removeFile(stdout, filepath.Join(d, u+ext))
+			stop = append(stop, u+".path", u+".service") // the path units first: else they start the services again
+		}
+		_ = exec.Command("systemctl", append([]string{"stop"}, stop...)...).Run()
+		for _, flagSet := range [][]string{{"disable"}, {"disable", "--runtime"}} {
+			_ = exec.Command("systemctl", append(flagSet, stop...)...).Run()
+		}
+		for _, d := range unitDirs {
+			for _, u := range units {
+				for _, ext := range []string{".service", ".path"} {
+					removeFile(stdout, filepath.Join(d, u+ext))
+				}
 			}
 		}
-	}
-	_ = exec.Command("systemctl", "daemon-reload").Run()
-	other := installed(!*server) // the other role on the same host keeps the shared files
-	if !other {
-		for _, f := range []string{"magrathea-join", "magrathea-server-init", "magrathea-server-join", "magrathea"} {
-			removeFile(stdout, filepath.Join(*binDir, f))
+		_ = exec.Command("systemctl", "daemon-reload").Run()
+		other := installed(!*server) // the other role on the same host keeps the shared files
+		if !other {
+			for _, f := range []string{"magrathea-join", "magrathea-server-init", "magrathea-server-join", "magrathea"} {
+				removeFile(stdout, filepath.Join(*binDir, f))
+			}
+			for _, d := range []string{"/etc/sysusers.d", "/run/sysusers.d"} {
+				removeFile(stdout, filepath.Join(d, "magrathea.conf"))
+			}
 		}
-		for _, d := range []string{"/etc/sysusers.d", "/run/sysusers.d"} {
-			removeFile(stdout, filepath.Join(d, "magrathea.conf"))
+		if !other { // both roles use the rule of the overlay DNS (plan 26)
+			for _, d := range []string{"/etc/polkit-1/rules.d", "/run/polkit-1/rules.d"} {
+				removeFile(stdout, filepath.Join(d, "50-magrathea.rules"))
+			}
 		}
-	}
-	if !other { // both roles use the rule of the overlay DNS (plan 26)
-		for _, d := range []string{"/etc/polkit-1/rules.d", "/run/polkit-1/rules.d"} {
-			removeFile(stdout, filepath.Join(d, "50-magrathea.rules"))
+		if !*purge {
+			fmt.Fprintf(stdout, "Uninstalled. The state %s and the users stay (a new installation continues with them;\n"+
+				"remove them with: sudo magrathea uninstall -purge%s).\n", stateDir, map[bool]string{true: " -server"}[*server])
+			return 0
 		}
-	}
-	if !*purge {
-		fmt.Fprintf(stdout, "Uninstalled. The state %s and the users stay (a new installation continues with them;\n"+
-			"remove them with: sudo magrathea uninstall -purge%s).\n", stateDir, map[bool]string{true: " -server"}[*server])
+		if err := os.RemoveAll(stateDir); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintf(stdout, "removed %s\n", stateDir)
+		if !other {
+			for _, c := range [][]string{{"userdel", "magrathea"}, {"userdel", "magrathea-nebula"}, {"groupdel", "magrathea"},
+				{"groupdel", "magrathea-nebula"}, {"groupdel", "magrathea-users"}} {
+				if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
+					fmt.Fprintf(stderr, "%s: %v: %s\n", strings.Join(c, " "), err, bytes.TrimSpace(out))
+				}
+			}
+		}
+		if !*server {
+			fmt.Fprintln(stdout, "The device is still in the network: revoke it with: magrathea admin device revoke <name>")
+		}
+		if home := upHomeOfCaller(); home != "" {
+			if _, err := os.Stat(filepath.Join(home, upStateDir)); err == nil {
+				fmt.Fprintf(stdout, "%s (magrathea up) stays: magrathea down, then remove it.\n", filepath.Join(home, upStateDir))
+			}
+		}
 		return 0
 	}
-	if err := os.RemoveAll(stateDir); err != nil {
-		return fail(err)
-	}
-	fmt.Fprintf(stdout, "removed %s\n", stateDir)
-	if !other {
-		for _, c := range [][]string{{"userdel", "magrathea"}, {"userdel", "magrathea-nebula"}, {"groupdel", "magrathea"},
-			{"groupdel", "magrathea-nebula"}, {"groupdel", "magrathea-users"}} {
-			if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
-				fmt.Fprintf(stderr, "%s: %v: %s\n", strings.Join(c, " "), err, bytes.TrimSpace(out))
-			}
-		}
-	}
-	if !*server {
-		fmt.Fprintln(stdout, "The device is still in the network: revoke it with: magrathea admin device revoke <name>")
-	}
-	if home := upHomeOfCaller(); home != "" {
-		if _, err := os.Stat(filepath.Join(home, upStateDir)); err == nil {
-			fmt.Fprintf(stdout, "%s (magrathea up) stays: magrathea down, then remove it.\n", filepath.Join(home, upStateDir))
-		}
-	}
-	return 0
 }
 
 func removeFile(stdout io.Writer, name string) {

@@ -10,7 +10,7 @@ import (
 // (services.magrathea.agent.dns = false; VM test settings).
 func TestJoinAcceptsAgentFlags(t *testing.T) {
 	var out, errOut bytes.Buffer
-	joinMain([]string{"-dir", t.TempDir(), "-tun-dev", "mg0", "-dns=false"}, strings.NewReader(""), &out, &errOut)
+	run([]string{"join", "-dir", t.TempDir(), "-tun-dev", "mg0", "-dns=false"}, &out, &errOut)
 	if strings.Contains(errOut.String(), "flag provided but not defined") {
 		t.Errorf("join: %s", errOut.String())
 	}

@@ -24,195 +24,228 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// changeMain runs magrathea change list|show|rollback.
-func changeMain(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("magrathea change", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	dir := fs.String("dir", clientDefaultDir(), "state directory of the agent of this device")
-	socket := fs.String("socket", "", "agent socket (default "+defaultSocket+")")
-	limit := fs.Uint("n", 20, "number of revisions")
-	yes := fs.Bool("yes", false, "roll back without a question (the review is still shown)")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	usage := func() int {
-		fmt.Fprintln(stderr, "usage: magrathea change list [-n N] | list -proposed | show <revision | change set ID> | approve|reject <change set ID> | rebase <change set ID> | rollback <revision>")
-		return 2
-	}
-	if fs.NArg() < 1 {
-		return usage()
-	}
-	fail := func(err error) int {
+const changeUsage = "usage: magrathea change list [-n N] [-proposed] | show <revision | change set ID> | " +
+	"approve|reject <change set ID> | rebase <change set ID> | rollback <revision>\n"
+
+// changeCommand is `magrathea change` and its commands.
+func changeCommand() *command {
+	st := &clientCtx{}
+	fail := func(stderr io.Writer, err error) int {
 		fmt.Fprintf(stderr, "magrathea change: %v\n", err)
 		return 1
 	}
-	c, err := openClient(*dir, *socket)
-	if err != nil {
-		return fail(err)
-	}
-	c.Confirm = reviewer(stdout, *yes)
-	c.ChangeStepUp = changeStepUp(stdout)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	switch fs.Arg(0) {
-	case "list":
-		if fs.Arg(1) == "-proposed" {
-			list, err := c.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED)
-			if err != nil {
-				return fail(err)
-			}
-			for _, g := range list {
-				cs := &raftv1.ChangeSet{}
-				_ = proto.Unmarshal(g.GetChangeSet().GetBody(), cs)
-				line := fmt.Sprintf("%s  %s  risk %-8s %d operations, %d approvals", cs.GetId(),
-					time.UnixMilli(cs.GetCreatedMs()).UTC().Format(time.RFC3339), admin.RiskName(g.GetEffects()),
-					len(cs.GetOperations()), len(g.GetApprovals()))
-				if o := cs.GetOrigin(); o != "" {
-					line += fmt.Sprintf("  from %q (not verified)", o)
+	usage := func(stderr io.Writer) int { fmt.Fprint(stderr, changeUsage); return 2 }
+	return &command{name: "change", usage: changeUsage, after: st.done,
+		setup: func(fs *flag.FlagSet, x cmdIO) func() int {
+			dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent of this device")
+			socket := fs.String("socket", "", "agent socket `file` `file` (default "+defaultSocket+")")
+			yes := fs.Bool("yes", false, "roll back without a question (the review is still shown)")
+			return func() int {
+				c, err := openClient(*dir, *socket)
+				if err != nil {
+					return fail(x.stderr, err)
 				}
-				fmt.Fprintln(stdout, line)
+				c.Confirm = reviewer(x.stdout, *yes)
+				c.ChangeStepUp = changeStepUp(x.stdout)
+				st.c = c
+				st.ctx, st.cancel = context.WithTimeout(context.Background(), 2*time.Minute)
+				return next
 			}
-			// The own change sets in conflict: an older base revision (plans/22: rebase them).
-			if conflicts, err := c.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT); err == nil {
-				user, _ := c.User(ctx)
-				for _, g := range conflicts {
-					if d := admin.Decode(g); d.CS.GetAuthorUserId() == user {
-						fmt.Fprintf(stdout, "%s  conflict (the base revision is old): magrathea change rebase %s\n", d.CS.GetId(), d.CS.GetId())
+		},
+		subs: []*command{
+			leaf("list", func(fs *flag.FlagSet, x cmdIO) func() int {
+				limit := fs.Uint("n", 20, "number of revisions")
+				proposed := fs.Bool("proposed", false, "the change sets that wait for an approval")
+				return func() int {
+					ctx, c, stdout := st.ctx, st.c, x.stdout
+					fail := func(err error) int { return fail(x.stderr, err) }
+					if fs.NArg() != 0 {
+						return usage(x.stderr)
+					}
+					if *proposed {
+						list, err := c.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED)
+						if err != nil {
+							return fail(err)
+						}
+						for _, g := range list {
+							cs := &raftv1.ChangeSet{}
+							_ = proto.Unmarshal(g.GetChangeSet().GetBody(), cs)
+							line := fmt.Sprintf("%s  %s  risk %-8s %d operations, %d approvals", cs.GetId(),
+								time.UnixMilli(cs.GetCreatedMs()).UTC().Format(time.RFC3339), admin.RiskName(g.GetEffects()),
+								len(cs.GetOperations()), len(g.GetApprovals()))
+							if o := cs.GetOrigin(); o != "" {
+								line += fmt.Sprintf("  from %q (not verified)", o)
+							}
+							fmt.Fprintln(stdout, line)
+						}
+						// The own change sets in conflict: an older base revision (plans/22: rebase them).
+						if conflicts, err := c.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT); err == nil {
+							user, _ := c.User(ctx)
+							for _, g := range conflicts {
+								if d := admin.Decode(g); d.CS.GetAuthorUserId() == user {
+									fmt.Fprintf(stdout, "%s  conflict (the base revision is old): magrathea change rebase %s\n", d.CS.GetId(), d.CS.GetId())
+								}
+							}
+						}
+						return 0
+					}
+					revs, err := c.Revisions(ctx, uint32(*limit))
+					if err != nil {
+						return fail(err)
+					}
+					for _, r := range revs {
+						rev := "irreversible"
+						if r.GetReversible() {
+							rev = "reversible"
+						}
+						author := r.GetAuthorLogin()
+						if r.GetNumber() == 0 {
+							author, rev = "(init)", "-"
+						}
+						fmt.Fprintf(stdout, "%5d  %s  %-12s %-12s %s\n", r.GetNumber(),
+							time.UnixMilli(r.GetAppliedMs()).UTC().Format(time.RFC3339), author, rev, hex.EncodeToString(r.GetHash())[:16])
+					}
+					if !admin.ChainOK(revs) {
+						return fail(fmt.Errorf("the hash chain of the revisions is broken"))
+					}
+					return 0
+				}
+			}),
+			leaf("approve", changeDecide(st, "approve", fail, usage)),
+			leaf("reject", changeDecide(st, "reject", fail, usage)),
+			leaf("rebase", func(fs *flag.FlagSet, x cmdIO) func() int {
+				return func() int {
+					ctx, c, stdout := st.ctx, st.c, x.stdout
+					fail := func(err error) int { return fail(x.stderr, err) }
+					if fs.NArg() != 1 {
+						return usage(x.stderr)
+					}
+					newID, e, err := c.Rebase(ctx, fs.Arg(0))
+					if err != nil {
+						return fail(err)
+					}
+					for _, l := range admin.ReviewLines(e) {
+						fmt.Fprintln(stdout, l)
+					}
+					fmt.Fprintf(stdout, "Proposed again as %s. Approve it with: magrathea change approve %s\n", newID, newID)
+					return 0
+				}
+			}),
+			leaf("show", changeShow(st, "show", fail, usage)),
+			leaf("rollback", changeShow(st, "rollback", fail, usage)),
+		}}
+}
+
+// changeDecide is change approve or change reject.
+func changeDecide(st *clientCtx, verb string, failTo func(io.Writer, error) int, usage func(io.Writer) int) func(*flag.FlagSet, cmdIO) func() int {
+	return func(fs *flag.FlagSet, x cmdIO) func() int {
+		rootFile := fs.String("root-key", "", "break-glass (ADR-0035): approve as an owner with the offline root key in this `file`")
+		passFile := fs.String("root-passphrase-file", "", "`file` with the passphrase of the root key (default: ask)")
+		pwFile := fs.String("password-file", "", "an MCP proposal: read the password of the step-up from this `file` (automation)")
+		return func() int {
+			ctx, c, stdout, stderr := st.ctx, st.c, x.stdout, x.stderr
+			fail := func(err error) int { return failTo(stderr, err) }
+			if fs.NArg() != 1 || (*rootFile != "" && verb != "approve") {
+				return usage(stderr)
+			}
+			var err error
+			id := fs.Arg(0)
+			var r *apiv1.ApproveChangeSetResponse
+			if *rootFile != "" {
+				key, kerr := loadRootKey(*rootFile, *passFile, stderr)
+				if kerr != nil {
+					return fail(kerr)
+				}
+				fmt.Fprintln(stdout, "Break-glass: the approval with the offline root replaces a second owner or admin. All admins see an alert.")
+				r, err = c.BreakGlass(ctx, id, key)
+			} else {
+				if verb == "approve" {
+					if err := passkeyHint(ctx, c, id); err != nil {
+						return fail(err)
+					}
+					if err := humanStepUp(ctx, c, id, *pwFile, stdout); err != nil {
+						return fail(err)
 					}
 				}
+				r, err = c.Decide(ctx, id, verb == "approve")
 			}
-			return 0
-		}
-		revs, err := c.Revisions(ctx, uint32(*limit))
-		if err != nil {
-			return fail(err)
-		}
-		for _, r := range revs {
-			rev := "irreversible"
-			if r.GetReversible() {
-				rev = "reversible"
-			}
-			author := r.GetAuthorLogin()
-			if r.GetNumber() == 0 {
-				author, rev = "(init)", "-"
-			}
-			fmt.Fprintf(stdout, "%5d  %s  %-12s %-12s %s\n", r.GetNumber(),
-				time.UnixMilli(r.GetAppliedMs()).UTC().Format(time.RFC3339), author, rev, hex.EncodeToString(r.GetHash())[:16])
-		}
-		if !admin.ChainOK(revs) {
-			return fail(fmt.Errorf("the hash chain of the revisions is broken"))
-		}
-		return 0
-	case "approve", "reject":
-		sub := flag.NewFlagSet("magrathea change "+fs.Arg(0), flag.ContinueOnError)
-		sub.SetOutput(stderr)
-		rootFile := sub.String("root-key", "", "break-glass (ADR-0035): approve as an owner with the offline root key in this file")
-		passFile := sub.String("root-passphrase-file", "", "file with the passphrase of the root key (default: ask)")
-		pwFile := sub.String("password-file", "", "an MCP proposal: read the password of the step-up from this file (automation)")
-		if err := sub.Parse(fs.Args()[1:]); err != nil || sub.NArg() != 1 || (*rootFile != "" && fs.Arg(0) != "approve") {
-			return usage()
-		}
-		id := sub.Arg(0)
-		var r *apiv1.ApproveChangeSetResponse
-		if *rootFile != "" {
-			key, kerr := loadRootKey(*rootFile, *passFile, stderr)
-			if kerr != nil {
-				return fail(kerr)
-			}
-			fmt.Fprintln(stdout, "Break-glass: the approval with the offline root replaces a second owner or admin. All admins see an alert.")
-			r, err = c.BreakGlass(ctx, id, key)
-		} else {
-			if fs.Arg(0) == "approve" {
-				if err := passkeyHint(ctx, c, id); err != nil {
-					return fail(err)
-				}
-				if err := humanStepUp(ctx, c, id, *pwFile, stdout); err != nil {
-					return fail(err)
-				}
-			}
-			r, err = c.Decide(ctx, id, fs.Arg(0) == "approve")
-		}
-		if err != nil && strings.Contains(err.Error(), "is conflict") {
-			fmt.Fprintf(stderr, "The base revision of %s is old (another change came first). Make a new proposal with the same"+
-				" operations, review it and approve it: magrathea change rebase %s\n", id, id)
-		}
-		if err != nil {
-			return fail(err)
-		}
-		switch r.GetState() {
-		case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
-			fmt.Fprintf(stdout, "Applied: revision %d\n", r.GetRevision())
-			// The join text of a token that an MCP session of this user proposed (plans/22).
-			if g, err := c.ChangeSet(ctx, id); err == nil {
-				for tok, text := range c.JoinTexts(ctx, admin.Decode(g)) {
-					fmt.Fprintf(stdout, "Join text of token %s (give it only to the new device):\n%s\n", tok, text)
-				}
-			}
-		case apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED:
-			fmt.Fprintln(stdout, "Rejected.")
-		case apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING:
-			fmt.Fprintln(stdout, "Approved. The cluster manifest of the change set waits for the signatures of the voter nodes.")
-		default:
-			fmt.Fprintln(stdout, "Approved. The change set still waits for the approval of a second owner or admin.")
-		}
-		return 0
-	case "rebase":
-		if fs.NArg() != 2 {
-			return usage()
-		}
-		newID, e, err := c.Rebase(ctx, fs.Arg(1))
-		if err != nil {
-			return fail(err)
-		}
-		for _, l := range admin.ReviewLines(e) {
-			fmt.Fprintln(stdout, l)
-		}
-		fmt.Fprintf(stdout, "Proposed again as %s. Approve it with: magrathea change approve %s\n", newID, newID)
-		return 0
-	case "show", "rollback":
-		if fs.NArg() != 2 {
-			return usage()
-		}
-		if fs.Arg(0) == "show" && strings.HasPrefix(fs.Arg(1), "chg_") {
-			return showChangeSet(ctx, c, fs.Arg(1), stdout, fail)
-		}
-		n, err := strconv.ParseUint(fs.Arg(1), 10, 64)
-		if err != nil {
-			return usage()
-		}
-		if fs.Arg(0) == "rollback" {
-			rev, err := c.Rollback(ctx, n)
-			var pe *admin.ProposedError
-			if errors.As(err, &pe) {
-				fmt.Fprintf(stdout, "Proposed: change set %s (it needs the approval of a second owner or admin)\n", pe.ID)
-				return 0
+			if err != nil && strings.Contains(err.Error(), "is conflict") {
+				fmt.Fprintf(stderr, "The base revision of %s is old (another change came first). Make a new proposal with the same"+
+					" operations, review it and approve it: magrathea change rebase %s\n", id, id)
 			}
 			if err != nil {
 				return fail(err)
 			}
-			fmt.Fprintf(stdout, "Revision %d reverted: revision %d\n", n, rev)
+			switch r.GetState() {
+			case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
+				fmt.Fprintf(stdout, "Applied: revision %d\n", r.GetRevision())
+				// The join text of a token that an MCP session of this user proposed (plans/22).
+				if g, err := c.ChangeSet(ctx, id); err == nil {
+					for tok, text := range c.JoinTexts(ctx, admin.Decode(g)) {
+						fmt.Fprintf(stdout, "Join text of token %s (give it only to the new device):\n%s\n", tok, text)
+					}
+				}
+			case apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED:
+				fmt.Fprintln(stdout, "Rejected.")
+			case apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING:
+				fmt.Fprintln(stdout, "Approved. The cluster manifest of the change set waits for the signatures of the voter nodes.")
+			default:
+				fmt.Fprintln(stdout, "Approved. The change set still waits for the approval of a second owner or admin.")
+			}
 			return 0
 		}
-		r, err := c.Revision(ctx, n)
-		if err != nil {
-			return fail(err)
-		}
-		fmt.Fprintf(stdout, "Revision %d by %s at %s, change set %s\nhash %x\nprev %x\nOperations:\n", r.GetNumber(),
-			r.GetAuthorLogin(), time.UnixMilli(r.GetAppliedMs()).UTC().Format(time.RFC3339), r.GetChangeSetId(), r.GetHash(), r.GetPrevHash())
-		for _, op := range r.GetOperations() {
-			fmt.Fprintf(stdout, "  %s\n", protojson.Format(op))
-		}
-		if r.GetReversible() {
-			fmt.Fprintln(stdout, "Undo (magrathea change rollback):")
-			for _, op := range r.GetUndo() {
+	}
+}
+
+// changeShow is change show or change rollback.
+func changeShow(st *clientCtx, verb string, failTo func(io.Writer, error) int, usage func(io.Writer) int) func(*flag.FlagSet, cmdIO) func() int {
+	return func(fs *flag.FlagSet, x cmdIO) func() int {
+		return func() int {
+			ctx, c, stdout := st.ctx, st.c, x.stdout
+			fail := func(err error) int { return failTo(x.stderr, err) }
+			if fs.NArg() != 1 {
+				return usage(x.stderr)
+			}
+			if verb == "show" && strings.HasPrefix(fs.Arg(0), "chg_") {
+				return showChangeSet(ctx, c, fs.Arg(0), stdout, fail)
+			}
+			n, err := strconv.ParseUint(fs.Arg(0), 10, 64)
+			if err != nil {
+				return usage(x.stderr)
+			}
+			if verb == "rollback" {
+				rev, err := c.Rollback(ctx, n)
+				var pe *admin.ProposedError
+				if errors.As(err, &pe) {
+					fmt.Fprintf(stdout, "Proposed: change set %s (it needs the approval of a second owner or admin)\n", pe.ID)
+					return 0
+				}
+				if err != nil {
+					return fail(err)
+				}
+				fmt.Fprintf(stdout, "Revision %d reverted: revision %d\n", n, rev)
+				return 0
+			}
+			r, err := c.Revision(ctx, n)
+			if err != nil {
+				return fail(err)
+			}
+			fmt.Fprintf(stdout, "Revision %d by %s at %s, change set %s\nhash %x\nprev %x\nOperations:\n", r.GetNumber(),
+				r.GetAuthorLogin(), time.UnixMilli(r.GetAppliedMs()).UTC().Format(time.RFC3339), r.GetChangeSetId(), r.GetHash(), r.GetPrevHash())
+			for _, op := range r.GetOperations() {
 				fmt.Fprintf(stdout, "  %s\n", protojson.Format(op))
 			}
-		} else {
-			fmt.Fprintln(stdout, "Not reversible.")
+			if r.GetReversible() {
+				fmt.Fprintln(stdout, "Undo (magrathea change rollback):")
+				for _, op := range r.GetUndo() {
+					fmt.Fprintf(stdout, "  %s\n", protojson.Format(op))
+				}
+			} else {
+				fmt.Fprintln(stdout, "Not reversible.")
+			}
+			return 0
 		}
-		return 0
 	}
-	return usage()
 }
 
 // showChangeSet shows a change set with its state, operations, review and approvals (plans/19).

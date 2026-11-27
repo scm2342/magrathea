@@ -2,6 +2,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -34,63 +35,64 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		usage(stderr)
-		return 2
-	}
-	switch args[0] {
-	case "nebula":
-		return nebularun.Main(args[1:], nebulaVersion)
-	case "server":
-		return serverMain(args[1:], stdin, stdout, stderr)
-	case "join":
-		return joinMain(args[1:], stdin, stdout, stderr)
-	case "agent":
-		return agentMain(args[1:], stderr)
-	case "admin":
-		return adminMain(args[1:], stdout, stderr)
-	case "tui":
-		return tuiMain(args[1:], stderr)
-	case "gui":
-		return guiMain(args[1:], stdout, stderr)
-	case "mcp":
-		return mcpMain(args[1:], stderr)
-	case "monitor":
-		return monitorMain(args[1:], stdout, stderr)
-	case "change":
-		return changeMain(args[1:], stdout, stderr)
-	case "up":
-		return upMain(args[1:], stdin, stdout, stderr)
-	case "down":
-		return downMain(args[1:], stdout, stderr)
-	case "status":
-		return statusMain(args[1:], stdout, stderr)
-	case "exit":
-		return exitMain(args[1:], stdout, stderr)
-	case "settings":
-		return settingsMain(args[1:], stdin, stdout, stderr)
-	case "install":
-		return installMain(args[1:], stdout, stderr)
-	case "uninstall":
-		return uninstallMain(args[1:], stdin, stdout, stderr)
-	case "login", "logout", "whoami", "credential":
-		return authMain(args[0], args[1:], stdin, stdout, stderr)
-	case "completion":
-		return completionMain(args[1:], stdout, stderr)
-	case "__complete": // hidden: the completion scripts call it
-		return completeMain(args[1:], stdout)
-	case "version":
-		fmt.Fprintf(stdout, "magrathea %s (nebula %s)\n", Version, nebulaVersion)
-		return 0
-	case "help", "-h", "-help", "--help":
-		usage(stdout)
-		return 0
-	default:
-		fmt.Fprintf(stderr, "magrathea: unknown command %q\n\n", args[0])
-		usage(stderr)
-		return 2
-	}
+	return commands().exec("magrathea", args, cmdIO{stdin: stdin, stdout: stdout, stderr: stderr})
 }
+
+// commands is the command tree (command.go); a new tree for each run, so that the commands can keep state in their
+// closures.
+func commands() *command {
+	root := &command{name: "magrathea", setup: func(fs *flag.FlagSet, x cmdIO) func() int {
+		fs.Usage = func() { usage(x.stdout) }
+		return func() int {
+			if fs.NArg() == 0 {
+				usage(x.stderr)
+				return 2
+			}
+			return next
+		}
+	}}
+	var b strings.Builder
+	usage(&b)
+	root.usage = b.String()
+	root.subs = []*command{
+		leaf("nebula", func(fs *flag.FlagSet, _ cmdIO) func() int { return nebularun.Setup(fs, nebulaVersion) }),
+		serverCommand(),
+		{name: "join", setup: joinMain, args: argFile},
+		{name: "agent", setup: agentMain, values: logValues},
+		adminCommand(),
+		leaf("tui", tuiMain),
+		leaf("gui", guiMain),
+		{name: "mcp", setup: mcpMain, values: map[string][]string{"show": {"names"}}},
+		monitorCommand(),
+		changeCommand(),
+		{name: "up", setup: upMain, args: argFile},
+		leaf("down", downMain),
+		leaf("status", statusMain),
+		exitCommand(),
+		settingsCommand(),
+		leaf("install", installMain),
+		leaf("uninstall", uninstallMain),
+		authCommand("login"),
+		authCommand("logout"),
+		authCommand("whoami"),
+		authCommand("credential", "setup", "password", "totp", "recovery"),
+		leaf("version", func(_ *flag.FlagSet, x cmdIO) func() int {
+			return func() int {
+				fmt.Fprintf(x.stdout, "magrathea %s (nebula %s)\n", Version, nebulaVersion)
+				return 0
+			}
+		}),
+		leaf("help", func(_ *flag.FlagSet, x cmdIO) func() int {
+			return func() int { usage(x.stdout); return 0 }
+		}),
+		completionCommand(),
+		{name: "__complete", hidden: true, raw: true, setup: completeMain},
+	}
+	return root
+}
+
+// logValues are the values of the flags of addLogFlags.
+var logValues = map[string][]string{"log-format": {"json", "text"}, "log-level": {"debug", "info", "warn", "error"}}
 
 func usage(w io.Writer) {
 	fmt.Fprint(w, `Usage: magrathea <command> [flags]

@@ -1,15 +1,13 @@
 package main
 
-// Shell completion (plans/04): `magrathea completion bash|zsh|fish` prints a script for the shell; the script calls
-// the hidden command `magrathea __complete <words>` at each Tab. The tree of the commands and flags is the table
-// below for the top-level commands, and the usage texts of admin and monitor for their commands (thus a new admin
-// command is in the completion when it is in the usage). TestCompletionFlags compares each flag with the flags of
-// the command (-h). No network data (no device or user names): the completion runs without a login.
+// Shell completion (plans/13): `magrathea completion bash|zsh|fish` prints a script for the shell; the script calls
+// the hidden command `magrathea __complete <words>` at each Tab. The completion walks the command tree (command.go):
+// the commands, their flags (from the setup of each command) and the values that the tree gives. No network data
+// (no device or user names): the completion runs without a login.
 
 import (
+	"flag"
 	"fmt"
-	"io"
-	"regexp"
 	"sort"
 	"strings"
 )
@@ -39,32 +37,6 @@ func newCompNode() *compNode {
 	return &compNode{flags: map[string]*compFlag{}, subs: map[string]*compNode{}}
 }
 
-func (n *compNode) child(name string) *compNode {
-	c, ok := n.subs[name]
-	if !ok {
-		c = newCompNode()
-		n.subs[name] = c
-	}
-	return c
-}
-
-func (n *compNode) addFlag(name string, f compFlag) {
-	old, ok := n.flags[name]
-	if !ok {
-		n.flags[name] = &f
-		return
-	}
-	old.value = old.value || f.value
-	if f.kind > old.kind {
-		old.kind = f.kind
-	}
-	for _, v := range f.values {
-		if !contains(old.values, v) {
-			old.values = append(old.values, v)
-		}
-	}
-}
-
 func contains(list []string, s string) bool {
 	for _, v := range list {
 		if v == s {
@@ -74,184 +46,21 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// leaves returns the nodes of a path; a word a|b gives two nodes.
-func (n *compNode) leaves(words []string) []*compNode {
-	if len(words) == 0 {
-		return []*compNode{n}
-	}
-	var out []*compNode
-	for _, alt := range strings.Split(words[0], "|") {
-		out = append(out, n.child(alt).leaves(words[1:])...)
-	}
-	return out
-}
+// completionTree converts the command tree for the completion.
+func completionTree() *compNode { return toComp(commands()) }
 
-// completionSpec has the top-level commands: the path, then the flags (-x a bool flag, -x= a value, -x=f a file,
-// -x=d a directory, -x=a|b the values) and :f (the positional arguments are files).
-const completionSpec = `
-up -name= -tun-dev= -yes :f
-down
-status -dir=d
-exit -socket=f
-exit use off|default
-settings -socket=f -yes
-settings set|reset
-settings advanced on|off
-install -bin-dir=d -runtime -server
-uninstall -bin-dir=d -purge -server -yes
-nebula -config=f -resolved -test
-server init -api-port= -cidr4= -cidr6= -dir=d -endpoint= -nebula-port= -nebula-socket=f -nebula-socket-group= -network= -no-offline-root -node-name= -owner= -root-key=f -root-passphrase-file=f -zone=
-server prepare-join -api-port= -dir=d -endpoint= -name= -nebula-port= -nebula-socket=f -nebula-socket-group= -out=f
-server join -dir=d -fingerprint=
-server revoke-local -dir=d
-server recover -dir=d -root-key=f -root-passphrase-file=f -yes
-server rejoin -dir=d
-server run -dir=d -dns -dns-port= -log-format=json|text -log-level=debug|info|warn|error -metrics-listen= -metrics-token-file=f
-join -dir=d -dns -name= -nebula-socket=f -nebula-socket-group= -tun-dev= -yes :f
-agent -dead-man= -dir=d -dns -log-format=json|text -log-level=debug|info|warn|error -metrics-listen= -nebula-socket=f -nebula-socket-group= -settings-group= -socket=f -socket-group= -tun-dev=
-admin -dir=d -socket=f -yes
-credential|login|logout|whoami -dir=d -no-browser -password-file=f -recovery -socket=f -step-up -totp-secret-out=f -user= -webauthn
-credential setup|password|totp|recovery
-change -dir=d -n= -socket=f -yes
-change list -proposed
-change show|rebase|rollback
-change approve|reject -password-file=f -root-key=f -root-passphrase-file=f
-tui -dir=d -interval= -socket=f
-gui -dir=d -idle-stop= -no-browser -socket=f
-mcp -dir=d -local -show=names -socket=f
-monitor -dir=d -socket=f
-version
-help
-completion bash|zsh|fish
-`
-
-// completionTree builds the tree of all commands.
-func completionTree() *compNode {
-	root := newCompNode()
-	for _, line := range strings.Split(completionSpec, "\n") {
-		f := strings.Fields(line)
-		if len(f) == 0 {
-			continue
-		}
-		i := 0
-		for i < len(f) && !strings.HasPrefix(f[i], "-") && !strings.HasPrefix(f[i], ":") {
-			i++
-		}
-		for _, n := range root.leaves(f[:i]) {
-			for _, t := range f[i:] {
-				if t == ":f" {
-					n.args = argFile
-					continue
-				}
-				name, val, hasVal := strings.Cut(strings.TrimPrefix(t, "-"), "=")
-				cf := compFlag{value: hasVal}
-				switch {
-				case val == "f":
-					cf.kind = argFile
-				case val == "d":
-					cf.kind = argDir
-				case val != "":
-					cf.values = strings.Split(val, "|")
-				}
-				n.addFlag(name, cf)
-			}
+func toComp(c *command) *compNode {
+	n := newCompNode()
+	n.args = c.args
+	c.describe().VisitAll(func(f *flag.Flag) {
+		n.flags[f.Name] = &compFlag{value: !isBool(f), kind: flagKind(f), values: c.values[f.Name]}
+	})
+	for _, s := range c.subs {
+		if !s.hidden {
+			n.subs[s.name] = toComp(s)
 		}
 	}
-	parseUsageTree(root.child("admin"), adminUsage)
-	parseUsageTree(root.child("monitor"), monitorUsage)
-	return root
-}
-
-var placeholder = regexp.MustCompile(`<[^>]*>`)
-var commandWord = regexp.MustCompile(`^[a-z][a-z0-9-]*(\|[a-z0-9-]+)*$`)
-
-// boolBeforeArgument are the bool flags that the usage writes before a positional argument ("-local <name>").
-var boolBeforeArgument = map[string]bool{"local": true}
-
-// parseUsageTree reads the commands of a usage text: each line with an indent of two spaces is a command (its
-// words, its flags and its arguments, up to two spaces before the description); a line with a larger indent that
-// starts with [ or ( continues it. The list ends at the first line without an indent after the commands.
-func parseUsageTree(root *compNode, usage string) {
-	var synopses []string
-	started := false
-lines:
-	for _, line := range strings.Split(usage, "\n") {
-		indent := len(line) - len(strings.TrimLeft(line, " "))
-		rest := strings.TrimSpace(line)
-		switch {
-		case indent == 2 && rest != "":
-			started = true
-			if i := strings.Index(rest, "  "); i >= 0 {
-				rest = rest[:i]
-			}
-			synopses = append(synopses, rest)
-		case indent > 2 && indent < 30 && len(synopses) > 0 && (rest[0] == '[' || rest[0] == '('):
-			if i := strings.Index(rest, "  "); i >= 0 {
-				rest = rest[:i]
-			}
-			synopses[len(synopses)-1] += " " + rest
-		case indent == 0 && rest != "" && started:
-			break lines
-		}
-	}
-	for _, s := range synopses {
-		s = placeholder.ReplaceAllStringFunc(s, func(p string) string { return strings.ReplaceAll(p, " ", "_") })
-		tokens := strings.Fields(s)
-		i := 0
-		for i < len(tokens) && commandWord.MatchString(tokens[i]) {
-			i++
-		}
-		if i == 0 {
-			continue
-		}
-		var flags []string
-		var flagSpecs []compFlag
-		args := argNone
-		for j := i; j < len(tokens); j++ {
-			core := strings.TrimLeft(tokens[j], "[(")
-			if strings.HasPrefix(core, "-") && len(core) > 1 && core[1] >= 'a' && core[1] <= 'z' {
-				name := strings.TrimRight(core[1:], "])…,")
-				cf := compFlag{}
-				closed := strings.ContainsAny(core, "])")
-				if !closed && j+1 < len(tokens) && !strings.ContainsAny(tokens[j+1][:1], "-[(|") &&
-					!boolBeforeArgument[name] {
-					cf.value = true
-					v := strings.TrimRight(tokens[j+1], "])…,")
-					cf.kind = placeholderKind(v)
-					for _, alt := range strings.Split(v, "|") {
-						if strings.Contains(v, "|") && !strings.Contains(alt, "<") {
-							cf.values = append(cf.values, alt)
-						}
-					}
-					j++
-				}
-				flags = append(flags, name)
-				flagSpecs = append(flagSpecs, cf)
-				continue
-			}
-			if k := placeholderKind(core); k != argNone {
-				args = k
-			}
-		}
-		for _, n := range root.leaves(tokens[:i]) {
-			for k, name := range flags {
-				n.addFlag(name, flagSpecs[k])
-			}
-			if args > n.args {
-				n.args = args
-			}
-		}
-	}
-}
-
-func placeholderKind(s string) argKind {
-	switch {
-	case strings.Contains(s, "<dir>"):
-		return argDir
-	case strings.Contains(s, "file>"):
-		return argFile
-	}
-	return argNone
+	return n
 }
 
 // complete returns the candidates for the last word of words (the words after magrathea). The first line ":file"
@@ -320,11 +129,13 @@ func complete(root *compNode, words []string) []string {
 	return nil
 }
 
-func completeMain(args []string, stdout io.Writer) int {
-	for _, c := range complete(completionTree(), args) {
-		fmt.Fprintln(stdout, c)
+func completeMain(fs *flag.FlagSet, x cmdIO) func() int {
+	return func() int {
+		for _, c := range complete(completionTree(), fs.Args()) {
+			fmt.Fprintln(x.stdout, c)
+		}
+		return 0
 	}
-	return 0
 }
 
 const bashCompletion = `# bash completion for magrathea: source <(magrathea completion bash)
@@ -374,12 +185,13 @@ end
 complete -c magrathea -f -a '(__magrathea_complete)'
 `
 
-func completionMain(args []string, stdout, stderr io.Writer) int {
-	scripts := map[string]string{"bash": bashCompletion, "zsh": zshCompletion, "fish": fishCompletion}
-	if len(args) != 1 || scripts[args[0]] == "" {
-		fmt.Fprintln(stderr, "usage: magrathea completion bash|zsh|fish")
-		return 2
+// completionCommand is `magrathea completion bash|zsh|fish`.
+func completionCommand() *command {
+	script := func(name, text string) *command {
+		return leaf(name, func(_ *flag.FlagSet, x cmdIO) func() int {
+			return func() int { fmt.Fprint(x.stdout, text); return 0 }
+		})
 	}
-	fmt.Fprint(stdout, scripts[args[0]])
-	return 0
+	return &command{name: "completion", usage: "usage: magrathea completion bash|zsh|fish\n", subs: []*command{
+		script("bash", bashCompletion), script("zsh", zshCompletion), script("fish", fishCompletion)}}
 }

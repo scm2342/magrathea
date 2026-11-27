@@ -73,52 +73,54 @@ func (b guiBackend) PrepareDecision(ctx context.Context, id string, approve bool
 }
 
 // guiMain runs `magrathea gui` (plans/29): the local web GUI on the loopback addresses.
-func guiMain(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("magrathea gui", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	dir := fs.String("dir", clientDefaultDir(), "state directory of the agent of this device")
-	socket := fs.String("socket", "", "agent socket (default "+defaultSocket+"; the key in -dir if this user can read it)")
+func guiMain(fs *flag.FlagSet, x cmdIO) func() int {
+	stdout := x.stdout
+	stderr := x.stderr
+	dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent of this device")
+	socket := fs.String("socket", "", "agent socket `file` (default "+defaultSocket+"; the key in -dir if this user can read it)")
 	noBrowser := fs.Bool("no-browser", false, "only print the link; do not open the browser")
 	idle := fs.Duration("idle-stop", 12*time.Hour, "stop after this time without a request (0: never)")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
-		return 2
-	}
-	c, err := openClient(*dir, *socket)
-	if err != nil {
-		fmt.Fprintf(stderr, "magrathea gui: %v\n", err)
-		return 1
-	}
-	stop := *idle
-	if stop == 0 {
-		stop = -1
-	}
-	s, err := gui.New(guiBackend{c}, gui.Options{
-		OnLogin: func() error { return saveSession(c) }, IdleStop: stop,
-		Log: slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo})),
-	})
-	if err != nil {
-		fmt.Fprintf(stderr, "magrathea gui: %v\n", err)
-		return 1
-	}
-	ls, err := s.Listen()
-	if err != nil {
-		fmt.Fprintf(stderr, "magrathea gui: %v\n", err)
-		return 1
-	}
-	u := s.URL()
-	fmt.Fprintf(stdout, "Magrathea GUI: %s\nThe link is valid once and for 60 seconds. Stop the GUI with ctrl+c.\n", u)
-	if !*noBrowser {
-		if err := openBrowser(u); err != nil {
-			fmt.Fprintf(stderr, "magrathea gui: open the link in your browser (%v)\n", err)
+	return func() int {
+		if fs.NArg() != 0 {
+			return 2
 		}
+		c, err := openClient(*dir, *socket)
+		if err != nil {
+			fmt.Fprintf(stderr, "magrathea gui: %v\n", err)
+			return 1
+		}
+		stop := *idle
+		if stop == 0 {
+			stop = -1
+		}
+		s, err := gui.New(guiBackend{c}, gui.Options{
+			OnLogin: func() error { return saveSession(c) }, IdleStop: stop,
+			Log: slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo})),
+		})
+		if err != nil {
+			fmt.Fprintf(stderr, "magrathea gui: %v\n", err)
+			return 1
+		}
+		ls, err := s.Listen()
+		if err != nil {
+			fmt.Fprintf(stderr, "magrathea gui: %v\n", err)
+			return 1
+		}
+		u := s.URL()
+		fmt.Fprintf(stdout, "Magrathea GUI: %s\nThe link is valid once and for 60 seconds. Stop the GUI with ctrl+c.\n", u)
+		if !*noBrowser {
+			if err := openBrowser(u); err != nil {
+				fmt.Fprintf(stderr, "magrathea gui: open the link in your browser (%v)\n", err)
+			}
+		}
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+		if err := s.Serve(ctx, ls); err != nil {
+			fmt.Fprintf(stderr, "magrathea gui: %v\n", err)
+			return 1
+		}
+		return 0
 	}
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
-	if err := s.Serve(ctx, ls); err != nil {
-		fmt.Fprintf(stderr, "magrathea gui: %v\n", err)
-		return 1
-	}
-	return 0
 }
 
 // openBrowser opens the link in the browser of the user. The link (with the secret) is not in the arguments of a
