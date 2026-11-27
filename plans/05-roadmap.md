@@ -232,6 +232,10 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - Release 0.11 (plan 29): done. `magrathea gui` (`internal/gui`): the local web server (the single-use secret, the
   cookie, the Host and Origin checks, a strict CSP), This device, the login, add device, the pages of the TUI with
   their actions, the review and step-up, the proposals, the policy edit; the VM test `gui` with headless Chromium.
+- Release 0.12 (plan 29, questions 138 to 140): done. Passkeys of local users (WebAuthn, RP ID `localhost`): the
+  registration and the removal in the GUI, the login with a passkey alone, the step-up, `magrathea login -webauthn`;
+  `auth.methods` and `auth.step_up.critical` (question 133); the VM test with the virtual authenticator.
+  Android passkeys: Phase 7 (question 139).
 
 ## Phase 7 – Optional public parts and OIDC
 - Spikes first: "Continue in app" intent URL in the main Android browsers; MCP clients with a TLS certificate that
