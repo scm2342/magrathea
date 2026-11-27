@@ -65,7 +65,10 @@ func Revert(ctx context.Context, dev string, run Runner) error {
 // resolved, R5), and another program can change it (for example dhcpcd through resolvconf, VM test dns); thus,
 // each step reads the state of resolved (read only) and sets the link DNS again when it is not there.
 type Keeper struct {
-	Path     string // dns.json
+	Path string // dns.json
+	// Read reads dns.json (default os.ReadFile of Path). `magrathea up` (root) reads it only below the state
+	// directory of the user (F25 of the security review).
+	Read     func() ([]byte, error)
 	Exec     Runner // default Resolvectl
 	Log      *slog.Logger
 	Interval time.Duration                 // default 5 s
@@ -76,7 +79,11 @@ type Keeper struct {
 
 // Step does one comparison and, if necessary, one change. It returns the error of resolvectl.
 func (k *Keeper) Step(ctx context.Context) error {
-	b, err := os.ReadFile(k.Path)
+	read := k.Read
+	if read == nil {
+		read = func() ([]byte, error) { return os.ReadFile(k.Path) }
+	}
+	b, err := read()
 	if err != nil {
 		return nil // no dns.json (a server node, or an older agent): Magrathea does not touch the DNS
 	}

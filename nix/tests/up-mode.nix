@@ -15,6 +15,8 @@
       { pkgs, ... }:
       {
         networking.firewall.trustedInterfaces = [ "mg0" ];
+        # The keeper of up (root) sets the link DNS from dns.json (plans/21; F25: read only below the state directory).
+        services.resolved.enable = true;
         users.users.alice.isNormalUser = true;
         environment.systemPackages = [
           magrathea
@@ -81,6 +83,8 @@
             laptop.wait_until_succeeds(api, timeout=60)
             show("up.log", laptop.succeed("cat /tmp/up.log"))
             laptop.succeed(f"test -z \"$(find {state} ! -user alice)\"")
+            laptop.wait_until_succeeds("resolvectl domain mg0 | grep -q 'home.internal'", timeout=60)
+            show("resolvectl mg0", laptop.succeed("resolvectl status mg0"))
 
         with subtest("privileges: up as root, Nebula with only CAP_NET_ADMIN, the agent with only CAP_NET_BIND_SERVICE"):
             alice = laptop.succeed("id -u alice").strip()
@@ -149,6 +153,31 @@
             laptop.fail("ip link show mg0")
             out = laptop.fail("SUDO_USER=alice magrathea up /root/owner.mgjoin 2>&1")
             assert "already enrolled" in out, out
+
+        with subtest("F25: root follows no symbolic link of alice and signals only up or a process of alice"):
+            laptop.succeed("echo 'root:secret' > /etc/f25-target && chmod 0600 /etc/f25-target")
+            for f in ("run/nebula.pid", "run/agent.pid", "nebula.log"):
+                laptop.succeed(as_alice(f"rm -f {state}/{f} && ln -s /etc/f25-target {state}/{f}"))
+            # A pid file of alice with a process of root (pid 1): down as root does not signal it.
+            laptop.succeed(as_alice(f"echo 1 > {state}/run/up.pid"))
+            out = laptop.fail("SUDO_USER=alice magrathea down 2>&1")
+            show("down with a forged up.pid", out)
+            assert "not magrathea up" in out, out
+            laptop.succeed(as_alice(f"rm {state}/run/up.pid"))
+            # A join file that is a link to a secret of root: up does not give the content to alice.
+            laptop.succeed(as_alice("ln -sf /etc/f25-target /home/alice/evil.mgjoin"))
+            out = laptop.fail("cd /home/alice && SUDO_USER=alice magrathea up evil.mgjoin 2>&1")
+            assert "secret" not in out, out
+            up()
+            laptop.wait_until_succeeds(api, timeout=60)
+            target = laptop.succeed("stat -c '%U %a' /etc/f25-target; cat /etc/f25-target")
+            assert target.split() == ["root", "600", "root:secret"], target
+            laptop.succeed(f"test -f {state}/nebula.log -a ! -L {state}/nebula.log")
+            laptop.succeed(f"test -z \"$(find {state} ! -user alice)\"")
+            neb = pid("nebula")
+            show("down as root", laptop.succeed("SUDO_USER=alice magrathea down"))
+            laptop.fail(f"kill -0 {neb}")
+            laptop.fail(f"test -e {state}/run/up.pid")
     except Exception:
         diagnose()
         raise

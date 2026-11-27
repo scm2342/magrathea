@@ -96,7 +96,10 @@ or access that the policy does not permit) fails the test.
   join file, the state belongs to the user), the processes have the privileges of 18, `status`, credentials and
   login use the state of `up` without options. `kill -9` of the agent (Nebula continues, `up` starts the agent
   again), `kill -9` of `up` (the agent stops, Nebula continues, the next `up` re-adopts it), `magrathea down` as
-  the user and Ctrl-C (both stop, `mg0` is removed), and a second join is refused.
+  the user and Ctrl-C (both stop, `mg0` is removed), and a second join is refused. F25 (plan 30): links of the
+  user to a file of root (the pid files, the log, the join file) do not change or show the file, a forged
+  `up.pid` with pid 1 is not signaled, and `magrathea down` as root stops `up`. The keeper of `up` sets the link DNS
+  of `mg0` (systemd-resolved).
 
 ## Governance (release 0.2)
 

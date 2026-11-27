@@ -47,8 +47,11 @@ follow the recommendation of the review to stop the work on features; the fixes 
   Done: feature gate `check/decision-roles` (owner or admin for a decision on the change set of another user; the
   step-up for a rejection of medium and higher; the author can withdraw); the GUI and the TUI ask for the step-up
   of such a rejection; `GetChangeSet` and `ListChangeSets` give a user without a reading role only the own ones.
-- [ ] F25: `sudo magrathea up` does file operations as root in the directory of the user. No root file operation
-  there: the files are opened without following symbolic links in a checked directory, or by the user.
+- [x] F25: `sudo magrathea up` does file operations as root in the directory of the user. No root file operation
+  there: the files are opened without following symbolic links in a checked directory, or by the user. Done
+  (refer to 18): `openat2` without symbolic links below the home directory, new pid files, the owner by the file
+  descriptor, a checked log; signals only to `up` or a process of the user (pidfd); of a join file only a valid join
+  text; `dns.json` only below the state directory.
 
 ## Group B: local attackers (malware, AI tools in the account of the user)
 

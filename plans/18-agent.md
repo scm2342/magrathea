@@ -248,6 +248,14 @@ Technical defaults:
   `CAP_NET_BIND_SERVICE` (release 0.4: the stub resolver on port 53), with the parent-death signal SIGTERM (the
   agent stops when `up` dies). The agent logs as text to the terminal.
 - At the first start, root reads the join file and `magrathea join` runs as the user (with the confirmation).
+- The file operations of root in the directory of the user (release 0.13, F25 of plan 30): the user controls the
+  directory, thus root opens each path below the home directory without symbolic links (`openat2` with
+  `RESOLVE_NO_SYMLINKS` and `RESOLVE_BENEATH`), makes each pid file new (a link with the name goes first), opens
+  `nebula.log` only when it is a regular file of the user with one link (else a new file), and changes the owner
+  by the file descriptor. `dns.json` is read through `current` only below the state directory. Root signals a pid
+  from a pid file only when the process is of the user, or is `magrathea up` (this binary with the argument `up`),
+  with a pidfd between the check and the signal. Of a join file, root gives the user only a valid join text (at
+  most 64 KiB); the error does not show the content.
 - Supervision: each 5 s, `up` checks the control socket of Nebula. If Nebula does not answer and is not its
   child, `up` starts Nebula again (also after a crash). If Nebula answers at the start of `up` (an earlier `up`
   crashed), `up` re-adopts it.
