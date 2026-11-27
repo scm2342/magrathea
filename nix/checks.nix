@@ -180,6 +180,10 @@
         plain-systemd = pkgs.testers.runNixOSTest (
           import ./tests/plain-systemd.nix { magrathea = config.packages.magrathea; }
         );
+        # The tutorial doc/getting-started.md: one server node, two clients, a policy for a service.
+        getting-started = pkgs.testers.runNixOSTest (
+          import ./tests/getting-started.nix { magrathea = config.packages.magrathea; }
+        );
         # The upgrade of a v0.1.0 installation (NixOS module) to the current module.
         upgrade-v0_1_0 = pkgs.testers.runNixOSTest (
           import ./tests/upgrade-v0.1.0.nix {

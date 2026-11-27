@@ -114,7 +114,8 @@ credential|login|logout|whoami -dir=d -no-browser -password-file=f -recovery -so
 credential setup|password|totp|recovery
 change -dir=d -n= -socket=f -yes
 change list -proposed
-change show|approve|reject|rebase|rollback
+change show|rebase|rollback
+change approve|reject -password-file=f -root-key=f -root-passphrase-file=f
 tui -dir=d -interval= -socket=f
 gui -dir=d -idle-stop= -no-browser -socket=f
 mcp -dir=d -local -show=names -socket=f

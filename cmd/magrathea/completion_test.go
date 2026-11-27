@@ -156,6 +156,9 @@ func TestComplete(t *testing.T) {
 		{[]string{"monitor", "logs", "-"}, []string{"-component", "-follow", "-json", "-level", "-node"}},
 		{[]string{"credential", ""}, []string{"password", "recovery", "setup", "totp"}},
 		{[]string{"change", "list", "-"}, []string{"-proposed"}},
+		// The flags of approve and reject: after the client, thus not in TestCompletionFlags.
+		{[]string{"change", "approve", "-"}, []string{"-password-file", "-root-key", "-root-passphrase-file"}},
+		{[]string{"change", "approve", "-root-key", ""}, []string{":file"}},
 		{[]string{"completion", ""}, []string{"bash", "fish", "zsh"}},
 		{[]string{"status", "x", ""}, nil},
 	} {
