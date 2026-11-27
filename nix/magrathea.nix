@@ -16,9 +16,10 @@ buildGoModule {
       ../gen
       ../internal
       ../contrib
+      ../mobile # the Go core of the Android app: in the vendor directory and in the check go-test
     ];
   };
-  vendorHash = "sha256-VJ1+BmKp4ALqqvTW7LneZpcOkrWeoKAk43cP18eJUSc=";
+  vendorHash = "sha256-zCKitYLRUkg9TcU266J2Ope1HSfyFPGolDnx77oU9Pc=";
   subPackages = [ "cmd/magrathea" ];
   env.CGO_ENABLED = 0;
   ldflags = [

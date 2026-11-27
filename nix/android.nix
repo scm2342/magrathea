@@ -81,6 +81,58 @@
         };
         nebula = config.packages.nebula;
 
+        # The Go core of the app (mobile/, plan 28): the .aar for the phones (arm64, arm) and the emulator (x86_64).
+        # golang.org/x/mobile is a tool of go.mod; thus the go mod tidy of gomobile bind gets the pinned version.
+        version = "${lib.fileContents ../VERSION}-dev";
+        mobileSrc = lib.fileset.toSource {
+          root = ../.;
+          fileset = lib.fileset.unions [
+            ../go.mod
+            ../go.sum
+            ../gen
+            ../internal
+            ../mobile
+          ];
+        };
+        mobileBind = targets: ''
+          go build -o $TMPDIR/bin/ golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
+          export PATH=$TMPDIR/bin:$PATH
+          gomobile bind -target=${targets} -androidapi ${apiLevel} -javapkg io.github.scm2342.magrathea \
+            -ldflags "-s -w -X github.com/scm2342/magrathea/mobile.Version=${version}" -o magrathea-core.aar ./mobile
+        '';
+        mobileModules = pkgs.stdenv.mkDerivation {
+          name = "magrathea-mobile-gomodcache";
+          src = mobileSrc;
+          nativeBuildInputs = [
+            go
+            jdk
+            pkgs.cacert
+          ];
+          buildPhase = bindEnv + ''
+            export GOMODCACHE=$out
+          '' + mobileBind "android/amd64";
+          dontInstall = true;
+          dontFixup = true;
+          outputHashMode = "recursive";
+          outputHashAlgo = "sha256";
+          outputHash = "sha256-qOKX+3yzIkAuSdlHRx3S4RPtptn0GvzMByxjUIS5v7I=";
+        };
+        mobileAar = pkgs.stdenv.mkDerivation {
+          pname = "magrathea-core-aar";
+          inherit version;
+          src = mobileSrc;
+          nativeBuildInputs = [
+            go
+            jdk
+          ];
+          buildPhase = bindEnv + ''
+            export GOMODCACHE=${mobileModules} GOPROXY=off
+          '' + mobileBind "android/arm64,android/arm,android/amd64";
+          installPhase = ''
+            install -D magrathea-core.aar $out/magrathea-core.aar
+          '';
+        };
+
         # The certificates and the configurations of the spike: a lighthouse on the build host (the emulator reaches it
         # at 10.0.2.2) and the phone. Overlay 10.99.0.0/24.
         spikeCerts = pkgs.runCommand "spike-android-certs" { nativeBuildInputs = [ nebula ]; } ''
@@ -224,6 +276,7 @@
       in
       {
         packages.android-sdk = android.androidsdk;
+        packages.android-aar = mobileAar;
         packages.spike-android-aar = spikeAar;
         packages.spike-android-apk = spikeApk;
         packages.spike-android-emulator = spikeEmulator;
