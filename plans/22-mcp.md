@@ -106,7 +106,12 @@ behavior of the network. Thus `magrathea mcp` gives it the user documentation (`
   is, that a proposal needs the approval of a human, which page has the policy language).
 - No security cost: the pages are public, without secrets, read only, and come from the binary, not from the
   network or a node.
-- Tests: each page and each link of `doc/` is in the embedded set; the VM test `mcp` reads a page through the tool.
+- The same pages for the user without the repository (decision of the user): `magrathea docs` lists the pages,
+  `magrathea docs <page>` prints one, and `magrathea docs -out <dir>` writes `README.md` and the tree of `doc/` as
+  Markdown files. A link to a file outside of the embedded set (`plans/`, `adr/`, `third_party/`) becomes plain
+  text with the path in the repository, so that no link of the written tree points to a missing file.
+- Tests: each page and each link of `doc/` is in the embedded set; each link of the tree that `docs -out` writes
+  resolves; the VM test `mcp` reads a page through the tool.
 
 ## Tests (14)
 
