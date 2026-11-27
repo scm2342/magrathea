@@ -35,6 +35,7 @@ const (
 	PurposeRotate       Purpose = "rotate"
 	PurposeDebugAnswer  Purpose = "debug-answer"
 	PurposeEnroll       Purpose = "enroll"            // proof of possession at enrollment
+	PurposeEnrollToken  Purpose = "enroll-token"      // the proof of the token at enrollment (F21)
 	PurposeCredential   Purpose = "credential"        // change of the own credentials (plans/13)
 	PurposeLogout       Purpose = "logout"            // revocation of the own session (plans/13)
 	PurposeBreakGlass   Purpose = "break-glass"       // approval of a change set by the offline root (ADR-0035)

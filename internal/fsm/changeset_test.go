@@ -3,6 +3,7 @@ package fsm
 import (
 	"bytes"
 	"crypto/sha256"
+	"github.com/scm2342/magrathea/internal/joindesc"
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -212,6 +213,9 @@ func (n *adminNet) profile(name string, groups ...string) *raftv1.PutProfile {
 func (n *adminNet) token(value, kind, owner, mode string, maxUses uint32) *raftv1.CreateToken {
 	t := &raftv1.CreateToken{Id: newID(n.t, ids.Token, n.f.now), Hash: tokenHash(value), Kind: kind,
 		ApprovalMode: mode, MaxUses: maxUses, ExpiresMs: n.now + 3600_000}
+	if len(n.lackOf(featureTokenProof)) == 0 { // with the gate, each token has the proof key (F21)
+		t.ProofPubkey = joindesc.TokenProofKey(value).Public().Key
+	}
 	if kind == "user" {
 		t.UserId = owner
 	} else {

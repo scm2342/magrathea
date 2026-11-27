@@ -219,6 +219,9 @@ message CreateToken {
   string approval_mode = 6;
   uint32 max_uses = 7;
   int64 expires_ms = 8;
+  // The public key from the token value (release 0.14, F21 of plan 30): an enrollment with this token needs a
+  // signature of it. A feature gate (check/token-proof).
+  bytes proof_pubkey = 9;
 }
 
 message RevokeToken {
@@ -461,6 +464,9 @@ message EnrollDevice {
   string ip4 = 6;
   string ip6 = 7;
   int64 time_ms = 8;
+  // The EnrollBody of the device and its signature by the key from the token value (release 0.14, F21).
+  bytes enroll_body = 9;
+  repeated magrathea.sign.v1.Signature token_proof = 10;
 }
 
 message IssuedCert {

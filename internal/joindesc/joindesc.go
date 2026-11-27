@@ -9,6 +9,7 @@ package joindesc
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -42,20 +43,46 @@ type Params struct {
 	Fingerprint  []byte
 	Endpoints    []string // https://host:port
 	Pins         [][]byte // SHA-256 of the SPKI of the TLS keys of the nodes
-	Token        string
+	Token        string   // the value: outside the signature (SignedDescriptor.token); empty: the client adds it
+	TokenHash    []byte   // SHA-256 of the token; default: of Token
 	Expires      time.Time
 	IssuerNodeID string
 }
 
 // Make signs a descriptor with the node key. nodeCert is the NodeCert of the node (nil without an offline root).
 func Make(p Params, node sign.Signer, nodeCert *signv1.Signed) (*signv1.SignedDescriptor, error) {
+	th := p.TokenHash
+	if len(th) == 0 && p.Token != "" {
+		th = TokenHash(p.Token)
+	}
+	// The node signs only the hash of the token (F21 of the security review): a node never needs the value.
 	d := &signv1.Descriptor{Version: 1, NetworkName: p.NetworkName, NetworkFingerprint: p.Fingerprint,
-		Endpoints: p.Endpoints, Pins: p.Pins, Token: p.Token, ExpiresMs: p.Expires.UnixMilli(), IssuerNodeId: p.IssuerNodeID}
+		Endpoints: p.Endpoints, Pins: p.Pins, TokenHash: th, ExpiresMs: p.Expires.UnixMilli(), IssuerNodeId: p.IssuerNodeID}
 	signed, err := sign.SignMessage(sign.PurposeDescriptor, d, node)
 	if err != nil {
 		return nil, err
 	}
-	return &signv1.SignedDescriptor{Body: signed, NodeCert: nodeCert}, nil
+	return &signv1.SignedDescriptor{Body: signed, NodeCert: nodeCert, Token: p.Token}, nil
+}
+
+// WithToken returns the descriptor with the token value (outside the signature).
+func WithToken(sd *signv1.SignedDescriptor, token string) *signv1.SignedDescriptor {
+	out := proto.Clone(sd).(*signv1.SignedDescriptor)
+	out.Token = token
+	return out
+}
+
+// TokenHash is the SHA-256 of a token value: its name in the state and in the requests.
+func TokenHash(token string) []byte {
+	h := sha256.Sum256([]byte(token))
+	return h[:]
+}
+
+// TokenProofKey is the key from a token value (F21 of the security review): its public key is in the state
+// (CreateToken.proof_pubkey), and the device signs its enrollment with it. Only who has the value has the key.
+func TokenProofKey(token string) sign.Signer {
+	seed := sha256.Sum256(append([]byte("magrathea/v1/token-proof\x00"), token...))
+	return sign.NewEd25519Signer(ed25519.NewKeyFromSeed(seed[:]))
 }
 
 // MakeNodeCert signs the node key with the offline root (purpose node-cert).
@@ -126,6 +153,8 @@ type Verified struct {
 	// RootKey is the offline root that confirmed the issuer node (nil without a root). The confirmation screen
 	// shows it (plans/13).
 	RootKey ed25519.PublicKey
+	// Token is the token value (outside the signature, checked against the signed hash; or of an older descriptor).
+	Token string
 }
 
 // Verify checks the descriptor against the chain. The caller made the chain with manifest.New and the fingerprint
@@ -156,7 +185,13 @@ func Verify(sd *signv1.SignedDescriptor, chain *manifest.Chain, now time.Time) (
 	if now.UnixMilli() >= d.GetExpiresMs() {
 		return nil, ErrExpired
 	}
-	v := &Verified{Descriptor: d}
+	v := &Verified{Descriptor: d, Token: d.GetToken()} // an older descriptor: the value in the signed body
+	if len(d.GetTokenHash()) > 0 {
+		if !bytes.Equal(TokenHash(sd.GetToken()), d.GetTokenHash()) {
+			return nil, fmt.Errorf("%w: the token does not match the descriptor", ErrInvalid)
+		}
+		v.Token = sd.GetToken()
+	}
 	if root := m.GetRootPubkey(); len(root) > 0 {
 		nc := &signv1.NodeCert{}
 		rootKey := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: root}

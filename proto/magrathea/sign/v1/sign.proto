@@ -35,11 +35,15 @@ message Descriptor {
   string oidc_display = 7; // display only
   int64 expires_ms = 8;
   string issuer_node_id = 9;
+  // SHA-256 of the token (release 0.14, F21 of plan 30): the node signs only the hash; the value is in
+  // SignedDescriptor.token, outside the signature. A node thus never sees the value of a token.
+  bytes token_hash = 10;
 }
 
 message SignedDescriptor {
   Signed body = 1; // Descriptor, signed by the node key (purpose "descriptor")
   Signed node_cert = 2; // NodeCert, signed by the offline root (purpose "node-cert"); optional
+  string token = 3; // the token value when the body has token_hash (release 0.14)
 }
 
 message NodeCert {

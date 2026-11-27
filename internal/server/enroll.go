@@ -83,7 +83,14 @@ func (e *enrollService) enroll(ctx context.Context, req *connect.Request[apiv1.E
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("proof of possession: invalid signature"))
 	}
 	now := s.cfg.Now()
+	// A client of 0.14 sends the hash and the proof of the token (F21); an older client the value.
 	tokenHash := sha256.Sum256([]byte(req.Msg.GetToken()))
+	if th := req.Msg.GetTokenHash(); len(th) > 0 {
+		if len(th) != 32 || req.Msg.GetToken() != "" {
+			return nil, invalid("token_hash: 32 bytes, without the token")
+		}
+		copy(tokenHash[:], th)
+	}
 	switch {
 	case body.GetVersion() != 1:
 		return nil, invalid("unknown body version")
@@ -109,12 +116,19 @@ func (e *enrollService) enroll(ctx context.Context, req *connect.Request[apiv1.E
 	// An unknown token does not go into the Raft log (the FSM checks all properties of the token). Each token has
 	// a rate limit (plans/07).
 	var tokenID string
-	err = s.cfg.State.QueryRowContext(ctx, `SELECT id FROM tokens WHERE hash = ?`, tokenHash[:]).Scan(&tokenID)
+	var proofKey []byte
+	err = s.cfg.State.QueryRowContext(ctx, `SELECT id, proof_pubkey FROM tokens WHERE hash = ?`, tokenHash[:]).
+		Scan(&tokenID, &proofKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("unknown token"))
 	}
 	if err != nil {
 		return nil, err
+	}
+	// The proof of the token (F21): the state machine checks it; the node refuses a wrong one before the log.
+	if len(proofKey) > 0 && sign.VerifyAll(sign.PurposeEnrollToken, &signv1.Signed{Body: signed.GetBody(),
+		Signatures: req.Msg.GetTokenProof()}, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: proofKey}) != nil {
+		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("the proof of the token is not valid"))
 	}
 	if wait := s.limits.token.Allow(string(tokenHash[:]), now); wait > 0 {
 		s.log.Info("token rate limit", "device", body.GetDeviceName())
@@ -140,6 +154,7 @@ func (e *enrollService) enroll(ctx context.Context, req *connect.Request[apiv1.E
 	p := &raftv1.EnrollDevice{
 		DeviceId: id, TokenHash: tokenHash[:], Name: body.GetDeviceName(), NebulaPubkey: body.GetNebulaPubkey(),
 		SigningPubkey: body.GetSigningPubkey(), Ip4: ip4.String(), Ip6: ip6.String(), TimeMs: now.UnixMilli(),
+		EnrollBody: signed.GetBody(), TokenProof: req.Msg.GetTokenProof(),
 	}
 	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_ENROLL_DEVICE, p)
 	if err == nil {

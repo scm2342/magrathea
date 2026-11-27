@@ -293,7 +293,8 @@ func (c *Client) PrepareAddDevice(ctx context.Context, valid time.Duration) (*Ne
 	}
 	h := sha256.Sum256([]byte(value))
 	p, err := c.Prepare(ctx, Op(&raftv1.CreateToken{Id: id, Hash: h[:], Kind: "user", UserId: who.GetUserId(),
-		ApprovalMode: mode, MaxUses: 1, ExpiresMs: c.Now().Add(valid).UnixMilli()}))
+		ApprovalMode: mode, MaxUses: 1, ExpiresMs: c.Now().Add(valid).UnixMilli(),
+		ProofPubkey: joindesc.TokenProofKey(value).Public().Key}))
 	if err != nil {
 		return nil, err
 	}

@@ -166,8 +166,12 @@ func (x *GetNetworkManifestsResponse) GetManifests() []*v1.Signed {
 }
 
 type EnrollRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Token string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Token     string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"` // before release 0.14; a client of 0.14 sends token_hash and token_proof
+	TokenHash []byte                 `protobuf:"bytes,3,opt,name=token_hash,json=tokenHash,proto3" json:"token_hash,omitempty"`
+	// The body, signed by the key from the token value (purpose "enroll-token", F21 of plan 30): the proof that the
+	// device has the token, without its value.
+	TokenProof []*v1.Signature `protobuf:"bytes,4,rep,name=token_proof,json=tokenProof,proto3" json:"token_proof,omitempty"`
 	// EnrollBody, signed by the device signing key (purpose "enroll"): the proof of possession (plans/16).
 	// The server verifies the signature over the exact body bytes before it uses the body.
 	Body          *v1.Signed `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`
@@ -210,6 +214,20 @@ func (x *EnrollRequest) GetToken() string {
 		return x.Token
 	}
 	return ""
+}
+
+func (x *EnrollRequest) GetTokenHash() []byte {
+	if x != nil {
+		return x.TokenHash
+	}
+	return nil
+}
+
+func (x *EnrollRequest) GetTokenProof() []*v1.Signature {
+	if x != nil {
+		return x.TokenProof
+	}
+	return nil
 }
 
 func (x *EnrollRequest) GetBody() *v1.Signed {
@@ -1172,9 +1190,13 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\x1dmagrathea/api/v1/enroll.proto\x12\x10magrathea.api.v1\x1a\x1cmagrathea/sign/v1/sign.proto\"\x1c\n" +
 	"\x1aGetNetworkManifestsRequest\"V\n" +
 	"\x1bGetNetworkManifestsResponse\x127\n" +
-	"\tmanifests\x18\x01 \x03(\v2\x19.magrathea.sign.v1.SignedR\tmanifests\"T\n" +
+	"\tmanifests\x18\x01 \x03(\v2\x19.magrathea.sign.v1.SignedR\tmanifests\"\xb2\x01\n" +
 	"\rEnrollRequest\x12\x14\n" +
-	"\x05token\x18\x01 \x01(\tR\x05token\x12-\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1d\n" +
+	"\n" +
+	"token_hash\x18\x03 \x01(\fR\ttokenHash\x12=\n" +
+	"\vtoken_proof\x18\x04 \x03(\v2\x1c.magrathea.sign.v1.SignatureR\n" +
+	"tokenProof\x12-\n" +
 	"\x04body\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\x04body\"\x98\x02\n" +
 	"\n" +
 	"EnrollBody\x12\x18\n" +
@@ -1304,35 +1326,37 @@ var file_magrathea_api_v1_enroll_proto_goTypes = []any{
 	(*ZoneView)(nil),                    // 15: magrathea.api.v1.ZoneView
 	(*ZoneRecord)(nil),                  // 16: magrathea.api.v1.ZoneRecord
 	(*v1.Signed)(nil),                   // 17: magrathea.sign.v1.Signed
+	(*v1.Signature)(nil),                // 18: magrathea.sign.v1.Signature
 }
 var file_magrathea_api_v1_enroll_proto_depIdxs = []int32{
 	17, // 0: magrathea.api.v1.GetNetworkManifestsResponse.manifests:type_name -> magrathea.sign.v1.Signed
-	17, // 1: magrathea.api.v1.EnrollRequest.body:type_name -> magrathea.sign.v1.Signed
-	0,  // 2: magrathea.api.v1.EnrollResponse.state:type_name -> magrathea.api.v1.DeviceState
-	8,  // 3: magrathea.api.v1.EnrollResponse.certs:type_name -> magrathea.api.v1.CertBundle
-	17, // 4: magrathea.api.v1.EnrollResponse.manifests:type_name -> magrathea.sign.v1.Signed
-	9,  // 5: magrathea.api.v1.EnrollResponse.config:type_name -> magrathea.api.v1.ConfigBundle
-	0,  // 6: magrathea.api.v1.GetEnrollmentStatusResponse.state:type_name -> magrathea.api.v1.DeviceState
-	8,  // 7: magrathea.api.v1.GetEnrollmentStatusResponse.certs:type_name -> magrathea.api.v1.CertBundle
-	15, // 8: magrathea.api.v1.ConfigBundle.dns:type_name -> magrathea.api.v1.ZoneView
-	14, // 9: magrathea.api.v1.ConfigBundle.server_nodes:type_name -> magrathea.api.v1.ServerNodeAddress
-	13, // 10: magrathea.api.v1.ConfigBundle.gateway_routes:type_name -> magrathea.api.v1.GatewayRoute
-	11, // 11: magrathea.api.v1.ConfigBundle.exit_offer:type_name -> magrathea.api.v1.ExitOffer
-	10, // 12: magrathea.api.v1.ConfigBundle.settings:type_name -> magrathea.api.v1.Setting
-	13, // 13: magrathea.api.v1.ConfigBundle.routes:type_name -> magrathea.api.v1.GatewayRoute
-	12, // 14: magrathea.api.v1.ExitOffer.exit_nodes:type_name -> magrathea.api.v1.ExitNodeAddress
-	16, // 15: magrathea.api.v1.ZoneView.records:type_name -> magrathea.api.v1.ZoneRecord
-	3,  // 16: magrathea.api.v1.EnrollService.Enroll:input_type -> magrathea.api.v1.EnrollRequest
-	6,  // 17: magrathea.api.v1.EnrollService.GetEnrollmentStatus:input_type -> magrathea.api.v1.GetEnrollmentStatusRequest
-	1,  // 18: magrathea.api.v1.EnrollService.GetNetworkManifests:input_type -> magrathea.api.v1.GetNetworkManifestsRequest
-	5,  // 19: magrathea.api.v1.EnrollService.Enroll:output_type -> magrathea.api.v1.EnrollResponse
-	7,  // 20: magrathea.api.v1.EnrollService.GetEnrollmentStatus:output_type -> magrathea.api.v1.GetEnrollmentStatusResponse
-	2,  // 21: magrathea.api.v1.EnrollService.GetNetworkManifests:output_type -> magrathea.api.v1.GetNetworkManifestsResponse
-	19, // [19:22] is the sub-list for method output_type
-	16, // [16:19] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	18, // 1: magrathea.api.v1.EnrollRequest.token_proof:type_name -> magrathea.sign.v1.Signature
+	17, // 2: magrathea.api.v1.EnrollRequest.body:type_name -> magrathea.sign.v1.Signed
+	0,  // 3: magrathea.api.v1.EnrollResponse.state:type_name -> magrathea.api.v1.DeviceState
+	8,  // 4: magrathea.api.v1.EnrollResponse.certs:type_name -> magrathea.api.v1.CertBundle
+	17, // 5: magrathea.api.v1.EnrollResponse.manifests:type_name -> magrathea.sign.v1.Signed
+	9,  // 6: magrathea.api.v1.EnrollResponse.config:type_name -> magrathea.api.v1.ConfigBundle
+	0,  // 7: magrathea.api.v1.GetEnrollmentStatusResponse.state:type_name -> magrathea.api.v1.DeviceState
+	8,  // 8: magrathea.api.v1.GetEnrollmentStatusResponse.certs:type_name -> magrathea.api.v1.CertBundle
+	15, // 9: magrathea.api.v1.ConfigBundle.dns:type_name -> magrathea.api.v1.ZoneView
+	14, // 10: magrathea.api.v1.ConfigBundle.server_nodes:type_name -> magrathea.api.v1.ServerNodeAddress
+	13, // 11: magrathea.api.v1.ConfigBundle.gateway_routes:type_name -> magrathea.api.v1.GatewayRoute
+	11, // 12: magrathea.api.v1.ConfigBundle.exit_offer:type_name -> magrathea.api.v1.ExitOffer
+	10, // 13: magrathea.api.v1.ConfigBundle.settings:type_name -> magrathea.api.v1.Setting
+	13, // 14: magrathea.api.v1.ConfigBundle.routes:type_name -> magrathea.api.v1.GatewayRoute
+	12, // 15: magrathea.api.v1.ExitOffer.exit_nodes:type_name -> magrathea.api.v1.ExitNodeAddress
+	16, // 16: magrathea.api.v1.ZoneView.records:type_name -> magrathea.api.v1.ZoneRecord
+	3,  // 17: magrathea.api.v1.EnrollService.Enroll:input_type -> magrathea.api.v1.EnrollRequest
+	6,  // 18: magrathea.api.v1.EnrollService.GetEnrollmentStatus:input_type -> magrathea.api.v1.GetEnrollmentStatusRequest
+	1,  // 19: magrathea.api.v1.EnrollService.GetNetworkManifests:input_type -> magrathea.api.v1.GetNetworkManifestsRequest
+	5,  // 20: magrathea.api.v1.EnrollService.Enroll:output_type -> magrathea.api.v1.EnrollResponse
+	7,  // 21: magrathea.api.v1.EnrollService.GetEnrollmentStatus:output_type -> magrathea.api.v1.GetEnrollmentStatusResponse
+	2,  // 22: magrathea.api.v1.EnrollService.GetNetworkManifests:output_type -> magrathea.api.v1.GetNetworkManifestsResponse
+	20, // [20:23] is the sub-list for method output_type
+	17, // [17:20] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_enroll_proto_init() }

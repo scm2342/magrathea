@@ -500,7 +500,7 @@ CREATE TABLE tokens (
 			expires_ms    INTEGER NOT NULL,
 			created_by    TEXT NOT NULL,
 			created_ms    INTEGER NOT NULL,
-			revoked_ms    INTEGER,
+			revoked_ms    INTEGER, proof_pubkey BLOB CHECK (proof_pubkey IS NULL OR length(proof_pubkey) = 32),
 			CHECK ((kind = 'user' AND user_id IS NOT NULL AND profile_id IS NULL)
 				OR (kind = 'profile' AND profile_id IS NOT NULL AND user_id IS NULL))
 		) STRICT;

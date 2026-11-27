@@ -57,7 +57,10 @@ message ListProfilesResponse {
 }
 
 message MakeJoinDescriptorRequest {
-  string token = 1;
+  string token = 1; // before release 0.14
+  // SHA-256 of the token (release 0.14, F21 of plan 30): the node signs a descriptor with the hash; the client adds
+  // the value (SignedDescriptor.token). The node never sees the value.
+  bytes token_hash = 2;
 }
 
 message MakeJoinDescriptorResponse {

@@ -1901,15 +1901,18 @@ func (x *SetPolicy) GetText() string {
 }
 
 type CreateToken struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Hash          []byte                 `protobuf:"bytes,2,opt,name=hash,proto3" json:"hash,omitempty"` // SHA-256 of the token value
-	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"` // user, profile
-	UserId        string                 `protobuf:"bytes,4,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	ProfileId     string                 `protobuf:"bytes,5,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"`
-	ApprovalMode  string                 `protobuf:"bytes,6,opt,name=approval_mode,json=approvalMode,proto3" json:"approval_mode,omitempty"`
-	MaxUses       uint32                 `protobuf:"varint,7,opt,name=max_uses,json=maxUses,proto3" json:"max_uses,omitempty"`
-	ExpiresMs     int64                  `protobuf:"varint,8,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Id           string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Hash         []byte                 `protobuf:"bytes,2,opt,name=hash,proto3" json:"hash,omitempty"` // SHA-256 of the token value
+	Kind         string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"` // user, profile
+	UserId       string                 `protobuf:"bytes,4,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	ProfileId    string                 `protobuf:"bytes,5,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"`
+	ApprovalMode string                 `protobuf:"bytes,6,opt,name=approval_mode,json=approvalMode,proto3" json:"approval_mode,omitempty"`
+	MaxUses      uint32                 `protobuf:"varint,7,opt,name=max_uses,json=maxUses,proto3" json:"max_uses,omitempty"`
+	ExpiresMs    int64                  `protobuf:"varint,8,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
+	// The public key from the token value (release 0.14, F21 of plan 30): an enrollment with this token needs a
+	// signature of it. A feature gate (check/token-proof).
+	ProofPubkey   []byte `protobuf:"bytes,9,opt,name=proof_pubkey,json=proofPubkey,proto3" json:"proof_pubkey,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1998,6 +2001,13 @@ func (x *CreateToken) GetExpiresMs() int64 {
 		return x.ExpiresMs
 	}
 	return 0
+}
+
+func (x *CreateToken) GetProofPubkey() []byte {
+	if x != nil {
+		return x.ProofPubkey
+	}
+	return nil
 }
 
 type RevokeToken struct {
@@ -3973,6 +3983,9 @@ type EnrollDevice struct {
 	Ip4           string                 `protobuf:"bytes,6,opt,name=ip4,proto3" json:"ip4,omitempty"`
 	Ip6           string                 `protobuf:"bytes,7,opt,name=ip6,proto3" json:"ip6,omitempty"`
 	TimeMs        int64                  `protobuf:"varint,8,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
+	// The EnrollBody of the device and its signature by the key from the token value (release 0.14, F21).
+	EnrollBody    []byte          `protobuf:"bytes,9,opt,name=enroll_body,json=enrollBody,proto3" json:"enroll_body,omitempty"`
+	TokenProof    []*v1.Signature `protobuf:"bytes,10,rep,name=token_proof,json=tokenProof,proto3" json:"token_proof,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4061,6 +4074,20 @@ func (x *EnrollDevice) GetTimeMs() int64 {
 		return x.TimeMs
 	}
 	return 0
+}
+
+func (x *EnrollDevice) GetEnrollBody() []byte {
+	if x != nil {
+		return x.EnrollBody
+	}
+	return nil
+}
+
+func (x *EnrollDevice) GetTokenProof() []*v1.Signature {
+	if x != nil {
+		return x.TokenProof
+	}
+	return nil
 }
 
 type IssuedCert struct {
@@ -6266,7 +6293,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	" \x01(\bR\x0estrictOutbound\x122\n" +
 	"\x15enroll_without_quorum\x18\v \x01(\bR\x13enrollWithoutQuorum\"\x1f\n" +
 	"\tSetPolicy\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"\xdc\x01\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"\xff\x01\n" +
 	"\vCreateToken\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04hash\x18\x02 \x01(\fR\x04hash\x12\x12\n" +
@@ -6277,7 +6304,8 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\rapproval_mode\x18\x06 \x01(\tR\fapprovalMode\x12\x19\n" +
 	"\bmax_uses\x18\a \x01(\rR\amaxUses\x12\x1d\n" +
 	"\n" +
-	"expires_ms\x18\b \x01(\x03R\texpiresMs\"(\n" +
+	"expires_ms\x18\b \x01(\x03R\texpiresMs\x12!\n" +
+	"\fproof_pubkey\x18\t \x01(\fR\vproofPubkey\"(\n" +
 	"\vRevokeToken\x12\x19\n" +
 	"\btoken_id\x18\x01 \x01(\tR\atokenId\"h\n" +
 	"\rApproveDevice\x12\x1b\n" +
@@ -6412,7 +6440,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x0fpromote_node_id\x18\x01 \x01(\tR\rpromoteNodeId\x12\"\n" +
 	"\rvoter_node_id\x18\x02 \x01(\tR\vvoterNodeId\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x19\n" +
-	"\bsince_ms\x18\x04 \x01(\x03R\asinceMs\"\xe7\x01\n" +
+	"\bsince_ms\x18\x04 \x01(\x03R\asinceMs\"\xc7\x02\n" +
 	"\fEnrollDevice\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1d\n" +
 	"\n" +
@@ -6422,7 +6450,12 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x0esigning_pubkey\x18\x05 \x01(\fR\rsigningPubkey\x12\x10\n" +
 	"\x03ip4\x18\x06 \x01(\tR\x03ip4\x12\x10\n" +
 	"\x03ip6\x18\a \x01(\tR\x03ip6\x12\x17\n" +
-	"\atime_ms\x18\b \x01(\x03R\x06timeMs\"\xf3\x01\n" +
+	"\atime_ms\x18\b \x01(\x03R\x06timeMs\x12\x1f\n" +
+	"\venroll_body\x18\t \x01(\fR\n" +
+	"enrollBody\x12=\n" +
+	"\vtoken_proof\x18\n" +
+	" \x03(\v2\x1c.magrathea.sign.v1.SignatureR\n" +
+	"tokenProof\"\xf3\x01\n" +
 	"\n" +
 	"IssuedCert\x12 \n" +
 	"\vfingerprint\x18\x01 \x01(\fR\vfingerprint\x12\x1b\n" +
@@ -6775,33 +6808,34 @@ var file_magrathea_raft_v1_raft_proto_depIdxs = []int32{
 	85, // 54: magrathea.raft.v1.SetNodeRole.manifest:type_name -> magrathea.sign.v1.Signed
 	85, // 55: magrathea.raft.v1.RemoveNode.manifest:type_name -> magrathea.sign.v1.Signed
 	33, // 56: magrathea.raft.v1.PutRoute.gateways:type_name -> magrathea.raft.v1.RouteGateway
-	53, // 57: magrathea.raft.v1.RecordIssuedCerts.certs:type_name -> magrathea.raft.v1.IssuedCert
-	85, // 58: magrathea.raft.v1.RevokeDeviceLocal.revocation:type_name -> magrathea.sign.v1.Signed
-	85, // 59: magrathea.raft.v1.RecoverCluster.manifest:type_name -> magrathea.sign.v1.Signed
-	60, // 60: magrathea.raft.v1.RecordAuditEvents.events:type_name -> magrathea.raft.v1.AuditEvent
-	84, // 61: magrathea.raft.v1.SignManifest.signature:type_name -> magrathea.sign.v1.Signature
-	66, // 62: magrathea.raft.v1.RotateCredentialKey.records:type_name -> magrathea.raft.v1.SealedCredential
-	63, // 63: magrathea.raft.v1.RotateCredentialKey.shares:type_name -> magrathea.raft.v1.ShareCredentialKey
-	67, // 64: magrathea.raft.v1.RecordTOTPSteps.steps:type_name -> magrathea.raft.v1.TotpStep
-	85, // 65: magrathea.raft.v1.PublishManifest.manifest:type_name -> magrathea.sign.v1.Signed
-	85, // 66: magrathea.raft.v1.InitNetwork.manifest:type_name -> magrathea.sign.v1.Signed
-	9,  // 67: magrathea.raft.v1.InitNetwork.owner:type_name -> magrathea.raft.v1.CreateUser
-	17, // 68: magrathea.raft.v1.InitNetwork.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
-	85, // 69: magrathea.raft.v1.SetOwnCredential.change:type_name -> magrathea.sign.v1.Signed
-	85, // 70: magrathea.raft.v1.CredentialChange.session:type_name -> magrathea.sign.v1.Signed
-	73, // 71: magrathea.raft.v1.CredentialChange.records:type_name -> magrathea.raft.v1.CredentialRecord
-	76, // 72: magrathea.raft.v1.CredentialSecret.password:type_name -> magrathea.raft.v1.PasswordHash
-	77, // 73: magrathea.raft.v1.CredentialSecret.recovery:type_name -> magrathea.raft.v1.RecoveryCodes
-	75, // 74: magrathea.raft.v1.CredentialSecret.webauthn:type_name -> magrathea.raft.v1.WebAuthnCredential
-	85, // 75: magrathea.raft.v1.RotateDeviceKeys.rotation:type_name -> magrathea.sign.v1.Signed
-	85, // 76: magrathea.raft.v1.RevokeSession.revocation:type_name -> magrathea.sign.v1.Signed
-	8,  // 77: magrathea.raft.v1.OperationList.operations:type_name -> magrathea.raft.v1.Operation
-	83, // 78: magrathea.raft.v1.RecordPostures.postures:type_name -> magrathea.raft.v1.DevicePosture
-	79, // [79:79] is the sub-list for method output_type
-	79, // [79:79] is the sub-list for method input_type
-	79, // [79:79] is the sub-list for extension type_name
-	79, // [79:79] is the sub-list for extension extendee
-	0,  // [0:79] is the sub-list for field type_name
+	84, // 57: magrathea.raft.v1.EnrollDevice.token_proof:type_name -> magrathea.sign.v1.Signature
+	53, // 58: magrathea.raft.v1.RecordIssuedCerts.certs:type_name -> magrathea.raft.v1.IssuedCert
+	85, // 59: magrathea.raft.v1.RevokeDeviceLocal.revocation:type_name -> magrathea.sign.v1.Signed
+	85, // 60: magrathea.raft.v1.RecoverCluster.manifest:type_name -> magrathea.sign.v1.Signed
+	60, // 61: magrathea.raft.v1.RecordAuditEvents.events:type_name -> magrathea.raft.v1.AuditEvent
+	84, // 62: magrathea.raft.v1.SignManifest.signature:type_name -> magrathea.sign.v1.Signature
+	66, // 63: magrathea.raft.v1.RotateCredentialKey.records:type_name -> magrathea.raft.v1.SealedCredential
+	63, // 64: magrathea.raft.v1.RotateCredentialKey.shares:type_name -> magrathea.raft.v1.ShareCredentialKey
+	67, // 65: magrathea.raft.v1.RecordTOTPSteps.steps:type_name -> magrathea.raft.v1.TotpStep
+	85, // 66: magrathea.raft.v1.PublishManifest.manifest:type_name -> magrathea.sign.v1.Signed
+	85, // 67: magrathea.raft.v1.InitNetwork.manifest:type_name -> magrathea.sign.v1.Signed
+	9,  // 68: magrathea.raft.v1.InitNetwork.owner:type_name -> magrathea.raft.v1.CreateUser
+	17, // 69: magrathea.raft.v1.InitNetwork.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
+	85, // 70: magrathea.raft.v1.SetOwnCredential.change:type_name -> magrathea.sign.v1.Signed
+	85, // 71: magrathea.raft.v1.CredentialChange.session:type_name -> magrathea.sign.v1.Signed
+	73, // 72: magrathea.raft.v1.CredentialChange.records:type_name -> magrathea.raft.v1.CredentialRecord
+	76, // 73: magrathea.raft.v1.CredentialSecret.password:type_name -> magrathea.raft.v1.PasswordHash
+	77, // 74: magrathea.raft.v1.CredentialSecret.recovery:type_name -> magrathea.raft.v1.RecoveryCodes
+	75, // 75: magrathea.raft.v1.CredentialSecret.webauthn:type_name -> magrathea.raft.v1.WebAuthnCredential
+	85, // 76: magrathea.raft.v1.RotateDeviceKeys.rotation:type_name -> magrathea.sign.v1.Signed
+	85, // 77: magrathea.raft.v1.RevokeSession.revocation:type_name -> magrathea.sign.v1.Signed
+	8,  // 78: magrathea.raft.v1.OperationList.operations:type_name -> magrathea.raft.v1.Operation
+	83, // 79: magrathea.raft.v1.RecordPostures.postures:type_name -> magrathea.raft.v1.DevicePosture
+	80, // [80:80] is the sub-list for method output_type
+	80, // [80:80] is the sub-list for method input_type
+	80, // [80:80] is the sub-list for extension type_name
+	80, // [80:80] is the sub-list for extension extendee
+	0,  // [0:80] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_raft_v1_raft_proto_init() }

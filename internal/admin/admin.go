@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/scm2342/magrathea/internal/joindesc"
 	"net/http"
 	"strings"
 	"time"
@@ -404,17 +405,23 @@ func (c *Client) GroupID(ctx context.Context, name string) (string, error) {
 	return "", fmt.Errorf("admin: no group %q", name)
 }
 
-// JoinDescriptor asks the node to sign a join descriptor for the token value.
+// JoinDescriptor asks the node to sign a join descriptor for the hash of the token, and adds the value (outside the
+// signature): the node never sees the value (F21 of the security review).
 func (c *Client) JoinDescriptor(ctx context.Context, token string) (string, error) {
 	var resp *connect.Response[apiv1.MakeJoinDescriptorResponse]
 	if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
 		var err error
-		resp, err = s.MakeJoinDescriptor(ctx, connect.NewRequest(&apiv1.MakeJoinDescriptorRequest{Token: token}))
+		resp, err = s.MakeJoinDescriptor(ctx, connect.NewRequest(&apiv1.MakeJoinDescriptorRequest{
+			TokenHash: joindesc.TokenHash(token)}))
 		return err
 	}); err != nil {
 		return "", err
 	}
-	return resp.Msg.GetText(), nil
+	sd, err := joindesc.Parse(resp.Msg.GetText())
+	if err != nil {
+		return "", err
+	}
+	return joindesc.EncodeText(joindesc.WithToken(sd, token))
 }
 
 // Op wraps a domain operation.

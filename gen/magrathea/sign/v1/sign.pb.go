@@ -247,8 +247,11 @@ type Descriptor struct {
 	OidcDisplay        string                 `protobuf:"bytes,7,opt,name=oidc_display,json=oidcDisplay,proto3" json:"oidc_display,omitempty"`                      // display only
 	ExpiresMs          int64                  `protobuf:"varint,8,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
 	IssuerNodeId       string                 `protobuf:"bytes,9,opt,name=issuer_node_id,json=issuerNodeId,proto3" json:"issuer_node_id,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// SHA-256 of the token (release 0.14, F21 of plan 30): the node signs only the hash; the value is in
+	// SignedDescriptor.token, outside the signature. A node thus never sees the value of a token.
+	TokenHash     []byte `protobuf:"bytes,10,opt,name=token_hash,json=tokenHash,proto3" json:"token_hash,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Descriptor) Reset() {
@@ -344,10 +347,18 @@ func (x *Descriptor) GetIssuerNodeId() string {
 	return ""
 }
 
+func (x *Descriptor) GetTokenHash() []byte {
+	if x != nil {
+		return x.TokenHash
+	}
+	return nil
+}
+
 type SignedDescriptor struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Body          *Signed                `protobuf:"bytes,1,opt,name=body,proto3" json:"body,omitempty"`                         // Descriptor, signed by the node key (purpose "descriptor")
 	NodeCert      *Signed                `protobuf:"bytes,2,opt,name=node_cert,json=nodeCert,proto3" json:"node_cert,omitempty"` // NodeCert, signed by the offline root (purpose "node-cert"); optional
+	Token         string                 `protobuf:"bytes,3,opt,name=token,proto3" json:"token,omitempty"`                       // the token value when the body has token_hash (release 0.14)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -394,6 +405,13 @@ func (x *SignedDescriptor) GetNodeCert() *Signed {
 		return x.NodeCert
 	}
 	return nil
+}
+
+func (x *SignedDescriptor) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
 }
 
 type NodeCert struct {
@@ -1214,7 +1232,7 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x04body\x18\x01 \x01(\fR\x04body\x12<\n" +
 	"\n" +
 	"signatures\x18\x02 \x03(\v2\x1c.magrathea.sign.v1.SignatureR\n" +
-	"signatures\"\xaa\x02\n" +
+	"signatures\"\xc9\x02\n" +
 	"\n" +
 	"Descriptor\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12!\n" +
@@ -1226,10 +1244,14 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\foidc_display\x18\a \x01(\tR\voidcDisplay\x12\x1d\n" +
 	"\n" +
 	"expires_ms\x18\b \x01(\x03R\texpiresMs\x12$\n" +
-	"\x0eissuer_node_id\x18\t \x01(\tR\fissuerNodeId\"y\n" +
+	"\x0eissuer_node_id\x18\t \x01(\tR\fissuerNodeId\x12\x1d\n" +
+	"\n" +
+	"token_hash\x18\n" +
+	" \x01(\fR\ttokenHash\"\x8f\x01\n" +
 	"\x10SignedDescriptor\x12-\n" +
 	"\x04body\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\x04body\x126\n" +
-	"\tnode_cert\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\bnodeCert\"\xb1\x01\n" +
+	"\tnode_cert\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\bnodeCert\x12\x14\n" +
+	"\x05token\x18\x03 \x01(\tR\x05token\"\xb1\x01\n" +
 	"\bNodeCert\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12\x1f\n" +

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
@@ -483,8 +484,28 @@ func (c *changeSet) createToken(ctx context.Context, o *raftv1.CreateToken) erro
 	default:
 		return reject("token kind %q (user or profile)", o.GetKind())
 	}
-	return c.exec(ctx, `INSERT INTO tokens VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NULL)`, o.GetId(), c.net.id,
-		o.GetHash(), o.GetKind(), userID, profileID, o.GetApprovalMode(), o.GetMaxUses(), o.GetExpiresMs(), c.author, c.now)
+	// The proof key (F21): an enrollment needs a signature of it. An older node does not know the field; thus a token
+	// with it needs the gate, and with the gate each new token needs it.
+	var proof any
+	on, err := c.enabled(ctx, featureTokenProof)
+	if err != nil {
+		return err
+	}
+	switch k := o.GetProofPubkey(); {
+	case len(k) > 0 && !on:
+		lack, err := featureLack(ctx, c.apply, featureTokenProof)
+		if err != nil {
+			return err
+		}
+		return reject("a token with a proof key needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
+	case on && len(k) != 32:
+		return reject("the token proof key: %d bytes, want 32 (the Ed25519 key from the token value)", len(k))
+	case on:
+		proof = k
+	}
+	return c.exec(ctx, `INSERT INTO tokens VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NULL, ?)`, o.GetId(), c.net.id,
+		o.GetHash(), o.GetKind(), userID, profileID, o.GetApprovalMode(), o.GetMaxUses(), o.GetExpiresMs(), c.author, c.now,
+		proof)
 }
 
 func (c *changeSet) revokeToken(ctx context.Context, o *raftv1.RevokeToken) error {

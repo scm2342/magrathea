@@ -264,7 +264,14 @@ func (a *adminService) MakeJoinDescriptor(ctx context.Context, req *connect.Requ
 		}
 		user = sess.GetUserId()
 	}
+	// A client of 0.14 sends only the hash (F21); an older client the value.
 	h := sha256.Sum256([]byte(req.Msg.GetToken()))
+	if th := req.Msg.GetTokenHash(); len(th) > 0 {
+		if len(th) != 32 || req.Msg.GetToken() != "" {
+			return nil, invalid("token_hash: 32 bytes, without the token")
+		}
+		copy(h[:], th)
+	}
 	var expires, maxUses, uses int64
 	var revoked sql.NullInt64
 	var tokenID, createdBy string
@@ -295,7 +302,7 @@ func (a *adminService) MakeJoinDescriptor(ctx context.Context, req *connect.Requ
 		return nil, err
 	}
 	sd, err := joindesc.Make(joindesc.Params{NetworkName: n.name, Fingerprint: fp, Endpoints: s.cfg.APIEndpoints,
-		Pins: [][]byte{pin}, Token: req.Msg.GetToken(), Expires: time.UnixMilli(expires), IssuerNodeID: s.cfg.NodeID},
+		Pins: [][]byte{pin}, Token: req.Msg.GetToken(), TokenHash: h[:], Expires: time.UnixMilli(expires), IssuerNodeID: s.cfg.NodeID},
 		s.signer, s.cfg.NodeCert)
 	if err != nil {
 		return nil, err

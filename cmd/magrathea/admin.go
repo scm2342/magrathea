@@ -645,7 +645,7 @@ func tokenCreate(ctx context.Context, c *admin.Client, args []string, stdout, st
 	}
 	h := sha256.Sum256([]byte(value))
 	t := &raftv1.CreateToken{Id: id, Hash: h[:], ApprovalMode: *mode, MaxUses: uint32(*uses),
-		ExpiresMs: time.Now().Add(*valid).UnixMilli()}
+		ExpiresMs: time.Now().Add(*valid).UnixMilli(), ProofPubkey: joindesc.TokenProofKey(value).Public().Key}
 	if *profile != "" {
 		p, err := c.Profile(ctx, *profile)
 		if err != nil {

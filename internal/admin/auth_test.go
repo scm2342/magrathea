@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/scm2342/magrathea/internal/joindesc"
 	"io"
 	"log/slog"
 	"net"
@@ -451,7 +452,7 @@ func invite(t *testing.T, alice *Client, login string, roles ...string) (*Client
 	h := sha256.Sum256([]byte(token))
 	if _, err := alice.Submit(ctx, Op(&raftv1.CreateUser{Id: id, Login: login, DisplayName: login, Roles: roles}),
 		Op(&raftv1.CreateToken{Id: tokID, Hash: h[:], Kind: "user", UserId: id, ApprovalMode: "auto", MaxUses: 1,
-			ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})); err != nil {
+			ExpiresMs: time.Now().Add(time.Hour).UnixMilli(), ProofPubkey: joindesc.TokenProofKey(token).Public().Key})); err != nil {
 		t.Fatalf("%s: %v", login, err)
 	}
 	text, err := alice.JoinDescriptor(ctx, token)

@@ -169,3 +169,44 @@ func TestVerifyWithRoot(t *testing.T) {
 		}
 	}
 }
+
+// TestTokenOutsideSignature (F21 of the security review of 0.11.0): the node signs only the hash of the token; the
+// value is outside the signature. A descriptor with another token value is invalid; a descriptor of an older
+// release (the value in the signed body) still verifies.
+func TestTokenOutsideSignature(t *testing.T) {
+	n := newNetwork(t, false)
+	now := time.Now()
+	sd := n.descriptor(t, func(p *Params) { p.Token, p.TokenHash = "", TokenHash("mgj_secret") }, nil, nil)
+	if d, _ := Peek(sd); d.GetToken() != "" || !bytes.Equal(d.GetTokenHash(), TokenHash("mgj_secret")) {
+		t.Fatalf("signed body: %v", d)
+	}
+	if _, err := Verify(sd, n.chain, now); !errors.Is(err, ErrInvalid) {
+		t.Errorf("without the value: %v", err)
+	}
+	if _, err := Verify(WithToken(sd, "mgj_other"), n.chain, now); !errors.Is(err, ErrInvalid) {
+		t.Errorf("another value: %v", err)
+	}
+	v, err := Verify(WithToken(sd, "mgj_secret"), n.chain, now)
+	if err != nil || v.Token != "mgj_secret" {
+		t.Fatalf("with the value: %v %v", v, err)
+	}
+	// Make with the value: the signed body has only the hash.
+	sd = n.descriptor(t, nil, nil, nil)
+	if d, _ := Peek(sd); d.GetToken() != "" || sd.GetToken() != "mgj_x" {
+		t.Errorf("Make with the value: %v, token %q", d, sd.GetToken())
+	}
+	// An older descriptor: the value in the signed body.
+	old, err := sign.SignMessage(sign.PurposeDescriptor, &signv1.Descriptor{Version: 1, NetworkName: "home",
+		NetworkFingerprint: n.fp, Token: "mgj_old", ExpiresMs: now.Add(time.Hour).UnixMilli(), IssuerNodeId: n.nodeID}, n.node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := Verify(&signv1.SignedDescriptor{Body: old}, n.chain, now); err != nil || v.Token != "mgj_old" {
+		t.Errorf("older descriptor: %v %v", v, err)
+	}
+	// The proof key is the same for the same value, and different for another.
+	a, b := TokenProofKey("mgj_secret").Public().Key, TokenProofKey("mgj_secret").Public().Key
+	if !bytes.Equal(a, b) || bytes.Equal(a, TokenProofKey("mgj_other").Public().Key) {
+		t.Error("proof key")
+	}
+}

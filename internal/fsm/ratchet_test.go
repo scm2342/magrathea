@@ -9,7 +9,8 @@ import (
 )
 
 // lackOf calls featureLack in a transaction of the state.
-func (n *adminNet) lackOf(t *testing.T, f string) []string {
+func (n *testNet) lackOf(f string) []string {
+	t := n.t
 	t.Helper()
 	tx, err := n.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -43,17 +44,17 @@ func TestFeatureRatchet(t *testing.T) {
 	// Without the ratchet (an older cluster): a report with fewer features turns the check off.
 	report(without(""))
 	report(without(featureDecisionRoles))
-	if len(n.lackOf(t, featureDecisionRoles)) == 0 {
+	if len(n.lackOf(featureDecisionRoles)) == 0 {
 		t.Fatal("without the ratchet, the feature stays enabled")
 	}
 
 	// With the ratchet: enabled features stay enabled.
 	report(Features())
-	if len(n.lackOf(t, featureDecisionRoles)) != 0 {
+	if len(n.lackOf(featureDecisionRoles)) != 0 {
 		t.Fatal("not enabled")
 	}
 	report(append(without(featureDecisionRoles), featureRatchet))
-	if lack := n.lackOf(t, featureDecisionRoles); len(lack) != 0 {
+	if lack := n.lackOf(featureDecisionRoles); len(lack) != 0 {
 		t.Fatalf("a downgrade turned the check off: %v", lack)
 	}
 

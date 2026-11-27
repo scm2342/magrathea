@@ -51,7 +51,8 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP256, featureWebAuthn, featureDisableSuspends,
 	featureReservedAny, featureDecisionRoles,
 	featureHumanApproval, featureCleanAudit,
-	featureEnvelopeSeal, featureRatchet}
+	featureEnvelopeSeal, featureRatchet,
+	featureTokenProof}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
@@ -81,6 +82,8 @@ const (
 	// featureRatchet: an enabled feature stays enabled (table enabled_features); a node can not turn a check off
 	// for the cluster with a report of fewer features (F23 of the security review).
 	featureRatchet = "gate/ratchet"
+	// featureTokenProof: a token has the public key from its value, and an enrollment needs its signature (F21).
+	featureTokenProof = "check/token-proof"
 )
 
 // enabled reports whether all active nodes have the feature f.

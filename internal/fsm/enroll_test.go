@@ -116,6 +116,12 @@ func (n *testNet) enroll(token, name string, edit func(*raftv1.EnrollDevice), by
 	if edit != nil {
 		edit(p)
 	}
+	// A token with a proof key (F21): the proof of the value, unless the test set EnrollBody (empty: no proof).
+	var key []byte
+	_ = n.db.QueryRow(`SELECT proof_pubkey FROM tokens WHERE hash = ?`, p.GetTokenHash()).Scan(&key)
+	if len(key) > 0 && p.EnrollBody == nil {
+		proofOf(t, token, nil)(p)
+	}
 	if by == nil {
 		by = []sign.Signer{n.f.node}
 	}
@@ -140,7 +146,7 @@ func (n *testNet) addProfileToken(value, mode string, maxUses int) string {
 		prf, netID, "p"+strings.ToLower(prf[len(prf)-6:])); err != nil {
 		n.t.Fatal(err)
 	}
-	if _, err := n.db.Exec(`INSERT INTO tokens VALUES (?, ?, ?, 'profile', NULL, ?, ?, ?, 0, ?, 'test', 1, NULL)`,
+	if _, err := n.db.Exec(`INSERT INTO tokens VALUES (?, ?, ?, 'profile', NULL, ?, ?, ?, 0, ?, 'test', 1, NULL, NULL)`,
 		newID(n.t, ids.Token, n.f.now), netID, tokenHash(value), prf, mode, maxUses, n.now+3600_000); err != nil {
 		n.t.Fatal(err)
 	}

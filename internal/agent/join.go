@@ -104,7 +104,9 @@ func (a *Agent) Join(ctx context.Context, text, name, platform string, confirm f
 	pub := signer.Public().Key
 	a.sign = signer
 
-	th := sha256.Sum256([]byte(d.GetToken()))
+	// The token: its value only for the proof (F21); the node gets the hash and the proof, not the value.
+	th := sha256.Sum256([]byte(v.Token))
+	proofKey := joindesc.TokenProofKey(v.Token)
 	var resp *connect.Response[apiv1.EnrollResponse]
 	// A node that just started has no quorum yet, and the first packets in a new network can fail: try again for a
 	// short time, but only when the node did not take the request (no connection, or the refusal "no quorum" before
@@ -117,9 +119,14 @@ func (a *Agent) Join(ctx context.Context, text, name, platform string, confirm f
 		if err != nil {
 			return nil, err
 		}
+		proof, err := sign.Sign(sign.PurposeEnrollToken, body.GetBody(), proofKey)
+		if err != nil {
+			return nil, err
+		}
 		for _, ep := range d.GetEndpoints() {
 			c := apiv1connect.NewEnrollServiceClient(apiclient.New(d.GetPins(), nil, ""), ep)
-			resp, err = c.Enroll(ctx, connect.NewRequest(&apiv1.EnrollRequest{Token: d.GetToken(), Body: body}))
+			resp, err = c.Enroll(ctx, connect.NewRequest(&apiv1.EnrollRequest{TokenHash: th[:], TokenProof: proof.GetSignatures(),
+				Body: body}))
 			if err == nil || connect.CodeOf(err) != connect.CodeUnavailable {
 				break
 			}

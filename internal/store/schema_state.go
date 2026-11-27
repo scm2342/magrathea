@@ -552,6 +552,11 @@ var stateMigrations = []Migration{
 			feature TEXT PRIMARY KEY
 		) STRICT, WITHOUT ROWID`,
 	)},
+	// Release 0.14 (F21 of the security review): the public key from the token value; an enrollment needs its
+	// signature.
+	{Version: 17, Name: "token proof keys", Up: execAll(
+		`ALTER TABLE tokens ADD COLUMN proof_pubkey BLOB CHECK (proof_pubkey IS NULL OR length(proof_pubkey) = 32)`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

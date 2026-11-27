@@ -538,6 +538,9 @@ offline root, the cluster can not add nodes after a recovery until the old voter
 
 **Upgrade:** upgrade one node after the other. A new function that needs a new version of the state machine
 works only when all nodes have the new version. Until then, Magrathea refuses the change and shows the old nodes.
+Upgrade the nodes before the clients. From release 0.14, a client sends only the hash and a proof of a join token
+(never the value), and a join file has the value outside the signature of the node: a node before 0.14 and an agent
+before 0.14 can not use them. Until all nodes have 0.14, a new token is refused.
 
 ## Daily tasks
 

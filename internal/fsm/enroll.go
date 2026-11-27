@@ -1,9 +1,12 @@
 package fsm
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
@@ -61,10 +64,11 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 		maxUses, uses     int64
 		expires           int64
 		revoked           sql.NullInt64
+		proofKey          []byte
 	)
 	err = a.tx.QueryRowContext(ctx, `SELECT id, kind, user_id, profile_id, approval_mode, max_uses, uses, expires_ms,
-		revoked_ms FROM tokens WHERE network_id = ? AND hash = ?`, net.id, p.GetTokenHash()).
-		Scan(&tokID, &kind, &userID, &profileID, &mode, &maxUses, &uses, &expires, &revoked)
+		revoked_ms, proof_pubkey FROM tokens WHERE network_id = ? AND hash = ?`, net.id, p.GetTokenHash()).
+		Scan(&tokID, &kind, &userID, &profileID, &mode, &maxUses, &uses, &expires, &revoked, &proofKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return reject("unknown token")
 	}
@@ -82,6 +86,9 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 	state, ok := deviceStateOf[mode]
 	if !ok {
 		return reject("approval mode %q is not supported by EnrollDevice version 1", mode)
+	}
+	if err := checkTokenProof(ctx, a, p, proofKey); err != nil {
+		return err
 	}
 
 	// Owner: a user that is not disabled, or a profile that is not deleted.
@@ -160,4 +167,33 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 	}
 	_, err = a.tx.ExecContext(ctx, `UPDATE tokens SET uses = uses + 1 WHERE id = ?`, tokID)
 	return err
+}
+
+// checkTokenProof checks the proof of the token (F21 of the security review): a token with a proof key needs the
+// EnrollBody of the device, signed by the key from the token value, for the same token, name and keys. A node has
+// only the hash of the token; it can not make the proof. A token without the key (older) needs none.
+func checkTokenProof(ctx context.Context, a *apply, p *raftv1.EnrollDevice, key []byte) error {
+	if len(key) == 0 {
+		return nil
+	}
+	if on, err := a.enabled(ctx, featureTokenProof); err != nil || !on {
+		return err
+	}
+	pub := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}
+	if err := sign.VerifyAll(sign.PurposeEnrollToken, &signv1.Signed{Body: p.GetEnrollBody(), Signatures: p.GetTokenProof()},
+		pub); err != nil {
+		return reject("token proof: %v", err)
+	}
+	b := &apiv1.EnrollBody{}
+	if err := proto.Unmarshal(p.GetEnrollBody(), b); err != nil {
+		return reject("token proof: malformed enrollment body")
+	}
+	switch {
+	case !bytes.Equal(b.GetTokenHash(), p.GetTokenHash()), b.GetDeviceName() != p.GetName(),
+		!bytes.Equal(b.GetNebulaPubkey(), p.GetNebulaPubkey()), !bytes.Equal(b.GetSigningPubkey(), p.GetSigningPubkey()):
+		return reject("token proof: the proof is for another token, name or key")
+	case abs(b.GetTimeMs()-p.GetTimeMs()) > maxClockSkewMs:
+		return reject("token proof: the time of the proof is outside the permitted clock difference")
+	}
+	return nil
 }

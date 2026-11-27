@@ -168,7 +168,27 @@ func (e *env) enrollRequestWith(signer sign.Signer, token, name string, edit fun
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A token with a proof key (F21): the hash and the proof, as the agent of 0.14; else the value (older agents).
+	var key []byte
+	_ = e.state.QueryRow(`SELECT proof_pubkey FROM tokens WHERE hash = ?`, h[:]).Scan(&key)
+	if len(key) > 0 {
+		proof, err := sign.Sign(sign.PurposeEnrollToken, signed.GetBody(), joindesc.TokenProofKey(token))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &apiv1.EnrollRequest{TokenHash: h[:], TokenProof: proof.GetSignatures(), Body: signed}, signer, body.NebulaPubkey
+	}
 	return &apiv1.EnrollRequest{Token: token, Body: signed}, signer, body.NebulaPubkey
+}
+
+// proofKey is the proof key of a new token (F21) when the cluster has the gate, else nil.
+func (e *env) proofKey(value string) []byte {
+	var n int
+	_ = e.state.QueryRow(`SELECT count(*) FROM enabled_features WHERE feature = 'check/token-proof'`).Scan(&n)
+	if n == 0 {
+		return nil
+	}
+	return joindesc.TokenProofKey(value).Public().Key
 }
 
 func (e *env) enroll(token, name string) *agent {
@@ -1034,7 +1054,7 @@ func (e *env) makeUserToken(owner *agent, user, mode string) string {
 	value, _ := NewToken(rand.Reader)
 	h := sha256.Sum256([]byte(value))
 	if res := e.changeSet(owner, op(&raftv1.CreateToken{Id: mustID(ids.Token), Hash: h[:], Kind: "user", UserId: user,
-		ApprovalMode: mode, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})); res.Rejected() {
+		ApprovalMode: mode, ExpiresMs: time.Now().Add(time.Hour).UnixMilli(), ProofPubkey: e.proofKey(value)})); res.Rejected() {
 		e.t.Fatal(res.Reason)
 	}
 	return value

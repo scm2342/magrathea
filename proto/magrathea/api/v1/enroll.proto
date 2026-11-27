@@ -34,7 +34,11 @@ enum DeviceState {
 }
 
 message EnrollRequest {
-  string token = 1;
+  string token = 1; // before release 0.14; a client of 0.14 sends token_hash and token_proof
+  bytes token_hash = 3;
+  // The body, signed by the key from the token value (purpose "enroll-token", F21 of plan 30): the proof that the
+  // device has the token, without its value.
+  repeated magrathea.sign.v1.Signature token_proof = 4;
   // EnrollBody, signed by the device signing key (purpose "enroll"): the proof of possession (plans/16).
   // The server verifies the signature over the exact body bytes before it uses the body.
   magrathea.sign.v1.Signed body = 2;

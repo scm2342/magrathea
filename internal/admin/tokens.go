@@ -109,7 +109,8 @@ func (c *Client) ProposeJoinToken(ctx context.Context, origin string, tok *raftv
 	h := sha256.Sum256([]byte(value))
 	expires := c.Now().Add(valid)
 	t := &raftv1.CreateToken{Id: id, Hash: h[:], Kind: tok.GetKind(), UserId: tok.GetUserId(), ProfileId: tok.GetProfileId(),
-		ApprovalMode: tok.GetApprovalMode(), MaxUses: tok.GetMaxUses(), ExpiresMs: expires.UnixMilli()}
+		ApprovalMode: tok.GetApprovalMode(), MaxUses: tok.GetMaxUses(), ExpiresMs: expires.UnixMilli(),
+		ProofPubkey: joindesc.TokenProofKey(value).Public().Key}
 	if err := saveToken(id, value, expires); err != nil {
 		return "", "", nil, err
 	}

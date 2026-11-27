@@ -78,17 +78,30 @@ EnrollBody    { version, network_fingerprint, token_hash, device_name, platform,
   body once to find the key, and uses the content only after the signature is valid.
 - `token_hash` binds the proof to the token; `network_fingerprint` binds it to the network; `time` must be within
   ±5 minutes. The Nebula key (X25519) can not sign; Nebula itself proves its possession at the handshake.
+- **The proof of the token** (release 0.14, F21 of plan 30; feature gate `check/token-proof`): the key from the
+  token value is Ed25519 with the seed SHA-256(`"magrathea/v1/token-proof" 0x00 token`) (`joindesc.TokenProofKey`).
+  `CreateToken.proof_pubkey` has its public key; the client of 0.14 sends `EnrollRequest { token_hash, token_proof,
+  body }` (`token_proof`: the signature of the same body bytes, purpose `enroll-token`), never the value. The node
+  passes the body and the proof in `EnrollDevice { enroll_body, token_proof }`; the state machine checks them for a
+  token with a proof key (the same token, name, keys; the time within the clock difference). With the gate, each
+  new token needs a proof key; before it, a token with one is refused (an older node refuses the unknown field). A
+  token without a proof key (an older one, and the owner token of `server init`, which its node makes) still
+  enrolls until it expires.
 
 ## Join descriptor (03)
 
 ```
 Descriptor { version, network_name, network_fingerprint, endpoints[], pins[], token, oidc_display,
-             expires, issuer_node_id }
-SignedDescriptor { body, signatures[ node key, purpose "descriptor" ], node_cert? }
+             expires, issuer_node_id, token_hash }
+SignedDescriptor { body, signatures[ node key, purpose "descriptor" ], node_cert?, token }
 NodeCert { body: { node_id, node_pubkey, network_fingerprint, not_after }, signature [ root, "node-cert" ] }
 ```
 
 - `network_fingerprint` = SHA-256 of the body of the first manifest (version 1). It is the trust anchor (03).
+- From release 0.14 (F21 of plan 30), the node signs only `token_hash`; the value is in `SignedDescriptor.token`,
+  outside the signature (`MakeJoinDescriptorRequest { token_hash }`: the client adds the value). The client checks
+  the value against the hash. A node thus never sees a token value. An older descriptor (the value in the signed
+  body) still verifies; an agent before 0.14 can not use a new one.
 - `pins` = SHA-256 of the SPKI of the TLS keys of the nodes (without root), or of the root key (with root; the
   node TLS certificates then carry a `NodeCert`).
 - `node_cert` is present when the network has an offline root (question 65). Then the client verifies the
