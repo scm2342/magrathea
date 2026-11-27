@@ -373,6 +373,21 @@ func (c *client) agentCall(ctx context.Context, fn func(context.Context, apiv1co
 	return err
 }
 
+// agentCallOn is agentCall with only the addresses of the node id.
+func (c *client) agentCallOn(ctx context.Context, id string, fn func(context.Context, apiv1connect.AgentServiceClient) error) error {
+	err := errors.New("no address of the node")
+	for _, t := range c.a.targets() {
+		if t.node != id {
+			continue
+		}
+		err = fn(ctx, apiv1connect.NewAgentServiceClient(c.http(t), t.base))
+		if !retryable(ctx, err) {
+			return err
+		}
+	}
+	return err
+}
+
 // Retryable reports whether a call should try the next address of the node: the connection failed, and the
 // caller's context is still valid.
 func Retryable(ctx context.Context, err error) bool { return retryable(ctx, err) }

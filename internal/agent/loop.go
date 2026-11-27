@@ -88,6 +88,12 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	if b := a.currentBundle(); b != nil && a.opt.Now().Sub(time.UnixMilli(a.lastReport.Load())) >= postureInterval {
 		a.report(ctx, c, b.GetConfigVersion(), "")
 	}
+	if err := a.retryPending(ctx, c); err != nil {
+		return err
+	}
+	if a.pending != nil && wait > agreeRetry {
+		wait = agreeRetry // ask the other nodes again soon (ADR-0043)
+	}
 	wctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	req := &apiv1.WatchConfigRequest{KnownManifestVersion: a.state.ManifestVersion}
@@ -96,6 +102,9 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	}
 	if f, err := hex.DecodeString(a.state.FailedConfigHash); err == nil && len(f) > 0 {
 		req.KnownHash = f // wait for a configuration other than the failed one
+	}
+	if a.pending != nil {
+		req.KnownHash = a.pending.GetConfigHash() // the node waits until it has another one
 	}
 	var resp *connect.Response[apiv1.WatchConfigResponse]
 	err := c.agentCall(wctx, func(wctx context.Context, s apiv1connect.AgentServiceClient) error {
@@ -128,8 +137,10 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	}
 	if b := resp.Msg.GetConfig(); b != nil {
 		if old := a.currentBundle(); old == nil || !bytes.Equal(old.GetConfigHash(), b.GetConfigHash()) {
-			return a.applyConfig(ctx, c, b)
+			from, _ := a.lastNode.Load().(string)
+			return a.consider(ctx, c, b, from)
 		}
+		a.pending = nil // the node has the current configuration again
 	}
 	return nil
 }

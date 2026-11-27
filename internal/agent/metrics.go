@@ -18,6 +18,7 @@ type metrics struct {
 	rotations   *prometheus.CounterVec // result
 	rollbacks   prometheus.Counter
 	refused     prometheus.Counter
+	disagreed   prometheus.Counter
 	lastSuccess atomic.Int64 // Unix seconds of the last successful step
 }
 
@@ -35,9 +36,11 @@ func newMetrics(a *Agent, reg prometheus.Registerer) *metrics {
 			Help: "Dead-man rollbacks of a new configuration."}),
 		refused: prometheus.NewCounter(prometheus.CounterOpts{Name: "magrathea_agent_bundles_refused_total",
 			Help: "Configuration bundles of a node that the checks of the agent refused (ADR-0043)."}),
+		disagreed: prometheus.NewCounter(prometheus.CounterOpts{Name: "magrathea_agent_config_disagreements_total",
+			Help: "New configurations that no second node confirmed (yet; ADR-0043)."}),
 	}
 	if reg != nil {
-		reg.MustRegister(m.renewals, m.steps, m.fallbacks, m.rotations, m.rollbacks, m.refused, &agentCollector{a: a, m: m})
+		reg.MustRegister(m.renewals, m.steps, m.fallbacks, m.rotations, m.rollbacks, m.refused, m.disagreed, &agentCollector{a: a, m: m})
 	}
 	return m
 }

@@ -136,6 +136,19 @@ loop:
   (the agent warns when the node sends another one). Technical default: the endpoints of the static host map are
   not compared with the manifest (they come from the replicated table `node_endpoints`; a wrong endpoint only stops
   the tunnel, because the Nebula handshake checks the certificate).
+- The agreement (release 0.14, step C2 of plan 30; question 148): with two or more nodes in the manifest, the agent
+  applies a new bundle only when another node gives the same agreement hash (`nebulacfg.AgreementHash`: the
+  bundle without the version, the hashes, the CA bundle and the blocklist, also not in the Nebula configuration).
+  The agent computes both hashes itself. It asks the other nodes one after the other (`WatchConfig` without a
+  known hash, 10 s each) and applies the bundle with the union of both blocklists (a node adds its local entries:
+  a revocation without quorum, the issue log of the unmanaged devices). Without the agreement, the current
+  configuration stays (`magrathea_agent_config_disagreements_total`), the long-poll waits for another bundle than
+  the pending one, and the agent asks again each 30 s. The first configuration at the join needs no agreement (the
+  device has no configuration yet, and the node that enrolls it also issues its certificates). Technical
+  defaults: during the upgrade of the nodes, a node of another version can compile another bundle; the agents then
+  wait until a second node has the same version (upgrade the nodes one after the other, soon). The switch of the
+  admin to turn the agreement off (ADR-0043) must come from the signed manifest, not from a node: a later step of
+  C2.
 - Renewals use exponential backoff with a random delay after failures (08 G4).
 - The agent sends the issue time, the reload result and its effective settings to the node (posture report,
   informational, ADR-0014).

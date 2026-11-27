@@ -3,6 +3,8 @@ package nebulacfg
 import (
 	"strings"
 	"testing"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 )
 
 const base = `pki:
@@ -98,5 +100,49 @@ func TestRefused(t *testing.T) {
 		if err == nil {
 			t.Errorf("%s: accepted", c.name)
 		}
+	}
+}
+
+// TestAgreementHash: two nodes agree when only the version, the CA bundle and the blocklists differ; another
+// firewall rule is a different configuration. The merge has the union of the blocklists.
+func TestAgreementHash(t *testing.T) {
+	const fp2 = "1111111111111111111111111111111111111111111111111111111111111111"
+	a := &apiv1.ConfigBundle{ConfigVersion: 7, NebulaConfig: []byte(base), CaBundle: []byte("ca of n1"),
+		Blocklist: [][]byte{{0x0f}}, ConfigHash: []byte{1}}
+	b := &apiv1.ConfigBundle{ConfigVersion: 9, NebulaConfig: []byte(strings.Replace(base,
+		"    - 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0\n", "    - "+fp2+"\n", 1)),
+		CaBundle: []byte("ca of n2"), Blocklist: [][]byte{{0x11}}, ConfigHash: []byte{2}}
+	ha, err := AgreementHash(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hb, err := AgreementHash(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(ha) != string(hb) {
+		t.Error("no agreement for bundles that differ only in the version, the CA bundle and the blocklist")
+	}
+	c := &apiv1.ConfigBundle{NebulaConfig: []byte(strings.Replace(base, "group: u:alice", "group: u:mallory", 1))}
+	if hc, _ := AgreementHash(c); string(hc) == string(ha) {
+		t.Error("agreement for another firewall rule")
+	}
+	d := &apiv1.ConfigBundle{NebulaConfig: []byte(base), ExitNode: true}
+	if hd, _ := AgreementHash(d); string(hd) == string(ha) {
+		t.Error("agreement for another exit node setting")
+	}
+	m, err := MergeBlocklists(a, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Parse(m.GetNebulaConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.PKI.Blocklist) != 2 || len(m.GetBlocklist()) != 2 || m.GetConfigVersion() != 7 {
+		t.Errorf("merge: %v, %d entries, version %d", cfg.PKI.Blocklist, len(m.GetBlocklist()), m.GetConfigVersion())
+	}
+	if hm, _ := AgreementHash(m); string(hm) != string(ha) {
+		t.Error("the merge changed more than the blocklist")
 	}
 }

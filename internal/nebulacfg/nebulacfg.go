@@ -6,18 +6,23 @@ package nebulacfg
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/policy"
 	"go.yaml.in/yaml/v3"
+	"google.golang.org/protobuf/proto"
 )
 
 // Config is the Nebula configuration of the server for one host. The agent adds the paths of the keys and
@@ -144,4 +149,59 @@ func checkRule(r policy.FirewallRule) error {
 		}
 	}
 	return nil
+}
+
+// AgreementHash is the hash of a bundle that two nodes must agree on (ADR-0043, question 148): the bundle without
+// its version and hash, without the CA bundle (the agent takes it from the manifest) and without the blocklist
+// (also in the Nebula configuration): each node adds its local entries (a revocation without quorum, the issue
+// log of the unmanaged devices), and the agent applies the union of both blocklists.
+func AgreementHash(b *apiv1.ConfigBundle) ([]byte, error) {
+	cfg, err := Parse(b.GetNebulaConfig())
+	if err != nil {
+		return nil, err
+	}
+	cfg.PKI.Blocklist = nil
+	yml, err := cfg.Marshal()
+	if err != nil {
+		return nil, err
+	}
+	c := proto.Clone(b).(*apiv1.ConfigBundle)
+	c.ConfigVersion, c.ConfigHash, c.CaBundle, c.Blocklist, c.NebulaConfig = 0, nil, nil, nil, yml
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(c)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(raw)
+	return sum[:], nil
+}
+
+// MergeBlocklists returns b with the union of the blocklists of b and other (sorted), in the bundle and in its
+// Nebula configuration.
+func MergeBlocklists(b, other *apiv1.ConfigBundle) (*apiv1.ConfigBundle, error) {
+	cfg, err := Parse(b.GetNebulaConfig())
+	if err != nil {
+		return nil, err
+	}
+	ocfg, err := Parse(other.GetNebulaConfig())
+	if err != nil {
+		return nil, err
+	}
+	hexes := map[string]bool{}
+	for _, fp := range append(cfg.PKI.Blocklist, ocfg.PKI.Blocklist...) {
+		hexes[fp] = true
+	}
+	raws := map[string][]byte{}
+	for _, fp := range append(slices.Clone(b.GetBlocklist()), other.GetBlocklist()...) {
+		raws[string(fp)] = fp
+	}
+	out := proto.Clone(b).(*apiv1.ConfigBundle)
+	cfg.PKI.Blocklist = slices.Sorted(maps.Keys(hexes))
+	if out.NebulaConfig, err = cfg.Marshal(); err != nil {
+		return nil, err
+	}
+	out.Blocklist = nil
+	for _, k := range slices.Sorted(maps.Keys(raws)) {
+		out.Blocklist = append(out.Blocklist, raws[k])
+	}
+	return out, nil
 }

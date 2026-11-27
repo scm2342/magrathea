@@ -43,6 +43,12 @@ need it. Magrathea makes the Nebula configuration of each host: a lighthouse tha
 configurations. Each server node has its own CA and its own lighthouse, and has a copy of the state (Raft). The
 devices use all server nodes: when one node is not reachable, they use the next one.
 
+From release 0.14, with two or more server nodes, a device applies a new configuration only when a second node
+gives the same configuration: one compromised node can not change the firewall of its devices alone. When only
+one node is reachable, the devices keep their current configuration (the tunnels continue) until a second node
+answers. Upgrade the nodes one after the other in a short time: a node of another release can compile another
+configuration, and the devices then wait.
+
 The commands of this page are tested with real hosts in the VM test `cluster` (three nodes: the join, a partition
 2/1 and a recovery); refer to [plan 14](../../plans/14-testing.md).
 
