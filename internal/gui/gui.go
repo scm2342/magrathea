@@ -27,6 +27,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 )
 
@@ -59,6 +60,14 @@ type Backend interface {
 	// JoinTexts returns the join texts of the tokens of the change set whose values are on this device (an MCP
 	// proposal of this user, plans/22).
 	JoinTexts(ctx context.Context, d *admin.Decoded) map[string]string
+
+	// Passkeys (0.12, plans/29).
+	BeginWebAuthn(ctx context.Context, kind, login, origin string) ([]byte, *signv1.Signed, error)
+	LoginWebAuthn(ctx context.Context, challenge *signv1.Signed, response []byte) error
+	StepUpWebAuthn(ctx context.Context, challenge *signv1.Signed, response []byte) error
+	RegisterPasskey(ctx context.Context, name string, challenge *signv1.Signed, response []byte) error
+	RemovePasskey(ctx context.Context, id string) error
+	OwnCredentials(ctx context.Context) ([]*apiv1.OwnCredential, error)
 }
 
 // Pending is a change set after the review of the node and before the signature (admin.Prepared).
@@ -73,6 +82,9 @@ type Options struct {
 	Timeout  time.Duration    // of each call of the backend; default 20 s
 	IdleStop time.Duration    // the GUI stops after this time without a request; default 12 h; negative: never
 	Log      *slog.Logger
+	// LoginOnly: `magrathea login -webauthn`: the start goes to the login, and Done is called after the login.
+	LoginOnly bool
+	Done      func()
 }
 
 const (
@@ -97,7 +109,8 @@ type Server struct {
 	secretEnd  time.Time // the end of the validity of the secret
 	cookies    map[string]bool
 	reviews    map[string]*review
-	lastAccess atomic.Int64 // unix ms of the last request
+	ceremonies map[string]*ceremony // the passkey ceremonies between begin and finish
+	lastAccess atomic.Int64         // unix ms of the last request
 
 	pages *pageSet
 }
@@ -120,7 +133,8 @@ func New(b Backend, o Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{b: b, o: o, cookies: map[string]bool{}, reviews: map[string]*review{}, pages: p}, nil
+	return &Server{b: b, o: o, cookies: map[string]bool{}, reviews: map[string]*review{}, ceremonies: map[string]*ceremony{},
+		pages: p}, nil
 }
 
 // Listen binds 127.0.0.1 on a random port, and [::1] on the same port if possible (a browser can resolve localhost

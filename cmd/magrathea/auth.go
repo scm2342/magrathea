@@ -227,6 +227,8 @@ func authMain(cmd string, args []string, stdin io.Reader, stdout, stderr io.Writ
 	recovery := fs.Bool("recovery", false, "log in with a recovery code instead of TOTP")
 	stepUp := fs.Bool("step-up", false, "renew the step-up of the current session")
 	secretOut := fs.String("totp-secret-out", "", "credential: also write the TOTP secret to this file (automation)")
+	webauthn := fs.Bool("webauthn", false, "log in with a passkey: in the browser, through the local web GUI (magrathea gui)")
+	noBrowser := fs.Bool("no-browser", false, "with -webauthn: only print the link; do not open the browser")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -269,6 +271,9 @@ func authMain(cmd string, args []string, stdin io.Reader, stdout, stderr io.Writ
 		fmt.Fprintln(stdout, "Logged out.")
 		return 0
 	case "login":
+		if *webauthn {
+			return webauthnLogin(c, *noBrowser, stdout, stderr)
+		}
 		password, err := fromFileOr(p, *passFile, "Password")
 		if err != nil {
 			return fail(err)

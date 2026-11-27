@@ -2,7 +2,8 @@
 # Chromium (Selenium, nix/tests/gui-driver.py) opens the link, logs in, and makes an "add device" token; the phone
 # joins with the join text from the page and is active at once (mode auto). The tablet joins with a token in the
 # mode approval; the browser approves it on the page Devices (the step-up if necessary), renames it, and adds a rule
-# for it in the policy (the text area, the review).
+# for it in the policy (the text area, the review). Passkeys (release 0.12): a virtual authenticator registers a
+# passkey on the page Account; the login with the passkey alone; `magrathea login -webauthn`.
 { magratheaModule, magrathea }:
 {
   name = "gui";

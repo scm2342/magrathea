@@ -43,6 +43,111 @@ function refresh(main) {
   }, seconds * 1000);
 }
 
+// Passkeys (plans/29): the buttons with data-passkey="login" | "register" | "step-up". The GUI server keeps the
+// challenge of the node; the browser talks to the authenticator (a security key, a password manager).
+const b64u = {
+  enc(buf) {
+    let s = "";
+    for (const b of new Uint8Array(buf)) s += String.fromCharCode(b);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  },
+  dec(str) {
+    const s = atob(str.replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(s, (c) => c.charCodeAt(0)).buffer;
+  },
+};
+
+function creationOptions(o) {
+  if (window.PublicKeyCredential?.parseCreationOptionsFromJSON) return PublicKeyCredential.parseCreationOptionsFromJSON(o);
+  o.challenge = b64u.dec(o.challenge);
+  o.user.id = b64u.dec(o.user.id);
+  for (const c of o.excludeCredentials || []) c.id = b64u.dec(c.id);
+  return o;
+}
+
+function requestOptions(o) {
+  if (window.PublicKeyCredential?.parseRequestOptionsFromJSON) return PublicKeyCredential.parseRequestOptionsFromJSON(o);
+  o.challenge = b64u.dec(o.challenge);
+  for (const c of o.allowCredentials || []) c.id = b64u.dec(c.id);
+  return o;
+}
+
+function credentialJSON(c) {
+  if (c.toJSON) return c.toJSON();
+  const r = c.response;
+  const out = {id: c.id, rawId: b64u.enc(c.rawId), type: c.type, clientExtensionResults: c.getClientExtensionResults(),
+    response: {clientDataJSON: b64u.enc(r.clientDataJSON)}};
+  if (r.attestationObject) {
+    out.response.attestationObject = b64u.enc(r.attestationObject);
+    out.response.transports = r.getTransports ? r.getTransports() : [];
+  } else {
+    out.response.authenticatorData = b64u.enc(r.authenticatorData);
+    out.response.signature = b64u.enc(r.signature);
+    if (r.userHandle) out.response.userHandle = b64u.enc(r.userHandle);
+  }
+  return out;
+}
+
+async function postJSON(path, body) {
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body), credentials: "same-origin"});
+  const out = await r.json().catch(() => ({error: "the GUI did not answer"}));
+  if (!r.ok) throw new Error(out.error || "error " + r.status);
+  return out;
+}
+
+async function passkey(button) {
+  const kind = button.dataset.passkey;
+  const status = document.getElementById("passkey-status");
+  const say = (text, error) => {
+    if (status) {
+      status.textContent = text;
+      status.className = error ? "error" : "dim";
+    }
+  };
+  if (!window.PublicKeyCredential) {
+    say("This browser has no passkeys (WebAuthn).", true);
+    return;
+  }
+  let name = "";
+  if (kind === "register") {
+    name = (document.getElementById("passkey-name")?.value || "").trim();
+    if (!name) {
+      say("Give the passkey a name first.", true);
+      return;
+    }
+  }
+  button.disabled = true;
+  try {
+    say("Waiting for the passkey (touch the key, or enter its PIN) …");
+    const begin = await postJSON("/webauthn/begin", {kind});
+    const cred = kind === "register"
+      ? await navigator.credentials.create({publicKey: creationOptions(begin.options)})
+      : await navigator.credentials.get({publicKey: requestOptions(begin.options)});
+    const done = await postJSON("/webauthn/finish", {id: begin.id, name, response: credentialJSON(cred),
+      next: button.dataset.next || location.pathname});
+    if (button.dataset.then === "apply") {
+      // The step-up of a review: then apply it (the step-up is valid now; the password fields are not necessary).
+      const form = button.closest("form");
+      for (const i of form.querySelectorAll("[required]")) i.removeAttribute("required");
+      form.requestSubmit(form.querySelector("button[value='apply']"));
+      return;
+    }
+    location.assign(done.next);
+  } catch (e) {
+    say(e.name === "NotAllowedError" ? "Cancelled, or no passkey of this user on this authenticator." : e.message, true);
+    button.disabled = false;
+  }
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-passkey]");
+  if (b) {
+    e.preventDefault();
+    passkey(b);
+  }
+});
+
 document.addEventListener("DOMContentLoaded", () => {
   const s = document.getElementById("start");
   if (s) {

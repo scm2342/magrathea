@@ -73,3 +73,5 @@ form.editor textarea { font: .9rem/1.45 ui-monospace, monospace; width: 100%; pa
 a.button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--line); }
 td.risk-low { color: var(--low); } td.risk-medium { color: var(--medium); }
 td.risk-high { color: var(--high); } td.risk-critical { color: var(--critical); font-weight: 700; }
+.passkey-form { margin: .6rem 0; }
+#passkey-status:empty { display: none; }

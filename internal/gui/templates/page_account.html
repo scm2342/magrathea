@@ -1,0 +1,41 @@
+{{define "main"}}
+{{template "flash" .}}
+{{with .Page}}
+<h1>Account</h1>
+<h2>Passkeys</h2>
+<p class="dim">A passkey (a security key, or the passkey of a password manager) with a PIN or a fingerprint is a
+login alone, and a step-up. The password and TOTP stay as the fallback.</p>
+{{if .Passkeys}}
+<table>
+<thead><tr><th>Name</th><th>Registered</th><th></th></tr></thead>
+<tbody>{{range .Passkeys}}<tr><td>{{.Name}}</td><td>{{time .CreatedMs}}</td>
+<td><form method="post" action="/account/passkeys/{{.Id}}/remove"><button type="submit" class="secondary">Remove</button></form></td></tr>{{end}}</tbody>
+</table>
+{{else}}<p>No passkey yet.</p>{{end}}
+{{if .StepUp}}
+  {{if .CanAdd}}
+  <div class="inline passkey-form">
+    <label>Name of the new passkey <input id="passkey-name" maxlength="64" placeholder="for example: yubikey blue"></label>
+    <button type="button" data-passkey="register">Register a passkey …</button>
+  </div>
+  {{else}}<p class="warn">At most 10 passkeys: remove one first.</p>{{end}}
+  <p class="dim">Step-up valid until {{.StepUpUntil}}: the registration and the removal need it.</p>
+{{else}}
+  <p>The registration and the removal of a passkey need a step-up (a login in the last 10 minutes).</p>
+  <form method="post" action="/account/step-up" class="form">
+    <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+    <label>TOTP code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
+    <div class="buttons"><button type="submit">Step-up</button>
+    {{if .Passkeys}}<button type="button" class="secondary" data-passkey="step-up" data-next="/account">Use a passkey</button>{{end}}</div>
+  </form>
+{{end}}
+<p id="passkey-status" role="status"></p>
+<h2>Other credentials</h2>
+<table>
+<thead><tr><th>Type</th><th>Set</th></tr></thead>
+<tbody>{{range .Others}}<tr><td>{{.Type}}</td><td>{{time .CreatedMs}}</td></tr>{{end}}</tbody>
+</table>
+<p class="dim">Change them on this device with <code>magrathea credential password</code>, <code>totp</code> or
+<code>recovery</code>.</p>
+{{end}}
+{{end}}

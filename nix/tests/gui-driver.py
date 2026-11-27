@@ -10,6 +10,8 @@ from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.common.virtual_authenticator import VirtualAuthenticatorOptions
+from selenium.common.exceptions import StaleElementReferenceException
 from selenium.webdriver.support import expected_conditions as ec
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -42,6 +44,26 @@ def step(text):
 
 d = browser()
 wait = WebDriverWait(d, 30)
+
+
+def until(cond):
+    try:
+        wait.until(cond)
+    except Exception:
+        print(d.current_url)
+        print(d.page_source)
+        raise
+
+
+def click(css):
+    """Click when the element is there; again when a navigation replaced the page in between."""
+    for _ in range(10):
+        try:
+            WebDriverWait(d, 30).until(ec.element_to_be_clickable((By.CSS_SELECTOR, css))).click()
+            return
+        except StaleElementReferenceException:
+            time.sleep(0.5)
+    raise RuntimeError("no stable element " + css)
 
 
 def text_present(t):
@@ -160,6 +182,53 @@ try:
                       ("Changes", "No proposals")):
         d.find_element(By.LINK_TEXT, tab).click()
         text_present(want)
+
+    step("passkeys: a virtual authenticator (CTAP2, user verification), register on the page Account")
+    o = VirtualAuthenticatorOptions()
+    o.protocol = VirtualAuthenticatorOptions.Protocol.CTAP2
+    o.transport = VirtualAuthenticatorOptions.Transport.USB
+    o.has_resident_key = True
+    o.has_user_verification = True
+    o.is_user_verified = True
+    o.is_user_consenting = True
+    d.add_virtual_authenticator(o)
+    d.get(base + "account")
+    text_present("Passkeys")
+    if d.find_elements(By.CSS_SELECTOR, "form[action='/account/step-up']"):
+        step("the account asks for the step-up")
+        d.find_element(By.NAME, "password").send_keys(password)
+        d.find_element(By.NAME, "code").send_keys(totp())
+        d.find_element(By.CSS_SELECTOR, "form[action='/account/step-up'] button[type='submit']").click()
+        text_present("Step-up done")
+    d.find_element(By.ID, "passkey-name").send_keys("vm key")
+    d.find_element(By.CSS_SELECTOR, "[data-passkey='register']").click()
+    WebDriverWait(d, 30).until(lambda drv: "vm key" in drv.find_element(By.TAG_NAME, "table").text)
+    assert len(d.get_credentials()) == 1, d.get_credentials()
+
+    step("log out (CLI), then log in with the passkey alone")
+    subprocess.run(["su", "-", "alice", "-c", "magrathea logout"], check=True)
+    d.get(base + "login?next=/device")
+    d.find_element(By.CSS_SELECTOR, "[data-passkey='login']").click()
+    until(ec.url_matches(r"/device$"))
+    text_present("session until")
+    who = subprocess.run(["su", "-", "alice", "-c", "magrathea whoami"], capture_output=True, text=True, check=True).stdout
+    assert "Session:" in who, who
+
+    step("magrathea login -webauthn: the link, the passkey, the session file")
+    subprocess.run(["su", "-", "alice", "-c", "magrathea logout"], check=True)
+    cli = subprocess.Popen(["su", "-", "alice", "-c", "magrathea login -webauthn -no-browser"], stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, text=True)
+    line = cli.stdout.readline()
+    assert "http://localhost:" in line, line
+    d.get(line.split(": ", 1)[1].strip())
+    until(ec.url_contains("/login?next=/done"))
+    click("[data-passkey='login']")
+    until(ec.url_contains("/done"))
+    text_present("Logged in")
+    out, _ = cli.communicate(timeout=30)
+    assert cli.returncode == 0 and "Logged in." in out, (cli.returncode, out)
+    who = subprocess.run(["su", "-", "alice", "-c", "magrathea whoami"], capture_output=True, text=True, check=True).stdout
+    assert "Session:" in who, who
 
     step("a second browser: the used link does not operate")
     d2 = browser()

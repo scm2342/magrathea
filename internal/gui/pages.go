@@ -116,6 +116,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /review/{id}", s.reviewPost)
 	mux.HandleFunc("GET /review/{id}/join", s.joinFile)
 	s.adminRoutes(mux)
+	s.passkeyRoutes(mux)
 	return mux
 }
 
@@ -151,6 +152,12 @@ func (s *Server) base(r *http.Request, tab, title string) *pageData {
 	d.Tabs = []tabLink{{Name: "This device", Path: "/device"}}
 	if d.LoggedIn && canRead(who.GetRoles()) {
 		d.Tabs = append(d.Tabs, adminTabs...)
+	}
+	if d.LoggedIn {
+		d.Tabs = append(d.Tabs, tabLink{Name: "Account", Path: "/account"})
+	}
+	if s.o.LoginOnly {
+		d.Tabs = nil
 	}
 	for i := range d.Tabs {
 		d.Tabs[i].Active = d.Tabs[i].Path == "/"+tab
@@ -189,6 +196,10 @@ type exitView struct {
 }
 
 func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
+	if s.o.LoginOnly { // magrathea login -webauthn: only the login
+		http.Redirect(w, r, "/login?next=/done", http.StatusSeeOther)
+		return
+	}
 	d := s.base(r, "device", "This device")
 	d.Refresh = true
 	var st *localv1.GetStatusResponse
@@ -269,6 +280,9 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		}
 		return err
 	})
+	if s.o.LoginOnly && err == nil {
+		next = "/done"
+	}
 	if err != nil {
 		d := s.base(r, "login", "Log in")
 		d.Error = "Login: " + err.Error()

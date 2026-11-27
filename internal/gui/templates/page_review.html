@@ -23,6 +23,8 @@
   <p>This change needs a step-up: a login in the last 10 minutes.</p>
   <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
   <label>TOTP code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
+  <p><button type="button" class="secondary" data-passkey="step-up" data-then="apply">Use a passkey and apply</button></p>
+  <p id="passkey-status" role="status"></p>
   {{end}}
   <div class="buttons">
     <button type="submit" name="action" value="apply">Apply</button>

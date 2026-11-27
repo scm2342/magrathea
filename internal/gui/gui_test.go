@@ -2,6 +2,7 @@ package gui
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -37,6 +38,8 @@ type fake struct {
 	proposed bool // Submit gives a ProposedError (four-eyes)
 	decided  bool // alice approved chg_1 already
 	policy   string
+	passkeys []*apiv1.OwnCredential
+	pkErr    error // the answer of the node to a passkey ceremony
 }
 
 func (f *fake) record(s string) {
@@ -706,5 +709,177 @@ func TestPolicyEdit(t *testing.T) {
 	n := e.apply(e.req("POST", "/policy/edit", url.Values{"text": {"allow from user:alice to any\r\nallow from user:bob to any\r\n"}}, nil))
 	if op := e.f.lastOp().GetSetPolicy(); op.GetText() != "allow from user:alice to any\nallow from user:bob to any\n" || n != "Set the policy: applied, revision 42." {
 		t.Fatalf("set policy: %q %v", n, op)
+	}
+}
+
+func (f *fake) BeginWebAuthn(_ context.Context, kind, login, origin string) ([]byte, *signv1.Signed, error) {
+	f.record(fmt.Sprintf("begin %s %s %s", kind, login, origin))
+	if f.pkErr != nil {
+		return nil, nil, f.pkErr
+	}
+	return []byte(`{"challenge":"Y2hhbGxlbmdl","rpId":"localhost"}`), &signv1.Signed{Body: []byte("token-" + kind)}, nil
+}
+
+func (f *fake) LoginWebAuthn(_ context.Context, ch *signv1.Signed, resp []byte) error {
+	f.record("pk-login " + string(ch.GetBody()) + " " + string(resp))
+	f.session = true
+	return nil
+}
+
+func (f *fake) StepUpWebAuthn(_ context.Context, ch *signv1.Signed, resp []byte) error {
+	f.record("pk-stepup " + string(ch.GetBody()) + " " + string(resp))
+	f.stepUp = f.now().Add(10 * time.Minute)
+	return nil
+}
+
+func (f *fake) RegisterPasskey(_ context.Context, name string, ch *signv1.Signed, resp []byte) error {
+	f.record("pk-register " + name + " " + string(ch.GetBody()) + " " + string(resp))
+	f.passkeys = append(f.passkeys, &apiv1.OwnCredential{Id: "crd_pk", Type: "webauthn", Name: name})
+	return nil
+}
+
+func (f *fake) RemovePasskey(_ context.Context, id string) error {
+	f.record("pk-remove " + id)
+	return nil
+}
+
+func (f *fake) OwnCredentials(context.Context) ([]*apiv1.OwnCredential, error) {
+	return append([]*apiv1.OwnCredential{{Id: "crd_pw", Type: "password"}, {Id: "crd_totp", Type: "totp"}}, f.passkeys...), nil
+}
+
+// ceremony runs /webauthn/begin and /webauthn/finish as the script of the GUI does.
+func (e *env) ceremony(kind, name string) (map[string]any, *httptest.ResponseRecorder) {
+	e.t.Helper()
+	w := e.postJSON("/webauthn/begin", map[string]any{"kind": kind})
+	if w.Code != http.StatusOK {
+		return nil, w
+	}
+	var begin map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &begin); err != nil {
+		e.t.Fatal(err)
+	}
+	return begin, e.postJSON("/webauthn/finish", map[string]any{"id": begin["id"], "name": name,
+		"response": map[string]any{"id": "credential"}, "next": "/account"})
+}
+
+func (e *env) postJSON(path string, body any) *httptest.ResponseRecorder {
+	b, _ := json.Marshal(body)
+	r := httptest.NewRequest("POST", path, strings.NewReader(string(b)))
+	r.Host = e.host
+	r.Header.Set("Origin", "http://"+e.host)
+	r.Header.Set("Content-Type", "application/json")
+	if e.cookie != nil {
+		r.AddCookie(e.cookie)
+	}
+	w := httptest.NewRecorder()
+	e.h.ServeHTTP(w, r)
+	return w
+}
+
+func TestPasskeyCeremonies(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	origin := "http://" + e.host
+
+	// Login with a passkey alone (question 138): the login of the device owner, the origin of the GUI.
+	begin, w := e.ceremony("login", "")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"next":"/account"`) {
+		t.Fatalf("passkey login: %d %s", w.Code, w.Body)
+	}
+	if opts, _ := json.Marshal(begin["options"]); !strings.Contains(string(opts), `"rpId":"localhost"`) {
+		t.Errorf("options: %s", opts)
+	}
+	if !e.f.called("begin login alice "+origin) || !e.f.called(`pk-login token-login {"id":"credential"}`) {
+		t.Fatalf("calls %v", e.f.calls)
+	}
+	// A ceremony is single use.
+	if w := e.postJSON("/webauthn/finish", map[string]any{"id": begin["id"], "response": map[string]any{}}); w.Code != http.StatusConflict {
+		t.Errorf("a second finish: %d", w.Code)
+	}
+	if w := e.postJSON("/webauthn/begin", map[string]any{"kind": "admin"}); w.Code != http.StatusBadRequest {
+		t.Errorf("an unknown kind: %d", w.Code)
+	}
+	// Without the cookie, or from another origin: refused before the backend.
+	e.f.calls = nil
+	c := e.cookie
+	e.cookie = nil
+	if w := e.postJSON("/webauthn/begin", map[string]any{"kind": "login"}); w.Code != http.StatusForbidden || e.f.called("begin") {
+		t.Errorf("without the cookie: %d", w.Code)
+	}
+	e.cookie = c
+	_, port, _ := net.SplitHostPort(e.host)
+	e.host = "127.0.0.1:" + port // the RP ID localhost does not match
+	if w := e.postJSON("/webauthn/begin", map[string]any{"kind": "login"}); w.Code != http.StatusBadRequest ||
+		!strings.Contains(w.Body.String(), "http://localhost:") {
+		t.Errorf("passkeys on 127.0.0.1: %d %s", w.Code, w.Body)
+	}
+	e.host = "localhost:" + port
+
+	// Register (with the name), step-up, remove; the account page.
+	if _, w := e.ceremony("register", "yubikey"); w.Code != http.StatusOK || !e.f.called("pk-register yubikey token-register") {
+		t.Fatalf("register: %d %v", w.Code, e.f.calls)
+	}
+	if _, w := e.ceremony("step-up", ""); w.Code != http.StatusOK || !e.f.called("pk-stepup token-step-up") {
+		t.Fatalf("step-up: %d %v", w.Code, e.f.calls)
+	}
+	b := e.req("GET", "/account", nil, nil).Body.String()
+	for _, want := range []string{"yubikey", `data-passkey="register"`, "/account/passkeys/crd_pk/remove", "password", "totp"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("account without %q", want)
+		}
+	}
+	if w := e.req("POST", "/account/passkeys/crd_pk/remove", url.Values{}, nil); w.Code != http.StatusSeeOther || !e.f.called("pk-remove crd_pk") {
+		t.Errorf("remove: %d", w.Code)
+	}
+	// The node refuses (for example: passkeys off): the message, without the code of the API.
+	e.f.pkErr = connect.NewError(connect.CodeFailedPrecondition, errors.New("passkeys are off in this network"))
+	if w := e.postJSON("/webauthn/begin", map[string]any{"kind": "register"}); w.Code != http.StatusConflict ||
+		!strings.Contains(w.Body.String(), `"passkeys are off in this network"`) {
+		t.Errorf("refusal: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestAccountStepUpForm(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true // the step-up is old
+	b := e.req("GET", "/account", nil, nil).Body.String()
+	if !strings.Contains(b, `action="/account/step-up"`) || strings.Contains(b, `data-passkey="register"`) {
+		t.Fatal("without a step-up: the step-up form, not the registration")
+	}
+	if w := e.req("POST", "/account/step-up", url.Values{"password": {"pw"}, "code": {"123456"}}, nil); w.Code != http.StatusSeeOther ||
+		!e.f.called("stepup pw 123456") {
+		t.Fatalf("step-up: %d", w.Code)
+	}
+	if b := e.req("GET", "/account", nil, nil).Body.String(); !strings.Contains(b, `data-passkey="register"`) {
+		t.Fatal("after the step-up: no registration")
+	}
+	e.f.session = false
+	if w := e.req("GET", "/account", nil, nil); !strings.HasPrefix(w.Header().Get("Location"), "/login") {
+		t.Error("the account without a session")
+	}
+}
+
+func TestLoginOnly(t *testing.T) {
+	e := newEnv(t)
+	done := make(chan struct{})
+	e.s.o.LoginOnly, e.s.o.Done = true, func() { close(done) }
+	e.login()
+	if w := e.req("GET", "/device", nil, nil); !strings.HasPrefix(w.Header().Get("Location"), "/login?next=/done") {
+		t.Fatalf("login only: %s", w.Header().Get("Location"))
+	}
+	if b := e.req("GET", "/login?next=/done", nil, nil).Body.String(); strings.Contains(b, "<nav>") || !strings.Contains(b, `data-passkey="login"`) {
+		t.Fatal("the login page of login -webauthn")
+	}
+	if _, w := e.ceremony("login", ""); !strings.Contains(w.Body.String(), `"next":"/done"`) {
+		t.Fatalf("after the passkey login: %s", w.Body)
+	}
+	if b := e.req("GET", "/done", nil, nil).Body.String(); !strings.Contains(b, "Logged in") {
+		t.Fatal("done page")
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Done was not called")
 	}
 }

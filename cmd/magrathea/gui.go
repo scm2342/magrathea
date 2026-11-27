@@ -13,8 +13,10 @@ import (
 	"syscall"
 	"time"
 
+	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/gui"
 )
@@ -25,6 +27,22 @@ type guiBackend struct{ *admin.Client }
 func (b guiBackend) Login(ctx context.Context, login, password, code, recovery string) error {
 	b.Session = nil
 	return b.Client.Login(ctx, login, password, code, recovery)
+}
+
+// WhoAmI: when the node refuses the session (for example after `magrathea logout` in a terminal, or an expired
+// session), the GUI drops it and asks again without it: the login page then has the login of the owner.
+func (b guiBackend) WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error) {
+	who, err := b.Client.WhoAmI(ctx)
+	if connect.CodeOf(err) == connect.CodeUnauthenticated && b.Session != nil {
+		b.Session = nil
+		return b.Client.WhoAmI(ctx)
+	}
+	return who, err
+}
+
+func (b guiBackend) LoginWebAuthn(ctx context.Context, challenge *signv1.Signed, response []byte) error {
+	b.Session = nil
+	return b.Client.LoginWebAuthn(ctx, challenge, response)
 }
 
 func (b guiBackend) PrepareAddDevice(ctx context.Context, valid time.Duration) (*apiv1.Effects, string, func(context.Context) (string, error), error) {
@@ -106,4 +124,42 @@ func openBrowser(u string) error {
 	}
 	go func() { _ = cmd.Wait() }()
 	return nil
+}
+
+// webauthnLogin is `magrathea login -webauthn` (plans/13, plans/29): the TUI and the CLI have no cgo for a security
+// key; the local web GUI does the login in the browser and writes the session file of this user.
+func webauthnLogin(c *admin.Client, noBrowser bool, stdout, stderr io.Writer) int {
+	c.Session = nil // a new login: the check at the end must see this login, not an older session
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	ctx, stop := context.WithTimeout(ctx, 5*time.Minute)
+	defer stop()
+	s, err := gui.New(guiBackend{c}, gui.Options{OnLogin: func() error { return saveSession(c) }, LoginOnly: true,
+		Done: stop, IdleStop: -1})
+	if err != nil {
+		fmt.Fprintf(stderr, "magrathea login: %v\n", err)
+		return 1
+	}
+	ls, err := s.Listen()
+	if err != nil {
+		fmt.Fprintf(stderr, "magrathea login: %v\n", err)
+		return 1
+	}
+	u := s.URL()
+	fmt.Fprintf(stdout, "Log in with a passkey in the browser: %s\nThe link is valid once and for 60 seconds.\n", u)
+	if !noBrowser {
+		if err := openBrowser(u); err != nil {
+			fmt.Fprintf(stderr, "magrathea login: open the link in your browser (%v)\n", err)
+		}
+	}
+	if err := s.Serve(ctx, ls); err != nil {
+		fmt.Fprintf(stderr, "magrathea login: %v\n", err)
+		return 1
+	}
+	if c.Session == nil {
+		fmt.Fprintln(stderr, "magrathea login: no login (5 minutes, or stopped)")
+		return 1
+	}
+	fmt.Fprintln(stdout, "Logged in.")
+	return 0
 }

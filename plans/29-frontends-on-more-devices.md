@@ -138,6 +138,7 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
   in `InitNetwork.auth_methods` (an entry without them keeps password, totp and recovery: the FSM gives the same
   result on each node); `ListOwnCredentials` gives the names of the passkeys.
 - 0.12b: the GUI (Account, the passkey login, the step-up with a passkey), `magrathea login -webauthn`, the VM test.
+  Done; the GUI drops a session that the node refuses (for example after `magrathea logout` in a terminal).
 - 0.12c: `auth.step_up.critical` (question 133), the documentation, release 0.12.0.
 
 ## Later releases

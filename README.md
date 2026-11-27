@@ -852,6 +852,14 @@ TUI:
   show the review page first. A rejection needs no step-up.
 - Each action shows the review first (the risk class and the effects), as in the TUI; a change that needs a second
   admin becomes a proposal. The server checks each change again.
+- **Passkeys** (release 0.12): on the page **Account**, a user with a session and a step-up registers a passkey (a
+  security key, or the passkey of a password manager) with a name, and removes it; at most 10. A passkey with a PIN
+  or a fingerprint (user verification) is a login alone ("Log in with a passkey") and a step-up ("Use a passkey" on
+  the review page). The password and TOTP stay as the fallback. Passkeys need the address `http://localhost:<port>`
+  of the GUI (the RP ID is `localhost`), and the method `webauthn` in the network (the default of new networks).
+- `magrathea login -webauthn` logs in with a passkey from a terminal: it opens the login page of the GUI in the
+  browser (`-no-browser`: it only prints the link) and stops after the login. The CLI, the TUI and the GUI then use
+  this session.
 
 Protections: the link that `magrathea gui` prints (and gives to the browser) contains a secret that is valid once
 and for 60 seconds; the browser changes it into a cookie for this browser session. The GUI refuses requests for
@@ -863,7 +871,9 @@ Tested: the unit tests of the GUI (the secret, the cookie, the host and origin c
 review and step-up, "add device", the admin pages and their actions, the proposals, the policy edit), and the VM test
 `gui` with headless Chromium: the start with the link, the login, "add device" (a phone joins with the token from
 the page), the updates, the badge, the approval and the rename of a pending device, the policy edit, the admin
-pages, a used link. Not tested: other browsers; a proposal of a second admin in a VM (only in the unit tests).
+pages, a passkey with the virtual authenticator of Chromium (the registration, the login with the passkey alone,
+`magrathea login -webauthn`), a used link. Not tested: other browsers; a real security key; a proposal of a second
+admin in a VM (only in the unit tests).
 
 ## Monitoring
 
