@@ -61,6 +61,9 @@ Do not use this release for production networks yet.
   (network, profile or group, device); the admin permits or locks the changes of the user; the posture report.
 - **Unmanaged Nebula clients** (0.9): devices with a plain Nebula (Mobile Nebula on a phone, a
   router) behind a gate of the network, with certificates of at most 90 days that an admin renews.
+- **Android app** (0.10): a managed client for Android 13 or later. Join with the QR code of "add device" or a
+  join file; the signing key in the Android Keystore; automatic renewal, overlay DNS, routes and exit nodes, client
+  settings and the login of the user.
 - **Local users**: password, TOTP and recovery codes. Sessions are bound to the device and the operating-system
   user.
 - **Resilience**: last-known-good configurations, a rollback when a new configuration breaks the connection to
@@ -102,6 +105,8 @@ Do not use this release for production networks yet.
 - For a subnet gateway or an exit node, and on a device that uses an exit node (optional, release 0.7): the
   programs `nft` (nftables) and `ip` (iproute2), and a kernel with nftables and NAT.
 - An authenticator app (TOTP) for the owner.
+- For the Android app (release 0.10): Android 13 (API 33) or later, and all server nodes on release 0.10 or later
+  (they accept the P-256 signing key of the Android Keystore only when each node has the feature).
 
 ## Installation
 
@@ -177,6 +182,17 @@ The module has these options:
 `install` writes the new binary, units and files (for example the polkit rule of release 0.4), but it does not
 restart the running services. The restart of Nebula stops the tunnels for some seconds. The server node migrates
 its state database at the start.
+
+### The Android app (release 0.10)
+
+The app is a client only: it joins a network, but it does not run a server node or the admin functions.
+
+- Get the APK of the release (`magrathea-<version>.apk`, signed by the owner of the project; F-Droid comes after
+  the move to a public host), and install it ("install unknown apps" for the file manager or the browser). Not
+  tested on a phone yet: the test of the app runs in the Android emulator (the check `android-emulator`).
+- Or build it: `nix build .#android-release` (the release APK, unsigned: sign it with `apksigner`, or use
+  `release-sign-android <keystore> [tag]` of the devshell) or `nix build .#android-apk` (the debug APK). Without Nix:
+  `android/build-core.sh` (Go, the Android SDK and NDK), then Gradle 9.4.1 in `android/` (not tested).
 
 ### Remove Magrathea
 
@@ -695,6 +711,38 @@ magrathea admin unmanaged gate off
 - After a change of the server nodes, renew the device: the CA bundle and the lighthouses changed.
 - The steps in Mobile Nebula are not tested. The VM test `unmanaged` uses the Nebula CLI of nixpkgs (1.10) with the
   files of both ways: the policy, the renewal and a revocation.
+
+### Android (release 0.10)
+
+Add a phone of the user `alice`:
+
+1. Make the invitation on a device of Alice: in the TUI, "This device", key `a` (a token for one new device of
+   yours; it shows a QR code). Or: `magrathea admin token create -user alice -out phone.mgjoin` (the join file;
+   the command also prints the `MGJ1:` text).
+2. In the app: "Scan QR code", "Open join file" (for example from a share of the file), or paste the `MGJ1:` text.
+   Compare the network fingerprint with the one of the administrator (`magrathea admin node list`), then "Join".
+   The app shows the verification code; with the approval mode `approval`, an admin compares it and approves.
+3. "Connect": Android asks for the VPN permission once. The phone then has the overlay addresses, the routes of
+   its policy and the names of the zone.
+
+- **Always-on VPN and kill switch**: in the settings of Android, "VPN", Magrathea: "Always-on VPN" starts the app
+  after a reboot; "Block connections without VPN" is the kill switch. The app can not turn them on itself; when
+  the network needs a kill switch, "This device" shows a hint.
+- **Exit node**: "This device" lists the exit nodes of the offer; the choice is the same as `magrathea exit`.
+  With the full tunnel, the local network stays local unless the setting `exit.local_network` is `block`.
+- **Settings**: the same settings as `magrathea settings` (simple, and advanced after a warning).
+- **Account**: the first credentials of the user (password and TOTP, and the recovery codes), the login, the
+  logout. The phone needs a login only for the credentials; the admin functions are in the CLI, the TUI and MCP.
+- The app is outside its own VPN: it reaches the server nodes on their public endpoints (as at the join), and
+  Nebula sends its packets past the tunnel. Thus, the phone needs the endpoints of the join descriptor or of the
+  API of a node on the underlay.
+- DNS: the DNS servers of the VPN are the overlay addresses of the lighthouses; the app answers the names of the
+  zone itself (also without a tunnel), and sends the other names to the DNS servers of the network of the phone
+  (with the full tunnel: through the exit node, when the VPN routes the server into the tunnel).
+- The emulator test `android-emulator` covers the join, the tunnel, the operational certificate and a name of the
+  zone. The Go tests cover the key rotation with a P-256 key (`internal/agent`), and the Keystore keys, the DNS,
+  the settings and the account of the core against a server node (`mobile`). The scan of a QR code, the renewal,
+  the account and the settings in the app on a phone are not tested yet.
 
 ### The MCP server
 
