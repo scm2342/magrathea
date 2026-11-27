@@ -93,7 +93,9 @@
         # The app: Gradle with the Maven dependencies of android-deps.json (gradle.fetchDeps; after a change of the
         # dependencies: nix build .#android-apk.mitmCache.updateScript && ./result). aapt2 comes from the SDK.
         gradle = pkgs.gradle_9;
-        androidApk = pkgs.stdenv.mkDerivation (finalAttrs: {
+        # The debug APK (the emulator test; with TestActivity) and the release APK (unsigned: release-sign-android
+        # signs it with the key of the owner).
+        mkApp = version: pkgs.stdenv.mkDerivation (finalAttrs: {
           pname = "magrathea-android";
           inherit version;
           src = ../android;
@@ -116,21 +118,24 @@
             export JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$TMPDIR"
           '';
           gradleFlags = [
-            "-Pmagrathea.aar=${mobileAar}/magrathea-core.aar"
+            "-Pmagrathea.aar=${mkAar version}/magrathea-core.aar"
             "-Pmagrathea.version=${version}"
             "-Pandroid.aapt2FromMavenOverride=${sdk}/build-tools/${appBuildTools}/aapt2"
           ];
-          gradleBuildTask = "assembleDebug";
+          gradleBuildTask = "assembleDebug assembleRelease";
           # The lock records what the build downloads (nixDownloadDeps also resolves androidTest, which AGP refuses).
-          gradleUpdateTask = "assembleDebug";
+          gradleUpdateTask = finalAttrs.gradleBuildTask;
           installPhase = ''
             install -D app/build/outputs/apk/debug/app-debug.apk $out/magrathea-debug.apk
+            install -D app/build/outputs/apk/release/app-release-unsigned.apk $out/magrathea-${version}-unsigned.apk
           '';
         });
+        androidApk = mkApp devVersion;
+        androidRelease = mkApp (lib.fileContents ../VERSION);
 
         # The Go core of the app (mobile/, plan 28): the .aar for the phones (arm64, arm) and the emulator (x86_64).
         # golang.org/x/mobile is a tool of go.mod; thus the go mod tidy of gomobile bind gets the pinned version.
-        version = "${lib.fileContents ../VERSION}-dev";
+        devVersion = "${lib.fileContents ../VERSION}-dev";
         mobileSrc = lib.fileset.toSource {
           root = ../.;
           fileset = lib.fileset.unions [
@@ -141,7 +146,7 @@
             ../mobile
           ];
         };
-        mobileBind = targets: ''
+        mobileBind = version: targets: ''
           go build -o $TMPDIR/bin/ golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
           export PATH=$TMPDIR/bin:$PATH
           gomobile bind -target=${targets} -androidapi ${apiLevel} -javapkg io.github.scm2342.magrathea \
@@ -157,14 +162,14 @@
           ];
           buildPhase = bindEnv + ''
             export GOMODCACHE=$out
-          '' + mobileBind "android/amd64";
+          '' + mobileBind devVersion "android/amd64";
           dontInstall = true;
           dontFixup = true;
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
           outputHash = "sha256-qOKX+3yzIkAuSdlHRx3S4RPtptn0GvzMByxjUIS5v7I=";
         };
-        mobileAar = pkgs.stdenv.mkDerivation {
+        mkAar = version: pkgs.stdenv.mkDerivation {
           pname = "magrathea-core-aar";
           inherit version;
           src = mobileSrc;
@@ -174,11 +179,12 @@
           ];
           buildPhase = bindEnv + ''
             export GOMODCACHE=${mobileModules} GOPROXY=off
-          '' + mobileBind "android/arm64,android/arm,android/amd64";
+          '' + mobileBind version "android/arm64,android/arm,android/amd64";
           installPhase = ''
             install -D magrathea-core.aar $out/magrathea-core.aar
           '';
         };
+        mobileAar = mkAar devVersion;
 
         # The certificates and the configurations of the spike: a lighthouse on the build host (the emulator reaches it
         # at 10.0.2.2) and the phone. Overlay 10.99.0.0/24.
@@ -418,6 +424,7 @@
         checks.android-emulator = appEmulator;
         packages.android-aar = mobileAar;
         packages.android-apk = androidApk;
+        packages.android-release = androidRelease;
         packages.spike-android-aar = spikeAar;
         packages.spike-android-apk = spikeApk;
         packages.spike-android-emulator = spikeEmulator;

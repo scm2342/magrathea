@@ -81,4 +81,6 @@ The second platform (ADR-0013): an Android app with the Nebula core and the agen
   with a TOTP or a recovery code, the logout, new recovery codes; the session is in the app storage, bound to the
   device key and to the operating-system user `android`.
 - 0.10d: the Nix build, the emulator test in `check`, the F-Droid metadata and the signing of the APK, the
-  documentation, release 0.10.0.
+  documentation, release 0.10.0. Done: `android-release` (unsigned, of `VERSION`), `release-sign-android`, the build
+  without Nix (`android/build-core.sh`, tested; Gradle without Nix not tested), the fastlane metadata, the draft of
+  the F-Droid metadata (plan 09).

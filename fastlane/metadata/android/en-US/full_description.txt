@@ -1,0 +1,12 @@
+Magrathea manages Nebula overlay networks: the certificates, a central firewall policy, the onboarding, the DNS of the overlay and the routing. This app makes an Android phone a device of a Magrathea network.
+
+* Join with the QR code or the join file of your administrator. You compare the network fingerprint before the join.
+* The signing key of the device is in the Android Keystore (StrongBox when the phone has it). The Nebula key is encrypted with a key of the Keystore.
+* The certificates renew automatically. The configuration of the network comes from the server nodes.
+* The names of the overlay zone resolve on the phone, also without a tunnel to a server node.
+* Subnet routes and exit nodes of the network. With an exit node, the DNS queries do not leave past the exit node.
+* Always-on VPN of Android: the app shows how to turn on the kill switch of Android.
+* The settings of the network, with the overrides that your administrator permits.
+* Your account: the first credentials, the login with a password and a TOTP code.
+
+You need a Magrathea network (the server runs on Linux). The app is a client only: the administration is in the CLI, the TUI and the MCP server of Magrathea.

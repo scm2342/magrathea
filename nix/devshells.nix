@@ -118,6 +118,28 @@
             '';
           }
           {
+            name = "release-sign-android";
+            help = "sign the release APK of a tag: release-sign-android <keystore> [tag] (plan 28; after release-sign)";
+            command = ''
+              set -euo pipefail
+              ks="''${1:?usage: release-sign-android <keystore of the APK signing key> [tag, default v<VERSION>]}"
+              export PATH=${pkgs.jdk17_headless}/bin:$PATH # apksigner is a Java program
+              cd "$PRJ_ROOT"
+              tag="''${2:-v$(cat VERSION)}"
+              v="''${tag#v}"
+              git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "no tag $tag"; exit 1; }
+              # The tree of the tag, not the working tree; the SDK of the flake for apksigner.
+              apk=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#android-release")
+              bt="$(nix build --no-link --print-out-paths "$PRJ_ROOT#android-sdk")/libexec/android-sdk/build-tools/37.0.0"
+              mkdir -p "dist/$tag"
+              out="dist/$tag/magrathea-$v.apk"
+              "$bt/apksigner" sign --ks "$ks" --out "$out" "$apk/magrathea-$v-unsigned.apk"
+              "$bt/apksigner" verify --print-certs "$out"
+              (cd "dist/$tag" && sha256sum "magrathea-$v.apk" > "magrathea-$v.apk.sha256")
+              echo "signed and verified: $out (sign it with minisign too: minisign -S -s <key> -m $out)"
+            '';
+          }
+          {
             name = "vm-test";
             help = "run one VM test: vm-test <name> [--rebuild]";
             command = ''

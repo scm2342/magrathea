@@ -1,0 +1,1 @@
+The first release of the Android client (Magrathea 0.10.0): join (QR code, join file), the VPN with Nebula, renewal, the DNS of the zone, routes and exit nodes, settings, the account.

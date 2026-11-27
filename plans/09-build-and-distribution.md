@@ -186,6 +186,21 @@ cannot send code to the fleet. The agent refuses a version that is older than it
   operate without Nix. Keep the build scripts in the repository and give them pinned tool versions.
 - Make reproducible builds for F-Droid. F-Droid then publishes the APK with our signature. Thus, a user can
   change between F-Droid, GitHub and Play without a reinstall.
+- Release 0.10 (plan 28): `nix build .#android-aar` (the core for arm64-v8a, armeabi-v7a, x86_64; gomobile and
+  gobind are tools of `go.mod`), `nix build .#android-apk` (the debug APK, with the test entry of the emulator test)
+  and `nix build .#android-release` (the release APK of `VERSION`, unsigned). The toolchain: AGP 9.2.1, Gradle 9.4.1
+  (`gradle_9`), compileSdk 37.0, build tools 37.0.0, JDK 17; the Maven dependencies in `nix/android-deps.json`
+  (after a change: `nix build .#android-apk.mitmCache.updateScript && ./result`; in a sandbox without user
+  namespaces with `USE_BWRAP=0`). No R8 (gomobile reaches the classes through JNI); no dependency metadata block
+  and no VCS information in the APK (F-Droid, reproducible builds).
+- Signing: `release-sign-android <keystore> [tag]` (after `release-sign`) builds `android-release` from the tree
+  of the tag, signs it with `apksigner` and writes `dist/<tag>/magrathea-<VERSION>.apk` and its SHA-256. The owner
+  makes the keystore offline (for example `keytool -genkeypair -keystore magrathea-apk.jks -alias magrathea
+  -keyalg EC -groupname secp256r1 -validity 10000`) and keeps it; a lost key means a new app for the users.
+- Without Nix (F-Droid): `android/build-core.sh` (Go 1.27.4 or later, the SDK and the NDK) writes
+  `android/app/libs/magrathea-core.aar`, then Gradle 9.4.1 (`android/gradle/wrapper/gradle-wrapper.properties`)
+  builds the app. The metadata: `fastlane/metadata/android/` and the draft `android/fdroid/`. Not tested: the
+  Gradle build without Nix and the F-Droid build (after the move to a public host, ADR-0034).
 
 ## Phase 1 release (step 9i)
 

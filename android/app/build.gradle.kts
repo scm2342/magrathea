@@ -3,8 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// The Go core (mobile/): Nix gives the path of the .aar.
-val coreAar = providers.gradleProperty("magrathea.aar").get()
+// The Go core (mobile/): Nix gives the path of the .aar; without Nix, android/build-core.sh writes libs/.
+val coreAar = providers.gradleProperty("magrathea.aar").getOrElse(file("libs/magrathea-core.aar").path)
 // VERSION of the repository; the version code is major * 1000000 + minor * 1000 + patch.
 val appVersion = providers.gradleProperty("magrathea.version").getOrElse("0.10.0")
 val appVersionCode = appVersion.substringBefore("-").split(".").map { it.toInt() }
@@ -20,9 +20,26 @@ android {
         targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersion
+        // The ABIs of the Go core (nix build .#android-aar): no 32-bit x86 (the libraries of CameraX have it).
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
     }
     buildFeatures {
         compose = true
+    }
+    buildTypes {
+        release {
+            // No R8: gomobile reaches the Java classes of the core through JNI.
+            isMinifyEnabled = false
+            // Reproducible builds (F-Droid): no git information in the APK.
+            vcsInfo.include = false
+        }
+    }
+    // F-Droid: no dependency metadata block (it is encrypted with a key of Google).
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
