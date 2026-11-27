@@ -84,8 +84,45 @@ follow the recommendation of the review to stop the work on features; the fixes 
 
 ## Release 0.14: groups C, D, E of the review (questions 142 and 147)
 
-C: one compromised node is contained (F06, F09, F28, F20, F21, F08, F23). D: F27, F42, F18, F07. E: the key
-lifecycle (F10, F11, F12, F29), the audit (F22, F36), the upstream report (F46, question 130 is open), backup and
-restore. Decision of the user: all three groups in release 0.14, before the functions of plan 29 (0.15). Group E needs
-designs (the key lifecycle, backup and restore), with ADRs. Also in 0.14: the setting `auth.step_up.each_change`
-(question 141).
+Decision of the user: all three groups in release 0.14, before the functions of plan 29 (0.15). The decisions of the
+concept are questions 148 to 155 (ADR-0043 to ADR-0046); the other fixes are technical defaults. Each new check of
+the FSM is behind a feature gate; a new gate stays on (the ratchet, question 152).
+
+### Group C: one compromised server node is contained
+
+- [ ] F28, F09, F06 (ADR-0043): the agent makes `nebula.yml` from a typed allowlist, refuses an older configuration
+  version, and takes the CA bundle from the manifest; a second node agrees on the hash of the compiled configuration
+  (question 148, on by default); the agent asks two nodes for the manifest and drops old endpoints of the join
+  descriptor; the hourly freshness statements of the voters (question 149).
+- [ ] F20, F08: each envelope of a node has the signature of the node over the type, the signer and a sequence
+  number; the FSM keeps a high-water mark of the time of the commands; an applied credential change can not be
+  applied again (a counter of the record).
+- [ ] F21: the enrollment needs a proof with a key from the token secret (the state has its public key, not only a
+  hash); with the policy `auth.step_up.critical webauthn`, a critical approval contains a passkey assertion over the
+  approval, checked in the FSM; the policy can also include high (question 150).
+- [ ] F23: the ratchet of the feature gate (question 152).
+
+### Group D
+
+- [ ] F27: the isolation of an exit node from the routes of the host at run time (also IPv6; nftables `fib`), and an
+  input chain for `mg0`.
+- [ ] F42: a certificate of an unmanaged client goes on the blocklist when its groups, its owner or the certificate
+  change; the review warns.
+- [ ] F18: the membership of a group that is a source in the policy is high; a join token for another user is high
+  (question 151).
+- [ ] F07: the overlay database of the queue in a private directory, not in `/tmp`.
+
+### Group E: the keys, the audit, backup and restore
+
+- [ ] F10 (ADR-0044): `magrathea root init`, `server init -root-pub`, the detached signing flow, the rotation of the
+  root; `-root-on-node` for a lab.
+- [ ] F11: the rotation of the node CAs (plan 08: six months before the end), a rotation of the node key, an alert
+  before the end; separate keys for the TLS identity, the API signatures and the manifest votes.
+- [ ] F12, F29 (ADR-0045): `magrathea signer`, systemd credentials, the sandbox of all units, the helpers with full
+  paths.
+- [ ] F22, F36: a hash chain of the audit events (in the attested state hash, ADR-0042); the export through OTLP and
+  syslog; a retention of one year (a setting); no logins in the operational logs.
+- [ ] Backup and restore (ADR-0046): `magrathea admin backup`, the age recipients, `server recover -from-backup`.
+- [ ] F46: the upstream report stays open (question 130); a check warns when a new Nebula release does not take the
+  patches.
+- [ ] The setting `auth.step_up.each_change` (question 141).

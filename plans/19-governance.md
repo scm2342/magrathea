@@ -90,6 +90,8 @@ preview runs in a transaction that it rolls back.
 - **`ApproveChangeSet`** (signed by the approver): adds an approval to a proposed change set. When the approvals are
   sufficient, the same command applies the change set (a new revision). A rejection (`Decision` reject) ends the
   proposal (`rejected`).
+- **Risk classes from release 0.14** (F18 of plan 30, question 151): the membership of a group that is a source in
+  the policy is high; a join token for another user is high.
 - **Who decides** (release 0.13, F17 of plan 30; feature gate `check/decision-roles`): a decision (approve or
   reject) on the change set of another user needs an active user with the role `owner` or `admin` (the roles that
   count as approvers). The rejection of a change set with the risk class medium or higher needs a step-up, as an

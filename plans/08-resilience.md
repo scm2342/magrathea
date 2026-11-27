@@ -168,6 +168,9 @@ other:     magrathea agent
   node with the newest replica.
 - You can replace server nodes freely. The agents receive the node list in the configuration and keep it.
   One entry in this list is sufficient.
+- **Loss of all nodes** (release 0.14, ADR-0046): `magrathea server recover -from-backup` makes a new cluster from
+  an encrypted backup of the replicated state (`magrathea admin backup`) and the offline root: new nodes with new
+  CAs; the devices renew with their signing keys. The backup has no keys of the nodes.
 
 ## Upgrades
 

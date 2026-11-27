@@ -101,6 +101,11 @@ rotation with a new curve, not planned) needs a restart: the agent writes the ge
 
 ## Control loop
 
+From release 0.14 (ADR-0043, F28, F09, F06 of plan 30): the agent makes `nebula.yml` from a typed allowlist,
+refuses an older configuration version, takes the CA bundle from the manifest, applies a new compiled configuration
+only when a second node agrees on its hash (with two or more nodes), asks two nodes for the manifest, and checks the
+freshness statements of the voters (7 days).
+
 ```
 start:
   load state; verify the manifest chain against trust/fingerprint (16)

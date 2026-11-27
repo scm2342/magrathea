@@ -1394,6 +1394,10 @@ rows = [
     ["0040", "Patches of Nebula in third_party", "Accepted"],
     ["0041", "Web GUI: pages from the Go server", "Accepted"],
     ["0042", "Snapshots: checkpoints attested by the voters", "Accepted"],
+    ["0043", "Agents trust no single node", "Accepted"],
+    ["0044", "Offline root on the admin machine, rotation", "Accepted"],
+    ["0045", "CA keys in a separate signer process", "Accepted"],
+    ["0046", "Encrypted backup of the state", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1401,7 +1405,7 @@ col_w = (W - 2 * MARGIN - Inches(0.2) * (ncol - 1)) / ncol
 for i in range(ncol):
     part = rows[i * per:(i + 1) * per]
     table(s, MARGIN + i * (col_w + Inches(0.2)), BODY_TOP, col_w, ["ADR", "Title", "Status"], part,
-          [0.55, 2.6, 0.95], size=9, row_h=0.37,
+          [0.55, 2.6, 0.95], size=8, row_h=0.31,
           highlight={j: (TEAL_LIGHT if r[2] == "Accepted" else SAND_LIGHT) for j, r in enumerate(part)})
 
 # 17 Open questions
@@ -1419,7 +1423,7 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Ideas",
     "15 ideas in ideas/ (ADR-0031)",
     "!Phases 5 and 6, security fixes (plans 28–30)",
-    "All answered (124–129, 131–147); after 0.13: groups C, D, E in 0.14.",
+    "All answered (124–129, 131–155); 0.14: groups C, D, E (ADR-0043 to 0046).",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",

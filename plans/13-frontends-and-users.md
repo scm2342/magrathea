@@ -146,6 +146,11 @@ settings and "add device".
   passkey, and refuses the removal of the last passkey of an owner or admin while it is on; the method `webauthn`
   can only go after the setting is `any` again. The GUI and the TUI recommend `webauthn` to the owners and admins
   when each of them has a passkey.
+- **The passkey in the approval** (release 0.14, F21 of plan 30, question 150): a session is signed by a node; a
+  compromised node can make one. Thus, with `webauthn`, the approval of a critical change set also contains a passkey
+  assertion over the approval (its hash is the challenge), and the FSM checks it with the public key of the passkey
+  in the state. A new value of the setting also includes the risk class high. The assertion needs the browser (the
+  GUI, or a link that the CLI and the TUI show).
 
 Security keys in the TUI and the CLI: The binary has no cgo, and CTAP through USB HID usually needs cgo. Thus,
 the TUI and the CLI use password + TOTP. For a passkey or a security key, `magrathea login --webauthn` opens the

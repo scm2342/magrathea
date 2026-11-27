@@ -404,3 +404,27 @@ with the context.
 147. ~~The releases of groups C, D and E~~ (30, question 142): **Decision (2026-11-27):** all three groups in one
      release, 0.14 (with the designs of group E: the key lifecycle, backup and restore); the functions of plan 29 in
      0.15.
+
+### Questions of release 0.14, groups C, D, E of the security review (30)
+
+148. ~~The configuration of an agent from one node~~ (30, F28, F09, F06): **Decision (2026-11-27):** (b): the local
+     checks (a typed allowlist of the Nebula settings, no older version, the CA bundle from the manifest) and the
+     agreement of a second node on the hash of the compiled configuration (with two or more nodes), on by default; the
+     admin can turn it off (ADR-0043).
+149. ~~The freshness of the manifest~~ (30, F06): **Decision (2026-11-27):** (b): the agent asks two nodes for the
+     newest manifest and drops the endpoints of the join descriptor that are not in it; each hour a majority of the
+     voters signs a freshness statement; older than 7 days: the agent asks all nodes and alerts (ADR-0043).
+150. ~~A factor of the user in the approval~~ (30, F21): **Decision (2026-11-27):** (a): with the policy
+     `auth.step_up.critical webauthn`, a critical approval contains a passkey assertion over the approval, checked in
+     the FSM; the policy can also include high (a new value).
+151. ~~The risk classes~~ (30, F18): **Decision (2026-11-27):** (a): the membership of a group that is a source in the
+     policy is high; a join token for another user is high.
+152. ~~The feature reports~~ (30, F23): **Decision (2026-11-27):** (a): a ratchet: an enabled feature stays enabled; a
+     node without it stops at the next entry that needs it until it is upgraded (changes the rule of question 97).
+153. ~~The offline root~~ (30, F10): **Decision (2026-11-27):** (a): `magrathea root init` on the machine of the admin,
+     `server init` with the public key, a detached signing flow, a rotation signed by the old root; the old way as an
+     option for a lab (ADR-0044).
+154. ~~The CA keys of the nodes~~ (30, F12, F29): **Decision (2026-11-27):** (a): a separate signer process with its own
+     user and socket, the key in systemd credentials (sealed with the TPM if present), sandboxed units (ADR-0045).
+155. ~~Backup and restore~~ (30, group E): **Decision (2026-11-27):** (a): an encrypted backup of the replicated state
+     without the keys of the nodes, to age recipients of the admin; a restore makes new nodes with new CAs (ADR-0046).

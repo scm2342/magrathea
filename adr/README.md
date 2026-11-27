@@ -46,3 +46,7 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0040](0040-patches-of-nebula-in-third-party.md) | Patches of Nebula in third_party | Accepted |
 | [ADR-0041](0041-web-gui-pages-from-the-go-server.md) | The web GUI is pages from the Go server, without a JavaScript toolchain | Accepted |
 | [ADR-0042](0042-snapshots-verified-by-state-attestations.md) | Raft snapshots are checkpoints that a majority of the voters attests | Accepted |
+| [ADR-0043](0043-agents-trust-no-single-node.md) | An agent trusts no single node for its configuration and its manifest | Accepted |
+| [ADR-0044](0044-offline-root-on-the-admin-machine.md) | The offline root is made and used on the machine of the admin, and it can be rotated | Accepted |
+| [ADR-0045](0045-ca-keys-in-a-separate-signer.md) | The CA keys of a node are in a separate signer process | Accepted |
+| [ADR-0046](0046-encrypted-state-backup.md) | An encrypted backup of the replicated state, without the keys of the nodes | Accepted |

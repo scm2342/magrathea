@@ -71,6 +71,9 @@ offline root, because the admin does not know the keys of the new node at the in
 - An old node that gets an enabled command version that it does not know stops its state machine at that index
   and continues to renew until `max_replica_staleness` (08 *Upgrades*).
 - README: upgrade one node after the other; the upgrade VM test covers a cluster with mixed versions.
+- **Ratchet** (release 0.14, F23 of plan 30, question 152): a feature that was enabled stays enabled, also when a node
+  reports fewer features later (for example after a downgrade of its binary). That node stops at the next entry that
+  needs the feature, until it is upgraded. One node can not turn a check off for the cluster.
 
 ## Technical defaults
 
