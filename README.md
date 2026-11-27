@@ -5,15 +5,16 @@ authority, issues and renews the certificates, compiles one central firewall pol
 devices. It runs next to the lighthouses and has the same resilience as Nebula: the tunnels continue when
 Magrathea is not available.
 
-**Status: release 0.9.5 (Phases 1 to 4, unmanaged Nebula clients, server nodes as participants).** Linux, command line, terminal frontend and an MCP server, with one or
-more server nodes. Phase 1 replaces `nebula-cert` and the manual distribution of
+**Status: release 0.10 (Phases 1 to 5: Linux, and the Android client).** Linux: command line, terminal frontend and
+an MCP server, with one or more server nodes; Android: an app for the devices. Phase 1 replaces `nebula-cert` and the manual distribution of
 certificates and configurations. Release 0.2 adds more users and roles, a review with the effects of each change,
 step-up and four-eyes. Release 0.3 adds the TUI (`magrathea tui`), release 0.4 the overlay DNS with
 systemd-resolved, release 0.5 the MCP server for AI tools (`magrathea mcp`), release 0.6 more server nodes (a Raft
 cluster with a CA for each node), release 0.7 subnet gateways and exit nodes, release 0.8 client settings with
 layers and override rules, release 0.9 devices with a plain Nebula (Mobile Nebula, routers) behind a gate, releases 0.9.2 and 0.9.4 make the server nodes
 participants: rules and groups for them (`node:`), the overlay DNS on their hosts, and groups of users; release
-0.9.5 lets a server node be a gateway and an exit node, behind a gate. Other platforms come in later releases (refer to [the roadmap](plans/05-roadmap.md)).
+0.9.5 lets a server node be a gateway and an exit node, behind a gate; release 0.10 adds the Android app (a managed
+client for Android 13 or later). Other platforms come in later releases (refer to [the roadmap](plans/05-roadmap.md)).
 Do not use this release for production networks yet.
 
 ## Contents

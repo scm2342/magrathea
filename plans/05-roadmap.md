@@ -210,6 +210,12 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - Signing key in the Android Keystore.
 - Delivery: our F-Droid repository and the APK from GitHub Releases. Then the F-Droid main repository.
 - **Exit:** Android devices pass the same test scenarios as Linux clients.
+- Release 0.10 (plan 28): done. The spikes (gomobile, keys, exit-node on Android: app exclusion), the P-256 device
+  key in the server (feature gate, state migration 12), the Go core `mobile/` (the Keystore keys, Nebula in the
+  process, the DNS of the zone in the TUN), the app (join with the QR code or a join file, the VpnService, "This
+  device", the exit node, the settings, the account), the Nix build (`android-aar`, `android-apk`,
+  `android-release`), `release-sign-android`, the emulator test in `check`, the F-Droid metadata (draft). The exit
+  test on phones is open.
 
 ## Phase 6 – Frontends on more devices
 - Local web GUI: `magrathea gui` (local web server on `127.0.0.1` + SPA), with the admin and client functions of

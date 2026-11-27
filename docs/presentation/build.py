@@ -1276,6 +1276,7 @@ rows = [
     ["0036", "Unmanaged Nebula clients behind a gate", "Accepted"],
     ["0037", "Server nodes are participants of the network", "Accepted"],
     ["0038", "Gateways and exit nodes on server nodes behind a gate", "Accepted"],
+    ["0039", "Android client foundations", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1300,6 +1301,8 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "Passkey step-up for critical changes (69, from Phase 6)",
     "!Ideas",
     "14 ideas in ideas/ (ADR-0031)",
+    "!Android (plan 28, ADR-0039)",
+    "All answered (124–129): client only; Android 13; P-256 in the Keystore; androidenv; the emulator in check.",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
@@ -1318,30 +1321,31 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 4, 0.9.x", "releases 0.2 to 0.9.5"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 5 (Android)", "releases 0.2 to 0.10"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
-    "Phase 0 spikes; 0.1: CA, Raft + SQLite, compiler, enrollment, renewal, revocation, rotation, rollback, audit",
+    "0.1: CA, Raft + SQLite, compiler, enrollment, renewal, revocation, rotation, rollback, audit",
     "0.2: users, roles, review, step-up, four-eyes; 0.3: TUI; 0.4: overlay DNS; 0.5: MCP server",
     "0.6: more server nodes, operation without quorum, recovery, staged rollout, monitoring",
     "0.7: subnet gateways and exit nodes; 0.8: client settings, DNS mode full, posture report",
     "0.9: unmanaged Nebula clients behind a gate; 0.9.2–0.9.5: server nodes as participants (node:, groups, DNS,"
     " views, gateway and exit node behind a gate); groups of users",
-    "16 VM tests (e2e, matrix, resilience, governance, tui, dns, mcp, cluster, routing, settings, unmanaged, …)",
-    "Release: 11 Linux tarballs, minisign; NixOS module; magrathea install / up",
-], size=13)
+    "0.10: the Android app: Go core (gomobile), Keystore key, VPN, DNS in the core, QR join, settings, account",
+    "VM tests (e2e, resilience, governance, cluster, routing, …) and an Android emulator test",
+    "Release: 11 Linux tarballs, minisign, the Android APK; NixOS module; magrathea install / up",
+], size=12)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
     "Phase 1 exit test: about 10 hosts for 2 weeks on v0.1.2 (in parallel).",
     "Phase 2 exit test: a small team operates one network with reviews.",
     "Phase 3 exit test: a cluster of 3 nodes on a real network.",
     "Phase 4 exit test: an office LAN and an exit node on a real network.",
-    "Use 0.9 with Mobile Nebula on a phone (the app steps are not tested).",
-    "Phase 5 (from 0.10): Android (spikes first: gomobile, VpnService.protect, Keystore).",
+    "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
+    "Phase 6: frontends on more devices (web GUI; admin on Android).",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
-    "Linux only; CLI, TUI and MCP (web GUI and Android later)",
+    "Linux and Android (client); CLI, TUI and MCP (web GUI later)",
     "No public upload of releases before the move to GitHub",
 ], size=14)
 
