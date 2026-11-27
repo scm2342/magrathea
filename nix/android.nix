@@ -20,9 +20,18 @@
         };
         apiLevel = "33"; # ADR-0039: the minimum is Android 13
         buildTools = "34.0.0";
+        # The app (android/): AGP 9.2.1 needs Gradle 9.4.1 (gradle_9), the AndroidX libraries need compileSdk 37.
+        compileSdk = "37.0";
+        appBuildTools = "37.0.0";
         android = androidPkgs.androidenv.composeAndroidPackages {
-          platformVersions = [ apiLevel ];
-          buildToolsVersions = [ buildTools ];
+          platformVersions = [
+            apiLevel
+            compileSdk
+          ];
+          buildToolsVersions = [
+            buildTools
+            appBuildTools
+          ];
           includeNDK = true;
           includeEmulator = true;
           includeSystemImages = true;
@@ -80,6 +89,44 @@
           '';
         };
         nebula = config.packages.nebula;
+
+        # The app: Gradle with the Maven dependencies of android-deps.json (gradle.fetchDeps; after a change of the
+        # dependencies: nix build .#android-apk.mitmCache.updateScript && ./result). aapt2 comes from the SDK.
+        gradle = pkgs.gradle_9;
+        androidApk = pkgs.stdenv.mkDerivation (finalAttrs: {
+          pname = "magrathea-android";
+          inherit version;
+          src = ../android;
+          nativeBuildInputs = [
+            gradle
+            jdk
+          ];
+          mitmCache = gradle.fetchDeps {
+            pkg = finalAttrs.finalPackage;
+            data = ./android-deps.json;
+          };
+          env = {
+            ANDROID_HOME = sdk;
+            ANDROID_SDK_ROOT = sdk;
+            JAVA_HOME = jdk.home;
+          };
+          # preConfigure: also for the update of the lock (it runs unpack, patch and configure, then Gradle).
+          preConfigure = ''
+            export ANDROID_USER_HOME=$TMPDIR/.android
+            export JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=$TMPDIR"
+          '';
+          gradleFlags = [
+            "-Pmagrathea.aar=${mobileAar}/magrathea-core.aar"
+            "-Pmagrathea.version=${version}"
+            "-Pandroid.aapt2FromMavenOverride=${sdk}/build-tools/${appBuildTools}/aapt2"
+          ];
+          gradleBuildTask = "assembleDebug";
+          # The lock records what the build downloads (nixDownloadDeps also resolves androidTest, which AGP refuses).
+          gradleUpdateTask = "assembleDebug";
+          installPhase = ''
+            install -D app/build/outputs/apk/debug/app-debug.apk $out/magrathea-debug.apk
+          '';
+        });
 
         # The Go core of the app (mobile/, plan 28): the .aar for the phones (arm64, arm) and the emulator (x86_64).
         # golang.org/x/mobile is a tool of go.mod; thus the go mod tidy of gomobile bind gets the pinned version.
@@ -277,6 +324,7 @@
       {
         packages.android-sdk = android.androidsdk;
         packages.android-aar = mobileAar;
+        packages.android-apk = androidApk;
         packages.spike-android-aar = spikeAar;
         packages.spike-android-apk = spikeApk;
         packages.spike-android-emulator = spikeEmulator;

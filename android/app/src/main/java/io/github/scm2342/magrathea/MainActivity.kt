@@ -1,0 +1,288 @@
+package io.github.scm2342.magrathea
+
+import android.content.Intent
+import android.net.VpnService
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import io.github.scm2342.magrathea.mobile.Mobile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.text.DateFormat
+import java.util.Date
+
+class MainActivity : ComponentActivity() {
+    private var shared by mutableStateOf("")
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        shared = sharedText(intent)
+        val app = application as MagratheaApp
+        setContent {
+            MaterialTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    var enrolled by remember { mutableStateOf(app.core.enrolled()) }
+                    if (enrolled) DeviceScreen(app) else JoinScreen(app, shared) { enrolled = true }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        sharedText(intent).takeIf { it.isNotEmpty() }?.let { shared = it }
+    }
+
+    /** A join text from "share" (an MGJ1: text) or from "open with" (a join file). */
+    private fun sharedText(i: Intent?): String = when (i?.action) {
+        Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT) ?: ""
+        Intent.ACTION_VIEW -> i.data?.let { u ->
+            contentResolver.openInputStream(u)?.use { it.readBytes().decodeToString() }
+        } ?: ""
+        else -> ""
+    }
+}
+
+/** The fingerprint in groups of 4 hex digits: the user compares it with the administrator. */
+fun groups(hex: String) = hex.chunked(4).joinToString(" ")
+
+@Composable
+fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var text by remember(shared) { mutableStateOf(shared) }
+    var name by remember { mutableStateOf(Build.MODEL.lowercase().replace(Regex("[^a-z0-9-]+"), "-").trim('-').take(63)) }
+    var peek by remember { mutableStateOf<JSONObject?>(null) }
+    var result by remember { mutableStateOf<JSONObject?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { u ->
+            text = context.contentResolver.openInputStream(u)?.use { it.readBytes().decodeToString() } ?: ""
+        }
+    }
+    LaunchedEffect(text) {
+        peek = null
+        error = null
+        if (text.isNotBlank()) {
+            try {
+                peek = JSONObject(app.core.peek(text))
+            } catch (e: Exception) {
+                error = e.message
+            }
+        }
+    }
+    Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Join a network", style = MaterialTheme.typography.headlineSmall)
+        result?.let { r ->
+            Text("Joined. State: ${r.optString("state")}.")
+            Text("Verification code:")
+            Text(r.optString("verification_code"), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleLarge)
+            Text("Compare the code with the administrator if they ask for it.")
+            Button(onClick = onJoined) { Text("Continue") }
+            return@Column
+        }
+        Text("Open the join file of your administrator, or paste the MGJ1: text.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { open.launch(arrayOf("*/*")) }) { Text("Open join file") }
+        }
+        OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Join text") }, minLines = 3)
+        peek?.let { p ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("Network: ${p.optString("network")}", style = MaterialTheme.typography.titleMedium)
+                    Text("Fingerprint:")
+                    Text(groups(p.optString("fingerprint")), fontFamily = FontFamily.Monospace)
+                    Text("Compare the fingerprint with your administrator before you join.")
+                }
+            }
+            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name of this device") })
+            Button(enabled = !busy && name.isNotBlank(), onClick = {
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        val r = withContext(Dispatchers.IO) { app.core.join(text, name, p.optString("fingerprint")) }
+                        result = JSONObject(r)
+                    } catch (e: Exception) {
+                        error = e.message
+                    }
+                    busy = false
+                }
+            }) { Text(if (busy) "Joining…" else "Join ${p.optString("network")}") }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+@Composable
+fun DeviceScreen(app: MagratheaApp) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf<JSONObject?>(null) }
+    var vpn by remember { mutableStateOf<JSONObject?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var tick by remember { mutableStateOf(0) }
+    fun start() = context.startService(Intent(context, MagratheaVpnService::class.java))
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == android.app.Activity.RESULT_OK) start()
+    }
+    LaunchedEffect(tick) {
+        while (true) {
+            withContext(Dispatchers.IO) {
+                try {
+                    status = JSONObject(app.core.status())
+                    vpn = JSONObject(app.core.vpnConfig())
+                    error = MagratheaVpnService.lastError
+                } catch (e: Exception) {
+                    error = e.message
+                }
+            }
+            delay(2000)
+        }
+    }
+    val running = app.vpn != null
+    Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("This device", style = MaterialTheme.typography.headlineSmall)
+        val s = status
+        if (s != null) {
+            Text("${s.optString("deviceName")} in ${s.optString("networkName")} (${s.optString("deviceState")})")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!running) {
+                Button(onClick = {
+                    val i = VpnService.prepare(context)
+                    if (i != null) consent.launch(i) else start()
+                    tick++
+                }) { Text("Connect") }
+            } else {
+                OutlinedButton(onClick = {
+                    context.startService(Intent(context, MagratheaVpnService::class.java).setAction(MagratheaVpnService.ACTION_STOP))
+                    tick++
+                }) { Text("Disconnect") }
+            }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        vpn?.let { v ->
+            Section("Addresses") { v.list("addresses").forEach { Text(it, fontFamily = FontFamily.Monospace) } }
+            if (v.optBoolean("kill_switch") && running) {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Kill switch", style = MaterialTheme.typography.titleMedium)
+                        Text("This network wants all traffic through the exit node. Turn on \"Always-on VPN\" and " +
+                            "\"Block connections without VPN\" for Magrathea in the settings of Android.")
+                        OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }) {
+                            Text("VPN settings")
+                        }
+                    }
+                }
+            }
+        }
+        s?.optJSONObject("exit")?.let { e -> ExitSection(app, e, running) { tick++ } }
+        s?.let { st ->
+            Section("Tunnels") {
+                val t = st.optJSONArray("tunnels")
+                if (t == null || t.length() == 0) Text(if (running) "No tunnel yet" else "Not connected")
+                for (i in 0 until (t?.length() ?: 0)) {
+                    val o = t!!.getJSONObject(i)
+                    Text("${o.optString("name")}  ${o.list("overlayAddresses").joinToString(" ")}  ${o.optString("underlayAddress")}",
+                        fontFamily = FontFamily.Monospace)
+                }
+            }
+            st.optJSONObject("dns")?.let { d ->
+                Section("DNS") {
+                    Text(if (d.optString("mode") == "off") "Off: ${d.optString("reason")}"
+                    else "Zone ${d.optString("zone")} (${d.optInt("names")} names), mode ${d.optString("mode")}")
+                }
+            }
+            Section("Certificates") {
+                val c = st.optJSONArray("certificates")
+                for (i in 0 until (c?.length() ?: 0)) {
+                    val o = c!!.getJSONObject(i)
+                    val until = DateFormat.getDateTimeInstance().format(Date(o.optString("notAfterMs").toLongOrNull() ?: 0))
+                    Text("${o.optString("kind")}${if (o.optBoolean("inUse")) " (in use)" else ""}: valid until $until")
+                }
+            }
+        }
+        Text("Core ${Mobile.getVersion()}", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+fun ExitSection(app: MagratheaApp, e: JSONObject, running: Boolean, onChange: () -> Unit) {
+    val nodes = e.list("exitNodes")
+    if (nodes.isEmpty() || e.optString("mode") == "off") return
+    val scope = rememberCoroutineScope()
+    var error by remember { mutableStateOf<String?>(null) }
+    Section("Exit node") {
+        Text("Mode ${e.optString("mode")}. In use: ${e.optString("active").ifEmpty { "none" }}")
+        val options = listOf("" to "Default of the network") + nodes.map { it to it } +
+            (if (e.optString("mode") != "required") listOf("off" to "Off") else emptyList())
+        options.forEach { (value, label) ->
+            Row(Modifier.fillMaxWidth().selectable(selected = e.optString("selection") == value, enabled = running, onClick = {
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { app.core.setExit(value) }
+                        error = null
+                    } catch (x: Exception) {
+                        error = x.message
+                    }
+                    onChange()
+                }
+            })) {
+                RadioButton(selected = e.optString("selection") == value, onClick = null, enabled = running)
+                Text(label, Modifier.padding(start = 8.dp))
+            }
+        }
+        if (!running) Text("Connect to change the exit node.", style = MaterialTheme.typography.bodySmall)
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+@Composable
+fun Section(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        content()
+    }
+}
+
+fun JSONObject.list(name: String): List<String> {
+    val a = optJSONArray(name) ?: return emptyList()
+    return List(a.length()) { a.getString(it) }
+}
