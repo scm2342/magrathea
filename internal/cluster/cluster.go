@@ -40,6 +40,8 @@ type Peers interface {
 	// Addresses returns the host:port addresses of the API of the node: the overlay address first (Nebula between
 	// the nodes, plans/02), then the public endpoints.
 	Addresses(nodeID string) []string
+	// IsVoter reports whether the node is a voter of the manifest: only voters open Raft connections (ADR-0042).
+	IsVoter(nodeID string) bool
 }
 
 func pinOf(raw [][]byte) ([]byte, error) {
@@ -132,8 +134,13 @@ func (m *Mux) route(c *tls.Conn) {
 	}
 	pin, err := pinOf(raw)
 	if err == nil {
-		if _, ok := m.peers.NodeOfPin(pin); !ok {
+		id, ok := m.peers.NodeOfPin(pin)
+		switch {
+		case !ok:
 			err = errors.New("the key is not a node of the manifest")
+		case proto == ALPNRaft && !m.peers.IsVoter(id):
+			// A non-voter is never a leader or a candidate: it never sends entries, snapshots or votes (ADR-0042, F16).
+			err = fmt.Errorf("%s is not a voter: no Raft connection", id)
 		}
 	}
 	if err != nil {

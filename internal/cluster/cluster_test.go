@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,6 +28,7 @@ func (p staticPeers) NodeOfPin(pin []byte) (string, bool) {
 }
 func (p staticPeers) Pin(id string) ([]byte, bool) { v, ok := p[id]; return []byte(v[0]), ok }
 func (p staticPeers) Addresses(id string) []string { return []string{p[id][1]} }
+func (p staticPeers) IsVoter(id string) bool       { return !strings.HasPrefix(id, "nv_") }
 
 func node(t *testing.T, p staticPeers, id string) (*Mux, tls.Certificate) {
 	t.Helper()
@@ -90,5 +92,47 @@ func TestMux(t *testing.T) {
 	wrong := staticPeers{"nod_1": {p["nod_2"][0], p["nod_1"][1]}}
 	if _, err := (&Dialer{Cert: cert2, Peers: wrong}).Dial(ctx, "nod_1", ALPNRaft); err == nil {
 		t.Error("dial with a wrong pin")
+	}
+}
+
+// TestRaftOnlyFromVoters (ADR-0042, F16): a non-voter of the manifest can not open a Raft connection; a voter can.
+func TestRaftOnlyFromVoters(t *testing.T) {
+	p := staticPeers{}
+	m1, _ := node(t, p, "nod_1")
+	_, voter := node(t, p, "nod_2")
+	_, nonvoter := node(t, p, "nv_3")
+	ctx := context.Background()
+	accepted := make(chan net.Conn, 2)
+	go func() {
+		sl := m1.StreamLayer(&Dialer{Peers: p})
+		for {
+			c, err := sl.Accept()
+			if err != nil {
+				return
+			}
+			accepted <- c
+		}
+	}()
+	for _, c := range []struct {
+		cert tls.Certificate
+		ok   bool
+	}{{nonvoter, false}, {voter, true}} {
+		conn, err := (&Dialer{Cert: c.cert, Peers: p}).Dial(ctx, "nod_1", ALPNRaft)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn.Write([]byte("x"))
+		select {
+		case a := <-accepted:
+			a.Close()
+			if !c.ok {
+				t.Error("a Raft connection of a non-voter was accepted")
+			}
+		case <-time.After(2 * time.Second):
+			if c.ok {
+				t.Error("the Raft connection of a voter was not accepted")
+			}
+		}
+		conn.Close()
 	}
 }

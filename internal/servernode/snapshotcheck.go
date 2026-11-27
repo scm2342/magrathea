@@ -94,6 +94,11 @@ func (p manifestPeers) Addresses(id string) []string {
 	return nodeAddresses(p.node(id), p.apiPort, p.db)
 }
 
+func (p manifestPeers) IsVoter(id string) bool {
+	n := p.node(id)
+	return n != nil && n.GetRole() == signv1.ManifestNode_ROLE_VOTER
+}
+
 // checkSnapshot returns the check of raftnode.Config.CheckSnapshot: the manifest chain of the checkpoint is valid
 // from the fingerprint and extends the chain of this node, and more than half of the voters of its manifest attest
 // its state hash (this node counts too, when it has the checkpoint).

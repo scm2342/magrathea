@@ -39,6 +39,9 @@ func (p *peers) NodeOfPin(pin []byte) (string, bool) {
 	return "", false
 }
 
+// IsVoter: the test peers have no roles (the rule of ADR-0042 is tested in internal/cluster).
+func (p *peers) IsVoter(string) bool { return true }
+
 func (p *peers) Pin(id string) ([]byte, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

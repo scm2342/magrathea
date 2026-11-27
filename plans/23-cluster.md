@@ -83,7 +83,9 @@ offline root, because the admin does not know the keys of the new node at the in
 - **Agents**: the configuration has all nodes as lighthouses (`static_host_map`) and as API endpoints; the agent
   tries them in order of the last success.
 - **Snapshots**: the Raft snapshot is the SQLite state database (07); a new node restores it before it applies
-  the log.
+  the log. Since release 0.13 (ADR-0042, F16): the snapshot is the last checkpoint and the entries after it; a
+  node restores it only with the attestations of more than half of the voters (ALPN `magrathea-attest/1`), and
+  it accepts Raft connections only from voters.
 - The steps of the release are below; each step has its plan details in this document when it starts.
 
 ## Steps of 0.6

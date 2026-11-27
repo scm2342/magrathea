@@ -891,6 +891,15 @@ func (p *nodePeers) NodeOfPin(pin []byte) (string, bool) {
 	return "", false
 }
 
+func (p *nodePeers) IsVoter(id string) bool {
+	for _, n := range p.current() {
+		if n.GetId() == id {
+			return n.GetRole() == signv1.ManifestNode_ROLE_VOTER
+		}
+	}
+	return false
+}
+
 func (p *nodePeers) Pin(id string) ([]byte, bool) {
 	for _, n := range p.current() {
 		if n.GetId() == id {

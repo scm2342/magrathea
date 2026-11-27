@@ -23,7 +23,7 @@ follow the recommendation of the review to stop the work on features; the fixes 
   previews and the reads; SQLITE_BUSY in Apply is retried. Done otherwise: a preview runs the operations and
   rolls them back, thus it needs the write lock (no read-only handle); at most 2 previews run at the same time, and
   the state machine waits for a locked database (up to 5 minutes, with a warning in the log) instead of halting.
-- [ ] F16 (high): a Raft snapshot is restored without a check. Decision of the user: the full fix in 0.13 (ADR-0042):
+- [x] F16 (high): a Raft snapshot is restored without a check. Decision of the user: the full fix in 0.13 (ADR-0042):
   checkpoints every 1024 entries with a canonical state hash, attestations of the voters, a snapshot is the last
   checkpoint and the entries after it, the restore needs the attestations of a majority of the voters and replays
   the entries through FSM.Apply; Raft connections only from voters. Steps:
@@ -32,6 +32,7 @@ follow the recommendation of the review to stop the work on features; the fixes 
   - F16c: the attestations between the nodes (a request on the cluster connection);
   - F16d: the snapshot (checkpoint and entries) and the checked restore;
   - F16e: Raft connections only from voters; the tests (a forged snapshot is refused; a new node catches up).
+  Done: all steps; the test of a new node with a snapshot with a checkpoint is TestJoinBySnapshot.
 - [ ] F34 (high): a disabled user keeps working devices. The renewal refuses the devices of a disabled owner, and
   their certificates go on the blocklist.
 - [ ] F19: a group named `any` is a wildcard in Nebula. `any` is reserved as a group name and a login; the compiler
