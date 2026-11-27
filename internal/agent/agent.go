@@ -82,6 +82,9 @@ type Options struct {
 	// NoStub: the agent does not run the stub resolver; the platform answers the queries of the zone from dns.json
 	// (Android: the core in the TUN, because an app can not bind port 53).
 	NoStub bool
+	// UnderlayOnly: the API calls go only to the underlay endpoints, and the dead-man check needs only the tunnel
+	// to a lighthouse. Android: the app is outside its own VPN (spike exit-node), so it can not reach the overlay.
+	UnderlayOnly bool
 }
 
 // Agent is an enrolled (or new) device.

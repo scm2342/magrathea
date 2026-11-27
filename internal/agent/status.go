@@ -24,7 +24,9 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 	out.Dns = &localv1.LocalDNS{Mode: zone.ModeOff, Reason: "no dns.json in the current generation"}
 	if f := a.dnsCurrent(); f != nil {
 		out.Dns.Mode, out.Dns.Reason = f.Mode, f.Reason
-		if f.Active() {
+		if f.Active() && a.opt.NoStub { // the platform answers (Android)
+			out.Dns.Zone, out.Dns.Names = f.Zone, uint32(len(f.Records))
+		} else if f.Active() {
 			z, names, listen, err := a.stub.Status()
 			out.Dns.Zone, out.Dns.Names, out.Dns.Listen = z, uint32(names), listen
 			if err != nil {

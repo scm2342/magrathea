@@ -25,6 +25,7 @@ release 0.10) is next (`plans/05-roadmap.md`).
 | `ideas/` | Ideas for a later time (ADR-0031). |
 | `docs/` | The presentation (`docs/README.md`). |
 | `cmd/magrathea/` | The `magrathea` binary (subcommands). |
+| `mobile/` | The Go core of the Android app (gomobile bind; plan 28). |
 | `internal/` | Go packages of Magrathea (for example `nebularun`: `magrathea nebula`; `nebulactl`: control socket client). |
 | `proto/` | API and wire formats (protobuf; `buf lint` in `checks`). |
 | `gen/` | Generated Go and Connect code. Do not edit; run `gen-proto`. The check `gen-up-to-date` compares it. |

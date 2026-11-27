@@ -26,6 +26,10 @@ const fallbackAfter = 30 * time.Second
 var private4 = []string{"10.0.0.0/8", "100.64.0.0/10", "172.16.0.0/12", "192.168.0.0/16"}
 var private6 = []string{"fc00::/7"}
 
+// LocalNetworks are the private networks of the full tunnel (IPv4, then IPv6): they stay local unless
+// block_local_network (Android: excluded routes of the VpnService, plan 28).
+func LocalNetworks() []string { return append(append([]string{}, private4...), private6...) }
+
 // IP runs the ip program (iproute2).
 func (Host) IP(ctx context.Context, args ...string) (string, error) {
 	out, err := exec.CommandContext(ctx, "ip", args...).CombinedOutput()

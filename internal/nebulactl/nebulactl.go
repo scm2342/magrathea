@@ -84,17 +84,20 @@ func (cl *Client) Reload() error {
 
 // Tunnel is one entry of the hostmap (ctl list-hostmap).
 type Tunnel struct {
-	VpnAddrs      []string `json:"vpnAddrs"`
-	LocalIndex    uint32   `json:"localIndex"`    // unique for each tunnel
-	CurrentRemote string   `json:"currentRemote"` // underlay address and port; empty or invalid without one
-	Cert          *struct {
-		Details struct {
-			Name     string   `json:"name"`
-			Networks []string `json:"networks"`
-			Issuer   string   `json:"issuer"` // hex fingerprint of the CA
-		} `json:"details"`
-		Fingerprint string `json:"fingerprint"` // hex
-	} `json:"cert"`
+	VpnAddrs      []string    `json:"vpnAddrs"`
+	LocalIndex    uint32      `json:"localIndex"`    // unique for each tunnel
+	CurrentRemote string      `json:"currentRemote"` // underlay address and port; empty or invalid without one
+	Cert          *TunnelCert `json:"cert"`
+}
+
+// TunnelCert is the certificate of the peer of a tunnel.
+type TunnelCert struct {
+	Details struct {
+		Name     string   `json:"name"`
+		Networks []string `json:"networks"`
+		Issuer   string   `json:"issuer"` // hex fingerprint of the CA
+	} `json:"details"`
+	Fingerprint string `json:"fingerprint"` // hex
 }
 
 // Name is the name in the certificate of the peer, or "" without a certificate.

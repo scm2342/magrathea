@@ -269,7 +269,7 @@ func (a *Agent) targets() []target {
 		return strconv.Itoa(a.state.APIPort)
 	}
 	for _, n := range nodes {
-		if ip, ok := overlay[n.GetId()]; ok {
+		if ip, ok := overlay[n.GetId()]; ok && !a.opt.UnderlayOnly {
 			add(target{base: "https://" + net.JoinHostPort(ip, port(n)), node: n.GetId(), pins: [][]byte{n.GetTlsSpkiHash()},
 				overlay: true})
 		}

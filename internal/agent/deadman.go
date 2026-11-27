@@ -55,6 +55,9 @@ func (a *Agent) overlayProbe(ctx context.Context, c *client) error {
 	if !tunnel {
 		return errors.New("no tunnel to a lighthouse")
 	}
+	if a.opt.UnderlayOnly {
+		return nil
+	}
 	last := errors.New("no overlay address of a server node")
 	for _, t := range a.targets() {
 		if !t.overlay {

@@ -1,0 +1,284 @@
+package mobile
+
+import (
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/nebulactl"
+	"github.com/slackhq/nebula/config"
+	"github.com/slackhq/nebula/overlay"
+	"google.golang.org/protobuf/encoding/protojson"
+)
+
+// Version is the version of the core (set by the build).
+var Version = "dev"
+
+// Core is the Go core of the app: one for the agent directory of the app (Context.getFilesDir()/magrathea).
+type Core struct {
+	dir  string
+	p    Platform
+	log  *slog.Logger
+	keys *keystoreKeys
+	neb  *inproc
+	res  *resolver
+
+	mu     sync.Mutex
+	a      *agent.Agent
+	cancel context.CancelFunc
+	done   chan struct{}
+
+	vpnMu   sync.Mutex // refresh runs also under mu (Start, Restart)
+	lastVPN string
+	// factory makes the device of a TUN file descriptor (tests: a device without a kernel TUN).
+	factory func(fd int) overlay.DeviceFactory
+}
+
+// NewCore returns the core for the directory.
+func NewCore(dir string, p Platform) *Core {
+	log := slog.New(&logHandler{p: p, level: slog.LevelInfo})
+	keys := newKeystoreKeys(p, filepath.Join(dir, "keys"))
+	c := &Core{dir: dir, p: p, log: log, keys: keys, res: newResolver(),
+		factory: func(fd int) overlay.DeviceFactory { return overlay.NewFdDeviceFromConfig(&fd) }}
+	c.neb = &inproc{dir: dir, keys: keys, log: log, version: Version}
+	return c
+}
+
+// options are the agent options of the app.
+func (c *Core) options() agent.Options {
+	return agent.Options{Dir: c.dir, Log: c.log, Keys: c.keys, Nebula: (*coreNebula)(c), NoStub: true, UnderlayOnly: true}
+}
+
+// Enrolled reports whether the directory has an enrollment.
+func (c *Core) Enrolled() bool {
+	_, err := os.Stat(filepath.Join(c.dir, "agent.json"))
+	return err == nil
+}
+
+// joinInfo is the result of Peek and Join (JSON).
+type joinInfo struct {
+	Network          string   `json:"network"`
+	Fingerprint      string   `json:"fingerprint"` // hex: the user compares it with the administrator
+	Endpoints        []string `json:"endpoints,omitempty"`
+	DeviceID         string   `json:"device_id,omitempty"`
+	State            string   `json:"state,omitempty"`
+	VerificationCode string   `json:"verification_code,omitempty"`
+}
+
+// Peek reads a join descriptor (the text of a join file or of an MGJ1: QR code) without the network: the network
+// name and the fingerprint for the confirmation of the user.
+func (c *Core) Peek(text string) (string, error) {
+	sd, err := joindesc.Parse(text)
+	if err != nil {
+		return "", err
+	}
+	d, err := joindesc.Peek(sd)
+	if err != nil {
+		return "", err
+	}
+	b, _ := json.Marshal(joinInfo{Network: d.GetNetworkName(), Fingerprint: hex.EncodeToString(d.GetNetworkFingerprint()),
+		Endpoints: d.GetEndpoints()})
+	return string(b), nil
+}
+
+// Join enrolls the device. fingerprint is the fingerprint that the user confirmed (from Peek): the join stops when
+// the verified network has another one.
+func (c *Core) Join(text, name, fingerprint string) (string, error) {
+	if err := os.MkdirAll(c.dir, 0o700); err != nil {
+		return "", err
+	}
+	a := agent.New(c.options())
+	resp, err := a.Join(context.Background(), text, name, "android", func(cf agent.Confirmation) bool {
+		return strings.EqualFold(hex.EncodeToString(cf.Fingerprint), strings.TrimSpace(fingerprint))
+	})
+	if err != nil {
+		return "", err
+	}
+	info := joinInfo{DeviceID: resp.GetDeviceId(), VerificationCode: resp.GetVerificationCode(),
+		State: strings.ToLower(strings.TrimPrefix(resp.GetState().String(), "DEVICE_STATE_"))}
+	b, _ := json.Marshal(info)
+	return string(b), nil
+}
+
+// VPNConfig returns the configuration of the VpnService for the current generation (JSON, vpnSettings).
+func (c *Core) VPNConfig() (string, error) {
+	v, err := vpnConfig(c.dir)
+	if err != nil {
+		return "", err
+	}
+	return v.json(), nil
+}
+
+// Start runs the control loop of the agent and Nebula with the TUN of the VpnService. The app makes the TUN with
+// VPNConfig before.
+func (c *Core) Start(fd int) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.a != nil {
+		return errors.New("mobile: the core runs already")
+	}
+	a := agent.New(c.options())
+	if err := a.Load(); err != nil {
+		return err
+	}
+	if err := c.startNebula(fd); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	c.a, c.cancel, c.done = a, cancel, done
+	go func() {
+		defer close(done)
+		defer func() {
+			// The control loop must not stop Nebula (plan 08): a panic ends only the loop.
+			if r := recover(); r != nil {
+				c.log.Error("agent loop stopped", "panic", fmt.Sprint(r))
+			}
+		}()
+		if err := a.Run(ctx); err != nil {
+			c.log.Error("agent loop", "error", err)
+		}
+	}()
+	return nil
+}
+
+// startNebula starts Nebula with the TUN and sets the DNS of the core.
+func (c *Core) startNebula(fd int) error {
+	inner := c.factory(fd)
+	factory := func(cfg *config.C, l *slog.Logger, nets []netip.Prefix, routines int) (overlay.Device, error) {
+		d, err := inner(cfg, l, nets, routines)
+		if err != nil {
+			return nil, err
+		}
+		return &dnsDevice{Device: d, r: c.res}, nil
+	}
+	if err := c.neb.start(factory); err != nil {
+		return err
+	}
+	c.refresh(false)
+	return nil
+}
+
+// Restart gives Nebula a new TUN (after Changed: Android can not change the routes of a running VpnService).
+func (c *Core) Restart(fd int) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.a == nil {
+		return errors.New("mobile: the core does not run")
+	}
+	c.neb.stop()
+	return c.startNebula(fd)
+}
+
+// Stop stops the control loop and Nebula.
+func (c *Core) Stop() {
+	c.mu.Lock()
+	cancel, done := c.cancel, c.done
+	c.a, c.cancel, c.done = nil, nil, nil
+	c.mu.Unlock()
+	if cancel != nil {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			c.log.Warn("the agent loop did not stop in 10 s")
+		}
+	}
+	c.neb.stop()
+}
+
+// Status returns the status of the device (JSON of magrathea.local.v1.GetStatusResponse), and the VPN.
+func (c *Core) Status() (string, error) {
+	c.mu.Lock()
+	a := c.a
+	c.mu.Unlock()
+	if a == nil {
+		a = agent.New(c.options())
+		if err := a.Load(); err != nil {
+			return "", err
+		}
+	}
+	b, err := protojson.Marshal(a.Status())
+	return string(b), err
+}
+
+// SetExit selects the exit node: a name, "off", or "" (the default of the offer). The result is JSON of
+// magrathea.local.v1.LocalExit; the VPN configuration changes (Changed).
+func (c *Core) SetExit(selection string) (string, error) {
+	c.mu.Lock()
+	a := c.a
+	c.mu.Unlock()
+	if a == nil {
+		return "", errors.New("mobile: the core does not run")
+	}
+	e, err := a.SetExit(selection)
+	if err != nil {
+		return "", err
+	}
+	b, err := protojson.Marshal(e)
+	return string(b), err
+}
+
+// SetUnderlayDNS gives the DNS servers of the underlay network (comma-separated; from the LinkProperties of the
+// network that is not the VPN): the core forwards the names outside the zone to them.
+func (c *Core) SetUnderlayDNS(servers string) {
+	var list []string
+	for _, s := range strings.Split(servers, ",") {
+		if a, err := netip.ParseAddr(strings.TrimSpace(s)); err == nil {
+			list = append(list, a.String())
+		}
+	}
+	c.res.setUpstream(list)
+}
+
+// refresh reads the zone view and the VPN configuration of the current generation; changed tells the app about a
+// new VPN configuration.
+func (c *Core) refresh(notify bool) {
+	v, err := vpnConfig(c.dir)
+	if err != nil {
+		c.log.Warn("vpn configuration", "error", err)
+		return
+	}
+	var addrs []netip.Addr
+	for _, s := range v.DNS {
+		if a, err := netip.ParseAddr(s); err == nil {
+			addrs = append(addrs, a)
+		}
+	}
+	c.res.set(dnsFile(c.dir), addrs)
+	j := v.json()
+	c.vpnMu.Lock()
+	changed := c.lastVPN != "" && c.lastVPN != j
+	c.lastVPN = j
+	c.vpnMu.Unlock()
+	if changed && notify {
+		c.log.Info("the vpn configuration changed")
+		c.p.Changed()
+	}
+}
+
+// coreNebula is the agent.Nebula of the core: the in-process Nebula, and after each reload the DNS and the VPN
+// configuration.
+type coreNebula Core
+
+func (n *coreNebula) Reload() error {
+	c := (*Core)(n)
+	if err := c.neb.Reload(); err != nil {
+		return err
+	}
+	c.refresh(true)
+	return nil
+}
+
+func (n *coreNebula) Hostmap() ([]nebulactl.Tunnel, error) { return (*Core)(n).neb.Hostmap() }

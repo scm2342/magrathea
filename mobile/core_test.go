@@ -1,0 +1,190 @@
+package mobile
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net"
+	"net/netip"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/scm2342/magrathea/internal/server"
+	"github.com/scm2342/magrathea/internal/servernode"
+	"github.com/slackhq/nebula/config"
+	"github.com/slackhq/nebula/overlay"
+	"github.com/slackhq/nebula/overlay/tio"
+	"github.com/slackhq/nebula/routing"
+)
+
+var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+// startNode starts a server node of a new network and returns the join text of the owner.
+func startNode(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	_ = l.Close()
+	dir := t.TempDir()
+	res, err := servernode.Init(context.Background(), servernode.InitOptions{Dir: dir, Logger: quiet,
+		Network: server.NetworkParams{Name: "home", NodeName: "n1", OwnerLogin: "alice", Endpoints: []string{"192.0.2.1:4242"},
+			Cidr4: netip.MustParsePrefix("10.87.0.0/16")},
+		NodeConfig: servernode.NodeConfig{Listen: addr, APIEndpoints: []string{"https://" + addr},
+			NebulaSocket: filepath.Join(dir, "neb.sock")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	leader := make(chan struct{})
+	go func() {
+		done <- servernode.RunWith(ctx, dir, servernode.RunOptions{Logger: quiet, OnLeader: func() { close(leader) }})
+	}()
+	select {
+	case <-leader:
+	case err := <-done:
+		t.Fatalf("server: %v", err)
+	case <-time.After(60 * time.Second):
+		t.Fatal("the server node did not become the leader")
+	}
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	return res.JoinText
+}
+
+// fakeDevice is a TUN without the kernel: Read blocks until Close.
+type fakeDevice struct {
+	nets   []netip.Prefix
+	closed chan struct{}
+	once   sync.Once
+}
+
+type blockQueue struct{ d *fakeDevice }
+
+func (q blockQueue) Read() ([]tio.Packet, error) { <-q.d.closed; return nil, io.EOF }
+func (q blockQueue) Write(p []byte) (int, error) { return len(p), nil }
+func (q blockQueue) Close() error                { return nil }
+
+func (d *fakeDevice) Close() error                          { d.once.Do(func() { close(d.closed) }); return nil }
+func (d *fakeDevice) Activate() error                       { return nil }
+func (d *fakeDevice) Networks() []netip.Prefix              { return d.nets }
+func (d *fakeDevice) Name() string                          { return "fake" }
+func (d *fakeDevice) RoutesFor(netip.Addr) routing.Gateways { return nil }
+func (d *fakeDevice) Queues(n int) ([]tio.Queue, error)     { return []tio.Queue{blockQueue{d}}, nil }
+
+// TestCore (plan 28, step 0.10b): the core joins with the Keystore keys, starts Nebula in the process with the TUN,
+// gives the VPN configuration, runs the control loop, and stops.
+func TestCore(t *testing.T) {
+	joinText := startNode(t)
+	p := newFakePlatform(t)
+	c := NewCore(t.TempDir(), p)
+	devices := 0
+	c.factory = func(fd int) overlay.DeviceFactory {
+		return func(_ *config.C, _ *slog.Logger, nets []netip.Prefix, _ int) (overlay.Device, error) {
+			devices++
+			if fd != 42+devices-1 {
+				t.Errorf("device %d: fd %d", devices, fd)
+			}
+			return &fakeDevice{nets: nets, closed: make(chan struct{})}, nil
+		}
+	}
+	if c.Enrolled() {
+		t.Fatal("enrolled before the join")
+	}
+	peek, err := c.Peek(joinText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var info joinInfo
+	if err := json.Unmarshal([]byte(peek), &info); err != nil || info.Network != "home" || len(info.Fingerprint) != 64 {
+		t.Fatalf("peek %s: %v", peek, err)
+	}
+	// Another fingerprint than the one that the user saw: no join.
+	if _, err := c.Join(joinText, "phone", strings.Repeat("0", 64)); err == nil || c.Enrolled() {
+		t.Fatalf("join with another fingerprint: %v", err)
+	}
+	// The gate key/device-p256 opens with the version report of the node (after its election).
+	var joined string
+	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		joined, err = c.Join(joinText, "phone", info.Fingerprint)
+		if err == nil {
+			break
+		}
+		if !strings.Contains(err.Error(), "(no report)") || time.Now().After(deadline) {
+			t.Fatalf("join: %v", err)
+		}
+	}
+	if err := json.Unmarshal([]byte(joined), &info); err != nil || info.State != "active" || info.DeviceID == "" {
+		t.Fatalf("join %s: %v", joined, err)
+	}
+	if !c.Enrolled() || p.aliases() != 1 {
+		t.Fatalf("enrolled %v, %d Keystore keys", c.Enrolled(), p.aliases())
+	}
+
+	vj, err := c.VPNConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v vpnSettings
+	if err := json.Unmarshal([]byte(vj), &v); err != nil || len(v.Addresses) == 0 || !strings.HasPrefix(v.Addresses[0], "10.87.") ||
+		!contains(v.Routes, "10.87.0.0/16") || v.MTU == 0 || len(v.DNS) == 0 {
+		t.Fatalf("vpn %s: %v", vj, err)
+	}
+
+	if err := c.Start(42); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Start(42); err == nil {
+		t.Fatal("a second start")
+	}
+	if !c.neb.running() || devices != 1 {
+		t.Fatalf("nebula running %v, %d devices", c.neb.running(), devices)
+	}
+	if _, err := c.neb.Hostmap(); err != nil {
+		t.Fatal(err)
+	}
+	// The agent loop renews through the underlay API; the status has the certificates.
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		s, err := c.Status()
+		if err == nil && strings.Contains(s, `"deviceName":"phone"`) && strings.Contains(s, "operational") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("status %s: %v", s, err)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	// A new TUN (after Changed).
+	if err := c.Restart(43); err != nil || devices != 2 || !c.neb.running() {
+		t.Fatalf("restart: %v, %d devices", err, devices)
+	}
+	if err := c.neb.Reload(); err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	c.Stop()
+	if c.neb.running() {
+		t.Fatal("nebula runs after Stop")
+	}
+	if err := c.Restart(44); err == nil {
+		t.Fatal("restart after Stop")
+	}
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
