@@ -1206,6 +1206,119 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     "VM test unmanaged: the Nebula of nixpkgs, both ways, renewal, revocation",
 ], size=13)
 
+s = new_slide('Server nodes as participants: releases 0.9.2 and 0.9.4', 'plan 26, ADR-0037')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Releases 0.9.2, 0.9.4'], [
+    ['Policy', 'node:<name> as a source and a destination (0.9.2)'],
+    ['Names', 'devices and server nodes share the names (a gate)'],
+    ['Groups', 'groups of users and of nodes, in the certificates (0.9.2)'],
+    ['DNS', 'the overlay DNS on the host of the node (0.9.4)'],
+    ['Views', 'the nodes in the device list, the TUI and MCP (kind node)'],
+    ['Outbound', 'strict outbound rules, also for a node'],
+], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Decisions (116–119)',
+    'A server node is a host of the network (ADR-0037)',
+    'A grant to a server node is high: a node has a CA key',
+    'The admin gives groups to nodes, as to devices',
+    '!Tested',
+    'VM test dns (a group of the node in its certificate, the DNS on the node)',
+], size=13)
+
+s = new_slide('Gateways and exit nodes on server nodes: release 0.9.5', 'plan 27, ADR-0038')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.9.5'], [
+    ['Gate', 'a gate of the network, off by default; on: critical'],
+    ['Gateway', 'a route with a server node as the gateway (critical)'],
+    ['Exit node', 'an exit node on a server node (critical)'],
+    ['Node', 'routing.json on the node: NAT, forwarding, the site block'],
+    ['Frontends', 'CLI, TUI and MCP (propose_route, propose_exit_node)'],
+], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Decisions (120–123)',
+    'Only behind a gate of the network',
+    'Constrained node CAs (IDEA-0004) are not a condition',
+    'Risk class critical for each such route or exit node',
+    '!Why a gate',
+    'A node that forwards traffic has a larger attack surface, and it has a CA key',
+    '!Tested',
+    'VM test node-routing (with the gate, and without it refused)',
+], size=13)
+
+s = new_slide('The Android client: release 0.10', 'Phase 5, plan 28, ADR-0039')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.10'], [
+    ['Core', 'the Go core (gomobile): Nebula in the process, the client library'],
+    ['Key', 'the signing key in the Android Keystore (P-256, a gate)'],
+    ['Join', 'a QR code (MGJ1:) or a join file'],
+    ['Network', 'VpnService; the DNS of the zone in the TUN; exit nodes'],
+    ['App', 'This device, the exit node, the settings, the account'],
+    ['Delivery', 'a signed APK; F-Droid metadata (draft)'],
+], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Decisions (124–129)',
+    'The client only; Android 13 (API 33) and later',
+    'The device key in the Keystore: P-256 (no Ed25519 there)',
+    'Exit node: the app itself is excluded from the VPN',
+    '!Open',
+    'The exit test on phones',
+    '!Tested',
+    'The emulator test in check: join, tunnel, operational certificate, a name of the zone',
+], size=13)
+
+s = new_slide('The local web GUI: release 0.11', 'Phase 6, plan 29, ADR-0041')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.11'], [
+    ['Server', 'magrathea gui: 127.0.0.1 and ::1, a random port'],
+    ['Pages', 'pages from the Go server; one small script; a strict CSP'],
+    ['Start', 'a single-use secret (60 s) becomes the cookie'],
+    ['Checks', 'the Host (DNS rebinding) and the Origin of each POST'],
+    ['Content', 'This device, add device (QR code), the admin pages of the TUI'],
+    ['Review', 'the review and the step-up of each change; the proposals'],
+], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Decisions (131, 137)',
+    'The pages come from the Go server (ADR-0041)',
+    'All admin views and the client view of the TUI in 0.11',
+    'The GUI adds no control: the node checks each request',
+    '!Tested',
+    'VM test gui: headless Chromium (Selenium): login, add device, approve, policy',
+], size=13)
+
+s = new_slide('Passkeys: release 0.12', 'Phase 6, plan 29')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.12'], [
+    ['Login', 'a passkey alone (user verification required)'],
+    ['Step-up', 'a passkey is also a step-up'],
+    ['Register', 'in the web GUI, with a session and a step-up; a name'],
+    ['CLI', 'magrathea login -webauthn (through the local GUI)'],
+    ['Policy', 'auth.methods; auth.step_up.critical any or webauthn'],
+], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Decisions (133, 138–140)',
+    'RP ID localhost: weaker than a real domain, much stronger than TOTP',
+    'Password and TOTP stay on: the first credentials, the fallback',
+    'Passkeys on Android: Phase 7 (with the public domain)',
+    '!Tested',
+    'VM test gui with the virtual authenticator of WebDriver',
+], size=13)
+
+s = new_slide('Security fixes: release 0.13', 'plan 30, ADR-0042')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.13'], [
+    ['State machine', 'total: a bad entry is rejected; it does not stop the nodes (F15)'],
+    ['Snapshots', 'checkpoints attested by a majority of the voters (F16)'],
+    ['Users', 'the devices of a disabled user are suspended; any is reserved'],
+    ['Decisions', 'owner or admin, step-up; reading needs a role'],
+    ['Local', 'up without links; GUI cookie on a random path; settings group'],
+    ['AI', 'the approval of an MCP proposal needs a factor for it'],
+    ['Checks', 'golangci-lint, govulncheck, fuzzing in check'],
+], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!The review of 0.11.0',
+    '46 findings: 3 high, 24 medium, 19 low',
+    '0.13: groups A and B; 0.14: groups C, D, E',
+    'New checks need all nodes (feature gates)',
+    '!Found on the way',
+    'The restore allocated 1 GiB for 24 bytes: fixed',
+    '!Tested',
+    'Unit and fuzz tests; VM tests up-mode, gui, mcp, settings',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
