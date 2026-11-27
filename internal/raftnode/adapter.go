@@ -10,7 +10,9 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
+	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/raft"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/store"
@@ -39,7 +41,11 @@ type adapter struct {
 	changed chan struct{} // closed and replaced after each applied entry
 
 	beforeApply atomic.Pointer[func()] // tests: a slow state machine
+	log         hclog.Logger           // may be nil
 }
+
+// busyLimit is the time that Apply waits for a locked state database before the node halts (F01).
+const busyLimit = 5 * time.Minute
 
 // notify wakes the waiters of Changed.
 func (a *adapter) notify() {
@@ -81,6 +87,14 @@ func (a *adapter) Apply(l *raft.Log) any {
 		(*f)()
 	}
 	res, err := a.fsm.Apply(context.Background(), l.Index, l.Term, l.Data)
+	// A locked database (F01) is not a fault of the entry or of this node: wait and try again.
+	for start, pause := time.Now(), 50*time.Millisecond; err != nil && fsm.Transient(err) && time.Since(start) < busyLimit; pause = min(2*pause, 2*time.Second) {
+		if a.log != nil {
+			a.log.Warn("the state database is locked: the entry waits", "index", l.Index, "error", err.Error())
+		}
+		time.Sleep(pause)
+		res, err = a.fsm.Apply(context.Background(), l.Index, l.Term, l.Data)
+	}
 	if err != nil {
 		a.halt(err)
 		return response{res: res, err: err}

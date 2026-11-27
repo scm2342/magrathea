@@ -92,7 +92,8 @@ func Open(ctx context.Context, cfg Config) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	ad := &adapter{fsm: cfg.FSM, db: cfg.DB, tmpDir: filepath.Join(base, "tmp"), fatal: make(chan struct{}), changed: make(chan struct{})}
+	ad := &adapter{fsm: cfg.FSM, db: cfg.DB, tmpDir: filepath.Join(base, "tmp"), fatal: make(chan struct{}), changed: make(chan struct{}),
+		log: logger}
 
 	rc := raft.DefaultConfig()
 	rc.LocalID = raft.ServerID(cfg.NodeID)
@@ -339,7 +340,8 @@ func Recover(cfg Config) error {
 	if !exists {
 		return ErrNoState
 	}
-	ad := &adapter{fsm: cfg.FSM, db: cfg.DB, tmpDir: filepath.Join(base, "tmp"), fatal: make(chan struct{}), changed: make(chan struct{})}
+	ad := &adapter{fsm: cfg.FSM, db: cfg.DB, tmpDir: filepath.Join(base, "tmp"), fatal: make(chan struct{}), changed: make(chan struct{}),
+		log: logger}
 	rc := raft.DefaultConfig()
 	rc.LocalID = raft.ServerID(cfg.NodeID)
 	rc.Logger = logger

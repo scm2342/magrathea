@@ -223,6 +223,19 @@ func halts(err error) bool {
 	return false
 }
 
+// Transient reports whether an error of Apply is a lock of the database that ends (F01: another transaction, for
+// example a preview, holds the write lock longer than the busy timeout). The caller tries again.
+func Transient(err error) bool {
+	var se *sqlite.Error
+	if errors.As(err, &se) {
+		switch se.Code() & 0xff {
+		case sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED:
+			return true
+		}
+	}
+	return false
+}
+
 // asRejection returns the rejection in err. A constraint violation of the schema (the second barrier, plans/15)
 // is also a rejection: it is deterministic, and a stop at this entry would stop all nodes.
 func asRejection(err error) *rejection {

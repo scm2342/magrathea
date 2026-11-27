@@ -384,3 +384,33 @@ func TestRestoreOverState(t *testing.T) {
 		t.Errorf("state after the restore differs")
 	}
 }
+
+// TestBusyDatabaseDoesNotHalt (F01 of the security review of 0.11.0): another transaction holds the write lock of
+// the state database longer than the busy timeout (5 s; for example many previews of change sets). The state
+// machine waits and applies the entry; it does not halt the node.
+func TestBusyDatabaseDoesNotHalt(t *testing.T) {
+	n := mustStart(t, t.TempDir(), true, nil)
+	defer n.stop(t)
+	n.apply(t, junk(0))
+	tx, err := n.db.BeginTx(context.Background(), nil) // BEGIN IMMEDIATE: the write lock
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(`UPDATE fsm_state SET applied_index = applied_index`); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(7 * time.Second)
+		tx.Rollback()
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	res, err := n.Apply(ctx, junk(1))
+	if err != nil {
+		t.Fatalf("Apply with a busy database: %v", err)
+	}
+	if !res.Rejected() {
+		t.Fatalf("result %+v", res)
+	}
+	n.apply(t, junk(2)) // the node goes on
+}

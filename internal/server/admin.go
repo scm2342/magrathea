@@ -326,7 +326,7 @@ func (c *changeService) PreviewChangeSet(ctx context.Context, req *connect.Reque
 		}
 		return connect.NewResponse(&apiv1.PreviewChangeSetResponse{BaseRevision: rev, Effects: &apiv1.Effects{}}), nil
 	}
-	rv, err := fsm.Preview(ctx, s.cfg.State, user, req.Msg.GetOperations(), s.cfg.Now().UnixMilli())
+	rv, err := s.preview(ctx, user, req.Msg.GetOperations(), s.cfg.Now().UnixMilli())
 	var pe *fsm.PreviewError
 	if errors.As(err, &pe) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(pe.Reason))
@@ -543,7 +543,7 @@ func (s *Server) getChangeSet(ctx context.Context, id string, review bool) (*api
 		if err := proto.Unmarshal(resp.ChangeSet.GetBody(), cs); err != nil {
 			return nil, err
 		}
-		rv, err := fsm.Preview(ctx, s.cfg.State, cs.GetAuthorUserId(), cs.GetOperations(), s.cfg.Now().UnixMilli())
+		rv, err := s.preview(ctx, cs.GetAuthorUserId(), cs.GetOperations(), s.cfg.Now().UnixMilli())
 		if err != nil {
 			return nil, err
 		}
@@ -695,4 +695,19 @@ func (s *Server) ownerOfCaller(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return sess.GetUserId(), nil
+}
+
+// maxPreviews is the number of parallel previews of change sets (F01): a preview holds the write lock of the state
+// database (it runs the operations and rolls them back), and the state machine waits for it.
+const maxPreviews = 2
+
+// preview is fsm.Preview with a limit of parallel calls; a call waits for a free place until its deadline.
+func (s *Server) preview(ctx context.Context, author string, ops []*raftv1.Operation, nowMs int64) (*fsm.Review, error) {
+	select {
+	case s.previews <- struct{}{}:
+	case <-ctx.Done():
+		return nil, connect.NewError(connect.CodeResourceExhausted, errors.New("too many previews at the same time; try again"))
+	}
+	defer func() { <-s.previews }()
+	return fsm.Preview(ctx, s.cfg.State, author, ops, nowMs)
 }

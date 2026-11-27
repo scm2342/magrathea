@@ -19,8 +19,10 @@ follow the recommendation of the review to stop the work on features; the fixes 
   are refused before the feature gate; integer ranges are checked. Done: only ErrUnknownCommand, a cancelled
   context and the SQLite errors of the storage, the memory and the locks halt; each other error and a panic of a
   handler is a rejection ("internal error"); a known operation with the wrong wire type is refused.
-- [ ] F01: parallel previews take the write lock; SQLITE_BUSY halts the state machine. A read-only handle for the
-  previews and the reads; SQLITE_BUSY in Apply is retried.
+- [x] F01: parallel previews take the write lock; SQLITE_BUSY halts the state machine. A read-only handle for the
+  previews and the reads; SQLITE_BUSY in Apply is retried. Done otherwise: a preview runs the operations and
+  rolls them back, thus it needs the write lock (no read-only handle); at most 2 previews run at the same time, and
+  the state machine waits for a locked database (up to 5 minutes, with a warning in the log) instead of halting.
 - [ ] F16 (high): a Raft snapshot is restored without a check. The receiver checks the manifest chain against the
   network fingerprint and refuses a chain that does not extend its own.
 - [ ] F34 (high): a disabled user keeps working devices. The renewal refuses the devices of a disabled owner, and

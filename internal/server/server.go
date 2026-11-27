@@ -89,6 +89,7 @@ type Server struct {
 	totpSteps map[string]uint64 // last accepted TOTP step for each credential, before the replication
 
 	webauthnUsed usedChallenges // the passkey challenges that this node accepted (plans/29)
+	previews     chan struct{}  // the places of the parallel previews (F01)
 
 	limits  *limiters
 	metrics *metrics
@@ -130,7 +131,8 @@ func New(cfg Config) (*Server, error) {
 		limits = *cfg.Limits
 	}
 	s := &Server{cfg: cfg, signer: sign.NewEd25519Signer(cfg.NodeKey), verifier: v, log: cfg.Logger,
-		totpSteps: map[string]uint64{}, limits: newLimiters(limits), logKick: make(chan struct{}, 1)}
+		totpSteps: map[string]uint64{}, limits: newLimiters(limits), logKick: make(chan struct{}, 1),
+		previews: make(chan struct{}, maxPreviews)}
 	reg := cfg.Registry
 	if reg == nil {
 		reg = prometheus.NewRegistry()
