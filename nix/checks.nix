@@ -12,7 +12,8 @@
           checkPhase = ''
             runHook preCheck
             go vet ./...
-            go test ./...
+            # internal/admin runs about 6 minutes alone; the VM tests of check run at the same time.
+            go test -timeout 30m ./...
             runHook postCheck
           '';
           installPhase = "touch $out";
@@ -51,15 +52,15 @@
           installPhase = "touch $out";
         });
         # A short run of the fuzz targets (plan 30): the commands of the state machine and the snapshot restore. The
-        # seeds also run in go-test.
+        # seeds also run in go-test. Two workers: the other checks run at the same time.
         fuzz = config.packages.magrathea.overrideAttrs (old: {
           pname = "magrathea-fuzz";
           doCheck = true;
           checkPhase = ''
             runHook preCheck
-            go test -run XXX -fuzz "^FuzzApply$" -fuzztime 30s ./internal/fsm
-            go test -run XXX -fuzz FuzzApplyEntry -fuzztime 15s ./internal/fsm
-            go test -run XXX -fuzz "^FuzzRestore$" -fuzztime 30s ./internal/raftnode
+            go test -run XXX -parallel 2 -fuzz "^FuzzApply$" -fuzztime 30s ./internal/fsm
+            go test -run XXX -parallel 2 -fuzz FuzzApplyEntry -fuzztime 15s ./internal/fsm
+            go test -run XXX -parallel 2 -fuzz "^FuzzRestore$" -fuzztime 30s ./internal/raftnode
             runHook postCheck
           '';
           installPhase = "touch $out";
