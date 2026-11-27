@@ -1021,7 +1021,7 @@ s = new_slide("Security (1/2): infrastructure", "always on the agenda")
 table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Threat", "Countermeasure", "State"], [
     ["Attacker gets access to a node / CA key", "One CA for each node. Remove it from the bundle. Later: TPM/HSM.", "Phase 3"],
     ["Unauthorized node joins the cluster", "Signed cluster manifest with a version (offline root by default).", "Phase 1 ✓"],
-    ["Compromised node forges admin changes", "Change sets signed by users; the FSM verifies them (ADR-0027).", "Phase 1 ✓"],
+    ["Compromised node forges admin changes", "Change sets signed by users; the FSM verifies them (ADR-0027). Snapshots: checkpoints attested by the voters (ADR-0042).", "0.13 ✓"],
     ["False API caller", "Request signature with the device key, replay check, overlay source check.", "Phase 1 ✓"],
     ["Admin error or stolen admin account", "Revisions, rollback, audit log, TOTP (Phase 1). Risk classes, four-eyes later.", "partly"],
     ["Change of the audit history", "Hash chain of the revisions.", "Phase 1 ✓"],
@@ -1039,7 +1039,7 @@ table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Threat", "Countermeasure", "State"]
     ["Join link from an attacker", "Confirmation with the network fingerprint in the CLI. Never automatic.", "Phase 1 ✓"],
     ["Malicious client or user override", "No control on the client: certificates, gateways, other hosts (ADR-0014).", "accepted"],
     ["False DNS answers in the overlay", "Answers only from Nebula IPs of known DNS hosts.", "Phase 2"],
-    ["Prompt injection through MCP", "MCP only proposes. A human approves the diff from Magrathea in a Magrathea UI.", "accepted"],
+    ["Prompt injection through MCP", "MCP only proposes. A human approves the diff, with a step-up for this change set (0.13).", "0.13 ✓"],
     ["Secrets go to the LLM provider", "Keys and tokens never go through MCP. Admin can hide fields.", "accepted"],
     ["Abuse of the debug mode", "Opt-in by the user, time limit, read-only, visible queries, audit log.", "accepted"],
     ["Device with only a bootstrap certificate", "Only the agent API (server check) and the API port (firewall).", "Phase 1 ✓"],
@@ -1279,6 +1279,7 @@ rows = [
     ["0039", "Android client foundations", "Accepted"],
     ["0040", "Patches of Nebula in third_party", "Accepted"],
     ["0041", "Web GUI: pages from the Go server", "Accepted"],
+    ["0042", "Snapshots: checkpoints attested by the voters", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1286,7 +1287,7 @@ col_w = (W - 2 * MARGIN - Inches(0.2) * (ncol - 1)) / ncol
 for i in range(ncol):
     part = rows[i * per:(i + 1) * per]
     table(s, MARGIN + i * (col_w + Inches(0.2)), BODY_TOP, col_w, ["ADR", "Title", "Status"], part,
-          [0.55, 2.6, 0.95], size=9, row_h=0.4,
+          [0.55, 2.6, 0.95], size=9, row_h=0.37,
           highlight={j: (TEAL_LIGHT if r[2] == "Accepted" else SAND_LIGHT) for j, r in enumerate(part)})
 
 # 17 Open questions
@@ -1301,6 +1302,7 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "Routers: OpenWrt, size, packages (64)",
     "Which package hosting service (17)",
     "Report the Nebula flaw upstream (130)",
+    "A process with the session file uses the CLI itself (141, plan 30)",
     "!Ideas",
     "15 ideas in ideas/ (ADR-0031)",
     "!Phases 5 and 6 (plans 28, 29)",
@@ -1323,7 +1325,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 6 (GUI, passkeys)", "releases 0.2 to 0.12"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 6, security fixes", "releases 0.2 to 0.13"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1334,7 +1336,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.9: unmanaged Nebula clients behind a gate; 0.9.2–0.9.5: server nodes as participants (node:, groups, DNS,"
     " views, gateway and exit node behind a gate); groups of users",
     "0.10: the Android app: Go core (gomobile), Keystore key, VPN, DNS in the core, QR join, settings, account",
-    "0.11: the web GUI (magrathea gui); 0.12: passkeys",
+    "0.11: the web GUI (magrathea gui); 0.12: passkeys; 0.13: the fixes of the security review",
     "VM tests (e2e, resilience, cluster, …), an Android emulator, a browser",
     "Release: 11 Linux tarballs, minisign, the Android APK; NixOS module; magrathea install / up",
 ], size=12)
@@ -1345,7 +1347,8 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 3 exit test: a cluster of 3 nodes on a real network.",
     "Phase 4 exit test: an office LAN and an exit node on a real network.",
     "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
-    "Phase 6 (plan 29): 0.13 Android admin, debug mode, auto-restricted.",
+    "0.13 (plan 30): the fixes of the security review: groups A and B, lint, govulncheck, fuzzing.",
+    "0.14 (plan 29): Android admin, debug mode, auto-restricted.",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
     "Linux and Android (client); CLI, TUI, web GUI and MCP",
