@@ -2,17 +2,20 @@ package mobile
 
 import (
 	"context"
+	"encoding/base32"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/servernode"
 	"github.com/slackhq/nebula/config"
@@ -185,6 +188,50 @@ func TestCore(t *testing.T) {
 	}
 	if p.changed.Load() == before {
 		t.Fatal("no Changed after the new MTU")
+	}
+	// The credentials and the login of the owner (plans/13).
+	who, err := c.WhoAmI()
+	if err != nil || !strings.Contains(who, `"login":"alice"`) || strings.Contains(who, `"hasCredentials":true`) {
+		t.Fatalf("whoami %s: %v", who, err)
+	}
+	tj, err := c.NewTOTP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var acct totpAccount
+	if err := json.Unmarshal([]byte(tj), &acct); err != nil || !strings.HasPrefix(acct.URI, "otpauth://totp/") {
+		t.Fatalf("totp %s: %v", tj, err)
+	}
+	seed, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(acct.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.SetCredentials("setup", "short", "000000"); err == nil {
+		t.Fatal("a short password")
+	}
+	const password = "a long password of alice"
+	cj, err := c.SetCredentials("setup", password, credential.TOTPCode(seed, credential.TOTPStep(time.Now())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var codes []string
+	if err := json.Unmarshal([]byte(cj), &codes); err != nil || len(codes) == 0 {
+		t.Fatalf("recovery codes %s: %v", cj, err)
+	}
+	if err := c.Login("a wrong password", "", codes[0]); err == nil {
+		t.Fatal("a login with a wrong password")
+	}
+	if err := c.Login(password, "", codes[0]); err != nil {
+		t.Fatalf("login with a recovery code: %v", err)
+	}
+	if who, err = c.WhoAmI(); err != nil || !strings.Contains(who, `"session":`) {
+		t.Fatalf("whoami after the login %s: %v", who, err)
+	}
+	if err := c.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(c.sessionPath()); !os.IsNotExist(err) {
+		t.Fatalf("the session file after the logout: %v", err)
 	}
 	// A new TUN (after Changed).
 	if err := c.Restart(43); err != nil || devices != 2 || !c.neb.running() {

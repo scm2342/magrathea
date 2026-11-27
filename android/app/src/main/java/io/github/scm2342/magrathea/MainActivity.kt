@@ -57,11 +57,12 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
                     var enrolled by remember { mutableStateOf(app.core.enrolled()) }
-                    var settings by remember { mutableStateOf(false) }
+                    var screen by remember { mutableStateOf("device") }
                     when {
                         !enrolled -> JoinScreen(app, shared) { enrolled = true }
-                        settings -> SettingsScreen(app) { settings = false }
-                        else -> DeviceScreen(app) { settings = true }
+                        screen == "settings" -> SettingsScreen(app) { screen = "device" }
+                        screen == "account" -> AccountScreen(app) { screen = "device" }
+                        else -> DeviceScreen(app) { screen = it }
                     }
                 }
             }
@@ -162,7 +163,7 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
 }
 
 @Composable
-fun DeviceScreen(app: MagratheaApp, onSettings: () -> Unit) {
+fun DeviceScreen(app: MagratheaApp, open: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<JSONObject?>(null) }
@@ -195,7 +196,8 @@ fun DeviceScreen(app: MagratheaApp, onSettings: () -> Unit) {
             Text("${s.optString("deviceName")} in ${s.optString("networkName")} (${s.optString("deviceState")})")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onSettings) { Text("Settings") }
+            OutlinedButton(onClick = { open("settings") }) { Text("Settings") }
+            OutlinedButton(onClick = { open("account") }) { Text("Account") }
             if (!running) {
                 Button(onClick = {
                     val i = VpnService.prepare(context)

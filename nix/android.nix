@@ -370,10 +370,18 @@
               adb shell appops set io.github.scm2342.magrathea ACTIVATE_VPN allow
               test() { adb shell am start -W -n io.github.scm2342.magrathea/.TestActivity "$@" > /dev/null; }
 
-              test --es mode join --es join "$(base64 -w0 $srv/owner.mgjoin)" --es name phone
-              for i in $(seq 60); do
-                adb logcat -d -s Magrathea | grep -q "test: \(joined\|failed\)" && break
-                sleep 1
+              # The user-mode network of the emulator can lose a TCP connect: then the join tries again (a connect
+              # that failed did not reach the server, so the token of the owner is not used).
+              for try in 1 2 3; do
+                adb logcat -c
+                test --es mode join --es join "$(base64 -w0 $srv/owner.mgjoin)" --es name phone
+                for i in $(seq 90); do
+                  adb logcat -d -s Magrathea | grep -q "test: \(joined\|failed\)" && break
+                  sleep 1
+                done
+                adb logcat -d -s Magrathea | grep -q "test: joined" && break
+                adb logcat -d -s Magrathea | grep "test: failed" | grep -q "dial tcp" || break
+                echo "join: a TCP connect failed (try $try)"
               done
               adb logcat -d -s Magrathea | grep "test: joined" || fail "the join"
 

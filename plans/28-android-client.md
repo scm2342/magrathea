@@ -76,6 +76,9 @@ The second platform (ADR-0013): an Android app with the Nebula core and the agen
   (`android-emulator`: a server node in the sandbox, the join, the tunnel, the operational certificate, a name of
   the zone). The QR code: CameraX and ZXing core (Apache 2.0; no Play services); the camera only for the scan.
   The settings (plans/24): the effective values, the overrides of the user (strings without quotes, lists with
-  commas), the advanced mode with the warning; the rule of the administrator decides. Open: the login.
+  commas), the advanced mode with the warning; the rule of the administrator decides. The account (plans/13): the
+  first credentials (the TOTP secret through the otpauth: link of the authenticator app, or typed), the login
+  with a TOTP or a recovery code, the logout, new recovery codes; the session is in the app storage, bound to the
+  device key and to the operating-system user `android`.
 - 0.10d: the Nix build, the emulator test in `check`, the F-Droid metadata and the signing of the APK, the
   documentation, release 0.10.0.

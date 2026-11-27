@@ -39,8 +39,9 @@ type Core struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 
-	vpnMu   sync.Mutex // refresh runs also under mu (Start, Restart)
-	lastVPN string
+	vpnMu    sync.Mutex // refresh runs also under mu (Start, Restart)
+	lastVPN  string
+	totpSeed []byte // NewTOTP, until SetCredentials
 	// factory makes the device of a TUN file descriptor (tests: a device without a kernel TUN).
 	factory func(fd int) overlay.DeviceFactory
 }
