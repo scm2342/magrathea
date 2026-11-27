@@ -85,6 +85,7 @@ func commands() *command {
 		leaf("help", func(_ *flag.FlagSet, x cmdIO) func() int {
 			return func() int { usage(x.stdout); return 0 }
 		}),
+		rootCommand(),
 		completionCommand(),
 		{name: "__complete", hidden: true, raw: true, setup: completeMain},
 	}
@@ -121,6 +122,7 @@ Commands:
   gui       the local web GUI in the browser (on localhost only): this device, add a device
   mcp       the MCP server for an AI tool through stdio (-local: only this device, without a login)
   monitor   the telemetry of all server nodes: logs, top, serve (Prometheus)
+  root      init|pub|sign: the offline root key on the machine of the admin (not on a server node)
   completion bash|zsh|fish: print the shell completion script (for example: source <(magrathea completion bash))
   version   print the version
 `)

@@ -136,6 +136,21 @@ message ManifestFreshness {
   int64 time_ms = 4;
 }
 
+// The detached signing with the offline root (ADR-0044, F10): a command writes a RootRequest (text "MGR1:" and
+// base64url), `magrathea root sign` on the machine with the root writes a RootSignature ("MGS1:"), and the command
+// reads it. The root key never goes to a server node.
+message RootRequest {
+  uint32 version = 1;
+  string purpose = 2; // the purpose of the signature (for example "manifest", "node-cert", "break-glass")
+  bytes body = 3; // the signed body
+  bytes root_key_id = 4; // the key ID of the root that must sign
+}
+message RootSignature {
+  uint32 version = 1;
+  bytes request_hash = 2; // SHA-256 of the RootRequest (protobuf)
+  Signature signature = 3;
+}
+
 // Session (plans/13, plans/16). Signed by the node key of the issuer (purpose "session").
 message Session {
   uint32 version = 1;

@@ -138,9 +138,10 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
   admin commands). Thus one detached signer for all of them: it writes the message into a request file and waits
   for the signature file; `magrathea root sign <request>` on the machine with the root shows the purpose and the
   content (for a manifest: its version, nodes and root), asks, and writes the signature. Steps: F10a `root init`,
-  `root sign` and the detached signer; F10b `server init -root-pub` and `server recover -root-pub` (`-root-key` on
-  a node only with `-root-on-node`); F10c `-root-detached` for the admin commands; F10d the rotation (the old and
-  the new root sign the manifest; feature gate).
+  `root sign` and the detached signer (done: `internal/rootsign`, `magrathea root init|pub|sign`; `change show`
+  prints the hash that a break-glass approval signs); F10b `server init -root-pub` and `server recover -root-pub`
+  (`-root-key` on a node only with `-root-on-node`); F10c `-root-detached` for the admin commands; F10d the
+  rotation (the old and the new root sign the manifest; feature gate).
 - [ ] F11: the rotation of the node CAs (plan 08: six months before the end), a rotation of the node key, an alert
   before the end; separate keys for the TLS identity, the API signatures and the manifest votes.
 - [ ] F12, F29 (ADR-0045): `magrathea signer`, systemd credentials, the sandbox of all units, the helpers with full

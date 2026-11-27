@@ -1,0 +1,70 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/scm2342/magrathea/internal/rootsign"
+	"github.com/scm2342/magrathea/internal/sign"
+)
+
+// TestRootCommands (ADR-0044, F10): root init makes the key and prints its public key; root sign shows a request,
+// asks, and writes a signature that the detached flow accepts.
+func TestRootCommands(t *testing.T) {
+	dir := t.TempDir()
+	key, pass := filepath.Join(dir, "root.key"), filepath.Join(dir, "pass")
+	if err := os.WriteFile(pass, []byte("correct horse battery staple\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := run([]string{"root", "init", "-out", key, "-passphrase-file", pass}, &out, &errb); code != 0 {
+		t.Fatalf("init: %d %s", code, errb.String())
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	pub, err := rootsign.ParsePublicKey(lines[len(lines)-1])
+	if err != nil {
+		t.Fatalf("init output %q: %v", out.String(), err)
+	}
+	if code := run([]string{"root", "init", "-out", key, "-passphrase-file", pass}, &out, &errb); code == 0 {
+		t.Error("init over an existing key")
+	}
+	out.Reset()
+	if code := run([]string{"root", "pub", "-root-key", key, "-root-passphrase-file", pass}, &out, &errb); code != 0 ||
+		strings.TrimSpace(out.String()) != rootsign.PublicKeyText(pub) {
+		t.Fatalf("pub: %d %q", code, out.String())
+	}
+
+	msg := sign.Message(sign.PurposeNodeCert, []byte("the node certificate"))
+	req, err := rootsign.NewRequest(pub, msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqFile := filepath.Join(dir, "root-request-1.mgroot")
+	if err := os.WriteFile(reqFile, []byte(req), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	saved := stdin
+	defer func() { stdin = saved }()
+	stdin = strings.NewReader("n\n")
+	out.Reset()
+	if code := run([]string{"root", "sign", "-root-key", key, "-root-passphrase-file", pass, reqFile}, &out, &errb); code == 0 {
+		t.Fatal("signed without a yes")
+	}
+	if !strings.Contains(out.String(), "Purpose: node-cert") {
+		t.Errorf("no description: %q", out.String())
+	}
+	stdin = strings.NewReader("y\n")
+	if code := run([]string{"root", "sign", "-root-key", key, "-root-passphrase-file", pass, reqFile}, &out, &errb); code != 0 {
+		t.Fatalf("sign: %s", errb.String())
+	}
+	sigText, err := os.ReadFile(reqFile + ".sig")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rootsign.Check(req, string(sigText), pub); err != nil {
+		t.Fatal(err)
+	}
+}

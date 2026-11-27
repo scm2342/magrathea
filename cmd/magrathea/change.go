@@ -259,6 +259,9 @@ func showChangeSet(ctx context.Context, c *admin.Client, id string, stdout io.Wr
 	fmt.Fprintf(stdout, "Change set %s, %s, by %s, base revision %d, expires %s\n", cs.GetId(),
 		strings.ToLower(strings.TrimPrefix(g.GetState().String(), "CHANGE_SET_STATE_")), cs.GetAuthorUserId(),
 		cs.GetBaseRevision(), time.UnixMilli(cs.GetExpiresMs()).UTC().Format(time.RFC3339))
+	// The hash that an approval signs (also a break-glass approval of the offline root, ADR-0044).
+	h := sha256.Sum256(g.GetChangeSet().GetBody())
+	fmt.Fprintf(stdout, "Hash: %x\n", h)
 	if o := cs.GetOrigin(); o != "" {
 		fmt.Fprintf(stdout, "Origin: %q (set by the client, not verified)\n", o)
 	}

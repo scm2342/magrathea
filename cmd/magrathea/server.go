@@ -107,29 +107,8 @@ func serverInit(fs *flag.FlagSet, x cmdIO) func() int {
 			if *rootFile == "" {
 				return fail("-root-key <file> is necessary (or -no-offline-root)")
 			}
-			if _, err := os.Stat(*rootFile); err == nil {
-				return fail("%s exists", *rootFile)
-			}
-			// Before the passphrase: can this user write the key there?
-			probe, err := os.OpenFile(*rootFile+".tmp", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+			priv, err := makeRootKey(*rootFile, *passFile, stdin, stderr)
 			if err != nil {
-				return fail("can not write the root key: %v", err)
-			}
-			probe.Close()
-			os.Remove(*rootFile + ".tmp")
-			pass, err := readPassphrase(*passFile, stdin, stderr)
-			if err != nil {
-				return fail("%v", err)
-			}
-			_, priv, err := ed25519.GenerateKey(rand.Reader)
-			if err != nil {
-				return fail("%v", err)
-			}
-			enc, err := rootkey.Encrypt(priv, pass, 0)
-			if err != nil {
-				return fail("%v", err)
-			}
-			if err := generation.WriteFileAtomic(*rootFile, enc, 0o600); err != nil {
 				return fail("%v", err)
 			}
 			params.Root = sign.NewEd25519Signer(priv)
@@ -396,4 +375,31 @@ func serverRejoin(fs *flag.FlagSet, x cmdIO) func() int {
 			"local queues and issue logs go to the cluster.")
 		return 0
 	}
+}
+
+// makeRootKey makes the offline root key in file (encrypted with a passphrase, mode 0600). file must not exist.
+func makeRootKey(file, passFile string, stdin io.Reader, stderr io.Writer) (ed25519.PrivateKey, error) {
+	if _, err := os.Stat(file); err == nil {
+		return nil, fmt.Errorf("%s exists", file)
+	}
+	// Before the passphrase: can this user write the key there?
+	probe, err := os.OpenFile(file+".tmp", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("can not write the root key: %w", err)
+	}
+	probe.Close()
+	os.Remove(file + ".tmp")
+	pass, err := readPassphrase(passFile, stdin, stderr)
+	if err != nil {
+		return nil, err
+	}
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	enc, err := rootkey.Encrypt(priv, pass, 0)
+	if err != nil {
+		return nil, err
+	}
+	return priv, generation.WriteFileAtomic(file, enc, 0o600)
 }

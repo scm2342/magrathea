@@ -1080,6 +1080,137 @@ func (x *ManifestFreshness) GetTimeMs() int64 {
 	return 0
 }
 
+// The detached signing with the offline root (ADR-0044, F10): a command writes a RootRequest (text "MGR1:" and
+// base64url), `magrathea root sign` on the machine with the root writes a RootSignature ("MGS1:"), and the command
+// reads it. The root key never goes to a server node.
+type RootRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	Purpose       string                 `protobuf:"bytes,2,opt,name=purpose,proto3" json:"purpose,omitempty"`                        // the purpose of the signature (for example "manifest", "node-cert", "break-glass")
+	Body          []byte                 `protobuf:"bytes,3,opt,name=body,proto3" json:"body,omitempty"`                              // the signed body
+	RootKeyId     []byte                 `protobuf:"bytes,4,opt,name=root_key_id,json=rootKeyId,proto3" json:"root_key_id,omitempty"` // the key ID of the root that must sign
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RootRequest) Reset() {
+	*x = RootRequest{}
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RootRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RootRequest) ProtoMessage() {}
+
+func (x *RootRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RootRequest.ProtoReflect.Descriptor instead.
+func (*RootRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *RootRequest) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *RootRequest) GetPurpose() string {
+	if x != nil {
+		return x.Purpose
+	}
+	return ""
+}
+
+func (x *RootRequest) GetBody() []byte {
+	if x != nil {
+		return x.Body
+	}
+	return nil
+}
+
+func (x *RootRequest) GetRootKeyId() []byte {
+	if x != nil {
+		return x.RootKeyId
+	}
+	return nil
+}
+
+type RootSignature struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	RequestHash   []byte                 `protobuf:"bytes,2,opt,name=request_hash,json=requestHash,proto3" json:"request_hash,omitempty"` // SHA-256 of the RootRequest (protobuf)
+	Signature     *Signature             `protobuf:"bytes,3,opt,name=signature,proto3" json:"signature,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RootSignature) Reset() {
+	*x = RootSignature{}
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RootSignature) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RootSignature) ProtoMessage() {}
+
+func (x *RootSignature) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RootSignature.ProtoReflect.Descriptor instead.
+func (*RootSignature) Descriptor() ([]byte, []int) {
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *RootSignature) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *RootSignature) GetRequestHash() []byte {
+	if x != nil {
+		return x.RequestHash
+	}
+	return nil
+}
+
+func (x *RootSignature) GetSignature() *Signature {
+	if x != nil {
+		return x.Signature
+	}
+	return nil
+}
+
 // Session (plans/13, plans/16). Signed by the node key of the issuer (purpose "session").
 type Session struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1103,7 +1234,7 @@ type Session struct {
 
 func (x *Session) Reset() {
 	*x = Session{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[11]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1115,7 +1246,7 @@ func (x *Session) String() string {
 func (*Session) ProtoMessage() {}
 
 func (x *Session) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[11]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1128,7 +1259,7 @@ func (x *Session) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Session.ProtoReflect.Descriptor instead.
 func (*Session) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{11}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Session) GetVersion() uint32 {
@@ -1230,7 +1361,7 @@ type RotateDeviceKeys struct {
 
 func (x *RotateDeviceKeys) Reset() {
 	*x = RotateDeviceKeys{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[12]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1242,7 +1373,7 @@ func (x *RotateDeviceKeys) String() string {
 func (*RotateDeviceKeys) ProtoMessage() {}
 
 func (x *RotateDeviceKeys) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[12]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1255,7 +1386,7 @@ func (x *RotateDeviceKeys) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateDeviceKeys.ProtoReflect.Descriptor instead.
 func (*RotateDeviceKeys) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{12}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RotateDeviceKeys) GetVersion() uint32 {
@@ -1405,7 +1536,16 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12/\n" +
 	"\x13network_fingerprint\x18\x02 \x01(\fR\x12networkFingerprint\x12)\n" +
 	"\x10manifest_version\x18\x03 \x01(\x04R\x0fmanifestVersion\x12\x17\n" +
-	"\atime_ms\x18\x04 \x01(\x03R\x06timeMs\"\xff\x02\n" +
+	"\atime_ms\x18\x04 \x01(\x03R\x06timeMs\"u\n" +
+	"\vRootRequest\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12\x18\n" +
+	"\apurpose\x18\x02 \x01(\tR\apurpose\x12\x12\n" +
+	"\x04body\x18\x03 \x01(\fR\x04body\x12\x1e\n" +
+	"\vroot_key_id\x18\x04 \x01(\fR\trootKeyId\"\x88\x01\n" +
+	"\rRootSignature\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12!\n" +
+	"\frequest_hash\x18\x02 \x01(\fR\vrequestHash\x12:\n" +
+	"\tsignature\x18\x03 \x01(\v2\x1c.magrathea.sign.v1.SignatureR\tsignature\"\xff\x02\n" +
 	"\aSession\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +
@@ -1448,7 +1588,7 @@ func file_magrathea_sign_v1_sign_proto_rawDescGZIP() []byte {
 }
 
 var file_magrathea_sign_v1_sign_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(Algorithm)(0),            // 0: magrathea.sign.v1.Algorithm
 	(ManifestNode_Role)(0),    // 1: magrathea.sign.v1.ManifestNode.Role
@@ -1463,8 +1603,10 @@ var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(*WebAuthnChallenge)(nil), // 10: magrathea.sign.v1.WebAuthnChallenge
 	(*StateAttestation)(nil),  // 11: magrathea.sign.v1.StateAttestation
 	(*ManifestFreshness)(nil), // 12: magrathea.sign.v1.ManifestFreshness
-	(*Session)(nil),           // 13: magrathea.sign.v1.Session
-	(*RotateDeviceKeys)(nil),  // 14: magrathea.sign.v1.RotateDeviceKeys
+	(*RootRequest)(nil),       // 13: magrathea.sign.v1.RootRequest
+	(*RootSignature)(nil),     // 14: magrathea.sign.v1.RootSignature
+	(*Session)(nil),           // 15: magrathea.sign.v1.Session
+	(*RotateDeviceKeys)(nil),  // 16: magrathea.sign.v1.RotateDeviceKeys
 }
 var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	0, // 0: magrathea.sign.v1.Signature.algorithm:type_name -> magrathea.sign.v1.Algorithm
@@ -1473,11 +1615,12 @@ var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	3, // 3: magrathea.sign.v1.SignedDescriptor.node_cert:type_name -> magrathea.sign.v1.Signed
 	8, // 4: magrathea.sign.v1.Manifest.nodes:type_name -> magrathea.sign.v1.ManifestNode
 	1, // 5: magrathea.sign.v1.ManifestNode.role:type_name -> magrathea.sign.v1.ManifestNode.Role
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	2, // 6: magrathea.sign.v1.RootSignature.signature:type_name -> magrathea.sign.v1.Signature
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_sign_v1_sign_proto_init() }
@@ -1491,7 +1634,7 @@ func file_magrathea_sign_v1_sign_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_sign_v1_sign_proto_rawDesc), len(file_magrathea_sign_v1_sign_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   13,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

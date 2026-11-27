@@ -1,0 +1,110 @@
+package rootsign
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
+)
+
+func TestSignAndCheck(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	_, other, _ := ed25519.GenerateKey(rand.Reader)
+	body, _ := proto.Marshal(&signv1.Manifest{Version: 3, NetworkId: "net_x", RootPubkey: pub,
+		Nodes: []*signv1.ManifestNode{{Name: "n1", Role: signv1.ManifestNode_ROLE_VOTER, Endpoints: []string{"192.0.2.1:4242"}}}})
+	msg := sign.Message(sign.PurposeManifest, body)
+	req, err := NewRequest(pub, msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := ParseRequest(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	desc := strings.Join(Describe(r), "\n")
+	if !strings.Contains(desc, "manifest version 3") || !strings.Contains(desc, "n1") {
+		t.Errorf("describe:\n%s", desc)
+	}
+	if _, err := Sign(r, other); err == nil {
+		t.Error("signed with another root")
+	}
+	sigText, err := Sign(r, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, err := Check(req, sigText, pub)
+	if err != nil || !ed25519.Verify(pub, msg, sig) {
+		t.Fatalf("check: %v", err)
+	}
+	// A signature for another request.
+	req2, _ := NewRequest(pub, sign.Message(sign.PurposeBreakGlass, []byte("x")))
+	if _, err := Check(req2, sigText, pub); err == nil {
+		t.Error("a signature of another request is valid")
+	}
+	if k, err := ParsePublicKey(PublicKeyText(pub)); err != nil || !k.Equal(pub) {
+		t.Errorf("public key text: %v", err)
+	}
+	if _, err := ParsePublicKey("garbage"); err == nil {
+		t.Error("garbage is a public key")
+	}
+}
+
+// signer answers the questions of Detached: it signs the newest request file in dir and gives the path of the
+// signature file.
+type signer struct {
+	dir  string
+	priv ed25519.PrivateKey
+	t    *testing.T
+	buf  []byte
+}
+
+func (s *signer) Read(p []byte) (int, error) {
+	if len(s.buf) == 0 {
+		files, _ := filepath.Glob(filepath.Join(s.dir, "root-request-*.mgroot"))
+		last := files[len(files)-1]
+		text, _ := os.ReadFile(last)
+		r, err := ParseRequest(string(text))
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		sigText, err := Sign(r, s.priv)
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		out := last + ".sig"
+		if err := os.WriteFile(out, []byte(sigText), 0o600); err != nil {
+			s.t.Fatal(err)
+		}
+		s.buf = []byte(out + "\n")
+	}
+	n := copy(p, s.buf)
+	s.buf = s.buf[n:]
+	return n, nil
+}
+
+// TestDetached: the detached signer makes the same signatures as the key, for two messages in a row (server init:
+// the manifest and the node certificate).
+func TestDetached(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	dir := t.TempDir()
+	var out strings.Builder
+	d := &Detached{Pub: pub, Dir: dir, In: &signer{dir: dir, priv: priv, t: t}, Out: &out}
+	for _, body := range []string{"first", "second"} {
+		s, err := sign.Sign(sign.PurposeNodeCert, []byte(body), d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := sign.VerifyAll(sign.PurposeNodeCert, s, d.Public()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !strings.Contains(out.String(), "magrathea root sign") {
+		t.Errorf("no instructions: %q", out.String())
+	}
+}

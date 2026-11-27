@@ -36,6 +36,22 @@ curl -sk https://127.0.0.1:4242/healthz
 Copy `owner.mgjoin` to the first device of the owner, and write down the network fingerprint. Then join the
 device ([Join a device](../user/join.md)) and set the credentials ([Your account](../user/account.md)).
 
+## The offline root key on your own machine (release 0.14)
+
+The offline root key confirms the server nodes of the network. From release 0.14, make it on the machine of the
+admin, not on a server node, and sign the requests of the root there:
+
+```sh
+magrathea root init -out magrathea-root.key   # asks for a passphrase two times; prints the public key (MGK1:…)
+magrathea root pub -root-key magrathea-root.key
+magrathea root sign -root-key magrathea-root.key root-request-1.mgroot   # shows the request, asks, writes .sig
+```
+
+A command that needs the root writes a request file (`root-request-<n>.mgroot`) and waits for the path of the
+signature file. Copy the request to the machine with the root key, check what `root sign` shows (for a manifest:
+its version, its nodes and the root), sign it, and copy the `.sig` file back. The root key never goes to a server
+node.
+
 ## Why more server nodes
 
 With one server node, there is one lighthouse. The tunnels continue when it is down, but new tunnels and renewals
