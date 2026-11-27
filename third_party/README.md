@@ -33,6 +33,11 @@ the code of the other projects.
 The check `nebula-patches` (`nix/checks.nix`) builds the patched source (the patches must apply to the release) and
 runs the conntrack and firewall tests of Nebula.
 
+The check `nebula-patches-needed` (F46 of plan 30) applies only the tests of each patch to the unpatched upstream
+release. The tests must compile there, and for each patch at least one of its tests must fail there (some tests of
+a patch guard behavior that must not change, and pass on upstream too). When a new Nebula release fixes the bug,
+each test of the patch passes, and this check fails with the name of the patch: remove the patch.
+
 ## Change a patch, or upgrade Nebula
 
 1. Copy the upstream release into a writable directory: `cp -r $(nix build --print-out-paths .#nebula.upstream) x`

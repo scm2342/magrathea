@@ -141,6 +141,7 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
 - [ ] F22, F36: a hash chain of the audit events (in the attested state hash, ADR-0042); the export through OTLP and
   syslog; a retention of one year (a setting); no logins in the operational logs.
 - [ ] Backup and restore (ADR-0046): `magrathea admin backup`, the age recipients, `server recover -from-backup`.
-- [ ] F46: the upstream report stays open (question 130); a check warns when a new Nebula release does not take the
-  patches.
+- [x] F46: the upstream report stays open (question 130); a check warns when a new Nebula release does not take the
+  patches. Done (refer to `third_party/README.md`): `nebula-patches` (the patches apply, their tests pass) and
+  `nebula-patches-needed` (for each patch, a test of it fails on the unpatched release; else the patch can go).
 - [x] The setting `auth.step_up.each_change` (question 141). Done (refer to 13).

@@ -93,6 +93,54 @@
           '';
           installPhase = "touch $out";
         };
+        # F46 of plan 30: for each patch, at least one of the tests that it adds must fail on the unpatched upstream
+        # release (the tests must compile there; some tests of a patch guard behavior that must not change, and
+        # pass there). When a new Nebula release fixes the bug, all tests of the patch pass and this check fails:
+        # remove the patch (third_party/README.md).
+        nebula-patches-needed =
+          let
+            patchFiles = lib.filesystem.listFilesRecursive ../third_party/patches/nebula;
+            testsOnly = map (
+              p:
+              pkgs.runCommand "tests-of-${baseNameOf p}" { nativeBuildInputs = [ pkgs.patchutils ]; } ''
+                filterdiff -i '*_test.go' ${p} > $out
+              ''
+            ) patchFiles;
+          in
+          config.packages.nebula.overrideAttrs {
+            pname = "nebula-patches-needed";
+            src = pkgs.applyPatches {
+              name = "nebula-upstream-with-the-tests-of-the-patches";
+              src = config.packages.nebula.upstream;
+              patches = testsOnly;
+            };
+            subPackages = [ "." ];
+            doCheck = true;
+            checkPhase = ''
+              runHook preCheck
+              go test -count=1 -run '^$' . # the tests of the patches compile on the upstream release
+              for p in ${lib.concatStringsSep " " patchFiles}; do
+                patch=$(basename "$p")
+                patch=''${patch#*-} # without the hash of the store path
+                names=$(grep -h '^+func Test' "$p" | sed 's/^+func \(Test[A-Za-z0-9_]*\).*/\1/')
+                test -n "$names"
+                failing=""
+                for n in $names; do
+                  if ! go test -count=1 -run "^$n\$" . > /dev/null 2>&1; then
+                    failing="$failing $n"
+                  fi
+                done
+                if [ -z "$failing" ]; then
+                  echo "$patch: each of its tests passes on the unpatched Nebula ${config.packages.nebula.version}:"
+                  echo "upstream fixed the bug; remove the patch (third_party/README.md)"
+                  exit 1
+                fi
+                echo "$patch: still necessary; these tests fail on the unpatched Nebula:$failing"
+              done
+              runHook postCheck
+            '';
+            installPhase = "touch $out";
+          };
         buf-lint = pkgs.runCommand "buf-lint" { nativeBuildInputs = [ pkgs.buf ]; } ''
           cp -r ${../proto} proto && chmod -R u+w proto && cd proto
           HOME=$TMPDIR buf lint
