@@ -45,3 +45,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0039](0039-android-client-foundations.md) | Foundations of the Android client | Accepted |
 | [ADR-0040](0040-patches-of-nebula-in-third-party.md) | Patches of Nebula in third_party | Accepted |
 | [ADR-0041](0041-web-gui-pages-from-the-go-server.md) | The web GUI is pages from the Go server, without a JavaScript toolchain | Accepted |
+| [ADR-0042](0042-snapshots-verified-by-state-attestations.md) | Raft snapshots are checkpoints that a majority of the voters attests | Accepted |
