@@ -98,7 +98,7 @@ func TestDNSInTUN(t *testing.T) {
 	r := newResolver()
 	lh4, lh6 := netip.MustParseAddr("10.87.0.1"), netip.MustParseAddr("fd12::1")
 	r.set(&zone.File{Mode: zone.ModeSplit, Zone: "home.internal", Addresses: []string{"10.87.0.16"},
-		Records: []zone.Record{{Name: "nas.home.internal", Type: "A", Value: "10.87.0.20", TTL: 60}}}, []netip.Addr{lh4, lh6})
+		Records: []zone.Record{{Name: "nas.home.internal", Type: "A", Value: "10.87.0.20", TTL: 60}}}, []netip.Addr{lh4, lh6}, nil)
 	var forwarded []string
 	r.forward = func(req *dns.Msg, servers []string) *dns.Msg {
 		forwarded = append(forwarded, req.Question[0].Name)
@@ -109,7 +109,7 @@ func TestDNSInTUN(t *testing.T) {
 		return m
 	}
 	fq := newFakeQueue()
-	q := &dnsQueue{Queue: fq, r: r}
+	q := newDNSQueue(fq, r)
 	phone4, phone6 := netip.MustParseAddr("10.87.0.16"), netip.MustParseAddr("fd12::10")
 	other := udpPacket(phone4, netip.MustParseAddr("10.87.0.30"), 40000, 53, []byte("not for the core"))
 	ping := []byte{0x45, 0, 0, 20, 0, 0, 0, 0, 64, 1, 0, 0, 10, 87, 0, 16, 10, 87, 0, 1}
@@ -161,5 +161,91 @@ func TestParseQueryRejects(t *testing.T) {
 		if _, ok := parseQuery(p); ok {
 			t.Errorf("%s accepted", name)
 		}
+	}
+}
+
+// TestDNSThroughTunnel (plan 28): with the full tunnel, a query to a DNS server in the tunnel goes through Nebula
+// (no DNS leak past the exit node); the answer gets the address of the DNS server of the VpnService back. A server
+// in the local network stays on the underlay.
+func TestDNSThroughTunnel(t *testing.T) {
+	v := &vpnSettings{Routes: []string{"10.87.0.0/16", "0.0.0.0/0", "::/0"}, Excluded: []string{"10.0.0.0/8", "192.168.0.0/16"}}
+	for addr, want := range map[string]bool{"10.87.0.1": true, "10.1.2.3": false, "192.168.1.1": false, "8.8.8.8": true} {
+		if got := v.inTunnel(netip.MustParseAddr(addr)); got != want {
+			t.Errorf("inTunnel(%s) = %v", addr, got)
+		}
+	}
+	if (&vpnSettings{Routes: []string{"10.87.0.0/16"}}).inTunnel(netip.MustParseAddr("8.8.8.8")) {
+		t.Error("8.8.8.8 in the tunnel without the full tunnel")
+	}
+
+	r := newResolver()
+	lh := netip.MustParseAddr("10.87.0.1")
+	r.set(&zone.File{Mode: zone.ModeSplit, Zone: "home.internal", Addresses: []string{"10.87.0.16"}}, []netip.Addr{lh}, v.inTunnel)
+	var underlay [][]string
+	r.forward = func(req *dns.Msg, servers []string) *dns.Msg {
+		underlay = append(underlay, servers)
+		m := new(dns.Msg)
+		m.SetReply(req)
+		return m
+	}
+	fq := newFakeQueue()
+	q := newDNSQueue(fq, r)
+	phone, google := netip.MustParseAddr("10.87.0.16"), netip.MustParseAddr("8.8.8.8")
+
+	// A public server: through Nebula.
+	r.setUpstream([]string{"192.168.1.1", "8.8.8.8"})
+	fq.in <- []tio.Packet{{Bytes: queryPacket(t, phone, lh, "example.org.")}}
+	ps, err := q.Read()
+	if err != nil || len(ps) != 1 {
+		t.Fatalf("read: %d %v", len(ps), err)
+	}
+	fwd, ok := parseQuery(ps[0].Bytes)
+	if !ok || fwd.dst != google || fwd.src != phone || fwd.srcPort != 40000 {
+		t.Fatalf("packet for Nebula: %+v %v", fwd, ok)
+	}
+	req := new(dns.Msg)
+	if err := req.Unpack(fwd.payload); err != nil {
+		t.Fatal(err)
+	}
+	// The answer from Nebula: the client sees the address of the DNS server of the VpnService.
+	resp := new(dns.Msg)
+	resp.SetReply(req)
+	b, _ := resp.Pack()
+	if _, err := q.Write(udpPacket(google, phone, 53, 40000, b)); err != nil {
+		t.Fatal(err)
+	}
+	fq.mu.Lock()
+	got := fq.written[len(fq.written)-1]
+	fq.mu.Unlock()
+	if a, ok := parseAnswer(got); !ok || a.src != lh || a.dstPort != 40000 {
+		t.Fatalf("answer to the client: %+v %v", a, ok)
+	}
+	if len(underlay) != 0 {
+		t.Fatalf("a query on the underlay: %v", underlay)
+	}
+	// A second answer (no entry now) and other packets of Nebula: unchanged.
+	again := udpPacket(google, phone, 53, 40000, b)
+	if _, err := q.Write(again); err != nil {
+		t.Fatal(err)
+	}
+	fq.mu.Lock()
+	got = fq.written[len(fq.written)-1]
+	fq.mu.Unlock()
+	if string(got) != string(again) {
+		t.Fatal("a packet without a NAT entry changed")
+	}
+
+	// Only a server in the local network: the underlay.
+	for len(fq.wrote) > 0 { // the signals of the two writes above
+		<-fq.wrote
+	}
+	r.setUpstream([]string{"192.168.1.1"})
+	fq.in <- []tio.Packet{{Bytes: queryPacket(t, phone, lh, "example.org.")}, {Bytes: again}}
+	if _, err := q.Read(); err != nil {
+		t.Fatal(err)
+	}
+	fq.reply(t)
+	if len(underlay) != 1 || len(underlay[0]) != 1 || underlay[0][0] != "192.168.1.1" {
+		t.Fatalf("underlay %v", underlay)
 	}
 }

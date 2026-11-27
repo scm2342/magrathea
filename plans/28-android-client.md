@@ -33,9 +33,10 @@ The second platform (ADR-0013): an Android app with the Nebula core and the agen
   VpnService. The DNS servers of the VpnService are the overlay addresses of the lighthouses; the core takes the
   UDP queries to them from the TUN before Nebula and answers the zone from `dns.json` (also without a tunnel). It
   forwards the mode full to the servers of the admin, and the other names to the DNS servers of the underlay network
-  (the app gives them, `SetUnderlayDNS`). Open for 0.10c: with the full tunnel, and with servers of the mode full on
-  the overlay, the core must send the forwarded queries through Nebula (else they go to the underlay: a DNS leak
-  past the exit node, or no answer).
+  (the app gives them, `SetUnderlayDNS`). A server that the VPN routes into the tunnel (the full tunnel of an exit
+  node, a server of the mode full on the overlay) never gets a query on the underlay: the core gives the query to
+  Nebula with the address of that server, and the answer gets the address of the DNS server of the VpnService back
+  (no DNS leak past the exit node). The servers in the local network stay on the underlay, as on Linux.
 - **Routes and DNS**: the VpnService gets the overlay networks, the unsafe routes of the device, the default routes
   for the exit node (with the excluded and local networks), and the stub resolver as the DNS server with the zone
   as a search domain. A change of the routes makes a new TUN (Android has no change of the routes of a running

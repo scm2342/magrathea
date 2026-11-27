@@ -128,3 +128,25 @@ func (v *vpnSettings) json() string {
 	b, _ := json.Marshal(v)
 	return string(b)
 }
+
+// inTunnel reports whether the VPN sends the address into the TUN: the longest prefix of the routes and of the
+// excluded routes decides (as Android does with addRoute and excludeRoute).
+func (v *vpnSettings) inTunnel(a netip.Addr) bool {
+	best, in := -1, false
+	for _, list := range []struct {
+		cidrs []string
+		in    bool
+	}{{v.Routes, true}, {v.Excluded, false}} {
+		for _, c := range list.cidrs {
+			p, err := netip.ParsePrefix(c)
+			if err != nil || !p.Contains(a) {
+				continue
+			}
+			// The longer prefix wins; with the same length, the excluded route.
+			if p.Bits() > best || (p.Bits() == best && !list.in) {
+				best, in = p.Bits(), list.in
+			}
+		}
+	}
+	return in
+}

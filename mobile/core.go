@@ -256,7 +256,7 @@ func (c *Core) refresh(notify bool) {
 			addrs = append(addrs, a)
 		}
 	}
-	c.res.set(dnsFile(c.dir), addrs)
+	c.res.set(dnsFile(c.dir), addrs, v.inTunnel)
 	j := v.json()
 	c.vpnMu.Lock()
 	changed := c.lastVPN != "" && c.lastVPN != j

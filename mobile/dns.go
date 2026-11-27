@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/miekg/dns"
 	"github.com/scm2342/magrathea/internal/zone"
@@ -25,26 +26,62 @@ type resolver struct {
 	stub     *zone.Stub
 	mu       sync.RWMutex
 	zone     string
+	full     []string     // the mode full: the DNS servers of the admin (plans/24)
 	addrs    []netip.Addr // the addresses that the core answers for
 	upstream []string     // the DNS servers of the underlay network (from the app)
+	tunnel   func(netip.Addr) bool
 	forward  func(req *dns.Msg, servers []string) *dns.Msg
 }
 
 func newResolver() *resolver {
-	return &resolver{stub: zone.NewStub(), forward: func(req *dns.Msg, servers []string) *dns.Msg {
-		return zone.Forward(req, servers, true)
-	}}
+	return &resolver{stub: zone.NewStub(), tunnel: func(netip.Addr) bool { return false },
+		forward: func(req *dns.Msg, servers []string) *dns.Msg { return zone.Forward(req, servers, true) }}
 }
 
-// set gives the resolver the zone view and the addresses of the DNS servers of the VpnService.
-func (r *resolver) set(f *zone.File, addrs []netip.Addr) {
+// set gives the resolver the zone view, the addresses of the DNS servers of the VpnService, and the routes of the
+// VPN (tunnel: the address goes into the tunnel).
+func (r *resolver) set(f *zone.File, addrs []netip.Addr, tunnel func(netip.Addr) bool) {
 	r.stub.Set(f)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.addrs, r.zone = addrs, ""
+	r.addrs, r.zone, r.full = addrs, "", nil
+	if tunnel != nil {
+		r.tunnel = tunnel
+	}
 	if f.Active() {
 		r.zone = f.Zone
+		if f.Mode == zone.ModeFull {
+			r.full = slices.Clone(f.Servers)
+		}
 	}
+}
+
+// route is the way of a query outside the zone: through Nebula to a server in the tunnel (same IP version as the
+// query), or through the sockets of the app (the underlay) to the servers outside the tunnel. A server in the
+// tunnel never gets a query on the underlay (no DNS leak past the exit node).
+func (r *resolver) route(name string, v4 bool) (local bool, tunnelTo netip.Addr, underlay []string) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.zone != "" && (name == r.zone || strings.HasSuffix(name, "."+r.zone)) {
+		return true, netip.Addr{}, nil
+	}
+	servers := r.upstream
+	if len(r.full) > 0 {
+		servers = r.full
+	}
+	for _, s := range servers {
+		a, err := netip.ParseAddr(s)
+		if err != nil {
+			continue
+		}
+		a = a.Unmap()
+		if !r.tunnel(a) {
+			underlay = append(underlay, a.String())
+		} else if !tunnelTo.IsValid() && a.Is4() == v4 {
+			tunnelTo = a
+		}
+	}
+	return false, tunnelTo, underlay
 }
 
 func (r *resolver) setUpstream(servers []string) {
@@ -59,26 +96,27 @@ func (r *resolver) intercepts(a netip.Addr) bool {
 	return slices.Contains(r.addrs, a)
 }
 
-// resolve answers one DNS message.
-func (r *resolver) resolve(req *dns.Msg) *dns.Msg {
-	w := &msgWriter{}
-	r.stub.ServeDNS(w, req)
-	m := w.m
-	r.mu.RLock()
-	z, up := r.zone, r.upstream
-	r.mu.RUnlock()
-	if m != nil && m.Rcode == dns.RcodeRefused && len(req.Question) == 1 {
-		name := strings.ToLower(strings.TrimSuffix(req.Question[0].Name, "."))
-		if z == "" || (name != z && !strings.HasSuffix(name, "."+z)) {
-			if len(up) == 0 {
-				m = new(dns.Msg)
-				m.SetRcode(req, dns.RcodeServerFailure)
-				return m
-			}
-			return r.forward(req, up)
-		}
+// resolve answers one DNS message: the zone from the stub, other names from the underlay servers (servers outside
+// the tunnel), or SERVFAIL without one.
+func (r *resolver) resolve(req *dns.Msg, underlay []string, local bool) *dns.Msg {
+	if local || len(req.Question) != 1 {
+		w := &msgWriter{}
+		r.stub.ServeDNS(w, req)
+		return w.m
 	}
-	return m
+	if len(underlay) == 0 {
+		m := new(dns.Msg)
+		m.SetRcode(req, dns.RcodeServerFailure)
+		return m
+	}
+	return r.forward(req, underlay)
+}
+
+func questionName(req *dns.Msg) string {
+	if len(req.Question) != 1 {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSuffix(req.Question[0].Name, "."))
 }
 
 // msgWriter is the dns.ResponseWriter of one query from the TUN.
@@ -102,15 +140,37 @@ type dnsDevice struct {
 func (d *dnsDevice) Queues(n int) ([]tio.Queue, error) {
 	qs, err := d.Device.Queues(n)
 	for i, q := range qs {
-		qs[i] = &dnsQueue{Queue: q, r: d.r}
+		qs[i] = newDNSQueue(q, d.r)
 	}
 	return qs, err
 }
 
-// dnsQueue takes the DNS queries out of the packets that the TUN gives Nebula.
+// dnsQueue takes the DNS queries out of the packets that the TUN gives Nebula. A query to a server in the tunnel
+// goes to Nebula with the address of that server; its answer gets the address of the DNS server of the VpnService
+// back (nat).
 type dnsQueue struct {
 	tio.Queue
-	r *resolver
+	r   *resolver
+	mu  sync.Mutex
+	nat map[natKey]natEntry
+}
+
+// natKey is a query through the tunnel: the server, the port and the address of the client, the DNS ID.
+type natKey struct {
+	server, client netip.Addr
+	port, id       uint16
+}
+
+type natEntry struct {
+	orig netip.Addr // the DNS server of the VpnService that the client asked
+	at   time.Time
+}
+
+// natTimeout: an entry without an answer goes away after this time.
+const natTimeout = 30 * time.Second
+
+func newDNSQueue(q tio.Queue, r *resolver) *dnsQueue {
+	return &dnsQueue{Queue: q, r: r, nat: map[natKey]natEntry{}}
 }
 
 func (q *dnsQueue) Read() ([]tio.Packet, error) {
@@ -127,7 +187,9 @@ func (q *dnsQueue) Read() ([]tio.Packet, error) {
 					if !taken {
 						out, taken = append(out, ps[:i]...), true
 					}
-					go q.answer(qr)
+					if fwd, ok := q.take(qr); ok {
+						out = append(out, tio.Packet{Bytes: fwd})
+					}
 					continue
 				}
 			}
@@ -144,12 +206,53 @@ func (q *dnsQueue) Read() ([]tio.Packet, error) {
 	}
 }
 
-func (q *dnsQueue) answer(qr query) {
+// take handles one query: the packet for Nebula when the query goes through the tunnel, else the core answers.
+func (q *dnsQueue) take(qr query) ([]byte, bool) {
 	req := new(dns.Msg)
 	if err := req.Unpack(qr.payload); err != nil {
-		return
+		return nil, false
 	}
-	m := q.r.resolve(req)
+	local, to, underlay := q.r.route(questionName(req), qr.src.Is4())
+	if !local && to.IsValid() {
+		now := time.Now()
+		q.mu.Lock()
+		for k, e := range q.nat {
+			if now.Sub(e.at) > natTimeout {
+				delete(q.nat, k)
+			}
+		}
+		q.nat[natKey{server: to, client: qr.src, port: qr.srcPort, id: req.Id}] = natEntry{orig: qr.dst, at: now}
+		q.mu.Unlock()
+		return udpPacket(qr.src, to, qr.srcPort, 53, qr.payload), true
+	}
+	go q.answer(qr, req, underlay, local)
+	return nil, false
+}
+
+// Write gives the TUN the packets of Nebula; an answer to a query through the tunnel gets the address of the DNS
+// server of the VpnService.
+func (q *dnsQueue) Write(p []byte) (int, error) {
+	if a, ok := parseAnswer(p); ok {
+		k := natKey{server: a.src, client: a.dst, port: a.dstPort}
+		if len(a.payload) >= 2 {
+			k.id = uint16(a.payload[0])<<8 | uint16(a.payload[1])
+		}
+		q.mu.Lock()
+		e, found := q.nat[k]
+		delete(q.nat, k)
+		q.mu.Unlock()
+		if found {
+			if _, err := q.Queue.Write(udpPacket(e.orig, a.dst, 53, a.dstPort, a.payload)); err != nil {
+				return 0, err
+			}
+			return len(p), nil
+		}
+	}
+	return q.Queue.Write(p)
+}
+
+func (q *dnsQueue) answer(qr query, req *dns.Msg, underlay []string, local bool) {
+	m := q.r.resolve(req, underlay, local)
 	if m == nil {
 		return
 	}
@@ -162,7 +265,7 @@ func (q *dnsQueue) answer(qr query) {
 	if err != nil {
 		return
 	}
-	_, _ = q.Write(udpPacket(qr.dst, qr.src, 53, qr.srcPort, b))
+	_, _ = q.Queue.Write(udpPacket(qr.dst, qr.src, 53, qr.srcPort, b))
 }
 
 // query is a UDP packet to port 53 from the TUN.
@@ -174,7 +277,23 @@ type query struct {
 
 // parseQuery parses an IPv4 or IPv6 UDP packet to port 53 (IPv6 without extension headers; IPv4 without
 // fragments).
-func parseQuery(b []byte) (query, bool) {
+func parseQuery(b []byte) (query, bool) { return parseUDP(b, true) }
+
+// answer is a UDP packet from port 53 (from Nebula).
+type answer struct {
+	src, dst netip.Addr
+	dstPort  uint16
+	payload  []byte
+}
+
+func parseAnswer(b []byte) (answer, bool) {
+	q, ok := parseUDP(b, false)
+	return answer{src: q.src, dst: q.dst, dstPort: q.srcPort, payload: q.payload}, ok
+}
+
+// parseUDP parses a UDP packet to port 53 (toServer) or from port 53. For an answer, srcPort of the result is the
+// port of the client (the destination port).
+func parseUDP(b []byte, toServer bool) (query, bool) {
 	if len(b) < 1 {
 		return query{}, false
 	}
@@ -208,14 +327,18 @@ func parseQuery(b []byte) (query, bool) {
 	default:
 		return query{}, false
 	}
-	if binary.BigEndian.Uint16(udp[2:4]) != 53 {
+	server, client := udp[2:4], udp[0:2]
+	if !toServer {
+		server, client = udp[0:2], udp[2:4]
+	}
+	if binary.BigEndian.Uint16(server) != 53 {
 		return query{}, false
 	}
 	ulen := int(binary.BigEndian.Uint16(udp[4:6]))
 	if ulen < 8 || ulen > len(udp) {
 		return query{}, false
 	}
-	return query{src: src, dst: dst, srcPort: binary.BigEndian.Uint16(udp[0:2]),
+	return query{src: src, dst: dst, srcPort: binary.BigEndian.Uint16(client),
 		payload: slices.Clone(udp[8:ulen])}, true
 }
 
