@@ -174,6 +174,7 @@ The module has these options:
 | `services.magrathea.server.metricsListen` | `127.0.0.1:9464` | metrics and health of the node |
 | `services.magrathea.agent.enable` | `false` | the agent and Nebula of a device |
 | `services.magrathea.agent.users` | `[ ]` | users that can use `login`, `admin` and `change` |
+| `services.magrathea.agent.settingsUsers` | `[ ]` | users that can change the settings of the host (`magrathea settings`, `magrathea exit`; from release 0.13); root can always |
 | `services.magrathea.agent.metricsListen` | `127.0.0.1:9465` | metrics and health of the agent |
 | `services.magrathea.agent.trustInterface` | `true` | trust `mg0` in the NixOS firewall (Nebula filters) |
 | `services.magrathea.agent.dns` | `true` | the overlay DNS: the stub resolver of the agent and the polkit rule for systemd-resolved |
@@ -305,7 +306,9 @@ sudo magrathea-join -name laptop owner.mgjoin
 - `install`: the same as in step 1b, but with the units of a device: `magrathea-agent` and `magrathea-nebula`,
   and the command `magrathea-join`.
 - `usermod …`: the group `magrathea-users` lets `alice` use `login`, `admin` and `change` through the agent socket.
-  Log out and in again.
+  Log out and in again. From release 0.13, the changes of the settings of the host (`magrathea settings set`,
+  `magrathea exit use`) need root (`sudo`) or the group `magrathea-settings`
+  (`sudo usermod -a -G magrathea-settings alice`): the DNS and the routes are of the whole host.
 - `magrathea-join`: shows the network name and the fingerprint. Compare the fingerprint with step 1, then type
   `y`. It makes the keys of the device, enrolls it, and writes the first configuration. The units then start.
   When the server node just started (no quorum yet) or does not answer the connection, the enrollment tries again
@@ -316,6 +319,7 @@ sudo magrathea-join -name laptop owner.mgjoin
 ```nix
 services.magrathea.agent.enable = true;
 services.magrathea.agent.users = [ "alice" ];   # the users of login, admin and change
+services.magrathea.agent.settingsUsers = [ "alice" ];   # optional: magrathea settings and exit without sudo
 ```
 
 ```sh
@@ -685,6 +689,9 @@ magrathea settings reset
 - In the layer of the profiles and groups, the highest `-priority` wins, then the profile, then the first group
   name. The review warns about two values with the same priority.
 - `magrathea exit use` sets `exit.selection`.
+- A change of the settings (`settings set`, `settings advanced`, `settings reset`, `exit use`) changes the whole
+  host: from release 0.13 it needs root, the group `magrathea-settings` (`services.magrathea.agent.settingsUsers`),
+  or `magrathea up` (the user of `up`). Reading them stays with the group `magrathea-users`.
 - The posture report: each agent reports its effective settings and your values (with each new configuration and
   each hour). `magrathea admin device list`, the TUI and MCP show "custom settings" for a device with the advanced
   mode or a value of the user. This is information only: the user controls the device.
@@ -828,7 +835,7 @@ terminal.
   and 73 columns, and a dark background.
 - In This device, the section "Exit node" shows the offer and the exit node in use (release 0.7). `x` selects the
   next one: the default of the mode, each offered exit node, and off (not for the mode `required`). This is the
-  same as `magrathea exit use` and needs the agent socket.
+  same as `magrathea exit use` and needs the agent socket (and, from release 0.13, the group `magrathea-settings`).
 
 The VM test `tui` covers the login, "add device", the approval and the policy edit. The scan of the QR code with
 a phone is not tested.

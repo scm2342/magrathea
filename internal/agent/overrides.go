@@ -213,6 +213,9 @@ func (l *localService) SetOverride(ctx context.Context, req *connect.Request[loc
 	if err != nil {
 		return nil, err
 	}
+	if err := l.a.settingsCaller(ctx); err != nil {
+		return nil, err
+	}
 	if err := l.a.SetOverride(req.Msg.GetKey(), req.Msg.GetValue(), req.Msg.GetResetAll()); err != nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
@@ -223,6 +226,9 @@ func (l *localService) SetOverride(ctx context.Context, req *connect.Request[loc
 func (l *localService) SetAdvanced(ctx context.Context, req *connect.Request[localv1.SetAdvancedRequest]) (*connect.Response[localv1.SetAdvancedResponse], error) {
 	p, err := peer(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := l.a.settingsCaller(ctx); err != nil {
 		return nil, err
 	}
 	if err := l.a.SetAdvanced(req.Msg.GetOn(), req.Msg.GetConfirmed()); err != nil {

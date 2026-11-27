@@ -4,7 +4,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/magrathea agent -dir /var/lib/magrathea -nebula-socket /run/magrathea/nebula.sock -nebula-socket-group magrathea -tun-dev mg0 -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -metrics-listen 127.0.0.1:9465
+ExecStart=/usr/local/bin/magrathea agent -dir /var/lib/magrathea -nebula-socket /run/magrathea/nebula.sock -nebula-socket-group magrathea -tun-dev mg0 -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -settings-group magrathea-settings -metrics-listen 127.0.0.1:9465
 User=magrathea
 Group=magrathea
 UMask=0027

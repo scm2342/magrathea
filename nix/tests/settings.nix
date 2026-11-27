@@ -25,8 +25,10 @@ in
         imports = [ common ];
         services.resolved.enable = true;
         services.magrathea.agent.enable = true;
-        services.magrathea.agent.users = [ "alice" ];
+        services.magrathea.agent.users = [ "alice" "carol" ];
+        services.magrathea.agent.settingsUsers = [ "alice" ];
         users.users.alice.isNormalUser = true;
+        users.users.carol.isNormalUser = true; # the agent socket, but not the settings of the host (F26)
         environment.systemPackages = [ pkgs.oath-toolkit ];
       };
     dns = {
@@ -158,6 +160,14 @@ in
             out = laptop.succeed("magrathea status")
             show("status", out)
             assert "full (the other names to" in out, out
+
+        with subtest("F26: the agent socket alone does not give the settings of the host"):
+            rc, out = laptop.execute("su - carol -c 'magrathea settings set routes.excluded 198.51.100.0/24' 2>&1")
+            show("carol settings set", out)
+            assert rc != 0 and "magrathea-settings" in out, out
+            rc, out = laptop.execute("su - carol -c 'magrathea exit use off' 2>&1")
+            assert rc != 0 and "magrathea-settings" in out, out
+            laptop.succeed("su - carol -c 'magrathea settings'")  # reading stays
 
         with subtest("a lock removes the value of the user"):
             alice("settings set routes.excluded 203.0.113.0/24")

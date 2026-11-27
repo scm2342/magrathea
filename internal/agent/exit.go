@@ -104,6 +104,9 @@ func (l *localService) SetExit(ctx context.Context, req *connect.Request[localv1
 	if err != nil {
 		return nil, err
 	}
+	if err := l.a.settingsCaller(ctx); err != nil {
+		return nil, err
+	}
 	e, err := l.a.SetExit(req.Msg.GetSelection())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)

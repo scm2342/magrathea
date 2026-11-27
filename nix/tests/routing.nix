@@ -27,6 +27,7 @@ in
         imports = [ common ];
         services.magrathea.agent.enable = true;
         services.magrathea.agent.users = [ "alice" ];
+        services.magrathea.agent.settingsUsers = [ "alice" ];
         users.users.alice.isNormalUser = true;
         environment.systemPackages = [
           pkgs.oath-toolkit

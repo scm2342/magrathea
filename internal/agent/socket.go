@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/user"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,43 @@ import (
 )
 
 type peerKey struct{}
+
+type peerUIDKey struct{}
+
+// withPeer is the context of a call of the user name with the uid.
+func withPeer(ctx context.Context, name string, uid uint32) context.Context {
+	return context.WithValue(context.WithValue(ctx, peerKey{}, name), peerUIDKey{}, uid)
+}
+
+// settingsCaller checks the right to change the settings of this host (F26 of the security review): root, the user
+// of the agent, or a member of the settings group. The socket group gives only the signatures.
+func (a *Agent) settingsCaller(ctx context.Context) error {
+	uid, ok := ctx.Value(peerUIDKey{}).(uint32)
+	if !ok {
+		return connect.NewError(connect.CodePermissionDenied, errors.New("unknown caller"))
+	}
+	if uid == 0 || int(uid) == a.ownUID {
+		return nil
+	}
+	if g := a.opt.SettingsGroup; g != "" {
+		if grp, err := user.LookupGroup(g); err == nil {
+			if u, err := user.LookupId(strconv.FormatUint(uint64(uid), 10)); err == nil {
+				if gids, err := u.GroupIds(); err == nil && slices.Contains(gids, grp.Gid) {
+					return nil
+				}
+			}
+		}
+	}
+	return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("the settings of this host need root (sudo) or "+
+		"the group %s", cmpOr(a.opt.SettingsGroup, "of the settings")))
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
 
 // ServeSocket serves the agent socket (plans/13, ADR-0027) at path until ctx ends. The socket has mode 0660 and the
 // group group (only its members can use it). The agent learns the calling user from the kernel (SO_PEERCRED).
@@ -56,13 +94,15 @@ func (a *Agent) ServeSocket(ctx context.Context, path, group string) error {
 		ReadHeaderTimeout: 10 * time.Second,
 		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
 			name := ""
-			if uid, err := peerUID(c); err == nil {
-				name = "uid:" + strconv.FormatUint(uint64(uid), 10)
-				if u, err := user.LookupId(strconv.FormatUint(uint64(uid), 10)); err == nil {
-					name = u.Username
-				}
+			uid, err := peerUID(c)
+			if err != nil {
+				return context.WithValue(ctx, peerKey{}, name)
 			}
-			return context.WithValue(ctx, peerKey{}, name)
+			name = "uid:" + strconv.FormatUint(uint64(uid), 10)
+			if u, err := user.LookupId(strconv.FormatUint(uint64(uid), 10)); err == nil {
+				name = u.Username
+			}
+			return withPeer(ctx, name, uid)
 		},
 	}
 	go func() {

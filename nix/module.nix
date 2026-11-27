@@ -109,6 +109,11 @@ in
         default = [ ];
         description = "Users that can use the agent socket (login, admin, …; plans/13). They get the group magrathea-users.";
       };
+      settingsUsers = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Users that can change the settings of this host through the agent socket (magrathea settings, magrathea exit; F26 of plan 30). They get the group magrathea-settings. Root can always.";
+      };
       trustInterface = lib.mkOption {
         type = lib.types.bool;
         default = true;
@@ -162,6 +167,7 @@ in
         users.groups.magrathea = { };
         users.groups.magrathea-nebula = { };
         users.groups.magrathea-users = { };
+        users.groups.magrathea-settings = { };
         users.users.magrathea = {
           isSystemUser = true;
           group = "magrathea";
@@ -180,15 +186,20 @@ in
         # The state directory (dataDir can be outside /var/lib: no StateDirectory=). The units make the runtime
         # directories (/run/magrathea, /run/magrathea-agent).
         systemd.tmpfiles.rules = [ "d ${cfg.agent.dataDir} 0750 magrathea magrathea -" ];
-        users.users = lib.genAttrs cfg.agent.users (_: {
-          extraGroups = [ "magrathea-users" ];
-        });
+        users.users = lib.mkMerge [
+          (lib.genAttrs cfg.agent.users (_: {
+            extraGroups = [ "magrathea-users" ];
+          }))
+          (lib.genAttrs cfg.agent.settingsUsers (_: {
+            extraGroups = [ "magrathea-settings" ];
+          }))
+        ];
         systemd.services.magrathea-nebula = nebulaUnit "Magrathea Nebula" cfg.agent.dataDir "magrathea";
         systemd.paths.magrathea-nebula = pathUnit "${cfg.agent.dataDir}/current/nebula.yml" "magrathea-nebula.service";
         systemd.services.magrathea-agent =
           lib.recursiveUpdate
             (magratheaUnit "Magrathea agent"
-              "${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -metrics-listen '${cfg.agent.metricsListen}'"
+              "${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -settings-group magrathea-settings -metrics-listen '${cfg.agent.metricsListen}'"
               "magrathea-agent"
             )
             {

@@ -233,6 +233,10 @@ Phase 1 step 7e (`nix/module.nix`, flake output `nixosModules.magrathea`):
   units. The users in `services.magrathea.agent.users` get the group `magrathea-users` and use `magrathea login`,
   `credential`, `admin` … through the agent socket (13; step 8b). A polkit rule is not necessary yet (no restart
   of Nebula in Phase 1).
+- **The settings of the host** (release 0.13, F26 of plan 30): the socket group gives the signatures and the
+  reading. `SetOverride`, `SetAdvanced` and `SetExit` change the DNS and the routes of the whole host; they need
+  root, the user of the agent (`magrathea up`), or a member of the group of `-settings-group`
+  (`magrathea-settings`; `services.magrathea.agent.settingsUsers`, default none: the secure default, ADR-0002).
 - Renewal times count from the time of issue (`NotBefore` + 1 hour, 08), not from `NotBefore`; else a short
   lifetime is always due (`pki.RenewalDue`).
 

@@ -65,8 +65,9 @@ follow the recommendation of the review to stop the work on features; the fixes 
   needs a fresh human factor, and `magrathea change approve` needs a terminal. Done (refer to 22): the approval of
   an MCP proposal needs a step-up for this change set, checked in the FSM; no terminal check (the factor is the
   control; automation gives it with `-password-file` and stdin). Open: question 141 (the CLI of such a process).
-- [ ] F26: the members of `magrathea-users` change the DNS and the routes of the whole host. Separate methods (and
-  rights) for the signatures and for the settings of the host.
+- [x] F26: the members of `magrathea-users` change the DNS and the routes of the whole host. Separate methods (and
+  rights) for the signatures and for the settings of the host. Done (refer to 18): the group `magrathea-settings`
+  (default no members) or root for the changes of the settings; the socket group keeps the signatures.
 - [ ] F32, F33: control characters from unauthenticated input reach the audit log, the node log and the terminals of
   the admins. Logins are checked; one function cleans each output.
 

@@ -70,12 +70,16 @@ type Options struct {
 	LogLevel     string
 	SocketPath   string // agent socket for local frontends (plans/13); empty: none
 	SocketGroup  string // group of the users that can use the socket
-	Log          *slog.Logger
-	Now          func() time.Time
-	Registry     prometheus.Registerer // metrics (plans/12); nil: not exported
-	DeadMan      time.Duration         // dead-man check of a new configuration (plans/18); 0: 60 s; < 0: off
-	NoDNS        bool                  // the device turns the overlay DNS off (plans/21)
-	DNSPort      int                   // port of the stub resolver; 0: 53
+	// SettingsGroup is the group of the users that can change the settings of this host through the socket (the
+	// overrides, the advanced mode, the exit node; F26 of the security review). Root and the user of the agent can
+	// always. Empty: only these.
+	SettingsGroup string
+	Log           *slog.Logger
+	Now           func() time.Time
+	Registry      prometheus.Registerer // metrics (plans/12); nil: not exported
+	DeadMan       time.Duration         // dead-man check of a new configuration (plans/18); 0: 60 s; < 0: off
+	NoDNS         bool                  // the device turns the overlay DNS off (plans/21)
+	DNSPort       int                   // port of the stub resolver; 0: 53
 	// The platform (plan 28). Nil: the files in <dir>/keys and magrathea-nebula through NebulaSocket.
 	Keys   Keys
 	Nebula Nebula
@@ -89,6 +93,7 @@ type Options struct {
 
 // Agent is an enrolled (or new) device.
 type Agent struct {
+	ownUID int             // the user of the agent (magrathea up: the user); it can change the settings
 	mu     sync.RWMutex    // the chain and the manifest version: the loop writes, the socket reads
 	clock  apiclient.Clock // clock of the node - local clock: the time of signed requests (plans/16)
 	opt    Options
@@ -136,7 +141,7 @@ func New(opt Options) *Agent {
 		opt.Nebula = ctlNebula{socket: opt.NebulaSocket}
 	}
 	a := &Agent{opt: opt, keys: opt.Keys, nebula: opt.Nebula, gens: generation.Store{Base: opt.Dir}, log: opt.Log, stub: zone.NewStub(),
-		dnsCh: make(chan struct{}, 1)}
+		dnsCh: make(chan struct{}, 1), ownUID: os.Getuid()}
 	a.m = newMetrics(a, opt.Registry)
 	return a
 }
