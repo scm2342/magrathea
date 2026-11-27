@@ -5,11 +5,73 @@ import (
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
 )
 
-// FuzzApply: an arbitrary entry on an initialized network never panics. It is applied, rejected, or stops the
-// node only as an unknown command.
+// FuzzApply (plan 30, the process of release 0.13): the state machine is total (F15). Each entry is applied or
+// rejected; only a feature that this binary does not know stops it (ErrUnknownCommand), never an error of the entry,
+// never a panic. The input reaches the handlers: kind 0 is an Operation in a change set of the owner (signed,
+// self-approved, with the effects of the preview); each other kind is the payload of that command type (and a
+// version) with the signature of the node.
 func FuzzApply(f *testing.F) {
+	n := newAdminNet(f)
+	n.enableAll()
+	node := n.f.manifest.GetNodes()[0].GetId()
+	g := n.group("fuzz")
+	for _, op := range ops(g, &raftv1.SetPolicy{Text: "allow from group:fuzz to any tcp/22\n"},
+		&raftv1.SetUserState{UserId: n.owner.user, State: "active"}, n.token("t", "user", n.owner.user, "auto", 1),
+		&raftv1.RenameDevice{DeviceId: n.owner.device, Name: "x"}) {
+		b, _ := proto.Marshal(op)
+		f.Add(uint8(0), uint8(1), b)
+	}
+	for _, p := range []proto.Message{&raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "1", Features: []string{"cmd/2/2"}},
+		&raftv1.RecordAuditEvents{Events: []*raftv1.AuditEvent{{Id: "aud_x", NodeId: node, TimeMs: 1, Action: "a"}}},
+		&raftv1.LeaseIPPool{}, &raftv1.RecordTOTPSteps{}, &raftv1.ContinueRollout{StartIndex: 1 << 63}} {
+		b, _ := proto.Marshal(p)
+		for t := uint8(1); t <= 25; t++ {
+			f.Add(t, uint8(1), b)
+		}
+	}
+	index := n.index
+	f.Fuzz(func(t *testing.T, kind, version uint8, data []byte) {
+		n.t = t // the helpers of the net report to this iteration
+		var entry []byte
+		if kind == 0 {
+			op := &raftv1.Operation{}
+			if proto.Unmarshal(data, op) != nil {
+				return
+			}
+			list := []*raftv1.Operation{op}
+			rv, err := Preview(ctx, n.db, n.owner.user, list, n.now)
+			if err != nil {
+				var pe *PreviewError
+				if !errors.As(err, &pe) {
+					t.Fatalf("preview: an error that is not a rejection: %v", err)
+				}
+				return
+			}
+			h := rv.Effects.Hash()
+			entry = n.changeSetV2(n.owner, list, v2{stepUp: true, effects: h[:]})
+		} else {
+			s, err := sign.Sign(sign.PurposeRaftCommand, data, n.f.node)
+			if err != nil {
+				t.Fatal(err)
+			}
+			entry, _ = proto.Marshal(&raftv1.Envelope{Version: uint32(version), Type: raftv1.CommandType(kind),
+				Payload: data, Signer: node, Signatures: s.GetSignatures()})
+		}
+		index++
+		n.index = index
+		if _, err := n.m.Apply(ctx, index, 1, entry); err != nil && !errors.Is(err, ErrUnknownCommand) {
+			t.Fatalf("Apply: %v (kind %d)", err, kind)
+		}
+	})
+}
+
+// FuzzApplyEntry: an arbitrary entry (the raw bytes) on an initialized network never panics. It is applied,
+// rejected, or stops the node only as an unknown command.
+func FuzzApplyEntry(f *testing.F) {
 	n := newAdminNet(f)
 	f.Add(n.enroll("token value", "laptop", nil))
 	f.Add(n.changeSet(n.owner, ops(n.group("eng"), &raftv1.SetPolicy{Text: "allow from group:eng to any tcp/22\n"}), nil))

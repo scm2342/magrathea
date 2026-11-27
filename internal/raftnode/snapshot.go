@@ -50,18 +50,20 @@ func (a *adapter) writeSnapshot(path string, applied uint64) error {
 		return err
 	}
 	defer f.Close()
-	w := bufio.NewWriter(f)
-	w.Write(snapshotMagic)
-	w.Write(binary.BigEndian.AppendUint64(nil, cp))
+	bw := bufio.NewWriter(f)
+	// The writer keeps the first error, and Flush returns it.
+	w := func(b []byte) { _, _ = bw.Write(b) }
+	w(snapshotMagic)
+	w(binary.BigEndian.AppendUint64(nil, cp))
 	if cp > 0 {
 		b, err := os.ReadFile(a.checkpointFile(cp))
 		if err != nil {
 			return err
 		}
-		w.Write(binary.BigEndian.AppendUint64(nil, uint64(len(b))))
-		w.Write(b)
+		w(binary.BigEndian.AppendUint64(nil, uint64(len(b))))
+		w(b)
 	} else {
-		w.Write(binary.BigEndian.AppendUint64(nil, 0))
+		w(binary.BigEndian.AppendUint64(nil, 0))
 	}
 	if a.logs == nil {
 		return errors.New("raftnode: no log store for the snapshot")
@@ -74,12 +76,12 @@ func (a *adapter) writeSnapshot(path string, applied uint64) error {
 		if l.Type != raft.LogCommand {
 			continue
 		}
-		w.Write(binary.BigEndian.AppendUint64(nil, l.Index))
-		w.Write(binary.BigEndian.AppendUint64(nil, l.Term))
-		w.Write(binary.BigEndian.AppendUint64(nil, uint64(len(l.Data))))
-		w.Write(l.Data)
+		w(binary.BigEndian.AppendUint64(nil, l.Index))
+		w(binary.BigEndian.AppendUint64(nil, l.Term))
+		w(binary.BigEndian.AppendUint64(nil, uint64(len(l.Data))))
+		w(l.Data)
 	}
-	if err := w.Flush(); err != nil {
+	if err := bw.Flush(); err != nil {
 		return err
 	}
 	return f.Sync()
@@ -94,9 +96,15 @@ func readPart(r io.Reader) ([]byte, error) {
 	if size > maxSnapshotPart {
 		return nil, fmt.Errorf("a part of %d bytes", size)
 	}
-	b := make([]byte, size)
-	_, err := io.ReadFull(r, b)
-	return b, err
+	// The size comes from the sender: the memory grows only with the bytes that come (not a buffer of the size).
+	b, err := io.ReadAll(io.LimitReader(r, int64(size)))
+	if err != nil {
+		return nil, err
+	}
+	if uint64(len(b)) != size {
+		return nil, io.ErrUnexpectedEOF
+	}
+	return b, nil
 }
 
 func readUint64(r io.Reader) (uint64, error) {
@@ -125,7 +133,9 @@ func (a *adapter) restore(rc io.ReadCloser, remote bool) error {
 	if !bytes.Equal(head[:len(snapshotMagic)], snapshotMagic) {
 		return fmt.Errorf("%w: not a snapshot", ErrSnapshotRefused)
 	}
-	r.Discard(len(snapshotMagic))
+	if _, err := r.Discard(len(snapshotMagic)); err != nil {
+		return err
+	}
 	refuse := func(format string, args ...any) error {
 		err := fmt.Errorf("%w: %s", ErrSnapshotRefused, fmt.Sprintf(format, args...))
 		if a.log != nil {
