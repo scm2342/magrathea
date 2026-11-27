@@ -98,7 +98,11 @@ func (a *agentService) GetManifests(ctx context.Context, req *connect.Request[ap
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&apiv1.GetManifestsResponse{Manifests: m}), nil
+	resp := &apiv1.GetManifestsResponse{Manifests: m}
+	if get := a.s.freshness.Load(); get != nil {
+		resp.Freshness = (*get)()
+	}
+	return connect.NewResponse(resp), nil
 }
 
 // RotateKeys applies a key rotation of the calling device (plans/02, plans/16) and issues certificates for the

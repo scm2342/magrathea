@@ -110,6 +110,9 @@ message GetStatusResponse {
   LocalDNS dns = 9;
   LocalExit exit = 10;
   bool custom_settings = 11; // the advanced mode is on, or an override is in use (plans/24)
+  // The time of the newest freshness statement of the voters for the manifest of the device (ms; 0: none yet;
+  // ADR-0043): older than 7 days is an alert.
+  int64 manifest_confirmed_ms = 12;
 }
 
 // The overlay DNS of this device (plans/21).

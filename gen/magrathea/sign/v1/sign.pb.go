@@ -999,6 +999,77 @@ func (x *StateAttestation) GetStateHash() []byte {
 	return nil
 }
 
+// The freshness of a manifest (ADR-0043, question 149, F06): "manifest version N is current at time T". Each voter
+// signs the same body (purpose "manifest-freshness"); a statement is valid with the signatures of more than half
+// of the voters of version N. T is the start of an hour (ms).
+type ManifestFreshness struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Version            uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	NetworkFingerprint []byte                 `protobuf:"bytes,2,opt,name=network_fingerprint,json=networkFingerprint,proto3" json:"network_fingerprint,omitempty"`
+	ManifestVersion    uint64                 `protobuf:"varint,3,opt,name=manifest_version,json=manifestVersion,proto3" json:"manifest_version,omitempty"`
+	TimeMs             int64                  `protobuf:"varint,4,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *ManifestFreshness) Reset() {
+	*x = ManifestFreshness{}
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ManifestFreshness) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ManifestFreshness) ProtoMessage() {}
+
+func (x *ManifestFreshness) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ManifestFreshness.ProtoReflect.Descriptor instead.
+func (*ManifestFreshness) Descriptor() ([]byte, []int) {
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ManifestFreshness) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *ManifestFreshness) GetNetworkFingerprint() []byte {
+	if x != nil {
+		return x.NetworkFingerprint
+	}
+	return nil
+}
+
+func (x *ManifestFreshness) GetManifestVersion() uint64 {
+	if x != nil {
+		return x.ManifestVersion
+	}
+	return 0
+}
+
+func (x *ManifestFreshness) GetTimeMs() int64 {
+	if x != nil {
+		return x.TimeMs
+	}
+	return 0
+}
+
 // Session (plans/13, plans/16). Signed by the node key of the issuer (purpose "session").
 type Session struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1022,7 +1093,7 @@ type Session struct {
 
 func (x *Session) Reset() {
 	*x = Session{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[10]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1034,7 +1105,7 @@ func (x *Session) String() string {
 func (*Session) ProtoMessage() {}
 
 func (x *Session) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[10]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1047,7 +1118,7 @@ func (x *Session) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Session.ProtoReflect.Descriptor instead.
 func (*Session) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{10}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Session) GetVersion() uint32 {
@@ -1149,7 +1220,7 @@ type RotateDeviceKeys struct {
 
 func (x *RotateDeviceKeys) Reset() {
 	*x = RotateDeviceKeys{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[11]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1161,7 +1232,7 @@ func (x *RotateDeviceKeys) String() string {
 func (*RotateDeviceKeys) ProtoMessage() {}
 
 func (x *RotateDeviceKeys) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[11]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1174,7 +1245,7 @@ func (x *RotateDeviceKeys) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateDeviceKeys.ProtoReflect.Descriptor instead.
 func (*RotateDeviceKeys) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{11}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *RotateDeviceKeys) GetVersion() uint32 {
@@ -1318,7 +1389,12 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\anode_id\x18\x03 \x01(\tR\x06nodeId\x12\x14\n" +
 	"\x05index\x18\x04 \x01(\x04R\x05index\x12\x1d\n" +
 	"\n" +
-	"state_hash\x18\x05 \x01(\fR\tstateHash\"\xff\x02\n" +
+	"state_hash\x18\x05 \x01(\fR\tstateHash\"\xa2\x01\n" +
+	"\x11ManifestFreshness\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12/\n" +
+	"\x13network_fingerprint\x18\x02 \x01(\fR\x12networkFingerprint\x12)\n" +
+	"\x10manifest_version\x18\x03 \x01(\x04R\x0fmanifestVersion\x12\x17\n" +
+	"\atime_ms\x18\x04 \x01(\x03R\x06timeMs\"\xff\x02\n" +
 	"\aSession\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +
@@ -1361,7 +1437,7 @@ func file_magrathea_sign_v1_sign_proto_rawDescGZIP() []byte {
 }
 
 var file_magrathea_sign_v1_sign_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(Algorithm)(0),            // 0: magrathea.sign.v1.Algorithm
 	(ManifestNode_Role)(0),    // 1: magrathea.sign.v1.ManifestNode.Role
@@ -1375,8 +1451,9 @@ var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(*NodeJoinRequest)(nil),   // 9: magrathea.sign.v1.NodeJoinRequest
 	(*WebAuthnChallenge)(nil), // 10: magrathea.sign.v1.WebAuthnChallenge
 	(*StateAttestation)(nil),  // 11: magrathea.sign.v1.StateAttestation
-	(*Session)(nil),           // 12: magrathea.sign.v1.Session
-	(*RotateDeviceKeys)(nil),  // 13: magrathea.sign.v1.RotateDeviceKeys
+	(*ManifestFreshness)(nil), // 12: magrathea.sign.v1.ManifestFreshness
+	(*Session)(nil),           // 13: magrathea.sign.v1.Session
+	(*RotateDeviceKeys)(nil),  // 14: magrathea.sign.v1.RotateDeviceKeys
 }
 var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	0, // 0: magrathea.sign.v1.Signature.algorithm:type_name -> magrathea.sign.v1.Algorithm
@@ -1403,7 +1480,7 @@ func file_magrathea_sign_v1_sign_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_sign_v1_sign_proto_rawDesc), len(file_magrathea_sign_v1_sign_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -40,6 +40,7 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 	b := a.currentBundle()
 	out.Exit = exitStatus(b, a.exitSelection(b))
 	out.CustomSettings = a.customSettings(b)
+	out.ManifestConfirmedMs = a.state.ManifestConfirmedMs
 	host, _ := os.ReadFile(a.path("current", "host.crt"))
 	for _, kind := range []string{"operational", "bootstrap"} {
 		pemBytes, err := os.ReadFile(a.path("current", kind+".crt"))

@@ -154,6 +154,11 @@ loop:
   the chain verifies each one, so a node can not hide a newer manifest from its agents. The endpoints of the join
   descriptor are used only for a node of the current manifest, and only when the manifest lists them as API
   endpoints of that node (a manifest without API endpoints of the node keeps them).
+- The freshness (release 0.14, step C4 of plan 30; ADR-0043): the manifest check of each 10 minutes also reads
+  the freshness statement of the voters (16), and the agent keeps the time of the newest valid one for its current
+  manifest (`manifest_confirmed_ms` in `agent.json`, `magrathea status`, the local status). Older than 7 days: the
+  agent asks each node of the manifest at each check, and warns (log, status). An agent that has no statement yet
+  (nodes before release 0.14) does not warn. In a network with one node, the check asks that node.
 - Renewals use exponential backoff with a random delay after failures (08 G4).
 - The agent sends the issue time, the reload result and its effective settings to the node (posture report,
   informational, ADR-0014).

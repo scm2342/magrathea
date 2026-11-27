@@ -29,6 +29,7 @@ const (
 	ALPNRaft    = "magrathea-raft/1"
 	ALPNForward = "magrathea-forward/1"
 	ALPNAttest  = "magrathea-attest/1" // the attestation of a checkpoint (ADR-0042)
+	ALPNFresh   = "magrathea-fresh/1"  // the signature of a freshness statement of the manifest (ADR-0043)
 )
 
 // Peers are the server nodes of the current cluster manifest.
@@ -64,6 +65,7 @@ type Mux struct {
 	raft    chan net.Conn
 	forward chan net.Conn
 	attest  chan net.Conn
+	fresh   chan net.Conn
 	http    *chanListener
 }
 
@@ -71,10 +73,10 @@ type Mux struct {
 // client certificate (the API does not need one; Raft and forwarding do).
 func Listen(l net.Listener, cfg *tls.Config, peers Peers, log *slog.Logger) *Mux {
 	cfg = cfg.Clone()
-	cfg.NextProtos = []string{ALPNRaft, ALPNForward, ALPNAttest, "h2", "http/1.1"}
+	cfg.NextProtos = []string{ALPNRaft, ALPNForward, ALPNAttest, ALPNFresh, "h2", "http/1.1"}
 	cfg.ClientAuth = tls.RequestClientCert
 	m := &Mux{ln: tls.NewListener(l, cfg), peers: peers, log: log, raft: make(chan net.Conn, 16),
-		forward: make(chan net.Conn, 16), attest: make(chan net.Conn, 16),
+		forward: make(chan net.Conn, 16), attest: make(chan net.Conn, 16), fresh: make(chan net.Conn, 16),
 		http: &chanListener{ch: make(chan net.Conn, 64), addr: l.Addr(), closed: make(chan struct{})}}
 	go m.serve()
 	return m
@@ -119,7 +121,7 @@ func (m *Mux) route(c *tls.Conn) {
 	}
 	_ = c.SetDeadline(time.Time{})
 	proto := c.ConnectionState().NegotiatedProtocol
-	if proto != ALPNRaft && proto != ALPNForward && proto != ALPNAttest {
+	if proto != ALPNRaft && proto != ALPNForward && proto != ALPNAttest && proto != ALPNFresh {
 		select {
 		case m.http.ch <- c:
 		case <-m.http.closed:
@@ -154,6 +156,8 @@ func (m *Mux) route(c *tls.Conn) {
 		ch = m.forward
 	case ALPNAttest:
 		ch = m.attest
+	case ALPNFresh:
+		ch = m.fresh
 	}
 	select {
 	case ch <- c:
@@ -371,6 +375,48 @@ func (d *Dialer) Attestation(ctx context.Context, nodeID string, index uint64) (
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
 	if err := writeFrame(c, binary.BigEndian.AppendUint64(nil, index)); err != nil {
+		return nil, err
+	}
+	b, err := readFrame(c)
+	if err != nil || len(b) == 0 {
+		return nil, err
+	}
+	return b, nil
+}
+
+// ServeFresh answers the requests for a signature of a freshness statement (ADR-0043) with answer until ctx ends:
+// the request is the body of the statement, the answer the signed statement of this node, or an empty frame.
+func (m *Mux) ServeFresh(ctx context.Context, answer func(body []byte) []byte) {
+	for {
+		var c net.Conn
+		select {
+		case c = <-m.fresh:
+		case <-ctx.Done():
+			return
+		case <-m.http.closed:
+			return
+		}
+		go func() {
+			defer c.Close()
+			_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+			req, err := readFrame(c)
+			if err != nil || len(req) == 0 || len(req) > 1024 {
+				return
+			}
+			_ = writeFrame(c, answer(req))
+		}()
+	}
+}
+
+// Freshness asks the node to sign the freshness statement body (nil: it does not sign).
+func (d *Dialer) Freshness(ctx context.Context, nodeID string, body []byte) ([]byte, error) {
+	c, err := d.Dial(ctx, nodeID, ALPNFresh)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	if err := writeFrame(c, body); err != nil {
 		return nil, err
 	}
 	b, err := readFrame(c)

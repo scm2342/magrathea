@@ -78,12 +78,12 @@ func TestManifestFromSecondNode(t *testing.T) {
 	var asked []string
 	var since []uint64
 	forged := &signv1.Signed{Body: []byte("not a manifest")}
-	a.peerManifests = func(_ context.Context, _ *client, node string, v uint64) ([]*signv1.Signed, error) {
+	a.peerManifests = func(_ context.Context, _ *client, node string, v uint64) ([]*signv1.Signed, *signv1.Signed, error) {
 		asked, since = append(asked, node), append(since, v)
 		if node == "n3" {
-			return nil, errors.New("not reachable")
+			return nil, nil, errors.New("not reachable")
 		}
-		return []*signv1.Signed{forged}, nil
+		return []*signv1.Signed{forged}, forged, nil
 	}
 	version := a.state.ManifestVersion
 	a.checkManifests(ctx, c)
@@ -101,5 +101,50 @@ func TestManifestFromSecondNode(t *testing.T) {
 	a.checkManifests(ctx, c) // the next node in turn
 	if len(asked) != 2 || asked[1] != "n3" {
 		t.Errorf("asked %v", asked)
+	}
+}
+
+// TestFreshnessStatement (F06, ADR-0043): the node signs the freshness statement of its manifest (one node: the
+// only voter); the agent keeps its time. A statement older than 7 days: the agent asks each node.
+func TestFreshnessStatement(t *testing.T) {
+	n := startNode(t)
+	dir := t.TempDir()
+	ctx := context.Background()
+	if _, err := newAgent(dir, nil).Join(ctx, n.joinText, "laptop", "linux", func(Confirmation) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	a := New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet, Now: func() time.Time { return now }})
+	if err := a.Load(); err != nil {
+		t.Fatal(err)
+	}
+	c := a.newClient()
+	deadline := time.Now().Add(30 * time.Second)
+	for a.state.ManifestConfirmedMs == 0 && time.Now().Before(deadline) {
+		a.manifestAt = time.Time{}
+		a.checkManifests(ctx, c)
+		time.Sleep(200 * time.Millisecond)
+	}
+	if a.state.ManifestConfirmedMs == 0 {
+		t.Fatal("no freshness statement of the node")
+	}
+	if age := now.Sub(time.UnixMilli(a.state.ManifestConfirmedMs)); age < 0 || age > time.Hour {
+		t.Errorf("statement of %v ago", age)
+	}
+	if st := a.Status(); st.GetManifestConfirmedMs() != a.state.ManifestConfirmedMs {
+		t.Errorf("status %d", st.GetManifestConfirmedMs())
+	}
+	// Older than 7 days: each node.
+	a.state.ManifestConfirmedMs = now.Add(-8 * 24 * time.Hour).UnixMilli()
+	a.peers = func(string) []string { return []string{"n2", "n3"} }
+	var asked []string
+	a.peerManifests = func(_ context.Context, _ *client, node string, _ uint64) ([]*signv1.Signed, *signv1.Signed, error) {
+		asked = append(asked, node)
+		return nil, nil, nil
+	}
+	a.manifestAt = time.Time{}
+	a.checkManifests(ctx, c)
+	if len(asked) != 3 {
+		t.Errorf("asked %v, want the node of the long-poll and both others", asked)
 	}
 }

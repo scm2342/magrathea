@@ -123,6 +123,16 @@ message StateAttestation {
   bytes state_hash = 5;
 }
 
+// The freshness of a manifest (ADR-0043, question 149, F06): "manifest version N is current at time T". Each voter
+// signs the same body (purpose "manifest-freshness"); a statement is valid with the signatures of more than half
+// of the voters of version N. T is the start of an hour (ms).
+message ManifestFreshness {
+  uint32 version = 1;
+  bytes network_fingerprint = 2;
+  uint64 manifest_version = 3;
+  int64 time_ms = 4;
+}
+
 // Session (plans/13, plans/16). Signed by the node key of the issuer (purpose "session").
 message Session {
   uint32 version = 1;

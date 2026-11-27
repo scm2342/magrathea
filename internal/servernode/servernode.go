@@ -44,6 +44,7 @@ import (
 	"github.com/scm2342/magrathea/internal/attest"
 	"github.com/scm2342/magrathea/internal/cluster"
 	"github.com/scm2342/magrathea/internal/credential"
+	"github.com/scm2342/magrathea/internal/freshness"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/generation"
@@ -250,6 +251,7 @@ type runtime struct {
 	srv                 *server.Server
 	raft                *raftnode.Node
 	nodeKey             ed25519.PrivateKey
+	fingerprint         []byte        // the network fingerprint (the freshness statements)
 	attest              *attest.Store // the attestations of the checkpoints (ADR-0042)
 	gens                generation.Store
 	nebPub              []byte
@@ -386,6 +388,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 		return nil, err
 	}
 	rt.attest = attest.NewStore(sign.NewEd25519Signer(rt.nodeKey), fp, cfg.NodeID)
+	rt.fingerprint = fp
 	rc := raftnode.Config{NodeID: cfg.NodeID, DataDir: dir, FSM: f, DB: state, Bootstrap: bootstrap, Join: cfg.Join,
 		LogOutput: os.Stderr, OnCheckpoint: func(index uint64, h [32]byte) {
 			if err := rt.attest.Record(index, h); err != nil {
@@ -665,6 +668,19 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	}
 	// The other nodes ask for the attestations of the checkpoints of this node (ADR-0042).
 	wg.Go(func() { mux.ServeAttest(bctx, rt.attest.Get) })
+	// The freshness statements of the manifest (ADR-0043): each hour with the signatures of the other voters.
+	fresh := &freshness.Keeper{Signer: sign.NewEd25519Signer(rt.nodeKey), Fingerprint: rt.fingerprint, NodeID: cfg.NodeID,
+		Manifest: func() *signv1.Manifest {
+			m, err := rt.srv.CurrentManifest(bctx)
+			if err != nil {
+				return nil
+			}
+			return m
+		},
+		Ask: dialer.Freshness, Now: time.Now, Log: log}
+	rt.srv.SetFreshness(fresh.Get)
+	wg.Go(func() { mux.ServeFresh(bctx, fresh.AnswerRaw) })
+	wg.Go(func() { fresh.Run(bctx) })
 	// A follower forwards writes to the leader; the leader answers them (the FSM checks the signatures on each node).
 	wg.Go(func() {
 		mux.ServeForward(bctx, func(ctx context.Context, entry []byte) cluster.Result {

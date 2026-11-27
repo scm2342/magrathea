@@ -8,7 +8,9 @@ sudo magrathea status    # with the systemd installation or NixOS
 ```
 
 `status` shows the device, its overlay addresses, its certificates (and which one is in use), the tunnels of Nebula
-and the state of the overlay DNS. The TUI and the GUI show the same on the page "This device".
+and the state of the overlay DNS. The line `Manifest:` shows when the voters last confirmed the list of server
+nodes of your device; a warning after 7 days means: tell your admin. The TUI and the GUI show the device and
+its certificates on the page "This device".
 
 The device continues to operate when no server node is reachable: the agent renews the certificates when a node
 is reachable again. If the device was offline for a long time, it uses its bootstrap certificate to get a new one.

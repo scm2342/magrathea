@@ -301,8 +301,10 @@ func (x *GetManifestsRequest) GetSinceVersion() uint64 {
 }
 
 type GetManifestsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Manifests     []*v1.Signed           `protobuf:"bytes,1,rep,name=manifests,proto3" json:"manifests,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Manifests []*v1.Signed           `protobuf:"bytes,1,rep,name=manifests,proto3" json:"manifests,omitempty"`
+	// The newest freshness statement of the voters (ManifestFreshness; ADR-0043); empty before release 0.14.
+	Freshness     *v1.Signed `protobuf:"bytes,2,opt,name=freshness,proto3" json:"freshness,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -340,6 +342,13 @@ func (*GetManifestsResponse) Descriptor() ([]byte, []int) {
 func (x *GetManifestsResponse) GetManifests() []*v1.Signed {
 	if x != nil {
 		return x.Manifests
+	}
+	return nil
+}
+
+func (x *GetManifestsResponse) GetFreshness() *v1.Signed {
+	if x != nil {
+		return x.Freshness
 	}
 	return nil
 }
@@ -653,9 +662,10 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\x05state\x18\x02 \x01(\x0e2\x1d.magrathea.api.v1.DeviceStateR\x05state\x12$\n" +
 	"\x0eserver_time_ms\x18\x03 \x01(\x03R\fserverTimeMs\":\n" +
 	"\x13GetManifestsRequest\x12#\n" +
-	"\rsince_version\x18\x01 \x01(\x04R\fsinceVersion\"O\n" +
+	"\rsince_version\x18\x01 \x01(\x04R\fsinceVersion\"\x88\x01\n" +
 	"\x14GetManifestsResponse\x127\n" +
-	"\tmanifests\x18\x01 \x03(\v2\x19.magrathea.sign.v1.SignedR\tmanifests\"J\n" +
+	"\tmanifests\x18\x01 \x03(\v2\x19.magrathea.sign.v1.SignedR\tmanifests\x127\n" +
+	"\tfreshness\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\tfreshness\"J\n" +
 	"\x11RotateKeysRequest\x125\n" +
 	"\brotation\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\brotation\"H\n" +
 	"\x12RotateKeysResponse\x122\n" +
@@ -718,25 +728,26 @@ var file_magrathea_api_v1_agent_proto_depIdxs = []int32{
 	12, // 1: magrathea.api.v1.RenewResponse.certs:type_name -> magrathea.api.v1.CertBundle
 	13, // 2: magrathea.api.v1.RenewResponse.state:type_name -> magrathea.api.v1.DeviceState
 	14, // 3: magrathea.api.v1.GetManifestsResponse.manifests:type_name -> magrathea.sign.v1.Signed
-	14, // 4: magrathea.api.v1.RotateKeysRequest.rotation:type_name -> magrathea.sign.v1.Signed
-	12, // 5: magrathea.api.v1.RotateKeysResponse.certs:type_name -> magrathea.api.v1.CertBundle
-	15, // 6: magrathea.api.v1.Posture.overrides:type_name -> magrathea.api.v1.Setting
-	15, // 7: magrathea.api.v1.Posture.settings:type_name -> magrathea.api.v1.Setting
-	0,  // 8: magrathea.api.v1.AgentService.WatchConfig:input_type -> magrathea.api.v1.WatchConfigRequest
-	2,  // 9: magrathea.api.v1.AgentService.Renew:input_type -> magrathea.api.v1.RenewRequest
-	4,  // 10: magrathea.api.v1.AgentService.GetManifests:input_type -> magrathea.api.v1.GetManifestsRequest
-	6,  // 11: magrathea.api.v1.AgentService.RotateKeys:input_type -> magrathea.api.v1.RotateKeysRequest
-	8,  // 12: magrathea.api.v1.AgentService.ReportStatus:input_type -> magrathea.api.v1.ReportStatusRequest
-	1,  // 13: magrathea.api.v1.AgentService.WatchConfig:output_type -> magrathea.api.v1.WatchConfigResponse
-	3,  // 14: magrathea.api.v1.AgentService.Renew:output_type -> magrathea.api.v1.RenewResponse
-	5,  // 15: magrathea.api.v1.AgentService.GetManifests:output_type -> magrathea.api.v1.GetManifestsResponse
-	7,  // 16: magrathea.api.v1.AgentService.RotateKeys:output_type -> magrathea.api.v1.RotateKeysResponse
-	10, // 17: magrathea.api.v1.AgentService.ReportStatus:output_type -> magrathea.api.v1.ReportStatusResponse
-	13, // [13:18] is the sub-list for method output_type
-	8,  // [8:13] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	14, // 4: magrathea.api.v1.GetManifestsResponse.freshness:type_name -> magrathea.sign.v1.Signed
+	14, // 5: magrathea.api.v1.RotateKeysRequest.rotation:type_name -> magrathea.sign.v1.Signed
+	12, // 6: magrathea.api.v1.RotateKeysResponse.certs:type_name -> magrathea.api.v1.CertBundle
+	15, // 7: magrathea.api.v1.Posture.overrides:type_name -> magrathea.api.v1.Setting
+	15, // 8: magrathea.api.v1.Posture.settings:type_name -> magrathea.api.v1.Setting
+	0,  // 9: magrathea.api.v1.AgentService.WatchConfig:input_type -> magrathea.api.v1.WatchConfigRequest
+	2,  // 10: magrathea.api.v1.AgentService.Renew:input_type -> magrathea.api.v1.RenewRequest
+	4,  // 11: magrathea.api.v1.AgentService.GetManifests:input_type -> magrathea.api.v1.GetManifestsRequest
+	6,  // 12: magrathea.api.v1.AgentService.RotateKeys:input_type -> magrathea.api.v1.RotateKeysRequest
+	8,  // 13: magrathea.api.v1.AgentService.ReportStatus:input_type -> magrathea.api.v1.ReportStatusRequest
+	1,  // 14: magrathea.api.v1.AgentService.WatchConfig:output_type -> magrathea.api.v1.WatchConfigResponse
+	3,  // 15: magrathea.api.v1.AgentService.Renew:output_type -> magrathea.api.v1.RenewResponse
+	5,  // 16: magrathea.api.v1.AgentService.GetManifests:output_type -> magrathea.api.v1.GetManifestsResponse
+	7,  // 17: magrathea.api.v1.AgentService.RotateKeys:output_type -> magrathea.api.v1.RotateKeysResponse
+	10, // 18: magrathea.api.v1.AgentService.ReportStatus:output_type -> magrathea.api.v1.ReportStatusResponse
+	14, // [14:19] is the sub-list for method output_type
+	9,  // [9:14] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_agent_proto_init() }

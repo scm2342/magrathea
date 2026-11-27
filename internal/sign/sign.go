@@ -34,15 +34,16 @@ const (
 	PurposeSession      Purpose = "session"
 	PurposeRotate       Purpose = "rotate"
 	PurposeDebugAnswer  Purpose = "debug-answer"
-	PurposeEnroll       Purpose = "enroll"            // proof of possession at enrollment
-	PurposeEnrollToken  Purpose = "enroll-token"      // the proof of the token at enrollment (F21)
-	PurposeCredential   Purpose = "credential"        // change of the own credentials (plans/13)
-	PurposeLogout       Purpose = "logout"            // revocation of the own session (plans/13)
-	PurposeBreakGlass   Purpose = "break-glass"       // approval of a change set by the offline root (ADR-0035)
-	PurposeNodeJoin     Purpose = "node-join"         // the request of a new server node (plans/23)
-	PurposeRevokeLocal  Purpose = "revoke-local"      // a revocation without quorum (plans/07)
-	PurposeWebAuthn     Purpose = "webauthn"          // the challenge of a passkey ceremony, signed by a node (plans/29)
-	PurposeAttestation  Purpose = "state-attestation" // the state hash of a checkpoint (ADR-0042)
+	PurposeEnroll       Purpose = "enroll"             // proof of possession at enrollment
+	PurposeEnrollToken  Purpose = "enroll-token"       // the proof of the token at enrollment (F21)
+	PurposeCredential   Purpose = "credential"         // change of the own credentials (plans/13)
+	PurposeLogout       Purpose = "logout"             // revocation of the own session (plans/13)
+	PurposeBreakGlass   Purpose = "break-glass"        // approval of a change set by the offline root (ADR-0035)
+	PurposeFreshness    Purpose = "manifest-freshness" // "manifest version N is current at T" of the voters (ADR-0043)
+	PurposeNodeJoin     Purpose = "node-join"          // the request of a new server node (plans/23)
+	PurposeRevokeLocal  Purpose = "revoke-local"       // a revocation without quorum (plans/07)
+	PurposeWebAuthn     Purpose = "webauthn"           // the challenge of a passkey ceremony, signed by a node (plans/29)
+	PurposeAttestation  Purpose = "state-attestation"  // the state hash of a checkpoint (ADR-0042)
 )
 
 // Limits against resource exhaustion by large or malformed objects.

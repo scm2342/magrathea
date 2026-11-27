@@ -7,6 +7,7 @@ package agent
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/freshness"
 	"github.com/scm2342/magrathea/internal/nebulacfg"
 )
 
@@ -126,8 +128,10 @@ func (a *Agent) retryPending(ctx context.Context, c *client) error {
 // can not hide a newer manifest from its agents).
 const manifestCheck = 10 * time.Minute
 
-// checkManifests asks the next other node of the manifest for manifests newer than the current one, at most each
-// manifestCheck. The chain verifies each manifest; one that does not verify changes nothing.
+// checkManifests asks the next other node of the manifest (in a network with one node: that node) for manifests
+// newer than the current one and for the freshness statement of the voters, at most each manifestCheck. The chain
+// verifies each manifest; one that does not verify changes nothing. When the newest statement is older than
+// freshness.MaxAge, the agent asks each node and warns (ADR-0043).
 func (a *Agent) checkManifests(ctx context.Context, c *client) {
 	now := a.opt.Now()
 	if !a.manifestAt.IsZero() && now.Sub(a.manifestAt) < manifestCheck {
@@ -139,43 +143,96 @@ func (a *Agent) checkManifests(ctx context.Context, c *client) {
 		peers = a.otherNodes
 	}
 	last, _ := a.lastNode.Load().(string)
-	others := peers(last)
-	if len(others) == 0 {
-		return
+	if last == "" {
+		last = a.state.NodeID // no call yet: the node of the join
 	}
-	node := others[a.manifestTurn%len(others)]
-	a.manifestTurn++
+	others := peers(last)
+	nodes := others
+	if len(others) > 0 {
+		nodes = []string{others[a.manifestTurn%len(others)]}
+		a.manifestTurn++
+	} else if last != "" {
+		nodes = []string{last}
+	}
+	stale := a.state.ManifestConfirmedMs > 0 && now.Sub(time.UnixMilli(a.state.ManifestConfirmedMs)) > freshness.MaxAge
+	if stale {
+		a.log.Warn("the manifest has no freshness statement of the voters for more than 7 days: asking each node",
+			"confirmed", time.UnixMilli(a.state.ManifestConfirmedMs).UTC().Format(time.RFC3339))
+		nodes = others
+		if last != "" {
+			nodes = append([]string{last}, others...)
+		}
+	}
 	fetch := a.peerManifests
 	if fetch == nil {
 		fetch = a.fetchPeerManifests
 	}
-	ms, err := fetch(ctx, c, node, a.state.ManifestVersion)
-	if err != nil {
-		a.log.Info("manifests of a second node", "node", node, "error", err)
-		return
+	changed := false
+	for _, node := range nodes {
+		ms, fresh, err := fetch(ctx, c, node, a.state.ManifestVersion)
+		if err != nil {
+			a.log.Info("manifests of another node", "node", node, "error", err)
+			continue
+		}
+		if len(ms) > 0 {
+			if err := a.addManifests(ms); err != nil {
+				a.log.Warn("manifests of another node refused", "node", node, "error", err)
+				continue
+			}
+			changed = true
+		}
+		if a.confirm(fresh) {
+			changed = true
+		}
 	}
-	if len(ms) == 0 {
-		return
-	}
-	if err := a.addManifests(ms); err != nil {
-		a.log.Warn("manifests of a second node refused", "node", node, "error", err)
-		return
-	}
-	if err := a.saveState(); err != nil {
-		a.log.Warn("state", "error", err)
+	if changed {
+		if err := a.saveState(); err != nil {
+			a.log.Warn("state", "error", err)
+		}
 	}
 }
 
-func (a *Agent) fetchPeerManifests(ctx context.Context, c *client, node string, since uint64) ([]*signv1.Signed, error) {
+// confirm keeps the time of a valid freshness statement for the current manifest when it is newer.
+func (a *Agent) confirm(st *signv1.Signed) bool {
+	if st == nil {
+		return false
+	}
+	fp, err := hex.DecodeString(a.state.Fingerprint)
+	if err != nil {
+		return false
+	}
+	a.mu.RLock()
+	var m *signv1.Manifest
+	if a.chain != nil {
+		m = a.chain.Current()
+	}
+	a.mu.RUnlock()
+	if m == nil {
+		return false
+	}
+	t, err := freshness.Verify(st, fp, m)
+	if err != nil {
+		a.log.Info("freshness statement not valid for the current manifest", "error", err)
+		return false
+	}
+	if ms := t.UnixMilli(); ms > a.state.ManifestConfirmedMs {
+		a.state.ManifestConfirmedMs = ms
+		return true
+	}
+	return false
+}
+
+func (a *Agent) fetchPeerManifests(ctx context.Context, c *client, node string, since uint64) ([]*signv1.Signed, *signv1.Signed, error) {
 	ctx, cancel := context.WithTimeout(ctx, peerTimeout)
 	defer cancel()
 	var out []*signv1.Signed
+	var fresh *signv1.Signed
 	err := c.agentCallOn(ctx, node, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
 		r, err := s.GetManifests(ctx, connect.NewRequest(&apiv1.GetManifestsRequest{SinceVersion: since}))
 		if err == nil {
-			out = r.Msg.GetManifests()
+			out, fresh = r.Msg.GetManifests(), r.Msg.GetFreshness()
 		}
 		return err
 	})
-	return out, err
+	return out, fresh, err
 }

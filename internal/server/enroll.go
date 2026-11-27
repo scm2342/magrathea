@@ -265,6 +265,26 @@ func VerificationCode(nebulaPub, signingPub []byte) string {
 }
 
 // manifests returns the signed manifests after version since.
+// CurrentManifest returns the newest manifest of the state (the freshness statements, ADR-0043).
+func (s *Server) CurrentManifest(ctx context.Context) (*signv1.Manifest, error) {
+	var raw []byte
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT signed FROM manifests ORDER BY version DESC LIMIT 1`).Scan(&raw); err != nil {
+		return nil, err
+	}
+	signed, m := &signv1.Signed{}, &signv1.Manifest{}
+	if err := proto.Unmarshal(raw, signed); err != nil {
+		return nil, err
+	}
+	if err := proto.Unmarshal(signed.GetBody(), m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// SetFreshness sets the source of the newest freshness statement of the voters (ADR-0043): GetManifests gives it
+// to the agents.
+func (s *Server) SetFreshness(get func() *signv1.Signed) { s.freshness.Store(&get) }
+
 func (s *Server) manifests(ctx context.Context, since uint64) ([]*signv1.Signed, error) {
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT signed FROM manifests WHERE version > ? ORDER BY version`, since)
 	if err != nil {

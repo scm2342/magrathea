@@ -46,6 +46,8 @@ message GetManifestsRequest {
 
 message GetManifestsResponse {
   repeated magrathea.sign.v1.Signed manifests = 1;
+  // The newest freshness statement of the voters (ManifestFreshness; ADR-0043); empty before release 0.14.
+  magrathea.sign.v1.Signed freshness = 2;
 }
 
 message RotateKeysRequest {

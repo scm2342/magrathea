@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/freshness"
 	"github.com/scm2342/magrathea/internal/resolved"
 	"github.com/scm2342/magrathea/internal/zone"
 
@@ -52,10 +53,12 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return 1
 		}
 		var st struct {
-			DeviceID    string `json:"device_id"`
-			DeviceName  string `json:"device_name"`
-			NetworkName string `json:"network_name"`
-			DeviceState string `json:"device_state"`
+			DeviceID            string `json:"device_id"`
+			DeviceName          string `json:"device_name"`
+			NetworkName         string `json:"network_name"`
+			DeviceState         string `json:"device_state"`
+			ManifestVersion     uint64 `json:"manifest_version"`
+			ManifestConfirmedMs int64  `json:"manifest_confirmed_ms"`
 		}
 		if err := json.Unmarshal(b, &st); err != nil {
 			fmt.Fprintf(stderr, "magrathea status: %v\n", err)
@@ -64,6 +67,7 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 		fmt.Fprintf(stdout, "Device:      %s (%s), network %s, state %s\n", st.DeviceName, st.DeviceID, st.NetworkName,
 			st.DeviceState)
 		fmt.Fprintf(stdout, "State:       %s\n", *dir)
+		fmt.Fprintf(stdout, "Manifest:    %s\n", manifestLine(st.ManifestVersion, st.ManifestConfirmedMs, time.Now()))
 		now := time.Now()
 		for _, kind := range []string{"operational", "bootstrap"} {
 			pemBytes, err := os.ReadFile(filepath.Join(*dir, "current", kind+".crt"))
@@ -150,4 +154,18 @@ func dnsLine(path string) string {
 	}
 	return fmt.Sprintf("%s, zone %s, %d records, stub resolver on %s port 53; %s", mode, f.Zone, len(f.Records),
 		strings.Join(f.Addresses, " "), detail)
+}
+
+// manifestLine describes the manifest of the device and its freshness statement (ADR-0043).
+func manifestLine(version uint64, confirmedMs int64, now time.Time) string {
+	if confirmedMs == 0 {
+		return fmt.Sprintf("version %d (no freshness statement of the voters yet; the nodes have it from release 0.14)", version)
+	}
+	at := time.UnixMilli(confirmedMs)
+	age := now.Sub(at).Round(time.Minute)
+	line := fmt.Sprintf("version %d, confirmed by the voters at %s (%s ago)", version, at.UTC().Format(time.RFC3339), age)
+	if age > freshness.MaxAge {
+		line += "; WARNING: older than 7 days: the list of server nodes of this device can be old; tell your admin"
+	}
+	return line
 }

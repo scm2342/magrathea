@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect"
@@ -81,6 +82,8 @@ type Server struct {
 	signer   sign.Signer
 	verifier *sign.RequestVerifier
 	log      *slog.Logger
+	// freshness is the source of the newest freshness statement (SetFreshness; nil: none).
+	freshness atomic.Pointer[func() *signv1.Signed]
 
 	enrollMu sync.Mutex // one enrollment at a time: address selection and Raft apply
 

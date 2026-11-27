@@ -764,8 +764,11 @@ type GetStatusResponse struct {
 	Dns            *LocalDNS              `protobuf:"bytes,9,opt,name=dns,proto3" json:"dns,omitempty"`
 	Exit           *LocalExit             `protobuf:"bytes,10,opt,name=exit,proto3" json:"exit,omitempty"`
 	CustomSettings bool                   `protobuf:"varint,11,opt,name=custom_settings,json=customSettings,proto3" json:"custom_settings,omitempty"` // the advanced mode is on, or an override is in use (plans/24)
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The time of the newest freshness statement of the voters for the manifest of the device (ms; 0: none yet;
+	// ADR-0043): older than 7 days is an alert.
+	ManifestConfirmedMs int64 `protobuf:"varint,12,opt,name=manifest_confirmed_ms,json=manifestConfirmedMs,proto3" json:"manifest_confirmed_ms,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *GetStatusResponse) Reset() {
@@ -873,6 +876,13 @@ func (x *GetStatusResponse) GetCustomSettings() bool {
 		return x.CustomSettings
 	}
 	return false
+}
+
+func (x *GetStatusResponse) GetManifestConfirmedMs() int64 {
+	if x != nil {
+		return x.ManifestConfirmedMs
+	}
+	return 0
 }
 
 // The overlay DNS of this device (plans/21).
@@ -1442,7 +1452,7 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\vLocalTunnel\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12+\n" +
 	"\x11overlay_addresses\x18\x02 \x03(\tR\x10overlayAddresses\x12)\n" +
-	"\x10underlay_address\x18\x03 \x01(\tR\x0funderlayAddress\"\xf2\x03\n" +
+	"\x10underlay_address\x18\x03 \x01(\tR\x0funderlayAddress\"\xa6\x04\n" +
 	"\x11GetStatusResponse\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
@@ -1456,7 +1466,8 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x03dns\x18\t \x01(\v2\x1c.magrathea.local.v1.LocalDNSR\x03dns\x121\n" +
 	"\x04exit\x18\n" +
 	" \x01(\v2\x1d.magrathea.local.v1.LocalExitR\x04exit\x12'\n" +
-	"\x0fcustom_settings\x18\v \x01(\bR\x0ecustomSettings\"\xd3\x01\n" +
+	"\x0fcustom_settings\x18\v \x01(\bR\x0ecustomSettings\x122\n" +
+	"\x15manifest_confirmed_ms\x18\f \x01(\x03R\x13manifestConfirmedMs\"\xd3\x01\n" +
 	"\bLocalDNS\x12\x12\n" +
 	"\x04mode\x18\x01 \x01(\tR\x04mode\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x12\n" +

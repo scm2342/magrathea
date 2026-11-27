@@ -49,6 +49,11 @@ one node is reachable, the devices keep their current configuration (the tunnels
 answers. Upgrade the nodes one after the other in a short time: a node of another release can compile another
 configuration, and the devices then wait.
 
+Each hour, a majority of the voters signs that the newest manifest (the list of the server nodes) is current. A
+device also asks a second node for newer manifests. When a device has no such statement for more than 7 days, it
+asks each node and warns (`magrathea status`, line `Manifest:`): a removed or compromised node can not keep its
+devices on an old list of server nodes.
+
 The commands of this page are tested with real hosts in the VM test `cluster` (three nodes: the join, a partition
 2/1 and a recovery); refer to [plan 14](../../plans/14-testing.md).
 

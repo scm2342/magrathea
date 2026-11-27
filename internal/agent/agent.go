@@ -60,6 +60,9 @@ type State struct {
 	FailedConfigHash string `json:"failed_config_hash,omitempty"`
 	// Exit is the exit node selection of the user (plans/24): a name, "off", or empty (the default of the mode).
 	Exit string `json:"exit,omitempty"`
+	// ManifestConfirmedMs is the time of the newest valid freshness statement of the voters for the current
+	// manifest (ADR-0043); 0: none yet (for example, nodes before release 0.14).
+	ManifestConfirmedMs int64 `json:"manifest_confirmed_ms,omitempty"`
 }
 
 // Options configure the agent.
@@ -124,7 +127,7 @@ type Agent struct {
 	pendingFrom string
 	pendingAt   time.Time
 	// The manifests from a second node (F06 of plan 30): peerManifests asks one node (tests replace it).
-	peerManifests func(ctx context.Context, c *client, node string, since uint64) ([]*signv1.Signed, error)
+	peerManifests func(ctx context.Context, c *client, node string, since uint64) ([]*signv1.Signed, *signv1.Signed, error)
 	manifestAt    time.Time
 	manifestTurn  int
 }

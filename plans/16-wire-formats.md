@@ -137,7 +137,14 @@ The agent accepts a new manifest when all these are true:
 - A network without a root can **add** a root later: a manifest, signed by the voter majority, sets
   `root_pubkey`. After that, each manifest needs the root. A root cannot be removed without the root.
 - The CA bundle of the Nebula configuration comes from `nodes[].ca_certificate`. Removed CAs stay in
-  `removed_ca_fingerprints` for one lifetime L (08).
+  `removed_ca_fingerprints` for one lifetime L (08). From release 0.14, the agent takes it from its verified chain,
+  not from the bundle of a node (F09 of plan 30).
+- **Freshness statement** (release 0.14, ADR-0043, question 149): `ManifestFreshness { version = 1,
+  network_fingerprint, manifest_version, time_ms }`, purpose `manifest-freshness`; `time_ms` is the start of an
+  hour. One body, the signatures of more than half of the voters of `manifest_version`. A voter signs only for
+  its network, its newest manifest and a whole hour within 2 hours of its clock. The nodes collect the signatures
+  on the cluster connection (ALPN `magrathea-fresh/1`: the request is the body, the answer the signed body of the
+  node, or an empty frame) and give the newest valid statement in `GetManifestsResponse.freshness`.
 
 ## Change sets and approvals (11)
 
