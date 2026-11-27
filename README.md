@@ -5,8 +5,8 @@ authority, issues and renews the certificates, compiles one central firewall pol
 devices. It runs next to the lighthouses and has the same resilience as Nebula: the tunnels continue when
 Magrathea is not available.
 
-**Status: release 0.10 (Phases 1 to 5: Linux, and the Android client).** Linux: command line, terminal frontend and
-an MCP server, with one or more server nodes; Android: an app for the devices. Phase 1 replaces `nebula-cert` and the manual distribution of
+**Status: release 0.11 (Phases 1 to 5, and the web GUI of Phase 6).** Linux: command line, terminal frontend, a
+local web GUI and an MCP server, with one or more server nodes; Android: an app for the devices. Phase 1 replaces `nebula-cert` and the manual distribution of
 certificates and configurations. Release 0.2 adds more users and roles, a review with the effects of each change,
 step-up and four-eyes. Release 0.3 adds the TUI (`magrathea tui`), release 0.4 the overlay DNS with
 systemd-resolved, release 0.5 the MCP server for AI tools (`magrathea mcp`), release 0.6 more server nodes (a Raft
@@ -14,7 +14,7 @@ cluster with a CA for each node), release 0.7 subnet gateways and exit nodes, re
 layers and override rules, release 0.9 devices with a plain Nebula (Mobile Nebula, routers) behind a gate, releases 0.9.2 and 0.9.4 make the server nodes
 participants: rules and groups for them (`node:`), the overlay DNS on their hosts, and groups of users; release
 0.9.5 lets a server node be a gateway and an exit node, behind a gate; release 0.10 adds the Android app (a managed
-client for Android 13 or later). Other platforms come in later releases (refer to [the roadmap](plans/05-roadmap.md)).
+client for Android 13 or later); release 0.11 adds the local web GUI (`magrathea gui`). Other platforms come in later releases (refer to [the roadmap](plans/05-roadmap.md)).
 Do not use this release for production networks yet.
 
 ## Contents
@@ -65,6 +65,9 @@ Do not use this release for production networks yet.
 - **Android app** (0.10): a managed client for Android 13 or later. Join with the QR code of "add device" or a
   join file; the signing key in the Android Keystore; automatic renewal, overlay DNS, routes and exit nodes, client
   settings and the login of the user.
+- **Web GUI** (0.11): `magrathea gui`, a local web server on `localhost` with the views and the actions of the TUI in
+  the browser: this device, add a device (QR code), the devices, users, groups, policy edit, certificates, audit and
+  proposals, with the same review and step-up.
 - **Local users**: password, TOTP and recovery codes. Sessions are bound to the device and the operating-system
   user.
 - **Resilience**: last-known-good configurations, a rollback when a new configuration breaks the connection to
@@ -822,7 +825,7 @@ terminal.
 The VM test `tui` covers the login, "add device", the approval and the policy edit. The scan of the QR code with
 a phone is not tested.
 
-### The web GUI (release 0.11, in development)
+### The web GUI (release 0.11)
 
 ```sh
 magrathea gui

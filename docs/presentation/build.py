@@ -1323,7 +1323,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 5 (Android)", "releases 0.2 to 0.10"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 6 (web GUI)", "releases 0.2 to 0.11"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1334,7 +1334,8 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.9: unmanaged Nebula clients behind a gate; 0.9.2–0.9.5: server nodes as participants (node:, groups, DNS,"
     " views, gateway and exit node behind a gate); groups of users",
     "0.10: the Android app: Go core (gomobile), Keystore key, VPN, DNS in the core, QR join, settings, account",
-    "VM tests (e2e, resilience, governance, cluster, routing, …) and an Android emulator test",
+    "0.11: the web GUI (magrathea gui): the TUI in the browser",
+    "VM tests (e2e, resilience, cluster, …), an Android emulator, a browser",
     "Release: 11 Linux tarballs, minisign, the Android APK; NixOS module; magrathea install / up",
 ], size=12)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
@@ -1344,10 +1345,10 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 3 exit test: a cluster of 3 nodes on a real network.",
     "Phase 4 exit test: an office LAN and an exit node on a real network.",
     "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
-    "Phase 6 (plan 29): 0.11 web GUI, 0.12 passkeys, 0.13 Android admin, debug mode.",
+    "Phase 6 (plan 29): 0.12 passkeys, then 0.13 Android admin, debug mode.",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
-    "Linux and Android (client); CLI, TUI and MCP (web GUI later)",
+    "Linux and Android (client); CLI, TUI, web GUI and MCP",
     "No public upload of releases before the move to GitHub",
 ], size=14)
 
