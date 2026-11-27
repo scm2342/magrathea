@@ -115,8 +115,8 @@ the FSM is behind a feature gate; a new gate stays on (the ratchet, question 152
   input chain for `mg0`.
 - [ ] F42: a certificate of an unmanaged client goes on the blocklist when its groups, its owner or the certificate
   change; the review warns.
-- [ ] F18: the membership of a group that is a source in the policy is high; a join token for another user is high
-  (question 151).
+- [x] F18: the membership of a group that is a source in the policy is high; a join token for another user is high
+  (question 151). Done (refer to 19; feature gate `check/risk-groups`).
 - [ ] F07: the overlay database of the queue in a private directory, not in `/tmp`.
 
 ### Group E: the keys, the audit, backup and restore

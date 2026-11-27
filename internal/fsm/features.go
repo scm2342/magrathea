@@ -52,7 +52,8 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureReservedAny, featureDecisionRoles,
 	featureHumanApproval, featureCleanAudit,
 	featureEnvelopeSeal, featureRatchet,
-	featureTokenProof, featurePasskeyApproval}
+	featureTokenProof, featurePasskeyApproval,
+	featureRiskGroups}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
@@ -87,6 +88,9 @@ const (
 	// featurePasskeyApproval: under the policy webauthn (webauthn-high), an approval contains a passkey assertion
 	// that the state machine checks; the passkeys have their public keys in plain text (F21, question 150).
 	featurePasskeyApproval = "check/passkey-approval"
+	// featureRiskGroups: a membership with a source group of the policy and a join token for another user are high
+	// (F18 of the security review, question 151).
+	featureRiskGroups = "check/risk-groups"
 )
 
 // enabled reports whether all active nodes have the feature f.

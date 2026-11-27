@@ -25,9 +25,9 @@ set is the highest class of its operations and of its effects.
 |-----------|-------|
 | `RenameDevice`, `CreateGroup`, `RevokeToken` | low |
 | `CreateToken`: single-use user token for the own user | low |
-| `CreateToken`: other user, or a profile token with one use or not `auto` | medium |
+| `CreateToken`: other user (from 0.14: high), or a profile token with one use or not `auto` | medium |
 | `CreateToken`: a profile token with mode `auto` and more than one use (or no limit) | high |
-| `ApproveDevice`, `SetDeviceGroups`, `SetGroupMembers`, `DeleteGroup`, `PutProfile` | medium |
+| `ApproveDevice`, `SetDeviceGroups`, `SetGroupMembers`, `DeleteGroup`, `PutProfile` (from 0.14: high with a source group of the policy) | medium |
 | `SetDeviceState`: `suspended`, `active`, or `revoked` for fewer than 5 devices in the change set | medium |
 | `SetDeviceState`: `revoked` for 5 or more devices in the change set | high |
 | `CreateUser` without roles; `SetUserState` `active` | medium |
@@ -90,8 +90,11 @@ preview runs in a transaction that it rolls back.
 - **`ApproveChangeSet`** (signed by the approver): adds an approval to a proposed change set. When the approvals are
   sufficient, the same command applies the change set (a new revision). A rejection (`Decision` reject) ends the
   proposal (`rejected`).
-- **Risk classes from release 0.14** (F18 of plan 30, question 151): the membership of a group that is a source in
-  the policy is high; a join token for another user is high.
+- **Risk classes from release 0.14** (F18 of plan 30, question 151; feature gate `check/risk-groups`): the
+  membership of a group that is a source in the policy is high; a join token for another user is high. Technical
+  defaults: `SetGroupMembers` of a source group, and `SetDeviceGroups`, `SetNodeGroups` and `PutProfile` with a
+  source group in their list, are high (the source groups of the policy before and after the change set; also an
+  unchanged membership: the safe side); `CreateToken` of the kind user for another user is high.
 - **Who decides** (release 0.13, F17 of plan 30; feature gate `check/decision-roles`): a decision (approve or
   reject) on the change set of another user needs an active user with the role `owner` or `admin` (the roles that
   count as approvers). The rejection of a change set with the risk class medium or higher needs a step-up, as an

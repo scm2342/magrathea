@@ -101,6 +101,10 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 	if err != nil {
 		return nil, nil, false, err
 	}
+	sourcesBefore, err := sourceGroups(ctx, c.tx, c.net.id)
+	if err != nil {
+		return nil, nil, false, err
+	}
 	// The undo operations (rollback, plans/11): the inverse of each operation from the state before it.
 	var undo []*raftv1.Operation
 	reversible := true
@@ -149,6 +153,20 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 		}
 	}
 	risk := max(c.operationsRisk(ops), effectsRisk(eff, len(after.model.Hosts)))
+	// F18 (question 151): a membership with a source group of the policy (before or after) and a join token for
+	// another user are high; a new rule, thus behind the gate.
+	if on, err := c.enabled(ctx, featureRiskGroups); err != nil {
+		return nil, nil, false, err
+	} else if on {
+		sources, err := sourceGroups(ctx, c.tx, c.net.id)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		for g := range sourcesBefore {
+			sources[g] = true
+		}
+		risk = max(risk, membershipRisk(ops, sources, c.author))
+	}
 	// The risk class decides the approvals: the rule applies only when all nodes have it (an older node would
 	// accept the change set with fewer approvals).
 	if on, err := c.enabled(ctx, featurePolicyNode); err != nil {
@@ -328,4 +346,79 @@ func onServerNode(op *raftv1.Operation) bool {
 		}
 	}
 	return false
+}
+
+// sourceGroups are the IDs of the groups that are a source (from) of a rule of the policy in the state.
+func sourceGroups(ctx context.Context, q statemodel.Querier, networkID string) (map[string]bool, error) {
+	text, err := statemodel.Policy(ctx, q, networkID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	pol, err := policy.Parse(text)
+	if err != nil {
+		return out, nil // a policy that does not parse compiles as empty (compileState)
+	}
+	names := map[string]bool{}
+	for _, r := range pol.Rules {
+		for _, s := range r.From {
+			if s.Kind == policy.KindGroup {
+				names[s.Name] = true
+			}
+		}
+	}
+	rows, err := q.QueryContext(ctx, `SELECT id, name FROM groups WHERE network_id = ? AND deleted_ms IS NULL`, networkID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		if names[name] {
+			out[id] = true
+		}
+	}
+	return out, rows.Err()
+}
+
+// membershipRisk is high for a membership operation with a source group (a member of it reaches the destinations
+// of its rules), and for a join token for another user (the device of the token acts as that user).
+func membershipRisk(ops []*raftv1.Operation, sources map[string]bool, author string) Risk {
+	hasSource := func(ids []string) bool {
+		for _, id := range ids {
+			if sources[id] {
+				return true
+			}
+		}
+		return false
+	}
+	risk := RiskLow
+	for _, op := range ops {
+		switch v := op.GetOp().(type) {
+		case *raftv1.Operation_SetGroupMembers:
+			if sources[v.SetGroupMembers.GetGroupId()] {
+				risk = RiskHigh
+			}
+		case *raftv1.Operation_SetDeviceGroups:
+			if hasSource(v.SetDeviceGroups.GetGroupIds()) {
+				risk = RiskHigh
+			}
+		case *raftv1.Operation_SetNodeGroups:
+			if hasSource(v.SetNodeGroups.GetGroupIds()) {
+				risk = RiskHigh
+			}
+		case *raftv1.Operation_PutProfile:
+			if hasSource(v.PutProfile.GetGroupIds()) {
+				risk = RiskHigh
+			}
+		case *raftv1.Operation_CreateToken:
+			if t := v.CreateToken; t.GetKind() == "user" && t.GetUserId() != author {
+				risk = RiskHigh
+			}
+		}
+	}
+	return risk
 }
