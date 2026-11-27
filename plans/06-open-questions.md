@@ -351,3 +351,33 @@ with the context.
      rule of a running flow does not stop the flow when the next packet goes in the other direction. The user first
      reviews the flaw and the patch. **Recommendation:** yes, after the review, as a private security report
      (`SECURITY.md` of Nebula), with the unit tests and patch 0001; remove the patch when a release has a fix.
+
+### Questions of Phase 6, frontends on more devices (29)
+
+131. **Releases of Phase 6** (29): Phase 6 has six parts. **Recommendation:** three releases: 0.11 the local web
+     GUI (client view, admin views, review of change proposals); 0.12 passkeys (web GUI, `login --webauthn`,
+     Android, the step-up of question 133); 0.13 the Android admin functions, the debug mode and `auto-restricted`.
+     The exit test of the phase after 0.13.
+132. **Technology of the web GUI** (29, ADR-0025, 09): (a) pages that the Go server makes (`html/template`, a small
+     JavaScript file of our own for WebAuthn and updates; no JavaScript toolchain), or (b) an SPA (TypeScript, a
+     framework such as Svelte, built with pnpm in Nix, as plan 09 says). **Recommendation:** (a): no npm supply
+     chain in a security tool, the pages use the Go client library (`internal/admin`) directly, a strict Content
+     Security Policy is simple, and a later Wails app can show the same pages. Less rich interaction is accepted.
+     This changes the word "SPA" of ADR-0025 (a new ADR).
+133. **Passkey step-up for critical changes** (29, question 69): **Recommendation:** a network setting
+     `auth.step_up.critical` = `any` (password + TOTP or a passkey; the default) or `webauthn` (only a passkey). To
+     set `webauthn` is a critical change, and Magrathea refuses it while an owner or admin has no passkey. The GUI
+     and the TUI recommend `webauthn` when all owners and admins have a passkey.
+134. **The Android app in Phase 6** (29): **Recommendation:** the approver functions (pending devices: approve or
+     deny), the review and approval of change proposals, the "add device" QR codes, and the passkey login. The
+     editing of the policy stays in the web GUI, the TUI and the CLI.
+135. **Debug mode on Android** (29, 11): **Recommendation:** yes, the same as on Linux: the user turns it on in the
+     app (advanced mode), with the same time limit and scopes.
+136. **End of `auto-restricted`** (29, 03): what happens after 7 days without a promotion? (a) the device becomes
+     pending (only the bootstrap certificate, an approver gets a notification, it expires after 30 days), (b) the
+     device gets the groups of the owner automatically, (c) Magrathea revokes it. **Recommendation:** (a), the
+     secure default; the admin can promote it at any time.
+137. **First release of the web GUI** (29): **Recommendation:** all admin views and the client view of the TUI,
+     and the review of change proposals, in 0.11: the exit of the phase needs them, and the client library has
+     the actions already.
+
