@@ -3,6 +3,7 @@ package gui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -33,6 +35,8 @@ type fake struct {
 	roles    []string // default owner
 	ops      []*raftv1.Operation
 	proposed bool // Submit gives a ProposedError (four-eyes)
+	decided  bool // alice approved chg_1 already
+	policy   string
 }
 
 func (f *fake) record(s string) {
@@ -439,8 +443,35 @@ func (f *fake) AuditEvents(context.Context, time.Time) ([]*apiv1.AuditEvent, err
 }
 
 func (f *fake) ChangeSets(context.Context, apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
-	return []*apiv1.GetChangeSetResponse{{State: apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED}}, nil
+	body, _ := proto.Marshal(&raftv1.ChangeSet{Id: "chg_1", AuthorUserId: "usr_bob", Origin: "claude",
+		ExpiresMs: f.now().Add(time.Hour).UnixMilli(),
+		Operations: []*raftv1.Operation{admin.Op(&raftv1.SetDeviceState{DeviceId: "dev_laptop", State: "revoked"})}})
+	g := &apiv1.GetChangeSetResponse{State: apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED,
+		ChangeSet: &signv1.Signed{Body: body},
+		Effects:   &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_HIGH, ChangedHosts: []string{"laptop"}}}
+	if f.decided {
+		ap, _ := proto.Marshal(&raftv1.Approval{UserId: "usr_alice", Decision: raftv1.Approval_DECISION_APPROVE})
+		g.Approvals = []*signv1.Signed{{Body: ap}}
+	}
+	return []*apiv1.GetChangeSetResponse{g}, nil
 }
+
+func (f *fake) Policy(context.Context) (*apiv1.GetPolicyResponse, error) {
+	if f.policy == "" {
+		f.policy = "allow from user:alice to any\n"
+	}
+	return &apiv1.GetPolicyResponse{Revision: 7, Text: f.policy}, nil
+}
+
+func (f *fake) Decide(_ context.Context, id string, approve bool) (*apiv1.ApproveChangeSetResponse, error) {
+	f.record(fmt.Sprintf("decide %s %v", id, approve))
+	if !approve {
+		return &apiv1.ApproveChangeSetResponse{State: apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED}, nil
+	}
+	return &apiv1.ApproveChangeSetResponse{State: apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED, Revision: 43}, nil
+}
+
+func (f *fake) JoinTexts(context.Context, *admin.Decoded) map[string]string { return nil }
 
 type fakePending struct{ f *fake }
 
@@ -457,6 +488,9 @@ func (f *fake) Prepare(_ context.Context, ops ...*raftv1.Operation) (*apiv1.Effe
 	f.ops = append(f.ops, ops...)
 	f.mu.Unlock()
 	f.record("prepare-ops")
+	if t := ops[0].GetSetPolicy().GetText(); strings.Contains(t, "SYNTAX") {
+		return nil, nil, errors.New("line 2: unknown word SYNTAX")
+	}
 	return &apiv1.Effects{RiskClass: f.risk}, fakePending{f}, nil
 }
 
@@ -606,5 +640,71 @@ func TestUserAndGroupActions(t *testing.T) {
 	e.apply(e.req("POST", "/groups/grp_dev/users", url.Values{"users": {"-"}}, nil))
 	if op := e.f.lastOp().GetSetGroupMembers(); len(op.GetUserIds()) != 0 {
 		t.Fatalf("- for none: %v", op)
+	}
+}
+
+func TestChangesApproveAndReject(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	b := e.req("GET", "/changes", nil, nil).Body.String()
+	for _, want := range []string{"chg_1", "bob", "waits for you", "risk high", "not verified", "setDeviceState", "/changes/chg_1/approve"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("changes without %q", want)
+		}
+	}
+	w := e.req("POST", "/changes/chg_1/approve", url.Values{}, nil)
+	loc := w.Header().Get("Location")
+	rev := e.req("GET", loc, nil, nil).Body.String()
+	if !strings.Contains(rev, "Approve change set chg_1") || !strings.Contains(rev, "By bob") || !strings.Contains(rev, `name="password"`) {
+		t.Fatalf("approve review (a high change needs the step-up): %s", rev)
+	}
+	w = e.req("POST", loc, url.Values{"action": {"apply"}, "password": {"pw"}, "code": {"123456"}}, nil)
+	if !e.f.called("stepup pw 123456") || !e.f.called("decide chg_1 true") || !strings.Contains(w.Header().Get("Location"), urlQuery("applied, revision 43")) {
+		t.Fatalf("approve: %v %s", e.f.calls, w.Header().Get("Location"))
+	}
+	e.f.stepUp = time.Time{} // the step-up is old again: a rejection needs none
+	w = e.req("POST", "/changes/chg_1/reject", url.Values{}, nil)
+	loc = w.Header().Get("Location")
+	if rev := e.req("GET", loc, nil, nil).Body.String(); strings.Contains(rev, `name="password"`) {
+		t.Fatal("a rejection asks for the step-up")
+	}
+	n := e.apply(w)
+	if !e.f.called("decide chg_1 false") || n != "Reject change set chg_1: rejected." {
+		t.Fatalf("reject: %q %v", n, e.f.calls)
+	}
+	e.f.decided = true
+	if w := e.req("POST", "/changes/chg_1/approve", url.Values{}, nil); !strings.Contains(w.Header().Get("Location"), urlQuery("decided on chg_1 already")) {
+		t.Errorf("decided already: %s", w.Header().Get("Location"))
+	}
+	if w := e.req("POST", "/changes/chg_9/approve", url.Values{}, nil); !strings.Contains(w.Header().Get("Location"), urlQuery("No proposal chg_9")) {
+		t.Errorf("unknown proposal: %s", w.Header().Get("Location"))
+	}
+	if b := e.req("GET", "/changes", nil, nil).Body.String(); strings.Contains(b, "/changes/chg_1/approve") {
+		t.Error("the decide buttons after the own decision")
+	}
+}
+
+func TestPolicyEdit(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	if b := e.req("GET", "/policy", nil, nil).Body.String(); !strings.Contains(b, "allow from user:alice to any") || !strings.Contains(b, "revision 7") {
+		t.Fatalf("policy page: %s", b)
+	}
+	if b := e.req("GET", "/policy/edit", nil, nil).Body.String(); !strings.Contains(b, "<textarea") {
+		t.Fatal("no text area")
+	}
+	w := e.req("POST", "/policy/edit", url.Values{"text": {"allow from user:alice to any\r\n"}}, nil)
+	if !strings.Contains(w.Header().Get("Location"), urlQuery("did not change")) || e.f.called("prepare-ops") {
+		t.Fatalf("unchanged (CRLF): %s", w.Header().Get("Location"))
+	}
+	w = e.req("POST", "/policy/edit", url.Values{"text": {"allow from user:alice to any\nSYNTAX here\n"}}, nil)
+	if b := w.Body.String(); w.Code != http.StatusUnprocessableEntity || !strings.Contains(b, "unknown word SYNTAX") || !strings.Contains(b, "SYNTAX here") {
+		t.Fatalf("error: %d %s", w.Code, b)
+	}
+	n := e.apply(e.req("POST", "/policy/edit", url.Values{"text": {"allow from user:alice to any\r\nallow from user:bob to any\r\n"}}, nil))
+	if op := e.f.lastOp().GetSetPolicy(); op.GetText() != "allow from user:alice to any\nallow from user:bob to any\n" || n != "Set the policy: applied, revision 42." {
+		t.Fatalf("set policy: %q %v", n, op)
 	}
 }

@@ -66,3 +66,10 @@ td.actions details[open] { white-space: normal; }
 .panel form { margin: 0; }
 pre.details { max-height: 20rem; overflow: auto; background: var(--ok-bg); padding: .5rem; border-radius: 6px; }
 form.filter { margin-bottom: .8rem; }
+pre.policy { background: var(--ok-bg); padding: .8rem; border-radius: 6px; overflow: auto; }
+form.editor { display: grid; gap: .7rem; }
+form.editor textarea { font: .9rem/1.45 ui-monospace, monospace; width: 100%; padding: .6rem; border: 1px solid var(--line);
+  border-radius: 6px; background: transparent; color: inherit; }
+a.button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+td.risk-low { color: var(--low); } td.risk-medium { color: var(--medium); }
+td.risk-high { color: var(--high); } td.risk-critical { color: var(--critical); font-weight: 700; }

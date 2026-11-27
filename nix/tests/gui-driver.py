@@ -9,6 +9,7 @@ import time
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as ec
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -142,8 +143,21 @@ try:
     row.find_element(By.CSS_SELECTOR, "form[action$='/rename'] button").click()
     apply_review("Rename device tablet to tablet2: applied, revision")
 
+    step("edit the policy: the text area, the review, apply")
+    d.find_element(By.LINK_TEXT, "Policy").click()
+    text_present("revision")
+    d.find_element(By.LINK_TEXT, "Edit").click()
+    area = d.find_element(By.NAME, "text")
+    area.send_keys(Keys.CONTROL, Keys.END)
+    area.send_keys("\nallow from user:alice to device:tablet2 icmp\n")
+    d.find_element(By.CSS_SELECTOR, "form.editor button[type='submit']").click()
+    text_present("Set the policy")
+    apply_review("Set the policy: applied, revision")
+    text_present("allow from user:alice to device:tablet2 icmp")
+
     step("the other admin pages")
-    for tab, want in (("Users", "alice"), ("Groups", "Groups"), ("Certificates", "tablet2"), ("Audit", "device")):
+    for tab, want in (("Users", "alice"), ("Groups", "Groups"), ("Certificates", "tablet2"), ("Audit", "device"),
+                      ("Changes", "No proposals")):
         d.find_element(By.LINK_TEXT, tab).click()
         text_present(want)
 

@@ -19,10 +19,11 @@ import (
 // auditSpan is the time span of the audit page (as the TUI).
 const auditSpan = 24 * time.Hour
 
-// adminTabs are the pages for the roles that can read the network (plans/20). 0.11c adds Policy and Changes.
+// adminTabs are the pages for the roles that can read the network, in the order of the TUI (plans/20).
 var adminTabs = []tabLink{
 	{Name: "Devices", Path: "/devices"}, {Name: "Users", Path: "/users"}, {Name: "Groups", Path: "/groups"},
-	{Name: "Certificates", Path: "/certificates"}, {Name: "Audit", Path: "/audit"},
+	{Name: "Policy", Path: "/policy"}, {Name: "Certificates", Path: "/certificates"}, {Name: "Audit", Path: "/audit"},
+	{Name: "Changes", Path: "/changes"},
 }
 
 func (s *Server) adminRoutes(mux *http.ServeMux) {
@@ -34,6 +35,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /devices/{id}/{action}", s.deviceAction)
 	mux.HandleFunc("POST /users/{id}/{action}", s.userAction)
 	mux.HandleFunc("POST /groups/{id}/users", s.groupUsers)
+	s.changeRoutes(mux)
 }
 
 // lists is the data of the admin pages: the devices and the proposals always (for the badge), the rest for the
@@ -65,7 +67,7 @@ func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
 			l.changes = append(l.changes, admin.Decode(g))
 		}
 		switch page {
-		case "users":
+		case "users", "changes": // the changes show the logins of the authors
 			l.users, err = s.b.Users(ctx)
 			note("users", err)
 		case "groups":
@@ -140,21 +142,11 @@ type listRow struct {
 
 func (s *Server) listPage(page, title string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		d := s.base(r, page, title)
-		if !d.LoggedIn {
-			http.Redirect(w, r, "/login?next=/"+page, http.StatusSeeOther)
-			return
-		}
-		if !canRead(d.Who.GetRoles()) {
-			redirect(w, r, "/device", "Your roles can not read the network.")
+		d, l, ok := s.adminPage(w, r, page, title)
+		if !ok {
 			return
 		}
 		d.Refresh = true
-		l, err := s.fetch(r, page)
-		if err != nil {
-			d.Error = joinErr(d.Error, err.Error())
-		}
-		d.Badge = badge(l, d.Who.GetUserId())
 		v := s.rows(page, l, r.URL.Query().Get("q"))
 		d.Page = v
 		s.pages.renderStatus(w, r, "list", d, http.StatusOK)
@@ -265,18 +257,21 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request, back, title, not
 		return
 	}
 	id := s.addReview(&review{title: title, note: note, back: back, effects: effects,
-		run: func(ctx context.Context) (result, error) {
-			rev, err := p.Submit(ctx)
-			var proposed *admin.ProposedError
-			if errors.As(err, &proposed) {
-				return result{notice: fmt.Sprintf("%s: proposed as %s; it waits for a second approval.", title, proposed.ID)}, nil
-			}
-			if err != nil {
-				return result{}, err
-			}
-			return result{notice: fmt.Sprintf("%s: applied, revision %d.", title, rev)}, nil
-		}})
+		run: func(ctx context.Context) (result, error) { return submitResult(ctx, title, p) }})
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
+}
+
+// submitResult signs and submits a prepared change set; a change that needs a second admin becomes a proposal.
+func submitResult(ctx context.Context, title string, p Pending) (result, error) {
+	rev, err := p.Submit(ctx)
+	var proposed *admin.ProposedError
+	if errors.As(err, &proposed) {
+		return result{notice: fmt.Sprintf("%s: proposed as %s; it waits for a second approval.", title, proposed.ID)}, nil
+	}
+	if err != nil {
+		return result{}, err
+	}
+	return result{notice: fmt.Sprintf("%s: applied, revision %d.", title, rev)}, nil
 }
 
 // device finds a host of the network by its ID (the server checks the change again).

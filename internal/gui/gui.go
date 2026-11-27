@@ -27,6 +27,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 )
 
 // Backend is the part of the client library (internal/admin) that the GUI uses. The command adapts *admin.Client;
@@ -50,6 +51,14 @@ type Backend interface {
 	ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error)
 	// Prepare asks the node for the review of the operations (PreviewChangeSet).
 	Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, Pending, error)
+
+	// The pages Changes and Policy (0.11c).
+	Policy(ctx context.Context) (*apiv1.GetPolicyResponse, error)
+	// Decide approves or rejects a proposed change set (ApproveChangeSet).
+	Decide(ctx context.Context, id string, approve bool) (*apiv1.ApproveChangeSetResponse, error)
+	// JoinTexts returns the join texts of the tokens of the change set whose values are on this device (an MCP
+	// proposal of this user, plans/22).
+	JoinTexts(ctx context.Context, d *admin.Decoded) map[string]string
 }
 
 // Pending is a change set after the review of the node and before the signature (admin.Prepared).

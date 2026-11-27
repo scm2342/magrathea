@@ -1,0 +1,36 @@
+{{define "main"}}
+{{template "flash" .}}
+{{with .Page}}
+<h1>Changes</h1>
+<p class="dim">The proposals: changes that wait for the approval of a second owner or admin (four-eyes).</p>
+{{if .Rows}}
+<table class="list">
+<thead><tr><th>ID</th><th>Risk</th><th>Author</th><th>Origin</th><th>Operations</th><th>Expires</th><th></th><th></th></tr></thead>
+<tbody>
+{{range .Rows}}
+<tr class="risk-row-{{.Risk}}">
+  <td><code>{{.ID}}</code></td><td class="risk-{{.Risk}}">{{.Risk}}</td><td>{{.Author}}</td><td>{{or .Origin "-"}}</td>
+  <td>{{.Operations}}</td><td>{{.Expires}}</td><td>{{if .Waits}}<strong>waits for you</strong>{{end}}</td>
+  <td class="actions">
+  <details><summary>Review</summary>
+  <div class="panel">
+    {{if .Origin}}<p class="warn">From "{{.Origin}}" (set by the client, not verified).</p>{{end}}
+    <section class="review risk-{{.Risk}}"><p class="risk">Review: risk {{.Risk}}</p>
+    {{if .Lines}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{end}}</section>
+    <p><strong>Operations</strong></p><pre class="details">{{range .Ops}}{{.}}
+{{end}}</pre>
+    <p><strong>Approvals</strong></p>{{if .Approvals}}<ul>{{range .Approvals}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="dim">none</p>{{end}}
+    {{if .Waits}}
+    <form method="post" action="/changes/{{.ID}}/approve"><button type="submit">Approve …</button></form>
+    <form method="post" action="/changes/{{.ID}}/reject"><button type="submit" class="secondary">Reject …</button></form>
+    {{end}}
+  </div>
+  </details>
+  </td>
+</tr>
+{{end}}
+</tbody>
+</table>
+{{else}}<p class="dim">No proposals.</p>{{end}}
+{{end}}
+{{end}}

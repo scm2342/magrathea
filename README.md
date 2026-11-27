@@ -829,8 +829,8 @@ magrathea gui
 ```
 
 `magrathea gui` starts a local web server on `localhost` (127.0.0.1 and ::1, a random port) and opens the browser.
-It uses the same agent socket and the same session as the CLI and the TUI. Release 0.11 brings the views of the
-TUI step by step; now it has:
+It uses the same agent socket and the same session as the CLI and the TUI. It has the views and the actions of the
+TUI:
 
 - **This device**: the device, its certificates, DNS, the exit node (with the selection) and the Nebula tunnels.
   The page updates every 5 seconds.
@@ -840,9 +840,13 @@ TUI step by step; now it has:
   the TUI). A change that needs a step-up asks for the password and the TOTP code on the review page.
 - With the role `owner`, `admin`, `approver` or `viewer` and a session: the pages **Devices** (approve or reject a
   pending device with its verification code, revoke, rename; the groups and the strict outbound rules of a server
-  node), **Users** (disable, enable), **Groups** (the users of a group), **Certificates** (the earliest end first)
-  and **Audit** (24 hours). Each page has a filter; the actions of a row are under "Actions". The header shows the
-  badge: the pending devices and the proposals that wait for you.
+  node), **Users** (disable, enable), **Groups** (the users of a group), **Policy**, **Certificates** (the earliest
+  end first), **Audit** (24 hours) and **Changes** (the proposals). Each list has a filter; the actions of a row are
+  under "Actions". The header shows the badge: the pending devices and the proposals that wait for you.
+- **Policy**: "Edit" opens the policy in a text area; "Review the change" shows the review. When the node does not
+  accept the text, the page shows the error with your text, so that you can correct it.
+- **Changes**: "Review" shows the effects, the operations and the approvals of a proposal; "Approve" and "Reject"
+  show the review page first. A rejection needs no step-up.
 - Each action shows the review first (the risk class and the effects), as in the TUI; a change that needs a second
   admin becomes a proposal. The server checks each change again.
 
@@ -853,9 +857,10 @@ other host names and form posts from other pages, and it does not permit frames 
 `ctrl+c`. A new browser session needs a new start of `magrathea gui`.
 
 Tested: the unit tests of the GUI (the secret, the cookie, the host and origin checks, the headers, the login, the
-review and step-up, "add device", the admin pages and their actions), and the VM test `gui` with headless Chromium:
-the start with the link, the login, "add device" (a phone joins with the token from the page), the updates, the
-badge, the approval and the rename of a pending device, the admin pages, a used link. Not tested: other browsers.
+review and step-up, "add device", the admin pages and their actions, the proposals, the policy edit), and the VM test
+`gui` with headless Chromium: the start with the link, the login, "add device" (a phone joins with the token from
+the page), the updates, the badge, the approval and the rename of a pending device, the policy edit, the admin
+pages, a used link. Not tested: other browsers; a proposal of a second admin in a VM (only in the unit tests).
 
 ## Monitoring
 

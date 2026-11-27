@@ -1,7 +1,8 @@
 # Release 0.11 (plans/29): `magrathea gui` in a real browser. Alice (owner) runs the GUI on her laptop; headless
 # Chromium (Selenium, nix/tests/gui-driver.py) opens the link, logs in, and makes an "add device" token; the phone
 # joins with the join text from the page and is active at once (mode auto). The tablet joins with a token in the
-# mode approval; the browser approves it on the page Devices (the step-up if necessary) and renames it.
+# mode approval; the browser approves it on the page Devices (the step-up if necessary), renames it, and adds a rule
+# for it in the policy (the text area, the review).
 { magratheaModule, magrathea }:
 {
   name = "gui";
@@ -145,6 +146,8 @@
             show("devices", devices)
             assert re.search(r"^phone\s+active", devices, re.M), devices
             assert re.search(r"^tablet2\s+active", devices, re.M), devices
+            policy = laptop.succeed(as_user("alice", "magrathea admin policy show"))
+            assert "allow from user:alice to device:tablet2 icmp" in policy, policy
     except Exception:
         diagnose()
         raise

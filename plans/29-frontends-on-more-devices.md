@@ -85,7 +85,7 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
   a real browser tests the start script.
 - 0.11b: the admin pages (Devices, Users, Groups, Certificates, Audit), the badge, the updates. Done: the actions of
   a row are forms under "Actions" (no script); each action goes through the review page.
-- 0.11c: Changes (the review, approve, reject) and the policy edit (preview, review, signature).
+- 0.11c: Changes (the review, approve, reject) and the policy edit (preview, review, signature). Done.
 - 0.11d: the VM test `gui` for all pages (approve a device, edit the policy, a proposal), the documentation
   (README), release 0.11.0.
 

@@ -25,6 +25,7 @@ type review struct {
 	id, title, note string
 	back            string // the page after the review
 	effects         *apiv1.Effects
+	noStepUp        bool // a rejection of a proposal needs no step-up (plans/19)
 	run             func(ctx context.Context) (result, error)
 	created         time.Time
 	done            *result // after the confirmation: the result (the join text of "add device")
@@ -145,7 +146,7 @@ func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageData, rv *review, status int) {
 	p := &reviewPage{ID: rv.id, Title: rv.title, Note: rv.note, Risk: admin.RiskName(rv.effects),
-		StepUp: needsStepUp(rv.effects, d.Who, s.o.Now())}
+		StepUp: !rv.noStepUp && needsStepUp(rv.effects, d.Who, s.o.Now())}
 	lines := admin.ReviewLines(rv.effects)
 	for i, l := range lines {
 		if i > 0 { // the first line is the risk class
@@ -184,7 +185,7 @@ func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if needsStepUp(rv.effects, who, s.o.Now()) {
+		if !rv.noStepUp && needsStepUp(rv.effects, who, s.o.Now()) {
 			if err := s.b.StepUp(ctx, r.PostFormValue("password"), r.PostFormValue("code")); err != nil {
 				return fmt.Errorf("step-up: %w", err)
 			}
