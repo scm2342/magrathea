@@ -69,6 +69,11 @@ The second platform (ADR-0013): an Android app with the Nebula core and the agen
   device keys in the server (gated), the platform parts of the agent, `mobile.Core` (Peek, Join, VPNConfig, Start,
   Restart, Stop, Status, SetExit, SetUnderlayDNS), the Keystore keys, the in-process Nebula, the DNS in the TUN;
   `go test ./mobile` (a server node, a fake Keystore, a fake TUN).
-- 0.10c: the app: VpnService, join, "This device", renewal, DNS, routes, exit node, settings, login.
+- 0.10c: the app: VpnService, join, "This device", renewal, DNS, routes, exit node, settings, login. Done: the app
+  in `android/` (AGP 9.2.1, Gradle 9.4.1, compileSdk 37.0, Compose 1.12; `nix build .#android-apk`, the Maven
+  dependencies in `nix/android-deps.json`), the Keystore platform, the VpnService (always-on), join (join file,
+  share, text), "This device", the exit node, the hint for the kill switch; the emulator test in `check`
+  (`android-emulator`: a server node in the sandbox, the join, the tunnel, the operational certificate, a name of
+  the zone). Open: the QR code, the settings, the login.
 - 0.10d: the Nix build, the emulator test in `check`, the F-Droid metadata and the signing of the APK, the
   documentation, release 0.10.0.

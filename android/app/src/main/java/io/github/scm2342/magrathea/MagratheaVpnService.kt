@@ -69,7 +69,7 @@ class MagratheaVpnService : VpnService() {
         cfg.strings("dns").forEach { b.addDnsServer(it) }
         cfg.strings("search").forEach { b.addSearchDomain(it) }
         b.addDisallowedApplication(packageName)
-        val pfd = b.establish() ?: error("the VPN permission is missing")
+        val pfd = b.establish() ?: error("the VPN is not allowed: connect in the app once (VpnService.prepare)")
         return pfd.detachFd()
     }
 

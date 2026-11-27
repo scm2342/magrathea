@@ -320,9 +320,94 @@
             echo "keys: the Keystore signature is valid, the X25519 key is wrapped" | tee $out
             echo "full tunnel: the overlay ping succeeds, the underlay goes into the tunnel, no routing loop" | tee -a $out
           '';
+
+        # The emulator test of the app (question 128): a server node of a new network in the sandbox (its API on
+        # the underlay; its Nebula as a lighthouse without a TUN, the sandbox has none), the debug APK in the
+        # emulator (KVM) joins through TestActivity (debug build only) and connects. Checks: the tunnel to the node
+        # (the hostmap of the core), the operational certificate (the agent loop on the underlay API), and a name of
+        # the zone from the core (the DNS of the VpnService into the TUN).
+        appEmulator =
+          pkgs.runCommand "magrathea-android-emulator"
+            {
+              requiredSystemFeatures = [ "kvm" ];
+              nativeBuildInputs = [
+                config.packages.magrathea
+                jdk # avdmanager
+                pkgs.yq-go
+              ];
+            }
+            ''
+              export HOME=$TMPDIR ANDROID_USER_HOME=$TMPDIR/.android ANDROID_AVD_HOME=$TMPDIR/.android/avd
+              export ANDROID_HOME=${sdk} ANDROID_SDK_ROOT=${sdk} QT_QPA_PLATFORM=offscreen
+              adb() { timeout 60 ${sdk}/platform-tools/adb "$@"; }
+              mkdir -p $ANDROID_AVD_HOME
+              srv=$TMPDIR/srv
+              diagnose() {
+                echo "===== server"; tail -n 40 server.log
+                echo "===== lighthouse"; tail -n 30 lighthouse.log
+                echo "===== app"; adb logcat -d -s Magrathea AndroidRuntime | tail -n 80 || true
+              }
+              fail() { echo "FAIL: $*"; diagnose; adb emu kill || true; exit 1; }
+
+              magrathea server init -dir $srv -network home -owner alice -node-name n1 -endpoint 10.0.2.2 \
+                -cidr4 10.87.0.0/16 -no-offline-root -nebula-socket $TMPDIR/neb.sock > init.log 2>&1 || { cat init.log; exit 1; }
+              magrathea server run -dir $srv -metrics-listen "" -dns=false > server.log 2>&1 &
+              for i in $(seq 120); do [ -e $srv/nebula/current/nebula.yml ] && break; sleep 0.5; done
+              yq '.tun.disabled = true' $srv/nebula/current/nebula.yml > lighthouse.yml
+              magrathea nebula -config lighthouse.yml -resolved=false > lighthouse.log 2>&1 &
+
+              echo no | ${android.androidsdk}/bin/avdmanager create avd -n test \
+                -k "system-images;android-${apiLevel};default;x86_64" --force
+              ${android.androidsdk}/bin/emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot \
+                -gpu swiftshader_indirect -accel on > emulator.log 2>&1 &
+              adb wait-for-device
+              for i in $(seq 600); do
+                [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+                sleep 1
+              done
+              echo "booted after $i s"
+              adb install ${androidApk}/magrathea-debug.apk
+              adb shell appops set io.github.scm2342.magrathea ACTIVATE_VPN allow
+              test() { adb shell am start -W -n io.github.scm2342.magrathea/.TestActivity "$@" > /dev/null; }
+
+              test --es mode join --es join "$(base64 -w0 $srv/owner.mgjoin)" --es name phone
+              for i in $(seq 60); do
+                adb logcat -d -s Magrathea | grep -q "test: \(joined\|failed\)" && break
+                sleep 1
+              done
+              adb logcat -d -s Magrathea | grep "test: joined" || fail "the join"
+
+              ok=
+              for i in $(seq 60); do
+                test --es mode status
+                sleep 2
+                st=$(adb logcat -d -s Magrathea | grep "test: status" | tail -n 1)
+                # The certificate of a node has its ID as the name; its overlay address is 10.87.0.1.
+                if echo "$st" | grep -q '"overlayAddresses":\["10.87.0.1"' && echo "$st" | grep -q '"kind":"operational"'; then
+                  ok=1
+                  break
+                fi
+              done
+              echo "$st"
+              [ -n "$ok" ] || fail "no tunnel to n1 or no operational certificate"
+              echo "the tunnel to n1 and the operational certificate"
+
+              dns=$(adb shell ping -c 1 -W 2 n1.home.internal 2>&1 || true)
+              echo "$dns"
+              echo "$dns" | grep -q "n1.home.internal (10.87.0.1)" || fail "the zone name from the core"
+              echo "the zone name from the core"
+              test --es mode vpn
+              sleep 1
+              adb logcat -d -s Magrathea | grep "test: vpn" | tail -n 1
+              adb emu kill || true
+              echo "join, tunnel, operational certificate and DNS of the app in the emulator" | tee $out
+            '';
       in
       {
         packages.android-sdk = android.androidsdk;
+        packages.android-emulator-test = appEmulator;
+        # Question 128: the emulator test of the app in check (KVM, approximately 2 GB of downloads once).
+        checks.android-emulator = appEmulator;
         packages.android-aar = mobileAar;
         packages.android-apk = androidApk;
         packages.spike-android-aar = spikeAar;
