@@ -1,0 +1,16 @@
+# golangci-lint (plan 30: a part of check). The standard linters; the preset std-error-handling leaves out the
+# usual unchecked errors (Close, the fmt.Fprint functions, os.Remove …), as most Go projects do.
+version: "2"
+linters:
+  default: standard
+  settings:
+    staticcheck:
+      # The defaults of golangci-lint, without the quick fixes (QF: suggestions of style, for example De Morgan).
+      checks: ["all", "-ST1000", "-ST1003", "-ST1016", "-ST1020", "-ST1021", "-ST1022", "-QF*"]
+  exclusions:
+    presets:
+      - std-error-handling
+      - common-false-positives
+    paths:
+      - gen/
+      - spikes/

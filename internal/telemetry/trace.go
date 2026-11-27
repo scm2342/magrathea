@@ -66,7 +66,7 @@ func (r *SpanRing) OnEnd(s sdktrace.ReadOnlySpan) {
 		}
 	}
 	for _, a := range s.Attributes() {
-		sp.Attrs[string(a.Key)] = a.Value.Emit()
+		sp.Attrs[string(a.Key)] = a.Value.String()
 	}
 	r.mu.Lock()
 	sp.Seq = r.next

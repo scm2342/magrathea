@@ -51,7 +51,7 @@ type Ready func(ctx context.Context) error
 func HealthHandler(ready Ready) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, "ok\n")
+		_, _ = io.WriteString(w, "ok\n")
 	})
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -62,7 +62,7 @@ func HealthHandler(ready Ready) http.Handler {
 				return
 			}
 		}
-		io.WriteString(w, "ready\n")
+		_, _ = io.WriteString(w, "ready\n")
 	})
 	return mux
 }
@@ -100,7 +100,7 @@ func Serve(ctx context.Context, listen string, h http.Handler, log *slog.Logger)
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		hs.Shutdown(sctx)
+		_ = hs.Shutdown(sctx)
 	}()
 	log.Info("metrics endpoint", "listen", l.Addr().String())
 	if err := hs.Serve(l); !errors.Is(err, http.ErrServerClosed) {

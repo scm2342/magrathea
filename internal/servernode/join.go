@@ -104,7 +104,7 @@ func PrepareJoin(o PrepareOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	o.NodeConfig.NodeID = id
+	o.NodeID = id
 	nb, err := json.MarshalIndent(o.NodeConfig, "", "  ")
 	if err != nil {
 		return "", err

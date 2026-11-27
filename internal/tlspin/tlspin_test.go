@@ -22,7 +22,7 @@ func server(t *testing.T) (*httptest.Server, []byte) {
 		t.Fatal(err)
 	}
 	s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, "ok")
+		_, _ = io.WriteString(w, "ok")
 	}))
 	s.TLS = ServerConfig(cert)
 	s.StartTLS()

@@ -417,7 +417,7 @@ func TestBusyDatabaseDoesNotHalt(t *testing.T) {
 	}
 	go func() {
 		time.Sleep(7 * time.Second)
-		tx.Rollback()
+		_ = tx.Rollback()
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

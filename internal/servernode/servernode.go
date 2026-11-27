@@ -586,9 +586,9 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	// and the OTLP export (a network setting; the logs go to it too).
 	ring, spans := telemetry.NewRing(logRingSize), telemetry.NewSpanRing(spanRingSize)
 	tp := telemetry.NewTracerProvider("magrathea-server", cfg.NodeID, server.Version, spans)
-	defer tp.Shutdown(context.Background())
+	defer func() { _ = tp.Shutdown(context.Background()) }()
 	export := telemetry.NewExport(tp, "magrathea-server", cfg.NodeID, o.Logger)
-	defer export.Set(context.Background(), "")
+	defer func() { _ = export.Set(context.Background(), "") }()
 	log := slog.New(ring.Handler(export.Handler(o.Logger.Handler())))
 	reg := telemetry.NewRegistry()
 	// The cluster network (plans/23): one TLS port for the API, Raft and the forwarding of writes, split by ALPN.

@@ -128,7 +128,7 @@ func migrateOne(ctx context.Context, db *sql.DB, appID int32, ms []Migration) (d
 	}
 	defer func() {
 		if err != nil || done {
-			tx.Rollback()
+			_ = tx.Rollback()
 		}
 	}()
 	var gotID int32

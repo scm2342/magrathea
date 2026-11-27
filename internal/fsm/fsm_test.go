@@ -33,7 +33,6 @@ type fixture struct {
 	caPEM    []byte
 	manifest *signv1.Manifest
 	payload  *raftv1.InitNetwork
-	envelope *raftv1.Envelope
 
 	editManifest func(*signv1.Manifest)
 	manifestBy   []sign.Signer // default: root, else node

@@ -49,7 +49,7 @@ func TestRotateDeviceKeys(t *testing.T) {
 		n.now, n.owner.key)), "old key")
 
 	var oldIP string
-	n.db.QueryRow(`SELECT ip4 FROM devices WHERE id = ?`, dev).Scan(&oldIP)
+	_ = n.db.QueryRow(`SELECT ip4 FROM devices WHERE id = ?`, dev).Scan(&oldIP)
 	rot := n.rotation(dev, body(nil), n.now, both...)
 	mustApply(t, n.apply(rot))
 	var nebula, signing, keyID []byte
@@ -87,7 +87,7 @@ func TestRotateDeviceKeys(t *testing.T) {
 	n.owner.key = next
 	// A revoked device can not rotate.
 	var db string
-	n.db.QueryRow(`SELECT id FROM devices WHERE name = 'db'`).Scan(&db)
+	_ = n.db.QueryRow(`SELECT id FROM devices WHERE name = 'db'`).Scan(&db)
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDeviceState{DeviceId: db, State: "revoked"}), nil)))
 	wantReject(t, n.apply(n.rotation(db, &signv1.RotateDeviceKeys{Version: 1, DeviceId: db, KeyEpoch: 1,
 		NewNebulaPubkey: make([]byte, 32), NewSigningPubkey: other.Public().Key, TimeMs: n.now}, n.now, other)), "revoked")

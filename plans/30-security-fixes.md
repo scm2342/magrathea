@@ -74,10 +74,13 @@ follow the recommendation of the review to stop the work on features; the fixes 
 
 ## Process (decision of the user)
 
-- [ ] `govulncheck` in `check` (with a pinned copy of the vulnerability database).
-- [ ] Fuzzing of the Raft commands (FSM.Apply: all command types and operations) and of the snapshot restore; a
-  short run in `check`.
-- [ ] `golangci-lint` in `check`.
+- [x] `govulncheck` in `check` (with a pinned copy of the vulnerability database). Done: the check `govulncheck`,
+  `nix/vulndb.nix`, `update-vulndb`. The first run: no called vulnerability.
+- [x] Fuzzing of the Raft commands (FSM.Apply: all command types and operations) and of the snapshot restore; a
+  short run in `check`. Done: `FuzzApply`, `FuzzRestore`, the check `fuzz` (30 s each). The fuzzing found that the
+  restore allocated the length of a part from the header (1 GiB for a snapshot of 24 bytes): fixed.
+- [x] `golangci-lint` in `check`. Done: `.golangci.yml` (the standard linters; without the usual unchecked errors
+  and the quick fixes of staticcheck), the check `golangci-lint`; the 66 findings are fixed.
 
 ## Later (groups C, D, E of the review)
 

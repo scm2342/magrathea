@@ -86,7 +86,9 @@ functions, the debug mode, `auto-restricted`; plan 29).
   `check` (all checks), `vm-test <name>` (one VM test), `gen-proto` (code in `gen/` from `proto/`),
   `update-vendor-hash` (after each change of `go.mod`/`go.sum`, and after the first import of a package from a
   module that is already a dependency, because the vendor directory has only the imported packages; else Nix
-  uses old dependencies), `install-hooks` (pre-push hook that runs `check`), `release sign <minisign key> <APK keystore>
+  uses old dependencies), `update-vulndb` (a new pinned copy of the Go vulnerability database for the check
+  `govulncheck`; before a release), `install-hooks` (pre-push hook that runs `check`),
+  `release sign <minisign key> <APK keystore>
   [tag]` and `release apk-key <file>` (the signed release of a tag, `release/README.md`).
 - Nix sees only the files that git tracks. Run `git add` on new files before `check`, else the checks do not
   include them.

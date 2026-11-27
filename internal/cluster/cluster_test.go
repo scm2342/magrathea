@@ -55,9 +55,10 @@ func TestMux(t *testing.T) {
 	p := staticPeers{}
 	m1, _ := node(t, p, "nod_1")
 	_, cert2 := node(t, p, "nod_2")
-	go m1.ServeHTTP(&http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, "api "+r.Proto)
-	})})
+	api := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "api "+r.Proto)
+	})}
+	go func() { _ = m1.ServeHTTP(api) }()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go m1.ServeForward(ctx, func(_ context.Context, entry []byte) Result { return Result{Index: uint64(len(entry)), Reason: "junk"} })
@@ -121,7 +122,7 @@ func TestRaftOnlyFromVoters(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		conn.Write([]byte("x"))
+		_, _ = conn.Write([]byte("x"))
 		select {
 		case a := <-accepted:
 			a.Close()

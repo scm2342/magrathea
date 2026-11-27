@@ -296,7 +296,7 @@ func TestEnrollOwner(t *testing.T) {
 	if !bytes.Equal(op.PublicKey(), a.nebula) {
 		t.Error("certificate for another key")
 	}
-	if life := op.NotAfter().Sub(time.Now()); life < 31*time.Hour || life > 33*time.Hour {
+	if life := time.Until(op.NotAfter()); life < 31*time.Hour || life > 33*time.Hour {
 		t.Errorf("operational lifetime %v, want 32 h (outage budget 1 day)", life)
 	}
 	if len(r.GetManifests()) != 1 || !bytes.Equal(manifest.Fingerprint(r.GetManifests()[0]), e.net.Fingerprint) {
@@ -577,7 +577,7 @@ func TestDeviceStates(t *testing.T) {
 	}
 	for rows.Next() {
 		var payload []byte
-		rows.Scan(&payload)
+		_ = rows.Scan(&payload)
 		c := &raftv1.IssuedCert{}
 		if proto.Unmarshal(payload, c) == nil && c.GetDeviceId() == srv.id {
 			want = append(want, c.GetFingerprint())
@@ -717,8 +717,8 @@ func TestRateLimits(t *testing.T) {
 	t.Run("enrollment for each source", func(t *testing.T) {
 		e := newEnv(t, time.Second)
 		e.srv.limits = lim(func(l *Limits) { l.EnrollBurst = 2 })
-		bad(e)
-		bad(e)
+		_ = bad(e)
+		_ = bad(e)
 		err := bad(e)
 		var ce *connect.Error
 		if connect.CodeOf(err) != connect.CodeResourceExhausted || !errors.As(err, &ce) || ce.Meta().Get("Retry-After") == "" {
@@ -785,7 +785,7 @@ func TestMetricsAndHealth(t *testing.T) {
 		t.Fatal(err)
 	}
 	req, _, _ := e.enrollRequest("mgj_unknown", "phone", nil)
-	e.enrollClient().Enroll(ctx, connect.NewRequest(req))
+	_, _ = e.enrollClient().Enroll(ctx, connect.NewRequest(req))
 	h := apiclient.New([][]byte{e.net.TLSPin}, nil, "")
 	for _, p := range []string{"/healthz", "/readyz", "/magrathea.api.v1.AgentService/NoSuchMethod"} {
 		resp, err := h.Get(e.url + p)

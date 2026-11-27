@@ -596,9 +596,9 @@ func TestRollback(t *testing.T) {
 	type snapshot struct{ policy, name, groups string }
 	read := func() snapshot {
 		var s snapshot
-		n.db.QueryRow(`SELECT text FROM policies`).Scan(&s.policy)
-		n.db.QueryRow(`SELECT name FROM devices WHERE id = ?`, n.owner.device).Scan(&s.name)
-		n.db.QueryRow(`SELECT coalesce(group_concat(group_id), '') FROM device_groups WHERE device_id = ?`, n.owner.device).Scan(&s.groups)
+		_ = n.db.QueryRow(`SELECT text FROM policies`).Scan(&s.policy)
+		_ = n.db.QueryRow(`SELECT name FROM devices WHERE id = ?`, n.owner.device).Scan(&s.name)
+		_ = n.db.QueryRow(`SELECT coalesce(group_concat(group_id), '') FROM device_groups WHERE device_id = ?`, n.owner.device).Scan(&s.groups)
 		return s
 	}
 	before := read()
@@ -624,7 +624,7 @@ func TestRollback(t *testing.T) {
 		t.Errorf("after the rollback %+v, want %+v", after, before)
 	}
 	var live int
-	n.db.QueryRow(`SELECT count(*) FROM groups WHERE id = ? AND deleted_ms IS NULL`, h.Id).Scan(&live)
+	_ = n.db.QueryRow(`SELECT count(*) FROM groups WHERE id = ? AND deleted_ms IS NULL`, h.Id).Scan(&live)
 	if live != 0 {
 		t.Error("the group of the reverted revision is still there")
 	}
@@ -632,10 +632,10 @@ func TestRollback(t *testing.T) {
 	n.addProfileToken("srv", "auto", 0)
 	mustApply(t, n.apply(n.enroll("srv", "db", nil)))
 	var db string
-	n.db.QueryRow(`SELECT id FROM devices WHERE name = 'db'`).Scan(&db)
+	_ = n.db.QueryRow(`SELECT id FROM devices WHERE name = 'db'`).Scan(&db)
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDeviceState{DeviceId: db, State: "revoked"}), nil)))
 	var none []byte
-	n.db.QueryRow(`SELECT undo FROM revisions ORDER BY number DESC LIMIT 1`).Scan(&none)
+	_ = n.db.QueryRow(`SELECT undo FROM revisions ORDER BY number DESC LIMIT 1`).Scan(&none)
 	if none != nil {
 		t.Error("a revocation has undo operations")
 	}

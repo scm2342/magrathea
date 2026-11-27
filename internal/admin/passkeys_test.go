@@ -55,8 +55,11 @@ func cborBytes(b []byte) []byte { return append(cborHead(2, len(b)), b...) }
 func cborText(s string) []byte  { return append(cborHead(3, len(s)), s...) }
 
 func (k *softKey) cose() []byte {
-	x := k.key.PublicKey.X.FillBytes(make([]byte, 32))
-	y := k.key.PublicKey.Y.FillBytes(make([]byte, 32))
+	raw, err := k.key.PublicKey.Bytes() // 0x04, X, Y
+	if err != nil {
+		panic(err)
+	}
+	x, y := raw[1:33], raw[33:65]
 	out := []byte{0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01} // kty EC2, alg ES256, crv P-256
 	out = append(append(out, 0x21), cborBytes(x)...)
 	return append(append(out, 0x22), cborBytes(y)...)

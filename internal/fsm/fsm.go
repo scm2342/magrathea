@@ -134,7 +134,7 @@ func (f *FSM) Apply(ctx context.Context, index, term uint64, data []byte) (res R
 	}
 	defer func() {
 		if err != nil || res.Skipped {
-			tx.Rollback()
+			_ = tx.Rollback()
 		}
 	}()
 	var applied uint64

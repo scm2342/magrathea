@@ -17,6 +17,53 @@
           '';
           installPhase = "touch $out";
         });
+        # golangci-lint (plan 30): the standard linters, with the configuration .golangci.yml.
+        golangci-lint = config.packages.magrathea.overrideAttrs (old: {
+          pname = "magrathea-golangci-lint";
+          nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.golangci-lint ];
+          doCheck = true;
+          checkPhase = ''
+            runHook preCheck
+            cp ${../.golangci.yml} .golangci.yml
+            export HOME=$TMPDIR GOLANGCI_LINT_CACHE=$TMPDIR/golangci-lint
+            golangci-lint run ./...
+            runHook postCheck
+          '';
+          installPhase = "touch $out";
+        });
+        # govulncheck (plan 30) with the pinned vulnerability database (nix/vulndb.nix): the called functions of
+        # the dependencies and of the standard library of the Go of the build.
+        govulncheck = config.packages.magrathea.overrideAttrs (old: {
+          pname = "magrathea-govulncheck";
+          nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [
+            # Built with the Go of the module (the source packages of govulncheck must know its Go version).
+            (pkgs.govulncheck.override { buildGoLatestModule = pkgs.buildGoModule.override { go = pkgs.go_1_27; }; })
+            pkgs.unzip
+          ];
+          doCheck = true;
+          checkPhase = ''
+            runHook preCheck
+            mkdir -p $TMPDIR/vulndb && unzip -q ${pkgs.callPackage ./vulndb.nix { }} -d $TMPDIR/vulndb
+            export HOME=$TMPDIR
+            govulncheck -db file://$TMPDIR/vulndb ./...
+            runHook postCheck
+          '';
+          installPhase = "touch $out";
+        });
+        # A short run of the fuzz targets (plan 30): the commands of the state machine and the snapshot restore. The
+        # seeds also run in go-test.
+        fuzz = config.packages.magrathea.overrideAttrs (old: {
+          pname = "magrathea-fuzz";
+          doCheck = true;
+          checkPhase = ''
+            runHook preCheck
+            go test -run XXX -fuzz "^FuzzApply$" -fuzztime 30s ./internal/fsm
+            go test -run XXX -fuzz FuzzApplyEntry -fuzztime 15s ./internal/fsm
+            go test -run XXX -fuzz "^FuzzRestore$" -fuzztime 30s ./internal/raftnode
+            runHook postCheck
+          '';
+          installPhase = "touch $out";
+        });
         gen-up-to-date =
           pkgs.runCommand "gen-up-to-date"
             {

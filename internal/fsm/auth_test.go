@@ -68,9 +68,9 @@ func TestSetOwnCredentialFirstSetup(t *testing.T) {
 	wantReject(t, n.apply(n.credential(nil, func(c *raftv1.CredentialChange) { c.Records[0].Type = "pin" }, "password", "totp")), "unknown")
 	other := n.credential(nil, nil, "password", "totp")
 	env := &raftv1.Envelope{}
-	proto.Unmarshal(other, env)
+	_ = proto.Unmarshal(other, env)
 	p := &raftv1.SetOwnCredential{}
-	proto.Unmarshal(env.Payload, p)
+	_ = proto.Unmarshal(env.Payload, p)
 	p.Change, _ = sign.Sign(sign.PurposeCredential, p.Change.Body, stranger)
 	env.Payload, _ = proto.Marshal(p)
 	bad, _ := proto.Marshal(env)
@@ -117,7 +117,7 @@ func TestRevokeSession(t *testing.T) {
 	mustApply(t, n.apply(n.credential(nil, nil, "password", "totp")))
 	sess := n.session(nil, nil)
 	body := &signv1.Session{}
-	proto.Unmarshal(sess.Body, body)
+	_ = proto.Unmarshal(sess.Body, body)
 	logout := func(by sign.Signer) []byte {
 		r, _ := sign.SignMessage(sign.PurposeLogout, &raftv1.SessionRevocation{Version: 1, SessionId: body.SessionId,
 			UserId: n.owner.user, DeviceId: n.owner.device, ExpiresMs: body.ExpiresMs}, by)
@@ -137,8 +137,8 @@ func TestRecordTOTPSteps(t *testing.T) {
 	n := newAdminNet(t)
 	mustApply(t, n.apply(n.credential(nil, nil, "password", "totp", "recovery")))
 	var totp, rec string
-	n.db.QueryRow(`SELECT id FROM credentials WHERE type = 'totp'`).Scan(&totp)
-	n.db.QueryRow(`SELECT id FROM credentials WHERE type = 'recovery'`).Scan(&rec)
+	_ = n.db.QueryRow(`SELECT id FROM credentials WHERE type = 'totp'`).Scan(&totp)
+	_ = n.db.QueryRow(`SELECT id FROM credentials WHERE type = 'recovery'`).Scan(&rec)
 	record := func(by sign.Signer, steps ...*raftv1.TotpStep) []byte {
 		s, _ := sign.SignMessage(sign.PurposeRaftCommand, &raftv1.RecordTOTPSteps{Steps: steps}, by)
 		data, _ := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_RECORD_TOTP_STEPS,
@@ -151,8 +151,8 @@ func TestRecordTOTPSteps(t *testing.T) {
 	mustApply(t, n.apply(record(n.f.node, &raftv1.TotpStep{CredentialId: totp, Step: 5}, // older step: no change
 		&raftv1.TotpStep{CredentialId: rec, UsedRecoveryCode: 1}, &raftv1.TotpStep{CredentialId: "crd_gone", Step: 9})))
 	var step, used int64
-	n.db.QueryRow(`SELECT last_totp_step FROM credentials WHERE id = ?`, totp).Scan(&step)
-	n.db.QueryRow(`SELECT used_recovery_codes FROM credentials WHERE id = ?`, rec).Scan(&used)
+	_ = n.db.QueryRow(`SELECT last_totp_step FROM credentials WHERE id = ?`, totp).Scan(&step)
+	_ = n.db.QueryRow(`SELECT used_recovery_codes FROM credentials WHERE id = ?`, rec).Scan(&used)
 	if step != 7 || used != 0b101 {
 		t.Errorf("step %d, used %b", step, used)
 	}

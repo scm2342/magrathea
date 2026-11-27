@@ -32,7 +32,7 @@ func TestClock(t *testing.T) {
 		}
 		resp.Body.Close()
 	}
-	if d := got[0].Sub(time.Now()).Abs(); d > time.Minute {
+	if d := time.Until(got[0]).Abs(); d > time.Minute {
 		t.Errorf("first request: %v from the local time", d)
 	}
 	if d := got[1].Sub(nodeTime).Abs(); d > 3*time.Second {

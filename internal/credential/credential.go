@@ -93,7 +93,7 @@ func TOTPStep(t time.Time) uint64 { return uint64(t.Unix()) / uint64(TOTPPeriod/
 // TOTPCode returns the code of the time step (RFC 4226 dynamic truncation, HMAC-SHA1).
 func TOTPCode(seed []byte, step uint64) string {
 	mac := hmac.New(sha1.New, seed)
-	binary.Write(mac, binary.BigEndian, step)
+	_ = binary.Write(mac, binary.BigEndian, step)
 	sum := mac.Sum(nil)
 	off := sum[len(sum)-1] & 0x0f
 	v := binary.BigEndian.Uint32(sum[off:off+4]) & 0x7fffffff

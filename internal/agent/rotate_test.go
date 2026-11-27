@@ -107,7 +107,7 @@ func TestKeyRotation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	generation.WriteFileAtomic(filepath.Join(next, "epoch"), []byte("3\n"), 0o600)
+	_ = generation.WriteFileAtomic(filepath.Join(next, "epoch"), []byte("3\n"), 0o600)
 	if err := os.Rename(filepath.Join(next, "nebula.key"), filepath.Join(dir, "keys", "nebula.key")); err != nil {
 		t.Fatal(err)
 	}

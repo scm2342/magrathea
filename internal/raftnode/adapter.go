@@ -258,7 +258,7 @@ func copyTables(ctx context.Context, db *sql.DB, path string) (err error) {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	for _, t := range tables {
 		for _, q := range []string{fmt.Sprintf(`DELETE FROM main."%s"`, t),
 			fmt.Sprintf(`INSERT INTO main."%s" SELECT * FROM snap."%s"`, t, t)} {
@@ -295,12 +295,12 @@ type snapshot struct{ path string }
 func (s *snapshot) Persist(sink raft.SnapshotSink) error {
 	f, err := os.Open(s.path)
 	if err != nil {
-		sink.Cancel()
+		_ = sink.Cancel()
 		return err
 	}
 	defer f.Close()
 	if _, err := io.Copy(sink, f); err != nil {
-		sink.Cancel()
+		_ = sink.Cancel()
 		return err
 	}
 	return sink.Close()

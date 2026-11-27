@@ -240,7 +240,7 @@ func TestAgentSocket(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	path := filepath.Join(t.TempDir(), "agent.sock")
-	go a.ServeSocket(ctx, path, "")
+	go func() { _ = a.ServeSocket(ctx, path, "") }()
 	var sock *Socket
 	var err error
 	for i := 0; i < 50; i++ {

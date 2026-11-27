@@ -27,7 +27,7 @@ func TestSpansAndExport(t *testing.T) {
 
 	ring := NewSpanRing(10)
 	tp := NewTracerProvider("test", "nod_1", "dev", ring)
-	defer tp.Shutdown(context.Background())
+	defer func() { _ = tp.Shutdown(context.Background()) }()
 	e := NewExport(tp, "test", "nod_1", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	log := slog.New(e.Handler(slog.NewTextHandler(io.Discard, nil)))
 	ctx := context.Background()

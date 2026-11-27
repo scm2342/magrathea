@@ -62,7 +62,7 @@ func TestRecordIssuedCerts(t *testing.T) {
 	n.addProfileToken("srv", "auto", 0)
 	mustApply(t, n.apply(n.enroll("srv", "db", nil)))
 	var db string
-	n.db.QueryRow(`SELECT id FROM devices WHERE name = 'db'`).Scan(&db)
+	_ = n.db.QueryRow(`SELECT id FROM devices WHERE name = 'db'`).Scan(&db)
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDeviceState{DeviceId: db, State: "revoked"}), nil)))
 	reuse := func() int64 {
 		var r int64
@@ -83,7 +83,7 @@ func TestRecordIssuedCerts(t *testing.T) {
 	}
 	// The owner's device is active: its address is held, no change.
 	var held int64
-	n.db.QueryRow(`SELECT count(*) FROM ip_allocations WHERE device_id = ? AND reuse_after_ms IS NULL`, dev).Scan(&held)
+	_ = n.db.QueryRow(`SELECT count(*) FROM ip_allocations WHERE device_id = ? AND reuse_after_ms IS NULL`, dev).Scan(&held)
 	if held != 1 {
 		t.Error("the address of an active device changed")
 	}

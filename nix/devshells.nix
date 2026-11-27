@@ -88,6 +88,17 @@
             '';
           }
           {
+            name = "update-vulndb";
+            help = "pin the current Go vulnerability database for the check govulncheck (nix/vulndb.nix)";
+            command = ''
+              f="$PRJ_ROOT/nix/vulndb.nix"
+              h=$(nix-prefetch-url --type sha256 https://vuln.go.dev/vulndb.zip 2>/dev/null | tail -1)
+              h=$(nix hash convert --hash-algo sha256 --to sri "$h")
+              sed -i "s|  hash = \"sha256-[^\"]*\";|  hash = \"$h\";|" "$f"
+              echo "vulndb hash = $h"
+            '';
+          }
+          {
             name = "install-hooks";
             help = "install the pre-push hook that runs all checks (ADR-0034)";
             command = ''
