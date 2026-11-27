@@ -16,7 +16,8 @@ func TestOverrides(t *testing.T) {
 	dir := t.TempDir()
 	a := newAgent(dir, time.Now)
 	a.state = &State{Exit: "eu-1"} // release 0.7: the selection in agent.json
-	b := &apiv1.ConfigBundle{NebulaConfig: []byte("tun:\n  unsafe_routes:\n    - route: 192.168.10.0/24\n      via: 10.87.0.31\n"),
+	b := &apiv1.ConfigBundle{NebulaConfig: []byte("lighthouse:\n  interval: 60\ntun:\n  unsafe_routes:\n    - route: 192.168.10.0/24\n" +
+		"      via:\n        - gateway: 10.87.0.31\n          weight: 1\n"),
 		Settings: []*apiv1.Setting{
 			{Key: "tun.mtu", Value: "1400", Rule: "advanced", Source: "group:a"},
 			{Key: "log.level", Value: `"warning"`, Rule: "locked", Source: "network"},

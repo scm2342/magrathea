@@ -124,6 +124,18 @@ loop:
   each renewal: compare the server time; warn if the difference is more than 30 s (08)
 ```
 
+- The local checks (release 0.14, step C1 of plan 30; done): the agent reads the Nebula configuration of a
+  bundle into the type `nebulacfg.Config` (the type that the server writes) with an allowlist of the keys: an
+  unknown key, also in a section, and a second YAML document are refused. For a device, the values are checked:
+  not a lighthouse, `listen` on `[::]` with port 0, the lighthouse interval, each lighthouse in the static host
+  map, the addresses and endpoints, the fingerprints of the blocklist, the firewall rules (proto, port, exactly
+  one of host and group, `local_cidr`) and the unsafe routes. `nebula.yml` is made from the type again, so only
+  these settings reach Nebula (with the local settings of the agent). A bundle with a lower configuration version
+  than the applied one is refused. A refused bundle keeps the current configuration (Nebula continues) and counts
+  in `magrathea_agent_bundles_refused_total`. The CA bundle of a generation comes from the verified manifest chain
+  (the agent warns when the node sends another one). Technical default: the endpoints of the static host map are
+  not compared with the manifest (they come from the replicated table `node_endpoints`; a wrong endpoint only stops
+  the tunnel, because the Nebula handshake checks the certificate).
 - Renewals use exponential backoff with a random delay after failures (08 G4).
 - The agent sends the issue time, the reload result and its effective settings to the node (posture report,
   informational, ADR-0014).

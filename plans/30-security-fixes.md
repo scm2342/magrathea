@@ -85,16 +85,17 @@ follow the recommendation of the review to stop the work on features; the fixes 
 
 ## Release 0.14: groups C, D, E of the review (questions 142 and 147)
 
-Decision of the user: all three groups in release 0.14, before the functions of plan 29 (0.15 and 0.16). The decisions of the
-concept are questions 148 to 155 (ADR-0043 to ADR-0046); the other fixes are technical defaults. Each new check of
-the FSM is behind a feature gate; a new gate stays on (the ratchet, question 152).
+Decision of the user: all three groups in release 0.14, before the functions of plan 29 (0.15 and 0.16). The
+decisions of the concept are questions 148 to 155 (ADR-0043 to ADR-0046); the other fixes are technical defaults.
+Each new check of the FSM is behind a feature gate; a new gate stays on (the ratchet, question 152).
 
 ### Group C: one compromised server node is contained
 
 - [ ] F28, F09, F06 (ADR-0043): the agent makes `nebula.yml` from a typed allowlist, refuses an older configuration
   version, and takes the CA bundle from the manifest; a second node agrees on the hash of the compiled configuration
   (question 148, on by default); the agent asks two nodes for the manifest and drops old endpoints of the join
-  descriptor; the hourly freshness statements of the voters (question 149).
+  descriptor; the hourly freshness statements of the voters (question 149). Steps: C1 the local checks (done,
+  refer to 18), C2 the agreement of a second node, C3 the manifest from two nodes, C4 the freshness statements.
 - [x] F20, F08: each envelope of a node has the signature of the node over the type, the signer and a sequence
   number; the FSM keeps a high-water mark of the time of the commands; an applied credential change can not be
   applied again (a counter of the record). Done otherwise (refer to 16): a seal of the submitting node over the whole

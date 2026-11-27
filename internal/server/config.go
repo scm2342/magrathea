@@ -16,6 +16,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/nebulacfg"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"go.yaml.in/yaml/v3"
@@ -29,30 +30,9 @@ type snapshot struct {
 	bundles         map[string]*apiv1.ConfigBundle // by device or node ID
 }
 
-// nebulaConfig is the Nebula configuration that the server makes for a host. The agent adds the paths of the
-// certificate, the key and the CA bundle, and the control socket (plans/18).
-type nebulaConfig struct {
-	PKI struct {
-		DisconnectInvalid bool     `yaml:"disconnect_invalid"`
-		Blocklist         []string `yaml:"blocklist,omitempty"`
-	} `yaml:"pki"`
-	StaticHostMap map[string][]string `yaml:"static_host_map"`
-	Lighthouse    struct {
-		AmLighthouse bool     `yaml:"am_lighthouse"`
-		Interval     int      `yaml:"interval"`
-		Hosts        []string `yaml:"hosts"`
-	} `yaml:"lighthouse"`
-	Listen struct {
-		Host string `yaml:"host"`
-		Port int    `yaml:"port"`
-	} `yaml:"listen"`
-	Punchy struct {
-		Punch   bool `yaml:"punch"`
-		Respond bool `yaml:"respond"`
-	} `yaml:"punchy"`
-	Tun      *policy.Tun     `yaml:"tun,omitempty"` // the routes that the host can use (plans/24)
-	Firewall policy.Firewall `yaml:"firewall"`
-}
+// nebulaConfig is the Nebula configuration that the server makes for a host (the agent reads it with an allowlist
+// of the keys, ADR-0043).
+type nebulaConfig = nebulacfg.Config
 
 type nodeInfo struct {
 	id, ip4   string

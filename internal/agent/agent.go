@@ -9,6 +9,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -338,15 +339,33 @@ func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
 			}
 		}
 	}
-	yml, err := generation.Complete(b.GetNebulaConfig(), local)
+	// Only the allowed settings of the node (ADR-0043): its YAML again from the type.
+	clean, err := deviceConfig(b)
 	if err != nil {
 		return 0, err
 	}
+	yml, err := generation.Complete(clean, local)
+	if err != nil {
+		return 0, err
+	}
+	// The CA bundle of the verified manifest, not of the node (F09 of plan 30).
+	caBundle := b.GetCaBundle()
+	a.mu.RLock()
+	if a.chain != nil {
+		if m := a.chain.CABundlePEM(); len(m) > 0 {
+			if !bytes.Equal(m, caBundle) {
+				a.log.Warn("the CA bundle of the node is not the one of the manifest; the agent uses the manifest",
+					"manifest_version", a.chain.Current().GetVersion())
+			}
+			caBundle = m
+		}
+	}
+	a.mu.RUnlock()
 	raw, err := proto.Marshal(b)
 	if err != nil {
 		return 0, err
 	}
-	files := map[string][]byte{"nebula.yml": yml, "host.crt": host, "bootstrap.crt": c.bootstrap, "ca.crt": b.GetCaBundle(),
+	files := map[string][]byte{"nebula.yml": yml, "host.crt": host, "bootstrap.crt": c.bootstrap, "ca.crt": caBundle,
 		"bundle.pb": raw, zone.FileName: a.dnsFile(b, host).Marshal(), gateway.FileName: a.routingFile(b, host).Marshal()}
 	if len(c.operational) > 0 {
 		files["operational.crt"] = c.operational

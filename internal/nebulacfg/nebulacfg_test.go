@@ -1,0 +1,102 @@
+package nebulacfg
+
+import (
+	"strings"
+	"testing"
+)
+
+const base = `pki:
+  disconnect_invalid: true
+  blocklist:
+    - 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0
+static_host_map:
+  10.87.0.1:
+    - vpn.example.com:4242
+lighthouse:
+  am_lighthouse: false
+  interval: 60
+  hosts:
+    - 10.87.0.1
+listen:
+  host: '[::]'
+  port: 0
+punchy:
+  punch: true
+  respond: true
+tun:
+  unsafe_routes:
+    - route: 192.168.2.0/24
+      via:
+        - gateway: 10.87.0.20
+          weight: 1
+firewall:
+  outbound:
+    - port: any
+      proto: any
+      host: any
+  inbound:
+    - port: "22"
+      proto: tcp
+      group: u:alice
+    - proto: icmp
+      host: laptop.alice.home.internal
+    - port: 8000-8100
+      proto: tcp
+      group: web
+      local_cidr: 192.168.2.0/24
+`
+
+func TestParseAndCheck(t *testing.T) {
+	c, err := Parse([]byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.CheckDevice(); err != nil {
+		t.Fatal(err)
+	}
+	out, err := c.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := Parse(out)
+	if err != nil {
+		t.Fatalf("the output does not parse: %v\n%s", err, out)
+	}
+	if again.CheckDevice() != nil || len(again.Firewall.Inbound) != 3 || again.Tun == nil {
+		t.Errorf("round trip:\n%s", out)
+	}
+}
+
+func TestRefused(t *testing.T) {
+	for _, c := range []struct{ name, from, to string }{
+		{"sshd", "punchy:", "sshd:\n  enabled: true\npunchy:"},
+		{"a key in a section", "  punch: true", "  punch: true\n  delay: 1s"},
+		{"relay", "firewall:", "relay:\n  am_relay: true\nfirewall:"},
+		{"a second document", "firewall:\n  outbound:", "---\nsshd:\n  enabled: true\n---\nfirewall:\n  outbound:"},
+		{"lighthouse", "am_lighthouse: false", "am_lighthouse: true"},
+		{"a listen port", "port: 0", "port: 4242"},
+		{"a listen address", "host: '[::]'", "host: 192.0.2.1"},
+		{"a lighthouse outside the host map", "hosts:\n    - 10.87.0.1", "hosts:\n    - 10.87.0.9"},
+		{"an endpoint", "vpn.example.com:4242", "vpn.example.com"},
+		{"a fingerprint", "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0", "nope"},
+		{"a protocol", "proto: icmp", "proto: gre"},
+		{"a port", `port: "22"`, `port: "22,23"`},
+		{"host and group", "group: u:alice", "group: u:alice\n      host: x"},
+		{"a local cidr", "local_cidr: 192.168.2.0/24", "local_cidr: office"},
+		{"a route", "route: 192.168.2.0/24", "route: office"},
+		{"a gateway", "gateway: 10.87.0.20", "gateway: gw1"},
+		{"a weight", "weight: 1", "weight: 0"},
+	} {
+		yml := strings.Replace(base, c.from, c.to, 1)
+		if yml == base {
+			t.Fatalf("%s: no change", c.name)
+		}
+		cfg, err := Parse([]byte(yml))
+		if err == nil {
+			err = cfg.CheckDevice()
+		}
+		if err == nil {
+			t.Errorf("%s: accepted", c.name)
+		}
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	"github.com/scm2342/magrathea/internal/nebulacfg"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -114,6 +115,12 @@ func (a *Agent) applyConfig(ctx context.Context, c *client, b *apiv1.ConfigBundl
 	if hash == a.state.FailedConfigHash {
 		return nil
 	}
+	if err := a.checkBundle(b); err != nil {
+		// The current configuration stays; Nebula continues (ADR-0043).
+		a.m.refused.Inc()
+		a.log.Warn("configuration of the node refused", "config_version", b.GetConfigVersion(), "error", err)
+		return nil
+	}
 	_, noCurrent := a.gens.Current()
 	n, err := a.writeGeneration(b, a.currentCerts())
 	if err != nil {
@@ -153,4 +160,27 @@ func (a *Agent) applyConfig(ctx context.Context, c *client, b *apiv1.ConfigBundl
 	}
 	a.report(ctx, c, b.GetConfigVersion(), "")
 	return nil
+}
+
+// checkBundle checks a new bundle of a node (ADR-0043, F28 and F09 of plan 30): not older than the current one,
+// and only allowed Nebula settings with valid values.
+func (a *Agent) checkBundle(b *apiv1.ConfigBundle) error {
+	if cur := a.currentBundle(); cur != nil && b.GetConfigVersion() < cur.GetConfigVersion() {
+		return fmt.Errorf("configuration version %d is older than the applied version %d", b.GetConfigVersion(),
+			cur.GetConfigVersion())
+	}
+	_, err := deviceConfig(b)
+	return err
+}
+
+// deviceConfig returns the Nebula configuration of the bundle, checked for a device (nebulacfg).
+func deviceConfig(b *apiv1.ConfigBundle) ([]byte, error) {
+	cfg, err := nebulacfg.Parse(b.GetNebulaConfig())
+	if err != nil {
+		return nil, err
+	}
+	if err := cfg.CheckDevice(); err != nil {
+		return nil, fmt.Errorf("nebula configuration of the node: %w", err)
+	}
+	return cfg.Marshal()
 }
