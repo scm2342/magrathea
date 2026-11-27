@@ -12,6 +12,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -104,22 +105,37 @@ func (a *Agent) Join(ctx context.Context, text, name, platform string, confirm f
 	a.sign = signer
 
 	th := sha256.Sum256([]byte(d.GetToken()))
-	body, err := sign.SignMessage(sign.PurposeEnroll, &apiv1.EnrollBody{Version: 1, NetworkFingerprint: d.GetNetworkFingerprint(),
-		TokenHash: th[:], DeviceName: name, Platform: platform, NebulaPubkey: nebPub, SigningPubkey: pub,
-		TimeMs: a.opt.Now().UnixMilli()}, a.sign)
-	if err != nil {
-		return nil, err
-	}
 	var resp *connect.Response[apiv1.EnrollResponse]
-	for _, ep := range d.GetEndpoints() {
-		c := apiv1connect.NewEnrollServiceClient(apiclient.New(d.GetPins(), nil, ""), ep)
-		resp, err = c.Enroll(ctx, connect.NewRequest(&apiv1.EnrollRequest{Token: d.GetToken(), Body: body}))
-		if err == nil || connect.CodeOf(err) != connect.CodeUnavailable {
+	// A node that just started has no quorum yet, and the first packets in a new network can fail: try again for a
+	// short time, but only when the node did not take the request (no connection, or the refusal "no quorum" before
+	// the proposal). A timeout after the request can mean that the enrollment happened: no retry then.
+	deadline := a.opt.Now().Add(joinRetry)
+	for pause := time.Second; ; pause = min(2*pause, 5*time.Second) {
+		body, err := sign.SignMessage(sign.PurposeEnroll, &apiv1.EnrollBody{Version: 1, NetworkFingerprint: d.GetNetworkFingerprint(),
+			TokenHash: th[:], DeviceName: name, Platform: platform, NebulaPubkey: nebPub, SigningPubkey: pub,
+			TimeMs: a.opt.Now().UnixMilli()}, a.sign)
+		if err != nil {
+			return nil, err
+		}
+		for _, ep := range d.GetEndpoints() {
+			c := apiv1connect.NewEnrollServiceClient(apiclient.New(d.GetPins(), nil, ""), ep)
+			resp, err = c.Enroll(ctx, connect.NewRequest(&apiv1.EnrollRequest{Token: d.GetToken(), Body: body}))
+			if err == nil || connect.CodeOf(err) != connect.CodeUnavailable {
+				break
+			}
+		}
+		if err == nil {
 			break
 		}
-	}
-	if err != nil {
-		return nil, fmt.Errorf("agent: enrollment: %w", err)
+		if !retryEnroll(err) || a.opt.Now().Add(pause).After(deadline) {
+			return nil, fmt.Errorf("agent: enrollment: %w", err)
+		}
+		a.opt.Log.Info("enrollment: the node is not ready, try again", "error", err, "pause", pause)
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("agent: enrollment: %w", err)
+		case <-time.After(pause):
+		}
 	}
 	r := resp.Msg
 
@@ -396,4 +412,16 @@ func (a *Agent) CallAs(ctx context.Context, osUser, session string, fn func(h *h
 // verified manifest chain.
 func (a *Agent) Identity() (signer sign.Signer, deviceID, networkID string) {
 	return a.signer(), a.state.DeviceID, a.chain.Current().GetNetworkId()
+}
+
+// joinRetry is the time in which Join tries again (retryEnroll).
+var joinRetry = 60 * time.Second
+
+// retryEnroll: the node did not take the request: no connection, or the refusal for a missing quorum.
+func retryEnroll(err error) bool {
+	if connect.CodeOf(err) != connect.CodeUnavailable {
+		return false
+	}
+	m := err.Error()
+	return strings.Contains(m, "has no quorum") || strings.Contains(m, "dial tcp")
 }

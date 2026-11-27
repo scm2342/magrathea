@@ -305,6 +305,8 @@ sudo magrathea-join -name laptop owner.mgjoin
   Log out and in again.
 - `magrathea-join`: shows the network name and the fingerprint. Compare the fingerprint with step 1, then type
   `y`. It makes the keys of the device, enrolls it, and writes the first configuration. The units then start.
+  When the server node just started (no quorum yet) or does not answer the connection, the enrollment tries again
+  for up to 60 seconds (also `magrathea up` and `magrathea join`).
 
 **2c. NixOS.** In `configuration.nix` of the laptop:
 
