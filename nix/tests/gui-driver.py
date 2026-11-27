@@ -37,7 +37,12 @@ def browser():
     o.binary_location = os.environ["CHROMIUM"]
     for a in ("--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"):
         o.add_argument(a)
-    return webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=o)
+    drv = webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=o)
+    # Under the load of the full check (about 20 VMs at the same time), the first page of a new browser can take
+    # longer than the 120 s of the HTTP client of Selenium (a failure of check, 2026-11-28).
+    drv.command_executor._client_config.timeout = 600
+    drv.set_page_load_timeout(600)
+    return drv
 
 
 def step(text):
@@ -69,8 +74,14 @@ def click(css):
 
 
 def text_present(t):
+    def has(drv):
+        try:
+            return t in drv.find_element(By.TAG_NAME, "body").text
+        except StaleElementReferenceException:  # the page changed between the find and the text: look again
+            return False
+
     try:
-        wait.until(lambda drv: t in drv.find_element(By.TAG_NAME, "body").text)
+        wait.until(has)
     except Exception:
         print(d.page_source)
         raise
