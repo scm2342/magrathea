@@ -1,0 +1,49 @@
+{{define "main"}}
+{{template "flash" .}}
+{{with .Page}}
+<h1>{{$.Title}}</h1>
+<form method="get" action="/{{.Page}}" class="inline filter">
+  <label>Filter <input type="search" name="q" value="{{.Query}}"></label>
+  <button type="submit" class="secondary">Filter</button>
+</form>
+{{if .Rows}}
+<table class="list">
+<thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}<th></th></tr></thead>
+<tbody>
+{{$groups := .Groups}}
+{{range .Rows}}
+<tr{{if .Class}} class="{{.Class}}"{{end}}>
+  {{range .Cells}}<td>{{.}}</td>{{end}}
+  <td class="actions">
+  <details><summary>{{if .Kind}}Actions{{else}}Details{{end}}</summary>
+  <div class="panel">
+  {{if eq .Kind "device"}}
+    {{if .Waiting}}
+    {{if .Code}}<p>Verification code: <strong>{{.Code}}</strong> (compare it with the code on the device)</p>{{end}}
+    <form method="post" action="/devices/{{.ID}}/approve"><button type="submit">Approve</button></form>
+    <form method="post" action="/devices/{{.ID}}/reject"><button type="submit" class="secondary">Reject</button></form>
+    {{end}}
+    {{if ne .State "revoked"}}<form method="post" action="/devices/{{.ID}}/revoke"><button type="submit" class="danger">Revoke</button></form>{{end}}
+    <form method="post" action="/devices/{{.ID}}/rename" class="inline"><label>New name <input name="name" value="{{.Value}}" required></label><button type="submit">Rename</button></form>
+  {{else if eq .Kind "node"}}
+    <form method="post" action="/devices/{{.ID}}/groups" class="inline"><label>Groups (separated by spaces) <input name="groups" value="{{.Value}}" list="groups"></label><button type="submit">Set the groups</button></form>
+    <form method="post" action="/devices/{{.ID}}/outbound" class="inline"><label>Strict outbound <select name="strict"><option>on</option><option>off</option></select></label><button type="submit">Set</button></form>
+  {{else if eq .Kind "user"}}
+    {{if eq .State "disabled"}}<form method="post" action="/users/{{.ID}}/enable"><button type="submit">Enable</button></form>
+    {{else}}<form method="post" action="/users/{{.ID}}/disable"><button type="submit" class="danger">Disable</button></form>{{end}}
+  {{else if eq .Kind "group"}}
+    <form method="post" action="/groups/{{.ID}}/users" class="inline"><label>Users (logins, separated by spaces; - for none) <input name="users" value="{{.Value}}"></label><button type="submit">Set the users</button></form>
+  {{end}}
+  <pre class="details">{{.Details}}</pre>
+  </div>
+  </details>
+  </td>
+</tr>
+{{end}}
+</tbody>
+</table>
+{{if $groups}}<datalist id="groups">{{range $groups}}<option value="{{.}}">{{end}}</datalist>{{end}}
+{{else}}<p class="dim">{{if .Query}}No rows match the filter.{{else}}{{.Empty}}{{end}}</p>{{end}}
+<p class="dim">Each action shows the review first. The server checks each change again.</p>
+{{end}}
+{{end}}

@@ -838,6 +838,13 @@ TUI step by step; now it has:
   and the TUI.
 - **Add a device**: the review, then the token as a QR code, as a join file to download, and as `MGJ1:` text (as in
   the TUI). A change that needs a step-up asks for the password and the TOTP code on the review page.
+- With the role `owner`, `admin`, `approver` or `viewer` and a session: the pages **Devices** (approve or reject a
+  pending device with its verification code, revoke, rename; the groups and the strict outbound rules of a server
+  node), **Users** (disable, enable), **Groups** (the users of a group), **Certificates** (the earliest end first)
+  and **Audit** (24 hours). Each page has a filter; the actions of a row are under "Actions". The header shows the
+  badge: the pending devices and the proposals that wait for you.
+- Each action shows the review first (the risk class and the effects), as in the TUI; a change that needs a second
+  admin becomes a proposal. The server checks each change again.
 
 Protections: the link that `magrathea gui` prints (and gives to the browser) contains a secret that is valid once
 and for 60 seconds; the browser changes it into a cookie for this browser session. The GUI refuses requests for
@@ -846,8 +853,9 @@ other host names and form posts from other pages, and it does not permit frames 
 `ctrl+c`. A new browser session needs a new start of `magrathea gui`.
 
 Tested: the unit tests of the GUI (the secret, the cookie, the host and origin checks, the headers, the login, the
-review and step-up, "add device"), and the VM test `gui` with headless Chromium: the start with the link, the login,
-"add device" (a phone joins with the token from the page), the updates, a used link. Not tested: other browsers.
+review and step-up, "add device", the admin pages and their actions), and the VM test `gui` with headless Chromium:
+the start with the link, the login, "add device" (a phone joins with the token from the page), the updates, the
+badge, the approval and the rename of a pending device, the admin pages, a used link. Not tested: other browsers.
 
 ## Monitoring
 

@@ -1,7 +1,8 @@
 # The browser of the VM test gui (plans/29): headless Chromium through Selenium, against `magrathea gui`.
-# Usage: gui-driver <url of magrathea gui> <password> <totp code> <file for the join text>
+# Usage: gui-driver <url of magrathea gui> <password> <totp secret file> <used code> <file for the join text>
 # It prints each step; an exception (with the page source) fails the test.
 import os
+import subprocess
 import sys
 import time
 
@@ -11,7 +12,19 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as ec
 from selenium.webdriver.support.ui import WebDriverWait
 
-url, password, code, join_out = sys.argv[1:5]
+url, password, secret_file, used_code, join_out = sys.argv[1:6]
+used = set(used_code.split(","))  # the codes that the test used already
+
+
+def totp():
+    """A TOTP code that was not used yet (the node refuses a replay)."""
+    while True:
+        code = subprocess.run(["oathtool", "--totp", "-b", open(secret_file).read().strip()], capture_output=True,
+                              text=True, check=True).stdout.strip()
+        if code not in used:
+            used.add(code)
+            return code
+        time.sleep(3)
 
 
 def browser():
@@ -58,7 +71,7 @@ try:
     d.find_element(By.CSS_SELECTOR, "form[action='/add-device'] button").click()
     wait.until(ec.url_contains("/login"))
     d.find_element(By.NAME, "password").send_keys(password)
-    d.find_element(By.NAME, "code").send_keys(code)
+    d.find_element(By.NAME, "code").send_keys(totp())
     d.find_element(By.CSS_SELECTOR, "form[action='/login'] button").click()
     wait.until(ec.url_matches(r"/device$"))
     text_present("session until")
@@ -87,6 +100,52 @@ try:
     d.execute_script("document.getElementById('main').insertAdjacentHTML('beforeend', '<p id=marker>old</p>')")
     WebDriverWait(d, 20).until(lambda drv: not drv.find_elements(By.ID, "marker"))
     assert "This device" in d.execute_script("return document.getElementById('main').innerHTML"), before
+
+    base = url.split("#")[0]
+
+    def apply_review(expect):
+        """Apply the review page; fill the step-up form when the page has one."""
+        wait.until(ec.url_contains("/review/"))
+        if d.find_elements(By.NAME, "password"):
+            step("the review asks for the step-up")
+            d.find_element(By.NAME, "password").send_keys(password)
+            d.find_element(By.NAME, "code").send_keys(totp())
+        d.find_element(By.CSS_SELECTOR, "button[value='apply']").click()
+        text_present(expect)
+
+    def row_actions(name):
+        """Open the actions of the row of a device."""
+        row = d.find_element(By.XPATH, f"//tr[td[1][normalize-space()='{name}']]")
+        row.find_element(By.TAG_NAME, "summary").click()
+        return row
+
+    step("the badge and the tabs of an owner")
+    text_present("1 pending device")
+    d.find_element(By.LINK_TEXT, "Devices").click()
+    wait.until(ec.url_matches(r"/devices$"))
+    text_present("tablet")
+
+    step("approve the pending tablet: the verification code, the review, the step-up")
+    row = row_actions("tablet")
+    assert "Verification code" in row.text, row.text
+    row.find_element(By.CSS_SELECTOR, "form[action$='/approve'] button").click()
+    wait.until(ec.url_contains("/review/"))
+    text_present("Compare the verification code")
+    apply_review("Approve device tablet: applied, revision")
+
+    step("rename the tablet")
+    d.get(base + "devices")
+    row = row_actions("tablet")
+    name = row.find_element(By.CSS_SELECTOR, "form[action$='/rename'] input[name='name']")
+    name.clear()
+    name.send_keys("tablet2")
+    row.find_element(By.CSS_SELECTOR, "form[action$='/rename'] button").click()
+    apply_review("Rename device tablet to tablet2: applied, revision")
+
+    step("the other admin pages")
+    for tab, want in (("Users", "alice"), ("Groups", "Groups"), ("Certificates", "tablet2"), ("Audit", "device")):
+        d.find_element(By.LINK_TEXT, tab).click()
+        text_present(want)
 
     step("a second browser: the used link does not operate")
     d2 = browser()

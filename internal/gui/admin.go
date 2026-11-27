@@ -1,0 +1,499 @@
+package gui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/admin"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+)
+
+// auditSpan is the time span of the audit page (as the TUI).
+const auditSpan = 24 * time.Hour
+
+// adminTabs are the pages for the roles that can read the network (plans/20). 0.11c adds Policy and Changes.
+var adminTabs = []tabLink{
+	{Name: "Devices", Path: "/devices"}, {Name: "Users", Path: "/users"}, {Name: "Groups", Path: "/groups"},
+	{Name: "Certificates", Path: "/certificates"}, {Name: "Audit", Path: "/audit"},
+}
+
+func (s *Server) adminRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /devices", s.listPage("devices", "Devices"))
+	mux.HandleFunc("GET /users", s.listPage("users", "Users"))
+	mux.HandleFunc("GET /groups", s.listPage("groups", "Groups"))
+	mux.HandleFunc("GET /certificates", s.listPage("certificates", "Certificates"))
+	mux.HandleFunc("GET /audit", s.listPage("audit", "Audit"))
+	mux.HandleFunc("POST /devices/{id}/{action}", s.deviceAction)
+	mux.HandleFunc("POST /users/{id}/{action}", s.userAction)
+	mux.HandleFunc("POST /groups/{id}/users", s.groupUsers)
+}
+
+// lists is the data of the admin pages: the devices and the proposals always (for the badge), the rest for the
+// page.
+type lists struct {
+	devices []*apiv1.Device
+	changes []*admin.Decoded
+	users   []*apiv1.User
+	groups  []*apiv1.Group
+	audit   []*apiv1.AuditEvent
+}
+
+// fetch gets the data of a page. It asks only for what the page needs.
+func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
+	l := &lists{}
+	err := s.do(r, func(ctx context.Context) error {
+		var errs []error
+		note := func(what string, err error) {
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", what, err))
+			}
+		}
+		var err error
+		l.devices, err = s.b.Hosts(ctx)
+		note("devices", err)
+		cs, err := s.b.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED)
+		note("change sets", err)
+		for _, g := range cs {
+			l.changes = append(l.changes, admin.Decode(g))
+		}
+		switch page {
+		case "users":
+			l.users, err = s.b.Users(ctx)
+			note("users", err)
+		case "groups":
+			l.groups, err = s.b.Groups(ctx)
+			note("groups", err)
+			l.users, err = s.b.Users(ctx)
+			note("users", err)
+		case "devices":
+			l.groups, err = s.b.Groups(ctx)
+			note("groups", err)
+		case "audit":
+			l.audit, err = s.b.AuditEvents(ctx, s.o.Now().Add(-auditSpan))
+			note("audit", err)
+		}
+		return errors.Join(errs...)
+	})
+	return l, err
+}
+
+// badge is the number of pending devices and of the proposals that wait for this user (plans/20, question 80).
+func badge(l *lists, userID string) string {
+	pending := 0
+	for _, d := range l.devices {
+		if st := d.GetState(); st == apiv1.DeviceState_DEVICE_STATE_PENDING || st == apiv1.DeviceState_DEVICE_STATE_QUARANTINED {
+			pending++
+		}
+	}
+	waiting := 0
+	for _, c := range l.changes {
+		if c.WaitsFor(userID) {
+			waiting++
+		}
+	}
+	var parts []string
+	if pending > 0 {
+		parts = append(parts, plural(pending, "pending device", "pending devices"))
+	}
+	if waiting > 0 {
+		parts = append(parts, plural(waiting, "proposal waits for you", "proposals wait for you"))
+	}
+	return strings.Join(parts, " · ")
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// listView is the data of a list page.
+type listView struct {
+	Page    string
+	Query   string
+	Columns []string
+	Rows    []listRow
+	Empty   string
+	Groups  []string // the names of the groups (for the forms of the server nodes)
+}
+
+type listRow struct {
+	ID      string
+	Cells   []string
+	Class   string // warn or error
+	Details string // all fields (JSON)
+	Kind    string // device, node, user, group: the actions of the row
+	State   string
+	Value   string // the current value of the forms (a name, the logins, the groups)
+	Waiting bool   // the device waits for an approval
+	Code    string // the verification code
+}
+
+func (s *Server) listPage(page, title string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		d := s.base(r, page, title)
+		if !d.LoggedIn {
+			http.Redirect(w, r, "/login?next=/"+page, http.StatusSeeOther)
+			return
+		}
+		if !canRead(d.Who.GetRoles()) {
+			redirect(w, r, "/device", "Your roles can not read the network.")
+			return
+		}
+		d.Refresh = true
+		l, err := s.fetch(r, page)
+		if err != nil {
+			d.Error = joinErr(d.Error, err.Error())
+		}
+		d.Badge = badge(l, d.Who.GetUserId())
+		v := s.rows(page, l, r.URL.Query().Get("q"))
+		d.Page = v
+		s.pages.renderStatus(w, r, "list", d, http.StatusOK)
+	}
+}
+
+func (s *Server) rows(page string, l *lists, query string) *listView {
+	v := &listView{Page: page, Query: query}
+	now := s.o.Now()
+	switch page {
+	case "devices":
+		v.Columns, v.Empty = []string{"Name", "State", "IPv4", "Code", "Owner", "Groups"}, "No devices."
+		for _, g := range l.groups {
+			v.Groups = append(v.Groups, g.GetName())
+		}
+		for _, d := range l.devices {
+			state := stateName(d.GetState())
+			if d.GetCustomSettings() {
+				state += ", custom settings"
+			}
+			if d.GetUnmanagedLifetimeMs() > 0 {
+				state += ", unmanaged"
+			}
+			if d.GetServerNode() {
+				state += ", server node"
+			}
+			row := listRow{ID: d.GetId(), Cells: []string{d.GetName(), state, d.GetIp4(), dash(d.GetVerificationCode()),
+				d.GetOwner(), dash(strings.Join(d.GetGroups(), ", "))}, Details: details(d), Kind: "device",
+				State: stateName(d.GetState()), Value: d.GetName(), Code: d.GetVerificationCode()}
+			switch d.GetState() {
+			case apiv1.DeviceState_DEVICE_STATE_PENDING, apiv1.DeviceState_DEVICE_STATE_QUARANTINED:
+				row.Class, row.Waiting = "warn", true
+			}
+			if d.GetServerNode() {
+				row.Kind = "node"
+				var own []string
+				for _, g := range d.GetGroups() {
+					if !strings.HasPrefix(g, "mg:") {
+						own = append(own, g)
+					}
+				}
+				row.Value = strings.Join(own, " ")
+			}
+			v.Rows = append(v.Rows, row)
+		}
+	case "users":
+		v.Columns, v.Empty = []string{"Login", "State", "Roles", "Name"}, "No users."
+		for _, u := range l.users {
+			v.Rows = append(v.Rows, listRow{ID: u.GetId(), Cells: []string{u.GetLogin(), u.GetState(),
+				dash(strings.Join(u.GetRoles(), ", ")), u.GetDisplayName()}, Details: details(u), Kind: "user", State: u.GetState()})
+		}
+	case "groups":
+		v.Columns, v.Empty = []string{"Name", "Members", "Description"}, "No groups."
+		for _, g := range l.groups {
+			v.Rows = append(v.Rows, listRow{ID: g.GetId(), Cells: []string{g.GetName(), fmt.Sprint(g.GetMemberCount()),
+				g.GetDescription()}, Details: details(g), Kind: "group", Value: strings.Join(g.GetUsers(), " ")})
+		}
+	case "certificates":
+		v.Columns, v.Empty = []string{"Device", "State", "Valid until", "Remaining"}, "No devices."
+		devs := slices.Clone(l.devices)
+		slices.SortStableFunc(devs, func(a, b *apiv1.Device) int {
+			return cmpNotAfter(a.GetOperationalNotAfterMs(), b.GetOperationalNotAfterMs())
+		})
+		for _, d := range devs {
+			until, rest, class := "-", "-", ""
+			if ms := d.GetOperationalNotAfterMs(); ms > 0 {
+				t := time.UnixMilli(ms)
+				until, rest = t.Local().Format(time.DateTime), short(t.Sub(now))
+				if t.Sub(now) < 24*time.Hour {
+					class = "warn"
+				}
+			}
+			v.Rows = append(v.Rows, listRow{ID: d.GetId(), Cells: []string{d.GetName(), stateName(d.GetState()), until, rest},
+				Class: class, Details: details(d)})
+		}
+	case "audit":
+		v.Columns, v.Empty = []string{"Time", "Action", "Actor", "Target"}, "No events in the last 24 hours."
+		events := slices.Clone(l.audit)
+		slices.SortStableFunc(events, func(a, b *apiv1.AuditEvent) int { return int(b.GetTimeMs() - a.GetTimeMs()) })
+		for _, e := range events {
+			row := listRow{Cells: []string{time.UnixMilli(e.GetTimeMs()).Local().Format(time.DateTime), e.GetAction(),
+				e.GetActor(), e.GetTarget()}, Details: details(e)}
+			if strings.HasPrefix(e.GetAction(), "alert.") {
+				row.Class = "error"
+			}
+			v.Rows = append(v.Rows, row)
+		}
+	}
+	if q := strings.ToLower(strings.TrimSpace(query)); q != "" {
+		v.Rows = slices.DeleteFunc(v.Rows, func(r listRow) bool {
+			return !strings.Contains(strings.ToLower(strings.Join(r.Cells, " ")), q)
+		})
+	}
+	return v
+}
+
+// change asks the node for the review of the operations and shows the review page (plans/19). After the
+// confirmation, the GUI signs and submits; a change that needs a second admin becomes a proposal.
+func (s *Server) change(w http.ResponseWriter, r *http.Request, back, title, note string, ops ...*raftv1.Operation) {
+	var effects *apiv1.Effects
+	var p Pending
+	err := s.do(r, func(ctx context.Context) (err error) {
+		effects, p, err = s.b.Prepare(ctx, ops...)
+		return err
+	})
+	if err != nil {
+		redirect(w, r, back, title+": "+err.Error())
+		return
+	}
+	id := s.addReview(&review{title: title, note: note, back: back, effects: effects,
+		run: func(ctx context.Context) (result, error) {
+			rev, err := p.Submit(ctx)
+			var proposed *admin.ProposedError
+			if errors.As(err, &proposed) {
+				return result{notice: fmt.Sprintf("%s: proposed as %s; it waits for a second approval.", title, proposed.ID)}, nil
+			}
+			if err != nil {
+				return result{}, err
+			}
+			return result{notice: fmt.Sprintf("%s: applied, revision %d.", title, rev)}, nil
+		}})
+	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
+}
+
+// device finds a host of the network by its ID (the server checks the change again).
+func (s *Server) device(r *http.Request, id string) (*apiv1.Device, []*apiv1.Group, error) {
+	var devs []*apiv1.Device
+	var groups []*apiv1.Group
+	err := s.do(r, func(ctx context.Context) (err error) {
+		if devs, err = s.b.Hosts(ctx); err != nil {
+			return err
+		}
+		groups, err = s.b.Groups(ctx)
+		return err
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, d := range devs {
+		if d.GetId() == id {
+			return d, groups, nil
+		}
+	}
+	return nil, nil, errors.New("no device " + id)
+}
+
+// deviceAction: approve, reject, revoke, rename a device; groups and strict outbound of a server node (plan 26).
+func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
+	const back = "/devices"
+	d, groups, err := s.device(r, r.PathValue("id"))
+	if err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	name, id, state := d.GetName(), d.GetId(), d.GetState()
+	waiting := state == apiv1.DeviceState_DEVICE_STATE_PENDING || state == apiv1.DeviceState_DEVICE_STATE_QUARANTINED
+	action := r.PathValue("action")
+	if d.GetServerNode() != (action == "groups" || action == "outbound") {
+		redirect(w, r, back, "This action is not for "+name+".")
+		return
+	}
+	switch action {
+	case "approve":
+		if !waiting {
+			redirect(w, r, back, name+" does not wait for an approval.")
+			return
+		}
+		note := ""
+		if c := d.GetVerificationCode(); c != "" {
+			note = "Compare the verification code with the code on the device: " + c
+		}
+		s.change(w, r, back, "Approve device "+name, note, admin.Op(&raftv1.ApproveDevice{DeviceId: id}))
+	case "reject":
+		if !waiting {
+			redirect(w, r, back, name+" does not wait for an approval (to remove it: revoke).")
+			return
+		}
+		s.change(w, r, back, "Reject device "+name, "A rejection revokes the device; it can not be rolled back.",
+			admin.Op(&raftv1.SetDeviceState{DeviceId: id, State: "revoked"}))
+	case "revoke":
+		if state == apiv1.DeviceState_DEVICE_STATE_REVOKED {
+			redirect(w, r, back, name+" is revoked already.")
+			return
+		}
+		s.change(w, r, back, "Revoke device "+name, "A revocation can not be rolled back; the device must join again.",
+			admin.Op(&raftv1.SetDeviceState{DeviceId: id, State: "revoked"}))
+	case "rename":
+		v := strings.TrimSpace(r.PostFormValue("name"))
+		if v == "" || v == name {
+			redirect(w, r, back, "Rename: a new name is necessary; nothing changed.")
+			return
+		}
+		s.change(w, r, back, "Rename device "+name+" to "+v, "", admin.Op(&raftv1.RenameDevice{DeviceId: id, Name: v}))
+	case "groups":
+		op := &raftv1.SetNodeGroups{NodeId: id}
+		for _, g := range listInput(r.PostFormValue("groups")) {
+			gid := ""
+			for _, x := range groups {
+				if x.GetName() == g {
+					gid = x.GetId()
+				}
+			}
+			if gid == "" {
+				redirect(w, r, back, "No group "+g+"; nothing changed.")
+				return
+			}
+			op.GroupIds = append(op.GroupIds, gid)
+		}
+		s.change(w, r, back, "Groups of the server node "+name, "", admin.Op(op))
+	case "outbound":
+		v := r.PostFormValue("strict")
+		if v != "on" && v != "off" {
+			redirect(w, r, back, "Strict outbound: on or off; nothing changed.")
+			return
+		}
+		s.change(w, r, back, "Strict outbound of the server node "+name+": "+v, "",
+			admin.Op(&raftv1.SetNodeStrictOutbound{NodeId: id, Strict: v == "on"}))
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+// userAction: disable or enable a user.
+func (s *Server) userAction(w http.ResponseWriter, r *http.Request) {
+	const back = "/users"
+	var users []*apiv1.User
+	if err := s.do(r, func(ctx context.Context) (err error) { users, err = s.b.Users(ctx); return err }); err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	i := slices.IndexFunc(users, func(u *apiv1.User) bool { return u.GetId() == r.PathValue("id") })
+	if i < 0 {
+		redirect(w, r, back, "No user "+r.PathValue("id")+".")
+		return
+	}
+	u := users[i]
+	switch r.PathValue("action") {
+	case "disable":
+		if u.GetState() == "disabled" {
+			redirect(w, r, back, u.GetLogin()+" is disabled already.")
+			return
+		}
+		s.change(w, r, back, "Disable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "disabled"}))
+	case "enable":
+		if u.GetState() == "active" {
+			redirect(w, r, back, u.GetLogin()+" is active already.")
+			return
+		}
+		s.change(w, r, back, "Enable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "active"}))
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+// groupUsers sets the users of a group (plan 26); the device members stay.
+func (s *Server) groupUsers(w http.ResponseWriter, r *http.Request) {
+	const back = "/groups"
+	var groups []*apiv1.Group
+	var users []*apiv1.User
+	var devs []*apiv1.Device
+	err := s.do(r, func(ctx context.Context) (err error) {
+		if groups, err = s.b.Groups(ctx); err != nil {
+			return err
+		}
+		if users, err = s.b.Users(ctx); err != nil {
+			return err
+		}
+		devs, err = s.b.Hosts(ctx)
+		return err
+	})
+	if err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	i := slices.IndexFunc(groups, func(g *apiv1.Group) bool { return g.GetId() == r.PathValue("id") })
+	if i < 0 {
+		redirect(w, r, back, "No group "+r.PathValue("id")+".")
+		return
+	}
+	g := groups[i]
+	op := &raftv1.SetGroupMembers{GroupId: g.GetId()}
+	for _, login := range listInput(r.PostFormValue("users")) {
+		j := slices.IndexFunc(users, func(u *apiv1.User) bool { return u.GetLogin() == login })
+		if j < 0 {
+			redirect(w, r, back, "No user "+login+"; nothing changed.")
+			return
+		}
+		op.UserIds = append(op.UserIds, users[j].GetId())
+	}
+	// SetGroupMembers replaces both lists: the device members stay (as in the TUI).
+	for _, name := range g.GetDevices() {
+		for _, d := range devs {
+			if d.GetName() == name && !d.GetServerNode() {
+				op.DeviceIds = append(op.DeviceIds, d.GetId())
+			}
+		}
+	}
+	s.change(w, r, back, "Users of the group "+g.GetName(), "", admin.Op(op))
+}
+
+func stateName(s apiv1.DeviceState) string {
+	return strings.ToLower(strings.TrimPrefix(s.String(), "DEVICE_STATE_"))
+}
+
+func dash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+// cmpNotAfter sorts the earliest end first; devices without a certificate last.
+func cmpNotAfter(a, b int64) int {
+	switch {
+	case a == b:
+		return 0
+	case a == 0:
+		return 1
+	case b == 0:
+		return -1
+	case a < b:
+		return -1
+	}
+	return 1
+}
+
+// details are all fields of a message (JSON), for the details of a row.
+func details(m proto.Message) string {
+	b, err := protojson.MarshalOptions{Multiline: true, Indent: "  "}.Marshal(m)
+	if err != nil {
+		return err.Error()
+	}
+	return string(b)
+}
+
+// listInput reads a list of names: separated by spaces or commas; "-" for none.
+func listInput(v string) []string {
+	if strings.TrimSpace(v) == "-" {
+		return nil
+	}
+	return strings.Fields(strings.ReplaceAll(v, ",", " "))
+}

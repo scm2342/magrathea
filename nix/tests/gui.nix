@@ -1,6 +1,7 @@
 # Release 0.11 (plans/29): `magrathea gui` in a real browser. Alice (owner) runs the GUI on her laptop; headless
 # Chromium (Selenium, nix/tests/gui-driver.py) opens the link, logs in, and makes an "add device" token; the phone
-# joins with the join text from the page and is active at once (mode auto).
+# joins with the join text from the page and is active at once (mode auto). The tablet joins with a token in the
+# mode approval; the browser approves it on the page Devices (the step-up if necessary) and renames it.
 { magratheaModule, magrathea }:
 {
   name = "gui";
@@ -33,6 +34,11 @@
       services.magrathea.package = magrathea;
       services.magrathea.agent.enable = true;
     };
+    tablet = {
+      imports = [ magratheaModule ];
+      services.magrathea.package = magrathea;
+      services.magrathea.agent.enable = true;
+    };
   };
 
   testScript = ''
@@ -40,7 +46,7 @@
     import shlex
 
     start_all()
-    for m in (server, laptop, phone):
+    for m in (server, laptop, phone, tablet):
         m.wait_for_unit("multi-user.target")
 
     def show(title, text):
@@ -69,7 +75,7 @@
     server_ip = found.group(1)
 
     def diagnose():
-        for m in (server, laptop, phone):
+        for m in (server, laptop, phone, tablet):
             for unit in ("magrathea-agent", "magrathea-server"):
                 _, out = m.execute(f"journalctl -u {unit} --no-pager | tail -n 25")
                 show(f"{m.name} {unit}", out)
@@ -97,6 +103,14 @@
             )
             assert laptop.succeed("cat /tmp/setup.rc").strip() == "0", laptop.succeed("cat /tmp/setup.out")
             used.append(laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip())
+
+        with subtest("the tablet joins with a token in the mode approval and waits"):
+            laptop.succeed(f"echo {totp()} | " + as_user("alice", "magrathea login -password-file /tmp/pass"))
+            laptop.succeed(as_user("alice", "magrathea admin -yes token create -user alice -mode approval -out /tmp/tablet.mgjoin"))
+            copy_join(laptop.succeed("cat /tmp/tablet.mgjoin"), tablet, "/tmp/tablet.mgjoin")
+            out = tablet.succeed("magrathea-join -yes -name tablet /tmp/tablet.mgjoin")
+            show("tablet join", out)
+            assert "pending" in out, out
             # Without a session: the GUI uses the login form.
             laptop.succeed(as_user("alice", "magrathea logout || true"))
 
@@ -116,8 +130,9 @@
             assert "421" in laptop.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -H 'Host: evil.example:{port}' http://127.0.0.1:{port}/device")
             assert "403" in laptop.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' http://localhost:{port}/device")
 
-        with subtest("the browser: start, login, add a device, the updates, a used link"):
-            out = laptop.succeed(f"gui-driver '{url}' 'a long password of alice' {totp()} /tmp/added.mgjoin 2>&1")
+        with subtest("the browser: start, login, add a device, the updates, the admin pages, a used link"):
+            out = laptop.succeed(f"gui-driver '{url}' 'a long password of alice' /home/alice/totp.secret {','.join(used)} "
+                                 "/tmp/added.mgjoin 2>&1")
             show("gui-driver", out)
             assert "gui-driver: done" in out, out
 
@@ -129,6 +144,7 @@
             devices = laptop.succeed(as_user("alice", "magrathea admin device list"))
             show("devices", devices)
             assert re.search(r"^phone\s+active", devices, re.M), devices
+            assert re.search(r"^tablet2\s+active", devices, re.M), devices
     except Exception:
         diagnose()
         raise

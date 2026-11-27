@@ -16,7 +16,9 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 )
 
 type fake struct {
@@ -28,6 +30,9 @@ type fake struct {
 	calls    []string
 	stepErr  error
 	loginErr error
+	roles    []string // default owner
+	ops      []*raftv1.Operation
+	proposed bool // Submit gives a ProposedError (four-eyes)
 }
 
 func (f *fake) record(s string) {
@@ -48,7 +53,11 @@ func (f *fake) called(prefix string) bool {
 }
 
 func (f *fake) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
-	w := &apiv1.WhoAmIResponse{Login: "alice", Roles: []string{"owner"}, HasCredentials: true, NetworkName: "home"}
+	roles := f.roles
+	if roles == nil {
+		roles = []string{"owner"}
+	}
+	w := &apiv1.WhoAmIResponse{UserId: "usr_alice", Login: "alice", Roles: roles, HasCredentials: true, NetworkName: "home"}
 	if !f.session {
 		return w, connect.NewError(connect.CodeUnauthenticated, errors.New("no session"))
 	}
@@ -400,5 +409,202 @@ func TestSafeNext(t *testing.T) {
 		if got := safeNext(in); got != want {
 			t.Errorf("safeNext(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func (f *fake) Hosts(context.Context) ([]*apiv1.Device, error) {
+	return []*apiv1.Device{
+		{Id: "dev_laptop", Name: "laptop", Owner: "alice", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Ip4: "10.87.0.16",
+			OperationalNotAfterMs: f.now().Add(48 * time.Hour).UnixMilli()},
+		{Id: "dev_phone", Name: "phone", Owner: "bob", State: apiv1.DeviceState_DEVICE_STATE_PENDING, VerificationCode: "4711",
+			Groups: []string{"dev"}},
+		{Id: "nod_n1", Name: "n1", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, ServerNode: true, Groups: []string{"mg:node", "db"},
+			OperationalNotAfterMs: f.now().Add(2 * time.Hour).UnixMilli()},
+	}, nil
+}
+
+func (f *fake) Users(context.Context) ([]*apiv1.User, error) {
+	return []*apiv1.User{{Id: "usr_alice", Login: "alice", State: "active", Roles: []string{"owner"}},
+		{Id: "usr_bob", Login: "bob", State: "active"}}, nil
+}
+
+func (f *fake) Groups(context.Context) ([]*apiv1.Group, error) {
+	return []*apiv1.Group{{Id: "grp_dev", Name: "dev", Users: []string{"alice"}, Devices: []string{"phone"}, MemberCount: 2},
+		{Id: "grp_db", Name: "db"}}, nil
+}
+
+func (f *fake) AuditEvents(context.Context, time.Time) ([]*apiv1.AuditEvent, error) {
+	return []*apiv1.AuditEvent{{TimeMs: f.now().Add(-time.Hour).UnixMilli(), Action: "device.enroll", Actor: "alice", Target: "laptop"},
+		{TimeMs: f.now().Add(-time.Minute).UnixMilli(), Action: "alert.login_failed", Actor: "bob"}}, nil
+}
+
+func (f *fake) ChangeSets(context.Context, apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
+	return []*apiv1.GetChangeSetResponse{{State: apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED}}, nil
+}
+
+type fakePending struct{ f *fake }
+
+func (p fakePending) Submit(context.Context) (uint64, error) {
+	p.f.record("submit")
+	if p.f.proposed {
+		return 0, &admin.ProposedError{ID: "chg_1"}
+	}
+	return 42, nil
+}
+
+func (f *fake) Prepare(_ context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, Pending, error) {
+	f.mu.Lock()
+	f.ops = append(f.ops, ops...)
+	f.mu.Unlock()
+	f.record("prepare-ops")
+	return &apiv1.Effects{RiskClass: f.risk}, fakePending{f}, nil
+}
+
+func (f *fake) lastOp() *raftv1.Operation {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.ops) == 0 {
+		return nil
+	}
+	return f.ops[len(f.ops)-1]
+}
+
+// apply confirms the review that the redirect of a POST shows, and returns the notice of the result.
+func (e *env) apply(w *httptest.ResponseRecorder) string {
+	e.t.Helper()
+	loc := w.Header().Get("Location")
+	if w.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/review/") {
+		e.t.Fatalf("no review: %d %s", w.Code, loc)
+	}
+	w = e.req("POST", loc, url.Values{"action": {"apply"}}, nil)
+	if w.Code != http.StatusSeeOther {
+		e.t.Fatalf("apply: %d %s", w.Code, w.Body)
+	}
+	u, _ := url.Parse(w.Header().Get("Location"))
+	return u.Query().Get("notice")
+}
+
+func TestAdminPagesNeedLoginAndRole(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	if w := e.req("GET", "/devices", nil, nil); w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), "/login?next=/devices") {
+		t.Fatalf("without a session: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	if b := e.req("GET", "/device", nil, nil).Body.String(); strings.Contains(b, `href="/devices"`) {
+		t.Fatal("the admin tabs without a session")
+	}
+	e.f.session, e.f.roles = true, []string{}
+	if w := e.req("GET", "/users", nil, nil); w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), "/device") {
+		t.Fatalf("without a role: %d", w.Code)
+	}
+	if b := e.req("GET", "/device", nil, nil).Body.String(); strings.Contains(b, `href="/users"`) {
+		t.Fatal("the admin tabs without a role")
+	}
+	e.f.roles = []string{"viewer"}
+	for _, p := range []string{"/devices", "/users", "/groups", "/certificates", "/audit"} {
+		w := e.req("GET", p, nil, nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d", p, w.Code)
+		}
+		if b := w.Body.String(); !strings.Contains(b, `href="/audit"`) || !strings.Contains(b, "1 pending device") ||
+			!strings.Contains(b, "1 proposal waits for you") {
+			t.Errorf("%s: tabs or badge missing", p)
+		}
+	}
+	b := e.req("GET", "/devices", nil, nil).Body.String()
+	for _, want := range []string{"laptop", "phone", "4711", "server node", "/devices/dev_phone/approve", "/devices/nod_n1/groups",
+		`value="db"`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("devices without %q", want)
+		}
+	}
+	if strings.Contains(b, "/devices/dev_laptop/approve") || strings.Contains(b, "/devices/nod_n1/revoke") {
+		t.Error("an action that does not apply to the row")
+	}
+	b = e.req("GET", "/certificates", nil, nil).Body.String()
+	if strings.Index(b, ">n1<") > strings.Index(b, ">laptop<") || strings.Index(b, ">laptop<") > strings.Index(b, ">phone<") {
+		t.Error("certificates: not the earliest end first, without a certificate last")
+	}
+	if b := e.req("GET", "/audit", nil, nil).Body.String(); !strings.Contains(b, "alert.login_failed") || !strings.Contains(b, `class="error"`) {
+		t.Error("audit: the alert is not marked")
+	}
+	b = e.req("GET", "/devices?q=phon", nil, nil).Body.String()
+	if !strings.Contains(b, ">phone<") || strings.Contains(b, ">laptop<") {
+		t.Error("the filter")
+	}
+	if b := e.req("GET", "/devices", nil, map[string]string{"X-Magrathea-Part": "main"}).Body.String(); strings.Contains(b, "<nav>") || !strings.Contains(b, "phone") {
+		t.Error("the main part of a list")
+	}
+}
+
+func TestDeviceActions(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	w := e.req("POST", "/devices/dev_phone/approve", url.Values{}, nil)
+	rev := e.req("GET", w.Header().Get("Location"), nil, nil).Body.String()
+	if !strings.Contains(rev, "Approve device phone") || !strings.Contains(rev, "4711") {
+		t.Fatalf("review: %s", rev)
+	}
+	if n := e.apply(w); n != "Approve device phone: applied, revision 42." || e.f.lastOp().GetApproveDevice().GetDeviceId() != "dev_phone" {
+		t.Fatalf("approve: %q %v", n, e.f.lastOp())
+	}
+	for _, c := range []struct{ path, want string }{
+		{"/devices/dev_laptop/approve", "does not wait"}, {"/devices/dev_laptop/reject", "does not wait"},
+		{"/devices/nod_n1/revoke", "not for n1"}, {"/devices/dev_laptop/groups", "not for laptop"},
+		{"/devices/dev_laptop/rename", "a new name is necessary"}, {"/devices/dev_none/revoke", "no device"},
+	} {
+		w := e.req("POST", c.path, url.Values{}, nil)
+		if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), urlQuery(c.want)) {
+			t.Errorf("%s: %d %s", c.path, w.Code, w.Header().Get("Location"))
+		}
+	}
+	e.apply(e.req("POST", "/devices/dev_laptop/rename", url.Values{"name": {"notebook"}}, nil))
+	if op := e.f.lastOp().GetRenameDevice(); op.GetName() != "notebook" || op.GetDeviceId() != "dev_laptop" {
+		t.Fatalf("rename: %v", e.f.lastOp())
+	}
+	e.apply(e.req("POST", "/devices/dev_phone/reject", url.Values{}, nil))
+	if op := e.f.lastOp().GetSetDeviceState(); op.GetState() != "revoked" || op.GetDeviceId() != "dev_phone" {
+		t.Fatalf("reject: %v", e.f.lastOp())
+	}
+	e.apply(e.req("POST", "/devices/nod_n1/groups", url.Values{"groups": {"db dev"}}, nil))
+	if op := e.f.lastOp().GetSetNodeGroups(); op.GetNodeId() != "nod_n1" || strings.Join(op.GetGroupIds(), ",") != "grp_db,grp_dev" {
+		t.Fatalf("node groups: %v", e.f.lastOp())
+	}
+	if w := e.req("POST", "/devices/nod_n1/groups", url.Values{"groups": {"nope"}}, nil); !strings.Contains(w.Header().Get("Location"), urlQuery("No group nope")) {
+		t.Error("an unknown group")
+	}
+	e.apply(e.req("POST", "/devices/nod_n1/outbound", url.Values{"strict": {"off"}}, nil))
+	if op := e.f.lastOp().GetSetNodeStrictOutbound(); op.GetNodeId() != "nod_n1" || op.GetStrict() {
+		t.Fatalf("strict outbound: %v", e.f.lastOp())
+	}
+	e.f.proposed = true
+	if n := e.apply(e.req("POST", "/devices/dev_laptop/revoke", url.Values{}, nil)); !strings.Contains(n, "proposed as chg_1") {
+		t.Fatalf("four-eyes: %q", n)
+	}
+}
+
+func TestUserAndGroupActions(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.apply(e.req("POST", "/users/usr_bob/disable", url.Values{}, nil))
+	if op := e.f.lastOp().GetSetUserState(); op.GetUserId() != "usr_bob" || op.GetState() != "disabled" {
+		t.Fatalf("disable: %v", e.f.lastOp())
+	}
+	if w := e.req("POST", "/users/usr_bob/enable", url.Values{}, nil); !strings.Contains(w.Header().Get("Location"), urlQuery("active already")) {
+		t.Error("enable an active user")
+	}
+	e.apply(e.req("POST", "/groups/grp_dev/users", url.Values{"users": {"alice, bob"}}, nil))
+	op := e.f.lastOp().GetSetGroupMembers()
+	if op.GetGroupId() != "grp_dev" || strings.Join(op.GetUserIds(), ",") != "usr_alice,usr_bob" || strings.Join(op.GetDeviceIds(), ",") != "dev_phone" {
+		t.Fatalf("group users (the devices stay): %v", op)
+	}
+	if w := e.req("POST", "/groups/grp_dev/users", url.Values{"users": {"carol"}}, nil); !strings.Contains(w.Header().Get("Location"), urlQuery("No user carol")) {
+		t.Error("an unknown user")
+	}
+	e.apply(e.req("POST", "/groups/grp_dev/users", url.Values{"users": {"-"}}, nil))
+	if op := e.f.lastOp().GetSetGroupMembers(); len(op.GetUserIds()) != 0 {
+		t.Fatalf("- for none: %v", op)
 	}
 }

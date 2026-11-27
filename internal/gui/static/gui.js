@@ -33,7 +33,7 @@ function refresh(main) {
       return;
     }
     try {
-      const r = await fetch(location.pathname, {headers: {"X-Magrathea-Part": "main"}, credentials: "same-origin"});
+      const r = await fetch(location.pathname + location.search, {headers: {"X-Magrathea-Part": "main"}, credentials: "same-origin"});
       if (r.ok && r.headers.get("Content-Type")?.startsWith("text/html")) {
         main.innerHTML = await r.text();
       }

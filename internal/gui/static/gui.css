@@ -55,3 +55,14 @@ button.secondary { background: transparent; color: var(--fg); border: 1px solid 
 .risk-critical { border-color: var(--critical); } .risk-critical .risk { color: var(--critical); }
 .qrbox { width: min(22rem, 90vw); }
 .qrbox svg { width: 100%; height: auto; display: block; }
+.badge { background: var(--warn-bg); color: var(--warn); padding: .1rem .6rem; border-radius: 999px;
+  text-decoration: none; font-weight: 600; }
+button.danger { background: var(--critical); color: var(--accent-fg); }
+tr.warn td { background: var(--warn-bg); }
+tr.error td { color: var(--err); }
+td.actions { width: 1%; white-space: nowrap; }
+td.actions details[open] { white-space: normal; }
+.panel { display: grid; gap: .5rem; padding: .6rem 0; min-width: 22rem; }
+.panel form { margin: 0; }
+pre.details { max-height: 20rem; overflow: auto; background: var(--ok-bg); padding: .5rem; border-radius: 6px; }
+form.filter { margin-bottom: .8rem; }

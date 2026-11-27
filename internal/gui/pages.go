@@ -82,6 +82,7 @@ type pageData struct {
 	Who      *apiv1.WhoAmIResponse
 	LoggedIn bool
 	Session  string // the end of the session and of the step-up, for the header
+	Badge    string // pending devices, proposals that wait for this user
 	Notice   string
 	Error    string
 	Refresh  bool // gui.js updates the main part every 5 s
@@ -114,6 +115,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /review/{id}", s.reviewPage)
 	mux.HandleFunc("POST /review/{id}", s.reviewPost)
 	mux.HandleFunc("GET /review/{id}/join", s.joinFile)
+	s.adminRoutes(mux)
 	return mux
 }
 
@@ -147,10 +149,12 @@ func (s *Server) base(r *http.Request, tab, title string) *pageData {
 		}
 	}
 	d.Tabs = []tabLink{{Name: "This device", Path: "/device"}}
+	if d.LoggedIn && canRead(who.GetRoles()) {
+		d.Tabs = append(d.Tabs, adminTabs...)
+	}
 	for i := range d.Tabs {
 		d.Tabs[i].Active = d.Tabs[i].Path == "/"+tab
 	}
-	_ = canRead // the admin tabs come with 0.11b
 	return d
 }
 
@@ -212,6 +216,11 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 			v.Choices = append(v.Choices, "off")
 		}
 		p.Exit = v
+	}
+	if d.LoggedIn && canRead(d.Who.GetRoles()) {
+		if l, err := s.fetch(r, "device"); err == nil {
+			d.Badge = badge(l, d.Who.GetUserId())
+		}
 	}
 	d.Page = p
 	s.pages.renderStatus(w, r, "device", d, http.StatusOK)

@@ -26,6 +26,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 )
 
 // Backend is the part of the client library (internal/admin) that the GUI uses. The command adapts *admin.Client;
@@ -40,6 +41,20 @@ type Backend interface {
 	// PrepareAddDevice prepares a single-use token for the own user (plans/20): the review, the approval mode, and
 	// the function that creates the token and returns its join text.
 	PrepareAddDevice(ctx context.Context, valid time.Duration) (*apiv1.Effects, string, func(context.Context) (string, error), error)
+
+	// The admin pages (0.11b): the lists that the roles of the user can read.
+	Hosts(ctx context.Context) ([]*apiv1.Device, error) // the devices and the server nodes (plan 26)
+	Users(ctx context.Context) ([]*apiv1.User, error)
+	Groups(ctx context.Context) ([]*apiv1.Group, error)
+	AuditEvents(ctx context.Context, since time.Time) ([]*apiv1.AuditEvent, error)
+	ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error)
+	// Prepare asks the node for the review of the operations (PreviewChangeSet).
+	Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, Pending, error)
+}
+
+// Pending is a change set after the review of the node and before the signature (admin.Prepared).
+type Pending interface {
+	Submit(ctx context.Context) (uint64, error)
 }
 
 // Options configure the GUI.

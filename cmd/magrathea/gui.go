@@ -14,6 +14,7 @@ import (
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/gui"
 )
@@ -32,6 +33,14 @@ func (b guiBackend) PrepareAddDevice(ctx context.Context, valid time.Duration) (
 		return nil, "", nil, err
 	}
 	return nd.Effects, nd.Mode, nd.Create, nil
+}
+
+func (b guiBackend) Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, gui.Pending, error) {
+	p, err := b.Client.Prepare(ctx, ops...)
+	if err != nil {
+		return nil, nil, err
+	}
+	return p.Effects, p, nil
 }
 
 // guiMain runs `magrathea gui` (plans/29): the local web GUI on the loopback addresses.

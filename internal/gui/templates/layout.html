@@ -11,6 +11,7 @@
 <header>
   <span class="brand">Magrathea</span>
   {{with .Who}}<span class="who">{{.NetworkName}} · {{.Login}}{{if .Roles}} ({{join .Roles ", "}}){{end}}</span>{{end}}
+  {{if .Badge}}<a class="badge" href="/devices">{{.Badge}}</a>{{end}}
   <span class="session">{{if .LoggedIn}}{{.Session}}{{else if .Who}}{{if .Who.HasCredentials}}<a href="/login">Log in</a>{{else}}no credentials yet: <code>magrathea credential setup</code>{{end}}{{end}}</span>
 </header>
 {{if .Tabs}}<nav>{{range .Tabs}}<a href="{{.Path}}"{{if .Active}} class="active" aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
