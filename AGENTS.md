@@ -74,6 +74,13 @@ plan 29).
 - Decide small technical defaults yourself, write them into the plans, and tell the user.
 - Record the answers immediately, then commit the batch.
 
+### Flow of the work
+
+- When a step is done, start the next step of the current plan at once. Stop only for open questions whose answer
+  changes the next step, or for actions that only the user can do (keys, secrets, hardware, phones, accounts). A
+  push, a tag or a release is not a reason to stop: the user does them later.
+- Report the progress in short notes on the way; give a full summary at a real stop.
+
 ### Ideas
 
 - Put possible later work into `ideas/` (template: `ideas/template.md`). Do not put it into the plans.
