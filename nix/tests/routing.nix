@@ -60,7 +60,10 @@ in
       { pkgs, ... }:
       {
         imports = [ common ];
-        environment.systemPackages = [ pkgs.nftables ];
+        environment.systemPackages = [
+          pkgs.nftables
+          pkgs.python3 # a service on the exit host (F27)
+        ];
         virtualisation.vlans = [
           1
           3
@@ -75,6 +78,10 @@ in
             prefixLength = 24;
           }
         ];
+        networking.defaultGateway = {
+          address = "198.51.100.10";
+          interface = "eth2";
+        };
         services.magrathea.agent.enable = true;
       };
     # The "internet" behind the exit node: a public test address, and a private network of the exit node.
@@ -84,6 +91,12 @@ in
         {
           address = "198.51.100.10";
           prefixLength = 24;
+        }
+        # The service of the "internet": an address that the exit node reaches through its default route (web is
+        # its router), not on its link: from release 0.14 (F27), the exit node blocks the networks on its links.
+        {
+          address = "203.0.113.80";
+          prefixLength = 32;
         }
         {
           address = "192.168.50.10";
@@ -245,7 +258,7 @@ in
             gw.wait_until_succeeds("! nft list table inet magrathea", timeout=60)
             gw.succeed("test $(sysctl -n net.ipv4.ip_forward) = 0")
             laptop.fail(f"curl -sf --max-time 3 http://{site_ip}/")
-        web_get = "curl -sf --max-time 3 http://198.51.100.10/ | grep -q web"
+        web_get = "curl -sf --max-time 3 http://203.0.113.80/ | grep -q web"
 
         with subtest("exit node, mode default-on: the laptop reaches the internet through it, not its private networks"):
             laptop.fail(web_get)
@@ -266,6 +279,12 @@ in
             show("exitn routing", exitn.succeed("nft list table inet magrathea"))
             # The private network of the exit node (ADR-0027): blocked.
             laptop.fail("curl -sf --max-time 3 http://192.168.50.10/")
+            # F27: also the other networks of its routes (here the network on its uplink, public addresses), and the
+            # services on its own addresses (not its overlay address).
+            laptop.fail("curl -sf --max-time 3 http://198.51.100.10/")
+            exitn.succeed("(setsid python3 -m http.server 8080 --bind 0.0.0.0 > /dev/null 2>&1 &)")
+            exitn.wait_until_succeeds("curl -sf --max-time 3 http://198.51.100.1:8080/ > /dev/null", timeout=30)
+            laptop.fail("curl -sf --max-time 3 http://198.51.100.1:8080/")
             # The overlay and the API of the server node still operate (the dead-man check keeps the generation).
             alice("admin route list")
             laptop.succeed("ip rule | grep -q 5209")

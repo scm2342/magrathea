@@ -30,6 +30,10 @@ in
             prefixLength = 24;
           }
         ];
+        networking.defaultGateway = {
+          address = "198.51.100.10";
+          interface = "eth3";
+        };
         services.magrathea.server.enable = true;
       };
     laptop =
@@ -61,6 +65,12 @@ in
         {
           address = "198.51.100.10";
           prefixLength = 24;
+        }
+        # The service of the "internet": an address that the exit node reaches through its default route (web is
+        # its router), not on its link: from release 0.14 (F27), the exit node blocks the networks on its links.
+        {
+          address = "203.0.113.80";
+          prefixLength = 32;
         }
       ];
       services.nginx.enable = true;
@@ -124,7 +134,7 @@ in
     server_ip = addr(server, "eth1")
     site_ip = addr(site, "eth1")
     server_site_ip = addr(server, "eth2")
-    web_get = "curl -sf --max-time 3 http://198.51.100.10/ | grep -q web"
+    web_get = "curl -sf --max-time 3 http://203.0.113.80/ | grep -q web"
 
     try:
         with subtest("network, the laptop of the owner, credentials"):

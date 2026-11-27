@@ -146,6 +146,10 @@ must contain this CIDR (`unsafe_networks`, in v1 `subnets`). Magrathea uses this
   (`169.254.169.254`). An `exit:` rule does not give access to these networks. The compiler makes the
   `local_cidr` rules for the public address ranges only. The agent on the exit node also blocks forwarded
   traffic to these networks. To permit them, the admin uses a `route:` rule.
+- From release 0.14 (F27 of plan 30): the agent also blocks the networks of the routes of the host (its routing
+  table at run time, each 10 s: also a global IPv6 network on its LAN, and the network on its uplink), and an input
+  chain blocks the traffic from the overlay to the addresses of the host that are not its overlay addresses (its
+  services on a public address), except the networks of its routes. This applies to gateways too.
 
 ## Client settings and user overrides (ADR-0017)
 

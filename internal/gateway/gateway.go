@@ -46,6 +46,9 @@ type File struct {
 	Exit    bool     `json:"exit,omitempty"` // an exit node: forward to the public address ranges, with NAT
 	// FullTunnel: this device sends its traffic through an exit node (plans/24).
 	FullTunnel *FullTunnel `json:"full_tunnel,omitempty"`
+	// localNets are the networks of the routes of this host (the routing table at run time, F27 of the security
+	// review): an exit node does not forward the overlay to them. The keeper sets them.
+	localNets []string
 }
 
 // FullTunnel is the exit node that a device uses.
@@ -187,6 +190,14 @@ func (f *File) Script(markers []string) (script string, v4, v6 bool) {
 			v4, v6 := families(prefixStrings(policy.NotPublic()))
 			fmt.Fprintf(&b, "\t\tiifname %s ip daddr %s counter drop\n", dev, set(v4))
 			fmt.Fprintf(&b, "\t\tiifname %s ip6 daddr %s counter drop\n", dev, set(v6))
+			// The networks of the routes of the host (F27): also a global IPv6 network behind the exit node.
+			l4, l6 := families(f.localNets)
+			if len(l4) > 0 {
+				fmt.Fprintf(&b, "\t\tiifname %s ip daddr %s counter drop\n", dev, set(l4))
+			}
+			if len(l6) > 0 {
+				fmt.Fprintf(&b, "\t\tiifname %s ip6 daddr %s counter drop\n", dev, set(l6))
+			}
 			fmt.Fprintf(&b, "\t\tiifname %s accept\n", dev)
 		}
 		fmt.Fprintf(&b, "\t\tiifname %s counter drop\n", dev)
@@ -197,6 +208,22 @@ func (f *File) Script(markers []string) (script string, v4, v6 bool) {
 			fmt.Fprintf(&b, "\t\toifname %s ip6 saddr %s accept\n", dev, set(site6))
 		}
 		fmt.Fprintf(&b, "\t\toifname %s counter drop\n\t}\n", dev)
+		// The input chain (F27): from the overlay, only the overlay addresses of this host (the Nebula firewall checks
+		// the policy) and the networks of its routes; not its other addresses (the services on its public address).
+		b.WriteString("\tchain input {\n\t\ttype filter hook input priority filter; policy accept;\n")
+		if len(all4) > 0 {
+			fmt.Fprintf(&b, "\t\tiifname %s ip daddr %s accept\n", dev, set(all4))
+		}
+		if len(all6) > 0 {
+			fmt.Fprintf(&b, "\t\tiifname %s ip6 daddr %s accept\n", dev, set(all6))
+		}
+		if len(ov4) > 0 {
+			fmt.Fprintf(&b, "\t\tiifname %s ip daddr != %s fib daddr type local counter drop\n", dev, set(ov4))
+		}
+		if len(ov6) > 0 {
+			fmt.Fprintf(&b, "\t\tiifname %s ip6 daddr != %s fib daddr type local counter drop\n", dev, set(ov6))
+		}
+		b.WriteString("\t}\n")
 		// NAT: the hosts of the site see the address of the gateway (in postrouting, the input interface is not known:
 		// the source is an overlay address).
 		b.WriteString("\tchain postrouting {\n\t\ttype nat hook postrouting priority srcnat; policy accept;\n")
@@ -364,6 +391,13 @@ func (k *Keeper) table(ctx context.Context, f *File) error {
 		k.last, k.owned = "", nil
 		return nil
 	}
+	if f.Exit {
+		nets, err := localNetworks(ctx, k.Sys, f.Dev)
+		if err != nil {
+			return fmt.Errorf("gateway: the routes of the host: %w", err)
+		}
+		f.localNets = nets
+	}
 	_, v4, v6 := f.Script(nil)
 	// A version without routes now: forwarding off again, if Magrathea turned it on.
 	for _, w := range []struct {
@@ -446,4 +480,40 @@ func (k *Keeper) Run(ctx context.Context) {
 		case <-time.After(k.Interval):
 		}
 	}
+}
+
+// localNetworks returns the networks of the routes of the host (the main table): not the default routes, not the
+// routes of the Nebula interface dev, only unicast routes; a host route is a /32 or /128. Sorted.
+func localNetworks(ctx context.Context, sys System, dev string) ([]string, error) {
+	var out []string
+	for _, fam := range []string{"-4", "-6"} {
+		raw, err := sys.IP(ctx, fam, "-j", "route", "show", "table", "main")
+		if err != nil {
+			return nil, err
+		}
+		var routes []struct {
+			Dst  string `json:"dst"`
+			Dev  string `json:"dev"`
+			Type string `json:"type"`
+		}
+		if err := json.Unmarshal([]byte(raw), &routes); err != nil {
+			return nil, fmt.Errorf("ip %s route: %w", fam, err)
+		}
+		for _, r := range routes {
+			if r.Dst == "default" || r.Dev == dev || (r.Type != "" && r.Type != "unicast") {
+				continue
+			}
+			p, err := netip.ParsePrefix(r.Dst)
+			if err != nil {
+				a, aerr := netip.ParseAddr(r.Dst)
+				if aerr != nil {
+					continue
+				}
+				p = netip.PrefixFrom(a, a.BitLen())
+			}
+			out = append(out, p.Masked().String())
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
 }

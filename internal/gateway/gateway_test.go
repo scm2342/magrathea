@@ -17,6 +17,8 @@ type fakeSystem struct {
 	calls   []string
 	rules   map[string][]string // by version (-4, -6)
 	routes  map[string]bool     // the default route of the table, by version
+	// hostRoutes are the answers of ip -j route show table main, by version (F27).
+	hostRoutes map[string]string
 }
 
 func (f *fakeSystem) Nft(_ context.Context, stdin string, args ...string) (string, error) {
@@ -46,6 +48,12 @@ func (f *fakeSystem) IP(_ context.Context, args ...string) (string, error) {
 		f.rules, f.routes = map[string][]string{}, map[string]bool{}
 	}
 	fam, rest := args[0], args[1:]
+	if rest[0] == "-j" {
+		if r, ok := f.hostRoutes[fam]; ok {
+			return r, nil
+		}
+		return "[]", nil
+	}
 	switch strings.Join(rest[:2], " ") {
 	case "rule show":
 		return strings.Join(f.rules[fam], "\n"), nil

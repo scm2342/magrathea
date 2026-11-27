@@ -656,7 +656,9 @@ magrathea exit use eu-1        # or: use off, use default
   the user can turn it off); `required` (the user can not turn it off; a compliance setting, not a security
   control). The strongest offer of the profile and the groups of a device decides.
 - `exit:<name>` gives access to the public address ranges only, never to the private networks of the exit node
-  (its LAN, link-local, the metadata service of a cloud). The exit node also blocks them.
+  (its LAN, link-local, the metadata service of a cloud). The exit node also blocks them. From release 0.14, it
+  also blocks each network of its routing table (also a global IPv6 LAN, and the network on its uplink: hosts on the
+  same link as the exit node), and the services on its own addresses (not on its overlay address).
 - On the device, `magrathea nebula` makes a route table (4647) with the default route through the Nebula interface
   and the rules of WireGuard: Nebula marks its own packets (`0x4d47`), so that they do not go into the tunnel. The
   local network does not go through the exit node, unless the offer has `-block-local-network`.

@@ -111,8 +111,10 @@ the FSM is behind a feature gate; a new gate stays on (the ratchet, question 152
 
 ### Group D
 
-- [ ] F27: the isolation of an exit node from the routes of the host at run time (also IPv6; nftables `fib`), and an
-  input chain for `mg0`.
+- [x] F27: the isolation of an exit node from the routes of the host at run time (also IPv6; nftables `fib`), and an
+  input chain for `mg0`. Done (refer to 10): the networks of the main routing table (`ip -j route`, each 10 s), the
+  input chain with `fib daddr type local`; the VM tests `routing` and `node-routing` have the "internet" behind a
+  router now (the hosts on the link of the exit node are blocked).
 - [x] F42: a certificate of an unmanaged client goes on the blocklist when its groups, its owner or the certificate
   change; the review warns. Done: each node blocks an older certificate of an unmanaged device after a newer one,
   and a certificate with a group that the device no longer has (the groups of the issue: the replicated
