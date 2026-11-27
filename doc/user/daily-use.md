@@ -1,0 +1,58 @@
+# Daily use
+
+## The status of your device
+
+```sh
+magrathea status         # with magrathea up
+sudo magrathea status    # with the systemd installation or NixOS
+```
+
+`status` shows the device, its overlay addresses, its certificates (and which one is in use), the tunnels of Nebula
+and the state of the overlay DNS. The TUI and the GUI show the same on the page "This device".
+
+The device continues to operate when no server node is reachable: the agent renews the certificates when a node
+is reachable again. If the device was offline for a long time, it uses its bootstrap certificate to get a new one.
+
+## Names
+
+With systemd-resolved, your device resolves the names of the overlay zone, for example `nas.home.internal` (a
+device of a profile) or `laptop.alice.home.internal` (a device of the user `alice`). Your device knows only the
+names of the hosts that it can reach. Refer to [Overlay DNS](../admin/dns.md).
+
+## Exit node
+
+When the admin offers exit nodes to your device, you can send your internet traffic through one of them:
+
+```sh
+magrathea exit                 # the offer and the exit node in use
+magrathea exit use eu-1        # or: use off, use default
+```
+
+- `use off` is not possible when the admin set the mode `required`.
+- The local network does not go through the exit node, unless the admin blocks it.
+- With the kill switch of the admin, all traffic outside the tunnel is blocked when the exit node is not
+  reachable.
+
+## Settings
+
+```sh
+magrathea settings                                    # each setting with its value, rule and source
+magrathea settings set routes.excluded 203.0.113.0/24  # your value (a list: separated by commas)
+magrathea settings advanced on                         # after a warning
+magrathea settings reset                               # remove your values
+```
+
+The admin decides which settings you can change: `simple` (you can change it), `advanced` (only in the advanced
+mode), `locked` (no change). In the advanced mode, a wrong value can stop the network of this device;
+`magrathea settings reset` removes your values. The admin sees that the device has custom settings.
+
+A change of the settings (`settings set`, `settings advanced`, `settings reset`, `exit use`) changes the whole host:
+it needs root (`sudo`), the group `magrathea-settings` (NixOS: `services.magrathea.agent.settingsUsers`), or
+`magrathea up` (the user of `up`). Reading them needs the group `magrathea-users`.
+
+## Add another device of yours
+
+- In the TUI: "This device", key `a`. In the GUI: "Add a device". Both show a QR code, a join file and the
+  `MGJ1:` text for one new device, valid for 24 hours.
+- Without a role, the new device waits for the approval of an admin.
+- Then join the new device (refer to [Join a device](join.md) or [Android](android.md)).

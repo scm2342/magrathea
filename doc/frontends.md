@@ -1,0 +1,88 @@
+# Frontends
+
+Magrathea has three frontends on a Linux device: the command line, the TUI and the web GUI. All three use the
+agent socket of the device and the same session: a login in one is a login in all. Each change shows the same
+review in each frontend, and the server nodes check each change again. On Android, the app is the frontend
+(refer to [Android](user/android.md)).
+
+## Command line
+
+`magrathea` without arguments shows the commands. `magrathea admin` shows all admin commands and their flags;
+`<command> -h` shows the flags of a command. The flags have one dash (`-name laptop`); a flag must come before the
+arguments of its command. Shell completion: refer to [Installation](installation.md#shell-completion).
+
+## The TUI
+
+```sh
+magrathea tui
+```
+
+`magrathea tui` is a terminal frontend; it needs a terminal.
+
+- **This device** (each user who can use the agent socket, also without a role): the device, its certificates,
+  Nebula and the tunnels with the name of each peer.
+- With the role `owner`, `admin`, `approver` or `viewer`: the views Devices (pending first), Users, Groups,
+  Policy, Certificates (the earliest end first), Audit (24 hours) and Changes (the proposals). The header shows a
+  badge with the number of pending devices and of the proposals that wait for you.
+- Without a session, the TUI asks for the password and the TOTP code (`ctrl+r`: a recovery code).
+- Keys: `1` … `8` or `tab` select a view, `j`/`k` move, `enter` shows the details, `/` filters, `r` refreshes (else
+  every 5 seconds), `?` shows the help, `q` stops.
+- Actions: in Devices, `a` approves a pending or quarantined device (compare the verification code), `x` rejects
+  it, `R` revokes a device and `n` renames it; on a server node, `m` sets its groups and `o` its strict outbound
+  rules. In Groups, `u` sets the users of a group. In Users, `d` disables and `e` enables a user. Each action shows
+  the review first (risk class and effects); `y` applies it, `n` cancels. When the change needs a step-up, the TUI
+  asks for the password and the TOTP code. A change that needs a second admin becomes a proposal.
+- In Changes, `a` approves and `x` rejects a proposal of another user, after its review. A rejection of a proposal
+  of risk medium or higher needs a step-up too.
+- In Policy, `e` opens the policy in `$VISUAL` or `$EDITOR` (default `vi`). After the editor, the TUI shows the
+  review. When the node does not accept the text, the TUI shows the error: `e` edits again, `esc` cancels.
+- In This device, `a` adds a device: the TUI creates a token for one new device of your user, valid for 24 hours,
+  and shows it as a QR code and as `MGJ1:` text. `w` writes it to a join file (`add-device-<time>.mgjoin`, mode
+  0600, in the current directory). Owners and admins get the mode `auto`. A user without a role gets the mode
+  `approval`: the new device waits until an admin approves it. The QR code needs a terminal with about 44 lines
+  and 73 columns, and a dark background.
+- In This device, the section "Exit node" shows the offer and the exit node in use. `x` selects the next one: the
+  default of the mode, each offered exit node, and off (not for the mode `required`). This is the same as
+  `magrathea exit use` and needs the right to change the settings of the host.
+
+The VM test `tui` covers the login, "add device", the approval and the policy edit. The scan of the QR code with
+a phone is not tested.
+
+## The web GUI
+
+```sh
+magrathea gui
+```
+
+`magrathea gui` starts a local web server on `localhost` (127.0.0.1 and ::1, a random port) and opens the browser.
+It has the views and the actions of the TUI:
+
+- **This device**: the device, its certificates, DNS, the exit node (with the selection) and the Nebula tunnels.
+  The page updates every 5 seconds.
+- **Log in** with the password and the TOTP code, a recovery code, or a passkey.
+- **Add a device**: the review, then the token as a QR code, as a join file to download, and as `MGJ1:` text (as in
+  the TUI). A change that needs a step-up asks for the password and the TOTP code on the review page.
+- With the role `owner`, `admin`, `approver` or `viewer` and a session: the pages **Devices** (approve or reject a
+  pending device with its verification code, revoke, rename; the groups and the strict outbound rules of a server
+  node), **Users** (disable, enable), **Groups** (the users of a group), **Policy**, **Certificates** (the earliest
+  end first), **Audit** (24 hours) and **Changes** (the proposals). Each list has a filter; the actions of a row are
+  under "Actions". The header shows the badge: the pending devices and the proposals that wait for you.
+- **Policy**: "Edit" opens the policy in a text area; "Review the change" shows the review. When the node does not
+  accept the text, the page shows the error with your text, so that you can correct it.
+- **Changes**: "Review" shows the effects, the operations and the approvals of a proposal; "Approve" and "Reject"
+  show the review page first. With the step-up policy `webauthn`, the review page shows "Approve with a passkey".
+- **Account**: register and remove passkeys (refer to [Your account](user/account.md#passkeys)).
+
+Protections: the link that `magrathea gui` prints (and gives to the browser) contains a secret that is valid once
+and for 60 seconds; the browser changes it into a cookie for this browser session. The pages are below a random
+path (`/s/<random>/`), and the cookie is only for this path: other web servers on `localhost` do not get it. The
+browser gets the link from a file of mode 0600, not from the arguments of a process. When the link is used a
+second time (possibly by another program that used it first), the GUI ends all its sessions and stops: start it
+again. The GUI refuses requests for other host names and form posts from other pages, and it does not permit
+frames or scripts of other origins. `-no-browser` only prints the link. The GUI stops after 12 hours without a
+request (`-idle-stop`), or with `ctrl+c`. A new browser session needs a new start of `magrathea gui`.
+
+Tested: the unit tests of the GUI, and the VM test `gui` with headless Chromium (the start with the link, the
+login, "add device", the updates, the badge, the approval and the rename of a pending device, the policy edit, the
+admin pages, a passkey with the virtual authenticator of Chromium, a used link). Not tested: other browsers; a real
+security key.

@@ -1,0 +1,79 @@
+# Routing: subnet gateways and exit nodes
+
+The design is in [plan 24](../../plans/24-routing.md) and [plan 27](../../plans/27-routing-on-server-nodes.md).
+Both functions need the programs `nft` (nftables) and `ip` (iproute2) on the hosts (the NixOS module adds them).
+
+## Subnet gateways
+
+A **route** makes a site network (for example the office LAN) reachable through one or more **gateways** (devices
+with an agent in the overlay and in the site network). The VM test `routing` covers it on NixOS; other
+distributions are not tested.
+
+```sh
+magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway gw1,gw2:3   # high: step-up, four-eyes
+echo 'allow from group:developers to route:office tcp/443' >> net.mgpolicy
+magrathea admin policy set net.mgpolicy
+magrathea admin route list
+magrathea admin route remove office
+```
+
+- The networks of the route go into the certificate of each gateway. The agent of a gateway renews its certificate
+  at once when its routes change. Until then (some seconds), flows that Nebula gives to a new gateway fail.
+- A device that a policy rule with `route:<name>` lets use the route gets it in its Nebula configuration
+  (`tun.unsafe_routes`), through all gateways (`:3` is the weight of the gateway: the part of the flows). The
+  gateways enforce the rules (`local_cidr`). A rule to a route does not give access to the gateway itself.
+- `magrathea nebula` on the gateway sets IP forwarding and an nftables table `magrathea`: NAT (masquerade) to the
+  site network (without `-routed`), and a block of new connections from the site into the overlay. Replies always
+  pass. When the routes are gone, it removes the table and turns forwarding off again, if it turned it on. A route
+  with IPv6 networks turns on IPv6 forwarding: then Linux does not accept router advertisements on the interfaces
+  of the gateway (set `accept_ra = 2` if necessary).
+- `-site-connections` permits new connections from the site into the overlay. Then the hosts of the site act with
+  the groups of the gateway: give a gateway a profile with few groups. On a device of a user, the user controls
+  the block.
+- `-routed`: no NAT; the site network needs a route to the overlay network through the gateways.
+
+## Exit nodes
+
+An **exit node** sends the internet traffic of other devices (a full tunnel). The admin offers exit nodes to a
+profile or a group; the user selects one. The VM test `routing` covers it on NixOS (Linux only).
+
+```sh
+magrathea admin exit put -name eu-1 -device exit1                              # high
+magrathea admin exit offer -group remote -mode default-on -exits eu-1          # high
+echo 'allow from group:remote to exit:eu-1 any' >> net.mgpolicy
+magrathea admin policy set net.mgpolicy
+magrathea admin exit list
+```
+
+On a device, the user selects the exit node (refer to [Daily use](../user/daily-use.md#exit-node)).
+
+- Modes: `off`; `optional` (the user selects an exit node, default none); `default-on` (the first offered exit node,
+  the user can turn it off); `required` (the user can not turn it off; a compliance setting, not a security
+  control). The strongest offer of the profile and the groups of a device decides. `exit offer -clear` removes an
+  offer.
+- `exit:<name>` gives access to the public address ranges only, never to the private networks of the exit node
+  (its LAN, link-local, the metadata service of a cloud). The exit node also blocks them. From release 0.14, it
+  also blocks each network of its routing table (also a global IPv6 LAN, and the network on its uplink: hosts on the
+  same link as the exit node), and the services on its own addresses (not on its overlay address).
+- On the device, `magrathea nebula` makes a route table (4647) with the default route through the Nebula interface
+  and the rules of WireGuard: Nebula marks its own packets (`0x4d47`), so that they do not go into the tunnel. The
+  local network does not go through the exit node, unless the offer has `-block-local-network`.
+- The kill switch (`-kill-switch on`; default on for `required`): an nftables chain blocks all traffic outside the
+  tunnel, except Nebula, DHCP and the local network. Without the kill switch, the traffic goes directly when the
+  exit node is not reachable for 30 seconds, and through it again when it is reachable.
+
+## A server node as a gateway or an exit node
+
+A server node, for example a lighthouse with a public address, can be a gateway and an exit node when the gate of
+the network is on. The server node has a CA key, and it then forwards the traffic of other hosts (ADR-0038).
+
+```sh
+magrathea admin node routing on                                         # critical: step-up, four-eyes
+magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway n1   # critical with a server node
+magrathea admin exit put -name eu-1 -device n1                            # critical on a server node
+magrathea admin node routing off       # the routes and exit nodes stay, but the nodes stop the routing
+```
+
+- `-gateway` and `-device` take the name of a device or of a server node. The lists show "server node".
+- The node renews its certificate for the networks at once, and its `magrathea nebula` sets forwarding and the
+  table `magrathea`, as on a device. The VM test `node-routing` covers it.

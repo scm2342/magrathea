@@ -1,0 +1,67 @@
+# Policy
+
+Magrathea denies all traffic that the policy does not allow. The policy is one text file for the network; the
+server nodes compile the Nebula firewall of each host from it. The language is in
+[plan 17](../../plans/17-policy-language.md).
+
+## Write and set the policy
+
+```
+# home.mgpolicy
+allow from user:alice to any icmp, tcp/22
+allow from group:web to group:db tcp/5432
+allow from device:laptop to device:nas tcp/8080
+```
+
+```sh
+magrathea admin policy set home.mgpolicy
+magrathea admin policy show
+```
+
+`policy set` first shows a **review**: the risk class (low, medium, high, critical), the reachability change (for
+example, `user:alice gets icmp on 1 host`) and the hosts that get a new configuration or certificate. In a terminal,
+it asks for a confirmation (`-yes`: no question). Then it makes a signed change set, and the server node compiles a
+Nebula firewall for each device. The agents apply it in some seconds. The TUI and the GUI edit the policy in an
+editor and show the same review.
+
+## Selectors
+
+| Selector | As source (`from`) | As destination (`to`) |
+|----------|--------------------|------------------------|
+| `group:g` | devices and server nodes whose certificate has group `g` | devices and server nodes with group `g` |
+| `user:u` | all devices of user `u` | all devices of user `u` |
+| `device:d` | the device `d` | the device `d` |
+| `node:n` | the server node `n` | the server node `n` |
+| `any` | each device with an operational certificate | each device |
+| `route:r` | | the networks of the route `r` (refer to [Routing](routing.md)) |
+| `exit:e` | | the internet through the exit node `e` (refer to [Routing](routing.md)) |
+
+- Ports: `tcp/22`, `tcp/22,443`, `tcp/8000-8100`, `udp/53`, `icmp`, `any`; several items with commas
+  (`tcp/5432, udp/53, icmp`).
+- A device of a user has the groups of its profile, its own groups and the groups of its owner.
+- A reference to a group, a user or a device that does not exist is an error (this finds typing errors). A rule
+  for a group without members is valid.
+- A quarantined or pending device matches no rule: it can reach only the API of the server nodes.
+- The name `any` is reserved: no group or user can have it.
+
+## Server nodes in the policy
+
+A server node is not a device. To allow a service on a server node (for example on the lighthouse), use
+`node:<name>`: `allow from user:alice to node:n1 tcp/443`, or give the node a group:
+`magrathea admin node groups n1 services`. Each grant on a server node has the risk class high: the node has a CA
+key. With `magrathea admin node strict-outbound n1 on`, the node opens connections only to the hosts that accept
+it; the API of the other nodes always stays reachable.
+
+## Staged rollout
+
+A change of the configuration of more than 20 hosts goes first to some canaries (5 % of the hosts, service devices
+first). The other hosts get it when the canaries are healthy (at least 2 minutes, at most 10). When a canary goes
+back to its last configuration, the rollout stops: `magrathea admin rollout status` shows it, and `magrathea admin
+rollout continue` sends it to all hosts (or roll the change back). A revocation is never held. To skip the
+canaries: `magrathea admin policy set -now home.mgpolicy`.
+
+## Rollback of a broken configuration
+
+When a new configuration breaks the connection of a device to the server nodes, the agent goes back to the last
+good configuration (a dead-man check) and reports it. The policy stays; correct it with a new `policy set`, or
+roll the revision back (refer to [Changes and audit](changes.md)).

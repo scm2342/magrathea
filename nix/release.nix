@@ -50,11 +50,14 @@ runCommand "magrathea-release-${version}" { } ''
     # A cross build puts the binary into bin/linux_<arch>/.
     install -m 0755 $(find ${build t}/bin -type f -name magrathea) $d/magrathea
     cp ${../README.md} $d/README.md
+    cp -r ${../doc} $d/doc
+    chmod -R u+w $d/doc
     cp -r ${../contrib} $d/contrib
     chmod -R u+w $d/contrib
     cp ${../LICENSE-MIT} $d/LICENSE-MIT
     cp ${../LICENSE-APACHE} $d/LICENSE-APACHE
     chmod 0644 $d/LICENSE-* $d/README.md
+    find $d/doc -type d -exec chmod 0755 {} + -o -type f -exec chmod 0644 {} +
     # Reproducible: sorted names, fixed times and owners, gzip without a name and time.
     tar -C work --sort=name --mtime=@1 --owner=0 --group=0 --numeric-owner -cf - ${name t} | gzip -9n > $out/${name t}.tar.gz
   '') targets}

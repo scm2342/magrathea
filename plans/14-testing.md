@@ -87,6 +87,12 @@ or access that the policy does not permit) fails the test.
 
 ## Installation without NixOS (Phase 1 step 10)
 
+- `nix/tests/getting-started.nix` (release 0.14): the tutorial `doc/getting-started.md`, step by step, with three
+  VMs and `magrathea install`: the network, the laptop of the owner, the credentials, a profile token in the mode
+  `holding`, the approval with the verification code, a web service on `nas` that the empty policy denies and the
+  policy then allows (in one direction only). Not tested: the overlay DNS of the systemd installation (the name
+  `nas.home.internal` did not resolve with `-runtime` on NixOS: systemd-resolved did not get the link DNS).
+
 - `nix/tests/plain-systemd.nix`: two VMs without the NixOS module. `magrathea install -runtime [-server]` installs
   from the binary; the test makes a network, joins a device, and checks that no process runs as root, that only
   Nebula has `CAP_NET_ADMIN`, and that a user of the CLI can not reach the Nebula control socket. `magrathea up`

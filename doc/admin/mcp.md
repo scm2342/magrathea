@@ -1,0 +1,53 @@
+# AI tools (MCP)
+
+`magrathea mcp` is an MCP server through stdio for an AI tool on this device (for example Claude Code or another
+MCP client). It uses the session of `magrathea login` and has the permissions of the user, never more. The AI can
+read and analyze the network and propose changes; a human approves each change. The design is in
+[plan 22](../../plans/22-mcp.md).
+
+Example configuration of an MCP client:
+
+```json
+{ "mcpServers": { "magrathea": { "command": "magrathea", "args": ["mcp"] } } }
+```
+
+## Tools
+
+- Read tools: `whoami`, `device_status`, `list_devices`, `list_users`, `list_groups`, `get_policy`,
+  `list_certificate_expiry`, `list_audit_events`, `list_revisions`, `list_proposals`, `list_dns_records`,
+  `list_server_nodes`, `list_routes`, `list_exit_nodes`, `list_settings`, and the telemetry of a server node:
+  `get_metrics`, `tail_logs`, `get_traces`.
+- Analyze tools: `explain_reachability` ("can laptop reach db on tcp/22?": the Nebula rules and the policy lines
+  that permit it, or the reason why not) and `preview_policy` (the effects and the risk class of a policy draft;
+  nothing changes).
+- Propose tools: `propose_policy`, `propose_device_groups`, `propose_device_approve`, `propose_device_revoke`,
+  `propose_device_rename`, `propose_dns_record_add`, `propose_dns_record_remove`, `propose_route`,
+  `propose_route_remove`, `propose_exit_node`, `propose_exit_offer`, `propose_setting`, `propose_group_users`,
+  `propose_node_groups`, `propose_node_strict_outbound`, and `propose_join_token`.
+
+## Approve a proposal
+
+A proposal changes nothing: it waits until you review and approve it with `magrathea change show <ID>` and
+`magrathea change approve <ID>`, or in the TUI and the GUI (Changes). The AI can not approve it. The proposal shows
+where it comes from (`mcp: <client name>`, a name that the client sets). The rules of the risk classes stay
+(step-up, four-eyes).
+
+- The approval of such a proposal needs your password and TOTP code (or a passkey in the GUI) for this change set,
+  also for a low change: a program with your session file (for example an AI agent with a shell) does not have
+  them. Without a terminal: `magrathea change approve -password-file <file> <ID>`, with the TOTP code on stdin.
+- An AI agent with a shell can also run `magrathea admin` itself, with your session. To stop this, turn on
+  `magrathea admin auth step-up-each-change on` (refer to [Users and authentication](users.md#step-up-policies)).
+- `propose_join_token` proposes a token for a new device. The value of the token never goes to the AI: it stays in
+  a file of your user on this device (mode 0600). After your approval, `magrathea change approve <ID>` prints the
+  join text, the TUI shows the QR code, and `magrathea admin token show <token ID>` shows it again.
+- When you approve one of two proposals, the other one is in conflict: `magrathea change rebase <ID>` proposes it
+  again.
+
+## Privacy
+
+- `magrathea mcp -local`: only the state of this device (`device_status`), without a login.
+- The display names of users are hidden; `-show names` shows them to the AI.
+- Secrets (keys, the values of join tokens) never go through MCP.
+
+The VM test `mcp` covers the read, analyze and propose tools, the join token and `-local`; the work with a real AI
+tool is not tested.

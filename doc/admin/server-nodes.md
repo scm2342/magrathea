@@ -1,0 +1,180 @@
+# Server nodes
+
+A server node is the CA, the API and a copy of the state of the network. Its Nebula is a lighthouse. Start with
+one node; add more nodes later. The design is in [plan 23](../../plans/23-cluster.md).
+
+## Make the network (the first node)
+
+Install the host as a server node (refer to [Installation](../installation.md)). Then make the network:
+
+```sh
+sudo magrathea-server-init -network home -owner alice -endpoint vpn.example.com \
+  -root-key /root/magrathea-root.key
+```
+
+- `-network home`: the name of the network. The DNS zone is `home.internal` (`-zone` sets another one).
+- `-owner alice`: the login of the first user. This user has the role `owner`.
+- `-endpoint vpn.example.com`: the public name or address. The devices connect to it (API: TCP 4242, Nebula: UDP
+  4242). Repeat the option for more names.
+- `-root-key …`: makes the offline root key in this file (it belongs to root, mode 0600). The command asks for
+  its passphrase two times; the terminal does not show it. The root key confirms the server nodes of the network.
+  Move the file to an offline place (for example, a USB drive in a safe). Without it, use `-no-offline-root`: then
+  the fingerprint in the invitation is the only trust anchor (trust on first use).
+- `-cidr4` and `-cidr6` set the overlay networks (default: random private networks); `-node-name` the name of
+  the node.
+
+The command makes the CA of the node, the state of the network and an **invitation** for the first device of
+`alice`. It shows the **network fingerprint** and the invitation as `MGJ1:` text, also in the file
+`/var/lib/magrathea-server/owner.mgjoin`. The invitation is valid for 24 hours and for one device. Then the units
+start: the node and its lighthouse run. To check:
+
+```sh
+systemctl status magrathea-server magrathea-server-nebula
+curl -sk https://127.0.0.1:4242/healthz
+```
+
+Copy `owner.mgjoin` to the first device of the owner, and write down the network fingerprint. Then join the
+device ([Join a device](../user/join.md)) and set the credentials ([Your account](../user/account.md)).
+
+## Why more server nodes
+
+With one server node, there is one lighthouse. The tunnels continue when it is down, but new tunnels and renewals
+need it. Magrathea makes the Nebula configuration of each host: a lighthouse that you add by hand is not in these
+configurations. Each server node has its own CA and its own lighthouse, and has a copy of the state (Raft). The
+devices use all server nodes: when one node is not reachable, they use the next one.
+
+The commands of this page are tested with real hosts in the VM test `cluster` (three nodes: the join, a partition
+2/1 and a recovery); refer to [plan 14](../../plans/14-testing.md).
+
+## Add a node
+
+1. Install the new host (`n2`) as a server node, but do not make a network. Make the keys of the node and its
+   request. The request has no secret:
+
+   ```sh
+   sudo magrathea-server-join prepare -name n2 -endpoint n2.example.org
+   ```
+
+   The command shows the request as `MGN1:` text, also in the file
+   `/var/lib/magrathea-server/join-request.mgnode`.
+
+2. Copy the request file to your device as `n2.mgnode`. Add the node. This is a critical change set (step-up, and
+   the approval of a second owner or admin when the network has one). With an offline root, give its key:
+
+   ```sh
+   magrathea admin node add -root-key root.key n2.mgnode
+   magrathea admin node list
+   ```
+
+   Without `-voter` or `-nonvoter`, the new node is a voter until the cluster has the voter target (default 3),
+   then a non-voter. A non-voter has a copy of the state but does not vote. `node list` shows the network
+   fingerprint, the role, the Raft state and the version of each node, and the credential nodes. Without an
+   offline root, the voter nodes sign the new cluster manifest after the approvals. Until a majority of them
+   signed it, the change set has the state `signing`.
+
+3. On the new host, get the signed manifests from the first node and compare them with the fingerprint. Then the
+   units start the node, and the leader sends the state:
+
+   ```sh
+   sudo magrathea-server-join complete -fingerprint <fingerprint> https://vpn.example.com:4242
+   ```
+
+## Voters
+
+Make a node a voter or a non-voter, or remove it (critical change sets; with an offline root, add
+`-root-key <file>`):
+
+```sh
+magrathea admin node demote n2
+magrathea admin node promote n2
+magrathea admin node remove n2
+```
+
+The last voter can not be demoted or removed. After `remove`, stop the removed node and remove its data
+directory. Devices with a certificate of its CA get a new certificate from another node. `node list` warns about
+2 voters (no fault tolerance) and an even number of voters.
+
+**Voter management:** `manual` (default) or `automatic`, with the voter target 3 (default) or 5:
+
+```sh
+magrathea admin node settings -management automatic -target 3
+magrathea admin node recommendation apply
+```
+
+With `automatic`, the leader recommends the promotion of a reachable non-voter when a voter is unreachable for
+longer than 24 hours, or when the cluster has fewer voters than the target. `node list`, the TUI and the MCP
+server show the recommendation. It changes nothing alone: `node recommendation apply` makes the change set (with
+an offline root: `node recommendation -root-key <file> apply`).
+
+## Credential nodes
+
+Each voter is a credential node: it gets the credential key from another credential node and can check logins.
+A login needs one reachable credential node; the clients go to the next node when a node can not check logins. To
+change the setting of a node (critical change set):
+
+```sh
+magrathea admin node credentials n3 on
+magrathea admin node credentials n2 off
+```
+
+The last credential node can not lose the setting. When a credential node loses the setting or is removed,
+Magrathea makes a new credential key; the old node has only the old key.
+
+## Without quorum
+
+The nodes renew device certificates from their copy of the state. A node whose copy was not confirmed for longer
+than `max_replica_staleness` (default: the outage budget of the profile) stops these renewals: it can not know
+the newest revocations. The devices then use another node. A new device can join without quorum only with a
+profile token: the node uses its own address range and its part of the token uses, and sends the enrollment to
+the cluster when quorum returns. A user token needs quorum. To change the staleness limit (high risk):
+
+```sh
+magrathea admin node settings -max-staleness 48h     # or: budget, off
+```
+
+**Revocation without quorum:** an owner or admin (with a step-up) can revoke a device on the node that answers.
+The node blocks the device at once and sends the revocation to the cluster when quorum returns. As root on a node,
+without a session, the revocation stays on that node: also revoke the device in the cluster.
+
+```sh
+magrathea admin device revoke -local laptop
+sudo -u magrathea magrathea server revoke-local laptop   # as the user of the node: the database stays writable
+```
+
+## Certificate checks
+
+Each node checks the certificates of the other nodes: their groups and lifetimes against the state, and the
+certificates that it sees in its tunnels against the issue logs. A difference shows in `node list` as
+"Certificate anomaly". Examine the node that issued the certificate.
+
+## Recovery
+
+When the quorum is lost permanently (for example, 2 of 3 voters are destroyed), stop the node with the newest data
+and make it a new cluster with one voter. Then stop each other node and let it join:
+
+```sh
+sudo magrathea server recover -root-key /root/magrathea-root.key   # shows the age of its data; asks
+sudo chown -R magrathea:magrathea /var/lib/magrathea-server        # the files of the node user
+sudo -u magrathea magrathea server rejoin https://n1.example.org:4242   # on each other node
+```
+
+Do not start an old node with its old data: it can make a second cluster with another old node. Without an
+offline root, the cluster can not add nodes after a recovery until the old voters are back.
+
+There is no backup function yet (it comes in release 0.14, refer to [plan 30](../../plans/30-security-fixes.md)).
+More server nodes are the protection against the loss of a host.
+
+## Upgrade
+
+Upgrade one node after the other. A new function that needs a new version of the state machine works only when
+all nodes have the new version. Until then, Magrathea refuses the change and shows the old nodes. Upgrade the
+nodes before the clients. From release 0.14, a client sends only the hash and a proof of a join token (never the
+value), and a join file has the value outside the signature of the node: a node before 0.14 and an agent before
+0.14 can not use them. Until all nodes have 0.14, a new token is refused.
+
+## Server nodes as participants
+
+A server node is not a device, but it can be in the policy: `node:<name>`, or groups of the node
+(`magrathea admin node groups n1 services`). Refer to [Policy](policy.md#server-nodes-in-the-policy). The host of a
+server node also resolves the overlay zone ([Overlay DNS](dns.md)), and a server node can be a gateway or an exit
+node ([Routing](routing.md#a-server-node-as-a-gateway-or-an-exit-node)).

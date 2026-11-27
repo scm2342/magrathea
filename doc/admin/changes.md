@@ -1,0 +1,67 @@
+# Changes and audit
+
+Each change of the network is a **change set**: a list of operations that the device of the author signs. When it
+is applied, it becomes a **revision**; the revisions form a hash chain. The design is in
+[plan 19](../../plans/19-governance.md).
+
+## The review
+
+Before a change applies, each frontend shows the review: the risk class, the effects (for example
+`user:alice gets tcp/22 on 3 hosts`), the hosts that get a new configuration or certificate, and warnings. In a
+terminal, the CLI asks for a confirmation; `-yes` (for example `magrathea admin -yes …`) skips the question, but
+the review is still shown.
+
+## Risk classes and approvals
+
+| Class | Examples | Approval |
+|-------|----------|----------|
+| low | rename a device, make a group, a token for one own device, a policy that only removes grants | the author |
+| medium | approve, suspend or revoke a device, set the groups of a device, a profile, a policy that adds grants on fewer than 10 hosts | the author, with a step-up |
+| high | disable a user, revoke 5 or more devices, routes, exit nodes, a token for another user, a policy that adds grants on 10 or more hosts | the author with a step-up; with two or more owners or admins, also a second of them with a step-up |
+| critical | server nodes, the authentication settings, roles | as high; with only one owner or admin, the author with a step-up |
+
+The class of a policy comes from its effects; the review shows the class before you confirm. The complete table is
+in [plan 19](../../plans/19-governance.md#risk-classes).
+
+- **Step-up**: a login with the password and the TOTP code (or a passkey) in the last 10 minutes. Renew it with
+  `magrathea login -step-up`. The settings of [Users and authentication](users.md#step-up-policies) can make it
+  stronger.
+- **Four-eyes**: a change that needs a second owner or admin becomes a **proposal**. The second one reviews and
+  approves it:
+
+  ```sh
+  magrathea change list -proposed
+  magrathea change show <change set ID>
+  magrathea change approve <change set ID>        # or: reject
+  ```
+
+  A rejection of a proposal of risk medium or higher also needs a step-up. The author can withdraw the own
+  proposal (`reject`).
+- **Conflict**: a proposal is for one revision. When another change came first, propose it again at the current
+  revision, and approve the new one: `magrathea change rebase <ID>`, then `magrathea change approve <new ID>`.
+- **Break-glass**: an owner approves a high or critical change alone with the offline root key, when no second
+  admin is available. All admins see an alert:
+  `magrathea change approve -root-key /media/usb/magrathea-root.key <ID>`.
+
+The TUI (view Changes) and the GUI (page Changes) show the proposals with a badge, and approve or reject them
+after the same review.
+
+## Revisions and rollback
+
+```sh
+magrathea change list            # the newest revisions; the hash chain is checked
+magrathea change show 42         # the operations of a revision and its undo operations
+magrathea change rollback 42     # a new change set that reverts revision 42 (with its review)
+```
+
+A rollback is a normal change set with its own risk class. A revocation can not be rolled back.
+
+## Audit log
+
+```sh
+magrathea admin audit list -since 24h
+```
+
+The audit events (logins, enrollments, applied change sets, key rotations, rollbacks of configurations, and more)
+are replicated to all server nodes. The newest events show some seconds later. The TUI and the GUI have the view
+Audit (24 hours).

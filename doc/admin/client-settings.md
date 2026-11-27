@@ -1,0 +1,31 @@
+# Client settings
+
+The admin sets client settings in layers: the network, a profile or a group, a device. The user can change a
+setting on the device when the admin permits it. The VM test `settings` covers it on NixOS. The design is in
+[plan 10](../../plans/10-network-services-and-client-settings.md).
+
+```sh
+magrathea admin setting set -group remote -rule locked tun.mtu 1400   # locked: high; else medium
+magrathea admin setting list                                           # all layers
+magrathea admin setting list -device laptop                            # the effective settings and their source
+magrathea admin setting clear -group remote tun.mtu
+```
+
+- Settings: `exit.selection`, `exit.kill_switch`, `exit.local_network`, `exit.mode` and `exit.nodes` (the exit
+  offers are this layer), `routes.unused`, `routes.excluded`, `routes.additional`, `tun.mtu`, `log.level`,
+  `dns.mode`, `dns.servers`, `dns.search`.
+- `dns.mode full` (with `dns.servers`): systemd-resolved sends all names to the stub resolver of the agent; it
+  answers the overlay zone and sends the other names to these servers. Write a policy rule that lets the devices
+  reach the servers (udp/53, tcp/53); the review warns when it is missing. In the mode `split`, `dns.search` can
+  only have the zone and names in it.
+- Override rules (`-rule`): `simple` (the user can change it), `advanced` (only in the advanced mode), `locked` (not
+  on the device; the admin's lock removes the value of the user). A rule is not a security control: the user
+  controls the device.
+- In the layer of the profiles and groups, the highest `-priority` wins, then the profile, then the first group
+  name. The review warns about two values with the same priority.
+- The posture report: each agent reports its effective settings and the values of the user (with each new
+  configuration and each hour). `magrathea admin device list`, the TUI and MCP show "custom settings" for a device
+  with the advanced mode or a value of the user. This is information only: the user controls the device.
+
+The user changes the settings on the device with `magrathea settings` (refer to
+[Daily use](../user/daily-use.md#settings)).

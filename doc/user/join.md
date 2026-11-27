@@ -1,0 +1,56 @@
+# Join a device
+
+You need an invitation from your admin: a join file (`.mgjoin`), `MGJ1:` text, or a QR code (for the Android app,
+refer to [Android](android.md)). An invitation is valid for a limited time (default 24 hours) and for a number of
+devices (default one). You also need the **network fingerprint** from your admin (or from
+`magrathea admin node list` on another device of the network).
+
+When you join, the device makes its keys; they never leave the device. Each way below shows the network name and
+the fingerprint first: compare the fingerprint, then type `y`.
+
+## With `magrathea up` (no installation)
+
+For one user on a laptop, or a test. It needs no systemd units:
+
+```sh
+sudo install -m 0755 magrathea /usr/local/bin/    # optional: put the binary into the PATH
+sudo magrathea up -name laptop invite.mgjoin
+```
+
+`up` enrolls the device and then runs Nebula and the agent until Ctrl-C. Keep this terminal open and use another
+one. The state is in `~/.local/state/magrathea`. Later, `sudo magrathea up` starts it again without the
+invitation; `magrathea down` stops it.
+
+## With the systemd installation
+
+For a device that must always be connected (refer to [Installation](../installation.md#the-systemd-installation)):
+
+```sh
+sudo ./magrathea install
+sudo usermod -a -G magrathea-users $USER      # then log out and in again
+sudo magrathea-join -name laptop invite.mgjoin
+```
+
+`magrathea-join` enrolls the device and writes the first configuration; the units then start. When the server
+node just started or does not answer, the enrollment tries again for up to 60 seconds.
+
+## With NixOS
+
+```nix
+services.magrathea.agent.enable = true;
+services.magrathea.agent.users = [ "alice" ];
+```
+
+Then `sudo nixos-rebuild switch` and `sudo magrathea-join -name laptop invite.mgjoin`.
+
+## After the join
+
+The output shows the state:
+
+- `active`: the device has its certificate and is in the network.
+- `quarantined` or `pending`: the device waits for the approval of an admin. Give the admin the **verification
+  code** of the output; the admin compares it before the approval. Until then, the device can reach only the API of
+  the server nodes.
+
+Check the device with `magrathea status` (with `up`) or `sudo magrathea status`. If the invitation is for your
+user and you have no credentials yet, set them now: [Your account](account.md).

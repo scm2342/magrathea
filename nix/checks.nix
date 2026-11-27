@@ -176,7 +176,7 @@
         );
         # Phase 1 step 9i: the release build (all Linux targets of plans/09 stage 1 build at each check).
         release = config.packages.release;
-        # The installation without the NixOS module (contrib/, README.md).
+        # The installation without the NixOS module (contrib/, doc/installation.md).
         plain-systemd = pkgs.testers.runNixOSTest (
           import ./tests/plain-systemd.nix { magrathea = config.packages.magrathea; }
         );

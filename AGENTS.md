@@ -27,6 +27,7 @@ plan 29).
 | `plans/06-open-questions.md` | Questions without a decision. Decided questions are struck through, with the decision. |
 | `adr/` | Architecture Decision Records (ADR-0001). |
 | `ideas/` | Ideas for a later time (ADR-0031). |
+| `doc/` | The user documentation: the tutorial, the concepts, the installation, the guide for admins (`doc/admin/`) and for users (`doc/user/`). `doc/README.md` lists the pages. |
 | `docs/` | The presentation (`docs/README.md`). |
 | `cmd/magrathea/` | The `magrathea` binary (subcommands). |
 | `mobile/` | The Go core of the Android app (gomobile bind; plan 28). |
@@ -35,7 +36,7 @@ plan 29).
 | `gen/` | Generated Go and Connect code. Do not edit; run `gen-proto`. The check `gen-up-to-date` compares it. |
 | `nix/` | Flake modules, pinned Nebula, VM tests (`nix/tests/`). |
 | `contrib/` | Installation files for systemd (embedded; `magrathea install`): units, sysusers, `magrathea-join`. Keep them equal to `nix/module.nix`. |
-| `README.md` | User documentation: installation, quick start, daily tasks. |
+| `README.md` | The entry point: what Magrathea is, the disclaimer, an honest status for the decision to use it, links to `doc/`. |
 | `release/` | Release public key (`minisign.pub`) and the release procedure. `VERSION` is the next release. |
 | `third_party/` | Patches of other projects: Nebula (`third_party/README.md`, ADR-0040). `third_party/nebula` is a link to the patched source (not in git; the devshell makes it). |
 | `spikes/` | Throwaway code of the Phase 0 spikes, in separate Go modules. Not part of Magrathea. |
@@ -108,13 +109,18 @@ plan 29).
 
 ### User documentation
 
-- `README.md` is the entry point for users: what Magrathea is, the installation, a quick start and the daily
-  tasks. Write it in ASD-STE100 too.
-- Each feature delivers its documentation in the same commit, and the review of a feature includes it. Not each
-  feature must be in `README.md`, but each statement in it must be correct: commands, flags, defaults, outputs,
-  options and links. When a change makes a statement wrong, correct the statement in the same commit.
-- Check the commands of the quick start against the code (`-h` of each command) or a VM test. Mark parts that
-  are not tested (for example, an installation without NixOS) as not tested.
+- `README.md` is the entry point: what Magrathea is, the disclaimer (early software, no guarantees), the facts
+  for the decision to use it (honest: also the limits, the open security points, how it is made), and links. Keep
+  its status section up to date with each release.
+- The documentation is in `doc/`, by role: the general pages (`getting-started.md`, `concepts.md`,
+  `installation.md`, `frontends.md`), the guide for admins (`doc/admin/`) and the guide for users (`doc/user/`).
+  One topic has one page; other pages link to it. Write all of it in ASD-STE100 too.
+- Each feature delivers its documentation in the same commit, and the review of a feature includes it. Each
+  statement must be correct: commands, flags, defaults, outputs, options and links. When a change makes a
+  statement wrong, correct the statement in the same commit.
+- The tutorial `doc/getting-started.md` and the VM test `getting-started` have the same steps: change both
+  together. Check other commands against the code (`-h` of each command) or a VM test. Mark parts that are not
+  tested (for example, an installation without NixOS) as not tested.
 
 ### Presentation
 

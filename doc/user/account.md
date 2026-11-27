@@ -1,0 +1,54 @@
+# Your account
+
+You need an account (a login) for the admin functions, for the approval of changes, and to add your own devices.
+To only use a device, you need no login.
+
+## The first credentials
+
+After your first device joined with an invitation for your user:
+
+```sh
+magrathea credential setup
+magrathea login
+magrathea whoami
+```
+
+- `credential setup`: asks for a new password (at least 12 characters; two times), shows a TOTP account for your
+  authenticator app (`Magrathea`, account `<login>@<network>`; in a terminal as a QR code, and always as an
+  `otpauth://` link and as a secret) and asks for a code from the app. The QR code needs a terminal with about 25
+  lines and 50 columns, and a dark background. Then it shows 10 **recovery codes**: keep them offline; each one
+  works once (`magrathea login -recovery`).
+- `login`: asks for the password and a TOTP code, and starts a session for 12 hours on this device and for this
+  operating-system user. The CLI, the TUI and the GUI use this session.
+- `whoami`: shows the user, the roles, the device and the session.
+
+## Step-up
+
+A change of the risk class medium or higher needs a **step-up**: a login with the password and TOTP in the last 10
+minutes. Renew it with `magrathea login -step-up`. The TUI and the GUI ask for it when necessary.
+
+## Change the credentials, log out
+
+```sh
+magrathea credential password
+magrathea credential totp
+magrathea credential recovery     # new recovery codes
+magrathea logout
+```
+
+## Passkeys
+
+In the web GUI (`magrathea gui`), page **Account**, a user with a session and a step-up registers a passkey (a
+security key, or the passkey of a password manager) with a name, and removes it; at most 10. A passkey with a PIN or
+a fingerprint (user verification) is a login alone ("Log in with a passkey") and a step-up ("Use a passkey" on the
+review page). The password and TOTP stay as the fallback. Passkeys need the address `http://localhost:<port>` of
+the GUI (the RP ID is `localhost`), and the method `webauthn` in the network (the default of new networks).
+
+`magrathea login -webauthn` logs in with a passkey from a terminal: it opens the login page of the GUI in the
+browser (`-no-browser`: it only prints the link) and stops after the login.
+
+## Protect your session
+
+The session is in a file of your operating-system user. Each program of your user can use it (for example an AI
+agent with a shell). Log out when you do not need it, and ask your admin about the setting
+`auth.step_up.each_change` (refer to [Users and authentication](../admin/users.md#step-up-policies)).

@@ -1,0 +1,77 @@
+# Users and authentication
+
+The design is in [plan 13](../../plans/13-frontends-and-users.md) and [plan 19](../../plans/19-governance.md).
+
+## Users and roles
+
+```sh
+magrathea admin user create -login bob -name "Bob" -roles admin
+magrathea admin token create -user bob -out bob.mgjoin
+magrathea admin user list
+magrathea admin user roles bob approver viewer        # the complete list; no role: only the own devices
+magrathea admin user disable bob
+magrathea admin user enable bob
+```
+
+- The roles: `owner` (all, also the roles of users), `admin` (all except the roles), `approver` (approve a new
+  device of a user that has no groups), `viewer` (read), `monitor` (only the telemetry of the server nodes). A user
+  without a role manages only the own devices, and can make a token for one own device (it then waits for an
+  approval).
+- An invited user joins the first device with the token and then sets the credentials without a session
+  (`magrathea credential setup`, refer to [Your account](../user/account.md)).
+- A token for another user has the risk class high (from release 0.14).
+- `user disable` suspends the active devices of the user; their certificates go on the blocklist, and the sessions
+  of the user stop working. `user enable` makes these devices active again.
+- Magrathea keeps at least one owner that is not disabled.
+
+## Groups of users
+
+```sh
+magrathea admin group create admins
+magrathea admin group members admins alice bob     # the complete list of users
+magrathea admin group list
+```
+
+Each device of a member gets the group in its certificate. Use the group in the policy: `allow from group:admins
+to group:servers tcp/22`. From release 0.14, the membership of a group that is a source in the policy has the
+risk class high: it gives access.
+
+## Authentication methods
+
+```sh
+magrathea admin auth show
+magrathea admin auth methods password totp recovery webauthn      # critical
+```
+
+- The methods: `password` and `totp` (they always stay on: the first credentials of a user need them),
+  `recovery` (recovery codes), `webauthn` (passkeys, the default of new networks). A method that is turned off
+  loses the credentials of all users.
+- A network of an older release turns passkeys on with the command above. A passkey works in the web GUI on the
+  address `http://localhost:<port>` (the RP ID is `localhost`).
+
+## Step-up policies
+
+A change of the risk class medium or higher needs a step-up: a login in the last 10 minutes (refer to
+[Changes and audit](changes.md)). Two settings make the step-up stronger:
+
+```sh
+magrathea admin auth step-up-critical webauthn         # or: any (default), webauthn-high; critical
+magrathea admin auth step-up-each-change on            # or: off (default); critical
+```
+
+- `step-up-critical webauthn`: the critical changes need a step-up with a passkey. From release 0.14, the passkey
+  is in the approval itself (a server node can not make it): the GUI shows "Approve with a passkey" on the review
+  page; the CLI and the TUI send you to the GUI. `webauthn-high` also includes the high changes. Set it only when
+  each owner and admin has a passkey. A passkey of 0.12 or 0.13 must be registered again for it (its public key
+  goes into the state), and the policy works so only when all nodes have 0.14.
+- `step-up-each-change on` (release 0.14): each change set needs the password and TOTP code (or a passkey) for
+  this change set, also a low one. A program that has the session file of a user (for example an AI agent with a
+  shell) can then not change the network alone. The CLI asks for them at each change (`MAGRATHEA_PASSWORD_FILE`
+  and the code on stdin for scripts), the GUI on the review page; the TUI only for the approval of a proposal
+  (make own changes in the GUI or the CLI then).
+
+## Sessions
+
+A session is for 12 hours, for one device and one operating-system user. It is in a file of that user. The admin
+of a host (root) can use the sessions of the users of that host: give admin roles only to users of hosts that you
+trust.

@@ -1,0 +1,52 @@
+# Magrathea documentation
+
+> Magrathea is early software without guarantees. Read the [status](../README.md#status) before you use it.
+
+The documentation has three parts: the general part for everyone, the guide for admins (the people who operate
+the network), and the guide for users (the people who use a device in the network).
+
+## Start here
+
+| Document | Content |
+|----------|---------|
+| [Getting started](getting-started.md) | A tutorial: one server node, two clients, a policy for a service. |
+| [Concepts](concepts.md) | How Magrathea works, and the terms of this documentation. |
+| [Installation](installation.md) | The requirements, the three ways to run Magrathea, update, removal, shell completion. |
+| [Frontends](frontends.md) | The command line, the TUI and the web GUI. |
+
+## Guide for admins
+
+You are an admin when you have the role `owner` or `admin` (or `approver`, `viewer`, `monitor` for a part of the
+tasks). Refer to [the admin guide](admin/README.md).
+
+| Document | Content |
+|----------|---------|
+| [Server nodes](admin/server-nodes.md) | Make a network, add server nodes, voters, quorum, recovery, upgrades. |
+| [Users and authentication](admin/users.md) | Users, roles, groups of users, the authentication methods, passkeys. |
+| [Devices](admin/devices.md) | Profiles, join tokens, approvals, groups, suspend and revoke. |
+| [Policy](admin/policy.md) | The policy language, server nodes in the policy, the staged rollout. |
+| [Changes and audit](admin/changes.md) | Change sets, the review, risk classes, step-up, four-eyes, rollback, the audit log. |
+| [Overlay DNS](admin/dns.md) | The names of the overlay zone and the admin records. |
+| [Routing](admin/routing.md) | Subnet gateways and exit nodes, also on a server node. |
+| [Client settings](admin/client-settings.md) | Settings in layers, override rules, the posture report. |
+| [Unmanaged clients](admin/unmanaged-clients.md) | Devices with a plain Nebula, for example Mobile Nebula. |
+| [Monitoring](admin/monitoring.md) | Metrics, health, logs, `magrathea monitor`, OpenTelemetry. |
+| [AI tools (MCP)](admin/mcp.md) | `magrathea mcp`: an AI tool reads the network and proposes changes. |
+
+## Guide for users
+
+You are a user when you have a login in a network, or when you use a device that an admin added. Refer to
+[the user guide](user/README.md).
+
+| Document | Content |
+|----------|---------|
+| [Join a device](user/join.md) | Join a Linux device with a join file, `MGJ1:` text or a QR code. |
+| [Your account](user/account.md) | The password, TOTP, recovery codes, passkeys, the login. |
+| [Daily use](user/daily-use.md) | The status of your device, names, the exit node, your settings, a new device. |
+| [Android](user/android.md) | The Android app. |
+
+## Design documents
+
+The design is in [`plans/`](../plans/README.md) (for example the [concept](../plans/01-concept.md), the
+[resilience guarantees](../plans/08-resilience.md) and the [roadmap](../plans/05-roadmap.md)), the decisions are in
+[`adr/`](../adr/README.md). This documentation describes the use; the plans describe the design.

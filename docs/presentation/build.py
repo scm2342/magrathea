@@ -378,7 +378,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(4.35), W - 2 * MARGIN, Inches(1.4), [
 ], size=14)
 
 # 5a2 Three ways to run
-s = new_slide("Three ways to run Magrathea", "README.md – installation")
+s = new_slide("Three ways to run Magrathea", "doc/installation.md")
 table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Way", "For", "Start at boot", "Start", "Remove"], [
     ["!NixOS module", "NixOS hosts", "yes", "services.magrathea.{server,agent}.enable", "remove the options; the state stays"],
     ["!systemd installation", "other Linux hosts that must always run; all server nodes", "yes",
@@ -423,7 +423,7 @@ add_text(s, Inches(7.3), BODY_TOP, Inches(5.43), Inches(5.5), [
 ], size=14)
 
 # 5b Minimal network
-s = new_slide("A minimal network (Phase 1)", "README.md – quick start")
+s = new_slide("A minimal network (Phase 1)", "doc/getting-started.md")
 srv_x, srv_y = MARGIN, BODY_TOP + Inches(0.2)
 box(s, srv_x, srv_y, Inches(3.9), Inches(0.55), ["server host  vpn.example.com"], fill=NAVY, line=NAVY,
     size=15, color=WHITE)
@@ -457,7 +457,7 @@ add_text(s, Inches(6.9), BODY_TOP + Inches(4.35), Inches(5.83), Inches(1.2), [
 ], size=14)
 
 # 5c Step 1
-s = new_slide("Step 1: the first server node (and lighthouse)", "README.md – quick start")
+s = new_slide("Step 1: the first server node (and lighthouse)", "doc/admin/server-nodes.md")
 add_text(s, MARGIN, BODY_TOP - Inches(0.05), Inches(6.0), Inches(0.35), ["!1a. NixOS"], size=14, bullets=False)
 code(s, MARGIN, BODY_TOP + Inches(0.3), Inches(6.0), Inches(0.85), [
     "services.magrathea.server.enable = true;",
@@ -492,7 +492,7 @@ add_text(s, Inches(6.9), BODY_TOP + Inches(2.0), Inches(5.83), Inches(3.5), [
 ], size=13)
 
 # 5c2 Step 2
-s = new_slide("Step 2: the first device (the laptop of the owner)", "README.md – quick start")
+s = new_slide("Step 2: the first device (the laptop of the owner)", "doc/user/join.md")
 cols = [("2a. magrathea up", ["sudo magrathea up \\", "  -name laptop owner.mgjoin", "# runs until Ctrl-C"],
          ["Shows the fingerprint: compare, type y.", "Makes the keys, enrolls, runs Nebula and the agent.",
           "State: ~/.local/state/magrathea."]),
@@ -521,7 +521,7 @@ add_text(s, Inches(6.9), BODY_TOP + Inches(3.95), Inches(5.83), Inches(1.0), [
 ], size=13)
 
 # 5e Steps 3 and 4
-s = new_slide("Steps 3 and 4: credentials and a server db", "README.md – quick start")
+s = new_slide("Steps 3 and 4: credentials and a server db", "doc/user/account.md, doc/admin/devices.md")
 add_text(s, MARGIN, BODY_TOP - Inches(0.05), Inches(6.3), Inches(0.35), ["!Step 3: as alice on the laptop"], size=14,
          bullets=False)
 code(s, MARGIN, BODY_TOP + Inches(0.3), Inches(6.3), Inches(1.05), [
@@ -554,7 +554,7 @@ add_text(s, Inches(7.2), BODY_TOP, Inches(5.53), Inches(5.5), [
 ], size=13)
 
 # 5e2 Step 5
-s = new_slide("Step 5: allow traffic with a policy", "README.md – quick start")
+s = new_slide("Step 5: allow traffic with a policy", "doc/admin/policy.md")
 add_text(s, MARGIN, BODY_TOP - Inches(0.05), Inches(6.3), Inches(0.35), ["!home.mgpolicy (default deny)"], size=14,
          bullets=False)
 code(s, MARGIN, BODY_TOP + Inches(0.3), Inches(6.3), Inches(0.75), [

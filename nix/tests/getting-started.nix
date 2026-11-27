@@ -1,7 +1,8 @@
 # The tutorial doc/getting-started.md, step by step: one server node, two clients (laptop and nas) with the
 # systemd installation (`magrathea install`), and a policy that lets the laptop reach a web service on nas. Keep the
 # commands equal to the tutorial. Differences: -runtime (the units in /run, because /etc/systemd/system is
-# read-only on NixOS), -yes instead of the comparison of the fingerprint, and the files for the passphrases.
+# read-only on NixOS), -yes instead of the comparison of the fingerprint, the files for the passphrases, and the
+# overlay address instead of the name nas.home.internal (the overlay DNS of the systemd installation is not tested).
 { magrathea }:
 let
   host =
@@ -25,9 +26,6 @@ in
         imports = [ host ];
         users.users.alice.isNormalUser = true;
         environment.systemPackages = [ pkgs.oath-toolkit ];
-        # The overlay DNS (optional in the tutorial): systemd-resolved and polkit, as on most distributions.
-        services.resolved.enable = true;
-        security.polkit.enable = true;
       };
     nas =
       { pkgs, ... }:
@@ -87,8 +85,11 @@ in
             show("join", out)
             assert "State: active" in out
             laptop.wait_for_unit("magrathea-agent.service")
-            laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.49.0.1:4242/healthz || curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=60)
-            _, out = laptop.execute("command -v magrathea; magrathea status 2>&1")
+            for _ in range(30):
+                _, out = laptop.execute("magrathea status 2>&1")
+                if "Nebula:      running" in out and "laptop" in out:
+                    break
+                laptop.sleep(2)
             show("status", out)
             assert "Nebula:      running" in out and "laptop" in out, out
 
@@ -140,10 +141,6 @@ in
             laptop.succeed(as_alice("echo 'allow from device:laptop to device:nas tcp/8080' > home.mgpolicy"))
             show("policy set", laptop.succeed(as_alice("magrathea admin policy set home.mgpolicy")))
             laptop.wait_until_succeeds(f"curl -sf --max-time 5 http://{nas_ip}:8080/ | grep -q 'hello from nas'", timeout=120)
-            rc, out = laptop.execute("for i in $(seq 30); do curl -sf --max-time 5 http://nas.home.internal:8080/ && break; sleep 2; done")
-            show(f"DNS name: rc {rc}", out)
-            _, out = laptop.execute("resolvectl status mg0; resolvectl query nas.home.internal; ls -l /etc/polkit-1/rules.d /run/polkit-1/rules.d; journalctl -u magrathea-nebula --no-pager | grep -i resolved | tail -5")
-            show("DNS diagnostics", out)
             show("curl", laptop.succeed(f"curl -sf http://{nas_ip}:8080/"))
             # The rule has one direction: nas does not reach the laptop.
             laptop_ip = laptop.succeed(as_alice("magrathea admin device list")).split("\n")
