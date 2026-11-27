@@ -116,4 +116,5 @@ message WhoAmIResponse {
   string step_up_critical = 10; // any or webauthn (question 133)
   // The setting webauthn is possible and not set: each owner and admin has a passkey (question 133).
   bool recommend_passkey_step_up = 11;
+  bool step_up_each_change = 12; // auth.step_up.each_change (question 141): each change set needs a step-up for it
 }

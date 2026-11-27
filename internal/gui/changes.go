@@ -146,7 +146,7 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 	}
 	b := s.b
 	rv := &review{title: title, back: back, effects: d.GetEffects(), noStepUp: !approve && d.CS.GetAuthorUserId() == who.GetUserId(),
-		reject: !approve, stepUpFor: changeSetFor(d, approve), changeID: id,
+		reject: !approve, stepUpFor: changeSetFor(d, approve, who.GetStepUpEachChange()), changeID: id,
 		passkeyApprove: approve && passkeyApproval(who.GetStepUpCritical(), d.GetEffects().GetRiskClass()),
 		note: fmt.Sprintf("By %s; %s (the page Changes shows them).", loginOf(users)(d.CS.GetAuthorUserId()),
 			plural(len(d.CS.GetOperations()), "operation", "operations")),
@@ -278,8 +278,8 @@ func (s *Server) policyEditPost(w http.ResponseWriter, r *http.Request) {
 }
 
 // changeSetFor is the hash of a proposal with an origin (MCP) for the step-up of its approval (F31), else nil.
-func changeSetFor(d *admin.Decoded, approve bool) []byte {
-	if !approve || d.CS.GetOrigin() == "" {
+func changeSetFor(d *admin.Decoded, approve, eachChange bool) []byte {
+	if !approve || (d.CS.GetOrigin() == "" && !eachChange) { // eachChange: auth.step_up.each_change (question 141)
 		return nil
 	}
 	h := sha256.Sum256(d.GetChangeSet().GetBody())

@@ -295,6 +295,13 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 		case *raftv1.Operation_SetAuthMethods:
 			out = append(out, "authentication methods: "+strings.Join(v.SetAuthMethods.GetMethods(), ", ")+
 				"; a method that is turned off loses the credentials of all users (plans/13)")
+		case *raftv1.Operation_SetStepUpEachChange:
+			if v.SetStepUpEachChange.GetEnabled() {
+				out = append(out, "each change set needs a step-up for it (the password and TOTP, or a passkey); "+
+					"a program with the session file can not change the network alone")
+			} else {
+				out = append(out, "a low change set needs no step-up again (the session is the authority of the user)")
+			}
 		case *raftv1.Operation_SetStepUpCritical:
 			switch v.SetStepUpCritical.GetPolicy() {
 			case StepUpWebAuthn:

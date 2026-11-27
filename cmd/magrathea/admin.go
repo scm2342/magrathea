@@ -40,6 +40,8 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   auth step-up-critical any|webauthn|webauthn-high
                                       webauthn: a passkey in the approval of each critical change (webauthn-high:
                                       also high; the web GUI makes it) (critical)
+  auth step-up-each-change on|off     on: each change set needs a step-up for it (the password and TOTP code, or a
+                                      passkey); for hosts with untrusted programs (critical)
   node add [-nonvoter] [-root-key <file>] <request file>
                                       add a server node (critical; the request comes from magrathea server prepare-join)
   node promote|demote|remove [-root-key <file>] <name>
@@ -132,6 +134,7 @@ func adminMain(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	c.Confirm = reviewer(stdout, *yes)
+	c.ChangeStepUp = changeStepUp(stdout)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	err = adminCommand(ctx, c, rest[0], rest[1], rest[2:], stdout, stderr)
@@ -395,8 +398,12 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "Methods: %s\nStep-up for critical changes: %s\n", strings.Join(who.GetAuthMethods(), " "),
-			who.GetStepUpCritical())
+		each := "off"
+		if who.GetStepUpEachChange() {
+			each = "on"
+		}
+		fmt.Fprintf(stdout, "Methods: %s\nStep-up for critical changes: %s\nStep-up for each change set: %s\n",
+			strings.Join(who.GetAuthMethods(), " "), who.GetStepUpCritical(), each)
 		if who.GetRecommendPasskeyStepUp() {
 			fmt.Fprintln(stdout, "Each owner and admin has a passkey: magrathea admin auth step-up-critical webauthn")
 		}
@@ -413,6 +420,12 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 			return errUsage
 		}
 		return applied(c.Submit(ctx, admin.Op(&raftv1.SetStepUpCritical{Policy: args[0]})))
+	case "auth step-up-each-change":
+		// question 141; critical.
+		if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
+			return errUsage
+		}
+		return applied(c.Submit(ctx, admin.Op(&raftv1.SetStepUpEachChange{Enabled: args[0] == "on"})))
 	case "node routing":
 		// The gate: server nodes can be gateways and exit nodes (plan 27, ADR-0038); on is critical.
 		if len(args) != 1 || (args[0] != "on" && args[0] != "off") {

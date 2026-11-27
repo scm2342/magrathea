@@ -41,9 +41,13 @@ type review struct {
 	assertion      *raftv1.PasskeyAssertion
 	// passkeyBegin makes the approval and returns its challenge (the ceremony of the kind approve).
 	passkeyBegin func(ctx context.Context) ([]byte, error)
-	run          func(ctx context.Context) (result, error)
-	created      time.Time
-	done         *result // after the confirmation: the result (the join text of "add device")
+	// eachChange: an own change set under auth.step_up.each_change (question 141): the apply makes the change set,
+	// the step-up for it (password, code of the form) and then submits.
+	eachChange     bool
+	password, code string
+	run            func(ctx context.Context) (result, error)
+	created        time.Time
+	done           *result // after the confirmation: the result (the join text of "add device")
 }
 
 // result is the result of a review: the notice, or the join text of "add device".
@@ -173,8 +177,9 @@ func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageData, rv *review, status int) {
 	p := &reviewPage{ID: rv.id, Title: rv.title, Note: rv.note, Risk: admin.RiskName(rv.effects),
-		StepUp:    !rv.passkeyApprove && (rv.stepUpFor != nil || !rv.noStepUp && needsStepUp(rv.effects, d.Who, s.o.Now(), rv.reject)),
-		ForChange: rv.stepUpFor != nil, PasskeyApprove: rv.passkeyApprove,
+		StepUp: !rv.passkeyApprove && (rv.eachChange || rv.stepUpFor != nil ||
+			!rv.noStepUp && needsStepUp(rv.effects, d.Who, s.o.Now(), rv.reject)),
+		ForChange: rv.stepUpFor != nil || rv.eachChange, PasskeyApprove: rv.passkeyApprove,
 		PasskeyOnly: !rv.reject && passkeyOnly(rv.effects, d.Who)}
 	lines := admin.ReviewLines(rv.effects)
 	for i, l := range lines {
@@ -222,6 +227,11 @@ func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
 			if !asserted {
 				return errors.New("this approval needs a passkey: \"Approve with a passkey\"")
 			}
+		} else if rv.eachChange {
+			// Question 141: the step-up is for the change set; run makes it (the hash exists after the signature).
+			s.mu.Lock()
+			rv.password, rv.code = r.PostFormValue("password"), r.PostFormValue("code")
+			s.mu.Unlock()
 		} else if rv.stepUpFor != nil && rv.passkeyDone {
 			// The passkey of this review did the step-up for the change set (webauthnFinish).
 		} else if rv.stepUpFor != nil || !rv.noStepUp && needsStepUp(rv.effects, who, s.o.Now(), rv.reject) {

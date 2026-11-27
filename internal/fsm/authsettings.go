@@ -170,3 +170,18 @@ func sortedKeys(m map[string]bool) []string {
 	slices.Sort(out)
 	return out
 }
+
+// setStepUpEachChange sets auth.step_up.each_change (question 141): each change set needs a step-up for it.
+func (c *changeSet) setStepUpEachChange(ctx context.Context, o *raftv1.SetStepUpEachChange) error {
+	if err := c.require(rolesAdmin, "SetStepUpEachChange"); err != nil {
+		return err
+	}
+	return c.exec(ctx, `UPDATE networks SET step_up_each_change = ? WHERE id = ?`, o.GetEnabled(), c.net.id)
+}
+
+// stepUpEachChange reports the setting auth.step_up.each_change (question 141).
+func stepUpEachChange(ctx context.Context, q querier, networkID string) (bool, error) {
+	var on bool
+	err := q.QueryRowContext(ctx, `SELECT step_up_each_change FROM networks WHERE id = ?`, networkID).Scan(&on)
+	return on, err
+}

@@ -119,6 +119,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setAuthMethods(ctx, o.SetAuthMethods)
 	case *raftv1.Operation_SetStepUpCritical:
 		return c.setStepUpCritical(ctx, o.SetStepUpCritical)
+	case *raftv1.Operation_SetStepUpEachChange:
+		return c.setStepUpEachChange(ctx, o.SetStepUpEachChange)
 	case *raftv1.Operation_SetDeviceState:
 		return c.setDeviceState(ctx, o.SetDeviceState)
 	case *raftv1.Operation_RenameDevice:

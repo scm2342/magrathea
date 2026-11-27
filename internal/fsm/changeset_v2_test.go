@@ -17,6 +17,8 @@ type v2 struct {
 	effects     []byte                  // default: the effects of Preview
 	editCS      func(*raftv1.ChangeSet) // changes the change set before the signature
 	editAppr    func(*raftv1.Approval)  // changes each approval last, before the signature
+	// sessionForCS: the step-up of each session is for this change set (Session.step_up_change_set, F31/141)
+	sessionForCS bool
 }
 
 // changeSetV2 returns an ApplyChangeSet version 2 of author (plans/19).
@@ -46,6 +48,9 @@ func (n *adminNet) changeSetV2(author party, list []*raftv1.Operation, o v2) []b
 				p := approvers[i]
 				a.Session = n.session(func(s *signv1.Session) {
 					s.UserId, s.DeviceId = p.user, p.device
+					if o.sessionForCS {
+						s.StepUpChangeSet = a.GetChangeSetHash()
+					}
 					if o.editSession != nil {
 						o.editSession(s)
 					}

@@ -32,6 +32,7 @@ type review struct {
 	noStep  bool                                  // no step-up (the author rejects the own proposal)
 	reject  bool                                  // a rejection: a step-up without a passkey (F17)
 	forCS   []byte                                // an MCP proposal: the step-up for this change set (F31)
+	own     bool                                  // an own change set (not the decision on a proposal)
 	ask     string                                // the question; default "Apply this change?"
 	stepUp  *loginForm                            // password and TOTP code, when the step-up is necessary and not valid
 	busy    bool
@@ -106,7 +107,7 @@ func (m *model) prepared(msg preparedMsg) (tea.Model, tea.Cmd) {
 			return result{notice: fmt.Sprintf("%s: applied, revision %d.", title, rev)}, nil
 		}
 	}
-	m.rev = &review{title: title, note: msg.note, effects: msg.effects, run: run}
+	m.rev = &review{title: title, note: msg.note, effects: msg.effects, run: run, own: msg.run == nil}
 	return m, nil
 }
 
@@ -135,6 +136,12 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.notice = "Cancelled; nothing changed."
 		m.endPolicyEdit()
 	case "y":
+		if r.own && m.data.who.GetStepUpEachChange() {
+			// Question 141: the step-up for an own change set needs its hash after the signature; the TUI does not
+			// make it yet (a limit of 0.14).
+			r.err = "each change set needs a step-up for it (auth.step_up.each_change): make this change in magrathea gui or the CLI"
+			return m, nil
+		}
 		if !r.noStep && !r.reject && passkeyApproval(m.data.who.GetStepUpCritical(), r.effects.GetRiskClass()) {
 			// Question 150 (F21): the approval itself needs a passkey assertion; the TUI has no passkeys (no cgo).
 			r.err = "this change needs a passkey in the approval (the policy of the network): approve it in magrathea gui"
@@ -426,7 +433,7 @@ func (m *model) decide(d *admin.Decoded, approve bool) tea.Cmd {
 		title, ask = "Reject change set "+id, "Reject this change set?"
 	}
 	m.rev = &review{title: title, ask: ask, noStep: !approve && d.CS.GetAuthorUserId() == m.data.who.GetUserId(),
-		reject: !approve, effects: d.GetEffects(), forCS: changeSetFor(d, approve),
+		reject: !approve, effects: d.GetEffects(), forCS: changeSetFor(d, approve, m.data.who.GetStepUpEachChange()),
 		note: fmt.Sprintf("By %s; %s.", m.loginOf(d.CS.GetAuthorUserId()),
 			plural(len(d.CS.GetOperations()), "operation", "operations")+" (enter on the list shows them)"),
 		run: func(ctx context.Context) (result, error) {
@@ -611,8 +618,8 @@ func listInput(v string) []string {
 }
 
 // changeSetFor is the hash of a proposal with an origin (MCP) for the step-up of its approval (F31), else nil.
-func changeSetFor(d *admin.Decoded, approve bool) []byte {
-	if !approve || d.CS.GetOrigin() == "" {
+func changeSetFor(d *admin.Decoded, approve, eachChange bool) []byte {
+	if !approve || (d.CS.GetOrigin() == "" && !eachChange) { // eachChange: auth.step_up.each_change (question 141)
 		return nil
 	}
 	h := sha256.Sum256(d.GetChangeSet().GetBody())

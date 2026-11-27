@@ -4,6 +4,7 @@
 package admin
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -38,6 +39,39 @@ type Client struct {
 	// Confirm, if set, gets the review of each change set before the signature (plans/19: effects, risk class).
 	// An error stops the change set.
 	Confirm func(*apiv1.Effects) error
+	// ChangeStepUp, if set, gives the password and the TOTP code for the step-up of one change set
+	// (auth.step_up.each_change, question 141). Without it, the client refuses a change set under the setting.
+	ChangeStepUp func(ctx context.Context) (password, code string, err error)
+}
+
+// stepUpForChange makes the step-up for the change set (its hash) when the network has auth.step_up.each_change
+// (question 141). The passkey of an approval is enough too (assertion).
+func (c *Client) stepUpForChange(ctx context.Context, hash []byte, assertion bool) error {
+	if assertion {
+		return nil
+	}
+	if c.Session != nil { // a step-up for this change set already (for example the approval of an MCP proposal)
+		s := &signv1.Session{}
+		if proto.Unmarshal(c.Session.GetBody(), s) == nil && bytes.Equal(s.GetStepUpChangeSet(), hash) &&
+			time.UnixMilli(s.GetStepUpUntilMs()).After(c.Now().Add(30*time.Second)) {
+			return nil
+		}
+	}
+	who, err := c.WhoAmI(ctx)
+	if err != nil {
+		return err
+	}
+	if !who.GetStepUpEachChange() {
+		return nil
+	}
+	if c.ChangeStepUp == nil {
+		return errors.New("admin: each change set needs a step-up for it (auth.step_up.each_change)")
+	}
+	password, code, err := c.ChangeStepUp(ctx)
+	if err != nil {
+		return err
+	}
+	return c.StepUpFor(ctx, hash, password, code)
 }
 
 // LocalStatus returns the status of this device from the agent (plans/20). It needs no session.
@@ -227,9 +261,20 @@ func (p *Prepared) Begin(ctx context.Context) (*PreparedSubmit, error) {
 // Challenge is the WebAuthn challenge of the approval.
 func (q *PreparedSubmit) Challenge() []byte { return q.challenge }
 
+// ChangeSetHash is the hash of the signed change set (the step-up for it, question 141).
+func (q *PreparedSubmit) ChangeSetHash() []byte {
+	h := sha256.Sum256(q.cs.GetBody())
+	return h[:]
+}
+
 // Submit signs the approval (with the passkey assertion over Challenge; nil: none) and submits the change set.
 func (q *PreparedSubmit) Submit(ctx context.Context, assertion *raftv1.PasskeyAssertion) (uint64, error) {
 	c := q.c
+	h := sha256.Sum256(q.cs.GetBody())
+	if err := c.stepUpForChange(ctx, h[:], assertion != nil); err != nil {
+		return 0, err
+	}
+	q.body.Session = c.Session // the session of the step-up for this change set
 	body := proto.Clone(q.body).(*raftv1.Approval)
 	if assertion != nil {
 		raw, err := proto.Marshal(assertion)
@@ -389,6 +434,12 @@ func (p *PendingDecision) Submit(ctx context.Context, assertion *raftv1.PasskeyA
 
 func (p *PendingDecision) submit(ctx context.Context, assertion *raftv1.PasskeyAssertion, root ed25519.PrivateKey) (*apiv1.ApproveChangeSetResponse, error) {
 	c := p.c
+	if p.body.GetDecision() == raftv1.Approval_DECISION_APPROVE {
+		if err := c.stepUpForChange(ctx, p.body.GetChangeSetHash(), assertion != nil); err != nil {
+			return nil, err
+		}
+		p.body.Session = c.Session
+	}
 	body := proto.Clone(p.body).(*raftv1.Approval)
 	if assertion != nil {
 		raw, err := proto.Marshal(assertion)
@@ -591,6 +642,8 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetAuthMethods{SetAuthMethods: v}}
 	case *raftv1.SetStepUpCritical:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetStepUpCritical{SetStepUpCritical: v}}
+	case *raftv1.SetStepUpEachChange:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetStepUpEachChange{SetStepUpEachChange: v}}
 	case *raftv1.SetNodeStrictOutbound:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeStrictOutbound{SetNodeStrictOutbound: v}}
 	}

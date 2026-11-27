@@ -889,6 +889,11 @@ TUI:
   passkey" on the review page; the CLI and the TUI send you to the GUI. `webauthn-high` also includes the high
   changes. A passkey of 0.12 or 0.13 must be registered again for it (its public key goes into the state), and the
   policy works so only when all nodes have 0.14.
+- From release 0.14, `magrathea admin auth step-up-each-change on` (critical) makes each change set need your
+  password and TOTP code (or a passkey) for this change set, also a low one: a program that has your session file
+  (for example an AI agent with a shell) can then not change the network alone. The CLI asks for them at each
+  change (`MAGRATHEA_PASSWORD_FILE` and the code on stdin for scripts), the GUI on the review page; the TUI only
+  for the approval of a proposal (make own changes in the GUI or the CLI then).
 - `magrathea login -webauthn` logs in with a passkey from a terminal: it opens the login page of the GUI in the
   browser (`-no-browser`: it only prints the link) and stops after the login. The CLI, the TUI and the GUI then use
   this session.

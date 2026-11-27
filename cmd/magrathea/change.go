@@ -51,6 +51,7 @@ func changeMain(args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	c.Confirm = reviewer(stdout, *yes)
+	c.ChangeStepUp = changeStepUp(stdout)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	switch fs.Arg(0) {
@@ -287,7 +288,7 @@ func humanStepUp(ctx context.Context, c *admin.Client, id, pwFile string, stdout
 	}
 	d := admin.Decode(g)
 	if d.CS.GetOrigin() == "" {
-		return nil
+		return nil // auth.step_up.each_change (question 141): the client library asks (ChangeStepUp)
 	}
 	fmt.Fprintf(stdout, "This change set is from %q (not verified): its approval needs your password and TOTP code.\n",
 		d.CS.GetOrigin())
@@ -325,4 +326,19 @@ func passkeyHint(ctx context.Context, c *admin.Client, id string) error {
 			"(page Changes)", policy)
 	}
 	return nil
+}
+
+// changeStepUp asks for the password and the TOTP code of the step-up of one change set (auth.step_up.each_change,
+// question 141): in a terminal, or the password from MAGRATHEA_PASSWORD_FILE and the code on stdin (automation).
+func changeStepUp(stdout io.Writer) func(context.Context) (string, string, error) {
+	return func(context.Context) (string, string, error) {
+		fmt.Fprintln(stdout, "This network needs a step-up for each change set (auth.step_up.each_change).")
+		p := newPrompter(stdin, stdout)
+		password, err := fromFileOr(p, os.Getenv("MAGRATHEA_PASSWORD_FILE"), "Password")
+		if err != nil {
+			return "", "", err
+		}
+		code, err := p.code("TOTP code")
+		return password, code, err
+	}
 }

@@ -82,6 +82,7 @@ type Backend interface {
 // Asserted is an own change set whose approval gets a passkey assertion (admin.PreparedSubmit, F21).
 type Asserted interface {
 	Challenge() []byte
+	ChangeSetHash() []byte // the step-up for this change set (auth.step_up.each_change, question 141)
 	Submit(ctx context.Context, assertion *raftv1.PasskeyAssertion) (uint64, error)
 }
 

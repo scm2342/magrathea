@@ -158,6 +158,15 @@ settings and "add device".
   step-up of that approval (one touch). The value `webauthn-high`. The GUI: "Approve with a passkey" on the review
   page (the ceremony of the kind `approve`); the CLI and the TUI send the user to the GUI (no link yet). Feature gate
   `check/passkey-approval`; without it, the step-up with a passkey of 0.12 applies.
+- **A step-up for each change set** (release 0.14, question 141): the setting `auth.step_up.each_change` (default
+  off; `magrathea admin auth step-up-each-change on|off`, operation 40 `SetStepUpEachChange`, critical; state
+  migration 19; `WhoAmI.step_up_each_change`). When it is on, each approval of a change set (also a low one) needs a
+  step-up for this change set (`Session.step_up_change_set`, as for an MCP proposal, F31), or a passkey assertion in
+  the approval. The setting before the change set applies (also to its own change). The clients: the client
+  library makes the step-up for the change set before the signature of its approval (`Client.ChangeStepUp` gives
+  the password and the code); the CLI asks in the terminal (`MAGRATHEA_PASSWORD_FILE` and the code on stdin for
+  automation); the GUI asks on the review page; the TUI does it for the approval of a proposal, and sends the user to
+  the GUI or the CLI for an own change set (a limit of 0.14).
 
 Security keys in the TUI and the CLI: The binary has no cgo, and CTAP through USB HID usually needs cgo. Thus,
 the TUI and the CLI use password + TOTP. For a passkey or a security key, `magrathea login --webauthn` opens the

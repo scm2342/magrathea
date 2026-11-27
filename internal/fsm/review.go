@@ -245,7 +245,7 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			if v.SetNodeRouting.GetEnabled() {
 				r = RiskCritical // ADR-0038 (question 120)
 			}
-		case *raftv1.Operation_SetAuthMethods, *raftv1.Operation_SetStepUpCritical:
+		case *raftv1.Operation_SetAuthMethods, *raftv1.Operation_SetStepUpCritical, *raftv1.Operation_SetStepUpEachChange:
 			r = RiskCritical // plans/13 (auth.methods), question 133
 		case *raftv1.Operation_AddUnmanagedDevice, *raftv1.Operation_AuthorizeUnmanagedCertificate:
 			r = RiskHigh

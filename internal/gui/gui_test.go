@@ -42,6 +42,7 @@ type fake struct {
 	pkErr    error // the answer of the node to a passkey ceremony
 
 	stepUpPolicy string   // auth.step_up.critical (default any)
+	eachChange   bool     // auth.step_up.each_change (question 141)
 	stepUpAuth   []string // the factors of the last step-up
 	methods      []string // auth.methods (default with webauthn)
 	recommend    bool
@@ -70,7 +71,8 @@ func (f *fake) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
 		roles = []string{"owner"}
 	}
 	w := &apiv1.WhoAmIResponse{UserId: "usr_alice", Login: "alice", Roles: roles, HasCredentials: true, NetworkName: "home",
-		AuthMethods: f.methods, StepUpCritical: f.stepUpPolicy, RecommendPasskeyStepUp: f.recommend}
+		AuthMethods: f.methods, StepUpCritical: f.stepUpPolicy, RecommendPasskeyStepUp: f.recommend,
+		StepUpEachChange: f.eachChange}
 	if w.AuthMethods == nil {
 		w.AuthMethods = []string{"password", "recovery", "totp", "webauthn"}
 	}
@@ -536,6 +538,21 @@ func (f *fake) JoinTexts(context.Context, *admin.Decoded) map[string]string { re
 
 type fakePending struct{ f *fake }
 
+// Begin makes the change set before its approval (the passkey or the step-up for it).
+func (p fakePending) Begin(context.Context) (Asserted, error) {
+	p.f.record("begin")
+	return fakeAsserted(p), nil
+}
+
+type fakeAsserted struct{ f *fake }
+
+func (a fakeAsserted) Challenge() []byte     { return []byte("challenge of the change set") }
+func (a fakeAsserted) ChangeSetHash() []byte { return []byte("hash of the change set") }
+func (a fakeAsserted) Submit(ctx context.Context, pa *raftv1.PasskeyAssertion) (uint64, error) {
+	a.f.record(fmt.Sprintf("assertion %x", pa.GetCredentialId()))
+	return fakePending(a).Submit(ctx)
+}
+
 func (p fakePending) Submit(context.Context) (uint64, error) {
 	p.f.record("submit")
 	if p.f.proposed {
@@ -953,8 +970,9 @@ func TestLoginOnly(t *testing.T) {
 	}
 }
 
-// TestPasskeyOnlyStepUp: under auth.step_up.critical webauthn, a critical change needs a step-up with a passkey
-// (question 133); a medium change keeps the password and TOTP.
+// TestPasskeyOnlyStepUp: under auth.step_up.critical webauthn, a critical change needs a passkey in its approval
+// (question 133; from 0.14 the assertion over the approval, question 150); a medium change keeps the password and
+// TOTP.
 func TestPasskeyOnlyStepUp(t *testing.T) {
 	e := newEnv(t)
 	e.login()
@@ -963,18 +981,27 @@ func TestPasskeyOnlyStepUp(t *testing.T) {
 	e.f.risk = apiv1.RiskClass_RISK_CLASS_CRITICAL
 	loc := e.req("POST", "/devices/dev_laptop/revoke", url.Values{}, nil).Header().Get("Location")
 	b := e.req("GET", loc, nil, nil).Body.String()
-	if strings.Contains(b, `name="password"`) || !strings.Contains(b, "needs a step-up with a passkey") {
+	if strings.Contains(b, `name="password"`) || !strings.Contains(b, `data-passkey="approve"`) {
 		t.Fatalf("the review of a critical change: %s", b)
 	}
 	w := e.req("POST", loc, url.Values{"action": {"apply"}, "password": {"pw"}, "code": {"123456"}}, nil)
 	if w.Code != http.StatusConflict || e.f.called("stepup") || e.f.called("submit") {
 		t.Fatalf("a password step-up for a critical change: %d %v", w.Code, e.f.calls)
 	}
-	if _, w := e.ceremony("step-up", ""); w.Code != http.StatusOK {
-		t.Fatal("the passkey step-up")
+	rid := strings.TrimPrefix(loc, "/review/")
+	begin := e.postJSON("/webauthn/begin", map[string]any{"kind": "approve", "review": rid})
+	var bg struct{ ID string }
+	if err := json.Unmarshal(begin.Body.Bytes(), &bg); err != nil || bg.ID == "" {
+		t.Fatalf("begin: %s", begin.Body)
 	}
-	if w := e.req("POST", loc, url.Values{"action": {"apply"}}, nil); w.Code != http.StatusSeeOther || !e.f.called("submit") {
-		t.Fatalf("apply after the passkey step-up: %d %v", w.Code, e.f.calls)
+	resp := map[string]any{"rawId": "q80", "response": map[string]any{"authenticatorData": "AA", "clientDataJSON": "e30",
+		"signature": "AQ"}}
+	if fin := e.postJSON("/webauthn/finish", map[string]any{"id": bg.ID, "response": resp, "next": loc}); fin.Code != http.StatusOK {
+		t.Fatalf("finish: %s", fin.Body)
+	}
+	if w := e.req("POST", loc, url.Values{"action": {"apply"}}, nil); w.Code != http.StatusSeeOther || !e.f.called("begin") ||
+		!e.f.called("assertion abcd") || !e.f.called("submit") {
+		t.Fatalf("apply with the passkey: %d %v", w.Code, e.f.calls)
 	}
 	e.f.risk, e.f.stepUpAuth = apiv1.RiskClass_RISK_CLASS_MEDIUM, nil
 	e.f.stepUp = time.Time{}

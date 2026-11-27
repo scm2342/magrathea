@@ -138,4 +138,4 @@ the FSM is behind a feature gate; a new gate stays on (the ratchet, question 152
 - [ ] Backup and restore (ADR-0046): `magrathea admin backup`, the age recipients, `server recover -from-backup`.
 - [ ] F46: the upstream report stays open (question 130); a check warns when a new Nebula release does not take the
   patches.
-- [ ] The setting `auth.step_up.each_change` (question 141).
+- [x] The setting `auth.step_up.each_change` (question 141). Done (refer to 13).

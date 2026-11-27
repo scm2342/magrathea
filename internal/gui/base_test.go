@@ -106,7 +106,7 @@ func TestApproveProposalStepUpFor(t *testing.T) {
 	w := e.req("POST", "/changes/chg_1/approve", url.Values{}, nil)
 	loc := w.Header().Get("Location")
 	rev := e.req("GET", loc, nil, nil).Body.String()
-	if !strings.Contains(rev, `name="password"`) || !strings.Contains(rev, "from a program (MCP)") ||
+	if !strings.Contains(rev, `name="password"`) || !strings.Contains(rev, "a proposal of a program (MCP)") ||
 		!strings.Contains(rev, `data-review="`) {
 		t.Fatalf("review: %s", rev)
 	}
@@ -153,6 +153,24 @@ func TestPasskeyApproval(t *testing.T) {
 	}
 	e.req("POST", loc, url.Values{"action": {"apply"}}, nil)
 	if !e.f.called("prepare chg_1 true") || !e.f.called("assertion abcd") || !e.f.called("decide chg_1 true") {
+		t.Fatalf("calls %v", e.f.calls)
+	}
+}
+
+// TestStepUpEachChange (question 141): under auth.step_up.each_change, the review of an own change set asks for the
+// password and the TOTP code (also for a low change), and the apply makes the step-up for this change set.
+func TestStepUpEachChange(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.eachChange = true
+	w := e.req("POST", "/devices/dev_laptop/rename", url.Values{"name": {"laptop2"}}, nil)
+	loc := w.Header().Get("Location")
+	if rev := e.req("GET", loc, nil, nil).Body.String(); !strings.Contains(rev, `name="password"`) {
+		t.Fatalf("review without the step-up: %s", rev)
+	}
+	e.req("POST", loc, url.Values{"action": {"apply"}, "password": {"pw"}, "code": {"123456"}}, nil)
+	if !e.f.called("begin") || !e.f.called(fmt.Sprintf("stepup-for %x", "hash of the change set")) || !e.f.called("submit") {
 		t.Fatalf("calls %v", e.f.calls)
 	}
 }

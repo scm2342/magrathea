@@ -281,12 +281,31 @@ func (s *Server) changeReview(rv *review, title string, p Pending, who *apiv1.Wh
 			return a.Challenge(), nil
 		}
 	}
+	rv.eachChange = ok && who.GetStepUpEachChange() && !rv.passkeyApprove
 	rv.run = func(ctx context.Context) (result, error) {
 		s.mu.Lock()
-		a, assertion := rv.asserted, rv.assertion
+		a, assertion, password, code := rv.asserted, rv.assertion, rv.password, rv.code
+		rv.password, rv.code = "", ""
 		s.mu.Unlock()
 		if a != nil && assertion != nil {
 			return submitResult(ctx, title, submitFunc(func(ctx context.Context) (uint64, error) { return a.Submit(ctx, assertion) }))
+		}
+		if rv.eachChange {
+			return submitResult(ctx, title, submitFunc(func(ctx context.Context) (uint64, error) {
+				a, err := pp.Begin(ctx)
+				if err != nil {
+					return 0, err
+				}
+				if err := s.b.StepUpFor(ctx, a.ChangeSetHash(), password, code); err != nil {
+					return 0, fmt.Errorf("step-up: %w", err)
+				}
+				if s.o.OnLogin != nil {
+					if err := s.o.OnLogin(); err != nil {
+						return 0, err
+					}
+				}
+				return a.Submit(ctx, nil)
+			}))
 		}
 		return submitResult(ctx, title, p)
 	}

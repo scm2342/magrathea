@@ -572,6 +572,10 @@ var stateMigrations = []Migration{
 		return looserCheck("networks", "CHECK (step_up_critical IN ('any', 'webauthn'))",
 			"CHECK (step_up_critical IN ('any', 'webauthn', 'webauthn-high'))")(ctx, tx)
 	}},
+	// Release 0.14 (question 141): auth.step_up.each_change.
+	{Version: 19, Name: "step-up for each change", Up: execAll(
+		`ALTER TABLE networks ADD COLUMN step_up_each_change INTEGER NOT NULL DEFAULT 0 CHECK (step_up_each_change IN (0, 1))`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

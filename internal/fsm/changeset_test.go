@@ -191,6 +191,8 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetAuthMethods{SetAuthMethods: v}}
 		case *raftv1.SetStepUpCritical:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetStepUpCritical{SetStepUpCritical: v}}
+		case *raftv1.SetStepUpEachChange:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetStepUpEachChange{SetStepUpEachChange: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

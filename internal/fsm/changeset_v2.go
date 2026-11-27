@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"fmt"
 	"slices"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -206,6 +207,10 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	if err != nil {
 		return settleWaiting, nil, err
 	}
+	each, err := stepUpEachChange(ctx, a.tx, in.net.id) // question 141: before the change, as the policy
+	if err != nil {
+		return settleWaiting, nil, err
+	}
 	c := &changeSet{apply: a, net: in.net, id: in.cs.GetId(), author: in.author, roles: roles, now: now, revision: in.current + 1}
 	rv, undo, reversible, err := c.runOperations(ctx, in.cs.GetOperations())
 	if err != nil {
@@ -217,7 +222,7 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 			return settleWaiting, nil, reject("approval %d: the effects of the change set changed: review it again", i)
 		}
 	}
-	if err := humanApprovals(ctx, a, in, fresh, now); err != nil {
+	if err := humanApprovals(ctx, a, in, fresh, now, each); err != nil {
 		return settleWaiting, nil, err
 	}
 	for i, ap := range fresh {
@@ -399,26 +404,42 @@ func fourEyesBefore(ctx context.Context, a *apply, networkID string, approvals [
 // (F31 of the security review): a step-up for this change set (the password and TOTP, or a passkey, of a human). A
 // process of the user (an AI agent with a shell) has the session file, but not these factors. The check applies
 // when all nodes have it.
-func humanApprovals(ctx context.Context, a *apply, in *csInput, fresh []approval, now int64) error {
-	if in.cs.GetOrigin() == "" || len(fresh) == 0 {
+func humanApprovals(ctx context.Context, a *apply, in *csInput, fresh []approval, now int64, each bool) error {
+	if len(fresh) == 0 {
 		return nil
 	}
 	if on, err := a.enabled(ctx, featureHumanApproval); err != nil || !on {
+		return err
+	}
+	// Question 141: with auth.step_up.each_change (the state before the change set, as the step-up policy), each
+	// change set, also without an origin.
+	if in.cs.GetOrigin() == "" && !each {
+		return nil
+	}
+	why := fmt.Sprintf("the approval of a proposal from %q", in.cs.GetOrigin())
+	if in.cs.GetOrigin() == "" {
+		why = "each change set (auth.step_up.each_change)"
+	}
+	passkeys, err := a.enabled(ctx, featurePasskeyApproval)
+	if err != nil {
 		return err
 	}
 	for i, ap := range fresh {
 		if ap.body.GetDecision() != raftv1.Approval_DECISION_APPROVE {
 			continue
 		}
-		const need = "the approval of a proposal from %q needs a step-up for this change set (magrathea change approve " +
-			"asks for the password and the TOTP code)"
+		// A passkey assertion over the approval (F21) is a human factor for this change set too.
+		if passkeys && len(ap.body.GetWebauthnAssertion()) > 0 && checkPasskeyAssertion(ctx, a, ap) == nil {
+			continue
+		}
+		need := why + " needs a step-up for this change set (the CLI asks for the password and the TOTP code)"
 		s := ap.body.GetSession()
 		if s == nil {
-			return reject("approval %d: "+need, i, in.cs.GetOrigin())
+			return reject("approval %d: %s", i, need)
 		}
 		if err := verifySession(ctx, a, s, ap.user, ap.device, now, true); err != nil {
 			if r := asRejection(err); r != nil {
-				return reject("approval %d: "+need+": %s", i, in.cs.GetOrigin(), r.reason)
+				return reject("approval %d: %s: %s", i, need, r.reason)
 			}
 			return err
 		}
@@ -427,7 +448,7 @@ func humanApprovals(ctx context.Context, a *apply, in *csInput, fresh []approval
 			return reject("approval %d: malformed session", i)
 		}
 		if !bytes.Equal(sess.GetStepUpChangeSet(), in.hash[:]) {
-			return reject("approval %d: "+need, i, in.cs.GetOrigin())
+			return reject("approval %d: %s", i, need)
 		}
 	}
 	return nil
