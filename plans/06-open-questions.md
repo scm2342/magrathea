@@ -428,3 +428,10 @@ with the context.
      user and socket, the key in systemd credentials (sealed with the TPM if present), sandboxed units (ADR-0045).
 155. ~~Backup and restore~~ (30, group E): **Decision (2026-11-27):** (a): an encrypted backup of the replicated state
      without the keys of the nodes, to age recipients of the admin; a restore makes new nodes with new CAs (ADR-0046).
+
+### Questions of the reset of a host (request of the user, 2026-11-27; refer to 09)
+
+156. ~~A reset command~~ (09): **Decision (2026-11-27):** no new command. `sudo magrathea uninstall -purge
+     [-server]` already stops the units and removes the state and the users (a server node asks for the name of the
+     network; VM test `plain-systemd`). The state of `magrathea up` has no command: `magrathea down`, then
+     `rm -r ~/.local/state/magrathea` (doc/installation.md).
