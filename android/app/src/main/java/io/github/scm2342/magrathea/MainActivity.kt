@@ -91,6 +91,7 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
     var result by remember { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { u ->
             text = context.contentResolver.openInputStream(u)?.use { it.readBytes().decodeToString() } ?: ""
@@ -117,9 +118,14 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
             Button(onClick = onJoined) { Text("Continue") }
             return@Column
         }
-        Text("Open the join file of your administrator, or paste the MGJ1: text.")
+        Text("Scan the QR code of your administrator, open the join file, or paste the MGJ1: text.")
+        if (scanning) {
+            QrScanner(onResult = { text = it; scanning = false }, onCancel = { scanning = false })
+            return@Column
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { open.launch(arrayOf("*/*")) }) { Text("Open join file") }
+            Button(onClick = { scanning = true }) { Text("Scan QR code") }
+            OutlinedButton(onClick = { open.launch(arrayOf("*/*")) }) { Text("Open join file") }
         }
         OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Join text") }, minLines = 3)
         peek?.let { p ->

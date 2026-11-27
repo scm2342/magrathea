@@ -74,6 +74,7 @@ The second platform (ADR-0013): an Android app with the Nebula core and the agen
   dependencies in `nix/android-deps.json`), the Keystore platform, the VpnService (always-on), join (join file,
   share, text), "This device", the exit node, the hint for the kill switch; the emulator test in `check`
   (`android-emulator`: a server node in the sandbox, the join, the tunnel, the operational certificate, a name of
-  the zone). Open: the QR code, the settings, the login.
+  the zone). The QR code: CameraX and ZXing core (Apache 2.0; no Play services); the camera only for the scan.
+  Open: the settings, the login.
 - 0.10d: the Nix build, the emulator test in `check`, the F-Droid metadata and the signing of the APK, the
   documentation, release 0.10.0.
