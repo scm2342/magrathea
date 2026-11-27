@@ -123,6 +123,10 @@ type Agent struct {
 	pending     *apiv1.ConfigBundle
 	pendingFrom string
 	pendingAt   time.Time
+	// The manifests from a second node (F06 of plan 30): peerManifests asks one node (tests replace it).
+	peerManifests func(ctx context.Context, c *client, node string, since uint64) ([]*signv1.Signed, error)
+	manifestAt    time.Time
+	manifestTurn  int
 }
 
 // New returns the agent of the directory. Load reads an existing enrollment.

@@ -91,6 +91,7 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	if err := a.retryPending(ctx, c); err != nil {
 		return err
 	}
+	a.checkManifests(ctx, c)
 	if a.pending != nil && wait > agreeRetry {
 		wait = agreeRetry // ask the other nodes again soon (ADR-0043)
 	}

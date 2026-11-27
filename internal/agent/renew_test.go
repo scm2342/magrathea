@@ -189,15 +189,21 @@ func TestTargets(t *testing.T) {
 		}
 		return out
 	}
+	// The endpoint of the descriptor is not an API endpoint of nod_1 in the manifest: not a target (F06).
 	want := []string{"https://10.87.0.1:4242 nod_1 01", "https://10.87.0.2:5000 nod_2 02", "https://n1.example:4242 nod_1 01",
-		"https://n2.example:5000 nod_2 02", "https://192.0.2.1:4242 nod_1 01"}
+		"https://n2.example:5000 nod_2 02"}
 	if got := list(); !slices.Equal(got, want) {
 		t.Fatalf("targets\n%q\nwant\n%q", got, want)
 	}
 	a.lastNode.Store("nod_2")
 	want = []string{"https://10.87.0.2:5000 nod_2 02", "https://n2.example:5000 nod_2 02", "https://10.87.0.1:4242 nod_1 01",
-		"https://n1.example:4242 nod_1 01", "https://192.0.2.1:4242 nod_1 01"}
+		"https://n1.example:4242 nod_1 01"}
 	if got := list(); !slices.Equal(got, want) {
 		t.Fatalf("after a success at n2\n%q\nwant\n%q", got, want)
+	}
+	// An endpoint of the descriptor that the manifest lists: once (the same target).
+	a.state.Endpoints = []string{"https://n1.example:4242"}
+	if got := list(); !slices.Equal(got, want) {
+		t.Fatalf("a listed endpoint of the descriptor\n%q\nwant\n%q", got, want)
 	}
 }

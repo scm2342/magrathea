@@ -149,6 +149,11 @@ loop:
   wait until a second node has the same version (upgrade the nodes one after the other, soon). The switch of the
   admin to turn the agreement off (ADR-0043) must come from the signed manifest, not from a node: a later step of
   C2.
+- The manifest from two nodes (release 0.14, step C3 of plan 30; question 149, F06): besides the node of the
+  long-poll, the agent asks one other node of the manifest each 10 minutes (the nodes in turn) for newer manifests;
+  the chain verifies each one, so a node can not hide a newer manifest from its agents. The endpoints of the join
+  descriptor are used only for a node of the current manifest, and only when the manifest lists them as API
+  endpoints of that node (a manifest without API endpoints of the node keeps them).
 - Renewals use exponential backoff with a random delay after failures (08 G4).
 - The agent sends the issue time, the reload result and its effective settings to the node (posture report,
   informational, ADR-0014).

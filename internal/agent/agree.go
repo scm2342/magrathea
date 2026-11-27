@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/nebulacfg"
 )
 
@@ -119,4 +120,62 @@ func (a *Agent) retryPending(ctx context.Context, c *client) error {
 		return nil
 	}
 	return a.consider(ctx, c, a.pending, a.pendingFrom)
+}
+
+// manifestCheck is the time between two questions to another node for newer manifests (F06 of plan 30: a node
+// can not hide a newer manifest from its agents).
+const manifestCheck = 10 * time.Minute
+
+// checkManifests asks the next other node of the manifest for manifests newer than the current one, at most each
+// manifestCheck. The chain verifies each manifest; one that does not verify changes nothing.
+func (a *Agent) checkManifests(ctx context.Context, c *client) {
+	now := a.opt.Now()
+	if !a.manifestAt.IsZero() && now.Sub(a.manifestAt) < manifestCheck {
+		return
+	}
+	a.manifestAt = now
+	peers := a.peers
+	if peers == nil {
+		peers = a.otherNodes
+	}
+	last, _ := a.lastNode.Load().(string)
+	others := peers(last)
+	if len(others) == 0 {
+		return
+	}
+	node := others[a.manifestTurn%len(others)]
+	a.manifestTurn++
+	fetch := a.peerManifests
+	if fetch == nil {
+		fetch = a.fetchPeerManifests
+	}
+	ms, err := fetch(ctx, c, node, a.state.ManifestVersion)
+	if err != nil {
+		a.log.Info("manifests of a second node", "node", node, "error", err)
+		return
+	}
+	if len(ms) == 0 {
+		return
+	}
+	if err := a.addManifests(ms); err != nil {
+		a.log.Warn("manifests of a second node refused", "node", node, "error", err)
+		return
+	}
+	if err := a.saveState(); err != nil {
+		a.log.Warn("state", "error", err)
+	}
+}
+
+func (a *Agent) fetchPeerManifests(ctx context.Context, c *client, node string, since uint64) ([]*signv1.Signed, error) {
+	ctx, cancel := context.WithTimeout(ctx, peerTimeout)
+	defer cancel()
+	var out []*signv1.Signed
+	err := c.agentCallOn(ctx, node, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
+		r, err := s.GetManifests(ctx, connect.NewRequest(&apiv1.GetManifestsRequest{SinceVersion: since}))
+		if err == nil {
+			out = r.Msg.GetManifests()
+		}
+		return err
+	})
+	return out, err
 }

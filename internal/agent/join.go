@@ -302,8 +302,12 @@ func (a *Agent) targets() []target {
 			add(target{base: e, node: n.GetId(), pins: [][]byte{n.GetTlsSpkiHash()}})
 		}
 	}
+	// The endpoints of the join descriptor (F06 of plan 30): only for a node of the current manifest, and only the
+	// ones that the manifest lists for it when it lists any.
 	for _, e := range a.state.Endpoints {
-		add(target{base: e, node: a.state.NodeID, pins: a.state.Pins})
+		if descriptorEndpoint(nodes, a.state.NodeID, e) {
+			add(target{base: e, node: a.state.NodeID, pins: a.state.Pins})
+		}
 	}
 	if last, _ := a.lastNode.Load().(string); last != "" {
 		slices.SortStableFunc(out, func(x, y target) int {
@@ -320,6 +324,20 @@ func (a *Agent) targets() []target {
 		out = a.testTargets(out)
 	}
 	return out
+}
+
+// descriptorEndpoint reports whether the endpoint e of the join descriptor of node id is still valid under the
+// nodes of the current manifest (without a manifest: yes, before the join completes).
+func descriptorEndpoint(nodes []*signv1.ManifestNode, id, e string) bool {
+	if len(nodes) == 0 {
+		return true
+	}
+	for _, n := range nodes {
+		if n.GetId() == id {
+			return len(n.GetApiEndpoints()) == 0 || slices.Contains(n.GetApiEndpoints(), e)
+		}
+	}
+	return false
 }
 
 type nodeKey struct{}
@@ -355,7 +373,7 @@ var callTimeout = 30 * time.Second
 // agentCall runs fn with the AgentService of each base until one answers. The next base is tried when the
 // connection failed (also a connect timeout), but not when the caller's context ended or the node answered.
 func (c *client) agentCall(ctx context.Context, fn func(context.Context, apiv1connect.AgentServiceClient) error) error {
-	var err error
+	err := errors.New("no address of a server node")
 	for _, t := range c.a.targets() {
 		cctx, cancel := ctx, context.CancelFunc(func() {})
 		if _, ok := ctx.Deadline(); !ok {

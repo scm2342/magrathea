@@ -87,12 +87,16 @@ func TestFrozenConnection(t *testing.T) {
 	if err := a.Load(); err != nil {
 		t.Fatal(err)
 	}
-	nodeAddr := a.state.Endpoints[0][len("https://"):]
-	f := newFreezer(t, nodeAddr)
-	a.state.Endpoints = []string{"https://" + f.l.Addr().String()}
-	// Only the proxy: not the API endpoints of the manifest.
+	endpoint := a.state.Endpoints[0]
+	f := newFreezer(t, endpoint[len("https://"):])
+	proxy := "https://" + f.l.Addr().String()
+	// Only the proxy, with the pins of the node (the endpoints of the descriptor must be in the manifest, F06).
 	a.testTargets = func(ts []target) []target {
-		return slices.DeleteFunc(ts, func(t target) bool { return t.base != a.state.Endpoints[0] })
+		ts = slices.DeleteFunc(ts, func(t target) bool { return t.base != endpoint })
+		for i := range ts {
+			ts[i].base = proxy
+		}
+		return ts[:min(len(ts), 1)]
 	}
 	c := a.newClient()
 	if err := a.Step(ctx, c, 300*time.Millisecond); err != nil {
