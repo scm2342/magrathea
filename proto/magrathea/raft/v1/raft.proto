@@ -147,6 +147,8 @@ message Operation {
     SetNodeGroups set_node_groups = 35;
     SetNodeStrictOutbound set_node_strict_outbound = 36;
     SetNodeRouting set_node_routing = 37;
+    SetAuthMethods set_auth_methods = 38; // release 0.12 (plans/13, plans/29)
+    SetStepUpCritical set_step_up_critical = 39; // release 0.12 (question 133)
   }
 }
 
@@ -376,6 +378,18 @@ message SetNodeGroups {
 }
 
 // The gate of the routing on server nodes (plan 27, ADR-0038): a server node can be a gateway or an exit node.
+// The authentication methods of the network (plans/13): critical. A method that is turned off loses its data (the
+// credential records of all users). Each owner, admin and approver must keep a login and a step-up.
+message SetAuthMethods {
+  repeated string methods = 1; // password, totp, recovery, webauthn
+}
+
+// The step-up for the changes of the risk class critical (question 133): any (password and TOTP, or a passkey) or
+// webauthn (only a passkey). Critical.
+message SetStepUpCritical {
+  string policy = 1;
+}
+
 message SetNodeRouting {
   bool enabled = 1;
 }

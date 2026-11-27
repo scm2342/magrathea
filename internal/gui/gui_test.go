@@ -40,6 +40,11 @@ type fake struct {
 	policy   string
 	passkeys []*apiv1.OwnCredential
 	pkErr    error // the answer of the node to a passkey ceremony
+
+	stepUpPolicy string   // auth.step_up.critical (default any)
+	stepUpAuth   []string // the factors of the last step-up
+	methods      []string // auth.methods (default with webauthn)
+	recommend    bool
 }
 
 func (f *fake) record(s string) {
@@ -64,11 +69,19 @@ func (f *fake) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
 	if roles == nil {
 		roles = []string{"owner"}
 	}
-	w := &apiv1.WhoAmIResponse{UserId: "usr_alice", Login: "alice", Roles: roles, HasCredentials: true, NetworkName: "home"}
+	w := &apiv1.WhoAmIResponse{UserId: "usr_alice", Login: "alice", Roles: roles, HasCredentials: true, NetworkName: "home",
+		AuthMethods: f.methods, StepUpCritical: f.stepUpPolicy, RecommendPasskeyStepUp: f.recommend}
+	if w.AuthMethods == nil {
+		w.AuthMethods = []string{"password", "recovery", "totp", "webauthn"}
+	}
+	if w.StepUpCritical == "" {
+		w.StepUpCritical = "any"
+	}
 	if !f.session {
 		return w, connect.NewError(connect.CodeUnauthenticated, errors.New("no session"))
 	}
-	w.Session = &signv1.Session{ExpiresMs: f.now().Add(time.Hour).UnixMilli(), StepUpUntilMs: f.stepUp.UnixMilli()}
+	w.Session = &signv1.Session{ExpiresMs: f.now().Add(time.Hour).UnixMilli(), StepUpUntilMs: f.stepUp.UnixMilli(),
+		StepUpAuth: f.stepUpAuth}
 	return w, nil
 }
 
@@ -729,6 +742,7 @@ func (f *fake) LoginWebAuthn(_ context.Context, ch *signv1.Signed, resp []byte) 
 func (f *fake) StepUpWebAuthn(_ context.Context, ch *signv1.Signed, resp []byte) error {
 	f.record("pk-stepup " + string(ch.GetBody()) + " " + string(resp))
 	f.stepUp = f.now().Add(10 * time.Minute)
+	f.stepUpAuth = []string{"webauthn"}
 	return nil
 }
 
@@ -881,5 +895,54 @@ func TestLoginOnly(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Done was not called")
+	}
+}
+
+// TestPasskeyOnlyStepUp: under auth.step_up.critical webauthn, a critical change needs a step-up with a passkey
+// (question 133); a medium change keeps the password and TOTP.
+func TestPasskeyOnlyStepUp(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session, e.f.stepUpPolicy = true, "webauthn"
+	e.f.stepUp, e.f.stepUpAuth = e.now.Add(10*time.Minute), []string{"password", "totp"} // a valid step-up, without a passkey
+	e.f.risk = apiv1.RiskClass_RISK_CLASS_CRITICAL
+	loc := e.req("POST", "/devices/dev_laptop/revoke", url.Values{}, nil).Header().Get("Location")
+	b := e.req("GET", loc, nil, nil).Body.String()
+	if strings.Contains(b, `name="password"`) || !strings.Contains(b, "needs a step-up with a passkey") {
+		t.Fatalf("the review of a critical change: %s", b)
+	}
+	w := e.req("POST", loc, url.Values{"action": {"apply"}, "password": {"pw"}, "code": {"123456"}}, nil)
+	if w.Code != http.StatusConflict || e.f.called("stepup") || e.f.called("submit") {
+		t.Fatalf("a password step-up for a critical change: %d %v", w.Code, e.f.calls)
+	}
+	if _, w := e.ceremony("step-up", ""); w.Code != http.StatusOK {
+		t.Fatal("the passkey step-up")
+	}
+	if w := e.req("POST", loc, url.Values{"action": {"apply"}}, nil); w.Code != http.StatusSeeOther || !e.f.called("submit") {
+		t.Fatalf("apply after the passkey step-up: %d %v", w.Code, e.f.calls)
+	}
+	e.f.risk, e.f.stepUpAuth = apiv1.RiskClass_RISK_CLASS_MEDIUM, nil
+	e.f.stepUp = time.Time{}
+	loc = e.req("POST", "/devices/dev_laptop/rename", url.Values{"name": {"x"}}, nil).Header().Get("Location")
+	if b := e.req("GET", loc, nil, nil).Body.String(); !strings.Contains(b, `name="password"`) {
+		t.Fatal("a medium change: the password step-up")
+	}
+}
+
+func TestAccountNotes(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session, e.f.stepUp = true, e.now.Add(10*time.Minute)
+	e.f.methods, e.f.recommend = []string{"password", "totp"}, false
+	if b := e.req("GET", "/account", nil, nil).Body.String(); !strings.Contains(b, "Passkeys are off") {
+		t.Error("no note: passkeys off")
+	}
+	e.f.methods, e.f.recommend = nil, true
+	if b := e.req("GET", "/account", nil, nil).Body.String(); !strings.Contains(b, "step-up-critical webauthn") {
+		t.Error("no recommendation for the owner")
+	}
+	e.f.roles = []string{"viewer"}
+	if b := e.req("GET", "/account", nil, nil).Body.String(); strings.Contains(b, "step-up-critical webauthn") {
+		t.Error("the recommendation for a viewer")
 	}
 }

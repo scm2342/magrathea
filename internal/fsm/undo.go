@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 )
@@ -82,6 +83,25 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetPolicy{SetPolicy: &raftv1.SetPolicy{Text: text}}})
 	case *raftv1.Operation_CreateToken:
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_RevokeToken{RevokeToken: &raftv1.RevokeToken{TokenId: o.CreateToken.GetId()}}})
+	case *raftv1.Operation_SetStepUpCritical:
+		p, err := stepUpPolicy(ctx, q, c.net.id)
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetStepUpCritical{SetStepUpCritical: &raftv1.SetStepUpCritical{Policy: p}}})
+	case *raftv1.Operation_SetAuthMethods:
+		// A method that goes loses its data: that is not reversible. Only an addition is reversible.
+		have, err := authMethods(ctx, q, c.net.id)
+		if err != nil {
+			return nil, false, err
+		}
+		for m := range have {
+			if !slices.Contains(o.SetAuthMethods.GetMethods(), m) {
+				return nil, false, nil
+			}
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetAuthMethods{SetAuthMethods: &raftv1.SetAuthMethods{
+			Methods: sortedKeys(have)}}})
 	case *raftv1.Operation_SetNodeRouting:
 		var on bool
 		if err := q.QueryRowContext(ctx, `SELECT node_routing FROM networks`).Scan(&on); err != nil {

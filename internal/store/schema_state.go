@@ -528,6 +528,10 @@ var stateMigrations = []Migration{
 	// other kinds of table schema changes") changes only the text of the schema. The rows stay as they are.
 	{Version: 12, Name: "device keys p256", Up: looserCheck("devices",
 		"CHECK (length(signing_pubkey) = 32)", "CHECK (length(signing_pubkey) IN (32, 65))")},
+	// Release 0.12 (plans/29, question 133): the step-up of the critical changes: any, or only a passkey.
+	{Version: 13, Name: "step-up policy", Up: execAll(
+		`ALTER TABLE networks ADD COLUMN step_up_critical TEXT NOT NULL DEFAULT 'any' CHECK (step_up_critical IN ('any', 'webauthn'))`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

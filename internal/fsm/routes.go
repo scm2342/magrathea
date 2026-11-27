@@ -292,6 +292,15 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 						d.name, d.login, nets, d.groups))
 				}
 			}
+		case *raftv1.Operation_SetAuthMethods:
+			out = append(out, "authentication methods: "+strings.Join(v.SetAuthMethods.GetMethods(), ", ")+
+				"; a method that is turned off loses the credentials of all users (plans/13)")
+		case *raftv1.Operation_SetStepUpCritical:
+			if v.SetStepUpCritical.GetPolicy() == StepUpWebAuthn {
+				out = append(out, "critical changes need a step-up with a passkey; each owner and admin needs a passkey")
+			} else {
+				out = append(out, "critical changes accept a step-up with the password and TOTP again")
+			}
 		case *raftv1.Operation_SetNodeRouting:
 			if v.SetNodeRouting.GetEnabled() {
 				out = append(out, "server nodes can be gateways and exit nodes: they forward the traffic of other hosts on "+

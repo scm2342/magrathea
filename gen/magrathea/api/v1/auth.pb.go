@@ -864,10 +864,14 @@ type WhoAmIResponse struct {
 	DeviceId       string                 `protobuf:"bytes,4,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	OsUser         string                 `protobuf:"bytes,5,opt,name=os_user,json=osUser,proto3" json:"os_user,omitempty"`
 	HasCredentials bool                   `protobuf:"varint,6,opt,name=has_credentials,json=hasCredentials,proto3" json:"has_credentials,omitempty"`
-	Session        *v1.Session            `protobuf:"bytes,7,opt,name=session,proto3" json:"session,omitempty"`                            // the session of the request, if any
-	NetworkName    string                 `protobuf:"bytes,8,opt,name=network_name,json=networkName,proto3" json:"network_name,omitempty"` // for example the account of the TOTP: <login>@<network>
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	Session        *v1.Session            `protobuf:"bytes,7,opt,name=session,proto3" json:"session,omitempty"`                                        // the session of the request, if any
+	NetworkName    string                 `protobuf:"bytes,8,opt,name=network_name,json=networkName,proto3" json:"network_name,omitempty"`             // for example the account of the TOTP: <login>@<network>
+	AuthMethods    []string               `protobuf:"bytes,9,rep,name=auth_methods,json=authMethods,proto3" json:"auth_methods,omitempty"`             // of the network (plans/13)
+	StepUpCritical string                 `protobuf:"bytes,10,opt,name=step_up_critical,json=stepUpCritical,proto3" json:"step_up_critical,omitempty"` // any or webauthn (question 133)
+	// The setting webauthn is possible and not set: each owner and admin has a passkey (question 133).
+	RecommendPasskeyStepUp bool `protobuf:"varint,11,opt,name=recommend_passkey_step_up,json=recommendPasskeyStepUp,proto3" json:"recommend_passkey_step_up,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *WhoAmIResponse) Reset() {
@@ -956,6 +960,27 @@ func (x *WhoAmIResponse) GetNetworkName() string {
 	return ""
 }
 
+func (x *WhoAmIResponse) GetAuthMethods() []string {
+	if x != nil {
+		return x.AuthMethods
+	}
+	return nil
+}
+
+func (x *WhoAmIResponse) GetStepUpCritical() string {
+	if x != nil {
+		return x.StepUpCritical
+	}
+	return ""
+}
+
+func (x *WhoAmIResponse) GetRecommendPasskeyStepUp() bool {
+	if x != nil {
+		return x.RecommendPasskeyStepUp
+	}
+	return false
+}
+
 var File_magrathea_api_v1_auth_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_auth_proto_rawDesc = "" +
@@ -1008,7 +1033,7 @@ const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	"\x16totp_confirmation_code\x18\x02 \x01(\tR\x14totpConfirmationCode\x12U\n" +
 	"\x15webauthn_registration\x18\x03 \x01(\v2 .magrathea.api.v1.WebAuthnResultR\x14webauthnRegistration\"\x1a\n" +
 	"\x18SetOwnCredentialResponse\"\x0f\n" +
-	"\rWhoAmIRequest\"\x8d\x02\n" +
+	"\rWhoAmIRequest\"\x95\x03\n" +
 	"\x0eWhoAmIResponse\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12\x14\n" +
@@ -1017,7 +1042,11 @@ const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	"\aos_user\x18\x05 \x01(\tR\x06osUser\x12'\n" +
 	"\x0fhas_credentials\x18\x06 \x01(\bR\x0ehasCredentials\x124\n" +
 	"\asession\x18\a \x01(\v2\x1a.magrathea.sign.v1.SessionR\asession\x12!\n" +
-	"\fnetwork_name\x18\b \x01(\tR\vnetworkName2\xe7\x05\n" +
+	"\fnetwork_name\x18\b \x01(\tR\vnetworkName\x12!\n" +
+	"\fauth_methods\x18\t \x03(\tR\vauthMethods\x12(\n" +
+	"\x10step_up_critical\x18\n" +
+	" \x01(\tR\x0estepUpCritical\x129\n" +
+	"\x19recommend_passkey_step_up\x18\v \x01(\bR\x16recommendPasskeyStepUp2\xe7\x05\n" +
 	"\vAuthService\x12i\n" +
 	"\x10GetCredentialKey\x12).magrathea.api.v1.GetCredentialKeyRequest\x1a*.magrathea.api.v1.GetCredentialKeyResponse\x12H\n" +
 	"\x05Login\x12\x1e.magrathea.api.v1.LoginRequest\x1a\x1f.magrathea.api.v1.LoginResponse\x12K\n" +

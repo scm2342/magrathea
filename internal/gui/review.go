@@ -2,9 +2,11 @@ package gui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -81,7 +83,16 @@ func needsStepUp(e *apiv1.Effects, who *apiv1.WhoAmIResponse, now time.Time) boo
 	if e.GetRiskClass() < apiv1.RiskClass_RISK_CLASS_MEDIUM {
 		return false
 	}
+	if passkeyOnly(e, who) && !slices.Contains(who.GetSession().GetStepUpAuth(), "webauthn") {
+		return true
+	}
 	return time.UnixMilli(who.GetSession().GetStepUpUntilMs()).Before(now.Add(30 * time.Second))
+}
+
+// passkeyOnly: the step-up of this change must be with a passkey (critical, auth.step_up.critical webauthn;
+// question 133).
+func passkeyOnly(e *apiv1.Effects, who *apiv1.WhoAmIResponse) bool {
+	return e.GetRiskClass() >= apiv1.RiskClass_RISK_CLASS_CRITICAL && who.GetStepUpCritical() == "webauthn"
 }
 
 type reviewPage struct {
@@ -89,6 +100,7 @@ type reviewPage struct {
 	Risk            string
 	Lines           []string
 	StepUp          bool
+	PasskeyOnly     bool // the step-up only with a passkey (question 133)
 	Done            *doneView
 }
 
@@ -146,7 +158,7 @@ func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageData, rv *review, status int) {
 	p := &reviewPage{ID: rv.id, Title: rv.title, Note: rv.note, Risk: admin.RiskName(rv.effects),
-		StepUp: !rv.noStepUp && needsStepUp(rv.effects, d.Who, s.o.Now())}
+		StepUp: !rv.noStepUp && needsStepUp(rv.effects, d.Who, s.o.Now()), PasskeyOnly: passkeyOnly(rv.effects, d.Who)}
 	lines := admin.ReviewLines(rv.effects)
 	for i, l := range lines {
 		if i > 0 { // the first line is the risk class
@@ -186,6 +198,9 @@ func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if !rv.noStepUp && needsStepUp(rv.effects, who, s.o.Now()) {
+			if passkeyOnly(rv.effects, who) {
+				return errors.New("this critical change needs a step-up with a passkey: \"Use a passkey and apply\"")
+			}
 			if err := s.b.StepUp(ctx, r.PostFormValue("password"), r.PostFormValue("code")); err != nil {
 				return fmt.Errorf("step-up: %w", err)
 			}

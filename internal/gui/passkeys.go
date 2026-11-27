@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -168,6 +169,9 @@ func (s *Server) webauthnFinish(w http.ResponseWriter, r *http.Request) {
 // ---- Account (plans/29): the credentials of the own user, the passkeys.
 
 type accountView struct {
+	Off         bool // passkeys are off in the network (auth.methods)
+	Recommend   bool // owner or admin: the step-up policy webauthn is possible (question 133)
+	Policy      string
 	StepUp      bool // the step-up of the session is valid
 	StepUpUntil string
 	Passkeys    []*apiv1.OwnCredential
@@ -181,7 +185,10 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login?next=/account", http.StatusSeeOther)
 		return
 	}
-	v := &accountView{}
+	v := &accountView{Off: !slices.Contains(d.Who.GetAuthMethods(), "webauthn"), Policy: d.Who.GetStepUpCritical(),
+		Recommend: d.Who.GetRecommendPasskeyStepUp() && slices.ContainsFunc(d.Who.GetRoles(), func(r string) bool {
+			return r == "owner" || r == "admin"
+		})}
 	now := s.o.Now()
 	if until := time.UnixMilli(d.Who.GetSession().GetStepUpUntilMs()); until.After(now.Add(30 * time.Second)) {
 		v.StepUp, v.StepUpUntil = true, until.Local().Format("15:04")

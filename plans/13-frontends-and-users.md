@@ -136,6 +136,16 @@ settings and "add device".
     log in or no step-up, and if no local `owner` could log in without the IdP (invariant, ADR-0026).
   - Methods that are not yet implemented (passkeys before Phase 6, OIDC before Phase 7) cannot be turned on.
   - Default: `password`, `totp`, `recovery` (and `webauthn` when it exists).
+  - Release 0.12 (plan 29, `magrathea admin auth methods`): `password` and `totp` stay on, because the first
+    credentials of a user need them (question 140); thus the invariant holds for each user who set credentials.
+    `recovery` and `webauthn` can be turned off. New networks have `webauthn`; a network of an older release gets
+    it with this change. The undo of a rollback exists only for an addition (the data of a method is gone).
+- **The step-up for critical changes** (question 133, `magrathea admin auth step-up-critical any|webauthn`, a
+  critical change set): with `webauthn`, the approval of a critical change set needs a session whose last login or
+  step-up was with a passkey (`Session.step_up_auth`). Magrathea refuses `webauthn` while an owner or admin has no
+  passkey, and refuses the removal of the last passkey of an owner or admin while it is on; the method `webauthn`
+  can only go after the setting is `any` again. The GUI and the TUI recommend `webauthn` to the owners and admins
+  when each of them has a passkey.
 
 Security keys in the TUI and the CLI: The binary has no cgo, and CTAP through USB HID usually needs cgo. Thus,
 the TUI and the CLI use password + TOTP. For a passkey or a security key, `magrathea login --webauthn` opens the

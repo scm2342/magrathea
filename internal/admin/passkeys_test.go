@@ -172,8 +172,17 @@ func TestPasskeys(t *testing.T) {
 	} else {
 		t.Logf("refused as expected: %v", err)
 	}
+	who, err := c.WhoAmI(ctx)
+	if err != nil || fmt.Sprint(who.GetAuthMethods()) != "[password recovery totp webauthn]" || who.GetStepUpCritical() != "any" ||
+		who.GetRecommendPasskeyStepUp() {
+		t.Fatalf("the auth settings of a new network: %v %q %v (%v)", who.GetAuthMethods(), who.GetStepUpCritical(),
+			who.GetRecommendPasskeyStepUp(), err)
+	}
 	if err := key.register(t, c, "key 1"); err != nil {
 		t.Fatalf("register: %v", err)
+	}
+	if who, _ := c.WhoAmI(ctx); !who.GetRecommendPasskeyStepUp() {
+		t.Fatal("the owner has a passkey: the recommendation of question 133")
 	}
 	creds, err := c.OwnCredentials(ctx)
 	if err != nil {
@@ -197,7 +206,7 @@ func TestPasskeys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("passkey login: %v", err)
 	}
-	who, err := c.WhoAmI(ctx)
+	who, err = c.WhoAmI(ctx)
 	if err != nil || fmt.Sprint(who.GetSession().GetAuth()) != "[webauthn]" || who.GetLogin() != "alice" {
 		t.Fatalf("session after the passkey login: %v %v", who.GetSession(), err)
 	}
@@ -230,6 +239,9 @@ func TestPasskeys(t *testing.T) {
 	}
 	if err := c.StepUpWebAuthn(ctx, ch, key.get(t, opt, guiOrigin)); err != nil {
 		t.Fatalf("step-up with the passkey: %v", err)
+	}
+	if who, _ := c.WhoAmI(ctx); fmt.Sprint(who.GetSession().GetStepUpAuth()) != "[webauthn]" {
+		t.Fatalf("the factors of the step-up: %v", who.GetSession().GetStepUpAuth())
 	}
 	tampered := proto.Clone(ch).(*signv1.Signed)
 	tampered.Body = append([]byte{}, tampered.Body...)

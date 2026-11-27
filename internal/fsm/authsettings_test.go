@@ -1,0 +1,89 @@
+package fsm
+
+import (
+	"testing"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+)
+
+// TestAuthSettings: the methods of the network and the step-up for critical changes (release 0.12; plans/13,
+// questions 133 and 140).
+func TestAuthSettings(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	mustApply(t, n.apply(n.credential(nil, nil, "password", "totp", "recovery")))
+	passkeySession := func(s *signv1.Session) { s.StepUpAuth = []string{"webauthn"} }
+	change := func(o any, edit func(*signv1.Session)) []byte {
+		return n.changeSetV2(n.owner, ops(o), v2{stepUp: true, editSession: edit})
+	}
+	// refused: Preview refuses the operation too; the placeholder effects let the FSM decide at apply time.
+	refused := func(o any, edit func(*signv1.Session)) []byte {
+		return n.changeSetV2(n.owner, ops(o), v2{stepUp: true, editSession: edit, effects: make([]byte, 32)})
+	}
+	methods := func() string {
+		ms, err := column(ctx, n.db, `SELECT method FROM network_auth_methods ORDER BY method`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return joinStrings(ms)
+	}
+	count := func(typ string) int {
+		var c int
+		if err := n.db.QueryRow(`SELECT count(*) FROM credentials WHERE type = ?`, typ).Scan(&c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+
+	// The methods: password and totp stay; no unknown method; a method that goes loses its data.
+	wantReject(t, n.apply(refused(&raftv1.SetAuthMethods{Methods: []string{"password", "webauthn"}}, nil)), "password and totp stay on")
+	wantReject(t, n.apply(refused(&raftv1.SetAuthMethods{Methods: []string{"password", "totp", "oidc"}}, nil)), "unknown")
+	mustApply(t, n.apply(change(&raftv1.SetAuthMethods{Methods: []string{"password", "totp"}}, nil)))
+	if methods() != "password,totp" || count("recovery") != 0 || count("password") != 1 {
+		t.Fatalf("after the removal of recovery: %s, %d recovery records", methods(), count("recovery"))
+	}
+	var undo []byte
+	if err := n.db.QueryRow(`SELECT undo FROM revisions ORDER BY number DESC LIMIT 1`).Scan(&undo); err != nil || undo != nil {
+		t.Errorf("the removal of a method has an undo (%v)", err)
+	}
+
+	// The step-up policy webauthn needs the method and a passkey of each owner and admin.
+	wantReject(t, n.apply(refused(&raftv1.SetStepUpCritical{Policy: StepUpWebAuthn}, nil)), "passkeys are off")
+	mustApply(t, n.apply(change(&raftv1.SetAuthMethods{Methods: []string{"password", "totp", "webauthn"}}, nil)))
+	if u := n.lastUndo(); len(u) != 1 || joinStrings(u[0].GetSetAuthMethods().GetMethods()) != "password,totp" {
+		t.Errorf("the undo of an addition: %v", u)
+	}
+	wantReject(t, n.apply(refused(&raftv1.SetStepUpCritical{Policy: StepUpWebAuthn}, nil)), "have no passkey yet: alice")
+	wantReject(t, n.apply(refused(&raftv1.SetStepUpCritical{Policy: "pin"}, nil)), "any or webauthn")
+	mustApply(t, n.apply(n.credential(n.session(nil, nil), nil, "webauthn")))
+	mustApply(t, n.apply(change(&raftv1.SetStepUpCritical{Policy: StepUpWebAuthn}, nil)))
+
+	// Now a critical change needs a step-up with a passkey: also the change back to any.
+	wantReject(t, n.apply(change(&raftv1.SetStepUpCritical{Policy: StepUpAny}, nil)), "step-up with a passkey")
+	wantReject(t, n.apply(refused(&raftv1.SetAuthMethods{Methods: []string{"password", "totp"}}, passkeySession)), "set it to any first")
+	// The last passkey of the owner stays.
+	var pk string
+	if err := n.db.QueryRow(`SELECT id FROM credentials WHERE type = 'webauthn'`).Scan(&pk); err != nil {
+		t.Fatal(err)
+	}
+	wantReject(t, n.apply(n.credential(n.session(nil, nil), func(c *raftv1.CredentialChange) { c.RemoveIds = []string{pk} })), "last passkey")
+	// A change that is not critical needs no passkey.
+	mustApply(t, n.apply(change(n.group("ops"), nil)))
+	mustApply(t, n.apply(change(&raftv1.SetStepUpCritical{Policy: StepUpAny}, passkeySession)))
+	mustApply(t, n.apply(n.credential(n.session(nil, nil), func(c *raftv1.CredentialChange) { c.RemoveIds = []string{pk} })))
+	if count("webauthn") != 0 {
+		t.Fatal("the passkey was not removed")
+	}
+}
+
+func joinStrings(l []string) string {
+	out := ""
+	for i, s := range l {
+		if i > 0 {
+			out += ","
+		}
+		out += s
+	}
+	return out
+}

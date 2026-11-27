@@ -186,6 +186,10 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetNodeRouting{SetNodeRouting: v}}
 		case *raftv1.SetNodeStrictOutbound:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetNodeStrictOutbound{SetNodeStrictOutbound: v}}
+		case *raftv1.SetAuthMethods:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetAuthMethods{SetAuthMethods: v}}
+		case *raftv1.SetStepUpCritical:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetStepUpCritical{SetStepUpCritical: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

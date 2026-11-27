@@ -33,6 +33,10 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   node groups <node> [<group> …]      the groups of a server node (the complete list; plan 26)
   node strict-outbound <node> on|off  outbound rules of the node only to the hosts that accept it (plan 26)
   node routing on|off                 server nodes can be gateways and exit nodes (plan 27; on: critical)
+  auth show                           the authentication methods and the step-up for critical changes
+  auth methods <method> …             the methods: password totp [recovery] [webauthn] (critical; a method that is
+                                      turned off loses the credentials of all users)
+  auth step-up-critical any|webauthn  webauthn: critical changes need a step-up with a passkey (critical)
   node add [-nonvoter] [-root-key <file>] <request file>
                                       add a server node (critical; the request comes from magrathea server prepare-join)
   node promote|demote|remove [-root-key <file>] <name>
@@ -381,6 +385,29 @@ func adminCommand(ctx context.Context, c *admin.Client, noun, verb string, args 
 		}
 		fmt.Fprintln(stdout, text)
 		return nil
+	case "auth show":
+		who, err := c.WhoAmI(ctx)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Methods: %s\nStep-up for critical changes: %s\n", strings.Join(who.GetAuthMethods(), " "),
+			who.GetStepUpCritical())
+		if who.GetRecommendPasskeyStepUp() {
+			fmt.Fprintln(stdout, "Each owner and admin has a passkey: magrathea admin auth step-up-critical webauthn")
+		}
+		return nil
+	case "auth methods":
+		// plans/13: password and totp stay on (question 140); critical.
+		if len(args) == 0 {
+			return errUsage
+		}
+		return applied(c.Submit(ctx, admin.Op(&raftv1.SetAuthMethods{Methods: args})))
+	case "auth step-up-critical":
+		// question 133; critical.
+		if len(args) != 1 || (args[0] != "any" && args[0] != "webauthn") {
+			return errUsage
+		}
+		return applied(c.Submit(ctx, admin.Op(&raftv1.SetStepUpCritical{Policy: args[0]})))
 	case "node routing":
 		// The gate: server nodes can be gateways and exit nodes (plan 27, ADR-0038); on is critical.
 		if len(args) != 1 || (args[0] != "on" && args[0] != "off") {

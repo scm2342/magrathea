@@ -121,6 +121,7 @@ message Session {
   int64 expires_ms = 8;
   repeated string auth = 9; // password, totp, webauthn, oidc
   int64 step_up_until_ms = 10;
+  repeated string step_up_auth = 11; // the factors of the last login or step-up (release 0.12, question 133)
 }
 
 // Key rotation (plans/16). Signed by the old and the new signing key (purpose "rotate").

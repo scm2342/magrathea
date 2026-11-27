@@ -3,6 +3,11 @@
 {{with .Page}}
 <h1>Account</h1>
 <h2>Passkeys</h2>
+{{if .Off}}<p class="warn">Passkeys are off in this network. An owner or admin can turn them on:
+<code>magrathea admin auth methods password totp recovery webauthn</code></p>{{end}}
+{{if .Recommend}}<p class="notice">Each owner and admin has a passkey. Critical changes can then need a step-up with a
+passkey: <code>magrathea admin auth step-up-critical webauthn</code> (a critical change).</p>{{end}}
+{{if eq .Policy "webauthn"}}<p class="dim">Critical changes need a step-up with a passkey.</p>{{end}}
 <p class="dim">A passkey (a security key, or the passkey of a password manager) with a PIN or a fingerprint is a
 login alone, and a step-up. The password and TOTP stay as the fallback.</p>
 {{if .Passkeys}}

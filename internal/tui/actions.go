@@ -132,6 +132,13 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.notice = "Cancelled; nothing changed."
 		m.endPolicyEdit()
 	case "y":
+		if !r.noStep && r.effects.GetRiskClass() >= apiv1.RiskClass_RISK_CLASS_CRITICAL &&
+			m.data.who.GetStepUpCritical() == "webauthn" &&
+			!slices.Contains(m.data.who.GetSession().GetStepUpAuth(), "webauthn") {
+			// question 133: the TUI has no passkeys (no cgo); the GUI or magrathea login -webauthn does the step-up.
+			r.err = "this critical change needs a step-up with a passkey: run magrathea login -webauthn (or use magrathea gui), then y again"
+			return m, nil
+		}
 		if !r.noStep && m.needsStepUp(r.effects) {
 			r.stepUp = newLoginForm(m.data.who.GetLogin())
 			r.stepUp.stepUp = true

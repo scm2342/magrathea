@@ -136,6 +136,12 @@ func (m *model) deviceView() []string {
 			out = append(out, "  kill switch on: no traffic outside the tunnel")
 		}
 	}
+	if w := m.data.who; w.GetRecommendPasskeyStepUp() && slices.ContainsFunc(w.GetRoles(), func(r string) bool {
+		return r == "owner" || r == "admin"
+	}) {
+		out = append(out, "", stWarn.Render("Each owner and admin has a passkey: critical changes can need a step-up with a passkey: "+
+			"magrathea admin auth step-up-critical webauthn (question 133)"))
+	}
 	out = append(out, "", stHeader.Render("Nebula"))
 	if !st.GetNebulaRunning() {
 		return append(out, stErr.Render("  not reachable: "+st.GetNebulaError()))

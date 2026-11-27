@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -304,7 +305,7 @@ func (a *authService) Login(ctx context.Context, req *connect.Request[apiv1.Logi
 	}
 	signed, err := a.issue(&signv1.Session{Version: 1, SessionId: id, UserId: userID, DeviceId: d.id, OsUser: d.osUser,
 		IssuerNodeId: a.s.cfg.NodeID, IssuedMs: now.UnixMilli(), ExpiresMs: now.Add(SessionLifetime).UnixMilli(),
-		Auth: auth, StepUpUntilMs: now.Add(StepUpLifetime).UnixMilli()})
+		Auth: auth, StepUpUntilMs: now.Add(StepUpLifetime).UnixMilli(), StepUpAuth: auth})
 	if err != nil {
 		return nil, err
 	}
@@ -341,7 +342,8 @@ func (a *authService) StepUp(ctx context.Context, req *connect.Request[apiv1.Ste
 			return []string{"webauthn"}, a.verifyAssertion(ctx, ch, data, w.GetResponse())
 		}
 	}
-	if _, err := a.limited(ctx, sess.GetUserId(), sourceKey(req.Peer().Addr), check); err != nil {
+	factors, err := a.limited(ctx, sess.GetUserId(), sourceKey(req.Peer().Addr), check)
+	if err != nil {
 		if connect.CodeOf(err) != connect.CodeResourceExhausted {
 			a.s.audit(ctx, sess.GetUserId(), auditStepUpFailed, sess.GetSessionId(), map[string]any{
 				"source": req.Peer().Addr, "error": errText(err)})
@@ -351,6 +353,7 @@ func (a *authService) StepUp(ctx context.Context, req *connect.Request[apiv1.Ste
 	next := proto.Clone(sess).(*signv1.Session)
 	next.IssuerNodeId = a.s.cfg.NodeID
 	next.StepUpUntilMs = a.s.cfg.Now().Add(StepUpLifetime).UnixMilli()
+	next.StepUpAuth = factors // question 133: the factors of this step-up
 	signed, err := a.issue(next)
 	if err != nil {
 		return nil, err
@@ -459,6 +462,9 @@ func (a *authService) WhoAmI(ctx context.Context, _ *connect.Request[apiv1.WhoAm
 	resp := &apiv1.WhoAmIResponse{DeviceId: d.id, OsUser: d.osUser, Session: sessionFrom(ctx)}
 	if n, err := a.s.network(ctx); err == nil {
 		resp.NetworkName = n.name
+		if err := a.authSettings(ctx, n.id, resp); err != nil {
+			return nil, err
+		}
 	}
 	user := ""
 	if resp.Session != nil {
@@ -484,4 +490,23 @@ func (a *authService) WhoAmI(ctx context.Context, _ *connect.Request[apiv1.WhoAm
 		resp.Roles = roles
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// authSettings fills the methods of the network, the step-up policy and the recommendation of question 133: the
+// policy webauthn is possible (the method is on, each active owner and admin has a passkey) and not set.
+func (a *authService) authSettings(ctx context.Context, networkID string, resp *apiv1.WhoAmIResponse) error {
+	methods, err := column(ctx, a.s.cfg.State, `SELECT method FROM network_auth_methods WHERE network_id = ? ORDER BY method`, networkID)
+	if err != nil {
+		return err
+	}
+	resp.AuthMethods = methods
+	var lack int
+	if err := a.s.cfg.State.QueryRowContext(ctx, `SELECT step_up_critical, (SELECT count(*) FROM users u WHERE u.network_id = n.id
+		AND u.state = 'active' AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role IN ('owner', 'admin'))
+		AND NOT EXISTS (SELECT 1 FROM credentials c WHERE c.user_id = u.id AND c.type = 'webauthn'))
+		FROM networks n WHERE n.id = ?`, networkID).Scan(&resp.StepUpCritical, &lack); err != nil {
+		return err
+	}
+	resp.RecommendPasskeyStepUp = resp.StepUpCritical == "any" && lack == 0 && slices.Contains(methods, "webauthn")
+	return nil
 }

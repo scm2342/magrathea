@@ -183,6 +183,23 @@ func applySetOwnCredential(ctx context.Context, a *apply) error {
 			return reject("no passkey %q of this user", id)
 		}
 	}
+	if len(c.GetRemoveIds()) > 0 && !types["webauthn"] {
+		// The last passkey of an owner or admin stays while critical changes need it (question 133).
+		policy, err := stepUpPolicy(ctx, a.tx, net.id)
+		if err != nil {
+			return err
+		}
+		if policy == StepUpWebAuthn {
+			lack, err := adminsWithoutPasskey(ctx, a.tx, net.id)
+			if err != nil {
+				return err
+			}
+			if len(lack) > 0 {
+				return reject("the last passkey of an owner or admin stays while critical changes need a passkey (%s)",
+					strings.Join(lack, ", "))
+			}
+		}
+	}
 	for _, r := range c.GetRecords() {
 		if r.GetType() == "webauthn" { // added, not replaced
 			var n int

@@ -859,6 +859,10 @@ TUI:
   or a fingerprint (user verification) is a login alone ("Log in with a passkey") and a step-up ("Use a passkey" on
   the review page). The password and TOTP stay as the fallback. Passkeys need the address `http://localhost:<port>`
   of the GUI (the RP ID is `localhost`), and the method `webauthn` in the network (the default of new networks).
+- An owner or admin turns passkeys on in a network of an older release with `magrathea admin auth methods password
+  totp recovery webauthn` (critical; `magrathea admin auth show` shows the setting). When each owner and admin has a
+  passkey, `magrathea admin auth step-up-critical webauthn` (critical) makes the critical changes need a step-up
+  with a passkey; the GUI then offers only the passkey for them, and the TUI asks for `magrathea login -webauthn`.
 - `magrathea login -webauthn` logs in with a passkey from a terminal: it opens the login page of the GUI in the
   browser (`-no-browser`: it only prints the link) and stops after the login. The CLI, the TUI and the GUI then use
   this session.

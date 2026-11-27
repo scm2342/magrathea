@@ -809,3 +809,26 @@ func TestGroupUsers(t *testing.T) {
 		t.Fatalf("operations %v", f.prepared)
 	}
 }
+
+// TestPasskeyOnlyCritical: under auth.step_up.critical webauthn, the TUI does not ask for the password of a critical
+// change: it names magrathea login -webauthn (question 133; the TUI has no passkeys).
+func TestPasskeyOnlyCritical(t *testing.T) {
+	f := adminFake(t)
+	f.who.StepUpCritical = "webauthn"
+	f.risk = apiv1.RiskClass_RISK_CLASS_CRITICAL
+	m := loggedIn(t, f)
+	keys(t, m, "2", "j", "R")
+	wantScreen(t, m, "Revoke device laptop", "Review: risk critical")
+	keys(t, m, "y")
+	wantScreen(t, m, "needs a step-up with a passkey: run magrathea login -webauthn")
+	if f.submits != 0 || f.stepUps != 0 {
+		t.Fatalf("%d submits, %d step-ups", f.submits, f.stepUps)
+	}
+	f.session.StepUpAuth = []string{"webauthn"} // after magrathea login -webauthn
+	keys(t, m, "r")
+	keys(t, m, "R", "y")
+	wantScreen(t, m, "Revoke device laptop: applied")
+	if f.submits != 1 {
+		t.Fatalf("%d submits", f.submits)
+	}
+}

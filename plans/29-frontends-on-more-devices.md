@@ -139,7 +139,11 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
   result on each node); `ListOwnCredentials` gives the names of the passkeys.
 - 0.12b: the GUI (Account, the passkey login, the step-up with a passkey), `magrathea login -webauthn`, the VM test.
   Done; the GUI drops a session that the node refuses (for example after `magrathea logout` in a terminal).
-- 0.12c: `auth.step_up.critical` (question 133), the documentation, release 0.12.0.
+- 0.12c: `auth.step_up.critical` (question 133), the documentation, release 0.12.0. Done: the operations
+  `SetAuthMethods` and `SetStepUpCritical` (critical; plan 13 has the rules: password and totp stay on), state
+  migration 13, `Session.step_up_auth`, the check in the approval of a critical change set, `WhoAmI` with the
+  methods, the policy and the recommendation; the GUI offers only the passkey step-up for such a change; the TUI
+  names `magrathea login -webauthn`.
 
 ## Later releases
 

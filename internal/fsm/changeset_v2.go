@@ -197,6 +197,11 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	if _, err := a.tx.ExecContext(ctx, `SAVEPOINT settle`); err != nil {
 		return settleWaiting, nil, err
 	}
+	// The step-up policy before the change (question 133): a change that turns it off needs it too.
+	policy, err := stepUpPolicy(ctx, a.tx, in.net.id)
+	if err != nil {
+		return settleWaiting, nil, err
+	}
 	c := &changeSet{apply: a, net: in.net, id: in.cs.GetId(), author: in.author, roles: roles, now: now, revision: in.current + 1}
 	rv, undo, reversible, err := c.runOperations(ctx, in.cs.GetOperations())
 	if err != nil {
@@ -220,6 +225,12 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 				return settleWaiting, nil, reject("approval %d: risk %v needs a step-up: %s", i, rv.Risk, r.reason)
 			}
 			return settleWaiting, nil, err
+		}
+		if rv.Risk >= RiskCritical && policy == StepUpWebAuthn {
+			if err := passkeyStepUp(ap.body.GetSession()); err != nil {
+				r := asRejection(err)
+				return settleWaiting, nil, reject("approval %d: %s", i, r.reason)
+			}
 		}
 	}
 	// A change set applies only with the approval of its author (plans/22: a proposal without approvals waits for

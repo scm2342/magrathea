@@ -916,6 +916,7 @@ type Session struct {
 	ExpiresMs     int64                  `protobuf:"varint,8,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
 	Auth          []string               `protobuf:"bytes,9,rep,name=auth,proto3" json:"auth,omitempty"` // password, totp, webauthn, oidc
 	StepUpUntilMs int64                  `protobuf:"varint,10,opt,name=step_up_until_ms,json=stepUpUntilMs,proto3" json:"step_up_until_ms,omitempty"`
+	StepUpAuth    []string               `protobuf:"bytes,11,rep,name=step_up_auth,json=stepUpAuth,proto3" json:"step_up_auth,omitempty"` // the factors of the last login or step-up (release 0.12, question 133)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1018,6 +1019,13 @@ func (x *Session) GetStepUpUntilMs() int64 {
 		return x.StepUpUntilMs
 	}
 	return 0
+}
+
+func (x *Session) GetStepUpAuth() []string {
+	if x != nil {
+		return x.StepUpAuth
+	}
+	return nil
 }
 
 // Key rotation (plans/16). Signed by the old and the new signing key (purpose "rotate").
@@ -1193,7 +1201,7 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x0eissuer_node_id\x18\a \x01(\tR\fissuerNodeId\x12\x1d\n" +
 	"\n" +
 	"expires_ms\x18\b \x01(\x03R\texpiresMs\x12\x18\n" +
-	"\asession\x18\t \x01(\fR\asession\"\xb0\x02\n" +
+	"\asession\x18\t \x01(\fR\asession\"\xd2\x02\n" +
 	"\aSession\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +
@@ -1207,7 +1215,9 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"expires_ms\x18\b \x01(\x03R\texpiresMs\x12\x12\n" +
 	"\x04auth\x18\t \x03(\tR\x04auth\x12'\n" +
 	"\x10step_up_until_ms\x18\n" +
-	" \x01(\x03R\rstepUpUntilMs\"\xd9\x01\n" +
+	" \x01(\x03R\rstepUpUntilMs\x12 \n" +
+	"\fstep_up_auth\x18\v \x03(\tR\n" +
+	"stepUpAuth\"\xd9\x01\n" +
 	"\x10RotateDeviceKeys\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1b\n" +
