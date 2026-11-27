@@ -131,8 +131,8 @@ must contain this CIDR (`unsafe_networks`, in v1 `subnets`). Magrathea uses this
     `listen.so_mark`. The agent makes a route table with the default route through the tunnel, and the rules
     `table main suppress_prefixlength 0` and `not fwmark <mark> lookup <table>`. Without the mark rule, the
     traffic of Nebula goes into the tunnel, and the full overlay stops.
-  - Android: `VpnService.protect()` on the Nebula UDP socket (all API levels; `mobile_nebula` uses it), or
-    `excludeRoute` (API 33 or later), or app exclusion.
+  - Android (verified, spike exit-node): app exclusion (`addDisallowedApplication` of the own package). Nebula
+    has no hook for `VpnService.protect()` on its UDP socket.
   - Phase 0 must verify a method for each platform.
 - **LAN access**: Setting "allow local network" (default: on). The local network does not go through the exit
   node. Thus, printers and similar devices continue to operate.

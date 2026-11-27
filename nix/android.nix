@@ -147,6 +147,18 @@
           '';
         };
 
+        # The verifier of the spike keys: the signature check of internal/sign for P-256.
+        spikeVerify = pkgs.stdenv.mkDerivation {
+          name = "spike-android-verify";
+          src = ../spikes/android;
+          nativeBuildInputs = [ go ];
+          buildPhase = ''
+            export HOME=$TMPDIR GOMODCACHE=${spikeModules} GOFLAGS=-mod=mod GOPROXY=off GOTOOLCHAIN=local
+            go build -o verify-bin ./verify
+          '';
+          installPhase = "install -D verify-bin $out/bin/verify";
+        };
+
         # The emulator test of the spike: the emulator (KVM) runs the app; Nebula in the app reaches the lighthouse on
         # the build host through the VPN (the lighthouse answers pings with a disabled TUN).
         spikeEmulator = pkgs.runCommand "spike-android-emulator"
@@ -172,18 +184,42 @@
             done
             echo "booted after $i s"
             $adb install ${spikeApk}/spike.apk
+
+            # The spike keys: a P-256 key in the Keystore signs; Go verifies it as internal/sign does.
+            $adb shell am start -n io.github.scm2342.magrathea.spike/.KeysActivity
+            for i in $(seq 60); do
+              $adb logcat -d -s MagratheaKeys | grep -q "done" && break
+              sleep 1
+            done
+            $adb logcat -d -s MagratheaKeys | tee keys.log
+            line=$(grep -o "pub=.*" keys.log | head -n 1)
+            pub=$(echo "$line" | sed 's/^pub=\([^ ]*\) sig=.*/\1/')
+            sig=$(echo "$line" | sed 's/.* sig=\([^ ]*\) msg=.*/\1/')
+            msg=$(echo "$line" | sed 's/.* msg=\([^ ]*\).*/\1/' | tr -d '\r')
+            ${spikeVerify}/bin/verify "$pub" "$sig" "$msg"
+            grep -q "exportable=false" keys.log
+            grep -q "wrap=true" keys.log
+
+            # The exit node: the default route into the tunnel, the app outside the VPN (no routing loop).
             $adb shell appops set io.github.scm2342.magrathea.spike ACTIVATE_VPN allow
-            $adb shell am start -n io.github.scm2342.magrathea.spike/.MainActivity
+            $adb shell am start -n io.github.scm2342.magrathea.spike/.MainActivity --es mode full
             ok=0
             for i in $(seq 60); do
               if $adb shell ping -c 1 -W 2 10.99.0.1; then ok=1; break; fi
               sleep 2
             done
-            $adb logcat -d -s MagratheaSpike GoLog '*:E' | tail -n 80 || true
-            echo "===== lighthouse ====="; cat lighthouse.log | tail -n 30
-            $adb emu kill || true
-            [ $ok = 1 ] || { echo "the overlay ping failed"; cat emulator.log | tail -n 40; exit 1; }
-            echo "the overlay ping through the VPN of the app succeeded" | tee $out
+            # The default route catches the traffic of the shell: the underlay host is not reachable now.
+            underlay=0
+            if timeout 30 $adb shell ping -c 2 -W 2 10.0.2.2; then underlay=1; fi
+            timeout 30 $adb logcat -d -s MagratheaSpike GoLog '*:E' | tail -n 80 || true
+            timeout 30 $adb logcat -d -s MagratheaSpike | grep "vpn mode" > mode.log || true
+            echo "===== lighthouse ====="; tail -n 30 lighthouse.log
+            timeout 30 $adb emu kill || true
+            [ $ok = 1 ] || { echo "the overlay ping failed"; tail -n 40 emulator.log; exit 1; }
+            [ $underlay = 0 ] || { echo "the default route is not in the tunnel"; exit 1; }
+            grep "vpn mode full" mode.log
+            echo "keys: the Keystore signature is valid, the X25519 key is wrapped" | tee $out
+            echo "full tunnel: the overlay ping succeeds, the underlay goes into the tunnel, no routing loop" | tee -a $out
           '';
       in
       {
@@ -191,6 +227,7 @@
         packages.spike-android-aar = spikeAar;
         packages.spike-android-apk = spikeApk;
         packages.spike-android-emulator = spikeEmulator;
+        packages.spike-android-verify = spikeVerify;
       }
     );
 }

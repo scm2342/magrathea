@@ -39,12 +39,12 @@ nix build .#spike-readopt        # throwaway spike programs (spikes/, nix/spikes
 | gateway | `unsafe_routes` with `local_cidr` rules; more than one gateway for each route | **done**: operates ([report](routing.md)) | `spike-routing` |
 | resolved | Per-link DNS of systemd-resolved on the Nebula interface; which privilege sets it (plan 21) | **done**: works; needs root or polkit ([report](resolved.md)) | `spike-resolved` |
 | raftcluster | Raft between nodes over mutual TLS on the API port (ALPN), partitions, recovery, snapshot (plan 23) | **done**: works ([report](raftcluster.md)) | `spikes/raftcluster` (go test) |
-| exit-node | Exit node on Linux and Android without routing loops | **Linux done** ([report](routing.md)); Android with gomobile | `spike-routing` |
+| exit-node | Exit node on Linux and Android without routing loops | **done**: Linux ([report](routing.md)); Android with `addDisallowedApplication` ([report](exit-node-android.md)) | `spike-routing`, `spike-android-emulator` |
 | cross | Static builds without cgo for all targets | **done**: agent everywhere ([report](cross-sqlite.md)) | `spikes/xbuild/matrix.sh` |
 | sqlite | Platforms of `modernc.org/sqlite` and `raft-boltdb` for `magrathea server` | **done**: use raft-wal; no server on mips, NetBSD arm64 ([report](cross-sqlite.md)) | `spikes/xbuild` |
 | mcp-tls | Do MCP clients accept Streamable HTTP with a certificate that browsers do not trust? | open | |
 | intent-url | "Continue in app" intent URL in the main Android browsers | open | |
-| keys | X25519 Nebula key and a separate signing key in the keystores (Android Keystore, TPM) | open | |
+| keys | X25519 Nebula key and a separate signing key in the keystores (Android Keystore, TPM) | **Android done** (2026-11-27): compatible with `internal/sign` ([report](keys.md)); TPM open | `spike-android-emulator` |
 
 ## Findings so far
 

@@ -17,12 +17,20 @@ public class SpikeVpn extends VpnService {
         new Thread(() -> {
             try {
                 String config = asset("config.yml");
-                ParcelFileDescriptor tun = new Builder()
+                String mode = intent != null && intent.getStringExtra("mode") != null ? intent.getStringExtra("mode") : "split";
+                Builder b = new Builder()
                         .setSession("magrathea-spike")
                         .addAddress("10.99.0.2", 24)
                         .addRoute("10.99.0.0", 24)
-                        .setMtu(1300)
-                        .establish();
+                        .setMtu(1300);
+                if (mode.equals("full")) {
+                    // The exit node (plan 10): the default route into the tunnel. The sockets of this app (the Nebula
+                    // UDP socket) do not use the VPN: no routing loop. Nebula has no hook for protect().
+                    b.addRoute("0.0.0.0", 0);
+                    b.addDisallowedApplication(getPackageName());
+                }
+                ParcelFileDescriptor tun = b.establish();
+                Log.i(TAG, "vpn mode " + mode);
                 core.Core.start(tun.detachFd(), config);
                 Log.i(TAG, "nebula started");
             } catch (Exception e) {

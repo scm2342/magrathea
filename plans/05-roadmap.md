@@ -202,7 +202,7 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 ## Phase 5 – Android client
 - Plan 28, ADR-0039 (questions 124 to 129): release 0.10 is the client only; Android 13 (API 33) and later; the
   signing key in the Keystore (P-256); the emulator test in `check`; application ID `io.github.scm2342.magrathea`.
-- Spikes first: gomobile build of the Nebula core; exit node with `VpnService.protect()`; the signing key in the
+- Spikes first: gomobile build of the Nebula core; exit node on Android (done: app exclusion); the signing key in the
   Android Keystore (refer to `plans/spikes/README.md`).
 - Kotlin/Compose app with a gomobile core (Go client library): join with a file or an `MGJ1:` QR code.
   VpnService, automatic renewal.

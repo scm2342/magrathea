@@ -18,13 +18,13 @@ public class MainActivity extends Activity {
             startActivityForResult(consent, 0);
             return;
         }
-        startService(new Intent(this, SpikeVpn.class));
+        startService(new Intent(this, SpikeVpn.class).putExtra("mode", getIntent().getStringExtra("mode")));
     }
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         if (result == RESULT_OK) {
-            startService(new Intent(this, SpikeVpn.class));
+            startService(new Intent(this, SpikeVpn.class).putExtra("mode", getIntent().getStringExtra("mode")));
         }
     }
 }

@@ -10,6 +10,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".KeysActivity" android:exported="true" />
         <service android:name=".SpikeVpn" android:exported="false"
             android:permission="android.permission.BIND_VPN_SERVICE">
             <intent-filter>
