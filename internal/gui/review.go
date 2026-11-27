@@ -1,0 +1,254 @@
+package gui
+
+import (
+	"context"
+	"fmt"
+	"html/template"
+	"net/http"
+	"strings"
+	"time"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/admin"
+	"rsc.io/qr"
+)
+
+// addDeviceValid is the validity of an "add device" token (plans/20).
+const addDeviceValid = 24 * time.Hour
+
+// reviewLife is the time that a prepared review waits for the confirmation.
+const reviewLife = 15 * time.Minute
+
+// review is a change after the review of the node and before the signature (plans/19, plans/29): the review page
+// shows the effects; the confirmation signs (with a step-up if the risk class needs one).
+type review struct {
+	id, title, note string
+	back            string // the page after the review
+	effects         *apiv1.Effects
+	run             func(ctx context.Context) (result, error)
+	created         time.Time
+	done            *result // after the confirmation: the result (the join text of "add device")
+}
+
+// result is the result of a review: the notice, or the join text of "add device".
+type result struct {
+	notice   string
+	joinText string
+	mode     string
+}
+
+func (s *Server) addReview(rv *review) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.o.Now()
+	for id, old := range s.reviews {
+		if now.Sub(old.created) > reviewLife {
+			delete(s.reviews, id)
+		}
+	}
+	rv.id, rv.created = randomToken()[:16], now
+	s.reviews[rv.id] = rv
+	return rv.id
+}
+
+func (s *Server) getReview(id string) *review {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rv := s.reviews[id]
+	if rv == nil || s.o.Now().Sub(rv.created) > reviewLife {
+		return nil
+	}
+	return rv
+}
+
+// doneOf reads the result of the review under the lock.
+func (s *Server) doneOf(rv *review) *result {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return rv.done
+}
+
+func (s *Server) dropReview(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.reviews, id)
+}
+
+// needsStepUp: a change of class medium or higher needs a valid step-up (plans/19), with a margin, so that the
+// step-up is still valid when the node applies the change set (as the TUI).
+func needsStepUp(e *apiv1.Effects, who *apiv1.WhoAmIResponse, now time.Time) bool {
+	if e.GetRiskClass() < apiv1.RiskClass_RISK_CLASS_MEDIUM {
+		return false
+	}
+	return time.UnixMilli(who.GetSession().GetStepUpUntilMs()).Before(now.Add(30 * time.Second))
+}
+
+type reviewPage struct {
+	ID, Title, Note string
+	Risk            string
+	Lines           []string
+	StepUp          bool
+	Done            *doneView
+}
+
+type doneView struct {
+	Notice, JoinText, Mode string
+	QR                     template.HTML
+}
+
+func (s *Server) addDevicePost(w http.ResponseWriter, r *http.Request) {
+	var effects *apiv1.Effects
+	var mode string
+	var create func(context.Context) (string, error)
+	var login string
+	err := s.do(r, func(ctx context.Context) (err error) {
+		who, err := s.b.WhoAmI(ctx)
+		if err != nil || who.GetSession() == nil {
+			return errNoLogin
+		}
+		login = who.GetLogin()
+		effects, mode, create, err = s.b.PrepareAddDevice(ctx, addDeviceValid)
+		return err
+	})
+	if err == errNoLogin {
+		http.Redirect(w, r, "/login?next=/device", http.StatusSeeOther)
+		return
+	}
+	if err != nil {
+		redirect(w, r, "/device", "Add a device: "+err.Error())
+		return
+	}
+	note := "The new device is active at once (mode auto)."
+	if mode == "approval" {
+		note = "The new device waits until an admin approves it (mode approval)."
+	}
+	id := s.addReview(&review{
+		title: "Add a device: a token for one new device of " + login + ", valid 24 hours", note: note,
+		back: "/device", effects: effects,
+		run: func(ctx context.Context) (result, error) {
+			text, err := create(ctx)
+			return result{joinText: text, mode: mode}, err
+		},
+	})
+	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
+}
+
+func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
+	rv := s.getReview(r.PathValue("id"))
+	if rv == nil {
+		redirect(w, r, "/device", "The review is no longer valid; nothing changed.")
+		return
+	}
+	d := s.base(r, "review", rv.title)
+	s.renderReview(w, r, d, rv, http.StatusOK)
+}
+
+func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageData, rv *review, status int) {
+	p := &reviewPage{ID: rv.id, Title: rv.title, Note: rv.note, Risk: admin.RiskName(rv.effects),
+		StepUp: needsStepUp(rv.effects, d.Who, s.o.Now())}
+	lines := admin.ReviewLines(rv.effects)
+	for i, l := range lines {
+		if i > 0 { // the first line is the risk class
+			p.Lines = append(p.Lines, strings.TrimSpace(l))
+		}
+	}
+	if done := s.doneOf(rv); done != nil {
+		dv := &doneView{Notice: done.notice, JoinText: done.joinText, Mode: done.mode}
+		if dv.JoinText != "" {
+			svg, err := qrSVG(dv.JoinText)
+			if err != nil {
+				d.Error = joinErr(d.Error, "QR code: "+err.Error())
+			}
+			dv.QR = svg
+		}
+		p.Done = dv
+	}
+	d.Page = p
+	s.pages.renderStatus(w, r, "review", d, status)
+}
+
+func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
+	rv := s.getReview(r.PathValue("id"))
+	if rv == nil || s.doneOf(rv) != nil {
+		redirect(w, r, "/device", "The review is no longer valid; nothing changed.")
+		return
+	}
+	if r.PostFormValue("action") != "apply" {
+		s.dropReview(rv.id)
+		redirect(w, r, rv.back, "Cancelled; nothing changed.")
+		return
+	}
+	var res result
+	err := s.do(r, func(ctx context.Context) error {
+		who, err := s.b.WhoAmI(ctx)
+		if err != nil {
+			return err
+		}
+		if needsStepUp(rv.effects, who, s.o.Now()) {
+			if err := s.b.StepUp(ctx, r.PostFormValue("password"), r.PostFormValue("code")); err != nil {
+				return fmt.Errorf("step-up: %w", err)
+			}
+			if s.o.OnLogin != nil {
+				if err := s.o.OnLogin(); err != nil {
+					return err
+				}
+			}
+		}
+		res, err = rv.run(ctx)
+		return err
+	})
+	if err != nil {
+		d := s.base(r, "review", rv.title)
+		d.Error = joinErr(d.Error, err.Error())
+		s.renderReview(w, r, d, rv, http.StatusConflict)
+		return
+	}
+	if res.joinText != "" {
+		s.mu.Lock()
+		rv.done = &res
+		s.mu.Unlock()
+		http.Redirect(w, r, "/review/"+rv.id, http.StatusSeeOther)
+		return
+	}
+	s.dropReview(rv.id)
+	redirect(w, r, rv.back, res.notice)
+}
+
+// joinFile gives the join text of "add device" as a file (mode of the browser download).
+func (s *Server) joinFile(w http.ResponseWriter, r *http.Request) {
+	rv := s.getReview(r.PathValue("id"))
+	var done *result
+	if rv != nil {
+		done = s.doneOf(rv)
+	}
+	if done == nil || done.joinText == "" {
+		http.NotFound(w, r)
+		return
+	}
+	name := "add-device-" + s.o.Now().Format("20060102-150405") + ".mgjoin"
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	_, _ = w.Write([]byte(done.joinText + "\n"))
+}
+
+// qrSVG renders the text as a QR code in SVG (dark modules on light, with the quiet zone of 4 modules).
+func qrSVG(text string) (template.HTML, error) {
+	c, err := qr.Encode(text, qr.L)
+	if err != nil {
+		return "", err
+	}
+	const quiet = 4
+	n := c.Size + 2*quiet
+	var b strings.Builder
+	fmt.Fprintf(&b, `<svg class="qr" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" shape-rendering="crispEdges" role="img" aria-label="QR code">`, n, n)
+	fmt.Fprintf(&b, `<rect width="%d" height="%d" fill="#fff"/><path fill="#000" d="`, n, n)
+	for y := range c.Size {
+		for x := range c.Size {
+			if c.Black(x, y) {
+				fmt.Fprintf(&b, "M%d %dh1v1h-1z", x+quiet, y+quiet)
+			}
+		}
+	}
+	b.WriteString(`"/></svg>`)
+	return template.HTML(b.String()), nil // #nosec: made here from the modules, no input in the markup
+}

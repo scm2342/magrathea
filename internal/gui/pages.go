@@ -1,0 +1,303 @@
+package gui
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+)
+
+// pageSet has one template for each page: the layout with the "main" of the page.
+type pageSet struct{ t map[string]*template.Template }
+
+var funcs = template.FuncMap{
+	"join": strings.Join,
+	"int":  func(v uint32) int { return int(v) },
+	"time": func(ms int64) string { return time.UnixMilli(ms).Local().Format(time.DateTime) },
+	"plural": func(n int, one, many string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return fmt.Sprintf("%d %s", n, many)
+	},
+}
+
+func parsePages() (*pageSet, error) {
+	ps := &pageSet{t: map[string]*template.Template{}}
+	names, err := fs.Glob(files, "templates/page_*.html")
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range names {
+		name := strings.TrimSuffix(strings.TrimPrefix(n, "templates/page_"), ".html")
+		t, err := template.New("layout.html").Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/parts.html", n)
+		if err != nil {
+			return nil, err
+		}
+		ps.t[name] = t
+	}
+	return ps, nil
+}
+
+// render writes the page. With the header X-Magrathea-Part, only the main part (the updates of gui.js).
+func (ps *pageSet) render(w http.ResponseWriter, name string, d *pageData) {
+	ps.renderStatus(w, nil, name, d, http.StatusOK)
+}
+
+func (ps *pageSet) renderStatus(w http.ResponseWriter, r *http.Request, name string, d *pageData, status int) {
+	t := ps.t[name]
+	if t == nil {
+		http.Error(w, "magrathea gui: no page "+name, http.StatusInternalServerError)
+		return
+	}
+	root := "layout.html"
+	if r != nil && r.Header.Get("X-Magrathea-Part") == "main" {
+		root = "main"
+	}
+	var buf bytes.Buffer
+	if err := t.ExecuteTemplate(&buf, root, d); err != nil {
+		http.Error(w, "magrathea gui: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = w.Write(buf.Bytes())
+}
+
+// pageData is the data of each page: the header and the data of the page.
+type pageData struct {
+	Title    string
+	Tab      string
+	Tabs     []tabLink
+	Who      *apiv1.WhoAmIResponse
+	LoggedIn bool
+	Session  string // the end of the session and of the step-up, for the header
+	Notice   string
+	Error    string
+	Refresh  bool // gui.js updates the main part every 5 s
+	Page     any
+}
+
+type tabLink struct {
+	Name, Path string
+	Active     bool
+}
+
+// readRoles are the roles that can read the network (the server checks the same list).
+var readRoles = []string{"owner", "admin", "approver", "viewer"}
+
+func canRead(roles []string) bool {
+	return slices.ContainsFunc(roles, func(r string) bool { return slices.Contains(readRoles, r) })
+}
+
+// routes are the pages behind the cookie.
+func (s *Server) routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/device", http.StatusSeeOther)
+	})
+	mux.HandleFunc("GET /device", s.devicePage)
+	mux.HandleFunc("GET /login", s.loginPage)
+	mux.HandleFunc("POST /login", s.loginPost)
+	mux.HandleFunc("POST /exit", s.exitPost)
+	mux.HandleFunc("POST /add-device", s.addDevicePost)
+	mux.HandleFunc("GET /review/{id}", s.reviewPage)
+	mux.HandleFunc("POST /review/{id}", s.reviewPost)
+	mux.HandleFunc("GET /review/{id}/join", s.joinFile)
+	return mux
+}
+
+// do runs one call of the backend, with the timeout, one at a time.
+func (s *Server) do(r *http.Request, f func(ctx context.Context) error) error {
+	s.call.Lock()
+	defer s.call.Unlock()
+	ctx, cancel := context.WithTimeout(r.Context(), s.o.Timeout)
+	defer cancel()
+	return f(ctx)
+}
+
+// base fills the header: the identity, the session and the tabs.
+func (s *Server) base(r *http.Request, tab, title string) *pageData {
+	d := &pageData{Title: title, Tab: tab, Notice: r.URL.Query().Get("notice")}
+	var who *apiv1.WhoAmIResponse
+	err := s.do(r, func(ctx context.Context) (err error) {
+		who, err = s.b.WhoAmI(ctx)
+		return err
+	})
+	if err != nil && connect.CodeOf(err) != connect.CodeUnauthenticated {
+		d.Error = "identity: " + err.Error()
+	}
+	d.Who = who
+	now := s.o.Now()
+	if se := who.GetSession(); se != nil && time.UnixMilli(se.GetExpiresMs()).After(now) {
+		d.LoggedIn = true
+		d.Session = "session until " + time.UnixMilli(se.GetExpiresMs()).Local().Format("15:04")
+		if until := time.UnixMilli(se.GetStepUpUntilMs()); until.After(now) {
+			d.Session += ", step-up until " + until.Local().Format("15:04")
+		}
+	}
+	d.Tabs = []tabLink{{Name: "This device", Path: "/device"}}
+	for i := range d.Tabs {
+		d.Tabs[i].Active = d.Tabs[i].Path == "/"+tab
+	}
+	_ = canRead // the admin tabs come with 0.11b
+	return d
+}
+
+// redirect goes back to a page with a notice (POST, redirect, GET).
+func redirect(w http.ResponseWriter, r *http.Request, path, notice string) {
+	if notice != "" {
+		path += "?notice=" + urlQuery(notice)
+	}
+	http.Redirect(w, r, path, http.StatusSeeOther)
+}
+
+func urlQuery(s string) string { return template.URLQueryEscaper(s) }
+
+// ---- This device
+
+type devicePage struct {
+	Status *localv1.GetStatusResponse
+	Certs  []certRow
+	Exit   *exitView
+}
+
+type certRow struct {
+	Kind, Addresses, Until, Left string
+	InUse                        bool
+}
+
+type exitView struct {
+	InUse, Mode, Selection string
+	Offered                []string
+	Choices                []string // the selections that the user can make
+	KillSwitch             bool
+}
+
+func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
+	d := s.base(r, "device", "This device")
+	d.Refresh = true
+	var st *localv1.GetStatusResponse
+	if err := s.do(r, func(ctx context.Context) (err error) { st, err = s.b.LocalStatus(ctx); return err }); err != nil {
+		d.Error = joinErr(d.Error, "status: "+err.Error())
+	}
+	p := &devicePage{Status: st}
+	now := s.o.Now()
+	for _, c := range st.GetCertificates() {
+		until := time.UnixMilli(c.GetNotAfterMs())
+		p.Certs = append(p.Certs, certRow{Kind: c.GetKind(), Addresses: strings.Join(c.GetAddresses(), " "),
+			Until: until.Local().Format(time.DateTime), Left: short(until.Sub(now)), InUse: c.GetInUse()})
+	}
+	if e := st.GetExit(); e != nil && (e.GetMode() != "off" || len(e.GetExitNodes()) > 0) {
+		v := &exitView{InUse: e.GetActive(), Mode: e.GetMode(), Selection: e.GetSelection(), Offered: e.GetExitNodes(),
+			KillSwitch: e.GetKillSwitch()}
+		if v.InUse == "" {
+			v.InUse = "none: " + e.GetReason()
+		}
+		if v.Selection == "" {
+			v.Selection = "default"
+		}
+		v.Choices = append([]string{"default"}, e.GetExitNodes()...)
+		if e.GetMode() != "required" {
+			v.Choices = append(v.Choices, "off")
+		}
+		p.Exit = v
+	}
+	d.Page = p
+	s.pages.renderStatus(w, r, "device", d, http.StatusOK)
+}
+
+func (s *Server) exitPost(w http.ResponseWriter, r *http.Request) {
+	sel := r.PostFormValue("selection")
+	err := s.do(r, func(ctx context.Context) error { _, err := s.b.SetExit(ctx, sel); return err })
+	if err != nil {
+		redirect(w, r, "/device", "Exit node: "+err.Error())
+		return
+	}
+	redirect(w, r, "/device", "Exit node: "+sel+".")
+}
+
+// ---- Login
+
+type loginPage struct {
+	Login    string
+	Recovery bool
+	Next     string
+}
+
+func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
+	d := s.base(r, "login", "Log in")
+	d.Page = &loginPage{Login: d.Who.GetLogin(), Recovery: r.URL.Query().Get("recovery") == "1", Next: safeNext(r.URL.Query().Get("next"))}
+	s.pages.renderStatus(w, r, "login", d, http.StatusOK)
+}
+
+func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
+	next := safeNext(r.PostFormValue("next"))
+	password, code := r.PostFormValue("password"), r.PostFormValue("code")
+	recovery := r.PostFormValue("recovery") == "1"
+	err := s.do(r, func(ctx context.Context) error {
+		who, err := s.b.WhoAmI(ctx)
+		if err != nil && connect.CodeOf(err) != connect.CodeUnauthenticated {
+			return err
+		}
+		if recovery {
+			err = s.b.Login(ctx, who.GetLogin(), password, "", code)
+		} else {
+			err = s.b.Login(ctx, who.GetLogin(), password, code, "")
+		}
+		if err == nil && s.o.OnLogin != nil {
+			err = s.o.OnLogin()
+		}
+		return err
+	})
+	if err != nil {
+		d := s.base(r, "login", "Log in")
+		d.Error = "Login: " + err.Error()
+		d.Page = &loginPage{Login: d.Who.GetLogin(), Recovery: recovery, Next: next}
+		s.pages.renderStatus(w, r, "login", d, http.StatusUnauthorized)
+		return
+	}
+	redirect(w, r, next, "Logged in.")
+}
+
+// safeNext permits only a local path of the GUI (no open redirect).
+func safeNext(p string) string {
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\\r\n") {
+		return "/device"
+	}
+	return p
+}
+
+func joinErr(a, b string) string {
+	if a == "" {
+		return b
+	}
+	return a + "; " + b
+}
+
+// short formats a duration: 3d4h, 5h20m, 12m, 40s; negative: "expired" (as the TUI).
+func short(d time.Duration) string {
+	switch {
+	case d < 0:
+		return "expired"
+	case d >= 48*time.Hour:
+		return fmt.Sprintf("%dd%dh", int(d.Hours())/24, int(d.Hours())%24)
+	case d >= time.Hour:
+		return fmt.Sprintf("%dh%dm", int(d.Hours()), int(d.Minutes())%60)
+	case d >= time.Minute:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	}
+	return fmt.Sprintf("%ds", int(d.Seconds()))
+}
+
+var errNoLogin = errors.New("this needs a login")

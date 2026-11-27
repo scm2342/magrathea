@@ -1,0 +1,18 @@
+{{define "main"}}
+{{template "flash" .}}
+{{with .Page}}
+<h1>Log in as {{.Login}}</h1>
+<form method="post" action="/login" class="form">
+  <input type="hidden" name="next" value="{{.Next}}">
+  <label>Password <input type="password" name="password" autocomplete="current-password" required autofocus></label>
+  {{if .Recovery}}
+  <input type="hidden" name="recovery" value="1">
+  <label>Recovery code <input type="password" name="code" autocomplete="off" required></label>
+  {{else}}
+  <label>TOTP code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
+  {{end}}
+  <button type="submit">Log in</button>
+</form>
+<p class="dim">{{if .Recovery}}<a href="/login?next={{.Next}}">Use a TOTP code</a>{{else}}<a href="/login?recovery=1&amp;next={{.Next}}">Use a recovery code</a>{{end}}</p>
+{{end}}
+{{end}}

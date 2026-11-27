@@ -1,0 +1,51 @@
+{{define "main"}}
+{{template "flash" .}}
+{{with .Page}}{{with .Status}}
+<h1>This device</h1>
+<dl class="facts">
+  <dt>Device</dt><dd>{{.DeviceName}} <span class="dim">({{.DeviceId}})</span></dd>
+  <dt>Network</dt><dd>{{.NetworkName}}</dd>
+  <dt>State</dt><dd>{{.DeviceState}}</dd>
+  <dt>Settings</dt><dd>{{if .CustomSettings}}custom (the advanced mode or your values; <code>magrathea settings</code>){{else}}as the admin set them{{end}}</dd>
+</dl>
+{{end}}
+<h2>Certificates</h2>
+{{if .Certs}}
+<table>
+<thead><tr><th>Kind</th><th>Addresses</th><th>Valid until</th><th></th></tr></thead>
+<tbody>{{range .Certs}}<tr><td>{{.Kind}}</td><td>{{.Addresses}}</td><td>{{.Until}} ({{.Left}})</td><td>{{if .InUse}}in use{{end}}</td></tr>{{end}}</tbody>
+</table>
+{{else}}<p class="dim">none</p>{{end}}
+{{with .Status}}{{with .Dns}}
+<h2>DNS</h2>
+{{if ne .Mode "split"}}<p>off: {{.Reason}}</p>{{else}}
+<p>split, zone {{.Zone}}, {{plural (int .Names) "name" "names"}}{{if .Listen}}; stub resolver on {{join .Listen " "}}{{end}}</p>
+{{if .Error}}<p class="warn">stub resolver: {{.Error}}</p>{{end}}
+{{if .Resolved}}<p>{{.ResolvedDetail}}</p>{{else}}<p class="warn">not used: {{.ResolvedDetail}}</p>{{end}}
+{{end}}
+{{end}}{{end}}
+{{with .Exit}}
+<h2>Exit node</h2>
+<p>In use: {{.InUse}}<br>Offered: {{join .Offered ", "}} <span class="dim">(mode {{.Mode}}, selection {{.Selection}})</span></p>
+{{if .KillSwitch}}<p>Kill switch on: no traffic outside the tunnel.</p>{{end}}
+<form method="post" action="/exit" class="inline">
+  <label>Selection <select name="selection">{{$sel := .Selection}}{{range .Choices}}<option value="{{.}}"{{if eq . $sel}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <button type="submit">Select</button>
+</form>
+{{end}}
+<h2>Nebula</h2>
+{{with .Status}}
+{{if not .NebulaRunning}}<p class="error">not reachable: {{.NebulaError}}</p>{{else}}
+<p>running, {{plural (len .Tunnels) "tunnel" "tunnels"}}</p>
+{{if .Tunnels}}
+<table>
+<thead><tr><th>Peer</th><th>Overlay</th><th>Underlay</th></tr></thead>
+<tbody>{{range .Tunnels}}<tr><td>{{or .Name "-"}}</td><td>{{join .OverlayAddresses " "}}</td><td>{{or .UnderlayAddress "-"}}</td></tr>{{end}}</tbody>
+</table>
+{{end}}{{end}}
+{{end}}
+<h2>Add a device</h2>
+<p>A single-use token for one new device of your user, valid 24 hours: the QR code for the phone, or the join file.</p>
+<form method="post" action="/add-device" class="inline"><button type="submit">Add a device …</button></form>
+{{end}}
+{{end}}

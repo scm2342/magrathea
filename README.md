@@ -822,6 +822,32 @@ terminal.
 The VM test `tui` covers the login, "add device", the approval and the policy edit. The scan of the QR code with
 a phone is not tested.
 
+### The web GUI (release 0.11, in development)
+
+```sh
+magrathea gui
+```
+
+`magrathea gui` starts a local web server on `localhost` (127.0.0.1 and ::1, a random port) and opens the browser.
+It uses the same agent socket and the same session as the CLI and the TUI. Release 0.11 brings the views of the
+TUI step by step; now it has:
+
+- **This device**: the device, its certificates, DNS, the exit node (with the selection) and the Nebula tunnels.
+  The page updates every 5 seconds.
+- **Log in** with the password and the TOTP code, or with a recovery code. This login is also the login of the CLI
+  and the TUI.
+- **Add a device**: the review, then the token as a QR code, as a join file to download, and as `MGJ1:` text (as in
+  the TUI). A change that needs a step-up asks for the password and the TOTP code on the review page.
+
+Protections: the link that `magrathea gui` prints (and gives to the browser) contains a secret that is valid once
+and for 60 seconds; the browser changes it into a cookie for this browser session. The GUI refuses requests for
+other host names and form posts from other pages, and it does not permit frames or scripts of other origins.
+`-no-browser` only prints the link. The GUI stops after 12 hours without a request (`-idle-stop`), or with
+`ctrl+c`. A new browser session needs a new start of `magrathea gui`.
+
+Tested: the unit tests of the GUI (the secret, the cookie, the host and origin checks, the headers, the login, the
+review and step-up, "add device"). Not tested yet: the GUI in a real browser (a VM test comes with the next step).
+
 ## Monitoring
 
 | Endpoint | Default | Content |

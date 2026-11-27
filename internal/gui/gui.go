@@ -1,0 +1,267 @@
+// Package gui is `magrathea gui` (plans/29, ADR-0025, ADR-0041): a local web server on the loopback addresses with
+// pages that the Go server makes, on the client library (internal/admin). The GUI adds no control; the server node
+// and the FSM check each request (ADR-0014).
+//
+// The protections of the local web server (plans/13, ADR-0027): a single-use secret in the URL fragment (60 s)
+// that the browser changes into a cookie (HttpOnly, SameSite=Strict); the Host check (DNS rebinding); the Origin
+// check of each POST (CSRF); a strict Content Security Policy; no frames.
+package gui
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"embed"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+)
+
+// Backend is the part of the client library (internal/admin) that the GUI uses. The command adapts *admin.Client;
+// the tests use a fake.
+type Backend interface {
+	WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error)
+	Login(ctx context.Context, login, password, totpCode, recoveryCode string) error
+	StepUp(ctx context.Context, password, totpCode string) error
+	LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, error)
+	// SetExit selects the exit node of this device (plans/24): a name, off, or default.
+	SetExit(ctx context.Context, selection string) (*localv1.LocalExit, error)
+	// PrepareAddDevice prepares a single-use token for the own user (plans/20): the review, the approval mode, and
+	// the function that creates the token and returns its join text.
+	PrepareAddDevice(ctx context.Context, valid time.Duration) (*apiv1.Effects, string, func(context.Context) (string, error), error)
+}
+
+// Options configure the GUI.
+type Options struct {
+	OnLogin  func() error     // stores the new session (the session file of the CLI and the TUI)
+	Now      func() time.Time // default time.Now
+	Timeout  time.Duration    // of each call of the backend; default 20 s
+	IdleStop time.Duration    // the GUI stops after this time without a request; default 12 h; negative: never
+	Log      *slog.Logger
+}
+
+const (
+	cookieName  = "magrathea_gui"
+	secretValid = 60 * time.Second
+)
+
+//go:embed templates static
+var files embed.FS
+
+// Server is the local web server of the GUI.
+type Server struct {
+	b Backend
+	o Options
+
+	call sync.Mutex // one call of the backend at a time: the client library keeps one session
+
+	mu         sync.Mutex
+	hosts      map[string]bool // the permitted Host headers: localhost, 127.0.0.1 and [::1] with the port
+	port       int
+	secret     string    // the single-use secret of the URL; empty after its use
+	secretEnd  time.Time // the end of the validity of the secret
+	cookies    map[string]bool
+	reviews    map[string]*review
+	lastAccess atomic.Int64 // unix ms of the last request
+
+	pages *pageSet
+}
+
+// New makes the GUI server. Listen binds it.
+func New(b Backend, o Options) (*Server, error) {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Timeout == 0 {
+		o.Timeout = 20 * time.Second
+	}
+	if o.IdleStop == 0 {
+		o.IdleStop = 12 * time.Hour
+	}
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
+	}
+	p, err := parsePages()
+	if err != nil {
+		return nil, err
+	}
+	return &Server{b: b, o: o, cookies: map[string]bool{}, reviews: map[string]*review{}, pages: p}, nil
+}
+
+// Listen binds 127.0.0.1 on a random port, and [::1] on the same port if possible (a browser can resolve localhost
+// to either). It makes the single-use secret.
+func (s *Server) Listen() ([]net.Listener, error) {
+	l4, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	port := l4.Addr().(*net.TCPAddr).Port
+	ls := []net.Listener{l4}
+	if l6, err := net.Listen("tcp", net.JoinHostPort("::1", strconv.Itoa(port))); err == nil {
+		ls = append(ls, l6)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.port = port
+	s.hosts = map[string]bool{}
+	for _, h := range []string{"localhost", "127.0.0.1", "[::1]"} {
+		s.hosts[h+":"+strconv.Itoa(port)] = true
+	}
+	s.secret = randomToken()
+	s.secretEnd = s.o.Now().Add(secretValid)
+	return ls, nil
+}
+
+// URL is the address for the browser, with the secret in the fragment (the browser does not send the fragment to
+// the server; the script of the start page changes it into the cookie). The host is localhost: the RP ID of the
+// passkeys (plans/13).
+func (s *Server) URL() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return fmt.Sprintf("http://localhost:%d/#%s", s.port, s.secret)
+}
+
+// Serve serves on the listeners until ctx ends or the GUI was idle for IdleStop.
+func (s *Server) Serve(ctx context.Context, ls []net.Listener) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	hs := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
+		BaseContext: func(net.Listener) context.Context { return ctx }}
+	s.lastAccess.Store(s.o.Now().UnixMilli())
+	errs := make(chan error, len(ls))
+	for _, l := range ls {
+		go func() { errs <- hs.Serve(l) }()
+	}
+	if s.o.IdleStop > 0 {
+		go func() {
+			t := time.NewTicker(min(s.o.IdleStop/4, time.Minute))
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					if s.o.Now().Sub(time.UnixMilli(s.lastAccess.Load())) >= s.o.IdleStop {
+						s.o.Log.Info("no request for a long time: the GUI stops", "idle", s.o.IdleStop)
+						cancel()
+						return
+					}
+				}
+			}
+		}()
+	}
+	var err error
+	select {
+	case <-ctx.Done():
+	case err = <-errs:
+	}
+	sctx, scancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer scancel()
+	_ = hs.Shutdown(sctx)
+	if errors.Is(err, http.ErrServerClosed) {
+		err = nil
+	}
+	return err
+}
+
+// Handler is the HTTP handler with all checks.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	static, _ := fs.Sub(files, "static")
+	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	mux.HandleFunc("POST /auth", s.auth)
+	mux.Handle("/", s.withCookie(s.routes()))
+	return s.checks(mux)
+}
+
+// checks: the Host header, the security headers of each answer, and the Origin of each POST.
+func (s *Server) checks(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.lastAccess.Store(s.o.Now().UnixMilli())
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "+
+			"connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cache-Control", "no-store")
+		s.mu.Lock()
+		okHost := s.hosts[r.Host]
+		s.mu.Unlock()
+		if !okHost {
+			// DNS rebinding: a page of another name that resolves to the loopback address.
+			http.Error(w, "magrathea gui: wrong host", http.StatusMisdirectedRequest)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			if r.Header.Get("Origin") != "http://"+r.Host {
+				http.Error(w, "magrathea gui: wrong origin", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// auth changes the single-use secret into the cookie. The secret is valid once and for 60 s (ADR-0027: other
+// local users can read the arguments of the process that opens the browser).
+func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
+	given := r.PostFormValue("secret")
+	s.mu.Lock()
+	ok := s.secret != "" && s.o.Now().Before(s.secretEnd) &&
+		subtle.ConstantTimeCompare([]byte(given), []byte(s.secret)) == 1
+	var c string
+	if ok {
+		s.secret = "" // single use
+		c = randomToken()
+		s.cookies[c] = true
+	}
+	s.mu.Unlock()
+	if !ok {
+		http.Error(w, "magrathea gui: the link is not valid (used or older than 60 s); start magrathea gui again",
+			http.StatusForbidden)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: c, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// withCookie lets only requests with the cookie through. Without it, GET / is the start page (its script changes
+// the secret of the fragment into the cookie), and all other requests are refused.
+func (s *Server) withCookie(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie(cookieName); err == nil {
+			s.mu.Lock()
+			ok := s.cookies[c.Value]
+			s.mu.Unlock()
+			if ok {
+				next.ServeHTTP(w, r)
+				return
+			}
+		}
+		if r.Method == http.MethodGet && r.URL.Path == "/" {
+			s.pages.render(w, "start", &pageData{Title: "Start"})
+			return
+		}
+		http.Error(w, "magrathea gui: not authorized; open the link that magrathea gui printed", http.StatusForbidden)
+	})
+}
+
+func randomToken() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic(err) // crypto/rand does not fail on the supported systems
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
