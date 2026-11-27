@@ -371,3 +371,23 @@ with the context.
      bootstrap certificate, a notification to the approvers, expiry after 30 days); 03.
 137. ~~First release of the web GUI~~ (29): **Decision (2026-11-27):** all admin views and the client view of the
      TUI, and the review of change proposals, in 0.11.
+
+### Questions of release 0.12, passkeys (29)
+
+138. **Passkey alone as a login** (29, 13): can a user log in with only a passkey (no password)? **Recommendation:**
+     yes, when the passkey does user verification (a PIN or a fingerprint on the key; WebAuthn `userVerification:
+     required`): it is then two factors (the key and the PIN). Without user verification the server refuses it.
+     A passkey is also a step-up.
+139. **Passkeys on Android** (29, question 134): Android (Credential Manager) accepts a passkey only for a web
+     domain that serves `/.well-known/assetlinks.json` with the package and the signing certificate of the app.
+     Magrathea has no such domain before Phase 7 (the public web presence); the RP ID `localhost` of the local web
+     GUI is not possible on Android. (a) Passkeys on Android come with Phase 7, with the domain of the public web
+     presence; until then the app uses the password and TOTP; (b) an Android-only factor: a key in the Keystore that
+     needs the fingerprint or the PIN of the phone (not WebAuthn; a new credential type). **Recommendation:** (a);
+     (b) as an idea. This changes question 134.
+140. **Registration of a passkey** (29, 13): **Recommendation:** in the web GUI, a user with a session and a valid
+     step-up registers a passkey (with a name; more than one per user; list and remove them, the removal with a
+     step-up). The first credentials stay password and TOTP (`magrathea credential setup`); a user with a passkey
+     keeps the password and TOTP as the fallback. No attestation (privacy; the server does not check the maker of the
+     key).
+

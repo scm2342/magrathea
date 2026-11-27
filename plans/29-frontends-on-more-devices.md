@@ -89,6 +89,13 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
 - 0.11d: the VM test `gui` for all pages (approve a device, edit the policy), the documentation (README), release
   0.11.0. Done; a proposal of a second admin is tested in the unit tests only.
 
+## Release 0.12: passkeys (questions 138 to 140 open)
+
+- Spike first: WebAuthn with the RP ID `localhost` and the origin `http://localhost:<port>` in Chromium and
+  Firefox (a security key; the virtual authenticator of WebDriver in the VM test); `go-webauthn` on the server
+  with the origin of the port that the local web server tells it (signed with the device key, plan 13).
+- Android: refer to question 139 (Credential Manager needs a domain with Digital Asset Links).
+
 ## Later releases
 
 - 0.12: passkeys: the registration and the login in the web GUI (RP ID `localhost`), `magrathea login --webauthn`,
