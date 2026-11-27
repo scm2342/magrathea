@@ -1,4 +1,4 @@
-# 30 – Security fixes from the assessment (release 0.13)
+# 30 – Security fixes from the assessment (releases 0.13 and 0.14)
 
 The security review of release 0.11.0 (`assessment/`, not in git; 2026-11-27, commit fe2fc15) found 46 points: 3 high,
 24 medium, 19 low. Release 0.13 fixes groups A and B (decision of the user, 2026-11-27). The features that plan 29 had
@@ -82,8 +82,10 @@ follow the recommendation of the review to stop the work on features; the fixes 
 - [x] `golangci-lint` in `check`. Done: `.golangci.yml` (the standard linters; without the usual unchecked errors
   and the quick fixes of staticcheck), the check `golangci-lint`; the 66 findings are fixed.
 
-## Later (groups C, D, E of the review)
+## Release 0.14: groups C, D, E of the review (questions 142 and 147)
 
 C: one compromised node is contained (F06, F09, F28, F20, F21, F08, F23). D: F27, F42, F18, F07. E: the key
-lifecycle (F10, F11, F12, F29), the audit (F22, F36), the upstream report (F46), backup and restore. The user decides
-the order after release 0.13.
+lifecycle (F10, F11, F12, F29), the audit (F22, F36), the upstream report (F46, question 130 is open), backup and
+restore. Decision of the user: all three groups in release 0.14, before the functions of plan 29 (0.15). Group E needs
+designs (the key lifecycle, backup and restore), with ADRs. Also in 0.14: the setting `auth.step_up.each_change`
+(question 141).

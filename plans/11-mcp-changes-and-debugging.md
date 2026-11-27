@@ -219,8 +219,8 @@ of the client.
 | Never included | private keys, tokens, traffic content, packet capture, remote commands. Debug mode is **read-only**. It never lets an admin change the client. |
 | Transport | The agent already has a connection to Magrathea (long-poll or stream). The debug queries go through this connection. No new inbound firewall rule is necessary. |
 | Visibility | The client shows "debug mode active until …" and a list of all queries. The server records each query in the audit log. |
-| Who can query | admins with the `debugger` permission, and their MCP sessions with the debug scope |
-| Admin policy | The admin can forbid debug mode for a profile. The admin cannot enable it on a user device without the user. |
+| Who can query | users with the role `debugger` (question 143: only an owner gives it; it is not part of owner or admin). Their MCP sessions only with the consent of the user (question 144): by default, the user permits MCP when they turn the debug mode on, for this debug session (default no); a setting on the device gives a permanent consent instead. |
+| Admin policy | The admin can forbid debug mode for a profile. The admin cannot enable it on a user device without the user. On a service device, the admin turns it on with a change set, risk class medium (question 146). |
 
 - The client signs its debug answers with its identity key. But the data is untrusted (ADR-0014). Use it for
   diagnosis, not for security decisions.

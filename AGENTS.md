@@ -15,8 +15,9 @@ and 0.9.4 (server nodes as participants: `node:`, groups of users and nodes, DNS
 plan 26); release 0.9.5 (a server node as a gateway and an exit node, plan 27); Phase 5: release 0.10 (the Android
 client, plan 28); Phase 6: releases 0.11 (the local web GUI) and 0.12 (passkeys), plan 29; release 0.13 (the fixes of
 the security review, plan 30)** (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in
-`mobile/`). The exit tests of Phases 1 to 5 run on a real network and on phones; release 0.14 (the Android admin
-functions, the debug mode, `auto-restricted`; plan 29) is next.
+`mobile/`). The exit tests of Phases 1 to 5 run on a real network and on phones; release 0.14 (groups C, D and E of
+the security review, plan 30) is next, then 0.15 (the Android admin functions, the debug mode, `auto-restricted`;
+plan 29).
 
 ## Layout
 

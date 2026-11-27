@@ -1302,11 +1302,10 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "Routers: OpenWrt, size, packages (64)",
     "Which package hosting service (17)",
     "Report the Nebula flaw upstream (130)",
-    "A process with the session file uses the CLI itself (141, plan 30)",
     "!Ideas",
     "15 ideas in ideas/ (ADR-0031)",
-    "!Phases 5 and 6 (plans 28, 29)",
-    "All answered (124–129, 131–140).",
+    "!Phases 5 and 6, security fixes (plans 28–30)",
+    "All answered (124–129, 131–147); after 0.13: groups C, D, E in 0.14.",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
@@ -1348,7 +1347,8 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 4 exit test: an office LAN and an exit node on a real network.",
     "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
     "0.13 (plan 30): the fixes of the security review: groups A and B, lint, govulncheck, fuzzing.",
-    "0.14 (plan 29): Android admin, debug mode, auto-restricted.",
+    "0.14 (plan 30): groups C, D, E of the review (node containment, key lifecycle, backup).",
+    "0.15 (plan 29): Android admin, debug mode, auto-restricted.",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
     "Linux and Android (client); CLI, TUI, web GUI and MCP",

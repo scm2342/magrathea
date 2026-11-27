@@ -386,11 +386,21 @@ with the context.
 
 ### Questions of release 0.13, the security fixes (30)
 
-141. A process of the user with a shell (for example an AI agent) and the session file of the user (30, F31): the
-     approval of an MCP proposal needs a step-up for this change set (0.13). But such a process can also run
-     `magrathea admin …` itself: a low change applies with the session alone, a medium one in the time of a
-     step-up. Options: (a) as now: the session is the authority of the user; a human factor only for medium and
-     higher (and for MCP proposals); (b) a human factor (TOTP or passkey) for each change set at each risk class;
-     (c) (b) as a setting of the network (`auth.step_up.each_change`, default off). Recommendation: (c), default
-     off: (b) costs much ease of use (a TOTP code for each rename), and the session file is protected by the mode
-     0600 of the account; on a host with untrusted AI tools, the admin turns it on.
+141. ~~A process with the session file uses the CLI itself~~ (30, F31): **Decision (2026-11-27):** a setting of the
+     network `auth.step_up.each_change` (default off): when it is on, each change set needs a step-up for this change
+     set (TOTP or a passkey) at each risk class; for hosts with untrusted AI tools.
+142. ~~The order after release 0.13~~ (30): **Decision (2026-11-27):** groups C, D and E of the security review first,
+     then the functions of plan 29 (the Android admin functions, the debug mode, `auto-restricted`).
+143. ~~Who can query the debug mode~~ (11, 29): **Decision (2026-11-27):** (a): a new role `debugger`; only an owner
+     gives it, and it is not part of owner or admin.
+144. ~~The debug mode and MCP~~ (11, 22): **Decision (2026-11-27):** (a) by default: the user permits MCP when they turn
+     the debug mode on, for this debug session (default no). Configurable on the device: a permanent consent of the user
+     (each later debug session permits MCP) instead of the consent for each session.
+145. ~~Who can use `auto-restricted`~~ (03, 29, question 85): **Decision (2026-11-27):** (b): owners and admins in their
+     tokens and profiles; and the devices of users without a role instead of `approval`, when a setting of the network
+     permits it (default off).
+146. ~~The debug mode on a service device~~ (11): **Decision (2026-11-27):** a change set, risk class medium (with the
+     step-up).
+147. ~~The releases of groups C, D and E~~ (30, question 142): **Decision (2026-11-27):** all three groups in one
+     release, 0.14 (with the designs of group E: the key lifecycle, backup and restore); the functions of plan 29 in
+     0.15.
