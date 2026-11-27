@@ -192,7 +192,7 @@ with the context.
     directory and the users, so that a new installation continues with the same identity. `-purge` also removes
     the state and the users. On a device, it tells the user to revoke the device (`admin device revoke`). On a
     server node, the state is the network: `-purge` asks for the name of the network (or `-yes`). For `up`:
-    `magrathea down`, then remove `~/.local/state/magrathea`.
+    `magrathea down -purge` (question 156).
 
 ### Questions from the Phase 2 design
 
@@ -433,8 +433,9 @@ with the context.
 
 156. ~~A reset command~~ (09): **Decision (2026-11-27):** no new command. `sudo magrathea uninstall -purge
      [-server]` already stops the units and removes the state and the users (a server node asks for the name of the
-     network; VM test `plain-systemd`). The state of `magrathea up` has no command: `magrathea down`, then
-     `rm -r ~/.local/state/magrathea` (doc/installation.md).
+     network; VM test `plain-systemd`). For the state of `magrathea up` (decision of the user): `magrathea down
+     -purge` stops `up` and then deletes `~/.local/state/magrathea`, after a `[y/N]` question (`-yes`: none); as
+     root without following the links of the user (F25 of plan 30).
 
 ### Questions of the admin functions in the web GUI (29)
 

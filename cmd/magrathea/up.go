@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -411,13 +412,20 @@ func (n *upNebula) stop() {
 }
 
 // downMain stops `up` (question 76). As the user: the agent stops, and `up` then stops Nebula. As root: `up`
-// stops both. Without `up` (for example, after a crash of `up`), it stops a remaining Nebula.
-func downMain(_ *flag.FlagSet, x cmdIO) func() int {
+// stops both. Without `up` (for example, after a crash of `up`), it stops a remaining Nebula. With -purge, it then
+// deletes the state of `up` (question 156).
+func downMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stdout, stderr := x.stdout, x.stderr
+	purge := fs.Bool("purge", false, "then delete the state of magrathea up: the keys and the certificates of this device (after a question)")
+	yes := fs.Bool("yes", false, "with -purge: no question")
 	return func() int {
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea down: %v\n", err)
 			return 1
+		}
+		if fs.NArg() != 0 {
+			fmt.Fprintln(stderr, "usage: magrathea down [-purge [-yes]]")
+			return 2
 		}
 		root := os.Geteuid() == 0
 		var home string
@@ -445,6 +453,15 @@ func downMain(_ *flag.FlagSet, x cmdIO) func() int {
 			return fail(err)
 		}
 		defer d.close()
+		if *purge && !*yes {
+			fmt.Fprintf(stdout, "This deletes %s: the keys and the certificates of this device. The device stays in the\n"+
+				"network until an admin revokes it. Delete it? [y/N] ", p.dir)
+			line, _ := bufio.NewReader(x.stdin).ReadString('\n')
+			if strings.TrimSpace(strings.ToLower(line)) != "y" {
+				fmt.Fprintln(stdout, "Not confirmed; nothing changed.")
+				return 1
+			}
+		}
 		wait := func(file string) {
 			for i := 0; i < 75; i++ {
 				if _, ok := d.alive(file); !ok {
@@ -468,18 +485,28 @@ func downMain(_ *flag.FlagSet, x cmdIO) func() int {
 			}
 			wait(upPid)
 			fmt.Fprintln(stdout, "Magrathea is down.")
-			return 0
-		}
-		if pid, ok := d.alive(nebulaPid); ok {
+		} else if pid, ok := d.alive(nebulaPid); ok {
 			if err := signalUserProcess(pid, uid, syscall.SIGTERM); err != nil {
 				return fail(err)
 			}
 			wait(nebulaPid)
 			_ = d.remove(nebulaPid)
 			fmt.Fprintln(stdout, "Nebula stopped.")
+		} else {
+			fmt.Fprintln(stdout, "Magrathea is not running.")
+		}
+		if !*purge {
 			return 0
 		}
-		fmt.Fprintln(stdout, "Magrathea is not running.")
+		for _, f := range []string{upPid, agentPid, nebulaPid} {
+			if pid, ok := d.alive(f); ok {
+				return fail(fmt.Errorf("process %d (%s) still runs; nothing deleted", pid, f))
+			}
+		}
+		if err := d.removeAll(p.rel(p.dir)); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintf(stdout, "Deleted %s. An admin revokes the device in the network: magrathea admin device revoke <name>\n", p.dir)
 		return 0
 	}
 }

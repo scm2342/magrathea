@@ -188,6 +188,50 @@ func (d *userDir) remove(rel string) error {
 	return nil
 }
 
+// removeAll removes rel and everything below it (a missing rel is not an error). Each directory is opened by its
+// file descriptor with O_NOFOLLOW, and each name is removed relative to it: a link of the user is removed, never
+// followed, so that a removal by root does not leave the directory (F25).
+func (d *userDir) removeAll(rel string) error {
+	dirfd, base, err := d.parent(rel)
+	if errors.Is(err, unix.ENOENT) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(dirfd) }()
+	return removeAt(dirfd, base, rel)
+}
+
+func removeAt(dirfd int, name, path string) error {
+	err := unix.Unlinkat(dirfd, name, 0)
+	if err == nil || errors.Is(err, unix.ENOENT) {
+		return nil
+	}
+	if !errors.Is(err, unix.EISDIR) {
+		return &os.PathError{Op: "remove", Path: path, Err: err}
+	}
+	fd, err := unix.Openat(dirfd, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return &os.PathError{Op: "open", Path: path, Err: err}
+	}
+	dir := os.NewFile(uintptr(fd), path)
+	names, err := dir.Readdirnames(-1)
+	for _, n := range names {
+		if err == nil {
+			err = removeAt(fd, n, filepath.Join(path, n))
+		}
+	}
+	_ = dir.Close()
+	if err != nil {
+		return err
+	}
+	if err := unix.Unlinkat(dirfd, name, unix.AT_REMOVEDIR); err != nil && !errors.Is(err, unix.ENOENT) {
+		return &os.PathError{Op: "remove", Path: path, Err: err}
+	}
+	return nil
+}
+
 // openLog opens a log for appending: the existing file when it is a regular file of the user with one link, else
 // a new file.
 func (d *userDir) openLog(rel string) (*os.File, error) {

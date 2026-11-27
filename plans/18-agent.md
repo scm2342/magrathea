@@ -271,6 +271,10 @@ Technical defaults:
 - Stop: Ctrl-C or SIGTERM to `up`: SIGTERM to the agent (10 s, then SIGKILL), then SIGTERM to Nebula (10 s, then
   SIGKILL). `magrathea down` as the user sends SIGTERM to the agent: an exit with status 0 means a stop, and `up`
   stops Nebula too. As root, `down` sends SIGTERM to `up`. Without `up`, `down` stops a remaining Nebula.
+- `magrathea down -purge` (question 156): after a `[y/N]` question (`-yes`: none), the stop, then the deletion of
+  `~/.local/state/magrathea` (the keys and the certificates of the device); nothing goes while a process of `up`
+  runs. Root removes each name relative to the file descriptor of its directory, with `O_NOFOLLOW`: a link of the
+  user is removed, not followed (F25 of plan 30). The device stays in the network until an admin revokes it.
 - A crash of the agent (exit status not 0): Nebula continues; `up` starts the agent again after 1 s, doubled to
   at most 30 s.
 - `up` refuses to start when `magrathea-nebula.service` or `magrathea-agent.service` is active, or when another

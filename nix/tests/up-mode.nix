@@ -178,6 +178,18 @@
             show("down as root", laptop.succeed("SUDO_USER=alice magrathea down"))
             laptop.fail(f"kill -0 {neb}")
             laptop.fail(f"test -e {state}/run/up.pid")
+
+        with subtest("down -purge as root: up stops, the state goes; a link of alice is removed, not followed"):
+            up()
+            laptop.wait_until_succeeds(api, timeout=60)
+            laptop.succeed("mkdir -p /etc/f25-dir && echo keep > /etc/f25-dir/keep")
+            laptop.succeed(as_alice(f"ln -s /etc/f25-dir {state}/evil"))
+            out = laptop.succeed("SUDO_USER=alice magrathea down -purge -yes")
+            show("down -purge", out)
+            assert "magrathea admin device revoke" in out, out
+            laptop.fail(f"test -e {state}")
+            laptop.succeed("test \"$(cat /etc/f25-dir/keep)\" = keep")
+            laptop.fail("pgrep -u alice -f 'magrathea (agent|nebula)'")
     except Exception:
         diagnose()
         raise

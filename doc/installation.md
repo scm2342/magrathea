@@ -164,6 +164,6 @@ its state database at the start. Upgrade the server nodes first, one after the o
 | NixOS module | remove the options, `sudo nixos-rebuild switch` | the units stop; the state in `/var/lib/magrathea…` stays |
 | systemd installation | `sudo magrathea uninstall [-server]` | the units, the commands, the users file and the binary go; the state and the users stay |
 | | `sudo magrathea uninstall -purge [-server]` | also the state and the users; on a server node, it asks for the name of the network, because the state is the network |
-| `magrathea up` | `magrathea down`, then `rm -r ~/.local/state/magrathea` | |
+| `magrathea up` | `magrathea down -purge` | `up` stops, and the state in `~/.local/state/magrathea` goes (after a question; `-yes`: none) |
 
 Before you remove the state of a device, an admin revokes it: `magrathea admin device revoke <name>`.

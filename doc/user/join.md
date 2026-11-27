@@ -19,7 +19,8 @@ sudo magrathea up -name laptop invite.mgjoin
 
 `up` enrolls the device and then runs Nebula and the agent until Ctrl-C. Keep this terminal open and use another
 one. The state is in `~/.local/state/magrathea`. Later, `sudo magrathea up` starts it again without the
-invitation; `magrathea down` stops it.
+invitation; `magrathea down` stops it. `magrathea down -purge` stops it and deletes the state of the device (after a
+question); then an admin revokes the device.
 
 ## With the systemd installation
 

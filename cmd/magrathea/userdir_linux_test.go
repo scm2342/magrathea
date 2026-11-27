@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -198,5 +199,106 @@ func TestReadBeneath(t *testing.T) {
 		if b, err := d.readBeneath("state", "current/dns.json", 1<<20); err == nil {
 			t.Errorf("link %s: %q", target, b)
 		}
+	}
+}
+
+// TestUserDirRemoveAll: down -purge removes the state of up below the home directory; a link of the user does not
+// move the removal (also by root) out of it (F25).
+func TestUserDirRemoveAll(t *testing.T) {
+	home, outside := t.TempDir(), t.TempDir()
+	d, err := openUserDir(home, os.Getuid(), os.Getgid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.close()
+	keep := filepath.Join(outside, "keep")
+	if err := os.WriteFile(keep, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(home, ".local/state/magrathea")
+	if err := os.MkdirAll(filepath.Join(state, "generations", "3"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"agent.json", "generations/3/nebula.yml"} {
+		if err := os.WriteFile(filepath.Join(state, f), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Links inside: to a directory and a file outside. Only the links go.
+	if err := os.Symlink(outside, filepath.Join(state, "current")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(keep, filepath.Join(state, "generations", "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.removeAll(".local/state/magrathea"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(state); !os.IsNotExist(err) {
+		t.Fatalf("the state is still there: %v", err)
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Fatalf("a file outside is removed: %v", err)
+	}
+	if err := d.removeAll(".local/state/magrathea"); err != nil {
+		t.Errorf("a second removal: %v", err)
+	}
+	// A directory component is a link to outside: the removal fails, outside stays.
+	if err := os.RemoveAll(filepath.Join(home, ".local/state")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(outside, "magrathea"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(home, ".local/state")); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.removeAll(".local/state/magrathea"); err == nil {
+		t.Error("a removal through a linked directory")
+	}
+	if _, err := os.Stat(filepath.Join(outside, "magrathea")); err != nil {
+		t.Errorf("the directory outside is removed: %v", err)
+	}
+}
+
+// TestDownPurge: down -purge deletes the state of up after a confirmation (here no up runs).
+func TestDownPurge(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	state := filepath.Join(home, upStateDir)
+	if err := os.MkdirAll(filepath.Join(state, "keys"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	saved := stdin
+	defer func() { stdin = saved }()
+	for _, c := range []struct {
+		args  []string
+		input string
+		gone  bool
+	}{
+		{[]string{"down", "-purge"}, "n\n", false},
+		{[]string{"down", "-purge"}, "", false},
+		{[]string{"down", "-purge"}, "y\n", true},
+	} {
+		stdin = strings.NewReader(c.input)
+		var out, errb bytes.Buffer
+		code := run(c.args, &out, &errb)
+		_, err := os.Stat(state)
+		if gone := os.IsNotExist(err); gone != c.gone {
+			t.Fatalf("%q with %q: code %d, gone %v; %s %s", c.args, c.input, code, gone, out.String(), errb.String())
+		}
+		if c.gone && (code != 0 || !strings.Contains(out.String(), "magrathea admin device revoke")) {
+			t.Errorf("code %d, %q", code, out.String())
+		}
+	}
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := run([]string{"down", "-purge", "-yes"}, &out, &errb); code != 0 {
+		t.Fatalf("-yes: code %d, %s", code, errb.String())
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Error("-yes: the state stays")
 	}
 }

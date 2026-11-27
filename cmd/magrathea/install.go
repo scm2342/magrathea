@@ -278,7 +278,7 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if home := upHomeOfCaller(); home != "" {
 			if _, err := os.Stat(filepath.Join(home, upStateDir)); err == nil {
-				fmt.Fprintf(stdout, "%s (magrathea up) stays: magrathea down, then remove it.\n", filepath.Join(home, upStateDir))
+				fmt.Fprintf(stdout, "%s (magrathea up) stays: magrathea down -purge removes it.\n", filepath.Join(home, upStateDir))
 			}
 		}
 		return 0
