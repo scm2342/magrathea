@@ -102,6 +102,10 @@ func (a *Agent) pruneLocked(b *apiv1.ConfigBundle) {
 }
 
 // localSettings describes the settings for the local API.
+// Settings returns the client settings of this device (plans/24): the effective values, the overrides of the
+// user and the advanced mode (the app of Android, plan 28).
+func (a *Agent) Settings() *localv1.GetSettingsResponse { return a.localSettings() }
+
 func (a *Agent) localSettings() *localv1.GetSettingsResponse {
 	b := a.currentBundle()
 	o := a.loadOverrides()

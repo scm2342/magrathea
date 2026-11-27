@@ -164,6 +164,28 @@ func TestCore(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+	// The settings (plans/24): tun.mtu needs the advanced mode; then the VPN has the new MTU, and the app gets
+	// Changed (a new TUN).
+	if _, err := c.SetAdvanced(true, false); err == nil {
+		t.Fatal("the advanced mode without the confirmation")
+	}
+	before := p.changed.Load()
+	if _, err := c.SetOverride("tun.mtu", "1280", false); err == nil || !strings.Contains(err.Error(), "advanced mode") {
+		t.Fatalf("an advanced override in the simple mode: %v", err)
+	}
+	sj, err := c.SetAdvanced(true, true)
+	if err != nil || !strings.Contains(sj, `"advanced":true`) {
+		t.Fatalf("advanced: %s %v", sj, err)
+	}
+	if sj, err = c.SetOverride("tun.mtu", "1280", false); err != nil {
+		t.Fatal(err)
+	}
+	if mtu := vpnMTU(t, c); mtu != 1280 {
+		t.Fatalf("MTU %d after the advanced mode (%s)", mtu, sj)
+	}
+	if p.changed.Load() == before {
+		t.Fatal("no Changed after the new MTU")
+	}
 	// A new TUN (after Changed).
 	if err := c.Restart(43); err != nil || devices != 2 || !c.neb.running() {
 		t.Fatalf("restart: %v, %d devices", err, devices)
@@ -187,4 +209,17 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+func vpnMTU(t *testing.T, c *Core) int {
+	t.Helper()
+	vj, err := c.VPNConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v vpnSettings
+	if err := json.Unmarshal([]byte(vj), &v); err != nil {
+		t.Fatal(err)
+	}
+	return v.MTU
 }

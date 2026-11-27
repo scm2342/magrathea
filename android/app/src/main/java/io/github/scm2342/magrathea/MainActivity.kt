@@ -57,7 +57,12 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
                     var enrolled by remember { mutableStateOf(app.core.enrolled()) }
-                    if (enrolled) DeviceScreen(app) else JoinScreen(app, shared) { enrolled = true }
+                    var settings by remember { mutableStateOf(false) }
+                    when {
+                        !enrolled -> JoinScreen(app, shared) { enrolled = true }
+                        settings -> SettingsScreen(app) { settings = false }
+                        else -> DeviceScreen(app) { settings = true }
+                    }
                 }
             }
         }
@@ -157,7 +162,7 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
 }
 
 @Composable
-fun DeviceScreen(app: MagratheaApp) {
+fun DeviceScreen(app: MagratheaApp, onSettings: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<JSONObject?>(null) }
@@ -190,6 +195,7 @@ fun DeviceScreen(app: MagratheaApp) {
             Text("${s.optString("deviceName")} in ${s.optString("networkName")} (${s.optString("deviceState")})")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onSettings) { Text("Settings") }
             if (!running) {
                 Button(onClick = {
                     val i = VpnService.prepare(context)

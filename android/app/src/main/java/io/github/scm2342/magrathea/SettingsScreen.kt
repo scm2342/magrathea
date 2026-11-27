@@ -1,0 +1,128 @@
+package io.github.scm2342.magrathea
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+
+/**
+ * The client settings (plans/24): the effective values, the overrides of the user, the advanced mode. The rule of
+ * the administrator decides which settings the user can change (simple; advanced only in the advanced mode;
+ * locked never).
+ */
+@Composable
+fun SettingsScreen(app: MagratheaApp, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var settings by remember { mutableStateOf<JSONObject?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf(false) }
+    fun run(op: () -> String) {
+        scope.launch {
+            try {
+                settings = JSONObject(withContext(Dispatchers.IO) { op() })
+                error = null
+            } catch (e: Exception) {
+                error = e.message
+            }
+        }
+    }
+    LaunchedEffect(Unit) { run { app.core.settings() } }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Advanced mode") },
+            text = { Text("The advanced settings can break the connection of this device. Change them only when your " +
+                "administrator tells you to.") },
+            confirmButton = { TextButton(onClick = { confirm = false; run { app.core.setAdvanced(true, true) } }) { Text("Turn on") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+        )
+    }
+    Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Settings", style = MaterialTheme.typography.headlineSmall)
+        OutlinedButton(onClick = onBack) { Text("Back") }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        val s = settings ?: return@Column
+        val advanced = s.optBoolean("advanced")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Advanced mode", Modifier.weight(1f))
+            Switch(checked = advanced, onCheckedChange = { on -> if (on) confirm = true else run { app.core.setAdvanced(false, false) } })
+        }
+        val list = s.optJSONArray("settings") ?: JSONArray()
+        for (i in 0 until list.length()) {
+            SettingCard(list.getJSONObject(i), advanced) { key, value -> run { app.core.setOverride(key, value, false) } }
+        }
+        OutlinedButton(onClick = { run { app.core.setOverride("", "", true) } }) { Text("Remove all my changes") }
+    }
+}
+
+@Composable
+private fun SettingCard(st: JSONObject, advanced: Boolean, set: (String, String) -> Unit) {
+    val key = st.optString("key")
+    val rule = st.optString("rule")
+    val value = st.optString("value")
+    val editable = rule == "simple" || (rule == "advanced" && advanced)
+    var text by remember(st.toString()) { mutableStateOf(display(st.optString("override").ifEmpty { value })) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(key, style = MaterialTheme.typography.titleSmall, fontFamily = FontFamily.Monospace)
+            Text(st.optString("doc"), style = MaterialTheme.typography.bodySmall)
+            Text("Value: ${display(value)} (from ${st.optString("source")}; rule $rule)")
+            if (st.optString("override").isNotEmpty() && !st.optBoolean("applies")) {
+                Text("Your change does not apply: the rule of the administrator does not permit it.",
+                    color = MaterialTheme.colorScheme.error)
+            }
+            if (editable) {
+                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { set(key, encode(text, value)) }) { Text("Save") }
+                    if (st.optString("override").isNotEmpty()) {
+                        OutlinedButton(onClick = { set(key, "") }) { Text("Reset") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A JSON value for the user: a string without quotes, a list with commas. */
+fun display(json: String): String = when (val v = runCatching { JSONTokener(json).nextValue() }.getOrNull()) {
+    is String -> v
+    is JSONArray -> List(v.length()) { v.get(it).toString() }.joinToString(", ")
+    null -> json
+    else -> v.toString()
+}
+
+/** The input of the user as JSON of the same type as the current value. */
+fun encode(input: String, like: String): String = when (runCatching { JSONTokener(like).nextValue() }.getOrNull()) {
+    is String -> JSONObject.quote(input.trim())
+    is JSONArray -> JSONArray(input.split(",").map { it.trim() }.filter { it.isNotEmpty() }).toString()
+    else -> input.trim()
+}

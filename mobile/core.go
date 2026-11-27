@@ -200,14 +200,9 @@ func (c *Core) Stop() {
 
 // Status returns the status of the device (JSON of magrathea.local.v1.GetStatusResponse), and the VPN.
 func (c *Core) Status() (string, error) {
-	c.mu.Lock()
-	a := c.a
-	c.mu.Unlock()
-	if a == nil {
-		a = agent.New(c.options())
-		if err := a.Load(); err != nil {
-			return "", err
-		}
+	a, err := c.agent()
+	if err != nil {
+		return "", err
 	}
 	b, err := protojson.Marshal(a.Status())
 	return string(b), err
@@ -228,6 +223,53 @@ func (c *Core) SetExit(selection string) (string, error) {
 	}
 	b, err := protojson.Marshal(e)
 	return string(b), err
+}
+
+// agent returns the agent of the running core, or an agent of the directory (the app is not connected).
+func (c *Core) agent() (*agent.Agent, error) {
+	c.mu.Lock()
+	a := c.a
+	c.mu.Unlock()
+	if a != nil {
+		return a, nil
+	}
+	a = agent.New(c.options())
+	return a, a.Load()
+}
+
+// Settings returns the client settings (plans/24; JSON of magrathea.local.v1.GetSettingsResponse).
+func (c *Core) Settings() (string, error) {
+	a, err := c.agent()
+	if err != nil {
+		return "", err
+	}
+	b, err := protojson.Marshal(a.Settings())
+	return string(b), err
+}
+
+// SetOverride sets the override of the user for a setting (value: JSON; empty: remove it; resetAll: remove all).
+// The rule of the administrator decides whether it applies. The result is the settings (JSON).
+func (c *Core) SetOverride(key, value string, resetAll bool) (string, error) {
+	a, err := c.agent()
+	if err != nil {
+		return "", err
+	}
+	if err := a.SetOverride(key, value, resetAll); err != nil {
+		return "", err
+	}
+	return c.Settings()
+}
+
+// SetAdvanced turns the advanced mode on (confirmed: the user accepted the warning) or off.
+func (c *Core) SetAdvanced(on, confirmed bool) (string, error) {
+	a, err := c.agent()
+	if err != nil {
+		return "", err
+	}
+	if err := a.SetAdvanced(on, confirmed); err != nil {
+		return "", err
+	}
+	return c.Settings()
 }
 
 // SetUnderlayDNS gives the DNS servers of the underlay network (comma-separated; from the LinkProperties of the
