@@ -132,6 +132,9 @@ message Session {
   repeated string auth = 9; // password, totp, webauthn, oidc
   int64 step_up_until_ms = 10;
   repeated string step_up_auth = 11; // the factors of the last login or step-up (release 0.12, question 133)
+  // The change set (its hash) of the last step-up, if the step-up was for one (release 0.13, F31): the approval of
+  // an MCP proposal needs a step-up for it.
+  bytes step_up_change_set = 12;
 }
 
 // Key rotation (plans/16). Signed by the old and the new signing key (purpose "rotate").

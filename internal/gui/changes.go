@@ -2,6 +2,7 @@ package gui
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"strings"
@@ -145,7 +146,7 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 	}
 	b := s.b
 	rid := s.addReview(&review{title: title, back: back, effects: d.GetEffects(), noStepUp: !approve && d.CS.GetAuthorUserId() == who.GetUserId(),
-		reject: !approve,
+		reject: !approve, stepUpFor: changeSetFor(d, approve),
 		note: fmt.Sprintf("By %s; %s (the page Changes shows them).", loginOf(users)(d.CS.GetAuthorUserId()),
 			plural(len(d.CS.GetOperations()), "operation", "operations")),
 		run: func(ctx context.Context) (result, error) {
@@ -241,4 +242,13 @@ func (s *Server) policyEditPost(w http.ResponseWriter, r *http.Request) {
 			return submitResult(ctx, "Set the policy", p)
 		}})
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
+}
+
+// changeSetFor is the hash of a proposal with an origin (MCP) for the step-up of its approval (F31), else nil.
+func changeSetFor(d *admin.Decoded, approve bool) []byte {
+	if !approve || d.CS.GetOrigin() == "" {
+		return nil
+	}
+	h := sha256.Sum256(d.GetChangeSet().GetBody())
+	return h[:]
 }

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"flag"
@@ -106,6 +107,7 @@ func changeMain(args []string, stdout, stderr io.Writer) int {
 		sub.SetOutput(stderr)
 		rootFile := sub.String("root-key", "", "break-glass (ADR-0035): approve as an owner with the offline root key in this file")
 		passFile := sub.String("root-passphrase-file", "", "file with the passphrase of the root key (default: ask)")
+		pwFile := sub.String("password-file", "", "an MCP proposal: read the password of the step-up from this file (automation)")
 		if err := sub.Parse(fs.Args()[1:]); err != nil || sub.NArg() != 1 || (*rootFile != "" && fs.Arg(0) != "approve") {
 			return usage()
 		}
@@ -119,6 +121,11 @@ func changeMain(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stdout, "Break-glass: the approval with the offline root replaces a second owner or admin. All admins see an alert.")
 			r, err = c.BreakGlass(ctx, id, key)
 		} else {
+			if fs.Arg(0) == "approve" {
+				if err := humanStepUp(ctx, c, id, *pwFile, stdout); err != nil {
+					return fail(err)
+				}
+			}
 			r, err = c.Decide(ctx, id, fs.Arg(0) == "approve")
 		}
 		if err != nil && strings.Contains(err.Error(), "is conflict") {
@@ -265,4 +272,34 @@ func loadRootKey(file, passFile string, stderr io.Writer) (ed25519.PrivateKey, e
 		}
 	}
 	return rootkey.Decrypt(data, pass)
+}
+
+// humanStepUp is the step-up for the approval of a proposal with an origin (an MCP proposal; F31 of the security
+// review): the password and the TOTP code of a human, for this change set. A process of the user (an AI agent with
+// a shell) has the session file, but not these factors.
+func humanStepUp(ctx context.Context, c *admin.Client, id, pwFile string, stdout io.Writer) error {
+	g, err := c.ChangeSet(ctx, id)
+	if err != nil {
+		return err
+	}
+	d := admin.Decode(g)
+	if d.CS.GetOrigin() == "" {
+		return nil
+	}
+	fmt.Fprintf(stdout, "This change set is from %q (not verified): its approval needs your password and TOTP code.\n",
+		d.CS.GetOrigin())
+	p := newPrompter(stdin, stdout)
+	password, err := fromFileOr(p, pwFile, "Password")
+	if err != nil {
+		return err
+	}
+	code, err := p.code("TOTP code")
+	if err != nil {
+		return err
+	}
+	h := sha256.Sum256(g.GetChangeSet().GetBody())
+	if err := c.StepUpFor(ctx, h[:], password, code); err != nil {
+		return err
+	}
+	return saveSession(c)
 }

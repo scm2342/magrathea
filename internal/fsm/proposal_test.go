@@ -32,6 +32,15 @@ func (n *adminNet) propose(author party, list []*raftv1.Operation, o v2) ([]byte
 
 // decide returns an ApproveChangeSet of p for the proposed change set id at time timeMs.
 func (n *adminNet) decide(p party, id string, d raftv1.Approval_Decision, stepUp bool, timeMs int64) []byte {
+	n.t.Helper()
+	if !stepUp {
+		return n.decideWith(p, id, d, nil, timeMs)
+	}
+	return n.decideWith(p, id, d, func(*signv1.Session) {}, timeMs)
+}
+
+// decideWith is decide with a session (nil: none) that edit changes.
+func (n *adminNet) decideWith(p party, id string, d raftv1.Approval_Decision, edit func(*signv1.Session), timeMs int64) []byte {
 	t := n.t
 	t.Helper()
 	var raw, effects []byte
@@ -46,8 +55,8 @@ func (n *adminNet) decide(p party, id string, d raftv1.Approval_Decision, stepUp
 	h := sha256.Sum256(signedCS.GetBody())
 	ap := &raftv1.Approval{Version: 1, ChangeSetHash: h[:], BaseRevision: base, EffectsHash: effects, Decision: d,
 		UserId: p.user, TimeMs: timeMs}
-	if stepUp {
-		ap.Session = n.session(func(s *signv1.Session) { s.UserId, s.DeviceId = p.user, p.device }, nil)
+	if edit != nil {
+		ap.Session = n.session(func(s *signv1.Session) { s.UserId, s.DeviceId = p.user, p.device; edit(s) }, nil)
 	}
 	signed, err := sign.SignMessage(sign.PurposeApproval, ap, p.key)
 	if err != nil {

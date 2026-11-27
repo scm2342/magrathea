@@ -995,8 +995,11 @@ type Session struct {
 	Auth          []string               `protobuf:"bytes,9,rep,name=auth,proto3" json:"auth,omitempty"` // password, totp, webauthn, oidc
 	StepUpUntilMs int64                  `protobuf:"varint,10,opt,name=step_up_until_ms,json=stepUpUntilMs,proto3" json:"step_up_until_ms,omitempty"`
 	StepUpAuth    []string               `protobuf:"bytes,11,rep,name=step_up_auth,json=stepUpAuth,proto3" json:"step_up_auth,omitempty"` // the factors of the last login or step-up (release 0.12, question 133)
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The change set (its hash) of the last step-up, if the step-up was for one (release 0.13, F31): the approval of
+	// an MCP proposal needs a step-up for it.
+	StepUpChangeSet []byte `protobuf:"bytes,12,opt,name=step_up_change_set,json=stepUpChangeSet,proto3" json:"step_up_change_set,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Session) Reset() {
@@ -1102,6 +1105,13 @@ func (x *Session) GetStepUpUntilMs() int64 {
 func (x *Session) GetStepUpAuth() []string {
 	if x != nil {
 		return x.StepUpAuth
+	}
+	return nil
+}
+
+func (x *Session) GetStepUpChangeSet() []byte {
+	if x != nil {
+		return x.StepUpChangeSet
 	}
 	return nil
 }
@@ -1286,7 +1296,7 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\anode_id\x18\x03 \x01(\tR\x06nodeId\x12\x14\n" +
 	"\x05index\x18\x04 \x01(\x04R\x05index\x12\x1d\n" +
 	"\n" +
-	"state_hash\x18\x05 \x01(\fR\tstateHash\"\xd2\x02\n" +
+	"state_hash\x18\x05 \x01(\fR\tstateHash\"\xff\x02\n" +
 	"\aSession\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +
@@ -1302,7 +1312,8 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x10step_up_until_ms\x18\n" +
 	" \x01(\x03R\rstepUpUntilMs\x12 \n" +
 	"\fstep_up_auth\x18\v \x03(\tR\n" +
-	"stepUpAuth\"\xd9\x01\n" +
+	"stepUpAuth\x12+\n" +
+	"\x12step_up_change_set\x18\f \x01(\fR\x0fstepUpChangeSet\"\xd9\x01\n" +
 	"\x10RotateDeviceKeys\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1b\n" +

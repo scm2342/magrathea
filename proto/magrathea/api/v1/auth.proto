@@ -78,6 +78,7 @@ message StepUpRequest {
   string password = 1;
   string totp_code = 2;
   WebAuthnResult webauthn = 3; // a passkey instead of the password and TOTP
+  bytes change_set_hash = 4; // the step-up is for this change set (F31: the approval of an MCP proposal)
 }
 
 message StepUpResponse {

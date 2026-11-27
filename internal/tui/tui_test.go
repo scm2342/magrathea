@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"os"
 	"path/filepath"
@@ -27,24 +29,25 @@ var now = time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 
 // fake is a Backend with fixed data. A call without a session returns Unauthenticated, as the server does.
 type fake struct {
-	who      *apiv1.WhoAmIResponse
-	session  *signv1.Session // after a valid login
-	password string
-	code     string
-	logins   int
-	devices  []*apiv1.Device
-	changes  []*apiv1.GetChangeSetResponse
-	nodes    *apiv1.ListNodesResponse
-	users    []*apiv1.User
-	groups   []*apiv1.Group
-	calls    []string
-	risk     apiv1.RiskClass     // of each review; default medium
-	prepared []*raftv1.Operation // the operations of the last Prepare
-	submits  int                 // signed change sets
-	propose  string              // if set: Submit returns this proposal (four-eyes)
-	stepUps  int
-	exit     *localv1.LocalExit // the exit node of this device (plans/24); SetExit changes the selection
-	decided  []string           // "approve chg_A", "reject chg_A"
+	stepUpFor []byte // the change set of the last step-up (F31)
+	who       *apiv1.WhoAmIResponse
+	session   *signv1.Session // after a valid login
+	password  string
+	code      string
+	logins    int
+	devices   []*apiv1.Device
+	changes   []*apiv1.GetChangeSetResponse
+	nodes     *apiv1.ListNodesResponse
+	users     []*apiv1.User
+	groups    []*apiv1.Group
+	calls     []string
+	risk      apiv1.RiskClass     // of each review; default medium
+	prepared  []*raftv1.Operation // the operations of the last Prepare
+	submits   int                 // signed change sets
+	propose   string              // if set: Submit returns this proposal (four-eyes)
+	stepUps   int
+	exit      *localv1.LocalExit // the exit node of this device (plans/24); SetExit changes the selection
+	decided   []string           // "approve chg_A", "reject chg_A"
 }
 
 // joinText is an MGJ1 text of a typical size (plans/13: about 400 bytes, 600 base45 characters).
@@ -123,7 +126,12 @@ func (p fakePending) Submit(context.Context) (uint64, error) {
 	return 8, nil
 }
 
-func (f *fake) StepUp(_ context.Context, password, code string) error {
+func (f *fake) StepUp(ctx context.Context, password, code string) error {
+	return f.StepUpFor(ctx, nil, password, code)
+}
+
+func (f *fake) StepUpFor(_ context.Context, hash []byte, password, code string) error {
+	f.stepUpFor = hash
 	if password != f.password || code != f.code {
 		return connect.NewError(connect.CodeUnauthenticated, errors.New("wrong credentials"))
 	}
@@ -710,8 +718,16 @@ func TestApproveTokenProposal(t *testing.T) {
 	wantScreen(t, m, "chg_T", "mcp: Claude Code", "waits for you")
 	keys(t, m, "enter")
 	wantScreen(t, m, `from "mcp: Claude Code" (set by the client, not verified)`)
-	keys(t, m, "esc", "a", "y")
+	// F31: the approval of an MCP proposal needs a step-up for this change set, also for the risk low.
+	keys(t, m, "esc", "a")
+	wantScreen(t, m, "asks for the step-up")
+	keys(t, m, "y")
+	wantScreen(t, m, "Step-up for bob", "Password:")
+	keys(t, m, f.password, "enter", f.code, "enter")
 	wantScreen(t, m, "Add a device", "█", joinText[:50])
+	if h := sha256.Sum256(body); !bytes.Equal(f.stepUpFor, h[:]) {
+		t.Fatalf("the step-up for %x, want %x", f.stepUpFor, h)
+	}
 }
 
 // TestBadgeRecommendation (question 98): the badge shows the recommendation of the voter management.

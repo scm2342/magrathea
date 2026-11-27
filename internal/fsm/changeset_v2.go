@@ -213,6 +213,9 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 			return settleWaiting, nil, reject("approval %d: the effects of the change set changed: review it again", i)
 		}
 	}
+	if err := humanApprovals(ctx, a, in, fresh, now); err != nil {
+		return settleWaiting, nil, err
+	}
 	for i, ap := range fresh {
 		if rv.Risk < RiskMedium {
 			break
@@ -365,4 +368,42 @@ func fourEyesBefore(ctx context.Context, a *apply, networkID string, approvals [
 		}
 	}
 	return f, nil
+}
+
+// humanApprovals checks the approvals of a proposal with an origin (an MCP proposal, plans/22) at each risk class
+// (F31 of the security review): a step-up for this change set (the password and TOTP, or a passkey, of a human). A
+// process of the user (an AI agent with a shell) has the session file, but not these factors. The check applies
+// when all nodes have it.
+func humanApprovals(ctx context.Context, a *apply, in *csInput, fresh []approval, now int64) error {
+	if in.cs.GetOrigin() == "" || len(fresh) == 0 {
+		return nil
+	}
+	if on, err := a.enabled(ctx, featureHumanApproval); err != nil || !on {
+		return err
+	}
+	for i, ap := range fresh {
+		if ap.body.GetDecision() != raftv1.Approval_DECISION_APPROVE {
+			continue
+		}
+		const need = "the approval of a proposal from %q needs a step-up for this change set (magrathea change approve " +
+			"asks for the password and the TOTP code)"
+		s := ap.body.GetSession()
+		if s == nil {
+			return reject("approval %d: "+need, i, in.cs.GetOrigin())
+		}
+		if err := verifySession(ctx, a, s, ap.user, ap.device, now, true); err != nil {
+			if r := asRejection(err); r != nil {
+				return reject("approval %d: "+need+": %s", i, in.cs.GetOrigin(), r.reason)
+			}
+			return err
+		}
+		sess := &signv1.Session{}
+		if err := proto.Unmarshal(s.GetBody(), sess); err != nil {
+			return reject("approval %d: malformed session", i)
+		}
+		if !bytes.Equal(sess.GetStepUpChangeSet(), in.hash[:]) {
+			return reject("approval %d: "+need, i, in.cs.GetOrigin())
+		}
+	}
+	return nil
 }

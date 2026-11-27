@@ -27,8 +27,10 @@ type review struct {
 	id, title, note string
 	back            string // the page after the review
 	effects         *apiv1.Effects
-	noStepUp        bool // the author rejects the own proposal: no step-up (plans/19)
-	reject          bool // a rejection: a step-up with each method, also without a passkey (F17)
+	noStepUp        bool   // the author rejects the own proposal: no step-up (plans/19)
+	reject          bool   // a rejection: a step-up with each method, also without a passkey (F17)
+	passkeyDone     bool   // a passkey of this review did the step-up for stepUpFor
+	stepUpFor       []byte // the approval of an MCP proposal: a step-up for this change set, at each risk (F31)
 	run             func(ctx context.Context) (result, error)
 	created         time.Time
 	done            *result // after the confirmation: the result (the join text of "add device")
@@ -102,6 +104,7 @@ type reviewPage struct {
 	Lines           []string
 	StepUp          bool
 	PasskeyOnly     bool // the step-up only with a passkey (question 133)
+	ForChange       bool // the step-up is for this change set (an MCP proposal, F31)
 	Done            *doneView
 }
 
@@ -159,7 +162,8 @@ func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageData, rv *review, status int) {
 	p := &reviewPage{ID: rv.id, Title: rv.title, Note: rv.note, Risk: admin.RiskName(rv.effects),
-		StepUp:      !rv.noStepUp && needsStepUp(rv.effects, d.Who, s.o.Now(), rv.reject),
+		StepUp:      rv.stepUpFor != nil || !rv.noStepUp && needsStepUp(rv.effects, d.Who, s.o.Now(), rv.reject),
+		ForChange:   rv.stepUpFor != nil,
 		PasskeyOnly: !rv.reject && passkeyOnly(rv.effects, d.Who)}
 	lines := admin.ReviewLines(rv.effects)
 	for i, l := range lines {
@@ -199,11 +203,13 @@ func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if !rv.noStepUp && needsStepUp(rv.effects, who, s.o.Now(), rv.reject) {
+		if rv.stepUpFor != nil && rv.passkeyDone {
+			// The passkey of this review did the step-up for the change set (webauthnFinish).
+		} else if rv.stepUpFor != nil || !rv.noStepUp && needsStepUp(rv.effects, who, s.o.Now(), rv.reject) {
 			if !rv.reject && passkeyOnly(rv.effects, who) {
 				return errors.New("this critical change needs a step-up with a passkey: \"Use a passkey and apply\"")
 			}
-			if err := s.b.StepUp(ctx, r.PostFormValue("password"), r.PostFormValue("code")); err != nil {
+			if err := s.b.StepUpFor(ctx, rv.stepUpFor, r.PostFormValue("password"), r.PostFormValue("code")); err != nil {
 				return fmt.Errorf("step-up: %w", err)
 			}
 			if s.o.OnLogin != nil {

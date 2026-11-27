@@ -41,6 +41,8 @@ type Backend interface {
 	WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error)
 	Login(ctx context.Context, login, password, totpCode, recoveryCode string) error
 	StepUp(ctx context.Context, password, totpCode string) error
+	// StepUpFor is a step-up for one change set (F31: the approval of an MCP proposal).
+	StepUpFor(ctx context.Context, changeSetHash []byte, password, totpCode string) error
 	LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, error)
 	// SetExit selects the exit node of this device (plans/24): a name, off, or default.
 	SetExit(ctx context.Context, selection string) (*localv1.LocalExit, error)
@@ -69,6 +71,7 @@ type Backend interface {
 	BeginWebAuthn(ctx context.Context, kind, login, origin string) ([]byte, *signv1.Signed, error)
 	LoginWebAuthn(ctx context.Context, challenge *signv1.Signed, response []byte) error
 	StepUpWebAuthn(ctx context.Context, challenge *signv1.Signed, response []byte) error
+	StepUpWebAuthnFor(ctx context.Context, changeSetHash []byte, challenge *signv1.Signed, response []byte) error
 	RegisterPasskey(ctx context.Context, name string, challenge *signv1.Signed, response []byte) error
 	RemovePasskey(ctx context.Context, id string) error
 	OwnCredentials(ctx context.Context) ([]*apiv1.OwnCredential, error)

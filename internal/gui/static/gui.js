@@ -123,7 +123,7 @@ async function passkey(button) {
   button.disabled = true;
   try {
     say("Waiting for the passkey (touch the key, or enter its PIN) …");
-    const begin = await postJSON(base + "webauthn/begin", {kind});
+    const begin = await postJSON(base + "webauthn/begin", {kind, review: button.dataset.review || ""});
     const cred = kind === "register"
       ? await navigator.credentials.create({publicKey: creationOptions(begin.options)})
       : await navigator.credentials.get({publicKey: requestOptions(begin.options)});

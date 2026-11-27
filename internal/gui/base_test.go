@@ -2,6 +2,8 @@ package gui
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -87,5 +89,27 @@ func TestSecondUseStops(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the GUI did not stop")
+	}
+}
+
+// TestApproveProposalStepUpFor (F31): the approval of a proposal with an origin (MCP) asks for the step-up also
+// with a valid step-up, and the step-up is for this change set.
+func TestApproveProposalStepUpFor(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.stepUp = e.now.Add(10 * time.Minute) // a valid step-up: not enough for an MCP proposal
+	cs, _ := e.f.ChangeSets(context.Background(), 0)
+	h := sha256.Sum256(cs[0].GetChangeSet().GetBody())
+	w := e.req("POST", "/changes/chg_1/approve", url.Values{}, nil)
+	loc := w.Header().Get("Location")
+	rev := e.req("GET", loc, nil, nil).Body.String()
+	if !strings.Contains(rev, `name="password"`) || !strings.Contains(rev, "from a program (MCP)") ||
+		!strings.Contains(rev, `data-review="`) {
+		t.Fatalf("review: %s", rev)
+	}
+	e.req("POST", loc, url.Values{"action": {"apply"}, "password": {"pw"}, "code": {"123456"}}, nil)
+	if !e.f.called(fmt.Sprintf("stepup-for %x", h)) || !e.f.called("decide chg_1 true") {
+		t.Fatalf("calls %v", e.f.calls)
 	}
 }

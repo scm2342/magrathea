@@ -61,8 +61,10 @@ follow the recommendation of the review to stop the work on features; the fixes 
   a host name of its own breaks the passkeys with the RP ID `localhost`.
 - [x] F41: the start secret of the GUI is in the arguments of the browser process. The secret goes through a file
   (mode 0600); a second use of the secret is a theft: the GUI stops and warns.
-- [ ] F31: a process of the user (for example an AI agent with a shell) can approve its own proposals. An approval
-  needs a fresh human factor, and `magrathea change approve` needs a terminal.
+- [x] F31: a process of the user (for example an AI agent with a shell) can approve its own proposals. An approval
+  needs a fresh human factor, and `magrathea change approve` needs a terminal. Done (refer to 22): the approval of
+  an MCP proposal needs a step-up for this change set, checked in the FSM; no terminal check (the factor is the
+  control; automation gives it with `-password-file` and stdin). Open: question 141 (the CLI of such a process).
 - [ ] F26: the members of `magrathea-users` change the DNS and the routes of the whole host. Separate methods (and
   rights) for the signatures and for the settings of the host.
 - [ ] F32, F33: control characters from unauthenticated input reach the audit log, the node log and the terminals of

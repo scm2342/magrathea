@@ -324,6 +324,9 @@ func (a *authService) StepUp(ctx context.Context, req *connect.Request[apiv1.Ste
 	if err != nil {
 		return nil, err
 	}
+	if h := req.Msg.GetChangeSetHash(); len(h) != 0 && len(h) != 32 {
+		return nil, invalid("change_set_hash: 32 bytes")
+	}
 	check := func() ([]string, error) {
 		return a.checkFactors(ctx, sess.GetUserId(), req.Msg.GetPassword(), req.Msg.GetTotpCode(), "")
 	}
@@ -354,6 +357,7 @@ func (a *authService) StepUp(ctx context.Context, req *connect.Request[apiv1.Ste
 	next.IssuerNodeId = a.s.cfg.NodeID
 	next.StepUpUntilMs = a.s.cfg.Now().Add(StepUpLifetime).UnixMilli()
 	next.StepUpAuth = factors // question 133: the factors of this step-up
+	next.StepUpChangeSet = req.Msg.GetChangeSetHash() // F31: the step-up for this change set (or none)
 	signed, err := a.issue(next)
 	if err != nil {
 		return nil, err

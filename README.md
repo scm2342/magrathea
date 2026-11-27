@@ -778,7 +778,10 @@ configuration of an MCP client:
   A proposal changes nothing: it
   waits until you review and approve it with `magrathea change show <ID>` and `magrathea change approve <ID>`, or
   in the TUI (view Changes). The AI can not approve it. The proposal shows where it comes from (`mcp: <client
-  name>`, a name that the client sets). The rules of the risk classes stay (step-up, four-eyes).
+  name>`, a name that the client sets). The rules of the risk classes stay (step-up, four-eyes). From release
+  0.13, the approval of such a proposal needs your password and TOTP code (or a passkey in the GUI) for this change
+  set, also for a low change: a program with your session file (for example an AI agent with a shell) does not have
+  them. Without a terminal: `magrathea change approve -password-file <file> <ID>`, with the TOTP code on stdin.
 - `propose_join_token` proposes a token for a new device. The value of the token never goes to the AI: it stays in
   a file of your user on this device (mode 0600). After your approval, `magrathea change approve <ID>` prints the
   join text, the TUI shows the QR code, and `magrathea admin token show <token ID>` shows it again.

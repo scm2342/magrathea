@@ -104,6 +104,21 @@ in
     assert found is not None
     server_ip = found.group(1)
 
+    used_codes = set()
+
+    def fresh_code():
+        # The node refuses a TOTP code that was used before.
+        while True:
+            c = laptop.succeed("oathtool --totp -b $(cat /home/alice/totp)").strip()
+            if c not in used_codes:
+                used_codes.add(c)
+                return c
+            laptop.sleep(3)
+
+    def approve_human(chg):
+        # F31: the approval of an MCP proposal needs the password and a TOTP code for this change set.
+        return laptop.execute(f"echo {fresh_code()} | " + as_alice(f"magrathea change approve -password-file /tmp/pass {chg} 2>&1"))
+
     def diagnose():
         for m in (server, laptop, db):
             for unit in ("magrathea-agent", "magrathea-server"):
@@ -134,6 +149,7 @@ in
                 laptop.sleep(5)
                 code = laptop.succeed("oathtool --totp -b $(cat /home/alice/totp)").strip()
             laptop.succeed(f"echo {code} | " + as_alice("magrathea login -password-file /tmp/pass"))
+            used_codes.update({setup_code, code})
             alice("admin -yes profile put -name servers")
             alice("admin -yes token create -profile servers -out /tmp/db.mgjoin")
             copy_join(laptop.succeed("cat /tmp/db.mgjoin"), db, "/tmp/db.mgjoin")
@@ -171,13 +187,17 @@ in
             assert laptop.succeed(f"stat -c %a /home/alice/.cache/magrathea/tokens/{token_id}").strip() == "600"
 
         with subtest("Alice approves; the policy applies; a rebase; the join text appears only in the CLI"):
-            out = alice(f"change approve {chg_policy}")
-            assert "Applied: revision" in out, out
+            # F31: the session alone (a process of Alice, for example the agent with a shell) does not approve it.
+            rc, out = laptop.execute(as_alice(f"magrathea change approve {chg_policy} < /dev/null 2>&1"))
+            show("approve without the factors", out)
+            assert rc != 0 and "password and TOTP code" in out, out
+            rc, out = approve_human(chg_policy)
+            assert rc == 0 and "Applied: revision" in out, out
             text, err = result(mcp([["explain_reachability", {"from": "laptop", "to": "db", "proto": "tcp", "port": 22}]])[0])
             show("explain after", text)
             assert not err and '"allowed":true' in text and "allow from user:alice to device:db tcp/22" in text, text
             # The policy made a new revision: the second proposal is a conflict; Alice proposes it again.
-            rc, out = laptop.execute(as_alice(f"magrathea change approve {chg_token} 2>&1"))
+            rc, out = approve_human(chg_token)
             show("approve the second proposal", out)
             assert rc != 0 and f"magrathea change rebase {chg_token}" in out, out
             assert f"magrathea change rebase {chg_token}" in alice("change list -proposed")
@@ -185,8 +205,9 @@ in
             show("rebase", out)
             found = re.search(r"Proposed again as (chg_\S+)\.", out)
             assert found is not None, out
-            out = alice(f"change approve {found.group(1)}")
+            rc, out = approve_human(found.group(1))
             show("approve token", out)
+            assert rc == 0, out
             assert "Join text of token" in out and "MGJ1:" in out, out
             assert alice(f"admin token show {token_id}").startswith("MGJ1:")
 

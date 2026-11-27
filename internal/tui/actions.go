@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"slices"
@@ -30,6 +31,7 @@ type review struct {
 	run     func(context.Context) (result, error) // signs and submits
 	noStep  bool                                  // no step-up (the author rejects the own proposal)
 	reject  bool                                  // a rejection: a step-up without a passkey (F17)
+	forCS   []byte                                // an MCP proposal: the step-up for this change set (F31)
 	ask     string                                // the question; default "Apply this change?"
 	stepUp  *loginForm                            // password and TOTP code, when the step-up is necessary and not valid
 	busy    bool
@@ -140,7 +142,7 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 			r.err = "this critical change needs a step-up with a passkey: run magrathea login -webauthn (or use magrathea gui), then y again"
 			return m, nil
 		}
-		if !r.noStep && m.needsStepUp(r.effects) {
+		if r.forCS != nil || !r.noStep && m.needsStepUp(r.effects) {
 			r.stepUp = newLoginForm(m.data.who.GetLogin())
 			r.stepUp.stepUp = true
 			return m, textinput.Blink
@@ -201,12 +203,12 @@ func (m *model) updateStepUp(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.formKey(f, k)
 	}
 	f.busy, f.err = true, ""
-	b, ctx, timeout, onLogin := m.b, m.ctx, m.o.Timeout, m.o.OnLogin
+	b, ctx, timeout, onLogin, forCS := m.b, m.ctx, m.o.Timeout, m.o.OnLogin, r.forCS
 	password, code := f.fields[0].Value(), f.fields[1].Value()
 	return m, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		err := b.StepUp(ctx, password, code)
+		err := b.StepUpFor(ctx, forCS, password, code)
 		if err == nil && onLogin != nil {
 			err = onLogin()
 		}
@@ -257,7 +259,7 @@ func (m *model) reviewView() []string {
 			ask = "Apply this change?"
 		}
 		q := ask + " y yes · n no"
-		if !r.noStep && m.needsStepUp(r.effects) {
+		if r.forCS != nil || !r.noStep && m.needsStepUp(r.effects) {
 			q = ask + " y yes (asks for the step-up: password and TOTP code) · n no"
 		}
 		out = append(out, stHeader.Render(q))
@@ -426,7 +428,7 @@ func (m *model) decide(d *admin.Decoded, approve bool) tea.Cmd {
 		title, ask = "Reject change set "+id, "Reject this change set?"
 	}
 	m.rev = &review{title: title, ask: ask, noStep: !approve && d.CS.GetAuthorUserId() == m.data.who.GetUserId(),
-		reject: !approve, effects: d.GetEffects(),
+		reject: !approve, effects: d.GetEffects(), forCS: changeSetFor(d, approve),
 		note: fmt.Sprintf("By %s; %s.", m.loginOf(d.CS.GetAuthorUserId()),
 			plural(len(d.CS.GetOperations()), "operation", "operations")+" (enter on the list shows them)"),
 		run: func(ctx context.Context) (result, error) {
@@ -608,4 +610,13 @@ func listInput(v string) []string {
 		return nil
 	}
 	return strings.Fields(strings.ReplaceAll(v, ",", " "))
+}
+
+// changeSetFor is the hash of a proposal with an origin (MCP) for the step-up of its approval (F31), else nil.
+func changeSetFor(d *admin.Decoded, approve bool) []byte {
+	if !approve || d.CS.GetOrigin() == "" {
+		return nil
+	}
+	h := sha256.Sum256(d.GetChangeSet().GetBody())
+	return h[:]
 }

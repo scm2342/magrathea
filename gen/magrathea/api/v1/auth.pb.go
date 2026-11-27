@@ -542,7 +542,8 @@ type StepUpRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Password      string                 `protobuf:"bytes,1,opt,name=password,proto3" json:"password,omitempty"`
 	TotpCode      string                 `protobuf:"bytes,2,opt,name=totp_code,json=totpCode,proto3" json:"totp_code,omitempty"`
-	Webauthn      *WebAuthnResult        `protobuf:"bytes,3,opt,name=webauthn,proto3" json:"webauthn,omitempty"` // a passkey instead of the password and TOTP
+	Webauthn      *WebAuthnResult        `protobuf:"bytes,3,opt,name=webauthn,proto3" json:"webauthn,omitempty"`                                  // a passkey instead of the password and TOTP
+	ChangeSetHash []byte                 `protobuf:"bytes,4,opt,name=change_set_hash,json=changeSetHash,proto3" json:"change_set_hash,omitempty"` // the step-up is for this change set (F31: the approval of an MCP proposal)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -594,6 +595,13 @@ func (x *StepUpRequest) GetTotpCode() string {
 func (x *StepUpRequest) GetWebauthn() *WebAuthnResult {
 	if x != nil {
 		return x.Webauthn
+	}
+	return nil
+}
+
+func (x *StepUpRequest) GetChangeSetHash() []byte {
+	if x != nil {
+		return x.ChangeSetHash
 	}
 	return nil
 }
@@ -1016,11 +1024,12 @@ const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	"\rrecovery_code\x18\x04 \x01(\tR\frecoveryCode\x12<\n" +
 	"\bwebauthn\x18\x05 \x01(\v2 .magrathea.api.v1.WebAuthnResultR\bwebauthn\"D\n" +
 	"\rLoginResponse\x123\n" +
-	"\asession\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\asession\"\x86\x01\n" +
+	"\asession\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\asession\"\xae\x01\n" +
 	"\rStepUpRequest\x12\x1a\n" +
 	"\bpassword\x18\x01 \x01(\tR\bpassword\x12\x1b\n" +
 	"\ttotp_code\x18\x02 \x01(\tR\btotpCode\x12<\n" +
-	"\bwebauthn\x18\x03 \x01(\v2 .magrathea.api.v1.WebAuthnResultR\bwebauthn\"E\n" +
+	"\bwebauthn\x18\x03 \x01(\v2 .magrathea.api.v1.WebAuthnResultR\bwebauthn\x12&\n" +
+	"\x0fchange_set_hash\x18\x04 \x01(\fR\rchangeSetHash\"E\n" +
 	"\x0eStepUpResponse\x123\n" +
 	"\asession\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\asession\"J\n" +
 	"\rLogoutRequest\x129\n" +

@@ -33,6 +33,8 @@ type Backend interface {
 	// Prepare asks the node for the review of the operations (PreviewChangeSet).
 	Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, Pending, error)
 	StepUp(ctx context.Context, password, totpCode string) error
+	// StepUpFor is a step-up for one change set (F31: the approval of an MCP proposal).
+	StepUpFor(ctx context.Context, changeSetHash []byte, password, totpCode string) error
 	// Decide approves or rejects a proposed change set (ApproveChangeSet).
 	Decide(ctx context.Context, id string, approve bool) (*apiv1.ApproveChangeSetResponse, error)
 	// PrepareAddDevice prepares a single-use token for the own user (question 85): the review, the approval mode,

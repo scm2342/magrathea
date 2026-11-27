@@ -48,10 +48,16 @@ func (c *Client) Login(ctx context.Context, login, password, totpCode, recoveryC
 
 // StepUp renews the step-up of the session.
 func (c *Client) StepUp(ctx context.Context, password, totpCode string) error {
+	return c.StepUpFor(ctx, nil, password, totpCode)
+}
+
+// StepUpFor is a step-up for one change set (its hash; F31: the approval of an MCP proposal needs it).
+func (c *Client) StepUpFor(ctx context.Context, changeSetHash []byte, password, totpCode string) error {
 	var resp *connect.Response[apiv1.StepUpResponse]
 	err := c.Auth(ctx, func(s apiv1connect.AuthServiceClient) error {
 		var err error
-		resp, err = s.StepUp(ctx, connect.NewRequest(&apiv1.StepUpRequest{Password: password, TotpCode: totpCode}))
+		resp, err = s.StepUp(ctx, connect.NewRequest(&apiv1.StepUpRequest{Password: password, TotpCode: totpCode,
+			ChangeSetHash: changeSetHash}))
 		return err
 	})
 	if err != nil {

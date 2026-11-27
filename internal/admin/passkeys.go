@@ -59,10 +59,15 @@ func (c *Client) LoginWebAuthn(ctx context.Context, challenge *signv1.Signed, re
 
 // StepUpWebAuthn renews the step-up of the session with a passkey.
 func (c *Client) StepUpWebAuthn(ctx context.Context, challenge *signv1.Signed, response []byte) error {
+	return c.StepUpWebAuthnFor(ctx, nil, challenge, response)
+}
+
+// StepUpWebAuthnFor is a step-up with a passkey for one change set (F31).
+func (c *Client) StepUpWebAuthnFor(ctx context.Context, changeSetHash []byte, challenge *signv1.Signed, response []byte) error {
 	var resp *connect.Response[apiv1.StepUpResponse]
 	err := c.Auth(ctx, func(s apiv1connect.AuthServiceClient) error {
 		var err error
-		resp, err = s.StepUp(ctx, connect.NewRequest(&apiv1.StepUpRequest{
+		resp, err = s.StepUp(ctx, connect.NewRequest(&apiv1.StepUpRequest{ChangeSetHash: changeSetHash,
 			Webauthn: &apiv1.WebAuthnResult{Challenge: challenge, Response: response}}))
 		return err
 	})

@@ -382,6 +382,52 @@ func setupLogin(t *testing.T, c *Client, login string) {
 	if err := c.Login(ctx, login, "a long password for "+login, code(seed, 1), ""); err != nil {
 		t.Fatalf("%s login: %v", login, err)
 	}
+	usedCodes.Lock()
+	usedCodes.seeds[c], usedCodes.last[c] = seed, credential.TOTPStep(time.Now())+1
+	usedCodes.Unlock()
+}
+
+// usedCodes has the seed of each client and the last TOTP step that the tests used: the node refuses a step at or
+// before the last one (replay).
+var usedCodes = struct {
+	sync.Mutex
+	seeds map[*Client][]byte
+	last  map[*Client]uint64
+}{seeds: map[*Client][]byte{}, last: map[*Client]uint64{}}
+
+// freshCode is a TOTP code of the client after the last used step; it waits when that step is not valid yet.
+func freshCode(t *testing.T, c *Client) string {
+	t.Helper()
+	usedCodes.Lock()
+	seed, last := usedCodes.seeds[c], usedCodes.last[c]
+	usedCodes.Unlock()
+	if seed == nil {
+		t.Fatal("no setupLogin for this client")
+	}
+	step := last + 1
+	for credential.TOTPStep(time.Now())+1 < step { // the node accepts the steps now-1 to now+1
+		time.Sleep(time.Second)
+	}
+	step = max(step, credential.TOTPStep(time.Now())-1)
+	usedCodes.Lock()
+	usedCodes.last[c] = step
+	usedCodes.Unlock()
+	return credential.TOTPCode(seed, step)
+}
+
+// approveHuman approves a change set with a step-up for it (F31: an MCP proposal needs it).
+func approveHuman(t *testing.T, c *Client, login, id string) (*apiv1.ApproveChangeSetResponse, error) {
+	t.Helper()
+	ctx := context.Background()
+	g, err := c.ChangeSet(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	h := sha256.Sum256(g.GetChangeSet().GetBody())
+	if err := c.StepUpFor(ctx, h[:], "a long password for "+login, freshCode(t, c)); err != nil {
+		t.Fatalf("step-up for %s: %v", id, err)
+	}
+	return c.Decide(ctx, id, true)
 }
 
 // joinWith enrolls a new device with the join text and returns its client for the operating-system user.
@@ -519,7 +565,11 @@ func TestProposeWithoutApproval(t *testing.T) {
 	if d.CS.GetId() != id || d.CS.GetOrigin() != "mcp: test client" || len(d.Approvals) != 0 || !d.WaitsFor(who.GetUserId()) {
 		t.Fatalf("proposal %+v, waits for alice %v", d.CS, d.WaitsFor(who.GetUserId()))
 	}
-	resp, err := alice.Decide(ctx, id, true)
+	// F31: the session alone (a process of the user) does not approve an MCP proposal.
+	if _, err := alice.Decide(ctx, id, true); err == nil || !strings.Contains(err.Error(), "step-up for this change set") {
+		t.Fatalf("an approval with the session alone: %v", err)
+	}
+	resp, err := approveHuman(t, alice, "alice", id)
 	if err != nil || resp.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
 		t.Fatalf("approval of the author: %+v %v", resp, err)
 	}
@@ -565,7 +615,7 @@ func TestJoinTokenProposal(t *testing.T) {
 	if _, err := alice.JoinTextFor(ctx, tokID); err == nil {
 		t.Fatal("a join text before the approval")
 	}
-	if resp, err := alice.Decide(ctx, chg, true); err != nil || resp.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
+	if resp, err := approveHuman(t, alice, "alice", chg); err != nil || resp.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
 		t.Fatalf("approval: %v %v", resp, err)
 	}
 	g, err := alice.ChangeSet(ctx, chg)
@@ -603,7 +653,7 @@ func TestRebase(t *testing.T) {
 		return id
 	}
 	first, second := propose("one"), propose("two")
-	if _, err := alice.Decide(ctx, first, true); err != nil {
+	if _, err := approveHuman(t, alice, "alice", first); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := alice.Decide(ctx, second, true); err == nil || !strings.Contains(err.Error(), "is conflict") {
@@ -620,7 +670,7 @@ func TestRebase(t *testing.T) {
 	if err != nil || g.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED || Decode(g).CS.GetOrigin() != "mcp: test client" {
 		t.Fatalf("the rebased change set: %v %v", g, err)
 	}
-	if resp, err := alice.Decide(ctx, again, true); err != nil || resp.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
+	if resp, err := approveHuman(t, alice, "alice", again); err != nil || resp.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
 		t.Fatalf("approval after the rebase: %v %v", resp, err)
 	}
 	if _, err := alice.GroupID(ctx, "two"); err != nil {

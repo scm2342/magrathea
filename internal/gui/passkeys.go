@@ -23,6 +23,7 @@ const ceremonyLife = 5 * time.Minute
 // ceremony is a passkey ceremony between /webauthn/begin and /webauthn/finish.
 type ceremony struct {
 	kind      string
+	review    string // the review of a step-up for a change set (F31)
 	challenge *signv1.Signed
 	created   time.Time
 }
@@ -56,7 +57,8 @@ func jsonError(w http.ResponseWriter, status int, msg string) {
 // webauthnBegin starts a ceremony: {"kind": "register"|"login"|"step-up"} → {"id", "options"}.
 func (s *Server) webauthnBegin(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Kind string `json:"kind"`
+		Kind   string `json:"kind"`
+		Review string `json:"review"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
 		jsonError(w, http.StatusBadRequest, "malformed request")
@@ -100,7 +102,7 @@ func (s *Server) webauthnBegin(w http.ResponseWriter, r *http.Request) {
 			delete(s.ceremonies, k)
 		}
 	}
-	s.ceremonies[id] = &ceremony{kind: in.Kind, challenge: ch, created: now}
+	s.ceremonies[id] = &ceremony{kind: in.Kind, review: in.Review, challenge: ch, created: now}
 	s.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "options": json.RawMessage(options)})
 }
@@ -147,7 +149,18 @@ func (s *Server) webauthnFinish(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		default:
-			if err := s.b.StepUpWebAuthn(ctx, c.challenge, in.Response); err != nil {
+			var rv *review
+			if c.review != "" {
+				rv = s.getReview(c.review)
+			}
+			if rv != nil && rv.stepUpFor != nil {
+				if err := s.b.StepUpWebAuthnFor(ctx, rv.stepUpFor, c.challenge, in.Response); err != nil {
+					return err
+				}
+				s.mu.Lock()
+				rv.passkeyDone = true
+				s.mu.Unlock()
+			} else if err := s.b.StepUpWebAuthn(ctx, c.challenge, in.Response); err != nil {
 				return err
 			}
 		}

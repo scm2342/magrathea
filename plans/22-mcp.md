@@ -35,6 +35,13 @@ Later releases add tools: 0.6 `list_server_nodes`, `get_metrics`, `tail_logs`, `
   approves the change set in the CLI (`magrathea change approve`) or the TUI.
 - The author (the user of the MCP session) can approve it; this counts as the approval of the author. The risk
   rules stay: medium needs the step-up of the author, high and critical need four-eyes as before (19).
+- **A human factor for the approval** (release 0.13, F31 of plan 30; feature gate `check/human-approval`): the
+  approval of a change set with an origin needs a session with a valid step-up for this change set
+  (`Session.step_up_change_set` is the hash of the change set; `StepUpRequest.change_set_hash`), at each risk
+  class. A process of the user with the session file (an AI agent with a shell) does not have the password and the
+  TOTP code, or the passkey. `magrathea change approve` asks for them (`-password-file` and the code on stdin
+  for automation); the TUI and the GUI ask for them in the review (the GUI also with a passkey). Question 141 is
+  about the changes that such a process makes with the CLI itself.
 - The change set records its origin: the new field `ChangeSet.origin` (signed with the change set), for example
   `mcp: Claude Code`. The client name comes from the MCP client and is not verified; the review, `change show`,
   `change list -proposed` and the TUI show it as "not verified".

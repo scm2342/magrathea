@@ -94,7 +94,14 @@ func (f *fake) Login(_ context.Context, login, password, code, recovery string) 
 	return nil
 }
 
-func (f *fake) StepUp(_ context.Context, password, code string) error {
+func (f *fake) StepUp(ctx context.Context, password, code string) error {
+	return f.StepUpFor(ctx, nil, password, code)
+}
+
+func (f *fake) StepUpFor(_ context.Context, hash []byte, password, code string) error {
+	if hash != nil {
+		f.record(fmt.Sprintf("stepup-for %x", hash))
+	}
 	f.record("stepup " + password + " " + code)
 	if f.stepErr != nil {
 		return f.stepErr
@@ -761,7 +768,14 @@ func (f *fake) LoginWebAuthn(_ context.Context, ch *signv1.Signed, resp []byte) 
 	return nil
 }
 
-func (f *fake) StepUpWebAuthn(_ context.Context, ch *signv1.Signed, resp []byte) error {
+func (f *fake) StepUpWebAuthn(ctx context.Context, ch *signv1.Signed, resp []byte) error {
+	return f.StepUpWebAuthnFor(ctx, nil, ch, resp)
+}
+
+func (f *fake) StepUpWebAuthnFor(_ context.Context, hash []byte, ch *signv1.Signed, resp []byte) error {
+	if hash != nil {
+		f.record(fmt.Sprintf("pk-stepup-for %x", hash))
+	}
 	f.record("pk-stepup " + string(ch.GetBody()) + " " + string(resp))
 	f.stepUp = f.now().Add(10 * time.Minute)
 	f.stepUpAuth = []string{"webauthn"}

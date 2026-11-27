@@ -22,12 +22,13 @@
   {{if .StepUp}}
   {{if .PasskeyOnly}}
   <p>This critical change needs a step-up with a passkey (the setting of the network).</p>
-  <p><button type="button" data-passkey="step-up" data-then="apply">Use a passkey and apply</button></p>
+  <p><button type="button" data-passkey="step-up" data-then="apply" data-review="{{.ID}}">Use a passkey and apply</button></p>
   {{else}}
-  <p>This change needs a step-up: a login in the last 10 minutes.</p>
+  {{if .ForChange}}<p>This proposal is from a program (MCP): its approval needs your password and TOTP code (or a passkey) for this change set.</p>
+  {{else}}<p>This change needs a step-up: a login in the last 10 minutes.</p>{{end}}
   <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
   <label>TOTP code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
-  <p><button type="button" class="secondary" data-passkey="step-up" data-then="apply">Use a passkey and apply</button></p>
+  <p><button type="button" class="secondary" data-passkey="step-up" data-then="apply" data-review="{{.ID}}">Use a passkey and apply</button></p>
   {{end}}
   <p id="passkey-status" role="status"></p>
   {{end}}

@@ -48,7 +48,8 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 // language, and new checks of the FSM. A node of an older release has a different result for them; thus they apply
 // only when all nodes report them.
 var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP256, featureWebAuthn, featureDisableSuspends,
-	featureReservedAny, featureDecisionRoles}
+	featureReservedAny, featureDecisionRoles,
+	featureHumanApproval}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
@@ -67,6 +68,9 @@ const (
 	// featureDecisionRoles: a decision on the change set of another user needs the role owner or admin, and a
 	// rejection of risk medium or higher a step-up (F17 of the security review).
 	featureDecisionRoles = "check/decision-roles"
+	// featureHumanApproval: the approval of a proposal with an origin (MCP) needs a step-up for this change set
+	// (F31 of the security review).
+	featureHumanApproval = "check/human-approval"
 )
 
 // enabled reports whether all active nodes have the feature f.

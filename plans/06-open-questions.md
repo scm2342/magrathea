@@ -383,3 +383,14 @@ with the context.
 140. ~~Registration of a passkey~~ (29, 13): **Decision (2026-11-27):** in the web GUI, with a session and a valid
      step-up; a name, more than one per user, list and remove (removal with a step-up); the first credentials stay
      password and TOTP, and they stay as the fallback; no attestation (29).
+
+### Questions of release 0.13, the security fixes (30)
+
+141. A process of the user with a shell (for example an AI agent) and the session file of the user (30, F31): the
+     approval of an MCP proposal needs a step-up for this change set (0.13). But such a process can also run
+     `magrathea admin …` itself: a low change applies with the session alone, a medium one in the time of a
+     step-up. Options: (a) as now: the session is the authority of the user; a human factor only for medium and
+     higher (and for MCP proposals); (b) a human factor (TOTP or passkey) for each change set at each risk class;
+     (c) (b) as a setting of the network (`auth.step_up.each_change`, default off). Recommendation: (c), default
+     off: (b) costs much ease of use (a TOTP code for each rename), and the session file is protected by the mode
+     0600 of the account; on a host with untrusted AI tools, the admin turns it on.
