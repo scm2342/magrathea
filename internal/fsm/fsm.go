@@ -161,14 +161,20 @@ func (f *FSM) Apply(ctx context.Context, index, term uint64, data []byte) (res R
 		if _, err := tx.ExecContext(ctx, `SAVEPOINT command`); err != nil {
 			return res, err
 		}
-		herr := h(ctx, &apply{tx: tx, cfg: &f.cfg, index: index, env: env})
+		herr := runHandler(ctx, h, &apply{tx: tx, cfg: &f.cfg, index: index, env: env})
 		if r := asRejection(herr); r != nil {
 			res.Reason = r.reason
 			if _, err := tx.ExecContext(ctx, `ROLLBACK TO command`); err != nil {
 				return res, err
 			}
-		} else if herr != nil {
+		} else if herr != nil && halts(herr) {
 			return res, fmt.Errorf("fsm: entry %d (%s): %w", index, env.GetType(), herr)
+		} else if herr != nil {
+			// The state machine is total (F15): an error that depends only on the entry is a rejection on each node.
+			res.Reason = "internal error (a bug of Magrathea): " + herr.Error()
+			if _, err := tx.ExecContext(ctx, `ROLLBACK TO command`); err != nil {
+				return res, err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `RELEASE command`); err != nil {
 			return res, err
@@ -184,6 +190,37 @@ func (f *FSM) Apply(ctx context.Context, index, term uint64, data []byte) (res R
 		return res, err
 	}
 	return res, tx.Commit()
+}
+
+// runHandler runs a handler; a panic (a bug that the content of the entry triggers) is an error, not a crash of the
+// node (F15).
+func runHandler(ctx context.Context, h handler, a *apply) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("panic: %v", p)
+		}
+	}()
+	return h(ctx, a)
+}
+
+// halts reports whether an error of a handler stops the state machine (F15). Only the environment of this node
+// halts it: an enabled feature that this binary does not know (ErrUnknownCommand: stop until the upgrade), a
+// cancelled context, and the errors of SQLite for the storage, the memory and the locks. All other errors depend
+// only on the entry and the state, thus they are the same on each node: a rejection.
+func halts(err error) bool {
+	if errors.Is(err, ErrUnknownCommand) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var se *sqlite.Error
+	if errors.As(err, &se) {
+		switch se.Code() & 0xff {
+		case sqlite3.SQLITE_PERM, sqlite3.SQLITE_ABORT, sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_NOMEM,
+			sqlite3.SQLITE_READONLY, sqlite3.SQLITE_INTERRUPT, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_CORRUPT,
+			sqlite3.SQLITE_FULL, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_PROTOCOL, sqlite3.SQLITE_NOTADB:
+			return true
+		}
+	}
+	return false
 }
 
 // asRejection returns the rejection in err. A constraint violation of the schema (the second barrier, plans/15)

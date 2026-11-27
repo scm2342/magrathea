@@ -135,6 +135,10 @@ func opNumber(op *raftv1.Operation) (protowire.Number, error) {
 	if l <= 0 || l != len(unknown) {
 		return 0, reject("operation without exactly one field")
 	}
+	if knownOps[n] {
+		// A known operation as an unknown field: the wire type is wrong (F15).
+		return 0, reject("operation %d is malformed", n)
+	}
 	return n, nil
 }
 

@@ -14,9 +14,11 @@ follow the recommendation of the review to stop the work on features; the fixes 
 
 ## Group A: before anyone else uses it
 
-- [ ] F15 (high): one malformed change set halts every node, also after a restart. The state machine must be total:
+- [x] F15 (high): one malformed change set halts every node, also after a restart. The state machine must be total:
   each error that depends only on the entry is a rejection; only a real I/O failure halts the node. Unknown fields
-  are refused before the feature gate; integer ranges are checked.
+  are refused before the feature gate; integer ranges are checked. Done: only ErrUnknownCommand, a cancelled
+  context and the SQLite errors of the storage, the memory and the locks halt; each other error and a panic of a
+  handler is a rejection ("internal error"); a known operation with the wrong wire type is refused.
 - [ ] F01: parallel previews take the write lock; SQLITE_BUSY halts the state machine. A read-only handle for the
   previews and the reads; SQLITE_BUSY in Apply is retried.
 - [ ] F16 (high): a Raft snapshot is restored without a check. The receiver checks the manifest chain against the
