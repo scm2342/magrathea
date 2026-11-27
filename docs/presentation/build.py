@@ -1278,6 +1278,7 @@ rows = [
     ["0038", "Gateways and exit nodes on server nodes behind a gate", "Accepted"],
     ["0039", "Android client foundations", "Accepted"],
     ["0040", "Patches of Nebula in third_party", "Accepted"],
+    ["0041", "Web GUI: pages from the Go server", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1299,12 +1300,11 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "Signature on the .well-known descriptor (63)",
     "Routers: OpenWrt, size, packages (64)",
     "Which package hosting service (17)",
-    "Passkey step-up for critical changes (69, from Phase 6)",
     "Report the Nebula flaw upstream (130)",
     "!Ideas",
     "14 ideas in ideas/ (ADR-0031)",
-    "!Android (plan 28, ADR-0039)",
-    "All answered (124–129): client only, Android 13, Keystore.",
+    "!Phases 5 and 6 (plans 28, 29)",
+    "All answered (124–129, 131–137).",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
@@ -1344,7 +1344,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 3 exit test: a cluster of 3 nodes on a real network.",
     "Phase 4 exit test: an office LAN and an exit node on a real network.",
     "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
-    "Phase 6: frontends on more devices (web GUI; admin on Android).",
+    "Phase 6 (plan 29): 0.11 web GUI, 0.12 passkeys, 0.13 Android admin, debug mode.",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
     "Linux and Android (client); CLI, TUI and MCP (web GUI later)",

@@ -20,7 +20,7 @@ nix/
   nebula.nix                 Nebula, pinned (nixpkgs can be older), with the patches in third_party/patches
                              (ADR-0040)
   cross.nix                  mkMagrathea { goos, goarch, goarm? } → static binary
-  devshells.nix              numtide/devshell: go, gopls, golangci-lint, buf, protoc plugins, node/pnpm,
+  devshells.nix              numtide/devshell: go, gopls, golangci-lint, buf, protoc plugins,
                              nebula, nebula-cert, nfpm, msitools, rcodesign, android SDK/NDK (optional shell)
   checks.nix                 go test, golangci-lint, treefmt, NixOS VM tests
   nixos-module.nix           services.magrathea.server / services.magrathea.agent
@@ -34,7 +34,7 @@ Rules:
   example, `gen-proto`, `run-cluster`).
 - Use `treefmt-nix` (gofumpt, nixfmt, prettier, buf format) and `git-hooks.nix` for pre-commit hooks.
 - Pin all inputs in `flake.lock`. Update them with a scheduled CI job.
-- Use `buildGoModule` with `vendorHash`. Build the web GUI with `pnpm.fetchDeps`. Embed the GUI in the Go
+- Use `buildGoModule` with `vendorHash`. The web GUI is Go only (ADR-0041). Embed the GUI in the Go
   binary.
 - `systems`: `x86_64-linux`, `aarch64-linux`, `aarch64-darwin`, `x86_64-darwin`. These are the developer and CI
   hosts. The target platforms are a separate list (refer to *Targets*).

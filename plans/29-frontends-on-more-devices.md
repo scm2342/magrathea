@@ -1,59 +1,91 @@
 # 29 – Frontends on more devices (Phase 6)
 
 Phase 6 of the roadmap (05): an admin can do all tasks without the CLI. The foundations are in ADR-0025 (the
-frontends in the binary), ADR-0026 (local users first), plan 13 (the local web GUI, passkeys with the RP ID
-`localhost`, the agent socket), plan 11 (the change review, the debug mode) and plan 03 (the approval modes).
-The open points are questions 131 to 137 (06).
+frontends in the binary), ADR-0041 (the web GUI is pages from the Go server), ADR-0026 (local users first), plan
+13 (the local web GUI, passkeys with the RP ID `localhost`, the agent socket), plan 11 (the change review, the debug
+mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
 
-## Scope (roadmap)
+## Decisions (questions 131 to 137)
 
-- The local web GUI `magrathea gui` with the admin and the client functions of the TUI (plan 20).
-- Passkeys and security keys for local users: in the local web GUI, `magrathea login --webauthn`, and on Android
-  (Credential Manager). The passkey step-up for critical changes (question 69).
-- The review of change proposals in the web GUI and in the Android app.
-- The approver functions on Android: the pending devices, approve or deny, the "add device" QR codes.
-- The debug mode for clients (opt-in; plan 11, part 3) in all UIs and in MCP.
-- The approval mode `auto-restricted` (plan 03).
-- **Exit:** an admin can do all tasks without the CLI.
+- 131: three releases. **0.11** the local web GUI; **0.12** passkeys; **0.13** the Android admin functions, the debug
+  mode and `auto-restricted`. The exit test of the phase comes after 0.13.
+- 132: the web GUI is pages that the Go server makes (`html/template`), with a small JavaScript file of our own and
+  no JavaScript toolchain (ADR-0041; supersedes question 10).
+- 133: the network setting `auth.step_up.critical` = `any` (default: password + TOTP or a passkey) or `webauthn`
+  (only a passkey). To set `webauthn` is a critical change; Magrathea refuses it while an owner or an admin has no
+  passkey. The GUI and the TUI recommend `webauthn` when all owners and admins have a passkey (question 69).
+- 134: the Android app gets the approver functions (pending devices: approve or deny), the review and approval of
+  change proposals, the "add device" QR codes and the passkey login. The policy stays in the web GUI, the TUI and
+  the CLI.
+- 135: the debug mode exists on Android too, the same as on Linux.
+- 136: when `auto-restricted` ends without a promotion (7 days, configurable), the device becomes pending: only the
+  bootstrap certificate, a notification to the approvers, expiry after 30 days (plan 03).
+- 137: release 0.11 has all admin views and the client view of the TUI, and the review of change proposals.
 
-## Already decided (do not change without the user)
+## Already decided before (plan 13, ADR-0025, ADR-0027)
 
 - `magrathea gui` listens only on `127.0.0.1`, on a random port. It opens the browser with a single-use secret in
-  the URL fragment (60 s), which the GUI changes into a cookie (`HttpOnly`, `SameSite=Strict`, the path of the
-  GUI). The server checks `Host` and `Origin`, and sets a strict Content Security Policy and
-  `X-Frame-Options: DENY` (plan 13, ADR-0027).
+  the URL fragment (valid 60 s), which the GUI changes into a cookie (`HttpOnly`, `SameSite=Strict`, the path of
+  the GUI). The server checks `Host` and `Origin`, and sets a strict Content Security Policy and
+  `X-Frame-Options: DENY`.
 - The GUI runs as the operating-system user and signs through the agent socket, as the TUI does. The server binds
   the session to the device and to the operating-system user.
-- Passkeys in the local web GUI use the RP ID `localhost`, with the mitigations of plan 13 (the server checks the
-  `origin` with the port that the local web server tells it, signed with the device key).
-- The TUI and the CLI have no cgo: for a passkey, `magrathea login --webauthn` opens the login of the local web
-  GUI, which gives the session back.
+- Passkeys in the local web GUI use the RP ID `localhost`, with the mitigations of plan 13. The TUI and the CLI
+  have no cgo: `magrathea login --webauthn` opens the login of the local web GUI, which gives the session back.
 - The web GUI on the server nodes stays optional, only with a TLS certificate that the browsers trust (Phase 7).
-- `auto-restricted`: the group `mg:new-device` gets only the overlay DNS and the Magrathea API; 7 days
-  (configurable) or until an admin promotes the device (plan 03, question 55).
-- The debug mode: the user of the device turns it on (an admin can only request it); limited time (default 4 h,
-  maximum 7 days); read-only; no keys, tokens, traffic or remote commands; each query in the audit log (plan 11).
+- The debug mode (plan 11): the user of the device turns it on (an admin can only request it); limited time
+  (default 4 h, maximum 7 days); read-only; no keys, tokens, traffic or remote commands; each query in the audit
+  log.
 
-## Small technical defaults (decided by the agent; tell the user)
+## Small technical defaults (decided by the agent)
 
 - WebAuthn on the server: `github.com/go-webauthn/webauthn` (pure Go, no cgo).
 - The browser tests in `check`: a NixOS VM test with Chromium, driven from Go with `chromedp` (the Chrome DevTools
   Protocol); WebAuthn with the virtual authenticator of Chromium (plan 14, step 6).
 - The GUI is in English only. Translations later.
 - The GUI uses the session file of the operating-system user, the same as the CLI and the TUI: a login in one of
-  them is a login in all (plan 13).
+  them is a login in all (plan 13, plan 20).
 
-## Open questions (06)
+## Design of the web GUI (0.11)
 
-- 131: the releases of Phase 6.
-- 132: the technology of the web GUI (an SPA with a JavaScript toolchain, or pages that the Go server makes).
-- 133: the passkey step-up for the risk class `critical` (question 69).
-- 134: the functions of the Android app in Phase 6.
-- 135: the debug mode on Android.
-- 136: what happens when `auto-restricted` ends without a promotion.
-- 137: the scope of the first release of the web GUI (all admin views of the TUI, or the client view and the
-  review first).
+- **Package** `internal/gui`: the local web server, the templates, the CSS and the JavaScript file (`embed.FS`). It
+  uses `internal/admin` (the actions) and the agent socket (`GetStatus`, `SetExit`, the signatures), as
+  `internal/tui` does.
+- **Start:** `magrathea gui [-dir …] [-socket …] [-no-browser]`. It prints the URL and opens the browser
+  (`xdg-open`); with `-no-browser`, it only prints the URL. It stops with `ctrl+c`, or after 12 hours without a
+  request.
+- **Pages:** a page for each tab of the TUI (plan 20): This device, Devices, Users, Groups, Policy, Certificates,
+  Audit, Changes. The header has the network, the user and the roles, the session and the badge (pending devices,
+  proposals that wait for this user). The GUI shows only the pages that the roles of the user can read; the server
+  checks each request again.
+- **Actions:** HTML forms with `POST`. Each `POST` needs the cookie and an `Origin` that is the GUI itself (CSRF;
+  `SameSite=Strict` too). The actions are the same as in the TUI: approve, reject, revoke and rename a device;
+  disable and enable a user; approve and reject a change set; the exit node; "add device" (the QR code as an SVG
+  that Go makes).
+- **Review:** before each signature, the review page shows the `Effects` of the change set (the risk class, the
+  reachability diff, the changed hosts, the new certificates, the warnings), as in the TUI and the CLI. The step-up
+  form comes before the signature when the class needs it.
+- **Policy edit:** a text area with the current policy; "preview" shows the errors or the review; then the
+  signature.
+- **Updates:** the JavaScript file asks the GUI again every 5 seconds for the visible list and the badge (as the
+  TUI does) and replaces a part of the page. Without JavaScript, the pages operate with a reload.
+- **Security headers:** `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self';
+  img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`.
 
-## Steps
+## Steps of 0.11
 
-Comes after the decisions of questions 131 to 137.
+- 0.11a: `magrathea gui`: the local web server (the secret, the cookie, `Host`, `Origin`, the headers, the idle
+  stop), the layout, the login and step-up forms, "This device" (with the exit node and "add device"). Unit tests
+  of the security properties (`httptest`).
+- 0.11b: the admin pages (Devices, Users, Groups, Certificates, Audit), the badge, the updates.
+- 0.11c: Changes (the review, approve, reject) and the policy edit (preview, review, signature).
+- 0.11d: the browser test in `check` (a server node, an agent, Chromium with `chromedp`: login, approve a device,
+  edit the policy), the documentation (README), release 0.11.0.
+
+## Later releases
+
+- 0.12: passkeys: the registration and the login in the web GUI (RP ID `localhost`), `magrathea login --webauthn`,
+  `auth.methods` with `webauthn`, the step-up setting (question 133), Android (Credential Manager).
+- 0.13: the Android admin functions (question 134), the debug mode on Linux and Android with the queries in the
+  CLI, the TUI, the GUI and MCP (plan 11), `auto-restricted` (question 136).

@@ -1,6 +1,6 @@
 # ADR-0025: Frontends in the Magrathea binary
 
-- Status: Accepted
+- Status: Accepted (in part superseded by ADR-0041: pages from the Go server, not an SPA)
 - Date: 2026-11-22
 
 ## Context

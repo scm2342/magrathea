@@ -17,7 +17,8 @@
 8. ~~Local users~~: **Decision:** local users are a full function (password, TOTP, passkeys). OIDC is optional
    (ADR-0026).
 9. ~~Android scope~~: **Decision:** client in Phase 5, approver functions in Phase 6 (ADR-0028).
-10. ~~Web frontend~~: **Decision:** SvelteKit as a static SPA (refer to 04).
+10. ~~Web frontend~~: **Decision:** SvelteKit as a static SPA (refer to 04). **Superseded (2026-11-27)** by question
+    132: pages from the Go server, without a JavaScript toolchain (ADR-0041).
 11. ~~License~~: **Decision:** MIT or Apache-2.0, at the choice of the user (ADR-0029).
 12. ~~Names in certificates~~: **Decision:** the FQDN of the device in the overlay zone (refer to 02 and 10).
 13. ~~Storage~~: **Decision:** hashicorp/raft + SQLite state machine (ADR-0008). Embedded etcd stays the fallback.
@@ -144,11 +145,12 @@ with the context.
 
 68. ~~Default IPv4 network~~: **Decision:** a random /16 in 10.0.0.0/8, without 10.0–10.15, 10.23 and 10.42, and
     without networks in the routes of the host (refer to 15).
-69. **Passkey step-up for critical changes** (11, 16; from Phase 6): Only a passkey step-up protects against a
-    compromised credential node (16). When passkeys are available, do we require a passkey step-up for the risk
-    class `critical` (CA bundle, nodes, RBAC)? Until Phase 6, password + TOTP is the only step-up.
-    Decided now (2026-11-22): keep TOTP until Phase 6; no earlier public-key step-up. The admin selects the permitted
-    authentication methods for the network (`auth.methods`, 13); a method that is off has no data in the state.
+69. ~~Passkey step-up for critical changes~~ (11, 16; from Phase 6): **Decided (2026-11-27)** by question 133. Only
+    a passkey step-up protects against a compromised credential node (16). When passkeys are available, do we require a
+    passkey step-up for the risk class `critical` (CA bundle, nodes, RBAC)? Until Phase 6, password + TOTP is the only
+    step-up. Decided now (2026-11-22): keep TOTP until Phase 6; no earlier public-key step-up. The admin selects the
+    permitted authentication methods for the network (`auth.methods`, 13); a method that is off has no data in the
+    state.
 70. ~~Approvals after a rebase~~ (11, 16): **Decision (2026-11-22):** the strict rule of 16. Each approval
     contains the base revision, so each rebase makes all approvals invalid, also when the effects do not change.
     The server rebases automatically; the author signs the rebased change set again, and the approvers approve
@@ -354,30 +356,18 @@ with the context.
 
 ### Questions of Phase 6, frontends on more devices (29)
 
-131. **Releases of Phase 6** (29): Phase 6 has six parts. **Recommendation:** three releases: 0.11 the local web
-     GUI (client view, admin views, review of change proposals); 0.12 passkeys (web GUI, `login --webauthn`,
-     Android, the step-up of question 133); 0.13 the Android admin functions, the debug mode and `auto-restricted`.
-     The exit test of the phase after 0.13.
-132. **Technology of the web GUI** (29, ADR-0025, 09): (a) pages that the Go server makes (`html/template`, a small
-     JavaScript file of our own for WebAuthn and updates; no JavaScript toolchain), or (b) an SPA (TypeScript, a
-     framework such as Svelte, built with pnpm in Nix, as plan 09 says). **Recommendation:** (a): no npm supply
-     chain in a security tool, the pages use the Go client library (`internal/admin`) directly, a strict Content
-     Security Policy is simple, and a later Wails app can show the same pages. Less rich interaction is accepted.
-     This changes the word "SPA" of ADR-0025 (a new ADR).
-133. **Passkey step-up for critical changes** (29, question 69): **Recommendation:** a network setting
-     `auth.step_up.critical` = `any` (password + TOTP or a passkey; the default) or `webauthn` (only a passkey). To
-     set `webauthn` is a critical change, and Magrathea refuses it while an owner or admin has no passkey. The GUI
-     and the TUI recommend `webauthn` when all owners and admins have a passkey.
-134. **The Android app in Phase 6** (29): **Recommendation:** the approver functions (pending devices: approve or
-     deny), the review and approval of change proposals, the "add device" QR codes, and the passkey login. The
-     editing of the policy stays in the web GUI, the TUI and the CLI.
-135. **Debug mode on Android** (29, 11): **Recommendation:** yes, the same as on Linux: the user turns it on in the
-     app (advanced mode), with the same time limit and scopes.
-136. **End of `auto-restricted`** (29, 03): what happens after 7 days without a promotion? (a) the device becomes
-     pending (only the bootstrap certificate, an approver gets a notification, it expires after 30 days), (b) the
-     device gets the groups of the owner automatically, (c) Magrathea revokes it. **Recommendation:** (a), the
-     secure default; the admin can promote it at any time.
-137. **First release of the web GUI** (29): **Recommendation:** all admin views and the client view of the TUI,
-     and the review of change proposals, in 0.11: the exit of the phase needs them, and the client library has
-     the actions already.
-
+131. ~~Releases of Phase 6~~ (29): **Decision (2026-11-27):** three releases: 0.11 the local web GUI, 0.12 passkeys,
+     0.13 the Android admin functions, the debug mode and `auto-restricted`; the exit test after 0.13 (29).
+132. ~~Technology of the web GUI~~ (29, ADR-0025, 09): **Decision (2026-11-27):** pages from the Go server
+     (`html/template`, a small JavaScript file of our own), no JavaScript toolchain (ADR-0041; supersedes question 10).
+133. ~~Passkey step-up for critical changes~~ (29, question 69): **Decision (2026-11-27):** the setting
+     `auth.step_up.critical` = `any` (default) or `webauthn`; `webauthn` is a critical change and is refused while an
+     owner or admin has no passkey; the GUI and the TUI recommend it (29).
+134. ~~The Android app in Phase 6~~ (29): **Decision (2026-11-27):** the approver functions, the review and approval
+     of change proposals, the "add device" QR codes, the passkey login; the policy stays in the web GUI, the TUI and the
+     CLI.
+135. ~~Debug mode on Android~~ (29, 11): **Decision (2026-11-27):** yes, the same as on Linux.
+136. ~~End of `auto-restricted`~~ (29, 03): **Decision (2026-11-27):** the device becomes pending (only the
+     bootstrap certificate, a notification to the approvers, expiry after 30 days); 03.
+137. ~~First release of the web GUI~~ (29): **Decision (2026-11-27):** all admin views and the client view of the
+     TUI, and the review of change proposals, in 0.11.

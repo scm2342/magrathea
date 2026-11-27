@@ -31,8 +31,8 @@
   - *External mode*: The agent writes `config.yml` and the certificates for a `nebula` from a distribution
     package. Then it sends SIGHUP to `nebula`.
 - **TUI** (`magrathea tui`) is a frontend for admins and users. It also shows the status of the local client.
-- **Local web GUI** (`magrathea gui`) is a local web server on `127.0.0.1` with the SPA. It has the same
-  functions as the TUI. It connects to the cluster API through Nebula (ADR-0025).
+- **Local web GUI** (`magrathea gui`) is a local web server on `127.0.0.1` with pages from the Go server
+  (ADR-0041). It has the same functions as the TUI. It connects to the cluster API through Nebula (ADR-0025).
 - **Web GUI on the server nodes** is optional. It needs a TLS certificate that the browsers trust. By default,
   the admin functions are available only through Nebula.
 - **Android app** is a client (VpnService + Nebula through gomobile). It also has some admin functions: it can

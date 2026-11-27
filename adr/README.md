@@ -28,7 +28,7 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0022](0022-opt-in-debug-mode-for-clients.md) | Opt-in debug mode for clients | Accepted |
 | [ADR-0023](0023-monitoring-with-prometheus-logs-and-opentelemetry.md) | Monitoring with Prometheus, logs and OpenTelemetry | Accepted |
 | [ADR-0024](0024-public-web-presence-is-optional.md) | Public web presence is optional | Accepted |
-| [ADR-0025](0025-frontends-in-the-magrathea-binary.md) | Frontends in the Magrathea binary | Accepted |
+| [ADR-0025](0025-frontends-in-the-magrathea-binary.md) | Frontends in the Magrathea binary | Accepted (in part superseded by ADR-0041) |
 | [ADR-0026](0026-local-users-first-oidc-optional.md) | Local users first, OIDC optional | Accepted |
 | [ADR-0027](0027-security-hardening-of-the-concept.md) | Security hardening of the concept | Accepted |
 | [ADR-0028](0028-smaller-phases.md) | Smaller phases | Accepted |
@@ -44,3 +44,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0038](0038-gateways-and-exit-nodes-on-server-nodes-behind-a-gate.md) | Subnet gateways and exit nodes on server nodes behind a gate | Accepted |
 | [ADR-0039](0039-android-client-foundations.md) | Foundations of the Android client | Accepted |
 | [ADR-0040](0040-patches-of-nebula-in-third-party.md) | Patches of Nebula in third_party | Accepted |
+| [ADR-0041](0041-web-gui-pages-from-the-go-server.md) | The web GUI is pages from the Go server, without a JavaScript toolchain | Accepted |

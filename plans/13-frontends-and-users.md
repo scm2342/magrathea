@@ -53,8 +53,9 @@ internet, a LAN or a VPN.
   control of the local agent (Unix socket) and the actions. Each frontend uses it. The frontends contain only
   the presentation.
 - **`magrathea tui`**: bubbletea. Admin views and the client view (refer to 05, Phase 2, and 20).
-- **`magrathea gui`**: a local web server and the SPA (embedded through `embed.FS`). It listens only on
-  `127.0.0.1` with a random port. It opens the browser with a random secret in the URL fragment. The SPA
+- **`magrathea gui`**: a local web server with pages from the Go server (embedded through `embed.FS`, ADR-0041).
+  It listens only on `127.0.0.1` with a random port. It opens the browser with a random secret in the URL
+  fragment. The GUI
   changes the secret into a session cookie. The server refuses requests without this cookie. It also checks the
   `Host` and `Origin` headers.
   - The command that opens the browser (for example, `xdg-open`) has the URL in its arguments. Other local users
@@ -64,7 +65,7 @@ internet, a LAN or a VPN.
 - **Web GUI on the server nodes**: optional. Only with a TLS certificate that the browsers trust. By default,
   only through Nebula.
 - **Android app**: the Kotlin UI uses the same library through gomobile.
-- **Desktop apps** (after Phase 8): a Wails tray app with the same SPA and the same library. Native toolkits only
+- **Desktop apps** (after Phase 8): a Wails tray app with the same pages and the same library. Native toolkits only
   if Wails is not sufficient.
 
 The local web server does not need the device to be an admin device. Each user can use it for their own status,
