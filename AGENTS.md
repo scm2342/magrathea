@@ -134,6 +134,12 @@ functions, the debug mode, `auto-restricted`; plan 29).
   push: the sandbox has no SSH keys, and the user pushes. Tell the user when `check` passed for the commits.
 - One commit for each logical change. The subject says what was decided or changed; the body lists the
   question numbers or ADRs.
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (from 2026-11-27):
+  `<type>(<scope>): <subject>`. Types: `feat`, `fix`, `docs` (also plans, ADRs, decisions and slides), `test`,
+  `refactor`, `perf`, `build` (Nix, release), `chore`. The scope is the area, for example `cli`, `agent`,
+  `server`, `fsm`, `gui`, `tui`, `android`, `plans`. A finding of the review goes into the subject
+  (`fix(fsm): F15 …`); `!` after the scope, and `BREAKING CHANGE:` in the body, mark an incompatible change (for
+  example of the state, the wire formats or the commands).
 - Do not commit temporary reports (for example, assessments in Typst or PDF) unless the user asks.
 
 ## Implementation
