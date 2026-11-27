@@ -154,6 +154,12 @@ in
             assert all(raft_role(out, n) == "voter" for n in ("n1", "n2", "n3")), out
             assert out.count("credentials") >= 3, out  # voters are credential nodes
 
+        with subtest("freshness: the voters confirm the newest manifest; web gets the statement (ADR-0043)"):
+            # The keepers check each minute; the agent at its start and each 10 minutes: a restart asks at once.
+            web.wait_until_succeeds("systemctl restart magrathea-agent && sleep 20 && "
+                                    "magrathea status | grep -q 'confirmed by the voters'", timeout=420)
+            show("web status", web.succeed("magrathea status"))
+
         with subtest("web uses the other nodes when n1 is down"):
             stop_node(n1)
             before = cert_of(web)

@@ -107,9 +107,9 @@ func Verify(s *signv1.Signed, fingerprint []byte, m *signv1.Manifest) (time.Time
 	return time.UnixMilli(f.GetTimeMs()), nil
 }
 
-// Keeper makes the statements of a node: each hour (and each 10 minutes until the statement of the hour is valid)
-// it signs the statement for its newest manifest, asks the other voters for their signatures, and keeps the newest
-// valid statement for the agents.
+// Keeper makes the statements of a node: each minute it checks whether its newest statement is for the newest
+// manifest and the current hour; else it signs the statement, asks the other voters for their signatures, and keeps
+// the newest valid statement for the agents. Thus a new manifest gets its statement within some minutes.
 type Keeper struct {
 	Signer      sign.Signer
 	Fingerprint []byte
@@ -120,28 +120,34 @@ type Keeper struct {
 	Now func() time.Time
 	Log *slog.Logger
 
-	mu     sync.Mutex
-	newest *signv1.Signed
-	at     time.Time
+	mu      sync.Mutex
+	newest  *signv1.Signed
+	at      time.Time
+	version uint64 // the manifest version of newest
 }
 
-// retry is the time between two rounds while the statement of the hour is not valid.
-const retry = 10 * time.Minute
+// check is the time between two checks of the keeper.
+const check = time.Minute
 
 // Run makes the statements until ctx ends.
 func (k *Keeper) Run(ctx context.Context) {
 	for {
-		wait := retry
-		if k.Round(ctx) {
-			now := k.Now()
-			wait = now.Truncate(Interval).Add(Interval).Sub(now) + time.Minute
+		if m := k.Manifest(); m != nil && k.due(m.GetVersion()) {
+			k.Round(ctx)
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(wait):
+		case <-time.After(check):
 		}
 	}
+}
+
+// due reports whether the newest statement is not for the manifest version or not for the current hour.
+func (k *Keeper) due(version uint64) bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.newest == nil || k.version != version || k.at.UnixMilli() < Hour(k.Now())
 }
 
 // Round makes the statement of the current hour and reports whether it is valid.
@@ -182,8 +188,8 @@ func (k *Keeper) Round(ctx context.Context) bool {
 		return false
 	}
 	k.mu.Lock()
-	if k.newest == nil || t.After(k.at) || t.Equal(k.at) {
-		k.newest, k.at = st, t
+	if k.newest == nil || m.GetVersion() > k.version || !t.Before(k.at) {
+		k.newest, k.at, k.version = st, t, m.GetVersion()
 	}
 	k.mu.Unlock()
 	return true

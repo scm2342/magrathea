@@ -1,11 +1,15 @@
 package freshness
 
 import (
+	"context"
+	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestFreshness(t *testing.T) {
@@ -74,5 +78,41 @@ func TestFreshness(t *testing.T) {
 	}
 	if Answer(signers[2], fp, 5, now, []byte("garbage")) != nil {
 		t.Error("signed garbage")
+	}
+}
+
+// TestKeeper: the keeper of a node makes a statement with the signatures of the other voters, and a new one for a
+// new manifest version or a new hour.
+func TestKeeper(t *testing.T) {
+	fp := []byte("fp")
+	var signers []sign.Signer
+	m := &signv1.Manifest{Version: 2}
+	for _, id := range []string{"n1", "n2", "n3"} {
+		s, _, _ := sign.GenerateEd25519()
+		signers = append(signers, s)
+		m.Nodes = append(m.Nodes, &signv1.ManifestNode{Id: id, Role: signv1.ManifestNode_ROLE_VOTER, ApiPubkey: s.Public().Key})
+	}
+	now := time.Date(2026, 11, 27, 22, 5, 0, 0, time.UTC)
+	cur := m
+	k := &Keeper{Signer: signers[0], Fingerprint: fp, NodeID: "n1", Manifest: func() *signv1.Manifest { return cur },
+		Now: func() time.Time { return now }, Log: slog.New(slog.DiscardHandler),
+		Ask: func(_ context.Context, id string, body []byte) ([]byte, error) {
+			if id != "n2" { // n3 does not answer: n1 and n2 are a majority
+				return nil, errors.New("down")
+			}
+			return proto.Marshal(Answer(signers[1], fp, cur.GetVersion(), now, body))
+		}}
+	if !k.due(2) || !k.Round(context.Background()) || k.due(2) {
+		t.Fatal("no statement with two of three voters")
+	}
+	if _, err := Verify(k.Get(), fp, m); err != nil {
+		t.Fatal(err)
+	}
+	if !k.due(3) {
+		t.Error("not due for a new manifest version")
+	}
+	now = now.Add(time.Hour)
+	if !k.due(2) {
+		t.Error("not due in a new hour")
 	}
 }

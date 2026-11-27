@@ -93,10 +93,10 @@ offline root, because the admin does not know the keys of the new node at the in
   the log. Since release 0.13 (ADR-0042, F16): the snapshot is the last checkpoint and the entries after it; a
   node restores it only with the attestations of more than half of the voters (ALPN `magrathea-attest/1`), and
   it accepts Raft connections only from voters.
-- **Freshness** (release 0.14, ADR-0043): each node signs the freshness statement of its newest manifest each hour
-  (at the start, then after each full hour; each 10 minutes while the statement of the hour has no majority) and
-  asks the other voters for their signatures (ALPN `magrathea-fresh/1`, 16). A non-voter collects them too; its own
-  signature does not count.
+- **Freshness** (release 0.14, ADR-0043): each minute, each node checks whether its newest freshness statement is
+  for its newest manifest and the current hour; else it signs the statement and asks the other voters for their
+  signatures (ALPN `magrathea-fresh/1`, 16). A new manifest thus gets its statement within some minutes. A
+  non-voter collects them too; its own signature does not count.
 - The steps of the release are below; each step has its plan details in this document when it starts.
 
 ## Steps of 0.6
