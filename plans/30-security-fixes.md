@@ -117,7 +117,8 @@ the FSM is behind a feature gate; a new gate stays on (the ratchet, question 152
   change; the review warns.
 - [x] F18: the membership of a group that is a source in the policy is high; a join token for another user is high
   (question 151). Done (refer to 19; feature gate `check/risk-groups`).
-- [ ] F07: the overlay database of the queue in a private directory, not in `/tmp`.
+- [x] F07: the overlay database of the queue in a private directory, not in `/tmp`. Done: a new directory of mode
+  0700 for each copy (`os.MkdirTemp`), removed with the copy.
 
 ### Group E: the keys, the audit, backup and restore
 

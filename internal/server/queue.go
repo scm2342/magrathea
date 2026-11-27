@@ -94,7 +94,7 @@ func (s *Server) view(ctx context.Context) (*sql.DB, error) {
 func (s *Server) dropOverlay() {
 	if s.over.db != nil {
 		s.over.db.Close()
-		os.Remove(s.over.path)
+		os.RemoveAll(filepath.Dir(s.over.path)) // the directory of the copy (F07)
 		s.over.db = nil
 	}
 }
@@ -102,38 +102,38 @@ func (s *Server) dropOverlay() {
 // buildOverlay copies the state (VACUUM INTO) and applies the queued commands with an FSM. A command that the
 // FSM rejects is not in the overlay; the replay reports it.
 func (s *Server) buildOverlay(ctx context.Context, index uint64, qs []queuedEnroll) (*sql.DB, string, error) {
-	f, err := os.CreateTemp("", "magrathea-overlay-*.db")
+	// A new directory of mode 0700 (F07): no other user can make a file with the name of the copy first.
+	dir, err := os.MkdirTemp("", "magrathea-overlay-*")
 	if err != nil {
 		return nil, "", err
 	}
-	path := f.Name()
-	f.Close()
-	os.Remove(path) // VACUUM INTO needs a new file
+	path := filepath.Join(dir, "overlay.db")
 	if _, err := s.cfg.State.ExecContext(ctx, `VACUUM INTO ?`, path); err != nil {
+		os.RemoveAll(dir)
 		return nil, "", fmt.Errorf("server: overlay copy: %w", err)
 	}
 	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path)+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)")
 	if err != nil {
-		os.Remove(path)
+		os.RemoveAll(filepath.Dir(path))
 		return nil, "", err
 	}
 	var fp []byte
 	if err := db.QueryRowContext(ctx, `SELECT body_hash FROM manifests WHERE version = 1`).Scan(&fp); err != nil {
 		db.Close()
-		os.Remove(path)
+		os.RemoveAll(filepath.Dir(path))
 		return nil, "", err
 	}
 	m, err := fsm.New(db, fsm.Config{NetworkFingerprint: fp})
 	if err != nil {
 		db.Close()
-		os.Remove(path)
+		os.RemoveAll(filepath.Dir(path))
 		return nil, "", err
 	}
 	for i, q := range qs {
 		res, err := m.Apply(ctx, index+1+uint64(i), 0, q.entry)
 		if err != nil {
 			db.Close()
-			os.Remove(path)
+			os.RemoveAll(filepath.Dir(path))
 			return nil, "", err
 		}
 		if res.Rejected() {
