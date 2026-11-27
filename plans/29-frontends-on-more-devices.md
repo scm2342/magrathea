@@ -15,8 +15,8 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
   (only a passkey). To set `webauthn` is a critical change; Magrathea refuses it while an owner or an admin has no
   passkey. The GUI and the TUI recommend `webauthn` when all owners and admins have a passkey (question 69).
 - 134: the Android app gets the approver functions (pending devices: approve or deny), the review and approval of
-  change proposals, the "add device" QR codes and the passkey login. The policy stays in the web GUI, the TUI and
-  the CLI.
+  change proposals and the "add device" QR codes; the passkey login comes with Phase 7 (question 139). The policy stays
+  in the web GUI, the TUI and the CLI.
 - 135: the debug mode exists on Android too, the same as on Linux.
 - 136: when `auto-restricted` ends without a promotion (7 days, configurable), the device becomes pending: only the
   bootstrap certificate, a notification to the approvers, expiry after 30 days (plan 03).
@@ -89,16 +89,21 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
 - 0.11d: the VM test `gui` for all pages (approve a device, edit the policy), the documentation (README), release
   0.11.0. Done; a proposal of a second admin is tested in the unit tests only.
 
-## Release 0.12: passkeys (questions 138 to 140 open)
+## Release 0.12: passkeys (questions 138 to 140)
 
+- 138: a passkey alone is a login when it does user verification (`userVerification: required`); else the server
+  refuses it. A passkey is also a step-up.
+- 139: no passkeys on Android before Phase 7: Credential Manager needs a domain with Digital Asset Links. The app
+  keeps the password and TOTP; the Android-only factor is IDEA-0015.
+- 140: the registration in the web GUI with a session and a valid step-up; a name; more than one per user; list and
+  remove (with a step-up). The first credentials stay password and TOTP, as the fallback. No attestation.
 - Spike first: WebAuthn with the RP ID `localhost` and the origin `http://localhost:<port>` in Chromium and
   Firefox (a security key; the virtual authenticator of WebDriver in the VM test); `go-webauthn` on the server
   with the origin of the port that the local web server tells it (signed with the device key, plan 13).
-- Android: refer to question 139 (Credential Manager needs a domain with Digital Asset Links).
 
 ## Later releases
 
 - 0.12: passkeys: the registration and the login in the web GUI (RP ID `localhost`), `magrathea login --webauthn`,
-  `auth.methods` with `webauthn`, the step-up setting (question 133), Android (Credential Manager).
+  `auth.methods` with `webauthn`, the step-up setting (question 133). Android: with Phase 7 (question 139).
 - 0.13: the Android admin functions (question 134), the debug mode on Linux and Android with the queries in the
   CLI, the TUI, the GUI and MCP (plan 11), `auto-restricted` (question 136).

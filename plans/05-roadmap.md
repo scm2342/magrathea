@@ -222,7 +222,8 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   the debug mode and `auto-restricted`.
 - Local web GUI: `magrathea gui` (local web server on `127.0.0.1`, pages from the Go server, ADR-0041), with the
   admin and client functions of the TUI (ADR-0025).
-- Passkeys and security keys for local users in the local web GUI. Passkeys on Android (Credential Manager).
+- Passkeys and security keys for local users in the local web GUI (release 0.12). Passkeys on Android: Phase 7
+  (question 139).
 - Review screen for change proposals in the web GUI and the Android app.
 - Android approver functions: list of pending devices, approve or deny, show "add device" QR codes.
 - Debug mode for clients (opt-in), with control in all UIs and MCP debug tools (refer to 11).
@@ -243,6 +244,8 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - MCP through Streamable HTTP with OAuth 2.1 (refer to 11).
 - Optional: the web GUI on the server nodes, with a TLS certificate that the browsers trust.
 - Optional: Android push through FCM or UnifiedPush. Push carries only a signal, never data.
+- Passkeys on Android (Credential Manager), with the domain of the public web presence and its Digital Asset Links
+  (question 139).
 - **Exit:** An organization with SSO adds users without join files.
 
 ## Phase 8 – Other platforms (stage 3)

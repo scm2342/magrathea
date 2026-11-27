@@ -40,3 +40,8 @@ provider (IdP) is only in the overlay or in an internal network, the new device 
 - A stolen session token is not sufficient on a different device.
 - This decision answers question 8 in `plans/06-open-questions.md`.
 - Refer to `plans/03-onboarding.md` and `plans/13-frontends-and-users.md`.
+
+## Related ideas
+
+- IDEA-0015 (an Android-only factor with a Keystore key): a new credential type for local users; it must follow the
+  rules of this ADR (the invariant, the methods).

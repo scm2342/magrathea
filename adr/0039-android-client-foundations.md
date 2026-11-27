@@ -35,4 +35,5 @@ version, where the keys live, and how we build and test the app (questions 124 t
 
 ## Related ideas
 
-- None.
+- IDEA-0015 (an Android-only factor): a second Keystore key with the user authentication of the phone, next to the
+  device key of this ADR; a login without a domain for passkeys (question 139).
