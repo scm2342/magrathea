@@ -113,8 +113,11 @@ the FSM is behind a feature gate; a new gate stays on (the ratchet, question 152
 
 - [ ] F27: the isolation of an exit node from the routes of the host at run time (also IPv6; nftables `fib`), and an
   input chain for `mg0`.
-- [ ] F42: a certificate of an unmanaged client goes on the blocklist when its groups, its owner or the certificate
-  change; the review warns.
+- [x] F42: a certificate of an unmanaged client goes on the blocklist when its groups, its owner or the certificate
+  change; the review warns. Done: each node blocks an older certificate of an unmanaged device after a newer one,
+  and a certificate with a group that the device no longer has (the groups of the issue: the replicated
+  `issued_cert_groups` and the local issue log); a disabled owner suspends the device (F34). The review warns when
+  an unmanaged device loses a group. No gate: the blocklist is of each node, the warning is text.
 - [x] F18: the membership of a group that is a source in the policy is high; a join token for another user is high
   (question 151). Done (refer to 19; feature gate `check/risk-groups`).
 - [x] F07: the overlay database of the queue in a private directory, not in `/tmp`. Done: a new directory of mode

@@ -43,6 +43,8 @@ only the public key.
   CLI makes the outputs of the two ways from it.
 - **Unchanged**: the policy and the compiler treat it as each device; the other hosts enforce the policy
   (ADR-0014); a revocation puts its certificates on the blocklist of all managed hosts.
+- From release 0.14 (F42 of plan 30): the managed hosts also block the older certificates of the device after a
+  newer one, and a certificate with a group that the device no longer has; the review warns about it.
 - **Views**: the device list, the TUI, MCP (`list_devices`, `list_certificate_expiry`) and the review mark it as
   unmanaged, with the end of its certificate; the review of each certificate says that it is long-lived.
 - **CLI**: `magrathea admin unmanaged add -name <device> (-user <login> | -profile <name>) (-pubkey <file> |

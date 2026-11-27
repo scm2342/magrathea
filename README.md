@@ -725,6 +725,9 @@ magrathea admin unmanaged gate off
   approval, the nodes issue it in the next hour: `magrathea admin unmanaged issue [-key <file>] -out <dir> <name>`.
 - `magrathea admin device list`, the TUI and MCP mark the device as "unmanaged". `magrathea admin device revoke`
   blocks it on all managed hosts.
+- From release 0.14, a renewal blocks the older certificate of the device, and a certificate with a group that the
+  device no longer has goes on the blocklist of all managed hosts (the review warns about it): renew the device
+  after it loses a group.
 - No overlay DNS, no client settings and no exit node selection on the device; only the fixed unsafe routes of its
   `route:` rules.
 - After a change of the server nodes, renew the device: the CA bundle and the lighthouses changed.

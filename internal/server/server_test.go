@@ -1845,3 +1845,86 @@ func TestNewNetworkOwnerAny(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+// TestUnmanagedBlocklist (F42 of the security review of 0.11.0): a certificate of an unmanaged device has the groups
+// of its issue for up to 90 days. A certificate with a group that the device no longer has goes on the blocklist,
+// and so does each older certificate of the device after a newer one.
+func TestUnmanagedBlocklist(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	pub, _, err := pki.NewNebulaKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := int64(24 * time.Hour / time.Millisecond)
+	id, eng := mustID(ids.Device), mustID(ids.Group)
+	if res := e.changeSet(laptop,
+		&raftv1.Operation{Op: &raftv1.Operation_SetUnmanagedClients{SetUnmanagedClients: &raftv1.SetUnmanagedClients{MaxLifetimeMs: 90 * day}}},
+		&raftv1.Operation{Op: &raftv1.Operation_AddUnmanagedDevice{AddUnmanagedDevice: &raftv1.AddUnmanagedDevice{DeviceId: id,
+			Name: "simon", OwnerUserId: user, NebulaPubkey: pub, LifetimeMs: 30 * day}}},
+		op(&raftv1.CreateGroup{Id: eng, Name: "eng"}),
+		op(&raftv1.SetDeviceGroups{DeviceId: id, GroupIds: []string{eng}}),
+	); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	svc := &adminService{e.srv}
+	issue := func() []byte {
+		t.Helper()
+		if res := e.changeSet(laptop, &raftv1.Operation{Op: &raftv1.Operation_AuthorizeUnmanagedCertificate{
+			AuthorizeUnmanagedCertificate: &raftv1.AuthorizeUnmanagedCertificate{DeviceId: id, LifetimeMs: 30 * day}}}); res.Rejected() {
+			t.Fatal(res.Reason)
+		}
+		resp, err := svc.IssueUnmanagedCertificate(sctx, connect.NewRequest(&apiv1.IssueUnmanagedCertificateRequest{Device: "simon"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fp, err := parseCert(t, resp.Msg.GetCertificate()).Fingerprint()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := hex.DecodeString(fp)
+		return b
+	}
+	blocked := func(fp []byte) bool {
+		t.Helper()
+		list, err := e.srv.blocklist(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range list {
+			if bytes.Equal(b, fp) {
+				return true
+			}
+		}
+		return false
+	}
+	first := issue()
+	if blocked(first) {
+		t.Fatal("a valid certificate is blocked")
+	}
+	if _, err := e.srv.ReplicateIssueLogOnce(ctx); err != nil { // also from the replicated issue log
+		t.Fatal(err)
+	}
+	// A newer certificate blocks the older one.
+	time.Sleep(1100 * time.Millisecond) // a later NotBefore (seconds)
+	second := issue()
+	if !blocked(first) || blocked(second) {
+		t.Fatalf("after a new certificate: first %v, second %v", blocked(first), blocked(second))
+	}
+	// The device loses the group eng: its certificate has a group too many.
+	if res := e.changeSet(laptop, op(&raftv1.SetDeviceGroups{DeviceId: id})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if !blocked(second) {
+		t.Fatal("a certificate with a removed group is not blocked")
+	}
+}

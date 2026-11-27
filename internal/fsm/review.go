@@ -147,6 +147,11 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 	}
 	warnings = append(warnings, sw...)
 	warnings = append(warnings, unmanagedWarnings(ops)...)
+	lost, err := unmanagedGroupLoss(ctx, c.tx, before.model, after.model)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	warnings = append(warnings, lost...)
 	for _, w := range after.out.Warnings {
 		if !slices.Contains(before.out.Warnings, w) {
 			warnings = append(warnings, "policy "+w)

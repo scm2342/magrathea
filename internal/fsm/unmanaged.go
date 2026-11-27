@@ -6,6 +6,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/scm2342/magrathea/internal/policy"
+	"slices"
+	"strings"
 	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -181,4 +184,45 @@ func unmanagedWarnings(ops []*raftv1.Operation) []string {
 		}
 	}
 	return out
+}
+
+// unmanagedGroupLoss warns about each unmanaged device that loses a group (F42 of the security review): its
+// certificate has the groups of its issue, thus the nodes put it on the blocklist until a new certificate.
+func unmanagedGroupLoss(ctx context.Context, q querier, before, after *policy.Model) ([]string, error) {
+	ids, err := column(ctx, q, `SELECT device_id FROM unmanaged_devices ORDER BY device_id`)
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	groups := func(m *policy.Model, id string) (string, map[string]bool) {
+		for _, h := range m.Hosts {
+			if h.ID == id {
+				set := map[string]bool{}
+				for _, g := range h.Groups {
+					set[g] = true
+				}
+				return h.Device, set
+			}
+		}
+		return "", nil
+	}
+	var out []string
+	for _, id := range ids {
+		name, was := groups(before, id)
+		_, now := groups(after, id)
+		if was == nil || now == nil {
+			continue
+		}
+		var lost []string
+		for g := range was {
+			if !now[g] {
+				lost = append(lost, g)
+			}
+		}
+		if len(lost) > 0 {
+			slices.Sort(lost)
+			out = append(out, fmt.Sprintf("unmanaged device %s loses the groups %s: its certificate goes on the blocklist "+
+				"until a new one (magrathea admin unmanaged renew)", name, strings.Join(lost, ", ")))
+		}
+	}
+	return out, nil
 }

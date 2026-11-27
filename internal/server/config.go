@@ -397,11 +397,131 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 		}
 		rows.Close()
 	}
+	um, err := s.unmanagedBlocked(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	for _, fp := range um {
+		set[string(fp)] = fp
+	}
 	out := make([][]byte, 0, len(set))
 	for _, fp := range set {
 		out = append(out, fp)
 	}
 	slices.SortFunc(out, bytes.Compare)
+	return out, nil
+}
+
+// unmanagedBlocked returns the certificates of unmanaged devices that the device must not use any more (F42 of the
+// security review): each older certificate after a newer one, and each certificate with a group that the device no
+// longer has (they live up to 90 days). The groups come from the replicated issue log and the local one of this node.
+func (s *Server) unmanagedBlocked(ctx context.Context, now int64) ([][]byte, error) {
+	type cert struct {
+		fp        []byte
+		notBefore int64
+		groups    map[string]bool
+	}
+	certs := map[string]map[string]*cert{} // device → fingerprint → certificate
+	add := func(device string, fp []byte, notBefore int64, group string) {
+		if certs[device] == nil {
+			certs[device] = map[string]*cert{}
+		}
+		c := certs[device][string(fp)]
+		if c == nil {
+			c = &cert{fp: fp, notBefore: notBefore, groups: map[string]bool{}}
+			certs[device][string(fp)] = c
+		}
+		if group != "" {
+			c.groups[group] = true
+		}
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT c.device_id, c.fingerprint, c.not_before_ms, coalesce(g.group_name, '')
+		FROM issued_certs c JOIN unmanaged_devices u ON u.device_id = c.device_id
+		LEFT JOIN issued_cert_groups g ON g.fingerprint = c.fingerprint
+		WHERE c.kind = 'operational' AND c.not_after_ms > ?`, now)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var device, group string
+		var fp []byte
+		var nb int64
+		if err := rows.Scan(&device, &fp, &nb, &group); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		add(device, fp, nb, group)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	unmanaged, err := column(ctx, s.cfg.State, `SELECT device_id FROM unmanaged_devices`)
+	if err != nil {
+		return nil, err
+	}
+	isUnmanaged := map[string]bool{}
+	for _, d := range unmanaged {
+		isUnmanaged[d] = true
+	}
+	payloads, err := s.cfg.Local.QueryContext(ctx, `SELECT payload FROM local_issued_certs`)
+	if err != nil {
+		return nil, err
+	}
+	for payloads.Next() {
+		var payload []byte
+		if err := payloads.Scan(&payload); err != nil {
+			payloads.Close()
+			return nil, err
+		}
+		c := &raftv1.IssuedCert{}
+		if proto.Unmarshal(payload, c) != nil || c.GetNotAfterMs() <= now || c.GetKind() != "operational" ||
+			!isUnmanaged[c.GetDeviceId()] {
+			continue
+		}
+		add(c.GetDeviceId(), c.GetFingerprint(), c.GetNotBeforeMs(), "")
+		for _, g := range c.GetGroups() {
+			add(c.GetDeviceId(), c.GetFingerprint(), c.GetNotBeforeMs(), g)
+		}
+	}
+	payloads.Close()
+	if err := payloads.Err(); err != nil {
+		return nil, err
+	}
+	var out [][]byte
+	for device, cs := range certs {
+		var user, profile, login sql.NullString
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT d.owner_user_id, d.owner_profile_id, u.login FROM devices d
+			LEFT JOIN users u ON u.id = d.owner_user_id WHERE d.id = ?`, device).Scan(&user, &profile, &login); err != nil {
+			return nil, err
+		}
+		want, err := statemodel.Groups(ctx, s.cfg.State, device, profile.String, user.String, login.String)
+		if err != nil {
+			return nil, err
+		}
+		allowed := map[string]bool{}
+		for _, g := range want {
+			allowed[g] = true
+		}
+		var newest *cert
+		for _, c := range cs {
+			if newest == nil || c.notBefore > newest.notBefore ||
+				(c.notBefore == newest.notBefore && bytes.Compare(c.fp, newest.fp) > 0) {
+				newest = c
+			}
+		}
+		for _, c := range cs {
+			extra := false
+			for g := range c.groups {
+				if !allowed[g] {
+					extra = true
+				}
+			}
+			if c != newest || extra {
+				out = append(out, c.fp)
+			}
+		}
+	}
 	return out, nil
 }
 
