@@ -92,6 +92,22 @@ the own user in the mode `approval`.
   lines that made them. A new RPC `ExplainReachability` in the admin API, with the read roles.
 - The effects of a policy draft: `PreviewChangeSet` with `SetPolicy`, as the review of the CLI.
 
+## The documentation for the AI tool (release 0.14, decision of the user, 2026-11-27)
+
+The AI tool proposes better changes when it knows the policy language, the risk classes, the roles and the
+behavior of the network. Thus `magrathea mcp` gives it the user documentation (`doc/`; not `plans/` and `adr/`):
+
+- The pages are in the binary (a Go package in `doc/` with `go:embed`): they are those of the release that the AI
+  tool talks to, also without a network.
+- MCP resources `magrathea://doc/<page>` (for example `magrathea://doc/admin/policy.md`), and the read tool
+  `read_documentation` (without an argument: the list of the pages with their titles; with a page: its text) for
+  the clients without resources. The tool loads one page; the server does not put all pages into the context.
+- The instructions of the server (the field `instructions` of the MCP initialization): some lines (what Magrathea
+  is, that a proposal needs the approval of a human, which page has the policy language).
+- No security cost: the pages are public, without secrets, read only, and come from the binary, not from the
+  network or a node.
+- Tests: each page and each link of `doc/` is in the embedded set; the VM test `mcp` reads a page through the tool.
+
 ## Tests (14)
 
 - Unit tests of the tools with a fake client library (as the TUI).
