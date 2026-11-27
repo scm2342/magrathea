@@ -679,14 +679,17 @@ func TestChangesApproveAndReject(t *testing.T) {
 	if !e.f.called("stepup pw 123456") || !e.f.called("decide chg_1 true") || !strings.Contains(w.Header().Get("Location"), urlQuery("applied, revision 43")) {
 		t.Fatalf("approve: %v %s", e.f.calls, w.Header().Get("Location"))
 	}
-	e.f.stepUp = time.Time{} // the step-up is old again: a rejection needs none
+	// The step-up is old again: the rejection of a high proposal of another user needs one too (F17).
+	e.f.stepUp = time.Time{}
 	w = e.req("POST", "/changes/chg_1/reject", url.Values{}, nil)
 	loc = w.Header().Get("Location")
-	if rev := e.req("GET", loc, nil, nil).Body.String(); strings.Contains(rev, `name="password"`) {
-		t.Fatal("a rejection asks for the step-up")
+	if rev := e.req("GET", loc, nil, nil).Body.String(); !strings.Contains(rev, `name="password"`) {
+		t.Fatal("a rejection does not ask for the step-up")
 	}
-	n := e.apply(w)
-	if !e.f.called("decide chg_1 false") || n != "Reject change set chg_1: rejected." {
+	w = e.req("POST", loc, url.Values{"action": {"apply"}, "password": {"pw"}, "code": {"654321"}}, nil)
+	u, _ := url.Parse(w.Header().Get("Location"))
+	n := u.Query().Get("notice")
+	if !e.f.called("stepup pw 654321") || !e.f.called("decide chg_1 false") || n != "Reject change set chg_1: rejected." {
 		t.Fatalf("reject: %q %v", n, e.f.calls)
 	}
 	e.f.decided = true

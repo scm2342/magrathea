@@ -813,8 +813,8 @@ terminal.
   Each action shows
   the review first (risk class and effects); `y` applies it, `n` cancels. When the change needs a step-up, the TUI
   asks for the password and the TOTP code. A change that needs a second admin becomes a proposal.
-- In Changes, `a` approves and `x` rejects a proposal of another user, after its review. A rejection needs no
-  step-up.
+- In Changes, `a` approves and `x` rejects a proposal of another user, after its review. From release 0.13, a
+  rejection of a proposal of risk medium or higher needs a step-up too (the password and the TOTP code).
 - In Policy, `e` opens the policy in `$VISUAL` or `$EDITOR` (default `vi`). After the editor, the TUI shows the
   review. When the node does not accept the text, the TUI shows the error: `e` edits again, `esc` cancels.
 
@@ -854,7 +854,8 @@ TUI:
 - **Policy**: "Edit" opens the policy in a text area; "Review the change" shows the review. When the node does not
   accept the text, the page shows the error with your text, so that you can correct it.
 - **Changes**: "Review" shows the effects, the operations and the approvals of a proposal; "Approve" and "Reject"
-  show the review page first. A rejection needs no step-up.
+  show the review page first. From release 0.13, a rejection of a proposal of another user of risk medium or higher
+  needs a step-up too (the password and the TOTP code).
 - Each action shows the review first (the risk class and the effects), as in the TUI; a change that needs a second
   admin becomes a proposal. The server checks each change again.
 - **Passkeys** (release 0.12): on the page **Account**, a user with a session and a step-up registers a passkey (a

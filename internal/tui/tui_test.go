@@ -555,11 +555,13 @@ func TestDecideProposals(t *testing.T) {
 
 	f.session.StepUpUntilMs = 0
 	keys(t, m, "r", "x")
-	wantScreen(t, m, "Reject change set chg_A", "Reject this change set? y yes · n no")
-	dontWantScreen(t, m, "asks for the step-up")
+	// The rejection of a high proposal of another user needs a step-up (F17 of the security review).
+	wantScreen(t, m, "Reject change set chg_A", "Reject this change set? y yes (asks for the step-up")
 	keys(t, m, "y")
+	wantScreen(t, m, "Step-up for bob", "Password:")
+	keys(t, m, f.password, "enter", "123456", "enter")
 	wantScreen(t, m, "Reject change set chg_A: rejected.")
-	if strings.Join(f.decided, ",") != "approve chg_A,reject chg_A" || f.stepUps != 0 {
+	if strings.Join(f.decided, ",") != "approve chg_A,reject chg_A" || f.stepUps != 1 {
 		t.Fatalf("decisions %v, %d step-ups", f.decided, f.stepUps)
 	}
 

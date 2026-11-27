@@ -90,6 +90,11 @@ preview runs in a transaction that it rolls back.
 - **`ApproveChangeSet`** (signed by the approver): adds an approval to a proposed change set. When the approvals are
   sufficient, the same command applies the change set (a new revision). A rejection (`Decision` reject) ends the
   proposal (`rejected`).
+- **Who decides** (release 0.13, F17 of plan 30; feature gate `check/decision-roles`): a decision (approve or
+  reject) on the change set of another user needs an active user with the role `owner` or `admin` (the roles that
+  count as approvers). The rejection of a change set with the risk class medium or higher needs a step-up, as an
+  approval does (without the passkey rule of question 133). The author can reject the own proposal without a role
+  and without a step-up.
 - A proposal expires after 7 days (`expired`, checked with the time of the leader).
 - Technical defaults (step 0.2d): the server submits each change set as `ProposeChangeSet`; the FSM applies it at
   once when the approvals are sufficient, else stores it as `proposed`. The FSM checks the step-up of an approval
@@ -110,6 +115,8 @@ preview runs in a transaction that it rolls back.
   that needs more approvals becomes a proposal: the CLI shows its ID.
 - `magrathea change list -proposed`, `change show <id>` (operations, effects, risk class, approvals),
   `change approve <id>`, `change reject <id>`.
+- Reading the change sets (`change list`, `change show`, the GUI, the TUI) needs a reading role (`owner`, `admin`,
+  `approver`, `viewer`); a user without one sees only the own change sets (release 0.13, F02 of plan 30).
 - `magrathea change approve -root-key <file> <id>`: break-glass on a machine with the root key file (asks for the
   passphrase); the owner's session is necessary.
 - A step-up that is expired: the CLI asks for `magrathea login -step-up` (exists since Phase 1).

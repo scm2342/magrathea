@@ -98,8 +98,8 @@ func loginOf(users []*apiv1.User) func(string) string {
 	}
 }
 
-// decidePost shows the review of a proposal, then signs the decision (plans/19). A rejection ends the proposal; it
-// needs no step-up.
+// decidePost shows the review of a proposal, then signs the decision (plans/19). A rejection ends the proposal; the
+// rejection of a proposal of another user needs a step-up for the risk medium and higher (F17), without a passkey.
 func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 	const back = "/changes"
 	approve := r.PathValue("action") == "approve"
@@ -144,7 +144,8 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 		title = "Reject change set " + id
 	}
 	b := s.b
-	rid := s.addReview(&review{title: title, back: back, effects: d.GetEffects(), noStepUp: !approve,
+	rid := s.addReview(&review{title: title, back: back, effects: d.GetEffects(), noStepUp: !approve && d.CS.GetAuthorUserId() == who.GetUserId(),
+		reject: !approve,
 		note: fmt.Sprintf("By %s; %s (the page Changes shows them).", loginOf(users)(d.CS.GetAuthorUserId()),
 			plural(len(d.CS.GetOperations()), "operation", "operations")),
 		run: func(ctx context.Context) (result, error) {

@@ -138,6 +138,9 @@ func applyApproveChangeSet(ctx context.Context, a *apply) error {
 	if n > 0 && !breakGlass {
 		return reject("user %s already decided on change set %s", ap.user, id)
 	}
+	if err := checkDecider(ctx, a, in, ap, now); err != nil {
+		return err
+	}
 	if ap.body.GetDecision() == raftv1.Approval_DECISION_REJECT {
 		if err := insertApproval(ctx, a, id, ap); err != nil {
 			return err
@@ -289,4 +292,75 @@ func recordedApprovals(ctx context.Context, a *apply, in *csInput, id string) (*
 		out.signed = append(out.signed, s)
 	}
 	return out, nil
+}
+
+// checkDecider checks the user of a decision on the change set of another user (F17 of the security review): an
+// active owner or admin (the roles that count as approvers, fourEyesBefore), and for a rejection of risk medium or
+// higher a step-up, as for an approval. The author can withdraw the own proposal. The check applies when all nodes
+// have it.
+func checkDecider(ctx context.Context, a *apply, in *csInput, ap approval, now int64) error {
+	if ap.user == in.author {
+		return nil
+	}
+	if on, err := a.enabled(ctx, featureDecisionRoles); err != nil || !on {
+		return err
+	}
+	var state string
+	if err := a.tx.QueryRowContext(ctx, `SELECT state FROM users WHERE id = ?`, ap.user).Scan(&state); err != nil {
+		return err
+	}
+	roles, err := userRoles(ctx, a, ap.user)
+	if err != nil {
+		return err
+	}
+	if state != "active" || !(roles["owner"] || roles["admin"]) {
+		return reject("a decision on the change set of another user needs an active user with the role owner or admin")
+	}
+	if ap.body.GetDecision() != raftv1.Approval_DECISION_REJECT {
+		return nil // settle checks the step-up of an approval
+	}
+	risk, err := currentRisk(ctx, a, in, now)
+	if err != nil {
+		return err
+	}
+	if risk < RiskMedium {
+		return nil
+	}
+	if ap.body.GetSession() == nil {
+		return reject("the rejection of a change set of risk %v needs a step-up (magrathea login -step-up)", risk)
+	}
+	if err := verifySession(ctx, a, ap.body.GetSession(), ap.user, ap.device, now, true); err != nil {
+		if r := asRejection(err); r != nil {
+			return reject("the rejection of a change set of risk %v needs a step-up: %s", risk, r.reason)
+		}
+		return err
+	}
+	return nil
+}
+
+// currentRisk is the risk class of a proposed change set now: its operations run and roll back. A change set whose
+// operations are rejected now has the risk critical (the safe default).
+func currentRisk(ctx context.Context, a *apply, in *csInput, now int64) (Risk, error) {
+	roles, err := userRoles(ctx, a, in.author)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := a.tx.ExecContext(ctx, `SAVEPOINT risk`); err != nil {
+		return 0, err
+	}
+	c := &changeSet{apply: a, net: in.net, id: in.cs.GetId(), author: in.author, roles: roles, now: now, revision: in.current + 1}
+	rv, _, _, runErr := c.runOperations(ctx, in.cs.GetOperations())
+	if _, err := a.tx.ExecContext(ctx, `ROLLBACK TO risk`); err != nil {
+		return 0, err
+	}
+	if _, err := a.tx.ExecContext(ctx, `RELEASE risk`); err != nil {
+		return 0, err
+	}
+	if runErr != nil {
+		if asRejection(runErr) != nil {
+			return RiskCritical, nil
+		}
+		return 0, runErr
+	}
+	return rv.Risk, nil
 }

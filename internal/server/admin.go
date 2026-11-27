@@ -552,9 +552,36 @@ func (s *Server) getChangeSet(ctx context.Context, id string, review bool) (*api
 	return resp, nil
 }
 
+// changeSetReader returns the user of the session and whether the user can read all change sets (a reading role).
+// A user without one reads only the own change sets (F02 of the security review): a change set has the policy,
+// the members of the groups and the approvers.
+func (s *Server) changeSetReader(ctx context.Context) (string, bool, error) {
+	user, err := s.ownerOfCaller(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	if _, err := s.caller(ctx, readRoles); err != nil {
+		if connect.CodeOf(err) == connect.CodePermissionDenied {
+			return user, false, nil
+		}
+		return "", false, err
+	}
+	return user, true, nil
+}
+
 func (c *changeService) GetChangeSet(ctx context.Context, req *connect.Request[apiv1.GetChangeSetRequest]) (*connect.Response[apiv1.GetChangeSetResponse], error) {
-	if _, err := c.s.ownerOfCaller(ctx); err != nil {
+	user, all, err := c.s.changeSetReader(ctx)
+	if err != nil {
 		return nil, err
+	}
+	if !all {
+		var author string
+		err := c.s.cfg.State.QueryRowContext(ctx, `SELECT author_user_id FROM change_sets WHERE id = ?`,
+			req.Msg.GetChangeSetId()).Scan(&author)
+		if err == nil && author != user {
+			return nil, connect.NewError(connect.CodePermissionDenied,
+				errors.New("the user has no role to read the change sets of other users"))
+		}
 	}
 	resp, err := c.s.getChangeSet(ctx, req.Msg.GetChangeSetId(), true)
 	if err != nil {
@@ -566,7 +593,8 @@ func (c *changeService) GetChangeSet(ctx context.Context, req *connect.Request[a
 // ListChangeSets lists change sets in a state (default: proposed), the newest first, with their review.
 func (c *changeService) ListChangeSets(ctx context.Context, req *connect.Request[apiv1.ListChangeSetsRequest]) (*connect.Response[apiv1.ListChangeSetsResponse], error) {
 	s := c.s
-	if _, err := s.ownerOfCaller(ctx); err != nil {
+	user, all, err := s.changeSetReader(ctx)
+	if err != nil {
 		return nil, err
 	}
 	want := req.Msg.GetState()
@@ -577,7 +605,8 @@ func (c *changeService) ListChangeSets(ctx context.Context, req *connect.Request
 	if limit <= 0 || limit > 100 {
 		limit = 100
 	}
-	ids, err := column(ctx, s.cfg.State, `SELECT id FROM change_sets ORDER BY created_ms DESC, id DESC`)
+	ids, err := column(ctx, s.cfg.State, `SELECT id FROM change_sets WHERE ? OR author_user_id = ?
+		ORDER BY created_ms DESC, id DESC`, all, user)
 	if err != nil {
 		return nil, err
 	}

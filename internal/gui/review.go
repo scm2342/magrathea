@@ -27,7 +27,8 @@ type review struct {
 	id, title, note string
 	back            string // the page after the review
 	effects         *apiv1.Effects
-	noStepUp        bool // a rejection of a proposal needs no step-up (plans/19)
+	noStepUp        bool // the author rejects the own proposal: no step-up (plans/19)
+	reject          bool // a rejection: a step-up with each method, also without a passkey (F17)
 	run             func(ctx context.Context) (result, error)
 	created         time.Time
 	done            *result // after the confirmation: the result (the join text of "add device")
@@ -79,11 +80,11 @@ func (s *Server) dropReview(id string) {
 
 // needsStepUp: a change of class medium or higher needs a valid step-up (plans/19), with a margin, so that the
 // step-up is still valid when the node applies the change set (as the TUI).
-func needsStepUp(e *apiv1.Effects, who *apiv1.WhoAmIResponse, now time.Time) bool {
+func needsStepUp(e *apiv1.Effects, who *apiv1.WhoAmIResponse, now time.Time, anyMethod bool) bool {
 	if e.GetRiskClass() < apiv1.RiskClass_RISK_CLASS_MEDIUM {
 		return false
 	}
-	if passkeyOnly(e, who) && !slices.Contains(who.GetSession().GetStepUpAuth(), "webauthn") {
+	if !anyMethod && passkeyOnly(e, who) && !slices.Contains(who.GetSession().GetStepUpAuth(), "webauthn") {
 		return true
 	}
 	return time.UnixMilli(who.GetSession().GetStepUpUntilMs()).Before(now.Add(30 * time.Second))
@@ -158,7 +159,8 @@ func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageData, rv *review, status int) {
 	p := &reviewPage{ID: rv.id, Title: rv.title, Note: rv.note, Risk: admin.RiskName(rv.effects),
-		StepUp: !rv.noStepUp && needsStepUp(rv.effects, d.Who, s.o.Now()), PasskeyOnly: passkeyOnly(rv.effects, d.Who)}
+		StepUp:      !rv.noStepUp && needsStepUp(rv.effects, d.Who, s.o.Now(), rv.reject),
+		PasskeyOnly: !rv.reject && passkeyOnly(rv.effects, d.Who)}
 	lines := admin.ReviewLines(rv.effects)
 	for i, l := range lines {
 		if i > 0 { // the first line is the risk class
@@ -197,8 +199,8 @@ func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if !rv.noStepUp && needsStepUp(rv.effects, who, s.o.Now()) {
-			if passkeyOnly(rv.effects, who) {
+		if !rv.noStepUp && needsStepUp(rv.effects, who, s.o.Now(), rv.reject) {
+			if !rv.reject && passkeyOnly(rv.effects, who) {
 				return errors.New("this critical change needs a step-up with a passkey: \"Use a passkey and apply\"")
 			}
 			if err := s.b.StepUp(ctx, r.PostFormValue("password"), r.PostFormValue("code")); err != nil {

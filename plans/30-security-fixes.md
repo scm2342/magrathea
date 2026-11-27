@@ -42,8 +42,11 @@ follow the recommendation of the review to stop the work on features; the fixes 
   refuses the owner login `any`; `group:any` of an older group matches nothing (with a warning), and the compiler
   refuses an inbound rule with the group or the host `any`. Until all nodes have the gate, the FSM keeps the old
   effects (the same on each node); the configurations of the hosts have the new output at once.
-- [ ] F17, F02: a user without a role can reject each proposal and read each change set. A decision needs a role
+- [x] F17, F02: a user without a role can reject each proposal and read each change set. A decision needs a role
   that can approve (and a step-up for medium and higher); reading needs a reading role (or the own proposals).
+  Done: feature gate `check/decision-roles` (owner or admin for a decision on the change set of another user; the
+  step-up for a rejection of medium and higher; the author can withdraw); the GUI and the TUI ask for the step-up
+  of such a rejection; `GetChangeSet` and `ListChangeSets` give a user without a reading role only the own ones.
 - [ ] F25: `sudo magrathea up` does file operations as root in the directory of the user. No root file operation
   there: the files are opened without following symbolic links in a checked directory, or by the user.
 

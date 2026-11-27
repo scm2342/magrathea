@@ -28,7 +28,8 @@ type review struct {
 	note    string // for example: "A revocation can not be rolled back."
 	effects *apiv1.Effects
 	run     func(context.Context) (result, error) // signs and submits
-	noStep  bool                                  // no step-up (a rejection)
+	noStep  bool                                  // no step-up (the author rejects the own proposal)
+	reject  bool                                  // a rejection: a step-up without a passkey (F17)
 	ask     string                                // the question; default "Apply this change?"
 	stepUp  *loginForm                            // password and TOTP code, when the step-up is necessary and not valid
 	busy    bool
@@ -132,7 +133,7 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.notice = "Cancelled; nothing changed."
 		m.endPolicyEdit()
 	case "y":
-		if !r.noStep && r.effects.GetRiskClass() >= apiv1.RiskClass_RISK_CLASS_CRITICAL &&
+		if !r.noStep && !r.reject && r.effects.GetRiskClass() >= apiv1.RiskClass_RISK_CLASS_CRITICAL &&
 			m.data.who.GetStepUpCritical() == "webauthn" &&
 			!slices.Contains(m.data.who.GetSession().GetStepUpAuth(), "webauthn") {
 			// question 133: the TUI has no passkeys (no cgo); the GUI or magrathea login -webauthn does the step-up.
@@ -416,15 +417,16 @@ var actionKeys = map[tab]string{
 	tabChanges: "a approve · x reject",
 }
 
-// decide shows the review of a proposal, then signs the decision (plans/19). A rejection ends the proposal; it
-// needs no step-up.
+// decide shows the review of a proposal, then signs the decision (plans/19). A rejection ends the proposal; the
+// rejection of a proposal of another user needs a step-up for the risk medium and higher (F17), without a passkey.
 func (m *model) decide(d *admin.Decoded, approve bool) tea.Cmd {
 	b, id := m.b, d.CS.GetId()
 	title, ask := "Approve change set "+id, "Approve this change set?"
 	if !approve {
 		title, ask = "Reject change set "+id, "Reject this change set?"
 	}
-	m.rev = &review{title: title, ask: ask, noStep: !approve, effects: d.GetEffects(),
+	m.rev = &review{title: title, ask: ask, noStep: !approve && d.CS.GetAuthorUserId() == m.data.who.GetUserId(),
+		reject: !approve, effects: d.GetEffects(),
 		note: fmt.Sprintf("By %s; %s.", m.loginOf(d.CS.GetAuthorUserId()),
 			plural(len(d.CS.GetOperations()), "operation", "operations")+" (enter on the list shows them)"),
 		run: func(ctx context.Context) (result, error) {

@@ -48,7 +48,7 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 // language, and new checks of the FSM. A node of an older release has a different result for them; thus they apply
 // only when all nodes report them.
 var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP256, featureWebAuthn, featureDisableSuspends,
-	featureReservedAny}
+	featureReservedAny, featureDecisionRoles}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
@@ -64,6 +64,9 @@ const (
 	// featureReservedAny: any is not a group name and not a login, and group:any matches nothing (F19 of the
 	// security review): Nebula reads the group any as each host.
 	featureReservedAny = "check/reserved-any"
+	// featureDecisionRoles: a decision on the change set of another user needs the role owner or admin, and a
+	// rejection of risk medium or higher a step-up (F17 of the security review).
+	featureDecisionRoles = "check/decision-roles"
 )
 
 // enabled reports whether all active nodes have the feature f.
