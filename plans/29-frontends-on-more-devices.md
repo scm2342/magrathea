@@ -40,8 +40,12 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
 ## Small technical defaults (decided by the agent)
 
 - WebAuthn on the server: `github.com/go-webauthn/webauthn` (pure Go, no cgo).
-- The browser tests in `check`: a NixOS VM test with Chromium, driven from Go with `chromedp` (the Chrome DevTools
-  Protocol); WebAuthn with the virtual authenticator of Chromium (plan 14, step 6).
+- The browser tests in `check`: a NixOS VM test with headless Chromium, driven by Selenium (Python, in the VM;
+  `nix/tests/gui-driver.py`), not by a Go library: the test needs no new dependency of the Go module. WebAuthn
+  with the virtual authenticator of WebDriver (plan 14, step 6).
+- The URL of the GUI is `http://localhost:<port>/` (the RP ID of the passkeys); the GUI listens on 127.0.0.1 and,
+  if possible, on ::1 with the same port. `Referrer-Policy: same-origin`, not `no-referrer`: with `no-referrer`,
+  a browser sends `Origin: null` on a form POST, and the Origin check refuses it.
 - The GUI is in English only. Translations later.
 - The GUI uses the session file of the operating-system user, the same as the CLI and the TUI: a login in one of
   them is a login in all (plan 13, plan 20).
@@ -77,11 +81,12 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
 
 - 0.11a: `magrathea gui`: the local web server (the secret, the cookie, `Host`, `Origin`, the headers, the idle
   stop), the layout, the login and step-up forms, "This device" (with the exit node and "add device"). Unit tests
-  of the security properties (`httptest`).
+  of the security properties (`httptest`). Done; the browser test (VM test `gui`) also, earlier than planned: only
+  a real browser tests the start script.
 - 0.11b: the admin pages (Devices, Users, Groups, Certificates, Audit), the badge, the updates.
 - 0.11c: Changes (the review, approve, reject) and the policy edit (preview, review, signature).
-- 0.11d: the browser test in `check` (a server node, an agent, Chromium with `chromedp`: login, approve a device,
-  edit the policy), the documentation (README), release 0.11.0.
+- 0.11d: the VM test `gui` for all pages (approve a device, edit the policy, a proposal), the documentation
+  (README), release 0.11.0.
 
 ## Later releases
 

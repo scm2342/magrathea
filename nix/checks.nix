@@ -168,6 +168,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.11: the local web GUI in a real browser (plans/29).
+        gui = pkgs.testers.runNixOSTest (
+          import ./tests/gui.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Phase 1 step 10: the end-user mode without systemd units (questions 74-76).
         up-mode = pkgs.testers.runNixOSTest (
           import ./tests/up-mode.nix {

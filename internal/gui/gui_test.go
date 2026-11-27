@@ -252,7 +252,8 @@ func TestHostOriginAndHeaders(t *testing.T) {
 			t.Errorf("CSP without %q: %s", want, csp)
 		}
 	}
-	if w.Header().Get("X-Frame-Options") != "DENY" || w.Header().Get("Cache-Control") != "no-store" {
+	if w.Header().Get("X-Frame-Options") != "DENY" || w.Header().Get("Cache-Control") != "no-store" ||
+		w.Header().Get("Referrer-Policy") != "same-origin" {
 		t.Errorf("headers: %v", w.Header())
 	}
 	if strings.Contains(w.Body.String(), "<script>") || strings.Contains(w.Body.String(), " style=") {

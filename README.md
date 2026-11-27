@@ -846,7 +846,8 @@ other host names and form posts from other pages, and it does not permit frames 
 `ctrl+c`. A new browser session needs a new start of `magrathea gui`.
 
 Tested: the unit tests of the GUI (the secret, the cookie, the host and origin checks, the headers, the login, the
-review and step-up, "add device"). Not tested yet: the GUI in a real browser (a VM test comes with the next step).
+review and step-up, "add device"), and the VM test `gui` with headless Chromium: the start with the link, the login,
+"add device" (a phone joins with the token from the page), the updates, a used link. Not tested: other browsers.
 
 ## Monitoring
 

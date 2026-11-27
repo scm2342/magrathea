@@ -194,7 +194,9 @@ func (s *Server) checks(next http.Handler) http.Handler {
 			"connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "no-referrer")
+		// same-origin, not no-referrer: with no-referrer, a browser sends "Origin: null" on a form POST (Fetch
+		// standard), and the Origin check would refuse each form. No referrer goes to other sites.
+		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Cache-Control", "no-store")
 		s.mu.Lock()
 		okHost := s.hosts[r.Host]
