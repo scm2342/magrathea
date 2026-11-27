@@ -49,7 +49,8 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 // only when all nodes report them.
 var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP256, featureWebAuthn, featureDisableSuspends,
 	featureReservedAny, featureDecisionRoles,
-	featureHumanApproval, featureCleanAudit}
+	featureHumanApproval, featureCleanAudit,
+	featureEnvelopeSeal}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
@@ -73,6 +74,9 @@ const (
 	featureHumanApproval = "check/human-approval"
 	// featureCleanAudit: the text fields of the audit events without control characters (F32 of the review).
 	featureCleanAudit = "check/clean-audit"
+	// featureEnvelopeSeal: each entry has the seal of the node that submits it; replays and old times are refused
+	// (F08 and F20 of the security review).
+	featureEnvelopeSeal = "check/envelope-seal"
 )
 
 // enabled reports whether all active nodes have the feature f.

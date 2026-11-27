@@ -90,6 +90,10 @@ type apply struct {
 	cfg   *Config
 	index uint64
 	env   *raftv1.Envelope
+	// sealed: the seal was checked (the feature is enabled); hwm is the newest time of the state before this entry
+	// (seal.go).
+	sealed bool
+	hwm    int64
 }
 
 // commands lists the command versions that this binary knows.
@@ -178,7 +182,12 @@ func (f *FSM) Apply(ctx context.Context, index, term uint64, data []byte) (res R
 		if _, err := tx.ExecContext(ctx, `SAVEPOINT command`); err != nil {
 			return res, err
 		}
-		herr := runHandler(ctx, h, &apply{tx: tx, cfg: &f.cfg, index: index, env: env})
+		herr := runHandler(ctx, func(ctx context.Context, a *apply) error {
+			if err := checkSeal(ctx, a); err != nil {
+				return err
+			}
+			return h(ctx, a)
+		}, &apply{tx: tx, cfg: &f.cfg, index: index, env: env})
 		if r := asRejection(herr); r != nil {
 			res.Reason = r.reason
 			if _, err := tx.ExecContext(ctx, `ROLLBACK TO command`); err != nil {

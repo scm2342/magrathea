@@ -21,6 +21,7 @@ import (
 	"connectrpc.com/otelconnect"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/pki"
@@ -28,6 +29,7 @@ import (
 	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/scm2342/magrathea/internal/tlspin"
 	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/protobuf/proto"
 )
 
 // maxRequestBody is the largest request body (plans/16: signed bodies up to 16 MiB are possible, but the API of
@@ -361,6 +363,27 @@ func (s *Server) network(ctx context.Context) (*networkInfo, error) {
 }
 
 // apply puts a node command into the Raft log and maps the results to API errors.
+// seal adds the seal of this node to an entry (F08 and F20 of the security review): its ID, its time, and its
+// signature over the whole envelope (purpose raft-envelope). Older nodes ignore the new fields; the state machine
+// needs the seal when all nodes have the feature (fsm/seal.go).
+func (s *Server) seal(entry []byte) ([]byte, error) {
+	env := &raftv1.Envelope{}
+	if err := proto.Unmarshal(entry, env); err != nil {
+		return nil, err
+	}
+	env.Submitter, env.SubmittedMs, env.SubmitterSignatures = s.cfg.NodeID, s.cfg.Now().UnixMilli(), nil
+	body, err := proto.MarshalOptions{Deterministic: true}.Marshal(env)
+	if err != nil {
+		return nil, err
+	}
+	signed, err := sign.Sign(sign.PurposeRaftEnvelope, body, s.signer)
+	if err != nil {
+		return nil, err
+	}
+	env.SubmitterSignatures = signed.GetSignatures()
+	return proto.Marshal(env)
+}
+
 func (s *Server) apply(ctx context.Context, entry []byte) error {
 	res, err := s.raftApply(ctx, entry)
 	if err != nil {

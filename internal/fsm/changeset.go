@@ -67,6 +67,9 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 	if now <= 0 {
 		return reject("time_ms not set")
 	}
+	if err := a.fresh(now); err != nil {
+		return err
+	}
 
 	// The author is named in the body; the signature must be checked before the body is used. The body is parsed
 	// once to find the author, and trusted only after the signature of one of the author's devices is valid.

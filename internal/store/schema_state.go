@@ -537,6 +537,15 @@ var stateMigrations = []Migration{
 	{Version: 14, Name: "devices suspended with the owner", Up: execAll(
 		`ALTER TABLE devices ADD COLUMN suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1))`,
 	)},
+	// Release 0.14 (F08 and F20 of the security review): the seals of the recent entries and the single-use
+	// credential changes (digest, time); the newest time is the high-water mark of the time of the commands.
+	{Version: 15, Name: "envelope seals", Up: execAll(
+		`CREATE TABLE envelope_seen (
+			digest  BLOB PRIMARY KEY CHECK (length(digest) = 32),
+			time_ms INTEGER NOT NULL
+		) STRICT, WITHOUT ROWID`,
+		`CREATE INDEX envelope_seen_time ON envelope_seen (time_ms)`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

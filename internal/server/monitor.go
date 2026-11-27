@@ -133,6 +133,10 @@ func (s *Server) tracerOf() trace.Tracer {
 func (s *Server) raftApply(ctx context.Context, entry []byte) (fsm.Result, error) {
 	ctx, span := s.tracerOf().Start(ctx, "raft.apply")
 	defer span.End()
+	entry, err := s.seal(entry)
+	if err != nil {
+		return fsm.Result{}, err
+	}
 	res, err := s.cfg.Raft.Apply(ctx, entry)
 	switch {
 	case err != nil:

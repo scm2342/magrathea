@@ -82,7 +82,7 @@ func TestFeatureGate(t *testing.T) {
 	mustApply(t, n.apply(n.report(n.f.node, node, newer)))
 	before := dump(t, n.db)
 	n.index++
-	if _, err := n.m.Apply(ctx, n.index, 1, n.changeSet(n.owner, ops(unknownOp(99)), nil)); !errors.Is(err, ErrUnknownCommand) {
+	if _, err := n.m.Apply(ctx, n.index, 1, n.seal(n.changeSet(n.owner, ops(unknownOp(99)), nil))); !errors.Is(err, ErrUnknownCommand) {
 		t.Fatalf("err = %v, want ErrUnknownCommand", err)
 	}
 	if dump(t, n.db) != before {

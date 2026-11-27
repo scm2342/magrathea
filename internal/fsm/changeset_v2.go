@@ -320,6 +320,9 @@ func applyChangeSetV2(ctx context.Context, a *apply) error {
 	if p.GetTimeMs() <= 0 {
 		return reject("time_ms not set")
 	}
+	if err := a.fresh(p.GetTimeMs()); err != nil {
+		return err
+	}
 	in, err := verifyChangeSet(ctx, a, net, p.GetChangeSet(), p.GetTimeMs(), a.env.GetSigner())
 	if err != nil {
 		return err

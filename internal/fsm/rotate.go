@@ -43,6 +43,9 @@ func applyRotateDeviceKeys(ctx context.Context, a *apply) error {
 	case abs(r.GetTimeMs()-p.GetTimeMs()) > maxClockSkewMs:
 		return reject("time of the rotation outside the permitted clock difference")
 	}
+	if err := a.fresh(p.GetTimeMs()); err != nil {
+		return err
+	}
 	if err := checkDeviceKey(ctx, a, r.GetNewSigningPubkey()); err != nil {
 		return err
 	}

@@ -14,6 +14,12 @@ message Envelope {
   bytes payload = 3;
   string signer = 4; // node ID, user ID or device ID
   repeated magrathea.sign.v1.Signature signatures = 5;
+  // The seal of the node that submits the entry (release 0.14, F08 and F20 of plan 30): its ID, its time, and its
+  // signature (purpose "raft-envelope") over this envelope without the field 8. The state machine refuses an entry
+  // without a seal (a feature gate), a second entry with the same seal, and a time far before the newest one.
+  string submitter = 6;
+  int64 submitted_ms = 7;
+  repeated magrathea.sign.v1.Signature submitter_signatures = 8;
 }
 
 enum CommandType {

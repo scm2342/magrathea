@@ -61,6 +61,7 @@ func FuzzApply(f *testing.F) {
 			entry, _ = proto.Marshal(&raftv1.Envelope{Version: uint32(version), Type: raftv1.CommandType(kind),
 				Payload: data, Signer: node, Signatures: s.GetSignatures()})
 		}
+		entry = n.seal(entry) // the seal of the node (F08): else the state machine refuses each entry at once
 		index++
 		n.index = index
 		if _, err := n.m.Apply(ctx, index, 1, entry); err != nil && !errors.Is(err, ErrUnknownCommand) {

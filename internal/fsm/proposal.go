@@ -45,6 +45,9 @@ func proposeChangeSet(ctx context.Context, a *apply, v2 bool) error {
 	if now <= 0 {
 		return reject("time_ms not set")
 	}
+	if err := a.fresh(now); err != nil {
+		return err
+	}
 	in, err := verifyChangeSet(ctx, a, net, p.GetChangeSet(), now, a.env.GetSigner())
 	if err != nil {
 		return err
@@ -89,6 +92,9 @@ func applyApproveChangeSet(ctx context.Context, a *apply) error {
 	now := p.GetTimeMs()
 	if now <= 0 {
 		return reject("time_ms not set")
+	}
+	if err := a.fresh(now); err != nil {
+		return err
 	}
 	body := &raftv1.Approval{}
 	if err := proto.Unmarshal(p.GetApproval().GetBody(), body); err != nil {

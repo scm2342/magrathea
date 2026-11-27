@@ -35,6 +35,9 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 	if now <= 0 {
 		return reject("time_ms not set")
 	}
+	if err := a.fresh(now); err != nil {
+		return err
+	}
 	if !ids.Valid(ids.Device, p.GetDeviceId()) {
 		return reject("device ID %q invalid", p.GetDeviceId())
 	}

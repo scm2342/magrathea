@@ -15,8 +15,17 @@ descriptors, the cluster manifest, change sets and approvals, and sessions. It i
   02; the signature records the algorithm.)
 - **Domain separation**: each signature is over `"magrathea/v1/" + purpose + 0x00 + body`. Purposes:
   `request`, `raft-command`, `change-set`, `approval`, `descriptor`, `node-cert`, `manifest`, `session`,
-  `rotate`, `debug-answer`, `enroll`, `credential`, `logout`. A signature for one purpose is never valid for
-  another purpose.
+  `rotate`, `debug-answer`, `enroll`, `credential`, `logout`, `raft-envelope`. A signature for one purpose is never
+  valid for another purpose.
+- **The seal of a Raft entry** (release 0.14, F08 and F20 of plan 30; feature gate `check/envelope-seal`): the node
+  that submits an entry adds its ID (`submitter`), its time (`submitted_ms`) and its signature (purpose
+  `raft-envelope`) over the deterministic encoding of the envelope without `submitter_signatures`. The state machine
+  refuses an entry without a valid seal of an active node, the same seal twice (the digests of 24 hours, table
+  `envelope_seen`), an entry more than 10 minutes before the newest time of the state, a node command of another
+  node, a decision (a change set, an approval, an enrollment, a key rotation, a credential change) whose time is
+  more than 10 minutes before the newest time, and a credential change a second time. The first entry
+  (`InitNetwork`) has no seal. A compromised node can still push the newest time forward: then the honest entries
+  are refused until the clocks reach it (a denial of service, as other actions of a compromised node).
 - **Signature record**: `{ key_id, algorithm, signature }`. `key_id` is the first 16 bytes of SHA-256 of the
   public key.
 - Each body has a `version` field. Receivers keep unknown fields.

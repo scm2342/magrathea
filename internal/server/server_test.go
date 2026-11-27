@@ -212,6 +212,10 @@ func (e *env) changeSet(owner *agent, ops ...*raftv1.Operation) fsm.Result {
 	payload, _ := proto.Marshal(&raftv1.ApplyChangeSet{ChangeSet: scs, Approvals: []*signv1.Signed{ap}, TimeMs: now.UnixMilli()})
 	entry, _ := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_APPLY_CHANGE_SET,
 		Payload: payload, Signer: user})
+	entry, err = e.srv.seal(entry) // as the server does (F08)
+	if err != nil {
+		t.Fatal(err)
+	}
 	res, err := e.node.Apply(ctx, entry)
 	if err != nil {
 		t.Fatal(err)

@@ -23,6 +23,7 @@ type testNet struct {
 	index uint64
 	now   int64
 	log   [][]byte // all applied entries, in order
+	seals int64    // the entries that seal added a seal to (a new time for each)
 }
 
 func newNet(t testing.TB) *testNet { t.Helper(); return newNetWith(t, nil) }
@@ -43,8 +44,40 @@ func newNetWith(t testing.TB, edit func(*fixture)) *testNet {
 	return n
 }
 
+// seal adds the seal of the node of the fixture (F08): the submitter, a new time and the signature. An entry that
+// is not an envelope, or the first entry (InitNetwork), stays as it is.
+func (n *testNet) seal(data []byte) []byte {
+	env := &raftv1.Envelope{}
+	if proto.Unmarshal(data, env) != nil || env.GetType() == raftv1.CommandType_COMMAND_TYPE_INIT_NETWORK ||
+		env.GetSubmitter() != "" {
+		return data
+	}
+	n.seals++
+	return sealEnvelope(n.t, env, n.f.manifest.GetNodes()[0].GetId(), n.now+n.seals, n.f.node)
+}
+
+func sealEnvelope(t testing.TB, env *raftv1.Envelope, node string, ms int64, by sign.Signer) []byte {
+	env = proto.Clone(env).(*raftv1.Envelope)
+	env.Submitter, env.SubmittedMs, env.SubmitterSignatures = node, ms, nil
+	body, err := proto.MarshalOptions{Deterministic: true}.Marshal(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := sign.Sign(sign.PurposeRaftEnvelope, body, by)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.SubmitterSignatures = s.GetSignatures()
+	out, err := proto.Marshal(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
 func (n *testNet) apply(data []byte) Result {
 	n.t.Helper()
+	data = n.seal(data)
 	n.index++
 	n.log = append(n.log, data)
 	res, err := n.m.Apply(ctx, n.index, 1, data)

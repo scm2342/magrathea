@@ -195,7 +195,11 @@ func TestPasskeyRecords(t *testing.T) {
 	wantReject(t, n.apply(n.credential(nil, remove(pk))), "session with a step-up is necessary")
 	wantReject(t, n.apply(n.credential(n.session(func(s *signv1.Session) { s.StepUpUntilMs = n.now - 1 }, nil), remove(pk))), "step-up")
 	mustApply(t, n.apply(n.credential(sess, remove(pk))))
-	wantReject(t, n.apply(n.credential(sess, remove(pk))), "no passkey")
+	// The same change again is a replay (F20); a new change for the removed passkey is refused.
+	wantReject(t, n.apply(n.credential(sess, remove(pk))), "applied before")
+	wantReject(t, n.apply(n.credential(sess, func(c *raftv1.CredentialChange) {
+		c.RemoveIds, c.CreatedMs = []string{pk}, c.GetCreatedMs()+1
+	})), "no passkey")
 	var left int
 	if err := n.db.QueryRow(`SELECT count(*) FROM credentials WHERE type = 'webauthn'`).Scan(&left); err != nil || left != maxPasskeys-1 {
 		t.Fatalf("%d passkeys left (%v)", left, err)

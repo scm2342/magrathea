@@ -43,5 +43,5 @@ func verifyNodeSigner(ctx context.Context, a *apply, networkID string) error {
 	if err := sign.VerifyAll(sign.PurposeRaftCommand, signed, pub); err != nil {
 		return reject("signature: %v", err)
 	}
-	return nil
+	return a.sealedBy()
 }

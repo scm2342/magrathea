@@ -144,6 +144,15 @@ CREATE TABLE dns_records (
 			UNIQUE (network_id, name, type, value)
 		) STRICT;
 
+-- table envelope_seen
+CREATE TABLE envelope_seen (
+			digest  BLOB PRIMARY KEY CHECK (length(digest) = 32),
+			time_ms INTEGER NOT NULL
+		) STRICT, WITHOUT ROWID;
+
+-- index envelope_seen_time
+CREATE INDEX envelope_seen_time ON envelope_seen (time_ms);
+
 -- table exit_nodes
 CREATE TABLE "exit_nodes" (
 			id         TEXT PRIMARY KEY,

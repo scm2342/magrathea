@@ -2,6 +2,7 @@ package fsm
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"strings"
@@ -99,6 +100,9 @@ func applySetOwnCredential(ctx context.Context, a *apply) error {
 	if now <= 0 {
 		return reject("time_ms not set")
 	}
+	if err := a.fresh(now); err != nil {
+		return err
+	}
 	c := &raftv1.CredentialChange{}
 	if err := proto.Unmarshal(p.GetChange().GetBody(), c); err != nil {
 		return reject("malformed credential change")
@@ -118,6 +122,12 @@ func applySetOwnCredential(ctx context.Context, a *apply) error {
 	}
 	if d := c.GetCreatedMs() - now; d > credentialFreshMs || -d > credentialFreshMs {
 		return reject("the credential change is not fresh")
+	}
+	if a.sealed { // F20: a credential change applies once (a node could submit it again inside the time window)
+		d := sha256.Sum256(append([]byte("credential-change\x00"), p.GetChange().GetBody()...))
+		if err := a.seen(ctx, d, now, "the credential change was applied before"); err != nil {
+			return err
+		}
 	}
 	if n := len(c.GetRecords()); (n == 0 && len(c.GetRemoveIds()) == 0) || n > maxCredentialRecords {
 		return reject("%d records (1 to %d, or a removal)", n, maxCredentialRecords)

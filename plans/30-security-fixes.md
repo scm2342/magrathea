@@ -94,9 +94,12 @@ the FSM is behind a feature gate; a new gate stays on (the ratchet, question 152
   version, and takes the CA bundle from the manifest; a second node agrees on the hash of the compiled configuration
   (question 148, on by default); the agent asks two nodes for the manifest and drops old endpoints of the join
   descriptor; the hourly freshness statements of the voters (question 149).
-- [ ] F20, F08: each envelope of a node has the signature of the node over the type, the signer and a sequence
+- [x] F20, F08: each envelope of a node has the signature of the node over the type, the signer and a sequence
   number; the FSM keeps a high-water mark of the time of the commands; an applied credential change can not be
-  applied again (a counter of the record).
+  applied again (a counter of the record). Done otherwise (refer to 16): a seal of the submitting node over the whole
+  envelope with its time (not a sequence: the entries of one node can be in another order in the log), the digests
+  of 24 hours against a replay, the newest time as the high-water mark, the digest of each credential change
+  (state migration 15, feature gate `check/envelope-seal`).
 - [ ] F21: the enrollment needs a proof with a key from the token secret (the state has its public key, not only a
   hash); with the policy `auth.step_up.critical webauthn`, a critical approval contains a passkey assertion over the
   approval, checked in the FSM; the policy can also include high (question 150).

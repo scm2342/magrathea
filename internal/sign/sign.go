@@ -24,22 +24,24 @@ type Purpose string
 const (
 	PurposeRequest     Purpose = "request"
 	PurposeRaftCommand Purpose = "raft-command"
-	PurposeChangeSet   Purpose = "change-set"
-	PurposeApproval    Purpose = "approval"
-	PurposeDescriptor  Purpose = "descriptor"
-	PurposeNodeCert    Purpose = "node-cert"
-	PurposeManifest    Purpose = "manifest"
-	PurposeSession     Purpose = "session"
-	PurposeRotate      Purpose = "rotate"
-	PurposeDebugAnswer Purpose = "debug-answer"
-	PurposeEnroll      Purpose = "enroll"            // proof of possession at enrollment
-	PurposeCredential  Purpose = "credential"        // change of the own credentials (plans/13)
-	PurposeLogout      Purpose = "logout"            // revocation of the own session (plans/13)
-	PurposeBreakGlass  Purpose = "break-glass"       // approval of a change set by the offline root (ADR-0035)
-	PurposeNodeJoin    Purpose = "node-join"         // the request of a new server node (plans/23)
-	PurposeRevokeLocal Purpose = "revoke-local"      // a revocation without quorum (plans/07)
-	PurposeWebAuthn    Purpose = "webauthn"          // the challenge of a passkey ceremony, signed by a node (plans/29)
-	PurposeAttestation Purpose = "state-attestation" // the state hash of a checkpoint (ADR-0042)
+	// PurposeRaftEnvelope: the seal of the node that submits a Raft entry (F08 of the security review).
+	PurposeRaftEnvelope Purpose = "raft-envelope"
+	PurposeChangeSet    Purpose = "change-set"
+	PurposeApproval     Purpose = "approval"
+	PurposeDescriptor   Purpose = "descriptor"
+	PurposeNodeCert     Purpose = "node-cert"
+	PurposeManifest     Purpose = "manifest"
+	PurposeSession      Purpose = "session"
+	PurposeRotate       Purpose = "rotate"
+	PurposeDebugAnswer  Purpose = "debug-answer"
+	PurposeEnroll       Purpose = "enroll"            // proof of possession at enrollment
+	PurposeCredential   Purpose = "credential"        // change of the own credentials (plans/13)
+	PurposeLogout       Purpose = "logout"            // revocation of the own session (plans/13)
+	PurposeBreakGlass   Purpose = "break-glass"       // approval of a change set by the offline root (ADR-0035)
+	PurposeNodeJoin     Purpose = "node-join"         // the request of a new server node (plans/23)
+	PurposeRevokeLocal  Purpose = "revoke-local"      // a revocation without quorum (plans/07)
+	PurposeWebAuthn     Purpose = "webauthn"          // the challenge of a passkey ceremony, signed by a node (plans/29)
+	PurposeAttestation  Purpose = "state-attestation" // the state hash of a checkpoint (ADR-0042)
 )
 
 // Limits against resource exhaustion by large or malformed objects.
