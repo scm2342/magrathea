@@ -1,0 +1,196 @@
+# The Android toolchain and the Android spike (plan 28, ADR-0039). The flake accepts the Android SDK License for this
+# project (question 127). Only on x86_64-linux: the emulator needs KVM and an x86_64 system image.
+{ inputs, lib, ... }:
+{
+  perSystem =
+    {
+      system,
+      pkgs,
+      config,
+      ...
+    }:
+    lib.mkIf (system == "x86_64-linux") (
+      let
+        androidPkgs = import inputs.nixpkgs {
+          inherit system;
+          config = {
+            android_sdk.accept_license = true; # question 127
+            allowUnfree = true; # parts of the Android SDK
+          };
+        };
+        apiLevel = "33"; # ADR-0039: the minimum is Android 13
+        buildTools = "34.0.0";
+        android = androidPkgs.androidenv.composeAndroidPackages {
+          platformVersions = [ apiLevel ];
+          buildToolsVersions = [ buildTools ];
+          includeNDK = true;
+          includeEmulator = true;
+          includeSystemImages = true;
+          systemImageTypes = [ "default" ];
+          abiVersions = [ "x86_64" ];
+        };
+        sdk = "${android.androidsdk}/libexec/android-sdk";
+        go = pkgs.go_1_27;
+        jdk = pkgs.jdk17_headless;
+
+        # The modules of the spike (a fixed-output derivation, with the network): gomobile bind runs go mod tidy on its
+        # own module, and that needs more modules than go mod download gets. Thus, this derivation runs gomobile bind
+        # once and keeps only the module cache. GOSUMDB=off: no checksum database in the cache (the hash pins all).
+        bindEnv = ''
+          export HOME=$TMPDIR GOFLAGS=-mod=mod GOTOOLCHAIN=local GOSUMDB=off
+          export ANDROID_HOME=${sdk} ANDROID_NDK_HOME=$(echo ${sdk}/ndk/*)
+        '';
+        bind = ''
+          go build -o $TMPDIR/bin/ golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
+          export PATH=$TMPDIR/bin:$PATH
+          gomobile bind -target=android/amd64 -androidapi ${apiLevel} -javapkg "" -o core.aar ./core
+        '';
+        spikeModules = pkgs.stdenv.mkDerivation {
+          name = "spike-android-gomodcache";
+          src = ../spikes/android;
+          nativeBuildInputs = [
+            go
+            jdk
+            pkgs.cacert
+          ];
+          buildPhase = bindEnv + ''
+            export GOMODCACHE=$out
+          '' + bind;
+          dontInstall = true;
+          dontFixup = true;
+          outputHashMode = "recursive";
+          outputHashAlgo = "sha256";
+          outputHash = "sha256-OplUEmxsPhzR6+wivOFeq9OHlaz7aTdgbt2RwLnCzwc=";
+        };
+
+        # The .aar of the Go core (gomobile bind), for the x86_64 emulator.
+        spikeAar = pkgs.stdenv.mkDerivation {
+          name = "spike-android-aar";
+          src = ../spikes/android;
+          nativeBuildInputs = [
+            go
+            jdk
+          ];
+          buildPhase = bindEnv + ''
+            export GOMODCACHE=${spikeModules} GOPROXY=off
+          '' + bind;
+          installPhase = ''
+            mkdir -p $out
+            cp core.aar $out/
+          '';
+        };
+        nebula = config.packages.nebula;
+
+        # The certificates and the configurations of the spike: a lighthouse on the build host (the emulator reaches it
+        # at 10.0.2.2) and the phone. Overlay 10.99.0.0/24.
+        spikeCerts = pkgs.runCommand "spike-android-certs" { nativeBuildInputs = [ nebula ]; } ''
+          mkdir -p $out && cd $out
+          nebula-cert ca -name spike
+          nebula-cert sign -name lighthouse -networks 10.99.0.1/24
+          nebula-cert sign -name phone -networks 10.99.0.2/24
+          indent() { sed 's/^/    /' "$1"; }
+          cat > lighthouse.yml <<EOF
+        pki: { ca: $out/ca.crt, cert: $out/lighthouse.crt, key: $out/lighthouse.key }
+        lighthouse: { am_lighthouse: true }
+        listen: { host: 127.0.0.1, port: 4242 }
+        tun: { disabled: true }
+        firewall:
+          outbound: [ { port: any, proto: any, host: any } ]
+          inbound: [ { port: any, proto: any, host: any } ]
+        EOF
+          {
+            echo "pki:"
+            echo "  ca: |"; indent ca.crt
+            echo "  cert: |"; indent phone.crt
+            echo "  key: |"; indent phone.key
+            cat <<EOF
+        static_host_map: { "10.99.0.1": [ "10.0.2.2:4242" ] }
+        lighthouse: { hosts: [ "10.99.0.1" ], interval: 10 }
+        listen: { host: "0.0.0.0", port: 0 }
+        punchy: { punch: true }
+        firewall:
+          outbound: [ { port: any, proto: any, host: any } ]
+          inbound: [ { port: any, proto: any, host: any } ]
+        EOF
+          } > phone.yml
+        '';
+
+        # The APK of the spike: without Gradle, with the tools of the SDK only (javac, d8, aapt2, zipalign, apksigner).
+        bt = "${sdk}/build-tools/${buildTools}";
+        androidJar = "${sdk}/platforms/android-${apiLevel}/android.jar";
+        spikeApk = pkgs.stdenv.mkDerivation {
+          name = "spike-android-apk";
+          src = ../spikes/android/app;
+          nativeBuildInputs = [
+            jdk
+            pkgs.unzip
+            pkgs.zip
+          ];
+          buildPhase = ''
+            mkdir -p aar classes dex assets
+            unzip -q ${spikeAar}/core.aar -d aar
+            javac -source 17 -target 17 -classpath ${androidJar}:aar/classes.jar -d classes $(find java -name '*.java')
+            ${bt}/d8 --min-api ${apiLevel} --lib ${androidJar} --output dex $(find classes -name '*.class') aar/classes.jar
+            cp ${spikeCerts}/phone.yml assets/config.yml
+            ${bt}/aapt2 link -o base.apk -I ${androidJar} --manifest AndroidManifest.xml --min-sdk-version ${apiLevel}               --target-sdk-version ${apiLevel} -A assets
+            cp dex/classes.dex .
+            mkdir -p lib && cp -r aar/jni/* lib/
+            zip -q base.apk classes.dex
+            zip -qr base.apk lib
+            ${bt}/zipalign -p -f 4 base.apk aligned.apk
+            keytool -genkeypair -keystore debug.jks -storepass android -keypass android -alias spike -keyalg RSA               -keysize 2048 -validity 1 -dname CN=spike
+            ${bt}/apksigner sign --ks debug.jks --ks-pass pass:android --out spike.apk aligned.apk
+          '';
+          installPhase = ''
+            mkdir -p $out
+            cp spike.apk $out/
+          '';
+        };
+
+        # The emulator test of the spike: the emulator (KVM) runs the app; Nebula in the app reaches the lighthouse on
+        # the build host through the VPN (the lighthouse answers pings with a disabled TUN).
+        spikeEmulator = pkgs.runCommand "spike-android-emulator"
+          {
+            requiredSystemFeatures = [ "kvm" ];
+            nativeBuildInputs = [
+              nebula
+              jdk # avdmanager
+            ];
+          }
+          ''
+            export HOME=$TMPDIR ANDROID_USER_HOME=$TMPDIR/.android ANDROID_AVD_HOME=$TMPDIR/.android/avd
+            export ANDROID_HOME=${sdk} ANDROID_SDK_ROOT=${sdk} QT_QPA_PLATFORM=offscreen
+            adb=${sdk}/platform-tools/adb
+            mkdir -p $ANDROID_AVD_HOME
+            nebula -config ${spikeCerts}/lighthouse.yml > lighthouse.log 2>&1 &
+            echo no | ${android.androidsdk}/bin/avdmanager create avd -n spike               -k "system-images;android-${apiLevel};default;x86_64" --force
+            ${android.androidsdk}/bin/emulator -avd spike -no-window -no-audio -no-boot-anim -no-snapshot               -gpu swiftshader_indirect -accel on > emulator.log 2>&1 &
+            $adb wait-for-device
+            for i in $(seq 600); do
+              [ "$($adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+              sleep 1
+            done
+            echo "booted after $i s"
+            $adb install ${spikeApk}/spike.apk
+            $adb shell appops set io.github.scm2342.magrathea.spike ACTIVATE_VPN allow
+            $adb shell am start -n io.github.scm2342.magrathea.spike/.MainActivity
+            ok=0
+            for i in $(seq 60); do
+              if $adb shell ping -c 1 -W 2 10.99.0.1; then ok=1; break; fi
+              sleep 2
+            done
+            $adb logcat -d -s MagratheaSpike GoLog '*:E' | tail -n 80 || true
+            echo "===== lighthouse ====="; cat lighthouse.log | tail -n 30
+            $adb emu kill || true
+            [ $ok = 1 ] || { echo "the overlay ping failed"; cat emulator.log | tail -n 40; exit 1; }
+            echo "the overlay ping through the VPN of the app succeeded" | tee $out
+          '';
+      in
+      {
+        packages.android-sdk = android.androidsdk;
+        packages.spike-android-aar = spikeAar;
+        packages.spike-android-apk = spikeApk;
+        packages.spike-android-emulator = spikeEmulator;
+      }
+    );
+}

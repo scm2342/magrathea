@@ -47,7 +47,8 @@ The second platform (ADR-0013): an Android app with the Nebula core and the agen
 
 ## Steps
 
-- 0.10a: the spikes, with reports in `plans/spikes/`.
+- 0.10a: the spikes, with reports in `plans/spikes/`. Done: gomobile and the emulator in Nix
+  ([report](spikes/gomobile.md)).
 - 0.10b: the Go core (`mobile/`) and its tests on Linux (a TUN file descriptor, the signer interface).
 - 0.10c: the app: VpnService, join, "This device", renewal, DNS, routes, exit node, settings, login.
 - 0.10d: the Nix build, the emulator test in `check`, the F-Droid metadata and the signing of the APK, the

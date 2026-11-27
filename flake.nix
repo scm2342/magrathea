@@ -24,6 +24,7 @@
         ./nix/checks.nix
         ./nix/nixos.nix
         ./nix/monitoring.nix
+        ./nix/android.nix
       ];
     };
 }

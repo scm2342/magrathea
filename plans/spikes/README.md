@@ -34,7 +34,7 @@ nix build .#spike-readopt        # throwaway spike programs (spikes/, nix/spikes
 | multi-ca | Do hosts from CA_A and CA_B communicate? Does a removal of CA_B close its tunnels (`disconnect_invalid`)? | **done**: yes ([report](pki-reload.md)) | `spike-pki-reload` |
 | two-certs | Bootstrap and operational certificate with the same key and IP: change during operation (ADR-0007) | **done**: feasible ([report](two-certs.md)) | `spike-two-certs` |
 | v1-v2 | Mixed v1 and v2 certificates; default version | **done**: v2 only ([report](v1-v2.md)) | `spike-v1v2` |
-| gomobile | Minimal Nebula core for Android through gomobile | open | |
+| gomobile | Minimal Nebula core for Android through gomobile; the emulator in Nix | **done** (2026-11-27): operates ([report](gomobile.md)) | `spike-android-emulator` |
 | re-adopt | Re-adopt a running `magrathea nebula` child process after an agent restart (ADR-0009) | **done**: feasible; two systemd units ([report](re-adopt.md)) | `spike-readopt` |
 | gateway | `unsafe_routes` with `local_cidr` rules; more than one gateway for each route | **done**: operates ([report](routing.md)) | `spike-routing` |
 | resolved | Per-link DNS of systemd-resolved on the Nebula interface; which privilege sets it (plan 21) | **done**: works; needs root or polkit ([report](resolved.md)) | `spike-resolved` |
