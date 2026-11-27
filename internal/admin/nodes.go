@@ -99,6 +99,22 @@ func (c *Client) SetNodeRole(ctx context.Context, name, role string, root ed2551
 	return c.submitNodeOp(ctx, &raftv1.SetNodeRole{NodeId: id, Role: role, Manifest: m})
 }
 
+// SetConfigAgreement turns the agreement of a second node on the configuration of the agents on or off (ADR-0043):
+// the next manifest has the switch (critical; with an offline root, root signs it).
+func (c *Client) SetConfigAgreement(ctx context.Context, enabled bool, root ed25519.PrivateKey) (uint64, error) {
+	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
+		if next.GetConfigAgreementOff() != enabled {
+			return fmt.Errorf("admin: the agreement of a second node is %s already", map[bool]string{true: "on", false: "off"}[enabled])
+		}
+		next.ConfigAgreementOff = !enabled
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return c.submitNodeOp(ctx, &raftv1.SetConfigAgreement{Enabled: enabled, Manifest: m})
+}
+
 // RemoveNode removes the server node name (plans/23): the next manifest is without it and has its CA in
 // removed_ca_fingerprints. The devices with a certificate of that CA renew at another node.
 func (c *Client) RemoveNode(ctx context.Context, name string, root ed25519.PrivateKey) (uint64, error) {

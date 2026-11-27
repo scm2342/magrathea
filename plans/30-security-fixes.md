@@ -97,8 +97,8 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
   descriptor; the hourly freshness statements of the voters (question 149). Steps: C1 the local checks (done,
   refer to 18), C2 the agreement of a second node (done without the switch of the admin, which needs the signed
   manifest; refer to 18), C3 the manifest from two nodes (done, refer to 18), C4 the freshness statements (done,
-  refer to 16, 18, 23). Open: the switch of the admin to turn the agreement off (it must come from the signed
-  manifest).
+  refer to 16, 18, 23); the switch of the admin in the signed manifest (`admin node config-agreement`,
+  operation 41; refer to 18).
 - [x] F20, F08: each envelope of a node has the signature of the node over the type, the signer and a sequence
   number; the FSM keeps a high-water mark of the time of the commands; an applied credential change can not be
   applied again (a counter of the record). Done otherwise (refer to 16): a seal of the submitting node over the whole

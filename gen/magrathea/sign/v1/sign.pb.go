@@ -501,8 +501,11 @@ type Manifest struct {
 	RootPubkey            []byte                 `protobuf:"bytes,6,opt,name=root_pubkey,json=rootPubkey,proto3" json:"root_pubkey,omitempty"` // optional
 	Nodes                 []*ManifestNode        `protobuf:"bytes,7,rep,name=nodes,proto3" json:"nodes,omitempty"`
 	RemovedCaFingerprints [][]byte               `protobuf:"bytes,8,rep,name=removed_ca_fingerprints,json=removedCaFingerprints,proto3" json:"removed_ca_fingerprints,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// The agents apply a new configuration without the agreement of a second node (ADR-0043, question 148; default
+	// off: the agreement is on). In the signed manifest, so that one node can not turn the check off.
+	ConfigAgreementOff bool `protobuf:"varint,9,opt,name=config_agreement_off,json=configAgreementOff,proto3" json:"config_agreement_off,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Manifest) Reset() {
@@ -589,6 +592,13 @@ func (x *Manifest) GetRemovedCaFingerprints() [][]byte {
 		return x.RemovedCaFingerprints
 	}
 	return nil
+}
+
+func (x *Manifest) GetConfigAgreementOff() bool {
+	if x != nil {
+		return x.ConfigAgreementOff
+	}
+	return false
 }
 
 type ManifestNode struct {
@@ -1330,7 +1340,7 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"nodePubkey\x12/\n" +
 	"\x13network_fingerprint\x18\x04 \x01(\fR\x12networkFingerprint\x12 \n" +
 	"\fnot_after_ms\x18\x05 \x01(\x03R\n" +
-	"notAfterMs\"\xb6\x02\n" +
+	"notAfterMs\"\xe8\x02\n" +
 	"\bManifest\x12%\n" +
 	"\x0eversion_format\x18\x01 \x01(\rR\rversionFormat\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x04R\aversion\x12\x1d\n" +
@@ -1342,7 +1352,8 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\vroot_pubkey\x18\x06 \x01(\fR\n" +
 	"rootPubkey\x125\n" +
 	"\x05nodes\x18\a \x03(\v2\x1f.magrathea.sign.v1.ManifestNodeR\x05nodes\x126\n" +
-	"\x17removed_ca_fingerprints\x18\b \x03(\fR\x15removedCaFingerprints\"\xda\x02\n" +
+	"\x17removed_ca_fingerprints\x18\b \x03(\fR\x15removedCaFingerprints\x120\n" +
+	"\x14config_agreement_off\x18\t \x01(\bR\x12configAgreementOff\"\xda\x02\n" +
 	"\fManifestNode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x128\n" +

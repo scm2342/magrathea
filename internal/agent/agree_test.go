@@ -11,7 +11,10 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/nebulacfg"
+	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -114,5 +117,28 @@ func TestAgreement(t *testing.T) {
 	}
 	if g, _ := a.gens.Current(); g == cur {
 		t.Error("not applied in a network with one node")
+	}
+}
+
+// TestAgreementOff: the switch of the admin comes only from the verified manifest (ADR-0043).
+func TestAgreementOff(t *testing.T) {
+	k, _, _ := sign.GenerateEd25519()
+	for _, off := range []bool{false, true} {
+		body, err := manifest.First(&signv1.Manifest{VersionFormat: 1, NetworkId: "net_x", ConfigAgreementOff: off,
+			Nodes: []*signv1.ManifestNode{{Id: "nod_1", Name: "n1", Role: signv1.ManifestNode_ROLE_VOTER, ApiPubkey: k.Public().Key}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		signed, err := sign.Sign(sign.PurposeManifest, body, k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		chain, err := manifest.New(signed, manifest.Fingerprint(signed))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := (&Agent{chain: chain}).agreementOff(); got != off {
+			t.Errorf("manifest with off=%v: agreementOff %v", off, got)
+		}
 	}
 }

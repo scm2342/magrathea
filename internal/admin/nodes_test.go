@@ -457,3 +457,27 @@ func TestRecoverCluster(t *testing.T) {
 	runNode(t, dir2)
 	waitNodes("n2 in the recovered cluster", func(r *apiv1.ListNodesResponse) bool { _, raft := role(r, "n2"); return raft == "nonvoter" })
 }
+
+// TestConfigAgreement (ADR-0043): the switch of the agreement goes into the next manifest; the voter signs it.
+func TestConfigAgreement(t *testing.T) {
+	first := ownerNode(t, nil)
+	alice := first.c
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	if _, err := alice.SetConfigAgreement(ctx, true, nil); err == nil || !strings.Contains(err.Error(), "on already") {
+		t.Fatalf("on when it is on: %v", err)
+	}
+	if rev, err := alice.SetConfigAgreement(ctx, false, nil); err != nil || rev == 0 {
+		t.Fatalf("off: revision %d, %v", rev, err)
+	}
+	nodes, err := alice.Nodes(ctx)
+	if err != nil || nodes.GetManifestVersion() != 2 {
+		t.Fatalf("nodes: %v %v", nodes, err)
+	}
+	if _, err := alice.SetConfigAgreement(ctx, false, nil); err == nil || !strings.Contains(err.Error(), "off already") {
+		t.Fatalf("off when it is off: %v", err)
+	}
+	if _, err := alice.SetConfigAgreement(ctx, true, nil); err != nil {
+		t.Fatalf("on: %v", err)
+	}
+}

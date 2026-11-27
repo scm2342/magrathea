@@ -147,8 +147,10 @@ loop:
   device has no configuration yet, and the node that enrolls it also issues its certificates). Technical
   defaults: during the upgrade of the nodes, a node of another version can compile another bundle; the agents then
   wait until a second node has the same version (upgrade the nodes one after the other, soon). The switch of the
-  admin to turn the agreement off (ADR-0043) must come from the signed manifest, not from a node: a later step of
-  C2.
+  admin (ADR-0043): `magrathea admin node config-agreement off` (critical; operation 41, behind the feature gate)
+  makes the next manifest with `config_agreement_off`; the agent reads it only from its verified chain, so one node
+  can not turn the check off. The FSM compares each field of the manifest of a manifest operation, also the switch:
+  another manifest operation can not change it on the way.
 - The manifest from two nodes (release 0.14, step C3 of plan 30; question 149, F06): besides the node of the
   long-poll, the agent asks one other node of the manifest each 10 minutes (the nodes in turn) for newer manifests;
   the chain verifies each one, so a node can not hide a newer manifest from its agents. The endpoints of the join

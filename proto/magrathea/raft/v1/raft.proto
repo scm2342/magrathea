@@ -156,6 +156,7 @@ message Operation {
     SetAuthMethods set_auth_methods = 38; // release 0.12 (plans/13, plans/29)
     SetStepUpCritical set_step_up_critical = 39; // release 0.12 (question 133)
     SetStepUpEachChange set_step_up_each_change = 40; // release 0.14 (question 141)
+    SetConfigAgreement set_config_agreement = 41; // release 0.14 (ADR-0043): a manifest operation
   }
 }
 
@@ -405,6 +406,13 @@ message SetStepUpCritical {
 // the session file of the user.
 message SetStepUpEachChange {
   bool enabled = 1;
+}
+
+// SetConfigAgreement turns the agreement of a second node on the configuration of the agents on or off (ADR-0043):
+// the next manifest has config_agreement_off = !enabled. Critical.
+message SetConfigAgreement {
+  bool enabled = 1;
+  magrathea.sign.v1.Signed manifest = 2;
 }
 
 message SetNodeRouting {

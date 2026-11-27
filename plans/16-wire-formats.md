@@ -139,6 +139,9 @@ The agent accepts a new manifest when all these are true:
 - The CA bundle of the Nebula configuration comes from `nodes[].ca_certificate`. Removed CAs stay in
   `removed_ca_fingerprints` for one lifetime L (08). From release 0.14, the agent takes it from its verified chain,
   not from the bundle of a node (F09 of plan 30).
+- `config_agreement_off` (release 0.14, ADR-0043): the agents apply a new configuration without the agreement of a
+  second node. Only the operation `SetConfigAgreement` changes it; for each manifest operation, the FSM compares
+  each field of the new manifest with the current one and its edit.
 - **Freshness statement** (release 0.14, ADR-0043, question 149): `ManifestFreshness { version = 1,
   network_fingerprint, manifest_version, time_ms }`, purpose `manifest-freshness`; `time_ms` is the start of an
   hour. One body, the signatures of more than half of the voters of `manifest_version`. A voter signs only for

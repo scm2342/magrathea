@@ -25,6 +25,13 @@ const agreeRetry = 30 * time.Second
 // peerTimeout is the deadline of the question to one other node.
 const peerTimeout = 10 * time.Second
 
+// agreementOff reports whether the admin turned the agreement off in the verified manifest (ADR-0043).
+func (a *Agent) agreementOff() bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.chain != nil && a.chain.Current().GetConfigAgreementOff()
+}
+
 // otherNodes returns the nodes of the current manifest except from.
 func (a *Agent) otherNodes(from string) []string {
 	a.mu.RLock()
@@ -95,7 +102,7 @@ func (a *Agent) consider(ctx context.Context, c *client, b *apiv1.ConfigBundle, 
 		peers = a.otherNodes
 	}
 	others := peers(from)
-	if len(others) == 0 {
+	if len(others) == 0 || a.agreementOff() {
 		a.pending = nil
 		return a.applyConfig(ctx, c, b)
 	}

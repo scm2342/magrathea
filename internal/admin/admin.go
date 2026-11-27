@@ -644,6 +644,8 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetStepUpCritical{SetStepUpCritical: v}}
 	case *raftv1.SetStepUpEachChange:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetStepUpEachChange{SetStepUpEachChange: v}}
+	case *raftv1.SetConfigAgreement:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetConfigAgreement{SetConfigAgreement: v}}
 	case *raftv1.SetNodeStrictOutbound:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeStrictOutbound{SetNodeStrictOutbound: v}}
 	}

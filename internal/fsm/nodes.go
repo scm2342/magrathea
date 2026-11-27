@@ -168,9 +168,12 @@ func (c *changeSet) nextManifest(ctx context.Context, op *signv1.Signed, what st
 	}
 	want := proto.Clone(prev).(*signv1.Manifest)
 	edit(want)
+	// Each field of the content: a manifest operation changes only what its edit changes (also the switch of the
+	// agreement, ADR-0043).
 	if !proto.Equal(&signv1.Manifest{RootPubkey: next.GetRootPubkey(), Nodes: next.GetNodes(),
-		RemovedCaFingerprints: next.GetRemovedCaFingerprints()}, &signv1.Manifest{RootPubkey: want.GetRootPubkey(),
-		Nodes: want.GetNodes(), RemovedCaFingerprints: want.GetRemovedCaFingerprints()}) {
+		RemovedCaFingerprints: next.GetRemovedCaFingerprints(), ConfigAgreementOff: next.GetConfigAgreementOff()},
+		&signv1.Manifest{RootPubkey: want.GetRootPubkey(), Nodes: want.GetNodes(),
+			RemovedCaFingerprints: want.GetRemovedCaFingerprints(), ConfigAgreementOff: want.GetConfigAgreementOff()}) {
 		return reject("the manifest is not %s", what)
 	}
 	signed := &signv1.Signed{Body: op.GetBody(), Signatures: append([]*signv1.Signature{}, op.GetSignatures()...)}
@@ -226,8 +229,27 @@ func ManifestOf(op *raftv1.Operation) *signv1.Signed {
 		return o.SetNodeRole.GetManifest()
 	case *raftv1.Operation_RemoveNode:
 		return o.RemoveNode.GetManifest()
+	case *raftv1.Operation_SetConfigAgreement:
+		return o.SetConfigAgreement.GetManifest()
 	}
 	return nil
+}
+
+// setConfigAgreement turns the agreement of a second node on the configuration of the agents on or off
+// (ADR-0043, question 148): the next manifest has the switch, so that the agents get it signed.
+func (c *changeSet) setConfigAgreement(ctx context.Context, o *raftv1.SetConfigAgreement) error {
+	if err := c.require(rolesAdmin, "SetConfigAgreement"); err != nil {
+		return err
+	}
+	chain, err := loadChain(ctx, c.apply, c.net.id)
+	if err != nil {
+		return err
+	}
+	if chain.Current().GetConfigAgreementOff() != o.GetEnabled() {
+		return reject("the agreement of a second node is %s already", map[bool]string{true: "on", false: "off"}[o.GetEnabled()])
+	}
+	return c.nextManifest(ctx, o.GetManifest(), "the current manifest with the switch of the agreement",
+		func(m *signv1.Manifest) { m.ConfigAgreementOff = !o.GetEnabled() })
 }
 
 // loadChain returns the manifest chain of the state, verified from version 1 (the fingerprint of the network).

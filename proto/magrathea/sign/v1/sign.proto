@@ -64,6 +64,9 @@ message Manifest {
   bytes root_pubkey = 6; // optional
   repeated ManifestNode nodes = 7;
   repeated bytes removed_ca_fingerprints = 8;
+  // The agents apply a new configuration without the agreement of a second node (ADR-0043, question 148; default
+  // off: the agreement is on). In the signed manifest, so that one node can not turn the check off.
+  bool config_agreement_off = 9;
 }
 
 message ManifestNode {

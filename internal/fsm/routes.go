@@ -295,6 +295,13 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 		case *raftv1.Operation_SetAuthMethods:
 			out = append(out, "authentication methods: "+strings.Join(v.SetAuthMethods.GetMethods(), ", ")+
 				"; a method that is turned off loses the credentials of all users (plans/13)")
+		case *raftv1.Operation_SetConfigAgreement:
+			if v.SetConfigAgreement.GetEnabled() {
+				out = append(out, "the devices apply a new configuration only when a second server node gives the same one")
+			} else {
+				out = append(out, "the devices apply the configuration of one server node without a second one: one "+
+					"compromised node can change the firewall of its devices (ADR-0043)")
+			}
 		case *raftv1.Operation_SetStepUpEachChange:
 			if v.SetStepUpEachChange.GetEnabled() {
 				out = append(out, "each change set needs a step-up for it (the password and TOTP, or a passkey); "+

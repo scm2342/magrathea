@@ -34,6 +34,8 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   node groups <node> [<group> …]      the groups of a server node (the complete list; plan 26)
   node strict-outbound <node> on|off  outbound rules of the node only to the hosts that accept it (plan 26)
   node routing on|off                 server nodes can be gateways and exit nodes (plan 27; on: critical)
+  node config-agreement [-root-key <file>] [-root-passphrase-file <file>] on|off
+                                      off: the devices apply a new configuration without a second node (critical)
   auth show                           the authentication methods and the step-up for critical changes
   auth methods <method> …             the methods: password totp [recovery] [webauthn] (critical; a method that is
                                       turned off loses the credentials of all users)
@@ -213,6 +215,7 @@ func adminLeaves() []adminLeaf {
 		{path: "node groups", setup: adminNodeGroups},
 		{path: "node strict-outbound", setup: adminNodeStrictOutbound},
 		{path: "node routing", setup: adminNodeRouting, words: onOff},
+		{path: "node config-agreement", setup: adminNodeConfigAgreement, words: onOff},
 		{path: "node credentials", setup: adminNodeCredentials},
 		{path: "node settings", setup: adminNodeSettings,
 			values: map[string][]string{"management": {"manual", "automatic"}, "target": {"3", "5"},
@@ -315,6 +318,27 @@ func adminPolicySet(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 				ops = append(ops, admin.Op(&raftv1.RolloutNow{}))
 			}
 			return appliedTo(x.stdout)(c.Submit(ctx, ops...))
+		}
+	}
+}
+
+// adminNodeConfigAgreement is admin node config-agreement [-root-key <file>] on|off (ADR-0043).
+func adminNodeConfigAgreement(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		rootFile := fs.String("root-key", "", "the offline root key `file` (necessary when the network has one)")
+		passFile := fs.String("root-passphrase-file", "", "`file` with the passphrase of the root key (default: ask)")
+		return func() error {
+			if fs.NArg() != 1 || (fs.Arg(0) != "on" && fs.Arg(0) != "off") {
+				return errUsage
+			}
+			var root ed25519.PrivateKey
+			if *rootFile != "" {
+				var err error
+				if root, err = loadRootKey(*rootFile, *passFile, x.stderr); err != nil {
+					return err
+				}
+			}
+			return appliedTo(x.stdout)(st.c.SetConfigAgreement(st.ctx, fs.Arg(0) == "on", root))
 		}
 	}
 }
