@@ -33,8 +33,10 @@ follow the recommendation of the review to stop the work on features; the fixes 
   - F16d: the snapshot (checkpoint and entries) and the checked restore;
   - F16e: Raft connections only from voters; the tests (a forged snapshot is refused; a new node catches up).
   Done: all steps; the test of a new node with a snapshot with a checkpoint is TestJoinBySnapshot.
-- [ ] F34 (high): a disabled user keeps working devices. The renewal refuses the devices of a disabled owner, and
-  their certificates go on the blocklist.
+- [x] F34 (high): a disabled user keeps working devices. The renewal refuses the devices of a disabled owner, and
+  their certificates go on the blocklist. Done: the disable suspends the active devices of the user (feature gate
+  `check/disable-suspends`), the enable makes active again only these; the renewal refuses a suspended device; the
+  certificates of the suspended devices go on the blocklist.
 - [ ] F19: a group named `any` is a wildcard in Nebula. `any` is reserved as a group name and a login; the compiler
   refuses `any` in its output that it did not make.
 - [ ] F17, F02: a user without a role can reject each proposal and read each change set. A decision needs a role

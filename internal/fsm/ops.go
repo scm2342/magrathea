@@ -248,7 +248,29 @@ func (c *changeSet) setUserState(ctx context.Context, o *raftv1.SetUserState) er
 			return err
 		}
 	}
-	return c.exec(ctx, `UPDATE users SET state = ? WHERE id = ?`, o.GetState(), o.GetUserId())
+	if err := c.exec(ctx, `UPDATE users SET state = ? WHERE id = ?`, o.GetState(), o.GetUserId()); err != nil {
+		return err
+	}
+	// F34: the devices of a disabled user are suspended (no operational certificate, their certificates on the
+	// blocklist); the enable makes active again only the devices that the disable suspended.
+	if on, err := c.enabled(ctx, featureDisableSuspends); err != nil || !on {
+		return err
+	}
+	if o.GetState() == "disabled" {
+		return c.exec(ctx, `UPDATE devices SET state = 'suspended', suspended_with_owner = 1
+			WHERE owner_user_id = ? AND state = 'active'`, o.GetUserId())
+	}
+	return c.exec(ctx, `UPDATE devices SET state = 'active', suspended_with_owner = 0
+		WHERE owner_user_id = ? AND state = 'suspended' AND suspended_with_owner = 1`, o.GetUserId())
+}
+
+// ownerDisabled reports whether the device belongs to a disabled user (F34).
+func (c *changeSet) ownerDisabled(ctx context.Context, deviceID string) (bool, error) {
+	if on, err := c.enabled(ctx, featureDisableSuspends); err != nil || !on {
+		return false, err
+	}
+	return c.exists(ctx, `SELECT 1 FROM devices d JOIN users u ON u.id = d.owner_user_id
+		WHERE d.id = ? AND u.state = 'disabled'`, deviceID)
 }
 
 func (c *changeSet) createGroup(ctx context.Context, o *raftv1.CreateGroup) error {
@@ -498,6 +520,11 @@ func (c *changeSet) approveDevice(ctx context.Context, o *raftv1.ApproveDevice) 
 	if state != "pending" && state != "quarantined" {
 		return reject("device %s is %s, not pending or quarantined", o.GetDeviceId(), state)
 	}
+	if dis, err := c.ownerDisabled(ctx, o.GetDeviceId()); err != nil {
+		return err
+	} else if dis && o.GetProfileId() == "" {
+		return reject("the owner of device %s is disabled", o.GetDeviceId())
+	}
 	if p := o.GetProfileId(); p != "" {
 		if err := c.mustExist(ctx, "profile", p, qProfile); err != nil {
 			return err
@@ -586,7 +613,15 @@ func (c *changeSet) setDeviceState(ctx context.Context, o *raftv1.SetDeviceState
 	case to != "active" && to != "suspended" && to != "revoked":
 		return reject("device state %q (active, suspended or revoked)", to)
 	}
-	if err := c.exec(ctx, `UPDATE devices SET state = ? WHERE id = ?`, to, o.GetDeviceId()); err != nil {
+	if to == "active" {
+		if dis, err := c.ownerDisabled(ctx, o.GetDeviceId()); err != nil {
+			return err
+		} else if dis {
+			return reject("the owner of device %s is disabled: enable the user", o.GetDeviceId())
+		}
+	}
+	// An explicit change of the admin: the device no longer follows the state of its owner.
+	if err := c.exec(ctx, `UPDATE devices SET state = ?, suspended_with_owner = 0 WHERE id = ?`, to, o.GetDeviceId()); err != nil {
 		return err
 	}
 	if to != "revoked" {

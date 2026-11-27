@@ -116,7 +116,7 @@ CREATE TABLE devices (
 			host_number      INTEGER NOT NULL CHECK (host_number >= 16),
 			ip4              TEXT NOT NULL,
 			ip6              TEXT NOT NULL,
-			created_ms       INTEGER NOT NULL,
+			created_ms       INTEGER NOT NULL, suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1)),
 			CHECK ((owner_user_id IS NULL) <> (owner_profile_id IS NULL))
 		) STRICT;
 

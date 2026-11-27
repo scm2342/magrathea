@@ -532,6 +532,11 @@ var stateMigrations = []Migration{
 	{Version: 13, Name: "step-up policy", Up: execAll(
 		`ALTER TABLE networks ADD COLUMN step_up_critical TEXT NOT NULL DEFAULT 'any' CHECK (step_up_critical IN ('any', 'webauthn'))`,
 	)},
+	// Release 0.13 (F34 of the security review): the devices that the disable of their owner suspended; the enable
+	// of the owner makes them active again.
+	{Version: 14, Name: "devices suspended with the owner", Up: execAll(
+		`ALTER TABLE devices ADD COLUMN suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1))`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

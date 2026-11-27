@@ -543,7 +543,7 @@ works only when all nodes have the new version. Until then, Magrathea refuses th
 | Put users into a group: each device of the user gets the group (the complete list of users; release 0.9.2) | `magrathea admin group members admins alice bob`, `magrathea admin group list` |
 | Give a server node groups: they go into its certificate (the complete list; release 0.9.2) | `magrathea admin node groups n1 services`, `magrathea admin node list` |
 | Add a user and invite the user | `magrathea admin user create -login bob [-roles admin]`, then `magrathea admin token create -user bob -out bob.mgjoin`: Bob joins with it and runs `magrathea credential setup` |
-| Show the users, change roles, disable a user | `magrathea admin user list`, `magrathea admin user roles bob approver viewer`, `magrathea admin user disable bob` |
+| Show the users, change roles, disable a user (from release 0.13, this suspends the devices of the user; the enable makes them active again) | `magrathea admin user list`, `magrathea admin user roles bob approver viewer`, `magrathea admin user disable bob` |
 | Token for another device of a user | `magrathea admin token create -user alice` |
 | Show the devices (pending and quarantined first, with the verification code; the server nodes last, from release 0.9.4) | `magrathea admin device list` |
 | Suspend, activate or revoke a device | `magrathea admin device suspend\|activate\|revoke <name>` |

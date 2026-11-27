@@ -138,6 +138,10 @@ Rules of `Apply` (Phase 1 step 4b, `internal/fsm`):
   - Invariant after each change set: at least one local user with the role `owner` that is not disabled (13).
   - `ApproveDevice` with a profile makes the profile the owner of the device (a service device).
   - `SetDeviceState`: `active` ↔ `suspended`; each state except `revoked` → `revoked`; `revoked` is final.
+  - `SetUserState` `disabled` (release 0.13, F34 of plan 30; feature gate `check/disable-suspends`) suspends each
+    `active` device of the user and marks it (`suspended_with_owner`); `active` again makes active only the marked
+    devices. A device of a disabled user can not become active (`SetDeviceState`, `ApproveDevice` without a
+    profile). The certificates of a suspended device go on the blocklist.
     Pending and quarantined devices become active only through `ApproveDevice`. At revocation, the address is
     released with `reuse_after_ms` = max(the latest known `not_after` of the device, `time_ms`) + the clock
     tolerance. `RecordIssuedCerts` must make `reuse_after_ms` later when a node reports a certificate of the

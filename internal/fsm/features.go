@@ -47,7 +47,7 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 // otherFeatures are the features after release 0.6 that are not an operation or a command: parts of the policy
 // language, and new checks of the FSM. A node of an older release has a different result for them; thus they apply
 // only when all nodes report them.
-var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP256, featureWebAuthn}
+var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP256, featureWebAuthn, featureDisableSuspends}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
@@ -58,6 +58,8 @@ const (
 	featureDeviceP256 = "key/device-p256"
 	// featureWebAuthn: passkeys of local users: the record type webauthn and the removal of a record (plans/29).
 	featureWebAuthn = "credential/webauthn"
+	// featureDisableSuspends: the disable of a user suspends the devices of the user (F34 of the security review).
+	featureDisableSuspends = "check/disable-suspends"
 )
 
 // enabled reports whether all active nodes have the feature f.

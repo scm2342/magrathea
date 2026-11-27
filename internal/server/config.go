@@ -313,17 +313,20 @@ func nodePort(nodes []nodeInfo, id string) int {
 	return 4242
 }
 
-// blocklist returns the fingerprints of the certificates that are not expired (plans/02) of revoked devices, and
+// blocklist returns the fingerprints of the certificates that are not expired (plans/02) of revoked devices, the
+// operational certificates of suspended devices (F34), and
 // of older key epochs of a device (key rotation, plans/16): from the replicated issue log and from the local issue
 // log of this node.
 func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 	now := s.cfg.Now().UnixMilli()
 	type devKey struct {
-		revoked bool
-		epoch   uint64
+		revoked   bool
+		suspended bool // F34: the operational certificates of a suspended device are blocked (not the bootstrap one)
+		epoch     uint64
 	}
 	devices := map[string]devKey{}
-	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, state, key_epoch FROM devices WHERE state = 'revoked' OR key_epoch > 0`)
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, state, key_epoch FROM devices
+		WHERE state IN ('revoked', 'suspended') OR key_epoch > 0`)
 	if err != nil {
 		return nil, err
 	}
@@ -334,7 +337,7 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 			rows.Close()
 			return nil, err
 		}
-		devices[id] = devKey{state == "revoked", epoch}
+		devices[id] = devKey{revoked: state == "revoked", suspended: state == "suspended", epoch: epoch}
 	}
 	rows.Close()
 	// The local revocations of this node (plans/07): blocked here before the cluster has them.
@@ -358,7 +361,8 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 		}
 	}
 	rows, err = s.cfg.State.QueryContext(ctx, `SELECT c.fingerprint FROM issued_certs c JOIN devices d ON d.id = c.device_id
-		WHERE (d.state = 'revoked' OR c.key_epoch < d.key_epoch) AND c.not_after_ms > ?`, now)
+		WHERE (d.state = 'revoked' OR c.key_epoch < d.key_epoch OR (d.state = 'suspended' AND c.kind = 'operational'))
+		AND c.not_after_ms > ?`, now)
 	if err != nil {
 		return nil, err
 	}
@@ -386,7 +390,8 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 			if proto.Unmarshal(payload, c) != nil || c.GetNotAfterMs() <= now {
 				continue
 			}
-			if d, ok := devices[c.GetDeviceId()]; ok && (d.revoked || c.GetKeyEpoch() < d.epoch) {
+			if d, ok := devices[c.GetDeviceId()]; ok && (d.revoked || c.GetKeyEpoch() < d.epoch ||
+				(d.suspended && c.GetKind() == "operational")) {
 				set[string(c.GetFingerprint())] = c.GetFingerprint()
 			}
 		}

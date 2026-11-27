@@ -147,7 +147,7 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 
 	// Writes. The device row comes first: the allocation refers to it.
 	keyID := sign.DeviceKey(p.GetSigningPubkey()).ID()
-	if _, err := a.tx.ExecContext(ctx, `INSERT INTO devices VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+	if _, err := a.tx.ExecContext(ctx, `INSERT INTO devices VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0)`,
 		p.GetDeviceId(), net.id, p.GetName(), userID, profileID, state, p.GetNebulaPubkey(), p.GetSigningPubkey(),
 		keyID[:], host, ip4.String(), ip6.String(), now); err != nil {
 		return err
