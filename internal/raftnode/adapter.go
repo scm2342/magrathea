@@ -3,10 +3,13 @@ package raftnode
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -42,6 +45,77 @@ type adapter struct {
 
 	beforeApply atomic.Pointer[func()] // tests: a slow state machine
 	log         hclog.Logger           // may be nil
+
+	checkpointDir string                                 // the copies of the last checkpoints (ADR-0042)
+	onCheckpoint  func(index uint64, stateHash [32]byte) // may be nil
+}
+
+// keepCheckpoints is the number of checkpoint copies that a node keeps.
+const keepCheckpoints = 2
+
+// checkpointFile is the copy of the state at a checkpoint.
+func (a *adapter) checkpointFile(index uint64) string {
+	return filepath.Join(a.checkpointDir, fmt.Sprintf("checkpoint-%020d.db", index))
+}
+
+// checkpoint copies the state after the entry index (ADR-0042), calculates its state hash, removes older copies
+// and calls onCheckpoint. It runs in the goroutine of the state machine: no entry applies during the copy. An
+// error does not stop the node (it can not send a snapshot until the next checkpoint); it is logged.
+func (a *adapter) checkpoint(index uint64) {
+	if a.checkpointDir == "" {
+		return
+	}
+	fail := func(err error) {
+		if a.log != nil {
+			a.log.Error("checkpoint of the state", "index", index, "error", err.Error())
+		}
+	}
+	h, err := fsm.StateHash(context.Background(), a.db)
+	if err != nil {
+		fail(err)
+		return
+	}
+	tmp := a.checkpointFile(index) + ".tmp"
+	os.Remove(tmp)
+	if _, err := a.db.Exec(`VACUUM INTO ?`, tmp); err != nil {
+		os.Remove(tmp)
+		fail(err)
+		return
+	}
+	if err := os.WriteFile(a.checkpointFile(index)+".hash", []byte(hex.EncodeToString(h[:])+"\n"), 0o600); err != nil {
+		os.Remove(tmp)
+		fail(err)
+		return
+	}
+	if err := os.Rename(tmp, a.checkpointFile(index)); err != nil {
+		fail(err)
+		return
+	}
+	idx, _ := a.checkpoints()
+	for i := 0; i+keepCheckpoints < len(idx); i++ {
+		os.Remove(a.checkpointFile(idx[i]))
+		os.Remove(a.checkpointFile(idx[i]) + ".hash")
+	}
+	if a.onCheckpoint != nil {
+		a.onCheckpoint(index, h)
+	}
+}
+
+// checkpoints returns the indexes of the checkpoint copies, ascending.
+func (a *adapter) checkpoints() ([]uint64, error) {
+	names, err := filepath.Glob(filepath.Join(a.checkpointDir, "checkpoint-*.db"))
+	if err != nil {
+		return nil, err
+	}
+	var out []uint64
+	for _, n := range names {
+		var i uint64
+		if _, err := fmt.Sscanf(filepath.Base(n), "checkpoint-%020d.db", &i); err == nil {
+			out = append(out, i)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
 }
 
 // busyLimit is the time that Apply waits for a locked state database before the node halts (F01).
@@ -100,6 +174,9 @@ func (a *adapter) Apply(l *raft.Log) any {
 		return response{res: res, err: err}
 	}
 	if !res.Skipped {
+		if res.Checkpoint {
+			a.checkpoint(l.Index)
+		}
 		a.notify()
 	}
 	return response{res: res}

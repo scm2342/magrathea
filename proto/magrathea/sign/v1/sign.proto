@@ -109,6 +109,16 @@ message WebAuthnChallenge {
   bytes session = 9; // the session data of go-webauthn (JSON): the challenge, the allowed credentials
 }
 
+// The state hash of a checkpoint (ADR-0042, F16), signed by the node key (purpose "state-attestation"). A node
+// restores a snapshot only when more than half of the voters attest its checkpoint.
+message StateAttestation {
+  uint32 version = 1;
+  bytes network_fingerprint = 2;
+  string node_id = 3;
+  uint64 index = 4;
+  bytes state_hash = 5;
+}
+
 // Session (plans/13, plans/16). Signed by the node key of the issuer (purpose "session").
 message Session {
   uint32 version = 1;

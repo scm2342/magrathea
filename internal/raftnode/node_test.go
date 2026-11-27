@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -44,6 +46,12 @@ func fast(c *raft.Config) {
 	c.CommitTimeout = 5 * time.Millisecond
 }
 
+// testCheckpointEvery and testOnCheckpoint are the checkpoint settings of start (0, nil: the defaults).
+var (
+	testCheckpointEvery uint64
+	testOnCheckpoint    func(uint64, [32]byte)
+)
+
 func start(t *testing.T, dir string, bootstrap bool, tune func(*raft.Config)) (*node, error) {
 	t.Helper()
 	ctx := context.Background()
@@ -51,12 +59,12 @@ func start(t *testing.T, dir string, bootstrap bool, tune func(*raft.Config)) (*
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := fsm.New(db, fsm.Config{NetworkFingerprint: fingerprint})
+	f, err := fsm.New(db, fsm.Config{NetworkFingerprint: fingerprint, CheckpointEvery: testCheckpointEvery})
 	if err != nil {
 		t.Fatal(err)
 	}
 	n, err := Open(ctx, Config{NodeID: "nod_test", DataDir: dir, FSM: f, DB: db, Bootstrap: bootstrap,
-		LogOutput: testWriter{t}, Tune: func(c *raft.Config) {
+		LogOutput: testWriter{t}, OnCheckpoint: testOnCheckpoint, Tune: func(c *raft.Config) {
 			fast(c)
 			if tune != nil {
 				tune(c)
@@ -414,3 +422,52 @@ func TestBusyDatabaseDoesNotHalt(t *testing.T) {
 	}
 	n.apply(t, junk(2)) // the node goes on
 }
+
+// TestCheckpoints (ADR-0042): the node copies the state at each checkpoint, writes its state hash, keeps the last
+// two copies and calls OnCheckpoint.
+func TestCheckpoints(t *testing.T) {
+	var mu sync.Mutex
+	var seen []uint64
+	testCheckpointEvery = 4
+	testOnCheckpoint = func(i uint64, h [32]byte) {
+		mu.Lock()
+		defer mu.Unlock()
+		seen = append(seen, i)
+	}
+	defer func() { testCheckpointEvery, testOnCheckpoint = 0, nil }()
+	n := mustStart(t, t.TempDir(), true, nil)
+	defer n.stop(t)
+	for i := range 14 {
+		n.apply(t, junk(i))
+	}
+	mu.Lock()
+	got := append([]uint64{}, seen...)
+	mu.Unlock()
+	if len(got) < 3 {
+		t.Fatalf("checkpoints at %v", got)
+	}
+	for _, i := range got {
+		if i%4 > 2 { // the first entry of the state machine at or after a multiple of 4 (config entries take indexes)
+			t.Errorf("checkpoint at %d", i)
+		}
+	}
+	files, _ := filepath.Glob(filepath.Join(n.dir, "raft", "checkpoints", "checkpoint-*.db"))
+	if len(files) != 2 {
+		t.Fatalf("checkpoint copies %v", files)
+	}
+	last := files[len(files)-1]
+	cp, err := store.Open(context.Background(), last, store.KindState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cp.Close()
+	h, err := fsm.StateHash(context.Background(), cp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, _ := os.ReadFile(last + ".hash")
+	if strings.TrimSpace(string(stored)) != hex.EncodeToString(h[:]) {
+		t.Fatalf("the stored hash %q is not the hash of the copy %x", stored, h)
+	}
+}
+

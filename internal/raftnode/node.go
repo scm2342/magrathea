@@ -51,6 +51,9 @@ type Config struct {
 	Transport raft.Transport
 	// Forward sends an entry to the leader on another node and returns its result (plans/23); nil: no forwarding.
 	Forward func(ctx context.Context, leaderID string, entry []byte) (fsm.Result, error)
+	// OnCheckpoint is called after each checkpoint of the state (ADR-0042), with its index and its state hash, in
+	// the goroutine of the state machine: the server node signs its attestation. Optional.
+	OnCheckpoint func(index uint64, stateHash [32]byte)
 }
 
 // Node is one member of the Raft cluster.
@@ -93,7 +96,10 @@ func Open(ctx context.Context, cfg Config) (*Node, error) {
 		return nil, err
 	}
 	ad := &adapter{fsm: cfg.FSM, db: cfg.DB, tmpDir: filepath.Join(base, "tmp"), fatal: make(chan struct{}), changed: make(chan struct{}),
-		log: logger}
+		log: logger, checkpointDir: filepath.Join(base, "checkpoints"), onCheckpoint: cfg.OnCheckpoint}
+	if err := os.MkdirAll(ad.checkpointDir, 0o700); err != nil {
+		return nil, err
+	}
 
 	rc := raft.DefaultConfig()
 	rc.LocalID = raft.ServerID(cfg.NodeID)

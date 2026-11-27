@@ -36,7 +36,13 @@ type Config struct {
 	// NetworkFingerprint is the trust anchor: the SHA-256 of the body of manifest version 1 (plans/16). The
 	// first node calculates it at `server init`; other nodes get it from the join descriptor or the invitation.
 	NetworkFingerprint []byte
+	// CheckpointEvery is the distance of the checkpoints in Raft indexes (ADR-0042); 0: 1024. Tests use less. All
+	// nodes of a cluster must have the same value.
+	CheckpointEvery uint64
 }
+
+// DefaultCheckpointEvery is the distance of the checkpoints (ADR-0042).
+const DefaultCheckpointEvery = 1024
 
 // FSM applies log entries to the state database (store.KindState).
 type FSM struct {
@@ -57,6 +63,9 @@ type Result struct {
 	Index   uint64
 	Skipped bool   // the entry was applied before (index <= applied index)
 	Reason  string // not empty: the command was rejected
+	// Checkpoint: this entry is the first of the state machine at or after a multiple of CheckpointEvery: the
+	// state after it is a checkpoint (ADR-0042), the same index on each node.
+	Checkpoint bool
 }
 
 // Rejected reports whether the command was rejected.
@@ -133,6 +142,11 @@ func (f *FSM) Apply(ctx context.Context, index, term uint64, data []byte) (res R
 		res.Skipped = true
 		return res, nil
 	}
+	every := f.cfg.CheckpointEvery
+	if every == 0 {
+		every = DefaultCheckpointEvery
+	}
+	res.Checkpoint = applied > 0 && index/every > applied/every
 
 	env := &raftv1.Envelope{}
 	var h handler

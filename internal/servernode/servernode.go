@@ -40,6 +40,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/attest"
 	"github.com/scm2342/magrathea/internal/cluster"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/fsm"
@@ -248,6 +249,7 @@ type runtime struct {
 	srv                 *server.Server
 	raft                *raftnode.Node
 	nodeKey             ed25519.PrivateKey
+	attest              *attest.Store // the attestations of the checkpoints (ADR-0042)
 	gens                generation.Store
 	nebPub              []byte
 	closers             []func() error
@@ -374,8 +376,13 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	if err != nil {
 		return nil, err
 	}
+	rt.attest = attest.NewStore(sign.NewEd25519Signer(rt.nodeKey), fp, cfg.NodeID)
 	rc := raftnode.Config{NodeID: cfg.NodeID, DataDir: dir, FSM: f, DB: state, Bootstrap: bootstrap, Join: cfg.Join,
-		LogOutput: os.Stderr}
+		LogOutput: os.Stderr, OnCheckpoint: func(index uint64, h [32]byte) {
+			if err := rt.attest.Record(index, h); err != nil {
+				log.Error("attestation of a checkpoint", "index", index, "error", err)
+			}
+		}}
 	if nw != nil {
 		rc.Transport, rc.Forward = nw.trans, nw.forward
 	}
@@ -641,6 +648,8 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 			}
 		})
 	}
+	// The other nodes ask for the attestations of the checkpoints of this node (ADR-0042).
+	wg.Go(func() { mux.ServeAttest(bctx, rt.attest.Get) })
 	// A follower forwards writes to the leader; the leader answers them (the FSM checks the signatures on each node).
 	wg.Go(func() {
 		mux.ServeForward(bctx, func(ctx context.Context, entry []byte) cluster.Result {

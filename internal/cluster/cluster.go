@@ -28,6 +28,7 @@ import (
 const (
 	ALPNRaft    = "magrathea-raft/1"
 	ALPNForward = "magrathea-forward/1"
+	ALPNAttest  = "magrathea-attest/1" // the attestation of a checkpoint (ADR-0042)
 )
 
 // Peers are the server nodes of the current cluster manifest.
@@ -60,6 +61,7 @@ type Mux struct {
 	log     *slog.Logger
 	raft    chan net.Conn
 	forward chan net.Conn
+	attest  chan net.Conn
 	http    *chanListener
 }
 
@@ -67,11 +69,11 @@ type Mux struct {
 // client certificate (the API does not need one; Raft and forwarding do).
 func Listen(l net.Listener, cfg *tls.Config, peers Peers, log *slog.Logger) *Mux {
 	cfg = cfg.Clone()
-	cfg.NextProtos = []string{ALPNRaft, ALPNForward, "h2", "http/1.1"}
+	cfg.NextProtos = []string{ALPNRaft, ALPNForward, ALPNAttest, "h2", "http/1.1"}
 	cfg.ClientAuth = tls.RequestClientCert
 	m := &Mux{ln: tls.NewListener(l, cfg), peers: peers, log: log, raft: make(chan net.Conn, 16),
-		forward: make(chan net.Conn, 16),
-		http:    &chanListener{ch: make(chan net.Conn, 64), addr: l.Addr(), closed: make(chan struct{})}}
+		forward: make(chan net.Conn, 16), attest: make(chan net.Conn, 16),
+		http: &chanListener{ch: make(chan net.Conn, 64), addr: l.Addr(), closed: make(chan struct{})}}
 	go m.serve()
 	return m
 }
@@ -115,7 +117,7 @@ func (m *Mux) route(c *tls.Conn) {
 	}
 	_ = c.SetDeadline(time.Time{})
 	proto := c.ConnectionState().NegotiatedProtocol
-	if proto != ALPNRaft && proto != ALPNForward {
+	if proto != ALPNRaft && proto != ALPNForward && proto != ALPNAttest {
 		select {
 		case m.http.ch <- c:
 		case <-m.http.closed:
@@ -140,8 +142,11 @@ func (m *Mux) route(c *tls.Conn) {
 		return
 	}
 	ch := m.raft
-	if proto == ALPNForward {
+	switch proto {
+	case ALPNForward:
 		ch = m.forward
+	case ALPNAttest:
+		ch = m.attest
 	}
 	select {
 	case ch <- c:
@@ -325,3 +330,45 @@ func (l *chanListener) Accept() (net.Conn, error) {
 }
 func (l *chanListener) Close() error   { l.once.Do(func() { close(l.closed) }); return nil }
 func (l *chanListener) Addr() net.Addr { return l.addr }
+
+// ServeAttest answers the requests for the attestation of a checkpoint (ADR-0042) with get until ctx ends: the
+// request is the index (8 bytes), the answer is the signed attestation of this node, or an empty frame.
+func (m *Mux) ServeAttest(ctx context.Context, get func(index uint64) []byte) {
+	for {
+		var c net.Conn
+		select {
+		case c = <-m.attest:
+		case <-ctx.Done():
+			return
+		case <-m.http.closed:
+			return
+		}
+		go func() {
+			defer c.Close()
+			_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+			req, err := readFrame(c)
+			if err != nil || len(req) != 8 {
+				return
+			}
+			_ = writeFrame(c, get(binary.BigEndian.Uint64(req)))
+		}()
+	}
+}
+
+// Attestation asks the node for its attestation of the checkpoint (nil: it has none).
+func (d *Dialer) Attestation(ctx context.Context, nodeID string, index uint64) ([]byte, error) {
+	c, err := d.Dial(ctx, nodeID, ALPNAttest)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	if err := writeFrame(c, binary.BigEndian.AppendUint64(nil, index)); err != nil {
+		return nil, err
+	}
+	b, err := readFrame(c)
+	if err != nil || len(b) == 0 {
+		return nil, err
+	}
+	return b, nil
+}
