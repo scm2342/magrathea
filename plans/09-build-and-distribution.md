@@ -17,7 +17,8 @@
 flake.nix                    inputs + flake-parts.lib.mkFlake; it only imports the modules
 nix/
   packages.nix               magrathea (host), cross matrix, web GUI, package formats, pinned Nebula
-  nebula.nix                 Nebula, pinned (nixpkgs can be older)
+  nebula.nix                 Nebula, pinned (nixpkgs can be older), with the patches in third_party/patches
+                             (ADR-0040)
   cross.nix                  mkMagrathea { goos, goarch, goarm? } → static binary
   devshells.nix              numtide/devshell: go, gopls, golangci-lint, buf, protoc plugins, node/pnpm,
                              nebula, nebula-cert, nfpm, msitools, rcodesign, android SDK/NDK (optional shell)
@@ -197,10 +198,11 @@ cannot send code to the fleet. The agent refuses a version that is older than it
   of the tag, signs it with `apksigner` and writes `dist/<tag>/magrathea-<VERSION>.apk` and its SHA-256. The owner
   makes the keystore offline (for example `keytool -genkeypair -keystore magrathea-apk.jks -alias magrathea
   -keyalg EC -groupname secp256r1 -validity 10000`) and keeps it; a lost key means a new app for the users.
-- Without Nix (F-Droid): `android/build-core.sh` (Go 1.27.4 or later, the SDK and the NDK) writes
-  `android/app/libs/magrathea-core.aar`, then Gradle 9.4.1 (`android/gradle/wrapper/gradle-wrapper.properties`)
-  builds the app. The metadata: `fastlane/metadata/android/` and the draft `android/fdroid/`. Not tested: the
-  Gradle build without Nix and the F-Droid build (after the move to a public host, ADR-0034).
+- Without Nix (F-Droid): `android/build-core.sh` (Go 1.27.4 or later, `patch`, the SDK and the NDK; it applies the
+  Nebula patches, ADR-0040) writes `android/app/libs/magrathea-core.aar`, then Gradle 9.4.1
+  (`android/gradle/wrapper/gradle-wrapper.properties`) builds the app. The metadata: `fastlane/metadata/android/` and
+  the draft `android/fdroid/`. Not tested: the Gradle build without Nix and the F-Droid build (after the move to a
+  public host, ADR-0034).
 
 ## Phase 1 release (step 9i)
 

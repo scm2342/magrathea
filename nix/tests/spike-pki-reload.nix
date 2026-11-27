@@ -68,8 +68,17 @@ in
       environment.systemPackages = [
         pkgs.iproute2
         pkgs.jq
+        pkgs.socat
         nebula
       ];
+      # H2b: the server of a TCP flow that sends a line each 0.2 s (the server sends, the client only acknowledges).
+      environment.etc."nt/ticks.sh" = {
+        mode = "0755";
+        text = ''
+          #!${pkgs.runtimeShell}
+          while true; do echo tick; ${pkgs.coreutils}/bin/sleep 0.2; done
+        '';
+      };
       environment.etc."nt/a.json".text = base "a" true;
       environment.etc."nt/b.json".text = base "b" false;
       environment.etc."nt/c.json".text = base "c" false;
@@ -108,10 +117,10 @@ in
         # buffered output).
         machine.wait_until_succeeds(f"test $(grep -c 'bytes from' /tmp/{name}.txt) -ge 3", timeout=20)
 
-    def flow_blocked(name, timeout=30):
+    def flow_blocked(name, timeout=30, pattern="bytes from"):
         """Seconds until the replies of the flow stop (no new reply for 1.5 s), or None. Prints the output if not."""
         def replies():
-            return int(machine.succeed(f"grep -c 'bytes from' /tmp/{name}.txt || true").strip() or 0)
+            return int(machine.succeed(f"grep -c '{pattern}' /tmp/{name}.txt || true").strip() or 0)
         t0 = time.monotonic()
         last, since = replies(), time.monotonic()
         while time.monotonic() - t0 < timeout:
@@ -173,6 +182,20 @@ in
         edit("c", '.firewall.inbound = [{"port": "any", "proto": "icmp", "group": "dev"}]')
         results["H2 ping again after restore (s)"] = until(ping("b", 3))
 
+    with subtest("H2b: firewall reload removes the rule of a running TCP flow in which the server sends"):
+        # The first packet of the flow after the reload is always an outgoing packet of c. Upstream Nebula 1.12.0
+        # deleted the entry that failed the new inbound rules and made a new entry from the outbound rule "any": the
+        # flow continued (patch third_party/patches/nebula/0001-conntrack-denied.patch).
+        edit("c", '.firewall.inbound += [{"port": 5000, "proto": "tcp", "group": "dev"}]')
+        machine.succeed("systemd-run --unit srv-h2b ip netns exec c $(command -v socat) TCP-LISTEN:5000,reuseaddr EXEC:/etc/nt/ticks.sh")
+        machine.wait_until_succeeds("ip netns exec c ss -ltn | grep -q ':5000'", timeout=20)
+        machine.succeed("systemd-run --unit flow-h2b -p StandardOutput=file:/tmp/flow-h2b.txt ip netns exec b $(command -v socat) -u TCP:192.168.100.3:5000 STDOUT")
+        machine.wait_until_succeeds("test $(grep -c tick /tmp/flow-h2b.txt) -ge 3", timeout=20)
+        time.sleep(2)
+        edit("c", '.firewall.inbound = [{"port": "any", "proto": "icmp", "group": "dev"}]')
+        results["H2b running TCP flow blocked after (s)"] = flow_blocked("flow-h2b", pattern="tick")
+        machine.succeed("systemctl stop flow-h2b srv-h2b")
+
     with subtest("H3: add a CA to the bundle during traffic"):
         hs = handshakes("b")
         def add_ca():
@@ -222,6 +245,7 @@ in
     assert results["M1 b(CA_A) -> c(CA_B) after (s)"] is not None, "no communication across CAs"
     assert results["H1 lost packets of 50"] <= 2, "firewall reload loses traffic"
     assert results["H2 running flow blocked after (s)"] is not None, "removed firewall rule does not stop a running flow"
+    assert results["H2b running TCP flow blocked after (s)"] is not None, "removed firewall rule does not stop a running TCP flow"
     assert results["H3 lost packets of 50"] <= 2, "CA reload loses traffic"
     assert results["H4 running flow b->c blocked after (s)"] is not None, "blocklist has no effect on a running tunnel"
     assert results["H5 lost packets b->a (same CA) of 50"] <= 2, "CA removal disturbs tunnels of other CAs"

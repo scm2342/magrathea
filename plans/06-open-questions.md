@@ -344,3 +344,10 @@ with the context.
 128. ~~Tests of the app~~ (28): **Decision (2026-11-27):** the Go core in the checks on Linux, and an emulator test in
      `check`; a manual test on a phone for each release.
 129. ~~Application ID~~ (28): **Decision (2026-11-27):** `io.github.scm2342.magrathea`.
+
+### Questions about the patches of Nebula (ADR-0040)
+
+130. Report the conntrack flaw to upstream (ADR-0040, `third_party/README.md`): a firewall reload that removes the
+     rule of a running flow does not stop the flow when the next packet goes in the other direction. The user first
+     reviews the flaw and the patch. **Recommendation:** yes, after the review, as a private security report
+     (`SECURITY.md` of Nebula), with the unit tests and patch 0001; remove the patch when a release has a fix.

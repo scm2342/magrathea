@@ -2,6 +2,7 @@
 {
   lib,
   buildGoModule,
+  nebula,
   version ? "dev",
 }:
 buildGoModule {
@@ -19,7 +20,12 @@ buildGoModule {
       ../mobile # the Go core of the Android app: in the vendor directory and in the check go-test
     ];
   };
-  vendorHash = "sha256-zCKitYLRUkg9TcU266J2Ope1HSfyFPGolDnx77oU9Pc=";
+  # go.mod replaces Nebula with ./third_party/nebula: the upstream release with the Magrathea patches (ADR-0040).
+  # buildGoModule uses postPatch for the vendor directory too.
+  postPatch = ''
+    mkdir -p third_party && ln -s ${nebula.src} third_party/nebula
+  '';
+  vendorHash = "sha256-5YSSAMP5JOvQB1Nvv4rzfxfq1B/wvyA0rbIA24blj0s=";
   subPackages = [ "cmd/magrathea" ];
   env.CGO_ENABLED = 0;
   ldflags = [

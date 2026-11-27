@@ -127,3 +127,7 @@ tool (
 	golang.org/x/mobile/cmd/gobind
 	golang.org/x/mobile/cmd/gomobile
 )
+
+// Nebula 1.12.0 with the Magrathea patches (third_party/README.md). The check nebula-patches proves that the copy is
+// the upstream release with the patches in third_party/patches/nebula.
+replace github.com/slackhq/nebula => ./third_party/nebula

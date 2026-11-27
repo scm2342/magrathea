@@ -1277,6 +1277,7 @@ rows = [
     ["0037", "Server nodes are participants of the network", "Accepted"],
     ["0038", "Gateways and exit nodes on server nodes behind a gate", "Accepted"],
     ["0039", "Android client foundations", "Accepted"],
+    ["0040", "Patches of Nebula in third_party", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1299,10 +1300,11 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "Routers: OpenWrt, size, packages (64)",
     "Which package hosting service (17)",
     "Passkey step-up for critical changes (69, from Phase 6)",
+    "Report the Nebula flaw upstream (130)",
     "!Ideas",
     "14 ideas in ideas/ (ADR-0031)",
     "!Android (plan 28, ADR-0039)",
-    "All answered (124–129): client only; Android 13; P-256 in the Keystore; androidenv; the emulator in check.",
+    "All answered (124–129): client only, Android 13, Keystore.",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",

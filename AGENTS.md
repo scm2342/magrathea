@@ -34,6 +34,7 @@ Phases 1 to 5 run on a real network and on phones; Phase 6 is next (`plans/05-ro
 | `contrib/` | Installation files for systemd (embedded; `magrathea install`): units, sysusers, `magrathea-join`. Keep them equal to `nix/module.nix`. |
 | `README.md` | User documentation: installation, quick start, daily tasks. |
 | `release/` | Release public key (`minisign.pub`) and the release procedure. `VERSION` is the next release. |
+| `third_party/` | Patches of other projects: Nebula (`third_party/README.md`, ADR-0040). `third_party/nebula` is a link to the patched source (not in git; the devshell makes it). |
 | `spikes/` | Throwaway code of the Phase 0 spikes, in separate Go modules. Not part of Magrathea. |
 
 ## Writing rules

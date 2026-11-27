@@ -32,6 +32,19 @@
               diff -r ${../gen} gen || { echo "gen/ is not up to date: run gen-proto"; exit 1; }
               touch $out
             '';
+        # The patches of Nebula (third_party/patches/nebula, ADR-0040) apply to the pinned release, and their tests and
+        # the firewall tests of Nebula pass.
+        nebula-patches = config.packages.nebula.overrideAttrs {
+          pname = "nebula-patches";
+          subPackages = [ "." ];
+          doCheck = true;
+          checkPhase = ''
+            runHook preCheck
+            go test -count=1 -run 'ConntrackDenied|Firewall|Conntrack' .
+            runHook postCheck
+          '';
+          installPhase = "touch $out";
+        };
         buf-lint = pkgs.runCommand "buf-lint" { nativeBuildInputs = [ pkgs.buf ]; } ''
           cp -r ${../proto} proto && chmod -R u+w proto && cd proto
           HOME=$TMPDIR buf lint

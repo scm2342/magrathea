@@ -1,0 +1,44 @@
+# third_party
+
+Patches of other projects that Magrathea builds with changes (ADR-0040). The repository has only the patches, not
+the code of the other projects.
+
+| Path | Content |
+|------|---------|
+| `patches/nebula/` | The Magrathea patches of Nebula 1.12.0 (`github.com/slackhq/nebula`), in the sequence of their numbers (`patch -p1`). |
+| `nebula` | Not in git: a link to the patched source (or, without Nix, a patched copy). `go.mod` replaces Nebula with it. |
+
+## How the patched Nebula gets built
+
+- `nix/nebula.nix`: `src` is the upstream release (`passthru.upstream`, `fetchFromGitHub` with a hash) with the
+  patches applied (`applyPatches`). The `nebula` and `nebula-cert` binaries come from it.
+- `go.mod` has `replace github.com/slackhq/nebula => ./third_party/nebula`. The link `third_party/nebula` points to
+  `nebula.src`:
+  - the devshell makes the link at each start;
+  - the Nix builds of `magrathea` and of the Android core make it in their build directory;
+  - `android/build-core.sh` (the build without Nix) downloads the module, compares its hash with `go.sum`, and
+    applies the patches.
+- A Go build without the link fails ("replacement directory … does not exist"). Thus, no build uses Nebula without
+  the patches by accident.
+
+## Patches of Nebula
+
+| Patch | Problem | Upstream |
+|-------|---------|----------|
+| `0001-conntrack-denied.patch` | A firewall reload that removes the rule of a running flow does not stop the flow, when the first packet of the flow after the reload goes in the other direction (for example the reply, or data of a TCP server). Upstream deletes the conntrack entry that fails the new rules; the packet of the other direction then makes a new entry from the rules of its own direction (often the outbound rule `any`). The patch keeps the entry and marks it denied: the packets of the flow in both directions are dropped until the entry expires or a later rule set allows the flow again. Tests: `conntrack_denied_test.go` (in the patch), the VM tests `spike-pki-reload` and `embedded-pki-reload` (H2, H2b). | Not reported yet (question 130). |
+
+## Check
+
+The check `nebula-patches` (`nix/checks.nix`) builds the patched source (the patches must apply to the release) and
+runs the conntrack and firewall tests of Nebula.
+
+## Change a patch, or upgrade Nebula
+
+1. Copy the upstream release into a writable directory: `cp -r $(nix build --print-out-paths .#nebula.upstream) x`
+   and `chmod -R u+w x`.
+2. Apply the patches, change the code, and write the patch again with `diff -ruN` (paths `a/` and `b/`).
+3. For an upgrade, change the version and the hash in `nix/nebula.nix`, the version in `go.mod` and in
+   `android/build-core.sh`, and the lines of Nebula in `go.sum`.
+4. Run `update-vendor-hash`, the check `nebula-patches`, then `check`. The hash of `mobileModules` in
+   `nix/android.nix` can change too.
+5. Remove a patch when upstream has the fix.

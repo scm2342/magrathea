@@ -12,6 +12,7 @@
       # <VERSION>-dev, without the commit, so that a change of the plans does not build the VM tests again.
       packages.magrathea = pkgs.callPackage ./magrathea.nix {
         buildGoModule = pkgs.buildGoModule.override { go = pkgs.go_1_27; };
+        inherit (config.packages) nebula;
         version = "${pkgs.lib.fileContents ../VERSION}-dev";
       };
       packages.release = pkgs.callPackage ./release.nix {

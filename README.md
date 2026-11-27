@@ -193,7 +193,7 @@ The app is a client only: it joins a network, but it does not run a server node 
   tested on a phone yet: the test of the app runs in the Android emulator (the check `android-emulator`).
 - Or build it: `nix build .#android-release` (the release APK, unsigned: sign it with `apksigner`, or use
   `release-sign-android <keystore> [tag]` of the devshell) or `nix build .#android-apk` (the debug APK). Without Nix:
-  `android/build-core.sh` (Go, the Android SDK and NDK), then Gradle 9.4.1 in `android/` (not tested).
+  `android/build-core.sh` (Go, `patch`, the Android SDK and NDK), then Gradle 9.4.1 in `android/` (not tested).
 
 ### Remove Magrathea
 

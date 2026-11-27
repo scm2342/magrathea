@@ -147,6 +147,8 @@
           ];
         };
         mobileBind = version: targets: ''
+          # go.mod replaces Nebula with ./third_party/nebula: upstream with the Magrathea patches (ADR-0040).
+          mkdir -p third_party && ln -s ${config.packages.nebula.src} third_party/nebula
           go build -o $TMPDIR/bin/ golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
           export PATH=$TMPDIR/bin:$PATH
           gomobile bind -target=${targets} -androidapi ${apiLevel} -javapkg io.github.scm2342.magrathea \
@@ -167,7 +169,7 @@
           dontFixup = true;
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
-          outputHash = "sha256-qOKX+3yzIkAuSdlHRx3S4RPtptn0GvzMByxjUIS5v7I=";
+          outputHash = "sha256-aBdYd5FdRo8UuBmsXiL8yB7Y0G5FRfFlGRjSkxuZa08=";
         };
         mkAar = version: pkgs.stdenv.mkDerivation {
           pname = "magrathea-core-aar";

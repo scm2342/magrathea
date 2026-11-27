@@ -57,6 +57,10 @@
         devshell.startup.go-cache-dirs.text = ''
           mkdir -p "$PRJ_ROOT/.cache/go-build" "$PRJ_ROOT/.cache/go-mod" "$PRJ_ROOT/.cache/go-tmp" "$PRJ_ROOT/.cache/tmp"
         '';
+        # go.mod replaces Nebula with ./third_party/nebula: a link to the patched source (ADR-0040; git ignores it).
+        devshell.startup.nebula-src.text = ''
+          ln -sfn ${config.packages.nebula.src} "$PRJ_ROOT/third_party/nebula"
+        '';
         commands = [
           {
             name = "check";
