@@ -168,6 +168,10 @@ in
                            "-cidr4 10.87.0.0/16 -no-offline-root")
             server.wait_for_open_port(4242)
             copy_join(server.succeed("cat /var/lib/magrathea-server/owner.mgjoin"), laptop, "/tmp/owner.mgjoin")
+            # Under the load of check, the first packets between the VMs can fail ("no route to host": the address
+            # resolution): wait until the laptop reaches the server.
+            for m in (laptop, gw, exitn, gw2):
+                m.wait_until_succeeds(f"ping -c 1 -W 1 {server_ip}", timeout=120)
             laptop.succeed("magrathea-join -yes -name laptop /tmp/owner.mgjoin")
             laptop.wait_for_file("/run/magrathea-agent/agent.sock")
             laptop.succeed("echo 'a long password of alice' > /tmp/pass && chmod 0644 /tmp/pass")
