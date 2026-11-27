@@ -34,7 +34,7 @@ func signingDevice(ctx context.Context, a *apply, userID string, p sign.Purpose,
 		if err := rows.Scan(&id, &key); err != nil {
 			return "", err
 		}
-		if sign.VerifyAll(p, s, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}) == nil {
+		if sign.VerifyAll(p, s, sign.DeviceKey(key)) == nil {
 			return id, nil
 		}
 	}

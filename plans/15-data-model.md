@@ -33,7 +33,7 @@ commands for Phase 1. It is the base for the database schema and for `proto/magr
 | **Credential** | id, user_id, type (password, totp, webauthn, recovery), data (encrypted), created, last_totp_step | `last_totp_step` replicates asynchronously (13). |
 | **Group** | id, name, description | Membership: `user_groups`, `device_groups`. |
 | **Profile** | id, name, outage_budget, bootstrap_lifetime, approval_mode, groups, flags (lighthouse, relay, gateway), key_rotation, max_replica_staleness, strict_outbound, enroll_without_quorum | Defaults from 08 and 02. |
-| **Device** | id, name, owner (user_id or profile_id), state, nebula_pubkey (X25519), signing_pubkey (Ed25519), key_epoch, ip4, ip6, groups, created | States: pending, quarantined, active, suspended, revoked (01). |
+| **Device** | id, name, owner (user_id or profile_id), state, nebula_pubkey (X25519), signing_pubkey (Ed25519, 32 bytes, or P-256, 65 bytes; migration 12), key_epoch, ip4, ip6, groups, created | States: pending, quarantined, active, suspended, revoked (01). |
 | **Token** | id, hash, kind (user, profile), user_id or profile_id, approval_mode, max_uses, uses, expires, created_by | The value is only in the descriptor (03). |
 | **Policy** | network_id, text, revision | One `.mgpolicy` text for each network (17). |
 | **ChangeSet** | id, base_revision, operations, author, state, effects_hash, signatures, created, expires | Refer to 11 and 16. |

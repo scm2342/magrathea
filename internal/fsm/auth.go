@@ -37,7 +37,7 @@ func userDeviceKey(ctx context.Context, a *apply, networkID, userID, deviceID st
 	if userState == "disabled" {
 		return sign.PublicKey{}, reject("user %s is disabled", userID)
 	}
-	return sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}, nil
+	return sign.DeviceKey(key), nil
 }
 
 // verifySession checks a session token (plans/13, plans/16): signed by an active node (purpose session), for the

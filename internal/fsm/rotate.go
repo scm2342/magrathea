@@ -3,7 +3,6 @@ package fsm
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"database/sql"
 	"errors"
 
@@ -39,10 +38,13 @@ func applyRotateDeviceKeys(ctx context.Context, a *apply) error {
 		return reject("no time")
 	case r.GetVersion() != 1:
 		return reject("key rotation version %d", r.GetVersion())
-	case len(r.GetNewNebulaPubkey()) != 32 || len(r.GetNewSigningPubkey()) != ed25519.PublicKeySize:
-		return reject("new keys: need an X25519 Nebula key and an Ed25519 signing key")
+	case len(r.GetNewNebulaPubkey()) != 32:
+		return reject("new keys: need an X25519 Nebula key")
 	case abs(r.GetTimeMs()-p.GetTimeMs()) > maxClockSkewMs:
 		return reject("time of the rotation outside the permitted clock difference")
+	}
+	if err := checkDeviceKey(ctx, a, r.GetNewSigningPubkey()); err != nil {
+		return err
 	}
 	var state string
 	var oldKey []byte
@@ -64,8 +66,7 @@ func applyRotateDeviceKeys(ctx context.Context, a *apply) error {
 	if bytes.Equal(oldKey, r.GetNewSigningPubkey()) {
 		return reject("the new signing key is the old key")
 	}
-	newKey := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: r.GetNewSigningPubkey()}
-	old := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: oldKey}
+	newKey, old := sign.DeviceKey(r.GetNewSigningPubkey()), sign.DeviceKey(oldKey)
 	if err := sign.VerifyAll(sign.PurposeRotate, p.GetRotation(), old, newKey); err != nil {
 		return reject("signature: %v", err)
 	}

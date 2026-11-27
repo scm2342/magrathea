@@ -110,7 +110,7 @@ CREATE TABLE devices (
 			state            TEXT NOT NULL
 				CHECK (state IN ('pending', 'quarantined', 'active', 'suspended', 'revoked')),
 			nebula_pubkey    BLOB NOT NULL UNIQUE CHECK (length(nebula_pubkey) = 32),
-			signing_pubkey   BLOB NOT NULL UNIQUE CHECK (length(signing_pubkey) = 32),
+			signing_pubkey   BLOB NOT NULL UNIQUE CHECK (length(signing_pubkey) IN (32, 65)),
 			signing_key_id   BLOB NOT NULL UNIQUE CHECK (length(signing_key_id) = 16), -- sign.KeyID: lookup of signed requests
 			key_epoch        INTEGER NOT NULL CHECK (key_epoch >= 0),
 			host_number      INTEGER NOT NULL CHECK (host_number >= 16),

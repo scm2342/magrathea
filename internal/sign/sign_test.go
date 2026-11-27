@@ -4,7 +4,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
 	"errors"
 	"testing"
 
@@ -106,23 +105,12 @@ func TestAlgorithmMismatchFails(t *testing.T) {
 	}
 }
 
-type p256Signer struct{ k *ecdsa.PrivateKey }
-
-func (s p256Signer) Public() PublicKey {
-	b, _ := s.k.PublicKey.Bytes()
-	return PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ECDSA_P256_SHA256, Key: b}
-}
-func (s p256Signer) Sign(msg []byte) ([]byte, error) {
-	sum := sha256.Sum256(msg)
-	return ecdsa.SignASN1(rand.Reader, s.k, sum[:])
-}
-
 func TestP256(t *testing.T) {
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ps := p256Signer{k}
+	ps := NewP256Signer(k)
 	s, _ := Sign(PurposeApproval, []byte("approval"), ps)
 	if err := VerifyAll(PurposeApproval, s, ps.Public()); err != nil {
 		t.Fatalf("P-256: %v", err)

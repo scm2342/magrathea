@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -277,5 +278,54 @@ func TestMigrationOfReleasedState(t *testing.T) {
 	}
 	if got := pragma[int](t, db, "user_version"); got != KindState.SchemaVersion() {
 		t.Errorf("user_version %d, want %d", got, KindState.SchemaVersion())
+	}
+}
+
+// TestMigrationDeviceKeys (migration 12): the change of the CHECK of devices.signing_pubkey keeps the rows of the
+// devices and of the tables that refer to them.
+func TestMigrationDeviceKeys(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "state.db")
+	db, err := sql.Open("sqlite", "file:"+path+"?_txlock=immediate&_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, db, KindState.appID(), stateMigrations[:11]); err != nil {
+		t.Fatal(err)
+	}
+	k := func(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
+	for _, q := range []string{
+		`INSERT INTO networks (id, name, cidr4, cidr6, dns_zone, cert_version, created_ms) VALUES ('net_1', 'home', '10.87.0.0/16', 'fd00::/64', 'home.internal', 2, 1)`,
+		`INSERT INTO users VALUES ('usr_1', 'net_1', 'alice', 'Alice', NULL, 'local', 'active', 1)`,
+		`INSERT INTO groups (id, network_id, name, description, created_ms) VALUES ('grp_1', 'net_1', 'staff', '', 1)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if _, err := db.Exec(insDevice, "dev_1", "laptop", "usr_1", nil, "active", k(10), k(11), 16); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO device_groups VALUES ('dev_1', 'grp_1')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(insDevice, "dev_2", "phone", "usr_1", nil, "active", k(20), bytes.Repeat([]byte{4}, 65), 17); err == nil {
+		t.Fatal("schema 11 accepted a key of 65 bytes")
+	}
+	db.Close()
+	db, err = Open(ctx, path, KindState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM devices d JOIN device_groups g ON g.device_id = d.id`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("devices with groups after the migration: %d %v", n, err)
+	}
+	if _, err := db.Exec(insDevice, "dev_2", "phone", "usr_1", nil, "active", k(20), bytes.Repeat([]byte{4}, 65), 17); err != nil {
+		t.Fatalf("schema 12: %v", err)
+	}
+	if err := db.QueryRow(`SELECT count(*) FROM pragma_integrity_check WHERE integrity_check <> 'ok'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("integrity check: %d %v", n, err)
 	}
 }

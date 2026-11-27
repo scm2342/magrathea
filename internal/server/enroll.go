@@ -3,7 +3,6 @@ package server
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -76,10 +75,10 @@ func (e *enrollService) enroll(ctx context.Context, req *connect.Request[apiv1.E
 	if err := proto.Unmarshal(signed.GetBody(), body); err != nil {
 		return nil, invalid("malformed enrollment body")
 	}
-	if len(body.GetSigningPubkey()) != ed25519.PublicKeySize || len(body.GetNebulaPubkey()) != 32 {
-		return nil, invalid("public keys: need an Ed25519 signing key and an X25519 Nebula key")
+	if sign.CheckDeviceKey(body.GetSigningPubkey()) != nil || len(body.GetNebulaPubkey()) != 32 {
+		return nil, invalid("public keys: need an Ed25519 or P-256 signing key and an X25519 Nebula key")
 	}
-	key := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: body.GetSigningPubkey()}
+	key := sign.DeviceKey(body.GetSigningPubkey())
 	if err := sign.VerifyAll(sign.PurposeEnroll, signed, key); err != nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("proof of possession: invalid signature"))
 	}

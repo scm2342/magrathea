@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 )
@@ -45,13 +46,15 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 // otherFeatures are the features after release 0.6 that are not an operation or a command: parts of the policy
 // language, and new checks of the FSM. A node of an older release has a different result for them; thus they apply
 // only when all nodes report them.
-var otherFeatures = []string{featurePolicyNode, featureHostNames}
+var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP256}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
 	featurePolicyNode = "policy/node"
 	// featureHostNames: devices and server nodes share the names (plan 26).
 	featureHostNames = "check/host-names"
+	// featureDeviceP256: a device signing key in ECDSA P-256, the key of the Android Keystore (plan 28, ADR-0039).
+	featureDeviceP256 = "key/device-p256"
 )
 
 // enabled reports whether all active nodes have the feature f.
@@ -214,4 +217,23 @@ func applyReportNodeVersion(ctx context.Context, a *apply) error {
 		binary_version = excluded.binary_version, features = excluded.features, reported_index = excluded.reported_index`,
 		p.GetNodeId(), p.GetBinaryVersion(), strings.Join(p.GetFeatures(), "\n"), a.index)
 	return err
+}
+
+// checkDeviceKey checks a new signing key of a device (enrollment, key rotation): Ed25519, or P-256 when all nodes
+// have the feature key/device-p256. An older node rejects each key that is not Ed25519; thus the gate.
+func checkDeviceKey(ctx context.Context, a *apply, key []byte) error {
+	if err := sign.CheckDeviceKey(key); err != nil {
+		return reject("signing key: %v", err)
+	}
+	if len(key) != sign.P256KeySize {
+		return nil
+	}
+	lack, err := featureLack(ctx, a, featureDeviceP256)
+	if err != nil {
+		return err
+	}
+	if len(lack) > 0 {
+		return reject("a P-256 signing key needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
+	}
+	return nil
 }

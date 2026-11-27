@@ -36,8 +36,7 @@ func (a *adminService) RevokeDeviceLocal(ctx context.Context, req *connect.Reque
 	if r.GetUserId() != sess.GetUserId() || dev == nil {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the revocation is not of the calling user"))
 	}
-	if err := sign.VerifyAll(sign.PurposeRevokeLocal, signed, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519,
-		Key: dev.key}); err != nil {
+	if err := sign.VerifyAll(sign.PurposeRevokeLocal, signed, sign.DeviceKey(dev.key)); err != nil {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the revocation is not signed by the calling device"))
 	}
 	if d := s.cfg.Now().UnixMilli() - r.GetTimeMs(); d < -enrollSkew.Milliseconds() || d > enrollSkew.Milliseconds() {

@@ -1,5 +1,11 @@
 package store
 
+import (
+	"context"
+	"database/sql"
+	"fmt"
+)
+
 // Schema of the replicated state (plans/15). Rules:
 //   - STRICT tables. Booleans are INTEGER 0 or 1. Times are Unix milliseconds (INTEGER, set by the leader).
 //   - No defaults from the clock or from random values: FSM.Apply is deterministic (plans/07).
@@ -516,4 +522,46 @@ var stateMigrations = []Migration{
 		`CREATE INDEX exit_nodes_device ON exit_nodes (device_id)`,
 		`CREATE INDEX exit_nodes_node ON exit_nodes (node_id)`,
 	)},
+	// Release 0.10 (plan 28, ADR-0039): a device signing key is Ed25519 (32 bytes) or P-256 (65 bytes, the Android
+	// Keystore). Eight tables refer to devices, and a migration can not turn the foreign keys off in its
+	// transaction; thus no new table: the procedure of SQLite for a less strict CHECK (lang_altertable, "making
+	// other kinds of table schema changes") changes only the text of the schema. The rows stay as they are.
+	{Version: 12, Name: "device keys p256", Up: looserCheck("devices",
+		"CHECK (length(signing_pubkey) = 32)", "CHECK (length(signing_pubkey) IN (32, 65))")},
+}
+
+// looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).
+// The existing rows must satisfy the new CHECK: the old one was stricter. The integrity check follows.
+func looserCheck(table, old, new string) func(context.Context, *sql.Tx) error {
+	return func(ctx context.Context, tx *sql.Tx) error {
+		var version int
+		if err := tx.QueryRowContext(ctx, "PRAGMA schema_version").Scan(&version); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "PRAGMA writable_schema = ON"); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE sqlite_schema SET sql = replace(sql, ?, ?)
+			WHERE type = 'table' AND name = ? AND instr(sql, ?) > 0`, old, new, table, old)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return fmt.Errorf("table %s: %d schemas with %q (%v)", table, n, old, err)
+		}
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA schema_version = %d", version+1)); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "PRAGMA writable_schema = OFF"); err != nil {
+			return err
+		}
+		var check string
+		if err := tx.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&check); err != nil {
+			return err
+		}
+		if check != "ok" {
+			return fmt.Errorf("integrity check after the change of %s: %s", table, check)
+		}
+		return nil
+	}
 }

@@ -295,7 +295,7 @@ func (s *Server) verifyRequest(r *http.Request, body []byte) (*device, error) {
 		dd.ip6, _ = netip.ParseAddr(ip6)
 		dd.key = key
 		d = dd
-		return sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}, true
+		return sign.DeviceKey(key), true
 	}
 	h, err := s.verifier.Verify(r.Header.Get(sign.RequestHeaderName), r.Method, r.URL.Path, body, lookup)
 	if err != nil {

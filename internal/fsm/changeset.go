@@ -238,7 +238,7 @@ func verifyUserSignature(ctx context.Context, a *apply, networkID, userID string
 		if err := rows.Scan(&k); err != nil {
 			return err
 		}
-		keys = append(keys, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: k})
+		keys = append(keys, sign.DeviceKey(k))
 	}
 	if err := rows.Err(); err != nil {
 		return err

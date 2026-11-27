@@ -6,7 +6,6 @@ import (
 	"errors"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
-	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
@@ -45,7 +44,7 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 	if err := checkLen("nebula_pubkey", p.GetNebulaPubkey(), 32); err != nil {
 		return err
 	}
-	if err := checkLen("signing_pubkey", p.GetSigningPubkey(), 32); err != nil {
+	if err := checkDeviceKey(ctx, a, p.GetSigningPubkey()); err != nil {
 		return err
 	}
 	if err := checkLen("token hash", p.GetTokenHash(), 32); err != nil {
@@ -147,7 +146,7 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 	}
 
 	// Writes. The device row comes first: the allocation refers to it.
-	keyID := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: p.GetSigningPubkey()}.ID()
+	keyID := sign.DeviceKey(p.GetSigningPubkey()).ID()
 	if _, err := a.tx.ExecContext(ctx, `INSERT INTO devices VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
 		p.GetDeviceId(), net.id, p.GetName(), userID, profileID, state, p.GetNebulaPubkey(), p.GetSigningPubkey(),
 		keyID[:], host, ip4.String(), ip6.String(), now); err != nil {

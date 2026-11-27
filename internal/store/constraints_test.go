@@ -106,3 +106,12 @@ func TestGroupTombstones(t *testing.T) {
 	must(t, db, `INSERT INTO user_groups VALUES ('usr_1', 'grp_2')`)
 	fails(t, db, "membership twice", `INSERT INTO user_groups VALUES ('usr_1', 'grp_2')`)
 }
+
+// TestDeviceKeySizes (migration 12, plan 28): a signing key is Ed25519 (32 bytes) or P-256 (65 bytes).
+func TestDeviceKeySizes(t *testing.T) {
+	db := fixture(t)
+	p256 := bytes.Repeat([]byte{4}, 65)
+	must(t, db, insDevice, "dev_1", "phone", "usr_1", nil, "active", key(10), p256, 16)
+	fails(t, db, "64 bytes", insDevice, "dev_2", "pc", "usr_1", nil, "active", key(20), p256[:64], 17)
+	fails(t, db, "33 bytes", insDevice, "dev_2", "pc", "usr_1", nil, "active", key(20), p256[:33], 17)
+}

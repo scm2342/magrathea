@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -139,12 +141,18 @@ func (e *env) enrollClient() apiv1connect.EnrollServiceClient {
 
 // enrollRequest makes a signed enrollment request with new keys. edit changes the body before it is signed.
 func (e *env) enrollRequest(token, name string, edit func(*apiv1.EnrollBody)) (*apiv1.EnrollRequest, sign.Signer, []byte) {
-	t := e.t
-	t.Helper()
+	e.t.Helper()
 	signer, _, err := sign.GenerateEd25519()
 	if err != nil {
-		t.Fatal(err)
+		e.t.Fatal(err)
 	}
+	return e.enrollRequestWith(signer, token, name, edit)
+}
+
+// enrollRequestWith is enrollRequest with the signing key of the device (for example P-256, plan 28).
+func (e *env) enrollRequestWith(signer sign.Signer, token, name string, edit func(*apiv1.EnrollBody)) (*apiv1.EnrollRequest, sign.Signer, []byte) {
+	t := e.t
+	t.Helper()
 	nk, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -399,6 +407,35 @@ func TestSignedRequests(t *testing.T) {
 	}
 	if code := e.post(apiv1connect.EnrollServiceGetEnrollmentStatusProcedure, &apiv1.GetEnrollmentStatusRequest{}, ""); code != http.StatusUnauthorized {
 		t.Errorf("unsigned GetEnrollmentStatus: %d", code)
+	}
+}
+
+// TestDeviceKeyP256 (plan 28, ADR-0039): a device with a P-256 signing key (the Android Keystore) enrolls when all
+// nodes have the feature, and its signed requests are valid.
+func TestDeviceKeyP256(t *testing.T) {
+	e := newEnv(t, time.Second)
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer := sign.NewP256Signer(k)
+	req, _, _ := e.enrollRequestWith(signer, e.net.OwnerToken, "phone", nil)
+	if _, err := e.enrollClient().Enroll(context.Background(), connect.NewRequest(req)); err == nil ||
+		!strings.Contains(err.Error(), "needs a newer Magrathea") {
+		t.Fatalf("enrollment before the version report: %v", err)
+	}
+	if err := e.srv.ReportVersion(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	req, _, _ = e.enrollRequestWith(signer, e.net.OwnerToken, "phone", nil)
+	if _, err := e.enrollClient().Enroll(context.Background(), connect.NewRequest(req)); err != nil {
+		t.Fatalf("enrollment: %v", err)
+	}
+	proc := apiv1connect.AgentServiceGetManifestsProcedure
+	msg := &apiv1.GetManifestsRequest{}
+	body, _ := proto.Marshal(msg)
+	if code := e.post(proc, msg, mustSign(t, signer, proc, e.net.NodeID, body)); code != http.StatusOK {
+		t.Fatalf("signed request of the P-256 device: %d", code)
 	}
 }
 
