@@ -366,7 +366,8 @@
                 -k "system-images;android-${apiLevel};default;x86_64" --force
               ${android.androidsdk}/bin/emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot \
                 -gpu swiftshader_indirect -accel on > emulator.log 2>&1 &
-              adb wait-for-device
+              # The boot takes longer when check runs the VM tests at the same time: up to 10 minutes.
+              timeout 600 ${sdk}/platform-tools/adb wait-for-device
               for i in $(seq 600); do
                 [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
                 sleep 1
