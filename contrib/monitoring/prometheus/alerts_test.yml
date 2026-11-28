@@ -15,7 +15,25 @@ tests:
         values: '1.3x30 0.4x30'
       - series: 'magrathea_monitor_node_up{node="n3"}'
         values: '0x10'
+      - series: 'magrathea_ca_expiry_seconds{node="n1"}'
+        values: '8640000x10'
+      - series: 'magrathea_ca_expiry_seconds{node="n2"}'
+        values: '864000x10'
     alert_rule_test:
+      # F11 of plan 30: a warning six months before the end of a CA (plan 08 rotates it then), critical in the last
+      # month.
+      - eval_time: 1m
+        alertname: MagratheaCAExpiresSoon
+        exp_alerts:
+          - exp_labels: {severity: warning, node: n1}
+            exp_annotations:
+              summary: "The CA of n1 ends in 100 days: replace the node in time (magrathea admin node list)."
+      - eval_time: 1m
+        alertname: MagratheaCAExpiresVerySoon
+        exp_alerts:
+          - exp_labels: {severity: critical, node: n2}
+            exp_annotations:
+              summary: "The CA of n2 ends in 10 days: after it, the node issues no certificates; replace it now."
       - eval_time: 4m
         alertname: MagratheaNoQuorum
         exp_alerts:

@@ -146,7 +146,11 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
   admin client takes a `sign.Signer` of the root); F10d the rotation (the old and the new root sign the manifest;
   feature gate; done: operation 42 `SetRoot` behind its gate, the rule in the manifest chain, `admin root set`).
 - [ ] F11: the rotation of the node CAs (plan 08: six months before the end), a rotation of the node key, an alert
-  before the end; separate keys for the TLS identity, the API signatures and the manifest votes.
+  before the end; separate keys for the TLS identity, the API signatures and the manifest votes. Steps: F11a the
+  alert (done: `node list` warns 6 months and urgently 1 month before the end of the CA of a node, with the way of
+  today: a new node, then the removal of the old one; the Prometheus alerts at 180 and 30 days); F11b the rotation
+  of the CA of a node (two CAs of a node in the manifest during the overlap of one lifetime L, plan 08); F11c the
+  rotation of the node key; F11d separate keys for TLS, the API and the votes (a new format of the manifest node).
 - [ ] F12, F29 (ADR-0045): `magrathea signer`, systemd credentials, the sandbox of all units, the helpers with full
   paths.
 - [ ] F22, F36: a hash chain of the audit events (in the attested state hash, ADR-0042); the export through OTLP and

@@ -169,6 +169,10 @@ func (s *Server) voterInfo(ctx context.Context, resp *apiv1.ListNodesResponse) e
 		resp.Warnings = append(resp.Warnings, fmt.Sprintf("%d certificates differ from the issue logs or the state "+
 			"(question 99): examine the issuing node", n))
 	}
+	// The CAs of the nodes that end soon (F11 of plan 30).
+	if m, err := s.CurrentManifest(ctx); err == nil {
+		resp.Warnings = append(resp.Warnings, caExpiryWarnings(m.GetNodes(), s.cfg.Now())...)
+	}
 	// A name of a device and of a node from before the check of plan 26 (check/host-names): both are
 	// <name>.<zone> in the DNS, and explain selects the device.
 	clashes, err := column(ctx, s.cfg.State, `SELECT DISTINCT n.name FROM nodes n JOIN devices d ON d.network_id = n.network_id

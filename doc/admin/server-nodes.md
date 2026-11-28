@@ -190,6 +190,14 @@ magrathea admin device revoke -local laptop
 sudo -u magrathea magrathea server revoke-local laptop   # as the user of the node: the database stays writable
 ```
 
+## The end of the CA of a node
+
+The CA of a server node lives 2 years. From release 0.14, `node list` (and the TUI, the GUI and MCP) warns 6 months
+before its end, and urgently in the last month; Prometheus has the alerts `MagratheaCAExpiresSoon` and
+`MagratheaCAExpiresVerySoon` (`contrib/monitoring/`). Near the end, the node issues certificates with shorter
+lifetimes, and after the end none. Replace such a node in time: add a new node, then remove the old one (refer
+to [Add a node](#add-a-node) and [Voters](#voters)). An automatic rotation of the CA is planned.
+
 ## Certificate checks
 
 Each node checks the certificates of the other nodes: their groups and lifetimes against the state, and the
