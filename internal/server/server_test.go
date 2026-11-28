@@ -804,6 +804,9 @@ func TestMetricsAndHealth(t *testing.T) {
 	if err := e.reg.Register(e.node.Collector()); err != nil {
 		t.Fatal(err)
 	}
+	if err := e.srv.ReportVersion(ctx, nil); err != nil { // /readyz needs it
+		t.Fatal(err)
+	}
 	a := e.enroll(e.net.OwnerToken, "laptop")
 	if _, err := a.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Bootstrap: true})); err != nil {
 		t.Fatal(err)

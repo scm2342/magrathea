@@ -204,6 +204,12 @@ func (s *Server) Ready(ctx context.Context) error {
 	if now := s.cfg.Now(); now.After(s.cfg.CA.Cert.NotAfter()) || now.Before(s.cfg.CA.Cert.NotBefore()) {
 		return errors.New("the CA is not valid now")
 	}
+	// The feature gate refuses the features of this release until the state has the report of this binary.
+	var version string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT binary_version FROM node_versions WHERE node_id = ?`,
+		s.cfg.NodeID).Scan(&version); err != nil || version != Version {
+		return fmt.Errorf("the version report of this node (%s) is not in the state yet", Version)
+	}
 	return nil
 }
 

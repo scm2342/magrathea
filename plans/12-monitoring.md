@@ -88,7 +88,9 @@ tunnels, handshakes, lighthouse and relay state, DNS stub cache hits.
   `-metrics-token-file` on the server node: `/metrics` then needs the bearer token.
 - The API port also serves `/healthz` and `/readyz` without a signature, for load balancers. The answers
   contain no secrets.
-- `/readyz` of a server node: the state machine did not stop, the state has a network, and the CA is valid now.
+- `/readyz` of a server node: the state machine did not stop, the state has a network, the CA is valid now, and
+  the state has the version report of this binary (before it, the feature gate refuses the features of the
+  release).
   `/readyz` of the agent: the host certificate of the current generation is valid now.
 - Server metrics: `magrathea_raft_*` (leader, quorum, term, indexes, voters, last contact),
   `magrathea_fsm_stopped`, `magrathea_revision`, `magrathea_devices{state}`, `magrathea_ca_expiry_seconds`,

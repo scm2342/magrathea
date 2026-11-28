@@ -562,8 +562,9 @@ type RunOptions struct {
 	MetricsListen string
 	// MetricsToken: /metrics needs "Authorization: Bearer <token>" (empty: no token).
 	MetricsToken string
-	// OnLeader, if set, is called once when this node is the Raft leader and its API listens (tests: a node can
-	// accept changes only after its election, which can take some seconds on a slow disk).
+	// OnLeader, if set, is called once when this node is the Raft leader, its API listens and the state has its
+	// version report (tests: a node can accept changes only after its election, which can take some seconds on a
+	// slow disk, and the feature gate needs the report).
 	OnLeader func()
 	// NoDNS: no overlay DNS on the host of the node (plan 26); DNSPort: the port of its stub resolver (0: 53).
 	NoDNS   bool
@@ -717,10 +718,16 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 		BaseContext: func(net.Listener) context.Context { return ctx }}
 	errc := make(chan error, 1)
 	go func() { errc <- mux.ServeHTTP(hs) }()
+	reported := make(chan struct{}) // the version report is in the state: the node accepts the features
 	if o.OnLeader != nil {
 		wg.Go(func() {
-			if rt.raft.WaitLeader(bctx) == nil {
+			if rt.raft.WaitLeader(bctx) != nil {
+				return
+			}
+			select {
+			case <-reported:
 				o.OnLeader()
+			case <-bctx.Done():
 			}
 		})
 	}
@@ -737,6 +744,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 			err := rt.srv.ReportVersion(rctx, rt.sharePub[:])
 			cancel()
 			if err == nil {
+				close(reported)
 				return
 			}
 			log.Warn("version report", "error", err)
