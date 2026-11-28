@@ -351,7 +351,27 @@ func (l *Local) NextKeys(create bool) (node, vote sign.Signer, err error) {
 			return nil, nil, err
 		}
 	}
-	return NodeSigner(n), VoteSigner(v), nil
+	// Before the switch, the next keys only prove that they exist (the purpose node-keys).
+	return NewLimited(n, []sign.Purpose{sign.PurposeNodeKeys}), NewLimited(v, []sign.Purpose{sign.PurposeNodeKeys}), nil
+}
+
+// caByFingerprint returns the CA of the files with the fingerprint (hex), or nil.
+func (l *Local) caByFingerprint(fp string) (*pki.CA, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, name := range []string{CACurrent, CANext, CAProposed} {
+		ca, _, err := l.loadCA(name)
+		if err != nil {
+			return nil, err
+		}
+		if ca == nil {
+			continue
+		}
+		if f, err := ca.Cert.Fingerprint(); err == nil && f == fp {
+			return ca, nil
+		}
+	}
+	return nil, nil
 }
 
 // SyncKeys switches to the next keys when the manifest has them (api and vote of the node), in an order that a stop

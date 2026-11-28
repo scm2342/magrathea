@@ -256,7 +256,7 @@ type runtime struct {
 	log                 *slog.Logger
 	srv                 *server.Server
 	raft                *raftnode.Node
-	keys                *signer.Local // the keys of the node (ADR-0049)
+	keys                signer.Keys // the keys of the node (ADR-0049)
 	fingerprint         []byte        // the network fingerprint (the freshness statements)
 	attest              *attest.Store // the attestations of the checkpoints (ADR-0042)
 	gens                generation.Store
@@ -309,7 +309,7 @@ type network struct {
 	checkpointEvery uint64             // RunOptions.CheckpointEvery
 	tune            func(*raft.Config) // RunOptions.RaftTune
 	caOverlap       time.Duration      // RunOptions.CAOverlap
-	keys            *signer.Local      // the keys of the node, opened by RunWith
+	keys            signer.Keys        // the keys of the node, opened by RunWith
 }
 
 func (nw *network) overlap() time.Duration {
@@ -573,6 +573,9 @@ type RunOptions struct {
 	// NoDNS: no overlay DNS on the host of the node (plan 26); DNSPort: the port of its stub resolver (0: 53).
 	NoDNS   bool
 	DNSPort int
+	// SignerSocket: the socket of `magrathea signer` (ADR-0049), which has the keys; empty: the key files of the
+	// node.
+	SignerSocket string
 	// AuditSyslog: the syslog target of the audit events of this node (internal/auditexport: tls://host:port, or
 	// tcp://, udp:// to the loopback, unix://path); empty: none.
 	AuditSyslog string
@@ -631,9 +634,15 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	log := slog.New(ring.Handler(export.Handler(o.Logger.Handler())))
 	reg := telemetry.NewRegistry()
 	// The cluster network (plans/23): one TLS port for the API, Raft and the forwarding of writes, split by ALPN.
-	keys, err := signer.NewLocal(signer.Plain(filepath.Join(dir, "keys")), time.Now())
+	// The keys (ADR-0049): the signer process, or the key files of the node.
+	var keys signer.Keys
+	if o.SignerSocket != "" {
+		keys, err = signer.Dial(ctx, o.SignerSocket)
+	} else {
+		keys, err = signer.NewLocal(signer.Plain(filepath.Join(dir, "keys")), time.Now())
+	}
 	if err != nil {
-		return err
+		return fmt.Errorf("servernode: the keys: %w", err)
 	}
 	// The TLS identity (ADR-0048): short-lived TLS keys for the clients that check the chain; the self-signed
 	// certificate of the node key for older clients and as the client certificate between the nodes.

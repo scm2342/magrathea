@@ -1,0 +1,270 @@
+package signer
+
+import (
+	"context"
+	"crypto/ed25519"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"sync"
+	"time"
+
+	"connectrpc.com/connect"
+	signerv1 "github.com/scm2342/magrathea/gen/magrathea/signer/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/signer/v1/signerv1connect"
+	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/sign"
+)
+
+// service is the SignerService of the signer process: Local with an issue log.
+type service struct {
+	l       *Local
+	logFile string
+	mu      sync.Mutex
+}
+
+// Serve answers on the Unix socket path with the keys of l until ctx ends; each certificate goes into the issue
+// log logFile (JSON lines). ready is called when the socket listens (its mode is 0660: the group of the socket
+// directory gives the access, the unit sets it).
+func Serve(ctx context.Context, path string, l *Local, logFile string, ready func()) error {
+	_ = os.Remove(path)
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		return err
+	}
+	if err := os.Chmod(path, 0o660); err != nil {
+		ln.Close()
+		return err
+	}
+	mux := http.NewServeMux()
+	mux.Handle(signerv1connect.NewSignerServiceHandler(&service{l: l, logFile: logFile}))
+	hs := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		<-ctx.Done()
+		_ = hs.Close()
+	}()
+	if ready != nil {
+		ready()
+	}
+	if err := hs.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+func invalid(err error) error { return connect.NewError(connect.CodeInvalidArgument, err) }
+
+func (s *service) Info(context.Context, *connect.Request[signerv1.InfoRequest]) (*connect.Response[signerv1.InfoResponse], error) {
+	return connect.NewResponse(&signerv1.InfoResponse{NodePubkey: s.l.NodePublic(), VotePubkey: s.l.VotePublic()}), nil
+}
+
+func (s *service) signer(k signerv1.Key) (sign.Signer, error) {
+	switch k {
+	case signerv1.Key_KEY_NODE:
+		return s.l.Node(), nil
+	case signerv1.Key_KEY_VOTE:
+		if v := s.l.Vote(); v != nil {
+			return v, nil
+		}
+	case signerv1.Key_KEY_NEXT_NODE, signerv1.Key_KEY_NEXT_VOTE:
+		n, v, err := s.l.NextKeys(false)
+		if err != nil {
+			return nil, err
+		}
+		if k == signerv1.Key_KEY_NEXT_NODE && n != nil {
+			return n, nil
+		}
+		if k == signerv1.Key_KEY_NEXT_VOTE && v != nil {
+			return v, nil
+		}
+	}
+	return nil, invalid(fmt.Errorf("signer: no key %s", k))
+}
+
+func (s *service) Sign(_ context.Context, r *connect.Request[signerv1.SignRequest]) (*connect.Response[signerv1.SignResponse], error) {
+	sg, err := s.signer(r.Msg.GetKey())
+	if err != nil {
+		return nil, err
+	}
+	sig, err := sg.Sign(r.Msg.GetMessage())
+	if err != nil {
+		return nil, connect.NewError(connect.CodePermissionDenied, err)
+	}
+	return connect.NewResponse(&signerv1.SignResponse{Signature: sig}), nil
+}
+
+func (s *service) Handshake(_ context.Context, r *connect.Request[signerv1.HandshakeRequest]) (*connect.Response[signerv1.HandshakeResponse], error) {
+	sig, err := s.l.Handshake().Sign(nil, r.Msg.GetMessage(), nil)
+	if err != nil {
+		return nil, connect.NewError(connect.CodePermissionDenied, err)
+	}
+	return connect.NewResponse(&signerv1.HandshakeResponse{Signature: sig}), nil
+}
+
+func (s *service) TLSSelf(_ context.Context, r *connect.Request[signerv1.TLSSelfRequest]) (*connect.Response[signerv1.TLSSelfResponse], error) {
+	c, err := s.l.CertKeys().Self(r.Msg.GetName(), time.UnixMilli(r.Msg.GetNowMs()))
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&signerv1.TLSSelfResponse{Certificate: c.Certificate[0]}), nil
+}
+
+func (s *service) TLSLeaf(_ context.Context, r *connect.Request[signerv1.TLSLeafRequest]) (*connect.Response[signerv1.TLSLeafResponse], error) {
+	if len(r.Msg.GetTlsPubkey()) != ed25519.PublicKeySize {
+		return nil, invalid(errors.New("signer: the TLS key is not Ed25519"))
+	}
+	der, err := s.l.CertKeys().Leaf(r.Msg.GetTlsPubkey(), r.Msg.GetName(), time.UnixMilli(r.Msg.GetNotBeforeMs()),
+		time.UnixMilli(r.Msg.GetNotAfterMs()))
+	if err != nil {
+		return nil, invalid(err)
+	}
+	return connect.NewResponse(&signerv1.TLSLeafResponse{Certificate: der}), nil
+}
+
+func (s *service) TLSCross(_ context.Context, r *connect.Request[signerv1.TLSCrossRequest]) (*connect.Response[signerv1.TLSCrossResponse], error) {
+	cross, prev, err := s.l.CertKeys().Cross(r.Msg.GetName(), time.UnixMilli(r.Msg.GetNowMs()))
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&signerv1.TLSCrossResponse{Cross: cross, Previous: prev}), nil
+}
+
+func caPEM(ca pki.Issuer) ([]byte, error) {
+	if ca == nil {
+		return nil, nil
+	}
+	return ca.Certificate().MarshalPEM()
+}
+
+func (s *service) CurrentCA(context.Context, *connect.Request[signerv1.CurrentCARequest]) (*connect.Response[signerv1.CurrentCAResponse], error) {
+	ca, err := s.l.CurrentCA()
+	if err != nil {
+		return nil, err
+	}
+	b, err := caPEM(ca)
+	return connect.NewResponse(&signerv1.CurrentCAResponse{Certificate: b}), err
+}
+
+func (s *service) SyncCAs(_ context.Context, r *connect.Request[signerv1.SyncCAsRequest]) (*connect.Response[signerv1.SyncCAsResponse], error) {
+	cur, next, moved, err := s.l.SyncCAs(r.Msg.GetCurrent(), r.Msg.GetNext())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+	}
+	out := &signerv1.SyncCAsResponse{Moved: moved}
+	if out.Current, err = caPEM(cur); err != nil {
+		return nil, err
+	}
+	if out.Next, err = caPEM(next); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(out), nil
+}
+
+func (s *service) ProposedCA(_ context.Context, r *connect.Request[signerv1.ProposedCARequest]) (*connect.Response[signerv1.ProposedCAResponse], error) {
+	ca, err := s.l.ProposedCA(r.Msg.GetName(), time.Duration(r.Msg.GetLifetimeMs())*time.Millisecond,
+		time.UnixMilli(r.Msg.GetNowMs()))
+	if err != nil {
+		return nil, err
+	}
+	b, err := caPEM(ca)
+	return connect.NewResponse(&signerv1.ProposedCAResponse{Certificate: b}), err
+}
+
+func prefixes(in []string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, p := range in {
+		n, err := netip.ParsePrefix(p)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+// issued is one line of the issue log of the signer.
+type issued struct {
+	TimeMs      int64    `json:"time_ms"`
+	CA          string   `json:"ca"`
+	Fingerprint string   `json:"fingerprint"`
+	Name        string   `json:"name"`
+	Groups      []string `json:"groups"`
+	NotAfterMs  int64    `json:"not_after_ms"`
+}
+
+func (s *service) Issue(_ context.Context, r *connect.Request[signerv1.IssueRequest]) (*connect.Response[signerv1.IssueResponse], error) {
+	ca, err := s.l.caByFingerprint(string(r.Msg.GetCaFingerprint()))
+	if err != nil {
+		return nil, err
+	}
+	if ca == nil {
+		return nil, invalid(errors.New("signer: no CA with this fingerprint"))
+	}
+	nets, err := prefixes(r.Msg.GetNetworks())
+	if err != nil {
+		return nil, invalid(err)
+	}
+	unsafe, err := prefixes(r.Msg.GetUnsafeNetworks())
+	if err != nil {
+		return nil, invalid(err)
+	}
+	now := time.UnixMilli(r.Msg.GetNowMs())
+	c, err := ca.Issue(pki.HostCertRequest{Name: r.Msg.GetName(), Networks: nets, UnsafeNetworks: unsafe,
+		Groups: r.Msg.GetGroups(), PublicKey: r.Msg.GetPublicKey(),
+		Lifetime: time.Duration(r.Msg.GetLifetimeMs()) * time.Millisecond}, now)
+	if err != nil {
+		return nil, invalid(err)
+	}
+	fp, err := c.Fingerprint()
+	if err != nil {
+		return nil, err
+	}
+	// The issue log first: a certificate that is not in it does not leave the signer.
+	line, err := json.Marshal(issued{TimeMs: now.UnixMilli(), CA: string(r.Msg.GetCaFingerprint()), Fingerprint: fp,
+		Name: c.Name(), Groups: c.Groups(), NotAfterMs: c.NotAfter().UnixMilli()})
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	f, err := os.OpenFile(s.logFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err == nil {
+		_, err = f.Write(append(line, '\n'))
+		if err == nil {
+			err = f.Sync()
+		}
+		_ = f.Close()
+	}
+	s.mu.Unlock()
+	if err != nil {
+		return nil, fmt.Errorf("signer: the issue log: %w", err)
+	}
+	pemBytes, err := c.MarshalPEM()
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&signerv1.IssueResponse{Certificate: pemBytes}), nil
+}
+
+func (s *service) NextKeys(_ context.Context, r *connect.Request[signerv1.NextKeysRequest]) (*connect.Response[signerv1.NextKeysResponse], error) {
+	n, v, err := s.l.NextKeys(r.Msg.GetCreate())
+	if err != nil {
+		return nil, err
+	}
+	out := &signerv1.NextKeysResponse{}
+	if n != nil {
+		out.NodePubkey, out.VotePubkey = n.Public().Key, v.Public().Key
+	}
+	return connect.NewResponse(out), nil
+}
+
+func (s *service) SyncKeys(_ context.Context, r *connect.Request[signerv1.SyncKeysRequest]) (*connect.Response[signerv1.SyncKeysResponse], error) {
+	switched, err := s.l.SyncKeys(r.Msg.GetApiPubkey(), r.Msg.GetVotePubkey(), time.UnixMilli(r.Msg.GetNowMs()))
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&signerv1.SyncKeysResponse{Switched: switched}), nil
+}

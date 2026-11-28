@@ -1,0 +1,153 @@
+syntax = "proto3";
+
+// The signer process of a server node (ADR-0049, F12 of the security review): it has the keys of the node and
+// answers only on a Unix socket that the user of `magrathea server` can use. It signs only the fixed purposes of
+// each key and makes the certificates itself.
+package magrathea.signer.v1;
+
+option go_package = "github.com/scm2342/magrathea/gen/magrathea/signer/v1;signerv1";
+
+service SignerService {
+  // The public keys of the node.
+  rpc Info(InfoRequest) returns (InfoResponse);
+  // A signature of a key; the purpose of the message must be one of the key.
+  rpc Sign(SignRequest) returns (SignResponse);
+  // A signature of the node key over the content of a TLS 1.3 CertificateVerify.
+  rpc Handshake(HandshakeRequest) returns (HandshakeResponse);
+  // The certificates of the identity key (ADR-0048).
+  rpc TLSSelf(TLSSelfRequest) returns (TLSSelfResponse);
+  rpc TLSLeaf(TLSLeafRequest) returns (TLSLeafResponse);
+  rpc TLSCross(TLSCrossRequest) returns (TLSCrossResponse);
+  // The CAs (ADR-0047): the current one from the files, the move to the CAs of the manifest, a proposed one.
+  rpc CurrentCA(CurrentCARequest) returns (CurrentCAResponse);
+  rpc SyncCAs(SyncCAsRequest) returns (SyncCAsResponse);
+  rpc ProposedCA(ProposedCARequest) returns (ProposedCAResponse);
+  // A host certificate of the CA with the fingerprint; the signer writes it into its issue log.
+  rpc Issue(IssueRequest) returns (IssueResponse);
+  // The next keys of a rotation (F11c) and the switch to them.
+  rpc NextKeys(NextKeysRequest) returns (NextKeysResponse);
+  rpc SyncKeys(SyncKeysRequest) returns (SyncKeysResponse);
+}
+
+enum Key {
+  KEY_UNSPECIFIED = 0;
+  KEY_NODE = 1;
+  KEY_VOTE = 2;
+  KEY_NEXT_NODE = 3;
+  KEY_NEXT_VOTE = 4;
+}
+
+message InfoRequest {}
+
+message InfoResponse {
+  bytes node_pubkey = 1;
+  bytes vote_pubkey = 2; // empty: none
+}
+
+message SignRequest {
+  Key key = 1;
+  bytes message = 2; // sign.Message: the prefix of the purpose and the body
+}
+
+message SignResponse {
+  bytes signature = 1;
+}
+
+message HandshakeRequest {
+  bytes message = 1;
+}
+
+message HandshakeResponse {
+  bytes signature = 1;
+}
+
+message TLSSelfRequest {
+  string name = 1;
+  int64 now_ms = 2;
+}
+
+message TLSSelfResponse {
+  bytes certificate = 1; // DER
+}
+
+message TLSLeafRequest {
+  bytes tls_pubkey = 1; // Ed25519
+  string name = 2;
+  int64 not_before_ms = 3;
+  int64 not_after_ms = 4;
+}
+
+message TLSLeafResponse {
+  bytes certificate = 1; // DER
+}
+
+message TLSCrossRequest {
+  string name = 1;
+  int64 now_ms = 2;
+}
+
+message TLSCrossResponse {
+  bytes cross = 1; // DER; empty: no previous key
+  bytes previous = 2; // DER
+}
+
+message CurrentCARequest {}
+
+message CurrentCAResponse {
+  bytes certificate = 1; // Nebula PEM
+}
+
+message SyncCAsRequest {
+  bytes current = 1; // the CAs of the node in the manifest (PEM)
+  bytes next = 2;
+}
+
+message SyncCAsResponse {
+  bytes current = 1;
+  bytes next = 2; // empty: none
+  repeated string moved = 3; // for the log
+}
+
+message ProposedCARequest {
+  string name = 1;
+  int64 lifetime_ms = 2;
+  int64 now_ms = 3;
+}
+
+message ProposedCAResponse {
+  bytes certificate = 1; // Nebula PEM
+}
+
+message IssueRequest {
+  bytes ca_fingerprint = 1; // hex text of the Nebula fingerprint
+  string name = 2;
+  repeated string networks = 3; // netip prefixes
+  repeated string unsafe_networks = 4;
+  repeated string groups = 5;
+  bytes public_key = 6; // X25519
+  int64 lifetime_ms = 7;
+  int64 now_ms = 8;
+}
+
+message IssueResponse {
+  bytes certificate = 1; // Nebula PEM
+}
+
+message NextKeysRequest {
+  bool create = 1;
+}
+
+message NextKeysResponse {
+  bytes node_pubkey = 1; // empty: no next keys
+  bytes vote_pubkey = 2;
+}
+
+message SyncKeysRequest {
+  bytes api_pubkey = 1; // the keys of the node in the manifest
+  bytes vote_pubkey = 2;
+  int64 now_ms = 3;
+}
+
+message SyncKeysResponse {
+  bool switched = 1;
+}

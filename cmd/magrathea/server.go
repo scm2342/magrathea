@@ -183,6 +183,8 @@ func serverRun(fs *flag.FlagSet, x cmdIO) func() int {
 	dir := fs.String("dir", defaultServerDir, "data `dir`ectory of the node")
 	logFlags := addLogFlags(fs)
 	metrics := fs.String("metrics-listen", "127.0.0.1:9464", "address of /metrics, /healthz and /readyz (empty: none)")
+	signerSocket := fs.String("signer-socket", "", "the socket of magrathea signer, which has the keys (ADR-0049); "+
+		"empty: the key files of the node")
 	auditSyslog := fs.String("audit-syslog", "", "send the audit events of this node to syslog (RFC 5424): "+
 		"tls://host:port[?ca=<file>], or tcp://, udp:// to the loopback, or unix:///dev/log")
 	tokenFile := fs.String("metrics-token-file", "", "`file` with a bearer token that /metrics needs")
@@ -202,7 +204,7 @@ func serverRun(fs *flag.FlagSet, x cmdIO) func() int {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		server.Version = Version
-		o := servernode.RunOptions{Logger: log, MetricsListen: *metrics, AuditSyslog: *auditSyslog,
+		o := servernode.RunOptions{Logger: log, MetricsListen: *metrics, AuditSyslog: *auditSyslog, SignerSocket: *signerSocket,
 			MetricsToken: token, NoDNS: !*dns, DNSPort: *dnsPort}
 		if err := testCAOptions(&o); err != nil {
 			log.Error("test options", "error", err)

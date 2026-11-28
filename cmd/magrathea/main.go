@@ -57,6 +57,7 @@ func commands() *command {
 	root.subs = []*command{
 		leaf("nebula", func(fs *flag.FlagSet, _ cmdIO) func() int { return nebularun.Setup(fs, nebulaVersion) }),
 		serverCommand(),
+		leaf("signer", signerMain),
 		{name: "join", setup: joinMain, args: argFile},
 		{name: "agent", setup: agentMain, values: logValues},
 		adminCommand(),
@@ -113,6 +114,7 @@ Installation with systemd:
 Commands:
   nebula    run the Nebula data plane (-config <file>), or control it (-config <file> ctl <command>)
   server    init: make a network with this node; run: run the node
+  signer    the process with the keys of a server node (ADR-0049): its socket for magrathea server run -signer-socket
   join      enroll this device with a join file, MGJ1 text or join link
   agent     run the agent of this device
   admin     administration with the key of this device (tokens, profiles, devices, policy); needs a login
