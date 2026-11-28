@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -20,7 +21,6 @@ import (
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
-	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -217,20 +217,30 @@ func (a *authService) checkFactors(ctx context.Context, userID, password, totpCo
 	return auth, nil
 }
 
+// logUser is the user in the operational log (F36 of the security review): the user ID of a known user, never a
+// login that a device typed (a user can type the password into the field of the login). The audit log keeps its
+// fields (F32: an unknown login is not copied there either).
+func logUser(userKey string) string {
+	if strings.HasPrefix(userKey, "login:") {
+		return "(unknown login)"
+	}
+	return userKey
+}
+
 // limited runs check (a check of the credentials of a user) under the rate limits of plans/02: increasing delays
 // for each user and each source address, no lockout, and a warning at many failures.
 func (a *authService) limited(ctx context.Context, userKey, source string, check func() ([]string, error)) ([]string, error) {
 	l := a.s.limits
 	at, err := beginAttempt(a.s.cfg.Now, backoffKey{l.loginSource, source}, backoffKey{l.loginUser, userKey})
 	if err != nil {
-		a.s.log.Info("login delayed", "user", userKey, "source", source, "device", deviceFrom(ctx).id)
+		a.s.log.Info("login delayed", "user", logUser(userKey), "source", source, "device", deviceFrom(ctx).id)
 		a.s.metrics.limited.WithLabelValues("login").Inc()
 		a.s.metrics.logins.WithLabelValues("rate_limited").Inc()
 		return nil, err
 	}
 	auth, err := check()
 	if n := at.end(err, errors.Is(err, errLogin)); n > 0 && l.cfg.AlertFailures > 0 && n%l.cfg.AlertFailures == 0 {
-		a.s.log.Warn("alert: many failed logins", "user", userKey, "source", source, "device", deviceFrom(ctx).id,
+		a.s.log.Warn("alert: many failed logins", "user", logUser(userKey), "source", source, "device", deviceFrom(ctx).id,
 			"failures", n)
 		a.s.metrics.alerts.WithLabelValues("login_failures").Inc()
 		a.s.audit(ctx, userKey, auditAlertLogins, deviceFrom(ctx).id, map[string]any{"source": source, "failures": n})
@@ -300,7 +310,7 @@ func (a *authService) Login(ctx context.Context, req *connect.Request[apiv1.Logi
 	}
 	auth, err := a.limited(ctx, userKey, sourceKey(req.Peer().Addr), check)
 	if err != nil {
-		a.s.log.Info("login failed", "login", textsafe.Clean(login), "device", d.id)
+		a.s.log.Info("login failed", "user", logUser(userKey), "device", d.id)
 		if connect.CodeOf(err) != connect.CodeResourceExhausted { // a delayed attempt is not a check
 			a.s.audit(ctx, actor, auditLoginFailed, d.id, map[string]any{"source": req.Peer().Addr, "error": errText(err)})
 		}
@@ -317,7 +327,7 @@ func (a *authService) Login(ctx context.Context, req *connect.Request[apiv1.Logi
 	if err != nil {
 		return nil, err
 	}
-	a.s.log.Info("login", "user", userID, "device", d.id, "os_user", d.osUser, "session", id)
+	a.s.log.Info("login", "user", userID, "device", d.id, "session", id) // the operating-system user: in the audit log
 	a.s.audit(ctx, userID, auditLogin, id, map[string]any{"device": d.id, "os_user": d.osUser, "source": req.Peer().Addr,
 		"factors": auth})
 	return connect.NewResponse(&apiv1.LoginResponse{Session: signed}), nil
