@@ -167,6 +167,7 @@ message Operation {
     ApproveCARotation approve_ca_rotation = 44; // release 0.14 (F11, ADR-0047): the offline root signs a rotation
     RequestNodeKeys request_node_keys = 45; // release 0.14 (F11c, ADR-0048): a node makes new keys
     ApproveNodeKeys approve_node_keys = 46; // release 0.14 (F11c, ADR-0048): the offline root signs new keys
+    SetBackupRecipients set_backup_recipients = 47; // release 0.14 (ADR-0046): the age recipients of the backups
   }
 }
 
@@ -606,6 +607,11 @@ message SignCARotation {
 message ApproveCARotation {
   string node_id = 1;
   magrathea.sign.v1.Signed manifest = 2;
+}
+
+// The age recipients of the encrypted backups of the state (ADR-0046): X25519 recipients ("age1..."), 1 to 8.
+message SetBackupRecipients {
+  repeated string recipients = 1;
 }
 
 // An admin asks a server node for new keys (F11c, ADR-0048).

@@ -360,7 +360,7 @@ CREATE TABLE networks (
 			CHECK (voter_management IN ('manual', 'automatic')), voter_target INTEGER NOT NULL DEFAULT 3 CHECK (voter_target IN (3, 5)), max_replica_staleness_ms INTEGER NOT NULL DEFAULT 0
 			CHECK (max_replica_staleness_ms = -1 OR max_replica_staleness_ms = 0 OR max_replica_staleness_ms >= 3600000), otlp_endpoint TEXT NOT NULL DEFAULT '', unmanaged_max_lifetime_ms INTEGER NOT NULL DEFAULT 0
 			CHECK (unmanaged_max_lifetime_ms >= 0), node_routing INTEGER NOT NULL DEFAULT 0 CHECK (node_routing IN (0, 1)), step_up_critical TEXT NOT NULL DEFAULT 'any' CHECK (step_up_critical IN ('any', 'webauthn', 'webauthn-high')), step_up_each_change INTEGER NOT NULL DEFAULT 0 CHECK (step_up_each_change IN (0, 1)), audit_retention_ms INTEGER NOT NULL DEFAULT 31536000000
-			CHECK (audit_retention_ms >= 2592000000)) STRICT;
+			CHECK (audit_retention_ms >= 2592000000), backup_recipients TEXT NOT NULL DEFAULT '') STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (

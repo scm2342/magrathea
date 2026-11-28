@@ -648,6 +648,11 @@ var stateMigrations = []Migration{
 			signed  BLOB NOT NULL -- sign.v1.Signed NodeCert of the offline root for the current node key
 		) STRICT`,
 	)},
+	// Release 0.14 (group E of the security review, ADR-0046): the age recipients of the encrypted backups, one
+	// for each line; empty: no backup.
+	{Version: 24, Name: "backup recipients", Up: execAll(
+		`ALTER TABLE networks ADD COLUMN backup_recipients TEXT NOT NULL DEFAULT ''`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).
