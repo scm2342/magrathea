@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -83,6 +84,9 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   policy show
   audit list [-since 24h]  the replicated audit events (the newest some seconds later)
   audit retention <days>   keep the audit events for this time (at least 30, default 365; less than 365: high)
+  backup -out <file>       an encrypted backup of the state (an owner with a step-up; ADR-0046)
+  backup recipients <age1...> [...]
+                           the age recipients of the backups (1 to 8; critical)
   dns record list                     the admin records of the overlay zone
   dns record add -name <name> -type A|AAAA|CNAME -value <value> [-ttl 300]
                                       <name> is relative to the zone (gitlab → gitlab.<zone>)
@@ -214,6 +218,8 @@ func adminLeaves() []adminLeaf {
 		{path: "rollout continue", setup: adminRolloutContinue},
 		{path: "audit list", setup: adminAuditList},
 		{path: "audit retention", setup: adminAuditRetention},
+		{path: "backup", setup: adminBackup},
+		{path: "backup recipients", setup: adminBackupRecipients},
 		{path: "auth show", setup: adminAuthShow},
 		{path: "auth methods", setup: adminAuthMethods, words: []string{"password", "totp", "recovery", "webauthn"}},
 		{path: "auth step-up-critical", setup: adminAuthStepUpCritical, words: []string{"any", "webauthn", "webauthn-high"}},
@@ -730,6 +736,49 @@ func adminAuditRetention(noun, verb string) func(fs *flag.FlagSet, st *clientCtx
 			}
 			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(&raftv1.SetAuditRetention{
 				RetentionMs: int64(days) * 24 * time.Hour.Milliseconds()})))
+		}
+	}
+}
+
+// adminBackup is admin backup (ADR-0046).
+func adminBackup(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		out := fs.String("out", "", "the `file` of the encrypted backup (it must not exist)")
+		return func() error {
+			if fs.NArg() != 0 || *out == "" {
+				return errUsage
+			}
+			r, err := st.c.Backup(st.ctx)
+			if err != nil {
+				return err
+			}
+			f, err := os.OpenFile(*out, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+			if err != nil {
+				return err
+			}
+			if _, err := f.Write(r.GetBackup()); err != nil {
+				f.Close()
+				return err
+			}
+			if err := f.Close(); err != nil {
+				return err
+			}
+			fmt.Fprintf(x.stdout, "Wrote %s: the state up to entry %d (checkpoint %d) of node %s, encrypted to the backup "+
+				"recipients.\nA restore: magrathea server recover -from-backup %s on a new host.\n", *out, r.GetLastIndex(),
+				r.GetCheckpointIndex(), r.GetNodeId(), filepath.Base(*out))
+			return nil
+		}
+	}
+}
+
+// adminBackupRecipients is admin backup recipients (operation 47).
+func adminBackupRecipients(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			if fs.NArg() == 0 {
+				return errUsage
+			}
+			return appliedTo(x.stdout)(st.c.SetBackupRecipients(st.ctx, fs.Args()))
 		}
 	}
 }

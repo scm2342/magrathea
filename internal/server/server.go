@@ -22,6 +22,7 @@ import (
 	"connectrpc.com/otelconnect"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	backupv1 "github.com/scm2342/magrathea/gen/magrathea/backup/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
@@ -92,6 +93,8 @@ type Server struct {
 	log      *slog.Logger
 	// freshness is the source of the newest freshness statement (SetFreshness; nil: none).
 	freshness atomic.Pointer[func() *signv1.Signed]
+	// backup: the source of the backups (SetBackup, ADR-0046; nil: none).
+	backup atomic.Pointer[func(ctx context.Context) (*backupv1.Backup, error)]
 	// cas: the CAs of this node (SetCAs; nil: only cfg.CA).
 	cas atomic.Pointer[caSet]
 	// pruned is the time of the last freshness statement that PruneAudit submitted.

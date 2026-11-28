@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+// The encrypted backup of the replicated state (ADR-0046): the newest checkpoint of ADR-0042 with the attestations
+// of the voters, and the Raft entries after it. The file is this message, encrypted with age to the recipients
+// of the network.
+package magrathea.backup.v1;
+
+import "magrathea/sign/v1/sign.proto";
+
+option go_package = "github.com/scm2342/magrathea/gen/magrathea/backup/v1;backupv1";
+
+message Backup {
+  uint32 version = 1; // 1
+  bytes network_fingerprint = 2;
+  string node_id = 3; // the node that made it
+  int64 created_ms = 4;
+  uint64 checkpoint_index = 5;
+  bytes state_hash = 6; // of the checkpoint
+  repeated magrathea.sign.v1.Signed attestations = 7; // of the voters of the manifest of the checkpoint
+  bytes snapshot = 8; // the snapshot format of ADR-0042: the checkpoint and the entries after it
+  uint64 last_index = 9; // the index of the last entry
+}

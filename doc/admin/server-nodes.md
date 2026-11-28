@@ -255,6 +255,21 @@ Each node checks the certificates of the other nodes: their groups and lifetimes
 certificates that it sees in its tunnels against the issue logs. A difference shows in `node list` as
 "Certificate anomaly". Examine the node that issued the certificate.
 
+## Backup
+
+From release 0.14 (ADR-0046), an owner can make an encrypted backup of the replicated state. First set the age
+recipients (risk critical: a holder of a recipient key can read the whole state, also the credentials):
+
+```sh
+age-keygen -o backup-key.txt                       # on an offline machine; keep the key offline
+magrathea admin backup recipients age1...          # 1 to 8 recipients
+magrathea admin backup -out state-2026-11-28.age   # an owner, with a step-up
+```
+
+The backup has the newest checkpoint of the state with the attestations of the voters, and the entries after
+it; it has no keys of the nodes. The audit log has each backup. The restore on a new host (`magrathea server recover
+-from-backup`) follows in a later step of release 0.14.
+
 ## Recovery
 
 When the quorum is lost permanently (for example, 2 of 3 voters are destroyed), stop the node with the newest data

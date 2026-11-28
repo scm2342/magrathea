@@ -581,3 +581,28 @@ func forgeCheckpoint(t *testing.T, snap []byte) []byte {
 	out = append(out, b...)
 	return append(out, rest...)
 }
+
+// TestBackupSnapshot (ADR-0046): the backup has the newest checkpoint, its state hash, and the entries after it.
+func TestBackupSnapshot(t *testing.T) {
+	testCheckpointEvery = 4
+	defer func() { testCheckpointEvery = 0 }()
+	n := mustStart(t, t.TempDir(), true, nil)
+	defer n.stop(t)
+	if _, _, _, _, err := n.BackupSnapshot(); err == nil {
+		t.Fatal("a backup without a checkpoint")
+	}
+	for i := 0; i < 10; i++ {
+		n.apply(t, junk(i))
+	}
+	cp, h, last, snap, err := n.BackupSnapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cp == 0 || cp > last || last != applied(t, n.db) || !bytes.HasPrefix(snap, snapshotMagic) {
+		t.Fatalf("checkpoint %d, last %d (applied %d), %d bytes", cp, last, applied(t, n.db), len(snap))
+	}
+	b, _ := os.ReadFile(filepath.Join(n.dir, "raft", "checkpoints", fmt.Sprintf("checkpoint-%020d.db.hash", cp)))
+	if hex.EncodeToString(h[:]) != strings.TrimSpace(string(b)) {
+		t.Errorf("state hash %x, file %s", h, b)
+	}
+}

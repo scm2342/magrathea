@@ -13,11 +13,13 @@ package raftnode
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -363,6 +365,50 @@ func Recover(cfg Config) error {
 		return fmt.Errorf("raftnode: recover: %w", err)
 	}
 	return nil
+}
+
+// BackupSnapshot returns the data of a backup (ADR-0046): the newest checkpoint (its index and state hash), the
+// index of the last applied entry, and the snapshot of ADR-0042 (the checkpoint and the entries after it).
+func (n *Node) BackupSnapshot() (checkpoint uint64, stateHash [32]byte, last uint64, snap []byte, err error) {
+	a := n.adapter
+	applied, _, err := a.fsm.AppliedIndex(context.Background())
+	if err != nil {
+		return 0, stateHash, 0, nil, err
+	}
+	cps, err := a.checkpoints()
+	if err != nil {
+		return 0, stateHash, 0, nil, err
+	}
+	for _, i := range cps {
+		if i <= applied {
+			checkpoint = i
+		}
+	}
+	if checkpoint == 0 {
+		return 0, stateHash, 0, nil, errors.New("raftnode: no checkpoint of the state yet (try again later)")
+	}
+	b, err := os.ReadFile(a.checkpointFile(checkpoint) + ".hash")
+	if err != nil {
+		return 0, stateHash, 0, nil, err
+	}
+	h, err := hex.DecodeString(strings.TrimSpace(string(b)))
+	if err != nil || len(h) != 32 {
+		return 0, stateHash, 0, nil, fmt.Errorf("raftnode: the state hash of checkpoint %d", checkpoint)
+	}
+	copy(stateHash[:], h)
+	f, err := os.CreateTemp(a.tmpDir, "backup-*.snap")
+	if err != nil {
+		return 0, stateHash, 0, nil, err
+	}
+	path := f.Name()
+	f.Close()
+	os.Remove(path)
+	defer os.Remove(path)
+	if err := a.writeSnapshot(path, applied); err != nil {
+		return 0, stateHash, 0, nil, err
+	}
+	snap, err = os.ReadFile(path)
+	return checkpoint, stateHash, applied, snap, err
 }
 
 // waitApplied waits until this node applied the entry at index (read your write after a forwarded Apply: the

@@ -39,6 +39,7 @@ import (
 	"github.com/hashicorp/raft"
 	"github.com/prometheus/client_golang/prometheus"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	backupv1 "github.com/scm2342/magrathea/gen/magrathea/backup/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/attest"
@@ -742,6 +743,8 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 		},
 		Ask: dialer.Freshness, Now: time.Now, Log: log}
 	rt.srv.SetFreshness(fresh.Get)
+	// The backups of the state (ADR-0046).
+	rt.srv.SetBackup(func(ctx context.Context) (*backupv1.Backup, error) { return rt.makeBackup(ctx, dialer) })
 	wg.Go(func() { mux.ServeFresh(bctx, fresh.AnswerRaw) })
 	wg.Go(func() { fresh.Run(bctx) })
 	// A follower forwards writes to the leader; the leader answers them (the FSM checks the signatures on each node).

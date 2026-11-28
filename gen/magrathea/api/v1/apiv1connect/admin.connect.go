@@ -73,6 +73,8 @@ const (
 	// AdminServiceRevokeDeviceLocalProcedure is the fully-qualified name of the AdminService's
 	// RevokeDeviceLocal RPC.
 	AdminServiceRevokeDeviceLocalProcedure = "/magrathea.api.v1.AdminService/RevokeDeviceLocal"
+	// AdminServiceBackupProcedure is the fully-qualified name of the AdminService's Backup RPC.
+	AdminServiceBackupProcedure = "/magrathea.api.v1.AdminService/Backup"
 	// AdminServiceGetRolloutProcedure is the fully-qualified name of the AdminService's GetRollout RPC.
 	AdminServiceGetRolloutProcedure = "/magrathea.api.v1.AdminService/GetRollout"
 	// AdminServiceListNodesProcedure is the fully-qualified name of the AdminService's ListNodes RPC.
@@ -107,6 +109,8 @@ type AdminServiceClient interface {
 	// statement (raft.v1.LocalRevocation, purpose "revoke-local") to the cluster when quorum returns. Owners and
 	// admins, with a step-up.
 	RevokeDeviceLocal(context.Context, *connect.Request[v1.RevokeDeviceLocalRequest]) (*connect.Response[v1.RevokeDeviceLocalResponse], error)
+	// An encrypted backup of the replicated state (ADR-0046): an owner with a step-up.
+	Backup(context.Context, *connect.Request[v1.BackupRequest]) (*connect.Response[v1.BackupResponse], error)
 	// The staged rollout of a large change (plans/08 G7).
 	GetRollout(context.Context, *connect.Request[v1.GetRolloutRequest]) (*connect.Response[v1.GetRolloutResponse], error)
 	// The server nodes: the state and the Raft membership (plans/23).
@@ -211,6 +215,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("RevokeDeviceLocal")),
 			connect.WithClientOptions(opts...),
 		),
+		backup: connect.NewClient[v1.BackupRequest, v1.BackupResponse](
+			httpClient,
+			baseURL+AdminServiceBackupProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("Backup")),
+			connect.WithClientOptions(opts...),
+		),
 		getRollout: connect.NewClient[v1.GetRolloutRequest, v1.GetRolloutResponse](
 			httpClient,
 			baseURL+AdminServiceGetRolloutProcedure,
@@ -248,6 +258,7 @@ type adminServiceClient struct {
 	issueUnmanagedCertificate *connect.Client[v1.IssueUnmanagedCertificateRequest, v1.IssueUnmanagedCertificateResponse]
 	explainReachability       *connect.Client[v1.ExplainReachabilityRequest, v1.ExplainReachabilityResponse]
 	revokeDeviceLocal         *connect.Client[v1.RevokeDeviceLocalRequest, v1.RevokeDeviceLocalResponse]
+	backup                    *connect.Client[v1.BackupRequest, v1.BackupResponse]
 	getRollout                *connect.Client[v1.GetRolloutRequest, v1.GetRolloutResponse]
 	listNodes                 *connect.Client[v1.ListNodesRequest, v1.ListNodesResponse]
 	makeJoinDescriptor        *connect.Client[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse]
@@ -323,6 +334,11 @@ func (c *adminServiceClient) RevokeDeviceLocal(ctx context.Context, req *connect
 	return c.revokeDeviceLocal.CallUnary(ctx, req)
 }
 
+// Backup calls magrathea.api.v1.AdminService.Backup.
+func (c *adminServiceClient) Backup(ctx context.Context, req *connect.Request[v1.BackupRequest]) (*connect.Response[v1.BackupResponse], error) {
+	return c.backup.CallUnary(ctx, req)
+}
+
 // GetRollout calls magrathea.api.v1.AdminService.GetRollout.
 func (c *adminServiceClient) GetRollout(ctx context.Context, req *connect.Request[v1.GetRolloutRequest]) (*connect.Response[v1.GetRolloutResponse], error) {
 	return c.getRollout.CallUnary(ctx, req)
@@ -363,6 +379,8 @@ type AdminServiceHandler interface {
 	// statement (raft.v1.LocalRevocation, purpose "revoke-local") to the cluster when quorum returns. Owners and
 	// admins, with a step-up.
 	RevokeDeviceLocal(context.Context, *connect.Request[v1.RevokeDeviceLocalRequest]) (*connect.Response[v1.RevokeDeviceLocalResponse], error)
+	// An encrypted backup of the replicated state (ADR-0046): an owner with a step-up.
+	Backup(context.Context, *connect.Request[v1.BackupRequest]) (*connect.Response[v1.BackupResponse], error)
 	// The staged rollout of a large change (plans/08 G7).
 	GetRollout(context.Context, *connect.Request[v1.GetRolloutRequest]) (*connect.Response[v1.GetRolloutResponse], error)
 	// The server nodes: the state and the Raft membership (plans/23).
@@ -463,6 +481,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("RevokeDeviceLocal")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceBackupHandler := connect.NewUnaryHandler(
+		AdminServiceBackupProcedure,
+		svc.Backup,
+		connect.WithSchema(adminServiceMethods.ByName("Backup")),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminServiceGetRolloutHandler := connect.NewUnaryHandler(
 		AdminServiceGetRolloutProcedure,
 		svc.GetRollout,
@@ -511,6 +535,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceExplainReachabilityHandler.ServeHTTP(w, r)
 		case AdminServiceRevokeDeviceLocalProcedure:
 			adminServiceRevokeDeviceLocalHandler.ServeHTTP(w, r)
+		case AdminServiceBackupProcedure:
+			adminServiceBackupHandler.ServeHTTP(w, r)
 		case AdminServiceGetRolloutProcedure:
 			adminServiceGetRolloutHandler.ServeHTTP(w, r)
 		case AdminServiceListNodesProcedure:
@@ -580,6 +606,10 @@ func (UnimplementedAdminServiceHandler) ExplainReachability(context.Context, *co
 
 func (UnimplementedAdminServiceHandler) RevokeDeviceLocal(context.Context, *connect.Request[v1.RevokeDeviceLocalRequest]) (*connect.Response[v1.RevokeDeviceLocalResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.RevokeDeviceLocal is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) Backup(context.Context, *connect.Request[v1.BackupRequest]) (*connect.Response[v1.BackupResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.Backup is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) GetRollout(context.Context, *connect.Request[v1.GetRolloutRequest]) (*connect.Response[v1.GetRolloutResponse], error) {

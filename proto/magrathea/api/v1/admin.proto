@@ -32,6 +32,8 @@ service AdminService {
   // statement (raft.v1.LocalRevocation, purpose "revoke-local") to the cluster when quorum returns. Owners and
   // admins, with a step-up.
   rpc RevokeDeviceLocal(RevokeDeviceLocalRequest) returns (RevokeDeviceLocalResponse);
+  // An encrypted backup of the replicated state (ADR-0046): an owner with a step-up.
+  rpc Backup(BackupRequest) returns (BackupResponse);
   // The staged rollout of a large change (plans/08 G7).
   rpc GetRollout(GetRolloutRequest) returns (GetRolloutResponse);
   // The server nodes: the state and the Raft membership (plans/23).
@@ -338,6 +340,15 @@ message ServerNode {
   int64 keys_since_ms = 15;
   bool keys_requested = 16;
   magrathea.sign.v1.Signed proposed_keys = 17;
+}
+
+message BackupRequest {}
+
+message BackupResponse {
+  bytes backup = 1; // backup.v1.Backup, encrypted with age to the recipients of the network
+  uint64 checkpoint_index = 2;
+  uint64 last_index = 3;
+  string node_id = 4; // the node that made it
 }
 
 message RevokeDeviceLocalRequest {
