@@ -56,6 +56,9 @@ type Config struct {
 	Now     func() time.Time // default time.Now
 	// VoteKey is the vote key of the node (ADR-0048); nil: the node key votes.
 	VoteKey ed25519.PrivateKey
+	// NodeSigner and VoteSigner, when set, sign instead of NodeKey and VoteKey (the keys of internal/signer,
+	// ADR-0049); NodeKey then only gives the public key.
+	NodeSigner, VoteSigner sign.Signer
 	// CAOverlap, when set, is L of the CA rotation (ADR-0047) instead of the largest lifetime: for tests only.
 	CAOverlap time.Duration
 	Logger    *slog.Logger  // default slog.Default
@@ -121,7 +124,13 @@ type Server struct {
 
 // New returns a server.
 func New(cfg Config) (*Server, error) {
-	if cfg.NodeID == "" || cfg.NodeKey == nil || cfg.CA == nil || cfg.State == nil || cfg.Local == nil || cfg.Raft == nil {
+	if cfg.NodeSigner == nil && cfg.NodeKey != nil {
+		cfg.NodeSigner = signer.NodeSigner(cfg.NodeKey)
+	}
+	if cfg.VoteSigner == nil && cfg.VoteKey != nil {
+		cfg.VoteSigner = signer.VoteSigner(cfg.VoteKey)
+	}
+	if cfg.NodeID == "" || cfg.NodeSigner == nil || cfg.CA == nil || cfg.State == nil || cfg.Local == nil || cfg.Raft == nil {
 		return nil, errors.New("server: incomplete configuration")
 	}
 	if cfg.APIPort == 0 {
@@ -144,7 +153,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Limits != nil {
 		limits = *cfg.Limits
 	}
-	s := &Server{cfg: cfg, signer: signer.NodeSigner(cfg.NodeKey), verifier: v, log: cfg.Logger,
+	s := &Server{cfg: cfg, signer: cfg.NodeSigner, verifier: v, log: cfg.Logger,
 		totpSteps: map[string]uint64{}, limits: newLimiters(limits), logKick: make(chan struct{}, 1),
 		previews: make(chan struct{}, maxPreviews)}
 	reg := cfg.Registry

@@ -13,7 +13,6 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/sign"
-	"github.com/scm2342/magrathea/internal/signer"
 	"github.com/scm2342/magrathea/internal/tlspin"
 	"google.golang.org/protobuf/proto"
 )
@@ -53,14 +52,14 @@ func (s *Server) NodeKeysRequested(ctx context.Context) (bool, error) {
 
 // ProposeNodeKeys proposes the new keys of this node (ProposeNodeKeys): the keys with their proof, and the next
 // manifest, signed by the current keys of this node when it is a voter.
-func (s *Server) ProposeNodeKeys(ctx context.Context, key, vote ed25519.PrivateKey) error {
-	pin, err := tlspin.Pin(key.Public().(ed25519.PublicKey))
+func (s *Server) ProposeNodeKeys(ctx context.Context, key, vote sign.Signer) error {
+	pin, err := tlspin.Pin(ed25519.PublicKey(key.Public().Key))
 	if err != nil {
 		return err
 	}
-	k := &signv1.NodeKeys{Version: 1, NodeId: s.cfg.NodeID, ApiPubkey: key.Public().(ed25519.PublicKey), TlsSpkiHash: pin,
-		VotePubkey: vote.Public().(ed25519.PublicKey), CreatedMs: s.cfg.Now().UnixMilli()}
-	keys, err := sign.SignMessage(sign.PurposeNodeKeys, k, signer.NodeSigner(key), signer.VoteSigner(vote))
+	k := &signv1.NodeKeys{Version: 1, NodeId: s.cfg.NodeID, ApiPubkey: key.Public().Key, TlsSpkiHash: pin,
+		VotePubkey: vote.Public().Key, CreatedMs: s.cfg.Now().UnixMilli()}
+	keys, err := sign.SignMessage(sign.PurposeNodeKeys, k, key, vote)
 	if err != nil {
 		return err
 	}

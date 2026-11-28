@@ -297,7 +297,7 @@ func (a *adminService) MakeJoinDescriptor(ctx context.Context, req *connect.Requ
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT body_hash FROM manifests WHERE version = 1`).Scan(&fp); err != nil {
 		return nil, err
 	}
-	pin, err := tlspin.Pin(s.cfg.NodeKey.Public().(ed25519.PublicKey))
+	pin, err := tlspin.Pin(ed25519.PublicKey(s.signer.Public().Key))
 	if err != nil {
 		return nil, err
 	}

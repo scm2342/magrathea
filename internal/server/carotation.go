@@ -3,7 +3,6 @@ package server
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -15,19 +14,18 @@ import (
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
-	"github.com/scm2342/magrathea/internal/signer"
 	"google.golang.org/protobuf/proto"
 )
 
 // voteSigner returns the signer of the vote key of this node when the manifest m has it (ADR-0048), else nil.
 func (s *Server) voteSigner(m *signv1.Manifest) sign.Signer {
-	if s.cfg.VoteKey == nil {
+	if s.cfg.VoteSigner == nil {
 		return nil
 	}
-	pub := s.cfg.VoteKey.Public().(ed25519.PublicKey)
+	pub := s.cfg.VoteSigner.Public().Key
 	for _, n := range m.GetNodes() {
 		if n.GetId() == s.cfg.NodeID && bytes.Equal(n.GetVotePubkey(), pub) {
-			return signer.VoteSigner(s.cfg.VoteKey)
+			return s.cfg.VoteSigner
 		}
 	}
 	return nil

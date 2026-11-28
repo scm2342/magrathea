@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/scm2342/magrathea/internal/textsafe"
 	"strconv"
 	"strings"
+
+	"github.com/scm2342/magrathea/internal/textsafe"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"

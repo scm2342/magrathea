@@ -16,7 +16,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdh"
-	"crypto/ed25519"
 	"crypto/tls"
 	"crypto/x509"
 	"database/sql"
@@ -25,7 +24,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -196,27 +194,6 @@ func Init(ctx context.Context, o InitOptions) (*InitResult, error) {
 	return &InitResult{JoinText: text, JoinFile: file, Network: n}, nil
 }
 
-// loadEd25519 reads an Ed25519 private key (PKCS #8 PEM).
-func loadEd25519(path string) (ed25519.PrivateKey, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	blk, _ := pem.Decode(b)
-	if blk == nil {
-		return nil, fmt.Errorf("servernode: %s is not PEM", path)
-	}
-	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
-	if err != nil {
-		return nil, err
-	}
-	key, ok := k.(ed25519.PrivateKey)
-	if !ok {
-		return nil, fmt.Errorf("servernode: %s is not an Ed25519 key", path)
-	}
-	return key, nil
-}
-
 func writeKeys(dir string, n *server.Network) error {
 	der, err := x509.MarshalPKCS8PrivateKey(n.NodeKey)
 	if err != nil {
@@ -279,10 +256,9 @@ type runtime struct {
 	log                 *slog.Logger
 	srv                 *server.Server
 	raft                *raftnode.Node
-	nodeKey             ed25519.PrivateKey
-	voteKey             ed25519.PrivateKey // nil: none (ADR-0048)
-	fingerprint         []byte             // the network fingerprint (the freshness statements)
-	attest              *attest.Store      // the attestations of the checkpoints (ADR-0042)
+	keys                *signer.Local // the keys of the node (ADR-0049)
+	fingerprint         []byte        // the network fingerprint (the freshness statements)
+	attest              *attest.Store // the attestations of the checkpoints (ADR-0042)
 	gens                generation.Store
 	nebPub              []byte
 	closers             []func() error
@@ -333,6 +309,7 @@ type network struct {
 	checkpointEvery uint64             // RunOptions.CheckpointEvery
 	tune            func(*raft.Config) // RunOptions.RaftTune
 	caOverlap       time.Duration      // RunOptions.CAOverlap
+	keys            *signer.Local      // the keys of the node, opened by RunWith
 }
 
 func (nw *network) overlap() time.Duration {
@@ -351,40 +328,15 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 			rt.close()
 		}
 	}()
-	keyPEM, err := os.ReadFile(filepath.Join(dir, "keys", "node.key"))
-	if err != nil {
+	// The keys of the node (internal/signer, ADR-0049): the node key, the vote key (a node from before release 0.14
+	// has none: its node key votes), the CAs and the files of the rotations.
+	var err error
+	if nw != nil && nw.keys != nil {
+		rt.keys = nw.keys
+	} else if rt.keys, err = signer.NewLocal(signer.Plain(filepath.Join(dir, "keys")), time.Now()); err != nil {
 		return nil, err
 	}
-	blk, _ := pem.Decode(keyPEM)
-	if blk == nil {
-		return nil, errors.New("servernode: keys/node.key is not PEM")
-	}
-	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
-	if err != nil {
-		return nil, err
-	}
-	var isEd bool
-	if rt.nodeKey, isEd = k.(ed25519.PrivateKey); !isEd {
-		return nil, errors.New("servernode: keys/node.key is not an Ed25519 key")
-	}
-	// The vote key (ADR-0048): a node from before release 0.14 has none; its node key votes.
-	if voteKey, err := loadEd25519(filepath.Join(dir, "keys", "vote.key")); err == nil {
-		rt.voteKey = voteKey
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
-	}
-	if err := repairCAFiles(dir); err != nil {
-		return nil, err
-	}
-	caCert, err := os.ReadFile(filepath.Join(dir, "keys", "ca.crt"))
-	if err != nil {
-		return nil, err
-	}
-	caKey, err := os.ReadFile(filepath.Join(dir, "keys", "ca.key"))
-	if err != nil {
-		return nil, err
-	}
-	ca, err := pki.LoadCA(caCert, caKey)
+	ca, err := rt.keys.CurrentCA()
 	if err != nil {
 		return nil, err
 	}
@@ -443,7 +395,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	if err != nil {
 		return nil, err
 	}
-	rt.attest = attest.NewStore(signer.NodeSigner(rt.nodeKey), fp, cfg.NodeID)
+	rt.attest = attest.NewStore(rt.keys.Node(), fp, cfg.NodeID)
 	rt.fingerprint = fp
 	rc := raftnode.Config{NodeID: cfg.NodeID, DataDir: dir, FSM: f, DB: state, Bootstrap: bootstrap, Join: cfg.Join,
 		LogOutput: os.Stderr, OnCheckpoint: func(index uint64, h [32]byte) {
@@ -461,8 +413,8 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 		return nil, err
 	}
 	rt.closers = append(rt.closers, rt.raft.Close)
-	rt.srv, err = server.New(server.Config{NodeID: cfg.NodeID, NodeKey: rt.nodeKey, CA: ca, State: state, Local: local,
-		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert, CAOverlap: nw.overlap(), VoteKey: rt.voteKey,
+	rt.srv, err = server.New(server.Config{NodeID: cfg.NodeID, NodeSigner: rt.keys.Node(), VoteSigner: rt.keys.Vote(), CA: ca, State: state, Local: local,
+		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert, CAOverlap: nw.overlap(),
 		CredentialPub: credPub, CredentialPriv: credPriv, Registry: reg,
 		Fresh: func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
 		Recheck: func() bool {
@@ -679,15 +631,14 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	log := slog.New(ring.Handler(export.Handler(o.Logger.Handler())))
 	reg := telemetry.NewRegistry()
 	// The cluster network (plans/23): one TLS port for the API, Raft and the forwarding of writes, split by ALPN.
-	nodeKey, err := readNodeKey(dir)
+	keys, err := signer.NewLocal(signer.Plain(filepath.Join(dir, "keys")), time.Now())
 	if err != nil {
 		return err
 	}
 	// The TLS identity (ADR-0048): short-lived TLS keys for the clients that check the chain; the self-signed
 	// certificate of the node key for older clients and as the client certificate between the nodes.
 	// The TLS handshakes of the old clients and between the nodes: only TLS 1.3 CertificateVerify (ADR-0049).
-	identity := &tlspin.Identity{Keys: tlspin.LocalKeys{Key: nodeKey, Previous: previousKey(dir, time.Now()),
-		Handshake: signer.HandshakeSigner(nodeKey)}, Name: cfg.NodeID}
+	identity := &tlspin.Identity{Keys: keys.CertKeys(), Name: cfg.NodeID}
 	cert, err := identity.Legacy()
 	if err != nil {
 		return err
@@ -702,7 +653,7 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	dialer := &cluster.Dialer{Cert: cert, Peers: peers}
 	trans := raft.NewNetworkTransportWithConfig(&raft.NetworkTransportConfig{Stream: mux.StreamLayer(dialer), MaxPool: 3,
 		Timeout: 10 * time.Second, ServerAddressProvider: cluster.IDProvider{}})
-	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune, caOverlap: o.CAOverlap,
+	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, keys: keys, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune, caOverlap: o.CAOverlap,
 		forward: func(ctx context.Context, leader string, entry []byte) (fsm.Result, error) {
 			r, err := dialer.Forward(ctx, leader, entry)
 			if err == nil && r.Error != "" {
@@ -772,7 +723,7 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	// The other nodes ask for the attestations of the checkpoints of this node (ADR-0042).
 	wg.Go(func() { mux.ServeAttest(bctx, rt.attest.Get) })
 	// The freshness statements of the manifest (ADR-0043): each hour with the signatures of the other voters.
-	fresh := &freshness.Keeper{Signer: signer.NodeSigner(rt.nodeKey), Fingerprint: rt.fingerprint, NodeID: cfg.NodeID,
+	fresh := &freshness.Keeper{Signer: rt.keys.Node(), Fingerprint: rt.fingerprint, NodeID: cfg.NodeID,
 		Manifest: func() *signv1.Manifest {
 			m, err := rt.srv.CurrentManifest(bctx)
 			if err != nil {
@@ -957,27 +908,6 @@ func readKey(dir, file, pemType string) (*[32]byte, *[32]byte, error) {
 	}
 	copy(pub[:], p)
 	return &pub, &priv, nil
-}
-
-// readNodeKey reads the Ed25519 node key (keys/node.key).
-func readNodeKey(dir string) (ed25519.PrivateKey, error) {
-	keyPEM, err := os.ReadFile(filepath.Join(dir, "keys", "node.key"))
-	if err != nil {
-		return nil, err
-	}
-	blk, _ := pem.Decode(keyPEM)
-	if blk == nil {
-		return nil, errors.New("servernode: keys/node.key is not PEM")
-	}
-	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
-	if err != nil {
-		return nil, err
-	}
-	key, ok := k.(ed25519.PrivateKey)
-	if !ok {
-		return nil, errors.New("servernode: keys/node.key is not an Ed25519 key")
-	}
-	return key, nil
 }
 
 // nodePeers are the server nodes of the newest cluster manifest (plans/23): of the replicated state, or of the
