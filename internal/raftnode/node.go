@@ -116,6 +116,13 @@ func Open(ctx context.Context, cfg Config) (*Node, error) {
 	if cfg.Tune != nil {
 		cfg.Tune(rc)
 	}
+	// A snapshot is the newest checkpoint and the entries after it (ADR-0042): Raft must keep these entries after a
+	// compaction. Two checkpoint distances are enough (the default of Raft, 10240, is more).
+	every := cfg.FSM.Config().CheckpointEvery
+	if every == 0 {
+		every = fsm.DefaultCheckpointEvery
+	}
+	rc.TrailingLogs = max(rc.TrailingLogs, 2*every)
 	// The address is the node ID. The network transport (plans/23) resolves node IDs to addresses, so the stored
 	// configuration stays valid; without it, the transport is in memory (one node).
 	addr, trans := raft.ServerAddress(cfg.NodeID), cfg.Transport

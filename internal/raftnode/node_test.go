@@ -651,3 +651,23 @@ func TestInstallBackup(t *testing.T) {
 		t.Errorf("after the start: applied %d (restored %d), %d rejections", got, last, rejections(t, n.db))
 	}
 }
+
+// TestTrailingLogsKeepCheckpointEntries (ADR-0042): a snapshot is the newest checkpoint and the entries after it, so
+// Raft must keep these entries after a compaction. A tune with fewer trailing logs (the test TestJoinBySnapshot
+// had 0) gets at least two checkpoint distances; else each snapshot after the first compaction fails.
+func TestTrailingLogsKeepCheckpointEntries(t *testing.T) {
+	testCheckpointEvery = 8
+	defer func() { testCheckpointEvery = 0 }()
+	n := mustStart(t, t.TempDir(), true, func(c *raft.Config) {
+		c.SnapshotThreshold, c.SnapshotInterval, c.TrailingLogs = 1<<30, time.Hour, 0
+	})
+	defer n.stop(t)
+	for round := 0; round < 4; round++ {
+		for i := 0; i < 5; i++ {
+			n.apply(t, junk(round*10+i))
+		}
+		if err := n.raft.Snapshot().Error(); err != nil {
+			t.Fatalf("snapshot %d: %v", round, err)
+		}
+	}
+}
