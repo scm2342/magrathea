@@ -12,7 +12,6 @@
 <table class="list">
 <thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}<th></th></tr></thead>
 <tbody>
-{{$groups := .Groups}}
 {{range .Rows}}
 <tr{{if .Class}} class="{{.Class}}"{{end}}>
   {{range .Cells}}<td>{{.}}</td>{{end}}
@@ -43,6 +42,23 @@
       <button type="submit">Change</button>
     </form>
     <form method="post" action="{{base}}/routes/{{.ID}}/remove"><button type="submit" class="danger">Remove</button></form>
+  {{else if eq .Kind "exit"}}
+    <form method="post" action="{{base}}/exits" class="inline">
+      <input type="hidden" name="name" value="{{index .Fields "name"}}">
+      <label>Device or server node <input name="host" value="{{index .Fields "host"}}" list="hosts" required></label>
+      <button type="submit">Change</button>
+    </form>
+    <form method="post" action="{{base}}/exits/{{.ID}}/remove"><button type="submit" class="danger">Remove</button></form>
+  {{else if eq .Kind "offer"}}
+    <form method="post" action="{{base}}/offers" class="panel">
+      <input type="hidden" name="kind" value="{{index .Fields "kind"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
+      {{template "offer-fields" .}}
+      <button type="submit">Change</button>
+    </form>
+    <form method="post" action="{{base}}/offers">
+      <input type="hidden" name="kind" value="{{index .Fields "kind"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
+      <input type="hidden" name="clear" value="on"><button type="submit" class="danger">Remove the offer</button>
+    </form>
   {{else if eq .Kind "dns"}}
     <form method="post" action="{{base}}/dns/{{.ID}}/remove"><button type="submit" class="danger">Remove</button></form>
   {{else if eq .Kind "group"}}
@@ -56,10 +72,13 @@
 {{end}}
 </tbody>
 </table>
-{{if $groups}}<datalist id="groups">{{range $groups}}<option value="{{.}}">{{end}}</datalist>{{end}}
 {{else}}<p class="dim">{{if .Query}}No rows match the filter.{{else}}{{.Empty}}{{end}}</p>{{end}}
 <p class="dim">Each action shows the review first. The server checks each change again.</p>
 {{if .Hosts}}<datalist id="hosts">{{range .Hosts}}<option value="{{.}}">{{end}}</datalist>{{end}}
+{{if .Exits}}<datalist id="exits">{{range .Exits}}<option value="{{.}}">{{end}}</datalist>{{end}}
+{{if .Profiles}}<datalist id="profiles">{{range .Profiles}}<option value="{{.}}">{{end}}</datalist>{{end}}
+{{if .Groups}}<datalist id="groups">{{range .Groups}}<option value="{{.}}">{{end}}</datalist>{{end}}
+{{if or .Profiles .Groups}}<datalist id="targets">{{range .Profiles}}<option value="{{.}}">{{end}}{{range .Groups}}<option value="{{.}}">{{end}}</datalist>{{end}}
 {{end}}
 {{end}}
 
@@ -85,5 +104,29 @@
   <button type="submit">Add</button>
 </form>
 </details>
+{{else if eq .Page "exits"}}
+<details class="create"><summary>Add an exit node</summary>
+<form method="post" action="{{base}}/exits" class="panel">
+  <label>Name (exit:&lt;name&gt; in the policy) <input name="name" required></label>
+  <label>Device or server node <input name="host" list="hosts" required></label>
+  <button type="submit">Add</button>
+</form>
+</details>
+<details class="create"><summary>Set an offer</summary>
+<form method="post" action="{{base}}/offers" class="panel">
+  <label>For <select name="kind"><option>profile</option><option>group</option></select></label>
+  <label>Profile or group <input name="target" list="targets" required></label>
+  {{template "offer-fields" .}}
+  <button type="submit">Set</button>
+</form>
+</details>
 {{end}}
+{{end}}
+
+{{define "offer-fields"}}
+  <label>Mode <select name="mode">{{$m := index .Fields "mode"}}{{range $o := modes}}<option{{if eq $o $m}} selected{{end}}>{{$o}}</option>{{end}}</select></label>
+  <label>Exit nodes (separated by commas) <input name="exits" value="{{index .Fields "exits"}}" list="exits"></label>
+  <label>Kill switch <select name="kill">{{$k := index .Fields "kill"}}{{range $o := kills}}<option{{if eq $o $k}} selected{{end}}>{{$o}}</option>{{end}}</select></label>
+  <label><input type="checkbox" name="block"{{if index .Checks "block"}} checked{{end}}> The local network of the device through the exit node too</label>
+  <label>Priority (the highest offer of a device wins) <input name="priority" value="{{index .Fields "priority"}}" inputmode="numeric"></label>
 {{end}}

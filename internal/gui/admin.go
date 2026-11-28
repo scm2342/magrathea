@@ -23,6 +23,7 @@ const auditSpan = 24 * time.Hour
 var adminTabs = []tabLink{
 	{Name: "Devices", Path: "/devices"}, {Name: "Users", Path: "/users"}, {Name: "Groups", Path: "/groups"},
 	{Name: "Policy", Path: "/policy"}, {Name: "DNS", Path: "/dns"}, {Name: "Routes", Path: "/routes"},
+	{Name: "Exit nodes", Path: "/exits"},
 	{Name: "Certificates", Path: "/certificates"},
 	{Name: "Audit", Path: "/audit"},
 	{Name: "Changes", Path: "/changes"},
@@ -44,14 +45,16 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 // lists is the data of the admin pages: the devices and the proposals always (for the badge), the rest for the
 // page.
 type lists struct {
-	devices []*apiv1.Device
-	changes []*admin.Decoded
-	users   []*apiv1.User
-	groups  []*apiv1.Group
-	audit   []*apiv1.AuditEvent
-	zone    string
-	dns     []*apiv1.DNSRecord
-	routes  []*apiv1.Route
+	devices  []*apiv1.Device
+	changes  []*admin.Decoded
+	users    []*apiv1.User
+	groups   []*apiv1.Group
+	audit    []*apiv1.AuditEvent
+	zone     string
+	dns      []*apiv1.DNSRecord
+	routes   []*apiv1.Route
+	exits    *apiv1.ListExitNodesResponse
+	profiles []*apiv1.Profile
 }
 
 // fetch gets the data of a page. It asks only for what the page needs.
@@ -128,14 +131,19 @@ func plural(n int, one, many string) string {
 
 // listView is the data of a list page.
 type listView struct {
-	Page    string
-	Query   string
-	Columns []string
-	Rows    []listRow
-	Empty   string
-	Groups  []string // the names of the groups (for the forms of the server nodes)
-	Intro   string   // a line above the list (for example the zone of the DNS records)
-	Hosts   []string // the names of the devices and server nodes (for the forms of the routes and exit nodes)
+	Page     string
+	Query    string
+	Columns  []string
+	Rows     []listRow
+	Empty    string
+	Groups   []string // the names of the groups (for the forms of the server nodes)
+	Intro    string   // a line above the list (for example the zone of the DNS records)
+	Hosts    []string // the names of the devices and server nodes (for the forms of the routes and exit nodes)
+	Exits    []string // the names of the exit nodes (for the forms of the offers)
+	Profiles []string
+	// Fields and Checks are empty: the create forms share the parts of the edit forms of the rows.
+	Fields map[string]string
+	Checks map[string]bool
 }
 
 type listRow struct {

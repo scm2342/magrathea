@@ -73,6 +73,8 @@ type Backend interface {
 	NewID(prefix string) (string, error)
 	DNSRecords(ctx context.Context) (string, []*apiv1.DNSRecord, error)
 	Routes(ctx context.Context) ([]*apiv1.Route, error)
+	ExitNodes(ctx context.Context) (*apiv1.ListExitNodesResponse, error)
+	Profiles(ctx context.Context) ([]*apiv1.Profile, error)
 
 	// Passkeys (0.12, plans/29).
 	BeginWebAuthn(ctx context.Context, kind, login, origin string) ([]byte, *signv1.Signed, error)

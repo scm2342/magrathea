@@ -249,6 +249,7 @@ message ExitOfferInfo {
   repeated string exit_nodes = 5; // names
   string kill_switch = 6;
   bool block_local_network = 7;
+  int32 priority = 8; // the order of the offers of a device: the highest wins (release 0.8)
 }
 
 message IssueUnmanagedCertificateRequest {

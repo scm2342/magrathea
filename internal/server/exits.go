@@ -113,7 +113,7 @@ func (a *adminService) ListExitNodes(ctx context.Context, _ *connect.Request[api
 		return nil, err
 	}
 	rows, err = s.cfg.State.QueryContext(ctx, `SELECT o.target_kind, o.target_id, coalesce(p.name, g.name, ''), o.mode,
-			o.exit_node_ids, o.kill_switch, o.block_local_network
+			o.exit_node_ids, o.kill_switch, o.block_local_network, o.priority
 		FROM exit_offers o LEFT JOIN profiles p ON o.target_kind = 'profile' AND p.id = o.target_id
 			LEFT JOIN groups g ON o.target_kind = 'group' AND g.id = o.target_id
 		WHERE o.network_id = ? ORDER BY o.target_kind, 3`, n.id)
@@ -124,7 +124,8 @@ func (a *adminService) ListExitNodes(ctx context.Context, _ *connect.Request[api
 	for rows.Next() {
 		o := &apiv1.ExitOfferInfo{}
 		var exits string
-		if err := rows.Scan(&o.TargetKind, &o.TargetId, &o.TargetName, &o.Mode, &exits, &o.KillSwitch, &o.BlockLocalNetwork); err != nil {
+		if err := rows.Scan(&o.TargetKind, &o.TargetId, &o.TargetName, &o.Mode, &exits, &o.KillSwitch, &o.BlockLocalNetwork,
+			&o.Priority); err != nil {
 			return nil, err
 		}
 		if exits != "" {

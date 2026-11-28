@@ -1919,6 +1919,7 @@ type ExitOfferInfo struct {
 	ExitNodes         []string               `protobuf:"bytes,5,rep,name=exit_nodes,json=exitNodes,proto3" json:"exit_nodes,omitempty"` // names
 	KillSwitch        string                 `protobuf:"bytes,6,opt,name=kill_switch,json=killSwitch,proto3" json:"kill_switch,omitempty"`
 	BlockLocalNetwork bool                   `protobuf:"varint,7,opt,name=block_local_network,json=blockLocalNetwork,proto3" json:"block_local_network,omitempty"`
+	Priority          int32                  `protobuf:"varint,8,opt,name=priority,proto3" json:"priority,omitempty"` // the order of the offers of a device: the highest wins (release 0.8)
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -2000,6 +2001,13 @@ func (x *ExitOfferInfo) GetBlockLocalNetwork() bool {
 		return x.BlockLocalNetwork
 	}
 	return false
+}
+
+func (x *ExitOfferInfo) GetPriority() int32 {
+	if x != nil {
+		return x.Priority
+	}
+	return 0
 }
 
 type IssueUnmanagedCertificateRequest struct {
@@ -3934,7 +3942,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x05state\x18\x06 \x01(\tR\x05state\x12\x17\n" +
 	"\anode_id\x18\a \x01(\tR\x06nodeId\x12\x1f\n" +
 	"\vserver_node\x18\b \x01(\bR\n" +
-	"serverNode\"\xf2\x01\n" +
+	"serverNode\"\x8e\x02\n" +
 	"\rExitOfferInfo\x12\x1f\n" +
 	"\vtarget_kind\x18\x01 \x01(\tR\n" +
 	"targetKind\x12\x1b\n" +
@@ -3946,7 +3954,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"exit_nodes\x18\x05 \x03(\tR\texitNodes\x12\x1f\n" +
 	"\vkill_switch\x18\x06 \x01(\tR\n" +
 	"killSwitch\x12.\n" +
-	"\x13block_local_network\x18\a \x01(\bR\x11blockLocalNetwork\":\n" +
+	"\x13block_local_network\x18\a \x01(\bR\x11blockLocalNetwork\x12\x1a\n" +
+	"\bpriority\x18\b \x01(\x05R\bpriority\":\n" +
 	" IssueUnmanagedCertificateRequest\x12\x16\n" +
 	"\x06device\x18\x01 \x01(\tR\x06device\"Y\n" +
 	"\x13UnmanagedLighthouse\x12\x12\n" +

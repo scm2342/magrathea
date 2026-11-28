@@ -1640,6 +1640,9 @@ func exitAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO)
 					if o.GetBlockLocalNetwork() {
 						line += ", local network blocked"
 					}
+					if o.GetPriority() != 0 {
+						line += fmt.Sprintf(", priority %d", o.GetPriority())
+					}
 					fmt.Fprintln(stdout, line)
 				}
 				return nil

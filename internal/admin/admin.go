@@ -489,8 +489,8 @@ func (c *Client) Device(ctx context.Context, name string) (*apiv1.Device, error)
 	return nil, fmt.Errorf("admin: no device %q", name)
 }
 
-// Profile returns the profile with the name, or nil.
-func (c *Client) Profile(ctx context.Context, name string) (*apiv1.Profile, error) {
+// Profiles returns the profiles.
+func (c *Client) Profiles(ctx context.Context) ([]*apiv1.Profile, error) {
 	var resp *connect.Response[apiv1.ListProfilesResponse]
 	if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
 		var err error
@@ -499,7 +499,16 @@ func (c *Client) Profile(ctx context.Context, name string) (*apiv1.Profile, erro
 	}); err != nil {
 		return nil, err
 	}
-	for _, p := range resp.Msg.GetProfiles() {
+	return resp.Msg.GetProfiles(), nil
+}
+
+// Profile returns the profile with the name, or nil.
+func (c *Client) Profile(ctx context.Context, name string) (*apiv1.Profile, error) {
+	profiles, err := c.Profiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range profiles {
 		if p.GetName() == name {
 			return p, nil
 		}

@@ -94,3 +94,65 @@ func TestRoutesPage(t *testing.T) {
 		t.Fatalf("remove: %v", e.f.lastOp())
 	}
 }
+
+func (f *fake) ExitNodes(context.Context) (*apiv1.ListExitNodesResponse, error) {
+	return &apiv1.ListExitNodesResponse{
+		ExitNodes: []*apiv1.ExitNode{{Id: "exn_home", Name: "home", DeviceId: "dev_laptop", DeviceName: "laptop", State: "active"}},
+		Offers: []*apiv1.ExitOfferInfo{{TargetKind: "group", TargetId: "grp_dev", TargetName: "dev", Mode: "optional",
+			ExitNodes: []string{"home"}, KillSwitch: "default", Priority: 5}},
+	}, nil
+}
+
+func (f *fake) Profiles(context.Context) ([]*apiv1.Profile, error) {
+	return []*apiv1.Profile{{Id: "prf_servers", Name: "servers"}}, nil
+}
+
+// TestExitsPage (release 0.16): the exit nodes and the offers; add, change and remove an exit node; set, change
+// (the priority stays in the form) and clear an offer.
+func TestExitsPage(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	body := e.req("GET", "/exits", nil, nil).Body.String()
+	for _, want := range []string{"exit node on a device", "offer of the group", "optional: home, kill switch default, priority 5",
+		`value="5"`, "<option selected>optional</option>", `<datalist id="exits">`, `<datalist id="profiles">`,
+		"/exits/exn_home/remove"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the exits page has no %q", want)
+		}
+	}
+	e.apply(e.req("POST", "/exits", url.Values{"name": {"dc"}, "host": {"n1"}}, nil))
+	if op := e.f.lastOp().GetPutExitNode(); op.GetId() != "exn_new" || op.GetName() != "dc" || op.GetNodeId() != "nod_n1" {
+		t.Fatalf("add an exit node: %v", e.f.lastOp())
+	}
+	e.apply(e.req("POST", "/exits", url.Values{"name": {"home"}, "host": {"phone"}}, nil))
+	if op := e.f.lastOp().GetPutExitNode(); op.GetId() != "exn_home" || op.GetDeviceId() != "dev_phone" {
+		t.Fatalf("change an exit node: %v", e.f.lastOp())
+	}
+	e.apply(e.req("POST", "/offers", url.Values{"kind": {"profile"}, "target": {"servers"}, "mode": {"required"},
+		"exits": {"home"}, "kill": {"on"}, "block": {"on"}, "priority": {"3"}}, nil))
+	op := e.f.lastOp().GetSetExitOffer()
+	if op.GetTargetKind() != "profile" || op.GetTargetId() != "prf_servers" || op.GetMode() != "required" ||
+		strings.Join(op.GetExitNodeIds(), ",") != "exn_home" || op.GetKillSwitch() != "on" || !op.GetBlockLocalNetwork() ||
+		op.GetPriority() != 3 || op.GetClear() {
+		t.Fatalf("set an offer: %v", op)
+	}
+	e.apply(e.req("POST", "/offers", url.Values{"kind": {"group"}, "target": {"dev"}, "clear": {"on"}}, nil))
+	if op := e.f.lastOp().GetSetExitOffer(); !op.GetClear() || op.GetTargetId() != "grp_dev" || op.GetMode() != "" {
+		t.Fatalf("clear an offer: %v", e.f.lastOp())
+	}
+	for _, bad := range []url.Values{
+		{"kind": {"user"}, "target": {"x"}, "mode": {"off"}},
+		{"kind": {"group"}, "target": {"dev"}, "mode": {"always"}},
+		{"kind": {"group"}, "target": {"nope"}, "mode": {"off"}},
+		{"kind": {"group"}, "target": {"dev"}, "mode": {"optional"}, "exits": {"nope"}},
+	} {
+		if w := e.req("POST", "/offers", bad, nil); !strings.Contains(w.Header().Get("Location"), "nothing+changed") {
+			t.Errorf("a bad offer %v: %s", bad, w.Header().Get("Location"))
+		}
+	}
+	e.apply(e.req("POST", "/exits/exn_home/remove", url.Values{}, nil))
+	if op := e.f.lastOp().GetDeleteExitNode(); op.GetId() != "exn_home" {
+		t.Fatalf("remove: %v", e.f.lastOp())
+	}
+}

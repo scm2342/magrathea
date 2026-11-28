@@ -79,6 +79,9 @@ It has the views and the actions of the TUI:
     networks, the gateways as `name` or `name:weight`, routed or NAT, new connections from the site) or remove, as
     `magrathea admin route` (refer to [Routing](admin/routing.md#subnet-gateways)). The gateways of the form are the
     complete list.
+  - **Exit nodes**: the exit nodes and the offers of the profiles and groups; "Add an exit node", "Set an offer"
+    (mode, exit nodes, kill switch, the local network, priority), and under "Actions" change or remove, as
+    `magrathea admin exit` (refer to [Routing](admin/routing.md#exit-nodes)).
 
 Protections: the link that `magrathea gui` prints (and gives to the browser) contains a secret that is valid once
 and for 60 seconds; the browser changes it into a cookie for this browser session. The pages are below a random

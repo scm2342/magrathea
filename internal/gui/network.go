@@ -23,6 +23,10 @@ func (s *Server) networkRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /routes", s.listPage("routes", "Routes"))
 	mux.HandleFunc("POST /routes", s.routePut)
 	mux.HandleFunc("POST /routes/{id}/remove", s.routeRemove)
+	mux.HandleFunc("GET /exits", s.listPage("exits", "Exit nodes"))
+	mux.HandleFunc("POST /exits", s.exitPut)
+	mux.HandleFunc("POST /exits/{id}/remove", s.exitRemove)
+	mux.HandleFunc("POST /offers", s.offerSet)
 }
 
 // fetchNetwork gets the data of the daily admin pages.
@@ -33,6 +37,14 @@ func (s *Server) fetchNetwork(ctx context.Context, page string, l *lists) error 
 		l.zone, l.dns, err = s.b.DNSRecords(ctx)
 	case "routes":
 		l.routes, err = s.b.Routes(ctx)
+	case "exits":
+		if l.exits, err = s.b.ExitNodes(ctx); err != nil {
+			return err
+		}
+		if l.profiles, err = s.b.Profiles(ctx); err != nil {
+			return err
+		}
+		l.groups, err = s.b.Groups(ctx)
 	}
 	return err
 }
@@ -54,6 +66,8 @@ func (s *Server) networkRows(page string, l *lists, v *listView) {
 			}
 			v.Rows = append(v.Rows, row)
 		}
+	case "exits":
+		exitRows(l, v)
 	case "routes":
 		v.Columns, v.Empty = []string{"Name", "Networks", "Mode", "Gateways"}, "No routes."
 		v.Hosts = hostNames(l.devices)
@@ -82,6 +96,189 @@ func (s *Server) networkRows(page string, l *lists, v *listView) {
 // fields splits a list of a form: separated by commas or spaces.
 func fields(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' })
+}
+
+// exitRows are the exit nodes and the offers of the profiles and groups (as magrathea admin exit list).
+func exitRows(l *lists, v *listView) {
+	v.Columns, v.Empty = []string{"Name", "Kind", "Host or offer", "State"}, "No exit nodes and no offers."
+	v.Hosts = hostNames(l.devices)
+	for _, p := range l.profiles {
+		v.Profiles = append(v.Profiles, p.GetName())
+	}
+	for _, g := range l.groups {
+		v.Groups = append(v.Groups, g.GetName())
+	}
+	for _, e := range l.exits.GetExitNodes() {
+		kind := "exit node on a device"
+		if e.GetServerNode() {
+			kind = "exit node on a server node"
+		}
+		v.Exits = append(v.Exits, e.GetName())
+		v.Rows = append(v.Rows, listRow{ID: e.GetId(), Cells: []string{e.GetName(), kind, e.GetDeviceName(), e.GetState()},
+			Details: details(e), Kind: "exit", Fields: map[string]string{"name": e.GetName(), "host": e.GetDeviceName()}})
+	}
+	for _, o := range l.exits.GetOffers() {
+		desc := o.GetMode()
+		if len(o.GetExitNodes()) > 0 {
+			desc += ": " + strings.Join(o.GetExitNodes(), ", ")
+		}
+		desc += ", kill switch " + o.GetKillSwitch()
+		if o.GetBlockLocalNetwork() {
+			desc += ", the local network through the exit node"
+		}
+		if o.GetPriority() != 0 {
+			desc += fmt.Sprintf(", priority %d", o.GetPriority())
+		}
+		v.Rows = append(v.Rows, listRow{ID: o.GetTargetKind() + "-" + o.GetTargetId(), Cells: []string{o.GetTargetName(),
+			"offer of the " + o.GetTargetKind(), desc, "-"}, Details: details(o), Kind: "offer",
+			Fields: map[string]string{"kind": o.GetTargetKind(), "target": o.GetTargetName(), "mode": o.GetMode(),
+				"exits": strings.Join(o.GetExitNodes(), ","), "kill": o.GetKillSwitch(), "priority": fmt.Sprint(o.GetPriority())},
+			Checks: map[string]bool{"block": o.GetBlockLocalNetwork()}})
+	}
+}
+
+// exitPut adds or changes an exit node (as magrathea admin exit put).
+func (s *Server) exitPut(w http.ResponseWriter, r *http.Request) {
+	const back = "/exits"
+	name, host := strings.TrimSpace(r.PostFormValue("name")), strings.TrimSpace(r.PostFormValue("host"))
+	if name == "" || host == "" {
+		redirect(w, r, back, "An exit node needs a name and a device or server node; nothing changed.")
+		return
+	}
+	var list *apiv1.ListExitNodesResponse
+	var hosts []*apiv1.Device
+	err := s.do(r, func(ctx context.Context) (err error) {
+		if list, err = s.b.ExitNodes(ctx); err != nil {
+			return err
+		}
+		hosts, err = s.b.Hosts(ctx)
+		return err
+	})
+	if err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	device, node, ok := hostRef(hosts, host)
+	if !ok {
+		redirect(w, r, back, "No device or server node "+host+"; nothing changed.")
+		return
+	}
+	op := &raftv1.PutExitNode{Name: name, DeviceId: device, NodeId: node}
+	title := "Add the exit node " + name
+	for _, e := range list.GetExitNodes() {
+		if e.GetName() == name {
+			op.Id, title = e.GetId(), "Change the exit node "+name
+		}
+	}
+	if op.Id == "" {
+		if op.Id, err = s.b.NewID(ids.ExitNode); err != nil {
+			redirect(w, r, back, err.Error())
+			return
+		}
+	}
+	s.change(w, r, back, title, "Allow its use in the policy (exit:"+name+") and offer it to profiles or groups.", admin.Op(op))
+}
+
+// exitRemove removes an exit node.
+func (s *Server) exitRemove(w http.ResponseWriter, r *http.Request) {
+	const back = "/exits"
+	var list *apiv1.ListExitNodesResponse
+	if err := s.do(r, func(ctx context.Context) (err error) { list, err = s.b.ExitNodes(ctx); return err }); err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	for _, e := range list.GetExitNodes() {
+		if e.GetId() == r.PathValue("id") {
+			s.change(w, r, back, "Remove the exit node "+e.GetName(), "", admin.Op(&raftv1.DeleteExitNode{Id: e.GetId()}))
+			return
+		}
+	}
+	redirect(w, r, back, "No exit node "+r.PathValue("id")+".")
+}
+
+// offerSet sets or clears the exit node offer of a profile or a group (as magrathea admin exit offer).
+func (s *Server) offerSet(w http.ResponseWriter, r *http.Request) {
+	const back = "/exits"
+	kind, target, mode := r.PostFormValue("kind"), strings.TrimSpace(r.PostFormValue("target")), r.PostFormValue("mode")
+	clear := r.PostFormValue("clear") != ""
+	kill := r.PostFormValue("kill")
+	if kill == "" {
+		kill = "default"
+	}
+	priority, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("priority")))
+	if strings.TrimSpace(r.PostFormValue("priority")) == "" {
+		priority, err = 0, nil
+	}
+	switch {
+	case kind != "profile" && kind != "group", target == "":
+		redirect(w, r, back, "An offer is for a profile or a group; nothing changed.")
+		return
+	case !clear && mode != "off" && mode != "optional" && mode != "default-on" && mode != "required":
+		redirect(w, r, back, "The mode is off, optional, default-on or required; nothing changed.")
+		return
+	case kill != "default" && kill != "on" && kill != "off", err != nil:
+		redirect(w, r, back, "The kill switch is default, on or off, and the priority a number; nothing changed.")
+		return
+	}
+	var list *apiv1.ListExitNodesResponse
+	var profiles []*apiv1.Profile
+	var groups []*apiv1.Group
+	err = s.do(r, func(ctx context.Context) (err error) {
+		if list, err = s.b.ExitNodes(ctx); err != nil {
+			return err
+		}
+		if profiles, err = s.b.Profiles(ctx); err != nil {
+			return err
+		}
+		groups, err = s.b.Groups(ctx)
+		return err
+	})
+	if err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	op := &raftv1.SetExitOffer{TargetKind: kind, Clear: clear, KillSwitch: kill,
+		BlockLocalNetwork: r.PostFormValue("block") != "", Priority: int32(priority)}
+	if !clear {
+		op.Mode = mode
+	}
+	if kind == "profile" {
+		for _, p := range profiles {
+			if p.GetName() == target {
+				op.TargetId = p.GetId()
+			}
+		}
+	} else {
+		for _, g := range groups {
+			if g.GetName() == target {
+				op.TargetId = g.GetId()
+			}
+		}
+	}
+	if op.TargetId == "" {
+		redirect(w, r, back, "No "+kind+" "+target+"; nothing changed.")
+		return
+	}
+	if !clear {
+		for _, n := range fields(r.PostFormValue("exits")) {
+			id := ""
+			for _, e := range list.GetExitNodes() {
+				if e.GetName() == n {
+					id = e.GetId()
+				}
+			}
+			if id == "" {
+				redirect(w, r, back, "No exit node "+n+"; nothing changed.")
+				return
+			}
+			op.ExitNodeIds = append(op.ExitNodeIds, id)
+		}
+	}
+	title := fmt.Sprintf("The exit node offer of the %s %s: %s", kind, target, mode)
+	if clear {
+		title = fmt.Sprintf("Remove the exit node offer of the %s %s", kind, target)
+	}
+	s.change(w, r, back, title, "", admin.Op(op))
 }
 
 // hostNames are the names of the devices and the server nodes, sorted as the list (for a datalist).
