@@ -154,7 +154,16 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
   the acceptance, the alert `MagratheaCARotationWaiting`); F11d (questions 158, 159): an identity key and a vote
   key in the manifest node; the identity key signs a short-lived TLS key, which the clients check; F11c (question
   160): the rotation of both keys on a command of the admin (`admin node rotate-keys`), a warning after 2 years.
-  The order (question 161): F11d, F11c, then F12.
+  The order (question 161): F11d, F11c, then F12. F11d done: the TLS keys of 7 days (`tlspin.Identity`,
+  `magrathea-tls-chain/1`), the vote key (`vote_pubkey`, feature `key/vote`, state migration 22). F11c, the
+  design: (1) `admin node rotate-keys <node>` asks the node (API `PrepareNodeKeys`, role admin): the node makes
+  `keys/node-next.key` and `keys/vote-next.key` and returns a `NodeKeyRequest`, signed by the old and the new node
+  key; (2) a change set with operation 45 `RotateNodeKeys` (the request and the next manifest; risk high; with an
+  offline root, the root signs the manifest and a new NodeCert): the voters sign it as other manifest changes
+  (plan 23); (3) the node sees its new keys in the manifest, keeps the old node key as `keys/node-old.key`, and
+  starts again with the new keys; during an overlap of 30 days its TLS chain also has the new identity
+  certificate signed by the old key, so that clients with the old pin connect; the other nodes accept the client
+  certificate of the old and of the new key for that time.
 - [ ] F12, F29 (ADR-0045): `magrathea signer`, systemd credentials, the sandbox of all units, the helpers with full
   paths.
 - [x] F22, F36: a hash chain of the audit events (in the attested state hash, ADR-0042); the export through OTLP and
