@@ -21,6 +21,7 @@ review first, in each frontend.
 - [Unmanaged clients](unmanaged-clients.md): devices with a plain Nebula, for example Mobile Nebula.
 - [Monitoring](monitoring.md): metrics, health, logs, `magrathea monitor`, OpenTelemetry.
 - [AI tools (MCP)](mcp.md): an AI tool reads the network and proposes changes; you approve them.
+- [From a plain Nebula network](migration.md): move a network that you made by hand with Nebula to Magrathea.
 
 ## Frequent tasks
 

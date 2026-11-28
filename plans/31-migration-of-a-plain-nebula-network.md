@@ -102,4 +102,7 @@ Release 0.15 closes them; the admin functions in the web GUI move to 0.16, the f
   [-overlap 168h] <node>` (the ports from the current endpoints); the join descriptors take the API endpoints of
   the node from the current manifest, not from `node.json`. Small decisions: the overlap 7 days by default, at
   most 90; without the seal (a network before release 0.14), the old endpoints stay until the next change.
-- [ ] The documentation.
+- [x] The documentation. Done: `doc/admin/migration.md` (the two ways: a new range in parallel, or the same
+  addresses host by host; the server nodes, relays, the hosts with their addresses and ports, the declarative join,
+  services on overlay addresses, the firewall as a policy, routes, exit nodes, DNS, monitoring, the removal of the
+  old network; the parts without a test are marked).

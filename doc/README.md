@@ -36,6 +36,7 @@ tasks). Refer to [the admin guide](admin/README.md).
 | [Unmanaged clients](admin/unmanaged-clients.md) | Devices with a plain Nebula, for example Mobile Nebula. |
 | [Monitoring](admin/monitoring.md) | Metrics, health, logs, `magrathea monitor`, OpenTelemetry. |
 | [AI tools (MCP)](admin/mcp.md) | `magrathea mcp`: an AI tool reads the network and proposes changes. |
+| [From a plain Nebula network](admin/migration.md) | Move a network that you made by hand with Nebula to Magrathea. |
 
 ## Guide for users
 
