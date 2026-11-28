@@ -562,7 +562,8 @@ with the context.
      admin functions in the web GUI in 0.16 and the plan 29 functions in 0.17 (this moves the decision of question 157);
      (b) after 0.15 (web GUI) as 0.16; (c) in 0.14 (0.14 comes later). Recommendation: (a): the migration waits for
      these items, and 0.14 stays the release of the security review.
-174. The ratchet for the devices (23): today the feature gate counts only the server nodes (a feature opens when each
+174. ~~The ratchet for the devices~~ (23): **Decision (2026-11-28):** (a), in release 0.16 (plan 23, "Device
+     features"). Today the feature gate counts only the server nodes (a feature opens when each
      active node reports it), and the servers make the old formats for old agents too (for example the signature of
      the manifest with the node key for the agents before release 0.14; release 0.15 removes it, because no network
      is in use yet). After the first public release, such formats never go. (a) The server nodes

@@ -242,7 +242,9 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - Debug mode for clients (opt-in), with control in all UIs and MCP debug tools (refer to 11).
 - Mode `auto-restricted`.
 - **Exit:** An admin can do all tasks without the CLI. The web GUI gets all admin functions in two steps (the daily
-  admin work, then "Advanced"; plan 29, question 157) in release 0.16.
+  admin work, then "Advanced"; plan 29, question 157) in release 0.16. Release 0.16 also has the device features
+  (question 174, plan 23): the agents report their features, and a feature opens after a quota, a notice and a
+  grace period.
 - Release 0.11 (plan 29): done. `magrathea gui` (`internal/gui`): the local web server (the single-use secret, the
   cookie, the Host and Origin checks, a strict CSP), This device, the login, add device, the pages of the TUI with
   their actions, the review and step-up, the proposals, the policy edit; the VM test `gui` with headless Chromium.

@@ -1466,11 +1466,11 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Later",
     "Which package hosting service (17)",
     "Report the Nebula flaw upstream (130)",
-    "The ratchet for the devices: a quota, a notice, a grace period (174)",
     "!Ideas",
-    "16 ideas in ideas/ (ADR-0031)",
+    "17 ideas in ideas/ (ADR-0031)",
     "!Phases 5 and 6, security fixes (plans 28–30)",
-    "All answered (124–129, 131–173); ADR-0043 to 0051. 0.15 ✓: migration of plain Nebula (166–173, plan 31).",
+    "All answered (124–129, 131–174); ADR-0043 to 0051. 0.15 ✓: migration of plain Nebula (166–173, plan 31). "
+    "0.16: device features with a quota, a notice and a grace period (174).",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
@@ -1512,7 +1512,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 3 exit test: a cluster of 3 nodes on a real network.",
     "Phase 4 exit test: an office LAN and an exit node on a real network.",
     "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
-    "0.16 (plan 29): all admin functions in the web GUI.",
+    "0.16 (plans 29, 23): all admin functions in the web GUI; device features (174).",
     "0.17 (plan 29): Android admin, debug mode, auto-restricted.",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
