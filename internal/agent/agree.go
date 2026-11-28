@@ -154,11 +154,13 @@ func (a *Agent) checkManifests(ctx context.Context, c *client) {
 		last = a.state.NodeID // no call yet: the node of the join
 	}
 	others := peers(last)
-	nodes := others
-	if len(others) > 0 {
-		nodes = []string{others[a.manifestTurn%len(others)]}
-		a.manifestTurn++
-	} else if last != "" {
+	// The other nodes in turn (from a new one at each check); in a network with one node, that node.
+	var nodes []string
+	for i := range others {
+		nodes = append(nodes, others[(a.manifestTurn+i)%len(others)])
+	}
+	a.manifestTurn++
+	if len(nodes) == 0 && last != "" {
 		nodes = []string{last}
 	}
 	stale := a.state.ManifestConfirmedMs > 0 && now.Sub(time.UnixMilli(a.state.ManifestConfirmedMs)) > freshness.MaxAge
@@ -174,7 +176,8 @@ func (a *Agent) checkManifests(ctx context.Context, c *client) {
 	if fetch == nil {
 		fetch = a.fetchPeerManifests
 	}
-	changed := false
+	// Until one node gave a valid statement for the current manifest (each node gives its manifests).
+	changed, confirmed := false, false
 	for _, node := range nodes {
 		ms, fresh, err := fetch(ctx, c, node, a.state.ManifestVersion)
 		if err != nil {
@@ -188,8 +191,17 @@ func (a *Agent) checkManifests(ctx context.Context, c *client) {
 			}
 			changed = true
 		}
-		if a.confirm(fresh) {
+		if fresh == nil {
+			a.log.Info("the node has no freshness statement yet", "node", node)
+		} else if a.confirm(fresh) {
 			changed = true
+		}
+		if a.state.ManifestConfirmedVersion == a.state.ManifestVersion &&
+			a.state.ManifestConfirmedMs >= freshness.Hour(now)-freshness.Interval.Milliseconds() {
+			confirmed = true // a statement of the current manifest, of this or the last hour
+		}
+		if confirmed && !stale {
+			break
 		}
 	}
 	if changed {
@@ -222,8 +234,10 @@ func (a *Agent) confirm(st *signv1.Signed) bool {
 		a.log.Info("freshness statement not valid for the current manifest", "error", err)
 		return false
 	}
-	if ms := t.UnixMilli(); ms > a.state.ManifestConfirmedMs {
-		a.state.ManifestConfirmedMs = ms
+	ms := t.UnixMilli()
+	if m.GetVersion() > a.state.ManifestConfirmedVersion || ms > a.state.ManifestConfirmedMs {
+		a.state.ManifestConfirmedMs = max(ms, a.state.ManifestConfirmedMs)
+		a.state.ManifestConfirmedVersion = m.GetVersion()
 		return true
 	}
 	return false

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,20 +87,21 @@ func TestManifestFromSecondNode(t *testing.T) {
 		return []*signv1.Signed{forged}, forged, nil
 	}
 	version := a.state.ManifestVersion
+	// n2 gives no valid statement: the agent asks n3 too.
 	a.checkManifests(ctx, c)
-	if len(asked) != 1 || since[0] != version {
+	if strings.Join(asked, " ") != "n2 n3" || since[0] != version {
 		t.Fatalf("asked %v since %v", asked, since)
 	}
 	if a.state.ManifestVersion != version {
 		t.Error("a manifest that does not verify was added")
 	}
 	a.checkManifests(ctx, c) // before the interval: no question
-	if len(asked) != 1 {
+	if len(asked) != 2 {
 		t.Errorf("asked again before the interval: %v", asked)
 	}
 	now = now.Add(manifestCheck)
-	a.checkManifests(ctx, c) // the next node in turn
-	if len(asked) != 2 || asked[1] != "n3" {
+	a.checkManifests(ctx, c) // from the next node in turn
+	if strings.Join(asked, " ") != "n2 n3 n3 n2" {
 		t.Errorf("asked %v", asked)
 	}
 }
@@ -125,8 +127,9 @@ func TestFreshnessStatement(t *testing.T) {
 		a.checkManifests(ctx, c)
 		time.Sleep(200 * time.Millisecond)
 	}
-	if a.state.ManifestConfirmedMs == 0 {
-		t.Fatal("no freshness statement of the node")
+	if a.state.ManifestConfirmedMs == 0 || a.state.ManifestConfirmedVersion != a.state.ManifestVersion {
+		t.Fatalf("no freshness statement of the node for the manifest %d (%d)", a.state.ManifestVersion,
+			a.state.ManifestConfirmedVersion)
 	}
 	if age := now.Sub(time.UnixMilli(a.state.ManifestConfirmedMs)); age < 0 || age > time.Hour {
 		t.Errorf("statement of %v ago", age)

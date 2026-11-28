@@ -63,6 +63,9 @@ type State struct {
 	// ManifestConfirmedMs is the time of the newest valid freshness statement of the voters for the current
 	// manifest (ADR-0043); 0: none yet (for example, nodes before release 0.14).
 	ManifestConfirmedMs int64 `json:"manifest_confirmed_ms,omitempty"`
+	// ManifestConfirmedVersion is the manifest version of that statement: after a new manifest, the time stays (the
+	// 7 days count from the last confirmation) until the voters confirm the new version.
+	ManifestConfirmedVersion uint64 `json:"manifest_confirmed_version,omitempty"`
 }
 
 // Options configure the agent.

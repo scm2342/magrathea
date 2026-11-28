@@ -174,6 +174,8 @@ func (k *Keeper) Round(ctx context.Context) bool {
 		cancel()
 		s := &signv1.Signed{}
 		if err != nil || raw == nil || proto.Unmarshal(raw, s) != nil {
+			k.Log.Info("freshness: no signature of a voter", "node", n.GetId(), "manifest_version", m.GetVersion(),
+				"error", err)
 			continue
 		}
 		parts = append(parts, s)
