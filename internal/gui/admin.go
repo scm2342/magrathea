@@ -23,7 +23,7 @@ const auditSpan = 24 * time.Hour
 var adminTabs = []tabLink{
 	{Name: "Devices", Path: "/devices"}, {Name: "Users", Path: "/users"}, {Name: "Groups", Path: "/groups"},
 	{Name: "Policy", Path: "/policy"}, {Name: "DNS", Path: "/dns"}, {Name: "Routes", Path: "/routes"},
-	{Name: "Exit nodes", Path: "/exits"},
+	{Name: "Exit nodes", Path: "/exits"}, {Name: "Profiles and tokens", Path: "/profiles"},
 	{Name: "Certificates", Path: "/certificates"},
 	{Name: "Audit", Path: "/audit"},
 	{Name: "Changes", Path: "/changes"},
@@ -141,6 +141,7 @@ type listView struct {
 	Hosts    []string // the names of the devices and server nodes (for the forms of the routes and exit nodes)
 	Exits    []string // the names of the exit nodes (for the forms of the offers)
 	Profiles []string
+	Users    []string // the logins (for the form of the join tokens)
 	// Fields and Checks are empty: the create forms share the parts of the edit forms of the rows.
 	Fields map[string]string
 	Checks map[string]bool

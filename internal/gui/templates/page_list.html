@@ -59,6 +59,12 @@
       <input type="hidden" name="kind" value="{{index .Fields "kind"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
       <input type="hidden" name="clear" value="on"><button type="submit" class="danger">Remove the offer</button>
     </form>
+  {{else if eq .Kind "profile"}}
+    <form method="post" action="{{base}}/profiles" class="panel">
+      <input type="hidden" name="name" value="{{index .Fields "name"}}">
+      {{template "profile-fields" .}}
+      <button type="submit">Change</button>
+    </form>
   {{else if eq .Kind "dns"}}
     <form method="post" action="{{base}}/dns/{{.ID}}/remove"><button type="submit" class="danger">Remove</button></form>
   {{else if eq .Kind "group"}}
@@ -76,9 +82,10 @@
 <p class="dim">Each action shows the review first. The server checks each change again.</p>
 {{if .Hosts}}<datalist id="hosts">{{range .Hosts}}<option value="{{.}}">{{end}}</datalist>{{end}}
 {{if .Exits}}<datalist id="exits">{{range .Exits}}<option value="{{.}}">{{end}}</datalist>{{end}}
+{{if .Users}}<datalist id="users">{{range .Users}}<option value="{{.}}">{{end}}</datalist>{{end}}
 {{if .Profiles}}<datalist id="profiles">{{range .Profiles}}<option value="{{.}}">{{end}}</datalist>{{end}}
 {{if .Groups}}<datalist id="groups">{{range .Groups}}<option value="{{.}}">{{end}}</datalist>{{end}}
-{{if or .Profiles .Groups}}<datalist id="targets">{{range .Profiles}}<option value="{{.}}">{{end}}{{range .Groups}}<option value="{{.}}">{{end}}</datalist>{{end}}
+{{if or .Profiles .Groups .Users}}<datalist id="targets">{{range .Profiles}}<option value="{{.}}">{{end}}{{if eq .Page "exits"}}{{range .Groups}}<option value="{{.}}">{{end}}{{else}}{{range .Users}}<option value="{{.}}">{{end}}{{end}}</datalist>{{end}}
 {{end}}
 {{end}}
 
@@ -120,6 +127,26 @@
   <button type="submit">Set</button>
 </form>
 </details>
+{{else if eq .Page "profiles"}}
+<details class="create"><summary>Make a join token</summary>
+<form method="post" action="{{base}}/tokens" class="panel">
+  <label>For <select name="kind"><option>profile</option><option>user</option></select></label>
+  <label>Profile or user (login) <input name="target" list="targets"></label>
+  <label>Mode <select name="mode"><option>auto</option><option>holding</option><option>approval</option></select></label>
+  <label>Uses (0: no limit) <input name="uses" value="1" inputmode="numeric"></label>
+  <label>Valid (for example 24h or 7d) <input name="valid" value="24h"></label>
+  <label>Fixed IPv4 address (only single-use; empty: the next free one) <input name="ip4"></label>
+  <label>Replaces the device (name or ID; then For, Uses and the address do not apply) <input name="replace" list="hosts"></label>
+  <button type="submit">Review</button>
+</form>
+</details>
+<details class="create"><summary>Add a profile</summary>
+<form method="post" action="{{base}}/profiles" class="panel">
+  <label>Name <input name="name" required></label>
+  {{template "profile-fields" .}}
+  <button type="submit">Add</button>
+</form>
+</details>
 {{end}}
 {{end}}
 
@@ -129,4 +156,13 @@
   <label>Kill switch <select name="kill">{{$k := index .Fields "kill"}}{{range $o := kills}}<option{{if eq $o $k}} selected{{end}}>{{$o}}</option>{{end}}</select></label>
   <label><input type="checkbox" name="block"{{if index .Checks "block"}} checked{{end}}> The local network of the device through the exit node too</label>
   <label>Priority (the highest offer of a device wins) <input name="priority" value="{{index .Fields "priority"}}" inputmode="numeric"></label>
+{{end}}
+
+{{define "profile-fields"}}
+  <label>Outage budget (the certificate lifetime is 4/3 of it plus 2 minutes) <input name="budget" value="{{or (index .Fields "budget") "24h"}}"></label>
+  <label>Bootstrap lifetime <input name="boot" value="{{or (index .Fields "boot") "90d"}}"></label>
+  <label>Mode <select name="mode">{{$m := index .Fields "mode"}}{{range $o := approvals}}<option{{if eq $o $m}} selected{{end}}>{{$o}}</option>{{end}}</select></label>
+  <label>Groups (separated by commas) <input name="groups" value="{{index .Fields "groups"}}" list="groups"></label>
+  <label>Key rotation (empty: 12 months) <input name="rotation" value="{{index .Fields "rotation"}}"></label>
+  <label><input type="checkbox" name="strict"{{if index .Checks "strict"}} checked{{end}}> Strict outbound (outbound rules only to the hosts that accept it)</label>
 {{end}}

@@ -82,6 +82,13 @@ It has the views and the actions of the TUI:
   - **Exit nodes**: the exit nodes and the offers of the profiles and groups; "Add an exit node", "Set an offer"
     (mode, exit nodes, kill switch, the local network, priority), and under "Actions" change or remove, as
     `magrathea admin exit` (refer to [Routing](admin/routing.md#exit-nodes)).
+  - **Profiles and tokens**: the profiles; "Add a profile" and, under "Actions", change one (outage budget,
+    bootstrap lifetime, mode, groups, key rotation, strict outbound; the fields of the form are all fields, as
+    `magrathea admin profile put`). "Make a join token" has the options of `magrathea admin token create`: for a
+    profile or a user, the mode, the uses (0: no limit), the validity, a fixed IPv4 address, or a device that the
+    new device replaces. After the review, the page shows the token as a QR code, as a join file and as text. The
+    value stays on this device: when the token needs a second approval, "Changes" shows the join text after it
+    (refer to [Devices](admin/devices.md#join-tokens)).
 
 Protections: the link that `magrathea gui` prints (and gives to the browser) contains a secret that is valid once
 and for 60 seconds; the browser changes it into a cookie for this browser session. The pages are below a random

@@ -31,7 +31,9 @@ type Profile struct {
 	OutageBudgetMs      int64                  `protobuf:"varint,3,opt,name=outage_budget_ms,json=outageBudgetMs,proto3" json:"outage_budget_ms,omitempty"`
 	BootstrapLifetimeMs int64                  `protobuf:"varint,4,opt,name=bootstrap_lifetime_ms,json=bootstrapLifetimeMs,proto3" json:"bootstrap_lifetime_ms,omitempty"`
 	ApprovalMode        string                 `protobuf:"bytes,5,opt,name=approval_mode,json=approvalMode,proto3" json:"approval_mode,omitempty"`
-	Groups              []string               `protobuf:"bytes,6,rep,name=groups,proto3" json:"groups,omitempty"`
+	Groups              []string               `protobuf:"bytes,6,rep,name=groups,proto3" json:"groups,omitempty"`                                        // the names, sorted
+	StrictOutbound      bool                   `protobuf:"varint,7,opt,name=strict_outbound,json=strictOutbound,proto3" json:"strict_outbound,omitempty"` // release 0.16: for the edit form of the web GUI
+	KeyRotationMs       int64                  `protobuf:"varint,8,opt,name=key_rotation_ms,json=keyRotationMs,proto3" json:"key_rotation_ms,omitempty"`  // 0: 12 months
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -106,6 +108,20 @@ func (x *Profile) GetGroups() []string {
 		return x.Groups
 	}
 	return nil
+}
+
+func (x *Profile) GetStrictOutbound() bool {
+	if x != nil {
+		return x.StrictOutbound
+	}
+	return false
+}
+
+func (x *Profile) GetKeyRotationMs() int64 {
+	if x != nil {
+		return x.KeyRotationMs
+	}
+	return 0
 }
 
 type ListProfilesRequest struct {
@@ -3797,14 +3813,16 @@ var File_magrathea_api_v1_admin_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\n" +
-	"\x1cmagrathea/api/v1/admin.proto\x12\x10magrathea.api.v1\x1a\x1dmagrathea/api/v1/enroll.proto\x1a\x1cmagrathea/sign/v1/sign.proto\"\xc8\x01\n" +
+	"\x1cmagrathea/api/v1/admin.proto\x12\x10magrathea.api.v1\x1a\x1dmagrathea/api/v1/enroll.proto\x1a\x1cmagrathea/sign/v1/sign.proto\"\x99\x02\n" +
 	"\aProfile\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12(\n" +
 	"\x10outage_budget_ms\x18\x03 \x01(\x03R\x0eoutageBudgetMs\x122\n" +
 	"\x15bootstrap_lifetime_ms\x18\x04 \x01(\x03R\x13bootstrapLifetimeMs\x12#\n" +
 	"\rapproval_mode\x18\x05 \x01(\tR\fapprovalMode\x12\x16\n" +
-	"\x06groups\x18\x06 \x03(\tR\x06groups\"\x15\n" +
+	"\x06groups\x18\x06 \x03(\tR\x06groups\x12'\n" +
+	"\x0fstrict_outbound\x18\a \x01(\bR\x0estrictOutbound\x12&\n" +
+	"\x0fkey_rotation_ms\x18\b \x01(\x03R\rkeyRotationMs\"\x15\n" +
 	"\x13ListProfilesRequest\"M\n" +
 	"\x14ListProfilesResponse\x125\n" +
 	"\bprofiles\x18\x01 \x03(\v2\x19.magrathea.api.v1.ProfileR\bprofiles\"P\n" +

@@ -2,11 +2,14 @@ package gui
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 )
 
 func (f *fake) NewID(prefix string) (string, error) { return prefix + "_new", nil }
@@ -154,5 +157,89 @@ func TestExitsPage(t *testing.T) {
 	e.apply(e.req("POST", "/exits/exn_home/remove", url.Values{}, nil))
 	if op := e.f.lastOp().GetDeleteExitNode(); op.GetId() != "exn_home" {
 		t.Fatalf("remove: %v", e.f.lastOp())
+	}
+}
+
+func (f *fake) NewJoinToken(tok *raftv1.CreateToken, valid time.Duration) (string, error) {
+	tok.Id, tok.Hash, tok.ExpiresMs = "tok_new", []byte("hash"), f.now().Add(valid).UnixMilli()
+	return "token-value", nil
+}
+
+func (f *fake) JoinDescriptorWait(_ context.Context, token string) (string, string, error) {
+	f.record("join " + token)
+	return "MGJ1:TEST", "", nil
+}
+
+func (f *fake) ReplacedDevice(ctx context.Context, ref string) (*apiv1.Device, error) {
+	hosts, _ := f.Hosts(ctx)
+	for _, d := range hosts {
+		if d.GetName() == ref || d.GetId() == ref {
+			return d, nil
+		}
+	}
+	return nil, fmt.Errorf("no device %q", ref)
+}
+
+// TestProfilesPage (release 0.16): the profiles with their edit forms; a profile with all fields; a join token with
+// the options of token create (profile or user, mode, uses, validity, a fixed address, a replaced device), and its
+// join text after the apply.
+func TestProfilesPage(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	body := e.req("GET", "/profiles", nil, nil).Body.String()
+	for _, want := range []string{"servers", "Make a join token", "Add a profile", `<datalist id="targets">`,
+		`value="24h"`, `value="90d"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the profiles page has no %q", want)
+		}
+	}
+	e.apply(e.req("POST", "/profiles", url.Values{"name": {"servers"}, "budget": {"72h"}, "boot": {"30d"},
+		"mode": {"holding"}, "groups": {"db,dev"}, "rotation": {""}, "strict": {"on"}}, nil))
+	if op := e.f.lastOp().GetPutProfile(); op.GetId() != "prf_servers" || op.GetOutageBudgetMs() != (72*time.Hour).Milliseconds() ||
+		op.GetBootstrapLifetimeMs() != (30*24*time.Hour).Milliseconds() || op.GetApprovalMode() != "holding" ||
+		strings.Join(op.GetGroupIds(), ",") != "grp_db,grp_dev" || !op.GetStrictOutbound() || op.GetKeyRotationMs() != 0 {
+		t.Fatalf("change a profile: %v", op)
+	}
+	for _, bad := range []url.Values{{"name": {"x"}, "budget": {"soon"}, "mode": {"auto"}},
+		{"name": {"x"}, "mode": {"never"}}, {"name": {"x"}, "mode": {"auto"}, "groups": {"nope"}}} {
+		if w := e.req("POST", "/profiles", bad, nil); !strings.Contains(w.Header().Get("Location"), "nothing+changed") {
+			t.Errorf("a bad profile %v: %s", bad, w.Header().Get("Location"))
+		}
+	}
+
+	// A token for the profile, with a fixed address: the join text after the apply.
+	w := e.req("POST", "/tokens", url.Values{"kind": {"profile"}, "target": {"servers"}, "mode": {"auto"}, "uses": {"1"},
+		"valid": {"7d"}, "ip4": {"10.87.0.30"}}, nil)
+	loc := w.Header().Get("Location")
+	e.apply(w)
+	op := e.f.lastOp().GetCreateToken()
+	if op.GetId() != "tok_new" || op.GetKind() != "profile" || op.GetProfileId() != "prf_servers" || op.GetMaxUses() != 1 ||
+		op.GetIp4() != "10.87.0.30" || op.GetExpiresMs() != e.now.Add(7*24*time.Hour).UnixMilli() {
+		t.Fatalf("token: %v", op)
+	}
+	done := e.req("GET", loc, nil, nil).Body.String()
+	if !strings.Contains(done, "MGJ1:TEST") || !strings.Contains(done, "A join token for the profile servers, 1 use, valid 7d, address 10.87.0.30") ||
+		!strings.Contains(done, `href="/profiles">Back`) || !e.f.called("join token-value") {
+		t.Errorf("the result of the token:\n%s", done)
+	}
+	if f := e.req("GET", loc+"/join", nil, nil); f.Code != 200 || !strings.Contains(f.Header().Get("Content-Disposition"), "join-") {
+		t.Errorf("join file: %d %s", f.Code, f.Header().Get("Content-Disposition"))
+	}
+	// A token that replaces a device: it revokes the active device in the same change set.
+	e.apply(e.req("POST", "/tokens", url.Values{"replace": {"laptop"}, "mode": {"auto"}, "uses": {"1"}, "valid": {"24h"}}, nil))
+	if n := len(e.f.ops); n < 2 || e.f.ops[n-2].GetSetDeviceState().GetDeviceId() != "dev_laptop" ||
+		e.f.ops[n-1].GetCreateToken().GetReplacesDeviceId() != "dev_laptop" {
+		t.Fatalf("replace: %v", e.f.ops)
+	}
+	for _, bad := range []url.Values{
+		{"kind": {"user"}, "target": {"carol"}, "mode": {"auto"}},
+		{"kind": {"profile"}, "target": {"servers"}, "mode": {"auto"}, "valid": {"0s"}},
+		{"replace": {"laptop"}, "mode": {"auto"}, "uses": {"2"}},
+		{"kind": {"profile"}, "target": {"servers"}, "mode": {"maybe"}},
+	} {
+		if w := e.req("POST", "/tokens", bad, nil); !strings.Contains(w.Header().Get("Location"), "nothing+changed") {
+			t.Errorf("a bad token %v: %s", bad, w.Header().Get("Location"))
+		}
 	}
 }

@@ -1299,7 +1299,7 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		var revoke *raftv1.SetDeviceState
 		switch {
 		case *replace != "":
-			old, err := replacedDevice(ctx, c, *replace)
+			old, err := c.ReplacedDevice(ctx, *replace)
 			if err != nil {
 				return err
 			}
@@ -1348,38 +1348,6 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		fmt.Fprintln(stdout, text)
 		return nil
 	}
-}
-
-// replacedDevice finds the device of token create -replace: by ID; else the device with the name that is not
-// revoked; else the only revoked device with the name.
-func replacedDevice(ctx context.Context, c *admin.Client, ref string) (*apiv1.Device, error) {
-	all, err := c.Devices(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var revoked []*apiv1.Device
-	for _, d := range all {
-		switch {
-		case d.GetId() == ref:
-			return d, nil
-		case d.GetName() != ref:
-		case d.GetState() != apiv1.DeviceState_DEVICE_STATE_REVOKED:
-			return d, nil
-		default:
-			revoked = append(revoked, d)
-		}
-	}
-	switch len(revoked) {
-	case 0:
-		return nil, fmt.Errorf("no device %q", ref)
-	case 1:
-		return revoked[0], nil
-	}
-	var idList []string
-	for _, d := range revoked {
-		idList = append(idList, d.GetId())
-	}
-	return nil, fmt.Errorf("more revoked devices have the name %s; give the ID: %s", ref, strings.Join(idList, " "))
 }
 
 func profilePut(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {

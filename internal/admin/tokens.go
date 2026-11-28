@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -124,6 +125,28 @@ func (c *Client) ProposeJoinToken(ctx context.Context, origin string, tok *raftv
 	return id, chg, e, nil
 }
 
+// NewJoinToken makes the value of a token here and keeps it in the token directory (the web GUI, release 0.16): when
+// the change set becomes a proposal, the Changes page shows the join text after the approval. It fills the ID, the
+// hash, the proof key and the expiry of tok, and returns the value (the join text after the submit:
+// JoinDescriptorWait).
+func (c *Client) NewJoinToken(tok *raftv1.CreateToken, valid time.Duration) (string, error) {
+	value, err := joindesc.NewToken(rand.Reader)
+	if err != nil {
+		return "", err
+	}
+	id, err := c.NewID(ids.Token)
+	if err != nil {
+		return "", err
+	}
+	h := sha256.Sum256([]byte(value))
+	expires := c.Now().Add(valid)
+	tok.Id, tok.Hash, tok.ExpiresMs, tok.ProofPubkey = id, h[:], expires.UnixMilli(), joindesc.TokenProofKey(value).Public().Key
+	if err := saveToken(id, value, expires); err != nil {
+		return "", err
+	}
+	return value, nil
+}
+
 // JoinTextFor returns the join text (MGJ1) of a token whose value is on this device, after the token exists.
 func (c *Client) JoinTextFor(ctx context.Context, tokenID string) (string, error) {
 	value, err := loadToken(tokenID, c.Now())
@@ -145,4 +168,36 @@ func (c *Client) JoinTexts(ctx context.Context, d *Decoded) map[string]string {
 		}
 	}
 	return out
+}
+
+// ReplacedDevice finds the device of a token that replaces a device (token create -replace, question 168): by ID; else the device with the name that is not
+// revoked; else the only revoked device with the name.
+func (c *Client) ReplacedDevice(ctx context.Context, ref string) (*apiv1.Device, error) {
+	all, err := c.Devices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var revoked []*apiv1.Device
+	for _, d := range all {
+		switch {
+		case d.GetId() == ref:
+			return d, nil
+		case d.GetName() != ref:
+		case d.GetState() != apiv1.DeviceState_DEVICE_STATE_REVOKED:
+			return d, nil
+		default:
+			revoked = append(revoked, d)
+		}
+	}
+	switch len(revoked) {
+	case 0:
+		return nil, fmt.Errorf("no device %q", ref)
+	case 1:
+		return revoked[0], nil
+	}
+	var idList []string
+	for _, d := range revoked {
+		idList = append(idList, d.GetId())
+	}
+	return nil, fmt.Errorf("more revoked devices have the name %s; give the ID: %s", ref, strings.Join(idList, " "))
 }

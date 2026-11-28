@@ -51,7 +51,9 @@ message Profile {
   int64 outage_budget_ms = 3;
   int64 bootstrap_lifetime_ms = 4;
   string approval_mode = 5;
-  repeated string groups = 6;
+  repeated string groups = 6; // the names, sorted
+  bool strict_outbound = 7; // release 0.16: for the edit form of the web GUI
+  int64 key_rotation_ms = 8; // 0: 12 months
 }
 
 message ListProfilesRequest {}

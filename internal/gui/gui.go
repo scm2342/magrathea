@@ -75,6 +75,12 @@ type Backend interface {
 	Routes(ctx context.Context) ([]*apiv1.Route, error)
 	ExitNodes(ctx context.Context) (*apiv1.ListExitNodesResponse, error)
 	Profiles(ctx context.Context) ([]*apiv1.Profile, error)
+	// NewJoinToken fills the ID, the hash, the proof key and the expiry of a token, keeps its value on this device,
+	// and returns the value; JoinDescriptorWait gives its join text after the submit, and the server node whose
+	// lease still has its fixed address (question 175).
+	NewJoinToken(tok *raftv1.CreateToken, valid time.Duration) (string, error)
+	JoinDescriptorWait(ctx context.Context, token string) (string, string, error)
+	ReplacedDevice(ctx context.Context, ref string) (*apiv1.Device, error)
 
 	// Passkeys (0.12, plans/29).
 	BeginWebAuthn(ctx context.Context, kind, login, origin string) ([]byte, *signv1.Signed, error)

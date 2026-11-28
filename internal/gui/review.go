@@ -55,6 +55,7 @@ type result struct {
 	notice   string
 	joinText string
 	mode     string
+	joinNote string // what the token permits (the admin tokens of release 0.16); empty: one device, 24 hours
 }
 
 func (s *Server) addReview(rv *review) string {
@@ -125,6 +126,8 @@ type reviewPage struct {
 
 type doneView struct {
 	Notice, JoinText, Mode string
+	JoinNote               string // what the token permits (default: one device, 24 hours)
+	Back                   string
 	QR                     template.HTML
 }
 
@@ -188,7 +191,10 @@ func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageDat
 		}
 	}
 	if done := s.doneOf(rv); done != nil {
-		dv := &doneView{Notice: done.notice, JoinText: done.joinText, Mode: done.mode}
+		dv := &doneView{Notice: done.notice, JoinText: done.joinText, Mode: done.mode, JoinNote: done.joinNote, Back: rv.back}
+		if dv.Back == "" {
+			dv.Back = "/device"
+		}
 		if dv.JoinText != "" {
 			svg, err := qrSVG(dv.JoinText)
 			if err != nil {
@@ -279,6 +285,9 @@ func (s *Server) joinFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := "add-device-" + s.o.Now().Format("20060102-150405") + ".mgjoin"
+	if done.joinNote != "" {
+		name = "join-" + s.o.Now().Format("20060102-150405") + ".mgjoin"
+	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	_, _ = w.Write([]byte(done.joinText + "\n"))

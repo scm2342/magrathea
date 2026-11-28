@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -27,6 +28,9 @@ func (s *Server) networkRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /exits", s.exitPut)
 	mux.HandleFunc("POST /exits/{id}/remove", s.exitRemove)
 	mux.HandleFunc("POST /offers", s.offerSet)
+	mux.HandleFunc("GET /profiles", s.listPage("profiles", "Profiles and tokens"))
+	mux.HandleFunc("POST /profiles", s.profilePut)
+	mux.HandleFunc("POST /tokens", s.tokenCreate)
 }
 
 // fetchNetwork gets the data of the daily admin pages.
@@ -37,6 +41,14 @@ func (s *Server) fetchNetwork(ctx context.Context, page string, l *lists) error 
 		l.zone, l.dns, err = s.b.DNSRecords(ctx)
 	case "routes":
 		l.routes, err = s.b.Routes(ctx)
+	case "profiles":
+		if l.profiles, err = s.b.Profiles(ctx); err != nil {
+			return err
+		}
+		if l.groups, err = s.b.Groups(ctx); err != nil {
+			return err
+		}
+		l.users, err = s.b.Users(ctx)
 	case "exits":
 		if l.exits, err = s.b.ExitNodes(ctx); err != nil {
 			return err
@@ -68,6 +80,8 @@ func (s *Server) networkRows(page string, l *lists, v *listView) {
 		}
 	case "exits":
 		exitRows(l, v)
+	case "profiles":
+		profileRows(l, v)
 	case "routes":
 		v.Columns, v.Empty = []string{"Name", "Networks", "Mode", "Gateways"}, "No routes."
 		v.Hosts = hostNames(l.devices)
@@ -429,4 +443,256 @@ func (s *Server) dnsRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	s.change(w, r, back, fmt.Sprintf("Remove the DNS record %s %s %s", rec.GetName(), rec.GetType(), rec.GetValue()), "",
 		admin.Op(&raftv1.DeleteDNSRecord{Id: rec.GetId()}))
+}
+
+// profileRows are the profiles (the join tokens are not listed: only made).
+func profileRows(l *lists, v *listView) {
+	v.Columns, v.Empty = []string{"Profile", "Outage budget", "Bootstrap lifetime", "Mode", "Groups"}, "No profiles."
+	v.Intro = "A profile is the template of devices without a user (servers): their outage budget, mode and groups. " +
+		"A join token is for one or more new devices of a profile or a user."
+	v.Hosts = hostNames(l.devices)
+	for _, g := range l.groups {
+		v.Groups = append(v.Groups, g.GetName())
+	}
+	for _, p := range l.profiles {
+		v.Profiles = append(v.Profiles, p.GetName())
+		v.Rows = append(v.Rows, listRow{ID: p.GetId(), Cells: []string{p.GetName(), duration(p.GetOutageBudgetMs()),
+			duration(p.GetBootstrapLifetimeMs()), p.GetApprovalMode(), dash(strings.Join(p.GetGroups(), ", "))},
+			Details: details(p), Kind: "profile",
+			Fields: map[string]string{"name": p.GetName(), "budget": duration(p.GetOutageBudgetMs()),
+				"boot": duration(p.GetBootstrapLifetimeMs()), "mode": p.GetApprovalMode(), "groups": strings.Join(p.GetGroups(), ","),
+				"rotation": map[bool]string{true: duration(p.GetKeyRotationMs()), false: ""}[p.GetKeyRotationMs() > 0]},
+			Checks: map[string]bool{"strict": p.GetStrictOutbound()}})
+	}
+	for _, u := range l.users {
+		v.Users = append(v.Users, u.GetLogin())
+	}
+}
+
+// duration shows milliseconds as a duration of the forms: days when they are whole, else Go (90m).
+func duration(ms int64) string {
+	d := time.Duration(ms) * time.Millisecond
+	if d > 0 && d%(24*time.Hour) == 0 {
+		return fmt.Sprintf("%dd", d/(24*time.Hour))
+	}
+	return strings.TrimSuffix(strings.TrimSuffix(d.String(), "0s"), "0m")
+}
+
+// parseDuration reads a duration of a form: Go (24h, 90m) or days (30d). Empty: def.
+func parseDuration(s string, def time.Duration) (time.Duration, error) {
+	s = strings.TrimSpace(s)
+	switch {
+	case s == "":
+		return def, nil
+	case strings.HasSuffix(s, "d"):
+		n, err := strconv.Atoi(strings.TrimSuffix(s, "d"))
+		if err != nil || n < 0 {
+			return 0, fmt.Errorf("duration %q", s)
+		}
+		return time.Duration(n) * 24 * time.Hour, nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d < 0 {
+		return 0, fmt.Errorf("duration %q", s)
+	}
+	return d, nil
+}
+
+// profilePut adds or changes a profile (as magrathea admin profile put: the fields of the form are all fields).
+func (s *Server) profilePut(w http.ResponseWriter, r *http.Request) {
+	const back = "/profiles"
+	name, mode := strings.TrimSpace(r.PostFormValue("name")), r.PostFormValue("mode")
+	budget, err1 := parseDuration(r.PostFormValue("budget"), 24*time.Hour)
+	boot, err2 := parseDuration(r.PostFormValue("boot"), 90*24*time.Hour)
+	rotation, err3 := parseDuration(r.PostFormValue("rotation"), 0)
+	switch {
+	case name == "":
+		redirect(w, r, back, "A profile needs a name; nothing changed.")
+		return
+	case err1 != nil || err2 != nil || err3 != nil:
+		redirect(w, r, back, "The durations are for example 24h, 90m or 30d; nothing changed.")
+		return
+	case mode != "auto" && mode != "holding" && mode != "approval":
+		redirect(w, r, back, "The mode is auto, holding or approval; nothing changed.")
+		return
+	}
+	var profiles []*apiv1.Profile
+	var groups []*apiv1.Group
+	err := s.do(r, func(ctx context.Context) (err error) {
+		if profiles, err = s.b.Profiles(ctx); err != nil {
+			return err
+		}
+		groups, err = s.b.Groups(ctx)
+		return err
+	})
+	if err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	op := &raftv1.PutProfile{Name: name, OutageBudgetMs: budget.Milliseconds(), BootstrapLifetimeMs: boot.Milliseconds(),
+		ApprovalMode: mode, StrictOutbound: r.PostFormValue("strict") != "", KeyRotationMs: rotation.Milliseconds()}
+	title := "Add the profile " + name
+	for _, p := range profiles {
+		if p.GetName() == name {
+			op.Id, title = p.GetId(), "Change the profile "+name
+		}
+	}
+	if op.Id == "" {
+		if op.Id, err = s.b.NewID(ids.Profile); err != nil {
+			redirect(w, r, back, err.Error())
+			return
+		}
+	}
+	for _, n := range fields(r.PostFormValue("groups")) {
+		id := ""
+		for _, g := range groups {
+			if g.GetName() == n {
+				id = g.GetId()
+			}
+		}
+		if id == "" {
+			redirect(w, r, back, "No group "+n+"; nothing changed.")
+			return
+		}
+		op.GroupIds = append(op.GroupIds, id)
+	}
+	s.change(w, r, back, title, "", admin.Op(op))
+}
+
+// tokenCreate makes a join token (as magrathea admin token create, with all its options): the review, then the join
+// text as a QR code, a file and MGJ1 text. The value stays on this device; for a proposal, the Changes page shows
+// the join text after the approval.
+func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request) {
+	const back = "/profiles"
+	kind, target := r.PostFormValue("kind"), strings.TrimSpace(r.PostFormValue("target"))
+	mode, ip4, replace := r.PostFormValue("mode"), strings.TrimSpace(r.PostFormValue("ip4")), strings.TrimSpace(r.PostFormValue("replace"))
+	valid, err := parseDuration(r.PostFormValue("valid"), 24*time.Hour)
+	uses := 1
+	if u := strings.TrimSpace(r.PostFormValue("uses")); u != "" {
+		if uses, err = strconv.Atoi(u); err != nil || uses < 0 {
+			redirect(w, r, back, "The number of uses is 0 (no limit) or more; nothing changed.")
+			return
+		}
+	}
+	switch {
+	case err != nil || valid <= 0:
+		redirect(w, r, back, "The validity is for example 24h or 7d; nothing changed.")
+		return
+	case mode != "auto" && mode != "holding" && mode != "approval":
+		redirect(w, r, back, "The mode is auto, holding or approval; nothing changed.")
+		return
+	case replace == "" && kind != "profile" && kind != "user", replace == "" && target == "":
+		redirect(w, r, back, "A token is for a profile or a user (or it replaces a device); nothing changed.")
+		return
+	case replace != "" && (ip4 != "" || uses != 1):
+		redirect(w, r, back, "A token that replaces a device is single-use, with the address of that device; nothing changed.")
+		return
+	}
+	tok := &raftv1.CreateToken{ApprovalMode: mode, MaxUses: uint32(uses), Ip4: ip4}
+	var ops []*raftv1.Operation
+	title := ""
+	err = s.do(r, func(ctx context.Context) error {
+		switch {
+		case replace != "":
+			old, err := s.b.ReplacedDevice(ctx, replace)
+			if err != nil {
+				return err
+			}
+			tok.ReplacesDeviceId = old.GetId()
+			title = "A join token for the device that replaces " + old.GetName()
+			if old.GetState() != apiv1.DeviceState_DEVICE_STATE_REVOKED {
+				ops = append(ops, admin.Op(&raftv1.SetDeviceState{DeviceId: old.GetId(), State: "revoked"}))
+				title += " (it is revoked in the same change set)"
+			}
+		case kind == "profile":
+			profiles, err := s.b.Profiles(ctx)
+			if err != nil {
+				return err
+			}
+			for _, p := range profiles {
+				if p.GetName() == target {
+					tok.Kind, tok.ProfileId = "profile", p.GetId()
+				}
+			}
+			if tok.ProfileId == "" {
+				return fmt.Errorf("no profile %s", target)
+			}
+			title = "A join token for the profile " + target
+		default:
+			users, err := s.b.Users(ctx)
+			if err != nil {
+				return err
+			}
+			for _, u := range users {
+				if u.GetLogin() == target {
+					tok.Kind, tok.UserId = "user", u.GetId()
+				}
+			}
+			if tok.UserId == "" {
+				return fmt.Errorf("no user %s", target)
+			}
+			title = "A join token for a device of " + target
+		}
+		return nil
+	})
+	if err != nil {
+		redirect(w, r, back, err.Error()+"; nothing changed.")
+		return
+	}
+	value, err := s.b.NewJoinToken(tok, valid)
+	if err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	ops = append(ops, admin.Op(tok))
+	title += fmt.Sprintf(", %s, valid %s", plural(uses, "use", "uses"), duration(valid.Milliseconds()))
+	if uses == 0 {
+		title = strings.Replace(title, "0 uses", "no limit of uses", 1)
+	}
+	if ip4 != "" {
+		title += ", address " + ip4
+	}
+	s.changeJoin(w, r, back, title, mode, value, ops...)
+}
+
+// changeJoin is change for a change set with a join token: after the apply, the result has the join text.
+func (s *Server) changeJoin(w http.ResponseWriter, r *http.Request, back, title, mode, value string, ops ...*raftv1.Operation) {
+	var effects *apiv1.Effects
+	var p Pending
+	var who *apiv1.WhoAmIResponse
+	err := s.do(r, func(ctx context.Context) (err error) {
+		if who, err = s.b.WhoAmI(ctx); err != nil {
+			return err
+		}
+		effects, p, err = s.b.Prepare(ctx, ops...)
+		return err
+	})
+	if err != nil {
+		redirect(w, r, back, title+": "+err.Error())
+		return
+	}
+	rv := s.changeReview(&review{title: title, back: back, effects: effects}, title, p, who)
+	run := rv.run
+	rv.run = func(ctx context.Context) (result, error) {
+		res, err := run(ctx)
+		if err != nil || strings.Contains(res.notice, "proposed as") {
+			return res, err // a proposal: the Changes page shows the join text after the approval
+		}
+		text, waits, err := s.b.JoinDescriptorWait(ctx, value)
+		if err != nil {
+			return res, err
+		}
+		res.joinText, res.mode = text, mode
+		res.joinNote = title + ". " + map[string]string{"auto": "A new device is active at once.",
+			"holding":  "A new device waits in the state quarantined until an admin approves it.",
+			"approval": "A new device waits until an admin approves it."}[mode]
+		res.notice = ""
+		if waits != "" {
+			res.notice = "The address is in the IP pool lease of the server node " + waits + ": the node gives it back " +
+				"some seconds later; a join before that is refused, try again."
+		}
+		return res, nil
+	}
+	id := s.addReview(rv)
+	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 }

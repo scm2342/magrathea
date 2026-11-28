@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -215,8 +216,11 @@ func (a *adminService) ListProfiles(ctx context.Context, _ *connect.Request[apiv
 	if _, err := s.caller(ctx, readRoles); err != nil {
 		return nil, err
 	}
-	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, name, outage_budget_ms, bootstrap_lifetime_ms, approval_mode
-		FROM profiles WHERE deleted_ms IS NULL ORDER BY name`)
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT p.id, p.name, p.outage_budget_ms, p.bootstrap_lifetime_ms,
+			p.approval_mode, p.strict_outbound, p.key_rotation_ms, coalesce((SELECT group_concat(name, char(10)) FROM
+				(SELECT g.name FROM profile_groups pg JOIN groups g ON g.id = pg.group_id WHERE pg.profile_id = p.id
+				ORDER BY g.name)), '')
+		FROM profiles p WHERE p.deleted_ms IS NULL ORDER BY p.name`)
 	if err != nil {
 		return nil, err
 	}
@@ -224,8 +228,13 @@ func (a *adminService) ListProfiles(ctx context.Context, _ *connect.Request[apiv
 	resp := &apiv1.ListProfilesResponse{}
 	for rows.Next() {
 		p := &apiv1.Profile{}
-		if err := rows.Scan(&p.Id, &p.Name, &p.OutageBudgetMs, &p.BootstrapLifetimeMs, &p.ApprovalMode); err != nil {
+		var groups string
+		if err := rows.Scan(&p.Id, &p.Name, &p.OutageBudgetMs, &p.BootstrapLifetimeMs, &p.ApprovalMode, &p.StrictOutbound,
+			&p.KeyRotationMs, &groups); err != nil {
 			return nil, err
+		}
+		if groups != "" {
+			p.Groups = strings.Split(groups, "\n")
 		}
 		resp.Profiles = append(resp.Profiles, p)
 	}
