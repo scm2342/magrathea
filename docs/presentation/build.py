@@ -1419,15 +1419,12 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 2",
     "All answered (79–93): governance (plan 19), TUI (20), DNS (21), MCP (22).",
     "!Later",
-    "Signature on the .well-known descriptor (63)",
-    "Routers: OpenWrt, size, packages (64)",
     "Which package hosting service (17)",
     "Report the Nebula flaw upstream (130)",
-    "Provisioning and offboarding of OIDC users, SCIM (164)",
     "!Ideas",
-    "15 ideas in ideas/ (ADR-0031)",
+    "16 ideas in ideas/ (ADR-0031)",
     "!Phases 5 and 6, security fixes (plans 28–30)",
-    "All answered (124–129, 131–163); ADR-0043 to 0049.",
+    "All answered (124–129, 131–163); ADR-0043 to 0049. Phase 7: OIDC offboarding and SCIM (164), a signed .well-known (63); routers: IDEA-0016 (64).",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",

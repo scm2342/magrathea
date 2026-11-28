@@ -113,13 +113,15 @@ with the context.
     grammar comes in Phase 1.
 62. ~~Approval of a new device by the user~~: **Decision:** yes, if the mode of the token permits it. With the
     mode `approval`, only approvers decide. Step-up and the verification code are necessary (refer to 03).
-63. **Signature on the `.well-known` descriptor** (03): Today, only HTTPS with a public certificate protects the
-    `.well-known` descriptor. A person who can change the web server of the organization can thus send users to
-    false endpoints. Do we also sign this descriptor (offline root, or the network fingerprint as in the other
-    channels)? A client without a known fingerprint still depends on the web PKI at the first join. Refer to
-    IDEA-0007.
-64. **Routers** (09, 10): Nebula runs on routers, and we build Linux binaries for mips and arm. But the plans have
-    no router support:
+63. ~~Signature on the `.well-known` descriptor~~ (03): **Decision (2026-11-28):** yes: the descriptor carries the
+    signed manifest chain as the other join channels; a client that knows the network fingerprint (a QR code, a file,
+    the admin) checks it; with an offline root, the root signs it too; a client without a fingerprint trusts the web PKI
+    at its first join (Phase 7). Today, only HTTPS with a public certificate protects the `.well-known` descriptor. A
+    person who can change the web server of the organization can thus send users to false endpoints. Do we also sign
+    this descriptor (offline root, or the network fingerprint as in the other channels)? A client without a known
+    fingerprint still depends on the web PKI at the first join. Refer to IDEA-0007.
+64. ~~Routers~~ (09, 10): **Decision (2026-11-28):** not in the roadmap now: IDEA-0016. Nebula runs on routers, and we
+    build Linux binaries for mips and arm. But the plans have no router support:
     - Which routers: OpenWrt, OPNsense and pfSense (FreeBSD), VyOS (Debian), MikroTik RouterOS (only containers)?
     - Packages: OpenWrt uses its own package format and the UCI configuration. Do we make a package and a LuCI
       page?
@@ -486,17 +488,18 @@ with the context.
 
 ### Questions of Phase 7, OIDC (request of the user, 2026-11-28; refer to 05, 13, ADR-0026)
 
-164. The provisioning and the offboarding of OIDC users (05 Phase 7, 13; ADR-0024, ADR-0026): with OIDC as a login
-     only, the IdP is asked only at a login or an enrollment, and a device renews its certificates with its own keys:
-     a user that the IdP disables keeps the access to the network until an admin disables the user in Magrathea too.
-     Groups from claims change only at the next login. (a) Both: (1) for each OIDC network, the server keeps the
-     refresh token of each OIDC user and refreshes it at the renewals (at most each few hours); when the IdP refuses
-     it (the user is disabled or deleted), Magrathea suspends the user and the devices (as F34); it needs no endpoint
-     that the IdP reaches; (2) optional, with the public web presence (ADR-0024): a SCIM 2.0 endpoint for Users and
-     Groups, only for the users and groups that the IdP manages (never local users, roles, the policy text, the
-     server nodes or the settings); a bearer token for each IdP, stored as a hash, with a rate limit; a deactivation
-     and a change of low risk apply at once, a change that gives an admin role or a group with critical access is a
-     proposal for a human; each change is in the audit log with the actor `scim:<idp>`. (b) Only the refresh check.
-     (c) Only SCIM. (d) Neither (offboarding by the admin). Recommendation: (a): the refresh check closes the gap for
-     each OIDC network, also without a public web presence; SCIM gives the immediate offboarding and the group sync
-     where the IdP can reach the network. Decide the details with the design of Phase 7.
+164. ~~The provisioning and the offboarding of OIDC users~~ (05 Phase 7, 13; ADR-0024, ADR-0026): **Decision
+     (2026-11-28):** (a), both; the details with the design of Phase 7. with OIDC as a login only, the IdP is asked only
+     at a login or an enrollment, and a device renews its certificates with its own keys: a user that the IdP disables
+     keeps the access to the network until an admin disables the user in Magrathea too. Groups from claims change only
+     at the next login. (a) Both: (1) for each OIDC network, the server keeps the refresh token of each OIDC user and
+     refreshes it at the renewals (at most each few hours); when the IdP refuses it (the user is disabled or deleted),
+     Magrathea suspends the user and the devices (as F34); it needs no endpoint that the IdP reaches; (2) optional, with
+     the public web presence (ADR-0024): a SCIM 2.0 endpoint for Users and Groups, only for the users and groups that
+     the IdP manages (never local users, roles, the policy text, the server nodes or the settings); a bearer token for
+     each IdP, stored as a hash, with a rate limit; a deactivation and a change of low risk apply at once, a change that
+     gives an admin role or a group with critical access is a proposal for a human; each change is in the audit log with
+     the actor `scim:<idp>`. (b) Only the refresh check. (c) Only SCIM. (d) Neither (offboarding by the admin).
+     Recommendation: (a): the refresh check closes the gap for each OIDC network, also without a public web presence;
+     SCIM gives the immediate offboarding and the group sync where the IdP can reach the network. Decide the details
+     with the design of Phase 7.

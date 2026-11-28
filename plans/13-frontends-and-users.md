@@ -210,5 +210,7 @@ Mitigations:
 - Device authorization grant: refer to 03, *OIDC device authorization grant: phishing*.
 - Enroll first, log in later: A device with a token in the mode `holding` can then log in through OIDC. The
   OIDC rules (refer to 03) then give the groups or the profile.
-- Offboarding: a device renews without the IdP. Question 164 (open) proposes a check of the refresh token at the
-  renewals and an optional SCIM 2.0 endpoint, so that a user that the IdP disables loses the access.
+- Offboarding (question 164): a device renews without the IdP. Thus the server checks the refresh token of each
+  OIDC user at the renewals (the IdP refuses it: the user and the devices are suspended), and an optional SCIM 2.0
+  endpoint (with the public web presence) disables users and syncs the groups of the IdP at once. The details
+  come with the design of Phase 7.

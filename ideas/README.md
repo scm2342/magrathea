@@ -19,6 +19,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0013](0013-renewal-helper-for-unmanaged-routers.md) | A small renewal helper for unmanaged routers | New | ADR-0036, ADR-0007, ADR-0014 |
 | [IDEA-0014](0014-gateways-and-exit-nodes-on-server-nodes.md) | Subnet gateways and exit nodes on server nodes | Promoted to ADR-0038 | ADR-0038, ADR-0037, ADR-0016, ADR-0027, ADR-0002 |
 | [IDEA-0015](0015-android-biometric-factor.md) | An Android-only factor: a Keystore key with the fingerprint or the PIN | New | ADR-0039, ADR-0026 |
+| [IDEA-0016](0016-router-support.md) | The agent on routers (OpenWrt) | New | ADR-0030, ADR-0016, ADR-0036 |
 
 ## Rules (ADR-0031)
 

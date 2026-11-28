@@ -151,7 +151,9 @@ The node that makes the token signs the descriptor with its node key. With an of
 contains a short root signature over this node key. Thus, the client can verify the organization before the
 enrollment. Without an offline root, the client verifies the node key after the enrollment, through the chain of
 manifests (trust on first use). The `.well-known` descriptor is the
-exception: HTTPS with a public certificate on the domain of the organization protects it.
+exception: HTTPS with a public certificate on the domain of the organization protects it. From Phase 7 (question
+63), it also carries the signed manifest chain: a client that knows the network fingerprint checks it; a client
+without one trusts the web PKI at its first join.
 
 ## Tokens
 
