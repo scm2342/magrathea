@@ -347,14 +347,13 @@ func TestRestoreRefusesOtherFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// From another node: a plain database file (the snapshot of a release before 0.13) can not be checked.
+	// A plain database file (the snapshot of a release before 0.13): refused, also as the own snapshot.
 	if err := n.adapter.Restore(f); !errors.Is(err, ErrSnapshotRefused) {
 		t.Errorf("err = %v", err)
 	}
-	// The own snapshot (the start after a power loss): an older format is read, but not a database of another kind.
 	f, _ = os.Open(local)
-	if err := n.adapter.restore(f, false); !errors.Is(err, store.ErrWrongFile) {
-		t.Errorf("err = %v", err)
+	if err := n.adapter.restore(f, false); !errors.Is(err, ErrSnapshotRefused) {
+		t.Errorf("own: err = %v", err)
 	}
 	if err := n.adapter.Restore(ioNopCloser{strings.NewReader("not sqlite, and long enough")}); err == nil {
 		t.Error("garbage restored")

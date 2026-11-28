@@ -125,10 +125,7 @@ func (a *adapter) restore(rc io.ReadCloser, remote bool) error {
 		return fmt.Errorf("%w: %v", ErrSnapshotRefused, err)
 	}
 	if bytes.Equal(head, sqliteMagic) {
-		if remote {
-			return fmt.Errorf("%w: a snapshot without a checkpoint (an older release) can not be checked", ErrSnapshotRefused)
-		}
-		return a.restoreFile(ctx, r) // the own snapshot of an older release
+		return fmt.Errorf("%w: a snapshot without a checkpoint (a release before 0.13) is not supported", ErrSnapshotRefused)
 	}
 	if !bytes.Equal(head[:len(snapshotMagic)], snapshotMagic) {
 		return fmt.Errorf("%w: not a snapshot", ErrSnapshotRefused)
@@ -237,35 +234,3 @@ func (a *adapter) restore(rc io.ReadCloser, remote bool) error {
 	return nil
 }
 
-// restoreFile restores the own snapshot of an older release: a copy of the state database.
-func (a *adapter) restoreFile(ctx context.Context, r io.Reader) error {
-	f, err := os.CreateTemp(a.tmpDir, "restore-*.db")
-	if err != nil {
-		return err
-	}
-	path := f.Name()
-	defer func() {
-		for _, s := range []string{"", "-wal", "-shm"} {
-			os.Remove(path + s)
-		}
-	}()
-	if _, err := io.Copy(f, r); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	snap, err := store.Open(ctx, path, store.KindState)
-	if err != nil {
-		return fmt.Errorf("raftnode: snapshot: %w", err)
-	}
-	if err := snap.Close(); err != nil {
-		return err
-	}
-	if err := copyTables(ctx, a.db, path); err != nil {
-		return err
-	}
-	a.notify()
-	return nil
-}
