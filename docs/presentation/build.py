@@ -1423,10 +1423,11 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "Routers: OpenWrt, size, packages (64)",
     "Which package hosting service (17)",
     "Report the Nebula flaw upstream (130)",
+    "Provisioning and offboarding of OIDC users, SCIM (164)",
     "!Ideas",
     "15 ideas in ideas/ (ADR-0031)",
     "!Phases 5 and 6, security fixes (plans 28–30)",
-    "All answered (124–129, 131–155); 0.14: groups C, D, E (ADR-0043 to 0049).",
+    "All answered (124–129, 131–163); ADR-0043 to 0049.",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
