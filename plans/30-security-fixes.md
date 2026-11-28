@@ -157,9 +157,11 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
   syslog; a retention of one year (a setting); no logins in the operational logs. Done: no typed logins in the
   operational logs (the user ID, else "(unknown login)"); the chain (state migration 20, feature gate
   `check/audit-chain`, `internal/auditchain`: the number, the hash of the previous event and the fields; the FSM
-  refuses an event more than the tolerance after the time of its entry; `audit list` checks it). Next: the
-  retention with a time that a majority of the voters signed (the freshness statement in a command `PruneAudit`;
-  a time of one node could delete the history), then the export.
+  refuses an event more than the tolerance after the time of its entry; `audit list` checks it); the retention
+  (the command `PruneAudit` with the freshness statement of a majority of the voters: a time of one node could
+  delete the history; the leader submits each new statement; the events up to the newest one before the cut go,
+  and `audit_chain` keeps it as the anchor; operation 43 `SetAuditRetention`, at least 30 days, high below 365
+  days; `admin audit retention <days>`). Next: the export.
 - [ ] Backup and restore (ADR-0046): `magrathea admin backup`, the age recipients, `server recover -from-backup`.
 - [x] F46: the upstream report stays open (question 130); a check warns when a new Nebula release does not take the
   patches. Done (refer to `third_party/README.md`): `nebula-patches` (the patches apply, their tests pass) and

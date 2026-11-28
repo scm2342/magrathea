@@ -238,6 +238,10 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			}
 		case *raftv1.Operation_SetSetting:
 			r = settingRisk(v.SetSetting)
+		case *raftv1.Operation_SetAuditRetention:
+			if v.SetAuditRetention.GetRetentionMs() < DefaultAuditRetention.Milliseconds() {
+				r = RiskHigh // a shorter history of the audit log (F22)
+			}
 		case *raftv1.Operation_SetUnmanagedClients:
 			r = RiskCritical // an exception from the short-lived certificates (ADR-0036)
 		case *raftv1.Operation_SetNodeRouting:

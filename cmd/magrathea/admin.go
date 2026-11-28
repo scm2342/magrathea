@@ -77,6 +77,7 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   rollout status|continue             the staged rollout; continue a halted one
   policy show
   audit list [-since 24h]  the replicated audit events (the newest some seconds later)
+  audit retention <days>   keep the audit events for this time (at least 30, default 365; less than 365: high)
   dns record list                     the admin records of the overlay zone
   dns record add -name <name> -type A|AAAA|CNAME -value <value> [-ttl 300]
                                       <name> is relative to the zone (gitlab → gitlab.<zone>)
@@ -207,6 +208,7 @@ func adminLeaves() []adminLeaf {
 		{path: "rollout status", setup: adminRolloutStatus},
 		{path: "rollout continue", setup: adminRolloutContinue},
 		{path: "audit list", setup: adminAuditList},
+		{path: "audit retention", setup: adminAuditRetention},
 		{path: "auth show", setup: adminAuthShow},
 		{path: "auth methods", setup: adminAuthMethods, words: []string{"password", "totp", "recovery", "webauthn"}},
 		{path: "auth step-up-critical", setup: adminAuthStepUpCritical, words: []string{"any", "webauthn", "webauthn-high"}},
@@ -704,6 +706,23 @@ func adminAuditList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 				fmt.Fprintf(stdout, "Hash chain: %d events, %d links checked\n", chained, links)
 			}
 			return nil
+		}
+	}
+}
+
+// adminAuditRetention is admin audit retention (F22, F36 of the security review).
+func adminAuditRetention(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			days, err := strconv.Atoi(fs.Arg(0))
+			if fs.NArg() != 1 || err != nil {
+				return errUsage
+			}
+			if days < 30 {
+				return errors.New("the retention of the audit log is at least 30 days")
+			}
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(&raftv1.SetAuditRetention{
+				RetentionMs: int64(days) * 24 * time.Hour.Milliseconds()})))
 		}
 	}
 }

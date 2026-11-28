@@ -89,6 +89,12 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 			return nil, false, err
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetStepUpEachChange{SetStepUpEachChange: &raftv1.SetStepUpEachChange{Enabled: on}}})
+	case *raftv1.Operation_SetAuditRetention:
+		ms, err := auditRetention(ctx, q, c.net.id)
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetAuditRetention{SetAuditRetention: &raftv1.SetAuditRetention{RetentionMs: ms}}})
 	case *raftv1.Operation_SetStepUpCritical:
 		p, err := stepUpPolicy(ctx, q, c.net.id)
 		if err != nil {

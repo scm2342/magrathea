@@ -747,6 +747,12 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 				log.Warn("staged rollout", "error", err)
 			}
 			rcancel()
+			// The retention of the audit log (F22): each new freshness statement of the voters, so about each hour.
+			pctx, pcancel := context.WithTimeout(ctx, 10*time.Second)
+			if _, err := rt.srv.PruneAudit(pctx); err != nil && ctx.Err() == nil {
+				log.Warn("audit log retention", "error", err)
+			}
+			pcancel()
 		}
 		leaseSize := rt.cfg.IPLeaseSize
 		if leaseSize <= 0 {

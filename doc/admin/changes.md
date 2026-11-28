@@ -72,3 +72,13 @@ From release 0.14, the events are in a hash chain: each event has a number and a
 before it and its own content. `audit list` checks the chain of the events that it shows (`Hash chain: … links
 checked`); a changed, removed or inserted event gives a warning and the exit code 1. The state hash of the
 checkpoints (attested by the voters) also covers the audit log, so one node can not change its copy unnoticed.
+
+The server nodes keep the audit events for 365 days (the default). Each hour, the leader deletes the older events.
+The time for this comes from a statement that a majority of the voters signed, not from the clock of one node: one
+compromised node can not delete the history. The first remaining event links to the last deleted one, so the rest
+of the chain stays checkable. To change the time (at least 30 days):
+
+```sh
+magrathea admin audit retention 730    # 2 years (medium risk)
+magrathea admin audit retention 90     # less than 365 days: high risk
+```

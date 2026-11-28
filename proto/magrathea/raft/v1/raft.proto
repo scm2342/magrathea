@@ -49,6 +49,7 @@ enum CommandType {
   COMMAND_TYPE_CANARY_REPORT = 23;
   COMMAND_TYPE_END_ROLLOUT = 24;
   COMMAND_TYPE_RECORD_POSTURES = 25;
+  COMMAND_TYPE_PRUNE_AUDIT = 26; // release 0.14 (F22, F36): the retention of the audit log
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -158,6 +159,7 @@ message Operation {
     SetStepUpEachChange set_step_up_each_change = 40; // release 0.14 (question 141)
     SetConfigAgreement set_config_agreement = 41; // release 0.14 (ADR-0043): a manifest operation
     SetRoot set_root = 42; // release 0.14 (ADR-0044): a manifest operation
+    SetAuditRetention set_audit_retention = 43; // release 0.14 (F36)
   }
 }
 
@@ -422,6 +424,18 @@ message SetConfigAgreement {
 message SetRoot {
   bytes root_pubkey = 1; // Ed25519
   magrathea.sign.v1.Signed manifest = 2;
+}
+
+// SetAuditRetention sets the retention of the audit log (F36; default 365 days, at least 30). Shorter than before:
+// risk high (it deletes evidence).
+message SetAuditRetention {
+  int64 retention_ms = 1;
+}
+
+// PruneAudit (node-signed, the leader each hour) deletes the audit events older than the time of the freshness
+// statement minus the retention (F22, F36): a time that a majority of the voters signed, not the time of one node.
+message PruneAudit {
+  magrathea.sign.v1.Signed freshness = 1;
 }
 
 message SetNodeRouting {

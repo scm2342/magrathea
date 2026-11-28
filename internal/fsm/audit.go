@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/auditchain"
+	"github.com/scm2342/magrathea/internal/freshness"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/proto"
@@ -115,4 +117,84 @@ func chainEvent(ctx context.Context, a *apply, networkID string, e auditchain.Ev
 		ON CONFLICT (network_id) DO UPDATE SET head_seq = excluded.head_seq, head_hash = excluded.head_hash`,
 		networkID, seq, h)
 	return err
+}
+
+// The retention of the audit log (F22, F36 of the security review): at least 30 days, the default 365 days.
+const (
+	MinAuditRetention     = 30 * 24 * time.Hour
+	DefaultAuditRetention = 365 * 24 * time.Hour
+)
+
+// applyPruneAudit deletes the audit events that are older than the retention (F22, F36 of the security review).
+// The time is that of a freshness statement of a majority of the voters (internal/freshness), not the clock of
+// the node that submits it: one node can not delete the history. With S the newest sequence number of an event
+// before the cut, the events up to S go, and audit_chain keeps S and its hash as the anchor: the first remaining
+// event links to the anchor, and the rest of the chain stays checkable. The events from before the hash chain
+// (without a number) go by their time.
+func applyPruneAudit(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.PruneAudit{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed PruneAudit")
+	}
+	chain, err := loadChain(ctx, a, net.id)
+	if err != nil {
+		return err
+	}
+	at, err := freshness.Verify(p.GetFreshness(), a.cfg.NetworkFingerprint, chain.Current())
+	if err != nil {
+		return reject("the freshness statement: %v", err)
+	}
+	retention, err := auditRetention(ctx, a.tx, net.id)
+	if err != nil {
+		return err
+	}
+	cut := at.UnixMilli() - retention
+	var last sql.NullInt64
+	if err := a.tx.QueryRowContext(ctx, `SELECT max(seq) FROM audit_events WHERE network_id = ? AND seq IS NOT NULL
+		AND time_ms < ?`, net.id, cut).Scan(&last); err != nil {
+		return err
+	}
+	if last.Valid {
+		var hash []byte
+		if err := a.tx.QueryRowContext(ctx, `SELECT hash FROM audit_events WHERE network_id = ? AND seq = ?`, net.id,
+			last.Int64).Scan(&hash); err != nil {
+			return err
+		}
+		if _, err := a.tx.ExecContext(ctx, `DELETE FROM audit_events WHERE network_id = ? AND seq <= ?`, net.id,
+			last.Int64); err != nil {
+			return err
+		}
+		if _, err := a.tx.ExecContext(ctx, `UPDATE audit_chain SET anchor_seq = ?, anchor_hash = ?
+			WHERE network_id = ? AND anchor_seq < ?`, last.Int64, hash, net.id, last.Int64); err != nil {
+			return err
+		}
+	}
+	_, err = a.tx.ExecContext(ctx, `DELETE FROM audit_events WHERE network_id = ? AND seq IS NULL AND time_ms < ?`,
+		net.id, cut)
+	return err
+}
+
+// auditRetention returns the retention of the audit log in milliseconds.
+func auditRetention(ctx context.Context, q querier, networkID string) (int64, error) {
+	var ms int64
+	err := q.QueryRowContext(ctx, `SELECT audit_retention_ms FROM networks WHERE id = ?`, networkID).Scan(&ms)
+	return ms, err
+}
+
+// setAuditRetention sets the retention of the audit log (operation 43).
+func (c *changeSet) setAuditRetention(ctx context.Context, o *raftv1.SetAuditRetention) error {
+	if err := c.require(rolesAdmin, "SetAuditRetention"); err != nil {
+		return err
+	}
+	if o.GetRetentionMs() < MinAuditRetention.Milliseconds() {
+		return reject("SetAuditRetention: the retention must be at least 30 days")
+	}
+	return c.exec(ctx, `UPDATE networks SET audit_retention_ms = ? WHERE id = ?`, o.GetRetentionMs(), c.net.id)
 }

@@ -84,6 +84,8 @@ type Server struct {
 	log      *slog.Logger
 	// freshness is the source of the newest freshness statement (SetFreshness; nil: none).
 	freshness atomic.Pointer[func() *signv1.Signed]
+	// pruned is the time of the last freshness statement that PruneAudit submitted.
+	pruned atomic.Int64
 
 	enrollMu sync.Mutex // one enrollment at a time: address selection and Raft apply
 

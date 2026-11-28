@@ -298,6 +298,11 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 		case *raftv1.Operation_SetRoot:
 			out = append(out, "a new offline root: from now on, only the new root confirms the server nodes and "+
 				"approves a break-glass (ADR-0044); keep the new key offline")
+		case *raftv1.Operation_SetAuditRetention:
+			if d := v.SetAuditRetention.GetRetentionMs() / (24 * 3600 * 1000); d < 365 {
+				out = append(out, fmt.Sprintf("the audit log keeps the events for %d days only; the older events are "+
+					"deleted on all server nodes", d))
+			}
 		case *raftv1.Operation_SetConfigAgreement:
 			if v.SetConfigAgreement.GetEnabled() {
 				out = append(out, "the devices apply a new configuration only when a second server node gives the same one")
