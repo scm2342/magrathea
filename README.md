@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo/magrathea.svg" alt="The Magrathea logo: a planet under construction, half built from plates, half a wireframe of network nodes" width="180"></p>
+
 # Magrathea
 
 Magrathea manages [Nebula](https://github.com/slackhq/nebula) overlay networks. It operates the certificate

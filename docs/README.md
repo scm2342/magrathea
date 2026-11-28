@@ -6,6 +6,7 @@
 | `magrathea.pdf` | PDF of the presentation |
 | `presentation/build.py` | source of the presentation |
 | `presentation/build.sh` | builds the `.odp` and the `.pdf` |
+| `logo/` | the logo and the source of the Android launcher icon (`logo/README.md`) |
 
 ## Change the presentation
 
