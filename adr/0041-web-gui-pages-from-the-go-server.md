@@ -37,4 +37,5 @@ The GUI runs on `127.0.0.1` on the device of the user. The latency is very small
 
 ## Related ideas
 
-None.
+- IDEA-0017 (a desktop client app with a tray icon): the app opens the pages of the web GUI for the menus and the
+  dialogs.

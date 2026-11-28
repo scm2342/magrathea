@@ -45,3 +45,5 @@ provider (IdP) is only in the overlay or in an internal network, the new device 
 
 - IDEA-0015 (an Android-only factor with a Keystore key): a new credential type for local users; it must follow the
   rules of this ADR (the invariant, the methods).
+- IDEA-0017 (a desktop client app with a tray icon): the app starts the OIDC login through the browser for users
+  who do not use a terminal.
