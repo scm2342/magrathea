@@ -68,6 +68,18 @@
             command = "nix flake check -L \"$@\"";
           }
           {
+            name = "check-remote";
+            help = "run all checks on nixbuild.net (a remote store; your SSH key; paid by CPU time)";
+            # Evaluation here, all builds there (also the VM tests: kvm, nixos-test). Nix connects as the user, not
+            # as the daemon: ~/.ssh/config must have the key for eu.nixbuild.net (plans/14). The checks give no
+            # output, so nothing comes back.
+            command = ''
+              store=''${MAGRATHEA_REMOTE_STORE:-ssh-ng://eu.nixbuild.net}
+              echo "check-remote: the builds run on $store"
+              nix flake check -L --eval-store auto --store "$store" "$@"
+            '';
+          }
+          {
             name = "gen-proto";
             help = "generate Go and Connect code from proto/ into gen/";
             command = ''

@@ -92,7 +92,8 @@ functions in the web GUI) and 0.17 (the Android admin functions, the debug mode,
 - `nix develop` (or direnv with `.envrc`: `direnv allow`) gives the devshell (Go, gopls, golangci-lint, the
   pinned `nebula` and `nebula-cert`). The Go caches are in `.cache/` (ignored by git), so that Go also operates
   in the sandbox. Commands:
-  `check` (all checks), `vm-test <name>` (one VM test), `gen-proto` (code in `gen/` from `proto/`),
+  `check` (all checks), `check-remote` (all checks on nixbuild.net, `plans/14-testing.md`), `vm-test <name>` (one
+  VM test), `gen-proto` (code in `gen/` from `proto/`),
   `update-vendor-hash` (`vendorHash` and the hash of the Go modules of the Android core; after each change of
   `go.mod`/`go.sum`, and after the first import of a package from a module that is already a dependency, because
   the vendor directory has only the imported packages; else Nix uses old dependencies), `update-vulndb` (a new

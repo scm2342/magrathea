@@ -60,6 +60,26 @@ nix log <derivation>                             # log of an earlier run
   the only output of a VM test.
 - To run a test again without a change of its inputs, use `nix build --rebuild`.
 
+### Checks on nixbuild.net (a trial)
+
+The devshell command `check-remote` runs the same checks on nixbuild.net, a remote Nix build service that the
+maintainer pays by CPU time. The evaluation is local; Nix copies the source and the derivations to the remote store
+`ssh-ng://eu.nixbuild.net` (or `$MAGRATHEA_REMOTE_STORE`), and all builds run there, also the VM tests (the
+features `kvm` and `nixos-test`). It is not a CI server (ADR-0034): the developer starts it. The source of
+Magrathea goes to the service.
+
+Nix connects as the user, not as the Nix daemon. Thus, the user needs only this in `~/.ssh/config` (a key that is
+in the account of nixbuild.net, without a passphrase or in the SSH agent):
+
+```
+Host eu.nixbuild.net
+  ServerAliveInterval 60
+  IdentityFile ~/.ssh/nixbuild
+```
+
+and the host key of the service in `~/.ssh/known_hosts` (from the documentation of nixbuild.net). Not tested yet:
+the cost of one run, and the Android emulator test on the service.
+
 ## Tests for each phase
 
 | Phase | Tests that start in this phase |
