@@ -105,3 +105,32 @@ func TestVerifyChain(t *testing.T) {
 		t.Errorf("no pin: %v", err)
 	}
 }
+
+// TestChainOverlap (F11c, ADR-0048): after a rotation of the node key, the chain also has the new identity
+// certificate signed by the old key: a client with the old pin and a client with the new pin both accept it.
+func TestChainOverlap(t *testing.T) {
+	_, oldKey, _ := ed25519.GenerateKey(rand.Reader)
+	_, newKey, _ := ed25519.GenerateKey(rand.Reader)
+	oldPin, _ := Pin(oldKey.Public().(ed25519.PublicKey))
+	newPin, _ := Pin(newKey.Public().(ed25519.PublicKey))
+	now := time.Now()
+	id := &Identity{Key: newKey, Previous: oldKey, Name: "n", Now: func() time.Time { return now }}
+	c, err := id.chain()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, pin := range map[string][]byte{"old": oldPin, "new": newPin} {
+		if err := VerifyChain(c.Certificate, [][]byte{pin}, now); err != nil {
+			t.Errorf("%s pin: %v", name, err)
+		}
+	}
+	other, _ := Pin(make([]byte, 32))
+	if err := VerifyChain(c.Certificate, [][]byte{other}, now); !errors.Is(err, ErrPin) {
+		t.Errorf("another pin: %v", err)
+	}
+	// Without the previous key: the old pin does not match.
+	plain, _ := (&Identity{Key: newKey, Name: "n", Now: func() time.Time { return now }}).chain()
+	if err := VerifyChain(plain.Certificate, [][]byte{oldPin}, now); !errors.Is(err, ErrPin) {
+		t.Errorf("old pin without the overlap: %v", err)
+	}
+}

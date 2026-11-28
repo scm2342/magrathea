@@ -125,9 +125,12 @@ func VerifyChain(raw [][]byte, pins [][]byte, now time.Time) error {
 
 // Identity is the TLS identity of a node (ADR-0048): its identity key, and the TLS keys that it signs.
 type Identity struct {
-	Key  ed25519.PrivateKey
-	Name string
-	Now  func() time.Time
+	Key ed25519.PrivateKey
+	// Previous is the node key before a rotation (F11c), during the overlap: the chain also has the identity
+	// certificate of Key signed by Previous, and the self-signed certificate of Previous.
+	Previous ed25519.PrivateKey
+	Name     string
+	Now      func() time.Time
 
 	mu     sync.Mutex
 	legacy *tls.Certificate // the self-signed certificate of the identity key
@@ -191,7 +194,40 @@ func (i *Identity) chain() (*tls.Certificate, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &tls.Certificate{Certificate: [][]byte{der, self.Certificate[0]}, PrivateKey: key}, nil
+	chain := [][]byte{der, self.Certificate[0]}
+	if i.Previous != nil {
+		cross, prev, err := i.cross(parent, now)
+		if err != nil {
+			return nil, err
+		}
+		chain = [][]byte{der, cross, prev}
+	}
+	return &tls.Certificate{Certificate: chain, PrivateKey: key}, nil
+}
+
+// cross returns the identity certificate of Key signed by Previous (as long as the TLS key) and the self-signed
+// certificate of Previous.
+func (i *Identity) cross(self *x509.Certificate, now time.Time) ([]byte, []byte, error) {
+	prev, _, err := Certificate(i.Previous, i.Name, now)
+	if err != nil {
+		return nil, nil, err
+	}
+	parent, err := x509.ParseCertificate(prev.Certificate[0])
+	if err != nil {
+		return nil, nil, err
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
+	if err != nil {
+		return nil, nil, err
+	}
+	tmpl := &x509.Certificate{SerialNumber: serial, Subject: self.Subject, NotBefore: now.Add(-time.Hour),
+		NotAfter: now.Add(TLSKeyLifetime - time.Hour), KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+		BasicConstraintsValid: true, IsCA: true}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, i.Key.Public(), i.Previous)
+	if err != nil {
+		return nil, nil, err
+	}
+	return der, prev.Certificate[0], nil
 }
 
 // current returns the chain of the TLS key; a new key each day.
