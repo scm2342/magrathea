@@ -47,7 +47,7 @@ type Raft interface {
 type Config struct {
 	NodeID  string
 	NodeKey ed25519.PrivateKey
-	CA      *pki.CA
+	CA      pki.Issuer
 	State   *sql.DB // replicated state (store.KindState): reads only
 	Local   *sql.DB // node-local data (store.KindLocal): the issue log
 	Raft    Raft
@@ -211,7 +211,7 @@ func (s *Server) Ready(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if now := s.cfg.Now(); now.After(ca.Cert.NotAfter()) || now.Before(ca.Cert.NotBefore()) {
+	if now := s.cfg.Now(); now.After(ca.Certificate().NotAfter()) || now.Before(ca.Certificate().NotBefore()) {
 		return errors.New("the CA is not valid now")
 	}
 	// The feature gate refuses the features of this release until the state has the report of this binary.

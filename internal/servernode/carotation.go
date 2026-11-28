@@ -146,7 +146,11 @@ func (rt *runtime) syncCAs(ctx context.Context) error {
 	if len(nextPEM) > 0 && next == nil {
 		return errors.New("servernode: the manifest has a next CA of this node, but keys/ca-next.key is not there")
 	}
-	rt.srv.SetCAs(current, next)
+	if next != nil {
+		rt.srv.SetCAs(current, next)
+	} else {
+		rt.srv.SetCAs(current, nil) // no typed nil in the interface
+	}
 
 	// The proposal. With a next CA, only when the current CA has expired: it leaves the manifest (ADR-0047).
 	if next != nil && !current.Cert.Expired(time.Now()) {
@@ -157,7 +161,7 @@ func (rt *runtime) syncCAs(ctx context.Context) error {
 	if before <= 0 {
 		before = server.CARotateBefore
 	}
-	if time.Until(newest.Cert.NotAfter()) > before || time.Since(rt.caProposedAt) < caRetry {
+	if time.Until(newest.Certificate().NotAfter()) > before || time.Since(rt.caProposedAt) < caRetry {
 		return nil
 	}
 	if waiting, err := rt.srv.CARotationWaiting(ctx); err != nil || waiting {
@@ -172,14 +176,14 @@ func (rt *runtime) syncCAs(ctx context.Context) error {
 		if life <= 0 {
 			life = server.DefaultCALifetime
 		}
-		if proposed, err = pki.NewCA(newest.Cert.Name(), life, time.Now()); err != nil {
+		if proposed, err = pki.NewCA(newest.Certificate().Name(), life, time.Now()); err != nil {
 			return err
 		}
 		if err := writeCAFiles(rt.dir, caProposed, proposed); err != nil {
 			return err
 		}
 	}
-	rt.log.Info("CA rotation: the newest CA ends soon; propose a new CA", "ends", newest.Cert.NotAfter().UTC())
+	rt.log.Info("CA rotation: the newest CA ends soon; propose a new CA", "ends", newest.Certificate().NotAfter().UTC())
 	if err := rt.srv.ProposeCARotation(ctx, proposed); err != nil {
 		rt.caProposedAt = time.Now()
 		return err

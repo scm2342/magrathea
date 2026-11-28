@@ -184,7 +184,7 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	// The newest CA (ADR-0047): its end is near only when the rotation did not happen.
-	ch <- prometheus.MustNewConstMetric(caExpiryDesc, prometheus.GaugeValue, s.NewestCA().Cert.NotAfter().Sub(s.cfg.Now()).Seconds())
+	ch <- prometheus.MustNewConstMetric(caExpiryDesc, prometheus.GaugeValue, s.NewestCA().Certificate().NotAfter().Sub(s.cfg.Now()).Seconds())
 	var waiting int
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM ca_rotations`).Scan(&waiting); err == nil {
 		ch <- prometheus.MustNewConstMetric(caWaitingDesc, prometheus.GaugeValue, float64(waiting))

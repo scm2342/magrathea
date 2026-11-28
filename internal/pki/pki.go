@@ -36,6 +36,16 @@ var (
 	ErrInvalidRequest = errors.New("pki: invalid certificate request")
 )
 
+// Issuer is a node CA that issues host certificates: *CA with the key in the process, or the signer process with
+// the key (ADR-0049).
+type Issuer interface {
+	Certificate() cert.Certificate
+	Issue(req HostCertRequest, now time.Time) (cert.Certificate, error)
+}
+
+// Certificate returns the CA certificate (Issuer).
+func (ca *CA) Certificate() cert.Certificate { return ca.Cert }
+
 // CA is a node CA with its private key (the key never leaves the node, ADR-0006).
 type CA struct {
 	Cert cert.Certificate

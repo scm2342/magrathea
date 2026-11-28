@@ -64,10 +64,10 @@ func (s *Server) manifestSignature(m *signv1.Manifest, body []byte) (*signv1.Sig
 const CARotateBefore = 180 * 24 * time.Hour
 
 // caSet is the current CA of the node and its next CA during a rotation (nil: none).
-type caSet struct{ current, next *pki.CA }
+type caSet struct{ current, next pki.Issuer }
 
 // SetCAs sets the CAs of this node (servernode: from the key files that match the manifest).
-func (s *Server) SetCAs(current, next *pki.CA) { s.cas.Store(&caSet{current: current, next: next}) }
+func (s *Server) SetCAs(current, next pki.Issuer) { s.cas.Store(&caSet{current: current, next: next}) }
 
 func (s *Server) nodeCAs() *caSet {
 	if c := s.cas.Load(); c != nil {
@@ -77,7 +77,7 @@ func (s *Server) nodeCAs() *caSet {
 }
 
 // NewestCA returns the newest CA of this node: the next one during a rotation, else the current one.
-func (s *Server) NewestCA() *pki.CA {
+func (s *Server) NewestCA() pki.Issuer {
 	c := s.nodeCAs()
 	if c.next != nil {
 		return c.next
@@ -87,12 +87,12 @@ func (s *Server) NewestCA() *pki.CA {
 
 // signingCA returns the CA that signs now (ADR-0047): the next CA when the overlap L has passed since the state
 // accepted it, else the current CA.
-func (s *Server) signingCA(ctx context.Context) (*pki.CA, error) {
+func (s *Server) signingCA(ctx context.Context) (pki.Issuer, error) {
 	c := s.nodeCAs()
 	if c.next == nil {
 		return c.current, nil
 	}
-	fp, err := c.next.Cert.Fingerprint()
+	fp, err := c.next.Certificate().Fingerprint()
 	if err != nil {
 		return nil, err
 	}
@@ -151,8 +151,8 @@ func (s *Server) Overlap(ctx context.Context) (time.Duration, error) {
 // ProposeCARotation proposes next as the next CA of this node (ProposeCARotation): the next manifest, signed by
 // this node when it is a voter. With the signatures, the state accepts it at once; else it waits for the voters
 // (SignCARotations) or the offline root (admin node rotate-ca).
-func (s *Server) ProposeCARotation(ctx context.Context, next *pki.CA) error {
-	pem, _, err := next.MarshalPEM()
+func (s *Server) ProposeCARotation(ctx context.Context, next pki.Issuer) error {
+	pem, err := next.Certificate().MarshalPEM()
 	if err != nil {
 		return err
 	}

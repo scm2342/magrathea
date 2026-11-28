@@ -150,7 +150,7 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 	}
 	for _, r := range reqs {
 		// A certificate can not outlive its CA (pki.ErrBeyondCA): shorten it.
-		lifetime := min(r.lifetime, ca.Cert.NotAfter().Sub(now)-time.Minute)
+		lifetime := min(r.lifetime, ca.Certificate().NotAfter().Sub(now)-time.Minute)
 		req := pki.HostCertRequest{Name: r.name, Networks: networks, Groups: r.groups, PublicKey: d.nebulaPub,
 			Lifetime: lifetime}
 		if r.kind == "operational" {
@@ -249,7 +249,7 @@ func (s *Server) NodeCertificate(ctx context.Context, nebulaPub []byte) ([]byte,
 	}
 	c, err := ca.Issue(pki.HostCertRequest{Name: s.cfg.NodeID, Groups: groups, PublicKey: nebulaPub, UnsafeNetworks: unsafe,
 		Networks: []netip.Prefix{netip.PrefixFrom(a4, n.cidr4.Bits()), netip.PrefixFrom(a6, n.cidr6.Bits())},
-		Lifetime: min(NodeCertLifetime, ca.Cert.NotAfter().Sub(now)-time.Minute)}, now)
+		Lifetime: min(NodeCertLifetime, ca.Certificate().NotAfter().Sub(now)-time.Minute)}, now)
 	if err != nil {
 		s.metrics.certs.WithLabelValues("node", "error").Inc()
 		return nil, err
