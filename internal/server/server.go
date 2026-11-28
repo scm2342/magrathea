@@ -27,6 +27,7 @@ import (
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/signer"
 	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/scm2342/magrathea/internal/tlspin"
 	"go.opentelemetry.io/otel/trace"
@@ -143,7 +144,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Limits != nil {
 		limits = *cfg.Limits
 	}
-	s := &Server{cfg: cfg, signer: sign.NewEd25519Signer(cfg.NodeKey), verifier: v, log: cfg.Logger,
+	s := &Server{cfg: cfg, signer: signer.NodeSigner(cfg.NodeKey), verifier: v, log: cfg.Logger,
 		totpSteps: map[string]uint64{}, limits: newLimiters(limits), logKick: make(chan struct{}, 1),
 		previews: make(chan struct{}, maxPreviews)}
 	reg := cfg.Registry

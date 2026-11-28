@@ -15,6 +15,7 @@ import (
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/signer"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -26,7 +27,7 @@ func (s *Server) voteSigner(m *signv1.Manifest) sign.Signer {
 	pub := s.cfg.VoteKey.Public().(ed25519.PublicKey)
 	for _, n := range m.GetNodes() {
 		if n.GetId() == s.cfg.NodeID && bytes.Equal(n.GetVotePubkey(), pub) {
-			return sign.NewEd25519Signer(s.cfg.VoteKey)
+			return signer.VoteSigner(s.cfg.VoteKey)
 		}
 	}
 	return nil

@@ -13,6 +13,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/signer"
 	"github.com/scm2342/magrathea/internal/tlspin"
 	"google.golang.org/protobuf/proto"
 )
@@ -59,7 +60,7 @@ func (s *Server) ProposeNodeKeys(ctx context.Context, key, vote ed25519.PrivateK
 	}
 	k := &signv1.NodeKeys{Version: 1, NodeId: s.cfg.NodeID, ApiPubkey: key.Public().(ed25519.PublicKey), TlsSpkiHash: pin,
 		VotePubkey: vote.Public().(ed25519.PublicKey), CreatedMs: s.cfg.Now().UnixMilli()}
-	keys, err := sign.SignMessage(sign.PurposeNodeKeys, k, sign.NewEd25519Signer(key), sign.NewEd25519Signer(vote))
+	keys, err := sign.SignMessage(sign.PurposeNodeKeys, k, signer.NodeSigner(key), signer.VoteSigner(vote))
 	if err != nil {
 		return err
 	}

@@ -8,6 +8,7 @@ package tlspin
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -140,6 +141,9 @@ type CertKeys interface {
 // LocalKeys are CertKeys with the keys in the process.
 type LocalKeys struct {
 	Key ed25519.PrivateKey
+	// Handshake, when set, is the PrivateKey of the self-signed certificate for the TLS handshakes (a signer of
+	// only the TLS content, ADR-0049); else Key.
+	Handshake crypto.Signer
 	// Previous is the node key before a rotation (F11c), during the overlap.
 	Previous ed25519.PrivateKey
 }
@@ -147,6 +151,9 @@ type LocalKeys struct {
 // Self is CertKeys.Self.
 func (k LocalKeys) Self(name string, now time.Time) (tls.Certificate, error) {
 	c, _, err := Certificate(k.Key, name, now)
+	if err == nil && k.Handshake != nil {
+		c.PrivateKey = k.Handshake
+	}
 	return c, err
 }
 

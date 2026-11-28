@@ -33,6 +33,7 @@ import (
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/signer"
 	"github.com/scm2342/magrathea/internal/tlspin"
 	"google.golang.org/protobuf/proto"
 )
@@ -104,7 +105,7 @@ func PrepareJoin(o PrepareOptions) (string, error) {
 	req := &signv1.NodeJoinRequest{Version: 1, NodeId: id, Name: o.Name, ApiPubkey: nodeKey.Public().(ed25519.PublicKey),
 		TlsSpkiHash: pin, CaCertificate: caCert, Endpoints: o.NebulaEndpoints, ApiEndpoints: o.APIEndpoints,
 		CreatedMs: now.UnixMilli(), CredentialSharePubkey: credPub[:], VotePubkey: voteKey.Public().(ed25519.PublicKey)}
-	signed, err := sign.SignMessage(sign.PurposeNodeJoin, req, sign.NewEd25519Signer(nodeKey))
+	signed, err := sign.SignMessage(sign.PurposeNodeJoin, req, signer.NodeSigner(nodeKey))
 	if err != nil {
 		return "", err
 	}

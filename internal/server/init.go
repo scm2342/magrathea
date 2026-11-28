@@ -20,6 +20,7 @@ import (
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/signer"
 	"github.com/scm2342/magrathea/internal/tlspin"
 	"google.golang.org/protobuf/proto"
 )
@@ -125,7 +126,7 @@ func NewNetwork(p NetworkParams) (*Network, error) {
 			Endpoints: p.Endpoints, ApiEndpoints: p.APIEndpoints, VotePubkey: n.VoteKey.Public().(ed25519.PublicKey),
 		}},
 	}
-	nodeSigner := sign.NewEd25519Signer(n.NodeKey)
+	nodeSigner := signer.NodeSigner(n.NodeKey)
 	if p.Root != nil {
 		m.RootPubkey = p.Root.Public().Key
 	}
@@ -137,7 +138,7 @@ func NewNetwork(p NetworkParams) (*Network, error) {
 	n.Fingerprint = sum[:]
 	if p.Root == nil {
 		// The vote key, and the node key for the agents before release 0.14 (ADR-0048).
-		if n.Manifest, err = sign.Sign(sign.PurposeManifest, body, sign.NewEd25519Signer(n.VoteKey), nodeSigner); err != nil {
+		if n.Manifest, err = sign.Sign(sign.PurposeManifest, body, signer.VoteSigner(n.VoteKey), nodeSigner); err != nil {
 			return nil, err
 		}
 	} else {

@@ -56,7 +56,7 @@ import (
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/raftnode"
 	"github.com/scm2342/magrathea/internal/server"
-	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/signer"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"github.com/scm2342/magrathea/internal/store"
 	"github.com/scm2342/magrathea/internal/telemetry"
@@ -181,7 +181,7 @@ func Init(ctx context.Context, o InitOptions) (*InitResult, error) {
 	sd, err := joindesc.Make(joindesc.Params{NetworkName: o.Network.Name, Fingerprint: n.Fingerprint,
 		Endpoints: o.APIEndpoints, Pins: [][]byte{n.TLSPin}, Token: n.OwnerToken,
 		Expires: n.OwnerTokenExpires, IssuerNodeID: n.NodeID},
-		sign.NewEd25519Signer(n.NodeKey), n.NodeCert)
+		signer.NodeSigner(n.NodeKey), n.NodeCert)
 	if err != nil {
 		return nil, err
 	}
@@ -443,7 +443,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	if err != nil {
 		return nil, err
 	}
-	rt.attest = attest.NewStore(sign.NewEd25519Signer(rt.nodeKey), fp, cfg.NodeID)
+	rt.attest = attest.NewStore(signer.NodeSigner(rt.nodeKey), fp, cfg.NodeID)
 	rt.fingerprint = fp
 	rc := raftnode.Config{NodeID: cfg.NodeID, DataDir: dir, FSM: f, DB: state, Bootstrap: bootstrap, Join: cfg.Join,
 		LogOutput: os.Stderr, OnCheckpoint: func(index uint64, h [32]byte) {
@@ -685,7 +685,9 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	}
 	// The TLS identity (ADR-0048): short-lived TLS keys for the clients that check the chain; the self-signed
 	// certificate of the node key for older clients and as the client certificate between the nodes.
-	identity := &tlspin.Identity{Key: nodeKey, Name: cfg.NodeID, Previous: previousKey(dir, time.Now())}
+	// The TLS handshakes of the old clients and between the nodes: only TLS 1.3 CertificateVerify (ADR-0049).
+	identity := &tlspin.Identity{Keys: tlspin.LocalKeys{Key: nodeKey, Previous: previousKey(dir, time.Now()),
+		Handshake: signer.HandshakeSigner(nodeKey)}, Name: cfg.NodeID}
 	cert, err := identity.Legacy()
 	if err != nil {
 		return err
@@ -770,7 +772,7 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	// The other nodes ask for the attestations of the checkpoints of this node (ADR-0042).
 	wg.Go(func() { mux.ServeAttest(bctx, rt.attest.Get) })
 	// The freshness statements of the manifest (ADR-0043): each hour with the signatures of the other voters.
-	fresh := &freshness.Keeper{Signer: sign.NewEd25519Signer(rt.nodeKey), Fingerprint: rt.fingerprint, NodeID: cfg.NodeID,
+	fresh := &freshness.Keeper{Signer: signer.NodeSigner(rt.nodeKey), Fingerprint: rt.fingerprint, NodeID: cfg.NodeID,
 		Manifest: func() *signv1.Manifest {
 			m, err := rt.srv.CurrentManifest(bctx)
 			if err != nil {
