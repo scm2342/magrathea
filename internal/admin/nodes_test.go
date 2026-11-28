@@ -18,10 +18,12 @@ import (
 	"testing"
 	"time"
 
+	"crypto/sha256"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/servernode"
 	"github.com/scm2342/magrathea/internal/sign"
 	"golang.org/x/crypto/curve25519"
@@ -545,5 +547,54 @@ func TestSetRoot(t *testing.T) {
 	}
 	if _, err := alice.SetConfigAgreement(ctx, false, rootSigner(nw)); err != nil {
 		t.Errorf("the new root: %v", err)
+	}
+}
+
+// TestNodeEndpoints (plan 31, question 172): new endpoints of a server node: the next manifest has them (the voter
+// signs), node list shows them, and a new join descriptor has the new API endpoint.
+func TestNodeEndpoints(t *testing.T) {
+	first := ownerNode(t, nil)
+	alice := first.c
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	nodes, err := alice.Nodes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := nodes.GetNodes()[0].GetId()
+	if _, err := alice.SetNodeEndpoints(ctx, id, []string{"198.51.100.7:4242"}, []string{"https://198.51.100.7:4242"},
+		7*24*time.Hour, nil); err != nil {
+		t.Fatal(err)
+	}
+	if nodes, err = alice.Nodes(ctx); err != nil || nodes.GetManifestVersion() != 2 ||
+		strings.Join(nodes.GetNodes()[0].GetApiEndpoints(), " ") != "https://198.51.100.7:4242" {
+		t.Fatalf("nodes: %v %v", nodes, err)
+	}
+	value, _ := joindesc.NewToken(rand.Reader)
+	h := sha256.Sum256([]byte(value))
+	tokID, _ := alice.NewID(ids.Token)
+	user, err := alice.UserID(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := alice.Submit(ctx, Op(&raftv1.CreateToken{Id: tokID, Hash: h[:], Kind: "user", UserId: user,
+		ApprovalMode: "approval", MaxUses: 1, ExpiresMs: time.Now().Add(time.Hour).UnixMilli(),
+		ProofPubkey: joindesc.TokenProofKey(value).Public().Key})); err != nil {
+		t.Fatal(err)
+	}
+	text, err := alice.JoinDescriptor(ctx, value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd, err := joindesc.Parse(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := joindesc.Peek(sd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(d.GetEndpoints(), " ") != "https://198.51.100.7:4242" {
+		t.Errorf("join descriptor endpoints %v", d.GetEndpoints())
 	}
 }

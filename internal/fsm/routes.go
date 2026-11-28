@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
@@ -314,6 +315,12 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 				out = append(out, fmt.Sprintf("the audit log keeps the events for %d days only; the older events are "+
 					"deleted on all server nodes", d))
 			}
+		case *raftv1.Operation_SetNodeEndpoints:
+			o := v.SetNodeEndpoints
+			out = append(out, fmt.Sprintf("the server node %s gets the endpoints %s (API %s); the old ones stay in the "+
+				"configuration of the hosts for %s: keep the node reachable at them until then", o.GetNodeId(),
+				strings.Join(o.GetEndpoints(), " "), strings.Join(o.GetApiEndpoints(), " "),
+				time.Duration(o.GetOverlapMs())*time.Millisecond))
 		case *raftv1.Operation_SetConfigAgreement:
 			if v.SetConfigAgreement.GetEnabled() {
 				out = append(out, "the devices apply a new configuration only when a second server node gives the same one")

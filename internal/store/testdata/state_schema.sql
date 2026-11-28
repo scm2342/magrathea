@@ -384,7 +384,7 @@ CREATE TABLE node_certs (
 -- table node_endpoints
 CREATE TABLE node_endpoints (
 			node_id  TEXT NOT NULL REFERENCES nodes (id) ON DELETE CASCADE,
-			endpoint TEXT NOT NULL,
+			endpoint TEXT NOT NULL, retired_until_ms INTEGER,
 			PRIMARY KEY (node_id, endpoint)
 		) STRICT;
 

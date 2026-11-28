@@ -170,6 +170,7 @@ message Operation {
     ApproveNodeKeys approve_node_keys = 46; // release 0.14 (F11c, ADR-0048): the offline root signs new keys
     SetBackupRecipients set_backup_recipients = 47; // release 0.14 (ADR-0046): the age recipients of the backups
     SetNodeRelay set_node_relay = 48; // release 0.15 (ADR-0051): a server node as a relay
+    SetNodeEndpoints set_node_endpoints = 49; // release 0.15 (plan 31): new endpoints of a server node
   }
 }
 
@@ -467,6 +468,17 @@ message SetNodeRouting {
 message SetNodeStrictOutbound {
   string node_id = 1;
   bool strict = 2;
+}
+
+// New endpoints of a server node (plan 31, question 172): a manifest operation (critical). The old endpoints stay
+// in the configuration of the hosts for overlap_ms (the time of the state, the newest seal), so that hosts with the
+// old configuration still reach the node.
+message SetNodeEndpoints {
+  string node_id = 1;
+  repeated string endpoints = 2; // Nebula: host:port
+  repeated string api_endpoints = 3; // https://host:port
+  int64 overlap_ms = 4;
+  magrathea.sign.v1.Signed manifest = 5;
 }
 
 // A server node as a Nebula relay (ADR-0051, question 166): it gets am_relay, and the devices use it.

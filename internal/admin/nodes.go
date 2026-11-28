@@ -7,8 +7,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -115,6 +118,60 @@ func (c *Client) SetConfigAgreement(ctx context.Context, enabled bool, root sign
 		return 0, err
 	}
 	return c.submitNodeOp(ctx, &raftv1.SetConfigAgreement{Enabled: enabled, Manifest: m})
+}
+
+// SetNodeEndpoints gives the server node new Nebula and API endpoints (plan 31, question 172); the old ones stay in
+// the configurations for the overlap. The next manifest has them (the voters sign; with an offline root, root).
+// Critical.
+func (c *Client) SetNodeEndpoints(ctx context.Context, nodeID string, endpoints, apiEndpoints []string,
+	overlap time.Duration, root sign.Signer) (uint64, error) {
+	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
+		for _, n := range next.GetNodes() {
+			if n.GetId() == nodeID {
+				n.Endpoints, n.ApiEndpoints = endpoints, apiEndpoints
+				return nil
+			}
+		}
+		return fmt.Errorf("admin: no server node %s in the manifest", nodeID)
+	})
+	if err != nil {
+		return 0, err
+	}
+	return c.submitNodeOp(ctx, &raftv1.SetNodeEndpoints{NodeId: nodeID, Endpoints: endpoints, ApiEndpoints: apiEndpoints,
+		OverlapMs: overlap.Milliseconds(), Manifest: m})
+}
+
+// EndpointsOfHosts returns the Nebula and API endpoints of the server node for new hosts (names or addresses), with
+// the ports of its current endpoints (0: the port of the first current endpoint).
+func (c *Client) EndpointsOfHosts(ctx context.Context, nodeID string, hosts []string, nebulaPort, apiPort int) (
+	endpoints, apiEndpoints []string, err error) {
+	chain, err := c.manifestChain(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, n := range chain.Current().GetNodes() {
+		if n.GetId() != nodeID {
+			continue
+		}
+		if nebulaPort == 0 && len(n.GetEndpoints()) > 0 {
+			_, p, _ := net.SplitHostPort(n.GetEndpoints()[0])
+			nebulaPort, _ = strconv.Atoi(p)
+		}
+		if apiPort == 0 && len(n.GetApiEndpoints()) > 0 {
+			if u, err := url.Parse(n.GetApiEndpoints()[0]); err == nil {
+				apiPort, _ = strconv.Atoi(u.Port())
+			}
+		}
+		if nebulaPort == 0 || apiPort == 0 {
+			return nil, nil, errors.New("admin: give the ports (-nebula-port, -api-port)")
+		}
+		for _, h := range hosts {
+			endpoints = append(endpoints, net.JoinHostPort(h, strconv.Itoa(nebulaPort)))
+			apiEndpoints = append(apiEndpoints, "https://"+net.JoinHostPort(h, strconv.Itoa(apiPort)))
+		}
+		return endpoints, apiEndpoints, nil
+	}
+	return nil, nil, fmt.Errorf("admin: no server node %s in the manifest", nodeID)
 }
 
 // SetRoot sets the offline root of the network to pub (ADR-0044, F10): a rotation (oldRoot signs), or the first

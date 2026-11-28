@@ -301,7 +301,7 @@ func (a *adminService) MakeJoinDescriptor(ctx context.Context, req *connect.Requ
 	if err != nil {
 		return nil, err
 	}
-	sd, err := joindesc.Make(joindesc.Params{NetworkName: n.name, Fingerprint: fp, Endpoints: s.cfg.APIEndpoints,
+	sd, err := joindesc.Make(joindesc.Params{NetworkName: n.name, Fingerprint: fp, Endpoints: s.apiEndpoints(ctx),
 		Pins: [][]byte{pin}, Token: req.Msg.GetToken(), TokenHash: h[:], Expires: time.UnixMilli(expires), IssuerNodeID: s.cfg.NodeID},
 		s.signer, s.cfg.NodeCert)
 	if err != nil {
@@ -746,4 +746,17 @@ func (s *Server) preview(ctx context.Context, author string, ops []*raftv1.Opera
 	}
 	defer func() { <-s.previews }()
 	return fsm.Preview(ctx, s.cfg.State, author, ops, nowMs)
+}
+
+// apiEndpoints returns the API endpoints of this node in the current manifest (plan 31, question 172: they can
+// change after the start of the node), or the ones of its configuration.
+func (s *Server) apiEndpoints(ctx context.Context) []string {
+	if m, err := s.CurrentManifest(ctx); err == nil {
+		for _, n := range m.GetNodes() {
+			if n.GetId() == s.cfg.NodeID && len(n.GetApiEndpoints()) > 0 {
+				return n.GetApiEndpoints()
+			}
+		}
+	}
+	return s.cfg.APIEndpoints
 }

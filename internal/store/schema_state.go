@@ -665,6 +665,11 @@ var stateMigrations = []Migration{
 	{Version: 27, Name: "token replaces", Up: execAll(
 		`ALTER TABLE tokens ADD COLUMN replaces_device_id TEXT REFERENCES devices (id)`,
 	)},
+	// Release 0.15 (plan 31, question 172): an old endpoint of a node stays in the configurations until this time
+	// (the time of the state); NULL: a current endpoint.
+	{Version: 28, Name: "retired endpoints", Up: execAll(
+		`ALTER TABLE node_endpoints ADD COLUMN retired_until_ms INTEGER`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

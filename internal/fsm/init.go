@@ -162,7 +162,7 @@ func applyInitNetwork(ctx context.Context, a *apply) error {
 			[]any{netID, RevisionHash(netID, 0, nil, a.env.GetPayload()), now}},
 	}
 	for _, e := range node.GetEndpoints() {
-		stmts = append(stmts, stmt{`INSERT INTO node_endpoints VALUES (?, ?)`, []any{node.GetId(), e}})
+		stmts = append(stmts, stmt{`INSERT INTO node_endpoints (node_id, endpoint) VALUES (?, ?)`, []any{node.GetId(), e}})
 	}
 	for _, r := range owner.GetRoles() {
 		stmts = append(stmts, stmt{`INSERT INTO user_roles VALUES (?, ?)`, []any{owner.GetId(), r}})

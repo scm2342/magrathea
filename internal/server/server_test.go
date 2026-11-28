@@ -2011,3 +2011,55 @@ func TestEnrollTokenAddress(t *testing.T) {
 		t.Errorf("networks %v", got)
 	}
 }
+
+// TestRetiredEndpoints (plan 31, question 172): an old endpoint of a node stays in the static host map of the hosts
+// until the end of its overlap (the time of the state: the newest seal), then it goes.
+func TestRetiredEndpoints(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	node := e.srv.cfg.NodeID
+	bumps := 0
+	bump := func() {
+		t.Helper()
+		bumps++
+		if res := e.changeSet(laptop, op(&raftv1.CreateGroup{Id: mustID(ids.Group), Name: fmt.Sprintf("bump%d", bumps)})); res.Rejected() {
+			t.Fatal(res.Reason)
+		}
+	}
+	hostMap := func() string {
+		t.Helper()
+		snap, err := e.srv.config(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := nebulacfg.Parse(snap.bundles[laptop.id].GetNebulaConfig())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var all []string
+		for _, eps := range c.StaticHostMap {
+			all = append(all, eps...)
+		}
+		return strings.Join(all, " ")
+	}
+	future := time.Now().Add(time.Hour).UnixMilli()
+	if _, err := e.state.Exec(`INSERT INTO node_endpoints (node_id, endpoint, retired_until_ms) VALUES (?, '203.0.113.9:4242', ?)`,
+		node, future); err != nil {
+		t.Fatal(err)
+	}
+	bump()
+	if got := hostMap(); !strings.Contains(got, "203.0.113.9:4242") {
+		t.Errorf("the old endpoint is missing in the overlap: %s", got)
+	}
+	if _, err := e.state.Exec(`UPDATE node_endpoints SET retired_until_ms = 1 WHERE endpoint = '203.0.113.9:4242'`); err != nil {
+		t.Fatal(err)
+	}
+	bump()
+	if got := hostMap(); strings.Contains(got, "203.0.113.9:4242") {
+		t.Errorf("the old endpoint after the overlap: %s", got)
+	}
+}

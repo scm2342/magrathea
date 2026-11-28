@@ -95,5 +95,11 @@ Release 0.15 closes them; the admin functions in the web GUI move to 0.16, the f
   -join-file <file> -fingerprint <hex> [-join-name]` with `contrib/systemd/magrathea-agent-join.service`
   (`/etc/magrathea/join.mgjoin` and `join.env`; `uninstall` removes them). VM tests `declarative-join` and
   `plain-systemd`.
-- [ ] 172 the change of the endpoints of a server node.
+- [x] 172 the change of the endpoints of a server node. Done: operation 49 `SetNodeEndpoints` (a manifest
+  operation, critical; not reversible), migration 28 (`node_endpoints.retired_until_ms`): the old endpoints stay in
+  the static host maps until the end of the overlap, measured with the time of the state (the newest seal,
+  `envelope_seen`), so that each node compiles the same configuration; `admin node endpoints -endpoint <hosts>
+  [-overlap 168h] <node>` (the ports from the current endpoints); the join descriptors take the API endpoints of
+  the node from the current manifest, not from `node.json`. Small decisions: the overlap 7 days by default, at
+  most 90; without the seal (a network before release 0.14), the old endpoints stay until the next change.
 - [ ] The documentation.

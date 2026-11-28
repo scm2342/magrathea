@@ -659,6 +659,8 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetRoot{SetRoot: v}}
 	case *raftv1.SetNodeStrictOutbound:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeStrictOutbound{SetNodeStrictOutbound: v}}
+	case *raftv1.SetNodeEndpoints:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeEndpoints{SetNodeEndpoints: v}}
 	case *raftv1.SetNodeRelay:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeRelay{SetNodeRelay: v}}
 	}

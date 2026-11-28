@@ -193,6 +193,11 @@ func TestCLIFlow(t *testing.T) {
 	if out := adm("node", "list"); strings.Contains(out, "relay") {
 		t.Errorf("node list after relay off:\n%s", out)
 	}
+	// New endpoints (plan 31, question 172): critical; node list shows the API endpoints of the manifest.
+	adm("node", "endpoints", "-endpoint", "127.0.0.1,localhost", "-overlap", "1h", "n1")
+	if out := adm("node", "list"); !strings.Contains(out, "https://localhost:") {
+		t.Errorf("node list after node endpoints:\n%s", out)
+	}
 	// Rename (plan 26): a name of a server node is not free.
 	adm("device", "rename", "db", "db-1")
 	adm("device", "rename", "db-1", "db")

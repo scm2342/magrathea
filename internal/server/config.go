@@ -134,8 +134,15 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 			relays = append(relays, n.ip4)
 		}
 	}
+	// The time of the state (the newest seal): the old endpoints of a node stay until the end of their overlap (plan
+	// 31, question 172). The same on each node at the same index.
+	var stateMs int64
+	if err := q.QueryRowContext(ctx, `SELECT coalesce(max(time_ms), 0) FROM envelope_seen`).Scan(&stateMs); err != nil {
+		return nil, err
+	}
 	for i := range nodes {
-		eps, err := column(ctx, q, `SELECT endpoint FROM node_endpoints WHERE node_id = ? ORDER BY endpoint`, nodes[i].id)
+		eps, err := column(ctx, q, `SELECT endpoint FROM node_endpoints WHERE node_id = ?
+			AND (retired_until_ms IS NULL OR retired_until_ms > ?) ORDER BY endpoint`, nodes[i].id, stateMs)
 		if err != nil {
 			return nil, err
 		}

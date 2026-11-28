@@ -324,6 +324,21 @@ A server node is not a device, but it can be in the policy: `node:<name>`, or gr
 server node also resolves the overlay zone ([Overlay DNS](dns.md)), and a server node can be a gateway or an exit
 node ([Routing](routing.md#a-server-node-as-a-gateway-or-an-exit-node)).
 
+## New endpoints of a node
+
+From release 0.15, a server node can get new public endpoints (for example a new address or a new DNS name):
+
+```sh
+magrathea admin node endpoints -endpoint vpn2.example.org -overlap 168h n1   # critical; a root: -root-detached
+```
+
+The ports stay (`-nebula-port` and `-api-port` change them). The next manifest has the new endpoints (the voters
+sign it; with an offline root, the root too), and new join files have the new API endpoint. The old endpoints
+stay in the configuration of the hosts for the overlap (default 7 days, at most 90; `0`: at once), so that a host
+that was offline for some days still finds the node: keep the node reachable at the old endpoints until then. The
+end of the overlap uses the time of the state (the newest command of the cluster), so all nodes give the same
+configuration. The change is not reversible with `change rollback`; give the old endpoints again.
+
 ## Relays
 
 From release 0.15 (ADR-0051), a server node can be a Nebula relay. Two devices behind NAT that can not make a

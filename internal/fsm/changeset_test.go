@@ -187,6 +187,8 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetNodeRouting{SetNodeRouting: v}}
 		case *raftv1.SetNodeStrictOutbound:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetNodeStrictOutbound{SetNodeStrictOutbound: v}}
+		case *raftv1.SetNodeEndpoints:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetNodeEndpoints{SetNodeEndpoints: v}}
 		case *raftv1.SetNodeRelay:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetNodeRelay{SetNodeRelay: v}}
 		case *raftv1.SetAuthMethods:

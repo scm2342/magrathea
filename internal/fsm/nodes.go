@@ -10,7 +10,9 @@ import (
 	"net"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -160,7 +162,7 @@ func insertNode(ctx context.Context, a *apply, net *network, req *signv1.NodeJoi
 			VALUES (?, ?, ?, ?, ?, 'active')`, []any{caFP, net.id, req.GetNodeId(), req.GetCaCertificate(), caNotAfter}},
 	}
 	for _, e := range req.GetEndpoints() {
-		stmts = append(stmts, stmt{`INSERT INTO node_endpoints VALUES (?, ?)`, []any{req.GetNodeId(), e}})
+		stmts = append(stmts, stmt{`INSERT INTO node_endpoints (node_id, endpoint) VALUES (?, ?)`, []any{req.GetNodeId(), e}})
 	}
 	for _, st := range stmts {
 		if _, err := a.tx.ExecContext(ctx, st.q, st.args...); err != nil {
@@ -280,6 +282,8 @@ func ManifestOf(op *raftv1.Operation) *signv1.Signed {
 		return o.SetConfigAgreement.GetManifest()
 	case *raftv1.Operation_SetRoot:
 		return o.SetRoot.GetManifest()
+	case *raftv1.Operation_SetNodeEndpoints:
+		return o.SetNodeEndpoints.GetManifest()
 	}
 	return nil
 }
@@ -917,4 +921,64 @@ func (c *changeSet) setTelemetryExport(ctx context.Context, o *raftv1.SetTelemet
 		}
 	}
 	return c.exec(ctx, `UPDATE networks SET otlp_endpoint = ? WHERE id = ?`, o.GetOtlpEndpoint(), c.net.id)
+}
+
+// maxEndpointOverlap is the longest time that the old endpoints of a node stay in the configurations.
+const maxEndpointOverlap = 90 * 24 * time.Hour
+
+// setNodeEndpoints gives a server node new endpoints (plan 31, question 172): the next manifest has them (the
+// voters and the root sign it), and the old endpoints stay in the configurations for the overlap.
+func (c *changeSet) setNodeEndpoints(ctx context.Context, o *raftv1.SetNodeEndpoints) error {
+	if err := c.require(rolesAdmin, "SetNodeEndpoints"); err != nil {
+		return err
+	}
+	if ok, err := c.exists(ctx, `SELECT 1 FROM nodes WHERE id = ? AND network_id = ? AND state = 'active'`, o.GetNodeId(),
+		c.net.id); err != nil {
+		return err
+	} else if !ok {
+		return reject("no active server node %q", o.GetNodeId())
+	}
+	if n := len(o.GetEndpoints()); n < 1 || n > 8 {
+		return reject("%d Nebula endpoints (1 to 8)", n)
+	}
+	for _, e := range o.GetEndpoints() {
+		host, port, err := net.SplitHostPort(e)
+		if p, perr := strconv.Atoi(port); err != nil || perr != nil || p < 1 || p > 65535 || host == "" {
+			return reject("Nebula endpoint %q is not host:port", e)
+		}
+	}
+	if n := len(o.GetApiEndpoints()); n < 1 || n > 8 {
+		return reject("%d API endpoints (1 to 8)", n)
+	}
+	for _, e := range o.GetApiEndpoints() {
+		u, err := url.Parse(e)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.Port() == "" || (u.Path != "" && u.Path != "/") {
+			return reject("API endpoint %q is not https://host:port", e)
+		}
+	}
+	if d := time.Duration(o.GetOverlapMs()) * time.Millisecond; d < 0 || d > maxEndpointOverlap {
+		return reject("the overlap %s (0 to %s)", d, maxEndpointOverlap)
+	}
+	if err := c.nextManifest(ctx, o.GetManifest(), "the current manifest with the new endpoints of the node",
+		func(m *signv1.Manifest) {
+			for _, n := range m.GetNodes() {
+				if n.GetId() == o.GetNodeId() {
+					n.Endpoints, n.ApiEndpoints = o.GetEndpoints(), o.GetApiEndpoints()
+				}
+			}
+		}); err != nil {
+		return err
+	}
+	// The old endpoints: retired until the end of the overlap; the new ones: current.
+	if err := c.exec(ctx, `UPDATE node_endpoints SET retired_until_ms = ? WHERE node_id = ? AND retired_until_ms IS NULL`,
+		c.now+o.GetOverlapMs(), o.GetNodeId()); err != nil {
+		return err
+	}
+	for _, e := range o.GetEndpoints() {
+		if err := c.exec(ctx, `INSERT INTO node_endpoints (node_id, endpoint, retired_until_ms) VALUES (?, ?, NULL)
+			ON CONFLICT (node_id, endpoint) DO UPDATE SET retired_until_ms = NULL`, o.GetNodeId(), e); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -41,6 +41,9 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   node groups <node> [<group> …]      the groups of a server node (the complete list; plan 26)
   node strict-outbound <node> on|off  outbound rules of the node only to the hosts that accept it (plan 26)
   node relay <node> on|off            the node is a Nebula relay for the devices (ADR-0051; on: high)
+  node endpoints -endpoint <host>[,<host>…] [-nebula-port N] [-api-port N] [-overlap 168h]
+               [-root-key <file> | -root-detached] <node>
+                                      new endpoints of the node (critical); the old ones stay for the overlap
   node routing on|off                 server nodes can be gateways and exit nodes (plan 27; on: critical)
   root set -new-root-pub <MGK1:…> [-new-root-key <file>] [-root-key <file> | -root-detached]
                                       a new offline root (critical; magrathea root init makes it): the old root
@@ -240,6 +243,7 @@ func adminLeaves() []adminLeaf {
 		{path: "node groups", setup: adminNodeGroups},
 		{path: "node strict-outbound", setup: adminNodeStrictOutbound},
 		{path: "node relay", setup: adminNodeRelay},
+		{path: "node endpoints", setup: adminNodeEndpoints},
 		{path: "node routing", setup: adminNodeRouting, words: onOff},
 		{path: "node config-agreement", setup: adminNodeConfigAgreement, words: onOff},
 		{path: "root set", setup: adminRootSet},
@@ -905,6 +909,43 @@ func adminNodeRouting(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 				return errUsage
 			}
 			return applied(c.Submit(ctx, admin.Op(&raftv1.SetNodeRouting{Enabled: args[0] == "on"})))
+		}
+	}
+}
+
+// adminNodeEndpoints is admin node endpoints (plan 31, question 172).
+func adminNodeEndpoints(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		hosts := fs.String("endpoint", "", "the new public `hosts` of the node (names or addresses, separated by commas)")
+		nebulaPort := fs.Int("nebula-port", 0, "the UDP `port` of Nebula (default: the port of the current endpoints)")
+		apiPort := fs.Int("api-port", 0, "the TCP `port` of the API (default: the port of the current endpoints)")
+		overlap := fs.Duration("overlap", 7*24*time.Hour, "the time in which the hosts keep the old endpoints too")
+		rf := addRootFlags(fs)
+		return func() error {
+			if fs.NArg() != 1 || *hosts == "" {
+				return errUsage
+			}
+			id, err := nodeID(st.ctx, st.c, fs.Arg(0))
+			if err != nil {
+				return err
+			}
+			var list []string
+			for _, h := range strings.Split(*hosts, ",") {
+				if h = strings.TrimSpace(h); h != "" {
+					list = append(list, h)
+				}
+			}
+			eps, api, err := st.c.EndpointsOfHosts(st.ctx, id, list, *nebulaPort, *apiPort)
+			if err != nil {
+				return err
+			}
+			root, err := rf.signer(st.ctx, st.c, x)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(x.stdout, "New endpoints of %s: %s (API %s); the old ones stay for %s.\n", fs.Arg(0),
+				strings.Join(eps, " "), strings.Join(api, " "), *overlap)
+			return appliedTo(x.stdout)(st.c.SetNodeEndpoints(st.ctx, id, eps, api, *overlap, root))
 		}
 	}
 }
