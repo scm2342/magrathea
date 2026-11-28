@@ -106,3 +106,30 @@ func TestConcurrentWriters(t *testing.T) {
 		}
 	}
 }
+
+// TestWriteFileAtomicConcurrent: two writers of the same file at the same time (the loop of the agent and its
+// socket save agent.json): each write is complete, none fails (a failure of check: a shared temporary file).
+func TestWriteFileAtomicConcurrent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agent.json")
+	var wg sync.WaitGroup
+	errs := make(chan error, 64)
+	for i := range 64 {
+		wg.Go(func() {
+			if err := WriteFileAtomic(path, []byte(strings.Repeat(string(rune('a'+i%26)), 4096)), 0o640); err != nil {
+				errs <- err
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || len(b) != 4096 || strings.Count(string(b), string(b[:1])) != 4096 {
+		t.Errorf("content of %d bytes, %v", len(b), err)
+	}
+	if left, _ := filepath.Glob(path + ".*"); len(left) != 0 {
+		t.Errorf("temporary files left: %v", left)
+	}
+}

@@ -206,13 +206,38 @@ func syncDir(dir string) error {
 
 // WriteFileAtomic writes a file (for example a key) through a temporary file and a rename.
 func WriteFileAtomic(path string, content []byte, mode os.FileMode) error {
-	tmp := path + ".tmp"
-	if err := writeSync(tmp, content, mode); err != nil {
+	// A temporary file of its own for each write: two writers of the same file must not share one (the loop of the
+	// agent and its socket both save agent.json).
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	ok := false
+	defer func() {
+		if !ok {
+			_ = os.Remove(tmp)
+		}
+	}()
+	if err := f.Chmod(mode); err != nil {
+		f.Close()
+		return err
+	}
+	if _, err := f.Write(content); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
 		return err
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		return err
 	}
+	ok = true
 	return syncDir(filepath.Dir(path))
 }
 
