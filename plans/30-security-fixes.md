@@ -166,15 +166,18 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
   (`tlspin.Identity.Previous`), so that clients with the old pin connect; the other nodes accept the client
   certificate of the old key too. F11c done; the sessions that the node issued end with its old key (log in
   again).
-- [ ] F12, F29 (ADR-0045, now ADR-0049; questions 162, 163): `magrathea signer`, systemd credentials, the sandbox of
+- [x] F12, F29 (ADR-0045, now ADR-0049; questions 162, 163): `magrathea signer`, systemd credentials, the sandbox of
   all units, the helpers with full paths. Done (F29): the sandbox of the four units (contrib/systemd and the NixOS
   module; exposure 1.9 and 2.4 in `systemd-analyze security`); `internal/syscmd` (ip, nft, resolvectl not from PATH).
   F12 steps: (1) done: `internal/keystore` (the encrypted key files); (2a) done: `tlspin.CertKeys`; (2b) done:
-  `pki.Issuer`; (2c) `internal/signer.Keys` for all uses of the keys of a node (the node key and the vote key as
+  `pki.Issuer`; (2c) done: `internal/signer.Keys` for all uses of the keys of a node (the node key and the vote key as
   `sign.Signer` with the fixed purposes, the TLS handshake of the old clients, the CAs, and the key files of the
-  rotations: next keys, the switch, the old key, the proposed CA), first in the process; (3) the socket of `magrathea
-  signer`, its client and its issue log; (4) the units, the user `magrathea-signer`, the credential of the wrapping
-  key (`magrathea install -server`, the NixOS module), the migration of the plain key files, the VM tests.
+  rotations: next keys, the switch, the old key, the proposed CA), first in the process; (3) done: the socket of
+  `magrathea signer`, its client and its issue log; (4) done: the units, the user `magrathea-signer`, the credential
+  of the wrapping key (`magrathea install -server`, the NixOS module), the migration of the plain key files, the VM
+  tests. Done: `magrathea signer` with the units `magrathea-signer` and `magrathea-signer-key` (contrib and the NixOS
+  module), `server run -signer-socket`; the import at the start of the signer; VM tests e2e-basic, plain-systemd and
+  cluster. Open: the comparison of the issue log of the signer with the replicated issue log (a later step).
 - [x] F22, F36: a hash chain of the audit events (in the attested state hash, ADR-0042); the export through OTLP and
   syslog; a retention of one year (a setting); no logins in the operational logs. Done: no typed logins in the
   operational logs (the user ID, else "(unknown login)"); the chain (state migration 20, feature gate

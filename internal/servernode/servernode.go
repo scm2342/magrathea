@@ -256,7 +256,7 @@ type runtime struct {
 	log                 *slog.Logger
 	srv                 *server.Server
 	raft                *raftnode.Node
-	keys                signer.Keys // the keys of the node (ADR-0049)
+	keys                signer.Keys   // the keys of the node (ADR-0049)
 	fingerprint         []byte        // the network fingerprint (the freshness statements)
 	attest              *attest.Store // the attestations of the checkpoints (ADR-0042)
 	gens                generation.Store

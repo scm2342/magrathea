@@ -57,10 +57,11 @@ On a server node:
 sudo ./magrathea install -server
 ```
 
-This copies the binary to `/usr/local/bin`, makes the users `magrathea` and `magrathea-nebula`, installs the units
-`magrathea-server` and `magrathea-server-nebula` and the commands `magrathea-server-init` and
-`magrathea-server-join`, and enables the units. They wait until the network exists. Open TCP and UDP 4242 in your
-firewall.
+This copies the binary to `/usr/local/bin`, makes the users `magrathea`, `magrathea-nebula` and
+`magrathea-signer`, installs the units `magrathea-server`, `magrathea-server-nebula`, `magrathea-signer` and
+`magrathea-signer-key` and the commands `magrathea-server-init` and `magrathea-server-join`, and enables the units.
+They wait until the network exists. Open TCP and UDP 4242 in your firewall. The keys of the node are in the signer
+(refer to [the keys of a node](admin/server-nodes.md#the-keys-of-a-node)).
 
 The units have a systemd sandbox (the same with the NixOS module): the file system is read-only except the data
 directory, the home directories are hidden, and the system calls are limited (`systemd-analyze security
@@ -102,9 +103,9 @@ sudo usermod -a -G magrathea-users alice
 ```
 
 A server node: `services.magrathea.server.enable = true;`, then `sudo nixos-rebuild switch`. This makes the users
-`magrathea` and `magrathea-nebula`, the units `magrathea-server` and `magrathea-server-nebula`, the commands
-`magrathea-server-init` and `magrathea-server-join`, and opens TCP and UDP 4242. The units wait: they start when
-the network exists.
+`magrathea`, `magrathea-nebula` and `magrathea-signer`, the units `magrathea-server`, `magrathea-server-nebula`,
+`magrathea-signer` and `magrathea-signer-key`, the commands `magrathea-server-init` and `magrathea-server-join`, and
+opens TCP and UDP 4242. The units wait: they start when the network exists.
 
 A device:
 

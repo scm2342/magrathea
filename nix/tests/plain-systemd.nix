@@ -90,7 +90,7 @@ in
             assert "systemd units" in out, out
 
         with subtest("no process runs as root; only Nebula has CAP_NET_ADMIN, the agent and the server only CAP_NET_BIND_SERVICE"):
-            for m, units in ((server, ["magrathea-server", "magrathea-server-nebula"]), (laptop, ["magrathea-agent", "magrathea-nebula"])):
+            for m, units in ((server, ["magrathea-server", "magrathea-server-nebula", "magrathea-signer"]), (laptop, ["magrathea-agent", "magrathea-nebula"])):
                 for unit in units:
                     pid = m.succeed(f"systemctl show -p MainPID --value {unit}").strip()
                     status = m.succeed(f"grep -E '^(Uid|CapEff)' /proc/{pid}/status")

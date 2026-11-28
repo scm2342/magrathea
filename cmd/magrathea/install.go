@@ -91,6 +91,9 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 				copies["systemd/"+u+ext] = filepath.Join(unitDir, u+ext)
 			}
 		}
+		for _, u := range oneshotUnits[*server] {
+			copies["systemd/"+u+".service"] = filepath.Join(unitDir, u+".service")
+		}
 		for src, dst := range copies {
 			b, err := iofs.ReadFile(contrib.Files, src)
 			if err != nil {
@@ -170,7 +173,11 @@ func upHomeOfCaller() string {
 }
 
 // roleUnits are the units of a device and of a server node.
-var roleUnits = map[bool][]string{false: {"magrathea-nebula", "magrathea-agent"}, true: {"magrathea-server-nebula", "magrathea-server"}}
+var roleUnits = map[bool][]string{false: {"magrathea-nebula", "magrathea-agent"},
+	true: {"magrathea-server-nebula", "magrathea-signer", "magrathea-server"}}
+
+// oneshotUnits are the units of a role without a path unit: the wrapping key of the signer (ADR-0049).
+var oneshotUnits = map[bool][]string{true: {"magrathea-signer-key"}}
 
 // unitDirs are the directories of `install` (and of `install -runtime`).
 var unitDirs = []string{"/etc/systemd/system", "/run/systemd/system"}
@@ -230,6 +237,9 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 		for _, u := range units {
 			stop = append(stop, u+".path", u+".service") // the path units first: else they start the services again
 		}
+		for _, u := range oneshotUnits[*server] {
+			stop = append(stop, u+".service")
+		}
 		_ = exec.Command("systemctl", append([]string{"stop"}, stop...)...).Run()
 		for _, flagSet := range [][]string{{"disable"}, {"disable", "--runtime"}} {
 			_ = exec.Command("systemctl", append(flagSet, stop...)...).Run()
@@ -239,6 +249,9 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 				for _, ext := range []string{".service", ".path"} {
 					removeFile(stdout, filepath.Join(d, u+ext))
 				}
+			}
+			for _, u := range oneshotUnits[*server] {
+				removeFile(stdout, filepath.Join(d, u+".service"))
 			}
 		}
 		_ = exec.Command("systemctl", "daemon-reload").Run()
@@ -261,13 +274,20 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 				"remove them with: sudo magrathea uninstall -purge%s).\n", stateDir, map[bool]string{true: " -server"}[*server])
 			return 0
 		}
-		if err := os.RemoveAll(stateDir); err != nil {
-			return fail(err)
+		purged := []string{stateDir}
+		if *server {
+			purged = append(purged, "/var/lib/magrathea-signer") // the keys of the node (ADR-0049)
 		}
-		fmt.Fprintf(stdout, "removed %s\n", stateDir)
+		for _, d := range purged {
+			if err := os.RemoveAll(d); err != nil {
+				return fail(err)
+			}
+			fmt.Fprintf(stdout, "removed %s\n", d)
+		}
 		if !other {
-			for _, c := range [][]string{{"userdel", "magrathea"}, {"userdel", "magrathea-nebula"}, {"groupdel", "magrathea"},
-				{"groupdel", "magrathea-nebula"}, {"groupdel", "magrathea-users"}} {
+			for _, c := range [][]string{{"userdel", "magrathea"}, {"userdel", "magrathea-nebula"}, {"userdel", "magrathea-signer"},
+				{"groupdel", "magrathea"}, {"groupdel", "magrathea-nebula"}, {"groupdel", "magrathea-users"},
+				{"groupdel", "magrathea-signer"}} {
 				if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
 					fmt.Fprintf(stderr, "%s: %v: %s\n", strings.Join(c, " "), err, bytes.TrimSpace(out))
 				}

@@ -1,10 +1,12 @@
 [Unit]
 Description=Magrathea server node
-After=network-online.target
+After=network-online.target magrathea-signer.service
 Wants=network-online.target
+# The keys are in the signer process (ADR-0049).
+Requires=magrathea-signer.service
 
 [Service]
-ExecStart=/usr/local/bin/magrathea server run -dir /var/lib/magrathea-server -metrics-listen 127.0.0.1:9464
+ExecStart=/usr/local/bin/magrathea server run -dir /var/lib/magrathea-server -metrics-listen 127.0.0.1:9464 -signer-socket /run/magrathea-signer/signer.sock
 User=magrathea
 Group=magrathea
 UMask=0027

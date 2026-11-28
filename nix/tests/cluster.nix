@@ -183,6 +183,11 @@ in
             assert "confirmed by the voters" in out, out
 
         with subtest("CA rotation with the offline root (ADR-0047): the root signs the new CAs; after the overlap they sign"):
+            def bundle_fingerprints():
+                out = web.succeed("nebula-cert print -json -path /var/lib/magrathea/current/ca.crt")
+                return set(re.findall(r'"fingerprint":\s*"([0-9a-f]{64})"', out))
+            before = bundle_fingerprints()
+            assert len(before) == 3, before
             for m in nodes:
                 login(step_up=True)
                 laptop.wait_until_succeeds(as_alice(
@@ -190,17 +195,15 @@ in
                     timeout=180)
             out = node_list()
             assert out.count("next CA until") == 3, out
-            def fingerprint(m, path):
-                found = re.search(r'"fingerprint":\s*"([0-9a-f]{64})"', m.succeed(f"nebula-cert print -json -path {path}"))
-                assert found is not None
-                return found.group(1)
-            nexts = set()
+            # The CA files are in the signer (encrypted, ADR-0049): the next CA there, no proposed one.
             for m in nodes:
-                m.wait_until_succeeds("test -f /var/lib/magrathea-server/keys/ca-next.key && "
-                                      "! test -e /var/lib/magrathea-server/keys/ca-proposed.crt", timeout=60)
-                nexts.add(fingerprint(m, "/var/lib/magrathea-server/keys/ca-next.crt"))
+                m.wait_until_succeeds("test -f /var/lib/magrathea-signer/keys/ca-next.key && "
+                                      "! test -e /var/lib/magrathea-signer/keys/ca-proposed.crt", timeout=60)
+                m.fail("test -e /var/lib/magrathea-server/keys/ca.key")
             # The bundle of web has both CAs of each node; after the overlap, web renews with a new CA.
             web.wait_until_succeeds("test $(grep -c 'BEGIN NEBULA CERTIFICATE' /var/lib/magrathea/current/ca.crt) -eq 6", timeout=240)
+            nexts = bundle_fingerprints() - before
+            assert len(nexts) == 3, nexts
             def web_issuer():
                 out = web.succeed("nebula-cert print -json -path /var/lib/magrathea/current/operational.crt")
                 found = re.search(r'"issuer":\s*"([0-9a-f]{64})"', out)
@@ -221,7 +224,7 @@ in
             login(step_up=True)
             laptop.succeed(as_alice(
                 "magrathea admin -yes node rotate-keys -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass n3"))
-            n3.wait_until_succeeds("test -f /var/lib/magrathea-server/keys/node-old.key", timeout=120)
+            n3.wait_until_succeeds("test -f /var/lib/magrathea-signer/keys/node-old.key", timeout=120)
             n3.wait_until_succeeds("journalctl -u magrathea-server --no-pager | grep -q 'starts again with its new keys'",
                                    timeout=60)
             login()  # the sessions of the old key of n3 end

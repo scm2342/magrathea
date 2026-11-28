@@ -1,0 +1,44 @@
+[Unit]
+Description=Magrathea signer: the keys of the server node (ADR-0049)
+Requires=magrathea-signer-key.service
+After=magrathea-signer-key.service
+
+[Service]
+# The keys of server init, server join and older installations move into the signer (encrypted) before the start.
+ExecStartPre=+/usr/local/bin/magrathea signer -dir /var/lib/magrathea-signer -import /var/lib/magrathea-server/keys -import-only -owner magrathea-signer
+ExecStart=/usr/local/bin/magrathea signer -dir /var/lib/magrathea-signer -socket /run/magrathea-signer/signer.sock
+User=magrathea-signer
+Group=magrathea-signer
+UMask=0077
+LoadCredentialEncrypted=wrapping-key:/var/lib/magrathea-signer/wrapping-key.cred
+StateDirectory=magrathea-signer
+StateDirectoryMode=0700
+# The socket: the group magrathea-signer (the user of the server node) may connect.
+RuntimeDirectory=magrathea-signer
+RuntimeDirectoryMode=0750
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+# No network: only the Unix socket.
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+# The sandbox (F29 of the security review, ADR-0045); nix/module.nix has the same settings.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+Restart=always
+RestartSec=5

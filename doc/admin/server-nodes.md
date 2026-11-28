@@ -227,6 +227,15 @@ sessions and its join descriptors) and the vote key (only its votes on the clust
 the node key signs a new TLS key each day; the clients still pin the node key. A node from before release 0.14
 has no vote key until a rotation.
 
+From release 0.14, the keys and the CAs of the node are in a separate process, `magrathea signer` (ADR-0049), with
+its own user `magrathea-signer`, no network and a socket that only the server node can use. It signs only the
+fixed purposes of each key, makes the certificates itself, and writes each certificate into its issue log
+(`/var/lib/magrathea-signer/issued.log`). Its key files (`/var/lib/magrathea-signer/keys/`) are encrypted with a
+wrapping key in a systemd credential (`wrapping-key.cred`, sealed with the TPM when the host has one): a copy of
+the directory gives nothing on another host. At its start, the signer moves the key files of the node
+(`/var/lib/magrathea-server/keys/`: from `server init`, `server join` or an older installation) into itself. Back
+up nothing of the signer: a lost node is replaced (refer to [recovery](#recovery)).
+
 Rotate the keys of a node after a suspected compromise, or when `node list` warns that they are older than 2 years
 (risk high):
 

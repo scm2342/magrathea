@@ -1,0 +1,9 @@
+[Unit]
+Description=Start the signer when /var/lib/magrathea-server/node.json exists
+
+[Path]
+PathExists=/var/lib/magrathea-server/node.json
+Unit=magrathea-signer.service
+
+[Install]
+WantedBy=multi-user.target

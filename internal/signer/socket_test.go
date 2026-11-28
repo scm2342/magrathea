@@ -1,6 +1,7 @@
 package signer
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -169,3 +170,41 @@ func TestImport(t *testing.T) {
 }
 
 func keystoreNew(dir string, wrap []byte) (Files, error) { return keystore.New(dir, wrap) }
+
+// TestSyncKeysInMemory (F11c with the signer process, ADR-0049): after the switch, a running signer signs with the
+// new keys and shows the old identity in the TLS overlap, without a start again.
+func TestSyncKeysInMemory(t *testing.T) {
+	dir := t.TempDir()
+	newKeysDir(t, dir)
+	l, err := NewLocal(Plain(dir), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := l.NodePublic()
+	n, v, err := l.NextKeys(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switched, err := l.SyncKeys(n.Public().Key, v.Public().Key, time.Now())
+	if err != nil || !switched {
+		t.Fatalf("switch: %v %v", switched, err)
+	}
+	if !bytes.Equal(l.Node().Public().Key, n.Public().Key) || !bytes.Equal(l.Vote().Public().Key, v.Public().Key) {
+		t.Fatal("the running signer still has the old keys")
+	}
+	if _, err := l.Node().Sign(sign.Message(sign.PurposeRaftCommand, []byte("x"))); err != nil {
+		t.Errorf("the new node key does not sign commands: %v", err)
+	}
+	cross, prev, err := l.CertKeys().Cross("n", time.Now())
+	if err != nil || cross == nil || prev == nil {
+		t.Fatalf("no TLS overlap after the switch: %v", err)
+	}
+	oldPin, _ := tlspin.Pin(old)
+	self, _ := l.CertKeys().Self("n", time.Now())
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	leaf, _ := l.CertKeys().Leaf(pub, "n", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	_ = self
+	if err := tlspin.VerifyChain([][]byte{leaf, cross, prev}, [][]byte{oldPin}, time.Now()); err != nil {
+		t.Errorf("the old pin: %v", err)
+	}
+}

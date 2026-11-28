@@ -242,6 +242,17 @@ in
             show("revisions", laptop.succeed(as_alice("magrathea change list")))
             show("server journal", server.succeed("journalctl -u magrathea-server --no-pager | tail -n 40"))
 
+        with subtest("the signer has the keys (F12, ADR-0049): encrypted, its own user, no network"):
+            server.fail("test -e /var/lib/magrathea-server/keys/node.key")
+            server.fail("test -e /var/lib/magrathea-server/keys/ca.key")
+            server.succeed("test -s /var/lib/magrathea-signer/wrapping-key.cred")
+            server.succeed("head -c 7 /var/lib/magrathea-signer/keys/node.key | grep -q MGKEY1")
+            server.fail("grep -q 'PRIVATE KEY' /var/lib/magrathea-signer/keys/node.key")
+            server.succeed("test $(stat -c %U /var/lib/magrathea-signer/keys/node.key) = magrathea-signer")
+            props = server.succeed("systemctl show -p PrivateNetwork -p User magrathea-signer")
+            assert "PrivateNetwork=yes" in props and "User=magrathea-signer" in props, props
+            show("signer security", server.succeed("systemd-analyze security magrathea-signer | tail -n 1"))
+
         with subtest("the units are sandboxed (F29): read-only system, no home, the helpers with full paths"):
             for m, units in ((server, ["magrathea-server", "magrathea-server-nebula"]), (laptop, ["magrathea-agent", "magrathea-nebula"])):
                 for unit in units:

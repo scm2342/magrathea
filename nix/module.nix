@@ -61,7 +61,12 @@ let
     MAGRATHEA_IP = "${pkgs.iproute2}/bin/ip";
     MAGRATHEA_NFT = "${pkgs.nftables}/bin/nft";
     MAGRATHEA_RESOLVECTL = "${pkgs.systemd}/bin/resolvectl";
+    MAGRATHEA_SYSTEMD_CREDS = "${pkgs.systemd}/bin/systemd-creds";
   };
+
+  # The signer of a server node (ADR-0049): its data directory and its socket.
+  signerDir = "/var/lib/magrathea-signer";
+  signerSocket = "/run/magrathea-signer/signer.sock";
 
   # Nebula of a generation directory: started by a path unit when the first generation exists.
   nebulaUnit = description: base: socketDir: {
@@ -269,6 +274,53 @@ in
 
       (lib.mkIf cfg.server.enable {
         systemd.tmpfiles.rules = [ "d ${cfg.server.dataDir} 0750 magrathea magrathea -" ];
+        # The signer (ADR-0049): its own user; the user of the server node may use its socket.
+        users.groups.magrathea-signer = { };
+        users.users.magrathea-signer = {
+          isSystemUser = true;
+          group = "magrathea-signer";
+        };
+        users.users.magrathea.extraGroups = [ "magrathea-signer" ];
+        # The wrapping key of the signer, once: a systemd credential (the TPM when the host has one).
+        systemd.services.magrathea-signer-key = {
+          description = "Make the wrapping key of the Magrathea signer (once; ADR-0049)";
+          environment = helpers;
+          unitConfig.ConditionPathExists = "!${signerDir}/wrapping-key.cred";
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = "${bin} signer -dir ${signerDir} -make-wrapping-key";
+          };
+        };
+        systemd.services.magrathea-signer = {
+          description = "Magrathea signer: the keys of the server node (ADR-0049)";
+          requires = [ "magrathea-signer-key.service" ];
+          after = [ "magrathea-signer-key.service" ];
+          serviceConfig = sandbox // {
+            # The keys of server init, server join and older installations move into the signer (encrypted).
+            ExecStartPre = "+${bin} signer -dir ${signerDir} -import ${cfg.server.dataDir}/keys -import-only -owner magrathea-signer";
+            ExecStart = "${bin} signer -dir ${signerDir} -socket ${signerSocket}";
+            User = "magrathea-signer";
+            Group = "magrathea-signer";
+            UMask = "0077";
+            LoadCredentialEncrypted = "wrapping-key:${signerDir}/wrapping-key.cred";
+            StateDirectory = "magrathea-signer";
+            StateDirectoryMode = "0700";
+            # The socket: the group magrathea-signer (the user of the server node) may connect.
+            RuntimeDirectory = "magrathea-signer";
+            RuntimeDirectoryMode = "0750";
+            NoNewPrivileges = true;
+            CapabilityBoundingSet = "";
+            # No network: only the Unix socket.
+            PrivateNetwork = true;
+            RestrictAddressFamilies = [ "AF_UNIX" ];
+            PrivateDevices = true;
+            ProtectKernelTunables = true;
+            Restart = "always";
+            RestartSec = 5;
+          };
+        };
+        systemd.paths.magrathea-signer = pathUnit "${cfg.server.dataDir}/node.json" "magrathea-signer.service";
         systemd.services.magrathea-server-nebula =
           nebulaUnit "Magrathea server node Nebula (lighthouse)" "${cfg.server.dataDir}/nebula"
             "magrathea-server";
@@ -276,7 +328,7 @@ in
         systemd.services.magrathea-server =
           lib.recursiveUpdate
             (magratheaUnit "Magrathea server node"
-              "${bin} server run -dir ${cfg.server.dataDir} -metrics-listen '${cfg.server.metricsListen}'${
+              "${bin} server run -dir ${cfg.server.dataDir} -metrics-listen '${cfg.server.metricsListen}' -signer-socket ${signerSocket}${
                 lib.optionalString (!cfg.server.dns) " -dns=false"
               }${lib.optionalString (cfg.server.auditSyslog != "") " -audit-syslog '${cfg.server.auditSyslog}'"}"
               null
@@ -286,6 +338,12 @@ in
               # Only this capability: the stub resolver of the overlay DNS on the overlay addresses, port 53 (plan 26).
               serviceConfig.AmbientCapabilities = [ "CAP_NET_BIND_SERVICE" ];
               serviceConfig.CapabilityBoundingSet = [ "CAP_NET_BIND_SERVICE" ];
+              # The keys are in the signer process (ADR-0049).
+              requires = [ "magrathea-signer.service" ];
+              after = [
+                "network-online.target"
+                "magrathea-signer.service"
+              ];
             };
         # dhcpcd does not manage the Nebula interface of the node (as for the agent; plan 26).
         networking.dhcpcd.denyInterfaces = [ "mg-server" ];

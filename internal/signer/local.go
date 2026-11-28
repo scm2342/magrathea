@@ -172,13 +172,23 @@ func (l *Local) loadPrevious(now time.Time) {
 }
 
 // NodePublic returns the node key.
-func (l *Local) NodePublic() ed25519.PublicKey { return l.node.Public().(ed25519.PublicKey) }
+func (l *Local) NodePublic() ed25519.PublicKey {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.node.Public().(ed25519.PublicKey)
+}
 
 // Node returns the signer of the node key (its purposes).
-func (l *Local) Node() sign.Signer { return NodeSigner(l.node) }
+func (l *Local) Node() sign.Signer {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return NodeSigner(l.node)
+}
 
 // Vote returns the signer of the vote key, or nil without one.
 func (l *Local) Vote() sign.Signer {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if l.vote == nil {
 		return nil
 	}
@@ -187,6 +197,8 @@ func (l *Local) Vote() sign.Signer {
 
 // VotePublic returns the vote key, or nil.
 func (l *Local) VotePublic() ed25519.PublicKey {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if l.vote == nil {
 		return nil
 	}
@@ -194,11 +206,23 @@ func (l *Local) VotePublic() ed25519.PublicKey {
 }
 
 // Handshake returns the TLS 1.3 signer of the node key.
-func (l *Local) Handshake() crypto.Signer { return HandshakeSigner(l.node) }
+func (l *Local) Handshake() crypto.Signer {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return HandshakeSigner(l.node)
+}
 
 // CertKeys returns the certificates of the identity key, with the previous key during the overlap.
 func (l *Local) CertKeys() tlspin.CertKeys {
-	return tlspin.LocalKeys{Key: l.node, Previous: l.prev, Handshake: HandshakeSigner(l.node)}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	prev := l.prev
+	if prev != nil && time.Since(l.prevSince) > KeyOverlap { // a long-running signer: the overlap ends
+		prev, l.prev = nil, nil
+		_ = l.f.Remove("node-old.key")
+		_ = l.f.Remove("node-old.since")
+	}
+	return tlspin.LocalKeys{Key: l.node, Previous: prev, Handshake: HandshakeSigner(l.node)}
 }
 
 func (l *Local) loadCA(name string) (*pki.CA, []byte, error) {
@@ -398,12 +422,15 @@ func (l *Local) SyncKeys(api, vote []byte, now time.Time) (bool, error) {
 		if err := l.f.Rename("node-next.key", "node.key"); err != nil {
 			return false, err
 		}
+		// A running signer process signs with the new key from now on, and shows the old identity in the overlap.
+		l.prev, l.prevSince, l.node = l.node, now, next
 		next = nil
 	}
 	if next == nil && nextVote != nil && bytes.Equal(vote, nextVote.Public().(ed25519.PublicKey)) {
 		if err := l.f.Rename("vote-next.key", "vote.key"); err != nil {
 			return false, err
 		}
+		l.vote = nextVote
 		return true, nil
 	}
 	return false, nil
