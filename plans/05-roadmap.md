@@ -246,6 +246,10 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   (question 174, plan 23): the agents report their features, and a feature opens after a quota, a notice and a
   grace period. And the fix of question 175 (plan 07): a token address in an IP pool lease, and a lease of at most
   1/8 of the free addresses.
+- Release 0.16 (plan 29, questions 157, 174, 175): done. The web GUI has the daily admin work (DNS, routes, exit
+  nodes, profiles and join tokens, users, client settings, revisions with rollback, rebase) and "Advanced" (server
+  nodes, cluster, authentication, device features, unmanaged devices); a change with the offline root shows the CLI
+  command. The VM tests `gui`, `token-address` and `upgrade-v0.15.0`. Next: release 0.17.
 - Release 0.11 (plan 29): done. `magrathea gui` (`internal/gui`): the local web server (the single-use secret, the
   cookie, the Host and Origin checks, a strict CSP), This device, the login, add device, the pages of the TUI with
   their actions, the review and step-up, the proposals, the policy edit; the VM test `gui` with headless Chromium.

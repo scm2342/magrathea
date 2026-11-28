@@ -54,7 +54,7 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Release.** The current release is 0.15; release 0.16 is in development. The roadmap is in
+- **Release.** The current release is 0.16; release 0.17 is in development. The roadmap is in
   [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates
   the state of the server nodes automatically; an older binary refuses a newer state.
 - **Who makes it.** One maintainer, with an AI coding agent: most of the code, the tests and the documentation are
@@ -70,7 +70,9 @@ Read these facts before you decide:
   audit) found 46 points. Releases 0.13 and 0.14 fix them; [plan 30](plans/30-security-fixes.md) has each point
   and its fix. Release 0.14 also adds the encrypted backup and the restore of a lost network. Release 0.15 adds the
   functions to move a network that was made by hand with Nebula (refer to the
-  [migration guide](doc/admin/migration.md)).
+  [migration guide](doc/admin/migration.md)). Release 0.16 puts all admin functions into the web GUI (refer to
+  [Frontends](doc/frontends.md#the-web-gui)), and a change that needs new agents waits until most devices have
+  them (refer to [Server nodes](doc/admin/server-nodes.md#device-features)).
 - **Nebula.** Magrathea embeds Nebula 1.12 with one patch (a firewall reload that removes a rule must also stop
   the running flows of that rule; refer to [`third_party/`](third_party/README.md)). The patch is not reported to
   the Nebula project yet.

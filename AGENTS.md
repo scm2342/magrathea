@@ -16,10 +16,11 @@ plan 26); release 0.9.5 (a server node as a gateway and an exit node, plan 27); 
 client, plan 28); Phase 6: releases 0.11 (the local web GUI) and 0.12 (passkeys), plan 29; releases 0.13 and
 0.14 (the fixes of the security review, and the backup and restore, plan 30); release 0.15 (the migration of a
 plain Nebula network, plan 31; the first release with a network in use: its features are the base features of the
-gate, and each new feature needs its gate, plan 23)** (Linux: CLI, TUI, web GUI and MCP; Android: the app in
-`android/` with the Go core in `mobile/`). The exit tests of Phases 1 to 5 run on a real network and on phones;
-release 0.16 (all admin functions in the web GUI) is next, then 0.17 (the Android admin functions, the debug mode,
-`auto-restricted`; plan 29).
+gate, and each new feature needs its gate, plan 23); release 0.16 (all admin functions in the web GUI, plan 29;
+the device features with a quota, a notice and a grace period, plan 23; a token address in an IP pool lease, plan
+07)** (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`). The exit
+tests of Phases 1 to 5 run on a real network and on phones; release 0.17 (the Android admin functions, the debug
+mode, `auto-restricted`; plan 29) is next.
 
 ## Layout
 

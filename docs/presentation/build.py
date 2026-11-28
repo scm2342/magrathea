@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 5, Phase 6 in part (releases 0.2–0.12), security fixes 0.13–0.14, migration 0.15 – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 5, Phase 6 in part (releases 0.2–0.12, 0.16), security fixes 0.13–0.14, migration 0.15 – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1362,6 +1362,24 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'VM tests relay, gateway-exit, local-route, declarative-join',
 ], size=13)
 
+s = new_slide('All admin functions in the web GUI: release 0.16', 'plan 29, plan 23, plan 07')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.16'], [
+    ['Daily work', 'DNS, routes, exit nodes, profiles and tokens, users, settings'],
+    ['Changes', 'revisions with rollback; rebase of a change set in conflict'],
+    ['Advanced', 'server nodes, cluster, authentication, unmanaged devices'],
+    ['Offline root', 'the GUI shows the CLI command with -root-key'],
+    ['Device features', 'a quota (90 %), a notice, a grace period (10 days)'],
+    ['Leases', 'a token address in a lease; at most 1/8 of the free addresses'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Ease of use, not a control',
+    'The server nodes check each change, from each frontend (ADR-0014)',
+    '!Device features',
+    'Old devices show the date; the alert fires 3 days before; the time of the voters ends the grace period',
+    '!Tested',
+    'VM tests gui (each page), token-address (a /24 with .254), upgrade-v0.15.0',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1371,7 +1389,7 @@ phases = [
     ("3", "More nodes", "0.6 Raft cluster, CA per node, no-quorum mode"),
     ("4", "Routing", "0.7 gateways, exit nodes; 0.8 settings; 0.9–0.9.5 unmanaged, nodes"),
     ("5", "Android", "0.10 the Android client"),
-    ("6", "Frontends", "0.11 web GUI ✓, 0.12 passkeys ✓; 0.16 GUI admin; 0.17 app, debug"),
+    ("6", "Frontends", "0.11 web GUI ✓, 0.12 passkeys ✓, 0.16 GUI admin ✓; 0.17 app, debug"),
     ("7", "Public + OIDC", "join link, .well-known, MCP HTTP"),
     ("8", "Other platforms", "macOS, Windows, FreeBSD, Open/NetBSD"),
     ("9", "Hardening", "TPM/HSM, external review"),
@@ -1469,8 +1487,8 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Ideas",
     "17 ideas in ideas/ (ADR-0031)",
     "!Phases 5 and 6, security fixes (plans 28–30)",
-    "All answered (124–129, 131–174); ADR-0043 to 0051. 0.15 ✓: migration of plain Nebula (166–173, plan 31). "
-    "0.16: device features with a quota, a notice and a grace period (174).",
+    "All answered (124–129, 131–175); ADR-0043 to 0051. 0.15 ✓: migration of plain Nebula (166–173, plan 31). "
+    "0.16 ✓: device features (174), a token address in a lease (175), the GUI admin functions.",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
@@ -1489,7 +1507,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 6, security fixes", "releases 0.2 to 0.15"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 6, security fixes", "releases 0.2 to 0.16"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1502,6 +1520,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.10: the Android app: Go core (gomobile), Keystore key, VPN, DNS in the core, QR join, settings, account",
     "0.11: the web GUI (magrathea gui); 0.12: passkeys; 0.13, 0.14: the fixes of the security review; 0.14: backup",
     "0.15: relays, stable addresses, local routes, port forwards, exit DNS, declarative join, node endpoints",
+    "0.16: all admin functions in the web GUI; device features (quota, notice, grace); token address in a lease",
     "VM tests (e2e, resilience, cluster, …), an Android emulator, a browser",
     "Release: 11 Linux tarballs, minisign, the Android APK; NixOS module; magrathea install / up",
 ], size=12)
@@ -1512,7 +1531,6 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 3 exit test: a cluster of 3 nodes on a real network.",
     "Phase 4 exit test: an office LAN and an exit node on a real network.",
     "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
-    "0.16 (plans 29, 23): all admin functions in the web GUI; device features (174).",
     "0.17 (plan 29): Android admin, debug mode, auto-restricted.",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
