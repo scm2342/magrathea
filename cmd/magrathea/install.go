@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -28,10 +29,20 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 	server := fs.Bool("server", false, "install the units of a server node (default: the units of a device)")
 	binDir := fs.String("bin-dir", "/usr/local/bin", "`dir`ectory of the binary and the commands (the units use it)")
 	runtime := fs.Bool("runtime", false, "units and users only until the next restart (/run; for tests and a read-only /etc)")
+	joinFile := fs.String("join-file", "", "a device: join with this join `file` once, by the unit magrathea-agent-join (a declarative join)")
+	joinName := fs.String("join-name", "", "the name of the device for -join-file (default: the host name)")
+	fingerprint := fs.String("fingerprint", "", "the fingerprint of the network (hex), necessary with -join-file")
 	return func() int {
-		if fs.NArg() != 0 {
-			fmt.Fprintln(stderr, "usage: magrathea install [-server] [-bin-dir /usr/local/bin] [-runtime]")
+		if fs.NArg() != 0 || (*joinFile != "" && (*server || *fingerprint == "")) {
+			fmt.Fprintln(stderr, "usage: magrathea install [-server] [-bin-dir /usr/local/bin] [-runtime]\n"+
+				"       magrathea install -join-file <file> -fingerprint <hex> [-join-name <name>] [-bin-dir …] [-runtime]")
 			return 2
+		}
+		if *fingerprint != "" {
+			if _, err := hex.DecodeString(normalHex(*fingerprint)); err != nil {
+				fmt.Fprintf(stderr, "magrathea install: -fingerprint %q is not hex\n", *fingerprint)
+				return 2
+			}
 		}
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea install: %v\n", err)
@@ -43,9 +54,9 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if _, err := exec.LookPath("systemctl"); err != nil {
 			return fail(errors.New("systemctl not found: without systemd, use `sudo magrathea up`"))
 		}
-		unitDir, sysusersDir, polkitDir := "/etc/systemd/system", "/etc/sysusers.d", "/etc/polkit-1/rules.d"
+		unitDir, sysusersDir, polkitDir, confDir := "/etc/systemd/system", "/etc/sysusers.d", "/etc/polkit-1/rules.d", joinConfDirs[0]
 		if *runtime {
-			unitDir, sysusersDir, polkitDir = "/run/systemd/system", "/run/sysusers.d", "/run/polkit-1/rules.d"
+			unitDir, sysusersDir, polkitDir, confDir = "/run/systemd/system", "/run/sysusers.d", "/run/polkit-1/rules.d", joinConfDirs[1]
 		}
 		if home := upHomeOfCaller(); home != "" {
 			if _, err := os.Stat(filepath.Join(home, upStateDir, "agent.json")); err == nil {
@@ -73,7 +84,10 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 		}
 		// The commands, the users and the units. The files use /usr/local/bin.
-		fix := func(b []byte) []byte { return bytes.ReplaceAll(b, []byte("/usr/local/bin/"), []byte(*binDir+"/")) }
+		fix := func(b []byte) []byte {
+			b = bytes.ReplaceAll(b, []byte("/usr/local/bin/"), []byte(*binDir+"/"))
+			return bytes.ReplaceAll(b, []byte(joinConfDirs[0]+"/"), []byte(confDir+"/"))
+		}
 		units := roleUnits[*server]
 		stateDir := "/var/lib/magrathea"
 		if *server {
@@ -135,6 +149,35 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := run("systemctl", enable...); err != nil {
 			return fail(err)
 		}
+		// The declarative join (plan 31, question 171): the join file (root only) and the name and the fingerprint
+		// for the unit magrathea-agent-join, which joins once while the device has no state.
+		if *joinFile != "" {
+			b, err := os.ReadFile(*joinFile)
+			if err != nil {
+				return fail(err)
+			}
+			name := *joinName
+			if name == "" {
+				h, _ := os.Hostname()
+				name = strings.ToLower(strings.Split(h, ".")[0])
+			}
+			if err := writeFile(filepath.Join(confDir, "join.mgjoin"), b, 0o600); err != nil {
+				return fail(err)
+			}
+			env := fmt.Sprintf("MAGRATHEA_JOIN_NAME=%s\nMAGRATHEA_JOIN_FINGERPRINT=%s\n", name, normalHex(*fingerprint))
+			if err := writeFile(filepath.Join(confDir, "join.env"), []byte(env), 0o600); err != nil {
+				return fail(err)
+			}
+			args := []string{"enable", "--now"}
+			if *runtime {
+				args = append(args, "--runtime")
+			}
+			if err := run("systemctl", append(args, "magrathea-agent-join.service")...); err != nil {
+				return fail(err)
+			}
+			fmt.Fprintf(stdout, "Installed a device; it joins as %s (systemctl status magrathea-agent-join).\n", name)
+			return 0
+		}
 		if *server {
 			fmt.Fprintln(stdout, "Installed a server node. Next: sudo magrathea-server-init -network <name> -owner <login> -endpoint <host>")
 		} else {
@@ -176,8 +219,12 @@ func upHomeOfCaller() string {
 var roleUnits = map[bool][]string{false: {"magrathea-nebula", "magrathea-agent"},
 	true: {"magrathea-server-nebula", "magrathea-signer", "magrathea-server"}}
 
-// oneshotUnits are the units of a role without a path unit: the wrapping key of the signer (ADR-0049).
-var oneshotUnits = map[bool][]string{true: {"magrathea-signer-key"}}
+// oneshotUnits are the units of a role without a path unit: the wrapping key of the signer (ADR-0049), the
+// declarative join of a device (plan 31, question 171).
+var oneshotUnits = map[bool][]string{true: {"magrathea-signer-key"}, false: {"magrathea-agent-join"}}
+
+// joinConfDirs are the directories of the declarative join: of install, and of install -runtime.
+var joinConfDirs = []string{"/etc/magrathea", "/run/magrathea-etc"}
 
 // unitDirs are the directories of `install` (and of `install -runtime`).
 var unitDirs = []string{"/etc/systemd/system", "/run/systemd/system"}
@@ -255,6 +302,12 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 		}
 		_ = exec.Command("systemctl", "daemon-reload").Run()
+		if !*server {
+			for _, d := range joinConfDirs {
+				removeFile(stdout, filepath.Join(d, "join.mgjoin"))
+				removeFile(stdout, filepath.Join(d, "join.env"))
+			}
+		}
 		other := installed(!*server) // the other role on the same host keeps the shared files
 		if !other {
 			for _, f := range []string{"magrathea-join", "magrathea-server-init", "magrathea-server-join", "magrathea"} {

@@ -173,6 +173,24 @@ in
         default = "127.0.0.1:9465";
         description = "Address of /metrics, /healthz and /readyz of the agent (plans/12); empty: none.";
       };
+      # The declarative join (plan 31, question 171).
+      joinFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "/run/secrets/magrathea-join";
+        description = "A join file (MGJ1 text) as a path in a string (not a Nix path: the token must not go into the store), for example a sops secret. The unit magrathea-agent-join joins once when the device has no state; the file is read as a credential (root can own it).";
+      };
+      joinName = lib.mkOption {
+        type = lib.types.str;
+        default = config.networking.hostName;
+        defaultText = lib.literalExpression "config.networking.hostName";
+        description = "The name of this device for the declarative join.";
+      };
+      networkFingerprint = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "The fingerprint of the network (hex, magrathea status of the server or the output of server init); necessary with joinFile: the join refuses a join file of another network.";
+      };
     };
     server = {
       enable = lib.mkEnableOption "a Magrathea server node and its Nebula (lighthouse)";
@@ -270,6 +288,39 @@ in
         environment.systemPackages = [
           (pkgs.writeShellScriptBin "magrathea-join" ''exec ${runAs} ${bin} join ${agentFlags} "$@"'')
         ];
+        # The declarative join (plan 31, question 171); the same as contrib/systemd/magrathea-agent-join.service.
+        assertions = [
+          {
+            assertion = cfg.agent.joinFile == null || cfg.agent.networkFingerprint != "";
+            message = "services.magrathea.agent.joinFile needs services.magrathea.agent.networkFingerprint";
+          }
+        ];
+        systemd.services.magrathea-agent-join = lib.mkIf (cfg.agent.joinFile != null) {
+          description = "Magrathea: the join of this device (once, while it has no state)";
+          wantedBy = [ "multi-user.target" ];
+          after = [ "network-online.target" ];
+          wants = [ "network-online.target" ];
+          unitConfig.ConditionPathExists = [
+            "!${cfg.agent.dataDir}/agent.json"
+            cfg.agent.joinFile
+          ];
+          environment = helpers // {
+            MAGRATHEA_JOIN_FINGERPRINT = cfg.agent.networkFingerprint;
+          };
+          serviceConfig = sandbox // {
+            Type = "oneshot";
+            User = "magrathea";
+            Group = "magrathea";
+            UMask = "0027";
+            NoNewPrivileges = true;
+            ReadWritePaths = [ cfg.agent.dataDir ];
+            LoadCredential = [ "join:${cfg.agent.joinFile}" ];
+            ExecStart = "${bin} join ${agentFlags} -name ${lib.escapeShellArg cfg.agent.joinName} -fingerprint \${MAGRATHEA_JOIN_FINGERPRINT} %d/join";
+            # A server node that does not answer yet: try again.
+            Restart = "on-failure";
+            RestartSec = 30;
+          };
+        };
       })
 
       (lib.mkIf cfg.server.enable {

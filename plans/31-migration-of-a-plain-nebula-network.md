@@ -88,6 +88,12 @@ Release 0.15 closes them; the admin functions in the web GUI move to 0.16, the f
   and the web GUI showed the mode `full` as "off" (TestStatusDNSFull, TestDevicePageDNSFull). Not tested: an
   exit node with systemd-resolved in a VM test, and a phone; the kill switch lets the stub resolver reach the
   servers through the full tunnel.
-- [ ] 171 the declarative join (NixOS module, `magrathea install`).
+- [x] 171 the declarative join (NixOS module, `magrathea install`). Done: `magrathea join -fingerprint <hex>`
+  (refuses another network, confirms the right one without a question); the NixOS options `joinFile`, `joinName`
+  and `networkFingerprint` (an assertion) and the oneshot unit `magrathea-agent-join` (only without `agent.json`
+  and with the file; `LoadCredential`, so a root-only secret works; `Restart=on-failure`); `magrathea install
+  -join-file <file> -fingerprint <hex> [-join-name]` with `contrib/systemd/magrathea-agent-join.service`
+  (`/etc/magrathea/join.mgjoin` and `join.env`; `uninstall` removes them). VM tests `declarative-join` and
+  `plain-systemd`.
 - [ ] 172 the change of the endpoints of a server node.
 - [ ] The documentation.

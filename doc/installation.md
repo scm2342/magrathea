@@ -84,6 +84,12 @@ sudo usermod -a -G magrathea-users alice
   the routes are of the whole host.
 - Nebula filters the traffic of the overlay. If the host has a firewall (for example firewalld or ufw), let it
   accept the traffic on the interface `mg0`.
+- A declarative join (from release 0.15): `sudo ./magrathea install -join-file db.mgjoin -fingerprint <hex>
+  [-join-name db]` also writes the join file (mode 0600) and the name and the fingerprint to `/etc/magrathea/`, and
+  starts the unit `magrathea-agent-join`. It joins once, while the device has no state, and tries again each 30
+  seconds when no server node answers. It refuses a join file of another network (`-fingerprint`, from the output
+  of `server init` or `magrathea admin node list`). `magrathea join -fingerprint <hex>` does the same by hand.
+  Tested in the VM test `plain-systemd` (on NixOS, with `-runtime`: `/run/magrathea-etc/`).
 
 ## The NixOS module
 
@@ -129,6 +135,9 @@ The module makes the same users, units and command as the systemd installation. 
 | `services.magrathea.agent.metricsListen` | `127.0.0.1:9465` | metrics and health of the agent |
 | `services.magrathea.agent.trustInterface` | `true` | trust `mg0` in the NixOS firewall (Nebula filters) |
 | `services.magrathea.agent.dns` | `true` | the overlay DNS: the stub resolver of the agent and the polkit rule for systemd-resolved |
+| `services.magrathea.agent.joinFile` | `null` | from release 0.15: a join file (a path in a string, for example a sops secret; not a Nix path: the token must not go into the store); the unit `magrathea-agent-join` joins once while the device has no state |
+| `services.magrathea.agent.joinName` | the host name | the name of the device of the join |
+| `services.magrathea.agent.networkFingerprint` | `""` | necessary with `joinFile`: the join refuses a join file of another network (VM test `declarative-join`) |
 
 ## `magrathea up` (no installation)
 

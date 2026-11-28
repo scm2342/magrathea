@@ -20,3 +20,8 @@ Device: enable `magrathea-nebula.path` and `magrathea-agent.path`. Server node: 
 configuration exists (after `magrathea-join`, `magrathea-server-init` or `magrathea-server-join complete`). The
 units make their directories (`StateDirectory=`, `RuntimeDirectory=`); the commands make the state directory
 before the first join.
+
+A declarative join (release 0.15): `magrathea-agent-join.service` joins once while the device has no state. It
+needs `/etc/magrathea/join.mgjoin` (the join file, root only, mode 0600) and `/etc/magrathea/join.env`
+(`MAGRATHEA_JOIN_NAME=…` and `MAGRATHEA_JOIN_FINGERPRINT=…`); `magrathea install -join-file … -fingerprint …` writes
+them and enables the unit.

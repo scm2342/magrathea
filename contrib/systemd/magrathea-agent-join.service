@@ -1,0 +1,47 @@
+[Unit]
+Description=Magrathea: the join of this device (once, while it has no state)
+After=network-online.target
+Wants=network-online.target
+# The declarative join (plan 31, question 171); nix/module.nix has the same unit (services.magrathea.agent.joinFile).
+ConditionPathExists=!/var/lib/magrathea/agent.json
+ConditionPathExists=/etc/magrathea/join.mgjoin
+
+[Service]
+Type=oneshot
+# MAGRATHEA_JOIN_NAME and MAGRATHEA_JOIN_FINGERPRINT (magrathea install -join-file … -fingerprint …).
+EnvironmentFile=/etc/magrathea/join.env
+# The join file is root-only; the credential gives it to the user magrathea for this unit.
+LoadCredential=join:/etc/magrathea/join.mgjoin
+ExecStart=/usr/local/bin/magrathea join -dir /var/lib/magrathea -nebula-socket /run/magrathea/nebula.sock -nebula-socket-group magrathea -tun-dev mg0 -name ${MAGRATHEA_JOIN_NAME} -fingerprint ${MAGRATHEA_JOIN_FINGERPRINT} %d/join
+User=magrathea
+Group=magrathea
+UMask=0027
+NoNewPrivileges=yes
+# The sandbox (F29 of the security review, ADR-0045); nix/module.nix has the same settings.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+PrivateDevices=yes
+ProtectKernelTunables=yes
+StateDirectory=magrathea
+StateDirectoryMode=0750
+# A server node that does not answer yet: try again.
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

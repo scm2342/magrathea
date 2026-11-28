@@ -64,6 +64,9 @@ in
                                  "-cidr4 10.87.0.0/16 -root-on-node -root-key /root/magrathea-root.key -root-passphrase-file /tmp/rootpass")
             server.succeed("test \"$(stat -c '%U %a' /root/magrathea-root.key)\" = 'root 600'")
             show("server init", out)
+            found = re.search(r"Network fingerprint: ([0-9a-f]{64})", out)
+            assert found is not None, out
+            fingerprint = found.group(1)
             server.wait_for_unit("magrathea-server.service")
             server.wait_for_unit("magrathea-server-nebula.service")
             server.wait_for_open_port(4242)
@@ -125,6 +128,10 @@ in
             show("device list", laptop.succeed(as_alice("magrathea admin device list")))
             laptop.succeed("echo 'allow from user:alice to any icmp' > /tmp/policy.mgpolicy")
             laptop.succeed(as_alice("magrathea admin policy set /tmp/policy.mgpolicy"))
+            # A token for the declarative join later (plan 31, question 171).
+            laptop.succeed(as_alice("magrathea admin -yes profile put -name servers"))
+            laptop.succeed(as_alice("magrathea admin -yes token create -profile servers -out /tmp/db.mgjoin"))
+            laptop.succeed("cp /tmp/db.mgjoin /root/db.mgjoin")
 
         with subtest("restart of the host: the units start from the existing state"):
             # The units in /run/systemd/system do not survive a restart: install them again (on other distributions,
@@ -147,6 +154,18 @@ in
             show("purge", laptop.succeed("/usr/local/bin/magrathea uninstall -purge"))
             laptop.fail("test -e /var/lib/magrathea")
             laptop.fail("getent passwd magrathea")
+
+        with subtest("magrathea install -join-file: the declarative join (question 171)"):
+            out = laptop.succeed("${magrathea}/bin/magrathea install -runtime -join-file /root/db.mgjoin "
+                                 f"-fingerprint {fingerprint} -join-name db")
+            show("install -join-file", out)
+            laptop.succeed("test $(stat -c %a /run/magrathea-etc/join.mgjoin) = 600")
+            laptop.wait_for_file("/var/lib/magrathea/agent.json")
+            laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=90)
+            assert '"device_name": "db"' in laptop.succeed("cat /var/lib/magrathea/agent.json")
+            show("join unit", laptop.succeed("journalctl -u magrathea-agent-join --no-pager | tail -n 5"))
+            show("purge", laptop.succeed("/usr/local/bin/magrathea uninstall -purge"))
+            laptop.fail("test -e /run/magrathea-etc/join.mgjoin")
             # A server node asks for the name of the network.
             server.fail("echo wrong | /usr/local/bin/magrathea uninstall -server -purge")
             server.succeed("systemctl is-active magrathea-server.service")

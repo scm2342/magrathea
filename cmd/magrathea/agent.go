@@ -2,7 +2,9 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/hex"
 	"flag"
 	"fmt"
 	"io"
@@ -65,10 +67,17 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 	dir, socket, group, tun, dns := agentFlags(fs)
 	name := fs.String("name", "", "name of this device (DNS label; default: the host name)")
 	yes := fs.Bool("yes", false, "confirm the network without a question (only for automation)")
+	fingerprint := fs.String("fingerprint", "", "join only the network with this `fingerprint` (hex), without a question (a declarative join)")
 	return func() int {
 		if fs.NArg() != 1 {
-			fmt.Fprintln(stderr, "usage: magrathea join [-name <device>] [-yes] <join file | MGJ1 text | join link>")
+			fmt.Fprintln(stderr, "usage: magrathea join [-name <device>] [-yes | -fingerprint <hex>] <join file | MGJ1 text | join link>")
 			return 2
+		}
+		if *fingerprint != "" {
+			if _, err := hex.DecodeString(normalHex(*fingerprint)); err != nil {
+				fmt.Fprintf(stderr, "magrathea join: -fingerprint %q is not hex\n", *fingerprint)
+				return 2
+			}
 		}
 		text := fs.Arg(0)
 		if !strings.HasPrefix(text, "MGJ1:") && !strings.HasPrefix(text, "https://") {
@@ -93,6 +102,13 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			} else {
 				fmt.Fprintln(stdout, "Offline root: none (compare the fingerprint with the administrator)")
 			}
+			if *fingerprint != "" {
+				if !fingerprintMatches(*fingerprint, c.Fingerprint) {
+					fmt.Fprintf(stderr, "magrathea join: the network has another fingerprint than -fingerprint %s\n", *fingerprint)
+					return false
+				}
+				return true
+			}
 			if *yes {
 				return true
 			}
@@ -109,6 +125,17 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			strings.ToLower(strings.TrimPrefix(resp.GetState().String(), "DEVICE_STATE_")), resp.GetVerificationCode())
 		return 0
 	}
+}
+
+// normalHex is a fingerprint without colons and spaces, in lower case.
+func normalHex(s string) string {
+	return strings.ToLower(strings.NewReplacer(":", "", " ", "").Replace(strings.TrimSpace(s)))
+}
+
+// fingerprintMatches reports whether the hex fingerprint want is fp (plan 31, question 171).
+func fingerprintMatches(want string, fp []byte) bool {
+	b, err := hex.DecodeString(normalHex(want))
+	return err == nil && len(b) > 0 && bytes.Equal(b, fp)
 }
 
 // agentMain runs the control loop: magrathea agent [-dir …].
