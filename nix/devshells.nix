@@ -76,7 +76,7 @@
           }
           {
             name = "update-vendor-hash";
-            help = "recompute vendorHash in nix/magrathea.nix after a change of go.mod or go.sum";
+            help = "recompute vendorHash (nix/magrathea.nix) and the hash of the Android Go modules after a change of go.mod or go.sum";
             command = ''
               f="$PRJ_ROOT/nix/magrathea.nix"
               sed -i 's|  vendorHash = "sha256-[^"]*";|  vendorHash = lib.fakeHash;|' "$f"
@@ -85,6 +85,13 @@
               if [ -z "$h" ]; then echo "no new hash found; is the file in git (git add)?"; exit 1; fi
               sed -i "s|  vendorHash = lib.fakeHash;|  vendorHash = \"$h\";|" "$f"
               echo "vendorHash = $h"
+              # The Go modules of the Android core (gomobile, nix/android.nix): a fixed-output derivation too.
+              a="$PRJ_ROOT/nix/android.nix"
+              sed -i 's|outputHash = "sha256-[^"]*"; # mobile-gomodcache|outputHash = lib.fakeHash; # mobile-gomodcache|' "$a"
+              h=$({ nix build "$PRJ_ROOT#android-aar" --no-link 2>&1 || true; } | grep -oE 'got: +sha256-[A-Za-z0-9+/=]+' | head -1 | awk '{print $2}' || true)
+              if [ -z "$h" ]; then echo "no new hash of the Android Go modules found"; exit 1; fi
+              sed -i "s|outputHash = lib.fakeHash; # mobile-gomodcache|outputHash = \"$h\"; # mobile-gomodcache|" "$a"
+              echo "mobile-gomodcache = $h"
             '';
           }
           {
