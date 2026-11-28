@@ -53,7 +53,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureHumanApproval, featureCleanAudit,
 	featureEnvelopeSeal, featureRatchet,
 	featureTokenProof, featurePasskeyApproval,
-	featureRiskGroups, featureAuditChain}
+	featureRiskGroups, featureAuditChain, featureVoteKey}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
@@ -80,6 +80,9 @@ const (
 	// featureAuditChain: the hash chain of the audit log, and no event far after the time of its entry (F22 of
 	// the security review, release 0.14).
 	featureAuditChain = "check/audit-chain"
+	// featureVoteKey: the vote key of a server node (vote_pubkey of the manifest node; ADR-0048, F11 of the
+	// security review): the manifests count it, and a voter with it signs with both keys.
+	featureVoteKey = "key/vote"
 	// featureEnvelopeSeal: each entry has the seal of the node that submits it; replays and old times are refused
 	// (F08 and F20 of the security review).
 	featureEnvelopeSeal = "check/envelope-seal"

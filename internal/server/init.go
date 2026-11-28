@@ -53,6 +53,7 @@ type Network struct {
 	NetworkID         string
 	NodeID            string
 	NodeKey           ed25519.PrivateKey // node key: API, Raft commands, TLS (plans/16)
+	VoteKey           ed25519.PrivateKey // vote key: only the manifests (ADR-0048)
 	CA                *pki.CA            // node CA; the private key stays on the node
 	Manifest          *signv1.Signed     // version 1
 	Fingerprint       []byte             // SHA-256 of the body of manifest version 1: the trust anchor
@@ -103,6 +104,9 @@ func NewNetwork(p NetworkParams) (*Network, error) {
 	if _, n.NodeKey, err = ed25519.GenerateKey(p.Rand); err != nil {
 		return nil, err
 	}
+	if _, n.VoteKey, err = ed25519.GenerateKey(p.Rand); err != nil {
+		return nil, err
+	}
 	if n.CA, err = pki.NewCA(p.NodeName+"."+p.DNSZone, DefaultCALifetime, p.Now); err != nil {
 		return nil, err
 	}
@@ -118,7 +122,7 @@ func NewNetwork(p NetworkParams) (*Network, error) {
 		Nodes: []*signv1.ManifestNode{{
 			Id: n.NodeID, Name: p.NodeName, Role: signv1.ManifestNode_ROLE_VOTER,
 			ApiPubkey: n.NodeKey.Public().(ed25519.PublicKey), TlsSpkiHash: n.TLSPin, CaCertificate: caPEM,
-			Endpoints: p.Endpoints, ApiEndpoints: p.APIEndpoints,
+			Endpoints: p.Endpoints, ApiEndpoints: p.APIEndpoints, VotePubkey: n.VoteKey.Public().(ed25519.PublicKey),
 		}},
 	}
 	nodeSigner := sign.NewEd25519Signer(n.NodeKey)
@@ -132,7 +136,8 @@ func NewNetwork(p NetworkParams) (*Network, error) {
 	sum := sha256.Sum256(body) // the network fingerprint (manifest.Fingerprint)
 	n.Fingerprint = sum[:]
 	if p.Root == nil {
-		if n.Manifest, err = sign.Sign(sign.PurposeManifest, body, nodeSigner); err != nil {
+		// The vote key, and the node key for the agents before release 0.14 (ADR-0048).
+		if n.Manifest, err = sign.Sign(sign.PurposeManifest, body, sign.NewEd25519Signer(n.VoteKey), nodeSigner); err != nil {
 			return nil, err
 		}
 	} else {

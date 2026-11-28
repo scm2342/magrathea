@@ -69,7 +69,7 @@ func (c *Client) AddNode(ctx context.Context, requestText, role string, root sig
 	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
 		next.Nodes = append(next.Nodes, &signv1.ManifestNode{Id: req.GetNodeId(), Name: req.GetName(), Role: r,
 			ApiPubkey: req.GetApiPubkey(), TlsSpkiHash: req.GetTlsSpkiHash(), CaCertificate: req.GetCaCertificate(),
-			Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints()})
+			Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints(), VotePubkey: req.GetVotePubkey()})
 		return nil
 	})
 	if err != nil {

@@ -30,6 +30,12 @@ func (n *adminNet) newNodeRequest(name string) (*signv1.Signed, *signv1.NodeJoin
 
 // newNodeRequestKey is newNodeRequest, also with the key of the new node.
 func (n *adminNet) newNodeRequestKey(name string) (*signv1.Signed, *signv1.NodeJoinRequest, sign.Signer) {
+	return n.newNodeRequestWith(name, nil)
+}
+
+// newNodeRequestWith is newNodeRequestKey with an edit of the request before its signature.
+func (n *adminNet) newNodeRequestWith(name string, edit func(*signv1.NodeJoinRequest)) (*signv1.Signed,
+	*signv1.NodeJoinRequest, sign.Signer) {
 	t := n.t
 	t.Helper()
 	key, _, err := sign.GenerateEd25519()
@@ -46,6 +52,9 @@ func (n *adminNet) newNodeRequestKey(name string) (*signv1.Signed, *signv1.NodeJ
 	req := &signv1.NodeJoinRequest{Version: 1, NodeId: newID(t, ids.Node, n.f.now), Name: name, ApiPubkey: key.Public().Key,
 		TlsSpkiHash: pin, CaCertificate: caPEM, Endpoints: []string{"192.0.2.2:4242"},
 		ApiEndpoints: []string{"https://192.0.2.2:4242"}, CreatedMs: n.now, CredentialSharePubkey: pin}
+	if edit != nil {
+		edit(req)
+	}
 	s, err := sign.SignMessage(sign.PurposeNodeJoin, req, key)
 	if err != nil {
 		t.Fatal(err)
@@ -102,7 +111,7 @@ func withNode(req *signv1.NodeJoinRequest, role signv1.ManifestNode_Role) func(*
 	return func(m *signv1.Manifest) {
 		m.Nodes = append(m.Nodes, &signv1.ManifestNode{Id: req.GetNodeId(), Name: req.GetName(), Role: role,
 			ApiPubkey: req.GetApiPubkey(), TlsSpkiHash: req.GetTlsSpkiHash(), CaCertificate: req.GetCaCertificate(),
-			Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints()})
+			Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints(), VotePubkey: req.GetVotePubkey()})
 	}
 }
 

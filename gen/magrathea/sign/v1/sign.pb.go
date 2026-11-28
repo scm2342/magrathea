@@ -614,8 +614,11 @@ type ManifestNode struct {
 	// The next CA of the node during its rotation (ADR-0047): in the CA bundles; the node signs with it L after the
 	// state machine accepted the manifest.
 	NextCaCertificate []byte `protobuf:"bytes,9,opt,name=next_ca_certificate,json=nextCaCertificate,proto3" json:"next_ca_certificate,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The vote key (ADR-0048): only it signs manifests for the node. Empty: the api_pubkey votes (a node from before
+	// release 0.14, until a rotation of its keys).
+	VotePubkey    []byte `protobuf:"bytes,10,opt,name=vote_pubkey,json=votePubkey,proto3" json:"vote_pubkey,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ManifestNode) Reset() {
@@ -711,6 +714,13 @@ func (x *ManifestNode) GetNextCaCertificate() []byte {
 	return nil
 }
 
+func (x *ManifestNode) GetVotePubkey() []byte {
+	if x != nil {
+		return x.VotePubkey
+	}
+	return nil
+}
+
 // The request of a new server node to join the cluster (plans/23): its public keys, made on the new host. Signed
 // by the new node key (purpose "node-join"): the proof of possession. It has no secret.
 type NodeJoinRequest struct {
@@ -727,6 +737,7 @@ type NodeJoinRequest struct {
 	// X25519 key of the node for its share of the credential key (plans/23): a credential node seals the
 	// credential key of the network to it.
 	CredentialSharePubkey []byte `protobuf:"bytes,10,opt,name=credential_share_pubkey,json=credentialSharePubkey,proto3" json:"credential_share_pubkey,omitempty"`
+	VotePubkey            []byte `protobuf:"bytes,11,opt,name=vote_pubkey,json=votePubkey,proto3" json:"vote_pubkey,omitempty"` // the vote key of the new node (ADR-0048); empty: its node key votes
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -827,6 +838,13 @@ func (x *NodeJoinRequest) GetCreatedMs() int64 {
 func (x *NodeJoinRequest) GetCredentialSharePubkey() []byte {
 	if x != nil {
 		return x.CredentialSharePubkey
+	}
+	return nil
+}
+
+func (x *NodeJoinRequest) GetVotePubkey() []byte {
+	if x != nil {
+		return x.VotePubkey
 	}
 	return nil
 }
@@ -1538,7 +1556,7 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"rootPubkey\x125\n" +
 	"\x05nodes\x18\a \x03(\v2\x1f.magrathea.sign.v1.ManifestNodeR\x05nodes\x126\n" +
 	"\x17removed_ca_fingerprints\x18\b \x03(\fR\x15removedCaFingerprints\x120\n" +
-	"\x14config_agreement_off\x18\t \x01(\bR\x12configAgreementOff\"\x8a\x03\n" +
+	"\x14config_agreement_off\x18\t \x01(\bR\x12configAgreementOff\"\xab\x03\n" +
 	"\fManifestNode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x128\n" +
@@ -1549,12 +1567,15 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x0eca_certificate\x18\x06 \x01(\fR\rcaCertificate\x12\x1c\n" +
 	"\tendpoints\x18\a \x03(\tR\tendpoints\x12#\n" +
 	"\rapi_endpoints\x18\b \x03(\tR\fapiEndpoints\x12.\n" +
-	"\x13next_ca_certificate\x18\t \x01(\fR\x11nextCaCertificate\"?\n" +
+	"\x13next_ca_certificate\x18\t \x01(\fR\x11nextCaCertificate\x12\x1f\n" +
+	"\vvote_pubkey\x18\n" +
+	" \x01(\fR\n" +
+	"votePubkey\"?\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
 	"ROLE_VOTER\x10\x01\x12\x11\n" +
-	"\rROLE_NONVOTER\x10\x02\"\xdc\x02\n" +
+	"\rROLE_NONVOTER\x10\x02\"\xfd\x02\n" +
 	"\x0fNodeJoinRequest\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12\x12\n" +
@@ -1568,7 +1589,9 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\n" +
 	"created_ms\x18\t \x01(\x03R\tcreatedMs\x126\n" +
 	"\x17credential_share_pubkey\x18\n" +
-	" \x01(\fR\x15credentialSharePubkey\"\x87\x02\n" +
+	" \x01(\fR\x15credentialSharePubkey\x12\x1f\n" +
+	"\vvote_pubkey\x18\v \x01(\fR\n" +
+	"votePubkey\"\x87\x02\n" +
 	"\x11WebAuthnChallenge\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x17\n" +

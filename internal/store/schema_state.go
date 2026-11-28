@@ -613,6 +613,12 @@ var stateMigrations = []Migration{
 			PRIMARY KEY (node_id, voter_id)
 		) STRICT`,
 	)},
+	// Release 0.14 (F11 of the security review, ADR-0048): the signatures of the vote keys of the voters, besides
+	// those of their node keys.
+	{Version: 22, Name: "vote keys", Up: execAll(
+		`ALTER TABLE manifest_signatures ADD COLUMN vote_signature BLOB`,
+		`ALTER TABLE ca_rotation_signatures ADD COLUMN vote_signature BLOB`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

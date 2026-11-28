@@ -3,6 +3,7 @@
 //
 //	<dir>/node.json             configuration of the node (IDs, listen address, endpoints, Nebula settings)
 //	<dir>/keys/node.key         node key (Ed25519, PKCS#8 PEM), 0600
+//	<dir>/keys/vote.key         vote key (ADR-0048; Ed25519, PKCS#8 PEM), 0600; not in nodes from before 0.14
 //	<dir>/keys/ca.crt, ca.key   node CA (Nebula PEM); the key 0600, it never leaves the node (plans/02)
 //	<dir>/keys/nebula.key       Nebula key of the node's own Nebula (X25519), 0640
 //	<dir>/keys/node-cert.pb     NodeCert of the offline root (only with a root)
@@ -24,6 +25,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -194,8 +196,33 @@ func Init(ctx context.Context, o InitOptions) (*InitResult, error) {
 	return &InitResult{JoinText: text, JoinFile: file, Network: n}, nil
 }
 
+// loadEd25519 reads an Ed25519 private key (PKCS #8 PEM).
+func loadEd25519(path string) (ed25519.PrivateKey, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	blk, _ := pem.Decode(b)
+	if blk == nil {
+		return nil, fmt.Errorf("servernode: %s is not PEM", path)
+	}
+	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	key, ok := k.(ed25519.PrivateKey)
+	if !ok {
+		return nil, fmt.Errorf("servernode: %s is not an Ed25519 key", path)
+	}
+	return key, nil
+}
+
 func writeKeys(dir string, n *server.Network) error {
 	der, err := x509.MarshalPKCS8PrivateKey(n.NodeKey)
+	if err != nil {
+		return err
+	}
+	voteDER, err := x509.MarshalPKCS8PrivateKey(n.VoteKey)
 	if err != nil {
 		return err
 	}
@@ -217,6 +244,7 @@ func writeKeys(dir string, n *server.Network) error {
 		mode    os.FileMode
 	}{
 		{"node.key", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600},
+		{"vote.key", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: voteDER}), 0o600},
 		{"ca.crt", caCert, 0o640},
 		{"ca.key", caKey, 0o600},
 		{"nebula.key", pki.MarshalNebulaPrivateKeyPEM(nebPriv), 0o640},
@@ -252,8 +280,9 @@ type runtime struct {
 	srv                 *server.Server
 	raft                *raftnode.Node
 	nodeKey             ed25519.PrivateKey
-	fingerprint         []byte        // the network fingerprint (the freshness statements)
-	attest              *attest.Store // the attestations of the checkpoints (ADR-0042)
+	voteKey             ed25519.PrivateKey // nil: none (ADR-0048)
+	fingerprint         []byte             // the network fingerprint (the freshness statements)
+	attest              *attest.Store      // the attestations of the checkpoints (ADR-0042)
 	gens                generation.Store
 	nebPub              []byte
 	closers             []func() error
@@ -334,6 +363,12 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	var isEd bool
 	if rt.nodeKey, isEd = k.(ed25519.PrivateKey); !isEd {
 		return nil, errors.New("servernode: keys/node.key is not an Ed25519 key")
+	}
+	// The vote key (ADR-0048): a node from before release 0.14 has none; its node key votes.
+	if voteKey, err := loadEd25519(filepath.Join(dir, "keys", "vote.key")); err == nil {
+		rt.voteKey = voteKey
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
 	}
 	if err := repairCAFiles(dir); err != nil {
 		return nil, err
@@ -424,7 +459,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	}
 	rt.closers = append(rt.closers, rt.raft.Close)
 	rt.srv, err = server.New(server.Config{NodeID: cfg.NodeID, NodeKey: rt.nodeKey, CA: ca, State: state, Local: local,
-		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert, CAOverlap: nw.overlap(),
+		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert, CAOverlap: nw.overlap(), VoteKey: rt.voteKey,
 		CredentialPub: credPub, CredentialPriv: credPriv, Registry: reg,
 		Fresh: func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
 		Recheck: func() bool {

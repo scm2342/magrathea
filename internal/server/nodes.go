@@ -19,7 +19,6 @@ import (
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/manifest"
-	"github.com/scm2342/magrathea/internal/sign"
 	"golang.org/x/crypto/curve25519"
 	"golang.org/x/crypto/nacl/box"
 	"google.golang.org/protobuf/proto"
@@ -349,12 +348,12 @@ func (s *Server) SignManifests(ctx context.Context) (int, error) {
 	}
 	done := 0
 	for _, p := range todo {
-		sig, err := sign.Sign(sign.PurposeManifest, p.body, s.signer)
+		sig, vote, err := s.manifestSignature(chain.Current(), p.body)
 		if err != nil {
 			return done, err
 		}
 		entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_SIGN_MANIFEST,
-			&raftv1.SignManifest{ChangeSetId: p.id, Signature: sig.GetSignatures()[0], TimeMs: now})
+			&raftv1.SignManifest{ChangeSetId: p.id, Signature: sig, VoteSignature: vote, TimeMs: now})
 		if err != nil {
 			return done, err
 		}

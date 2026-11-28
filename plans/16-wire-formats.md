@@ -123,7 +123,7 @@ NodeCert { body: { node_id, node_pubkey, network_fingerprint, not_after }, signa
 
 ```
 Manifest { version, network_id, prev_hash, created, root_pubkey?, nodes[ { id, name, role, api_pubkey,
-           tls_spki, ca_certificate, endpoints[], next_ca_certificate? } ], removed_ca_fingerprints[] }
+           tls_spki, ca_certificate, endpoints[], next_ca_certificate?, vote_pubkey? } ], removed_ca_fingerprints[] }
 SignedManifest { body, signatures[] }
 ```
 
@@ -142,6 +142,10 @@ The agent accepts a new manifest when all these are true:
 - The CA bundle of the Nebula configuration comes from `nodes[].ca_certificate`. Removed CAs stay in
   `removed_ca_fingerprints` for one lifetime L (08). From release 0.14, the agent takes it from its verified chain,
   not from the bundle of a node (F09 of plan 30).
+- `vote_pubkey` (release 0.14, ADR-0048, feature `key/vote`): only the vote key of a voter counts for the next
+  manifest; a voter without it votes with its `api_pubkey`. A voter signs each manifest with both keys, so that
+  the agents before release 0.14 (they count the `api_pubkey`) still follow the chain. The freshness statements
+  are signed by the `api_pubkey`.
 - `next_ca_certificate` (release 0.14, ADR-0047): the next CA of a node during its rotation; the CA bundle has both
   CAs of each node. Only the node command `ProposeCARotation` (with `SignCARotation` of the voters, or the
   operation `ApproveCARotation` (44) with the root) changes the CAs of a node: the next CA becomes the current one,

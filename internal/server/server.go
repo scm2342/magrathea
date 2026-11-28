@@ -53,6 +53,8 @@ type Config struct {
 	Raft    Raft
 	APIPort uint16           // default DefaultAPIPort
 	Now     func() time.Time // default time.Now
+	// VoteKey is the vote key of the node (ADR-0048); nil: the node key votes.
+	VoteKey ed25519.PrivateKey
 	// CAOverlap, when set, is L of the CA rotation (ADR-0047) instead of the largest lifetime: for tests only.
 	CAOverlap time.Duration
 	Logger    *slog.Logger  // default slog.Default

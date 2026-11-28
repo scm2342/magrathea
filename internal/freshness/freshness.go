@@ -93,7 +93,7 @@ func Verify(s *signv1.Signed, fingerprint []byte, m *signv1.Manifest) (time.Time
 	if s == nil {
 		return time.Time{}, errors.New("freshness: no statement")
 	}
-	voters := manifest.Voters(m)
+	voters := manifest.VoterIdentities(m) // the node keys, not the vote keys (ADR-0048)
 	if err := sign.VerifyThreshold(sign.PurposeFreshness, s, voters, sign.Majority(len(voters))); err != nil {
 		return time.Time{}, fmt.Errorf("freshness: %w", err)
 	}

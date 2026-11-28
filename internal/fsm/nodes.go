@@ -48,6 +48,18 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 	case len(req.GetEndpoints()) == 0 || len(req.GetApiEndpoints()) == 0:
 		return reject("node request: no endpoints")
 	}
+	if v := req.GetVotePubkey(); len(v) > 0 {
+		if len(v) != 32 || bytes.Equal(v, req.GetApiPubkey()) {
+			return reject("node request: the vote key")
+		}
+		lack, err := featureLack(ctx, c.apply, featureVoteKey)
+		if err != nil {
+			return err
+		}
+		if len(lack) > 0 {
+			return reject("a node with a vote key needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
+		}
+	}
 	for _, e := range req.GetEndpoints() {
 		if err := checkText("endpoint", e, 255); err != nil {
 			return err
@@ -93,7 +105,7 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 	if err := c.nextManifest(ctx, o.GetManifest(), "the current manifest with the new node", func(m *signv1.Manifest) {
 		m.Nodes = append(m.Nodes, &signv1.ManifestNode{Id: req.GetNodeId(), Name: req.GetName(), Role: role,
 			ApiPubkey: req.GetApiPubkey(), TlsSpkiHash: req.GetTlsSpkiHash(), CaCertificate: req.GetCaCertificate(),
-			Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints()})
+			Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints(), VotePubkey: req.GetVotePubkey()})
 	}); err != nil {
 		return err
 	}
@@ -199,26 +211,51 @@ func (c *changeSet) nextManifest(ctx context.Context, op *signv1.Signed, what st
 	return c.exec(ctx, `INSERT INTO manifests VALUES (?, ?, ?, ?)`, c.net.id, next.GetVersion(), raw, bodyHash[:])
 }
 
-// manifestSignatures returns the signatures of the voters for the manifest of the change set id (SignManifest).
+// manifestSignatures returns the signatures of the voters for the manifest of the change set id (SignManifest):
+// of the node key, and of the vote key (ADR-0048).
 func manifestSignatures(ctx context.Context, a *apply, id string) ([]*signv1.Signature, error) {
-	rows, err := a.tx.QueryContext(ctx, `SELECT signature FROM manifest_signatures WHERE change_set_id = ? ORDER BY node_id`, id)
+	return storedSignatures(ctx, a, `SELECT signature, vote_signature FROM manifest_signatures WHERE change_set_id = ?
+		ORDER BY node_id`, id)
+}
+
+// storedSignatures returns the signatures of the rows of q (the signature and the vote signature, or NULL).
+func storedSignatures(ctx context.Context, a *apply, q string, args ...any) ([]*signv1.Signature, error) {
+	rows, err := a.tx.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []*signv1.Signature
 	for rows.Next() {
-		var raw []byte
-		if err := rows.Scan(&raw); err != nil {
+		var raw, vote []byte
+		if err := rows.Scan(&raw, &vote); err != nil {
 			return nil, err
 		}
-		s := &signv1.Signature{}
-		if err := proto.Unmarshal(raw, s); err != nil {
-			return nil, err
+		for _, b := range [][]byte{raw, vote} {
+			if b == nil {
+				continue
+			}
+			s := &signv1.Signature{}
+			if err := proto.Unmarshal(b, s); err != nil {
+				return nil, err
+			}
+			out = append(out, s)
 		}
-		out = append(out, s)
 	}
 	return out, rows.Err()
+}
+
+// voteSignature checks the signature of the vote key voteKey over body (ADR-0048) and returns it for the state;
+// nil for a voter without a vote key.
+func voteSignature(body, voteKey []byte, s *signv1.Signature) ([]byte, error) {
+	if len(voteKey) == 0 {
+		return nil, nil
+	}
+	if err := sign.VerifyAll(sign.PurposeManifest, &signv1.Signed{Body: body, Signatures: []*signv1.Signature{s}},
+		sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: voteKey}); err != nil {
+		return nil, reject("the vote signature: %v", err)
+	}
+	return proto.MarshalOptions{Deterministic: true}.Marshal(s)
 }
 
 // ManifestOf returns the manifest of a manifest operation (nil for other operations): the voters sign it
@@ -373,10 +410,10 @@ func applySignManifest(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
-	var key []byte
+	var key, voteKey []byte
 	for _, n := range chain.Current().GetNodes() {
 		if n.GetId() == a.env.GetSigner() && n.GetRole() == signv1.ManifestNode_ROLE_VOTER {
-			key = n.GetApiPubkey()
+			key, voteKey = n.GetApiPubkey(), n.GetVotePubkey()
 		}
 	}
 	if key == nil {
@@ -385,6 +422,10 @@ func applySignManifest(ctx context.Context, a *apply) error {
 	if err := sign.VerifyAll(sign.PurposeManifest, &signv1.Signed{Body: body, Signatures: []*signv1.Signature{p.GetSignature()}},
 		sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}); err != nil {
 		return reject("manifest signature: %v", err)
+	}
+	voteRaw, err := voteSignature(body, voteKey, p.GetVoteSignature())
+	if err != nil {
+		return err
 	}
 	if taken, err := (&changeSet{apply: a}).exists(ctx, `SELECT 1 FROM manifest_signatures WHERE change_set_id = ? AND node_id = ?`,
 		p.GetChangeSetId(), a.env.GetSigner()); err != nil {
@@ -396,8 +437,8 @@ func applySignManifest(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
-	if _, err := a.tx.ExecContext(ctx, `INSERT INTO manifest_signatures VALUES (?, ?, ?)`, p.GetChangeSetId(),
-		a.env.GetSigner(), sigRaw); err != nil {
+	if _, err := a.tx.ExecContext(ctx, `INSERT INTO manifest_signatures (change_set_id, node_id, signature, vote_signature)
+		VALUES (?, ?, ?, ?)`, p.GetChangeSetId(), a.env.GetSigner(), sigRaw, voteRaw); err != nil {
 		return err
 	}
 	// Apply the change set when the signatures are sufficient now.

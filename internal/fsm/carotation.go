@@ -179,23 +179,13 @@ func pendingRotation(ctx context.Context, a *apply, node string) ([]byte, *signv
 	if err := proto.Unmarshal(raw, signed); err != nil {
 		return nil, nil, err
 	}
-	rows, err := a.tx.QueryContext(ctx, `SELECT signature FROM ca_rotation_signatures WHERE node_id = ? ORDER BY voter_id`, node)
+	stored, err := storedSignatures(ctx, a, `SELECT signature, vote_signature FROM ca_rotation_signatures WHERE node_id = ?
+		ORDER BY voter_id`, node)
 	if err != nil {
 		return nil, nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var b []byte
-		if err := rows.Scan(&b); err != nil {
-			return nil, nil, err
-		}
-		s := &signv1.Signature{}
-		if err := proto.Unmarshal(b, s); err != nil {
-			return nil, nil, err
-		}
-		signed.Signatures = append(signed.Signatures, s)
-	}
-	return next, signed, rows.Err()
+	signed.Signatures = append(signed.Signatures, stored...)
+	return next, signed, nil
 }
 
 // tryRotation accepts the waiting rotation of the node with the signatures of signed, when they are enough. A
@@ -249,10 +239,10 @@ func applySignCARotation(ctx context.Context, a *apply) error {
 	if len(chain.Current().GetRootPubkey()) > 0 {
 		return reject("the network has an offline root: the root signs the rotation (magrathea admin node rotate-ca)")
 	}
-	var key []byte
+	var key, voteKey []byte
 	for _, n := range chain.Current().GetNodes() {
 		if n.GetId() == a.env.GetSigner() && n.GetRole() == signv1.ManifestNode_ROLE_VOTER {
-			key = n.GetApiPubkey()
+			key, voteKey = n.GetApiPubkey(), n.GetVotePubkey()
 		}
 	}
 	if key == nil {
@@ -267,15 +257,22 @@ func applySignCARotation(ctx context.Context, a *apply) error {
 		Signatures: []*signv1.Signature{p.GetSignature()}}, pub); err != nil {
 		return reject("the manifest signature: %v", err)
 	}
+	voteRaw, err := voteSignature(signed.GetBody(), voteKey, p.GetVoteSignature())
+	if err != nil {
+		return err
+	}
 	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(p.GetSignature())
 	if err != nil {
 		return err
 	}
-	if _, err := a.tx.ExecContext(ctx, `INSERT OR REPLACE INTO ca_rotation_signatures VALUES (?, ?, ?)`, p.GetNodeId(),
-		a.env.GetSigner(), raw); err != nil {
+	if _, err := a.tx.ExecContext(ctx, `INSERT OR REPLACE INTO ca_rotation_signatures (node_id, voter_id, signature,
+		vote_signature) VALUES (?, ?, ?, ?)`, p.GetNodeId(), a.env.GetSigner(), raw, voteRaw); err != nil {
 		return err
 	}
 	signed.Signatures = append(signed.Signatures, p.GetSignature())
+	if voteRaw != nil {
+		signed.Signatures = append(signed.Signatures, p.GetVoteSignature())
+	}
 	return tryRotation(ctx, a, net.id, p.GetNodeId(), next, signed, now)
 }
 

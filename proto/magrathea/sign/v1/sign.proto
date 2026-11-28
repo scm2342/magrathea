@@ -86,6 +86,9 @@ message ManifestNode {
   // The next CA of the node during its rotation (ADR-0047): in the CA bundles; the node signs with it L after the
   // state machine accepted the manifest.
   bytes next_ca_certificate = 9;
+  // The vote key (ADR-0048): only it signs manifests for the node. Empty: the api_pubkey votes (a node from before
+  // release 0.14, until a rotation of its keys).
+  bytes vote_pubkey = 10;
 }
 
 // The request of a new server node to join the cluster (plans/23): its public keys, made on the new host. Signed
@@ -103,6 +106,7 @@ message NodeJoinRequest {
   // X25519 key of the node for its share of the credential key (plans/23): a credential node seals the
   // credential key of the network to it.
   bytes credential_share_pubkey = 10;
+  bytes vote_pubkey = 11; // the vote key of the new node (ADR-0048); empty: its node key votes
 }
 
 // The challenge of a passkey ceremony (plans/29, release 0.12). Signed by the node key of the issuer (purpose

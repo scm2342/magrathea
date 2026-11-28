@@ -147,8 +147,29 @@ func NodeCAs(n *signv1.ManifestNode) [][]byte {
 	return out
 }
 
-// Voters returns the API keys of the voters of m.
+// Voters returns the keys with which the voters of m vote (ADR-0048): the vote key, or the node key of a voter
+// without one.
 func Voters(m *signv1.Manifest) []sign.PublicKey {
+	var keys []sign.PublicKey
+	for _, n := range m.GetNodes() {
+		if n.GetRole() == signv1.ManifestNode_ROLE_VOTER {
+			keys = append(keys, ed25519Key(VoteKey(n)))
+		}
+	}
+	return keys
+}
+
+// VoteKey returns the key with which the node n votes: its vote key, else its node key.
+func VoteKey(n *signv1.ManifestNode) []byte {
+	if len(n.GetVotePubkey()) > 0 {
+		return n.GetVotePubkey()
+	}
+	return n.GetApiPubkey()
+}
+
+// VoterIdentities returns the node keys (the identity keys) of the voters of m: the freshness statements (ADR-0043,
+// ADR-0048).
+func VoterIdentities(m *signv1.Manifest) []sign.PublicKey {
 	var keys []sign.PublicKey
 	for _, n := range m.GetNodes() {
 		if n.GetRole() == signv1.ManifestNode_ROLE_VOTER {
@@ -191,6 +212,9 @@ func validate(m, prev *signv1.Manifest) error {
 		ids[n.GetId()] = true
 		if len(n.GetApiPubkey()) != ed25519.PublicKeySize {
 			return fmt.Errorf("%w: node %s: API key size", ErrInvalid, n.GetId())
+		}
+		if v := n.GetVotePubkey(); len(v) != 0 && (len(v) != ed25519.PublicKeySize || bytes.Equal(v, n.GetApiPubkey())) {
+			return fmt.Errorf("%w: node %s: the vote key", ErrInvalid, n.GetId())
 		}
 		if n.GetRole() == signv1.ManifestNode_ROLE_VOTER {
 			voters++

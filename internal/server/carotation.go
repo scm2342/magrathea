@@ -1,7 +1,9 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"crypto/ed25519"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -15,6 +17,47 @@ import (
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
 )
+
+// voteSigner returns the signer of the vote key of this node when the manifest m has it (ADR-0048), else nil.
+func (s *Server) voteSigner(m *signv1.Manifest) sign.Signer {
+	if s.cfg.VoteKey == nil {
+		return nil
+	}
+	pub := s.cfg.VoteKey.Public().(ed25519.PublicKey)
+	for _, n := range m.GetNodes() {
+		if n.GetId() == s.cfg.NodeID && bytes.Equal(n.GetVotePubkey(), pub) {
+			return sign.NewEd25519Signer(s.cfg.VoteKey)
+		}
+	}
+	return nil
+}
+
+// manifestSigners returns the signers of a manifest after m: the node key (for the agents before release 0.14) and
+// the vote key when m has it.
+func (s *Server) manifestSigners(m *signv1.Manifest) []sign.Signer {
+	if v := s.voteSigner(m); v != nil {
+		return []sign.Signer{v, s.signer}
+	}
+	return []sign.Signer{s.signer}
+}
+
+// manifestSignature returns the signatures of this node for a manifest body after m: of the node key, and of the
+// vote key (nil without one).
+func (s *Server) manifestSignature(m *signv1.Manifest, body []byte) (*signv1.Signature, *signv1.Signature, error) {
+	sig, err := sign.Sign(sign.PurposeManifest, body, s.signer)
+	if err != nil {
+		return nil, nil, err
+	}
+	v := s.voteSigner(m)
+	if v == nil {
+		return sig.GetSignatures()[0], nil, nil
+	}
+	vote, err := sign.Sign(sign.PurposeManifest, body, v)
+	if err != nil {
+		return nil, nil, err
+	}
+	return sig.GetSignatures()[0], vote.GetSignatures()[0], nil
+}
 
 // CARotateBefore is the time before the end of the newest CA of a node when the node proposes its next CA
 // (question 51, ADR-0047).
@@ -126,7 +169,7 @@ func (s *Server) ProposeCARotation(ctx context.Context, next *pki.CA) error {
 	signed := &signv1.Signed{Body: body}
 	for _, n := range chain.Current().GetNodes() {
 		if n.GetId() == s.cfg.NodeID && n.GetRole() == signv1.ManifestNode_ROLE_VOTER {
-			if signed, err = sign.Sign(sign.PurposeManifest, body, s.signer); err != nil {
+			if signed, err = sign.Sign(sign.PurposeManifest, body, s.manifestSigners(chain.Current())...); err != nil {
 				return err
 			}
 		}
@@ -217,12 +260,12 @@ func (s *Server) SignCARotations(ctx context.Context) (int, error) {
 	}
 	done := 0
 	for _, p := range todo {
-		sig, err := sign.Sign(sign.PurposeManifest, p.body, s.signer)
+		sig, vote, err := s.manifestSignature(chain.Current(), p.body)
 		if err != nil {
 			return done, err
 		}
 		entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_SIGN_CA_ROTATION,
-			&raftv1.SignCARotation{NodeId: p.node, Signature: sig.GetSignatures()[0]})
+			&raftv1.SignCARotation{NodeId: p.node, Signature: sig, VoteSignature: vote})
 		if err != nil {
 			return done, err
 		}

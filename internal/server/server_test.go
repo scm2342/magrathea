@@ -101,7 +101,7 @@ func newEnv(t *testing.T, maxWait time.Duration) *env {
 	}
 	logBuf := &bytes.Buffer{}
 	reg := prometheus.NewRegistry()
-	srv, err := New(Config{NodeID: n.NodeID, NodeKey: n.NodeKey, CA: n.CA, State: state, Local: local, Raft: node,
+	srv, err := New(Config{NodeID: n.NodeID, NodeKey: n.NodeKey, VoteKey: n.VoteKey, CA: n.CA, State: state, Local: local, Raft: node,
 		MaxWait: maxWait, Logger: slog.New(slog.NewTextHandler(logBuf, nil)), Registry: reg})
 	if err != nil {
 		t.Fatal(err)

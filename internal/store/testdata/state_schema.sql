@@ -29,7 +29,7 @@ CREATE INDEX audit_events_time ON audit_events (network_id, time_ms);
 CREATE TABLE ca_rotation_signatures (
 			node_id   TEXT NOT NULL REFERENCES ca_rotations (node_id) ON DELETE CASCADE,
 			voter_id  TEXT NOT NULL,
-			signature BLOB NOT NULL, -- sign.v1.Signature
+			signature BLOB NOT NULL, vote_signature BLOB, -- sign.v1.Signature
 			PRIMARY KEY (node_id, voter_id)
 		) STRICT;
 
@@ -306,7 +306,7 @@ CREATE INDEX issued_certs_expiry ON issued_certs (network_id, not_after_ms);
 CREATE TABLE manifest_signatures (
 			change_set_id TEXT NOT NULL REFERENCES change_sets (id),
 			node_id       TEXT NOT NULL REFERENCES nodes (id),
-			signature     BLOB NOT NULL, -- magrathea.sign.v1.Signature
+			signature     BLOB NOT NULL, vote_signature BLOB, -- magrathea.sign.v1.Signature
 			PRIMARY KEY (change_set_id, node_id)
 		) STRICT;
 

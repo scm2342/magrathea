@@ -5056,8 +5056,9 @@ func (x *ProposeCARotation) GetManifest() *v1.Signed {
 // A voter signs the proposed rotation of a node (ADR-0047; a network without an offline root).
 type SignCARotation struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"` // the node of the rotation
-	Signature     *v1.Signature          `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`         // purpose "manifest", over the body of the proposed manifest
+	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`                      // the node of the rotation
+	Signature     *v1.Signature          `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`                              // purpose "manifest", over the body of the proposed manifest
+	VoteSignature *v1.Signature          `protobuf:"bytes,3,opt,name=vote_signature,json=voteSignature,proto3" json:"vote_signature,omitempty"` // of the vote key (ADR-0048), as in SignManifest
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5102,6 +5103,13 @@ func (x *SignCARotation) GetNodeId() string {
 func (x *SignCARotation) GetSignature() *v1.Signature {
 	if x != nil {
 		return x.Signature
+	}
+	return nil
+}
+
+func (x *SignCARotation) GetVoteSignature() *v1.Signature {
+	if x != nil {
+		return x.VoteSignature
 	}
 	return nil
 }
@@ -5161,10 +5169,13 @@ func (x *ApproveCARotation) GetManifest() *v1.Signed {
 }
 
 type SignManifest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ChangeSetId   string                 `protobuf:"bytes,1,opt,name=change_set_id,json=changeSetId,proto3" json:"change_set_id,omitempty"`
-	Signature     *v1.Signature          `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`          // purpose "manifest", over the body of the manifest in the change set
-	TimeMs        int64                  `protobuf:"varint,3,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"` // set by the signing node: expiry check and revision time
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ChangeSetId string                 `protobuf:"bytes,1,opt,name=change_set_id,json=changeSetId,proto3" json:"change_set_id,omitempty"`
+	Signature   *v1.Signature          `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`          // purpose "manifest", over the body of the manifest in the change set
+	TimeMs      int64                  `protobuf:"varint,3,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"` // set by the signing node: expiry check and revision time
+	// The signature of the vote key (ADR-0048) when the node has one; signature is then of the node key (for the
+	// agents before release 0.14).
+	VoteSignature *v1.Signature `protobuf:"bytes,4,opt,name=vote_signature,json=voteSignature,proto3" json:"vote_signature,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5218,6 +5229,13 @@ func (x *SignManifest) GetTimeMs() int64 {
 		return x.TimeMs
 	}
 	return 0
+}
+
+func (x *SignManifest) GetVoteSignature() *v1.Signature {
+	if x != nil {
+		return x.VoteSignature
+	}
+	return nil
 }
 
 // The credential key of the network for a credential node (plans/07, plans/23): sealed (NaCl anonymous box) to
@@ -7106,17 +7124,19 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x06events\x18\x01 \x03(\v2\x1d.magrathea.raft.v1.AuditEventR\x06events\"z\n" +
 	"\x11ProposeCARotation\x12.\n" +
 	"\x13next_ca_certificate\x18\x01 \x01(\fR\x11nextCaCertificate\x125\n" +
-	"\bmanifest\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\bmanifest\"e\n" +
+	"\bmanifest\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\bmanifest\"\xaa\x01\n" +
 	"\x0eSignCARotation\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12:\n" +
-	"\tsignature\x18\x02 \x01(\v2\x1c.magrathea.sign.v1.SignatureR\tsignature\"c\n" +
+	"\tsignature\x18\x02 \x01(\v2\x1c.magrathea.sign.v1.SignatureR\tsignature\x12C\n" +
+	"\x0evote_signature\x18\x03 \x01(\v2\x1c.magrathea.sign.v1.SignatureR\rvoteSignature\"c\n" +
 	"\x11ApproveCARotation\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x125\n" +
-	"\bmanifest\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\bmanifest\"\x87\x01\n" +
+	"\bmanifest\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\bmanifest\"\xcc\x01\n" +
 	"\fSignManifest\x12\"\n" +
 	"\rchange_set_id\x18\x01 \x01(\tR\vchangeSetId\x12:\n" +
 	"\tsignature\x18\x02 \x01(\v2\x1c.magrathea.sign.v1.SignatureR\tsignature\x12\x17\n" +
-	"\atime_ms\x18\x03 \x01(\x03R\x06timeMs\"y\n" +
+	"\atime_ms\x18\x03 \x01(\x03R\x06timeMs\x12C\n" +
+	"\x0evote_signature\x18\x04 \x01(\v2\x1c.magrathea.sign.v1.SignatureR\rvoteSignature\"y\n" +
 	"\x12ShareCredentialKey\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12+\n" +
 	"\x11credential_pubkey\x18\x02 \x01(\fR\x10credentialPubkey\x12\x1d\n" +
@@ -7456,30 +7476,32 @@ var file_magrathea_raft_v1_raft_proto_depIdxs = []int32{
 	65, // 69: magrathea.raft.v1.RecordAuditEvents.events:type_name -> magrathea.raft.v1.AuditEvent
 	94, // 70: magrathea.raft.v1.ProposeCARotation.manifest:type_name -> magrathea.sign.v1.Signed
 	93, // 71: magrathea.raft.v1.SignCARotation.signature:type_name -> magrathea.sign.v1.Signature
-	94, // 72: magrathea.raft.v1.ApproveCARotation.manifest:type_name -> magrathea.sign.v1.Signed
-	93, // 73: magrathea.raft.v1.SignManifest.signature:type_name -> magrathea.sign.v1.Signature
-	74, // 74: magrathea.raft.v1.RotateCredentialKey.records:type_name -> magrathea.raft.v1.SealedCredential
-	71, // 75: magrathea.raft.v1.RotateCredentialKey.shares:type_name -> magrathea.raft.v1.ShareCredentialKey
-	75, // 76: magrathea.raft.v1.RecordTOTPSteps.steps:type_name -> magrathea.raft.v1.TotpStep
-	94, // 77: magrathea.raft.v1.PublishManifest.manifest:type_name -> magrathea.sign.v1.Signed
-	94, // 78: magrathea.raft.v1.InitNetwork.manifest:type_name -> magrathea.sign.v1.Signed
-	9,  // 79: magrathea.raft.v1.InitNetwork.owner:type_name -> magrathea.raft.v1.CreateUser
-	17, // 80: magrathea.raft.v1.InitNetwork.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
-	94, // 81: magrathea.raft.v1.SetOwnCredential.change:type_name -> magrathea.sign.v1.Signed
-	94, // 82: magrathea.raft.v1.CredentialChange.session:type_name -> magrathea.sign.v1.Signed
-	81, // 83: magrathea.raft.v1.CredentialChange.records:type_name -> magrathea.raft.v1.CredentialRecord
-	85, // 84: magrathea.raft.v1.CredentialSecret.password:type_name -> magrathea.raft.v1.PasswordHash
-	86, // 85: magrathea.raft.v1.CredentialSecret.recovery:type_name -> magrathea.raft.v1.RecoveryCodes
-	84, // 86: magrathea.raft.v1.CredentialSecret.webauthn:type_name -> magrathea.raft.v1.WebAuthnCredential
-	94, // 87: magrathea.raft.v1.RotateDeviceKeys.rotation:type_name -> magrathea.sign.v1.Signed
-	94, // 88: magrathea.raft.v1.RevokeSession.revocation:type_name -> magrathea.sign.v1.Signed
-	8,  // 89: magrathea.raft.v1.OperationList.operations:type_name -> magrathea.raft.v1.Operation
-	92, // 90: magrathea.raft.v1.RecordPostures.postures:type_name -> magrathea.raft.v1.DevicePosture
-	91, // [91:91] is the sub-list for method output_type
-	91, // [91:91] is the sub-list for method input_type
-	91, // [91:91] is the sub-list for extension type_name
-	91, // [91:91] is the sub-list for extension extendee
-	0,  // [0:91] is the sub-list for field type_name
+	93, // 72: magrathea.raft.v1.SignCARotation.vote_signature:type_name -> magrathea.sign.v1.Signature
+	94, // 73: magrathea.raft.v1.ApproveCARotation.manifest:type_name -> magrathea.sign.v1.Signed
+	93, // 74: magrathea.raft.v1.SignManifest.signature:type_name -> magrathea.sign.v1.Signature
+	93, // 75: magrathea.raft.v1.SignManifest.vote_signature:type_name -> magrathea.sign.v1.Signature
+	74, // 76: magrathea.raft.v1.RotateCredentialKey.records:type_name -> magrathea.raft.v1.SealedCredential
+	71, // 77: magrathea.raft.v1.RotateCredentialKey.shares:type_name -> magrathea.raft.v1.ShareCredentialKey
+	75, // 78: magrathea.raft.v1.RecordTOTPSteps.steps:type_name -> magrathea.raft.v1.TotpStep
+	94, // 79: magrathea.raft.v1.PublishManifest.manifest:type_name -> magrathea.sign.v1.Signed
+	94, // 80: magrathea.raft.v1.InitNetwork.manifest:type_name -> magrathea.sign.v1.Signed
+	9,  // 81: magrathea.raft.v1.InitNetwork.owner:type_name -> magrathea.raft.v1.CreateUser
+	17, // 82: magrathea.raft.v1.InitNetwork.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
+	94, // 83: magrathea.raft.v1.SetOwnCredential.change:type_name -> magrathea.sign.v1.Signed
+	94, // 84: magrathea.raft.v1.CredentialChange.session:type_name -> magrathea.sign.v1.Signed
+	81, // 85: magrathea.raft.v1.CredentialChange.records:type_name -> magrathea.raft.v1.CredentialRecord
+	85, // 86: magrathea.raft.v1.CredentialSecret.password:type_name -> magrathea.raft.v1.PasswordHash
+	86, // 87: magrathea.raft.v1.CredentialSecret.recovery:type_name -> magrathea.raft.v1.RecoveryCodes
+	84, // 88: magrathea.raft.v1.CredentialSecret.webauthn:type_name -> magrathea.raft.v1.WebAuthnCredential
+	94, // 89: magrathea.raft.v1.RotateDeviceKeys.rotation:type_name -> magrathea.sign.v1.Signed
+	94, // 90: magrathea.raft.v1.RevokeSession.revocation:type_name -> magrathea.sign.v1.Signed
+	8,  // 91: magrathea.raft.v1.OperationList.operations:type_name -> magrathea.raft.v1.Operation
+	92, // 92: magrathea.raft.v1.RecordPostures.postures:type_name -> magrathea.raft.v1.DevicePosture
+	93, // [93:93] is the sub-list for method output_type
+	93, // [93:93] is the sub-list for method input_type
+	93, // [93:93] is the sub-list for extension type_name
+	93, // [93:93] is the sub-list for extension extendee
+	0,  // [0:93] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_raft_v1_raft_proto_init() }

@@ -594,6 +594,7 @@ message ProposeCARotation {
 message SignCARotation {
   string node_id = 1; // the node of the rotation
   magrathea.sign.v1.Signature signature = 2; // purpose "manifest", over the body of the proposed manifest
+  magrathea.sign.v1.Signature vote_signature = 3; // of the vote key (ADR-0048), as in SignManifest
 }
 
 // The offline root signs the proposed rotation of a node (ADR-0047): the manifest of the proposal with the
@@ -607,6 +608,9 @@ message SignManifest {
   string change_set_id = 1;
   magrathea.sign.v1.Signature signature = 2; // purpose "manifest", over the body of the manifest in the change set
   int64 time_ms = 3; // set by the signing node: expiry check and revision time
+  // The signature of the vote key (ADR-0048) when the node has one; signature is then of the node key (for the
+  // agents before release 0.14).
+  magrathea.sign.v1.Signature vote_signature = 4;
 }
 
 // The credential key of the network for a credential node (plans/07, plans/23): sealed (NaCl anonymous box) to

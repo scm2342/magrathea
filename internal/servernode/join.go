@@ -69,6 +69,14 @@ func PrepareJoin(o PrepareOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	_, voteKey, err := ed25519.GenerateKey(rand.Reader) // ADR-0048
+	if err != nil {
+		return "", err
+	}
+	voteDER, err := x509.MarshalPKCS8PrivateKey(voteKey)
+	if err != nil {
+		return "", err
+	}
 	ca, err := pki.NewCA(o.Name, server.DefaultCALifetime, now)
 	if err != nil {
 		return "", err
@@ -95,7 +103,7 @@ func PrepareJoin(o PrepareOptions) (string, error) {
 	}
 	req := &signv1.NodeJoinRequest{Version: 1, NodeId: id, Name: o.Name, ApiPubkey: nodeKey.Public().(ed25519.PublicKey),
 		TlsSpkiHash: pin, CaCertificate: caCert, Endpoints: o.NebulaEndpoints, ApiEndpoints: o.APIEndpoints,
-		CreatedMs: now.UnixMilli(), CredentialSharePubkey: credPub[:]}
+		CreatedMs: now.UnixMilli(), CredentialSharePubkey: credPub[:], VotePubkey: voteKey.Public().(ed25519.PublicKey)}
 	signed, err := sign.SignMessage(sign.PurposeNodeJoin, req, sign.NewEd25519Signer(nodeKey))
 	if err != nil {
 		return "", err
@@ -115,6 +123,7 @@ func PrepareJoin(o PrepareOptions) (string, error) {
 		mode    os.FileMode
 	}{
 		{"keys/node.key", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600},
+		{"keys/vote.key", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: voteDER}), 0o600},
 		{"keys/ca.crt", caCert, 0o640},
 		{"keys/ca.key", caKey, 0o600},
 		{"keys/nebula.key", pki.MarshalNebulaPrivateKeyPEM(nebPriv), 0o640},
@@ -188,7 +197,8 @@ func Join(ctx context.Context, dir, address, fingerprintHex string) (*NodeConfig
 			me = n
 		}
 	}
-	if me == nil || !bytes.Equal(me.GetApiPubkey(), req.GetApiPubkey()) || !bytes.Equal(me.GetTlsSpkiHash(), req.GetTlsSpkiHash()) {
+	if me == nil || !bytes.Equal(me.GetApiPubkey(), req.GetApiPubkey()) || !bytes.Equal(me.GetTlsSpkiHash(), req.GetTlsSpkiHash()) ||
+		!bytes.Equal(me.GetVotePubkey(), req.GetVotePubkey()) {
 		return nil, errors.New("servernode: the newest manifest has not this node yet: add it with `magrathea admin node add`")
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "trust"), 0o750); err != nil {

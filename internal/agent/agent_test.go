@@ -15,6 +15,7 @@ import (
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/zone"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -238,8 +239,14 @@ func TestLoadRefusesChangedManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := filepath.Join(dir, "trust", "manifests", "1.pb")
+	// A change of the body (the signatures: a signature of a key that does not vote does not count, ADR-0048).
 	b, _ := os.ReadFile(p)
-	b[len(b)-1] ^= 1
+	signed := &signv1.Signed{}
+	if err := proto.Unmarshal(b, signed); err != nil {
+		t.Fatal(err)
+	}
+	signed.Body[len(signed.Body)-1] ^= 1
+	b, _ = proto.Marshal(signed)
 	if err := os.WriteFile(p, b, 0o640); err != nil {
 		t.Fatal(err)
 	}
