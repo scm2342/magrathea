@@ -151,8 +151,10 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
   newest CA of a node); F11b the rotation of the CA of a node (done, ADR-0047: `next_ca_certificate` in the
   manifest node, the node commands `ProposeCARotation` (27) and `SignCARotation` (28), operation 44
   `ApproveCARotation` and `admin node rotate-ca` with an offline root, state migration 21, the switch after L since
-  the acceptance, the alert `MagratheaCARotationWaiting`); F11c the rotation of the node key; F11d separate keys for
-  TLS, the API and the votes (a new format of the manifest node).
+  the acceptance, the alert `MagratheaCARotationWaiting`); F11d (questions 158, 159): an identity key and a vote
+  key in the manifest node; the identity key signs a short-lived TLS key, which the clients check; F11c (question
+  160): the rotation of both keys on a command of the admin (`admin node rotate-keys`), a warning after 2 years.
+  The order (question 161): F11d, F11c, then F12.
 - [ ] F12, F29 (ADR-0045): `magrathea signer`, systemd credentials, the sandbox of all units, the helpers with full
   paths.
 - [x] F22, F36: a hash chain of the audit events (in the attested state hash, ADR-0042); the export through OTLP and

@@ -443,3 +443,26 @@ with the context.
 157. ~~The release of the admin functions in the web GUI~~ (29, 05): **Decision (2026-11-27):** the user wants them,
      in two steps (the daily admin work, then "Advanced"), in release 0.15, right after 0.14; the functions of
      plan 29 (the Android admin functions, the debug mode, `auto-restricted`) move to 0.16.
+
+### Questions of the node keys (30, F11c, F11d)
+
+158. ~~The TLS identity of a server node~~ (30, F11d; 02): **Decision (2026-11-28):** (a). Today the node key makes a
+     self-signed TLS certificate, and the agents pin its SPKI hash from the manifest. (a) The node key of the manifest
+     (the "identity key") signs a short-lived TLS key (for example 30 days); the clients check this chain, so the TLS
+     key rotates without a manifest change. (b) A separate TLS key, pinned in the manifest; a rotation is a manifest
+     change with two pins during an overlap. Recommendation: (a): less manifest changes (with an offline root, each one
+     needs the root), and a leaked TLS key ends by itself.
+159. ~~The separate keys of a node~~ (30, F11d): **Decision (2026-11-28):** (a). (a) two keys in the manifest: the
+     identity key (node commands, the API, the TLS chain of 158, seals, attestations, freshness) and a vote key (only
+     the signatures of manifests); (b) three keys (TLS, API, votes), as in the finding; (c) one key, as today.
+     Recommendation: (a) with 158 (a): the vote key changes the trust anchor of the agents, so it is the key to protect
+     most (in the signer of ADR-0045, never used for the API); TLS is covered by 158.
+160. ~~The rotation of the node keys~~ (30, F11c): **Decision (2026-11-28):** (a). (a) on a command of the admin (`admin
+     node rotate-keys <node>`, a manifest change; with an offline root, the root signs), and `node list` warns when a
+     key is older than 2 years; (b) automatic each year, as the CA (ADR-0047). Recommendation: (a): an Ed25519 key does
+     not expire, and a rotation is necessary mainly after a suspected compromise; an automatic rotation in a network
+     with an offline root needs the root each year for each node.
+161. ~~The order of F11c, F11d and F12~~ (30): **Decision (2026-11-28):** (a). (a) F11d (the key separation and the new
+     manifest format), then F11c (the rotation), then F12 (the signer holds the new keys); (b) F12 first.
+     Recommendation: (a): the signer of F12 then holds the final set of keys, and its request formats include the votes
+     from the start.
