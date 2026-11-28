@@ -299,6 +299,10 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 		case *raftv1.Operation_SetRoot:
 			out = append(out, "a new offline root: from now on, only the new root confirms the server nodes and "+
 				"approves a break-glass (ADR-0044); keep the new key offline")
+		case *raftv1.Operation_EnableDeviceFeature:
+			out = append(out, "the device feature "+v.EnableDeviceFeature.GetFeature()+" is enabled at once, without "+
+				"the quota and the grace period: the devices without it get no new certificate and drop out "+
+				"(magrathea admin features list shows them; question 174)")
 		case *raftv1.Operation_SetBackupRecipients:
 			out = append(out, "the backups of the state are encrypted to these recipients: each holder of a recipient key "+
 				"can read the whole state (the users, the credentials, the policy); keep the keys offline (ADR-0046)")

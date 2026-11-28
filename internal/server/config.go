@@ -16,6 +16,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/nebulacfg"
 	"github.com/scm2342/magrathea/internal/policy"
@@ -196,6 +197,10 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	if err != nil {
 		return nil, err
 	}
+	devFeatures, err := fsm.ActiveDeviceFeatures(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 
 	for _, h := range model.Hosts {
 		c := &nebulaConfig{StaticHostMap: map[string][]string{}}
@@ -239,6 +244,9 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 		// The hash covers the content, not the version.
 		b := &apiv1.ConfigBundle{NebulaConfig: yml, CaBundle: caBundle, Blocklist: blocklist,
 			KeyRotationMs: rotation[h.ID].Milliseconds(), Dns: zone.view(model, out, h)}
+		if h.Device != "" {
+			b.DeviceFeatures = devFeatures // question 174: the notice and the enabled features for each agent
+		}
 		if h.Operational {
 			b.GatewayRoutes = gateways[h.ID]
 			b.ExitNode = exitHosts[h.ID]

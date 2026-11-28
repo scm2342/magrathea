@@ -145,9 +145,12 @@ func (x *WatchConfigResponse) GetServerTimeMs() int64 {
 }
 
 type RenewRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Operational   bool                   `protobuf:"varint,1,opt,name=operational,proto3" json:"operational,omitempty"`
-	Bootstrap     bool                   `protobuf:"varint,2,opt,name=bootstrap,proto3" json:"bootstrap,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Operational bool                   `protobuf:"varint,1,opt,name=operational,proto3" json:"operational,omitempty"`
+	Bootstrap   bool                   `protobuf:"varint,2,opt,name=bootstrap,proto3" json:"bootstrap,omitempty"`
+	// The device features of the agent (plans/23, question 174), sorted. A device that lacks an enabled feature gets
+	// FailedPrecondition. Before release 0.16: none.
+	Features      []string `protobuf:"bytes,3,rep,name=features,proto3" json:"features,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -194,6 +197,13 @@ func (x *RenewRequest) GetBootstrap() bool {
 		return x.Bootstrap
 	}
 	return false
+}
+
+func (x *RenewRequest) GetFeatures() []string {
+	if x != nil {
+		return x.Features
+	}
+	return nil
 }
 
 type RenewResponse struct {
@@ -356,6 +366,7 @@ func (x *GetManifestsResponse) GetFreshness() *v1.Signed {
 type RotateKeysRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Rotation      *v1.Signed             `protobuf:"bytes,1,opt,name=rotation,proto3" json:"rotation,omitempty"` // RotateDeviceKeys, signed by the old and the new key
+	Features      []string               `protobuf:"bytes,2,rep,name=features,proto3" json:"features,omitempty"` // the device features of the agent, sorted (as RenewRequest.features)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -393,6 +404,13 @@ func (*RotateKeysRequest) Descriptor() ([]byte, []int) {
 func (x *RotateKeysRequest) GetRotation() *v1.Signed {
 	if x != nil {
 		return x.Rotation
+	}
+	return nil
+}
+
+func (x *RotateKeysRequest) GetFeatures() []string {
+	if x != nil {
+		return x.Features
 	}
 	return nil
 }
@@ -535,6 +553,7 @@ type Posture struct {
 	Settings      []*Setting             `protobuf:"bytes,3,rep,name=settings,proto3" json:"settings,omitempty"`   // the effective settings that differ from the catalogue, with their source
 	ConfigVersion uint64                 `protobuf:"varint,4,opt,name=config_version,json=configVersion,proto3" json:"config_version,omitempty"`
 	Platform      string                 `protobuf:"bytes,5,opt,name=platform,proto3" json:"platform,omitempty"` // for example linux/amd64
+	Features      []string               `protobuf:"bytes,6,rep,name=features,proto3" json:"features,omitempty"` // the device features of the agent, sorted (plans/23, question 174)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -604,6 +623,13 @@ func (x *Posture) GetPlatform() string {
 	return ""
 }
 
+func (x *Posture) GetFeatures() []string {
+	if x != nil {
+		return x.Features
+	}
+	return nil
+}
+
 type ReportStatusResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -653,10 +679,11 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\x13WatchConfigResponse\x126\n" +
 	"\x06config\x18\x01 \x01(\v2\x1e.magrathea.api.v1.ConfigBundleR\x06config\x126\n" +
 	"\x17latest_manifest_version\x18\x02 \x01(\x04R\x15latestManifestVersion\x12$\n" +
-	"\x0eserver_time_ms\x18\x03 \x01(\x03R\fserverTimeMs\"N\n" +
+	"\x0eserver_time_ms\x18\x03 \x01(\x03R\fserverTimeMs\"j\n" +
 	"\fRenewRequest\x12 \n" +
 	"\voperational\x18\x01 \x01(\bR\voperational\x12\x1c\n" +
-	"\tbootstrap\x18\x02 \x01(\bR\tbootstrap\"\x9e\x01\n" +
+	"\tbootstrap\x18\x02 \x01(\bR\tbootstrap\x12\x1a\n" +
+	"\bfeatures\x18\x03 \x03(\tR\bfeatures\"\x9e\x01\n" +
 	"\rRenewResponse\x122\n" +
 	"\x05certs\x18\x01 \x01(\v2\x1c.magrathea.api.v1.CertBundleR\x05certs\x123\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1d.magrathea.api.v1.DeviceStateR\x05state\x12$\n" +
@@ -665,9 +692,10 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\rsince_version\x18\x01 \x01(\x04R\fsinceVersion\"\x88\x01\n" +
 	"\x14GetManifestsResponse\x127\n" +
 	"\tmanifests\x18\x01 \x03(\v2\x19.magrathea.sign.v1.SignedR\tmanifests\x127\n" +
-	"\tfreshness\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\tfreshness\"J\n" +
+	"\tfreshness\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\tfreshness\"f\n" +
 	"\x11RotateKeysRequest\x125\n" +
-	"\brotation\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\brotation\"H\n" +
+	"\brotation\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\brotation\x12\x1a\n" +
+	"\bfeatures\x18\x02 \x03(\tR\bfeatures\"H\n" +
 	"\x12RotateKeysResponse\x122\n" +
 	"\x05certs\x18\x01 \x01(\v2\x1c.magrathea.api.v1.CertBundleR\x05certs\"\xf6\x01\n" +
 	"\x13ReportStatusRequest\x124\n" +
@@ -676,13 +704,14 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\x0frollback_reason\x18\x03 \x01(\tR\x0erollbackReason\x12#\n" +
 	"\ragent_version\x18\x04 \x01(\tR\fagentVersion\x12%\n" +
 	"\x0enebula_version\x18\x05 \x01(\tR\rnebulaVersion\x12\x18\n" +
-	"\aposture\x18\x06 \x01(\fR\aposture\"\xd8\x01\n" +
+	"\aposture\x18\x06 \x01(\fR\aposture\"\xf4\x01\n" +
 	"\aPosture\x12\x1a\n" +
 	"\badvanced\x18\x01 \x01(\bR\badvanced\x127\n" +
 	"\toverrides\x18\x02 \x03(\v2\x19.magrathea.api.v1.SettingR\toverrides\x125\n" +
 	"\bsettings\x18\x03 \x03(\v2\x19.magrathea.api.v1.SettingR\bsettings\x12%\n" +
 	"\x0econfig_version\x18\x04 \x01(\x04R\rconfigVersion\x12\x1a\n" +
-	"\bplatform\x18\x05 \x01(\tR\bplatform\"\x16\n" +
+	"\bplatform\x18\x05 \x01(\tR\bplatform\x12\x1a\n" +
+	"\bfeatures\x18\x06 \x03(\tR\bfeatures\"\x16\n" +
 	"\x14ReportStatusResponse2\xcb\x03\n" +
 	"\fAgentService\x12Z\n" +
 	"\vWatchConfig\x12$.magrathea.api.v1.WatchConfigRequest\x1a%.magrathea.api.v1.WatchConfigResponse\x12H\n" +

@@ -670,6 +670,26 @@ var stateMigrations = []Migration{
 	{Version: 28, Name: "retired endpoints", Up: execAll(
 		`ALTER TABLE node_endpoints ADD COLUMN retired_until_ms INTEGER`,
 	)},
+	// Release 0.16 (plans/23, question 174): the device features. The features of the last posture of each device
+	// (one name per line), the settings of the quota and the grace period, and the phase of each device feature.
+	{Version: 29, Name: "device features", Up: execAll(
+		`ALTER TABLE device_postures ADD COLUMN features TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE networks ADD COLUMN device_feature_quota INTEGER NOT NULL DEFAULT 90
+			CHECK (device_feature_quota BETWEEN 50 AND 100)`,
+		`ALTER TABLE networks ADD COLUMN device_feature_grace_ms INTEGER NOT NULL DEFAULT 864000000
+			CHECK (device_feature_grace_ms >= 86400000)`,
+		`ALTER TABLE networks ADD COLUMN device_feature_step_ms INTEGER NOT NULL DEFAULT 0`,
+		`CREATE TABLE device_features (
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			feature     TEXT NOT NULL,
+			phase       TEXT NOT NULL CHECK (phase IN ('waiting', 'notice', 'enabled')),
+			held        INTEGER NOT NULL DEFAULT 0 CHECK (held IN (0, 1)),
+			notice_ms   INTEGER NOT NULL DEFAULT 0,
+			deadline_ms INTEGER NOT NULL DEFAULT 0,
+			enabled_ms  INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (network_id, feature)
+		) STRICT, WITHOUT ROWID`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

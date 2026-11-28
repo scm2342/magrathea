@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
@@ -51,7 +52,8 @@ var baseFeatures = func() map[string]bool {
 var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true,
 	9: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 17: true, 18: true, 19: true, 20: true, 21: true, 22: true, 23: true, 24: true, 25: true,
 	26: true, 27: true, 28: true, 29: true, 30: true, 31: true, 32: true, 33: true, 34: true, 35: true, 36: true, 37: true,
-	38: true, 39: true, 40: true, 41: true, 42: true, 43: true, 44: true, 45: true, 46: true, 47: true, 48: true, 49: true}
+	38: true, 39: true, 40: true, 41: true, 42: true, 43: true, 44: true, 45: true, 46: true, 47: true, 48: true, 49: true,
+	50: true, 51: true, 52: true}
 
 // otherFeatures are the features after release 0.6 that are not an operation or a command: parts of the policy
 // language, and new checks of the FSM. A node of an older release has a different result for them; thus they apply
@@ -126,6 +128,7 @@ func Features() []string {
 		out = append(out, featureOp(n))
 	}
 	out = append(out, otherFeatures...)
+	out = append(out, devfeature.Features...) // the node gate: all nodes know a device feature before its phases start
 	slices.Sort(out)
 	return out
 }
@@ -352,4 +355,41 @@ func checkDeviceKey(ctx context.Context, a *apply, key []byte) error {
 		return reject("signing key: %v", err)
 	}
 	return nil
+}
+
+// NodeFeatureState is a feature of this binary that is not a base feature: enabled (all active nodes reported it,
+// or the ratchet recorded it), or the active nodes that lack it.
+type NodeFeatureState struct {
+	Name    string
+	Enabled bool
+	Lacking []string // "name (version)"
+}
+
+// NodeFeatureStates returns the features of this binary after the base (release 0.15.0), sorted. It reads only.
+func NodeFeatureStates(ctx context.Context, db *sql.DB) ([]NodeFeatureState, error) {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	a := &apply{tx: tx}
+	var out []NodeFeatureState
+	for _, f := range Features() {
+		if baseFeatures[f] {
+			continue
+		}
+		st := NodeFeatureState{Name: f}
+		on, err := recorded(ctx, a, f)
+		if err != nil {
+			return nil, err
+		}
+		if !on {
+			if st.Lacking, err = reportLack(ctx, a, f); err != nil {
+				return nil, err
+			}
+		}
+		st.Enabled = len(st.Lacking) == 0
+		out = append(out, st)
+	}
+	return out, nil
 }

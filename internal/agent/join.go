@@ -21,6 +21,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/manifest"
@@ -126,7 +127,8 @@ func (a *Agent) Join(ctx context.Context, text, name, platform string, confirm f
 		for _, ep := range d.GetEndpoints() {
 			c := apiv1connect.NewEnrollServiceClient(apiclient.New(d.GetPins(), nil, ""), ep)
 			resp, err = c.Enroll(ctx, connect.NewRequest(&apiv1.EnrollRequest{TokenHash: th[:], TokenProof: proof.GetSignatures(),
-				Body: body}))
+				Features: devfeature.Report(),
+				Body:     body}))
 			if err == nil || connect.CodeOf(err) != connect.CodeUnavailable {
 				break
 			}

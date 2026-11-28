@@ -1,0 +1,55 @@
+// Package devfeature has the device features of this binary (release 0.16, plans/23, question 174): the formats
+// between the server nodes and the agents that change only when the devices have the new agent. The agent reports
+// them; the server nodes report them in the node gate, and the state machine moves them through the phases
+// waiting, notice and enabled. A small package: the agent, the frontends and the Android core use it without the
+// state machine.
+package devfeature
+
+import (
+	"fmt"
+	"slices"
+	"time"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+)
+
+// Features are the device features of this binary ("device/<name>"), sorted. Tests extend the list. A new device
+// feature: add it here, with the release, and use it in the server nodes only when it is enabled.
+var Features = []string{}
+
+// Report returns a copy of Features for a report of the agent.
+func Report() []string { return slices.Clone(Features) }
+
+// Lacking returns the device features of the configuration that this binary lacks: the user must update before
+// the deadline.
+func Lacking(b *apiv1.ConfigBundle) []*localv1.LocalUpdate {
+	var out []*localv1.LocalUpdate
+	for _, f := range b.GetDeviceFeatures() {
+		if !slices.Contains(Features, f.GetName()) {
+			out = append(out, &localv1.LocalUpdate{Feature: f.GetName(), Phase: f.GetPhase(), DeadlineMs: f.GetDeadlineMs()})
+		}
+	}
+	return out
+}
+
+// Notices are the texts for the user (magrathea status, the TUI, the web GUI, the Android app): before the deadline
+// a notice, after it (or when the server nodes refused a certificate) the update is necessary now.
+func Notices(lack []*localv1.LocalUpdate, refused string) []string {
+	var out []string
+	if refused != "" {
+		out = append(out, "Update NECESSARY NOW: the server nodes refuse a new certificate ("+refused+")")
+	}
+	for _, u := range lack {
+		if u.GetPhase() == "enabled" {
+			if refused == "" {
+				out = append(out, "Update NECESSARY NOW: this agent lacks "+u.GetFeature()+"; install the new release of Magrathea")
+			}
+			continue
+		}
+		out = append(out, fmt.Sprintf("Update necessary before %s: this agent lacks %s; install the new release of "+
+			"Magrathea (after that date, this device gets no new certificate)",
+			time.UnixMilli(u.GetDeadlineMs()).Local().Format(time.DateTime), u.GetFeature()))
+	}
+	return out
+}

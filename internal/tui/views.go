@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"slices"
 	"strings"
@@ -87,9 +88,11 @@ func (m *model) deviceView() []string {
 		fmt.Sprintf("  State:    %s", st.GetDeviceState()),
 		"  Settings: " + map[bool]string{true: "custom (the advanced mode or your values; magrathea settings)",
 			false: "as the admin set them"}[st.GetCustomSettings()],
-		"",
-		stHeader.Render("Certificates"),
 	}
+	for _, l := range devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()) {
+		out = append(out, stWarn.Render("  "+l))
+	}
+	out = append(out, "", stHeader.Render("Certificates"))
 	if len(st.GetCertificates()) == 0 {
 		out = append(out, "  none")
 	}

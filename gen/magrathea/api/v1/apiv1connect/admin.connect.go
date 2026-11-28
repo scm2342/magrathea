@@ -79,6 +79,9 @@ const (
 	AdminServiceGetRolloutProcedure = "/magrathea.api.v1.AdminService/GetRollout"
 	// AdminServiceListNodesProcedure is the fully-qualified name of the AdminService's ListNodes RPC.
 	AdminServiceListNodesProcedure = "/magrathea.api.v1.AdminService/ListNodes"
+	// AdminServiceListFeaturesProcedure is the fully-qualified name of the AdminService's ListFeatures
+	// RPC.
+	AdminServiceListFeaturesProcedure = "/magrathea.api.v1.AdminService/ListFeatures"
 	// AdminServiceMakeJoinDescriptorProcedure is the fully-qualified name of the AdminService's
 	// MakeJoinDescriptor RPC.
 	AdminServiceMakeJoinDescriptorProcedure = "/magrathea.api.v1.AdminService/MakeJoinDescriptor"
@@ -115,6 +118,8 @@ type AdminServiceClient interface {
 	GetRollout(context.Context, *connect.Request[v1.GetRolloutRequest]) (*connect.Response[v1.GetRolloutResponse], error)
 	// The server nodes: the state and the Raft membership (plans/23).
 	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
+	// The features of the node gate and the device features (plans/23, question 174).
+	ListFeatures(context.Context, *connect.Request[v1.ListFeaturesRequest]) (*connect.Response[v1.ListFeaturesResponse], error)
 	// The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
 	// token value; only its hash is in the state. The value is not stored and not logged.
 	MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error)
@@ -233,6 +238,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ListNodes")),
 			connect.WithClientOptions(opts...),
 		),
+		listFeatures: connect.NewClient[v1.ListFeaturesRequest, v1.ListFeaturesResponse](
+			httpClient,
+			baseURL+AdminServiceListFeaturesProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListFeatures")),
+			connect.WithClientOptions(opts...),
+		),
 		makeJoinDescriptor: connect.NewClient[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse](
 			httpClient,
 			baseURL+AdminServiceMakeJoinDescriptorProcedure,
@@ -261,6 +272,7 @@ type adminServiceClient struct {
 	backup                    *connect.Client[v1.BackupRequest, v1.BackupResponse]
 	getRollout                *connect.Client[v1.GetRolloutRequest, v1.GetRolloutResponse]
 	listNodes                 *connect.Client[v1.ListNodesRequest, v1.ListNodesResponse]
+	listFeatures              *connect.Client[v1.ListFeaturesRequest, v1.ListFeaturesResponse]
 	makeJoinDescriptor        *connect.Client[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse]
 }
 
@@ -349,6 +361,11 @@ func (c *adminServiceClient) ListNodes(ctx context.Context, req *connect.Request
 	return c.listNodes.CallUnary(ctx, req)
 }
 
+// ListFeatures calls magrathea.api.v1.AdminService.ListFeatures.
+func (c *adminServiceClient) ListFeatures(ctx context.Context, req *connect.Request[v1.ListFeaturesRequest]) (*connect.Response[v1.ListFeaturesResponse], error) {
+	return c.listFeatures.CallUnary(ctx, req)
+}
+
 // MakeJoinDescriptor calls magrathea.api.v1.AdminService.MakeJoinDescriptor.
 func (c *adminServiceClient) MakeJoinDescriptor(ctx context.Context, req *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error) {
 	return c.makeJoinDescriptor.CallUnary(ctx, req)
@@ -385,6 +402,8 @@ type AdminServiceHandler interface {
 	GetRollout(context.Context, *connect.Request[v1.GetRolloutRequest]) (*connect.Response[v1.GetRolloutResponse], error)
 	// The server nodes: the state and the Raft membership (plans/23).
 	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
+	// The features of the node gate and the device features (plans/23, question 174).
+	ListFeatures(context.Context, *connect.Request[v1.ListFeaturesRequest]) (*connect.Response[v1.ListFeaturesResponse], error)
 	// The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
 	// token value; only its hash is in the state. The value is not stored and not logged.
 	MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error)
@@ -499,6 +518,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ListNodes")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceListFeaturesHandler := connect.NewUnaryHandler(
+		AdminServiceListFeaturesProcedure,
+		svc.ListFeatures,
+		connect.WithSchema(adminServiceMethods.ByName("ListFeatures")),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminServiceMakeJoinDescriptorHandler := connect.NewUnaryHandler(
 		AdminServiceMakeJoinDescriptorProcedure,
 		svc.MakeJoinDescriptor,
@@ -541,6 +566,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceGetRolloutHandler.ServeHTTP(w, r)
 		case AdminServiceListNodesProcedure:
 			adminServiceListNodesHandler.ServeHTTP(w, r)
+		case AdminServiceListFeaturesProcedure:
+			adminServiceListFeaturesHandler.ServeHTTP(w, r)
 		case AdminServiceMakeJoinDescriptorProcedure:
 			adminServiceMakeJoinDescriptorHandler.ServeHTTP(w, r)
 		default:
@@ -618,6 +645,10 @@ func (UnimplementedAdminServiceHandler) GetRollout(context.Context, *connect.Req
 
 func (UnimplementedAdminServiceHandler) ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListNodes is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListFeatures(context.Context, *connect.Request[v1.ListFeaturesRequest]) (*connect.Response[v1.ListFeaturesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListFeatures is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error) {

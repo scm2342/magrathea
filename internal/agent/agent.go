@@ -66,6 +66,9 @@ type State struct {
 	// ManifestConfirmedVersion is the manifest version of that statement: after a new manifest, the time stays (the
 	// 7 days count from the last confirmation) until the voters confirm the new version.
 	ManifestConfirmedVersion uint64 `json:"manifest_confirmed_version,omitempty"`
+	// UpdateRefused: the server nodes refused the last renewal, because this agent lacks an enabled device feature
+	// (question 174): their message. Empty after a renewal.
+	UpdateRefused string `json:"update_refused,omitempty"`
 }
 
 // Options configure the agent.

@@ -18,6 +18,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/settings"
@@ -181,7 +182,8 @@ const postureInterval = time.Hour
 func (a *Agent) posture(version uint64) *apiv1.Posture {
 	b := a.currentBundle()
 	o := a.loadOverrides()
-	p := &apiv1.Posture{Advanced: o.Advanced, ConfigVersion: version, Platform: runtime.GOOS + "/" + runtime.GOARCH}
+	p := &apiv1.Posture{Advanced: o.Advanced, ConfigVersion: version, Platform: runtime.GOOS + "/" + runtime.GOARCH,
+		Features: devfeature.Report()}
 	eff := effective(b, o)
 	for _, d := range settings.Catalogue {
 		e := eff[d.Key]
@@ -295,13 +297,15 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 	var resp *connect.Response[apiv1.RenewResponse]
 	err := c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
 		var err error
-		resp, err = s.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true, Bootstrap: bootDue}))
+		resp, err = s.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true, Bootstrap: bootDue,
+			Features: devfeature.Report()}))
 		if connect.CodeOf(err) == connect.CodePermissionDenied && bootDue {
 			// Not active (pending, quarantined): only the bootstrap certificate.
-			resp, err = s.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Bootstrap: true}))
+			resp, err = s.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Bootstrap: true, Features: devfeature.Report()}))
 		}
 		return err
 	})
+	a.noteUpdate(err)
 	if connect.CodeOf(err) == connect.CodePermissionDenied && !bootDue {
 		return nil // not active; nothing to renew yet
 	}

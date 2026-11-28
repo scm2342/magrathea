@@ -192,6 +192,12 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetNodeEndpoints{SetNodeEndpoints: v}}
 		case *raftv1.SetNodeRelay:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetNodeRelay{SetNodeRelay: v}}
+		case *raftv1.SetDeviceFeatureSettings:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetDeviceFeatureSettings{SetDeviceFeatureSettings: v}}
+		case *raftv1.HoldDeviceFeature:
+			op = &raftv1.Operation{Op: &raftv1.Operation_HoldDeviceFeature{HoldDeviceFeature: v}}
+		case *raftv1.EnableDeviceFeature:
+			op = &raftv1.Operation{Op: &raftv1.Operation_EnableDeviceFeature{EnableDeviceFeature: v}}
 		case *raftv1.SetAuthMethods:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetAuthMethods{SetAuthMethods: v}}
 		case *raftv1.SetStepUpCritical:

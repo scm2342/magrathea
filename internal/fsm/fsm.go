@@ -130,6 +130,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_PROPOSE_NODE_KEYS:     {1: applyProposeNodeKeys},
 	raftv1.CommandType_COMMAND_TYPE_SIGN_NODE_KEYS:        {1: applySignNodeKeys},
 	raftv1.CommandType_COMMAND_TYPE_CHECKPOINT:            {1: applyCheckpoint},
+	raftv1.CommandType_COMMAND_TYPE_DEVICE_FEATURE_STEP:   {1: applyDeviceFeatureStep},
 }
 
 // AppliedIndex returns the index and term of the last applied entry.

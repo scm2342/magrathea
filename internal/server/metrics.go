@@ -177,6 +177,8 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- leaseFreeDesc
 	ch <- oldestProposalDesc
 	ch <- localRevDesc
+	ch <- featureLackingDesc
+	ch <- featureDeadlineDesc
 }
 
 func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
@@ -194,6 +196,7 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 		ch <- prometheus.MustNewConstMetric(localRevDesc, prometheus.GaugeValue, float64(len(open)))
 	}
 	s.collectFleet(ctx, ch)
+	s.collectDeviceFeatures(ctx, ch)
 	var anomalies float64
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM issue_anomalies WHERE resolved_index IS NULL`).Scan(&anomalies); err == nil {
 		ch <- prometheus.MustNewConstMetric(anomalyDesc, prometheus.GaugeValue, anomalies)

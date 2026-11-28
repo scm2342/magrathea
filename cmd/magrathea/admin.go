@@ -58,6 +58,11 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       also high; the web GUI makes it) (critical)
   auth step-up-each-change on|off     on: each change set needs a step-up for it (the password and TOTP code, or a
                                       passkey); for hosts with untrusted programs (critical)
+  features list                       the node gate and the device features: phase, share, deadline, lacking devices
+  features settings [-quota 90] [-grace 240h]
+                                      the quota of the active devices for the notice, the grace period (high)
+  features hold <feature> on|off      hold a device feature in its phase (high)
+  features enable <feature>           enable a device feature at once: the devices without it drop out (critical)
   node add [-voter | -nonvoter] [-root-key <file> | -root-detached] <request file>
                                       add a server node (critical; the request comes from magrathea server prepare-join)
   node promote|demote|remove [-root-key <file> | -root-detached] <name>
@@ -233,6 +238,10 @@ func adminLeaves() []adminLeaf {
 		{path: "auth methods", setup: adminAuthMethods, words: []string{"password", "totp", "recovery", "webauthn"}},
 		{path: "auth step-up-critical", setup: adminAuthStepUpCritical, words: []string{"any", "webauthn", "webauthn-high"}},
 		{path: "auth step-up-each-change", setup: adminAuthStepUpEachChange, words: onOff},
+		{path: "features list", setup: adminFeatures},
+		{path: "features settings", setup: adminFeaturesSettings},
+		{path: "features hold", setup: adminFeaturesHold},
+		{path: "features enable", setup: adminFeaturesEnable},
 		{path: "node list", setup: adminNodeList},
 		{path: "node add", setup: adminNodeAdd, args: argFile},
 		{path: "node promote", setup: adminNodePromote},

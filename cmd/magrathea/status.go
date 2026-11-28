@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/freshness"
 	"github.com/scm2342/magrathea/internal/resolved"
 	"github.com/scm2342/magrathea/internal/zone"
@@ -23,6 +25,7 @@ import (
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/slackhq/nebula/cert"
 	"go.yaml.in/yaml/v3"
+	"google.golang.org/protobuf/proto"
 )
 
 // upStateDir is the state directory of `magrathea up` in the home directory of the user (question 75).
@@ -65,6 +68,7 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 			ManifestVersion     uint64 `json:"manifest_version"`
 			ManifestConfirmedMs int64  `json:"manifest_confirmed_ms"`
 			ManifestConfirmedV  uint64 `json:"manifest_confirmed_version"`
+			UpdateRefused       string `json:"update_refused"`
 		}
 		if err := json.Unmarshal(b, &st); err != nil {
 			fmt.Fprintf(stderr, "magrathea status: %v\n", err)
@@ -75,6 +79,13 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 		fmt.Fprintf(stdout, "State:       %s\n", *dir)
 		fmt.Fprintf(stdout, "Manifest:    %s\n", manifestLine(st.ManifestVersion, st.ManifestConfirmedV, st.ManifestConfirmedMs, time.Now()))
 		now := time.Now()
+		bundle := &apiv1.ConfigBundle{}
+		if raw, err := os.ReadFile(filepath.Join(*dir, "current", "bundle.pb")); err == nil {
+			_ = proto.Unmarshal(raw, bundle)
+		}
+		for _, l := range devfeature.Notices(devfeature.Lacking(bundle), st.UpdateRefused) {
+			fmt.Fprintf(stdout, "Update:      %s\n", strings.TrimPrefix(l, "Update "))
+		}
 		for _, kind := range []string{"operational", "bootstrap"} {
 			pemBytes, err := os.ReadFile(filepath.Join(*dir, "current", kind+".crt"))
 			if err != nil || len(pemBytes) == 0 {

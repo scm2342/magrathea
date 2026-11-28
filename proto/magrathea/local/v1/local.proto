@@ -113,6 +113,16 @@ message GetStatusResponse {
   // The time of the newest freshness statement of the voters for the manifest of the device (ms; 0: none yet;
   // ADR-0043): older than 7 days is an alert.
   int64 manifest_confirmed_ms = 12;
+  // The device features that this agent lacks (plans/23, question 174): the user must update before the deadline.
+  repeated LocalUpdate updates = 13;
+  // Not empty: the server nodes refused a certificate, because this agent lacks an enabled device feature.
+  string update_refused = 14;
+}
+
+message LocalUpdate {
+  string feature = 1;
+  string phase = 2; // notice or enabled
+  int64 deadline_ms = 3;
 }
 
 // The overlay DNS of this device (plans/21).

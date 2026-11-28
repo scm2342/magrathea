@@ -184,6 +184,19 @@ func TestCLIFlow(t *testing.T) {
 	if out := adm("node", "list"); strings.Contains(out, "strict outbound") {
 		t.Errorf("node list after strict-outbound off:\n%s", out)
 	}
+	// The features (question 174): the node gate has the operations of 0.16; the settings of the device features.
+	if out := adm("features", "list"); !strings.Contains(out, "all enabled") || !strings.Contains(out, "quota 90 %") ||
+		!strings.Contains(out, "grace period 240h0m0s") {
+		t.Errorf("features:\n%s", out)
+	}
+	adm("features", "settings", "-quota", "80", "-grace", "48h")
+	if out := adm("features", "list"); !strings.Contains(out, "quota 80 %") || !strings.Contains(out, "grace period 48h0m0s") {
+		t.Errorf("features after the settings:\n%s", out)
+	}
+	if errOut := cliFails(t, "admin", "-dir", laptop, "features", "hold", "device/none", "on"); !strings.Contains(errOut,
+		"not a device feature") {
+		t.Errorf("hold of an unknown feature: %s", errOut)
+	}
 	// A relay (ADR-0051).
 	adm("node", "relay", "n1", "on")
 	if out := adm("node", "list"); !strings.Contains(out, "  relay") {

@@ -87,3 +87,26 @@ tests:
           - exp_labels: {severity: warning, node: n3}
             exp_annotations:
               summary: "A server node does not answer: n3."
+  # Question 174: the deadline of a device feature in less than 3 days, with lacking devices (one alert, not one
+  # for each node); without lacking devices, no alert.
+  - interval: 1m
+    input_series:
+      - series: 'magrathea_device_feature_deadline_seconds{node="n1",feature="device/test"}'
+        values: '300000 200000 200000'
+      - series: 'magrathea_device_feature_deadline_seconds{node="n2",feature="device/test"}'
+        values: '300000 200000 200000'
+      - series: 'magrathea_device_feature_lacking{node="n1",feature="device/test"}'
+        values: '2 2 0'
+      - series: 'magrathea_device_feature_lacking{node="n2",feature="device/test"}'
+        values: '2 2 0'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: MagratheaDeviceFeatureDeadline
+      - eval_time: 1m
+        alertname: MagratheaDeviceFeatureDeadline
+        exp_alerts:
+          - exp_labels: {severity: warning, feature: device/test}
+            exp_annotations:
+              summary: "The device feature device/test is enabled in 2d 7h 33m 20s: the active devices without it get no new certificate after that (magrathea admin features list shows them; update them, or hold the feature)."
+      - eval_time: 2m
+        alertname: MagratheaDeviceFeatureDeadline

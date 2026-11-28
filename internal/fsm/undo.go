@@ -134,6 +134,20 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetNodeStrictOutbound{SetNodeStrictOutbound: &raftv1.SetNodeStrictOutbound{
 			NodeId: o.SetNodeStrictOutbound.GetNodeId(), Strict: strict}}})
+	case *raftv1.Operation_SetDeviceFeatureSettings:
+		quota, grace, _, err := DeviceFeatureSettings(ctx, q)
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetDeviceFeatureSettings{SetDeviceFeatureSettings: &raftv1.SetDeviceFeatureSettings{
+			QuotaPercent: uint32(quota), GraceMs: grace.Milliseconds()}}})
+	case *raftv1.Operation_HoldDeviceFeature:
+		st, err := loadDeviceFeature(ctx, q, c.net.id, o.HoldDeviceFeature.GetFeature())
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_HoldDeviceFeature{HoldDeviceFeature: &raftv1.HoldDeviceFeature{
+			Feature: st.name, Hold: st.held}}})
 	case *raftv1.Operation_SetNodeRelay:
 		var relay bool
 		if err := q.QueryRowContext(ctx, `SELECT relay FROM nodes WHERE id = ?`, o.SetNodeRelay.GetNodeId()).Scan(&relay); err != nil {

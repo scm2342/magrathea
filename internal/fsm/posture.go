@@ -47,11 +47,17 @@ func applyRecordPostures(ctx context.Context, a *apply) error {
 			return reject("posture %d: unknown device %s", i, d.GetDeviceId())
 		}
 		custom := ps.GetAdvanced() || len(ps.GetOverrides()) > 0
-		if _, err := a.tx.ExecContext(ctx, `INSERT INTO device_postures VALUES (?, ?, ?, ?, ?, ?)
+		features, err := postureFeatures(ps)
+		if err != nil {
+			return err
+		}
+		if _, err := a.tx.ExecContext(ctx, `INSERT INTO device_postures (device_id, network_id, node_id, reported_ms,
+				custom_settings, posture, features) VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (device_id) DO UPDATE SET node_id = excluded.node_id, reported_ms = excluded.reported_ms,
-				custom_settings = excluded.custom_settings, posture = excluded.posture
+				custom_settings = excluded.custom_settings, posture = excluded.posture, features = excluded.features
 			WHERE excluded.reported_ms > device_postures.reported_ms`,
-			d.GetDeviceId(), net.id, a.env.GetSigner(), d.GetReportedMs(), custom, append([]byte{}, d.GetPosture()...)); err != nil {
+			d.GetDeviceId(), net.id, a.env.GetSigner(), d.GetReportedMs(), custom, append([]byte{}, d.GetPosture()...),
+			features); err != nil {
 			return err
 		}
 	}

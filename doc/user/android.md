@@ -30,6 +30,9 @@ Android 13 (API 33) or later, and all server nodes on release 0.10 or later.
 - **Exit node**: "This device" lists the exit nodes of the offer; the choice is the same as `magrathea exit`.
   With the full tunnel, the local network stays local unless the setting `exit.local_network` is `block`.
 - **Settings**: the same settings as `magrathea settings` (simple, and advanced after a warning).
+- **Update necessary**: when the app is too old for the network, "This device" shows a card with the date. Install
+  the new release of the app before that date, else the phone gets no new certificate after it (refer to
+  [Daily use](daily-use.md#the-status-of-your-device)).
 - **Account**: the first credentials of the user (password and TOTP, and the recovery codes), the login, the
   logout. The phone needs a login only for the credentials; the admin functions are in the CLI, the TUI and MCP.
 

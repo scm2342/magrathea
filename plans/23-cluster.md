@@ -87,35 +87,41 @@ device features do this, with a quota, a notice and a grace period. Technical de
 2026-11-28):
 
 - **The report.** The agent sends the device features of its binary (sorted names, for example `device/<name>`) in
-  its posture report (`Posture.features`, plans/24). The posture goes through the replication of the postures into
-  the state; the state machine keeps the features of each device. An agent before 0.16 sends none: it lacks all
-  device features. The report comes from the client (ADR-0014): a device that lies breaks only itself.
-- **The list.** The binary has the list of the device features, with the release that added each. The server nodes
-  use a device feature only when the node gate has it (all active nodes know it).
+  its posture report (`Posture.features`, plans/24), and in each renewal, key rotation and enrollment. The posture
+  goes through the replication of the postures into the state; the state machine keeps the features of each
+  device (migration 29: `device_postures.features`). An agent before 0.16 sends none: it lacks all device
+  features. The report comes from the client (ADR-0014): a device that lies breaks only itself.
+- **The list.** The binary has the list of the device features (`internal/devfeature`, also for the Android core),
+  with the release that added each. The server nodes report them in the node gate, and use a device feature only
+  when the node gate has it (all active nodes know it).
 - **The active devices.** The quota counts the active devices that reported in the window (30 days, a technical
   default): not suspended, not revoked, not unmanaged (an unmanaged device has no agent). The server nodes as
   participants (`node:`) count in the node gate, not here.
 - **The phases of a feature:** `waiting` → `notice` → `enabled`. The leader proposes a node command
-  (`DEVICE_FEATURE_STEP`) each hour and after a change of the settings; the state machine decides with the time of
-  the entry (F08), thus all nodes get the same result.
-  - `waiting` → `notice`: the share of the active devices with the feature reaches the quota. The deadline is the
-    time of the entry plus the grace period. The notice stays when the share falls later (a fixed date for the
-    users).
+  (`DEVICE_FEATURE_STEP`, command 32) with each new freshness statement of the voters (ADR-0043, about each hour).
+  The time of the step is the time of the statement, as for the retention of the audit log (F22): one node can not
+  end a grace period early with a wrong clock. The state machine decides with the state only, thus all nodes get
+  the same result.
+  - `waiting` → `notice`: the share of the active devices with the feature reaches the quota (with no active
+    device, at once). The deadline is the time of the step plus the grace period. The notice stays when the share
+    falls later (a fixed date for the users).
   - `notice` → `enabled`: the first step after the deadline. Enabled is a ratchet: it stays (as the node gate).
   - An admin can hold a feature (`waiting` or `notice` stays; high) or enable it at once (without the quota and the
     grace period; critical, with a review that lists the devices that drop out).
 - **The settings of the network:** `device_feature_quota` (percent, 50 to 100, default 90) and
-  `device_feature_grace` (default 240h, minimum 24h). A change is high.
+  `device_feature_grace` (default 240h, 24h to 8760h). A change is high (operation 50); hold is operation 51
+  (high), enable at once operation 52 (critical).
 - **The notice.** The configuration response has the device features in `notice` and `enabled`, with the deadline.
   An agent that lacks one shows it: `magrathea status` ("Update: necessary before <date>"), the TUI, the web GUI and
   the Android app (a notification). For the admins: `magrathea admin features`, the web GUI, the metric
   `magrathea_device_feature_lacking{feature}` (the active devices without the feature, in `notice`) and the alert
   `MagratheaDeviceFeatureDeadline` (fewer than 3 days to the deadline and devices that lack the feature).
 - **After `enabled`:** the servers stop the old format. A device without the feature gets `FailedPrecondition`
-  ("update necessary: <feature>") at its next renewal; it keeps its last certificate until it expires (the outage
-  budget), then it drops out until it updates (question 18). An agent from 0.16 shows the message.
-- **Commands:** `magrathea admin features` (the node features and the device features: the phase, the share, the
-  deadline, the lacking devices), `admin features settings [-quota N] [-grace D]`, `admin features hold <name>
+  ("update necessary: <feature>") at its next renewal, key rotation or enrollment; it keeps its last certificate
+  until it expires (the outage budget), then it drops out until it updates (question 18). An agent from 0.16 shows
+  the message (`agent.json`: `update_refused`).
+- **Commands:** `magrathea admin features list` (the node features and the device features: the phase, the share,
+  the deadline, the lacking devices), `admin features settings [-quota N] [-grace D]`, `admin features hold <name>
   on|off`, `admin features enable <name>`. The web GUI has the same in "Advanced".
 - **Tests:** Go tests with a test feature (the list is a variable that the tests extend): the phases, the quota, the
   hold, the ratchet, the refusal after `enabled`, the notice in the agent. The first real device feature gets a VM

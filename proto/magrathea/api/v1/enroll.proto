@@ -42,6 +42,9 @@ message EnrollRequest {
   // EnrollBody, signed by the device signing key (purpose "enroll"): the proof of possession (plans/16).
   // The server verifies the signature over the exact body bytes before it uses the body.
   magrathea.sign.v1.Signed body = 2;
+  // The device features of the agent, sorted (plans/23, question 174): an enrollment without an enabled device
+  // feature is refused.
+  repeated string features = 5;
 }
 
 message EnrollBody {
@@ -107,6 +110,15 @@ message ConfigBundle {
   repeated Setting settings = 13;
   // The routes that this host can use, with their networks (plans/24): the setting routes.unused names them.
   repeated GatewayRoute routes = 14;
+  // The device features in the phases notice and enabled (plans/23, question 174): an agent that lacks one tells
+  // its user to update before the deadline.
+  repeated DeviceFeature device_features = 15;
+}
+
+message DeviceFeature {
+  string name = 1;
+  string phase = 2; // notice or enabled
+  int64 deadline_ms = 3; // the end of the grace period
 }
 
 message Setting {

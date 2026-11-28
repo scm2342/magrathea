@@ -3,12 +3,15 @@ package agent
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/netip"
 	"os"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/resolved"
 	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula/cert"
@@ -41,6 +44,10 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 	out.Exit = exitStatus(b, a.exitSelection(b))
 	out.CustomSettings = a.customSettings(b)
 	out.ManifestConfirmedMs = a.state.ManifestConfirmedMs
+	out.Updates = devfeature.Lacking(b)
+	a.mu.RLock()
+	out.UpdateRefused = a.state.UpdateRefused
+	a.mu.RUnlock()
 	host, _ := os.ReadFile(a.path("current", "host.crt"))
 	for _, kind := range []string{"operational", "bootstrap"} {
 		pemBytes, err := os.ReadFile(a.path("current", kind+".crt"))
@@ -79,4 +86,33 @@ func (l *localService) GetStatus(ctx context.Context, _ *connect.Request[localv1
 		return nil, err
 	}
 	return connect.NewResponse(l.a.Status()), nil
+}
+
+// noteUpdate records whether the server nodes refused a renewal because this agent lacks an enabled device feature
+// (FailedPrecondition, "update necessary"), and clears it after a renewal.
+func (a *Agent) noteUpdate(err error) {
+	msg := ""
+	switch {
+	case err == nil:
+	case connect.CodeOf(err) == connect.CodeFailedPrecondition && strings.Contains(err.Error(), "update necessary"):
+		msg = err.Error()
+		if ce := new(connect.Error); errors.As(err, &ce) {
+			msg = ce.Message()
+		}
+	default:
+		return // another error: the last result stays
+	}
+	a.mu.Lock()
+	changed := a.state.UpdateRefused != msg
+	a.state.UpdateRefused = msg
+	a.mu.Unlock()
+	if !changed {
+		return
+	}
+	if msg != "" {
+		a.log.Warn("update necessary: the server nodes refuse a certificate for this agent", "reason", msg)
+	}
+	if err := a.saveState(); err != nil {
+		a.log.Warn("agent state", "error", err)
+	}
 }

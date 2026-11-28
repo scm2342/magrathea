@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
 )
 
 // pageSet has one template for each page: the layout with the "main" of the page.
@@ -183,9 +184,10 @@ func urlQuery(s string) string { return template.URLQueryEscaper(s) }
 // ---- This device
 
 type devicePage struct {
-	Status *localv1.GetStatusResponse
-	Certs  []certRow
-	Exit   *exitView
+	Status  *localv1.GetStatusResponse
+	Updates []string // the device features that this agent lacks (question 174)
+	Certs   []certRow
+	Exit    *exitView
 }
 
 type certRow struct {
@@ -211,7 +213,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 	if err := s.do(r, func(ctx context.Context) (err error) { st, err = s.b.LocalStatus(ctx); return err }); err != nil {
 		d.Error = joinErr(d.Error, "status: "+err.Error())
 	}
-	p := &devicePage{Status: st}
+	p := &devicePage{Status: st, Updates: devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused())}
 	now := s.o.Now()
 	for _, c := range st.GetCertificates() {
 		until := time.UnixMilli(c.GetNotAfterMs())

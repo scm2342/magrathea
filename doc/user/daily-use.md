@@ -9,8 +9,10 @@ sudo magrathea status    # with the systemd installation or NixOS
 
 `status` shows the device, its overlay addresses, its certificates (and which one is in use), the tunnels of Nebula
 and the state of the overlay DNS. The line `Manifest:` shows when the voters last confirmed the list of server
-nodes of your device; a warning after 7 days means: tell your admin. The TUI and the GUI show the device and
-its certificates on the page "This device".
+nodes of your device; a warning after 7 days means: tell your admin. A line `Update:` means that your version of
+Magrathea is too old for the network: install the new release before the date that it shows, else the device
+gets no new certificate after that date ("NECESSARY NOW": at once). The TUI and the GUI show the device, its
+certificates and the same update notice on the page "This device".
 
 The device continues to operate when no server node is reachable: the agent renews the certificates when a node
 is reachable again. If the device was offline for a long time, it uses its bootstrap certificate to get a new one.

@@ -116,6 +116,12 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setNodeRelay(ctx, o.SetNodeRelay)
 	case *raftv1.Operation_SetNodeEndpoints:
 		return c.setNodeEndpoints(ctx, o.SetNodeEndpoints)
+	case *raftv1.Operation_SetDeviceFeatureSettings:
+		return c.setDeviceFeatureSettings(ctx, o.SetDeviceFeatureSettings)
+	case *raftv1.Operation_HoldDeviceFeature:
+		return c.holdDeviceFeature(ctx, o.HoldDeviceFeature)
+	case *raftv1.Operation_EnableDeviceFeature:
+		return c.enableDeviceFeature(ctx, o.EnableDeviceFeature)
 	case *raftv1.Operation_SetNodeRouting:
 		return c.setNodeRouting(ctx, o.SetNodeRouting)
 	case *raftv1.Operation_SetAuthMethods:

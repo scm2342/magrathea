@@ -97,6 +97,8 @@ type Server struct {
 	backup atomic.Pointer[func(ctx context.Context) (*backupv1.Backup, error)]
 	// cas: the CAs of this node (SetCAs; nil: only cfg.CA).
 	cas atomic.Pointer[caSet]
+	// featureStepped is the time of the last freshness statement that DeviceFeatureStep submitted.
+	featureStepped atomic.Int64
 	// pruned is the time of the last freshness statement that PruneAudit submitted.
 	pruned atomic.Int64
 

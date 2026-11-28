@@ -32,6 +32,9 @@ message WatchConfigResponse {
 message RenewRequest {
   bool operational = 1;
   bool bootstrap = 2;
+  // The device features of the agent (plans/23, question 174), sorted. A device that lacks an enabled feature gets
+  // FailedPrecondition. Before release 0.16: none.
+  repeated string features = 3;
 }
 
 message RenewResponse {
@@ -52,6 +55,7 @@ message GetManifestsResponse {
 
 message RotateKeysRequest {
   magrathea.sign.v1.Signed rotation = 1; // RotateDeviceKeys, signed by the old and the new key
+  repeated string features = 2; // the device features of the agent, sorted (as RenewRequest.features)
 }
 
 message RotateKeysResponse {
@@ -76,6 +80,7 @@ message Posture {
   repeated Setting settings = 3; // the effective settings that differ from the catalogue, with their source
   uint64 config_version = 4;
   string platform = 5; // for example linux/amd64
+  repeated string features = 6; // the device features of the agent, sorted (plans/23, question 174)
 }
 
 message ReportStatusResponse {}

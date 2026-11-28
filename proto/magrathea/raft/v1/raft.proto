@@ -55,6 +55,7 @@ enum CommandType {
   COMMAND_TYPE_PROPOSE_NODE_KEYS = 29; // release 0.14 (F11c, ADR-0048): a node proposes its new keys
   COMMAND_TYPE_SIGN_NODE_KEYS = 30; // release 0.14 (F11c, ADR-0048): a voter signs the proposed keys
   COMMAND_TYPE_CHECKPOINT = 31; // release 0.14 (ADR-0046): a node asks for a checkpoint of the state (a backup)
+  COMMAND_TYPE_DEVICE_FEATURE_STEP = 32; // release 0.16 (plans/23, question 174): the phases of the device features
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -171,6 +172,9 @@ message Operation {
     SetBackupRecipients set_backup_recipients = 47; // release 0.14 (ADR-0046): the age recipients of the backups
     SetNodeRelay set_node_relay = 48; // release 0.15 (ADR-0051): a server node as a relay
     SetNodeEndpoints set_node_endpoints = 49; // release 0.15 (plan 31): new endpoints of a server node
+    SetDeviceFeatureSettings set_device_feature_settings = 50; // release 0.16 (question 174): the quota and the grace
+    HoldDeviceFeature hold_device_feature = 51; // release 0.16 (question 174): hold a device feature in its phase
+    EnableDeviceFeature enable_device_feature = 52; // release 0.16 (question 174): enable a device feature at once
   }
 }
 
@@ -456,6 +460,15 @@ message PruneAudit {
   magrathea.sign.v1.Signed freshness = 1;
 }
 
+// DeviceFeatureStep (node-signed, the leader each hour) moves the device features to their next phase (plans/23,
+// question 174). The time is that of the freshness statement of the voters (as PruneAudit), not the clock of one
+// node: one node can not end a grace period early. features: the device features that the leader knows; the state
+// machine uses only those that the node gate has (all active nodes know them).
+message DeviceFeatureStep {
+  magrathea.sign.v1.Signed freshness = 1;
+  repeated string features = 2;
+}
+
 // Checkpoint: the state after this entry is a checkpoint of ADR-0042 on each node (ADR-0046: a backup needs a
 // checkpoint, and the first one at a multiple of the distance can be far away). A node signs it.
 message Checkpoint {}
@@ -485,6 +498,25 @@ message SetNodeEndpoints {
 message SetNodeRelay {
   string node_id = 1;
   bool relay = 2;
+}
+
+// The settings of the device features (plans/23, question 174): a feature goes to the phase notice when quota_percent
+// of the active devices report it; it is enabled grace_ms after the notice (high).
+message SetDeviceFeatureSettings {
+  uint32 quota_percent = 1; // 50 to 100
+  int64 grace_ms = 2; // at least 24 hours
+}
+
+// Hold a device feature in its phase waiting or notice, or release it (high).
+message HoldDeviceFeature {
+  string feature = 1;
+  bool hold = 2;
+}
+
+// Enable a device feature at once, without the quota and the grace period (critical): the devices without it drop
+// out at their next renewal.
+message EnableDeviceFeature {
+  string feature = 1;
 }
 
 // One client setting of a layer (plans/10, plans/24, ADR-0017): its value and/or its override rule. Without a value

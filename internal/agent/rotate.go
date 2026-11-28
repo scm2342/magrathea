@@ -14,6 +14,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/sign"
 )
@@ -147,7 +148,7 @@ func (a *Agent) rotateKeys(ctx context.Context, c *client) error {
 		err := tmp.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
 			var err error
 			resp, err = s.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Bootstrap: true,
-				Operational: a.state.DeviceState == "active"}))
+				Operational: a.state.DeviceState == "active", Features: devfeature.Report()}))
 			return err
 		})
 		if err == nil {
@@ -166,7 +167,8 @@ func (a *Agent) rotateKeys(ctx context.Context, c *client) error {
 	var resp *connect.Response[apiv1.RotateKeysResponse]
 	err = c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
 		var err error
-		resp, err = s.RotateKeys(ctx, connect.NewRequest(&apiv1.RotateKeysRequest{Rotation: signed}))
+		resp, err = s.RotateKeys(ctx, connect.NewRequest(&apiv1.RotateKeysRequest{Rotation: signed,
+			Features: devfeature.Report()}))
 		return err
 	})
 	if connect.CodeOf(err) == connect.CodeFailedPrecondition {

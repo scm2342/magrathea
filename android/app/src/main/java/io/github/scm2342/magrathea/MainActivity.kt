@@ -212,6 +212,15 @@ fun DeviceScreen(app: MagratheaApp, open: (String) -> Unit) {
             }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        // The device features that this app lacks (question 174): the user must update the app.
+        s?.let { st -> Mobile.updateNotices(st.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("Update necessary", style = MaterialTheme.typography.titleMedium)
+                    notices.lines().forEach { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
         vpn?.let { v ->
             Section("Addresses") { v.list("addresses").forEach { Text(it, fontFamily = FontFamily.Monospace) } }
             if (v.optBoolean("kill_switch") && running) {

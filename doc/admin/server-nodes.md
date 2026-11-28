@@ -306,16 +306,46 @@ before the recovery changes anything. Only for a lab: `-root-on-node -root-key <
 Do not start an old node with its old data: it can make a second cluster with another old node. Without an
 offline root, the cluster can not add nodes after a recovery until the old voters are back.
 
-There is no backup function yet (it comes in release 0.14, refer to [plan 30](../../plans/30-security-fixes.md)).
-More server nodes are the protection against the loss of a host.
+More server nodes are the protection against the loss of a host; a backup (refer to [Backup](#backup)) is the
+protection against the loss of all of them.
 
 ## Upgrade
 
-Upgrade one node after the other. A new function that needs a new version of the state machine works only when
-all nodes have the new version. Until then, Magrathea refuses the change and shows the old nodes. Upgrade the
-nodes before the clients. From release 0.14, a client sends only the hash and a proof of a join token (never the
-value), and a join file has the value outside the signature of the node: a node before 0.14 and an agent before
-0.14 can not use them. Until all nodes have 0.14, a new token is refused.
+Upgrade the server nodes first, one after the other, then the devices. A new function that needs a new version of
+the state machine works only when all active server nodes have it (the node gate). Until then, Magrathea refuses
+the change and shows the old nodes. A function that was enabled once stays enabled: a node that you set back to
+an older release stops until you upgrade it again. To see the functions after release 0.15.0 and the nodes that
+lack them:
+
+```sh
+magrathea admin features list
+```
+
+### Device features
+
+From release 0.16 (question 174), some changes also need the new agent on the devices: a device feature. The
+servers make the old format until enough devices have the new agent, then they stop it:
+
+1. **waiting**: all server nodes have the feature, and the agents report it. When the quota of the active devices
+   (default 90 %) has it, the notice starts. The quota counts the active devices with a report in the last 30
+   days.
+2. **notice**: the grace period (default 10 days) starts. The old devices tell their users to update (`magrathea
+   status`, the TUI, the web GUI, the Android app), and the alert `MagratheaDeviceFeatureDeadline` fires 3 days
+   before the end when devices lack the feature. `features list` shows the devices that lack the feature.
+3. **enabled**: after the grace period, the server nodes stop the old format. A device without the feature gets no
+   new certificate; it operates until its certificate expires (its outage budget), then it drops out until it
+   updates. Enabled stays.
+
+The time of the steps is the time that a majority of the voters signed (their freshness statement, each hour), not
+the clock of one node. The settings and the controls:
+
+```sh
+magrathea admin features settings -quota 80 -grace 336h   # high
+magrathea admin features hold device/<name> on            # stop the phases of a feature (high); off: continue
+magrathea admin features enable device/<name>             # at once, without the quota and the grace (critical)
+```
+
+Release 0.16 has no device feature yet: it has the mechanism, and `features list` shows "none in this release".
 
 ## Server nodes as participants
 

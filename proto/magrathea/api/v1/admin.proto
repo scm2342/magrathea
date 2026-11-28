@@ -38,6 +38,8 @@ service AdminService {
   rpc GetRollout(GetRolloutRequest) returns (GetRolloutResponse);
   // The server nodes: the state and the Raft membership (plans/23).
   rpc ListNodes(ListNodesRequest) returns (ListNodesResponse);
+  // The features of the node gate and the device features (plans/23, question 174).
+  rpc ListFeatures(ListFeaturesRequest) returns (ListFeaturesResponse);
   // The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
   // token value; only its hash is in the state. The value is not stored and not logged.
   rpc MakeJoinDescriptor(MakeJoinDescriptorRequest) returns (MakeJoinDescriptorResponse);
@@ -402,3 +404,31 @@ message VoterRecommendation {
   string reason = 2;
 }
 
+message ListFeaturesRequest {}
+
+message ListFeaturesResponse {
+  // The features that are not base features: enabled, or the active nodes that lack them.
+  repeated NodeFeature node_features = 1;
+  repeated DeviceFeatureState device_features = 2;
+  uint32 quota_percent = 3;
+  int64 grace_ms = 4;
+  uint32 active_devices = 5; // the devices that the quota counts
+  int64 step_ms = 6; // the time of the last step (the freshness statement); 0: none yet
+}
+
+message NodeFeature {
+  string name = 1;
+  bool enabled = 2;
+  repeated string lacking_nodes = 3; // "name (version)"
+}
+
+message DeviceFeatureState {
+  string name = 1;
+  string phase = 2; // waiting, notice or enabled
+  bool held = 3;
+  uint32 devices_with = 4; // the active devices that report it
+  int64 notice_ms = 5;
+  int64 deadline_ms = 6;
+  int64 enabled_ms = 7;
+  repeated string lacking_devices = 8; // the names of active devices without it (at most 50)
+}

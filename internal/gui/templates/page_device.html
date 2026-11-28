@@ -9,6 +9,7 @@
   <dt>Settings</dt><dd>{{if .CustomSettings}}custom (the advanced mode or your values; <code>magrathea settings</code>){{else}}as the admin set them{{end}}</dd>
 </dl>
 {{end}}
+{{range .Updates}}<p class="warn">{{.}}</p>{{end}}
 <h2>Certificates</h2>
 {{if .Certs}}
 <table>

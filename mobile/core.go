@@ -14,7 +14,9 @@ import (
 	"sync"
 	"time"
 
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/slackhq/nebula/config"
@@ -207,6 +209,16 @@ func (c *Core) Status() (string, error) {
 	}
 	b, err := protojson.Marshal(a.Status())
 	return string(b), err
+}
+
+// UpdateNotices returns the texts about the device features that this agent lacks (plans/23, question 174), one
+// for each line, for a status (the JSON of Status); empty: no update is necessary.
+func UpdateNotices(statusJSON string) string {
+	st := &localv1.GetStatusResponse{}
+	if protojson.Unmarshal([]byte(statusJSON), st) != nil {
+		return ""
+	}
+	return strings.Join(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()), "\n")
 }
 
 // SetExit selects the exit node: a name, "off", or "" (the default of the offer). The result is JSON of

@@ -131,6 +131,9 @@ func (e *enrollService) enroll(ctx context.Context, req *connect.Request[apiv1.E
 		Signatures: req.Msg.GetTokenProof()}, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: proofKey}) != nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("the proof of the token is not valid"))
 	}
+	if err := s.checkDeviceFeatures(ctx, req.Msg.GetFeatures()); err != nil {
+		return nil, err
+	}
 	if wait := s.limits.token.Allow(string(tokenHash[:]), now); wait > 0 {
 		s.log.Info("token rate limit", "device", body.GetDeviceName())
 		s.metrics.limited.WithLabelValues("token").Inc()

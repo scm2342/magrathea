@@ -44,6 +44,12 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "The CA of {{ $labels.node }}{{ $labels.instance }} ends in {{ printf \"%.0f\" $value }} days: after it, the node issues no certificates; replace it now."
+      # Question 174: a device feature is enabled in less than 3 days, and active devices lack it: they drop out.
+      - alert: MagratheaDeviceFeatureDeadline
+        expr: max without (node, instance) (magrathea_device_feature_deadline_seconds) < 3 * 86400 and max without (node, instance) (magrathea_device_feature_lacking) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "The device feature {{ $labels.feature }} is enabled in {{ $value | humanizeDuration }}: the active devices without it get no new certificate after that (magrathea admin features list shows them; update them, or hold the feature)."
       - alert: MagratheaAuditExportFailing
         expr: rate(magrathea_audit_exported_total{result="error"}[15m]) > 0 unless ignoring (result) rate(magrathea_audit_exported_total{result="ok"}[15m]) > 0
         for: 15m

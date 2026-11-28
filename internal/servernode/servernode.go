@@ -838,6 +838,12 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 				log.Warn("audit log retention", "error", err)
 			}
 			pcancel()
+			// The phases of the device features (question 174): each new freshness statement, so about each hour.
+			fctx, fcancel := context.WithTimeout(ctx, 10*time.Second)
+			if _, err := rt.srv.DeviceFeatureStep(fctx); err != nil && ctx.Err() == nil {
+				log.Warn("device features", "error", err)
+			}
+			fcancel()
 		}
 		leaseSize := rt.cfg.IPLeaseSize
 		if leaseSize <= 0 {

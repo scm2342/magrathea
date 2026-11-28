@@ -86,6 +86,9 @@ func (a *agentService) renew(ctx context.Context, req *connect.Request[apiv1.Ren
 	if err := s.checkStaleness(ctx, d.outageBudget); err != nil {
 		return nil, err
 	}
+	if err := s.checkDeviceFeatures(ctx, req.Msg.GetFeatures()); err != nil {
+		return nil, err
+	}
 	certs, err := s.issue(ctx, n, d, req.Msg.GetBootstrap(), req.Msg.GetOperational())
 	if err != nil {
 		return nil, err
@@ -117,6 +120,9 @@ func (a *agentService) RotateKeys(ctx context.Context, req *connect.Request[apiv
 	r := &signv1.RotateDeviceKeys{}
 	if err := proto.Unmarshal(req.Msg.GetRotation().GetBody(), r); err != nil || r.GetDeviceId() != dev.id {
 		return nil, invalid("the rotation is not for this device")
+	}
+	if err := s.checkDeviceFeatures(ctx, req.Msg.GetFeatures()); err != nil {
+		return nil, err
 	}
 	payload, err := proto.Marshal(&raftv1.RotateDeviceKeys{Rotation: req.Msg.GetRotation(), TimeMs: s.cfg.Now().UnixMilli()})
 	if err != nil {
