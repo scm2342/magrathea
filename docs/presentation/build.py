@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 5, Phase 6 in part (releases 0.2–0.12), security fixes 0.13–0.14 – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 5, Phase 6 in part (releases 0.2–0.12), security fixes 0.13–0.14, migration 0.15 – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1341,6 +1341,27 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'VM tests cluster (CA and key rotation) and restore',
 ], size=13)
 
+s = new_slide('Migration of a plain Nebula network: release 0.15', 'plan 31, ADR-0051')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.15'], [
+    ['Relays', 'only on the server nodes that the admin selects'],
+    ['Addresses', 'a fixed address in a token; replace a revoked device'],
+    ['Routes', 'a local network wins over the route (metric)'],
+    ['Port', 'listen.port and the advertised address of a port forward'],
+    ['Exit DNS', 'all names to dns.servers while an exit node is in use'],
+    ['Join', 'declarative: NixOS joinFile, magrathea install -join-file'],
+    ['Endpoints', 'new endpoints of a node, the old ones for an overlap'],
+], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT, 7: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Found by the VM tests',
+    'A gateway with new networks kept the old ones in the tunnels',
+    'A route replaced the route of the local network',
+    'Join files kept the old endpoints of a node',
+    '!The gate',
+    'The base features are those of 0.15.0; each new one has its gate',
+    '!Tested',
+    'VM tests relay, gateway-exit, local-route, declarative-join',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1367,7 +1388,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – in part" if n == "6" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security fixes (plan 30): 0.13 groups A, B ✓; 0.14 groups C, D, E ✓ (node containment, key lifecycle, backup).",
+    "Security fixes (plan 30): 0.13 groups A, B ✓; 0.14 groups C, D, E ✓. 0.15 ✓: migration of a plain Nebula network.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -1445,10 +1466,11 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Later",
     "Which package hosting service (17)",
     "Report the Nebula flaw upstream (130)",
+    "The ratchet for the devices: a quota, a notice, a grace period (174)",
     "!Ideas",
     "16 ideas in ideas/ (ADR-0031)",
     "!Phases 5 and 6, security fixes (plans 28–30)",
-    "All answered (124–129, 131–173); ADR-0043 to 0051. 0.15: migration of plain Nebula (166–173, plan 31).",
+    "All answered (124–129, 131–173); ADR-0043 to 0051. 0.15 ✓: migration of plain Nebula (166–173, plan 31).",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
@@ -1467,7 +1489,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 6, security fixes", "releases 0.2 to 0.14"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 6, security fixes", "releases 0.2 to 0.15"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1479,6 +1501,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     " views, gateway and exit node behind a gate); groups of users",
     "0.10: the Android app: Go core (gomobile), Keystore key, VPN, DNS in the core, QR join, settings, account",
     "0.11: the web GUI (magrathea gui); 0.12: passkeys; 0.13, 0.14: the fixes of the security review; 0.14: backup",
+    "0.15: relays, stable addresses, local routes, port forwards, exit DNS, declarative join, node endpoints",
     "VM tests (e2e, resilience, cluster, …), an Android emulator, a browser",
     "Release: 11 Linux tarballs, minisign, the Android APK; NixOS module; magrathea install / up",
 ], size=12)
@@ -1489,7 +1512,6 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 3 exit test: a cluster of 3 nodes on a real network.",
     "Phase 4 exit test: an office LAN and an exit node on a real network.",
     "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
-    "0.15 (plan 31): the migration of a plain Nebula network (relays, stable addresses).",
     "0.16 (plan 29): all admin functions in the web GUI.",
     "0.17 (plan 29): Android admin, debug mode, auto-restricted.",
     "!Limits now",

@@ -217,13 +217,16 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   `android-release`), `release-sign-android`, the emulator test in `check`, the F-Droid metadata (draft). The exit
   test on phones is open.
 
-## Release 0.15 – The migration of a plain Nebula network (next)
+## Release 0.15 – The migration of a plain Nebula network (done)
 - Plan 31 (questions 166 to 173, ADR-0051): relays on the server nodes that the admin selects, a fixed listen port
   of a device, stable overlay addresses (replace a device; an address in the token), a route that is also a local
   network, DNS while an exit node is in use, a declarative join on NixOS, a change of the endpoints of a server node,
   a VM test of a gateway and an exit node on one host, and a guide for the migration.
 - **Exit:** A plain Nebula network with a phone behind CGNAT, a home gateway and an exit node changes to Magrathea
   without a loss of function.
+- Also: the base features of the gate are the features of 0.15.0, and the code for older nodes and states went
+  (plan 23); from 0.15.0, each new feature has its gate. After the release: the VM test `upgrade-v0.15.0` replaces
+  `upgrade-v0.1.0`.
 
 ## Phase 6 – Frontends on more devices
 - Plan 29 (questions 131 to 137): release 0.11 the local web GUI, 0.12 passkeys, 0.16 all admin functions in the
