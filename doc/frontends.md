@@ -89,6 +89,9 @@ It has the views and the actions of the TUI:
     new device replaces. After the review, the page shows the token as a QR code, as a join file and as text. The
     value stays on this device: when the token needs a second approval, "Changes" shows the join text after it
     (refer to [Devices](admin/devices.md#join-tokens)).
+  - **Users**: "Add a user" (login, display name, roles) and, under "Actions", "Set the roles", as `magrathea admin
+    user create` and `user roles` (refer to [Users](admin/users.md)). Then invite the user with a join token for
+    the user.
 
 Protections: the link that `magrathea gui` prints (and gives to the browser) contains a secret that is valid once
 and for 60 seconds; the browser changes it into a cookie for this browser session. The pages are below a random

@@ -32,6 +32,7 @@
   {{else if eq .Kind "user"}}
     {{if eq .State "disabled"}}<form method="post" action="{{base}}/users/{{.ID}}/enable"><button type="submit">Enable</button></form>
     {{else}}<form method="post" action="{{base}}/users/{{.ID}}/disable"><button type="submit" class="danger">Disable</button></form>{{end}}
+    <form method="post" action="{{base}}/users/{{.ID}}/roles" class="panel">{{template "role-fields" .}}<button type="submit">Set the roles</button></form>
   {{else if eq .Kind "route"}}
     <form method="post" action="{{base}}/routes" class="panel">
       <input type="hidden" name="name" value="{{index .Fields "name"}}">
@@ -147,6 +148,15 @@
   <button type="submit">Add</button>
 </form>
 </details>
+{{else if eq .Page "users"}}
+<details class="create"><summary>Add a user</summary>
+<form method="post" action="{{base}}/users" class="panel">
+  <label>Login (a DNS label: lower case, digits, -) <input name="login" required></label>
+  <label>Display name <input name="name"></label>
+  {{template "role-fields" .}}
+  <button type="submit">Add</button>
+</form>
+</details>
 {{end}}
 {{end}}
 
@@ -165,4 +175,10 @@
   <label>Groups (separated by commas) <input name="groups" value="{{index .Fields "groups"}}" list="groups"></label>
   <label>Key rotation (empty: 12 months) <input name="rotation" value="{{index .Fields "rotation"}}"></label>
   <label><input type="checkbox" name="strict"{{if index .Checks "strict"}} checked{{end}}> Strict outbound (outbound rules only to the hosts that accept it)</label>
+{{end}}
+
+{{define "role-fields"}}
+  <fieldset><legend>Roles (none: only the own devices)</legend>
+  {{$c := .Checks}}{{range $r := roles}}<label><input type="checkbox" name="role-{{$r}}"{{if index $c $r}} checked{{end}}> {{$r}}</label>{{end}}
+  </fieldset>
 {{end}}

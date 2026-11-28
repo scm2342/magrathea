@@ -12,6 +12,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/ids"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -36,6 +37,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /certificates", s.listPage("certificates", "Certificates"))
 	mux.HandleFunc("GET /audit", s.listPage("audit", "Audit"))
 	mux.HandleFunc("POST /devices/{id}/{action}", s.deviceAction)
+	mux.HandleFunc("POST /users", s.userCreate)
 	mux.HandleFunc("POST /users/{id}/{action}", s.userAction)
 	mux.HandleFunc("POST /groups/{id}/users", s.groupUsers)
 	s.changeRoutes(mux)
@@ -216,8 +218,13 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 	case "users":
 		v.Columns, v.Empty = []string{"Login", "State", "Roles", "Name"}, "No users."
 		for _, u := range l.users {
+			checks := map[string]bool{}
+			for _, r := range u.GetRoles() {
+				checks[r] = true
+			}
 			v.Rows = append(v.Rows, listRow{ID: u.GetId(), Cells: []string{u.GetLogin(), u.GetState(),
-				dash(strings.Join(u.GetRoles(), ", ")), u.GetDisplayName()}, Details: details(u), Kind: "user", State: u.GetState()})
+				dash(strings.Join(u.GetRoles(), ", ")), u.GetDisplayName()}, Details: details(u), Kind: "user", State: u.GetState(),
+				Checks: checks})
 		}
 	case "groups":
 		v.Columns, v.Empty = []string{"Name", "Members", "Description"}, "No groups."
@@ -477,6 +484,10 @@ func (s *Server) userAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.change(w, r, back, "Enable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "active"}))
+	case "roles":
+		roles := formRoles(r)
+		s.change(w, r, back, "Roles of "+u.GetLogin()+": "+dash(strings.Join(roles, ", ")),
+			"Without a role, the user has only the own devices.", admin.Op(&raftv1.SetUserRoles{UserId: u.GetId(), Roles: roles}))
 	default:
 		http.NotFound(w, r)
 	}
@@ -569,4 +580,36 @@ func listInput(v string) []string {
 		return nil
 	}
 	return strings.Fields(strings.ReplaceAll(v, ",", " "))
+}
+
+// userRoles are the roles of a user (plans/13), in the order of the forms.
+var userRoles = []string{"owner", "admin", "approver", "viewer", "monitor"}
+
+// formRoles are the checked roles of a form.
+func formRoles(r *http.Request) []string {
+	var out []string
+	for _, role := range userRoles {
+		if r.PostFormValue("role-"+role) != "" {
+			out = append(out, role)
+		}
+	}
+	return out
+}
+
+// userCreate adds a user (as magrathea admin user create); the invitation is a join token for the user.
+func (s *Server) userCreate(w http.ResponseWriter, r *http.Request) {
+	const back = "/users"
+	login := strings.TrimSpace(r.PostFormValue("login"))
+	if login == "" {
+		redirect(w, r, back, "A user needs a login; nothing changed.")
+		return
+	}
+	id, err := s.b.NewID(ids.User)
+	if err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	s.change(w, r, back, "Add the user "+login, "Then invite the user: Profiles and tokens, a join token for the user.",
+		admin.Op(&raftv1.CreateUser{Id: id, Login: login, DisplayName: strings.TrimSpace(r.PostFormValue("name")),
+			Roles: formRoles(r)}))
 }

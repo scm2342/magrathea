@@ -243,3 +243,33 @@ func TestProfilesPage(t *testing.T) {
 		}
 	}
 }
+
+// TestUsersPage (release 0.16): add a user with roles; set the roles of a user (the form has the current roles).
+func TestUsersPage(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	body := e.req("GET", "/users", nil, nil).Body.String()
+	for _, want := range []string{"Add a user", `name="role-owner" checked`, `/users/usr_bob/roles`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the users page has no %q", want)
+		}
+	}
+	e.apply(e.req("POST", "/users", url.Values{"login": {"carol"}, "name": {"Carol"}, "role-approver": {"on"},
+		"role-viewer": {"on"}}, nil))
+	if op := e.f.lastOp().GetCreateUser(); op.GetId() != "usr_new" || op.GetLogin() != "carol" || op.GetDisplayName() != "Carol" ||
+		strings.Join(op.GetRoles(), ",") != "approver,viewer" {
+		t.Fatalf("add: %v", e.f.lastOp())
+	}
+	if w := e.req("POST", "/users", url.Values{"login": {" "}}, nil); !strings.Contains(w.Header().Get("Location"), "nothing+changed") {
+		t.Error("a user without a login")
+	}
+	e.apply(e.req("POST", "/users/usr_bob/roles", url.Values{"role-admin": {"on"}}, nil))
+	if op := e.f.lastOp().GetSetUserRoles(); op.GetUserId() != "usr_bob" || strings.Join(op.GetRoles(), ",") != "admin" {
+		t.Fatalf("roles: %v", e.f.lastOp())
+	}
+	e.apply(e.req("POST", "/users/usr_bob/roles", url.Values{}, nil))
+	if op := e.f.lastOp().GetSetUserRoles(); len(op.GetRoles()) != 0 {
+		t.Fatalf("no roles: %v", e.f.lastOp())
+	}
+}
