@@ -22,7 +22,8 @@ const auditSpan = 24 * time.Hour
 // adminTabs are the pages for the roles that can read the network, in the order of the TUI (plans/20).
 var adminTabs = []tabLink{
 	{Name: "Devices", Path: "/devices"}, {Name: "Users", Path: "/users"}, {Name: "Groups", Path: "/groups"},
-	{Name: "Policy", Path: "/policy"}, {Name: "Certificates", Path: "/certificates"}, {Name: "Audit", Path: "/audit"},
+	{Name: "Policy", Path: "/policy"}, {Name: "DNS", Path: "/dns"}, {Name: "Certificates", Path: "/certificates"},
+	{Name: "Audit", Path: "/audit"},
 	{Name: "Changes", Path: "/changes"},
 }
 
@@ -36,6 +37,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /users/{id}/{action}", s.userAction)
 	mux.HandleFunc("POST /groups/{id}/users", s.groupUsers)
 	s.changeRoutes(mux)
+	s.networkRoutes(mux)
 }
 
 // lists is the data of the admin pages: the devices and the proposals always (for the badge), the rest for the
@@ -46,6 +48,8 @@ type lists struct {
 	users   []*apiv1.User
 	groups  []*apiv1.Group
 	audit   []*apiv1.AuditEvent
+	zone    string
+	dns     []*apiv1.DNSRecord
 }
 
 // fetch gets the data of a page. It asks only for what the page needs.
@@ -81,6 +85,8 @@ func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
 		case "audit":
 			l.audit, err = s.b.AuditEvents(ctx, s.o.Now().Add(-auditSpan))
 			note("audit", err)
+		default:
+			note(page, s.fetchNetwork(ctx, page, l))
 		}
 		return errors.Join(errs...)
 	})
@@ -126,6 +132,7 @@ type listView struct {
 	Rows    []listRow
 	Empty   string
 	Groups  []string // the names of the groups (for the forms of the server nodes)
+	Intro   string   // a line above the list (for example the zone of the DNS records)
 }
 
 type listRow struct {
@@ -222,6 +229,8 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 			v.Rows = append(v.Rows, listRow{ID: d.GetId(), Cells: []string{d.GetName(), stateName(d.GetState()), until, rest},
 				Class: class, Details: details(d)})
 		}
+	default:
+		s.networkRows(page, l, v)
 	case "audit":
 		v.Columns, v.Empty = []string{"Time", "Action", "Actor", "Target"}, "No events in the last 24 hours."
 		events := slices.Clone(l.audit)

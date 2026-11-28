@@ -2,6 +2,8 @@
 {{template "flash" .}}
 {{with .Page}}
 <h1>{{$.Title}}</h1>
+{{if .Intro}}<p>{{.Intro}}</p>{{end}}
+{{template "create" .}}
 <form method="get" action="{{base}}/{{.Page}}" class="inline filter">
   <label>Filter <input type="search" name="q" value="{{.Query}}"></label>
   <button type="submit" class="secondary">Filter</button>
@@ -31,6 +33,8 @@
   {{else if eq .Kind "user"}}
     {{if eq .State "disabled"}}<form method="post" action="{{base}}/users/{{.ID}}/enable"><button type="submit">Enable</button></form>
     {{else}}<form method="post" action="{{base}}/users/{{.ID}}/disable"><button type="submit" class="danger">Disable</button></form>{{end}}
+  {{else if eq .Kind "dns"}}
+    <form method="post" action="{{base}}/dns/{{.ID}}/remove"><button type="submit" class="danger">Remove</button></form>
   {{else if eq .Kind "group"}}
     <form method="post" action="{{base}}/groups/{{.ID}}/users" class="inline"><label>Users (logins, separated by spaces; - for none) <input name="users" value="{{.Value}}"></label><button type="submit">Set the users</button></form>
   {{end}}
@@ -45,5 +49,19 @@
 {{if $groups}}<datalist id="groups">{{range $groups}}<option value="{{.}}">{{end}}</datalist>{{end}}
 {{else}}<p class="dim">{{if .Query}}No rows match the filter.{{else}}{{.Empty}}{{end}}</p>{{end}}
 <p class="dim">Each action shows the review first. The server checks each change again.</p>
+{{end}}
+{{end}}
+
+{{define "create"}}
+{{if eq .Page "dns"}}
+<details class="create"><summary>Add a record</summary>
+<form method="post" action="{{base}}/dns" class="panel">
+  <label>Name (relative to the zone) <input name="name" required></label>
+  <label>Type <select name="type"><option>A</option><option>AAAA</option><option>CNAME</option></select></label>
+  <label>Value (an address, or the target name of a CNAME) <input name="value" required></label>
+  <label>TTL (seconds) <input name="ttl" value="300" inputmode="numeric"></label>
+  <button type="submit">Add</button>
+</form>
+</details>
 {{end}}
 {{end}}

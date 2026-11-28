@@ -72,6 +72,9 @@ It has the views and the actions of the TUI:
 - **Changes**: "Review" shows the effects, the operations and the approvals of a proposal; "Approve" and "Reject"
   show the review page first. With the step-up policy `webauthn`, the review page shows "Approve with a passkey".
 - **Account**: register and remove passkeys (refer to [Your account](user/account.md#passkeys)).
+- From release 0.16, the daily admin work of the CLI (plans/29):
+  - **DNS**: the admin records of the overlay zone; "Add a record" (A, AAAA or CNAME) and "Remove", as `magrathea
+    admin dns record` (refer to [Overlay DNS](admin/dns.md)).
 
 Protections: the link that `magrathea gui` prints (and gives to the browser) contains a secret that is valid once
 and for 60 seconds; the browser changes it into a cookie for this browser session. The pages are below a random

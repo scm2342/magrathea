@@ -69,6 +69,10 @@ type Backend interface {
 	// proposal of this user, plans/22).
 	JoinTexts(ctx context.Context, d *admin.Decoded) map[string]string
 
+	// The daily admin pages (0.16, plans/29, question 157).
+	NewID(prefix string) (string, error)
+	DNSRecords(ctx context.Context) (string, []*apiv1.DNSRecord, error)
+
 	// Passkeys (0.12, plans/29).
 	BeginWebAuthn(ctx context.Context, kind, login, origin string) ([]byte, *signv1.Signed, error)
 	LoginWebAuthn(ctx context.Context, challenge *signv1.Signed, response []byte) error
