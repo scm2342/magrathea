@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"flag"
 	"reflect"
 	"regexp"
 	"sort"
@@ -252,5 +253,39 @@ func TestExec(t *testing.T) {
 		if code != c.code || !strings.Contains(out.String()+errb.String(), c.out) {
 			t.Errorf("%q: code %d, output %q %q", c.args, code, out.String(), errb.String())
 		}
+	}
+}
+
+// TestLeafWithSubcommand: a command with its own work and a subcommand (admin backup and admin backup recipients):
+// the word of the subcommand runs the subcommand, not the work of the command.
+func TestLeafWithSubcommand(t *testing.T) {
+	var ran []string
+	parent := clientLeaf("backup", "test", "usage\n", nil, func(fs *flag.FlagSet, _ *clientCtx, _ cmdIO) func() error {
+		return func() error {
+			if fs.NArg() != 0 {
+				return errUsage
+			}
+			ran = append(ran, "backup")
+			return nil
+		}
+	})
+	parent.subs = append(parent.subs, clientLeaf("recipients", "test", "usage\n", nil,
+		func(fs *flag.FlagSet, _ *clientCtx, _ cmdIO) func() error {
+			return func() error { ran = append(ran, "recipients "+strings.Join(fs.Args(), " ")); return nil }
+		}))
+	root := &command{name: "x", subs: []*command{parent}}
+	var out, errb bytes.Buffer
+	x := cmdIO{stdout: &out, stderr: &errb}
+	if code := root.exec("x", []string{"backup", "recipients", "age1a", "age1b"}, x); code != 0 {
+		t.Fatalf("code %d: %s", code, errb.String())
+	}
+	if code := root.exec("x", []string{"backup"}, x); code != 0 {
+		t.Fatalf("code %d: %s", code, errb.String())
+	}
+	if code := root.exec("x", []string{"backup", "other"}, x); code != 2 {
+		t.Errorf("an unknown word: code %d", code)
+	}
+	if got := strings.Join(ran, ", "); got != "recipients age1a age1b, backup" {
+		t.Errorf("ran %q", got)
 	}
 }

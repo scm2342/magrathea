@@ -200,9 +200,16 @@ func (st *clientCtx) done() {
 // is printed with the prefix (exit code 1).
 func clientLeaf(name, prefix, usage string, st *clientCtx,
 	setup func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error) *command {
-	return leaf(name, func(fs *flag.FlagSet, x cmdIO) func() int {
+	var c *command
+	c = leaf(name, func(fs *flag.FlagSet, x cmdIO) func() int {
 		run := setup(fs, st, x)
 		return func() int {
+			// The word of a subcommand (admin backup recipients): the subcommand runs, not the work of c.
+			if a := fs.Args(); len(a) > 0 {
+				if sub := c.sub(a[0]); sub != nil && sub.runs() {
+					return next
+				}
+			}
 			err := run()
 			if errors.Is(err, errUsage) {
 				fmt.Fprint(x.stderr, usage)
@@ -215,4 +222,5 @@ func clientLeaf(name, prefix, usage string, st *clientCtx,
 			return 0
 		}
 	})
+	return c
 }
