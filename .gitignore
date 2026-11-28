@@ -11,3 +11,6 @@
 /magrathea
 /third_party/nebula
 /assessment/
+
+# Python bytecode (docs/logo/build.py, docs/presentation/build.py)
+__pycache__/
