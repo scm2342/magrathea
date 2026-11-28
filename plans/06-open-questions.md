@@ -562,3 +562,16 @@ with the context.
      admin functions in the web GUI in 0.16 and the plan 29 functions in 0.17 (this moves the decision of question 157);
      (b) after 0.15 (web GUI) as 0.16; (c) in 0.14 (0.14 comes later). Recommendation: (a): the migration waits for
      these items, and 0.14 stays the release of the security review.
+174. The ratchet for the devices (23): today the feature gate counts only the server nodes (a feature opens when each
+     active node reports it), and the servers make the old formats for old agents too (for example the signature of
+     the manifest with the node key for the agents before release 0.14; release 0.15 removes it, because no network
+     is in use yet). After the first public release, such formats never go. (a) The server nodes
+     stay as today (all nodes; a node without a feature stops at its first entry); the agents report their features
+     too, and a device feature opens after a quota of the active devices (default 90 %), a notice (`magrathea
+     status`, the GUI and the app on the old devices, an alert to the admins) and a grace period (default 10 days;
+     both settings of the network); then the servers stop the old format, and the old devices drop out until they
+     update; (b) (a), and also for the nodes: the gate opens after the notice when a quorum of the voters has it (the
+     other nodes stop until their upgrade); (c) as today. Recommendation: (a), in release 0.16 or with the first device
+     feature that needs it; it needs the update of the agent (question 18). The
+     report of a device comes from the client (ADR-0014): a lying device breaks only itself, but many enrolled
+     devices could reach the quota early; the admin sets the quota and the grace period.
