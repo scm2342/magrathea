@@ -38,6 +38,7 @@ type nebulaConfig = nebulacfg.Config
 type nodeInfo struct {
 	id, ip4   string
 	endpoints []string
+	relay     bool // a Nebula relay (ADR-0051)
 }
 
 // config returns the snapshot at the current applied index. It compiles only when the index changed.
@@ -113,19 +114,26 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 
 	// Nodes: the lighthouses of Phase 1.
 	var nodes []nodeInfo
-	rows, err := q.QueryContext(ctx, `SELECT id, ip4 FROM nodes WHERE state = 'active' ORDER BY id`)
+	rows, err := q.QueryContext(ctx, `SELECT id, ip4, relay FROM nodes WHERE state = 'active' ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var ni nodeInfo
-		if err := rows.Scan(&ni.id, &ni.ip4); err != nil {
+		if err := rows.Scan(&ni.id, &ni.ip4, &ni.relay); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		nodes = append(nodes, ni)
 	}
 	rows.Close()
+	// The relays (ADR-0051): the overlay addresses of the nodes that the admin selected.
+	var relays []string
+	for _, n := range nodes {
+		if n.relay {
+			relays = append(relays, n.ip4)
+		}
+	}
 	for i := range nodes {
 		eps, err := column(ctx, q, `SELECT endpoint FROM node_endpoints WHERE node_id = ? ORDER BY endpoint`, nodes[i].id)
 		if err != nil {
@@ -195,6 +203,11 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 		if h.Server {
 			c.Lighthouse.AmLighthouse = true
 			c.Listen.Host, c.Listen.Port = "[::]", nodePort(nodes, h.ID)
+			for _, node := range nodes {
+				if node.id == h.ID && node.relay {
+					c.Relay = &nebulacfg.Relay{AmRelay: true, UseRelays: true}
+				}
+			}
 			// The other nodes (plans/23): the nodes reach each other through Nebula (Raft, forwarding).
 			for _, node := range nodes {
 				if node.id != h.ID {
@@ -206,6 +219,10 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 			for _, node := range nodes {
 				c.StaticHostMap[node.ip4] = node.endpoints
 				c.Lighthouse.Hosts = append(c.Lighthouse.Hosts, node.ip4)
+			}
+			// The device uses the relays, and others reach it through them (Nebula: the relays of the target).
+			if len(relays) > 0 {
+				c.Relay = &nebulacfg.Relay{Relays: relays, UseRelays: true}
 			}
 		}
 		yml, err := yaml.Marshal(c)

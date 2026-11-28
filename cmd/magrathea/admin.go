@@ -35,6 +35,7 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   node list                           the server nodes, their role, Raft membership and groups
   node groups <node> [<group> …]      the groups of a server node (the complete list; plan 26)
   node strict-outbound <node> on|off  outbound rules of the node only to the hosts that accept it (plan 26)
+  node relay <node> on|off            the node is a Nebula relay for the devices (ADR-0051; on: high)
   node routing on|off                 server nodes can be gateways and exit nodes (plan 27; on: critical)
   root set -new-root-pub <MGK1:…> [-new-root-key <file>] [-root-key <file> | -root-detached]
                                       a new offline root (critical; magrathea root init makes it): the old root
@@ -233,6 +234,7 @@ func adminLeaves() []adminLeaf {
 		{path: "node rotate-keys", setup: adminNodePromote},
 		{path: "node groups", setup: adminNodeGroups},
 		{path: "node strict-outbound", setup: adminNodeStrictOutbound},
+		{path: "node relay", setup: adminNodeRelay},
 		{path: "node routing", setup: adminNodeRouting, words: onOff},
 		{path: "node config-agreement", setup: adminNodeConfigAgreement, words: onOff},
 		{path: "root set", setup: adminRootSet},
@@ -902,6 +904,23 @@ func adminNodeRouting(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 	}
 }
 
+// adminNodeRelay is admin node relay (ADR-0051).
+func adminNodeRelay(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			args := fs.Args()
+			if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
+				return errUsage
+			}
+			id, err := nodeID(st.ctx, st.c, args[0])
+			if err != nil {
+				return err
+			}
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(&raftv1.SetNodeRelay{NodeId: id, Relay: args[1] == "on"})))
+		}
+	}
+}
+
 // adminNodeStrictOutbound is admin node strict-outbound.
 func adminNodeStrictOutbound(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
@@ -1004,6 +1023,9 @@ func adminNodeList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 				strict := ""
 				if n.GetStrictOutbound() {
 					strict = "  strict outbound"
+				}
+				if n.GetRelay() {
+					strict += "  relay"
 				}
 				// The CAs (ADR-0047): the current one, the next one during a rotation, a new one that waits.
 				ca := "CA until " + msDate(n.GetCaNotAfterMs())

@@ -44,10 +44,16 @@ Release 0.15 closes them; the admin functions in the web GUI move to 0.16, the f
 
 ## Steps
 
-- [ ] 166 relays (ADR-0051): the operation, `nebulacfg` (the new keys, the checks), the configuration of the nodes
+- [x] 166 relays (ADR-0051): the operation, `nebulacfg` (the new keys, the checks), the configuration of the nodes
   and the devices, the client setting; a VM test where two clients behind NAT without hole punching reach each
   other only through the relay, and a test that a node can not put another relay into the configuration of a
-  device.
+  device. Done: operation 48 `SetNodeRelay` (on: high; off: medium, devices behind NAT can lose their connection),
+  migration 25 (`nodes.relay`), `admin node relay <node> on|off` and "relay" in `node list`; the compiler gives
+  `am_relay` to the relays and `relay.relays` with `use_relays` to the devices (no section without a relay); the
+  agent accepts only relays that are its lighthouses (the server nodes; TestRelays) and no `am_relay`; the client
+  setting `relay.use` (`on`/`off`, rule `advanced`); the VM test `relay` (two NAT routers pass UDP only to the node:
+  no tunnel without the relay, a relayed tunnel with it). The web GUI, the TUI and MCP get the switch with the admin
+  functions of the web GUI (0.16).
 - [ ] The VM test of a gateway and an exit node on one host.
 - [ ] 168 stable addresses (both ways).
 - [ ] 169 the route that is a local network (first the VM test).

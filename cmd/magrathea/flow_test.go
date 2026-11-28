@@ -183,6 +183,15 @@ func TestCLIFlow(t *testing.T) {
 	if out := adm("node", "list"); strings.Contains(out, "strict outbound") {
 		t.Errorf("node list after strict-outbound off:\n%s", out)
 	}
+	// A relay (ADR-0051).
+	adm("node", "relay", "n1", "on")
+	if out := adm("node", "list"); !strings.Contains(out, "  relay") {
+		t.Errorf("node list after relay on:\n%s", out)
+	}
+	adm("node", "relay", "n1", "off")
+	if out := adm("node", "list"); strings.Contains(out, "relay") {
+		t.Errorf("node list after relay off:\n%s", out)
+	}
 	// Rename (plan 26): a name of a server node is not free.
 	adm("device", "rename", "db", "db-1")
 	adm("device", "rename", "db-1", "db")

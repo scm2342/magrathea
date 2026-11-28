@@ -133,3 +133,28 @@ func TestWriteFileAtomicConcurrent(t *testing.T) {
 		t.Errorf("temporary files left: %v", left)
 	}
 }
+
+// TestCompleteNoRelays (ADR-0051): the client setting relay.use off: the device does not use the relays, and others
+// do not reach it through them.
+func TestCompleteNoRelays(t *testing.T) {
+	server := []byte("relay:\n  relays:\n    - 10.87.0.1\n  use_relays: true\n")
+	l := Local{CA: "/c", Cert: "/h", Key: "/k", ControlSocket: "/s"}
+	out, err := Complete(server, l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "use_relays: true") || !strings.Contains(string(out), "10.87.0.1") {
+		t.Fatalf("relays of the server missing:\n%s", out)
+	}
+	l.NoRelays = true
+	if out, err = Complete(server, l); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "use_relays: false") || strings.Contains(string(out), "10.87.0.1") {
+		t.Errorf("relay.use off:\n%s", out)
+	}
+	// Without a relay section of the server: the device does not use relays either (Nebula's default is true).
+	if out, err = Complete([]byte("listen:\n  host: '[::]'\n"), l); err != nil || !strings.Contains(string(out), "use_relays: false") {
+		t.Errorf("relay.use off without relays: %v\n%s", err, out)
+	}
+}

@@ -190,6 +190,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.15 (ADR-0051): relays on the server nodes that the admin selects.
+        relay = pkgs.testers.runNixOSTest (
+          import ./tests/relay.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.14 (ADR-0046, ADR-0050): the restore of a lost network from an encrypted backup.
         restore = pkgs.testers.runNixOSTest (
           import ./tests/restore.nix {

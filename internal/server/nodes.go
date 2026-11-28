@@ -93,7 +93,7 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 		api[n.GetId()], cas[n.GetId()] = n.GetApiEndpoints(), n
 	}
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT n.id, n.name, n.role, n.ip4, coalesce(v.binary_version, ''), n.credentials = 1,
-			n.strict_outbound = 1
+			n.strict_outbound = 1, n.relay = 1
 		FROM nodes n LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.state = 'active' ORDER BY n.name`)
 	if err != nil {
 		return nil, err
@@ -101,7 +101,8 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 	defer rows.Close()
 	for rows.Next() {
 		n := &apiv1.ServerNode{}
-		if err := rows.Scan(&n.Id, &n.Name, &n.Role, &n.Ip4, &n.Version, &n.Credentials, &n.StrictOutbound); err != nil {
+		if err := rows.Scan(&n.Id, &n.Name, &n.Role, &n.Ip4, &n.Version, &n.Credentials, &n.StrictOutbound,
+			&n.Relay); err != nil {
 			return nil, err
 		}
 		switch voter, ok := servers[n.GetId()]; {

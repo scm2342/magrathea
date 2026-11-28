@@ -425,7 +425,7 @@ CREATE TABLE nodes (
 			tls_spki_hash BLOB NOT NULL CHECK (length(tls_spki_hash) = 32),
 			credentials   INTEGER NOT NULL CHECK (credentials IN (0, 1)),
 			state         TEXT NOT NULL CHECK (state IN ('active', 'removed')),
-			created_ms    INTEGER NOT NULL, credential_share_pubkey BLOB CHECK (length(credential_share_pubkey) = 32), strict_outbound INTEGER NOT NULL DEFAULT 0 CHECK (strict_outbound IN (0, 1)),
+			created_ms    INTEGER NOT NULL, credential_share_pubkey BLOB CHECK (length(credential_share_pubkey) = 32), strict_outbound INTEGER NOT NULL DEFAULT 0 CHECK (strict_outbound IN (0, 1)), relay INTEGER NOT NULL DEFAULT 0 CHECK (relay IN (0, 1)),
 			UNIQUE (network_id, name)
 		) STRICT;
 

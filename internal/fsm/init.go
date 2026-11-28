@@ -143,7 +143,8 @@ func applyInitNetwork(ctx context.Context, a *apply) error {
 	stmts := []stmt{
 		{`INSERT INTO networks (id, name, cidr4, cidr6, dns_zone, cert_version, created_ms) VALUES (?, ?, ?, ?, ?, 2, ?)`,
 			[]any{netID, p.GetName(), p4.String(), p6.String(), p.GetDnsZone(), now}},
-		{`INSERT INTO nodes VALUES (?, ?, ?, 'voter', ?, ?, ?, ?, 1, 'active', ?, NULL, 0)`,
+		{`INSERT INTO nodes (id, network_id, name, role, ip4, ip6, api_pubkey, tls_spki_hash, credentials, state, created_ms, credential_share_pubkey, strict_outbound)
+			VALUES (?, ?, ?, 'voter', ?, ?, ?, ?, 1, 'active', ?, NULL, 0)`,
 			[]any{node.GetId(), netID, node.GetName(), ip4.String(), ip6.String(), node.GetApiPubkey(),
 				node.GetTlsSpkiHash(), now}},
 		{`INSERT INTO ip_allocations VALUES (?, 1, NULL, ?, NULL)`, []any{netID, node.GetId()}},

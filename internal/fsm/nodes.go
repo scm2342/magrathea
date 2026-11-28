@@ -151,7 +151,8 @@ func insertNode(ctx context.Context, a *apply, net *network, req *signv1.NodeJoi
 	}
 	stmts := []stmt{
 		// A voter is a credential node by default (plans/07); it gets the credential key from a credential node.
-		{`INSERT INTO nodes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 0)`, []any{req.GetNodeId(), net.id, req.GetName(),
+		{`INSERT INTO nodes (id, network_id, name, role, ip4, ip6, api_pubkey, tls_spki_hash, credentials, state, created_ms, credential_share_pubkey, strict_outbound)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 0)`, []any{req.GetNodeId(), net.id, req.GetName(),
 			role, ip4.String(), ip6.String(), req.GetApiPubkey(), req.GetTlsSpkiHash(), credentials, now,
 			req.GetCredentialSharePubkey()}},
 		{`INSERT INTO ip_allocations VALUES (?, ?, NULL, ?, NULL)`, []any{net.id, host, req.GetNodeId()}},

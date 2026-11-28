@@ -238,6 +238,13 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			}
 		case *raftv1.Operation_SetSetting:
 			r = settingRisk(v.SetSetting)
+		case *raftv1.Operation_SetNodeRelay:
+			// on: the node carries the traffic of devices and sees who talks to whom; off: devices behind NAT
+			// can lose their connection (ADR-0051).
+			r = RiskMedium
+			if v.SetNodeRelay.GetRelay() {
+				r = RiskHigh
+			}
 		case *raftv1.Operation_SetBackupRecipients:
 			r = RiskCritical // the holder of a recipient key can read the whole state (ADR-0046)
 		case *raftv1.Operation_RequestNodeKeys, *raftv1.Operation_ApproveNodeKeys:

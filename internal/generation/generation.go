@@ -256,6 +256,8 @@ type Local struct {
 	MTU          int
 	RemoveRoutes []string
 	Additional   []Route
+	// NoRelays: the client setting relay.use off (ADR-0051): no relays of the server, and use_relays false.
+	NoRelays bool
 }
 
 // Route is an additional unsafe route.
@@ -298,6 +300,11 @@ func Complete(serverYAML []byte, l Local) ([]byte, error) {
 	}
 	if l.MTU > 0 {
 		section("tun")["mtu"] = l.MTU
+	}
+	if l.NoRelays {
+		relay := section("relay")
+		delete(relay, "relays")
+		relay["use_relays"] = false
 	}
 	if len(l.RemoveRoutes) > 0 || len(l.Additional) > 0 {
 		tun := section("tun")

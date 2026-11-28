@@ -169,6 +169,7 @@ message Operation {
     RequestNodeKeys request_node_keys = 45; // release 0.14 (F11c, ADR-0048): a node makes new keys
     ApproveNodeKeys approve_node_keys = 46; // release 0.14 (F11c, ADR-0048): the offline root signs new keys
     SetBackupRecipients set_backup_recipients = 47; // release 0.14 (ADR-0046): the age recipients of the backups
+    SetNodeRelay set_node_relay = 48; // release 0.15 (ADR-0051): a server node as a relay
   }
 }
 
@@ -459,6 +460,12 @@ message SetNodeRouting {
 message SetNodeStrictOutbound {
   string node_id = 1;
   bool strict = 2;
+}
+
+// A server node as a Nebula relay (ADR-0051, question 166): it gets am_relay, and the devices use it.
+message SetNodeRelay {
+  string node_id = 1;
+  bool relay = 2;
 }
 
 // One client setting of a layer (plans/10, plans/24, ADR-0017): its value and/or its override rule. Without a value

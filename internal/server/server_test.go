@@ -38,6 +38,7 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/manifest"
+	"github.com/scm2342/magrathea/internal/nebulacfg"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/raftnode"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -689,6 +690,8 @@ func op(m proto.Message) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeGroups{SetNodeGroups: v}}
 	case *raftv1.SetNodeRouting:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeRouting{SetNodeRouting: v}}
+	case *raftv1.SetNodeRelay:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeRelay{SetNodeRelay: v}}
 	case *raftv1.PutRoute:
 		return &raftv1.Operation{Op: &raftv1.Operation_PutRoute{PutRoute: v}}
 	case *raftv1.PutExitNode:
@@ -1929,5 +1932,51 @@ func TestUnmanagedBlocklist(t *testing.T) {
 	}
 	if !blocked(second) {
 		t.Fatal("a certificate with a removed group is not blocked")
+	}
+}
+
+// TestRelayConfig (ADR-0051, question 166): a server node that the admin selects is a relay (am_relay); the devices
+// use it (relays, use_relays) and accept it (a lighthouse). Without a relay, the configurations have no relay
+// section.
+func TestRelayConfig(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	node := e.srv.cfg.NodeID
+	configs := func() (*nebulacfg.Config, *nebulacfg.Config) {
+		t.Helper()
+		snap, err := e.srv.config(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, err := nebulacfg.Parse(snap.bundles[node].GetNebulaConfig())
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := nebulacfg.Parse(snap.bundles[laptop.id].GetNebulaConfig())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := d.CheckDevice(); err != nil {
+			t.Fatalf("the device refuses its configuration: %v", err)
+		}
+		return n, d
+	}
+	if n, d := configs(); n.Relay != nil || d.Relay != nil {
+		t.Fatalf("relay sections without a relay: %+v %+v", n.Relay, d.Relay)
+	}
+	if res := e.changeSet(laptop, op(&raftv1.SetNodeRelay{NodeId: node, Relay: true})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	n, d := configs()
+	if n.Relay == nil || !n.Relay.AmRelay || len(n.Relay.Relays) != 0 {
+		t.Errorf("node: %+v", n.Relay)
+	}
+	if d.Relay == nil || !d.Relay.UseRelays || d.Relay.AmRelay || len(d.Relay.Relays) != 1 ||
+		d.Relay.Relays[0] != d.Lighthouse.Hosts[0] {
+		t.Errorf("device: %+v (lighthouses %v)", d.Relay, d.Lighthouse.Hosts)
 	}
 }

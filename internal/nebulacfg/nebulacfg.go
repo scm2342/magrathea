@@ -46,8 +46,17 @@ type Config struct {
 		Punch   bool `yaml:"punch"`
 		Respond bool `yaml:"respond"`
 	} `yaml:"punchy"`
-	Tun      *policy.Tun     `yaml:"tun,omitempty"` // the routes that the host can use (plans/24)
+	Tun      *policy.Tun     `yaml:"tun,omitempty"`   // the routes that the host can use (plans/24)
+	Relay    *Relay          `yaml:"relay,omitempty"` // ADR-0051; nil: no relays in the network
 	Firewall policy.Firewall `yaml:"firewall"`
+}
+
+// Relay is the relay section of Nebula (ADR-0051): a server node that the admin selects is a relay (AmRelay); a
+// device uses these nodes (Relays: their overlay addresses, also the relays through which others reach it).
+type Relay struct {
+	Relays    []string `yaml:"relays,omitempty"`
+	AmRelay   bool     `yaml:"am_relay,omitempty"`
+	UseRelays bool     `yaml:"use_relays"`
 }
 
 // Marshal returns the YAML of c.
@@ -108,6 +117,26 @@ func (c *Config) CheckDevice() error {
 			if err := checkRule(r); err != nil {
 				return fmt.Errorf("firewall rule %s: %w", r, err)
 			}
+		}
+	}
+	if r := c.Relay; r != nil {
+		// A device is no relay, and it uses only server nodes (its lighthouses) as relays: a node can not send
+		// the traffic of a device through another host (ADR-0051).
+		if r.AmRelay {
+			return errors.New("a device is not a relay")
+		}
+		seen := map[string]bool{}
+		for _, ip := range r.Relays {
+			if _, err := netip.ParseAddr(ip); err != nil {
+				return fmt.Errorf("relay %q is not an address", ip)
+			}
+			if !slices.Contains(c.Lighthouse.Hosts, ip) {
+				return fmt.Errorf("relay %s is not a server node of the network", ip)
+			}
+			if seen[ip] {
+				return fmt.Errorf("relay %s twice", ip)
+			}
+			seen[ip] = true
 		}
 	}
 	if c.Tun != nil {

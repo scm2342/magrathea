@@ -323,3 +323,21 @@ A server node is not a device, but it can be in the policy: `node:<name>`, or gr
 (`magrathea admin node groups n1 services`). Refer to [Policy](policy.md#server-nodes-in-the-policy). The host of a
 server node also resolves the overlay zone ([Overlay DNS](dns.md)), and a server node can be a gateway or an exit
 node ([Routing](routing.md#a-server-node-as-a-gateway-or-an-exit-node)).
+
+## Relays
+
+From release 0.15 (ADR-0051), a server node can be a Nebula relay. Two devices behind NAT that can not make a
+direct tunnel (for example a phone behind a carrier NAT and a host behind a home router) then connect through the
+relay. The relay forwards only encrypted packets, but it carries the traffic and sees which devices talk to each
+other. Thus, no node is a relay by default; select the nodes:
+
+```sh
+magrathea admin node relay n1 on     # risk high; off: medium (devices behind NAT can lose their connection)
+magrathea admin node list            # "relay" after the groups
+```
+
+The devices get the relays in their configuration and use them when a direct tunnel is not possible. A device
+accepts only server nodes of the network as relays. The client setting `relay.use off` (rule `advanced`) stops the
+use on one device: the device does not use the relays, and the other devices do not reach it through them
+([Client settings](client-settings.md)). The VM test `relay` tests two clients behind NAT routers that block a
+direct tunnel.

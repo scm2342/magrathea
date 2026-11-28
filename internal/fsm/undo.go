@@ -134,6 +134,13 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetNodeStrictOutbound{SetNodeStrictOutbound: &raftv1.SetNodeStrictOutbound{
 			NodeId: o.SetNodeStrictOutbound.GetNodeId(), Strict: strict}}})
+	case *raftv1.Operation_SetNodeRelay:
+		var relay bool
+		if err := q.QueryRowContext(ctx, `SELECT relay FROM nodes WHERE id = ?`, o.SetNodeRelay.GetNodeId()).Scan(&relay); err != nil {
+			return nilIfMissing(err)
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetNodeRelay{SetNodeRelay: &raftv1.SetNodeRelay{
+			NodeId: o.SetNodeRelay.GetNodeId(), Relay: relay}}})
 	case *raftv1.Operation_SetNodeGroups:
 		groups, err := column(ctx, q, `SELECT group_id FROM node_groups WHERE node_id = ? ORDER BY group_id`, o.SetNodeGroups.GetNodeId())
 		if err != nil {

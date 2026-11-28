@@ -149,6 +149,8 @@ var Catalogue = []Def{
 	{Key: "exit.selection", Default: `"default"`, Rule: Simple, check: selection,
 		Doc: "the exit node in use: default (of the mode), off, or a name"},
 	{Key: "log.level", Default: `"info"`, Rule: Simple, check: oneOf("error", "warning", "info", "debug"), Doc: "the log level of Nebula"},
+	{Key: "relay.use", Default: `"on"`, Rule: Advanced, check: oneOf("on", "off"),
+		Doc: "off: this device does not use the relays of the network, and others do not reach it through them"},
 	{Key: "routes.additional", Default: `[]`, Rule: Advanced, check: list(16, true, cidrItem),
 		Doc: "networks through the exit node in use, also without the full tunnel"},
 	{Key: "routes.excluded", Default: `[]`, Rule: Advanced, check: list(16, true, cidrItem), Doc: "networks not through the exit node"},

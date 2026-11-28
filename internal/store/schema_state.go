@@ -653,6 +653,10 @@ var stateMigrations = []Migration{
 	{Version: 24, Name: "backup recipients", Up: execAll(
 		`ALTER TABLE networks ADD COLUMN backup_recipients TEXT NOT NULL DEFAULT ''`,
 	)},
+	// Release 0.15 (ADR-0051, question 166): the server nodes that are Nebula relays (off by default).
+	{Version: 25, Name: "relays", Up: execAll(
+		`ALTER TABLE nodes ADD COLUMN relay INTEGER NOT NULL DEFAULT 0 CHECK (relay IN (0, 1))`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

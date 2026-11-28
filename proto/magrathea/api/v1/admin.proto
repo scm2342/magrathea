@@ -340,6 +340,7 @@ message ServerNode {
   int64 keys_since_ms = 15;
   bool keys_requested = 16;
   magrathea.sign.v1.Signed proposed_keys = 17;
+  bool relay = 18; // a Nebula relay (ADR-0051)
 }
 
 message BackupRequest {}

@@ -2731,6 +2731,7 @@ type ServerNode struct {
 	KeysSinceMs   int64      `protobuf:"varint,15,opt,name=keys_since_ms,json=keysSinceMs,proto3" json:"keys_since_ms,omitempty"`
 	KeysRequested bool       `protobuf:"varint,16,opt,name=keys_requested,json=keysRequested,proto3" json:"keys_requested,omitempty"`
 	ProposedKeys  *v1.Signed `protobuf:"bytes,17,opt,name=proposed_keys,json=proposedKeys,proto3" json:"proposed_keys,omitempty"`
+	Relay         bool       `protobuf:"varint,18,opt,name=relay,proto3" json:"relay,omitempty"` // a Nebula relay (ADR-0051)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2882,6 +2883,13 @@ func (x *ServerNode) GetProposedKeys() *v1.Signed {
 		return x.ProposedKeys
 	}
 	return nil
+}
+
+func (x *ServerNode) GetRelay() bool {
+	if x != nil {
+		return x.Relay
+	}
+	return false
 }
 
 type BackupRequest struct {
@@ -3702,7 +3710,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\rinbound_rules\x18\x03 \x03(\tR\finboundRules\x12%\n" +
 	"\x0eoutbound_rules\x18\x04 \x03(\tR\routboundRules\x12?\n" +
 	"\fpolicy_lines\x18\x05 \x03(\v2\x1c.magrathea.api.v1.PolicyLineR\vpolicyLines\x12\x1a\n" +
-	"\brevision\x18\x06 \x01(\x04R\brevision\"\xa7\x04\n" +
+	"\brevision\x18\x06 \x01(\x04R\brevision\"\xbd\x04\n" +
 	"\n" +
 	"ServerNode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -3723,7 +3731,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"proposedCa\x12\"\n" +
 	"\rkeys_since_ms\x18\x0f \x01(\x03R\vkeysSinceMs\x12%\n" +
 	"\x0ekeys_requested\x18\x10 \x01(\bR\rkeysRequested\x12>\n" +
-	"\rproposed_keys\x18\x11 \x01(\v2\x19.magrathea.sign.v1.SignedR\fproposedKeys\"\x0f\n" +
+	"\rproposed_keys\x18\x11 \x01(\v2\x19.magrathea.sign.v1.SignedR\fproposedKeys\x12\x14\n" +
+	"\x05relay\x18\x12 \x01(\bR\x05relay\"\x0f\n" +
 	"\rBackupRequest\"\x8b\x01\n" +
 	"\x0eBackupResponse\x12\x16\n" +
 	"\x06backup\x18\x01 \x01(\fR\x06backup\x12)\n" +

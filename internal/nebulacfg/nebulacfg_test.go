@@ -77,7 +77,10 @@ func TestRefused(t *testing.T) {
 	for _, c := range []struct{ name, from, to string }{
 		{"sshd", "punchy:", "sshd:\n  enabled: true\npunchy:"},
 		{"a key in a section", "  punch: true", "  punch: true\n  delay: 1s"},
-		{"relay", "firewall:", "relay:\n  am_relay: true\nfirewall:"},
+		{"a device as a relay", "firewall:", "relay:\n  am_relay: true\nfirewall:"},
+		{"a relay that is not a lighthouse", "firewall:", "relay:\n  relays:\n    - 10.87.0.9\n  use_relays: true\nfirewall:"},
+		{"a relay that is not an address", "firewall:", "relay:\n  relays:\n    - relay.example.com\n  use_relays: true\nfirewall:"},
+		{"a key of relay", "firewall:", "relay:\n  relays:\n    - 10.87.0.1\n  use_relays: true\n  forward: true\nfirewall:"},
 		{"a second document", "firewall:\n  outbound:", "---\nsshd:\n  enabled: true\n---\nfirewall:\n  outbound:"},
 		{"lighthouse", "am_lighthouse: false", "am_lighthouse: true"},
 		{"a listen port", "port: 0", "port: 4242"},
@@ -148,5 +151,29 @@ func TestAgreementHash(t *testing.T) {
 	}
 	if hm, _ := AgreementHash(m); string(hm) != string(ha) {
 		t.Error("the merge changed more than the blocklist")
+	}
+}
+
+// TestRelays (ADR-0051): a device uses the relays that are its lighthouses (the server nodes); it is no relay.
+func TestRelays(t *testing.T) {
+	yml := strings.Replace(base, "firewall:", "relay:\n  relays:\n    - 10.87.0.1\n  use_relays: true\nfirewall:", 1)
+	c, err := Parse([]byte(yml))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.CheckDevice(); err != nil {
+		t.Fatal(err)
+	}
+	if c.Relay == nil || !c.Relay.UseRelays || len(c.Relay.Relays) != 1 || c.Relay.AmRelay {
+		t.Fatalf("relay %+v", c.Relay)
+	}
+	out, _ := c.Marshal()
+	if !strings.Contains(string(out), "use_relays: true") || strings.Contains(string(out), "am_relay") {
+		t.Errorf("output:\n%s", out)
+	}
+	// Without relays: no section (the default of Nebula, use_relays true, has no relay to use).
+	plain, _ := Parse([]byte(base))
+	if out, _ := plain.Marshal(); strings.Contains(string(out), "relay") {
+		t.Errorf("a relay section without relays:\n%s", out)
 	}
 }

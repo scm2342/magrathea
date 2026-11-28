@@ -701,3 +701,33 @@ func TestNodeStrictOutbound(t *testing.T) {
 		t.Errorf("undo: %v", u)
 	}
 }
+
+// TestNodeRelay (ADR-0051, question 166): a server node as a relay: the gate, an unknown node, the switch in the
+// state, the undo, and the risk (on: high; off: medium, devices behind NAT can lose their connection).
+func TestNodeRelay(t *testing.T) {
+	n := newAdminNet(t)
+	var node string
+	if err := n.db.QueryRow(`SELECT id FROM nodes LIMIT 1`).Scan(&node); err != nil {
+		t.Fatal(err)
+	}
+	on := &raftv1.SetNodeRelay{NodeId: node, Relay: true}
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(on), nil)), "needs a newer Magrathea")
+	n.enableAll()
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeRelay{NodeId: "nod_nope", Relay: true}), nil)),
+		"no active server node")
+	if r := (&changeSet{}).operationsRisk([]*raftv1.Operation{{Op: &raftv1.Operation_SetNodeRelay{SetNodeRelay: on}}}); r != RiskHigh {
+		t.Errorf("risk of on: %v", r)
+	}
+	if r := (&changeSet{}).operationsRisk([]*raftv1.Operation{{Op: &raftv1.Operation_SetNodeRelay{
+		SetNodeRelay: &raftv1.SetNodeRelay{NodeId: node}}}}); r != RiskMedium {
+		t.Errorf("risk of off: %v", r)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(on), nil)))
+	var relay bool
+	if err := n.db.QueryRow(`SELECT relay FROM nodes WHERE id = ?`, node).Scan(&relay); err != nil || !relay {
+		t.Fatalf("relay %v %v", relay, err)
+	}
+	if u := n.lastUndo(); len(u) != 1 || u[0].GetSetNodeRelay().GetRelay() {
+		t.Errorf("undo: %v", u)
+	}
+}

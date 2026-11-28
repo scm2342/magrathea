@@ -25,7 +25,7 @@ func TestSettings(t *testing.T) {
 		s    *raftv1.SetSetting
 		want string
 	}{
-		{set("network", "", "relay.use", `true`, "", 0), "unknown setting"},
+		{set("network", "", "sshd.enabled", `true`, "", 0), "unknown setting"},
 		{set("network", "", "tun.mtu", `100`, "", 0), "1280 to 9000"},
 		{set("network", "", "exit.mode", "", "simple", 0), "only the admin sets it"},
 		{set("network", "", "tun.mtu", "", "maybe", 0), "rule"},

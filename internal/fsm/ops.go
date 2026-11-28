@@ -113,6 +113,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setNodeGroups(ctx, o.SetNodeGroups)
 	case *raftv1.Operation_SetNodeStrictOutbound:
 		return c.setNodeStrictOutbound(ctx, o.SetNodeStrictOutbound)
+	case *raftv1.Operation_SetNodeRelay:
+		return c.setNodeRelay(ctx, o.SetNodeRelay)
 	case *raftv1.Operation_SetNodeRouting:
 		return c.setNodeRouting(ctx, o.SetNodeRouting)
 	case *raftv1.Operation_SetAuthMethods:
@@ -646,6 +648,20 @@ func (c *changeSet) setNodeStrictOutbound(ctx context.Context, o *raftv1.SetNode
 		return reject("no active server node %q", o.GetNodeId())
 	}
 	return c.exec(ctx, `UPDATE nodes SET strict_outbound = ? WHERE id = ?`, o.GetStrict(), o.GetNodeId())
+}
+
+// setNodeRelay makes a server node a Nebula relay, or not (ADR-0051, question 166).
+func (c *changeSet) setNodeRelay(ctx context.Context, o *raftv1.SetNodeRelay) error {
+	if err := c.require(rolesAdmin, "SetNodeRelay"); err != nil {
+		return err
+	}
+	if ok, err := c.exists(ctx, `SELECT 1 FROM nodes WHERE id = ? AND network_id = ? AND state = 'active'`, o.GetNodeId(),
+		c.net.id); err != nil {
+		return err
+	} else if !ok {
+		return reject("no active server node %q", o.GetNodeId())
+	}
+	return c.exec(ctx, `UPDATE nodes SET relay = ? WHERE id = ?`, o.GetRelay(), o.GetNodeId())
 }
 
 // setDeviceState suspends, reactivates or revokes a device. Pending and quarantined devices become active only

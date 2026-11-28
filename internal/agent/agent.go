@@ -341,6 +341,7 @@ func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
 	if e := eff["tun.mtu"]; e.Source != "default" {
 		local.MTU, _ = strconv.Atoi(e.Value)
 	}
+	local.NoRelays = settings.String(eff["relay.use"].Value) == "off"
 	unused := settings.Strings(eff["routes.unused"].Value)
 	for _, r := range b.GetRoutes() {
 		if slices.Contains(unused, r.GetName()) {
