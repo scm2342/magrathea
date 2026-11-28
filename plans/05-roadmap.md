@@ -217,7 +217,7 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   `android-release`), `release-sign-android`, the emulator test in `check`, the F-Droid metadata (draft). The exit
   test on phones is open.
 
-## Release 0.15 – The migration of a plain Nebula network
+## Release 0.15 – The migration of a plain Nebula network (next)
 - Plan 31 (questions 166 to 173, ADR-0051): relays on the server nodes that the admin selects, a fixed listen port
   of a device, stable overlay addresses (replace a device; an address in the token), a route that is also a local
   network, DNS while an exit node is in use, a declarative join on NixOS, a change of the endpoints of a server node,
@@ -256,7 +256,7 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - Release 0.14 (questions 142 and 147): groups C (one compromised server node is contained), D and E (the key
   lifecycle, the audit, backup and restore), and the setting `auth.step_up.each_change` (question 141). Also
   shell completion for bash, zsh and fish (refer to 13), and the user documentation in the binary: for the AI tool
-  through MCP, and `magrathea docs` (refer to 22). Next.
+  through MCP, and `magrathea docs` (refer to 22). Done.
 
 ## Phase 7 – Optional public parts and OIDC
 - Spikes first: "Continue in app" intent URL in the main Android browsers; MCP clients with a TLS certificate that

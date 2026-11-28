@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-11-27"
+DATE = "2026-11-28"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 5, Phase 6 in part (releases 0.2–0.12), security fixes 0.13 – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 5, Phase 6 in part (releases 0.2–0.12), security fixes 0.13–0.14 – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1019,9 +1019,10 @@ add_text(s, MARGIN, BODY_TOP + Inches(4.75), W - 2 * MARGIN, Inches(0.6), [
 # 11 Security (1/2)
 s = new_slide("Security (1/2): infrastructure", "always on the agenda")
 table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Threat", "Countermeasure", "State"], [
-    ["Attacker gets access to a node / CA key", "One CA for each node; remove it from the bundle (0.6). Later: TPM/HSM.", "partly"],
+    ["Attacker gets access to a node / CA key", "One CA for each node (0.6); keys in a signer process, encrypted; CA and key rotation (0.14). Later: TPM/HSM.", "0.14 ✓"],
     ["Unauthorized node joins the cluster", "Signed cluster manifest with a version (offline root by default).", "Phase 1 ✓"],
     ["Compromised node forges admin changes", "Change sets signed by users; the FSM verifies them (ADR-0027). Snapshots: checkpoints attested by the voters (ADR-0042).", "0.13 ✓"],
+    ["One compromised node misleads devices", "Agents check a second node, a typed allowlist, freshness of the voters (ADR-0043).", "0.14 ✓"],
     ["False API caller", "Request signature with the device key, replay check, overlay source check.", "Phase 1 ✓"],
     ["Admin error or stolen admin account", "Revisions, rollback, audit, TOTP; risk classes, four-eyes, step-up (0.2); passkeys (0.12).", "0.12 ✓"],
     ["Change of the audit history", "Hash chain of the revisions.", "Phase 1 ✓"],
@@ -1319,6 +1320,27 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'Unit and fuzz tests; VM tests up-mode, gui, mcp, settings',
 ], size=13)
 
+s = new_slide('Security fixes and backup: release 0.14', 'plan 30, ADR-0043 to ADR-0050')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.14'], [
+    ['Agents', 'a second node agrees; typed allowlist; freshness of the voters'],
+    ['Entries', 'each node entry is sealed; enrollment needs a token proof'],
+    ['Root', 'offline root on the admin machine; detached signing'],
+    ['Node keys', 'CA rotation; identity and vote keys; short-lived TLS keys'],
+    ['Signer', 'the keys in a separate process, encrypted; systemd sandbox'],
+    ['Audit', 'hash chain, retention, export: syslog and OTLP'],
+    ['Backup', 'encrypted to age recipients; restore with new credentials'],
+], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT, 7: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Decisions (148–155, 162–165)',
+    'A restore needs the offline root and a majority of attestations',
+    'A restore makes new credentials: users set them again (ADR-0050)',
+    'Devices find the restored node through the manifest chain',
+    '!Also',
+    'Shell completion; magrathea docs; docs for the AI tool',
+    '!Tested',
+    'VM tests cluster (CA and key rotation) and restore',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1345,7 +1367,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – in part" if n == "6" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security fixes (plan 30): 0.13 groups A, B ✓; next: 0.14 groups C, D, E (node containment, key lifecycle, backup).",
+    "Security fixes (plan 30): 0.13 groups A, B ✓; 0.14 groups C, D, E ✓ (node containment, key lifecycle, backup).",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -1445,7 +1467,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 6, security fixes", "releases 0.2 to 0.13"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 6, security fixes", "releases 0.2 to 0.14"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1456,7 +1478,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.9: unmanaged Nebula clients behind a gate; 0.9.2–0.9.5: server nodes as participants (node:, groups, DNS,"
     " views, gateway and exit node behind a gate); groups of users",
     "0.10: the Android app: Go core (gomobile), Keystore key, VPN, DNS in the core, QR join, settings, account",
-    "0.11: the web GUI (magrathea gui); 0.12: passkeys; 0.13: the fixes of the security review",
+    "0.11: the web GUI (magrathea gui); 0.12: passkeys; 0.13, 0.14: the fixes of the security review; 0.14: backup",
     "VM tests (e2e, resilience, cluster, …), an Android emulator, a browser",
     "Release: 11 Linux tarballs, minisign, the Android APK; NixOS module; magrathea install / up",
 ], size=12)
@@ -1467,8 +1489,6 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 3 exit test: a cluster of 3 nodes on a real network.",
     "Phase 4 exit test: an office LAN and an exit node on a real network.",
     "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
-    "0.13 (plan 30): the fixes of the security review: groups A and B, lint, govulncheck, fuzzing.",
-    "0.14 (plan 30): groups C, D, E of the review (node containment, key lifecycle, backup).",
     "0.15 (plan 31): the migration of a plain Nebula network (relays, stable addresses).",
     "0.16 (plan 29): all admin functions in the web GUI.",
     "0.17 (plan 29): Android admin, debug mode, auto-restricted.",
