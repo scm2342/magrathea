@@ -67,3 +67,8 @@ magrathea admin audit list -since 24h
 The audit events (logins, enrollments, applied change sets, key rotations, rollbacks of configurations, and more)
 are replicated to all server nodes. The newest events show some seconds later. The TUI and the GUI have the view
 Audit (24 hours).
+
+From release 0.14, the events are in a hash chain: each event has a number and a hash over the hash of the event
+before it and its own content. `audit list` checks the chain of the events that it shows (`Hash chain: … links
+checked`); a changed, removed or inserted event gives a warning and the exit code 1. The state hash of the
+checkpoints (attested by the voters) also covers the audit log, so one node can not change its copy unnoticed.

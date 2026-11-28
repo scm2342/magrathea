@@ -576,6 +576,24 @@ var stateMigrations = []Migration{
 	{Version: 19, Name: "step-up for each change", Up: execAll(
 		`ALTER TABLE networks ADD COLUMN step_up_each_change INTEGER NOT NULL DEFAULT 0 CHECK (step_up_each_change IN (0, 1))`,
 	)},
+	// Release 0.14 (F22, F36 of the security review): the hash chain of the audit log (internal/auditchain) and its
+	// retention. The events from before the feature check/audit-chain have no number. audit_chain has the head of the
+	// chain and the anchor: the number and the hash of the newest deleted event.
+	{Version: 20, Name: "audit chain", Up: execAll(
+		`ALTER TABLE audit_events ADD COLUMN seq INTEGER`,
+		`ALTER TABLE audit_events ADD COLUMN prev_hash BLOB`,
+		`ALTER TABLE audit_events ADD COLUMN hash BLOB`,
+		`CREATE UNIQUE INDEX audit_events_seq ON audit_events (network_id, seq) WHERE seq IS NOT NULL`,
+		`CREATE TABLE audit_chain (
+			network_id  TEXT PRIMARY KEY REFERENCES networks (id),
+			head_seq    INTEGER NOT NULL,
+			head_hash   BLOB,
+			anchor_seq  INTEGER NOT NULL DEFAULT 0,
+			anchor_hash BLOB
+		) STRICT`,
+		`ALTER TABLE networks ADD COLUMN audit_retention_ms INTEGER NOT NULL DEFAULT 31536000000
+			CHECK (audit_retention_ms >= 2592000000)`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

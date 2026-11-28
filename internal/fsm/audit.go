@@ -2,11 +2,14 @@ package fsm
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
-	"github.com/scm2342/magrathea/internal/textsafe"
+	"errors"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/auditchain"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -36,6 +39,10 @@ func applyRecordAuditEvents(ctx context.Context, a *apply) error {
 	}
 	// F32 of the security review: with the feature gate, the text fields without control characters. A change of
 	// textsafe.Clean changes the state: it needs a new feature gate.
+	chained, err := a.enabled(ctx, featureAuditChain)
+	if err != nil {
+		return err
+	}
 	clean, err := a.enabled(ctx, featureCleanAudit)
 	if err != nil {
 		return err
@@ -62,10 +69,50 @@ func applyRecordAuditEvents(ctx context.Context, a *apply) error {
 		if clean {
 			actor, action, target = textsafe.Clean(actor), textsafe.Clean(action), textsafe.Clean(target)
 		}
-		if _, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO audit_events VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			e.GetId(), net.id, e.GetTimeMs(), e.GetNodeId(), actor, action, target, details); err != nil {
+		if chained && a.sealed && e.GetTimeMs() > a.env.GetSubmittedMs()+timeToleranceMs {
+			return reject("event %d: time %d after the time of its entry (%d) plus the tolerance", i, e.GetTimeMs(),
+				a.env.GetSubmittedMs())
+		}
+		res, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO audit_events (id, network_id, time_ms, node_id, actor,
+			action, target, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			e.GetId(), net.id, e.GetTimeMs(), e.GetNodeId(), actor, action, target, details)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 || !chained {
+			if err != nil {
+				return err
+			}
+			continue // a known event, or the chain is not on yet
+		}
+		if err := chainEvent(ctx, a, net.id, auditchain.Event{ID: e.GetId(), TimeMs: e.GetTimeMs(), NodeID: e.GetNodeId(),
+			Actor: actor, Action: action, Target: target, Details: e.GetDetails()}); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// chainEvent gives a new event the next number of the chain and its hash (F22; internal/auditchain).
+func chainEvent(ctx context.Context, a *apply, networkID string, e auditchain.Event) error {
+	var seq uint64
+	var prev []byte
+	err := a.tx.QueryRowContext(ctx, `SELECT head_seq, head_hash FROM audit_chain WHERE network_id = ?`, networkID).
+		Scan(&seq, &prev)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if len(e.Details) == 0 {
+		e.Details = nil
+	}
+	h := auditchain.Hash(prev, e)
+	seq++
+	if _, err := a.tx.ExecContext(ctx, `UPDATE audit_events SET seq = ?, prev_hash = ?, hash = ? WHERE id = ?`,
+		seq, prev, h, e.ID); err != nil {
+		return err
+	}
+	_, err = a.tx.ExecContext(ctx, `INSERT INTO audit_chain (network_id, head_seq, head_hash) VALUES (?, ?, ?)
+		ON CONFLICT (network_id) DO UPDATE SET head_seq = excluded.head_seq, head_hash = excluded.head_hash`,
+		networkID, seq, h)
+	return err
 }

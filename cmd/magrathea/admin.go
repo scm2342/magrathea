@@ -695,6 +695,14 @@ func adminAuditList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 					textsafe.Clean(e.GetAction()), textsafe.Clean(e.GetActor()), textsafe.Clean(e.GetTarget()),
 					textsafe.Clean(e.GetDetailsJson()))
 			}
+			// The hash chain (F22): a changed, removed or inserted event breaks it.
+			chained, links, err := admin.CheckAuditChain(events)
+			if err != nil {
+				return fmt.Errorf("WARNING: the hash chain of the audit log is broken: %w", err)
+			}
+			if chained > 0 {
+				fmt.Fprintf(stdout, "Hash chain: %d events, %d links checked\n", chained, links)
+			}
 			return nil
 		}
 	}

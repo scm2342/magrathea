@@ -53,7 +53,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureHumanApproval, featureCleanAudit,
 	featureEnvelopeSeal, featureRatchet,
 	featureTokenProof, featurePasskeyApproval,
-	featureRiskGroups}
+	featureRiskGroups, featureAuditChain}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
@@ -77,6 +77,9 @@ const (
 	featureHumanApproval = "check/human-approval"
 	// featureCleanAudit: the text fields of the audit events without control characters (F32 of the review).
 	featureCleanAudit = "check/clean-audit"
+	// featureAuditChain: the hash chain of the audit log, and no event far after the time of its entry (F22 of
+	// the security review, release 0.14).
+	featureAuditChain = "check/audit-chain"
 	// featureEnvelopeSeal: each entry has the seal of the node that submits it; replays and old times are refused
 	// (F08 and F20 of the security review).
 	featureEnvelopeSeal = "check/envelope-seal"

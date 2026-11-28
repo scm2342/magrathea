@@ -152,6 +152,10 @@ message AuditEvent {
   string action = 5;
   string target = 6;
   string details_json = 7;
+  // The place in the hash chain of the audit log (F22, internal/auditchain): 0 for an event from before the chain.
+  uint64 seq = 8;
+  bytes prev_hash = 9;
+  bytes hash = 10;
 }
 
 message ListAuditEventsRequest {

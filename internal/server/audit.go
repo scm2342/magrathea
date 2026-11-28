@@ -125,7 +125,8 @@ func (a *adminService) ListAuditEvents(ctx context.Context, req *connect.Request
 		}
 		afterMs, afterID = n, id
 	}
-	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, time_ms, node_id, actor, action, target, coalesce(details, '')
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, time_ms, node_id, actor, action, target, coalesce(details, ''),
+		coalesce(seq, 0), prev_hash, hash
 		FROM audit_events WHERE (time_ms, id) > (?, ?) ORDER BY time_ms, id LIMIT ?`, afterMs, afterID, size+1)
 	if err != nil {
 		return nil, err
@@ -135,7 +136,8 @@ func (a *adminService) ListAuditEvents(ctx context.Context, req *connect.Request
 	for rows.Next() {
 		e := &apiv1.AuditEvent{}
 		var details []byte
-		if err := rows.Scan(&e.Id, &e.TimeMs, &e.NodeId, &e.Actor, &e.Action, &e.Target, &details); err != nil {
+		if err := rows.Scan(&e.Id, &e.TimeMs, &e.NodeId, &e.Actor, &e.Action, &e.Target, &details, &e.Seq, &e.PrevHash,
+			&e.Hash); err != nil {
 			return nil, err
 		}
 		e.DetailsJson = string(details)
