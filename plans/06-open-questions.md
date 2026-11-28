@@ -483,3 +483,20 @@ with the context.
      the lifetime and the format), writes it into its own issue log, and does not check the state (the server does); (b)
      as (a), and the signer also checks the authorization in a copy of the state. Recommendation: (a): ADR-0045 says it;
      a check of the state would need the state machine in the signer.
+
+### Questions of Phase 7, OIDC (request of the user, 2026-11-28; refer to 05, 13, ADR-0026)
+
+164. The provisioning and the offboarding of OIDC users (05 Phase 7, 13; ADR-0024, ADR-0026): with OIDC as a login
+     only, the IdP is asked only at a login or an enrollment, and a device renews its certificates with its own keys:
+     a user that the IdP disables keeps the access to the network until an admin disables the user in Magrathea too.
+     Groups from claims change only at the next login. (a) Both: (1) for each OIDC network, the server keeps the
+     refresh token of each OIDC user and refreshes it at the renewals (at most each few hours); when the IdP refuses
+     it (the user is disabled or deleted), Magrathea suspends the user and the devices (as F34); it needs no endpoint
+     that the IdP reaches; (2) optional, with the public web presence (ADR-0024): a SCIM 2.0 endpoint for Users and
+     Groups, only for the users and groups that the IdP manages (never local users, roles, the policy text, the
+     server nodes or the settings); a bearer token for each IdP, stored as a hash, with a rate limit; a deactivation
+     and a change of low risk apply at once, a change that gives an admin role or a group with critical access is a
+     proposal for a human; each change is in the audit log with the actor `scim:<idp>`. (b) Only the refresh check.
+     (c) Only SCIM. (d) Neither (offboarding by the admin). Recommendation: (a): the refresh check closes the gap for
+     each OIDC network, also without a public web presence; SCIM gives the immediate offboarding and the group sync
+     where the IdP can reach the network. Decide the details with the design of Phase 7.

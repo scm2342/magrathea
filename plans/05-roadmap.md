@@ -255,6 +255,8 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - OIDC: the server is the OIDC client. Login for admins and MCP. Enrollment through the device grant (with the
   phishing countermeasure, refer to 03) and the browser flow. "Enroll first, log in later". Rules from claims to
   profiles (ADR-0026). Enrollment without quorum for OIDC rules.
+- Provisioning and offboarding of OIDC users (question 164, open): a check of the refresh token at the renewals
+  (a user that the IdP disables loses the access), and optional SCIM 2.0 with the public web presence.
 - Public web presence: ACME, join link with the static landing page and "Continue in app",
   `.well-known/magrathea` discovery, access requests without a credential (ADR-0019, ADR-0024).
 - MCP through Streamable HTTP with OAuth 2.1 (refer to 11).
