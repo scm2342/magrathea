@@ -130,7 +130,14 @@ func (s *Server) buildOverlay(ctx context.Context, index uint64, qs []queuedEnro
 		return nil, "", err
 	}
 	for i, q := range qs {
-		res, err := m.Apply(ctx, index+1+uint64(i), 0, q.entry)
+		// The seal of this node, as for the log (raftApply): the state machine refuses an entry without it (F08).
+		entry, err := s.seal(q.entry)
+		if err != nil {
+			db.Close()
+			os.RemoveAll(filepath.Dir(path))
+			return nil, "", err
+		}
+		res, err := m.Apply(ctx, index+1+uint64(i), 0, entry)
 		if err != nil {
 			db.Close()
 			os.RemoveAll(filepath.Dir(path))
