@@ -1,6 +1,6 @@
 # ADR-0045: The CA keys of a node are in a separate signer process
 
-- Status: Accepted
+- Status: Superseded by ADR-0049
 - Date: 2026-11-27
 
 ## Context

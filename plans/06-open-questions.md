@@ -466,3 +466,20 @@ with the context.
      manifest format), then F11c (the rotation), then F12 (the signer holds the new keys); (b) F12 first.
      Recommendation: (a): the signer of F12 then holds the final set of keys, and its request formats include the votes
      from the start.
+
+### Questions of the signer process (30, F12, ADR-0045)
+
+162. ~~The keys of the signer at rest, with rotations~~ (30, F12; ADR-0045, ADR-0047, ADR-0048): **Decision
+     (2026-11-28):** (a), ADR-0049. ADR-0045 puts the keys into systemd credentials, but the CA and the node keys now
+     change while the node runs, and only root can seal a new credential. (a) A systemd credential holds one wrapping
+     key (sealed with the TPM, else with the host key of systemd; made by `magrathea install -server` or the NixOS
+     module); the signer encrypts each key file with it (AES-256-GCM), also the new keys of a rotation; the files
+     without the wrapping key give nothing. (b) The signer runs as root (with a strong sandbox, no network) and seals
+     each new key as a credential. (c) Plain files of the signer user (only the separation of the process, no encryption
+     at rest). Recommendation: (a): no process runs as root, the rotations work, and a copy of the data directory is
+     useless without the TPM or the host.
+163. ~~The checks of the signer~~ (30, F12): **Decision (2026-11-28):** (a), ADR-0049. (a) the signer signs only the
+     fixed purposes of the node key and the vote key, makes each certificate itself from a request (it checks the CA,
+     the lifetime and the format), writes it into its own issue log, and does not check the state (the server does); (b)
+     as (a), and the signer also checks the authorization in a copy of the state. Recommendation: (a): ADR-0045 says it;
+     a check of the state would need the state machine in the signer.
