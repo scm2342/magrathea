@@ -625,7 +625,10 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	if err != nil {
 		return err
 	}
-	cert, _, err := tlspin.Certificate(nodeKey, cfg.NodeID, time.Now())
+	// The TLS identity (ADR-0048): short-lived TLS keys for the clients that check the chain; the self-signed
+	// certificate of the node key for older clients and as the client certificate between the nodes.
+	identity := &tlspin.Identity{Key: nodeKey, Name: cfg.NodeID}
+	cert, err := identity.Legacy()
 	if err != nil {
 		return err
 	}
@@ -634,7 +637,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 		return err
 	}
 	peers := &nodePeers{apiPort: cfg.APIPort, dir: dir}
-	mux := cluster.Listen(l, tlspin.ServerConfig(cert), peers, log)
+	mux := cluster.Listen(l, identity.ServerConfig(), peers, log)
 	defer mux.Close()
 	dialer := &cluster.Dialer{Cert: cert, Peers: peers}
 	trans := raft.NewNetworkTransportWithConfig(&raft.NetworkTransportConfig{Stream: mux.StreamLayer(dialer), MaxPool: 3,
@@ -732,7 +735,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 		})
 	})
 	// The requests end with ctx: a long-poll does not delay the stop. The mux did the TLS handshake (HTTP/2 by ALPN).
-	hs := &http.Server{Addr: cfg.Listen, Handler: rt.srv.Handler(), TLSConfig: tlspin.ServerConfig(cert),
+	hs := &http.Server{Addr: cfg.Listen, Handler: rt.srv.Handler(), TLSConfig: identity.ServerConfig(),
 		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx }}
 	errc := make(chan error, 1)

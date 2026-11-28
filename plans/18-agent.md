@@ -218,8 +218,9 @@ Phase 1 step 7b (`internal/servernode`, `magrathea server init|run`):
 ## Server API (Phase 1 step 6, `internal/server`)
 
 - **Listener**: one HTTPS listener, default port **4242/tcp**, on the underlay (enrollment, HTTPS fallback) and on
-  the overlay IP of the node. TLS 1.3 with a self-signed certificate of the node key; clients check the SPKI pin
-  (16), not a CA (`internal/tlspin`).
+  the overlay IP of the node. TLS 1.3 with a TLS key of 7 days that the node key signs (ADR-0048; older clients:
+  the self-signed certificate of the node key); clients check the SPKI pin of the node key (16), not a CA
+  (`internal/tlspin`).
 - **Authentication**: `Enroll` has no request signature; its body carries the proof of possession (16). All other
   calls are signed requests of a device in the state `active`, `pending` or `quarantined` (the signing key is
   found by its key ID). A request from an overlay address must come from the address of that device.

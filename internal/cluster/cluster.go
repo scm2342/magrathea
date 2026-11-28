@@ -5,7 +5,6 @@
 package cluster
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -22,6 +21,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/raft"
+	"github.com/scm2342/magrathea/internal/tlspin"
 )
 
 // ALPN protocols of the cluster.
@@ -178,15 +178,12 @@ func (d *Dialer) Dial(ctx context.Context, nodeID, proto string) (*tls.Conn, err
 	if !ok {
 		return nil, fmt.Errorf("cluster: %s is not a node of the manifest", nodeID)
 	}
-	cfg := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{d.Cert}, NextProtos: []string{proto},
-		InsecureSkipVerify: true, // the pin is the check
+	cfg := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{d.Cert},
+		NextProtos:         []string{proto, tlspin.ChainALPN}, // the server selects proto; ChainALPN: ADR-0048
+		InsecureSkipVerify: true,                              // the pin is the check
 		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			got, err := pinOf(raw)
-			if err != nil {
-				return err
-			}
-			if !bytes.Equal(got, pin) {
-				return fmt.Errorf("cluster: the key of %s does not match its pin", nodeID)
+			if err := tlspin.VerifyChain(raw, [][]byte{pin}, time.Now()); err != nil {
+				return fmt.Errorf("cluster: the key of %s does not match its pin: %w", nodeID, err)
 			}
 			return nil
 		}}

@@ -37,7 +37,7 @@ descriptors, the cluster manifest, change sets and approvals, and sessions. It i
 | Device Nebula key | X25519 | device (agent state) | Nebula only (02) |
 | Device signing key | Ed25519; P-256 ECDSA on Android (Keystore, 65 bytes uncompressed; feature `key/device-p256`, plan 28) | device (agent state; Android Keystore; later TPM) | requests, approvals and change sets of the user on this device, key rotation, debug answers |
 | Node Nebula key | X25519 | node | Nebula of the node |
-| Node key | Ed25519 | node | Raft commands of the node, join descriptors, sessions, manifest signatures (voters), TLS identity (self-signed certificate; the pins are its SPKI hash) |
+| Node key (identity key, ADR-0048) | Ed25519 | node | Raft commands of the node, join descriptors, sessions, manifest signatures (voters; from F11d the vote key), TLS identity (the pins are its SPKI hash; from release 0.14 it signs a TLS key of 7 days, a new one each day, for the clients that announce `magrathea-tls-chain/1`; older clients get its self-signed certificate) |
 | Node CA key | Ed25519 (Nebula CA) | node | signs Nebula certificates (02) |
 | Offline root key | Ed25519 | offline (file with a passphrase; later a hardware key) | signs manifests and node certificates (06, question 5) |
 | Credential key | X25519 (sealed box) | credential nodes only (07) | encrypts credential records in the replicated state |
