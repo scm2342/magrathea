@@ -61,6 +61,10 @@ in
     n1_ip = found.group(1)
     secret = "/home/alice/totp.secret"
 
+    def lease_is(n):
+        # Into a file first: grep -q ends at the first match, and curl then fails with a write error (exit 23).
+        return f"curl -sf -o /tmp/metrics http://127.0.0.1:9464/metrics && grep -q '^magrathea_ip_lease_free {n}$' /tmp/metrics"
+
     try:
         with subtest("a /24 network; the lease of the node is at most 1/8 of the free addresses"):
             n1.succeed("magrathea-server-init -network neuwerk -owner alice -node-name n1 "
@@ -71,8 +75,7 @@ in
             laptop.succeed("magrathea-join -yes -name laptop /tmp/owner.mgjoin")
             laptop.wait_for_file("/run/magrathea-agent/agent.sock")
             # The lease loop runs each 10 s: 239 device addresses, without the laptop 238, 1/8: 29.
-            n1.wait_until_succeeds("curl -sf http://127.0.0.1:9464/metrics | grep -q '^magrathea_ip_lease_free 29$'",
-                                   timeout=60)
+            n1.wait_until_succeeds(lease_is(29), timeout=60)
             laptop.succeed("echo 'correct horse battery staple' > /tmp/pass && chmod 0644 /tmp/pass")
             laptop.succeed(
                 "mkfifo /tmp/code && chmod 0666 /tmp/code && "
@@ -98,7 +101,7 @@ in
             gw.wait_until_succeeds("ip -4 addr show dev mg0 | grep -q 'inet 10.23.42.254/24'", timeout=60)
             show("gw", gw.succeed("magrathea status"))
             # The lease has one address less: the lease loop tops it up only below the half.
-            n1.succeed("curl -sf http://127.0.0.1:9464/metrics | grep -q '^magrathea_ip_lease_free 28$'")
+            n1.succeed(lease_is(28))
     except Exception:
         diagnose()
         raise
