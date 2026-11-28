@@ -42,6 +42,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/attest"
+	"github.com/scm2342/magrathea/internal/auditexport"
 	"github.com/scm2342/magrathea/internal/cluster"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/freshness"
@@ -260,7 +261,10 @@ type runtime struct {
 	nonvoterSince map[string]time.Time
 	reachable     func(nodeID string) bool
 	export        *telemetry.Export // the OTLP export (plans/12)
-	freshAt       atomic.Int64      // Unix ms: the state was confirmed current (plans/08 G3); also in <dir>/fresh-at
+	// The export of the audit events of this node (F22): syslog (a flag of the node) and the OTLP endpoint.
+	auditSyslog *auditexport.Syslog
+	auditOTLP   *auditexport.OTLP
+	freshAt     atomic.Int64 // Unix ms: the state was confirmed current (plans/08 G3); also in <dir>/fresh-at
 	// The overlay DNS on the host of the node (plan 26, question 118): dns.json in the generation of its Nebula
 	// (magrathea nebula sets the link DNS), and the stub resolver.
 	noDNS bool
@@ -564,6 +568,9 @@ type RunOptions struct {
 	// NoDNS: no overlay DNS on the host of the node (plan 26); DNSPort: the port of its stub resolver (0: 53).
 	NoDNS   bool
 	DNSPort int
+	// AuditSyslog: the syslog target of the audit events of this node (internal/auditexport: tls://host:port, or
+	// tcp://, udp:// to the loopback, unix://path); empty: none.
+	AuditSyslog string
 	// CheckpointEvery and RaftTune are for tests only: the distance of the checkpoints of the state (ADR-0042; all
 	// nodes of a cluster need the same value; 0: 1024) and a change of the Raft configuration.
 	CheckpointEvery uint64
@@ -627,6 +634,18 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	rt.srv.SetTelemetry(reg, ring, spans, tp)
 	rt.export = export
 	defer rt.close()
+	if o.AuditSyslog != "" {
+		host, _ := os.Hostname()
+		if rt.auditSyslog, err = auditexport.NewSyslog(o.AuditSyslog, host); err != nil {
+			return err
+		}
+		defer rt.auditSyslog.Close()
+	}
+	defer func() {
+		if rt.auditOTLP != nil {
+			_ = rt.auditOTLP.Close()
+		}
+	}()
 	rt.noDNS, rt.dnsCh = o.NoDNS, make(chan struct{}, 1)
 	// The stub resolver of the overlay zone (plan 26, as the agent: plans/21): it binds the overlay addresses when
 	// Nebula made the interface, and tries again every 10 s.
@@ -741,6 +760,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 		rt.credentialShares(ctx)
 		rt.applyRecovery(ctx)
 		rt.updateExport(ctx)
+		rt.exportAudit(ctx)
 		if rt.raft.IsLeader() { // the staged rollout (plans/08 G7)
 			rctx, rcancel := context.WithTimeout(ctx, 10*time.Second)
 			if err := rt.srv.AdvanceRollout(rctx); err != nil && ctx.Err() == nil {
@@ -1233,6 +1253,37 @@ func (rt *runtime) updateExport(ctx context.Context) {
 	}
 	if err := rt.export.Set(ctx, endpoint); err != nil {
 		rt.log.Warn("OTLP export", "error", err)
+	}
+}
+
+// exportAudit sends the new audit events of this node to syslog and to the OTLP endpoint of the network (F22).
+func (rt *runtime) exportAudit(ctx context.Context) {
+	var endpoint string
+	if err := rt.srv.StateDB().QueryRowContext(ctx, `SELECT otlp_endpoint FROM networks`).Scan(&endpoint); err != nil {
+		return
+	}
+	if rt.auditOTLP != nil && rt.auditOTLP.Name() != "otlp "+endpoint {
+		_ = rt.auditOTLP.Close()
+		rt.auditOTLP = nil
+	}
+	if rt.auditOTLP == nil && endpoint != "" {
+		o, err := auditexport.NewOTLP(ctx, endpoint, rt.cfg.NodeID)
+		if err != nil {
+			rt.log.Warn("audit export", "error", err)
+		}
+		rt.auditOTLP = o
+	}
+	var sinks []auditexport.Sink
+	if rt.auditSyslog != nil {
+		sinks = append(sinks, rt.auditSyslog)
+	}
+	if rt.auditOTLP != nil {
+		sinks = append(sinks, rt.auditOTLP)
+	}
+	if len(sinks) > 0 {
+		xctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		rt.srv.ExportAudit(xctx, sinks)
+		cancel()
 	}
 }
 

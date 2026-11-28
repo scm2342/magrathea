@@ -53,4 +53,12 @@ var localMigrations = []Migration{
 		) STRICT`,
 		`CREATE INDEX local_postures_pending ON local_postures (reported_ms) WHERE replicated_ms IS NULL`,
 	)},
+	// Release 0.14 (F22, F36 of the security review): the cursor of each audit export (internal/auditexport): the
+	// number of the last event of this node that the sink took.
+	{Version: 4, Name: "audit export", Up: execAll(
+		`CREATE TABLE local_audit_export (
+			sink TEXT PRIMARY KEY,
+			seq  INTEGER NOT NULL
+		) STRICT`,
+	)},
 }

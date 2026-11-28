@@ -158,6 +158,12 @@ in
         default = true;
         description = "The overlay DNS on the host of the node (plan 26): the node answers the overlay zone on its overlay addresses, and systemd-resolved sends the zone there.";
       };
+      auditSyslog = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        example = "tls://siem.example.org:6514";
+        description = "Syslog target of the audit events of this node (RFC 5424): tls://host:port[?ca=<file>], or tcp://, udp:// to the loopback, or unix:///dev/log; empty: none.";
+      };
     };
   };
 
@@ -232,7 +238,7 @@ in
             (magratheaUnit "Magrathea server node"
               "${bin} server run -dir ${cfg.server.dataDir} -metrics-listen '${cfg.server.metricsListen}'${
                 lib.optionalString (!cfg.server.dns) " -dns=false"
-              }"
+              }${lib.optionalString (cfg.server.auditSyslog != "") " -audit-syslog '${cfg.server.auditSyslog}'"}"
               null
             )
             {

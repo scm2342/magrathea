@@ -166,6 +166,8 @@ func serverRun(fs *flag.FlagSet, x cmdIO) func() int {
 	dir := fs.String("dir", defaultServerDir, "data `dir`ectory of the node")
 	logFlags := addLogFlags(fs)
 	metrics := fs.String("metrics-listen", "127.0.0.1:9464", "address of /metrics, /healthz and /readyz (empty: none)")
+	auditSyslog := fs.String("audit-syslog", "", "send the audit events of this node to syslog (RFC 5424): "+
+		"tls://host:port[?ca=<file>], or tcp://, udp:// to the loopback, or unix:///dev/log")
 	tokenFile := fs.String("metrics-token-file", "", "`file` with a bearer token that /metrics needs")
 	dns := fs.Bool("dns", true, "the overlay DNS on this host: the stub resolver and dns.json for systemd-resolved (plan 26)")
 	dnsPort := fs.Int("dns-port", 53, "port of the stub resolver on the overlay addresses")
@@ -183,7 +185,7 @@ func serverRun(fs *flag.FlagSet, x cmdIO) func() int {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		server.Version = Version
-		if err := servernode.RunWith(ctx, *dir, servernode.RunOptions{Logger: log, MetricsListen: *metrics,
+		if err := servernode.RunWith(ctx, *dir, servernode.RunOptions{Logger: log, MetricsListen: *metrics, AuditSyslog: *auditSyslog,
 			MetricsToken: token, NoDNS: !*dns, DNSPort: *dnsPort}); err != nil {
 			log.Error("server stopped", "error", err)
 			return 1

@@ -19,6 +19,10 @@ tests:
         values: '8640000x10'
       - series: 'magrathea_ca_expiry_seconds{node="n2"}'
         values: '864000x10'
+      - series: 'magrathea_audit_exported_total{node="n1",sink="syslog tls://siem:6514",result="error"}'
+        values: '0+6x60'
+      - series: 'magrathea_audit_exported_total{node="n1",sink="syslog tls://siem:6514",result="ok"}'
+        values: '5+1x20 25x40'
     alert_rule_test:
       # F11 of plan 30: a warning six months before the end of a CA (plan 08 rotates it then), critical in the last
       # month.
@@ -34,6 +38,15 @@ tests:
           - exp_labels: {severity: critical, node: n2}
             exp_annotations:
               summary: "The CA of n2 ends in 10 days: after it, the node issues no certificates; replace it now."
+      # F22: the export fails for 15 minutes without a successful send (the last one at 20m).
+      - eval_time: 40m
+        alertname: MagratheaAuditExportFailing
+      - eval_time: 55m
+        alertname: MagratheaAuditExportFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, node: n1, sink: "syslog tls://siem:6514", result: error}
+            exp_annotations:
+              summary: "The export of the audit events of n1 to syslog tls://siem:6514 fails (F22): the events stay on the node and go when the target is back."
       - eval_time: 4m
         alertname: MagratheaNoQuorum
         exp_alerts:

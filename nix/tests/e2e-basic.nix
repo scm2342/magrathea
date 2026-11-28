@@ -17,6 +17,13 @@ in
         imports = [ common ];
         services.magrathea.server.enable = true;
         environment.systemPackages = [ pkgs.iptables ];
+        # The export of the audit events (F22): a syslog receiver on the loopback.
+        services.magrathea.server.auditSyslog = "tcp://127.0.0.1:5514";
+        systemd.services.syslog-receiver = {
+          wantedBy = [ "multi-user.target" ];
+          before = [ "magrathea-server.service" ];
+          serviceConfig.ExecStart = "${pkgs.socat}/bin/socat -u TCP-LISTEN:5514,bind=127.0.0.1,fork,reuseaddr OPEN:/root/audit-syslog.log,creat,append";
+        };
       };
     laptop =
       { pkgs, ... }:
@@ -239,6 +246,11 @@ in
             for action in ["device.enrolled", "login", "change_set.applied", "device.keys_rotated", "agent.config_rollback"]:
                 laptop.wait_until_succeeds(as_alice("magrathea admin audit list -since 2h") + f" | grep -q ' {action} '", timeout=90)
             show("audit log", laptop.succeed(as_alice("magrathea admin audit list -since 2h")))
+
+        with subtest("audit log: the node exports its own events to syslog (RFC 5424, with the hash chain)"):
+            server.wait_until_succeeds("grep -q 'magrathea - login \\[audit@32473 .* seq=\"[0-9]*\"' /root/audit-syslog.log", timeout=90)
+            show("syslog", server.succeed("tail -c 3000 /root/audit-syslog.log"))
+            show("export metric", server.succeed("curl -s 127.0.0.1:9464/metrics | grep magrathea_audit_exported_total"))
     except Exception:
         diagnose()
         raise

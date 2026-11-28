@@ -41,3 +41,24 @@ To send the logs and traces of all server nodes to an OpenTelemetry collector (O
 the risk high, because the data goes out of the cluster): `magrathea admin node settings -otlp
 https://otel.example.org:4318` (`-otlp off` stops it). The MCP server has the read tools `get_metrics`,
 `tail_logs` and `get_traces`.
+
+## Export of the audit log
+
+Each server node exports its own audit events (refer to [changes](changes.md#audit-log)) after they are in the
+hash chain, with their number and hash, so that the receiver can check the chain too. Only the events from release
+0.14 (with a number) go out. Each target has a cursor on the node: an event that the target did not take goes
+again (at least once; syslog over TCP has no acknowledgment, so a lost connection can lose the last events).
+
+- **OTLP**: when the network has an OTLP endpoint (`-otlp` above), the audit events also go there, as log records
+  of the scope `magrathea.audit` with the attributes `audit.id`, `audit.seq`, `audit.node`, `audit.actor`,
+  `audit.action`, `audit.target`, `audit.prev_hash` and `audit.hash`. The body is the details (JSON).
+- **Syslog** (RFC 5424): a flag of each node, `magrathea server run -audit-syslog <target>` (NixOS:
+  `services.magrathea.server.auditSyslog`). The targets: `tls://host:port` (RFC 5425; the system CAs, or
+  `?ca=/path/ca.pem`), and only to the loopback `tcp://127.0.0.1:514` (octet counting) or `udp://127.0.0.1:514`;
+  or `unix:///dev/log`. A plain target to another host is refused: the audit log does not go unencrypted over a
+  network. The facility is 13 (log audit); the severity is alert for `alert.*`, warning for `*.failed`, else
+  notice. The structured data `audit@32473` has `id`, `seq`, `node`, `actor`, `target`, `prev` and `hash` (32473
+  is the example enterprise number of RFC 5612: Magrathea has no number of its own).
+
+The metric `magrathea_audit_exported_total{sink, result}` counts the exported events (`ok`) and the failed sends
+(`error`).

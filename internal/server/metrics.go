@@ -30,6 +30,7 @@ type metrics struct {
 	auditLog   *prometheus.CounterVec   // result
 	postureLog *prometheus.CounterVec   // result
 	audit      *prometheus.CounterVec   // result of the local write (ok, error)
+	exported   *prometheus.CounterVec   // sink, result: audit events exported (ok), failed sends (error)
 }
 
 func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
@@ -59,12 +60,15 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 			Help: "Entries of the local audit log sent to the cluster, by result."}, []string{"result"}),
 		postureLog: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_posture_reports_replicated_total",
 			Help: "Posture reports of devices sent to the cluster, by result (plans/24)."}, []string{"result"}),
+		exported: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_audit_exported_total",
+			Help: "Audit events of this node exported to a sink (result ok), and failed sends (result error)."},
+			[]string{"result", "sink"}),
 		audit: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_audit_events_total",
 			Help: "Audit events written to the local audit log, by result (error: the event is only in the log)."},
 			[]string{"result"}),
 	}
 	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.queued, m.logins, m.limited, m.alerts, m.issueLog,
-		m.auditLog, m.postureLog, m.audit, &stateCollector{s})
+		m.auditLog, m.postureLog, m.audit, m.exported, &stateCollector{s})
 	return m
 }
 

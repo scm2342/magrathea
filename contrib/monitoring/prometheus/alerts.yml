@@ -38,6 +38,12 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "The CA of {{ $labels.node }}{{ $labels.instance }} ends in {{ printf \"%.0f\" $value }} days: after it, the node issues no certificates; replace it now."
+      - alert: MagratheaAuditExportFailing
+        expr: rate(magrathea_audit_exported_total{result="error"}[15m]) > 0 unless ignoring (result) rate(magrathea_audit_exported_total{result="ok"}[15m]) > 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "The export of the audit events of {{ $labels.node }}{{ $labels.instance }} to {{ $labels.sink }} fails (F22): the events stay on the node and go when the target is back."
       - alert: MagratheaFleetValidityLow
         expr: magrathea_fleet_min_validity_budget_ratio < 0.5
         for: 15m

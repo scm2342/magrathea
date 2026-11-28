@@ -115,6 +115,7 @@ The module makes the same users, units and command as the systemd installation. 
 | `services.magrathea.server.enable` | `false` | a server node and its lighthouse |
 | `services.magrathea.server.openFirewall` | `true` | open TCP and UDP 4242 |
 | `services.magrathea.server.metricsListen` | `127.0.0.1:9464` | metrics and health of the node |
+| `services.magrathea.server.auditSyslog` | `""` | the syslog target of the audit events of the node (refer to [monitoring](admin/monitoring.md#export-of-the-audit-log)) |
 | `services.magrathea.agent.enable` | `false` | the agent and Nebula of a device |
 | `services.magrathea.agent.users` | `[ ]` | users that can use `login`, `admin` and `change` |
 | `services.magrathea.agent.settingsUsers` | `[ ]` | users that can change the settings of the host (`magrathea settings`, `magrathea exit`); root can always |

@@ -153,7 +153,7 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
   rotation of the node key; F11d separate keys for TLS, the API and the votes (a new format of the manifest node).
 - [ ] F12, F29 (ADR-0045): `magrathea signer`, systemd credentials, the sandbox of all units, the helpers with full
   paths.
-- [ ] F22, F36: a hash chain of the audit events (in the attested state hash, ADR-0042); the export through OTLP and
+- [x] F22, F36: a hash chain of the audit events (in the attested state hash, ADR-0042); the export through OTLP and
   syslog; a retention of one year (a setting); no logins in the operational logs. Done: no typed logins in the
   operational logs (the user ID, else "(unknown login)"); the chain (state migration 20, feature gate
   `check/audit-chain`, `internal/auditchain`: the number, the hash of the previous event and the fields; the FSM
@@ -161,7 +161,10 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
   (the command `PruneAudit` with the freshness statement of a majority of the voters: a time of one node could
   delete the history; the leader submits each new statement; the events up to the newest one before the cut go,
   and `audit_chain` keeps it as the anchor; operation 43 `SetAuditRetention`, at least 30 days, high below 365
-  days; `admin audit retention <days>`). Next: the export.
+  days; `admin audit retention <days>`); the export (`internal/auditexport`: each node exports its own events
+  of the chain, with a cursor for each target in the local database; OTLP to the endpoint of the network, with
+  a synchronous export; syslog RFC 5424 by the flag `server run -audit-syslog`, TLS to another host, plain only
+  to the loopback).
 - [ ] Backup and restore (ADR-0046): `magrathea admin backup`, the age recipients, `server recover -from-backup`.
 - [x] F46: the upstream report stays open (question 130); a check warns when a new Nebula release does not take the
   patches. Done (refer to `third_party/README.md`): `nebula-patches` (the patches apply, their tests pass) and

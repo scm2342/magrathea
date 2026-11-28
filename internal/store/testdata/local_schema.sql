@@ -9,6 +9,12 @@ CREATE TABLE local_audit_events (
 -- index local_audit_events_pending
 CREATE INDEX local_audit_events_pending ON local_audit_events (time_ms) WHERE replicated_ms IS NULL;
 
+-- table local_audit_export
+CREATE TABLE local_audit_export (
+			sink TEXT PRIMARY KEY,
+			seq  INTEGER NOT NULL
+		) STRICT;
+
 -- table local_issued_certs
 CREATE TABLE local_issued_certs (
 			fingerprint   BLOB PRIMARY KEY,

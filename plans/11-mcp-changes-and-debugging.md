@@ -185,7 +185,8 @@ who gets which groups.
   the local replica, the oldest first, in pages of up to 1000. The events of a node are in the list after the
   replication (some seconds).
 - **Retention**: Magrathea keeps the audit log for 1 year and the issue logs until 90 days after the expiry of the
-  certificate. The admin can change these values (high-risk change set). Revisions stay for the life of the
+  certificate. The admin can change these values (the audit log: `admin audit retention <days>`, at least 30
+  days; a value below 365 days is high risk, else medium). Revisions stay for the life of the
   network, because the hash chain needs them. For a longer retention, export the audit log (syslog, OTLP).
 - Revisions and change sets are replicated state. Thus, approval and application need quorum (refer to 08, G3).
   Reads of revisions and of the audit log use the local replica.
