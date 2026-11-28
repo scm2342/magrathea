@@ -34,6 +34,11 @@ magrathea admin token create -user alice -out phone.mgjoin                   # a
   ("add device").
 - A token for a device of another user, and a profile token with the mode `auto` and more than one use, have the
   risk class high.
+- `-ip4 <address>` (from release 0.15): a fixed overlay address for the device, for example the address that a host
+  had in a plain Nebula network. Only a single-use token. The address must be in the network of the overlay and
+  not of a server node, and free: not in use, not in its reuse time, not in the IP pool lease of a server node,
+  and not reserved by another valid token. While the token is valid, no other device gets the address; the IPv6
+  address has the same host number. A join with this token needs the quorum of the cluster.
 
 The new device joins with the token (refer to [Join a device](../user/join.md)). The output shows a
 **verification code**. In quarantine, the device can reach only the API of the server nodes.

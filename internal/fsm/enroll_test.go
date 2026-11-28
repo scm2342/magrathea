@@ -146,7 +146,7 @@ func (n *testNet) addProfileToken(value, mode string, maxUses int) string {
 		prf, netID, "p"+strings.ToLower(prf[len(prf)-6:])); err != nil {
 		n.t.Fatal(err)
 	}
-	if _, err := n.db.Exec(`INSERT INTO tokens VALUES (?, ?, ?, 'profile', NULL, ?, ?, ?, 0, ?, 'test', 1, NULL, NULL)`,
+	if _, err := n.db.Exec(`INSERT INTO tokens (id, network_id, hash, kind, user_id, profile_id, approval_mode, max_uses, uses, expires_ms, created_by, created_ms, revoked_ms, proof_pubkey) VALUES (?, ?, ?, 'profile', NULL, ?, ?, ?, 0, ?, 'test', 1, NULL, NULL)`,
 		newID(n.t, ids.Token, n.f.now), netID, tokenHash(value), prf, mode, maxUses, n.now+3600_000); err != nil {
 		n.t.Fatal(err)
 	}

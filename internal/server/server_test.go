@@ -1980,3 +1980,34 @@ func TestRelayConfig(t *testing.T) {
 		t.Errorf("device: %+v (lighthouses %v)", d.Relay, d.Lighthouse.Hosts)
 	}
 }
+
+// TestEnrollTokenAddress (plan 31, question 168): the device of a token with a fixed address gets that address.
+func TestEnrollTokenAddress(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	prf := mustID(ids.Profile)
+	value, _ := NewToken(rand.Reader)
+	h := sha256.Sum256([]byte(value))
+	if res := e.changeSet(laptop, op(&raftv1.PutProfile{Id: prf, Name: "servers", OutageBudgetMs: 24 * 3600_000,
+		BootstrapLifetimeMs: 30 * 24 * 3600_000, ApprovalMode: "auto"}),
+		op(&raftv1.CreateToken{Id: mustID(ids.Token), Hash: h[:], Kind: "profile", ProfileId: prf, ApprovalMode: "auto",
+			MaxUses: 1, ExpiresMs: time.Now().Add(time.Hour).UnixMilli(), ProofPubkey: e.proofKey(value),
+			Ip4: "10.87.0.200"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	// Another device in between gets the next free address, not the reserved one.
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	e.enroll(e.makeUserToken(laptop, user, "auto"), "phone")
+	db := e.enroll(value, "db")
+	op := parseCert(t, db.resp.GetCerts().GetOperationalCert())
+	if got := op.Networks(); len(got) == 0 || got[0].Addr().String() != "10.87.0.200" {
+		t.Errorf("networks %v", got)
+	}
+}

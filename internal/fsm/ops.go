@@ -521,9 +521,14 @@ func (c *changeSet) createToken(ctx context.Context, o *raftv1.CreateToken) erro
 	case on:
 		proof = k
 	}
-	return c.exec(ctx, `INSERT INTO tokens VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NULL, ?)`, o.GetId(), c.net.id,
-		o.GetHash(), o.GetKind(), userID, profileID, o.GetApprovalMode(), o.GetMaxUses(), o.GetExpiresMs(), c.author, c.now,
-		proof)
+	host, err := c.tokenAddress(ctx, o)
+	if err != nil {
+		return err
+	}
+	return c.exec(ctx, `INSERT INTO tokens (id, network_id, hash, kind, user_id, profile_id, approval_mode, max_uses, uses,
+		expires_ms, created_by, created_ms, revoked_ms, proof_pubkey, host_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NULL, ?, ?)`,
+		o.GetId(), c.net.id, o.GetHash(), o.GetKind(), userID, profileID, o.GetApprovalMode(), o.GetMaxUses(),
+		o.GetExpiresMs(), c.author, c.now, proof, host)
 }
 
 func (c *changeSet) revokeToken(ctx context.Context, o *raftv1.RevokeToken) error {

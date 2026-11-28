@@ -2074,7 +2074,10 @@ type CreateToken struct {
 	ExpiresMs    int64                  `protobuf:"varint,8,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
 	// The public key from the token value (release 0.14, F21 of plan 30): an enrollment with this token needs a
 	// signature of it. A feature gate (check/token-proof).
-	ProofPubkey   []byte `protobuf:"bytes,9,opt,name=proof_pubkey,json=proofPubkey,proto3" json:"proof_pubkey,omitempty"`
+	ProofPubkey []byte `protobuf:"bytes,9,opt,name=proof_pubkey,json=proofPubkey,proto3" json:"proof_pubkey,omitempty"`
+	// A fixed overlay address for the device of a single-use token (release 0.15, plan 31, question 168); the IPv6
+	// address has the same host number. A feature gate (check/token-address).
+	Ip4           string `protobuf:"bytes,10,opt,name=ip4,proto3" json:"ip4,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2170,6 +2173,13 @@ func (x *CreateToken) GetProofPubkey() []byte {
 		return x.ProofPubkey
 	}
 	return nil
+}
+
+func (x *CreateToken) GetIp4() string {
+	if x != nil {
+		return x.Ip4
+	}
+	return ""
 }
 
 type RevokeToken struct {
@@ -7354,7 +7364,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	" \x01(\bR\x0estrictOutbound\x122\n" +
 	"\x15enroll_without_quorum\x18\v \x01(\bR\x13enrollWithoutQuorum\"\x1f\n" +
 	"\tSetPolicy\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"\xff\x01\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"\x91\x02\n" +
 	"\vCreateToken\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04hash\x18\x02 \x01(\fR\x04hash\x12\x12\n" +
@@ -7366,7 +7376,9 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\bmax_uses\x18\a \x01(\rR\amaxUses\x12\x1d\n" +
 	"\n" +
 	"expires_ms\x18\b \x01(\x03R\texpiresMs\x12!\n" +
-	"\fproof_pubkey\x18\t \x01(\fR\vproofPubkey\"(\n" +
+	"\fproof_pubkey\x18\t \x01(\fR\vproofPubkey\x12\x10\n" +
+	"\x03ip4\x18\n" +
+	" \x01(\tR\x03ip4\"(\n" +
 	"\vRevokeToken\x12\x19\n" +
 	"\btoken_id\x18\x01 \x01(\tR\atokenId\"h\n" +
 	"\rApproveDevice\x12\x1b\n" +

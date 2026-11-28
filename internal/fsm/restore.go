@@ -117,7 +117,7 @@ func applyRestoreCluster(ctx context.Context, a *apply) error {
 		{`DELETE FROM credential_key_shares`, nil},
 		{`UPDATE networks SET credential_rotation_due = 0 WHERE id = ?`, []any{net.id}},
 		{`UPDATE users SET state = 'invited' WHERE network_id = ? AND kind = 'local' AND state = 'active'`, []any{net.id}},
-		{`INSERT INTO tokens VALUES (?, ?, ?, 'user', ?, NULL, ?, 1, 0, ?, ?, ?, NULL, NULL)`,
+		{`INSERT INTO tokens (id, network_id, hash, kind, user_id, profile_id, approval_mode, max_uses, uses, expires_ms, created_by, created_ms, revoked_ms, proof_pubkey) VALUES (?, ?, ?, 'user', ?, NULL, ?, 1, 0, ?, ?, ?, NULL, NULL)`,
 			[]any{tok.GetId(), net.id, tok.GetHash(), tok.GetUserId(), tok.GetApprovalMode(), tok.GetExpiresMs(),
 				req.GetNodeId(), now}},
 	} {

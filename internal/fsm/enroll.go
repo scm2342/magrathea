@@ -140,6 +140,22 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 	if host < FirstDeviceHost {
 		return reject("host number %d is for nodes", host)
 	}
+	// The fixed address of a token (plan 31, question 168): the device of the token gets only it, and no other
+	// device gets it while the token is valid.
+	if th, ok, err := TokenAddress(ctx, a.tx, p.GetTokenHash()); err != nil {
+		return err
+	} else if ok && th != host {
+		return reject("token %s has a fixed address: the address of the token, not host number %d", tokID, host)
+	} else if !ok {
+		var other string
+		switch err := a.tx.QueryRowContext(ctx, `SELECT id FROM tokens WHERE network_id = ? AND host_number = ?`+validToken,
+			net.id, host, now).Scan(&other); {
+		case err == nil:
+			return reject("host number %d is reserved by token %s", host, other)
+		case !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
+	}
 	// An address of an IP pool lease (plans/07): only for its node; the use ends the lease of the address.
 	var leasedTo string
 	switch err := a.tx.QueryRowContext(ctx, `SELECT node_id FROM ip_leases WHERE network_id = ? AND host_number = ?`,

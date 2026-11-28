@@ -237,6 +237,9 @@ message CreateToken {
   // The public key from the token value (release 0.14, F21 of plan 30): an enrollment with this token needs a
   // signature of it. A feature gate (check/token-proof).
   bytes proof_pubkey = 9;
+  // A fixed overlay address for the device of a single-use token (release 0.15, plan 31, question 168); the IPv6
+  // address has the same host number. A feature gate (check/token-address).
+  string ip4 = 10;
 }
 
 message RevokeToken {

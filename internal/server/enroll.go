@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"net/netip"
 	"regexp"
 	"time"
 
@@ -143,7 +144,16 @@ func (e *enrollService) enroll(ctx context.Context, req *connect.Request[apiv1.E
 		s.enrollMu.Unlock()
 		return nil, err
 	}
-	_, ip4, ip6, err := fsm.NextDeviceAddrs(ctx, s.cfg.State, n.id, now.UnixMilli())
+	// A token with a fixed address (plan 31, question 168): that address; else the lowest free one.
+	var ip4, ip6 netip.Addr
+	h, fixed, err := fsm.TokenAddress(ctx, s.cfg.State, tokenHash[:])
+	switch {
+	case err != nil:
+	case fixed:
+		ip4, ip6, err = fsm.DeviceAddrs(ctx, s.cfg.State, n.id, h)
+	default:
+		_, ip4, ip6, err = fsm.NextDeviceAddrs(ctx, s.cfg.State, n.id, now.UnixMilli())
+	}
 	if err != nil {
 		s.enrollMu.Unlock()
 		if errors.Is(err, fsm.ErrPoolFull) {

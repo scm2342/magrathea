@@ -74,7 +74,7 @@ func TestIPAllocationConstraints(t *testing.T) {
 
 func TestTokenConstraints(t *testing.T) {
 	db := fixture(t)
-	ins := `INSERT INTO tokens VALUES (?, 'net_1', ?, ?, ?, ?, 'auto', ?, ?, 10, 'usr_1', 1, NULL, NULL)`
+	ins := `INSERT INTO tokens (id, network_id, hash, kind, user_id, profile_id, approval_mode, max_uses, uses, expires_ms, created_by, created_ms, revoked_ms, proof_pubkey) VALUES (?, 'net_1', ?, ?, ?, ?, 'auto', ?, ?, 10, 'usr_1', 1, NULL, NULL)`
 	must(t, db, ins, "tok_1", key(1), "user", "usr_1", nil, 1, 0)
 	must(t, db, ins, "tok_2", key(2), "profile", nil, "prf_1", 0, 50)
 	fails(t, db, "same hash", ins, "tok_3", key(1), "user", "usr_1", nil, 1, 0)

@@ -176,6 +176,11 @@ func (s *Server) enrollQueued(ctx context.Context, p *raftv1.EnrollDevice, netwo
 	unavailable := func(msg string) error {
 		return connect.NewError(connect.CodeUnavailable, errors.New("the cluster has no quorum: "+msg))
 	}
+	if _, fixed, err := fsm.TokenAddress(ctx, s.cfg.State, p.GetTokenHash()); err != nil {
+		return err
+	} else if fixed {
+		return unavailable("a token with a fixed address needs quorum")
+	}
 	switch {
 	case kind != "profile":
 		return unavailable("a user token needs quorum (single use)")

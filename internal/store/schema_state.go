@@ -657,6 +657,10 @@ var stateMigrations = []Migration{
 	{Version: 25, Name: "relays", Up: execAll(
 		`ALTER TABLE nodes ADD COLUMN relay INTEGER NOT NULL DEFAULT 0 CHECK (relay IN (0, 1))`,
 	)},
+	// Release 0.15 (plan 31, question 168): the fixed address of a single-use token (its host number); NULL: none.
+	{Version: 26, Name: "token addresses", Up: execAll(
+		`ALTER TABLE tokens ADD COLUMN host_number INTEGER CHECK (host_number IS NULL OR host_number >= 0)`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

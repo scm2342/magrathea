@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/netip"
+	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"google.golang.org/protobuf/proto"
@@ -124,8 +125,9 @@ func findFreeHosts(ctx context.Context, q Querier, networkID string, nowMs int64
 	used := map[uint32]bool{}
 	rows, err := q.QueryContext(ctx, `SELECT host_number FROM ip_allocations WHERE network_id = ? AND host_number >= ?
 		AND (device_id IS NOT NULL OR node_id IS NOT NULL OR reuse_after_ms > ?)
-		UNION SELECT host_number FROM ip_leases WHERE network_id = ? AND node_id != ?`,
-		networkID, FirstDeviceHost, nowMs, networkID, owner)
+		UNION SELECT host_number FROM ip_leases WHERE network_id = ? AND node_id != ?
+		UNION SELECT host_number FROM tokens WHERE network_id = ? AND host_number IS NOT NULL`+validToken,
+		networkID, FirstDeviceHost, nowMs, networkID, owner, networkID, nowMs)
 	if err != nil {
 		return nil, err
 	}
@@ -219,4 +221,129 @@ func HostAddrs(ctx context.Context, q Querier, networkID string, n uint32) (neti
 		return netip.Addr{}, netip.Addr{}, err
 	}
 	return hostAddrs(p4, p6, n)
+}
+
+// tokenAddress checks the fixed address of a new token (plan 31, question 168) and returns its host number, or nil
+// without an address: only a single-use token; an address of the network and not of a node; not in use, not in
+// the reuse time, not in the IP pool lease of a node, and not reserved by another valid token.
+func (c *changeSet) tokenAddress(ctx context.Context, o *raftv1.CreateToken) (any, error) {
+	if o.GetIp4() == "" {
+		return nil, nil
+	}
+	if on, err := c.enabled(ctx, featureTokenAddress); err != nil {
+		return nil, err
+	} else if !on {
+		lack, err := featureLack(ctx, c.apply, featureTokenAddress)
+		if err != nil {
+			return nil, err
+		}
+		return nil, reject("a token with an address needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
+	}
+	if o.GetMaxUses() != 1 {
+		return nil, reject("a token with an address must be single-use (max uses 1)")
+	}
+	var c4, c6 string
+	if err := c.tx.QueryRowContext(ctx, `SELECT cidr4, cidr6 FROM networks WHERE id = ?`, c.net.id).Scan(&c4, &c6); err != nil {
+		return nil, err
+	}
+	p4, err := parseCIDR4(c4)
+	if err != nil {
+		return nil, err
+	}
+	p6, err := parseCIDR6(c6)
+	if err != nil {
+		return nil, err
+	}
+	a4, err := netip.ParseAddr(o.GetIp4())
+	if err != nil || !a4.Is4() {
+		return nil, reject("token address %q is not an IPv4 address", o.GetIp4())
+	}
+	if !p4.Contains(a4) {
+		return nil, reject("token address %s is outside the network %s", a4, p4)
+	}
+	b, base := a4.As4(), p4.Addr().As4()
+	h := (uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])) -
+		(uint32(base[0])<<24 | uint32(base[1])<<16 | uint32(base[2])<<8 | uint32(base[3]))
+	if h < FirstDeviceHost {
+		return nil, reject("token address %s is for nodes", a4)
+	}
+	if _, _, err := hostAddrs(p4, p6, h); err != nil {
+		return nil, reject("token address %s: %v", a4, err)
+	}
+	free, err := hostFree(ctx, c.tx, c.net.id, h, c.now)
+	if err != nil {
+		return nil, err
+	}
+	if free != "" {
+		return nil, reject("token address %s is %s", a4, free)
+	}
+	return int64(h), nil
+}
+
+// hostFree returns "" when the device host number h is free at nowMs, else why not: in use, in the reuse time,
+// in the IP pool lease of a node, or reserved by a valid token.
+func hostFree(ctx context.Context, q Querier, networkID string, h uint32, nowMs int64) (string, error) {
+	var held, reuse sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT device_id IS NOT NULL OR node_id IS NOT NULL, reuse_after_ms FROM ip_allocations
+		WHERE network_id = ? AND host_number = ?`, networkID, h).Scan(&held, &reuse)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return "", err
+	case held.Int64 == 1:
+		return "in use", nil
+	case reuse.Valid && reuse.Int64 > nowMs:
+		return "not free before the end of its reuse time", nil
+	}
+	var node string
+	switch err := q.QueryRowContext(ctx, `SELECT node_id FROM ip_leases WHERE network_id = ? AND host_number = ?`,
+		networkID, h).Scan(&node); {
+	case err == nil:
+		return "in the IP pool lease of node " + node, nil
+	case !errors.Is(err, sql.ErrNoRows):
+		return "", err
+	}
+	var tok string
+	switch err := q.QueryRowContext(ctx, `SELECT id FROM tokens WHERE network_id = ? AND host_number = ?`+validToken,
+		networkID, h, nowMs).Scan(&tok); {
+	case err == nil:
+		return "reserved by token " + tok, nil
+	case !errors.Is(err, sql.ErrNoRows):
+		return "", err
+	}
+	return "", nil
+}
+
+// validToken is the condition of a token that can still enroll a device (its argument: the time).
+const validToken = ` AND revoked_ms IS NULL AND expires_ms > ? AND (max_uses = 0 OR uses < max_uses)`
+
+// TokenAddress returns the host number of the fixed address of the token with the hash, if it has one (the leader
+// uses it for the enrollment).
+func TokenAddress(ctx context.Context, q Querier, hash []byte) (uint32, bool, error) {
+	var h sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT host_number FROM tokens WHERE hash = ?`, hash).Scan(&h)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !h.Valid) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return uint32(h.Int64), true, nil
+}
+
+// DeviceAddrs returns the two addresses of device host number h in the network.
+func DeviceAddrs(ctx context.Context, q Querier, networkID string, h uint32) (ip4, ip6 netip.Addr, err error) {
+	var c4, c6 string
+	if err := q.QueryRowContext(ctx, `SELECT cidr4, cidr6 FROM networks WHERE id = ?`, networkID).Scan(&c4, &c6); err != nil {
+		return ip4, ip6, err
+	}
+	p4, err := parseCIDR4(c4)
+	if err != nil {
+		return ip4, ip6, err
+	}
+	p6, err := parseCIDR6(c6)
+	if err != nil {
+		return ip4, ip6, err
+	}
+	return hostAddrs(p4, p6, h)
 }

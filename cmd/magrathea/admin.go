@@ -32,6 +32,8 @@ const adminUsage = `usage: magrathea admin [-socket <agent socket>] [-yes] <comm
 
 Commands (Phase 1; each change is a change set, signed with the key of this device and self-approved):
   token create (-profile <name> | -user <login>) [-mode auto|holding|approval] [-uses N] [-valid 24h] [-out <file>]
+               [-ip4 <address>]
+                                      -ip4: a fixed overlay address for the device (single-use token; release 0.15)
   node list                           the server nodes, their role, Raft membership and groups
   node groups <node> [<group> …]      the groups of a server node (the complete list; plan 26)
   node strict-outbound <node> on|off  outbound rules of the node only to the hosts that accept it (plan 26)
@@ -1217,6 +1219,7 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	uses := fs.Uint("uses", 1, "number of devices (0: no limit)")
 	valid := fs.Duration("valid", 24*time.Hour, "validity of the token")
 	out := fs.String("out", "", "write the join file (MGJ1 text) to this `file`")
+	ip4 := fs.String("ip4", "", "a fixed overlay `address` for the device (the token must be single-use)")
 	return func() error {
 		ctx := st.ctx
 		c := st.c
@@ -1234,7 +1237,7 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		}
 		h := sha256.Sum256([]byte(value))
 		t := &raftv1.CreateToken{Id: id, Hash: h[:], ApprovalMode: *mode, MaxUses: uint32(*uses),
-			ExpiresMs: time.Now().Add(*valid).UnixMilli(), ProofPubkey: joindesc.TokenProofKey(value).Public().Key}
+			ExpiresMs: time.Now().Add(*valid).UnixMilli(), ProofPubkey: joindesc.TokenProofKey(value).Public().Key, Ip4: *ip4}
 		if *profile != "" {
 			p, err := c.Profile(ctx, *profile)
 			if err != nil {
