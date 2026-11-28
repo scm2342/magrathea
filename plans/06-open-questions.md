@@ -576,3 +576,21 @@ with the context.
      feature that needs it; it needs the update of the agent (question 18). The
      report of a device comes from the client (ADR-0014): a lying device breaks only itself, but many enrolled
      devices could reach the quota early; the admin sets the quota and the grace period.
+175. The fixed address of a token in an IP pool lease (07, 31; a bug of release 0.15): each server node leases the
+     highest free 64 host numbers as its IP pool for the enrollments without quorum (07), and `token create -ip4`
+     refuses each leased address. In a `/24`, the first node leases `.191` to `.254`, so the migration with the same
+     addresses (question 168) fails for the high addresses (for example `.254` of a gateway). The workaround is a
+     network of the next size from the old range (`10.23.42.0/23` for `10.23.42.0/24`): the leases go into the
+     upper half. The state machine can not simply ignore the lease: a node in a partition can have given the
+     address to an offline enrollment, and only that node knows its queue. (a) Two steps through the state: a token
+     with an address in the lease of node N records a release request (with quorum, as each change); N reads it in
+     its lease loop (each 10 s), and when the address is not in its local queue, it submits a node command
+     `ReleaseLeaseHost`; then the token is made (the CLI waits up to 30 s; when N does not answer: the error "N is
+     not reachable"); a new command with its node gate (23); (b) the API forwards the request to N, and N releases
+     the address and makes the token (a new RPC between the nodes); (c) the lease does not take the high addresses
+     (helps only when the tokens come before the lease); (d) no lease in a network with one voter (helps only until
+     a second node joins). Also: the size of the lease does not depend on the network: with 3 nodes in a `/24`, the
+     leases hold 192 of 238 device addresses; the lease of a node could be at most 1/8 of the free device addresses
+     (1 to 64). Recommendation: (a) and the size of 1/8, in release 0.16, with a failing test first (a `/24`, a lease
+     of 64, `-ip4 .254`) and the VM test of the migration with a host at `.254`; the documentation tells the limit
+     and the workaround now.
