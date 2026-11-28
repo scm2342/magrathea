@@ -183,4 +183,9 @@ the TUI; the other admin functions are only in the CLI. They come into the GUI i
   `rejoin`, `revoke-local`), the offline root key (break-glass and `-root-key`: a file that stays offline; the GUI
   shows the CLI command), and `monitor serve`. A change that needs the root key shows the command of the CLI.
 - Each new form uses the actions of `internal/admin` that the CLI uses; the VM test `gui` gets each page.
+- Step 1 done (2026-11-29): the pages DNS, Routes, Exit nodes, Profiles and tokens, Settings; users (add, roles);
+  Changes (revisions with rollback, rebase). Technical defaults: the forms of a row have its current values, and a
+  list of a form is the complete list (as the CLI); a join token of the GUI keeps its value in the token directory
+  of the device (the join text after a four-eyes approval on "Changes"); the list responses got the fields of the
+  forms (the priority of an offer; the groups, strict outbound and key rotation of a profile).
 

@@ -15,7 +15,7 @@ from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.common.virtual_authenticator import VirtualAuthenticatorOptions
 from selenium.common.exceptions import StaleElementReferenceException
 from selenium.webdriver.support import expected_conditions as ec
-from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support.ui import Select, WebDriverWait
 
 url, password, secret_file, used_code, join_out = sys.argv[1:6]
 used = set(used_code.split(","))  # the codes that the test used already
@@ -220,6 +220,45 @@ try:
                       ("Changes", "No proposals")):
         d.find_element(By.LINK_TEXT, tab).click()
         text_present(want)
+
+    def create(tab, summary, fields=None, selects=None, checks=()):
+        """Open the page, open the create form with the summary, fill it and submit it."""
+        d.find_element(By.LINK_TEXT, tab).click()
+        box = d.find_element(By.XPATH, f"//details[@class='create'][summary[normalize-space()='{summary}']]")
+        box.find_element(By.TAG_NAME, "summary").click()
+        form = box.find_element(By.TAG_NAME, "form")
+        for name, value in (fields or {}).items():
+            el = form.find_element(By.NAME, name)
+            el.clear()
+            el.send_keys(value)
+        for name, value in (selects or {}).items():
+            Select(form.find_element(By.NAME, name)).select_by_visible_text(value)
+        for name in checks:
+            form.find_element(By.NAME, name).click()
+        form.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
+
+    step("release 0.16: the daily admin pages (DNS, routes, exit nodes, profiles and tokens, users, settings)")
+    create("DNS", "Add a record", {"name": "wiki", "value": "10.87.0.99"}, {"type": "A"})
+    apply_review("DNS record wiki A 10.87.0.99: applied, revision")
+    text_present("wiki")
+    create("Routes", "Add a route", {"name": "office", "cidrs": "192.168.2.0/24"})
+    apply_review("Add the route office: applied, revision")
+    create("Exit nodes", "Add an exit node", {"name": "home", "host": "tablet2"})
+    apply_review("Add the exit node home: applied, revision")
+    create("Profiles and tokens", "Add a profile", {"name": "servers", "budget": "72h"}, {"mode": "holding"})
+    apply_review("Add the profile servers: applied, revision")
+    create("Profiles and tokens", "Make a join token", {"target": "servers", "uses": "2", "valid": "2d"},
+           {"kind": "profile", "mode": "holding"})
+    apply_review("A join token for the profile servers, 2 uses, valid 2d")
+    text_present("Download the join file")
+    create("Users", "Add a user", {"login": "carol", "name": "Carol"}, checks=("role-viewer",))
+    apply_review("Add the user carol: applied, revision")
+    create("Settings", "Set a setting", {"value": "corp.internal"}, {"layer": "network", "key": "dns.search"})
+    apply_review("Setting dns.search of the network: corp.internal: applied, revision")
+    d.find_element(By.LINK_TEXT, "Changes").click()
+    text_present("The hash chain is complete.")
+    d.find_element(By.XPATH, "//h2[normalize-space()='Revisions']/following::table[1]//summary").click()
+    text_present("Roll back")
 
     step("passkeys: a virtual authenticator (CTAP2, user verification), register on the page Account")
     o = VirtualAuthenticatorOptions()

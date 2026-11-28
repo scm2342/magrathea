@@ -113,5 +113,6 @@ request (`-idle-stop`), or with `ctrl+c`. A new browser session needs a new star
 
 Tested: the unit tests of the GUI, and the VM test `gui` with headless Chromium (the start with the link, the
 login, "add device", the updates, the badge, the approval and the rename of a pending device, the policy edit, the
-admin pages, a passkey with the virtual authenticator of Chromium, a used link). Not tested: other browsers; a real
+admin pages, from release 0.16 a change on each daily admin page and a join token for a profile, a passkey with the
+virtual authenticator of Chromium, a used link). Not tested: other browsers; a real
 security key.
