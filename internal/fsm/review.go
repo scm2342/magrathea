@@ -232,6 +232,9 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			case t.GetKind() == "profile" && t.GetApprovalMode() == "auto" && t.GetMaxUses() != 1:
 				r = RiskHigh
 			}
+			if t.GetReplacesDeviceId() != "" {
+				r = RiskHigh // the new device gets the name, the groups and the address of another (question 168)
+			}
 		case *raftv1.Operation_SetDeviceState:
 			if v.SetDeviceState.GetState() == "revoked" {
 				revocations++

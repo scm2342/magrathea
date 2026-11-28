@@ -240,6 +240,10 @@ message CreateToken {
   // A fixed overlay address for the device of a single-use token (release 0.15, plan 31, question 168); the IPv6
   // address has the same host number. A feature gate (check/token-address).
   string ip4 = 10;
+  // The token replaces this revoked device (release 0.15, plan 31, question 168): its device gets the name, the
+  // owner (user or profile), the groups and the address of the old one. Kind, user and profile come from the old
+  // device. The same feature gate.
+  string replaces_device_id = 11;
 }
 
 message RevokeToken {

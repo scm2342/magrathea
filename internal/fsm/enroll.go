@@ -65,10 +65,11 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 		expires           int64
 		revoked           sql.NullInt64
 		proofKey          []byte
+		replaces          sql.NullString
 	)
 	err = a.tx.QueryRowContext(ctx, `SELECT id, kind, user_id, profile_id, approval_mode, max_uses, uses, expires_ms,
-		revoked_ms, proof_pubkey FROM tokens WHERE network_id = ? AND hash = ?`, net.id, p.GetTokenHash()).
-		Scan(&tokID, &kind, &userID, &profileID, &mode, &maxUses, &uses, &expires, &revoked, &proofKey)
+		revoked_ms, proof_pubkey, replaces_device_id FROM tokens WHERE network_id = ? AND hash = ?`, net.id, p.GetTokenHash()).
+		Scan(&tokID, &kind, &userID, &profileID, &mode, &maxUses, &uses, &expires, &revoked, &proofKey, &replaces)
 	if errors.Is(err, sql.ErrNoRows) {
 		return reject("unknown token")
 	}
@@ -171,15 +172,38 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 		}
 	}
 
+	// A token that replaces a revoked device (question 168): the name of the old device.
+	name := p.GetName()
+	if replaces.Valid {
+		if err := a.tx.QueryRowContext(ctx, `SELECT name FROM devices WHERE id = ?`, replaces.String).Scan(&name); err != nil {
+			return err
+		}
+		var other string
+		switch err := a.tx.QueryRowContext(ctx, `SELECT id FROM devices WHERE network_id = ? AND name = ? AND state <> 'revoked'`,
+			net.id, name).Scan(&other); {
+		case err == nil:
+			return reject("device %s has the name %s of the replaced device", other, name)
+		case !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
+	}
+
 	// Writes. The device row comes first: the allocation refers to it.
 	keyID := sign.DeviceKey(p.GetSigningPubkey()).ID()
 	if _, err := a.tx.ExecContext(ctx, `INSERT INTO devices VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0)`,
-		p.GetDeviceId(), net.id, p.GetName(), userID, profileID, state, p.GetNebulaPubkey(), p.GetSigningPubkey(),
+		p.GetDeviceId(), net.id, name, userID, profileID, state, p.GetNebulaPubkey(), p.GetSigningPubkey(),
 		keyID[:], host, ip4.String(), ip6.String(), now); err != nil {
 		return err
 	}
-	if err := allocateDeviceHost(ctx, a, net.id, host, p.GetDeviceId(), now); err != nil {
+	// The address of a replaced device is free in its reuse time: its certificates are on the blocklist.
+	if err := allocateDeviceHost(ctx, a, net.id, host, p.GetDeviceId(), now, replaces.Valid); err != nil {
 		return err
+	}
+	if replaces.Valid {
+		if _, err := a.tx.ExecContext(ctx, `INSERT INTO device_groups (device_id, group_id)
+			SELECT ?, group_id FROM device_groups WHERE device_id = ?`, p.GetDeviceId(), replaces.String); err != nil {
+			return err
+		}
 	}
 	_, err = a.tx.ExecContext(ctx, `UPDATE tokens SET uses = uses + 1 WHERE id = ?`, tokID)
 	return err

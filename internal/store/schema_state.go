@@ -661,6 +661,10 @@ var stateMigrations = []Migration{
 	{Version: 26, Name: "token addresses", Up: execAll(
 		`ALTER TABLE tokens ADD COLUMN host_number INTEGER CHECK (host_number IS NULL OR host_number >= 0)`,
 	)},
+	// Release 0.15 (plan 31, question 168): the revoked device that a token replaces; NULL: none.
+	{Version: 27, Name: "token replaces", Up: execAll(
+		`ALTER TABLE tokens ADD COLUMN replaces_device_id TEXT REFERENCES devices (id)`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

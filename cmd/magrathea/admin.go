@@ -34,6 +34,9 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   token create (-profile <name> | -user <login>) [-mode auto|holding|approval] [-uses N] [-valid 24h] [-out <file>]
                [-ip4 <address>]
                                       -ip4: a fixed overlay address for the device (single-use token; release 0.15)
+  token create -replace <device> [-mode …] [-valid 24h] [-out <file>]
+                                      a device that replaces <device> (name or ID): its name, owner, groups and
+                                      address; an active <device> is revoked in the same change set (high)
   node list                           the server nodes, their role, Raft membership and groups
   node groups <node> [<group> …]      the groups of a server node (the complete list; plan 26)
   node strict-outbound <node> on|off  outbound rules of the node only to the hosts that accept it (plan 26)
@@ -1220,11 +1223,16 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	valid := fs.Duration("valid", 24*time.Hour, "validity of the token")
 	out := fs.String("out", "", "write the join file (MGJ1 text) to this `file`")
 	ip4 := fs.String("ip4", "", "a fixed overlay `address` for the device (the token must be single-use)")
+	replace := fs.String("replace", "", "the `device` (name or ID) that the new device replaces")
 	return func() error {
 		ctx := st.ctx
 		c := st.c
 		stdout := x.stdout
-		if (*profile == "") == (*user == "") {
+		if *replace != "" {
+			if *profile != "" || *user != "" || *ip4 != "" || *uses != 1 {
+				return errUsage
+			}
+		} else if (*profile == "") == (*user == "") {
 			return errUsage
 		}
 		value, err := joindesc.NewToken(rand.Reader)
@@ -1238,7 +1246,19 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		h := sha256.Sum256([]byte(value))
 		t := &raftv1.CreateToken{Id: id, Hash: h[:], ApprovalMode: *mode, MaxUses: uint32(*uses),
 			ExpiresMs: time.Now().Add(*valid).UnixMilli(), ProofPubkey: joindesc.TokenProofKey(value).Public().Key, Ip4: *ip4}
-		if *profile != "" {
+		var revoke *raftv1.SetDeviceState
+		switch {
+		case *replace != "":
+			old, err := replacedDevice(ctx, c, *replace)
+			if err != nil {
+				return err
+			}
+			t.ReplacesDeviceId = old.GetId()
+			if old.GetState() != apiv1.DeviceState_DEVICE_STATE_REVOKED {
+				revoke = &raftv1.SetDeviceState{DeviceId: old.GetId(), State: "revoked"}
+				fmt.Fprintf(stdout, "Device %s is revoked in the same change set.\n", old.GetName())
+			}
+		case *profile != "":
 			p, err := c.Profile(ctx, *profile)
 			if err != nil {
 				return err
@@ -1247,13 +1267,17 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 				return fmt.Errorf("no profile %q (make it with: magrathea admin profile put -name %s)", *profile, *profile)
 			}
 			t.Kind, t.ProfileId = "profile", p.GetId()
-		} else {
+		default:
 			if t.UserId, err = c.UserID(ctx, *user); err != nil {
 				return err
 			}
 			t.Kind = "user"
 		}
-		if _, err := c.Submit(ctx, admin.Op(t)); err != nil {
+		ops := []*raftv1.Operation{admin.Op(t)}
+		if revoke != nil {
+			ops = []*raftv1.Operation{admin.Op(revoke), admin.Op(t)}
+		}
+		if _, err := c.Submit(ctx, ops...); err != nil {
 			return err
 		}
 		text, err := c.JoinDescriptor(ctx, value)
@@ -1269,6 +1293,38 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		fmt.Fprintln(stdout, text)
 		return nil
 	}
+}
+
+// replacedDevice finds the device of token create -replace: by ID; else the device with the name that is not
+// revoked; else the only revoked device with the name.
+func replacedDevice(ctx context.Context, c *admin.Client, ref string) (*apiv1.Device, error) {
+	all, err := c.Devices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var revoked []*apiv1.Device
+	for _, d := range all {
+		switch {
+		case d.GetId() == ref:
+			return d, nil
+		case d.GetName() != ref:
+		case d.GetState() != apiv1.DeviceState_DEVICE_STATE_REVOKED:
+			return d, nil
+		default:
+			revoked = append(revoked, d)
+		}
+	}
+	switch len(revoked) {
+	case 0:
+		return nil, fmt.Errorf("no device %q", ref)
+	case 1:
+		return revoked[0], nil
+	}
+	var idList []string
+	for _, d := range revoked {
+		idList = append(idList, d.GetId())
+	}
+	return nil, fmt.Errorf("more revoked devices have the name %s; give the ID: %s", ref, strings.Join(idList, " "))
 }
 
 func profilePut(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {

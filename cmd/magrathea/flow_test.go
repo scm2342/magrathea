@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -198,6 +199,10 @@ func TestCLIFlow(t *testing.T) {
 	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "rename", "db", "n1"); !strings.Contains(errOut, "in use by a server node") {
 		t.Errorf("rename to the node name: %s", errOut)
 	}
+	dbAddr := regexp.MustCompile(`(?m)^db\s.*?(10\.87\.[0-9.]+)`).FindStringSubmatch(adm("device", "list"))
+	if dbAddr == nil {
+		t.Fatalf("no address of db:\n%s", adm("device", "list"))
+	}
 	adm("device", "revoke", "db")
 	if errOut := cliFails(t, "change", "-dir", laptop, "rollback", top()); !strings.Contains(errOut, "can not be reverted") {
 		t.Errorf("rollback of a revocation: %s", errOut)
@@ -207,6 +212,15 @@ func TestCLIFlow(t *testing.T) {
 	}
 	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "revoke", "db"); !strings.Contains(errOut, `no device "db"`) {
 		t.Errorf("second revoke: %s", errOut)
+	}
+	// A replacement (plan 31, question 168): the new device gets the name and the address of the revoked db.
+	replFile := filepath.Join(base, "db2.mgjoin")
+	adm("token", "create", "-replace", "db", "-mode", "auto", "-out", replFile)
+	db2 := filepath.Join(base, "db2")
+	cli(t, append(append([]string{"join"}, agentFlags(db2)...), "-yes", "-name", "other", replFile)...)
+	if list := adm("device", "list"); !regexp.MustCompile(`(?m)^db\s.*active.*`+regexp.QuoteMeta(dbAddr[1])+`\b`).MatchString(list) &&
+		!regexp.MustCompile(`(?m)^db\s.*`+regexp.QuoteMeta(dbAddr[1])+`\b.*active`).MatchString(list) {
+		t.Errorf("no active db with %s after the replacement:\n%s", dbAddr[1], list)
 	}
 	// Users and roles (plan 19, step 0.2a).
 	if out := adm("user", "create", "-login", "bob", "-name", "Bob", "-roles", "admin"); !strings.Contains(out, "token create -user bob") {

@@ -60,7 +60,12 @@ Release 0.15 closes them; the admin functions in the web GUI move to 0.16, the f
   gateway, the peers keep the old certificate of the tunnel and do not send to the new networks, and Nebula
   handshakes again only on incoming traffic. The agent of a gateway now closes its tunnels to the devices after
   such a renewal (not to the server nodes).
-- [ ] 168 stable addresses (both ways).
+- [x] 168 stable addresses (both ways). Done: (b) `CreateToken.ip4` (feature gate `check/token-address`,
+  migration 26), `token create -ip4` (only single-use; the checks of the address; the allocation keeps it for the
+  token; the enrollment gets only it; not in the queue without quorum); (a) `CreateToken.replaces_device_id`
+  (migration 27, risk high, the role admin), `token create -replace <device>` (revokes an active device in the
+  same change set): the new device gets the name, the owner, the groups and the address of the old one, also in
+  the reuse time of the address (the old certificates are on the blocklist).
 - [ ] 169 the route that is a local network (first the VM test).
 - [ ] 167 the listen port.
 - [ ] 170 the DNS with an exit node (Linux and Android).

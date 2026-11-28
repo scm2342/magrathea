@@ -75,8 +75,9 @@ func hostNumber(p4, p6 netip.Prefix, ip4, ip6 string) (uint32, netip.Addr, netip
 }
 
 // allocateDeviceHost gives host number n to the device. It refuses an address that is held, or that was released
-// and is not yet free at nowMs.
-func allocateDeviceHost(ctx context.Context, a *apply, networkID string, n uint32, deviceID string, nowMs int64) error {
+// and is not yet free at nowMs (unless ignoreReuse: the address of a replaced device, question 168).
+func allocateDeviceHost(ctx context.Context, a *apply, networkID string, n uint32, deviceID string, nowMs int64,
+	ignoreReuse bool) error {
 	if n < FirstDeviceHost {
 		return reject("host number %d is for nodes", n)
 	}
@@ -92,7 +93,7 @@ func allocateDeviceHost(ctx context.Context, a *apply, networkID string, n uint3
 		return err
 	case holder.Valid:
 		return reject("host number %d is in use", n)
-	case reuse.Int64 > nowMs:
+	case reuse.Int64 > nowMs && !ignoreReuse:
 		return reject("host number %d is not free before %d (no early reuse)", n, reuse.Int64)
 	}
 	_, err = a.tx.ExecContext(ctx, `UPDATE ip_allocations SET device_id = ?, reuse_after_ms = NULL
@@ -346,4 +347,68 @@ func DeviceAddrs(ctx context.Context, q Querier, networkID string, h uint32) (ip
 		return ip4, ip6, err
 	}
 	return hostAddrs(p4, p6, h)
+}
+
+// replacedDevice is the revoked device that a token replaces (question 168).
+type replacedDevice struct {
+	kind, user, profile, name string
+	host                      uint32
+}
+
+// replacedDevice checks a token that replaces a device: the feature gate, the role admin, a single-use token
+// without an own address, a revoked device of the network (its certificates are on the blocklist), no device with
+// its name, and its address not taken: not in use, not in the IP pool lease of a node, not reserved by another
+// valid token. The reuse time of the address does not apply: the certificates with it are on the blocklist.
+func (c *changeSet) replacedDevice(ctx context.Context, o *raftv1.CreateToken) (*replacedDevice, error) {
+	if on, err := c.enabled(ctx, featureTokenAddress); err != nil {
+		return nil, err
+	} else if !on {
+		lack, err := featureLack(ctx, c.apply, featureTokenAddress)
+		if err != nil {
+			return nil, err
+		}
+		return nil, reject("a token that replaces a device needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
+	}
+	if err := c.require(rolesAdmin, "CreateToken (replace a device)"); err != nil {
+		return nil, err
+	}
+	if o.GetMaxUses() != 1 || o.GetIp4() != "" {
+		return nil, reject("a token that replaces a device must be single-use and has the address of the device")
+	}
+	d := &replacedDevice{}
+	var state string
+	var user, profile sql.NullString
+	err := c.tx.QueryRowContext(ctx, `SELECT name, state, owner_user_id, owner_profile_id, host_number FROM devices
+		WHERE id = ? AND network_id = ?`, o.GetReplacesDeviceId(), c.net.id).Scan(&d.name, &state, &user, &profile, &d.host)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, reject("no device %q", o.GetReplacesDeviceId())
+	}
+	if err != nil {
+		return nil, err
+	}
+	if state != "revoked" {
+		return nil, reject("device %s is not revoked: revoke it first (its certificates go on the blocklist)", d.name)
+	}
+	d.kind, d.user, d.profile = "profile", user.String, profile.String
+	if user.Valid {
+		d.kind = "user"
+	}
+	if (o.GetKind() != "" && o.GetKind() != d.kind) || (o.GetUserId() != "" && o.GetUserId() != d.user) ||
+		(o.GetProfileId() != "" && o.GetProfileId() != d.profile) {
+		return nil, reject("the token for device %s must be of its owner", d.name)
+	}
+	if ok, err := c.exists(ctx, `SELECT 1 FROM devices WHERE network_id = ? AND name = ? AND state <> 'revoked'`,
+		c.net.id, d.name); err != nil {
+		return nil, err
+	} else if ok {
+		return nil, reject("another device has the name %s", d.name)
+	}
+	why, err := hostFree(ctx, c.tx, c.net.id, d.host, c.now)
+	if err != nil {
+		return nil, err
+	}
+	if why != "" && !strings.HasPrefix(why, "not free before") {
+		return nil, reject("the address of device %s is %s", d.name, why)
+	}
+	return d, nil
 }

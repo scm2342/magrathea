@@ -464,6 +464,16 @@ func (c *changeSet) setPolicy(ctx context.Context, o *raftv1.SetPolicy) error {
 }
 
 func (c *changeSet) createToken(ctx context.Context, o *raftv1.CreateToken) error {
+	// A token that replaces a revoked device (question 168): the kind and the owner of the old device.
+	var replaced *replacedDevice
+	if o.GetReplacesDeviceId() != "" {
+		var err error
+		if replaced, err = c.replacedDevice(ctx, o); err != nil {
+			return err
+		}
+		o = proto.Clone(o).(*raftv1.CreateToken)
+		o.Kind, o.UserId, o.ProfileId = replaced.kind, replaced.user, replaced.profile
+	}
 	// Without the role owner or admin: "add device" for the own user (question 85). An admin approves the device.
 	if c.require(rolesAdmin, "CreateToken") != nil && (o.GetKind() != "user" || o.GetUserId() != c.author ||
 		o.GetMaxUses() != 1 || o.GetApprovalMode() != "approval") {
@@ -521,14 +531,17 @@ func (c *changeSet) createToken(ctx context.Context, o *raftv1.CreateToken) erro
 	case on:
 		proof = k
 	}
-	host, err := c.tokenAddress(ctx, o)
-	if err != nil {
+	var host, replaces any
+	if replaced != nil {
+		host, replaces = int64(replaced.host), o.GetReplacesDeviceId()
+	} else if host, err = c.tokenAddress(ctx, o); err != nil {
 		return err
 	}
 	return c.exec(ctx, `INSERT INTO tokens (id, network_id, hash, kind, user_id, profile_id, approval_mode, max_uses, uses,
-		expires_ms, created_by, created_ms, revoked_ms, proof_pubkey, host_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NULL, ?, ?)`,
+		expires_ms, created_by, created_ms, revoked_ms, proof_pubkey, host_number, replaces_device_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NULL, ?, ?, ?)`,
 		o.GetId(), c.net.id, o.GetHash(), o.GetKind(), userID, profileID, o.GetApprovalMode(), o.GetMaxUses(),
-		o.GetExpiresMs(), c.author, c.now, proof, host)
+		o.GetExpiresMs(), c.author, c.now, proof, host, replaces)
 }
 
 func (c *changeSet) revokeToken(ctx context.Context, o *raftv1.RevokeToken) error {

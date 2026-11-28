@@ -97,7 +97,8 @@ const (
 	// featureRiskGroups: a membership with a source group of the policy and a join token for another user are high
 	// (F18 of the security review, question 151).
 	featureRiskGroups = "check/risk-groups"
-	// featureTokenAddress: a single-use token can have a fixed overlay address (plan 31, question 168).
+	// featureTokenAddress: a single-use token can have a fixed overlay address, or replace a revoked device (plan 31,
+	// question 168).
 	featureTokenAddress = "check/token-address"
 )
 

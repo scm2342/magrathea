@@ -39,6 +39,11 @@ magrathea admin token create -user alice -out phone.mgjoin                   # a
   not of a server node, and free: not in use, not in its reuse time, not in the IP pool lease of a server node,
   and not reserved by another valid token. While the token is valid, no other device gets the address; the IPv6
   address has the same host number. A join with this token needs the quorum of the cluster.
+- `-replace <device>` (from release 0.15; risk high): a token for a new device that replaces `<device>` (a name or
+  an ID), for example a host that you installed again. The new device gets the name, the owner (user or profile),
+  the groups and the address of the old one. When the old device is not revoked, the same change set revokes it:
+  its certificates go on the blocklist, so its address is free at once (not after its reuse time). The token is
+  single-use; `-profile`, `-user`, `-ip4` and `-uses` are not possible with it.
 
 The new device joins with the token (refer to [Join a device](../user/join.md)). The output shows a
 **verification code**. In quarantine, the device can reach only the API of the server nodes.

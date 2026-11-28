@@ -570,7 +570,7 @@ CREATE TABLE tokens (
 			expires_ms    INTEGER NOT NULL,
 			created_by    TEXT NOT NULL,
 			created_ms    INTEGER NOT NULL,
-			revoked_ms    INTEGER, proof_pubkey BLOB CHECK (proof_pubkey IS NULL OR length(proof_pubkey) = 32), host_number INTEGER CHECK (host_number IS NULL OR host_number >= 0),
+			revoked_ms    INTEGER, proof_pubkey BLOB CHECK (proof_pubkey IS NULL OR length(proof_pubkey) = 32), host_number INTEGER CHECK (host_number IS NULL OR host_number >= 0), replaces_device_id TEXT REFERENCES devices (id),
 			CHECK ((kind = 'user' AND user_id IS NOT NULL AND profile_id IS NULL)
 				OR (kind = 'profile' AND profile_id IS NOT NULL AND user_id IS NULL))
 		) STRICT;

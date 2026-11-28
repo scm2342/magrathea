@@ -126,7 +126,7 @@ func (c *changeSet) addUnmanagedDevice(ctx context.Context, o *raftv1.AddUnmanag
 		ip4.String(), ip6.String(), c.now); err != nil {
 		return err
 	}
-	if err := allocateDeviceHost(ctx, c.apply, c.net.id, hosts[0], o.GetDeviceId(), c.now); err != nil {
+	if err := allocateDeviceHost(ctx, c.apply, c.net.id, hosts[0], o.GetDeviceId(), c.now, false); err != nil {
 		return err
 	}
 	return c.exec(ctx, `INSERT INTO unmanaged_devices VALUES (?, ?, 0, 0)`, o.GetDeviceId(), o.GetLifetimeMs())
