@@ -1,14 +1,19 @@
 package admin
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/binary"
 	"fmt"
+	"io/fs"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,7 +48,9 @@ func TestJoinBySnapshot(t *testing.T) {
 	deadline := time.Now().Add(60 * time.Second)
 	for {
 		cps, _ := filepath.Glob(filepath.Join(first.dir, "raft", "checkpoints", "checkpoint-*.db"))
-		snaps, _ := os.ReadDir(filepath.Join(first.dir, "raft", "snapshots"))
+		// A real snapshot (raft/snapshots always has the directory "snapshots"): Raft compacted the log, so n2 must
+		// get the snapshot.
+		snaps, _ := filepath.Glob(filepath.Join(first.dir, "raft", "snapshots", "snapshots", "*", "state.bin"))
 		if len(cps) > 0 && len(snaps) > 0 {
 			break
 		}
@@ -76,11 +83,19 @@ func TestJoinBySnapshot(t *testing.T) {
 	}
 	rctx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 1)
+	var n2log syncBuffer
 	go func() {
 		// n2: the same checkpoints, but no early snapshots of its own: its store keeps the snapshot of n1.
-		done <- servernode.RunWith(rctx, dir, servernode.RunOptions{Logger: quiet, CheckpointEvery: every})
+		done <- servernode.RunWith(rctx, dir, servernode.RunOptions{Logger: slog.New(slog.NewTextHandler(&n2log, nil)),
+			CheckpointEvery: every})
 	}()
-	t.Cleanup(func() { cancel(); <-done })
+	t.Cleanup(func() {
+		cancel()
+		<-done
+		if t.Failed() {
+			t.Logf("log of n2:\n%s", n2log.String())
+		}
+	})
 
 	// n2 has the groups of n1, from the snapshot (it has the snapshot in its store).
 	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "state.db")+"?mode=ro")
@@ -97,7 +112,14 @@ func TestJoinBySnapshot(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("n2: %d groups (%v), %d snapshots", groups, err, len(snaps))
+			var tree []string
+			_ = filepath.WalkDir(filepath.Join(dir, "raft"), func(p string, d fs.DirEntry, _ error) error {
+				if fi, err := d.Info(); err == nil {
+					tree = append(tree, fmt.Sprintf("%s %d", p, fi.Size()))
+				}
+				return nil
+			})
+			t.Fatalf("n2: %d groups (%v), %d snapshots; raft/:\n%s", groups, err, len(snaps), strings.Join(tree, "\n"))
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
@@ -115,4 +137,22 @@ func TestJoinBySnapshot(t *testing.T) {
 	} else {
 		t.Logf("n2 restored the snapshot with checkpoint %d", cp)
 	}
+}
+
+// syncBuffer is a bytes.Buffer for a log of another goroutine.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
 }
