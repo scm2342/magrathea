@@ -503,3 +503,15 @@ with the context.
      Recommendation: (a): the refresh check closes the gap for each OIDC network, also without a public web presence;
      SCIM gives the immediate offboarding and the group sync where the IdP can reach the network. Decide the details
      with the design of Phase 7.
+
+### Questions of the restore from a backup (30, ADR-0046)
+
+165. ~~The credentials after a restore~~ (30, ADR-0046; 07): **Decision (2026-11-28):** (b), ADR-0050. the FSM encrypts
+     the credential records (password hashes, TOTP seeds, the OIDC client secret) with the credential key, which only
+     the credential nodes have (sealed to their own keys). After the loss of all nodes, the key is lost too, and the
+     backup does not have it: after a restore, nobody can log in, also not the owner. (a) The backup also has the
+     credential key (encrypted to the age recipients, as the state): the logins work after a restore; a holder of the
+     backup and a recipient key can read the password hashes and the TOTP seeds. (b) The backup does not have it: the
+     restore makes a new credential key, all users must set their credentials again, and the restore makes a new owner
+     invitation (the root signs the restore). Recommendation: (b): a stolen backup with a recipient key then gives no
+     credentials; a total loss is rare, and the restore needs the offline root anyway.

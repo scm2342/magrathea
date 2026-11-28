@@ -1401,6 +1401,7 @@ rows = [
     ["0047", "Automatic rotation of node CAs", "Accepted"],
     ["0048", "Identity key, vote key, short-lived TLS keys", "Accepted"],
     ["0049", "Signer with encrypted keys", "Accepted"],
+    ["0050", "Restore makes new credentials", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1424,7 +1425,7 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Ideas",
     "16 ideas in ideas/ (ADR-0031)",
     "!Phases 5 and 6, security fixes (plans 28–30)",
-    "All answered (124–129, 131–163); ADR-0043 to 0049. Phase 7: OIDC offboarding and SCIM (164), a signed .well-known (63); routers: IDEA-0016 (64).",
+    "All answered (124–129, 131–165); ADR-0043 to 0050. Phase 7: OIDC offboarding and SCIM (164), a signed .well-known (63); routers: IDEA-0016 (64).",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
