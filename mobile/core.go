@@ -325,3 +325,4 @@ func (n *coreNebula) Reload() error {
 }
 
 func (n *coreNebula) Hostmap() ([]nebulactl.Tunnel, error) { return (*Core)(n).neb.Hostmap() }
+func (n *coreNebula) CloseTunnel(vpnAddr string) error     { return (*Core)(n).neb.CloseTunnel(vpnAddr) }

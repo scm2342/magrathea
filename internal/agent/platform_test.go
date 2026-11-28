@@ -118,6 +118,7 @@ func (n *inprocNebula) Reload() error { n.reloads.Add(1); return nil }
 func (n *inprocNebula) Hostmap() ([]nebulactl.Tunnel, error) {
 	return nil, errors.New("no hostmap in the test")
 }
+func (n *inprocNebula) CloseTunnel(string) error { return nil }
 
 // TestPlatformKeys (plan 28): an agent with the keys of Android (P-256 signing key, no key files) and an
 // in-process Nebula joins, renews and rotates its keys.

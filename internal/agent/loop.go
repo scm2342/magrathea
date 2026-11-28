@@ -278,6 +278,7 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 	// New groups (plans/01: a change of the groups gives a new certificate), or a new or changed gateway or exit node
 	// (plans/24: the networks of its routes). At most once in unsafeRetry, so that a node that does not issue them
 	// (an older release) does not get a renewal at each step.
+	unsafeChanged := false
 	if !opDue && len(cur.operational) > 0 && now.Sub(a.unsafeTry) >= unsafeRetry {
 		b := a.currentBundle()
 		if !groupsMatch(cur.operational, b) {
@@ -285,7 +286,7 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 			a.unsafeTry, opDue = now, true
 		} else if !unsafeMatch(cur.operational, b) {
 			a.log.Info("the routes of this gateway changed: renewal of the operational certificate")
-			a.unsafeTry, opDue = now, true
+			a.unsafeTry, opDue, unsafeChanged = now, true, true
 		}
 	}
 	if !opDue && !bootDue {
@@ -338,8 +339,50 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 	if b == nil {
 		return nil
 	}
-	_, err = a.writeGeneration(b, next)
-	return err
+	if _, err = a.writeGeneration(b, next); err != nil {
+		return err
+	}
+	if unsafeChanged && !bytes.Equal(next.operational, cur.operational) && !a.reloadPending.Load() {
+		if n := a.closeDeviceTunnels(b); n > 0 {
+			a.log.Info("tunnels to the devices closed: they handshake again with the new networks of the certificate",
+				"tunnels", n)
+		}
+	}
+	return nil
+}
+
+// closeDeviceTunnels closes the tunnels of this host to the devices (not to the server nodes of b) and returns their
+// number. After a renewal that changed the unsafe networks of a gateway or an exit node (plan 31): the peers keep the
+// certificate of the tunnel, and their Nebula does not send to a network that it does not have; Nebula handshakes
+// again only on incoming traffic. A closed tunnel makes a new handshake with the new certificate.
+func (a *Agent) closeDeviceTunnels(b *apiv1.ConfigBundle) int {
+	tunnels, err := a.nebula.Hostmap()
+	if err != nil {
+		a.log.Info("tunnels not closed after the new networks of the certificate", "error", err)
+		return 0
+	}
+	nodes := map[string]bool{}
+	for _, n := range b.GetServerNodes() {
+		nodes[n.GetIp4()] = true
+	}
+	closed := 0
+outer:
+	for _, t := range tunnels {
+		if len(t.VpnAddrs) == 0 {
+			continue
+		}
+		for _, addr := range t.VpnAddrs {
+			if nodes[addr] {
+				continue outer
+			}
+		}
+		if err := a.nebula.CloseTunnel(t.VpnAddrs[0]); err != nil {
+			a.log.Info("tunnel not closed", "peer", t.VpnAddrs[0], "error", err)
+			continue
+		}
+		closed++
+	}
+	return closed
 }
 
 // unsafeRetry is the shortest time between two renewals for the unsafe networks of a gateway.

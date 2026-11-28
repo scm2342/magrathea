@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,6 +124,22 @@ func (n *inproc) Reload() error {
 	if r := n.c.ReloadConfigString(y); r.Err != nil {
 		return r.Err
 	}
+	return nil
+}
+
+// CloseTunnel closes the tunnel to the overlay address and tells the peer.
+func (n *inproc) CloseTunnel(vpnAddr string) error {
+	n.mu.Lock()
+	ctrl := n.ctrl
+	n.mu.Unlock()
+	if ctrl == nil {
+		return errNotRunning
+	}
+	addr, err := netip.ParseAddr(vpnAddr)
+	if err != nil {
+		return err
+	}
+	ctrl.CloseTunnel(addr, false)
 	return nil
 }
 

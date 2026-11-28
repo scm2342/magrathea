@@ -82,6 +82,12 @@ func (cl *Client) Reload() error {
 	return err
 }
 
+// CloseTunnel closes the tunnel to the overlay address and tells the peer (ctl close-tunnel).
+func (cl *Client) CloseTunnel(vpnAddr string) error {
+	_, err := cl.Invoke("close-tunnel", nil, vpnAddr)
+	return err
+}
+
 // Tunnel is one entry of the hostmap (ctl list-hostmap).
 type Tunnel struct {
 	VpnAddrs      []string    `json:"vpnAddrs"`

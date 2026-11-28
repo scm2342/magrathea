@@ -54,7 +54,12 @@ Release 0.15 closes them; the admin functions in the web GUI move to 0.16, the f
   setting `relay.use` (`on`/`off`, rule `advanced`); the VM test `relay` (two NAT routers pass UDP only to the node:
   no tunnel without the relay, a relayed tunnel with it). The web GUI, the TUI and MCP get the switch with the admin
   functions of the web GUI (0.16).
-- [ ] The VM test of a gateway and an exit node on one host.
+- [x] The VM test of a gateway and an exit node on one host. Done: the VM test `gateway-exit` (gwx is the gateway
+  of a route to its uplink network and an exit node; the laptop has both at once, the phone only the exit node and
+  does not reach the home network). It found a bug: after a renewal that adds networks to the certificate of a
+  gateway, the peers keep the old certificate of the tunnel and do not send to the new networks, and Nebula
+  handshakes again only on incoming traffic. The agent of a gateway now closes its tunnels to the devices after
+  such a renewal (not to the server nodes).
 - [ ] 168 stable addresses (both ways).
 - [ ] 169 the route that is a local network (first the VM test).
 - [ ] 167 the listen port.

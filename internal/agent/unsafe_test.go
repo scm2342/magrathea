@@ -2,10 +2,12 @@ package agent
 
 import (
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/scm2342/magrathea/internal/pki"
 )
 
@@ -96,5 +98,35 @@ func TestGroupsMatch(t *testing.T) {
 		if got := groupsMatch(pemBytes, &apiv1.ConfigBundle{CertGroups: tc.groups}); got != tc.want {
 			t.Errorf("%s: %v, want %v", name, got, tc.want)
 		}
+	}
+}
+
+// fakeTunnels is a Nebula with tunnels; it records the closed ones.
+type fakeTunnels struct {
+	tunnels []nebulactl.Tunnel
+	closed  []string
+}
+
+func (n *fakeTunnels) Reload() error                        { return nil }
+func (n *fakeTunnels) Hostmap() ([]nebulactl.Tunnel, error) { return n.tunnels, nil }
+func (n *fakeTunnels) CloseTunnel(addr string) error        { n.closed = append(n.closed, addr); return nil }
+
+// TestCloseTunnelsAfterUnsafeChange (plan 31, VM test gateway-exit): after a renewal that changed the unsafe
+// networks of a gateway or an exit node, the agent closes its tunnels to the devices: their Nebula keeps the old
+// certificate of the tunnel and does not send to the new networks, and Nebula handshakes again only on incoming
+// traffic. The tunnels to the server nodes stay.
+func TestCloseTunnelsAfterUnsafeChange(t *testing.T) {
+	neb := &fakeTunnels{tunnels: []nebulactl.Tunnel{
+		{VpnAddrs: []string{"10.87.0.1", "fd00::1"}, LocalIndex: 1},
+		{VpnAddrs: []string{"10.87.0.16", "fd00::10"}, LocalIndex: 2},
+		{VpnAddrs: []string{"10.87.0.18"}, LocalIndex: 3},
+	}}
+	a := &Agent{nebula: neb, log: quiet}
+	b := &apiv1.ConfigBundle{ServerNodes: []*apiv1.ServerNodeAddress{{NodeId: "nod_1", Ip4: "10.87.0.1"}}}
+	if n := a.closeDeviceTunnels(b); n != 2 {
+		t.Errorf("closed %d", n)
+	}
+	if strings.Join(neb.closed, " ") != "10.87.0.16 10.87.0.18" {
+		t.Errorf("closed %v", neb.closed)
 	}
 }

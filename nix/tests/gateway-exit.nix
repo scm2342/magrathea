@@ -1,0 +1,223 @@
+# Release 0.15 (plan 31): one host (gwx) is the gateway of a route to its own uplink network (homelan, VLAN 2) and an
+# exit node (home): the setup of a home gateway of a plain Nebula network. The laptop has the route and the full
+# tunnel at the same time: it reaches the NAS of the home network through the route and the "internet" through the
+# exit node. The phone has only the exit node: it reaches the internet, not the home network (the exit node blocks
+# the networks on its links, F27).
+{ magratheaModule, magrathea }:
+let
+  common = {
+    imports = [ magratheaModule ];
+    services.magrathea.package = magrathea;
+  };
+  nginx = text: {
+    services.nginx.enable = true;
+    services.nginx.virtualHosts.default = {
+      default = true;
+      locations."/".return = "200 '${text}'";
+    };
+    networking.firewall.allowedTCPPorts = [ 80 ];
+  };
+in
+{
+  name = "gateway-exit";
+
+  nodes = {
+    server = {
+      imports = [ common ];
+      services.magrathea.server.enable = true;
+    };
+    laptop =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.agent.enable = true;
+        services.magrathea.agent.users = [ "alice" ];
+        services.magrathea.agent.settingsUsers = [ "alice" ]; # magrathea exit use
+        users.users.alice.isNormalUser = true;
+        environment.systemPackages = [ pkgs.oath-toolkit ];
+      };
+    phone = {
+      imports = [ common ];
+      services.magrathea.agent.enable = true;
+    };
+    # The home gateway: the overlay on eth1 (VLAN 1), its uplink network on eth2 (VLAN 2) with the default route.
+    gwx =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        environment.systemPackages = [ pkgs.nftables ];
+        virtualisation.vlans = [
+          1
+          2
+        ];
+        # eth2 has the address of the test driver (192.168.2.<number of the VM>); no second one (a conflict).
+        networking.defaultGateway = {
+          address = "192.168.2.254";
+          interface = "eth2";
+        };
+        services.magrathea.agent.enable = true;
+      };
+    # The NAS in the home network.
+    nas = {
+      imports = [ (nginx "nas") ];
+      virtualisation.vlans = [ 2 ];
+      networking.interfaces.eth1.ipv4.addresses = [
+        {
+          address = "192.168.2.10";
+          prefixLength = 24;
+        }
+      ];
+    };
+    # The router of the home network and a service of the "internet" behind it.
+    inet = {
+      imports = [ (nginx "web") ];
+      virtualisation.vlans = [ 2 ];
+      networking.interfaces.eth1.ipv4.addresses = [
+        {
+          address = "192.168.2.254";
+          prefixLength = 24;
+        }
+        {
+          address = "203.0.113.80";
+          prefixLength = 32;
+        }
+      ];
+    };
+  };
+
+  testScript = ''
+    import re
+    import shlex
+
+    start_all()
+    for m in (server, laptop, phone, gwx, nas, inet):
+        m.wait_for_unit("multi-user.target")
+
+    def show(title, text):
+        print(f"===== {title} =====\n{text}\n=====")
+
+    def as_alice(cmd):
+        return "su - alice -c " + shlex.quote(cmd)
+
+    def copy_join(text, machine, path):
+        text = text.strip()
+        assert "'" not in text
+        machine.succeed(f"echo '{text}' > {path}")
+
+    def addr(m, dev):
+        found = re.search(r"inet (\S+)/", m.succeed(f"ip -4 -o addr show dev {dev}"))
+        assert found is not None, dev
+        return found.group(1)
+
+    def diagnose():
+        for m in (server, laptop, phone, gwx):
+            for unit in ("magrathea-nebula", "magrathea-agent", "magrathea-server"):
+                _, out = m.execute(f"journalctl -u {unit} --no-pager | tail -n 25")
+                show(f"{m.name} {unit}", out)
+        _, out = gwx.execute("cat /var/lib/magrathea/current/routing.json; nft list table inet magrathea; "
+                             "sysctl net.ipv4.ip_forward; ip route; ip rule")
+        show("gwx routing", out)
+        for m in (laptop, phone):
+            _, out = m.execute("ip route; ip rule; ip route show table 4647; "
+                               "grep -A12 unsafe_routes /var/lib/magrathea/current/nebula.yml; magrathea exit")
+            show(f"{m.name} routes", out)
+
+    used_codes = []
+
+    def login(step_up=False):
+        code = laptop.succeed("oathtool --totp -b $(cat /home/alice/totp)").strip()
+        while code in used_codes:
+            laptop.sleep(5)
+            code = laptop.succeed("oathtool --totp -b $(cat /home/alice/totp)").strip()
+        used_codes.append(code)
+        flag = "-step-up " if step_up else ""
+        laptop.succeed(f"echo {code} | " + as_alice(f"magrathea login {flag}-password-file /tmp/pass"))
+
+    alice = lambda cmd: laptop.succeed(as_alice("magrathea " + cmd))
+    server_ip = addr(server, "eth1")
+    nas_get = "curl -sf --max-time 3 http://192.168.2.10/ | grep -q nas"
+    web_get = "curl -sf --max-time 3 http://203.0.113.80/ | grep -q web"
+
+    try:
+        with subtest("network, the owner, the home gateway and the phone"):
+            server.succeed(f"magrathea-server-init -network home -owner alice -node-name n1 -endpoint {server_ip} "
+                           "-cidr4 10.87.0.0/16 -no-offline-root")
+            server.wait_for_open_port(4242)
+            copy_join(server.succeed("cat /var/lib/magrathea-server/owner.mgjoin"), laptop, "/tmp/owner.mgjoin")
+            for m in (laptop, phone, gwx):
+                m.wait_until_succeeds(f"ping -c 1 -W 1 {server_ip}", timeout=120)
+            # gwx reaches both directly (its uplink network and its default route).
+            show("gwx routes", gwx.succeed("ip -4 addr; ip route"))
+            gwx.wait_until_succeeds(nas_get, timeout=60)
+            gwx.wait_until_succeeds(web_get, timeout=60)
+            laptop.succeed("magrathea-join -yes -name laptop /tmp/owner.mgjoin")
+            laptop.wait_for_file("/run/magrathea-agent/agent.sock")
+            laptop.succeed("echo 'a long password of alice' > /tmp/pass && chmod 0644 /tmp/pass")
+            laptop.succeed(
+                "mkfifo /tmp/code && chmod 0666 /tmp/code && "
+                "(" + as_alice("magrathea credential -password-file /tmp/pass -totp-secret-out /home/alice/totp setup")
+                + " 0<>/tmp/code > /tmp/setup.out 2>&1; echo $? > /tmp/setup.rc) & "
+                "for i in $(seq 600); do test -s /home/alice/totp && break; sleep 0.1; done; "
+                "oathtool --totp -b $(cat /home/alice/totp) > /tmp/code; "
+                "for i in $(seq 600); do test -s /tmp/setup.rc && break; sleep 0.1; done"
+            )
+            assert laptop.succeed("cat /tmp/setup.rc").strip() == "0", laptop.succeed("cat /tmp/setup.out")
+            used_codes.append(laptop.succeed("oathtool --totp -b $(cat /home/alice/totp)").strip())
+            login()
+            alice("admin -yes profile put -name gateways")
+            alice("admin -yes profile put -name phones")
+            alice("admin -yes token create -profile gateways -out /tmp/gwx.mgjoin")
+            copy_join(laptop.succeed("cat /tmp/gwx.mgjoin"), gwx, "/tmp/gwx.mgjoin")
+            gwx.succeed("magrathea-join -yes -name gwx /tmp/gwx.mgjoin")
+            gwx.wait_until_succeeds("ip -4 addr show dev mg0 | grep -q 10.87", timeout=60)
+            alice("admin -yes token create -profile phones -out /tmp/phone.mgjoin")
+            copy_join(laptop.succeed("cat /tmp/phone.mgjoin"), phone, "/tmp/phone.mgjoin")
+            phone.succeed("magrathea-join -yes -name phone /tmp/phone.mgjoin")
+            phone.wait_until_succeeds("ip -4 addr show dev mg0 | grep -q 10.87", timeout=60)
+            for m in (laptop, phone):
+                m.fail(nas_get)
+                m.fail(web_get)
+
+        with subtest("gwx: the gateway of homelan (its uplink network) and the exit node home"):
+            login(step_up=True)
+            show("route put", alice("admin -yes route put -name homelan -cidr 192.168.2.0/24 -gateway gwx"))
+            login(step_up=True)
+            alice("admin -yes group create remote")
+            alice("admin -yes device groups laptop remote")
+            alice("admin -yes device groups phone remote")
+            alice("admin -yes exit put -name home -device gwx")
+            alice("admin -yes exit offer -group remote -mode default-on -exits home")
+            laptop.succeed("printf 'allow from group:remote to exit:home any\\n"
+                           "allow from device:laptop to route:homelan tcp/80\\n' > /tmp/policy.mgpolicy")
+            alice("admin -yes policy set /tmp/policy.mgpolicy")
+            show("route list", alice("admin route list"))
+            show("exit list", alice("admin exit list"))
+
+        with subtest("the laptop: the full tunnel and the route at the same time"):
+            laptop.wait_until_succeeds(web_get, timeout=120)
+            assert "Exit node:   home" in alice("exit")
+            laptop.wait_until_succeeds(nas_get, timeout=120)
+            # Both at once, several times.
+            for _ in range(3):
+                laptop.succeed(web_get)
+                laptop.succeed(nas_get)
+            show("gwx routing", gwx.succeed("nft list table inet magrathea; ip rule; ip route"))
+
+        with subtest("the phone: the internet through the exit node, not the home network"):
+            phone.wait_until_succeeds(web_get, timeout=120)
+            phone.fail(nas_get)
+            # Also not the router of the home network (a network on a link of the exit node, F27).
+            phone.fail("curl -sf --max-time 3 http://192.168.2.254/")
+
+        with subtest("the route alone: without the full tunnel, the laptop still reaches the NAS"):
+            alice("exit use off")
+            laptop.wait_until_fails(web_get, timeout=60)
+            laptop.succeed(nas_get)
+            alice("exit use home")
+            laptop.wait_until_succeeds(web_get, timeout=60)
+            laptop.succeed(nas_get)
+    except Exception:
+        diagnose()
+        raise
+  '';
+}

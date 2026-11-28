@@ -29,6 +29,8 @@ type Nebula interface {
 	Reload() error
 	// Hostmap returns the tunnels.
 	Hostmap() ([]nebulactl.Tunnel, error)
+	// CloseTunnel closes the tunnel to the overlay address and tells the peer.
+	CloseTunnel(vpnAddr string) error
 }
 
 // ctlNebula is magrathea-nebula through its control socket.
@@ -37,6 +39,9 @@ type ctlNebula struct{ socket string }
 func (n ctlNebula) Reload() error { return nebulactl.New(n.socket, 5*time.Second).Reload() }
 func (n ctlNebula) Hostmap() ([]nebulactl.Tunnel, error) {
 	return nebulactl.New(n.socket, 5*time.Second).Hostmap()
+}
+func (n ctlNebula) CloseTunnel(vpnAddr string) error {
+	return nebulactl.New(n.socket, 5*time.Second).CloseTunnel(vpnAddr)
 }
 
 // Key slots: the current keys, and the new keys of a key rotation until the node accepted them.
