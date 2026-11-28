@@ -169,7 +169,12 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
 - [ ] F12, F29 (ADR-0045, now ADR-0049; questions 162, 163): `magrathea signer`, systemd credentials, the sandbox of
   all units, the helpers with full paths. Done (F29): the sandbox of the four units (contrib/systemd and the NixOS
   module; exposure 1.9 and 2.4 in `systemd-analyze security`); `internal/syscmd` (ip, nft, resolvectl not from PATH).
-  Next: the signer process and the systemd credentials (F12).
+  F12 steps: (1) done: `internal/keystore` (the encrypted key files); (2a) done: `tlspin.CertKeys`; (2b) done:
+  `pki.Issuer`; (2c) `internal/signer.Keys` for all uses of the keys of a node (the node key and the vote key as
+  `sign.Signer` with the fixed purposes, the TLS handshake of the old clients, the CAs, and the key files of the
+  rotations: next keys, the switch, the old key, the proposed CA), first in the process; (3) the socket of `magrathea
+  signer`, its client and its issue log; (4) the units, the user `magrathea-signer`, the credential of the wrapping
+  key (`magrathea install -server`, the NixOS module), the migration of the plain key files, the VM tests.
 - [x] F22, F36: a hash chain of the audit events (in the attested state hash, ADR-0042); the export through OTLP and
   syslog; a retention of one year (a setting); no logins in the operational logs. Done: no typed logins in the
   operational logs (the user ID, else "(unknown login)"); the chain (state migration 20, feature gate
