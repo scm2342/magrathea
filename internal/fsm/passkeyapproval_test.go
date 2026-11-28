@@ -65,7 +65,7 @@ func TestPasskeyAssertionInApproval(t *testing.T) {
 	// A critical change: without an assertion, with a wrong challenge, origin or RP ID, or another key: refused.
 	back := &raftv1.SetStepUpCritical{Policy: StepUpAny}
 	wantReject(t, n.apply(change(back, nil)), "passkey")
-	wrong := func(c []byte) []byte { return append([]byte{1}, c[1:]...) }
+	wrong := func(c []byte) []byte { return append([]byte{c[0] ^ 1}, c[1:]...) } // always another challenge
 	wantReject(t, n.apply(change(back, assertWith(t, key, "localhost", "http://localhost:4000", wrong))), "passkey")
 	wantReject(t, n.apply(change(back, assertWith(t, key, "localhost", "https://evil.example", nil))), "passkey")
 	wantReject(t, n.apply(change(back, assertWith(t, key, "evil.example", "http://localhost:4000", nil))), "passkey")
