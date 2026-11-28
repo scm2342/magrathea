@@ -233,4 +233,3 @@ func (a *adapter) restore(rc io.ReadCloser, remote bool) error {
 	a.notify()
 	return nil
 }
-
