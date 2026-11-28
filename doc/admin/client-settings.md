@@ -13,8 +13,9 @@ magrathea admin setting clear -group remote tun.mtu
 
 - Settings: `exit.selection`, `exit.kill_switch`, `exit.local_network`, `exit.mode` and `exit.nodes` (the exit
   offers are this layer), `routes.unused`, `routes.excluded`, `routes.additional`, `tun.mtu`, `log.level`,
-  `dns.mode`, `dns.servers`, `dns.search`, `relay.use` (from release 0.15; `off`: the device does not use the
-  relays, refer to [server nodes](server-nodes.md#relays)).
+  `dns.mode`, `dns.servers`, `dns.search`; from release 0.15 `relay.use` (`off`: the device does not use the
+  relays, refer to [server nodes](server-nodes.md#relays)) and `routes.forced` (routes through the overlay also
+  on a local network with the same prefix, refer to [Routing](routing.md#subnet-gateways)).
 - `dns.mode full` (with `dns.servers`): systemd-resolved sends all names to the stub resolver of the agent; it
   answers the overlay zone and sends the other names to these servers. Write a policy rule that lets the devices
   reach the servers (udp/53, tcp/53); the review warns when it is missing. In the mode `split`, `dns.search` can

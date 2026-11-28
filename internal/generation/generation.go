@@ -258,7 +258,15 @@ type Local struct {
 	Additional   []Route
 	// NoRelays: the client setting relay.use off (ADR-0051): no relays of the server, and use_relays false.
 	NoRelays bool
+	// Forced are the networks of the routes in the client setting routes.forced (plan 31, question 169): without
+	// the metric RouteMetric, so that they replace a local route of the same network.
+	Forced []string
 }
+
+// RouteMetric is the metric of the unsafe routes in the kernel (plan 31, question 169): higher than the routes of
+// the local networks (0 for a static address; dhcpcd 1000 and more, NetworkManager 100 and more), so that a local
+// network with the same prefix stays on its link. Without that link, the route of the overlay applies.
+const RouteMetric = 30000
 
 // Route is an additional unsafe route.
 type Route struct {
@@ -323,6 +331,18 @@ func Complete(serverYAML []byte, l Local) ([]byte, error) {
 			delete(tun, "unsafe_routes")
 		} else {
 			tun["unsafe_routes"] = kept
+		}
+	}
+	// The metric of the installed unsafe routes (question 169); not for a route that is not installed (the exit
+	// node: its own routing table) or a forced one.
+	tunSection, _ := cfg["tun"].(map[string]any)
+	if routes, ok := tunSection["unsafe_routes"].([]any); ok {
+		for _, r := range routes {
+			m, ok := r.(map[string]any)
+			if !ok || m["install"] == false || slices.Contains(l.Forced, fmt.Sprint(m["route"])) {
+				continue
+			}
+			m["metric"] = RouteMetric
 		}
 	}
 	if e := l.Exit; e != nil {

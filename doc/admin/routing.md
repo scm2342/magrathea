@@ -34,6 +34,13 @@ magrathea admin route remove office
   the groups of the gateway: give a gateway a profile with few groups. On a device of a user, the user controls
   the block.
 - `-routed`: no NAT; the site network needs a route to the overlay network through the gateways.
+- A route whose network is also a local network of a device (from release 0.15; for example a laptop at home with
+  the route to the home network): the local network wins. The agent gives the routes in the kernel a high metric
+  (30000), so that the route of the local link stays; without that link (the laptop is in another place), the
+  route of the overlay applies. `magrathea status` shows it ("on the local network of eth0"). The client setting
+  `routes.forced` (a list of route names, rule `advanced`) sends a route through the overlay also on that link:
+  Nebula then replaces the route of the local network. A local network that is more specific than the route stays
+  local in all cases. Tested on Linux (VM test `local-route`); the Android app does not have this yet.
 
 ## Exit nodes
 

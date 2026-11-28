@@ -343,9 +343,13 @@ func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
 	}
 	local.NoRelays = settings.String(eff["relay.use"].Value) == "off"
 	unused := settings.Strings(eff["routes.unused"].Value)
+	forced := settings.Strings(eff["routes.forced"].Value)
 	for _, r := range b.GetRoutes() {
 		if slices.Contains(unused, r.GetName()) {
 			local.RemoveRoutes = append(local.RemoveRoutes, r.GetCidrs()...)
+		}
+		if slices.Contains(forced, r.GetName()) {
+			local.Forced = append(local.Forced, r.GetCidrs()...)
 		}
 	}
 	if exit != nil {

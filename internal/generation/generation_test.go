@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func TestWriteRollbackPrune(t *testing.T) {
@@ -156,5 +158,44 @@ func TestCompleteNoRelays(t *testing.T) {
 	// Without a relay section of the server: the device does not use relays either (Nebula's default is true).
 	if out, err = Complete([]byte("listen:\n  host: '[::]'\n"), l); err != nil || !strings.Contains(string(out), "use_relays: false") {
 		t.Errorf("relay.use off without relays: %v\n%s", err, out)
+	}
+}
+
+// TestCompleteRouteMetric (plan 31, question 169): the unsafe routes that the kernel gets have a high metric, so that
+// the route of a local network with the same prefix stays and wins; a forced route has none (it replaces the local
+// route); a route that is not installed (the exit node) gets none.
+func TestCompleteRouteMetric(t *testing.T) {
+	server := []byte("tun:\n  unsafe_routes:\n    - route: 192.168.2.0/24\n      via:\n        - gateway: 10.87.0.17\n          weight: 1\n" +
+		"    - route: 10.20.0.0/16\n      via:\n        - gateway: 10.87.0.17\n          weight: 1\n")
+	l := Local{CA: "/c", Cert: "/h", Key: "/k", ControlSocket: "/s", Forced: []string{"10.20.0.0/16"},
+		Additional: []Route{{Route: "172.16.0.0/12", Via: "10.87.0.18"}},
+		Exit:       &ExitRoute{IP4: "10.87.0.18", Mark: 7}}
+	out, err := Complete(server, l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Tun struct {
+			UnsafeRoutes []map[string]any `yaml:"unsafe_routes"`
+		} `yaml:"tun"`
+	}
+	if err := yaml.Unmarshal(out, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"192.168.2.0/24": RouteMetric, "10.20.0.0/16": nil, "172.16.0.0/12": RouteMetric,
+		"0.0.0.0/0": nil}
+	for _, r := range cfg.Tun.UnsafeRoutes {
+		route := r["route"].(string)
+		w, ok := want[route]
+		if !ok {
+			continue
+		}
+		if r["metric"] != w {
+			t.Errorf("%s: metric %v, want %v", route, r["metric"], w)
+		}
+		delete(want, route)
+	}
+	if len(want) != 0 {
+		t.Errorf("routes missing: %v\n%s", want, out)
 	}
 }

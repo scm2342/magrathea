@@ -6,8 +6,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
+	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,6 +22,7 @@ import (
 	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/slackhq/nebula/cert"
+	"go.yaml.in/yaml/v3"
 )
 
 // upStateDir is the state directory of `magrathea up` in the home directory of the user (question 75).
@@ -105,6 +110,15 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintf(stdout, "Nebula:      not reachable (%v)\n", err)
 		}
 		fmt.Fprintf(stdout, "DNS:         %s\n", dnsLine(filepath.Join(*dir, "current", zone.FileName)))
+		if yml, err := os.ReadFile(filepath.Join(*dir, "current", "nebula.yml")); err == nil {
+			for i, l := range routeLines(yml, localNetworks("")) {
+				label := "Routes:     "
+				if i > 0 {
+					label = "            "
+				}
+				fmt.Fprintln(stdout, label, l)
+			}
+		}
 		if b, err := os.ReadFile(filepath.Join(*dir, "current", gateway.FileName)); err == nil {
 			if f, err := gateway.Parse(b); err == nil {
 				if ft := f.FullTunnel; ft != nil {
@@ -173,4 +187,79 @@ func manifestLine(version, confirmedVersion uint64, confirmedMs int64, now time.
 		line += "; WARNING: older than 7 days: the list of server nodes of this device can be old; tell your admin"
 	}
 	return line
+}
+
+// routeLines describes the installed unsafe routes of a Nebula configuration (plan 31, question 169) against the
+// networks of the local interfaces: a route with the metric of the agent leaves a local network with the same
+// prefix on its link; a forced route (no metric) replaces its route; a more specific local network stays local.
+func routeLines(nebulaYAML []byte, locals map[string][]netip.Prefix) []string {
+	var cfg struct {
+		Tun struct {
+			UnsafeRoutes []struct {
+				Route   string `yaml:"route"`
+				Metric  int    `yaml:"metric"`
+				Install *bool  `yaml:"install"`
+			} `yaml:"unsafe_routes"`
+		} `yaml:"tun"`
+	}
+	if yaml.Unmarshal(nebulaYAML, &cfg) != nil {
+		return nil
+	}
+	ifaces := slices.Sorted(maps.Keys(locals))
+	var out []string
+	for _, r := range cfg.Tun.UnsafeRoutes {
+		p, err := netip.ParsePrefix(r.Route)
+		if err != nil || (r.Install != nil && !*r.Install) {
+			continue
+		}
+		line := r.Route + " through the overlay"
+	ifs:
+		for _, name := range ifaces {
+			for _, l := range locals[name] {
+				l = l.Masked()
+				switch {
+				case !l.Overlaps(p):
+				case l.Bits() == p.Bits() && r.Metric > 0:
+					line = fmt.Sprintf("%s on the local network of %s (the local network wins; routes.forced: the overlay)",
+						r.Route, name)
+					break ifs
+				case l.Bits() == p.Bits():
+					line = fmt.Sprintf("%s through the overlay (forced: it replaces the route of the local network of %s)",
+						r.Route, name)
+					break ifs
+				case l.Bits() > p.Bits():
+					line = fmt.Sprintf("%s through the overlay, but %s of %s stays local", r.Route, l, name)
+					break ifs
+				default:
+					line = fmt.Sprintf("%s through the overlay (more specific than the local network of %s)", r.Route, name)
+					break ifs
+				}
+			}
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// localNetworks returns the networks of the interfaces of this host, without the Nebula interfaces and loopback.
+func localNetworks(tunDev string) map[string][]netip.Prefix {
+	out := map[string][]netip.Prefix{}
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return out
+	}
+	for _, i := range ifs {
+		if i.Flags&net.FlagLoopback != 0 || i.Name == tunDev || strings.HasPrefix(i.Name, "mg") {
+			continue
+		}
+		addrs, _ := i.Addrs()
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok {
+				if p, err := netip.ParsePrefix(n.String()); err == nil {
+					out[i.Name] = append(out[i.Name], p.Masked())
+				}
+			}
+		}
+	}
+	return out
 }

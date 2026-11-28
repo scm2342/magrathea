@@ -154,6 +154,8 @@ var Catalogue = []Def{
 	{Key: "routes.additional", Default: `[]`, Rule: Advanced, check: list(16, true, cidrItem),
 		Doc: "networks through the exit node in use, also without the full tunnel"},
 	{Key: "routes.excluded", Default: `[]`, Rule: Advanced, check: list(16, true, cidrItem), Doc: "networks not through the exit node"},
+	{Key: "routes.forced", Default: `[]`, Rule: Advanced, check: list(32, true, labelItem),
+		Doc: "routes through the overlay also when their network is a local network of this device"},
 	{Key: "routes.unused", Default: `[]`, Rule: Advanced, check: list(32, true, labelItem), Doc: "routes that this device does not use"},
 	{Key: "tun.mtu", Default: `1300`, Rule: Advanced, check: mtu, Doc: "the MTU of the Nebula interface"},
 }

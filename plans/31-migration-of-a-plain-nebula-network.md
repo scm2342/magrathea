@@ -66,7 +66,14 @@ Release 0.15 closes them; the admin functions in the web GUI move to 0.16, the f
   (migration 27, risk high, the role admin), `token create -replace <device>` (revokes an active device in the
   same change set): the new device gets the name, the owner, the groups and the address of the old one, also in
   the reuse time of the address (the old certificates are on the blocklist).
-- [ ] 169 the route that is a local network (first the VM test).
+- [x] 169 the route that is a local network (first the VM test). Done: the VM test `local-route` showed that
+  Nebula replaced the route of the local link (the same prefix, metric 0): the laptop in the home network reached
+  its own network only through the gateway. The agent now gives the installed unsafe routes the metric 30000
+  (`generation.RouteMetric`; not the routes of the exit node, which are not installed), so that the route of the
+  local link stays and wins; without the link, the overlay route applies. `magrathea status` shows the routes and
+  a local network with the same prefix. The client setting `routes.forced` (route names, rule `advanced`) leaves
+  a route without the metric (Nebula replaces the local route). Small decisions: the metric 30000 (above dhcpcd
+  and NetworkManager), the name `routes.forced`. Not done: the Android app (its VPN service has the routes).
 - [ ] 167 the listen port.
 - [ ] 170 the DNS with an exit node (Linux and Android).
 - [ ] 171 the declarative join (NixOS module, `magrathea install`).

@@ -190,6 +190,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.15 (plan 31, question 169): a route network that is also the network of a local interface.
+        local-route = pkgs.testers.runNixOSTest (
+          import ./tests/local-route.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.15 (plan 31): one host is the gateway of a route to its uplink network and an exit node.
         gateway-exit = pkgs.testers.runNixOSTest (
           import ./tests/gateway-exit.nix {
