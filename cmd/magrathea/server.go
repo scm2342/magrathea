@@ -5,12 +5,8 @@ package main
 import (
 	"bufio"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -21,10 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	"golang.org/x/term"
-
 	"github.com/scm2342/magrathea/internal/generation"
-	"github.com/scm2342/magrathea/internal/rootkey"
 	"github.com/scm2342/magrathea/internal/rootsign"
 	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/servernode"
@@ -151,40 +144,6 @@ func serverInit(fs *flag.FlagSet, x cmdIO) func() int {
 		fmt.Fprintf(stdout, "Join the first device of %s (valid 24 hours, single use) with the file %s or:\n%s\n", *owner, res.JoinFile, res.JoinText)
 		return 0
 	}
-}
-
-// readPassphrase reads the passphrase of a new root key from a file, from a terminal (without echo, two times), or
-// from the first line of stdin.
-func readPassphrase(file string, stdin io.Reader, stderr io.Writer) (string, error) {
-	if file != "" {
-		b, err := os.ReadFile(file)
-		return strings.TrimRight(string(b), "\r\n"), err
-	}
-	prompt := fmt.Sprintf("Passphrase for the offline root key (at least %d characters): ", rootkey.MinPassphraseLength)
-	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
-		fmt.Fprint(stderr, prompt)
-		first, err := term.ReadPassword(int(f.Fd()))
-		fmt.Fprintln(stderr)
-		if err != nil {
-			return "", err
-		}
-		fmt.Fprint(stderr, "The same passphrase again: ")
-		second, err := term.ReadPassword(int(f.Fd()))
-		fmt.Fprintln(stderr)
-		if err != nil {
-			return "", err
-		}
-		if string(first) != string(second) {
-			return "", errors.New("the two passphrases are not the same")
-		}
-		return string(first), nil
-	}
-	fmt.Fprint(stderr, prompt)
-	line, err := bufio.NewReader(stdin).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return "", err
-	}
-	return strings.TrimRight(line, "\r\n"), nil
 }
 
 // hostNetworks returns the networks of the interfaces of the host; the random cidr4 avoids them (plans/15).
@@ -421,31 +380,4 @@ func serverRejoin(fs *flag.FlagSet, x cmdIO) func() int {
 			"local queues and issue logs go to the cluster.")
 		return 0
 	}
-}
-
-// makeRootKey makes the offline root key in file (encrypted with a passphrase, mode 0600). file must not exist.
-func makeRootKey(file, passFile string, stdin io.Reader, stderr io.Writer) (ed25519.PrivateKey, error) {
-	if _, err := os.Stat(file); err == nil {
-		return nil, fmt.Errorf("%s exists", file)
-	}
-	// Before the passphrase: can this user write the key there?
-	probe, err := os.OpenFile(file+".tmp", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("can not write the root key: %w", err)
-	}
-	probe.Close()
-	os.Remove(file + ".tmp")
-	pass, err := readPassphrase(passFile, stdin, stderr)
-	if err != nil {
-		return nil, err
-	}
-	_, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return nil, err
-	}
-	enc, err := rootkey.Encrypt(priv, pass, 0)
-	if err != nil {
-		return nil, err
-	}
-	return priv, generation.WriteFileAtomic(file, enc, 0o600)
 }
