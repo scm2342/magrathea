@@ -52,9 +52,7 @@ func TestFeatureGate(t *testing.T) {
 	node := n.f.manifest.GetNodes()[0].GetId()
 
 	// Reports: only the node itself, with sorted features.
-	// Without the ratchet (it has its own test, TestFeatureRatchet): the gate follows the reports.
-	noRatchet := slices.DeleteFunc(Features(), func(f string) bool { return f == featureRatchet })
-	good := &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.6.0", Features: noRatchet}
+	good := &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.6.0", Features: Features()}
 	wantReject(t, n.apply(n.report(n.owner.key, node, good)), "signature")
 	wantReject(t, n.apply(n.report(n.f.node, node, &raftv1.ReportNodeVersion{NodeId: "nod_x", BinaryVersion: "1",
 		Features: []string{"op/1"}})), "is not the signer")
@@ -79,7 +77,7 @@ func TestFeatureGate(t *testing.T) {
 
 	// Each node reports op/99 (a newer binary): now this binary does not know an enabled operation and stops.
 	newer := &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.7.0",
-		Features: append(slices.Clone(noRatchet), "op/99")}
+		Features: append(Features(), "op/99")}
 	slices.Sort(newer.Features)
 	mustApply(t, n.apply(n.report(n.f.node, node, newer)))
 	before := dump(t, n.db)
@@ -91,20 +89,29 @@ func TestFeatureGate(t *testing.T) {
 		t.Error("state changed")
 	}
 	n.index--
+}
 
-	// The same for a command version.
-	newer.Features = append(newer.Features, "cmd/14/2")
+// TestFeatureGateCommandVersion (plans/23): a new command version is enabled only when each active node reported
+// it; then a node that does not know it stops.
+func TestFeatureGateCommandVersion(t *testing.T) {
+	n := newAdminNet(t)
+	node := n.f.manifest.GetNodes()[0].GetId()
+	good := &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.6.0", Features: Features()}
+	mustApply(t, n.apply(n.report(n.f.node, node, good)))
+	version := func(v uint32) []byte {
+		env := &raftv1.Envelope{}
+		_ = proto.Unmarshal(n.report(n.f.node, node, good), env)
+		env.Version = v
+		data, _ := proto.Marshal(env)
+		return data
+	}
+	// Not reported: rejected by all nodes.
+	wantReject(t, n.apply(version(2)), "REPORT_NODE_VERSION version 2 needs a newer Magrathea on the nodes n1 (0.6.0)")
+	// Each node reports it (a newer binary): this binary does not know an enabled command version and stops.
+	newer := &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.7.0", Features: append(Features(), "cmd/14/2")}
 	slices.Sort(newer.Features)
 	mustApply(t, n.apply(n.report(n.f.node, node, newer)))
-	data := n.report(n.f.node, node, good)
-	env := &raftv1.Envelope{}
-	_ = proto.Unmarshal(data, env)
-	env.Version = 2
-	data, _ = proto.Marshal(env)
-	if _, err := n.m.Apply(ctx, n.index+1, 1, data); !errors.Is(err, ErrUnknownCommand) {
+	if _, err := n.m.Apply(ctx, n.index+1, 1, n.seal(version(2))); !errors.Is(err, ErrUnknownCommand) {
 		t.Fatalf("command version 2: err = %v, want ErrUnknownCommand", err)
 	}
-	env.Version = 3
-	data, _ = proto.Marshal(env)
-	wantReject(t, n.apply(data), "REPORT_NODE_VERSION version 3 needs a newer Magrathea on the nodes n1 (0.7.0)")
 }

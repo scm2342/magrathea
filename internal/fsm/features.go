@@ -23,17 +23,25 @@ import (
 //   - enabled, but unknown to this binary: this node is older than the others (or was downgraded); it stops at the
 //     entry (ErrUnknownCommand) and continues after the upgrade.
 
-// baseFeatures are the features of release 0.6.0, the first release with more than one node. All 0.6 binaries
-// have them; they need no report. Until the release 0.6.0, add each new feature here. After it, do not change the
-// list: a newer feature needs the reports of all nodes.
+// baseFeatures are the features of release 0.15.0, the first release with a network in use: each node and each
+// state has them, they need no report. Do not change the list: a newer feature needs the reports of all nodes
+// (and, for a device feature, question 174).
 var baseFeatures = func() map[string]bool {
 	m := map[string]bool{}
-	for _, f := range []string{"cmd/1/1", "cmd/2/1", "cmd/2/2", "cmd/3/1", "cmd/3/2", "cmd/4/1", "cmd/6/1", "cmd/7/1",
-		"cmd/8/1", "cmd/9/1", "cmd/10/1", "cmd/11/1", "cmd/13/1", "cmd/14/1", "cmd/15/1", "cmd/16/1", "cmd/17/1", "cmd/18/1", "cmd/19/1", "cmd/20/1", "cmd/21/1", "cmd/22/1", "cmd/23/1", "cmd/24/1"} {
+	for _, f := range []string{
+		"check/audit-chain", "check/clean-audit", "check/decision-roles", "check/disable-suspends", "check/envelope-seal",
+		"check/host-names", "check/human-approval", "check/passkey-approval", "check/reserved-any", "check/risk-groups",
+		"check/token-address", "check/token-proof", "cmd/1/1", "cmd/10/1", "cmd/11/1", "cmd/13/1", "cmd/14/1", "cmd/15/1",
+		"cmd/16/1", "cmd/17/1", "cmd/18/1", "cmd/19/1", "cmd/2/1", "cmd/2/2", "cmd/20/1", "cmd/21/1", "cmd/22/1",
+		"cmd/22/2", "cmd/23/1", "cmd/24/1", "cmd/25/1", "cmd/26/1", "cmd/27/1", "cmd/28/1", "cmd/29/1", "cmd/3/1",
+		"cmd/3/2", "cmd/30/1", "cmd/31/1", "cmd/4/1", "cmd/6/1", "cmd/7/1", "cmd/8/1", "cmd/9/1", "credential/webauthn",
+		"gate/ratchet", "key/device-p256", "key/vote", "op/1", "op/10", "op/11", "op/12", "op/13", "op/14", "op/15",
+		"op/16", "op/17", "op/18", "op/19", "op/2", "op/20", "op/21", "op/22", "op/23", "op/24", "op/25", "op/26",
+		"op/27", "op/28", "op/29", "op/3", "op/30", "op/31", "op/32", "op/33", "op/34", "op/35", "op/36", "op/37",
+		"op/38", "op/39", "op/4", "op/40", "op/41", "op/42", "op/43", "op/44", "op/45", "op/46", "op/47", "op/48",
+		"op/49", "op/5", "op/6", "op/7", "op/8", "op/9", "policy/node",
+	} {
 		m[f] = true
-	}
-	for n := 1; n <= 25; n++ {
-		m[fmt.Sprintf("op/%d", n)] = true
 	}
 	return m
 }()
@@ -102,12 +110,6 @@ const (
 	featureTokenAddress = "check/token-address"
 )
 
-// enabled reports whether all active nodes have the feature f.
-func (a *apply) enabled(ctx context.Context, f string) (bool, error) {
-	lack, err := featureLack(ctx, a, f)
-	return len(lack) == 0, err
-}
-
 func featureCmd(t raftv1.CommandType, v uint32) string { return fmt.Sprintf("cmd/%d/%d", int32(t), v) }
 
 func featureOp(n protowire.Number) string { return fmt.Sprintf("op/%d", n) }
@@ -140,14 +142,9 @@ func featureLack(ctx context.Context, a *apply, f string) ([]string, error) {
 	if err != nil || len(lack) > 0 {
 		return lack, err
 	}
-	// Enabled now: with the ratchet, it stays enabled.
-	if on, err := recorded(ctx, a, featureRatchet); err != nil {
-		return nil, err
-	} else if on {
-		_, err = a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO enabled_features VALUES (?)`, f)
-		return nil, err
-	}
-	return nil, nil
+	// Enabled now: the ratchet keeps it enabled (F23; a base feature since release 0.15.0).
+	_, err = a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO enabled_features VALUES (?)`, f)
+	return nil, err
 }
 
 // recorded reports whether the ratchet recorded the feature f.
@@ -159,16 +156,6 @@ func recorded(ctx context.Context, a *apply, f string) (bool, error) {
 
 // recordEnabled records each feature that all active nodes report, when the ratchet is enabled (after a report).
 func recordEnabled(ctx context.Context, a *apply) error {
-	on, err := recorded(ctx, a, featureRatchet)
-	if err != nil {
-		return err
-	}
-	if !on {
-		lack, err := reportLack(ctx, a, featureRatchet)
-		if err != nil || len(lack) > 0 {
-			return err
-		}
-	}
 	rows, err := a.tx.QueryContext(ctx, `SELECT coalesce(v.features, '') FROM nodes n
 		LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.state = 'active'`)
 	if err != nil {
@@ -359,21 +346,10 @@ func applyReportNodeVersion(ctx context.Context, a *apply) error {
 	return recordEnabled(ctx, a)
 }
 
-// checkDeviceKey checks a new signing key of a device (enrollment, key rotation): Ed25519, or P-256 when all nodes
-// have the feature key/device-p256. An older node rejects each key that is not Ed25519; thus the gate.
+// checkDeviceKey checks a new signing key of a device (enrollment, key rotation): Ed25519 or P-256.
 func checkDeviceKey(ctx context.Context, a *apply, key []byte) error {
 	if err := sign.CheckDeviceKey(key); err != nil {
 		return reject("signing key: %v", err)
-	}
-	if len(key) != sign.P256KeySize {
-		return nil
-	}
-	lack, err := featureLack(ctx, a, featureDeviceP256)
-	if err != nil {
-		return err
-	}
-	if len(lack) > 0 {
-		return reject("a P-256 signing key needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
 	}
 	return nil
 }

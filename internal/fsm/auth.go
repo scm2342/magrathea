@@ -153,15 +153,7 @@ func applySetOwnCredential(ctx context.Context, a *apply) error {
 		}
 		types[r.GetType()] = true
 	}
-	if types["webauthn"] || len(c.GetRemoveIds()) > 0 {
-		// Passkeys (plans/29): all nodes must know them, and the network must permit them (auth.methods).
-		if lack, err := featureLack(ctx, a, featureWebAuthn); err != nil {
-			return err
-		} else if len(lack) > 0 {
-			return reject("passkeys need release 0.12 on all server nodes (not yet: %s)", strings.Join(lack, ", "))
-		}
-	}
-	if types["webauthn"] {
+	if types["webauthn"] { // passkeys (plans/29): the network must permit them (auth.methods)
 		var on int
 		if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM network_auth_methods WHERE network_id = ? AND method = 'webauthn'`,
 			net.id).Scan(&on); err != nil {
@@ -205,12 +197,8 @@ func applySetOwnCredential(ctx context.Context, a *apply) error {
 		if err != nil {
 			return err
 		}
-		keys, err := a.enabled(ctx, featurePasskeyApproval)
-		if err != nil {
-			return err
-		}
 		if needsPasskeys(policy) {
-			lack, err := adminsWithoutPasskey(ctx, a.tx, net.id, keys)
+			lack, err := adminsWithoutPasskey(ctx, a.tx, net.id)
 			if err != nil {
 				return err
 			}
@@ -321,10 +309,6 @@ func storePasskeyKey(ctx context.Context, a *apply, user string, r *raftv1.Crede
 	if r.GetType() != "webauthn" {
 		return nil
 	}
-	on, err := a.enabled(ctx, featurePasskeyApproval)
-	if err != nil || !on {
-		return err
-	}
 	id, key := r.GetPasskeyCredentialId(), r.GetPasskeyPublicKey()
 	if len(id) == 0 || len(id) > 1023 || len(key) == 0 || len(key) > 1023 {
 		return reject("a passkey needs its credential ID and its public key in plain text")
@@ -339,6 +323,6 @@ func storePasskeyKey(ctx context.Context, a *apply, user string, r *raftv1.Crede
 	if n > 0 {
 		return reject("a passkey with this credential ID exists")
 	}
-	_, err = a.tx.ExecContext(ctx, `INSERT INTO passkey_keys VALUES (?, ?, ?, ?)`, r.GetId(), user, id, key)
+	_, err := a.tx.ExecContext(ctx, `INSERT INTO passkey_keys VALUES (?, ?, ?, ?)`, r.GetId(), user, id, key)
 	return err
 }

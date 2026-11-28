@@ -13,7 +13,6 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/sign"
-	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -307,32 +306,20 @@ func (c *changeSet) checkPolicy(ctx context.Context) error {
 	if err != nil {
 		return reject("policy: %v", err)
 	}
-	// A route selector needs the routes on all nodes (plans/24): a node of release 0.6 does not parse it and
-	// rejects the change set; thus all nodes reject it while one node has no PutRoute.
+	// The parts of the policy language behind a feature gate (an older node does not parse them): none after the
+	// base of release 0.15.0. A new kind needs an entry here, with its feature.
 	for _, g := range []struct {
-		kind string
-		op   protowire.Number
-	}{{policy.KindRoute, 26}, {policy.KindExit, 28}} { // a slice: the same order (the reason) on each node
-		kind := g.kind
-		if !p.Uses(kind) {
+		kind, feature string
+	}{} { // a slice: the same order (the reason) on each node
+		if !p.Uses(g.kind) {
 			continue
 		}
-		lack, err := featureLack(ctx, c.apply, featureOp(g.op))
+		lack, err := featureLack(ctx, c.apply, g.feature)
 		if err != nil {
 			return err
 		}
 		if len(lack) > 0 {
-			return reject("policy: %s: needs a newer Magrathea on the nodes %s", kind, strings.Join(lack, ", "))
-		}
-	}
-	// node: (question 116) is not an operation: a feature of the policy language.
-	if p.Uses(policy.KindNode) {
-		lack, err := featureLack(ctx, c.apply, featurePolicyNode)
-		if err != nil {
-			return err
-		}
-		if len(lack) > 0 {
-			return reject("policy: node: needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
+			return reject("policy: %s: needs a newer Magrathea on the nodes %s", g.kind, strings.Join(lack, ", "))
 		}
 	}
 	names := policy.Names{Groups: map[string]bool{}, Users: map[string]bool{}, Devices: map[string]bool{},

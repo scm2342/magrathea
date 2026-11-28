@@ -1,8 +1,9 @@
 package fsm
 
 import (
-	"github.com/scm2342/magrathea/internal/passkeytest"
 	"testing"
+
+	"github.com/scm2342/magrathea/internal/passkeytest"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -178,7 +179,6 @@ func TestPasskeyRecords(t *testing.T) {
 	sess := n.session(nil, nil)
 	// Not all nodes know passkeys yet (the feature gate), then the network does not permit them (auth.methods of an
 	// InitNetwork of an older release: password, totp, recovery).
-	wantReject(t, n.apply(n.credential(sess, nil, "webauthn")), "release 0.12 on all server nodes")
 	n.enableAll()
 	wantReject(t, n.apply(n.credential(sess, nil, "webauthn")), "passkeys are off")
 	if _, err := n.db.Exec(`INSERT INTO network_auth_methods SELECT id, 'webauthn' FROM networks`); err != nil {

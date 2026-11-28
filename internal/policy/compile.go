@@ -109,9 +109,6 @@ type Model struct {
 	Routes  []Route // sorted by name
 	Exits   []Exit  // sorted by name
 	APIPort uint16  // TCP port of the Magrathea API on the overlay IP of the server nodes
-	// LegacyAnyGroup keeps the output of the releases before 0.13 for a group with the name any (F19 of the
-	// security review): the FSM sets it until all nodes have the check, else the nodes get different effects.
-	LegacyAnyGroup bool
 }
 
 // FirewallRule is one Nebula firewall rule. Exactly one of Host and Group is set. LocalCIDR is set on a gateway:
@@ -400,10 +397,8 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 				hc.Firewall.Outbound[i].LocalCIDR = "any"
 			}
 		}
-		if !c.m.LegacyAnyGroup {
-			if err := checkWildcards(h.ID, hc); err != nil {
-				return nil, err
-			}
+		if err := checkWildcards(h.ID, hc); err != nil {
+			return nil, err
 		}
 		c.out.Hosts[h.ID] = hc
 	}
@@ -441,7 +436,7 @@ func (c *compiled) source(s Selector, line int) (FirewallRule, bool) {
 	case KindAny:
 		return FirewallRule{Group: GroupMember}, true
 	case KindGroup:
-		if s.Name == "any" && !c.m.LegacyAnyGroup {
+		if s.Name == "any" {
 			// F19: Nebula reads the group any as each host. The name is reserved since release 0.13.
 			c.warnf("line %d: group:any is a reserved name (Nebula reads it as each host); the rule does not apply", line)
 			return FirewallRule{}, false

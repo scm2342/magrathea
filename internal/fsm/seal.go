@@ -25,15 +25,11 @@ const (
 	sealKeepMs = 24 * 3600_000
 )
 
-// checkSeal checks the seal of the entry when the feature is enabled; it records the digest and sets a.hwm (the
-// newest time before this entry). The first entry (InitNetwork) has no seal: the node is not in the state yet.
+// checkSeal checks the seal of the entry; it records the digest and sets a.hwm (the newest time before this entry).
+// The first entry (InitNetwork) has no seal: the node is not in the state yet.
 func checkSeal(ctx context.Context, a *apply) error {
 	if a.env.GetType() == raftv1.CommandType_COMMAND_TYPE_INIT_NETWORK {
 		return nil
-	}
-	on, err := a.enabled(ctx, featureEnvelopeSeal)
-	if err != nil || !on {
-		return err
 	}
 	a.sealed = true
 	// A restore (RecoverCluster version 2): the new node is not in the state yet; its request has its key.

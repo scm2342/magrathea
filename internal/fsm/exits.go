@@ -60,13 +60,6 @@ func (c *changeSet) putExitNode(ctx context.Context, o *raftv1.PutExitNode) erro
 // nodeRoutingHost checks a server node as a gateway or an exit node (plan 27, ADR-0038): the gate is on, and the
 // node is active.
 func (c *changeSet) nodeRoutingHost(ctx context.Context, nodeID string) error {
-	// An older node does not know node_id in RouteGateway and PutExitNode: it would see a gateway without a device.
-	if lack, err := featureLack(ctx, c.apply, featureOp(37)); err != nil {
-		return err
-	} else if len(lack) > 0 {
-		return reject("a server node as a gateway or an exit node needs a newer Magrathea on the nodes %s",
-			strings.Join(lack, ", "))
-	}
 	var on bool
 	if err := c.tx.QueryRowContext(ctx, `SELECT node_routing FROM networks WHERE id = ?`, c.net.id).Scan(&on); err != nil {
 		return err
@@ -186,16 +179,6 @@ func (c *changeSet) setExitOffer(ctx context.Context, o *raftv1.SetExitOffer) er
 			return err
 		} else if !ok {
 			return reject("exit offer: no exit node %q", id)
-		}
-	}
-	// The priority (question 107) needs release 0.8 on all nodes: an older node ignores the field.
-	if o.GetPriority() != 0 {
-		lack, err := featureLack(ctx, c.apply, featureOp(31))
-		if err != nil {
-			return err
-		}
-		if len(lack) > 0 {
-			return reject("the priority of an exit offer needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
 		}
 	}
 	return c.exec(ctx, `INSERT INTO exit_offers (network_id, target_kind, target_id, mode, exit_node_ids, kill_switch,

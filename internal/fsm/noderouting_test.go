@@ -22,7 +22,6 @@ func TestNodeRouting(t *testing.T) {
 		t.Fatal(err)
 	}
 	gate := &raftv1.SetNodeRouting{Enabled: true}
-	wantReject(t, n.apply(n.changeSet(n.owner, ops(gate), nil)), "needs a newer Magrathea")
 	n.enableAll()
 	route := n.route("office", []string{"192.168.2.0/24"})
 	route.Gateways = []*raftv1.RouteGateway{{NodeId: node, Weight: 1}}
@@ -67,7 +66,7 @@ func TestNodeRouting(t *testing.T) {
 	if err != nil || !slices.Equal(unsafe, statemodel.SortPrefixes(want)) {
 		t.Errorf("unsafe networks of the node: %v %v", unsafe, err)
 	}
-	c, err := compileState(ctx, n.db, n.f.payload.GetNetworkId(), false)
+	c, err := compileState(ctx, n.db, n.f.payload.GetNetworkId())
 	if err != nil {
 		t.Fatal(err)
 	}

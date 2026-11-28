@@ -22,16 +22,7 @@ func TestHumanApprovalOfProposals(t *testing.T) {
 		return raw
 	}
 
-	// Without the gate: the session alone (the old result).
-	data, id := n.proposeBare(n.owner, ops(n.group("old")), 2, "mcp: agent")
-	mustApply(t, n.apply(data))
-	mustApply(t, n.apply(n.decide(n.owner, id, approve, false, n.now)))
-	if n.state(id) != "applied" {
-		t.Fatalf("without the gate: %s", n.state(id))
-	}
-
-	n.enableAll()
-	data, id = n.proposeBare(n.owner, ops(n.group("ai")), 2, "mcp: agent")
+	data, id := n.proposeBare(n.owner, ops(n.group("ai")), 2, "mcp: agent")
 	mustApply(t, n.apply(data))
 	wantReject(t, n.apply(n.decide(n.owner, id, approve, false, n.now)), "step-up for this change set")
 	wantReject(t, n.apply(n.decide(n.owner, id, approve, true, n.now)), "step-up for this change set")

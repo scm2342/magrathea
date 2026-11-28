@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
@@ -277,9 +276,6 @@ func (c *changeSet) setUserState(ctx context.Context, o *raftv1.SetUserState) er
 	}
 	// F34: the devices of a disabled user are suspended (no operational certificate, their certificates on the
 	// blocklist); the enable makes active again only the devices that the disable suspended.
-	if on, err := c.enabled(ctx, featureDisableSuspends); err != nil || !on {
-		return err
-	}
 	if o.GetState() == "disabled" {
 		return c.exec(ctx, `UPDATE devices SET state = 'suspended', suspended_with_owner = 1
 			WHERE owner_user_id = ? AND state = 'active'`, o.GetUserId())
@@ -290,21 +286,15 @@ func (c *changeSet) setUserState(ctx context.Context, o *raftv1.SetUserState) er
 
 // ownerDisabled reports whether the device belongs to a disabled user (F34).
 func (c *changeSet) ownerDisabled(ctx context.Context, deviceID string) (bool, error) {
-	if on, err := c.enabled(ctx, featureDisableSuspends); err != nil || !on {
-		return false, err
-	}
 	return c.exists(ctx, `SELECT 1 FROM devices d JOIN users u ON u.id = d.owner_user_id
 		WHERE d.id = ? AND u.state = 'disabled'`, deviceID)
 }
 
 // reservedAny refuses the name any (F19): Nebula reads the group any as each host, and a login is the name of a
-// group too (u:<login>). The check applies when all nodes have it.
+// group too (u:<login>).
 func (c *changeSet) reservedAny(ctx context.Context, what, name string) error {
 	if name != "any" {
 		return nil
-	}
-	if on, err := c.enabled(ctx, featureReservedAny); err != nil || !on {
-		return err
 	}
 	return reject("%s any is reserved (Nebula reads the group any as each host)", what)
 }
@@ -514,26 +504,13 @@ func (c *changeSet) createToken(ctx context.Context, o *raftv1.CreateToken) erro
 	default:
 		return reject("token kind %q (user or profile)", o.GetKind())
 	}
-	// The proof key (F21): an enrollment needs a signature of it. An older node does not know the field; thus a token
-	// with it needs the gate, and with the gate each new token needs it.
-	var proof any
-	on, err := c.enabled(ctx, featureTokenProof)
-	if err != nil {
-		return err
-	}
-	switch k := o.GetProofPubkey(); {
-	case len(k) > 0 && !on:
-		lack, err := featureLack(ctx, c.apply, featureTokenProof)
-		if err != nil {
-			return err
-		}
-		return reject("a token with a proof key needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
-	case on && len(k) != 32:
+	// The proof key (F21): an enrollment needs a signature of it.
+	if k := o.GetProofPubkey(); len(k) != 32 {
 		return reject("the token proof key: %d bytes, want 32 (the Ed25519 key from the token value)", len(k))
-	case on:
-		proof = k
 	}
+	proof := o.GetProofPubkey()
 	var host, replaces any
+	var err error
 	if replaced != nil {
 		host, replaces = int64(replaced.host), o.GetReplacesDeviceId()
 	} else if host, err = c.tokenAddress(ctx, o); err != nil {
@@ -802,9 +779,6 @@ func deviceNameFree(ctx context.Context, a *apply, networkID, name, deviceID str
 	if err == nil {
 		return reject("device name %q is in use", name)
 	} else if !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	if on, err := a.enabled(ctx, featureHostNames); err != nil || !on {
 		return err
 	}
 	err = a.tx.QueryRowContext(ctx, qNameOfNode, networkID, name).Scan(&one)

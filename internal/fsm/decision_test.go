@@ -29,15 +29,7 @@ func TestDecisionRoles(t *testing.T) {
 		return id
 	}
 
-	// Without the gate: carol (no role) can reject.
 	id := high()
-	mustApply(t, n.apply(n.decide(carol, id, rejectD, false, n.now)))
-	if n.state(id) != "rejected" {
-		t.Fatalf("without the gate: %s", n.state(id))
-	}
-
-	n.enableAll()
-	id = high()
 	wantReject(t, n.apply(n.decide(carol, id, rejectD, true, n.now)), "owner or admin")
 	wantReject(t, n.apply(n.decide(carol, id, approve, true, n.now)), "owner or admin")
 	wantReject(t, n.apply(n.decide(dave, id, rejectD, true, n.now)), "owner or admin")

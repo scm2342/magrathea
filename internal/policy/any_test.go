@@ -30,14 +30,6 @@ func TestGroupNamedAny(t *testing.T) {
 	if !slices.ContainsFunc(out.Warnings, func(w string) bool { return strings.Contains(w, "group:any") }) {
 		t.Errorf("warnings %v", out.Warnings)
 	}
-	// The old output (Model.LegacyAnyGroup: the FSM until all nodes have the check) is the same as before.
-	m.LegacyAnyGroup = true
-	if out, err = Compile(p, m); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(out.Hosts["dev_db"].Firewall.Inbound, FirewallRule{Port: "22", Proto: ProtoTCP, Group: "any"}) {
-		t.Errorf("legacy: %v", out.Hosts["dev_db"].Firewall.Inbound)
-	}
 }
 
 // TestOutputWithoutWildcards: a rule with the group any or the host any that the compiler did not make is an error.

@@ -62,9 +62,7 @@ type compiled struct {
 
 // compileState compiles the policy of the state with the canonical API port (statemodel.CanonicalAPIPort). A policy
 // that does not parse compiles as an empty policy, as in the server (deny is the safe default).
-// legacyAny keeps the output of the older releases for a group with the name any (F19), until all nodes have the
-// check: else the nodes get different effects.
-func compileState(ctx context.Context, q statemodel.Querier, networkID string, legacyAny bool) (*compiled, error) {
+func compileState(ctx context.Context, q statemodel.Querier, networkID string) (*compiled, error) {
 	var zone string
 	if err := q.QueryRowContext(ctx, `SELECT dns_zone FROM networks WHERE id = ?`, networkID).Scan(&zone); err != nil {
 		return nil, err
@@ -73,7 +71,6 @@ func compileState(ctx context.Context, q statemodel.Querier, networkID string, l
 	if err != nil {
 		return nil, err
 	}
-	model.LegacyAnyGroup = legacyAny
 	text, err := statemodel.Policy(ctx, q, networkID)
 	if err != nil {
 		return nil, err
@@ -93,11 +90,7 @@ func compileState(ctx context.Context, q statemodel.Querier, networkID string, l
 // (the compiled state before and after) and the risk class. The invariants and the policy are checked after all
 // operations. ApplyChangeSet version 2 and Preview use it.
 func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) (*Review, []*raftv1.Operation, bool, error) {
-	reservedAny, err := c.enabled(ctx, featureReservedAny)
-	if err != nil {
-		return nil, nil, false, err
-	}
-	before, err := compileState(ctx, c.tx, c.net.id, !reservedAny)
+	before, err := compileState(ctx, c.tx, c.net.id)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -132,7 +125,7 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 			return nil, nil, false, err
 		}
 	}
-	after, err := compileState(ctx, c.tx, c.net.id, !reservedAny)
+	after, err := compileState(ctx, c.tx, c.net.id)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -159,24 +152,16 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 	}
 	risk := max(c.operationsRisk(ops), effectsRisk(eff, len(after.model.Hosts)))
 	// F18 (question 151): a membership with a source group of the policy (before or after) and a join token for
-	// another user are high; a new rule, thus behind the gate.
-	if on, err := c.enabled(ctx, featureRiskGroups); err != nil {
+	// another user are high.
+	sources, err := sourceGroups(ctx, c.tx, c.net.id)
+	if err != nil {
 		return nil, nil, false, err
-	} else if on {
-		sources, err := sourceGroups(ctx, c.tx, c.net.id)
-		if err != nil {
-			return nil, nil, false, err
-		}
-		for g := range sourcesBefore {
-			sources[g] = true
-		}
-		risk = max(risk, membershipRisk(ops, sources, c.author))
 	}
-	// The risk class decides the approvals: the rule applies only when all nodes have it (an older node would
-	// accept the change set with fewer approvals).
-	if on, err := c.enabled(ctx, featurePolicyNode); err != nil {
-		return nil, nil, false, err
-	} else if nw := serverNodeGrants(eff, after.model); on && len(nw) > 0 {
+	for g := range sourcesBefore {
+		sources[g] = true
+	}
+	risk = max(risk, membershipRisk(ops, sources, c.author))
+	if nw := serverNodeGrants(eff, after.model); len(nw) > 0 {
 		warnings = append(warnings, nw...)
 		risk = max(risk, RiskHigh)
 	}

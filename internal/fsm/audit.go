@@ -39,16 +39,8 @@ func applyRecordAuditEvents(ctx context.Context, a *apply) error {
 	if n := len(p.GetEvents()); n == 0 || n > MaxAuditEventsBatch {
 		return reject("%d events in the batch (1 to %d)", n, MaxAuditEventsBatch)
 	}
-	// F32 of the security review: with the feature gate, the text fields without control characters. A change of
-	// textsafe.Clean changes the state: it needs a new feature gate.
-	chained, err := a.enabled(ctx, featureAuditChain)
-	if err != nil {
-		return err
-	}
-	clean, err := a.enabled(ctx, featureCleanAudit)
-	if err != nil {
-		return err
-	}
+	// F32 of the security review: the text fields without control characters. A change of textsafe.Clean changes
+	// the state: it needs a new feature gate.
 	for i, e := range p.GetEvents() {
 		switch {
 		case !ids.Valid(ids.AuditEvent, e.GetId()):
@@ -67,11 +59,8 @@ func applyRecordAuditEvents(ctx context.Context, a *apply) error {
 		if len(e.GetDetails()) > 0 {
 			details = e.GetDetails()
 		}
-		actor, action, target := e.GetActor(), e.GetAction(), e.GetTarget()
-		if clean {
-			actor, action, target = textsafe.Clean(actor), textsafe.Clean(action), textsafe.Clean(target)
-		}
-		if chained && a.sealed && e.GetTimeMs() > a.env.GetSubmittedMs()+timeToleranceMs {
+		actor, action, target := textsafe.Clean(e.GetActor()), textsafe.Clean(e.GetAction()), textsafe.Clean(e.GetTarget())
+		if a.sealed && e.GetTimeMs() > a.env.GetSubmittedMs()+timeToleranceMs {
 			return reject("event %d: time %d after the time of its entry (%d) plus the tolerance", i, e.GetTimeMs(),
 				a.env.GetSubmittedMs())
 		}
@@ -81,11 +70,11 @@ func applyRecordAuditEvents(ctx context.Context, a *apply) error {
 		if err != nil {
 			return err
 		}
-		if n, err := res.RowsAffected(); err != nil || n == 0 || !chained {
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			if err != nil {
 				return err
 			}
-			continue // a known event, or the chain is not on yet
+			continue // a known event
 		}
 		if err := chainEvent(ctx, a, net.id, auditchain.Event{ID: e.GetId(), TimeMs: e.GetTimeMs(), NodeID: e.GetNodeId(),
 			Actor: actor, Action: action, Target: target, Details: e.GetDetails()}); err != nil {

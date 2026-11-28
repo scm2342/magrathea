@@ -639,7 +639,6 @@ func TestNodeGroups(t *testing.T) {
 	g := n.group("services")
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(g), nil)))
 	set := &raftv1.SetNodeGroups{NodeId: node, GroupIds: []string{g.Id}}
-	wantReject(t, n.apply(n.changeSet(n.owner, ops(set), nil)), "needs a newer Magrathea")
 	n.enableAll()
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeGroups{NodeId: "nod_nope"}), nil)), "no active server node")
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeGroups{NodeId: node, GroupIds: []string{"grp_nope"}}), nil)),
@@ -678,12 +677,11 @@ func TestNodeStrictOutbound(t *testing.T) {
 		t.Fatal(err)
 	}
 	on := &raftv1.SetNodeStrictOutbound{NodeId: node, Strict: true}
-	wantReject(t, n.apply(n.changeSet(n.owner, ops(on), nil)), "needs a newer Magrathea")
 	n.enableAll()
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeStrictOutbound{NodeId: "nod_nope", Strict: true}), nil)),
 		"no active server node")
 	outbound := func() []policy.FirewallRule {
-		c, err := compileState(ctx, n.db, n.f.payload.GetNetworkId(), false)
+		c, err := compileState(ctx, n.db, n.f.payload.GetNetworkId())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -711,7 +709,6 @@ func TestNodeRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	on := &raftv1.SetNodeRelay{NodeId: node, Relay: true}
-	wantReject(t, n.apply(n.changeSet(n.owner, ops(on), nil)), "needs a newer Magrathea")
 	n.enableAll()
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNodeRelay{NodeId: "nod_nope", Relay: true}), nil)),
 		"no active server node")

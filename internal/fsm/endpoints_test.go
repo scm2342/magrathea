@@ -21,7 +21,6 @@ func TestNodeEndpoints(t *testing.T) {
 			OverlapMs: overlap.Milliseconds(), Manifest: n.nextManifest(edit, n.f.root)}
 	}
 	week := 7 * 24 * time.Hour
-	wantReject(t, n.apply(n.changeSet(n.owner, ops(op(newEPs, newAPI, week, set)), nil)), "needs a newer Magrathea")
 	n.enableAll()
 	if r := (&changeSet{}).operationsRisk([]*raftv1.Operation{{Op: &raftv1.Operation_SetNodeEndpoints{
 		SetNodeEndpoints: op(newEPs, newAPI, week, set)}}}); r != RiskCritical {

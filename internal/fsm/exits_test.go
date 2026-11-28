@@ -15,7 +15,6 @@ func TestExitNodes(t *testing.T) {
 	n := newAdminNet(t)
 	ctx := context.Background()
 	eu := &raftv1.PutExitNode{Id: newID(t, ids.ExitNode, n.f.now), Name: "eu-1", DeviceId: n.owner.device}
-	wantReject(t, n.apply(n.changeSet(n.owner, ops(eu), nil)), "needs a newer Magrathea")
 	n.enableAll()
 	g := n.group("remote")
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(eu, g), nil)))

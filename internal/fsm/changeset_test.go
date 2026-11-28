@@ -3,8 +3,9 @@ package fsm
 import (
 	"bytes"
 	"crypto/sha256"
-	"github.com/scm2342/magrathea/internal/joindesc"
 	"testing"
+
+	"github.com/scm2342/magrathea/internal/joindesc"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"

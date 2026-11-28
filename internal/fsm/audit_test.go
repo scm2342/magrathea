@@ -23,7 +23,7 @@ func TestRecordAuditEvents(t *testing.T) {
 	node := n.f.manifest.GetNodes()[0].GetId()
 	id := func() string { s, _ := ids.New(ids.AuditEvent, time.UnixMilli(1_800_000_000_000)); return s }
 	event := func(id string) *raftv1.AuditEvent {
-		return &raftv1.AuditEvent{Id: id, TimeMs: 1_800_000_000_000, NodeId: node, Actor: "usr_x", Action: "login",
+		return &raftv1.AuditEvent{Id: id, TimeMs: n.now - 1000, NodeId: node, Actor: "usr_x", Action: "login",
 			Target: "ses_y", Details: []byte(`{"source":"192.0.2.1"}`)}
 	}
 	with := func(f func(e *raftv1.AuditEvent)) *raftv1.AuditEvent { e := event(id()); f(e); return e }

@@ -1,8 +1,9 @@
 package fsm
 
 import (
-	"github.com/scm2342/magrathea/internal/passkeytest"
 	"testing"
+
+	"github.com/scm2342/magrathea/internal/passkeytest"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"

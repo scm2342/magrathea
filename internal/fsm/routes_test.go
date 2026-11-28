@@ -34,8 +34,6 @@ func TestRoutes(t *testing.T) {
 	gw := n.owner.device
 	office := n.route("office", []string{"192.168.10.0/24", "fd10::/64"}, gw)
 
-	// Before all nodes report release 0.7: rejected.
-	wantReject(t, n.apply(n.changeSet(n.owner, ops(office), nil)), "needs a newer Magrathea")
 	n.enableAll()
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(office), nil)))
 
@@ -126,13 +124,6 @@ func TestRouteRisk(t *testing.T) {
 	}
 }
 
-// TestRoutePolicyGate: a policy with route: needs PutRoute on all nodes, because release 0.6 rejects it.
-func TestRoutePolicyGate(t *testing.T) {
-	n := newAdminNet(t)
-	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetPolicy{Text: "allow from any to route:office tcp/443\n"}), nil)),
-		"route: needs a newer Magrathea")
-}
-
 // TestRouteWarnings: the review names a gateway that is a device of a user, the site connections with the groups of
 // the gateway (question 102), and the new warnings of the compiler.
 func TestRouteWarnings(t *testing.T) {
@@ -163,7 +154,7 @@ func TestRouteWarnings(t *testing.T) {
 	}
 }
 
-// TestNodePolicy (question 116): node: needs the feature of all nodes; the node must exist; a grant on a server node
+// TestNodePolicy (question 116): the node must exist; a grant on a server node
 // has the risk class high and a warning, also from any; a rule only from a node is medium.
 func TestNodePolicy(t *testing.T) {
 	n := newAdminNet(t)
@@ -176,14 +167,6 @@ func TestNodePolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	set := func(text string) []*raftv1.Operation { return ops(&raftv1.SetPolicy{Text: text}) }
-	wantReject(t, n.apply(n.changeSet(n.owner, set("allow from any to node:"+node+" tcp/443\n"), nil)),
-		"node: needs a newer Magrathea")
-	// Before all nodes have the feature, no server node rule: the nodes must agree on the risk class (approvals).
-	if rv, err := Preview(context.Background(), n.db, n.owner.user, set("allow from user:"+login+" to any tcp/443\n"),
-		n.f.now.UnixMilli()); err != nil || len(rv.Warnings) != 0 { // the warning and the risk rule come together
-		t.Errorf("before the feature: risk %v, warnings %q, %v", rv.Risk, rv.Warnings, err)
-	}
-	n.enableAll()
 	wantReject(t, n.apply(n.changeSet(n.owner, set("allow from any to node:nope tcp/443\n"), nil)),
 		"node:nope does not exist")
 	for _, text := range []string{"allow from any to node:" + node + " tcp/443\n", "allow from user:" + login + " to any tcp/443\n"} {

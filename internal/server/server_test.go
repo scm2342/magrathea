@@ -182,15 +182,8 @@ func (e *env) enrollRequestWith(signer sign.Signer, token, name string, edit fun
 	return &apiv1.EnrollRequest{Token: token, Body: signed}, signer, body.NebulaPubkey
 }
 
-// proofKey is the proof key of a new token (F21) when the cluster has the gate, else nil.
-func (e *env) proofKey(value string) []byte {
-	var n int
-	_ = e.state.QueryRow(`SELECT count(*) FROM enabled_features WHERE feature = 'check/token-proof'`).Scan(&n)
-	if n == 0 {
-		return nil
-	}
-	return joindesc.TokenProofKey(value).Public().Key
-}
+// proofKey is the proof key of a new token (F21).
+func (e *env) proofKey(value string) []byte { return joindesc.TokenProofKey(value).Public().Key }
 
 func (e *env) enroll(token, name string) *agent {
 	e.t.Helper()
@@ -435,8 +428,8 @@ func TestSignedRequests(t *testing.T) {
 	}
 }
 
-// TestDeviceKeyP256 (plan 28, ADR-0039): a device with a P-256 signing key (the Android Keystore) enrolls when all
-// nodes have the feature, and its signed requests are valid.
+// TestDeviceKeyP256 (plan 28, ADR-0039): a device with a P-256 signing key (the Android Keystore) enrolls, and its
+// signed requests are valid.
 func TestDeviceKeyP256(t *testing.T) {
 	e := newEnv(t, time.Second)
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -445,14 +438,6 @@ func TestDeviceKeyP256(t *testing.T) {
 	}
 	signer := sign.NewP256Signer(k)
 	req, _, _ := e.enrollRequestWith(signer, e.net.OwnerToken, "phone", nil)
-	if _, err := e.enrollClient().Enroll(context.Background(), connect.NewRequest(req)); err == nil ||
-		!strings.Contains(err.Error(), "needs a newer Magrathea") {
-		t.Fatalf("enrollment before the version report: %v", err)
-	}
-	if err := e.srv.ReportVersion(context.Background(), nil); err != nil {
-		t.Fatal(err)
-	}
-	req, _, _ = e.enrollRequestWith(signer, e.net.OwnerToken, "phone", nil)
 	if _, err := e.enrollClient().Enroll(context.Background(), connect.NewRequest(req)); err != nil {
 		t.Fatalf("enrollment: %v", err)
 	}
@@ -547,7 +532,7 @@ func TestDeviceStates(t *testing.T) {
 		op(&raftv1.PutProfile{Id: prf, Name: "server", OutageBudgetMs: 3 * 24 * 3600_000, BootstrapLifetimeMs: 30 * 24 * 3600_000,
 			ApprovalMode: "holding"}),
 		op(&raftv1.CreateToken{Id: mustID(ids.Token), Hash: h[:], Kind: "profile", ProfileId: prf, ApprovalMode: "holding",
-			ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})); res.Rejected() {
+			ExpiresMs: time.Now().Add(time.Hour).UnixMilli(), ProofPubkey: e.proofKey(tokenValue)})); res.Rejected() {
 		t.Fatal(res.Reason)
 	}
 	srv := e.enroll(tokenValue, "db")
@@ -1290,7 +1275,7 @@ func TestEnrollWithoutQuorum(t *testing.T) {
 		op(&raftv1.PutProfile{Id: prf, Name: "fleet", OutageBudgetMs: 24 * 3600_000, BootstrapLifetimeMs: 90 * 24 * 3600_000,
 			ApprovalMode: "auto"}),
 		op(&raftv1.CreateToken{Id: mustID(ids.Token), Hash: h[:], Kind: "profile", ProfileId: prf, ApprovalMode: "auto",
-			ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})); res.Rejected() {
+			ExpiresMs: time.Now().Add(time.Hour).UnixMilli(), ProofPubkey: e.proofKey(tokenValue)})); res.Rejected() {
 		t.Fatal(res.Reason)
 	}
 	if err := e.srv.KeepLease(ctx, 4); err != nil {
@@ -1375,7 +1360,7 @@ func TestStagedRolloutDelivery(t *testing.T) {
 	if res := e.changeSet(owner, op(&raftv1.PutProfile{Id: prf, Name: "srv", OutageBudgetMs: 24 * 3600_000,
 		BootstrapLifetimeMs: 90 * 24 * 3600_000, ApprovalMode: "auto"}),
 		op(&raftv1.CreateToken{Id: mustID(ids.Token), Hash: h[:], Kind: "profile", ProfileId: prf, ApprovalMode: "auto",
-			ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})); res.Rejected() {
+			ExpiresMs: time.Now().Add(time.Hour).UnixMilli(), ProofPubkey: e.proofKey(tokenValue)})); res.Rejected() {
 		t.Fatal(res.Reason)
 	}
 	db := e.enroll(tokenValue, "db")
@@ -1773,33 +1758,6 @@ func TestNodeCertificateGroups(t *testing.T) {
 	}
 	if c := parseCert(t, pemBytes); !slices.Equal(c.Groups(), []string{"mg:member", "services"}) {
 		t.Errorf("groups of the node certificate: %v", c.Groups())
-	}
-}
-
-// TestNodeNameClashWarning (plan 26): a device and a node with the same name from before the check
-// check/host-names: node list warns.
-func TestNodeNameClashWarning(t *testing.T) {
-	e := newEnv(t, time.Second)
-	ctx := context.Background()
-	laptop := e.enroll(e.net.OwnerToken, "laptop") // no ReportVersion: the check is not on, as before 0.9.2
-	var node string
-	if err := e.state.QueryRow(`SELECT name FROM nodes`).Scan(&node); err != nil {
-		t.Fatal(err)
-	}
-	if res := e.changeSet(laptop, op(&raftv1.RenameDevice{DeviceId: laptop.id, Name: node})); res.Rejected() {
-		t.Fatal(res.Reason)
-	}
-	var user string
-	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
-		t.Fatal(err)
-	}
-	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
-	resp, err := (&adminService{e.srv}).ListNodes(sctx, connect.NewRequest(&apiv1.ListNodesRequest{}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(strings.Join(resp.Msg.GetWarnings(), "\n"), "the server node "+node+" and a device have the same name") {
-		t.Errorf("warnings: %q", resp.Msg.GetWarnings())
 	}
 }
 

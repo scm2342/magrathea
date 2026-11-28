@@ -23,9 +23,6 @@ func TestUnmanagedDevices(t *testing.T) {
 		return &raftv1.AddUnmanagedDevice{DeviceId: newID(t, ids.Device, n.f.now), Name: name, OwnerUserId: n.owner.user,
 			NebulaPubkey: pub, LifetimeMs: lifetime}
 	}
-	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUnmanagedClients{MaxLifetimeMs: 90 * day}), nil)),
-		"needs a newer Magrathea")
-	n.enableAll()
 	// The gate is off.
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(add("simon", 30*day)), nil)), "off in this network")
 	for _, bad := range []int64{1, 91 * day} {

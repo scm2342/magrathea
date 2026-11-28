@@ -211,13 +211,11 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 
 // checkTokenProof checks the proof of the token (F21 of the security review): a token with a proof key needs the
 // EnrollBody of the device, signed by the key from the token value, for the same token, name and keys. A node has
-// only the hash of the token; it can not make the proof. A token without the key (older) needs none.
+// only the hash of the token; it can not make the proof. A token without the key (the owner invitation of server
+// init and of a restore) needs none.
 func checkTokenProof(ctx context.Context, a *apply, p *raftv1.EnrollDevice, key []byte) error {
 	if len(key) == 0 {
 		return nil
-	}
-	if on, err := a.enabled(ctx, featureTokenProof); err != nil || !on {
-		return err
 	}
 	pub := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}
 	if err := sign.VerifyAll(sign.PurposeEnrollToken, &signv1.Signed{Body: p.GetEnrollBody(), Signatures: p.GetTokenProof()},

@@ -231,15 +231,6 @@ func (c *changeSet) tokenAddress(ctx context.Context, o *raftv1.CreateToken) (an
 	if o.GetIp4() == "" {
 		return nil, nil
 	}
-	if on, err := c.enabled(ctx, featureTokenAddress); err != nil {
-		return nil, err
-	} else if !on {
-		lack, err := featureLack(ctx, c.apply, featureTokenAddress)
-		if err != nil {
-			return nil, err
-		}
-		return nil, reject("a token with an address needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
-	}
 	if o.GetMaxUses() != 1 {
 		return nil, reject("a token with an address must be single-use (max uses 1)")
 	}
@@ -355,20 +346,11 @@ type replacedDevice struct {
 	host                      uint32
 }
 
-// replacedDevice checks a token that replaces a device: the feature gate, the role admin, a single-use token
+// replacedDevice checks a token that replaces a device: the role admin, a single-use token
 // without an own address, a revoked device of the network (its certificates are on the blocklist), no device with
 // its name, and its address not taken: not in use, not in the IP pool lease of a node, not reserved by another
 // valid token. The reuse time of the address does not apply: the certificates with it are on the blocklist.
 func (c *changeSet) replacedDevice(ctx context.Context, o *raftv1.CreateToken) (*replacedDevice, error) {
-	if on, err := c.enabled(ctx, featureTokenAddress); err != nil {
-		return nil, err
-	} else if !on {
-		lack, err := featureLack(ctx, c.apply, featureTokenAddress)
-		if err != nil {
-			return nil, err
-		}
-		return nil, reject("a token that replaces a device needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
-	}
 	if err := c.require(rolesAdmin, "CreateToken (replace a device)"); err != nil {
 		return nil, err
 	}

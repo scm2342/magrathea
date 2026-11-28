@@ -74,9 +74,9 @@ offline root, because the admin does not know the keys of the new node at the in
 - **Ratchet** (release 0.14, F23 of plan 30, question 152): a feature that was enabled stays enabled, also when a node
   reports fewer features later (for example after a downgrade of its binary). That node stops at the next entry that
   needs the feature, until it is upgraded. One node can not turn a check off for the cluster. Technical defaults: the
-  ratchet is a feature itself (`gate/ratchet`: it starts when all nodes have it); state migration 16 has the table
-  `enabled_features`; after each report, the features of all active nodes go into it, and a feature also when an
-  entry finds it enabled. Before each entry, a feature in the table that the binary does not know stops the node
+  ratchet is a feature itself (`gate/ratchet`; a base feature from release 0.15.0: always on); state migration 16 has
+  the table `enabled_features`; after each report, the features of all active nodes go into it, and a feature also
+  when an entry finds it enabled. Before each entry, a feature in the table that the binary does not know stops the node
   (`ErrUnknownCommand`). A binary before 0.14 can not open the newer schema of the state.
 
 ## Technical defaults
@@ -135,14 +135,17 @@ offline root, because the admin does not know the keys of the new node at the in
       (`op/<field number>`). Each node sends `ReportNodeVersion` (node-signed: the binary version and its
       features) after each start, when the state has another report. `admin node list` shows the versions.
     - The gate is in the FSM, not only in the API, and it uses only the replicated state: thus old and new nodes
-      get the same result. A feature is enabled when it is in the base features of release 0.6.0, or when **each
-      active node** reported it (also the non-voters, because they apply the log too; this is stricter than
+      get the same result. A feature is enabled when it is in the base features, or when **each active node**
+      reported it (also the non-voters, because they apply the log too; this is stricter than
       "all voters" in question 97, and an old non-voter thus does not stop).
     - A feature that is not enabled: each node rejects the entry, with the names and versions of the old nodes.
       Before 0.6d1, a node stopped at each unknown command version, and rejected an unknown operation; in a
       cluster with two versions, the second rule makes different states.
     - An enabled feature that a node does not know (a node older than the reports, or a downgrade): the node stops
       at the entry (08) and continues after the upgrade.
+    - The base features: until release 0.15.0, all features of that release (no network was in use before it;
+      the code for older nodes, states and agents went with it). From 0.15.0, the list does not change: each new
+      feature has its gate and a test of it (question 174 for the devices).
     - An operation with an unknown field next to a known operation is rejected: two versions could read it
       differently. Rule for the development: a new field that changes the result of the FSM needs a new
       operation or a new command version, not only a new field.

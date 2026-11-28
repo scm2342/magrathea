@@ -24,36 +24,44 @@ func (n *testNet) lackOf(f string) []string {
 	return lack
 }
 
-// TestFeatureRatchet (F23 of the security review of 0.11.0): one node can turn a check off for the cluster when it
-// reports fewer features. With the ratchet (a feature itself), an enabled feature stays enabled; a binary that does
-// not know an enabled feature stops (as for an unknown command).
+// notBase treats the known feature f as a feature after the base (release 0.15.0) for the test: the gate and the
+// ratchet apply to it.
+func notBase(t *testing.T, f string) {
+	t.Helper()
+	if !baseFeatures[f] {
+		t.Fatalf("%s is not a base feature", f)
+	}
+	delete(baseFeatures, f)
+	t.Cleanup(func() { baseFeatures[f] = true })
+}
+
+// TestFeatureRatchet (F23 of the security review of 0.11.0): one node could turn a check off for the cluster when
+// it reports fewer features. The ratchet keeps an enabled feature enabled; a binary that does not know an enabled
+// feature stops (as for an unknown command).
 func TestFeatureRatchet(t *testing.T) {
+	notBase(t, featureDecisionRoles)
 	n := newAdminNet(t)
 	node := n.f.manifest.GetNodes()[0].GetId()
 	report := func(features []string) {
 		t.Helper()
 		fs := slices.Clone(features)
 		slices.Sort(fs)
-		mustApply(t, n.apply(n.report(n.f.node, node, &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.14.0",
+		mustApply(t, n.apply(n.report(n.f.node, node, &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.16.0",
 			Features: fs})))
 	}
-	without := func(f string) []string {
-		return slices.DeleteFunc(slices.Clone(Features()), func(s string) bool { return s == f || s == featureRatchet })
-	}
+	without := slices.DeleteFunc(slices.Clone(Features()), func(s string) bool { return s == featureDecisionRoles })
 
-	// Without the ratchet (an older cluster): a report with fewer features turns the check off.
-	report(without(""))
-	report(without(featureDecisionRoles))
+	// Not reported: not enabled.
+	report(without)
 	if len(n.lackOf(featureDecisionRoles)) == 0 {
-		t.Fatal("without the ratchet, the feature stays enabled")
+		t.Fatal("enabled without a report")
 	}
-
-	// With the ratchet: enabled features stay enabled.
+	// Reported by all nodes: enabled; a later report without it (a downgrade) does not turn it off.
 	report(Features())
 	if len(n.lackOf(featureDecisionRoles)) != 0 {
 		t.Fatal("not enabled")
 	}
-	report(append(without(featureDecisionRoles), featureRatchet))
+	report(without)
 	if lack := n.lackOf(featureDecisionRoles); len(lack) != 0 {
 		t.Fatalf("a downgrade turned the check off: %v", lack)
 	}

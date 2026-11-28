@@ -54,13 +54,6 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 		if len(v) != 32 || bytes.Equal(v, req.GetApiPubkey()) {
 			return reject("node request: the vote key")
 		}
-		lack, err := featureLack(ctx, c.apply, featureVoteKey)
-		if err != nil {
-			return err
-		}
-		if len(lack) > 0 {
-			return reject("a node with a vote key needs a newer Magrathea on the nodes %s", strings.Join(lack, ", "))
-		}
 	}
 	for _, e := range req.GetEndpoints() {
 		if err := checkText("endpoint", e, 255); err != nil {
@@ -79,15 +72,11 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 	} else if taken {
 		return reject("node %s or name %q exists", req.GetNodeId(), req.GetName())
 	}
-	if on, err := c.enabled(ctx, featureHostNames); err != nil {
+	if taken, err := c.exists(ctx, `SELECT 1 FROM devices WHERE network_id = ? AND name = ? AND state <> 'revoked'`,
+		c.net.id, req.GetName()); err != nil {
 		return err
-	} else if on {
-		if taken, err := c.exists(ctx, `SELECT 1 FROM devices WHERE network_id = ? AND name = ? AND state <> 'revoked'`,
-			c.net.id, req.GetName()); err != nil {
-			return err
-		} else if taken {
-			return reject("node name %q is in use by a device", req.GetName())
-		}
+	} else if taken {
+		return reject("node name %q is in use by a device", req.GetName())
 	}
 	ca, caFP, err := parseNodeCA(req.GetCaCertificate(), c.now)
 	if err != nil {

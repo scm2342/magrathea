@@ -32,9 +32,6 @@ func TestDeviceKeyP256(t *testing.T) {
 	rot := &signv1.RotateDeviceKeys{Version: 1, DeviceId: n.owner.device, KeyEpoch: 1,
 		NewNebulaPubkey: nk.PublicKey().Bytes(), NewSigningPubkey: owner.Public().Key, TimeMs: n.now}
 
-	// Before all nodes have the feature: rejected by all nodes.
-	wantReject(t, n.apply(n.enroll("phones", "phone", withKey(phone.Public().Key))), "needs a newer Magrathea")
-	wantReject(t, n.apply(n.rotation(n.owner.device, rot, n.now, n.owner.key, owner)), "needs a newer Magrathea")
 	n.enableAll()
 
 	// A point that is not on the curve, and other sizes.

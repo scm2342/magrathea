@@ -25,14 +25,6 @@ func TestDisableSuspendsDevices(t *testing.T) {
 	}
 	apply := func(o any) Result { return n.apply(n.changeSet(n.owner, ops(o), nil)) }
 
-	// Without the feature gate (an older node in the cluster): the devices stay active.
-	mustApply(t, apply(&raftv1.SetUserState{UserId: bob.user, State: "disabled"}))
-	if state(bob.device) != "active" {
-		t.Fatal("the devices changed without the feature gate")
-	}
-	mustApply(t, apply(&raftv1.SetUserState{UserId: bob.user, State: "active"}))
-
-	n.enableAll()
 	mustApply(t, apply(&raftv1.SetDeviceState{DeviceId: dev2, State: "suspended"}))
 	mustApply(t, apply(&raftv1.SetUserState{UserId: bob.user, State: "disabled"}))
 	if state(bob.device) != "suspended" || state(dev2) != "suspended" || state(n.owner.device) != "active" {

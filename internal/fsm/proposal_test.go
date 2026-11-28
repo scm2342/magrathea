@@ -102,12 +102,8 @@ func TestProposals(t *testing.T) {
 	if n.state(id) != "proposed" || n.revision() != rev || userState(carol.user) != "active" {
 		t.Fatalf("proposal: %s, revision %d, carol %s", n.state(id), n.revision(), userState(carol.user))
 	}
-	// Carol (no admin role) can approve, but does not count.
-	mustApply(t, n.apply(n.decide(carol, id, approve, true, n.now)))
-	if n.state(id) != "proposed" {
-		t.Errorf("after carol: %s", n.state(id))
-	}
-	wantReject(t, n.apply(n.decide(carol, id, approve, true, n.now)), "already decided")
+	// Carol (no admin role) can not decide on the change set of another user (F17).
+	wantReject(t, n.apply(n.decide(carol, id, approve, true, n.now)), "the role owner or admin")
 	wantReject(t, n.apply(n.decide(bob, id, approve, false, n.now)), "needs a step-up")
 	mustApply(t, n.apply(n.decide(bob, id, approve, true, n.now)))
 	if n.state(id) != "applied" || n.revision() != rev+1 || userState(carol.user) != "disabled" {
@@ -117,7 +113,7 @@ func TestProposals(t *testing.T) {
 	// A rejection ends a proposal.
 	data, id = n.propose(n.owner, ops(&raftv1.SetUserRoles{UserId: bob.user, Roles: []string{"approver"}}), v2{stepUp: true})
 	mustApply(t, n.apply(data))
-	mustApply(t, n.apply(n.decide(bob, id, rejectD, false, n.now)))
+	mustApply(t, n.apply(n.decide(bob, id, rejectD, true, n.now))) // a rejection of risk medium or higher: a step-up
 	if n.state(id) != "rejected" {
 		t.Errorf("rejected: %s", n.state(id))
 	}
@@ -245,13 +241,19 @@ func TestProposalWithoutApproval(t *testing.T) {
 	if n.state(id) != "proposed" || n.revision() != rev {
 		t.Fatalf("bare proposal: %s, revision %d", n.state(id), n.revision())
 	}
+	// A proposal of an AI tool: each approval with a step-up for this change set (F31).
+	var hash []byte
+	if err := n.db.QueryRow(`SELECT hash FROM change_sets WHERE id = ?`, id).Scan(&hash); err != nil {
+		t.Fatal(err)
+	}
+	forIt := func(s *signv1.Session) { s.StepUpChangeSet = hash }
 	// Another admin can not apply it without the author.
-	mustApply(t, n.apply(n.decide(bob, id, approve, true, n.now)))
+	mustApply(t, n.apply(n.decideWith(bob, id, approve, forIt, n.now)))
 	if n.state(id) != "proposed" || n.revision() != rev {
 		t.Fatalf("after the approval of bob: %s, revision %d", n.state(id), n.revision())
 	}
 	// The author applies it.
-	mustApply(t, n.apply(n.decide(n.owner, id, approve, false, n.now)))
+	mustApply(t, n.apply(n.decideWith(n.owner, id, approve, forIt, n.now)))
 	if n.state(id) != "applied" || n.revision() != rev+1 {
 		t.Fatalf("after the approval of the author: %s", n.state(id))
 	}
@@ -260,7 +262,10 @@ func TestProposalWithoutApproval(t *testing.T) {
 	data, id = n.proposeBare(n.owner, ops(&raftv1.CreateUser{Id: newID(t, ids.User, n.f.now), Login: "dave", DisplayName: "Dave"}), 2, "mcp: test")
 	mustApply(t, n.apply(data))
 	wantReject(t, n.apply(n.decide(n.owner, id, approve, false, n.now)), "step-up")
-	mustApply(t, n.apply(n.decide(n.owner, id, approve, true, n.now)))
+	if err := n.db.QueryRow(`SELECT hash FROM change_sets WHERE id = ?`, id).Scan(&hash); err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, n.apply(n.decideWith(n.owner, id, approve, forIt, n.now)))
 	if n.state(id) != "applied" {
 		t.Fatalf("medium after the step-up: %s", n.state(id))
 	}

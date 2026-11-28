@@ -8,7 +8,7 @@ import (
 
 // TestRiskOfSourceGroups (F18 of the security review of 0.11.0, question 151): one admin could reach a four-eyes
 // result in parts. With the gate, a membership operation with a group that is a source in the policy is high, and a
-// join token for another user is high; without the gate, both are medium.
+// join token for another user is high.
 func TestRiskOfSourceGroups(t *testing.T) {
 	n := newAdminNet(t)
 	bob := n.addUser("bob")
@@ -28,13 +28,6 @@ func TestRiskOfSourceGroups(t *testing.T) {
 	devGroups := &raftv1.SetDeviceGroups{DeviceId: bob.device, GroupIds: []string{eng.Id}}
 	destOnly := &raftv1.SetDeviceGroups{DeviceId: bob.device, GroupIds: []string{web.Id}}
 	token := n.token("t-bob-second", "user", bob.user, "auto", 1)
-	for name, o := range map[string]any{"members": member, "device groups": devGroups, "token": token} {
-		if r := riskOf(o); r >= RiskHigh {
-			t.Errorf("without the gate, %s: %v", name, r)
-		}
-	}
-	n.enableAll()
-	token = n.token("t-bob-second", "user", bob.user, "auto", 1) // with the proof key of the gate
 	for name, o := range map[string]any{"members": member, "device groups": devGroups, "token": token} {
 		if r := riskOf(o); r != RiskHigh {
 			t.Errorf("with the gate, %s: %v, want high", name, r)

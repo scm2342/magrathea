@@ -16,7 +16,6 @@ func TestSettings(t *testing.T) {
 	set := func(layer, target, key, value, rule string, prio int32) *raftv1.SetSetting {
 		return &raftv1.SetSetting{Layer: layer, TargetId: target, Key: key, Value: value, Rule: rule, Priority: prio}
 	}
-	wantReject(t, n.apply(n.changeSet(n.owner, ops(set("network", "", "tun.mtu", "1400", "", 0)), nil)), "needs a newer Magrathea")
 	n.enableAll()
 	a, b := n.group("a"), n.group("b")
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(a, b, &raftv1.SetDeviceGroups{DeviceId: n.owner.device,

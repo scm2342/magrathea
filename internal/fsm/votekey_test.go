@@ -20,17 +20,11 @@ func (n *adminNet) signManifestVote(by, vote sign.Signer, signer, csID string, b
 	return n.nodeCommand(by, signer, raftv1.CommandType_COMMAND_TYPE_SIGN_MANIFEST, p)
 }
 
-// TestVoteKey (F11 of plan 30, ADR-0048): a new node with a vote key (behind the feature key/vote); then its
-// signature of a manifest needs the vote key, and the stored manifest has both signatures.
+// TestVoteKey (F11 of plan 30, ADR-0048): a new node with a vote key; its signature of a manifest needs the vote key,
+// and the stored manifest has both signatures.
 func TestVoteKey(t *testing.T) {
 	vote, _, _ := sign.GenerateEd25519()
 	withVote := func(r *signv1.NodeJoinRequest) { r.VotePubkey = vote.Public().Key }
-
-	// Without the feature: refused on each node.
-	old := newAdminNet(t)
-	sreq, req, _ := old.newNodeRequestWith("n2", withVote)
-	wantReject(t, old.apply(old.changeSet(old.owner, ops(&raftv1.AddNode{Request: sreq, Role: "voter",
-		Manifest: old.nextManifest(withNode(req, signv1.ManifestNode_ROLE_VOTER))}), nil)), "newer Magrathea")
 
 	n := newAdminNet(t)
 	n.enableAll()

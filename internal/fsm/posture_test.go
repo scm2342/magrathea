@@ -22,7 +22,6 @@ func TestRecordPostures(t *testing.T) {
 	custom, _ := proto.Marshal(&apiv1.Posture{Advanced: true})
 	plain, _ := proto.Marshal(&apiv1.Posture{})
 	p := &raftv1.DevicePosture{DeviceId: n.owner.device, ReportedMs: 100, Posture: custom}
-	wantReject(t, n.apply(n.postures(n.f.node, p)), "needs a newer Magrathea")
 	n.enableAll()
 	wantReject(t, n.apply(n.postures(n.owner.key, p)), "signature")
 	wantReject(t, n.apply(n.postures(n.f.node, &raftv1.DevicePosture{DeviceId: "dev_x", ReportedMs: 1, Posture: plain})), "unknown device")

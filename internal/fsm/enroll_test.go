@@ -336,7 +336,8 @@ func TestEnrollBeforeInit(t *testing.T) {
 		f.payload.GetNetworkId())
 	data := n.enroll("token value", "laptop", nil)
 	n.exec(`DELETE FROM networks`)
-	wantReject(t, n.apply(data), "InitNetwork must come first")
+	// The seal of the entry fails first: no node is in the state before InitNetwork.
+	wantReject(t, n.apply(data), "is not an active node")
 }
 
 func TestReuseAfterExpiry(t *testing.T) {
@@ -394,17 +395,13 @@ func TestNextDeviceAddrs(t *testing.T) {
 // TestEnrollDeterministic applies the same log on two nodes.
 func TestEnrollDeterministic(t *testing.T) {
 	a := newNet(t)
-	init := func() []byte { d, _ := a.f.build(); return d }()
-	var log [][]byte
-	log = append(log, a.enroll("token value", "laptop", nil))
-	a.apply(log[0])
-	log = append(log, a.enroll("token value", "phone", nil)) // rejected: used
-	a.apply(log[1])
-	log = append(log, a.enroll("nothing", "x", nil))
-	a.apply(log[2])
+	a.apply(a.enroll("token value", "laptop", nil))
+	a.apply(a.enroll("token value", "phone", nil)) // rejected: used
+	a.apply(a.enroll("nothing", "x", nil))
 
+	// The same log (with the seals) on a second node.
 	b, db := newFSM(t, a.m.cfg.NetworkFingerprint)
-	for i, e := range append([][]byte{init}, log...) {
+	for i, e := range a.log {
 		if _, err := b.Apply(ctx, uint64(i+1), 1, e); err != nil {
 			t.Fatal(err)
 		}

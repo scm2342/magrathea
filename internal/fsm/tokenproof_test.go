@@ -30,10 +30,10 @@ func proofOf(t testing.TB, token string, edit func(*apiv1.EnrollBody)) func(*raf
 	}
 }
 
-// TestTokenProof (F21 of the security review of 0.11.0): a node knows the hash of each open token (the state). With
-// the feature gate, a token has the public key from its value, and an enrollment needs a signature of it over the
-// keys of the device: a node without the value can not enroll its own key. A token without the key (an older one)
-// still enrolls until it expires.
+// TestTokenProof (F21 of the security review of 0.11.0): a node knows the hash of each open token (the state). A
+// token has the public key from its value, and an enrollment needs a signature of it over the keys of the device: a
+// node without the value can not enroll its own key. A token without the key (the owner invitation of server init)
+// enrolls without a proof.
 func TestTokenProof(t *testing.T) {
 	n := newAdminNet(t)
 	tok := func(value string, proof bool) *raftv1.CreateToken {
@@ -44,12 +44,6 @@ func TestTokenProof(t *testing.T) {
 		}
 		return c
 	}
-	// Without the gate: a token with a proof key is refused (an older node refuses the unknown field too).
-	early := ops(tok("t-early", true))
-	wantReject(t, n.apply(n.changeSetV2(n.owner, early, v2{stepUp: true, effects: make([]byte, 32)})), "newer Magrathea")
-	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(tok("t-old", false)), v2{stepUp: true})))
-
-	n.enableAll()
 	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(tok("t-new", true)), v2{stepUp: true})))
 	bad := *tok("t-bad", true)
 	bad.ProofPubkey = []byte{1, 2, 3}
@@ -63,6 +57,8 @@ func TestTokenProof(t *testing.T) {
 		b.SigningPubkey = randKey(t) // the proof is for other keys
 	}))), "proof")
 	mustApply(t, n.apply(n.enroll("t-new", "d", proofOf(t, "t-new", nil))))
-	// An older token: no proof necessary.
-	mustApply(t, n.apply(n.enroll("t-old", "e", nil)))
+	// A token without the key (as the owner invitation of server init): no proof necessary.
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(tok("t-init", true)), v2{stepUp: true})))
+	n.exec(`UPDATE tokens SET proof_pubkey = NULL WHERE hash = ?`, tokenHash("t-init"))
+	mustApply(t, n.apply(n.enroll("t-init", "e", nil)))
 }

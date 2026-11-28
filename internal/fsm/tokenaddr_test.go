@@ -19,7 +19,6 @@ func TestTokenAddress(t *testing.T) {
 		tok.Ip4 = ip4
 		return tok
 	}
-	wantReject(t, n.apply(n.changeSet(n.owner, ops(withAddr("t0", "10.87.0.200", 1)), nil)), "needs a newer Magrathea")
 	n.enableAll()
 	for _, c := range []struct {
 		ip4  string

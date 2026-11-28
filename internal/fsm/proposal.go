@@ -308,9 +308,6 @@ func checkDecider(ctx context.Context, a *apply, in *csInput, ap approval, now i
 	if ap.user == in.author {
 		return nil
 	}
-	if on, err := a.enabled(ctx, featureDecisionRoles); err != nil || !on {
-		return err
-	}
 	var state string
 	if err := a.tx.QueryRowContext(ctx, `SELECT state FROM users WHERE id = ?`, ap.user).Scan(&state); err != nil {
 		return err

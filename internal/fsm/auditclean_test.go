@@ -1,7 +1,6 @@
 package fsm
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -27,12 +26,6 @@ func TestAuditEventsClean(t *testing.T) {
 		}
 		return a + "|" + tg
 	}
-	old := event("login:\x1b[2Jbob\napproved")
-	mustApply(t, n.apply(n.audit(n.f.node, old)))
-	if !strings.Contains(actorOf(old), "\x1b") {
-		t.Fatal("without the gate: the old result")
-	}
-	n.enableAll()
 	e := event("login:\x1b[2Jbob\napproved")
 	mustApply(t, n.apply(n.audit(n.f.node, e)))
 	if got := actorOf(e); got != `login:\x1b[2Jbob\x0aapproved|dev\x1b[0m` {

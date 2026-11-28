@@ -203,7 +203,6 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	if err != nil {
 		return settleWaiting, nil, err
 	}
-	passkeys, err := a.enabled(ctx, featurePasskeyApproval) // the assertion in the approval (F21)
 	if err != nil {
 		return settleWaiting, nil, err
 	}
@@ -229,10 +228,10 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 		if rv.Risk < RiskMedium {
 			break
 		}
-		// A passkey assertion over the approval (F21, with the gate) is the step-up of this approval: a session
-		// is signed by a node, the assertion by the passkey of the user.
+		// A passkey assertion over the approval (F21) is the step-up of this approval: a session is signed by a
+		// node, the assertion by the passkey of the user.
 		asserted := false
-		if passkeys && len(ap.body.GetWebauthnAssertion()) > 0 {
+		if len(ap.body.GetWebauthnAssertion()) > 0 {
 			if err := checkPasskeyAssertion(ctx, a, ap); err != nil {
 				if r := asRejection(err); r != nil {
 					return settleWaiting, nil, reject("approval %d: %s", i, r.reason)
@@ -251,11 +250,7 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 			return settleWaiting, nil, err
 		}
 		if passkeyPolicy(policy, rv.Risk) && !asserted {
-			check := func() error { return passkeyStepUp(ap.body.GetSession()) }
-			if passkeys {
-				check = func() error { return checkPasskeyAssertion(ctx, a, ap) }
-			}
-			if err := check(); err != nil {
+			if err := checkPasskeyAssertion(ctx, a, ap); err != nil {
 				if r := asRejection(err); r != nil {
 					return settleWaiting, nil, reject("approval %d: %s", i, r.reason)
 				}
@@ -408,9 +403,6 @@ func humanApprovals(ctx context.Context, a *apply, in *csInput, fresh []approval
 	if len(fresh) == 0 {
 		return nil
 	}
-	if on, err := a.enabled(ctx, featureHumanApproval); err != nil || !on {
-		return err
-	}
 	// Question 141: with auth.step_up.each_change (the state before the change set, as the step-up policy), each
 	// change set, also without an origin.
 	if in.cs.GetOrigin() == "" && !each {
@@ -420,16 +412,12 @@ func humanApprovals(ctx context.Context, a *apply, in *csInput, fresh []approval
 	if in.cs.GetOrigin() == "" {
 		why = "each change set (auth.step_up.each_change)"
 	}
-	passkeys, err := a.enabled(ctx, featurePasskeyApproval)
-	if err != nil {
-		return err
-	}
 	for i, ap := range fresh {
 		if ap.body.GetDecision() != raftv1.Approval_DECISION_APPROVE {
 			continue
 		}
 		// A passkey assertion over the approval (F21) is a human factor for this change set too.
-		if passkeys && len(ap.body.GetWebauthnAssertion()) > 0 && checkPasskeyAssertion(ctx, a, ap) == nil {
+		if len(ap.body.GetWebauthnAssertion()) > 0 && checkPasskeyAssertion(ctx, a, ap) == nil {
 			continue
 		}
 		need := why + " needs a step-up for this change set (the CLI asks for the password and the TOTP code)"

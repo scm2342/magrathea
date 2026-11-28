@@ -32,13 +32,12 @@ func TestPruneAudit(t *testing.T) {
 		id, _ := ids.New(ids.AuditEvent, time.UnixMilli(ms))
 		return &raftv1.AuditEvent{Id: id, TimeMs: ms, NodeId: node, Actor: "usr_x", Action: "login", Target: "ses_y"}
 	}
-	// Four events: 400, 399 and 10 days ago, and now (the times of the entries are later: n.now moves).
+	// Four events: 400, 399 and 10 days ago, and now (the entries have the time now: the seal refuses an entry older
+	// than the state).
 	base := n.now
 	for _, age := range []int64{400, 399, 10, 0} {
-		n.now = base - age*day
-		mustApply(t, n.apply(n.audit(n.f.node, event(n.now))))
+		mustApply(t, n.apply(n.audit(n.f.node, event(base-age*day))))
 	}
-	n.now = base
 	var version uint64
 	if err := n.db.QueryRow(`SELECT max(version) FROM manifests`).Scan(&version); err != nil {
 		t.Fatal(err)
