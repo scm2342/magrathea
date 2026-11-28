@@ -312,7 +312,14 @@ func (a *adminService) MakeJoinDescriptor(ctx context.Context, req *connect.Requ
 		return nil, err
 	}
 	s.audit(ctx, user, auditJoinDescriptor, tokenID, nil)
-	return connect.NewResponse(&apiv1.MakeJoinDescriptorResponse{Text: text}), nil
+	resp := &apiv1.MakeJoinDescriptorResponse{Text: text}
+	if holder, err := fsm.LeaseHolder(ctx, s.cfg.State, h[:]); err != nil {
+		return nil, err
+	} else if holder != "" {
+		resp.WaitsForNode = holder
+		_ = s.cfg.State.QueryRowContext(ctx, `SELECT name FROM nodes WHERE id = ?`, holder).Scan(&resp.WaitsForNode)
+	}
+	return connect.NewResponse(resp), nil
 }
 
 type changeService struct{ s *Server }

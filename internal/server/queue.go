@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"connectrpc.com/connect"
@@ -217,6 +218,11 @@ func (s *Server) enrollQueued(ctx context.Context, p *raftv1.EnrollDevice, netwo
 		}
 	}
 	// An address of the lease that the queue does not use.
+	// Not an address that a token reserves (question 175): the lease loop releases it for the token.
+	reserved, err := fsm.LeaseRequests(ctx, s.cfg.State, s.cfg.NodeID, p.GetTimeMs())
+	if err != nil {
+		return err
+	}
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT host_number FROM ip_leases WHERE node_id = ? ORDER BY host_number DESC`,
 		s.cfg.NodeID)
 	if err != nil {
@@ -229,7 +235,9 @@ func (s *Server) enrollQueued(ctx context.Context, p *raftv1.EnrollDevice, netwo
 			rows.Close()
 			return err
 		}
-		hosts = append(hosts, h)
+		if !slices.Contains(reserved, h) { // only valid tokens (not expired, uses left) reserve an address
+			hosts = append(hosts, h)
+		}
 	}
 	rows.Close()
 	ip4, ip6 := "", ""

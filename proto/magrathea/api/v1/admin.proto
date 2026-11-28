@@ -70,6 +70,9 @@ message MakeJoinDescriptorRequest {
 message MakeJoinDescriptorResponse {
   string text = 1; // MGJ1:<base45> (QR code and join file)
   string link = 2; // https://<join host>/j#v1.… (empty without a join host)
+  // The server node whose IP pool lease still has the fixed address of the token (question 175): a join waits
+  // until that node releases it (some seconds when it is reachable). Empty: none.
+  string waits_for_node = 3;
 }
 
 message Device {

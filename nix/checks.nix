@@ -281,6 +281,13 @@
             oldMagrathea = inputs'.magrathea-v0_15_0.packages.magrathea;
           }
         );
+        # Release 0.16 (question 175): a token address in the IP pool lease of a node, in a /24.
+        token-address = pkgs.testers.runNixOSTest (
+          import ./tests/token-address.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.2: governance with two admins (plans/19).
         governance = pkgs.testers.runNixOSTest (
           import ./tests/governance.nix {

@@ -56,6 +56,7 @@ enum CommandType {
   COMMAND_TYPE_SIGN_NODE_KEYS = 30; // release 0.14 (F11c, ADR-0048): a voter signs the proposed keys
   COMMAND_TYPE_CHECKPOINT = 31; // release 0.14 (ADR-0046): a node asks for a checkpoint of the state (a backup)
   COMMAND_TYPE_DEVICE_FEATURE_STEP = 32; // release 0.16 (plans/23, question 174): the phases of the device features
+  COMMAND_TYPE_RELEASE_LEASE_HOST = 33; // release 0.16 (plans/07, question 175): a node gives back leased addresses
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -467,6 +468,15 @@ message PruneAudit {
 message DeviceFeatureStep {
   magrathea.sign.v1.Signed freshness = 1;
   repeated string features = 2;
+}
+
+// ReleaseLeaseHost (node-signed, plans/07, question 175): the node answers the tokens with a fixed address in its
+// IP pool lease. released: the node did not use the address offline; the address leaves its lease, and the token
+// can be used. refused: the node used the address for an offline enrollment (its local queue); the tokens with the
+// address are revoked, and the lease stays for the queued enrollment.
+message ReleaseLeaseHost {
+  repeated uint32 released = 1;
+  repeated uint32 refused = 2;
 }
 
 // Checkpoint: the state after this entry is a checkpoint of ADR-0042 on each node (ADR-0046: a backup needs a

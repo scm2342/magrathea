@@ -136,3 +136,77 @@ func hostOf(t *testing.T, n *adminNet, ip4 string) int {
 	}
 	return h
 }
+
+// leaseOf is a LeaseIPPool of the node of the network for count addresses.
+func (n *adminNet) leaseOf(count uint32) []byte {
+	n.t.Helper()
+	return n.nodeCommand(n.f.node, n.f.manifest.GetNodes()[0].GetId(), raftv1.CommandType_COMMAND_TYPE_LEASE_IP_POOL,
+		&raftv1.LeaseIPPool{Count: count, TimeMs: n.now})
+}
+
+// TestTokenAddressInLease (question 175, a bug of release 0.15): in a /24, the lease of the node has the highest
+// addresses, and `token create -ip4 .254` was refused. Now the token reserves the address; the join waits until
+// the node gives the address back (ReleaseLeaseHost); a node that used the address offline refuses, and the token
+// is revoked. The lease of a node is at most 1/8 of the free device addresses.
+func TestTokenAddressInLease(t *testing.T) {
+	n := newAdminNetWith(t, func(f *fixture) { f.payload.Cidr4 = "10.23.42.0/24" })
+	node := n.f.manifest.GetNodes()[0].GetId()
+	prf := n.profile("servers")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(prf), nil)))
+	n.enableAll()
+	mustApply(t, n.apply(n.leaseOf(64)))
+	var leased int
+	if err := n.db.QueryRow(`SELECT count(*) FROM ip_leases`).Scan(&leased); err != nil {
+		t.Fatal(err)
+	}
+	// 238 free device addresses (16 to 254, without the owner device): at most 238/8 = 29.
+	if leased != 29 {
+		t.Errorf("a lease of %d addresses in a /24, want 29 (1/8 of the free addresses)", leased)
+	}
+	withAddr := func(value, ip4 string) *raftv1.CreateToken {
+		tok := n.token(value, "profile", prf.GetId(), "auto", 1)
+		tok.Ip4 = ip4
+		return tok
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(withAddr("gw", "10.23.42.254")), nil)))
+	if w, err := LeaseHolder(ctx, n.db, tokenHash("gw")); err != nil || w != node {
+		t.Fatalf("the address waits for %q (%v), want %s", w, err, node)
+	}
+	ip6 := hostIP6(t, n, 254)
+	// Also the node of the lease does not join a device with the token before its lease loop released the address.
+	wantReject(t, n.apply(n.enroll("gw", "gw", func(p *raftv1.EnrollDevice) { p.Ip4, p.Ip6 = "10.23.42.254", ip6 })),
+		"waits for the release")
+	// Only the node of the lease gives the address back.
+	release := func(by string, released, refused []uint32) []byte {
+		return n.nodeCommand(n.f.node, by, raftv1.CommandType_COMMAND_TYPE_RELEASE_LEASE_HOST,
+			&raftv1.ReleaseLeaseHost{Released: released, Refused: refused})
+	}
+	wantReject(t, n.apply(release(node, []uint32{20}, nil)), "not in the lease")
+	mustApply(t, n.apply(release(node, []uint32{254}, nil)))
+	if w, err := LeaseHolder(ctx, n.db, tokenHash("gw")); err != nil || w != "" {
+		t.Fatalf("after the release: waits for %q (%v)", w, err)
+	}
+	mustApply(t, n.apply(n.enroll("gw", "gw", func(p *raftv1.EnrollDevice) { p.Ip4, p.Ip6 = "10.23.42.254", ip6 })))
+
+	// The node used the address offline: it refuses, the token is revoked, the lease stays for the queued join.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(withAddr("late", "10.23.42.253")), nil)))
+	mustApply(t, n.apply(release(node, nil, []uint32{253})))
+	var revoked bool
+	if err := n.db.QueryRow(`SELECT revoked_ms IS NOT NULL FROM tokens WHERE hash = ?`, tokenHash("late")).Scan(&revoked); err != nil || !revoked {
+		t.Errorf("the token after a refusal: revoked %v, %v", revoked, err)
+	}
+	var stays int
+	if err := n.db.QueryRow(`SELECT count(*) FROM ip_leases WHERE host_number = 253`).Scan(&stays); err != nil || stays != 1 {
+		t.Errorf("the lease of the refused address: %d, %v", stays, err)
+	}
+	// The queued offline join of the node from its lease wins over a token that reserved the address later: the
+	// token is revoked.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(withAddr("lost", "10.23.42.252")), nil)))
+	n.addProfileToken("fleet", "auto", 0)
+	mustApply(t, n.apply(n.enroll("fleet", "offline", func(p *raftv1.EnrollDevice) {
+		p.Ip4, p.Ip6 = "10.23.42.252", hostIP6(t, n, 252)
+	})))
+	if err := n.db.QueryRow(`SELECT revoked_ms IS NOT NULL FROM tokens WHERE hash = ?`, tokenHash("lost")).Scan(&revoked); err != nil || !revoked {
+		t.Errorf("the token after the queued join: revoked %v, %v", revoked, err)
+	}
+}

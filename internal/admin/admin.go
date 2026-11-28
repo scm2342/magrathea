@@ -546,6 +546,13 @@ func (c *Client) GroupID(ctx context.Context, name string) (string, error) {
 // JoinDescriptor asks the node to sign a join descriptor for the hash of the token, and adds the value (outside the
 // signature): the node never sees the value (F21 of the security review).
 func (c *Client) JoinDescriptor(ctx context.Context, token string) (string, error) {
+	text, _, err := c.JoinDescriptorWait(ctx, token)
+	return text, err
+}
+
+// JoinDescriptorWait is JoinDescriptor, and the server node whose IP pool lease still has the fixed address of the
+// token (question 175; empty: none): the join waits until that node releases it.
+func (c *Client) JoinDescriptorWait(ctx context.Context, token string) (string, string, error) {
 	var resp *connect.Response[apiv1.MakeJoinDescriptorResponse]
 	if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
 		var err error
@@ -553,13 +560,14 @@ func (c *Client) JoinDescriptor(ctx context.Context, token string) (string, erro
 			TokenHash: joindesc.TokenHash(token)}))
 		return err
 	}); err != nil {
-		return "", err
+		return "", "", err
 	}
 	sd, err := joindesc.Parse(resp.Msg.GetText())
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return joindesc.EncodeText(joindesc.WithToken(sd, token))
+	text, err := joindesc.EncodeText(joindesc.WithToken(sd, token))
+	return text, resp.Msg.GetWaitsForNode(), err
 }
 
 // Op wraps a domain operation.

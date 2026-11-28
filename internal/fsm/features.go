@@ -63,7 +63,8 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureHumanApproval, featureCleanAudit,
 	featureEnvelopeSeal, featureRatchet,
 	featureTokenProof, featurePasskeyApproval,
-	featureRiskGroups, featureAuditChain, featureVoteKey, featureTokenAddress}
+	featureRiskGroups, featureAuditChain, featureVoteKey, featureTokenAddress,
+	featureLeaseRelease, featureLeaseSize}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
@@ -110,7 +111,19 @@ const (
 	// featureTokenAddress: a single-use token can have a fixed overlay address, or replace a revoked device (plan 31,
 	// question 168).
 	featureTokenAddress = "check/token-address"
+	// featureLeaseRelease: a token address in the IP pool lease of a node waits until the node releases it
+	// (ReleaseLeaseHost), instead of a refusal (release 0.16, question 175).
+	featureLeaseRelease = "check/lease-release"
+	// featureLeaseSize: the IP pool lease of a node is at most 1/8 of the free device addresses (release 0.16,
+	// question 175).
+	featureLeaseSize = "check/lease-size"
 )
+
+// gateOpen reports whether the feature f is enabled (the node gate).
+func gateOpen(ctx context.Context, a *apply, f string) (bool, error) {
+	lack, err := featureLack(ctx, a, f)
+	return err == nil && len(lack) == 0, err
+}
 
 func featureCmd(t raftv1.CommandType, v uint32) string { return fmt.Sprintf("cmd/%d/%d", int32(t), v) }
 
@@ -392,4 +405,23 @@ func NodeFeatureStates(ctx context.Context, db *sql.DB) ([]NodeFeatureState, err
 		out = append(out, st)
 	}
 	return out, nil
+}
+
+// FeatureOn reports whether the feature f is enabled in the state (the node gate), for the code of a node outside
+// the state machine (for example before it submits a newer command). It reads only.
+func FeatureOn(ctx context.Context, db *sql.DB, f string) (bool, error) {
+	if baseFeatures[f] {
+		return true, nil
+	}
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	a := &apply{tx: tx}
+	if on, err := recorded(ctx, a, f); err != nil || on {
+		return on, err
+	}
+	lack, err := reportLack(ctx, a, f)
+	return err == nil && len(lack) == 0, err
 }

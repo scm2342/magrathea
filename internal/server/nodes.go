@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -672,16 +673,30 @@ func (s *Server) ReportUnloggedCert(ctx context.Context, fp, issuer []byte, name
 // KeepLease tops the IP pool lease of this node up to size addresses when less than half of it is left (plans/07):
 // without quorum, the node enrolls devices only with these addresses.
 func (s *Server) KeepLease(ctx context.Context, size int) error {
-	var have int
-	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM ip_leases WHERE node_id = ?`, s.cfg.NodeID).Scan(&have); err != nil {
-		return err
-	}
-	if have*2 >= size {
-		return nil
-	}
 	var active int
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM nodes WHERE id = ? AND state = 'active'`, s.cfg.NodeID).Scan(&active); err != nil || active == 0 {
 		return err // a new node before the snapshot, or a removed node
+	}
+	// A rejected answer does not stop the top-up below (it comes again at the next tick).
+	if err := s.answerLeaseRequests(ctx); err != nil {
+		s.log.Warn("the answer to the token addresses in the IP pool lease", "error", err)
+	}
+	var have int
+	var networkID string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*), (SELECT id FROM networks) FROM ip_leases WHERE node_id = ?`,
+		s.cfg.NodeID).Scan(&have, &networkID); err != nil {
+		return err
+	}
+	// At most 1/8 of the free addresses (question 175): the state machine gives no more.
+	size, err := fsm.LeaseLimit(ctx, s.cfg.State, networkID, s.cfg.NodeID, size, s.cfg.Now().UnixMilli())
+	if err != nil {
+		return err
+	}
+	if have > size {
+		return s.releaseSurplus(ctx, networkID, have-size)
+	}
+	if have*2 >= size {
+		return nil
 	}
 	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_LEASE_IP_POOL,
 		&raftv1.LeaseIPPool{Count: uint32(size), TimeMs: s.cfg.Now().UnixMilli()})
@@ -695,6 +710,119 @@ func (s *Server) KeepLease(ctx context.Context, size int) error {
 	if res.Rejected() {
 		return fmt.Errorf("server: IP pool lease rejected: %s", res.Reason)
 	}
+	return nil
+}
+
+// releaseSurplus gives back n addresses of the lease of this node above its limit (question 175: for example the
+// lease of 64 of release 0.15 in a small network, or a smaller configured size): the lowest addresses that the
+// local queue does not use and no token reserves (the answer to the tokens releases those).
+func (s *Server) releaseSurplus(ctx context.Context, networkID string, n int) error {
+	if on, err := fsm.FeatureOn(ctx, s.cfg.State, "cmd/33/1"); err != nil || !on {
+		return err // a server node before release 0.16: the lease stays
+	}
+	qs, err := s.queued(ctx)
+	if err != nil {
+		return err
+	}
+	used := map[string]bool{}
+	for _, q := range qs {
+		used[q.p.GetIp4()] = true
+	}
+	reserved, err := fsm.LeaseRequests(ctx, s.cfg.State, s.cfg.NodeID, s.cfg.Now().UnixMilli())
+	if err != nil {
+		return err
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT host_number FROM ip_leases WHERE node_id = ? ORDER BY host_number`,
+		s.cfg.NodeID)
+	if err != nil {
+		return err
+	}
+	var hosts []uint32
+	for rows.Next() {
+		var h uint32
+		if err := rows.Scan(&h); err != nil {
+			rows.Close()
+			return err
+		}
+		hosts = append(hosts, h)
+	}
+	rows.Close()
+	p := &raftv1.ReleaseLeaseHost{}
+	for _, h := range hosts {
+		if len(p.Released) == n {
+			break
+		}
+		a4, _, err := fsm.HostAddrs(ctx, s.cfg.State, networkID, h)
+		if err != nil {
+			return err
+		}
+		if !used[a4.String()] && !slices.Contains(reserved, h) {
+			p.Released = append(p.Released, h)
+		}
+	}
+	if len(p.Released) == 0 {
+		return nil
+	}
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RELEASE_LEASE_HOST, p)
+	if err != nil {
+		return err
+	}
+	res, err := s.raftApply(ctx, entry)
+	if err != nil {
+		return err
+	}
+	if res.Rejected() {
+		return fmt.Errorf("server: the release of the surplus of the lease rejected: %s", res.Reason)
+	}
+	s.log.Info("the IP pool lease above its limit: addresses given back", "released", len(p.Released))
+	return nil
+}
+
+// answerLeaseRequests answers the tokens with a fixed address in the IP pool lease of this node (question 175): an
+// address that the local queue does not use is released; an address that an offline enrollment of the queue uses
+// is refused (the state machine revokes the token).
+func (s *Server) answerLeaseRequests(ctx context.Context) error {
+	reqs, err := fsm.LeaseRequests(ctx, s.cfg.State, s.cfg.NodeID, s.cfg.Now().UnixMilli())
+	if err != nil || len(reqs) == 0 {
+		return err
+	}
+	qs, err := s.queued(ctx)
+	if err != nil {
+		return err
+	}
+	used := map[string]bool{}
+	for _, q := range qs {
+		used[q.p.GetIp4()] = true
+	}
+	var networkID string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT id FROM networks`).Scan(&networkID); err != nil {
+		return err
+	}
+	p := &raftv1.ReleaseLeaseHost{}
+	for _, h := range reqs {
+		a4, _, err := fsm.HostAddrs(ctx, s.cfg.State, networkID, h)
+		if err != nil {
+			return err
+		}
+		if used[a4.String()] {
+			p.Refused = append(p.Refused, h)
+			s.log.Warn("a token address is in the local queue of this node: refused", "address", a4)
+		} else {
+			p.Released = append(p.Released, h)
+		}
+	}
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RELEASE_LEASE_HOST, p)
+	if err != nil {
+		return err
+	}
+	res, err := s.raftApply(ctx, entry)
+	if err != nil {
+		return err
+	}
+	if res.Rejected() {
+		return fmt.Errorf("server: the release of leased addresses rejected: %s", res.Reason)
+	}
+	s.log.Info("leased addresses for tokens", "released", len(p.Released), "refused", len(p.Refused))
 	return nil
 }
 

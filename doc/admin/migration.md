@@ -16,10 +16,9 @@ one of two ways:
 - **The same addresses, host by host**: make the Magrathea network with the old range, and give each host its old
   address (`token create -ip4`, refer to [Devices](devices.md#join-tokens)). On one host, stop the old Nebula
   before it joins. The services keep their addresses, but the old and the new network are not connected: move the
-  hosts of a service together. Not tested as a whole. The server nodes lease the highest addresses (64 for each
-  node), and `-ip4` refuses them: for a `/24` with hosts above `.190`, make the Magrathea network one size larger
-  from the same start (for example `-cidr4 10.23.42.0/23` for `10.23.42.0/24`; refer to
-  [Devices](devices.md#join-tokens)).
+  hosts of a service together. Not tested as a whole (the VM test `token-address` tests a `/24` and a host at
+  `.254`). An address in the IP pool lease of a server node (the highest addresses) waits some seconds for the
+  release by that node (refer to [Devices](devices.md#join-tokens)).
 
 Write down for each host: its overlay address, its groups (`nebula-cert print`), its firewall rules, its unsafe
 routes, whether it is a lighthouse, a relay, a gateway or an exit node, and whether it listens on a fixed port

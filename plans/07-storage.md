@@ -97,10 +97,20 @@ Enrollment of a device needs an IP. Without quorum, the cluster cannot allocate 
 - Release 0.16 (question 175): a token with a fixed address (`token create -ip4`) in the lease of node N is made in
   two steps through the state. The change set records a release request for the address. N reads the requests in
   its lease loop (each 10 s): when the address is not in its local queue (an offline enrollment), N submits the
-  node command `ReleaseLeaseHost`, and the state machine removes the address from the lease of N and makes the
-  token; else N refuses the request with the reason. The CLI waits up to 30 s; when N does not answer, the error
-  says "N is not reachable", and the request ends. The lease loop tops up the lease with other addresses. The new
-  command and operation have their node gate (plans/23).
+  node command `ReleaseLeaseHost`, and the state machine removes the address from the lease of N, and the token
+  can be used; else N refuses the request with the reason. Technical defaults (2026-11-28): the token exists at once and
+  reserves the address; "the request" is the token itself (a valid token with an address in a lease), so no new
+  table and no new operation. A join with the token is refused while the address is in a lease (also on N: only
+  its lease loop knows its queue). A refusal of N revokes the token; a queued offline join of N from its lease
+  wins over a token that reserved the address later (the token is revoked). The offline allocation of N skips
+  the addresses that tokens reserve. The join descriptor names N (`waits_for_node`), and `token create` tells it;
+  the CLI does not wait (each join descriptor is an audit event), and a join before the release is refused with
+  the reason. The lease loop tops up the lease below the half, as before; a rejected answer to the tokens does not
+  stop the top-up (it comes again at the next tick). A lease above its limit (the 64 of release 0.15 in a small
+  network, or a smaller configured size) gives the surplus back with the same command: the lowest addresses that
+  the queue does not use and no token reserves. The offline allocation skips only the addresses of valid tokens
+  (not revoked, not expired, uses left). The gates: `check/lease-release`, `check/lease-size` and the command 33
+  (plans/23).
 
 ### Token counters
 

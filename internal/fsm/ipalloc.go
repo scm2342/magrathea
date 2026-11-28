@@ -190,7 +190,19 @@ func applyLeaseIPPool(ctx context.Context, a *apply) error {
 		a.env.GetSigner()).Scan(&have); err != nil {
 		return err
 	}
-	need := int(p.GetCount()) - have
+	want := int(p.GetCount())
+	// Question 175: at most 1/8 of the free device addresses (the own lease counts as free), at least 1: a small
+	// network keeps most addresses for the normal allocation and for the fixed addresses of tokens.
+	if on, err := gateOpen(ctx, a, featureLeaseSize); err != nil {
+		return err
+	} else if on {
+		limit, err := LeaseLimit(ctx, a.tx, net.id, a.env.GetSigner(), want, p.GetTimeMs())
+		if err != nil {
+			return err
+		}
+		want = limit
+	}
+	need := want - have
 	if need <= 0 {
 		return nil
 	}
@@ -262,7 +274,13 @@ func (c *changeSet) tokenAddress(ctx context.Context, o *raftv1.CreateToken) (an
 	if _, _, err := hostAddrs(p4, p6, h); err != nil {
 		return nil, reject("token address %s: %v", a4, err)
 	}
-	free, err := hostFree(ctx, c.tx, c.net.id, h, c.now)
+	// Question 175: an address in the IP pool lease of a node: the token reserves it, and the join waits until the
+	// node releases it (ReleaseLeaseHost).
+	ignoreLease, err := gateOpen(ctx, c.apply, featureLeaseRelease)
+	if err != nil {
+		return nil, err
+	}
+	free, err := hostFree(ctx, c.tx, c.net.id, h, c.now, ignoreLease)
 	if err != nil {
 		return nil, err
 	}
@@ -273,8 +291,8 @@ func (c *changeSet) tokenAddress(ctx context.Context, o *raftv1.CreateToken) (an
 }
 
 // hostFree returns "" when the device host number h is free at nowMs, else why not: in use, in the reuse time,
-// in the IP pool lease of a node, or reserved by a valid token.
-func hostFree(ctx context.Context, q Querier, networkID string, h uint32, nowMs int64) (string, error) {
+// in the IP pool lease of a node (unless ignoreLease), or reserved by a valid token.
+func hostFree(ctx context.Context, q Querier, networkID string, h uint32, nowMs int64, ignoreLease bool) (string, error) {
 	var held, reuse sql.NullInt64
 	err := q.QueryRowContext(ctx, `SELECT device_id IS NOT NULL OR node_id IS NOT NULL, reuse_after_ms FROM ip_allocations
 		WHERE network_id = ? AND host_number = ?`, networkID, h).Scan(&held, &reuse)
@@ -290,6 +308,7 @@ func hostFree(ctx context.Context, q Querier, networkID string, h uint32, nowMs 
 	var node string
 	switch err := q.QueryRowContext(ctx, `SELECT node_id FROM ip_leases WHERE network_id = ? AND host_number = ?`,
 		networkID, h).Scan(&node); {
+	case err == nil && ignoreLease:
 	case err == nil:
 		return "in the IP pool lease of node " + node, nil
 	case !errors.Is(err, sql.ErrNoRows):
@@ -385,7 +404,7 @@ func (c *changeSet) replacedDevice(ctx context.Context, o *raftv1.CreateToken) (
 	} else if ok {
 		return nil, reject("another device has the name %s", d.name)
 	}
-	why, err := hostFree(ctx, c.tx, c.net.id, d.host, c.now)
+	why, err := hostFree(ctx, c.tx, c.net.id, d.host, c.now, false)
 	if err != nil {
 		return nil, err
 	}
@@ -393,4 +412,111 @@ func (c *changeSet) replacedDevice(ctx context.Context, o *raftv1.CreateToken) (
 		return nil, reject("the address of device %s is %s", d.name, why)
 	}
 	return d, nil
+}
+
+// LeaseLimit returns the size of the IP pool lease of the node at nowMs (question 175): want, but at most 1/8 of
+// the free device addresses of the network (the own lease of the node counts as free), and at least 1.
+func LeaseLimit(ctx context.Context, q Querier, networkID, nodeID string, want int, nowMs int64) (int, error) {
+	var c4 string
+	if err := q.QueryRowContext(ctx, `SELECT cidr4 FROM networks WHERE id = ?`, networkID).Scan(&c4); err != nil {
+		return 0, err
+	}
+	p4, err := parseCIDR4(c4)
+	if err != nil {
+		return 0, err
+	}
+	hosts := int64(1)<<(32-p4.Bits()) - 1 - FirstDeviceHost // FirstDeviceHost to the last host (not the broadcast)
+	var taken int64
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM (
+		SELECT host_number FROM ip_allocations WHERE network_id = ? AND host_number >= ?
+			AND (device_id IS NOT NULL OR node_id IS NOT NULL OR reuse_after_ms > ?)
+		UNION SELECT host_number FROM ip_leases WHERE network_id = ? AND node_id != ?
+		UNION SELECT host_number FROM tokens WHERE network_id = ? AND host_number IS NOT NULL`+validToken+`)`,
+		networkID, FirstDeviceHost, nowMs, networkID, nodeID, networkID, nowMs).Scan(&taken); err != nil {
+		return 0, err
+	}
+	limit := max((hosts-taken)/8, 1)
+	return int(min(int64(want), limit)), nil
+}
+
+// LeaseHolder returns the node whose IP pool lease has the fixed address of the valid token with the hash (the join
+// waits until the node releases it; question 175); empty: none.
+func LeaseHolder(ctx context.Context, q Querier, hash []byte) (string, error) {
+	var node string
+	err := q.QueryRowContext(ctx, `SELECT l.node_id FROM tokens t JOIN ip_leases l ON l.network_id = t.network_id
+		AND l.host_number = t.host_number WHERE t.hash = ? AND t.revoked_ms IS NULL`, hash).Scan(&node)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return node, err
+}
+
+// LeaseRequests returns the host numbers in the IP pool lease of the node that valid tokens reserve (question 175):
+// the node releases them, or refuses when it used them offline.
+func LeaseRequests(ctx context.Context, q Querier, nodeID string, nowMs int64) ([]uint32, error) {
+	rows, err := q.QueryContext(ctx, `SELECT l.host_number FROM ip_leases l JOIN tokens t ON t.network_id = l.network_id
+		AND t.host_number = l.host_number WHERE l.node_id = ?`+strings.ReplaceAll(validToken, " revoked_ms", " t.revoked_ms")+`
+		ORDER BY l.host_number`, nodeID, nowMs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []uint32
+	for rows.Next() {
+		var h uint32
+		if err := rows.Scan(&h); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// applyReleaseLeaseHost applies the answer of a node to the tokens with a fixed address in its lease (question
+// 175): a released address leaves the lease; a refused address stays (the node used it offline), and the tokens
+// with it are revoked.
+func applyReleaseLeaseHost(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.ReleaseLeaseHost{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed ReleaseLeaseHost")
+	}
+	if n := len(p.GetReleased()) + len(p.GetRefused()); n == 0 || n > maxLease {
+		return reject("%d addresses (1 to %d)", n, maxLease)
+	}
+	mine := func(h uint32) error {
+		ok, err := (&changeSet{apply: a}).exists(ctx, `SELECT 1 FROM ip_leases WHERE network_id = ? AND host_number = ?
+			AND node_id = ?`, net.id, h, a.env.GetSigner())
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return reject("host number %d is not in the lease of node %s", h, a.env.GetSigner())
+		}
+		return nil
+	}
+	for _, h := range p.GetReleased() {
+		if err := mine(h); err != nil {
+			return err
+		}
+		if _, err := a.tx.ExecContext(ctx, `DELETE FROM ip_leases WHERE network_id = ? AND host_number = ?`, net.id, h); err != nil {
+			return err
+		}
+	}
+	for _, h := range p.GetRefused() {
+		if err := mine(h); err != nil {
+			return err
+		}
+		if _, err := a.tx.ExecContext(ctx, `UPDATE tokens SET revoked_ms = ? WHERE network_id = ? AND host_number = ?
+			AND revoked_ms IS NULL`, max(a.env.GetSubmittedMs(), 1), net.id, h); err != nil {
+			return err
+		}
+	}
+	return nil
 }

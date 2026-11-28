@@ -1330,9 +1330,14 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		if _, err := c.Submit(ctx, ops...); err != nil {
 			return err
 		}
-		text, err := c.JoinDescriptor(ctx, value)
+		text, waits, err := c.JoinDescriptorWait(ctx, value)
 		if err != nil {
 			return err
+		}
+		if waits != "" {
+			fmt.Fprintf(stdout, "The address %s is in the IP pool lease of the server node %s: the node gives it back "+
+				"some seconds after it reads the token, when it is reachable. A join before that is refused; try again.\n",
+				*ip4, waits)
 		}
 		if *out != "" {
 			if err := generation.WriteFileAtomic(*out, []byte(text+"\n"), 0o600); err != nil {

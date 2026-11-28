@@ -243,9 +243,12 @@ func (x *MakeJoinDescriptorRequest) GetTokenHash() []byte {
 }
 
 type MakeJoinDescriptorResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"` // MGJ1:<base45> (QR code and join file)
-	Link          string                 `protobuf:"bytes,2,opt,name=link,proto3" json:"link,omitempty"` // https://<join host>/j#v1.… (empty without a join host)
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Text  string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"` // MGJ1:<base45> (QR code and join file)
+	Link  string                 `protobuf:"bytes,2,opt,name=link,proto3" json:"link,omitempty"` // https://<join host>/j#v1.… (empty without a join host)
+	// The server node whose IP pool lease still has the fixed address of the token (question 175): a join waits
+	// until that node releases it (some seconds when it is reachable). Empty: none.
+	WaitsForNode  string `protobuf:"bytes,3,opt,name=waits_for_node,json=waitsForNode,proto3" json:"waits_for_node,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -290,6 +293,13 @@ func (x *MakeJoinDescriptorResponse) GetText() string {
 func (x *MakeJoinDescriptorResponse) GetLink() string {
 	if x != nil {
 		return x.Link
+	}
+	return ""
+}
+
+func (x *MakeJoinDescriptorResponse) GetWaitsForNode() string {
+	if x != nil {
+		return x.WaitsForNode
 	}
 	return ""
 }
@@ -3793,10 +3803,11 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x19MakeJoinDescriptorRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1d\n" +
 	"\n" +
-	"token_hash\x18\x02 \x01(\fR\ttokenHash\"D\n" +
+	"token_hash\x18\x02 \x01(\fR\ttokenHash\"j\n" +
 	"\x1aMakeJoinDescriptorResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
-	"\x04link\x18\x02 \x01(\tR\x04link\"\xc7\x03\n" +
+	"\x04link\x18\x02 \x01(\tR\x04link\x12$\n" +
+	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xc7\x03\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +

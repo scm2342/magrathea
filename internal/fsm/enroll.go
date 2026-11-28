@@ -143,14 +143,31 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 	}
 	// The fixed address of a token (plan 31, question 168): the device of the token gets only it, and no other
 	// device gets it while the token is valid.
+	var leaseHolder string
+	switch err := a.tx.QueryRowContext(ctx, `SELECT node_id FROM ip_leases WHERE network_id = ? AND host_number = ?`,
+		net.id, host).Scan(&leaseHolder); {
+	case err != nil && !errors.Is(err, sql.ErrNoRows):
+		return err
+	}
 	if th, ok, err := TokenAddress(ctx, a.tx, p.GetTokenHash()); err != nil {
 		return err
 	} else if ok && th != host {
 		return reject("token %s has a fixed address: the address of the token, not host number %d", tokID, host)
+	} else if ok && leaseHolder != "" {
+		// Question 175: the address waits until the node of the lease releases it (ReleaseLeaseHost), also when
+		// that node submits the join: only its lease loop knows its queue.
+		return reject("host number %d of token %s is in the IP pool lease of node %s: it waits for the release by "+
+			"that node", host, tokID, leaseHolder)
 	} else if !ok {
 		var other string
 		switch err := a.tx.QueryRowContext(ctx, `SELECT id FROM tokens WHERE network_id = ? AND host_number = ?`+validToken,
 			net.id, host, now).Scan(&other); {
+		case err == nil && leaseHolder != "" && leaseHolder == a.env.GetSigner():
+			// Question 175: an offline enrollment of the node from its own lease (its queue) wins over a token that
+			// reserved the address later; the token is revoked (as a refusal of ReleaseLeaseHost).
+			if _, err := a.tx.ExecContext(ctx, `UPDATE tokens SET revoked_ms = ? WHERE id = ?`, max(now, 1), other); err != nil {
+				return err
+			}
 		case err == nil:
 			return reject("host number %d is reserved by token %s", host, other)
 		case !errors.Is(err, sql.ErrNoRows):

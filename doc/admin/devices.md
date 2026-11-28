@@ -36,14 +36,16 @@ magrathea admin token create -user alice -out phone.mgjoin                   # a
   risk class high.
 - `-ip4 <address>` (from release 0.15): a fixed overlay address for the device, for example the address that a host
   had in a plain Nebula network. Only a single-use token. The address must be in the network of the overlay and
-  not of a server node, and free: not in use, not in its reuse time, not in the IP pool lease of a server node,
-  and not reserved by another valid token. While the token is valid, no other device gets the address; the IPv6
-  address has the same host number. A join with this token needs the quorum of the cluster.
-  Limit of release 0.15 (question 175): each server node leases the highest free 64 addresses of the network for
-  the joins without quorum, some seconds after its start. In a `/24`, the first node has `.191` to `.254`, the
-  second `.127` to `.190`. `-ip4` refuses these addresses ("in the IP pool lease of node …"). If you need them, make
-  the network one size larger from the same start (for example `-cidr4 10.23.42.0/23` for the old
-  `10.23.42.0/24`): the leases then are in the upper half, and all old addresses are free.
+  not of a server node, and free: not in use, not in its reuse time, and not reserved by another valid token.
+  While the token is valid, no other device gets the address; the IPv6 address has the same host number. A join
+  with this token needs the quorum of the cluster.
+  Each server node leases the highest free addresses of the network for the joins without quorum (its IP pool: at
+  most 1/8 of the free addresses, at most 64). From release 0.16 (question 175), `-ip4` also takes an address of a
+  lease: the command tells you which node has it, and that node gives it back some seconds later (when it is
+  reachable). A join before that is refused ("it waits for the release by that node"); try again. If the node
+  gave the address to a join without quorum, it refuses, and the token is revoked: make a token for another
+  address. Release 0.15 refused these addresses; the workaround was a network of the next size from the same start
+  (for example `-cidr4 10.23.42.0/23` for `10.23.42.0/24`).
 - `-replace <device>` (from release 0.15; risk high): a token for a new device that replaces `<device>` (a name or
   an ID), for example a host that you installed again. The new device gets the name, the owner (user or profile),
   the groups and the address of the old one. When the old device is not revoked, the same change set revokes it:
