@@ -273,3 +273,57 @@ func TestUsersPage(t *testing.T) {
 		t.Fatalf("no roles: %v", e.f.lastOp())
 	}
 }
+
+func (f *fake) Settings(_ context.Context, device string) (*apiv1.ListSettingsResponse, error) {
+	resp := &apiv1.ListSettingsResponse{Entries: []*apiv1.SettingEntry{
+		{Layer: "network", Key: "dns.mode", Value: `"split"`, Rule: "advanced"},
+		{Layer: "group", TargetId: "grp_dev", TargetName: "dev", Key: "dns.servers", Value: `["10.0.0.53","10.0.0.54"]`, Priority: 2},
+	}}
+	if device != "" {
+		resp.Effective = []*apiv1.Setting{{Key: "dns.mode", Value: `"split"`, Rule: "advanced", Source: "network"}}
+		resp.Conflicts = []string{"dns.servers: two groups"}
+	}
+	return resp, nil
+}
+
+// TestSettingsPage (release 0.16): the entries of the layers; set a value and a rule in a layer (a list value from
+// text); change and remove an entry; the effective settings of a device.
+func TestSettingsPage(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	body := e.req("GET", "/settings?device=laptop", nil, nil).Body.String()
+	for _, want := range []string{"group dev (priority 2)", "10.0.0.53,10.0.0.54", `<option value="dns.mode"`,
+		"dns.mode = split (advanced, from network)", "Conflict: dns.servers: two groups", `<option selected>advanced</option>`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the settings page has no %q", want)
+		}
+	}
+	e.apply(e.req("POST", "/settings", url.Values{"layer": {"group"}, "target": {"db"}, "priority": {"5"},
+		"key": {"dns.servers"}, "value": {"10.1.0.53, 10.1.0.54"}, "rule": {"locked"}}, nil))
+	op := e.f.lastOp().GetSetSetting()
+	if op.GetLayer() != "group" || op.GetTargetId() != "grp_db" || op.GetPriority() != 5 || op.GetKey() != "dns.servers" ||
+		op.GetValue() != `["10.1.0.53","10.1.0.54"]` || op.GetRule() != "locked" {
+		t.Fatalf("set: %v", op)
+	}
+	e.apply(e.req("POST", "/settings", url.Values{"layer": {"device"}, "target": {"laptop"}, "key": {"dns.mode"},
+		"value": {"full"}}, nil))
+	if op := e.f.lastOp().GetSetSetting(); op.GetTargetId() != "dev_laptop" || op.GetValue() != `"full"` || op.GetRule() != "" {
+		t.Fatalf("a device: %v", op)
+	}
+	e.apply(e.req("POST", "/settings", url.Values{"layer": {"network"}, "key": {"dns.mode"}, "clear": {"on"}}, nil))
+	if op := e.f.lastOp().GetSetSetting(); op.GetLayer() != "network" || op.GetValue() != "" || op.GetRule() != "" {
+		t.Fatalf("remove: %v", op)
+	}
+	for _, bad := range []url.Values{
+		{"layer": {"network"}, "key": {"nope"}, "value": {"x"}},
+		{"layer": {"group"}, "target": {""}, "key": {"dns.mode"}, "value": {"full"}},
+		{"layer": {"group"}, "target": {"nope"}, "key": {"dns.mode"}, "value": {"full"}},
+		{"layer": {"network"}, "key": {"dns.mode"}, "rule": {"maybe"}},
+		{"layer": {"network"}, "key": {"dns.mode"}},
+	} {
+		if w := e.req("POST", "/settings", bad, nil); !strings.Contains(w.Header().Get("Location"), "nothing+changed") {
+			t.Errorf("a bad setting %v: %s", bad, w.Header().Get("Location"))
+		}
+	}
+}

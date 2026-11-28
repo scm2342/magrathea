@@ -25,6 +25,7 @@ var adminTabs = []tabLink{
 	{Name: "Devices", Path: "/devices"}, {Name: "Users", Path: "/users"}, {Name: "Groups", Path: "/groups"},
 	{Name: "Policy", Path: "/policy"}, {Name: "DNS", Path: "/dns"}, {Name: "Routes", Path: "/routes"},
 	{Name: "Exit nodes", Path: "/exits"}, {Name: "Profiles and tokens", Path: "/profiles"},
+	{Name: "Settings", Path: "/settings"},
 	{Name: "Certificates", Path: "/certificates"},
 	{Name: "Audit", Path: "/audit"},
 	{Name: "Changes", Path: "/changes"},
@@ -56,6 +57,8 @@ type lists struct {
 	dns      []*apiv1.DNSRecord
 	routes   []*apiv1.Route
 	exits    *apiv1.ListExitNodesResponse
+	settings *apiv1.ListSettingsResponse
+	device   string // the device of the effective settings (the page Settings)
 	profiles []*apiv1.Profile
 }
 
@@ -133,17 +136,20 @@ func plural(n int, one, many string) string {
 
 // listView is the data of a list page.
 type listView struct {
-	Page     string
-	Query    string
-	Columns  []string
-	Rows     []listRow
-	Empty    string
-	Groups   []string // the names of the groups (for the forms of the server nodes)
-	Intro    string   // a line above the list (for example the zone of the DNS records)
-	Hosts    []string // the names of the devices and server nodes (for the forms of the routes and exit nodes)
-	Exits    []string // the names of the exit nodes (for the forms of the offers)
-	Profiles []string
-	Users    []string // the logins (for the form of the join tokens)
+	Page      string
+	Query     string
+	Columns   []string
+	Rows      []listRow
+	Empty     string
+	Groups    []string // the names of the groups (for the forms of the server nodes)
+	Intro     string   // a line above the list (for example the zone of the DNS records)
+	Hosts     []string // the names of the devices and server nodes (for the forms of the routes and exit nodes)
+	Exits     []string // the names of the exit nodes (for the forms of the offers)
+	Profiles  []string
+	Users     []string     // the logins (for the form of the join tokens)
+	Keys      []settingKey // the catalogue of the client settings
+	Device    string       // the device of the effective settings
+	Effective []string     // its effective settings and conflicts
 	// Fields and Checks are empty: the create forms share the parts of the edit forms of the rows.
 	Fields map[string]string
 	Checks map[string]bool
@@ -170,6 +176,12 @@ func (s *Server) listPage(page, title string) http.HandlerFunc {
 			return
 		}
 		d.Refresh = true
+		l.device = r.URL.Query().Get("device")
+		if page == "settings" && l.device != "" {
+			if err := s.do(r, func(ctx context.Context) (err error) { l.settings, err = s.b.Settings(ctx, l.device); return err }); err != nil {
+				d.Error = joinErr(d.Error, "settings of "+l.device+": "+err.Error())
+			}
+		}
 		v := s.rows(page, l, r.URL.Query().Get("q"))
 		d.Page = v
 		s.pages.renderStatus(w, r, "list", d, http.StatusOK)

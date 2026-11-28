@@ -15,6 +15,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/settings"
 )
 
 func (s *Server) networkRoutes(mux *http.ServeMux) {
@@ -31,6 +32,8 @@ func (s *Server) networkRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /profiles", s.listPage("profiles", "Profiles and tokens"))
 	mux.HandleFunc("POST /profiles", s.profilePut)
 	mux.HandleFunc("POST /tokens", s.tokenCreate)
+	mux.HandleFunc("GET /settings", s.listPage("settings", "Client settings"))
+	mux.HandleFunc("POST /settings", s.settingSet)
 }
 
 // fetchNetwork gets the data of the daily admin pages.
@@ -41,6 +44,14 @@ func (s *Server) fetchNetwork(ctx context.Context, page string, l *lists) error 
 		l.zone, l.dns, err = s.b.DNSRecords(ctx)
 	case "routes":
 		l.routes, err = s.b.Routes(ctx)
+	case "settings":
+		if l.settings, err = s.b.Settings(ctx, ""); err != nil {
+			return err
+		}
+		if l.profiles, err = s.b.Profiles(ctx); err != nil {
+			return err
+		}
+		l.groups, err = s.b.Groups(ctx)
 	case "profiles":
 		if l.profiles, err = s.b.Profiles(ctx); err != nil {
 			return err
@@ -82,6 +93,8 @@ func (s *Server) networkRows(page string, l *lists, v *listView) {
 		exitRows(l, v)
 	case "profiles":
 		profileRows(l, v)
+	case "settings":
+		settingRows(l, v)
 	case "routes":
 		v.Columns, v.Empty = []string{"Name", "Networks", "Mode", "Gateways"}, "No routes."
 		v.Hosts = hostNames(l.devices)
@@ -695,4 +708,140 @@ func (s *Server) changeJoin(w http.ResponseWriter, r *http.Request, back, title,
 	}
 	id := s.addReview(rv)
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
+}
+
+// settingKey is a client setting of the catalogue for the forms.
+type settingKey struct{ Key, Doc string }
+
+// settingText shows the JSON value of a setting as the text of a form: a list separated by commas, a string without
+// its quotes.
+func settingText(raw string) string {
+	if strings.HasPrefix(raw, "[") {
+		return strings.Join(settings.Strings(raw), ",")
+	}
+	return settings.String(raw)
+}
+
+// settingRows are the entries of the layers (as magrathea admin setting list), and the effective settings of a
+// device when the page has ?device=<name>.
+func settingRows(l *lists, v *listView) {
+	v.Columns, v.Empty = []string{"Layer", "Setting", "Value", "Rule"}, "No settings in the layers: the defaults apply."
+	v.Intro = "A value goes from the network to the profile, the groups (the highest priority wins) and the device; " +
+		"the rule says what the user can override (simple, advanced or locked)."
+	v.Hosts, v.Device = hostNames(l.devices), l.device
+	for _, p := range l.profiles {
+		v.Profiles = append(v.Profiles, p.GetName())
+	}
+	for _, g := range l.groups {
+		v.Groups = append(v.Groups, g.GetName())
+	}
+	for _, d := range settings.Catalogue {
+		v.Keys = append(v.Keys, settingKey{Key: d.Key, Doc: d.Doc})
+	}
+	for _, e := range l.settings.GetEntries() {
+		layer := e.GetLayer()
+		if e.GetTargetName() != "" {
+			layer += " " + e.GetTargetName()
+		}
+		if e.GetPriority() != 0 {
+			layer += fmt.Sprintf(" (priority %d)", e.GetPriority())
+		}
+		v.Rows = append(v.Rows, listRow{ID: e.GetLayer() + "-" + e.GetTargetId() + "-" + e.GetKey(),
+			Cells: []string{layer, e.GetKey(), dash(settingText(e.GetValue())), dash(e.GetRule())}, Details: details(e),
+			Kind: "setting", Fields: map[string]string{"layer": e.GetLayer(), "target": e.GetTargetName(), "key": e.GetKey(),
+				"value": settingText(e.GetValue()), "rule": e.GetRule(), "priority": fmt.Sprint(e.GetPriority())}})
+	}
+	if l.device != "" && l.settings != nil {
+		for _, e := range l.settings.GetEffective() {
+			v.Effective = append(v.Effective, fmt.Sprintf("%s = %s (%s, from %s)", e.GetKey(), settingText(e.GetValue()),
+				e.GetRule(), e.GetSource()))
+		}
+		for _, c := range l.settings.GetConflicts() {
+			v.Effective = append(v.Effective, "Conflict: "+c)
+		}
+	}
+}
+
+// settingSet sets or clears a client setting in one layer (as magrathea admin setting set|clear): an empty value
+// and no rule removes the entry.
+func (s *Server) settingSet(w http.ResponseWriter, r *http.Request) {
+	const back = "/settings"
+	layer, target, key := r.PostFormValue("layer"), strings.TrimSpace(r.PostFormValue("target")), r.PostFormValue("key")
+	rule, text := r.PostFormValue("rule"), strings.TrimSpace(r.PostFormValue("value"))
+	clear := r.PostFormValue("clear") != ""
+	def := settings.Lookup(key)
+	priority := 0
+	var err error
+	if p := strings.TrimSpace(r.PostFormValue("priority")); p != "" {
+		priority, err = strconv.Atoi(p)
+	}
+	switch {
+	case def == nil:
+		redirect(w, r, back, "No setting "+key+"; nothing changed.")
+		return
+	case layer != settings.LayerNetwork && layer != settings.LayerProfile && layer != settings.LayerGroup &&
+		layer != settings.LayerDevice, layer != settings.LayerNetwork && target == "":
+		redirect(w, r, back, "A setting is for the network, a profile, a group or a device; nothing changed.")
+		return
+	case rule != "" && rule != "simple" && rule != "advanced" && rule != "locked", err != nil:
+		redirect(w, r, back, "The rule is simple, advanced or locked, and the priority a number; nothing changed.")
+		return
+	case !clear && text == "" && rule == "":
+		redirect(w, r, back, "A value or a rule is necessary (to remove the entry: Remove); nothing changed.")
+		return
+	}
+	op := &raftv1.SetSetting{Layer: layer, Key: key, Priority: int32(priority)}
+	if !clear {
+		op.Rule = rule
+		if text != "" {
+			op.Value = def.Parse(text)
+		}
+	}
+	err = s.do(r, func(ctx context.Context) error {
+		switch layer {
+		case settings.LayerProfile:
+			ps, err := s.b.Profiles(ctx)
+			for _, p := range ps {
+				if p.GetName() == target {
+					op.TargetId = p.GetId()
+				}
+			}
+			return err
+		case settings.LayerGroup:
+			gs, err := s.b.Groups(ctx)
+			for _, g := range gs {
+				if g.GetName() == target {
+					op.TargetId = g.GetId()
+				}
+			}
+			return err
+		case settings.LayerDevice:
+			hs, err := s.b.Hosts(ctx)
+			if d, _, ok := hostRef(hs, target); ok {
+				op.TargetId = d
+			}
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	if layer != settings.LayerNetwork && op.TargetId == "" {
+		redirect(w, r, back, "No "+layer+" "+target+"; nothing changed.")
+		return
+	}
+	where := layer
+	if target != "" && layer != settings.LayerNetwork {
+		where += " " + target
+	}
+	title := fmt.Sprintf("Setting %s of the %s: %s", key, where, dash(text))
+	if rule != "" && !clear {
+		title += ", rule " + rule
+	}
+	if clear {
+		title = fmt.Sprintf("Remove the setting %s of the %s", key, where)
+	}
+	s.change(w, r, back, title, "", admin.Op(op))
 }

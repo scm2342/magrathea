@@ -66,6 +66,19 @@
       {{template "profile-fields" .}}
       <button type="submit">Change</button>
     </form>
+  {{else if eq .Kind "setting"}}
+    <form method="post" action="{{base}}/settings" class="panel">
+      <input type="hidden" name="layer" value="{{index .Fields "layer"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
+      <input type="hidden" name="key" value="{{index .Fields "key"}}"><input type="hidden" name="priority" value="{{index .Fields "priority"}}">
+      <label>Value (a list: separated by commas; empty: no value) <input name="value" value="{{index .Fields "value"}}"></label>
+      {{template "rule-field" .}}
+      <button type="submit">Change</button>
+    </form>
+    <form method="post" action="{{base}}/settings">
+      <input type="hidden" name="layer" value="{{index .Fields "layer"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
+      <input type="hidden" name="key" value="{{index .Fields "key"}}"><input type="hidden" name="priority" value="{{index .Fields "priority"}}">
+      <input type="hidden" name="clear" value="on"><button type="submit" class="danger">Remove</button>
+    </form>
   {{else if eq .Kind "dns"}}
     <form method="post" action="{{base}}/dns/{{.ID}}/remove"><button type="submit" class="danger">Remove</button></form>
   {{else if eq .Kind "group"}}
@@ -80,13 +93,18 @@
 </tbody>
 </table>
 {{else}}<p class="dim">{{if .Query}}No rows match the filter.{{else}}{{.Empty}}{{end}}</p>{{end}}
+{{if eq .Page "settings"}}
+<h2>The effective settings of a device</h2>
+<form method="get" action="{{base}}/settings" class="inline"><label>Device <input name="device" value="{{.Device}}" list="hosts"></label><button type="submit" class="secondary">Show</button></form>
+{{if .Effective}}<ul>{{range .Effective}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{end}}
 <p class="dim">Each action shows the review first. The server checks each change again.</p>
 {{if .Hosts}}<datalist id="hosts">{{range .Hosts}}<option value="{{.}}">{{end}}</datalist>{{end}}
 {{if .Exits}}<datalist id="exits">{{range .Exits}}<option value="{{.}}">{{end}}</datalist>{{end}}
 {{if .Users}}<datalist id="users">{{range .Users}}<option value="{{.}}">{{end}}</datalist>{{end}}
 {{if .Profiles}}<datalist id="profiles">{{range .Profiles}}<option value="{{.}}">{{end}}</datalist>{{end}}
 {{if .Groups}}<datalist id="groups">{{range .Groups}}<option value="{{.}}">{{end}}</datalist>{{end}}
-{{if or .Profiles .Groups .Users}}<datalist id="targets">{{range .Profiles}}<option value="{{.}}">{{end}}{{if eq .Page "exits"}}{{range .Groups}}<option value="{{.}}">{{end}}{{else}}{{range .Users}}<option value="{{.}}">{{end}}{{end}}</datalist>{{end}}
+{{if or .Profiles .Groups .Users}}<datalist id="targets">{{range .Profiles}}<option value="{{.}}">{{end}}{{if eq .Page "profiles"}}{{range .Users}}<option value="{{.}}">{{end}}{{else}}{{range .Groups}}<option value="{{.}}">{{end}}{{end}}{{if eq .Page "settings"}}{{range .Hosts}}<option value="{{.}}">{{end}}{{end}}</datalist>{{end}}
 {{end}}
 {{end}}
 
@@ -157,6 +175,19 @@
   <button type="submit">Add</button>
 </form>
 </details>
+{{else if eq .Page "settings"}}
+<details class="create"><summary>Set a setting</summary>
+<form method="post" action="{{base}}/settings" class="panel">
+  <label>Layer <select name="layer"><option>network</option><option>profile</option><option>group</option><option>device</option></select></label>
+  <label>Profile, group or device (not for the network) <input name="target" list="targets"></label>
+  <label>Priority (only a group: the highest wins) <input name="priority" value="0" inputmode="numeric"></label>
+  <label>Setting <select name="key">{{range .Keys}}<option value="{{.Key}}" title="{{.Doc}}">{{.Key}}</option>{{end}}</select></label>
+  <label>Value (a list: separated by commas; empty: only the rule) <input name="value"></label>
+  {{template "rule-field" .}}
+  <button type="submit">Set</button>
+</form>
+<details><summary>The settings</summary><dl class="facts">{{range .Keys}}<dt>{{.Key}}</dt><dd>{{.Doc}}</dd>{{end}}</dl></details>
+</details>
 {{end}}
 {{end}}
 
@@ -181,4 +212,8 @@
   <fieldset><legend>Roles (none: only the own devices)</legend>
   {{$c := .Checks}}{{range $r := roles}}<label><input type="checkbox" name="role-{{$r}}"{{if index $c $r}} checked{{end}}> {{$r}}</label>{{end}}
   </fieldset>
+{{end}}
+
+{{define "rule-field"}}
+  <label>Override rule <select name="rule">{{$r := index .Fields "rule"}}<option value=""{{if eq $r ""}} selected{{end}}>(none)</option>{{range $o := rules}}<option{{if eq $o $r}} selected{{end}}>{{$o}}</option>{{end}}</select></label>
 {{end}}

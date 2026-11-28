@@ -81,6 +81,8 @@ type Backend interface {
 	NewJoinToken(tok *raftv1.CreateToken, valid time.Duration) (string, error)
 	JoinDescriptorWait(ctx context.Context, token string) (string, string, error)
 	ReplacedDevice(ctx context.Context, ref string) (*apiv1.Device, error)
+	// Settings returns the entries of all layers, and with a device its effective settings (plans/24).
+	Settings(ctx context.Context, device string) (*apiv1.ListSettingsResponse, error)
 
 	// Passkeys (0.12, plans/29).
 	BeginWebAuthn(ctx context.Context, kind, login, origin string) ([]byte, *signv1.Signed, error)
