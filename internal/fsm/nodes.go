@@ -115,12 +115,21 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 		credentials = 1
 	}
 
-	// The host number: the smallest free number of the nodes (1 to 15; devices start at 16).
+	return insertNode(ctx, c.apply, c.net, req, o.GetRole(), credentials, caFP, ca.NotAfter().UnixMilli(), c.now)
+}
+
+// insertNode writes the rows of a new server node: the node with the smallest free host number (1 to 15; devices
+// start at 16), its addresses, its CA and its endpoints.
+func insertNode(ctx context.Context, a *apply, net *network, req *signv1.NodeJoinRequest, role string, credentials int,
+	caFP []byte, caNotAfter, now int64) error {
 	host := uint32(0)
 	for h := uint32(1); h < FirstDeviceHost; h++ {
-		if used, err := c.exists(ctx, `SELECT 1 FROM ip_allocations WHERE network_id = ? AND host_number = ?`, c.net.id, h); err != nil {
+		var used int
+		if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM ip_allocations WHERE network_id = ? AND host_number = ?`,
+			net.id, h).Scan(&used); err != nil {
 			return err
-		} else if !used {
+		}
+		if used == 0 {
 			host = h
 			break
 		}
@@ -128,11 +137,11 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 	if host == 0 {
 		return reject("no free node address (at most %d nodes)", FirstDeviceHost-1)
 	}
-	p4, err := parseCIDR4(c.net.cidr4)
+	p4, err := parseCIDR4(net.cidr4)
 	if err != nil {
 		return err
 	}
-	p6, err := parseCIDR6(c.net.cidr6)
+	p6, err := parseCIDR6(net.cidr6)
 	if err != nil {
 		return err
 	}
@@ -140,22 +149,20 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 	if err != nil {
 		return err
 	}
-	for _, s := range []stmt{
+	stmts := []stmt{
 		// A voter is a credential node by default (plans/07); it gets the credential key from a credential node.
-		{`INSERT INTO nodes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 0)`, []any{req.GetNodeId(), c.net.id, req.GetName(),
-			o.GetRole(), ip4.String(), ip6.String(), req.GetApiPubkey(), req.GetTlsSpkiHash(), credentials, c.now,
+		{`INSERT INTO nodes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 0)`, []any{req.GetNodeId(), net.id, req.GetName(),
+			role, ip4.String(), ip6.String(), req.GetApiPubkey(), req.GetTlsSpkiHash(), credentials, now,
 			req.GetCredentialSharePubkey()}},
-		{`INSERT INTO ip_allocations VALUES (?, ?, NULL, ?, NULL)`, []any{c.net.id, host, req.GetNodeId()}},
+		{`INSERT INTO ip_allocations VALUES (?, ?, NULL, ?, NULL)`, []any{net.id, host, req.GetNodeId()}},
 		{`INSERT INTO node_cas (fingerprint, network_id, node_id, certificate, not_after_ms, state)
-			VALUES (?, ?, ?, ?, ?, 'active')`, []any{caFP, c.net.id, req.GetNodeId(),
-			req.GetCaCertificate(), ca.NotAfter().UnixMilli()}},
-	} {
-		if err := c.exec(ctx, s.q, s.args...); err != nil {
-			return err
-		}
+			VALUES (?, ?, ?, ?, ?, 'active')`, []any{caFP, net.id, req.GetNodeId(), req.GetCaCertificate(), caNotAfter}},
 	}
 	for _, e := range req.GetEndpoints() {
-		if err := c.exec(ctx, `INSERT INTO node_endpoints VALUES (?, ?)`, req.GetNodeId(), e); err != nil {
+		stmts = append(stmts, stmt{`INSERT INTO node_endpoints VALUES (?, ?)`, []any{req.GetNodeId(), e}})
+	}
+	for _, st := range stmts {
+		if _, err := a.tx.ExecContext(ctx, st.q, st.args...); err != nil {
 			return err
 		}
 	}

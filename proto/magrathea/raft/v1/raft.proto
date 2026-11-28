@@ -551,6 +551,10 @@ message RevokeDeviceLocal {
 // voter, all other nodes are non-voters. Signed by the offline root. Node-signed (envelope) by the recovered node.
 message RecoverCluster {
   magrathea.sign.v1.Signed manifest = 1;
+  // Version 2, the restore from a backup (ADR-0046, ADR-0050): the request of the new node (signed by its node
+  // key), which is the only voter of the manifest, and the new invitation of an owner.
+  magrathea.sign.v1.Signed join_request = 2;
+  CreateToken owner_invitation = 3;
 }
 
 // The IP pool lease of a node (plans/07): the FSM tops the lease of the signing node up to count free device

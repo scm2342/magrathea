@@ -120,7 +120,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_REPORT_UNLOGGED_CERT:  {1: applyReportUnloggedCert},
 	raftv1.CommandType_COMMAND_TYPE_LEASE_IP_POOL:         {1: applyLeaseIPPool},
 	raftv1.CommandType_COMMAND_TYPE_REVOKE_DEVICE_LOCAL:   {1: applyRevokeDeviceLocal},
-	raftv1.CommandType_COMMAND_TYPE_RECOVER_CLUSTER:       {1: applyRecoverCluster},
+	raftv1.CommandType_COMMAND_TYPE_RECOVER_CLUSTER:       {1: applyRecoverCluster, 2: applyRestoreCluster},
 	raftv1.CommandType_COMMAND_TYPE_CANARY_REPORT:         {1: applyCanaryReport},
 	raftv1.CommandType_COMMAND_TYPE_END_ROLLOUT:           {1: applyEndRollout},
 	raftv1.CommandType_COMMAND_TYPE_RECORD_POSTURES:       {1: applyRecordPostures},

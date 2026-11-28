@@ -1,0 +1,139 @@
+package fsm
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
+)
+
+// restoreRequest returns the request of the new node of a restore (RecoverCluster version 2) after the check of its
+// signature (the proof of the node key); nil for another entry.
+func restoreRequest(env *raftv1.Envelope) (*signv1.NodeJoinRequest, *raftv1.RecoverCluster, error) {
+	if env.GetType() != raftv1.CommandType_COMMAND_TYPE_RECOVER_CLUSTER || env.GetVersion() != 2 {
+		return nil, nil, nil
+	}
+	p := &raftv1.RecoverCluster{}
+	if err := proto.Unmarshal(env.GetPayload(), p); err != nil {
+		return nil, nil, reject("malformed RecoverCluster")
+	}
+	req := &signv1.NodeJoinRequest{}
+	if err := proto.Unmarshal(p.GetJoinRequest().GetBody(), req); err != nil || len(req.GetApiPubkey()) != 32 {
+		return nil, nil, reject("RecoverCluster: malformed request of the new node")
+	}
+	key := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: req.GetApiPubkey()}
+	if err := sign.VerifyAll(sign.PurposeNodeJoin, p.GetJoinRequest(), key); err != nil {
+		return nil, nil, reject("RecoverCluster: the request of the new node: %v", err)
+	}
+	if req.GetNodeId() != env.GetSigner() {
+		return nil, nil, reject("RecoverCluster: the signer is not the new node")
+	}
+	if err := sign.VerifyAll(sign.PurposeRaftCommand, &signv1.Signed{Body: env.GetPayload(),
+		Signatures: env.GetSignatures()}, key); err != nil {
+		return nil, nil, reject("RecoverCluster: signature: %v", err)
+	}
+	return req, p, nil
+}
+
+// applyRestoreCluster is RecoverCluster version 2, the restore from a backup (ADR-0046, ADR-0050): a new node,
+// which the state does not have yet, becomes the only voter with the next manifest signed by the offline root; the
+// old nodes become non-voters. The credentials go (the credential key was on the lost nodes): the new node is the
+// only credential node, the local users are invited, and an owner gets a new invitation.
+func applyRestoreCluster(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	req, p, err := restoreRequest(a.env)
+	if err != nil {
+		return err
+	}
+	if exists, err := (&changeSet{apply: a}).exists(ctx, `SELECT 1 FROM nodes WHERE id = ?`, req.GetNodeId()); err != nil {
+		return err
+	} else if exists {
+		return reject("RecoverCluster: node %s is in the state already", req.GetNodeId())
+	}
+	chain, err := loadChain(ctx, a, net.id)
+	if err != nil {
+		return err
+	}
+	prev := chain.Current()
+	if len(prev.GetRootPubkey()) == 0 {
+		return reject("a restore needs the offline root (ADR-0046)")
+	}
+	next, err := chain.CheckNext(p.GetManifest())
+	if err != nil {
+		return reject("the manifest: %v", err)
+	}
+	want := proto.Clone(prev).(*signv1.Manifest)
+	for _, n := range want.GetNodes() {
+		n.Role = signv1.ManifestNode_ROLE_NONVOTER
+	}
+	want.Nodes = append(want.Nodes, &signv1.ManifestNode{Id: req.GetNodeId(), Name: req.GetName(),
+		Role: signv1.ManifestNode_ROLE_VOTER, ApiPubkey: req.GetApiPubkey(), TlsSpkiHash: req.GetTlsSpkiHash(),
+		CaCertificate: req.GetCaCertificate(), Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints(),
+		VotePubkey: req.GetVotePubkey()})
+	if !sameContent(next, want) {
+		return reject("the manifest is not the current manifest with the new node as the only voter")
+	}
+	if err := chain.Append(p.GetManifest()); err != nil {
+		return reject("the manifest: %v", err)
+	}
+	now := a.env.GetSubmittedMs()
+	ca, caFP, err := parseNodeCA(req.GetCaCertificate(), now)
+	if err != nil {
+		return err
+	}
+	// The owner invitation (as InitNetwork).
+	tok := p.GetOwnerInvitation()
+	var role string
+	err = a.tx.QueryRowContext(ctx, `SELECT role FROM user_roles WHERE user_id = ? AND role = 'owner'`, tok.GetUserId()).Scan(&role)
+	switch {
+	case err != nil:
+		return reject("RecoverCluster: the invitation is not for an owner")
+	case !ids.Valid(ids.Token, tok.GetId()) || len(tok.GetHash()) != 32 || tok.GetKind() != "user" ||
+		tok.GetMaxUses() != 1 || !approvalModes[tok.GetApprovalMode()] || tok.GetExpiresMs() <= now:
+		return reject("RecoverCluster: the owner invitation must be a single-use user token that is valid")
+	}
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(p.GetManifest())
+	if err != nil {
+		return err
+	}
+	bodyHash := sha256.Sum256(p.GetManifest().GetBody())
+	for _, s := range []stmt{
+		{`INSERT INTO manifests VALUES (?, ?, ?, ?)`, []any{net.id, next.GetVersion(), raw, bodyHash[:]}},
+		{`UPDATE nodes SET role = 'nonvoter', credentials = 0 WHERE network_id = ? AND state = 'active'`, []any{net.id}},
+		{`DELETE FROM voter_recommendations WHERE network_id = ?`, []any{net.id}},
+		// ADR-0050: the credentials of the lost credential key go; the users set them again.
+		{`DELETE FROM credentials`, nil},
+		{`DELETE FROM credential_key_shares`, nil},
+		{`UPDATE networks SET credential_rotation_due = 0 WHERE id = ?`, []any{net.id}},
+		{`UPDATE users SET state = 'invited' WHERE network_id = ? AND kind = 'local' AND state = 'active'`, []any{net.id}},
+		{`INSERT INTO tokens VALUES (?, ?, ?, 'user', ?, NULL, ?, 1, 0, ?, ?, ?, NULL, NULL)`,
+			[]any{tok.GetId(), net.id, tok.GetHash(), tok.GetUserId(), tok.GetApprovalMode(), tok.GetExpiresMs(),
+				req.GetNodeId(), now}},
+	} {
+		if _, err := a.tx.ExecContext(ctx, s.q, s.args...); err != nil {
+			return err
+		}
+	}
+	return insertNode(ctx, a, net, req, "voter", 1, caFP, ca.NotAfter().UnixMilli(), now)
+}
+
+// restoreSealKey returns the key of the seal of a restore entry (the node is not in the state yet), or nil.
+func restoreSealKey(env *raftv1.Envelope) ([]byte, error) {
+	req, _, err := restoreRequest(env)
+	if err != nil || req == nil {
+		return nil, err
+	}
+	if env.GetSubmitter() != req.GetNodeId() {
+		return nil, errors.New("the submitter is not the new node")
+	}
+	return bytes.Clone(req.GetApiPubkey()), nil
+}

@@ -36,9 +36,15 @@ func checkSeal(ctx context.Context, a *apply) error {
 		return err
 	}
 	a.sealed = true
-	var key []byte
-	err = a.tx.QueryRowContext(ctx, `SELECT api_pubkey FROM nodes WHERE id = ? AND state = 'active'`,
-		a.env.GetSubmitter()).Scan(&key)
+	// A restore (RecoverCluster version 2): the new node is not in the state yet; its request has its key.
+	key, err := restoreSealKey(a.env)
+	if err != nil {
+		return reject("seal: %v", err)
+	}
+	if key == nil {
+		err = a.tx.QueryRowContext(ctx, `SELECT api_pubkey FROM nodes WHERE id = ? AND state = 'active'`,
+			a.env.GetSubmitter()).Scan(&key)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return reject("seal: the submitter %q is not an active node", a.env.GetSubmitter())
 	}
