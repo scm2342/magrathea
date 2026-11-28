@@ -298,6 +298,11 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 		case *raftv1.Operation_SetRoot:
 			out = append(out, "a new offline root: from now on, only the new root confirms the server nodes and "+
 				"approves a break-glass (ADR-0044); keep the new key offline")
+		case *raftv1.Operation_RequestNodeKeys:
+			out = append(out, "the server node "+v.RequestNodeKeys.GetNodeId()+" makes new keys and proposes them; "+
+				"with an offline root, sign them afterwards (magrathea admin node rotate-keys again)")
+		case *raftv1.Operation_ApproveNodeKeys:
+			out = append(out, "the offline root signs the new keys of the server node "+v.ApproveNodeKeys.GetNodeId())
 		case *raftv1.Operation_ApproveCaRotation:
 			out = append(out, "the offline root signs the new CA of the server node "+v.ApproveCaRotation.GetNodeId()+
 				": the devices get it in their CA bundle, and the node signs with it after the overlap (ADR-0047)")

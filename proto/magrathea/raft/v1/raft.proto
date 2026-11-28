@@ -52,6 +52,8 @@ enum CommandType {
   COMMAND_TYPE_PRUNE_AUDIT = 26; // release 0.14 (F22, F36): the retention of the audit log
   COMMAND_TYPE_PROPOSE_CA_ROTATION = 27; // release 0.14 (F11, ADR-0047): a node proposes its next CA
   COMMAND_TYPE_SIGN_CA_ROTATION = 28; // release 0.14 (F11, ADR-0047): a voter signs a proposed rotation
+  COMMAND_TYPE_PROPOSE_NODE_KEYS = 29; // release 0.14 (F11c, ADR-0048): a node proposes its new keys
+  COMMAND_TYPE_SIGN_NODE_KEYS = 30; // release 0.14 (F11c, ADR-0048): a voter signs the proposed keys
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -163,6 +165,8 @@ message Operation {
     SetRoot set_root = 42; // release 0.14 (ADR-0044): a manifest operation
     SetAuditRetention set_audit_retention = 43; // release 0.14 (F36)
     ApproveCARotation approve_ca_rotation = 44; // release 0.14 (F11, ADR-0047): the offline root signs a rotation
+    RequestNodeKeys request_node_keys = 45; // release 0.14 (F11c, ADR-0048): a node makes new keys
+    ApproveNodeKeys approve_node_keys = 46; // release 0.14 (F11c, ADR-0048): the offline root signs new keys
   }
 }
 
@@ -602,6 +606,32 @@ message SignCARotation {
 message ApproveCARotation {
   string node_id = 1;
   magrathea.sign.v1.Signed manifest = 2;
+}
+
+// An admin asks a server node for new keys (F11c, ADR-0048).
+message RequestNodeKeys {
+  string node_id = 1;
+}
+
+// The node proposes its new keys: the keys with their proof, and the next manifest with them. Its signatures (the
+// current keys of the node as a voter) count with those of SignNodeKeys.
+message ProposeNodeKeys {
+  magrathea.sign.v1.Signed keys = 1; // NodeKeys
+  magrathea.sign.v1.Signed manifest = 2;
+}
+
+// A voter signs the proposed keys of a node (a network without an offline root).
+message SignNodeKeys {
+  string node_id = 1;
+  magrathea.sign.v1.Signature signature = 2;
+  magrathea.sign.v1.Signature vote_signature = 3;
+}
+
+// The offline root signs the proposed keys of a node: the manifest, and the NodeCert of the new node key.
+message ApproveNodeKeys {
+  string node_id = 1;
+  magrathea.sign.v1.Signed manifest = 2;
+  magrathea.sign.v1.Signed node_cert = 3;
 }
 
 message SignManifest {

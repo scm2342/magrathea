@@ -123,6 +123,10 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setStepUpEachChange(ctx, o.SetStepUpEachChange)
 	case *raftv1.Operation_SetConfigAgreement:
 		return c.setConfigAgreement(ctx, o.SetConfigAgreement)
+	case *raftv1.Operation_RequestNodeKeys:
+		return c.requestNodeKeys(ctx, o.RequestNodeKeys)
+	case *raftv1.Operation_ApproveNodeKeys:
+		return c.approveNodeKeys(ctx, o.ApproveNodeKeys)
 	case *raftv1.Operation_ApproveCaRotation:
 		return c.approveCARotation(ctx, o.ApproveCaRotation)
 	case *raftv1.Operation_SetAuditRetention:

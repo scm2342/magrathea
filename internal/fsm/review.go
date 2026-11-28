@@ -238,6 +238,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			}
 		case *raftv1.Operation_SetSetting:
 			r = settingRisk(v.SetSetting)
+		case *raftv1.Operation_RequestNodeKeys, *raftv1.Operation_ApproveNodeKeys:
+			r = RiskHigh // new keys of a server node (ADR-0048)
 		case *raftv1.Operation_ApproveCaRotation:
 			r = RiskHigh // a new CA of a node: it signs certificates for the network (ADR-0047)
 		case *raftv1.Operation_SetAuditRetention:

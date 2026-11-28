@@ -91,6 +91,17 @@ message ManifestNode {
   bytes vote_pubkey = 10;
 }
 
+// The new keys of a server node (F11c, ADR-0048), signed by the new node key and the new vote key (purpose
+// "node-keys"): the proof of possession.
+message NodeKeys {
+  uint32 version = 1;
+  string node_id = 2;
+  bytes api_pubkey = 3;
+  bytes tls_spki_hash = 4;
+  bytes vote_pubkey = 5;
+  int64 created_ms = 6;
+}
+
 // The request of a new server node to join the cluster (plans/23): its public keys, made on the new host. Signed
 // by the new node key (purpose "node-join"): the proof of possession. It has no secret.
 message NodeJoinRequest {

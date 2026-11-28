@@ -541,7 +541,8 @@ func (c *changeSet) removeNode(ctx context.Context, o *raftv1.RemoveNode) error 
 	for _, q := range []string{`UPDATE nodes SET state = 'removed' WHERE id = ?`,
 		`UPDATE node_cas SET state = 'removed' WHERE node_id = ?`, `DELETE FROM credential_key_shares WHERE node_id = ?`,
 		`DELETE FROM voter_recommendations WHERE promote_node_id = ? OR voter_node_id = ?`,
-		`DELETE FROM ip_leases WHERE node_id = ?`, `DELETE FROM ca_rotations WHERE node_id = ?`} {
+		`DELETE FROM ip_leases WHERE node_id = ?`, `DELETE FROM ca_rotations WHERE node_id = ?`,
+		`DELETE FROM key_rotations WHERE node_id = ?`} {
 		if err := c.exec(ctx, q, nodeArgs(q, o.GetNodeId())...); err != nil {
 			return err
 		}

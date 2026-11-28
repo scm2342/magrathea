@@ -302,6 +302,25 @@ CREATE INDEX issued_certs_device ON issued_certs (device_id) WHERE device_id IS 
 -- index issued_certs_expiry
 CREATE INDEX issued_certs_expiry ON issued_certs (network_id, not_after_ms);
 
+-- table key_rotation_signatures
+CREATE TABLE key_rotation_signatures (
+			node_id        TEXT NOT NULL REFERENCES key_rotations (node_id) ON DELETE CASCADE,
+			voter_id       TEXT NOT NULL,
+			signature      BLOB NOT NULL,
+			vote_signature BLOB,
+			PRIMARY KEY (node_id, voter_id)
+		) STRICT;
+
+-- table key_rotations
+CREATE TABLE key_rotations (
+			node_id      TEXT PRIMARY KEY REFERENCES nodes (id),
+			network_id   TEXT NOT NULL REFERENCES networks (id),
+			requested_ms INTEGER NOT NULL,
+			keys         BLOB, -- sign.v1.Signed NodeKeys; NULL: requested, not proposed yet
+			manifest     BLOB, -- sign.v1.Signed: the proposed manifest and its signatures
+			proposed_ms  INTEGER
+		) STRICT;
+
 -- table manifest_signatures
 CREATE TABLE manifest_signatures (
 			change_set_id TEXT NOT NULL REFERENCES change_sets (id),
@@ -356,6 +375,12 @@ CREATE TABLE node_cas (
 -- index node_cas_node
 CREATE INDEX node_cas_node ON node_cas (node_id);
 
+-- table node_certs
+CREATE TABLE node_certs (
+			node_id TEXT PRIMARY KEY REFERENCES nodes (id),
+			signed  BLOB NOT NULL -- sign.v1.Signed NodeCert of the offline root for the current node key
+		) STRICT;
+
 -- table node_endpoints
 CREATE TABLE node_endpoints (
 			node_id  TEXT NOT NULL REFERENCES nodes (id) ON DELETE CASCADE,
@@ -372,6 +397,13 @@ CREATE TABLE node_groups (
 
 -- index node_groups_group
 CREATE INDEX node_groups_group ON node_groups (group_id);
+
+-- table node_keys
+CREATE TABLE node_keys (
+			node_id            TEXT PRIMARY KEY REFERENCES nodes (id),
+			rotated_ms         INTEGER NOT NULL,
+			prev_tls_spki_hash BLOB NOT NULL
+		) STRICT;
 
 -- table node_versions
 CREATE TABLE node_versions (

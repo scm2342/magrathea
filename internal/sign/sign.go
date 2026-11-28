@@ -30,6 +30,7 @@ const (
 	PurposeApproval     Purpose = "approval"
 	PurposeDescriptor   Purpose = "descriptor"
 	PurposeNodeCert     Purpose = "node-cert"
+	PurposeNodeKeys     Purpose = "node-keys" // the new keys of a node (F11c, ADR-0048)
 	PurposeManifest     Purpose = "manifest"
 	PurposeSession      Purpose = "session"
 	PurposeRotate       Purpose = "rotate"

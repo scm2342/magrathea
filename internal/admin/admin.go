@@ -643,6 +643,10 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetStepUpCritical{SetStepUpCritical: v}}
 	case *raftv1.SetStepUpEachChange:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetStepUpEachChange{SetStepUpEachChange: v}}
+	case *raftv1.RequestNodeKeys:
+		return &raftv1.Operation{Op: &raftv1.Operation_RequestNodeKeys{RequestNodeKeys: v}}
+	case *raftv1.ApproveNodeKeys:
+		return &raftv1.Operation{Op: &raftv1.Operation_ApproveNodeKeys{ApproveNodeKeys: v}}
 	case *raftv1.ApproveCARotation:
 		return &raftv1.Operation{Op: &raftv1.Operation_ApproveCaRotation{ApproveCaRotation: v}}
 	case *raftv1.SetAuditRetention:

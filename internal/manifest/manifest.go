@@ -137,6 +137,18 @@ func RotationEdit(id string, next []byte) func(*signv1.Manifest) {
 	}
 }
 
+// KeysEdit is the edit of the manifest for new keys of the node id (F11c, ADR-0048): the node key, its TLS pin and
+// the vote key.
+func KeysEdit(id string, api, tlsPin, vote []byte) func(*signv1.Manifest) {
+	return func(m *signv1.Manifest) {
+		for _, n := range m.GetNodes() {
+			if n.GetId() == id {
+				n.ApiPubkey, n.TlsSpkiHash, n.VotePubkey = api, tlsPin, vote
+			}
+		}
+	}
+}
+
 // NodeCAs returns the CA certificates (PEM) of a node: the current one, and the next one during a rotation
 // (ADR-0047). An expired CA stays until the next rotation; Nebula ignores it.
 func NodeCAs(n *signv1.ManifestNode) [][]byte {

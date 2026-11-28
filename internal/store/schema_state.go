@@ -619,6 +619,35 @@ var stateMigrations = []Migration{
 		`ALTER TABLE manifest_signatures ADD COLUMN vote_signature BLOB`,
 		`ALTER TABLE ca_rotation_signatures ADD COLUMN vote_signature BLOB`,
 	)},
+	// Release 0.14 (F11c of the security review, ADR-0048): the rotation of the node keys. node_keys: the time of
+	// the last rotation (no row: the keys are from the start of the node) and the pin before it, which the other
+	// nodes accept for the overlap. key_rotations: a request of an admin, then the proposal of the node.
+	{Version: 23, Name: "node key rotation", Up: execAll(
+		`CREATE TABLE node_keys (
+			node_id            TEXT PRIMARY KEY REFERENCES nodes (id),
+			rotated_ms         INTEGER NOT NULL,
+			prev_tls_spki_hash BLOB NOT NULL
+		) STRICT`,
+		`CREATE TABLE key_rotations (
+			node_id      TEXT PRIMARY KEY REFERENCES nodes (id),
+			network_id   TEXT NOT NULL REFERENCES networks (id),
+			requested_ms INTEGER NOT NULL,
+			keys         BLOB, -- sign.v1.Signed NodeKeys; NULL: requested, not proposed yet
+			manifest     BLOB, -- sign.v1.Signed: the proposed manifest and its signatures
+			proposed_ms  INTEGER
+		) STRICT`,
+		`CREATE TABLE key_rotation_signatures (
+			node_id        TEXT NOT NULL REFERENCES key_rotations (node_id) ON DELETE CASCADE,
+			voter_id       TEXT NOT NULL,
+			signature      BLOB NOT NULL,
+			vote_signature BLOB,
+			PRIMARY KEY (node_id, voter_id)
+		) STRICT`,
+		`CREATE TABLE node_certs (
+			node_id TEXT PRIMARY KEY REFERENCES nodes (id),
+			signed  BLOB NOT NULL -- sign.v1.Signed NodeCert of the offline root for the current node key
+		) STRICT`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).
