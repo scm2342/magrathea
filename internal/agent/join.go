@@ -354,6 +354,9 @@ func (c *client) http(t target) *http.Client {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	k := t.base + "\x00" + t.node
+	for _, p := range t.pins { // a new pin (a new key of the node): a new client
+		k += "\x00" + string(p)
+	}
 	h := c.https[k]
 	if h == nil {
 		s := c.signer
@@ -373,6 +376,15 @@ var callTimeout = 30 * time.Second
 // agentCall runs fn with the AgentService of each base until one answers. The next base is tried when the
 // connection failed (also a connect timeout), but not when the caller's context ended or the node answered.
 func (c *client) agentCall(ctx context.Context, fn func(context.Context, apiv1connect.AgentServiceClient) error) error {
+	err := c.agentCallOnce(ctx, fn)
+	// No node answered with its pin: maybe the nodes have new keys (a restore from a backup, ADR-0046).
+	if retryable(ctx, err) && c.a.rediscover(ctx) {
+		err = c.agentCallOnce(ctx, fn)
+	}
+	return err
+}
+
+func (c *client) agentCallOnce(ctx context.Context, fn func(context.Context, apiv1connect.AgentServiceClient) error) error {
 	err := errors.New("no address of a server node")
 	for _, t := range c.a.targets() {
 		cctx, cancel := ctx, context.CancelFunc(func() {})

@@ -122,6 +122,8 @@ type Agent struct {
 	dnsCh         chan struct{}           // a new dns.json
 	lastNode      atomic.Value            // string: the server node of the last successful API call (plans/23)
 	testTargets   func([]target) []target // tests: changes the targets
+	// rediscoveredAt: the last search for nodes with new keys (unix ms; rediscover).
+	rediscoveredAt atomic.Int64
 	// The agreement of a second node (ADR-0043). peers returns the other nodes of the manifest, peerBundle the
 	// bundle of one of them (tests replace both). pending is a new bundle that no second node confirmed yet.
 	peers       func(from string) []string

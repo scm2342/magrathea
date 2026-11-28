@@ -279,9 +279,12 @@ sudo -u magrathea magrathea server recover -from-backup state-2026-11-28.age -id
 
 The new node gets the state of the backup and new keys; the root signs the manifest with the new node as the only
 voter (the old nodes stay as non-voters: remove them later) and its NodeCert. The credentials of all users go
-(ADR-0050): each user sets them again; the owner gets a new invitation (`owner.mgjoin`, valid for 24 hours). Not
-done yet: the devices find the new node only when it keeps the endpoint of a lost node and the devices accept its
-new key (a later step of release 0.14).
+(ADR-0050): each user sets them again; the owner gets a new invitation (`owner.mgjoin`, valid for 24 hours).
+
+Give the new node the endpoint of a lost node (the same DNS name or address in `-endpoint`): the devices know only
+the endpoints of their manifest. When no node answers with the key of the manifest, a device asks these endpoints
+for the manifest chain without the key check (at most each 5 minutes). It accepts only manifests that the chain
+verifies (the root signs the manifest of the restore), and then uses the new key of the node.
 
 ## Recovery
 

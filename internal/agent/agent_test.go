@@ -40,6 +40,8 @@ func TestMain(m *testing.M) {
 type node struct {
 	joinText string
 	stop     func()
+	dir      string // the data directory of the node
+	addr     string // the address of its API
 }
 
 func startNode(t *testing.T) *node {
@@ -73,7 +75,7 @@ func startNode(t *testing.T) *node {
 	case <-time.After(60 * time.Second):
 		t.Fatal("the server node did not become the leader")
 	}
-	n := &node{joinText: res.JoinText}
+	n := &node{joinText: res.JoinText, dir: dir, addr: addr}
 	stopped := false
 	n.stop = func() {
 		if !stopped {

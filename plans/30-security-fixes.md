@@ -203,9 +203,10 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
   the devices renew at the new node with their signing keys. Without an offline root, a restore is not possible
   (ADR-0046). The credentials (question 165, ADR-0050): a new credential key, the local users "invited", a new
   owner invitation. Done: operation 47, `admin backup`, `internal/backup`, RecoverCluster version 2, `server recover
-  -from-backup` (TestRestore). Next: the devices must find the new node: when no node of its manifest answers, the
-  agent asks the endpoints of its manifest for the manifest chain without the TLS pin and accepts only a chain that
-  the root signs (then it pins the new node); a VM test of the whole restore.
+  -from-backup` (TestRestore); the devices find the new node: when no node of its manifest answers, the agent
+  asks the underlay endpoints of its manifest for the manifest chain without the TLS pin (at most each 5 minutes)
+  and accepts only a chain that verifies (then it pins the new node; TestRediscover). Next: a VM test of the whole
+  restore.
 - [x] F46: the upstream report stays open (question 130); a check warns when a new Nebula release does not take the
   patches. Done (refer to `third_party/README.md`): `nebula-patches` (the patches apply, their tests pass) and
   `nebula-patches-needed` (for each patch, a test of it fails on the unpatched release; else the patch can go).
