@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,10 +25,12 @@ import (
 // manifestServer answers only GetNetworkManifests (a node after a restore: a new key at the old endpoint).
 type manifestServer struct {
 	apiv1connect.UnimplementedEnrollServiceHandler
-	ms []*signv1.Signed
+	ms    []*signv1.Signed
+	asked atomic.Int32
 }
 
 func (m *manifestServer) GetNetworkManifests(context.Context, *connect.Request[apiv1.GetNetworkManifestsRequest]) (*connect.Response[apiv1.GetNetworkManifestsResponse], error) {
+	m.asked.Add(1)
 	return connect.NewResponse(&apiv1.GetNetworkManifestsResponse{Manifests: m.ms}), nil
 }
 
@@ -62,6 +65,14 @@ func TestRediscover(t *testing.T) {
 	stranger, _, _ := sign.GenerateEd25519()
 	forged, _ := sign.Sign(sign.PurposeManifest, body, stranger)
 	good, _ := sign.Sign(sign.PurposeManifest, body, keys.Vote(), keys.Node())
+	call := func() {
+		_ = a.newClient().agentCall(ctx, func(cx context.Context, ac apiv1connect.AgentServiceClient) error {
+			_, err := ac.GetManifests(cx, connect.NewRequest(&apiv1.GetManifestsRequest{}))
+			return err
+		})
+	}
+	// No node answers at all (the node is down): this search does not count for the interval.
+	call()
 	srv := &manifestServer{ms: append(append([]*signv1.Signed{}, a.chain.Signed(0)...), forged)}
 	mux := http.NewServeMux()
 	mux.Handle(apiv1connect.NewEnrollServiceHandler(srv))
@@ -84,6 +95,9 @@ func TestRediscover(t *testing.T) {
 	})
 	if v := a.chain.Current().GetVersion(); v != 1 {
 		t.Fatalf("version %d after a forged manifest", v)
+	}
+	if srv.asked.Load() == 0 {
+		t.Fatal("no search after a search without an answer")
 	}
 	// The manifest of the voters: taken, and the next call pins the new key.
 	srv.ms[len(srv.ms)-1] = good

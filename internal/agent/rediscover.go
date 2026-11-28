@@ -23,7 +23,7 @@ const rediscoverMaxBytes = 4 << 20
 // after a restore from a backup, the node has new keys at the old endpoints, and the manifest of the restore has
 // its new pins. The agent takes only manifests that the chain verifies (the voters of its manifest, or the root,
 // sign each step), so the server cannot give a false manifest. It returns true when the manifest changed. At most
-// one search each rediscoverEvery.
+// one search with an answer each rediscoverEvery.
 func (a *Agent) rediscover(ctx context.Context) bool {
 	now := a.opt.Now()
 	last := a.rediscoveredAt.Load()
@@ -40,6 +40,13 @@ func (a *Agent) rediscover(ctx context.Context) bool {
 		TLSHandshakeTimeout: 10 * time.Second,
 	}}
 	defer h.CloseIdleConnections()
+	// A search without an answer (the nodes are down) does not count for the interval.
+	answered := false
+	defer func() {
+		if !answered {
+			a.rediscoveredAt.CompareAndSwap(now.UnixMilli(), last)
+		}
+	}()
 	seen := map[string]bool{}
 	for _, t := range a.targets() {
 		if t.overlay || seen[t.base] {
@@ -53,6 +60,7 @@ func (a *Agent) rediscover(ctx context.Context) bool {
 		if err != nil {
 			continue
 		}
+		answered = true
 		if err := a.addManifests(res.Msg.GetManifests()); err != nil {
 			a.log.Warn("the manifests of a node without a pin do not verify", "endpoint", t.base, "error", err)
 		}
