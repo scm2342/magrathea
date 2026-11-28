@@ -190,6 +190,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.14 (ADR-0046, ADR-0050): the restore of a lost network from an encrypted backup.
+        restore = pkgs.testers.runNixOSTest (
+          import ./tests/restore.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.7 (plans/24): subnet gateways (NAT, the site block, -site-connections).
         routing = pkgs.testers.runNixOSTest (
           import ./tests/routing.nix {

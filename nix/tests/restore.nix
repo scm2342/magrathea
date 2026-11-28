@@ -64,7 +64,10 @@ in
     def copy(src, path, dst, dpath, mode="0644"):
         # base64 on the source: the backup is binary.
         data = src.succeed(f"base64 -w0 {path}").strip()
-        dst.succeed(f"echo {data} | base64 -d > {dpath} && chmod {mode} {dpath}")
+        dst.succeed(f"rm -f {dpath}.b64")
+        for i in range(0, len(data), 65536):
+            dst.succeed(f"echo -n {data[i:i + 65536]} >> {dpath}.b64")
+        dst.succeed(f"base64 -d {dpath}.b64 > {dpath} && rm {dpath}.b64 && chmod {mode} {dpath}")
 
     def ip_of(m):
         found = re.search(r"inet (\S+)/", m.succeed("ip -4 -o addr show dev eth1"))
@@ -82,7 +85,7 @@ in
 
     def stop_node():
         n1.succeed("systemctl stop magrathea-server.path magrathea-server-nebula.path magrathea-signer.path "
-                   "magrathea-server magrathea-server-nebula magrathea-signer")
+                   "magrathea-server magrathea-server-nebula magrathea-signer magrathea-signer-key")
 
     n1_ip = ip_of(n1)
     used_codes = []

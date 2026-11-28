@@ -195,19 +195,19 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
   design: (1) operation 47 `SetBackupRecipients` (age X25519 recipients of the network, at least one; risk critical);
   (2) `magrathea admin backup -out <file>` (role owner, a step-up, an audit event): the node that answers gives its
   newest checkpoint of ADR-0042 (the database, its state hash, the attestations of the voters) and the Raft entries
-  after it, encrypted to the recipients; without a checkpoint (a new network: the first one comes at entry 1024),
-  the node first sends the node command `Checkpoint` (31; the state after it is a checkpoint on each node); (3) `magrathea server recover -from-backup <file> -identity <age identity>
-  -root-key|-root-detached` on a new host: it checks the attestations with the voters of the manifest of the
-  checkpoint (a file of somebody with the public recipients alone is refused), replays the entries with the state
-  machine, makes the keys of a new node, and sends `RecoverCluster` version 2: the join request of the new node and
-  the next manifest signed by the offline root, with the new node as the only voter and the old nodes as non-voters;
-  the devices renew at the new node with their signing keys. Without an offline root, a restore is not possible
-  (ADR-0046). The credentials (question 165, ADR-0050): a new credential key, the local users "invited", a new
-  owner invitation. Done: operation 47, `admin backup`, `internal/backup`, RecoverCluster version 2, `server recover
-  -from-backup` (TestRestore); the devices find the new node: when no node of its manifest answers, the agent
-  asks the underlay endpoints of its manifest for the manifest chain without the TLS pin (at most each 5 minutes)
-  and accepts only a chain that verifies (then it pins the new node; TestRediscover). Next: a VM test of the whole
-  restore.
+  after it, encrypted to the recipients; without a checkpoint (a new network: the first one comes at entry 1024), the
+  node first sends the node command `Checkpoint` (31; the state after it is a checkpoint on each node); (3) `magrathea
+  server recover -from-backup <file> -identity <age identity> -root-key|-root-detached` on a new host: it checks the
+  attestations with the voters of the manifest of the checkpoint (a file of somebody with the public recipients alone is
+  refused), replays the entries with the state machine, makes the keys of a new node, and sends `RecoverCluster` version
+  2: the join request of the new node and the next manifest signed by the offline root, with the new node as the only
+  voter and the old nodes as non-voters (a lost node with the name of the new node gets the name `<name>-lost`); the
+  devices renew at the new node with their signing keys. Without an offline root, a restore is not possible (ADR-0046).
+  The credentials (question 165, ADR-0050): a new credential key, the local users "invited", a new owner invitation.
+  Done: operation 47, `admin backup`, `internal/backup`, RecoverCluster version 2, `server recover -from-backup`
+  (TestRestore); the devices find the new node: when no node of its manifest answers, the agent asks the underlay
+  endpoints of its manifest for the manifest chain without the TLS pin (at most each 5 minutes) and accepts only a chain
+  that verifies (then it pins the new node; TestRediscover). Next: a VM test of the whole restore.
 - [x] F46: the upstream report stays open (question 130); a check warns when a new Nebula release does not take the
   patches. Done (refer to `third_party/README.md`): `nebula-patches` (the patches apply, their tests pass) and
   `nebula-patches-needed` (for each patch, a test of it fails on the unpatched release; else the patch can go).

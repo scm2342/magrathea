@@ -267,7 +267,8 @@ magrathea admin backup -out state-2026-11-28.age   # an owner, with a step-up
 ```
 
 The backup has the newest checkpoint of the state with the attestations of the voters, and the entries after
-it; it has no keys of the nodes. When the network has no checkpoint yet (a new network), the node makes one first. The audit log has each backup.
+it; it has no keys of the nodes. When the network has no checkpoint yet (a new network), the node makes one first.
+The audit log has each backup.
 
 After the loss of all server nodes, restore the backup on a new host (it needs the offline root; the backup must
 pass the check of the attestations of the voters):
@@ -278,8 +279,9 @@ sudo -u magrathea magrathea server recover -from-backup state-2026-11-28.age -id
 ```
 
 The new node gets the state of the backup and new keys; the root signs the manifest with the new node as the only
-voter (the old nodes stay as non-voters: remove them later) and its NodeCert. The credentials of all users go
-(ADR-0050): each user sets them again; the owner gets a new invitation (`owner.mgjoin`, valid for 24 hours).
+voter and its NodeCert. The old nodes stay as non-voters: remove them later (`magrathea admin node remove`). A lost
+node with the name of the new node gets the name `<name>-lost`. The credentials of all users go (ADR-0050): each
+user sets them again; the owner gets a new invitation (`owner.mgjoin`, valid for 24 hours).
 
 Give the new node the endpoint of a lost node (the same DNS name or address in `-endpoint`): the devices know only
 the endpoints of their manifest. When no node answers with the key of the manifest, a device asks these endpoints
