@@ -91,6 +91,16 @@ Enrollment of a device needs an IP. Without quorum, the cluster cannot allocate 
 - Without quorum, the node allocates IPs only from its own pool. Thus, two nodes cannot allocate the same IP.
 - When quorum is available again, the node sends the allocations to the cluster as normal Raft commands.
 - The node then gets a new lease.
+- Release 0.16 (question 175): the lease of a node is at most 1/8 of the free device addresses of the network
+  (1 to 64; with the configured size as the upper limit), so that a small network keeps most addresses for the
+  normal allocation.
+- Release 0.16 (question 175): a token with a fixed address (`token create -ip4`) in the lease of node N is made in
+  two steps through the state. The change set records a release request for the address. N reads the requests in
+  its lease loop (each 10 s): when the address is not in its local queue (an offline enrollment), N submits the
+  node command `ReleaseLeaseHost`, and the state machine removes the address from the lease of N and makes the
+  token; else N refuses the request with the reason. The CLI waits up to 30 s; when N does not answer, the error
+  says "N is not reachable", and the request ends. The lease loop tops up the lease with other addresses. The new
+  command and operation have their node gate (plans/23).
 
 ### Token counters
 

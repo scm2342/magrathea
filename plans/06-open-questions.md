@@ -576,7 +576,8 @@ with the context.
      feature that needs it; it needs the update of the agent (question 18). The
      report of a device comes from the client (ADR-0014): a lying device breaks only itself, but many enrolled
      devices could reach the quota early; the admin sets the quota and the grace period.
-175. The fixed address of a token in an IP pool lease (07, 31; a bug of release 0.15): each server node leases the
+175. ~~The fixed address of a token in an IP pool lease~~ (07, 31; a bug of release 0.15): **Decision
+     (2026-11-28):** (a) and the size of 1/8, in release 0.16. Each server node leases the
      highest free 64 host numbers as its IP pool for the enrollments without quorum (07), and `token create -ip4`
      refuses each leased address. In a `/24`, the first node leases `.191` to `.254`, so the migration with the same
      addresses (question 168) fails for the high addresses (for example `.254` of a gateway). The workaround is a

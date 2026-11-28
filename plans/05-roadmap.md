@@ -244,7 +244,8 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - **Exit:** An admin can do all tasks without the CLI. The web GUI gets all admin functions in two steps (the daily
   admin work, then "Advanced"; plan 29, question 157) in release 0.16. Release 0.16 also has the device features
   (question 174, plan 23): the agents report their features, and a feature opens after a quota, a notice and a
-  grace period.
+  grace period. And the fix of question 175 (plan 07): a token address in an IP pool lease, and a lease of at most
+  1/8 of the free addresses.
 - Release 0.11 (plan 29): done. `magrathea gui` (`internal/gui`): the local web server (the single-use secret, the
   cookie, the Host and Origin checks, a strict CSP), This device, the login, add device, the pages of the TUI with
   their actions, the review and step-up, the proposals, the policy edit; the VM test `gui` with headless Chromium.
