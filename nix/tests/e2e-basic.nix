@@ -242,6 +242,14 @@ in
             show("revisions", laptop.succeed(as_alice("magrathea change list")))
             show("server journal", server.succeed("journalctl -u magrathea-server --no-pager | tail -n 40"))
 
+        with subtest("the units are sandboxed (F29): read-only system, no home, the helpers with full paths"):
+            for m, units in ((server, ["magrathea-server", "magrathea-server-nebula"]), (laptop, ["magrathea-agent", "magrathea-nebula"])):
+                for unit in units:
+                    props = m.succeed(f"systemctl show -p ProtectSystem -p ProtectHome -p Environment {unit}")
+                    assert "ProtectSystem=strict" in props and "ProtectHome=yes" in props, f"{unit}: {props}"
+                    assert "MAGRATHEA_NFT=/nix/store/" in props, f"{unit}: {props}"
+                    show(f"{m.name} {unit} security", m.succeed(f"systemd-analyze security {unit} | tail -n 1"))
+
         with subtest("audit log: the events of the node are replicated and listed"):
             for action in ["device.enrolled", "login", "change_set.applied", "device.keys_rotated", "agent.config_rollback"]:
                 laptop.wait_until_succeeds(as_alice("magrathea admin audit list -since 2h") + f" | grep -q ' {action} '", timeout=90)

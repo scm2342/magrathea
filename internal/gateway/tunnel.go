@@ -4,10 +4,11 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/syscmd"
 )
 
 // Tunnels is the view of the keeper on Nebula: is there a tunnel to the exit node, and start one. `magrathea
@@ -30,9 +31,13 @@ var private6 = []string{"fc00::/7"}
 // block_local_network (Android: excluded routes of the VpnService, plan 28).
 func LocalNetworks() []string { return append(append([]string{}, private4...), private6...) }
 
-// IP runs the ip program (iproute2).
+// IP runs the ip program (iproute2; internal/syscmd: not from PATH).
 func (Host) IP(ctx context.Context, args ...string) (string, error) {
-	out, err := exec.CommandContext(ctx, "ip", args...).CombinedOutput()
+	cmd, err := syscmd.Command(ctx, "ip", args...)
+	if err != nil {
+		return "", err
+	}
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return string(out), fmt.Errorf("ip %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}

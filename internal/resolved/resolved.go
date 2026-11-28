@@ -12,20 +12,24 @@ import (
 	"log/slog"
 	"net"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/syscmd"
 	"github.com/scm2342/magrathea/internal/zone"
 )
 
 // Runner runs resolvectl with the arguments (tests replace it).
 type Runner func(ctx context.Context, args ...string) ([]byte, error)
 
-// Resolvectl runs the resolvectl of the system.
+// Resolvectl runs the resolvectl of the system (internal/syscmd: not from PATH).
 func Resolvectl(ctx context.Context, args ...string) ([]byte, error) {
-	out, err := exec.CommandContext(ctx, "resolvectl", args...).CombinedOutput()
+	cmd, err := syscmd.Command(ctx, "resolvectl", args...)
+	if err != nil {
+		return nil, err
+	}
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return out, fmt.Errorf("resolvectl %s: %w: %s", strings.Join(args, " "), err, bytes.TrimSpace(out))
 	}

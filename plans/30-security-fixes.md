@@ -167,7 +167,9 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
   certificate of the old key too. F11c done; the sessions that the node issued end with its old key (log in
   again).
 - [ ] F12, F29 (ADR-0045): `magrathea signer`, systemd credentials, the sandbox of all units, the helpers with full
-  paths.
+  paths. Done (F29): the sandbox of the four units (contrib/systemd and the NixOS module; exposure 1.9 and 2.4 in
+  `systemd-analyze security`); `internal/syscmd` (ip, nft, resolvectl not from PATH). Next: the signer process and
+  the systemd credentials (F12).
 - [x] F22, F36: a hash chain of the audit events (in the attested state hash, ADR-0042); the export through OTLP and
   syslog; a retention of one year (a setting); no logins in the operational logs. Done: no typed logins in the
   operational logs (the user ID, else "(unknown login)"); the chain (state migration 20, feature gate

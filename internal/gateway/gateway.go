@@ -12,13 +12,13 @@ import (
 	"log/slog"
 	"net/netip"
 	"os"
-	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/scm2342/magrathea/internal/policy"
+	"github.com/scm2342/magrathea/internal/syscmd"
 )
 
 // FileName is the name of the file in a generation.
@@ -288,12 +288,15 @@ type System interface {
 	IP(ctx context.Context, args ...string) (string, error)
 }
 
-// Host is the System of the real host: the nft program (in PATH) and /proc/sys. CAP_NET_ADMIN is sufficient for
-// both (the unit of `magrathea nebula` has it).
+// Host is the System of the real host: the nft program (internal/syscmd: not from PATH) and /proc/sys.
+// CAP_NET_ADMIN is sufficient for both (the unit of `magrathea nebula` has it).
 type Host struct{}
 
 func (Host) Nft(ctx context.Context, stdin string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "nft", args...)
+	cmd, err := syscmd.Command(ctx, "nft", args...)
+	if err != nil {
+		return "", err
+	}
 	cmd.Stdin = strings.NewReader(stdin)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

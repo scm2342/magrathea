@@ -29,18 +29,47 @@ let
     ]
     + lib.optionalString (!cfg.agent.dns) " -dns=false";
 
+  # The sandbox of all units (F29 of the security review, ADR-0045); contrib/systemd has the same settings.
+  sandbox = {
+    ProtectSystem = "strict";
+    ProtectHome = true;
+    PrivateTmp = true;
+    ProtectKernelModules = true;
+    ProtectKernelLogs = true;
+    ProtectControlGroups = true;
+    ProtectClock = true;
+    ProtectHostname = true;
+    RestrictNamespaces = true;
+    RestrictRealtime = true;
+    RestrictSUIDSGID = true;
+    LockPersonality = true;
+    MemoryDenyWriteExecute = true;
+    SystemCallArchitectures = "native";
+    SystemCallFilter = [ "@system-service" ];
+    SystemCallErrorNumber = "EPERM";
+    RestrictAddressFamilies = [
+      "AF_UNIX"
+      "AF_INET"
+      "AF_INET6"
+      "AF_NETLINK"
+    ];
+  };
+
+  # The helpers with full paths, not from PATH (F29, internal/syscmd): nft and ip for the forwarding, the NAT and the
+  # site block of a gateway or an exit node and the full tunnel (routing.json, plans/24); resolvectl for the link DNS.
+  helpers = {
+    MAGRATHEA_IP = "${pkgs.iproute2}/bin/ip";
+    MAGRATHEA_NFT = "${pkgs.nftables}/bin/nft";
+    MAGRATHEA_RESOLVECTL = "${pkgs.systemd}/bin/resolvectl";
+  };
+
   # Nebula of a generation directory: started by a path unit when the first generation exists.
   nebulaUnit = description: base: socketDir: {
     inherit description;
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
-    # nft and ip: forwarding, NAT and the site block of a subnet gateway or an exit node, the full tunnel through an
-    # exit node (routing.json, plans/24).
-    path = [
-      pkgs.nftables
-      pkgs.iproute2
-    ];
-    serviceConfig = {
+    environment = helpers;
+    serviceConfig = sandbox // {
       ExecStart = "${bin} nebula -config ${base}/current/nebula.yml";
       ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
       # The group magrathea: Nebula reads the files of the agent and shares its control socket with the agent.
@@ -57,15 +86,25 @@ let
       NotifyAccess = "main";
       RuntimeDirectory = socketDir;
       RuntimeDirectoryMode = "0750";
+      # The tun device only; /proc/sys stays writable: the forwarding of a gateway or an exit node (plans/24).
+      PrivateDevices = false;
+      DevicePolicy = "closed";
+      DeviceAllow = [ "/dev/net/tun rw" ];
+      ProtectKernelTunables = false;
     };
   };
 
-  magratheaUnit = description: exec: runtimeDir: {
+  magratheaUnit = description: exec: runtimeDir: dataDir: {
     inherit description;
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
-    serviceConfig = {
+    environment = helpers;
+    serviceConfig = sandbox // {
       ExecStart = exec;
+      # Only its data directory is writable (ProtectSystem=strict).
+      ReadWritePaths = [ dataDir ];
+      PrivateDevices = true;
+      ProtectKernelTunables = true;
       User = "magrathea";
       Group = "magrathea";
       UMask = "0027";
@@ -207,6 +246,7 @@ in
             (magratheaUnit "Magrathea agent"
               "${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -settings-group magrathea-settings -metrics-listen '${cfg.agent.metricsListen}'"
               "magrathea-agent"
+              cfg.agent.dataDir
             )
             {
               # Only this capability: the stub resolver of the overlay DNS on the overlay addresses, port 53 (plans/21).
@@ -240,6 +280,7 @@ in
                 lib.optionalString (!cfg.server.dns) " -dns=false"
               }${lib.optionalString (cfg.server.auditSyslog != "") " -audit-syslog '${cfg.server.auditSyslog}'"}"
               null
+              cfg.server.dataDir
             )
             {
               # Only this capability: the stub resolver of the overlay DNS on the overlay addresses, port 53 (plan 26).

@@ -62,6 +62,12 @@ This copies the binary to `/usr/local/bin`, makes the users `magrathea` and `mag
 `magrathea-server-join`, and enables the units. They wait until the network exists. Open TCP and UDP 4242 in your
 firewall.
 
+The units have a systemd sandbox (the same with the NixOS module): the file system is read-only except the data
+directory, the home directories are hidden, and the system calls are limited (`systemd-analyze security
+magrathea-server` shows it). The daemons find `ip`, `nft` and `resolvectl` only in `/usr/sbin`, `/usr/bin`,
+`/sbin` and `/bin` (or at an absolute path in `MAGRATHEA_IP`, `MAGRATHEA_NFT` and `MAGRATHEA_RESOLVECTL`), not
+through `PATH`.
+
 On a device:
 
 ```sh

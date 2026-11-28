@@ -104,6 +104,10 @@ in
                     # and of the server node (plan 26).
                     want = {"magrathea-agent": 1 << 10, "magrathea-server": 1 << 10}.get(unit, 1 << 12 if unit.endswith("nebula") else 0)
                     assert cap == want, f"{unit}: CapEff {cap:#x}, want {want:#x}"
+                    # The sandbox of the unit (F29): the root file system is read-only, the home directories hidden.
+                    props = m.succeed(f"systemctl show -p ProtectSystem -p ProtectHome -p NoNewPrivileges {unit}")
+                    assert "ProtectSystem=strict" in props and "ProtectHome=yes" in props, f"{unit}: {props}"
+                    show(f"{m.name} {unit} security", m.succeed(f"systemd-analyze security {unit} | tail -n 1"))
 
         with subtest("the user alice: credentials, login and admin through the agent socket"):
             laptop.succeed("echo 'correct horse battery staple' > /tmp/pass && chmod 0644 /tmp/pass")
