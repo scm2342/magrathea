@@ -13,7 +13,8 @@ magrathea admin setting clear -group remote tun.mtu
 
 - Settings: `exit.selection`, `exit.kill_switch`, `exit.local_network`, `exit.mode` and `exit.nodes` (the exit
   offers are this layer), `routes.unused`, `routes.excluded`, `routes.additional`, `tun.mtu`, `log.level`,
-  `dns.mode`, `dns.servers`, `dns.search`; from release 0.15 `relay.use` (`off`: the device does not use the
+  `dns.mode`, `dns.servers`, `dns.search`; from release 0.15 `exit.dns` (the DNS while an exit node is in use,
+  refer to [Routing](routing.md#exit-nodes)), `relay.use` (`off`: the device does not use the
   relays, refer to [server nodes](server-nodes.md#relays)), `routes.forced` (routes through the overlay also on
   a local network with the same prefix, refer to [Routing](routing.md#subnet-gateways)), and `listen.port` and
   `listen.advertise` (refer to the next item).

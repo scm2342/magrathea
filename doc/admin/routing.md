@@ -71,6 +71,13 @@ On a device, the user selects the exit node (refer to [Daily use](../user/daily-
 - The kill switch (`-kill-switch on`; default on for `required`): an nftables chain blocks all traffic outside the
   tunnel, except Nebula, DHCP and the local network. Without the kill switch, the traffic goes directly when the
   exit node is not reachable for 30 seconds, and through it again when it is reachable.
+- The DNS while an exit node is in use (from release 0.15): with `dns.servers`, all names go to these servers
+  (through the stub resolver of the agent, as the mode `full`), so that the resolver of the local network does
+  not see them. The client setting `exit.dns` (`default`, `servers` or `keep`; rule `advanced`) changes it:
+  `default` is `servers` when `dns.servers` has a server; `keep` leaves the DNS of the device. Without
+  `dns.servers`, the other names go to the resolver of the local network, and `magrathea status` says so. A
+  policy rule must let the devices reach the servers. Android uses the same configuration (not tested on a phone);
+  the VM test `dns` tests the mode `full` itself, the change with the exit node has unit tests.
 
 ## A server node as a gateway or an exit node
 

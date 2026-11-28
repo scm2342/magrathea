@@ -104,10 +104,13 @@ func (m *model) deviceView() []string {
 	}
 	if d := st.GetDns(); d != nil {
 		out = append(out, "", stHeader.Render("DNS"))
-		if d.GetMode() != "split" {
+		if d.GetMode() == "off" {
 			out = append(out, "  off: "+d.GetReason())
 		} else {
-			out = append(out, fmt.Sprintf("  split, zone %s, %s", d.GetZone(), plural(int(d.GetNames()), "name", "names")))
+			out = append(out, fmt.Sprintf("  %s, zone %s, %s", d.GetMode(), d.GetZone(), plural(int(d.GetNames()), "name", "names")))
+			if d.GetReason() != "" {
+				out = append(out, "  "+d.GetReason())
+			}
 			if len(d.GetListen()) > 0 {
 				out = append(out, "  stub resolver on "+strings.Join(d.GetListen(), " "))
 			}

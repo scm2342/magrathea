@@ -164,6 +164,8 @@ var Catalogue = []Def{
 		Doc: "split: only the overlay zone; full: all names to dns.servers; off: Magrathea does not change the DNS"},
 	{Key: "dns.search", Default: `[]`, Rule: Advanced, check: list(8, false, nameItem), Doc: "search domains of the overlay link"},
 	{Key: "dns.servers", Default: `[]`, Rule: Advanced, check: list(4, false, addrItem), Doc: "the DNS servers of the mode full"},
+	{Key: "exit.dns", Default: `"default"`, Rule: Advanced, check: oneOf("default", "servers", "keep"),
+		Doc: "while an exit node is in use: servers (all names to dns.servers; the default when there are servers) or keep"},
 	{Key: "exit.kill_switch", Default: `"default"`, Rule: Advanced, check: oneOf("default", "on", "off"),
 		Doc: "default: on for the mode required, else off"},
 	{Key: "exit.local_network", Default: `"allow"`, Rule: Simple, check: oneOf("allow", "block"),

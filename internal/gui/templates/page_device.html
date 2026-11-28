@@ -18,8 +18,9 @@
 {{else}}<p class="dim">none</p>{{end}}
 {{with .Status}}{{with .Dns}}
 <h2>DNS</h2>
-{{if ne .Mode "split"}}<p>off: {{.Reason}}</p>{{else}}
-<p>split, zone {{.Zone}}, {{plural (int .Names) "name" "names"}}{{if .Listen}}; stub resolver on {{join .Listen " "}}{{end}}</p>
+{{if eq .Mode "off"}}<p>off: {{.Reason}}</p>{{else}}
+<p>{{.Mode}}, zone {{.Zone}}, {{plural (int .Names) "name" "names"}}{{if .Listen}}; stub resolver on {{join .Listen " "}}{{end}}</p>
+{{if .Reason}}<p>{{.Reason}}</p>{{end}}
 {{if .Error}}<p class="warn">stub resolver: {{.Error}}</p>{{end}}
 {{if .Resolved}}<p>{{.ResolvedDetail}}</p>{{else}}<p class="warn">not used: {{.ResolvedDetail}}</p>{{end}}
 {{end}}

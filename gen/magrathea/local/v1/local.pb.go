@@ -888,8 +888,8 @@ func (x *GetStatusResponse) GetManifestConfirmedMs() int64 {
 // The overlay DNS of this device (plans/21).
 type LocalDNS struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
-	Mode           string                 `protobuf:"bytes,1,opt,name=mode,proto3" json:"mode,omitempty"`     // split or off
-	Reason         string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"` // why off
+	Mode           string                 `protobuf:"bytes,1,opt,name=mode,proto3" json:"mode,omitempty"`     // split, full or off
+	Reason         string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"` // why off; in the other modes a note (for example the DNS of an exit node)
 	Zone           string                 `protobuf:"bytes,3,opt,name=zone,proto3" json:"zone,omitempty"`
 	Names          uint32                 `protobuf:"varint,4,opt,name=names,proto3" json:"names,omitempty"`                                        // the names in the zone view
 	Listen         []string               `protobuf:"bytes,5,rep,name=listen,proto3" json:"listen,omitempty"`                                       // the addresses of the stub resolver that serve

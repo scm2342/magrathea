@@ -167,8 +167,12 @@ func dnsLine(path string) string {
 	if f.Mode == zone.ModeFull {
 		mode += " (the other names to " + strings.Join(f.Servers, " ") + ")"
 	}
-	return fmt.Sprintf("%s, zone %s, %d records, stub resolver on %s port 53; %s", mode, f.Zone, len(f.Records),
+	line := fmt.Sprintf("%s, zone %s, %d records, stub resolver on %s port 53; %s", mode, f.Zone, len(f.Records),
 		strings.Join(f.Addresses, " "), detail)
+	if f.Reason != "" { // for example the DNS of an exit node (plan 31, question 170)
+		line += "; " + f.Reason
+	}
+	return line
 }
 
 // manifestLine describes the manifest of the device and its freshness statement (ADR-0043).

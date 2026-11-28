@@ -29,7 +29,8 @@ var now = time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 
 // fake is a Backend with fixed data. A call without a session returns Unauthenticated, as the server does.
 type fake struct {
-	stepUpFor []byte // the change set of the last step-up (F31)
+	dns       *localv1.LocalDNS // the DNS of LocalStatus; nil: the mode split
+	stepUpFor []byte            // the change set of the last step-up (F31)
 	who       *apiv1.WhoAmIResponse
 	session   *signv1.Session // after a valid login
 	password  string
@@ -164,8 +165,15 @@ func (f *fake) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) 
 			NotAfterMs: now.Add(30 * time.Hour).UnixMilli(), InUse: true}},
 		Tunnels: []*localv1.LocalTunnel{{Name: "lighthouse", OverlayAddresses: []string{"10.87.0.1"},
 			UnderlayAddress: "192.0.2.1:4242"}},
-		Dns: &localv1.LocalDNS{Mode: "split", Zone: "home.internal", Names: 3, Listen: []string{"10.87.0.2:53"},
-			Resolved: true, ResolvedDetail: "systemd-resolved sends home.internal to the stub resolver"}, Exit: f.exit}, nil
+		Dns: f.dnsOrSplit(), Exit: f.exit}, nil
+}
+
+func (f *fake) dnsOrSplit() *localv1.LocalDNS {
+	if f.dns != nil {
+		return f.dns
+	}
+	return &localv1.LocalDNS{Mode: "split", Zone: "home.internal", Names: 3, Listen: []string{"10.87.0.2:53"},
+		Resolved: true, ResolvedDetail: "systemd-resolved sends home.internal to the stub resolver"}
 }
 
 func (f *fake) SetExit(_ context.Context, selection string) (*localv1.LocalExit, error) {

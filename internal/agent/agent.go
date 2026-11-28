@@ -453,6 +453,11 @@ func (a *Agent) dnsFile(b *apiv1.ConfigBundle, host []byte) *zone.File {
 			f.Reason = "the setting dns.mode is full, but dns.servers has no server: the mode split"
 		}
 	}
+	// An exit node in use (plan 31, question 170): all names to dns.servers, not to the resolver of the local network.
+	if f.Mode != zone.ModeOff {
+		e, _ := exitChoice(b.GetExitOffer(), a.exitSelection(b))
+		applyExitDNS(f, e != nil, settings.String(eff["exit.dns"].Value), settings.Strings(eff["dns.servers"].Value))
+	}
 	for _, d := range settings.Strings(eff["dns.search"].Value) {
 		// In the mode split, only the zone goes to the stub resolver: a search domain outside it would fail.
 		if f.Mode == zone.ModeFull || d == f.Zone || strings.HasSuffix(d, "."+f.Zone) {
@@ -460,6 +465,29 @@ func (a *Agent) dnsFile(b *apiv1.ConfigBundle, host []byte) *zone.File {
 		}
 	}
 	return f
+}
+
+// applyExitDNS changes the DNS of f while an exit node is in use (inUse; plan 31, question 170): with exitDNS
+// "servers", or "default" and servers, all names go to the servers (the mode full), so that the resolver of the
+// local network does not see them; "keep" leaves f. Without a server, the reason says that the local resolver gets
+// the names. The mode full keeps its own servers.
+func applyExitDNS(f *zone.File, inUse bool, exitDNS string, servers []string) {
+	if !inUse || exitDNS == "keep" || f.Mode == zone.ModeFull {
+		return
+	}
+	var use []string
+	for _, s := range servers {
+		if !slices.Contains(f.Addresses, s) { // not the stub itself (a loop)
+			use = append(use, s)
+		}
+	}
+	if len(use) == 0 {
+		f.Reason = "an exit node is in use, but dns.servers has no server: the names outside the zone go to the " +
+			"resolver of the local network (set dns.servers)"
+		return
+	}
+	f.Mode, f.Servers = zone.ModeFull, use
+	f.Reason = "an exit node is in use: all names go to dns.servers (exit.dns)"
 }
 
 // routingFile makes routing.json for the generation (plans/24): the routes of this host as a gateway, the Nebula

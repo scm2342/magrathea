@@ -6,6 +6,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/generation"
+	"github.com/scm2342/magrathea/internal/zone"
 )
 
 // TestExitChoice: the modes of question 104 and the selection of the user.
@@ -50,5 +51,44 @@ func TestCompleteExit(t *testing.T) {
 		if !strings.Contains(string(y), want) {
 			t.Errorf("no %q in\n%s", want, y)
 		}
+	}
+}
+
+// TestExitDNS (plan 31, question 170): while an exit node is in use, all names go to dns.servers (exit.dns servers,
+// the default with servers), so that the local resolver does not see them; keep leaves the DNS; without servers,
+// the reason tells it.
+func TestExitDNS(t *testing.T) {
+	split := func() *zone.File {
+		return &zone.File{Mode: zone.ModeSplit, Zone: "home.internal", Addresses: []string{"10.87.0.16"}}
+	}
+	servers := []string{"10.87.0.53", "10.87.0.16"} // the stub itself is not a server
+	for _, c := range []struct {
+		name    string
+		inUse   bool
+		setting string
+		servers []string
+		mode    string
+		reason  string
+	}{
+		{"no exit node", false, "default", servers, zone.ModeSplit, ""},
+		{"default with servers", true, "default", servers, zone.ModeFull, "exit node"},
+		{"servers", true, "servers", servers, zone.ModeFull, "exit node"},
+		{"keep", true, "keep", servers, zone.ModeSplit, ""},
+		{"no servers", true, "default", nil, zone.ModeSplit, "dns.servers has no server"},
+	} {
+		f := split()
+		applyExitDNS(f, c.inUse, c.setting, c.servers)
+		if f.Mode != c.mode || (c.reason == "") != (f.Reason == "") || !strings.Contains(f.Reason, c.reason) {
+			t.Errorf("%s: mode %s, reason %q", c.name, f.Mode, f.Reason)
+		}
+		if f.Mode == zone.ModeFull && strings.Join(f.Servers, " ") != "10.87.0.53" {
+			t.Errorf("%s: servers %v", c.name, f.Servers)
+		}
+	}
+	// The mode full stays full (its own servers).
+	full := &zone.File{Mode: zone.ModeFull, Servers: []string{"10.87.0.53"}, Addresses: []string{"10.87.0.16"}}
+	applyExitDNS(full, true, "default", servers)
+	if full.Mode != zone.ModeFull || len(full.Servers) != 1 {
+		t.Errorf("full: %+v", full)
 	}
 }

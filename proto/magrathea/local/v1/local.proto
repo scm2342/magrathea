@@ -117,8 +117,8 @@ message GetStatusResponse {
 
 // The overlay DNS of this device (plans/21).
 message LocalDNS {
-  string mode = 1; // split or off
-  string reason = 2; // why off
+  string mode = 1; // split, full or off
+  string reason = 2; // why off; in the other modes a note (for example the DNS of an exit node)
   string zone = 3;
   uint32 names = 4; // the names in the zone view
   repeated string listen = 5; // the addresses of the stub resolver that serve

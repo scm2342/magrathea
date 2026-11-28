@@ -81,7 +81,13 @@ Release 0.15 closes them; the admin functions in the web GUI move to 0.16, the f
   start of the VPN. The kill switch allows the Nebula traffic by its mark, not by its port; the VM test
   `gateway-exit` has a device with a fixed port, the kill switch and the full tunnel. Small decision: the name
   `listen.advertise`.
-- [ ] 170 the DNS with an exit node (Linux and Android).
+- [x] 170 the DNS with an exit node (Linux and Android). Done: the client setting `exit.dns` (`default`, `servers`,
+  `keep`; rule `advanced`); while an exit node is in use, `servers` (and `default` with `dns.servers`) gives the
+  mode `full` of the stub resolver with `dns.servers`; without servers, the reason of dns.json tells it, and
+  `magrathea status`, the TUI and the web GUI show it. Android reads the same dns.json. Found on the way: the TUI
+  and the web GUI showed the mode `full` as "off" (TestStatusDNSFull, TestDevicePageDNSFull). Not tested: an
+  exit node with systemd-resolved in a VM test, and a phone; the kill switch lets the stub resolver reach the
+  servers through the full tunnel.
 - [ ] 171 the declarative join (NixOS module, `magrathea install`).
 - [ ] 172 the change of the endpoints of a server node.
 - [ ] The documentation.

@@ -24,7 +24,7 @@ const (
 // gives systemd-resolved.
 type File struct {
 	Mode      string   `json:"mode"`
-	Reason    string   `json:"reason,omitempty"` // why the mode is off
+	Reason    string   `json:"reason,omitempty"` // why the mode is off; else a note
 	Zone      string   `json:"zone,omitempty"`
 	Dev       string   `json:"dev,omitempty"`       // the Nebula interface
 	Addresses []string `json:"addresses,omitempty"` // the stub resolver: the overlay addresses of this host, port 53

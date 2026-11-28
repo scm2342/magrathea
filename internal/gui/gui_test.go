@@ -25,6 +25,7 @@ import (
 )
 
 type fake struct {
+	dns      *localv1.LocalDNS // the DNS of LocalStatus
 	mu       sync.Mutex
 	now      func() time.Time
 	session  bool
@@ -115,7 +116,7 @@ func (f *fake) StepUpFor(_ context.Context, hash []byte, password, code string) 
 func (f *fake) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) {
 	return &localv1.GetStatusResponse{DeviceId: "dev_1", DeviceName: "laptop", NetworkName: "home", DeviceState: "active",
 		NebulaRunning: true, Tunnels: []*localv1.LocalTunnel{{Name: "n1", OverlayAddresses: []string{"10.87.0.1"}}},
-		Exit: &localv1.LocalExit{Mode: "optional", ExitNodes: []string{"gw"}, Reason: "not selected"}}, nil
+		Exit: &localv1.LocalExit{Mode: "optional", ExitNodes: []string{"gw"}, Reason: "not selected"}, Dns: f.dns}, nil
 }
 
 func (f *fake) SetExit(_ context.Context, sel string) (*localv1.LocalExit, error) {
@@ -315,6 +316,19 @@ func TestHostOriginAndHeaders(t *testing.T) {
 	}
 	if strings.Contains(w.Body.String(), "<script>") || strings.Contains(w.Body.String(), " style=") {
 		t.Error("inline script or style in the page")
+	}
+}
+
+// TestDevicePageDNSFull (plan 31, question 170): the mode full (for example with an exit node) is not "off".
+func TestDevicePageDNSFull(t *testing.T) {
+	e := newEnv(t)
+	e.f.dns = &localv1.LocalDNS{Mode: "full", Reason: "an exit node is in use: all names go to dns.servers (exit.dns)",
+		Zone: "home.internal", Names: 3, Resolved: true, ResolvedDetail: "resolved sends all names"}
+	e.login()
+	b := e.req("GET", "/device", nil, nil).Body.String()
+	if strings.Contains(b, "off:") || !strings.Contains(b, "full, zone home.internal") ||
+		!strings.Contains(b, "an exit node is in use") {
+		t.Errorf("device page:\n%s", b)
 	}
 }
 
