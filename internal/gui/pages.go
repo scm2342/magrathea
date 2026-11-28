@@ -129,6 +129,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /review/{id}", s.reviewPage)
 	mux.HandleFunc("POST /review/{id}", s.reviewPost)
 	mux.HandleFunc("GET /review/{id}/join", s.joinFile)
+	mux.HandleFunc("GET /review/{id}/file/{name}", s.resultFileDownload)
 	s.adminRoutes(mux)
 	s.passkeyRoutes(mux)
 	return mux

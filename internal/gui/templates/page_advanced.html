@@ -82,5 +82,35 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
   <label>Grace period <input name="grace" value="{{.Grace}}"></label>
   <button type="submit">Review</button>
 </form>
+
+<h2>Unmanaged devices</h2>
+<p class="dim">Devices with a plain Nebula (for example Mobile Nebula): long-lived certificates, no agent, the key on
+the device (plans/25). The admin renews them.</p>
+<form method="post" action="{{base}}/advanced/unmanaged/gate" class="inline">
+  <label>Maximum lifetime (off, or for example 30d) <input name="max" value="{{.UnmanagedMax}}"></label><button type="submit">Review</button>
+</form>
+{{if .Unmanaged}}
+<table class="list"><thead><tr><th>Name</th><th>Owner</th><th>State</th><th>Lifetime</th><th></th></tr></thead><tbody>
+{{range .Unmanaged}}<tr><td>{{.Name}}</td><td>{{.Owner}}</td><td>{{.State}}</td><td>{{.Lifetime}}</td>
+<td class="actions"><details><summary>Actions</summary><div class="panel">
+<form method="post" action="{{base}}/advanced/unmanaged/{{.ID}}/renew" class="inline"><label>Lifetime <input name="lifetime" value="{{.Lifetime}}"></label><button type="submit">Renew …</button></form>
+<form method="post" action="{{base}}/advanced/unmanaged/{{.ID}}/issue"><button type="submit" class="secondary">Issue (after an approval)</button></form>
+</div></details></td></tr>{{end}}
+</tbody></table>
+{{end}}
+{{if ne .UnmanagedMax "off"}}
+<details class="create"><summary>Add an unmanaged device</summary>
+<form method="post" action="{{base}}/advanced/unmanaged" class="panel">
+  <label>Name <input name="name" required></label>
+  <label>For <select name="kind"><option>user</option><option>profile</option></select></label>
+  <label>User (login) or profile <input name="owner" list="owners" required></label>
+  <label>Lifetime (at most {{.UnmanagedMax}}) <input name="lifetime" value="{{.UnmanagedMax}}"></label>
+  <label>The Nebula public key of the device (PEM; the key stays on the device; to make the key here: the CLI with -make-key)
+    <textarea name="pubkey" rows="4" required></textarea></label>
+  <button type="submit">Review</button>
+</form>
+</details>
+<datalist id="owners">{{range .Users}}<option value="{{.}}">{{end}}{{range .Profiles}}<option value="{{.}}">{{end}}</datalist>
+{{end}}
 {{end}}
 {{end}}

@@ -188,4 +188,11 @@ the TUI; the other admin functions are only in the CLI. They come into the GUI i
   list of a form is the complete list (as the CLI); a join token of the GUI keeps its value in the token directory
   of the device (the join text after a four-eyes approval on "Changes"); the list responses got the fields of the
   forms (the priority of an offer; the groups, strict outbound and key rotation of a profile).
+- Step 2 done (2026-11-29): "Advanced" with the server nodes (voter or non-voter, relay, credential node, new keys,
+  remove, add), the cluster settings, the authentication settings, the device features (question 174) and the
+  unmanaged devices (gate, add with the public key in PEM, renew, issue; the files to download). Technical defaults:
+  without an offline root, the GUI makes the next manifest itself (the voters sign it; the result says that the
+  change set waits for them); with an offline root, a change of the manifest shows the CLI command with
+  `-root-key`. The key of an unmanaged device is not made in the GUI (`-make-key` only in the CLI, ADR-0036).
+  `node endpoints` stays in the CLI (it is rare, and the overlap needs care).
 

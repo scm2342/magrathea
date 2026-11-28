@@ -18,6 +18,8 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/slackhq/nebula/cert"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -30,6 +32,9 @@ func (s *Server) advancedRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /advanced/auth", s.authSet)
 	mux.HandleFunc("POST /advanced/features", s.featuresSet)
 	mux.HandleFunc("POST /advanced/features/{action}", s.featureAction)
+	mux.HandleFunc("POST /advanced/unmanaged/gate", s.unmanagedGate)
+	mux.HandleFunc("POST /advanced/unmanaged", s.unmanagedAdd)
+	mux.HandleFunc("POST /advanced/unmanaged/{id}/{action}", s.unmanagedAction)
 }
 
 type advancedView struct {
@@ -50,7 +55,12 @@ type advancedView struct {
 	Grace        string
 	NodeFeatures []string // the features of the node gate that wait for server nodes
 	Profiles     []string
+	Users        []string
+	Unmanaged    []unmanagedRow
+	UnmanagedMax string // the gate: off, or the maximum lifetime (30d)
 }
+
+type unmanagedRow struct{ ID, Name, Owner, State, Lifetime string }
 
 type nodeView struct {
 	ID, Name, Role, Raft, Version string
@@ -129,7 +139,20 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 		}
 		v.FeatureRows = append(v.FeatureRows, row)
 	}
-	_ = l
+	if ms := nodes.GetUnmanagedMaxLifetimeMs(); ms > 0 {
+		v.UnmanagedMax = duration(ms)
+	} else {
+		v.UnmanagedMax = "off"
+	}
+	for _, dev := range l.devices {
+		if dev.GetUnmanagedLifetimeMs() > 0 {
+			v.Unmanaged = append(v.Unmanaged, unmanagedRow{ID: dev.GetId(), Name: dev.GetName(), Owner: dash(dev.GetOwner()),
+				State: stateName(dev.GetState()), Lifetime: duration(dev.GetUnmanagedLifetimeMs())})
+		}
+	}
+	for _, u := range l.users {
+		v.Users = append(v.Users, u.GetLogin())
+	}
 	d.Page = v
 	s.pages.renderStatus(w, r, "advanced", d, http.StatusOK)
 }
@@ -395,4 +418,176 @@ func (s *Server) featureAction(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// unmanagedGate turns the unmanaged devices on (the maximum lifetime of their certificates) or off (plans/25;
+// critical).
+func (s *Server) unmanagedGate(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	v := strings.TrimSpace(r.PostFormValue("max"))
+	var ms int64
+	if v != "off" {
+		d, err := parseDuration(v, 0)
+		if err != nil || d < 24*time.Hour {
+			redirect(w, r, back, "The gate is off or a maximum lifetime of at least 1d (for example 30d); nothing changed.")
+			return
+		}
+		ms = d.Milliseconds()
+	}
+	s.change(w, r, back, "Unmanaged devices: "+v, "An exception from the short-lived certificates (critical, ADR-0036).",
+		admin.Op(&raftv1.SetUnmanagedClients{MaxLifetimeMs: ms}))
+}
+
+// unmanagedAdd adds an unmanaged device with its Nebula public key (as unmanaged add -pubkey) and authorizes its
+// certificate; after the apply the result has the certificate, the CAs and the configuration. The key stays on the
+// device (-make-key is only in the CLI).
+func (s *Server) unmanagedAdd(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	name, kind, owner := strings.TrimSpace(r.PostFormValue("name")), r.PostFormValue("kind"), strings.TrimSpace(r.PostFormValue("owner"))
+	life, err := parseDuration(r.PostFormValue("lifetime"), 30*24*time.Hour)
+	if name == "" || owner == "" || (kind != "user" && kind != "profile") || err != nil || life <= 0 {
+		redirect(w, r, back, "An unmanaged device needs a name, its user or profile and a lifetime; nothing changed.")
+		return
+	}
+	pub, _, curve, err := cert.UnmarshalPublicKeyFromPEM([]byte(strings.TrimSpace(r.PostFormValue("pubkey")) + "\n"))
+	if err != nil || curve != cert.Curve_CURVE25519 {
+		redirect(w, r, back, "The public key is a Nebula X25519 public key in PEM (for example device.pub of Mobile "+
+			"Nebula); nothing changed.")
+		return
+	}
+	id, err := s.b.NewID(ids.Device)
+	if err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	op := &raftv1.AddUnmanagedDevice{DeviceId: id, Name: name, NebulaPubkey: pub, LifetimeMs: life.Milliseconds()}
+	err = s.do(r, func(ctx context.Context) error {
+		if kind == "user" {
+			us, err := s.b.Users(ctx)
+			for _, u := range us {
+				if u.GetLogin() == owner {
+					op.OwnerUserId = u.GetId()
+				}
+			}
+			if err == nil && op.OwnerUserId == "" {
+				err = fmt.Errorf("no user %s", owner)
+			}
+			return err
+		}
+		ps, err := s.b.Profiles(ctx)
+		for _, p := range ps {
+			if p.GetName() == owner {
+				op.OwnerProfileId = p.GetId()
+			}
+		}
+		if err == nil && op.OwnerProfileId == "" {
+			err = fmt.Errorf("no profile %s", owner)
+		}
+		return err
+	})
+	if err != nil {
+		redirect(w, r, back, err.Error()+"; nothing changed.")
+		return
+	}
+	s.unmanagedChange(w, r, "Add the unmanaged device "+name+", certificate for "+duration(life.Milliseconds()), name,
+		admin.Op(op), admin.Op(&raftv1.AuthorizeUnmanagedCertificate{DeviceId: id, LifetimeMs: life.Milliseconds()}))
+}
+
+// unmanagedAction renews the certificate of an unmanaged device (a change set), or issues it after a four-eyes
+// approval (no change set: the window of the authorization).
+func (s *Server) unmanagedAction(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	var hosts []*apiv1.Device
+	if err := s.do(r, func(ctx context.Context) (err error) { hosts, err = s.b.Hosts(ctx); return err }); err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	i := slices.IndexFunc(hosts, func(d *apiv1.Device) bool { return d.GetId() == r.PathValue("id") && d.GetUnmanagedLifetimeMs() > 0 })
+	if i < 0 {
+		redirect(w, r, back, "No unmanaged device "+r.PathValue("id")+".")
+		return
+	}
+	dev := hosts[i]
+	switch r.PathValue("action") {
+	case "renew":
+		life, err := parseDuration(r.PostFormValue("lifetime"), time.Duration(dev.GetUnmanagedLifetimeMs())*time.Millisecond)
+		if err != nil || life <= 0 {
+			redirect(w, r, back, "The lifetime is for example 30d; nothing changed.")
+			return
+		}
+		s.unmanagedChange(w, r, "Renew the certificate of "+dev.GetName()+" for "+duration(life.Milliseconds()), dev.GetName(),
+			admin.Op(&raftv1.AuthorizeUnmanagedCertificate{DeviceId: dev.GetId(), LifetimeMs: life.Milliseconds()}))
+	case "issue":
+		var res result
+		err := s.do(r, func(ctx context.Context) (err error) { res, err = s.unmanagedResult(ctx, dev.GetName()); return err })
+		if err != nil {
+			redirect(w, r, back, "Issue: "+err.Error())
+			return
+		}
+		id := s.addReview(&review{title: "The certificate of " + dev.GetName(), back: back, done: &res})
+		http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+// unmanagedChange is change for the change sets of an unmanaged device: after the apply, the result has its files.
+func (s *Server) unmanagedChange(w http.ResponseWriter, r *http.Request, title, device string, ops ...*raftv1.Operation) {
+	const back = "/advanced"
+	var effects *apiv1.Effects
+	var p Pending
+	var who *apiv1.WhoAmIResponse
+	err := s.do(r, func(ctx context.Context) (err error) {
+		if who, err = s.b.WhoAmI(ctx); err != nil {
+			return err
+		}
+		effects, p, err = s.b.Prepare(ctx, ops...)
+		return err
+	})
+	if err != nil {
+		redirect(w, r, back, title+": "+err.Error())
+		return
+	}
+	rv := s.changeReview(&review{title: title, back: back, effects: effects}, title, p, who)
+	run := rv.run
+	rv.run = func(ctx context.Context) (result, error) {
+		res, err := run(ctx)
+		if err != nil || strings.Contains(res.notice, "proposed as") {
+			if err == nil {
+				res.notice += " After the approval: Advanced, the device, Issue."
+			}
+			return res, err
+		}
+		files, ferr := s.unmanagedResult(ctx, device)
+		if ferr != nil {
+			res.notice += " The certificate: " + ferr.Error()
+			return res, nil
+		}
+		files.notice = res.notice + " " + files.notice
+		return files, nil
+	}
+	id := s.addReview(rv)
+	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
+}
+
+// unmanagedResult issues the certificate of an unmanaged device and makes the files: ca.crt, host.crt and
+// nebula.yml (the key stays on the device: host.key, as with the CLI without -make-key).
+func (s *Server) unmanagedResult(ctx context.Context, device string) (result, error) {
+	resp, err := s.b.IssueUnmanaged(ctx, device)
+	if err != nil {
+		return result{}, err
+	}
+	cfg, err := admin.UnmanagedConfig(resp, nil, "/etc/nebula/host.key")
+	if err != nil {
+		return result{}, err
+	}
+	var lh []string
+	for _, l := range resp.GetLighthouses() {
+		lh = append(lh, l.GetIp4()+" → "+strings.Join(l.GetEndpoints(), ", "))
+	}
+	return result{notice: fmt.Sprintf("The certificate of %s (%s) is valid until %s. Lighthouses: %s. The key stays on "+
+		"the device (nebula.yml expects /etc/nebula/host.key).", resp.GetName(), resp.GetIp4(),
+		time.UnixMilli(resp.GetNotAfterMs()).Local().Format(time.DateTime), strings.Join(lh, "; ")),
+		files: []resultFile{{"host.crt", string(resp.GetCertificate())}, {"ca.crt", string(resp.GetCaBundle())},
+			{"nebula.yml", string(cfg)}}}, nil
 }

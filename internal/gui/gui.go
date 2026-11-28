@@ -95,6 +95,7 @@ type Backend interface {
 	RemoveNodeOp(ctx context.Context, name string, root sign.Signer) (proto.Message, error)
 	SetConfigAgreementOp(ctx context.Context, enabled bool, root sign.Signer) (proto.Message, error)
 	Features(ctx context.Context) (*apiv1.ListFeaturesResponse, error)
+	IssueUnmanaged(ctx context.Context, device string) (*apiv1.IssueUnmanagedCertificateResponse, error)
 	// Settings returns the entries of all layers, and with a device its effective settings (plans/24).
 	Settings(ctx context.Context, device string) (*apiv1.ListSettingsResponse, error)
 

@@ -5,10 +5,12 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/slackhq/nebula/cert"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -119,5 +121,71 @@ func TestAdvancedPage(t *testing.T) {
 		if loc := w.Header().Get("Location"); strings.HasPrefix(loc, "/review/") || !strings.Contains(loc, "root-key") {
 			t.Errorf("%s with an offline root: %s", path, loc)
 		}
+	}
+}
+
+func (f *fake) IssueUnmanaged(_ context.Context, device string) (*apiv1.IssueUnmanagedCertificateResponse, error) {
+	f.record("issue " + device)
+	return &apiv1.IssueUnmanagedCertificateResponse{Name: device, Ip4: "10.87.0.50", Network: "home",
+		Certificate: []byte("CERT PEM\n"), CaBundle: []byte("CA PEM\n"), NotAfterMs: f.now().Add(720 * time.Hour).UnixMilli(),
+		Lighthouses: []*apiv1.UnmanagedLighthouse{{Ip4: "10.87.0.1", Endpoints: []string{"192.0.2.1:4242"}}}}, nil
+}
+
+// TestAdvancedUnmanaged (release 0.16, step 2): the gate; add an unmanaged device with its public key (PEM) and
+// authorize its certificate, then the files; renew; issue after an approval.
+func TestAdvancedUnmanaged(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.unmanaged = true
+	body := e.req("GET", "/advanced", nil, nil).Body.String()
+	for _, want := range []string{"Unmanaged devices", "router", `name="max" value="off"`, "/advanced/unmanaged/dev_router/renew"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the advanced page has no %q", want)
+		}
+	}
+	if strings.Contains(body, "Add an unmanaged device") {
+		t.Error("the form to add while the gate is off")
+	}
+	e.apply(e.req("POST", "/advanced/unmanaged/gate", url.Values{"max": {"90d"}}, nil))
+	if op := e.f.lastOp().GetSetUnmanagedClients(); op.GetMaxLifetimeMs() != 90*24*3600_000 {
+		t.Fatalf("gate: %v", e.f.lastOp())
+	}
+	pub := make([]byte, 32)
+	pem := string(cert.MarshalPublicKeyToPEM(cert.Curve_CURVE25519, pub))
+	w := e.req("POST", "/advanced/unmanaged", url.Values{"name": {"phone2"}, "kind": {"user"}, "owner": {"bob"},
+		"lifetime": {"30d"}, "pubkey": {pem}}, nil)
+	loc := w.Header().Get("Location")
+	e.apply(w)
+	n := len(e.f.ops)
+	add, auth := e.f.ops[n-2].GetAddUnmanagedDevice(), e.f.ops[n-1].GetAuthorizeUnmanagedCertificate()
+	if add.GetName() != "phone2" || add.GetOwnerUserId() != "usr_bob" || len(add.GetNebulaPubkey()) != 32 ||
+		auth.GetDeviceId() != add.GetDeviceId() || auth.GetLifetimeMs() != 30*24*3600_000 {
+		t.Fatalf("add: %v", e.f.ops[n-2:])
+	}
+	done := e.req("GET", loc, nil, nil).Body.String()
+	for _, want := range []string{"Download host.crt", "Download nebula.yml", "valid until", "10.87.0.1 → 192.0.2.1:4242"} {
+		if !strings.Contains(done, want) {
+			t.Errorf("the result has no %q", want)
+		}
+	}
+	if f := e.req("GET", loc+"/file/nebula.yml", nil, nil); f.Code != 200 || !strings.Contains(f.Body.String(), "/etc/nebula/host.key") {
+		t.Errorf("nebula.yml: %d %s", f.Code, f.Body)
+	}
+	for _, bad := range []url.Values{
+		{"name": {"x"}, "kind": {"user"}, "owner": {"bob"}, "pubkey": {"not a key"}},
+		{"name": {"x"}, "kind": {"user"}, "owner": {"carol"}, "pubkey": {pem}},
+	} {
+		if w := e.req("POST", "/advanced/unmanaged", bad, nil); !strings.Contains(w.Header().Get("Location"), "nothing+changed") {
+			t.Errorf("a bad device: %s", w.Header().Get("Location"))
+		}
+	}
+	e.apply(e.req("POST", "/advanced/unmanaged/dev_router/renew", url.Values{"lifetime": {"10d"}}, nil))
+	if op := e.f.lastOp().GetAuthorizeUnmanagedCertificate(); op.GetDeviceId() != "dev_router" || op.GetLifetimeMs() != 10*24*3600_000 {
+		t.Fatalf("renew: %v", e.f.lastOp())
+	}
+	w = e.req("POST", "/advanced/unmanaged/dev_router/issue", url.Values{}, nil)
+	if !strings.HasPrefix(w.Header().Get("Location"), "/review/") || !e.f.called("issue router") {
+		t.Fatalf("issue: %s", w.Header().Get("Location"))
 	}
 }

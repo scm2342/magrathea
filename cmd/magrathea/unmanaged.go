@@ -19,7 +19,6 @@ import (
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/qrtext"
 	"github.com/slackhq/nebula/cert"
-	"go.yaml.in/yaml/v3"
 	"golang.org/x/term"
 )
 
@@ -234,51 +233,12 @@ func indent(b []byte) string {
 	return out.String()
 }
 
-// unmanagedConfig makes the Nebula configuration of the device: with the key inline (way 2; the import "from
-// file" of Mobile Nebula), else with keyPath.
-func unmanagedConfig(r *apiv1.IssueUnmanagedCertificateResponse, keyPEM []byte, keyPath string) ([]byte, error) {
-	cfg := map[string]any{}
-	for _, part := range [][]byte{r.GetFirewall(), r.GetTun()} {
-		if len(part) > 0 {
-			if err := yaml.Unmarshal(part, &cfg); err != nil {
-				return nil, err
-			}
-		}
-	}
-	pkiSec := map[string]any{"ca": string(r.GetCaBundle()), "cert": string(r.GetCertificate()), "key": keyPath,
-		"disconnect_invalid": true}
-	if len(keyPEM) > 0 {
-		pkiSec["key"] = string(keyPEM)
-	}
-	if len(r.GetBlocklist()) > 0 {
-		pkiSec["blocklist"] = r.GetBlocklist()
-	}
-	hostMap, hosts := map[string][]string{}, []string{}
-	for _, l := range r.GetLighthouses() {
-		hostMap[l.GetIp4()] = l.GetEndpoints()
-		hosts = append(hosts, l.GetIp4())
-	}
-	cfg["pki"] = pkiSec
-	cfg["static_host_map"] = hostMap
-	cfg["lighthouse"] = map[string]any{"am_lighthouse": false, "interval": 60, "hosts": hosts}
-	cfg["listen"] = map[string]any{"host": "[::]", "port": 0}
-	cfg["punchy"] = map[string]any{"punch": true, "respond": true}
-	body, err := yaml.Marshal(cfg)
-	if err != nil {
-		return nil, err
-	}
-	head := fmt.Sprintf("# Nebula configuration of the unmanaged device %s (Magrathea network %s, plans/25).\n"+
-		"# Valid until %s: then renew it (magrathea admin unmanaged renew). It does not change by itself.\n",
-		r.GetName(), r.GetNetwork(), time.UnixMilli(r.GetNotAfterMs()).UTC().Format(time.RFC3339))
-	return append([]byte(head), body...), nil
-}
-
 // writeUnmanaged writes ca.crt, host.crt and nebula.yml into dir (nebula.yml with mode 0600 when it has the key).
 func writeUnmanaged(dir string, r *apiv1.IssueUnmanagedCertificateResponse, keyPEM []byte) ([]string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	cfg, err := unmanagedConfig(r, keyPEM, "/etc/nebula/host.key")
+	cfg, err := admin.UnmanagedConfig(r, keyPEM, "/etc/nebula/host.key")
 	if err != nil {
 		return nil, err
 	}

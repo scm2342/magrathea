@@ -83,7 +83,7 @@ func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
 			l.changes = append(l.changes, admin.Decode(g))
 		}
 		switch page {
-		case "users", "changes": // the changes show the logins of the authors
+		case "users", "changes", "advanced": // the changes show the logins of the authors
 			l.users, err = s.b.Users(ctx)
 			note("users", err)
 		case "groups":

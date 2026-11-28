@@ -403,6 +403,7 @@ message ListNodesResponse {
   // most 20).
   repeated string issue_anomalies = 12;
   bool node_routing = 13; // the gate: server nodes can be gateways and exit nodes (plan 27, ADR-0038)
+  int64 unmanaged_max_lifetime_ms = 14; // the gate of the unmanaged devices (plans/25); 0: off
 }
 
 message VoterRecommendation {

@@ -55,8 +55,12 @@ type result struct {
 	notice   string
 	joinText string
 	mode     string
-	joinNote string // what the token permits (the admin tokens of release 0.16); empty: one device, 24 hours
+	joinNote string       // what the token permits (the admin tokens of release 0.16); empty: one device, 24 hours
+	files    []resultFile // files to download (the certificate of an unmanaged device)
 }
+
+// resultFile is a file of a result, as text and as a download.
+type resultFile struct{ Name, Text string }
 
 func (s *Server) addReview(rv *review) string {
 	s.mu.Lock()
@@ -127,6 +131,7 @@ type reviewPage struct {
 type doneView struct {
 	Notice, JoinText, Mode string
 	JoinNote               string // what the token permits (default: one device, 24 hours)
+	Files                  []resultFile
 	Back                   string
 	QR                     template.HTML
 }
@@ -191,7 +196,8 @@ func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageDat
 		}
 	}
 	if done := s.doneOf(rv); done != nil {
-		dv := &doneView{Notice: done.notice, JoinText: done.joinText, Mode: done.mode, JoinNote: done.joinNote, Back: rv.back}
+		dv := &doneView{Notice: done.notice, JoinText: done.joinText, Mode: done.mode, JoinNote: done.joinNote, Back: rv.back,
+			Files: done.files}
 		if dv.Back == "" {
 			dv.Back = "/device"
 		}
@@ -262,7 +268,7 @@ func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
 		s.renderReview(w, r, d, rv, http.StatusConflict)
 		return
 	}
-	if res.joinText != "" {
+	if res.joinText != "" || len(res.files) > 0 {
 		s.mu.Lock()
 		rv.done = &res
 		s.mu.Unlock()
@@ -313,4 +319,24 @@ func qrSVG(text string) (template.HTML, error) {
 	}
 	b.WriteString(`"/></svg>`)
 	return template.HTML(b.String()), nil // #nosec: made here from the modules, no input in the markup
+}
+
+// resultFileDownload serves a file of a result (GET /review/{id}/file/{name}).
+func (s *Server) resultFileDownload(w http.ResponseWriter, r *http.Request) {
+	rv := s.getReview(r.PathValue("id"))
+	var done *result
+	if rv != nil {
+		done = s.doneOf(rv)
+	}
+	if done != nil {
+		for _, f := range done.files {
+			if f.Name == r.PathValue("name") {
+				w.Header().Set("Content-Type", "application/octet-stream")
+				w.Header().Set("Content-Disposition", `attachment; filename="`+f.Name+`"`)
+				_, _ = w.Write([]byte(f.Text))
+				return
+			}
+		}
+	}
+	http.NotFound(w, r)
 }

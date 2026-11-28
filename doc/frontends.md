@@ -105,7 +105,9 @@ It has the views and the actions of the TUI:
   node, new keys, remove, add a node with its `MGN1:` request), the cluster (voter management and target, max staleness,
   OTLP export, the recommendation, server nodes as gateways and exit nodes, the agreement of a second node), the
   authentication (methods, the step-up of critical changes, a step-up for each change set) and the device features
-  (quota, grace period, hold, enable at once; refer to [Server nodes](admin/server-nodes.md#device-features)). It is
+  (quota, grace period, hold, enable at once; refer to [Server nodes](admin/server-nodes.md#device-features)), and the
+  unmanaged devices (the gate, add with the public key in PEM, renew, issue after an approval; the result has
+  `host.crt`, `ca.crt` and `nebula.yml` to download; refer to [Unmanaged clients](admin/unmanaged-clients.md)). It is
   only ease of use: the server nodes check each change, as from the CLI. A change that needs the signature of the
   offline root (for example a new node in a network with an offline root) shows the command of the CLI with `-root-key`;
   the key file stays offline. Not in the GUI: the commands on a server node itself (`server init`, `prepare-join`,

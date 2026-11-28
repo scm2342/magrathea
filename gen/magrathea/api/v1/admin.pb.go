@@ -3349,10 +3349,11 @@ type ListNodesResponse struct {
 	StalenessMs           int64                  `protobuf:"varint,11,opt,name=staleness_ms,json=stalenessMs,proto3" json:"staleness_ms,omitempty"`                                   // of the node that answered
 	// The unresolved differences between the issue logs and the state (plans/02, question 99), the newest first (at
 	// most 20).
-	IssueAnomalies []string `protobuf:"bytes,12,rep,name=issue_anomalies,json=issueAnomalies,proto3" json:"issue_anomalies,omitempty"`
-	NodeRouting    bool     `protobuf:"varint,13,opt,name=node_routing,json=nodeRouting,proto3" json:"node_routing,omitempty"` // the gate: server nodes can be gateways and exit nodes (plan 27, ADR-0038)
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	IssueAnomalies         []string `protobuf:"bytes,12,rep,name=issue_anomalies,json=issueAnomalies,proto3" json:"issue_anomalies,omitempty"`
+	NodeRouting            bool     `protobuf:"varint,13,opt,name=node_routing,json=nodeRouting,proto3" json:"node_routing,omitempty"`                                      // the gate: server nodes can be gateways and exit nodes (plan 27, ADR-0038)
+	UnmanagedMaxLifetimeMs int64    `protobuf:"varint,14,opt,name=unmanaged_max_lifetime_ms,json=unmanagedMaxLifetimeMs,proto3" json:"unmanaged_max_lifetime_ms,omitempty"` // the gate of the unmanaged devices (plans/25); 0: off
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ListNodesResponse) Reset() {
@@ -3474,6 +3475,13 @@ func (x *ListNodesResponse) GetNodeRouting() bool {
 		return x.NodeRouting
 	}
 	return false
+}
+
+func (x *ListNodesResponse) GetUnmanagedMaxLifetimeMs() int64 {
+	if x != nil {
+		return x.UnmanagedMaxLifetimeMs
+	}
+	return 0
 }
 
 type VoterRecommendation struct {
@@ -4079,7 +4087,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x06Canary\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\"\x12\n" +
-	"\x10ListNodesRequest\"\xb9\x04\n" +
+	"\x10ListNodesRequest\"\xf4\x04\n" +
 	"\x11ListNodesResponse\x122\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x1c.magrathea.api.v1.ServerNodeR\x05nodes\x12)\n" +
 	"\x10manifest_version\x18\x02 \x01(\x04R\x0fmanifestVersion\x12!\n" +
@@ -4095,7 +4103,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	" \x01(\x03R\x15maxReplicaStalenessMs\x12!\n" +
 	"\fstaleness_ms\x18\v \x01(\x03R\vstalenessMs\x12'\n" +
 	"\x0fissue_anomalies\x18\f \x03(\tR\x0eissueAnomalies\x12!\n" +
-	"\fnode_routing\x18\r \x01(\bR\vnodeRouting\"G\n" +
+	"\fnode_routing\x18\r \x01(\bR\vnodeRouting\x129\n" +
+	"\x19unmanaged_max_lifetime_ms\x18\x0e \x01(\x03R\x16unmanagedMaxLifetimeMs\"G\n" +
 	"\x13VoterRecommendation\x12\x18\n" +
 	"\apromote\x18\x01 \x01(\tR\apromote\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x15\n" +

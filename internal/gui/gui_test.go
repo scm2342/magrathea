@@ -48,6 +48,7 @@ type fake struct {
 	methods      []string // auth.methods (default with webauthn)
 	recommend    bool
 	offlineRoot  bool // the network has an offline root (Advanced)
+	unmanaged    bool // Hosts has the unmanaged device router
 }
 
 func (f *fake) record(s string) {
@@ -476,14 +477,19 @@ func TestSafeNext(t *testing.T) {
 }
 
 func (f *fake) Hosts(context.Context) ([]*apiv1.Device, error) {
-	return []*apiv1.Device{
+	hosts := []*apiv1.Device{
 		{Id: "dev_laptop", Name: "laptop", Owner: "alice", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Ip4: "10.87.0.16",
 			OperationalNotAfterMs: f.now().Add(48 * time.Hour).UnixMilli()},
 		{Id: "dev_phone", Name: "phone", Owner: "bob", State: apiv1.DeviceState_DEVICE_STATE_PENDING, VerificationCode: "4711",
 			Groups: []string{"dev"}},
 		{Id: "nod_n1", Name: "n1", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, ServerNode: true, Groups: []string{"mg:node", "db"},
 			OperationalNotAfterMs: f.now().Add(2 * time.Hour).UnixMilli()},
-	}, nil
+	}
+	if f.unmanaged {
+		hosts = append(hosts, &apiv1.Device{Id: "dev_router", Name: "router", Owner: "alice",
+			State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, UnmanagedLifetimeMs: 30 * 24 * 3600_000})
+	}
+	return hosts, nil
 }
 
 func (f *fake) Users(context.Context) ([]*apiv1.User, error) {
