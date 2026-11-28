@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -31,13 +32,17 @@ func nodeNamed(t *testing.T, c *Client, name string) *apiv1.ServerNode {
 	return nil
 }
 
-// waitKeys waits until the node name has new keys in the manifest and no request, and its directory the old key.
+// waitKeys waits until the node name has new keys in the manifest and no request, and its directory the old key
+// and no next key: the node writes node-old.key first, and the rename of node-next.key to node.key ends the switch
+// (signer.SyncKeys; the check found node-old.key before the rename under load).
 func waitKeys(t *testing.T, c *Client, name, dir string) {
 	t.Helper()
 	deadline := time.Now().Add(120 * time.Second)
 	for time.Now().Before(deadline) {
 		n := nodeNamed(t, c, name)
-		if _, err := os.Stat(filepath.Join(dir, "keys", "node-old.key")); err == nil && !n.GetKeysRequested() {
+		_, errOld := os.Stat(filepath.Join(dir, "keys", "node-old.key"))
+		_, errNext := os.Stat(filepath.Join(dir, "keys", "node-next.key"))
+		if errOld == nil && errors.Is(errNext, os.ErrNotExist) && !n.GetKeysRequested() {
 			return
 		}
 		time.Sleep(300 * time.Millisecond)
