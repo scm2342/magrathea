@@ -62,7 +62,12 @@ func verifySession(ctx context.Context, a *apply, s *signv1.Signed, userID, devi
 		return err
 	}
 	if err := sign.VerifyAll(sign.PurposeSession, s, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}); err != nil {
-		return reject("session signature: %v", err)
+		// The change set of this entry rotated the keys of the node (F11c): its sessions are of the old key.
+		old := a.rotated[sess.GetIssuerNodeId()]
+		if old == nil || sign.VerifyAll(sign.PurposeSession, s, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519,
+			Key: old}) != nil {
+			return reject("session signature: %v", err)
+		}
 	}
 	switch {
 	case sess.GetVersion() != 1:

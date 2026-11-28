@@ -17,6 +17,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/nodejoin"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -316,15 +317,7 @@ func (c *Client) manifestChain(ctx context.Context) (*manifest.Chain, error) {
 // nextManifest returns the manifest after the current one, with the change edit: signed by the offline root
 // (necessary when the network has one), else without a signature (the voters sign it after the approvals).
 func (c *Client) nextManifest(ctx context.Context, root sign.Signer, edit func(*signv1.Manifest) error) (*signv1.Signed, error) {
-	chain, err := c.manifestChain(ctx)
-	if err != nil {
-		return nil, err
-	}
-	next := proto.Clone(chain.Current()).(*signv1.Manifest)
-	if err := edit(next); err != nil {
-		return nil, err
-	}
-	body, err := chain.Next(next)
+	chain, body, err := c.nextBody(ctx, edit)
 	if err != nil {
 		return nil, err
 	}
@@ -335,6 +328,58 @@ func (c *Client) nextManifest(ctx context.Context, root sign.Signer, edit func(*
 		return sign.Sign(sign.PurposeManifest, body, root)
 	}
 	return &signv1.Signed{Body: body}, nil // the voters sign it after the approvals (plans/23)
+}
+
+// RotateKeys asks the server node name for new keys (operation 45; F11c, ADR-0048). With an offline root and
+// proposed keys that wait, it signs them with the root instead (operation 46, with a new NodeCert). It reports
+// whether it signed.
+func (c *Client) RotateKeys(ctx context.Context, name string, root sign.Signer) (uint64, bool, error) {
+	nodes, err := c.Nodes(ctx)
+	if err != nil {
+		return 0, false, err
+	}
+	var node *apiv1.ServerNode
+	for _, n := range nodes.GetNodes() {
+		if n.GetName() == name {
+			node = n
+		}
+	}
+	if node == nil {
+		return 0, false, fmt.Errorf("admin: no server node %s", name)
+	}
+	if !nodes.GetOfflineRoot() || node.GetProposedKeys() == nil {
+		rev, err := c.Submit(ctx, Op(&raftv1.RequestNodeKeys{NodeId: node.GetId()}))
+		return rev, false, err
+	}
+	if root == nil {
+		return 0, false, errors.New("admin: the new keys wait for the signature of the offline root: give its key (-root-key)")
+	}
+	k := &signv1.NodeKeys{}
+	if err := proto.Unmarshal(node.GetProposedKeys().GetBody(), k); err != nil {
+		return 0, false, err
+	}
+	fp, err := hex.DecodeString(nodes.GetFingerprint())
+	if err != nil {
+		return 0, false, err
+	}
+	_, body, err := c.nextBody(ctx, func(next *signv1.Manifest) error {
+		manifest.KeysEdit(node.GetId(), k.GetApiPubkey(), k.GetTlsSpkiHash(), k.GetVotePubkey())(next)
+		return nil
+	})
+	if err != nil {
+		return 0, false, err
+	}
+	// The manifest and the NodeCert in one batch: a detached root needs one request (ADR-0044).
+	ncBody, err := joindesc.NodeCertBody(node.GetId(), k.GetApiPubkey(), fp, time.UnixMilli(node.GetCaNotAfterMs()))
+	if err != nil {
+		return 0, false, err
+	}
+	signed, err := sign.SignBodies(root, []sign.Purpose{sign.PurposeManifest, sign.PurposeNodeCert}, [][]byte{body, ncBody})
+	if err != nil {
+		return 0, false, err
+	}
+	rev, err := c.Submit(ctx, Op(&raftv1.ApproveNodeKeys{NodeId: node.GetId(), Manifest: signed[0], NodeCert: signed[1]}))
+	return rev, true, err
 }
 
 // RotateCA signs the proposed new CA of the server node name with the offline root (ADR-0047; operation 44
@@ -368,6 +413,20 @@ func (c *Client) RotateCA(ctx context.Context, name string, root sign.Signer) (u
 		return 0, err
 	}
 	return c.Submit(ctx, Op(&raftv1.ApproveCARotation{NodeId: id, Manifest: m}))
+}
+
+// nextBody returns the chain and the body of the manifest after the current one with the edit (not signed).
+func (c *Client) nextBody(ctx context.Context, edit func(*signv1.Manifest) error) (*manifest.Chain, []byte, error) {
+	chain, err := c.manifestChain(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	next := proto.Clone(chain.Current()).(*signv1.Manifest)
+	if err := edit(next); err != nil {
+		return nil, nil, err
+	}
+	body, err := chain.Next(next)
+	return chain, body, err
 }
 
 // submitNodeOp submits a change set with one node operation, and waits up to one minute for the signatures of the

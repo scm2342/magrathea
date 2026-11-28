@@ -128,6 +128,9 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 			n.GetId()).Scan(&n.ProposedCa); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
+		if err := s.nodeKeysInfo(ctx, n); err != nil {
+			return nil, err
+		}
 		if n.Groups, err = column(ctx, s.cfg.State, `SELECT g.name FROM node_groups ng JOIN groups g ON g.id = ng.group_id
 			WHERE ng.node_id = ? AND g.deleted_ms IS NULL ORDER BY g.name`, n.GetId()); err != nil {
 			return nil, err
@@ -185,6 +188,7 @@ func (s *Server) voterInfo(ctx context.Context, resp *apiv1.ListNodesResponse) e
 			return err
 		}
 		resp.Warnings = append(resp.Warnings, caRotationWarnings(waiting, len(m.GetRootPubkey()) > 0)...)
+		resp.Warnings = append(resp.Warnings, keysWarnings(resp.GetNodes(), len(m.GetRootPubkey()) > 0, s.cfg.Now())...)
 	}
 	// A name of a device and of a node from before the check of plan 26 (check/host-names): both are
 	// <name>.<zone> in the DNS, and explain selects the device.

@@ -130,10 +130,15 @@ func acceptNodeKeys(ctx context.Context, a *apply, netID, node string, version u
 		return err
 	}
 	bodyHash := sha256.Sum256(signed.GetBody())
-	var oldPin []byte
-	if err := a.tx.QueryRowContext(ctx, `SELECT tls_spki_hash FROM nodes WHERE id = ?`, node).Scan(&oldPin); err != nil {
+	var oldPin, oldKey []byte
+	if err := a.tx.QueryRowContext(ctx, `SELECT tls_spki_hash, api_pubkey FROM nodes WHERE id = ?`, node).Scan(&oldPin,
+		&oldKey); err != nil {
 		return err
 	}
+	if a.rotated == nil {
+		a.rotated = map[string][]byte{}
+	}
+	a.rotated[node] = oldKey
 	stmts := []stmt{
 		{`INSERT INTO manifests VALUES (?, ?, ?, ?)`, []any{netID, version, raw, bodyHash[:]}},
 		{`UPDATE nodes SET api_pubkey = ?, tls_spki_hash = ? WHERE id = ?`, []any{k.GetApiPubkey(), k.GetTlsSpkiHash(), node}},
@@ -295,7 +300,7 @@ func (c *changeSet) approveNodeKeys(ctx context.Context, o *raftv1.ApproveNodeKe
 	}
 	nc := &signv1.NodeCert{}
 	if err := proto.Unmarshal(o.GetNodeCert().GetBody(), nc); err != nil || nc.GetNodeId() != o.GetNodeId() ||
-		!bytes.Equal(nc.GetNodePubkey(), k.GetApiPubkey()) || !bytes.Equal(nc.GetNetworkFingerprint(), c.cfg.NetworkFingerprint) ||
+		!bytes.Equal(nc.GetNodePubkey(), k.GetApiPubkey()) || !bytes.Equal(nc.GetNetworkFingerprint(), manifest.Fingerprint(chain.Signed(0)[0])) ||
 		sign.VerifyAll(sign.PurposeNodeCert, o.GetNodeCert(), sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519,
 			Key: root}) != nil {
 		return reject("the NodeCert of the root is not for the new node key of node %s", o.GetNodeId())

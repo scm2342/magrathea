@@ -333,6 +333,11 @@ message ServerNode {
   int64 ca_not_after_ms = 12;
   int64 next_ca_not_after_ms = 13;
   bytes proposed_ca = 14;
+  // The node keys (F11c, ADR-0048): the time of the current keys, whether an admin asked for new ones, and the
+  // proposed new keys (sign.v1.Signed NodeKeys) that wait for the signatures.
+  int64 keys_since_ms = 15;
+  bool keys_requested = 16;
+  magrathea.sign.v1.Signed proposed_keys = 17;
 }
 
 message RevokeDeviceLocalRequest {

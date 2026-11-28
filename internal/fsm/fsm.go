@@ -94,6 +94,9 @@ type apply struct {
 	// (seal.go).
 	sealed bool
 	hwm    int64
+	// rotated: the node keys before a rotation in this entry (F11c): the sessions of the approvals of the change
+	// set that rotates them were signed with them.
+	rotated map[string][]byte
 }
 
 // commands lists the command versions that this binary knows.

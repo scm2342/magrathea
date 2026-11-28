@@ -52,6 +52,9 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       add a server node (critical; the request comes from magrathea server prepare-join)
   node promote|demote|remove [-root-key <file> | -root-detached] <name>
   node rotate-ca [-root-key <file> | -root-detached] <name>
+  node rotate-keys [-root-key <file> | -root-detached] <name>
+                                      new keys of a node (ADR-0048; high); with an offline root, again with the
+                                      root to sign the proposed keys
                                       sign the new CA of a node with the offline root (ADR-0047; high)
                                       make a node a voter or a non-voter, or remove it (critical)
   node credentials <name> on|off      a credential node checks logins (critical; off: a new credential key)
@@ -221,6 +224,7 @@ func adminLeaves() []adminLeaf {
 		{path: "node demote", setup: adminNodePromote},
 		{path: "node remove", setup: adminNodePromote},
 		{path: "node rotate-ca", setup: adminNodePromote},
+		{path: "node rotate-keys", setup: adminNodePromote},
 		{path: "node groups", setup: adminNodeGroups},
 		{path: "node strict-outbound", setup: adminNodeStrictOutbound},
 		{path: "node routing", setup: adminNodeRouting, words: onOff},
@@ -960,6 +964,14 @@ func adminNodeList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 				if len(n.GetProposedCa()) > 0 {
 					ca += ", a new CA waits for signatures"
 				}
+				// The node keys (F11c).
+				ca += ", keys from " + msDate(n.GetKeysSinceMs())
+				switch {
+				case n.GetProposedKeys() != nil:
+					ca += ", new keys wait for signatures"
+				case n.GetKeysRequested():
+					ca += ", new keys requested"
+				}
 				fmt.Fprintf(stdout, "%-12s %-9s raft %-9s %-15s %-10s %-11s %-7s %s  groups %s%s  %s\n", n.GetName(), n.GetRole(),
 					n.GetRaft(), n.GetIp4(), version, creds, leader, strings.Join(n.GetApiEndpoints(), " "), dashList(n.GetGroups()),
 					strict, ca)
@@ -1092,8 +1104,16 @@ func adminNodePromote(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 				return applied(c.SetNodeRole(ctx, fs.Arg(0), "nonvoter", root))
 			case "rotate-ca":
 				return applied(c.RotateCA(ctx, fs.Arg(0), root))
+			case "rotate-keys":
+				rev, signed, err := c.RotateKeys(ctx, fs.Arg(0), root)
+				if err == nil && !signed {
+					fmt.Fprintln(stdout, "The node makes new keys and proposes them. With an offline root, run the command "+
+						"again with the root key when node list shows that they wait.")
+				}
+				return applied(rev, err)
 			}
 			err := applied(c.RemoveNode(ctx, fs.Arg(0), root))
+
 			if err == nil {
 				fmt.Fprintln(stdout, "Stop the removed node and remove its data directory. Devices with a certificate of its CA "+
 					"renew at another node.")

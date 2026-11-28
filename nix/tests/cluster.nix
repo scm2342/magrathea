@@ -213,6 +213,22 @@ in
             assert web_issuer() in nexts, (web_issuer(), nexts)
             show("node list after the rotation", node_list())
 
+        with subtest("node keys (F11c, ADR-0048): the root signs the new keys of n3; the cluster works on"):
+            login(step_up=True)
+            show("rotate-keys", laptop.succeed(as_alice("magrathea admin -yes node rotate-keys n3")))
+            laptop.wait_until_succeeds(as_alice("magrathea admin node list") + " | grep '^n3 .*new keys wait for signatures'",
+                                       timeout=120)
+            login(step_up=True)
+            laptop.succeed(as_alice(
+                "magrathea admin -yes node rotate-keys -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass n3"))
+            n3.wait_until_succeeds("test -f /var/lib/magrathea-server/keys/node-old.key", timeout=120)
+            n3.wait_until_succeeds("journalctl -u magrathea-server --no-pager | grep -q 'starts again with its new keys'",
+                                   timeout=60)
+            login()  # the sessions of the old key of n3 end
+            laptop.wait_until_succeeds(as_alice("magrathea admin node list") + " | grep -E '^n3 +voter +raft voter'", timeout=180)
+            laptop.wait_until_succeeds(as_alice("magrathea admin group create after-key-rotation"), timeout=120)
+            show("node list after the key rotation", node_list())
+
         with subtest("web uses the other nodes when n1 is down"):
             stop_node(n1)
             before = cert_of(web)

@@ -220,6 +220,26 @@ then remove the old one (refer to [Add a node](#add-a-node) and [Voters](#voters
 An unmanaged device (a plain Nebula, refer to [unmanaged clients](unmanaged-clients.md)) gets the new CA only with its
 next renewal (`unmanaged renew`); its maximum lifetime is part of the overlap.
 
+## The keys of a node
+
+A server node has two keys (ADR-0048): the node key (its identity: the TLS pin, the signatures of its commands, its
+sessions and its join descriptors) and the vote key (only its votes on the cluster manifest). From release 0.14,
+the node key signs a new TLS key each day; the clients still pin the node key. A node from before release 0.14
+has no vote key until a rotation.
+
+Rotate the keys of a node after a suspected compromise, or when `node list` warns that they are older than 2 years
+(risk high):
+
+```sh
+magrathea admin node rotate-keys n2                        # the node makes new keys and proposes them
+magrathea admin node rotate-keys -root-detached n2         # only with an offline root: sign the proposed keys
+```
+
+Without an offline root, the voters sign the new keys automatically. With an offline root, `node list` shows "new
+keys wait for signatures" until the root signs. Then the node starts again with the new keys. For 30 days, it also
+shows its old TLS identity, so that the devices with the old pin connect and get the new manifest. The sessions
+that the node issued end: log in again (`magrathea login`).
+
 ## Certificate checks
 
 Each node checks the certificates of the other nodes: their groups and lifetimes against the state, and the

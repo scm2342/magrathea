@@ -293,6 +293,9 @@ type runtime struct {
 	// The export of the audit events of this node (F22): syslog (a flag of the node) and the OTLP endpoint.
 	auditSyslog *auditexport.Syslog
 	auditOTLP   *auditexport.OTLP
+	// The rotation of the node keys (F11c): the time of the last refused proposal, and the start again.
+	keysProposedAt time.Time
+	restart        func()
 	// The rotation of the CA of this node (ADR-0047): the time of the last proposal, and the test options.
 	caProposedAt time.Time
 	caOpts       caOptions
@@ -639,6 +642,26 @@ const spanRingSize = 2000
 
 // RunWith runs the node until ctx ends.
 func RunWith(ctx context.Context, dir string, o RunOptions) error {
+	// OnLeader once, also after a start again with new keys (F11c).
+	if f := o.OnLeader; f != nil {
+		var once sync.Once
+		o.OnLeader = func() { once.Do(f) }
+	}
+	for {
+		err := runOnce(ctx, dir, o)
+		if !errors.Is(err, errRestart) || ctx.Err() != nil {
+			return err
+		}
+		if o.Logger != nil {
+			o.Logger.Info("the node starts again with its new keys")
+		}
+	}
+}
+
+func runOnce(ctx context.Context, dir string, o RunOptions) error {
+	outer := ctx // the requests end with a stop, not with a start again (they finish within the shutdown)
+	ctx, restart := context.WithCancelCause(ctx)
+	defer restart(nil)
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}
@@ -662,7 +685,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	}
 	// The TLS identity (ADR-0048): short-lived TLS keys for the clients that check the chain; the self-signed
 	// certificate of the node key for older clients and as the client certificate between the nodes.
-	identity := &tlspin.Identity{Key: nodeKey, Name: cfg.NodeID}
+	identity := &tlspin.Identity{Key: nodeKey, Name: cfg.NodeID, Previous: previousKey(dir, time.Now())}
 	cert, err := identity.Legacy()
 	if err != nil {
 		return err
@@ -691,6 +714,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	rt.srv.SetTelemetry(reg, ring, spans, tp)
 	rt.export = export
 	rt.caOpts = caOptions{rotateBefore: o.CARotateBefore, lifetime: o.CALifetime}
+	rt.restart = func() { restart(errRestart) }
 	defer rt.close()
 	if o.AuditSyslog != "" {
 		host, _ := os.Hostname()
@@ -772,7 +796,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	// The requests end with ctx: a long-poll does not delay the stop. The mux did the TLS handshake (HTTP/2 by ALPN).
 	hs := &http.Server{Addr: cfg.Listen, Handler: rt.srv.Handler(), TLSConfig: identity.ServerConfig(),
 		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second,
-		BaseContext: func(net.Listener) context.Context { return ctx }}
+		BaseContext: func(net.Listener) context.Context { return outer }}
 	errc := make(chan error, 1)
 	go func() { errc <- mux.ServeHTTP(hs) }()
 	reported := make(chan struct{}) // the version report is in the state: the node accepts the features
@@ -851,6 +875,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 		// The rotation of the CA of this node, and the signatures of the rotations of other nodes (ADR-0047).
 		cctx, ccancel := context.WithTimeout(ctx, 30*time.Second)
 		rt.caRound(cctx)
+		rt.keysRound(cctx)
 		ccancel()
 		// The signature round (plans/23): this node signs the manifests of approved change sets as a voter.
 		sctx, scancel := context.WithTimeout(ctx, 10*time.Second)
@@ -866,6 +891,9 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 			if err := hs.Shutdown(sctx); err != nil {
 				log.Warn("connections closed at the stop", "error", err)
 				hs.Close()
+			}
+			if errors.Is(context.Cause(ctx), errRestart) {
+				return errRestart
 			}
 			return nil
 		case err := <-errc:
@@ -998,6 +1026,16 @@ func (p *nodePeers) NodeOfPin(pin []byte) (string, bool) {
 		if bytes.Equal(n.GetTlsSpkiHash(), pin) {
 			return n.GetId(), true
 		}
+	}
+	// The pin of a node before the rotation of its keys, during the overlap (F11c): its client certificate.
+	p.mu.Lock()
+	db := p.db
+	p.mu.Unlock()
+	var id string
+	if db != nil && db.QueryRow(`SELECT k.node_id FROM node_keys k JOIN nodes n ON n.id = k.node_id
+		WHERE k.prev_tls_spki_hash = ? AND k.rotated_ms > ? AND n.state = 'active'`, pin,
+		time.Now().Add(-server.KeyOverlap).UnixMilli()).Scan(&id) == nil {
+		return id, true
 	}
 	return "", false
 }
