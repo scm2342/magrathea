@@ -34,7 +34,10 @@ in
         services.magrathea.agent.users = [ "alice" ];
         services.magrathea.agent.settingsUsers = [ "alice" ]; # magrathea exit use
         users.users.alice.isNormalUser = true;
-        environment.systemPackages = [ pkgs.oath-toolkit ];
+        environment.systemPackages = [
+          pkgs.oath-toolkit
+          pkgs.nftables # the kill switch
+        ];
       };
     phone = {
       imports = [ common ];
@@ -216,6 +219,18 @@ in
             alice("exit use home")
             laptop.wait_until_succeeds(web_get, timeout=60)
             laptop.succeed(nas_get)
+
+        with subtest("a fixed listen port (question 167) with the kill switch: the tunnels and the full tunnel work"):
+            login(step_up=True)
+            alice("admin -yes exit offer -group remote -mode required -exits home")
+            alice("admin -yes setting set -device laptop listen.port 4243")
+            alice("admin -yes setting set -device laptop listen.advertise 192.0.2.7:4243")
+            laptop.wait_until_succeeds("ss -ulpn | grep -q ':4243 '", timeout=90)
+            laptop.succeed("grep -q '192.0.2.7:4243' /var/lib/magrathea/current/nebula.yml")
+            laptop.wait_until_succeeds("nft list table inet magrathea | grep -q 'chain output'", timeout=60)
+            laptop.wait_until_succeeds(web_get, timeout=90)
+            laptop.succeed(nas_get)
+            show("laptop listen", laptop.succeed("ss -ulpn | grep 4243; nft list table inet magrathea"))
     except Exception:
         diagnose()
         raise

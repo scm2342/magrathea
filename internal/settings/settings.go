@@ -6,6 +6,7 @@ package settings
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -124,6 +125,31 @@ func selection(raw string) (string, error) {
 	return strconv.Quote(s), nil
 }
 
+func port(raw string) (string, error) {
+	n, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || n < 0 || n > 65535 {
+		return "", fmt.Errorf("a number from 0 to 65535")
+	}
+	return strconv.Itoa(n), nil
+}
+
+// endpointItem is host:port: an address or a DNS name, and a port from 1 to 65535.
+func endpointItem(s string) (string, error) {
+	host, p, err := net.SplitHostPort(s)
+	n, perr := strconv.Atoi(p)
+	if err != nil || perr != nil || n < 1 || n > 65535 || host == "" {
+		return "", fmt.Errorf("host:port")
+	}
+	if a, err := addrItem(host); err == nil {
+		return net.JoinHostPort(a, p), nil
+	}
+	h, err := nameItem(host)
+	if err != nil {
+		return "", fmt.Errorf("host:port")
+	}
+	return net.JoinHostPort(h, p), nil
+}
+
 func mtu(raw string) (string, error) {
 	n, err := strconv.Atoi(strings.TrimSpace(raw))
 	if err != nil || n < 1280 || n > 9000 {
@@ -148,6 +174,10 @@ var Catalogue = []Def{
 		Doc: "the offered exit nodes (the admin)"},
 	{Key: "exit.selection", Default: `"default"`, Rule: Simple, check: selection,
 		Doc: "the exit node in use: default (of the mode), off, or a name"},
+	{Key: "listen.advertise", Default: `[]`, Rule: Locked, AdminOnly: true, check: list(4, false, endpointItem),
+		Doc: "the public addresses of this device (a port forward to listen.port), for the lighthouses (the admin)"},
+	{Key: "listen.port", Default: `0`, Rule: Locked, AdminOnly: true, check: port,
+		Doc: "the UDP port of Nebula on this device; 0: random (the admin; a port forward needs a fixed one)"},
 	{Key: "log.level", Default: `"info"`, Rule: Simple, check: oneOf("error", "warning", "info", "debug"), Doc: "the log level of Nebula"},
 	{Key: "relay.use", Default: `"on"`, Rule: Advanced, check: oneOf("on", "off"),
 		Doc: "off: this device does not use the relays of the network, and others do not reach it through them"},

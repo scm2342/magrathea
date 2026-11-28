@@ -14,8 +14,18 @@ magrathea admin setting clear -group remote tun.mtu
 - Settings: `exit.selection`, `exit.kill_switch`, `exit.local_network`, `exit.mode` and `exit.nodes` (the exit
   offers are this layer), `routes.unused`, `routes.excluded`, `routes.additional`, `tun.mtu`, `log.level`,
   `dns.mode`, `dns.servers`, `dns.search`; from release 0.15 `relay.use` (`off`: the device does not use the
-  relays, refer to [server nodes](server-nodes.md#relays)) and `routes.forced` (routes through the overlay also
-  on a local network with the same prefix, refer to [Routing](routing.md#subnet-gateways)).
+  relays, refer to [server nodes](server-nodes.md#relays)), `routes.forced` (routes through the overlay also on
+  a local network with the same prefix, refer to [Routing](routing.md#subnet-gateways)), and `listen.port` and
+  `listen.advertise` (refer to the next item).
+- `listen.port` and `listen.advertise` (from release 0.15; only the admin; risk medium, locked: high): a device
+  behind a port forward of its router (for example a home server). `listen.port` is the UDP port of Nebula on the
+  device (default `0`: random); `listen.advertise` is the public address with the port of the forward (a list of
+  `host:port`), which the device reports to the lighthouses. Example:
+  `magrathea admin setting set -device homeserver listen.port 4243` and
+  `magrathea admin setting set -device homeserver listen.advertise home.example.org:4243`. On Linux, Nebula starts
+  again when the port changes (some seconds without tunnels); on Android, the new port applies at the next start of
+  the VPN. Open the port in the firewall of the host. The kill switch and the full tunnel work with a fixed port
+  (VM test `gateway-exit`).
 - `dns.mode full` (with `dns.servers`): systemd-resolved sends all names to the stub resolver of the agent; it
   answers the overlay zone and sends the other names to these servers. Write a policy rule that lets the devices
   reach the servers (udp/53, tcp/53); the review warns when it is missing. In the mode `split`, `dns.search` can

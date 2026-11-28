@@ -74,7 +74,13 @@ Release 0.15 closes them; the admin functions in the web GUI move to 0.16, the f
   a local network with the same prefix. The client setting `routes.forced` (route names, rule `advanced`) leaves
   a route without the metric (Nebula replaces the local route). Small decisions: the metric 30000 (above dhcpcd
   and NetworkManager), the name `routes.forced`. Not done: the Android app (its VPN service has the routes).
-- [ ] 167 the listen port.
+- [x] 167 the listen port. Done: the client settings `listen.port` (0 to 65535) and `listen.advertise` (up to 4
+  `host:port`, Nebula `lighthouse.advertise_addrs`), both admin only (the rule `locked`); the agent puts them into
+  the local part of `nebula.yml`. Nebula applies `listen.port` only at its start: `magrathea nebula` stops after a
+  reload that changes it, and systemd (`Restart=always`) or `magrathea up` starts it again; on Android, at the next
+  start of the VPN. The kill switch allows the Nebula traffic by its mark, not by its port; the VM test
+  `gateway-exit` has a device with a fixed port, the kill switch and the full tunnel. Small decision: the name
+  `listen.advertise`.
 - [ ] 170 the DNS with an exit node (Linux and Android).
 - [ ] 171 the declarative join (NixOS module, `magrathea install`).
 - [ ] 172 the change of the endpoints of a server node.

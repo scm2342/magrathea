@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/scm2342/magrathea/internal/gateway"
@@ -78,6 +79,24 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved boo
 		}
 	})
 
+	// Keys that Nebula applies only at its start (plan 31, question 167: listen.port behind a port forward): after a
+	// reload that changes one, Nebula stops; systemd (Restart=always) or magrathea up starts it again.
+	var restartCtrl atomic.Pointer[nebula.Control]
+	c.RegisterReloadCallback(func(c *config.C, _ *config.Reload) {
+		for _, k := range restartKeys {
+			if c.HasChanged(k) {
+				l.Warn("a key that needs a restart changed: Nebula stops and starts again", "key", k)
+				go func() {
+					time.Sleep(time.Second) // after the answer to the reload
+					if ctrl := restartCtrl.Load(); ctrl != nil {
+						ctrl.Stop()
+					}
+				}()
+				return
+			}
+		}
+	})
+
 	ctrl, err := nebula.Main(c, configTest, build, l, nil)
 	if err != nil {
 		util.LogWithContextIfNeeded("Failed to start", err, l)
@@ -90,6 +109,7 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved boo
 		util.LogWithContextIfNeeded("Error while running", err, l)
 		return 1
 	}
+	restartCtrl.Store(ctrl)
 	local := localapi.Wire(ctrl.Context(), l, c, ctrl.Commands(), ctrl.InfoHandler())
 	if setResolved {
 		// The overlay DNS (plans/21, question 86): after the interface is up, and again after each change.
@@ -112,6 +132,9 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved boo
 	l.Info("Goodbye")
 	return 0
 }
+
+// restartKeys are the keys of the Nebula configuration of Magrathea that apply only at the start of Nebula.
+var restartKeys = []string{"listen.port"}
 
 // tunnels is the view of the gateway keeper on Nebula: the tunnel to the exit node (plans/24).
 type tunnels struct{ c *nebula.Control }

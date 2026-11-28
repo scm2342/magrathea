@@ -32,6 +32,11 @@ func TestCheck(t *testing.T) {
 		{"tun.mtu", `100`, "", "1280 to 9000"},
 		{"exit.selection", `"eu-1"`, `"eu-1"`, ""},
 		{"exit.selection", `"EU 1"`, "", "default, off"},
+		{"listen.port", `4243`, `4243`, ""},
+		{"listen.port", `70000`, "", "0 to 65535"},
+		{"listen.advertise", `["203.0.113.7:4243", "Home.Example.org:4243"]`, `["203.0.113.7:4243","home.example.org:4243"]`, ""},
+		{"listen.advertise", `["203.0.113.7"]`, "", "host:port"},
+		{"listen.advertise", `["203.0.113.7:0"]`, "", "host:port"},
 	} {
 		got, err := Lookup(c.key).Check(c.in)
 		if c.err != "" {

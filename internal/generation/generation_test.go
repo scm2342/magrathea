@@ -199,3 +199,22 @@ func TestCompleteRouteMetric(t *testing.T) {
 		t.Errorf("routes missing: %v\n%s", want, out)
 	}
 }
+
+// TestCompleteListen (plan 31, question 167): a fixed listen port and the advertised addresses of a device behind a
+// port forward.
+func TestCompleteListen(t *testing.T) {
+	server := []byte("listen:\n  host: '[::]'\n  port: 0\nlighthouse:\n  am_lighthouse: false\n")
+	out, err := Complete(server, Local{CA: "/c", Cert: "/h", Key: "/k", ControlSocket: "/s", ListenPort: 4243,
+		Advertise: []string{"203.0.113.7:4243"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"port: 4243", "advertise_addrs:\n        - 203.0.113.7:4243"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("without %q:\n%s", want, out)
+		}
+	}
+	if out, _ := Complete(server, Local{CA: "/c"}); strings.Contains(string(out), "advertise") || !strings.Contains(string(out), "port: 0") {
+		t.Errorf("without the settings:\n%s", out)
+	}
+}

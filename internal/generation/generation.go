@@ -258,6 +258,10 @@ type Local struct {
 	Additional   []Route
 	// NoRelays: the client setting relay.use off (ADR-0051): no relays of the server, and use_relays false.
 	NoRelays bool
+	// ListenPort and Advertise: the client settings listen.port and listen.advertise (plan 31, question 167): a
+	// fixed UDP port behind a port forward, and its public addresses for the lighthouses. 0, nil: none.
+	ListenPort int
+	Advertise  []string
 	// Forced are the networks of the routes in the client setting routes.forced (plan 31, question 169): without
 	// the metric RouteMetric, so that they replace a local route of the same network.
 	Forced []string
@@ -308,6 +312,12 @@ func Complete(serverYAML []byte, l Local) ([]byte, error) {
 	}
 	if l.MTU > 0 {
 		section("tun")["mtu"] = l.MTU
+	}
+	if l.ListenPort > 0 {
+		section("listen")["port"] = l.ListenPort
+	}
+	if len(l.Advertise) > 0 {
+		section("lighthouse")["advertise_addrs"] = l.Advertise
 	}
 	if l.NoRelays {
 		relay := section("relay")
