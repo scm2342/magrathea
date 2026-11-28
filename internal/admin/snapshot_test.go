@@ -31,7 +31,11 @@ func TestJoinBySnapshot(t *testing.T) {
 	tune := func(c *raft.Config) {
 		c.SnapshotThreshold, c.SnapshotInterval, c.TrailingLogs = 4, 200*time.Millisecond, 0
 	}
-	first := ownerNodeOpts(t, nil, func(o *servernode.RunOptions) { o.CheckpointEvery, o.RaftTune = every, tune })
+	// Small segments of the log: raft-wal removes compacted entries only with a whole segment; with one large
+	// segment, n1 could still send its whole log instead of the snapshot.
+	first := ownerNodeOpts(t, nil, func(o *servernode.RunOptions) {
+		o.CheckpointEvery, o.RaftTune, o.RaftSegmentSize = every, tune, 4096
+	})
 	alice := first.c
 	ctx := context.Background()
 	setupLogin(t, alice, "alice")

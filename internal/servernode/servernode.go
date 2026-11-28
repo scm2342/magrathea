@@ -94,6 +94,8 @@ type InitOptions struct {
 	Network server.NetworkParams
 	NodeConfig
 	Logger *slog.Logger
+	// RaftSegmentSize is for tests only (RunOptions.RaftSegmentSize): init makes the first segment of the log.
+	RaftSegmentSize int
 }
 
 // InitResult is the output of `server init`.
@@ -152,7 +154,11 @@ func Init(ctx context.Context, o InitOptions) (*InitResult, error) {
 		return nil, err
 	}
 
-	rt, err := open(ctx, o.Dir, o.NodeConfig, true, o.Logger, nil, nil)
+	var nw *network
+	if o.RaftSegmentSize > 0 {
+		nw = &network{segmentSize: o.RaftSegmentSize}
+	}
+	rt, err := open(ctx, o.Dir, o.NodeConfig, true, o.Logger, nil, nw)
 	if err != nil {
 		return nil, err
 	}
@@ -309,6 +315,7 @@ type network struct {
 
 	checkpointEvery uint64             // RunOptions.CheckpointEvery
 	tune            func(*raft.Config) // RunOptions.RaftTune
+	segmentSize     int                // RunOptions.RaftSegmentSize
 	caOverlap       time.Duration      // RunOptions.CAOverlap
 	keys            signer.Keys        // the keys of the node, opened by RunWith
 }
@@ -408,6 +415,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 		rc.Transport, rc.Forward = nw.trans, nw.forward
 		rc.CheckSnapshot = checkSnapshot(fp, cfg.NodeID, state, rt.attest, nw.cert, cfg.APIPort)
 		rc.Tune = nw.tune
+		rc.SegmentSize = nw.segmentSize
 	}
 	rt.raft, err = raftnode.Open(ctx, rc)
 	if err != nil {
@@ -584,6 +592,8 @@ type RunOptions struct {
 	// nodes of a cluster need the same value; 0: 1024) and a change of the Raft configuration.
 	CheckpointEvery uint64
 	RaftTune        func(*raft.Config)
+	// RaftSegmentSize is for tests only: the size of the segments of the Raft log (raftnode.Config.SegmentSize).
+	RaftSegmentSize int
 	// CARotateBefore, CALifetime and CAOverlap are for tests only: the rotation of the CA of the node (ADR-0047)
 	// before the end of its newest CA (0: 180 days), the lifetime of a new CA (0: 2 years) and L (0: the largest
 	// lifetime of a certificate).
@@ -663,7 +673,7 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	dialer := &cluster.Dialer{Cert: cert, Peers: peers}
 	trans := raft.NewNetworkTransportWithConfig(&raft.NetworkTransportConfig{Stream: mux.StreamLayer(dialer), MaxPool: 3,
 		Timeout: 10 * time.Second, ServerAddressProvider: cluster.IDProvider{}})
-	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, keys: keys, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune, caOverlap: o.CAOverlap,
+	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, keys: keys, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune, segmentSize: o.RaftSegmentSize, caOverlap: o.CAOverlap,
 		forward: func(ctx context.Context, leader string, entry []byte) (fsm.Result, error) {
 			r, err := dialer.Forward(ctx, leader, entry)
 			if err == nil && r.Error != "" {

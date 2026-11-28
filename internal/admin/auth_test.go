@@ -72,7 +72,11 @@ func ownerNodeOpts(t *testing.T, root sign.Signer, edit func(*servernode.RunOpti
 	addr := l.Addr().String()
 	l.Close()
 	dir := t.TempDir()
-	res, err := servernode.Init(context.Background(), servernode.InitOptions{Dir: dir, Logger: quiet,
+	var opts servernode.RunOptions
+	if edit != nil {
+		edit(&opts) // the size of the log segments: init makes the first one
+	}
+	res, err := servernode.Init(context.Background(), servernode.InitOptions{Dir: dir, Logger: quiet, RaftSegmentSize: opts.RaftSegmentSize,
 		Network: server.NetworkParams{Name: "home", NodeName: "n1", OwnerLogin: "alice", Endpoints: []string{"192.0.2.1:4242"},
 			Cidr4: netip.MustParsePrefix("10.87.0.0/16"), Root: root},
 		NodeConfig: servernode.NodeConfig{Listen: addr, APIEndpoints: []string{"https://" + addr}, VoterUnreachableLimit: "4s",

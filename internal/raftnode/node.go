@@ -50,6 +50,9 @@ type Config struct {
 	LogOutput io.Writer
 	// Tune changes the Raft configuration (tests use shorter timeouts). Optional.
 	Tune func(*raft.Config)
+	// SegmentSize is the size of the segments of the log (raft-wal; 0: 64 MiB). Tests only: raft-wal removes
+	// compacted entries only with a whole segment, so a test that needs a removed entry uses small segments.
+	SegmentSize int
 	// Transport is the network between the nodes (plans/23: internal/cluster); nil: in memory (one node).
 	Transport raft.Transport
 	// Forward sends an entry to the leader on another node and returns its result (plans/23); nil: no forwarding.
@@ -88,7 +91,13 @@ func Open(ctx context.Context, cfg Config) (*Node, error) {
 			return nil, err
 		}
 	}
-	w, err := wal.Open(filepath.Join(base, "wal"))
+	var w *wal.WAL
+	var err error
+	if cfg.SegmentSize > 0 {
+		w, err = wal.Open(filepath.Join(base, "wal"), wal.WithSegmentSize(cfg.SegmentSize))
+	} else {
+		w, err = wal.Open(filepath.Join(base, "wal"))
+	}
 	if err != nil {
 		return nil, fmt.Errorf("raftnode: raft-wal: %w", err)
 	}
