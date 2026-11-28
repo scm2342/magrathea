@@ -15,6 +15,9 @@ buildGoModule {
     fileset = lib.fileset.unions [
       ../go.mod
       ../go.sum
+      ../docs.go # the user documentation in the binary (plans/22)
+      ../README.md
+      ../doc
       ../cmd
       ../gen
       ../internal

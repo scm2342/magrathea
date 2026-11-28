@@ -2,6 +2,10 @@
 
 > Magrathea is early software without guarantees. Read the [status](../README.md#status) before you use it.
 
+The binary has this documentation too (from release 0.14): `magrathea docs` lists the pages, `magrathea docs
+<page>` shows one (for example `magrathea docs admin/policy`), and `magrathea docs -out <dir>` writes all of them as
+Markdown files.
+
 The documentation has three parts: the general part for everyone, the guide for admins (the people who operate
 the network), and the guide for users (the people who use a device in the network).
 

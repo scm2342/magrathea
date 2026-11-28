@@ -92,7 +92,7 @@ the own user in the mode `approval`.
   lines that made them. A new RPC `ExplainReachability` in the admin API, with the read roles.
 - The effects of a policy draft: `PreviewChangeSet` with `SetPolicy`, as the review of the CLI.
 
-## The documentation for the AI tool (release 0.14, decision of the user, 2026-11-27)
+## The documentation for the AI tool (release 0.14, decision of the user, 2026-11-27; done)
 
 The AI tool proposes better changes when it knows the policy language, the risk classes, the roles and the
 behavior of the network. Thus `magrathea mcp` gives it the user documentation (`doc/`; not `plans/` and `adr/`):

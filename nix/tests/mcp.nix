@@ -166,6 +166,9 @@ in
             text, err = result(answers[2])
             show("explain before", text)
             assert not err and '"allowed":false' in text, text
+            # The user documentation of the binary (plans/22).
+            text, err = result(mcp([["read_documentation", {"page": "admin/policy"}]])[0])
+            assert not err and "allow from" in text, text[:300]
 
         with subtest("proposals: nothing changes until Alice approves"):
             answers = mcp([["propose_policy", {"text": "allow from user:alice to device:db tcp/22\n"}],

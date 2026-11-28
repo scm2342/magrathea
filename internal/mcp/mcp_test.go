@@ -221,7 +221,7 @@ func call(t *testing.T, cs *mcp.ClientSession, name string, args any) (string, b
 // TestLocal: `magrathea mcp --local` has only the state of the own device (question 92).
 func TestLocal(t *testing.T) {
 	cs := connect2(t, &fake{noSession: true}, Options{Local: true})
-	if got := toolNames(t, cs); strings.Join(got, " ") != "device_status" {
+	if got := toolNames(t, cs); strings.Join(got, " ") != "device_status read_documentation" {
 		t.Fatalf("tools %v", got)
 	}
 	out, isErr := call(t, cs, "device_status", map[string]any{})
@@ -239,7 +239,7 @@ func TestReadTools(t *testing.T) {
 		"list_devices", "list_dns_records", "list_exit_nodes", "list_groups", "list_proposals", "list_revisions", "list_routes",
 		"list_server_nodes", "list_settings", "list_users", "preview_policy", "propose_device_approve", "propose_device_groups", "propose_device_rename",
 		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_exit_node", "propose_exit_offer",
-		"propose_group_users", "propose_join_token", "propose_node_groups", "propose_node_strict_outbound", "propose_policy", "propose_route", "propose_route_remove", "propose_setting", "tail_logs", "whoami"}
+		"propose_group_users", "propose_join_token", "propose_node_groups", "propose_node_strict_outbound", "propose_policy", "propose_route", "propose_route_remove", "propose_setting", "read_documentation", "tail_logs", "whoami"}
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Fatalf("tools %v, want %v", got, want)
 	}
@@ -401,5 +401,32 @@ func TestProposeJoinToken(t *testing.T) {
 	if out, isErr := call(t, cs, "propose_join_token", map[string]any{"user": "bob", "profile": "servers"}); !isErr ||
 		!strings.Contains(out, "not both") {
 		t.Errorf("user and profile: %s", out)
+	}
+}
+
+// TestDocumentation (plans/22): the tool read_documentation, the resources of the pages, and the instructions.
+func TestDocumentation(t *testing.T) {
+	cs := connect2(t, &fake{noSession: true}, Options{Local: true})
+	out, isErr := call(t, cs, "read_documentation", map[string]any{})
+	if isErr || !strings.Contains(out, "doc/admin/policy.md") {
+		t.Fatalf("list: %s", out)
+	}
+	out, isErr = call(t, cs, "read_documentation", map[string]any{"page": "admin/policy"})
+	if isErr || !strings.Contains(out, "allow from") {
+		t.Fatalf("page: %.200s", out)
+	}
+	if out, isErr = call(t, cs, "read_documentation", map[string]any{"page": "../../etc/passwd"}); !isErr {
+		t.Errorf("a path outside: %s", out)
+	}
+	res, err := cs.ListResources(context.Background(), nil)
+	if err != nil || len(res.Resources) < 15 {
+		t.Fatalf("resources: %d %v", len(res.Resources), err)
+	}
+	r, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "magrathea://doc/doc/admin/changes.md"})
+	if err != nil || len(r.Contents) != 1 || !strings.Contains(r.Contents[0].Text, "Risk classes") {
+		t.Fatalf("resource: %v", err)
+	}
+	if ins := cs.InitializeResult().Instructions; !strings.Contains(ins, "read_documentation") {
+		t.Errorf("instructions: %q", ins)
 	}
 }

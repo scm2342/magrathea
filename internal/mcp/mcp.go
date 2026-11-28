@@ -77,9 +77,10 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: name, Title: "Magrathea", Version: o.Version}, &mcp.ServerOptions{
 		Instructions: "Magrathea manages a Nebula overlay network. The tools read the network" +
 			map[bool]string{true: " state of this device.", false: " as the logged-in user; changes are only proposals" +
-				" that a human approves in the Magrathea CLI or TUI."}[o.Local],
+				" that a human approves in the Magrathea CLI or TUI."}[o.Local] + docsInstructions,
 	})
 	t := &tools{b: b, o: o}
+	addDocs(s)
 	addRead(s, "device_status", "The state of this device: its certificates, the Nebula tunnels and the overlay DNS."+
 		untrusted, t.deviceStatus)
 	if o.Local {

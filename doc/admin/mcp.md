@@ -25,6 +25,13 @@ Example configuration of an MCP client:
   `propose_route_remove`, `propose_exit_node`, `propose_exit_offer`, `propose_setting`, `propose_group_users`,
   `propose_node_groups`, `propose_node_strict_outbound`, and `propose_join_token`.
 
+## The documentation for the AI tool
+
+From release 0.14, `magrathea mcp` gives the AI tool this documentation from the binary: the tool
+`read_documentation` (the list of the pages, or one page), and each page as a resource `magrathea://doc/<path>`.
+The instructions of the server tell the AI tool where the policy language and the risk classes are. The pages are
+those of your release, also without a network.
+
 ## Approve a proposal
 
 A proposal changes nothing: it waits until you review and approve it with `magrathea change show <ID>` and
