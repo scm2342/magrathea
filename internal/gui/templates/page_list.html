@@ -33,6 +33,16 @@
   {{else if eq .Kind "user"}}
     {{if eq .State "disabled"}}<form method="post" action="{{base}}/users/{{.ID}}/enable"><button type="submit">Enable</button></form>
     {{else}}<form method="post" action="{{base}}/users/{{.ID}}/disable"><button type="submit" class="danger">Disable</button></form>{{end}}
+  {{else if eq .Kind "route"}}
+    <form method="post" action="{{base}}/routes" class="panel">
+      <input type="hidden" name="name" value="{{index .Fields "name"}}">
+      <label>Networks (separated by commas) <input name="cidrs" value="{{index .Fields "cidrs"}}" required></label>
+      <label>Gateways (name or name:weight, separated by commas; empty: none) <input name="gateways" value="{{index .Fields "gateways"}}" list="hosts"></label>
+      <label><input type="checkbox" name="routed"{{if index .Checks "routed"}} checked{{end}}> Routed (the site has routes to the overlay; else NAT)</label>
+      <label><input type="checkbox" name="site"{{if index .Checks "site"}} checked{{end}}> New connections from the site into the overlay</label>
+      <button type="submit">Change</button>
+    </form>
+    <form method="post" action="{{base}}/routes/{{.ID}}/remove"><button type="submit" class="danger">Remove</button></form>
   {{else if eq .Kind "dns"}}
     <form method="post" action="{{base}}/dns/{{.ID}}/remove"><button type="submit" class="danger">Remove</button></form>
   {{else if eq .Kind "group"}}
@@ -49,6 +59,7 @@
 {{if $groups}}<datalist id="groups">{{range $groups}}<option value="{{.}}">{{end}}</datalist>{{end}}
 {{else}}<p class="dim">{{if .Query}}No rows match the filter.{{else}}{{.Empty}}{{end}}</p>{{end}}
 <p class="dim">Each action shows the review first. The server checks each change again.</p>
+{{if .Hosts}}<datalist id="hosts">{{range .Hosts}}<option value="{{.}}">{{end}}</datalist>{{end}}
 {{end}}
 {{end}}
 
@@ -60,6 +71,17 @@
   <label>Type <select name="type"><option>A</option><option>AAAA</option><option>CNAME</option></select></label>
   <label>Value (an address, or the target name of a CNAME) <input name="value" required></label>
   <label>TTL (seconds) <input name="ttl" value="300" inputmode="numeric"></label>
+  <button type="submit">Add</button>
+</form>
+</details>
+{{else if eq .Page "routes"}}
+<details class="create"><summary>Add a route</summary>
+<form method="post" action="{{base}}/routes" class="panel">
+  <label>Name (route:&lt;name&gt; in the policy) <input name="name" required></label>
+  <label>Networks of the site (separated by commas) <input name="cidrs" required placeholder="192.168.2.0/24"></label>
+  <label>Gateways (name or name:weight, separated by commas) <input name="gateways" list="hosts"></label>
+  <label><input type="checkbox" name="routed"> Routed (the site has routes to the overlay; else NAT)</label>
+  <label><input type="checkbox" name="site"> New connections from the site into the overlay (the hosts of the site act with the groups of the gateway)</label>
   <button type="submit">Add</button>
 </form>
 </details>

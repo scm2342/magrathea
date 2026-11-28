@@ -75,6 +75,10 @@ It has the views and the actions of the TUI:
 - From release 0.16, the daily admin work of the CLI (plans/29):
   - **DNS**: the admin records of the overlay zone; "Add a record" (A, AAAA or CNAME) and "Remove", as `magrathea
     admin dns record` (refer to [Overlay DNS](admin/dns.md)).
+  - **Routes**: the routes to site networks with their gateways; "Add a route" and, under "Actions", change (the
+    networks, the gateways as `name` or `name:weight`, routed or NAT, new connections from the site) or remove, as
+    `magrathea admin route` (refer to [Routing](admin/routing.md#subnet-gateways)). The gateways of the form are the
+    complete list.
 
 Protections: the link that `magrathea gui` prints (and gives to the browser) contains a secret that is valid once
 and for 60 seconds; the browser changes it into a cookie for this browser session. The pages are below a random

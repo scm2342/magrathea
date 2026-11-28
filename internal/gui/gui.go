@@ -72,6 +72,7 @@ type Backend interface {
 	// The daily admin pages (0.16, plans/29, question 157).
 	NewID(prefix string) (string, error)
 	DNSRecords(ctx context.Context) (string, []*apiv1.DNSRecord, error)
+	Routes(ctx context.Context) ([]*apiv1.Route, error)
 
 	// Passkeys (0.12, plans/29).
 	BeginWebAuthn(ctx context.Context, kind, login, origin string) ([]byte, *signv1.Signed, error)

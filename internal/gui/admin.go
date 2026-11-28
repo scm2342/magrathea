@@ -22,7 +22,8 @@ const auditSpan = 24 * time.Hour
 // adminTabs are the pages for the roles that can read the network, in the order of the TUI (plans/20).
 var adminTabs = []tabLink{
 	{Name: "Devices", Path: "/devices"}, {Name: "Users", Path: "/users"}, {Name: "Groups", Path: "/groups"},
-	{Name: "Policy", Path: "/policy"}, {Name: "DNS", Path: "/dns"}, {Name: "Certificates", Path: "/certificates"},
+	{Name: "Policy", Path: "/policy"}, {Name: "DNS", Path: "/dns"}, {Name: "Routes", Path: "/routes"},
+	{Name: "Certificates", Path: "/certificates"},
 	{Name: "Audit", Path: "/audit"},
 	{Name: "Changes", Path: "/changes"},
 }
@@ -50,6 +51,7 @@ type lists struct {
 	audit   []*apiv1.AuditEvent
 	zone    string
 	dns     []*apiv1.DNSRecord
+	routes  []*apiv1.Route
 }
 
 // fetch gets the data of a page. It asks only for what the page needs.
@@ -133,6 +135,7 @@ type listView struct {
 	Empty   string
 	Groups  []string // the names of the groups (for the forms of the server nodes)
 	Intro   string   // a line above the list (for example the zone of the DNS records)
+	Hosts   []string // the names of the devices and server nodes (for the forms of the routes and exit nodes)
 }
 
 type listRow struct {
@@ -142,9 +145,11 @@ type listRow struct {
 	Details string // all fields (JSON)
 	Kind    string // device, node, user, group: the actions of the row
 	State   string
-	Value   string // the current value of the forms (a name, the logins, the groups)
-	Waiting bool   // the device waits for an approval
-	Code    string // the verification code
+	Value   string            // the current value of the forms (a name, the logins, the groups)
+	Waiting bool              // the device waits for an approval
+	Code    string            // the verification code
+	Fields  map[string]string // the current values of an edit form (routes, exit nodes)
+	Checks  map[string]bool   // the current check boxes of an edit form
 }
 
 func (s *Server) listPage(page, title string) http.HandlerFunc {
@@ -229,8 +234,6 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 			v.Rows = append(v.Rows, listRow{ID: d.GetId(), Cells: []string{d.GetName(), stateName(d.GetState()), until, rest},
 				Class: class, Details: details(d)})
 		}
-	default:
-		s.networkRows(page, l, v)
 	case "audit":
 		v.Columns, v.Empty = []string{"Time", "Action", "Actor", "Target"}, "No events in the last 24 hours."
 		events := slices.Clone(l.audit)
@@ -243,6 +246,8 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 			}
 			v.Rows = append(v.Rows, row)
 		}
+	default:
+		s.networkRows(page, l, v)
 	}
 	if q := strings.ToLower(strings.TrimSpace(query)); q != "" {
 		v.Rows = slices.DeleteFunc(v.Rows, func(r listRow) bool {
