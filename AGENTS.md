@@ -30,7 +30,7 @@ release 0.16 (all admin functions in the web GUI) is next, then 0.17 (the Androi
 | `adr/` | Architecture Decision Records (ADR-0001). |
 | `ideas/` | Ideas for a later time (ADR-0031). |
 | `doc/` | The user documentation: the tutorial, the concepts, the installation, the guide for admins (`doc/admin/`) and for users (`doc/user/`). `doc/README.md` lists the pages. |
-| `docs/` | The presentation (`docs/README.md`). |
+| `docs/` | The presentation and the logo (`docs/README.md`; `docs/logo/build.py` makes the logo and the Android launcher icon). |
 | `cmd/magrathea/` | The `magrathea` binary (subcommands). |
 | `mobile/` | The Go core of the Android app (gomobile bind; plan 28). |
 | `internal/` | Go packages of Magrathea (for example `nebularun`: `magrathea nebula`; `nebulactl`: control socket client). |
