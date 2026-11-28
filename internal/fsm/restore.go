@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"strconv"
+	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -71,14 +73,11 @@ func applyRestoreCluster(ctx context.Context, a *apply) error {
 	if err != nil {
 		return reject("the manifest: %v", err)
 	}
-	want := proto.Clone(prev).(*signv1.Manifest)
-	for _, n := range want.GetNodes() {
-		n.Role = signv1.ManifestNode_ROLE_NONVOTER
+	taken, err := NodeNames(ctx, a.tx)
+	if err != nil {
+		return err
 	}
-	want.Nodes = append(want.Nodes, &signv1.ManifestNode{Id: req.GetNodeId(), Name: req.GetName(),
-		Role: signv1.ManifestNode_ROLE_VOTER, ApiPubkey: req.GetApiPubkey(), TlsSpkiHash: req.GetTlsSpkiHash(),
-		CaCertificate: req.GetCaCertificate(), Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints(),
-		VotePubkey: req.GetVotePubkey()})
+	want := RestoreManifest(prev, req, taken)
 	if !sameContent(next, want) {
 		return reject("the manifest is not the current manifest with the new node as the only voter")
 	}
@@ -109,6 +108,9 @@ func applyRestoreCluster(ctx context.Context, a *apply) error {
 	for _, s := range []stmt{
 		{`INSERT INTO manifests VALUES (?, ?, ?, ?)`, []any{net.id, next.GetVersion(), raw, bodyHash[:]}},
 		{`UPDATE nodes SET role = 'nonvoter', credentials = 0 WHERE network_id = ? AND state = 'active'`, []any{net.id}},
+		// The lost node with the name of the new node (RestoreManifest).
+		{`UPDATE nodes SET name = ? WHERE network_id = ? AND name = ?`, []any{lostName(taken, req.GetName()), net.id,
+			req.GetName()}},
 		{`DELETE FROM voter_recommendations WHERE network_id = ?`, []any{net.id}},
 		// ADR-0050: the credentials of the lost credential key go; the users set them again.
 		{`DELETE FROM credentials`, nil},
@@ -136,4 +138,56 @@ func restoreSealKey(env *raftv1.Envelope) ([]byte, error) {
 		return nil, errors.New("the submitter is not the new node")
 	}
 	return bytes.Clone(req.GetApiPubkey()), nil
+}
+
+// RestoreManifest returns the manifest of a restore (ADR-0046): the nodes of prev as non-voters, and the new node of
+// req as the only voter. A lost node with the name of the new node gets the name of lostName (an admin gives the
+// new node the name of the lost one). taken are the names of the nodes of the state (NodeNames).
+func RestoreManifest(prev *signv1.Manifest, req *signv1.NodeJoinRequest, taken map[string]bool) *signv1.Manifest {
+	next := proto.Clone(prev).(*signv1.Manifest)
+	lost := lostName(taken, req.GetName())
+	for _, n := range next.GetNodes() {
+		n.Role = signv1.ManifestNode_ROLE_NONVOTER
+		if n.GetName() == req.GetName() {
+			n.Name = lost
+		}
+	}
+	next.Nodes = append(next.Nodes, &signv1.ManifestNode{Id: req.GetNodeId(), Name: req.GetName(),
+		Role: signv1.ManifestNode_ROLE_VOTER, ApiPubkey: req.GetApiPubkey(), TlsSpkiHash: req.GetTlsSpkiHash(),
+		CaCertificate: req.GetCaCertificate(), Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints(),
+		VotePubkey: req.GetVotePubkey()})
+	return next
+}
+
+// lostName is the new name of a lost node with the name of the new node: name-lost (name-lost2, … when that is
+// taken), a valid name of at most 63 characters.
+func lostName(taken map[string]bool, name string) string {
+	for i := 1; ; i++ {
+		suffix := "-lost"
+		if i > 1 {
+			suffix += strconv.Itoa(i)
+		}
+		base := strings.TrimRight(name[:min(len(name), 63-len(suffix))], "-")
+		if c := base + suffix; !taken[c] {
+			return c
+		}
+	}
+}
+
+// NodeNames returns the names of all nodes of the state, also the removed ones (their names stay taken).
+func NodeNames(ctx context.Context, q Querier) (map[string]bool, error) {
+	rows, err := q.QueryContext(ctx, `SELECT name FROM nodes`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		out[n] = true
+	}
+	return out, rows.Err()
 }

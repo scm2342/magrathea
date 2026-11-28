@@ -112,15 +112,11 @@ func RestoreBackup(ctx context.Context, o RestoreOptions) (*RestoreResult, error
 	if string(cur.GetRootPubkey()) != string(o.Root.Public().Key) {
 		return nil, errors.New("servernode: the backup is of a network with another offline root")
 	}
-	next := proto.Clone(cur).(*signv1.Manifest)
-	for _, n := range next.GetNodes() {
-		n.Role = signv1.ManifestNode_ROLE_NONVOTER
+	taken, err := fsm.NodeNames(ctx, db)
+	if err != nil {
+		return nil, err
 	}
-	next.Nodes = append(next.Nodes, &signv1.ManifestNode{Id: req.GetNodeId(), Name: req.GetName(),
-		Role: signv1.ManifestNode_ROLE_VOTER, ApiPubkey: req.GetApiPubkey(), TlsSpkiHash: req.GetTlsSpkiHash(),
-		CaCertificate: req.GetCaCertificate(), Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints(),
-		VotePubkey: req.GetVotePubkey()})
-	body, err := chain.Next(next)
+	body, err := chain.Next(fsm.RestoreManifest(cur, req, taken))
 	if err != nil {
 		return nil, err
 	}

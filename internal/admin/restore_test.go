@@ -103,7 +103,6 @@ func TestRestore(t *testing.T) {
 func TestBackupOfNewNetwork(t *testing.T) {
 	_, root, _ := ed25519.GenerateKey(rand.Reader)
 	first := ownerNodeOpts(t, sign.NewEd25519Signer(root), nil)
-	defer first.stop()
 	alice := first.c
 	ctx := context.Background()
 	setupLogin(t, alice, "alice")
@@ -126,12 +125,44 @@ func TestBackupOfNewNetwork(t *testing.T) {
 	if r2.GetCheckpointIndex() != r.GetCheckpointIndex() {
 		t.Errorf("a new checkpoint for the second backup: %d, %d", r2.GetCheckpointIndex(), r.GetCheckpointIndex())
 	}
+	first.stop()
+	// The new node has the name of the lost node (the usual case): the lost node becomes n1-lost.
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	addr := l.Addr().String()
+	l.Close()
+	_, port, _ := net.SplitHostPort(addr)
+	p, _ := strconv.Atoi(port)
 	dir := t.TempDir()
 	o := servernode.RestoreOptions{Dir: dir, Backup: r.GetBackup(), Identities: []age.Identity{id},
-		Root: sign.NewEd25519Signer(root), Name: "n9", NebulaEndpoints: []string{"192.0.2.9:4242"},
-		NodeConfig: servernode.NodeConfig{Listen: "127.0.0.1:0", APIPort: 4242, APIEndpoints: []string{"https://192.0.2.9:4242"},
+		Root: sign.NewEd25519Signer(root), Name: "n1", NebulaEndpoints: []string{"192.0.2.1:4242"},
+		NodeConfig: servernode.NodeConfig{Listen: addr, APIPort: uint16(p), APIEndpoints: []string{"https://" + addr},
 			NebulaSocket: filepath.Join(dir, "neb.sock")}}
 	if _, err := servernode.RestoreBackup(ctx, o); err != nil {
 		t.Fatal(err)
+	}
+	stop := runNode(t, dir)
+	defer stop()
+	deadline := time.Now().Add(60 * time.Second)
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "recover-restore.pb")); os.IsNotExist(err) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the restore entry was not applied")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	db, err := store.Open(ctx, filepath.Join(dir, "state.db"), store.KindState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var voter, lost string
+	_ = db.QueryRow(`SELECT role FROM nodes WHERE name = 'n1'`).Scan(&voter)
+	_ = db.QueryRow(`SELECT role FROM nodes WHERE name = 'n1-lost'`).Scan(&lost)
+	var rejected int
+	_ = db.QueryRow(`SELECT count(*) FROM command_rejections`).Scan(&rejected)
+	if voter != "voter" || lost != "nonvoter" {
+		t.Errorf("after the restore: n1 %q, n1-lost %q (%d rejections)", voter, lost, rejected)
 	}
 }
