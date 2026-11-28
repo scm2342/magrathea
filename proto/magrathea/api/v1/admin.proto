@@ -328,6 +328,11 @@ message ServerNode {
   bool credentials = 9; // a credential node (plans/07)
   repeated string groups = 10; // the groups of the admin (plan 26), without mg:member; sorted
   bool strict_outbound = 11; // plan 26, question 119
+  // The CAs of the node (ADR-0047): the end of the current and of the next CA (0: none), and a new CA (PEM) that
+  // waits for the signatures of its manifest (with an offline root: admin node rotate-ca).
+  int64 ca_not_after_ms = 12;
+  int64 next_ca_not_after_ms = 13;
+  bytes proposed_ca = 14;
 }
 
 message RevokeDeviceLocalRequest {

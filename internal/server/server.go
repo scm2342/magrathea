@@ -53,8 +53,10 @@ type Config struct {
 	Raft    Raft
 	APIPort uint16           // default DefaultAPIPort
 	Now     func() time.Time // default time.Now
-	Logger  *slog.Logger     // default slog.Default
-	MaxWait time.Duration    // longest WatchConfig long-poll, default 55 s
+	// CAOverlap, when set, is L of the CA rotation (ADR-0047) instead of the largest lifetime: for tests only.
+	CAOverlap time.Duration
+	Logger    *slog.Logger  // default slog.Default
+	MaxWait   time.Duration // longest WatchConfig long-poll, default 55 s
 
 	APIEndpoints []string       // https://host:port of this node, for join descriptors
 	NodeCert     *signv1.Signed // NodeCert of the offline root (nil without a root)
@@ -84,6 +86,8 @@ type Server struct {
 	log      *slog.Logger
 	// freshness is the source of the newest freshness statement (SetFreshness; nil: none).
 	freshness atomic.Pointer[func() *signv1.Signed]
+	// cas: the CAs of this node (SetCAs; nil: only cfg.CA).
+	cas atomic.Pointer[caSet]
 	// pruned is the time of the last freshness statement that PruneAudit submitted.
 	pruned atomic.Int64
 
@@ -201,7 +205,11 @@ func (s *Server) Ready(ctx context.Context) error {
 	if _, err := s.network(ctx); err != nil {
 		return fmt.Errorf("no network state: %w", err)
 	}
-	if now := s.cfg.Now(); now.After(s.cfg.CA.Cert.NotAfter()) || now.Before(s.cfg.CA.Cert.NotBefore()) {
+	ca, err := s.signingCA(ctx)
+	if err != nil {
+		return err
+	}
+	if now := s.cfg.Now(); now.After(ca.Cert.NotAfter()) || now.Before(ca.Cert.NotBefore()) {
 		return errors.New("the CA is not valid now")
 	}
 	// The feature gate refuses the features of this release until the state has the report of this binary.

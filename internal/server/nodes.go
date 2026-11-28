@@ -88,8 +88,9 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 		leader = m.Leader()
 	}
 	api := map[string][]string{}
+	cas := map[string]*signv1.ManifestNode{}
 	for _, n := range cur.GetNodes() {
-		api[n.GetId()] = n.GetApiEndpoints()
+		api[n.GetId()], cas[n.GetId()] = n.GetApiEndpoints(), n
 	}
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT n.id, n.name, n.role, n.ip4, coalesce(v.binary_version, ''), n.credentials = 1,
 			n.strict_outbound = 1
@@ -114,6 +115,9 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 			n.Raft = "nonvoter"
 		}
 		n.Leader, n.ApiEndpoints = n.GetId() == leader, api[n.GetId()]
+		if mn := cas[n.GetId()]; mn != nil { // ADR-0047
+			n.CaNotAfterMs, n.NextCaNotAfterMs = caNotAfter(mn.GetCaCertificate()), caNotAfter(mn.GetNextCaCertificate())
+		}
 		resp.Nodes = append(resp.Nodes, n)
 	}
 	if err := rows.Err(); err != nil {
@@ -121,6 +125,10 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 	}
 	rows.Close()
 	for _, n := range resp.Nodes { // plan 26
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT next_ca FROM ca_rotations WHERE node_id = ?`,
+			n.GetId()).Scan(&n.ProposedCa); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
 		if n.Groups, err = column(ctx, s.cfg.State, `SELECT g.name FROM node_groups ng JOIN groups g ON g.id = ng.group_id
 			WHERE ng.node_id = ? AND g.deleted_ms IS NULL ORDER BY g.name`, n.GetId()); err != nil {
 			return nil, err
@@ -172,6 +180,12 @@ func (s *Server) voterInfo(ctx context.Context, resp *apiv1.ListNodesResponse) e
 	// The CAs of the nodes that end soon (F11 of plan 30).
 	if m, err := s.CurrentManifest(ctx); err == nil {
 		resp.Warnings = append(resp.Warnings, caExpiryWarnings(m.GetNodes(), s.cfg.Now())...)
+		waiting, err := column(ctx, s.cfg.State, `SELECT n.name FROM ca_rotations r JOIN nodes n ON n.id = r.node_id
+			ORDER BY n.name`)
+		if err != nil {
+			return err
+		}
+		resp.Warnings = append(resp.Warnings, caRotationWarnings(waiting, len(m.GetRootPubkey()) > 0)...)
 	}
 	// A name of a device and of a node from before the check of plan 26 (check/host-names): both are
 	// <name>.<zone> in the DNS, and explain selects the device.

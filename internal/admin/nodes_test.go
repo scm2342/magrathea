@@ -259,6 +259,13 @@ func checkRecords(t *testing.T, dir string, keyPEM []byte) {
 // function that stops it.
 func startNode(t *testing.T, first *firstNode, name, role string, root ed25519.PrivateKey) (string, func()) {
 	t.Helper()
+	return startNodeWith(t, first, name, role, root, nil)
+}
+
+// startNodeWith is startNode with an edit of the run options of the new node.
+func startNodeWith(t *testing.T, first *firstNode, name, role string, root ed25519.PrivateKey,
+	edit func(*servernode.RunOptions)) (string, func()) {
+	t.Helper()
 	ctx := context.Background()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -281,15 +288,22 @@ func startNode(t *testing.T, first *firstNode, name, role string, root ed25519.P
 	if _, err := servernode.Join(ctx, dir, "https://"+first.addr, first.fingerprint); err != nil {
 		t.Fatalf("join %s: %v", name, err)
 	}
-	return dir, runNode(t, dir)
+	return dir, runNodeWith(t, dir, edit)
 }
 
 // runNode runs the server node of dir until the returned function (or the end of the test) stops it.
-func runNode(t *testing.T, dir string) func() {
+func runNode(t *testing.T, dir string) func() { return runNodeWith(t, dir, nil) }
+
+// runNodeWith is runNode with an edit of the run options.
+func runNodeWith(t *testing.T, dir string, edit func(*servernode.RunOptions)) func() {
 	rctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
+	o := servernode.RunOptions{Logger: quiet}
+	if edit != nil {
+		edit(&o)
+	}
 	go func() {
-		err := servernode.RunWith(rctx, dir, servernode.RunOptions{Logger: quiet})
+		err := servernode.RunWith(rctx, dir, o)
 		if err != nil && rctx.Err() == nil {
 			t.Logf("node %s stopped: %v", dir, err)
 		}

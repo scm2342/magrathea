@@ -50,3 +50,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0044](0044-offline-root-on-the-admin-machine.md) | The offline root is made and used on the machine of the admin, and it can be rotated | Accepted |
 | [ADR-0045](0045-ca-keys-in-a-separate-signer.md) | The CA keys of a node are in a separate signer process | Accepted |
 | [ADR-0046](0046-encrypted-state-backup.md) | An encrypted backup of the replicated state, without the keys of the nodes | Accepted |
+| [ADR-0047](0047-automatic-rotation-of-node-cas.md) | The automatic rotation of the CA of a server node | Accepted |

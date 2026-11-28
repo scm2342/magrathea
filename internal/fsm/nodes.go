@@ -134,7 +134,8 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 			o.GetRole(), ip4.String(), ip6.String(), req.GetApiPubkey(), req.GetTlsSpkiHash(), credentials, c.now,
 			req.GetCredentialSharePubkey()}},
 		{`INSERT INTO ip_allocations VALUES (?, ?, NULL, ?, NULL)`, []any{c.net.id, host, req.GetNodeId()}},
-		{`INSERT INTO node_cas VALUES (?, ?, ?, ?, ?, 'active')`, []any{caFP, c.net.id, req.GetNodeId(),
+		{`INSERT INTO node_cas (fingerprint, network_id, node_id, certificate, not_after_ms, state)
+			VALUES (?, ?, ?, ?, ?, 'active')`, []any{caFP, c.net.id, req.GetNodeId(),
 			req.GetCaCertificate(), ca.NotAfter().UnixMilli()}},
 	} {
 		if err := c.exec(ctx, s.q, s.args...); err != nil {
@@ -499,7 +500,7 @@ func (c *changeSet) removeNode(ctx context.Context, o *raftv1.RemoveNode) error 
 	for _, q := range []string{`UPDATE nodes SET state = 'removed' WHERE id = ?`,
 		`UPDATE node_cas SET state = 'removed' WHERE node_id = ?`, `DELETE FROM credential_key_shares WHERE node_id = ?`,
 		`DELETE FROM voter_recommendations WHERE promote_node_id = ? OR voter_node_id = ?`,
-		`DELETE FROM ip_leases WHERE node_id = ?`} {
+		`DELETE FROM ip_leases WHERE node_id = ?`, `DELETE FROM ca_rotations WHERE node_id = ?`} {
 		if err := c.exec(ctx, q, nodeArgs(q, o.GetNodeId())...); err != nil {
 			return err
 		}

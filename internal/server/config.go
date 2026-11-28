@@ -16,6 +16,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/nebulacfg"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
@@ -108,10 +109,7 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	if err := proto.Unmarshal(signed.GetBody(), m); err != nil {
 		return nil, err
 	}
-	var caBundle []byte
-	for _, node := range m.GetNodes() {
-		caBundle = append(caBundle, node.GetCaCertificate()...)
-	}
+	caBundle := manifest.BundlePEM(m)
 
 	// Nodes: the lighthouses of Phase 1.
 	var nodes []nodeInfo

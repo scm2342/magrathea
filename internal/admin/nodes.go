@@ -162,20 +162,26 @@ func (c *Client) RemoveNode(ctx context.Context, name string, root sign.Signer) 
 			return err
 		}
 		id = n.GetId()
-		ca, _, err := cert.UnmarshalCertificateFromPEM(n.GetCaCertificate())
-		if err != nil {
-			return fmt.Errorf("admin: CA of node %s: %w", name, err)
+		// Both CAs during a rotation (ADR-0047), in the order of their fingerprints, as the state machine.
+		var fps [][]byte
+		for _, pem := range manifest.NodeCAs(n) {
+			ca, _, err := cert.UnmarshalCertificateFromPEM(pem)
+			if err != nil {
+				return fmt.Errorf("admin: CA of node %s: %w", name, err)
+			}
+			fp, err := ca.Fingerprint()
+			if err != nil {
+				return err
+			}
+			raw, err := hex.DecodeString(fp)
+			if err != nil {
+				return err
+			}
+			fps = append(fps, raw)
 		}
-		fp, err := ca.Fingerprint()
-		if err != nil {
-			return err
-		}
-		raw, err := hex.DecodeString(fp)
-		if err != nil {
-			return err
-		}
+		slices.SortFunc(fps, bytes.Compare)
 		next.Nodes = slices.DeleteFunc(next.Nodes, func(x *signv1.ManifestNode) bool { return x.GetId() == id })
-		next.RemovedCaFingerprints = append(next.RemovedCaFingerprints, raw)
+		next.RemovedCaFingerprints = append(next.RemovedCaFingerprints, fps...)
 		return nil
 	})
 	if err != nil {
@@ -329,6 +335,39 @@ func (c *Client) nextManifest(ctx context.Context, root sign.Signer, edit func(*
 		return sign.Sign(sign.PurposeManifest, body, root)
 	}
 	return &signv1.Signed{Body: body}, nil // the voters sign it after the approvals (plans/23)
+}
+
+// RotateCA signs the proposed new CA of the server node name with the offline root (ADR-0047; operation 44
+// ApproveCARotation). Without an offline root, the voters sign it automatically.
+func (c *Client) RotateCA(ctx context.Context, name string, root sign.Signer) (uint64, error) {
+	nodes, err := c.Nodes(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if !nodes.GetOfflineRoot() {
+		return 0, errors.New("admin: the network has no offline root: the voters sign a new CA automatically")
+	}
+	var id string
+	var proposed []byte
+	for _, n := range nodes.GetNodes() {
+		if n.GetName() == name {
+			id, proposed = n.GetId(), n.GetProposedCa()
+		}
+	}
+	switch {
+	case id == "":
+		return 0, fmt.Errorf("admin: no server node %s", name)
+	case len(proposed) == 0:
+		return 0, fmt.Errorf("admin: the server node %s has no new CA that waits (node list)", name)
+	}
+	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
+		manifest.RotationEdit(id, proposed)(next)
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return c.Submit(ctx, Op(&raftv1.ApproveCARotation{NodeId: id, Manifest: m}))
 }
 
 // submitNodeOp submits a change set with one node operation, and waits up to one minute for the signatures of the

@@ -2721,8 +2721,13 @@ type ServerNode struct {
 	Credentials    bool                   `protobuf:"varint,9,opt,name=credentials,proto3" json:"credentials,omitempty"`                              // a credential node (plans/07)
 	Groups         []string               `protobuf:"bytes,10,rep,name=groups,proto3" json:"groups,omitempty"`                                        // the groups of the admin (plan 26), without mg:member; sorted
 	StrictOutbound bool                   `protobuf:"varint,11,opt,name=strict_outbound,json=strictOutbound,proto3" json:"strict_outbound,omitempty"` // plan 26, question 119
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The CAs of the node (ADR-0047): the end of the current and of the next CA (0: none), and a new CA (PEM) that
+	// waits for the signatures of its manifest (with an offline root: admin node rotate-ca).
+	CaNotAfterMs     int64  `protobuf:"varint,12,opt,name=ca_not_after_ms,json=caNotAfterMs,proto3" json:"ca_not_after_ms,omitempty"`
+	NextCaNotAfterMs int64  `protobuf:"varint,13,opt,name=next_ca_not_after_ms,json=nextCaNotAfterMs,proto3" json:"next_ca_not_after_ms,omitempty"`
+	ProposedCa       []byte `protobuf:"bytes,14,opt,name=proposed_ca,json=proposedCa,proto3" json:"proposed_ca,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ServerNode) Reset() {
@@ -2830,6 +2835,27 @@ func (x *ServerNode) GetStrictOutbound() bool {
 		return x.StrictOutbound
 	}
 	return false
+}
+
+func (x *ServerNode) GetCaNotAfterMs() int64 {
+	if x != nil {
+		return x.CaNotAfterMs
+	}
+	return 0
+}
+
+func (x *ServerNode) GetNextCaNotAfterMs() int64 {
+	if x != nil {
+		return x.NextCaNotAfterMs
+	}
+	return 0
+}
+
+func (x *ServerNode) GetProposedCa() []byte {
+	if x != nil {
+		return x.ProposedCa
+	}
+	return nil
 }
 
 type RevokeDeviceLocalRequest struct {
@@ -3546,7 +3572,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\rinbound_rules\x18\x03 \x03(\tR\finboundRules\x12%\n" +
 	"\x0eoutbound_rules\x18\x04 \x03(\tR\routboundRules\x12?\n" +
 	"\fpolicy_lines\x18\x05 \x03(\v2\x1c.magrathea.api.v1.PolicyLineR\vpolicyLines\x12\x1a\n" +
-	"\brevision\x18\x06 \x01(\x04R\brevision\"\xa4\x02\n" +
+	"\brevision\x18\x06 \x01(\x04R\brevision\"\x9c\x03\n" +
 	"\n" +
 	"ServerNode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -3560,7 +3586,11 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\vcredentials\x18\t \x01(\bR\vcredentials\x12\x16\n" +
 	"\x06groups\x18\n" +
 	" \x03(\tR\x06groups\x12'\n" +
-	"\x0fstrict_outbound\x18\v \x01(\bR\x0estrictOutbound\"U\n" +
+	"\x0fstrict_outbound\x18\v \x01(\bR\x0estrictOutbound\x12%\n" +
+	"\x0fca_not_after_ms\x18\f \x01(\x03R\fcaNotAfterMs\x12.\n" +
+	"\x14next_ca_not_after_ms\x18\r \x01(\x03R\x10nextCaNotAfterMs\x12\x1f\n" +
+	"\vproposed_ca\x18\x0e \x01(\fR\n" +
+	"proposedCa\"U\n" +
 	"\x18RevokeDeviceLocalRequest\x129\n" +
 	"\n" +
 	"revocation\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\n" +

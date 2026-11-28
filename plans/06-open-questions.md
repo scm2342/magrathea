@@ -90,7 +90,8 @@ with the context.
 50. ~~Rotation of the device keys~~: **Decision:** rotation in place, and automatic rotation every 12 months
     (configurable for each profile). Refer to 02.
 51. ~~Lifetime and rotation of node CAs~~: **Decision:** 2 years. The node starts the rotation 6 months before
-    the expiry. L for the overlap is the largest lifetime of all profiles (refer to 08).
+    the expiry. L for the overlap is the largest lifetime of all profiles (refer to 08). Implemented in release
+    0.14: ADR-0047.
 52. ~~Certificates of server nodes~~: **Decision:** lifetime 30 days, renewal after 1/4 of the lifetime (refer to
     08).
 53. ~~Sessions in the cluster~~: **Decision:** signed session tokens that each node accepts. TOTP replay check is

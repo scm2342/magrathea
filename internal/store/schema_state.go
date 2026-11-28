@@ -594,6 +594,25 @@ var stateMigrations = []Migration{
 		`ALTER TABLE networks ADD COLUMN audit_retention_ms INTEGER NOT NULL DEFAULT 31536000000
 			CHECK (audit_retention_ms >= 2592000000)`,
 	)},
+	// Release 0.14 (F11 of the security review, ADR-0047): the rotation of the CA of a node. since_ms: the time of
+	// the entry that put the CA into the manifest (NULL: from the start of the node). ca_rotations: the proposed
+	// manifests that wait for the signatures of the voters or of the root.
+	{Version: 21, Name: "CA rotation", Up: execAll(
+		`ALTER TABLE node_cas ADD COLUMN since_ms INTEGER`,
+		`CREATE TABLE ca_rotations (
+			node_id     TEXT PRIMARY KEY REFERENCES nodes (id),
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			next_ca     BLOB NOT NULL,
+			manifest    BLOB NOT NULL, -- sign.v1.Signed: the body and the signatures of the proposal
+			proposed_ms INTEGER NOT NULL
+		) STRICT`,
+		`CREATE TABLE ca_rotation_signatures (
+			node_id   TEXT NOT NULL REFERENCES ca_rotations (node_id) ON DELETE CASCADE,
+			voter_id  TEXT NOT NULL,
+			signature BLOB NOT NULL, -- sign.v1.Signature
+			PRIMARY KEY (node_id, voter_id)
+		) STRICT`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

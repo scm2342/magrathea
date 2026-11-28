@@ -8,10 +8,18 @@ let
     imports = [ magratheaModule ];
     services.magrathea.package = magrathea;
   };
-  server = {
-    imports = [ common ];
-    services.magrathea.server.enable = true;
-  };
+  server =
+    { pkgs, ... }:
+    {
+      imports = [ common ];
+      services.magrathea.server.enable = true;
+      environment.systemPackages = [ pkgs.nebula ]; # nebula-cert print: the issuers (ADR-0047)
+      # The CA rotation of ADR-0047 at once (a CA of 2 years ends within 3 years) and an overlap of 2 minutes.
+      systemd.services.magrathea-server.environment = {
+        MAGRATHEA_TEST_CA_ROTATE_BEFORE = "26280h";
+        MAGRATHEA_TEST_CA_OVERLAP = "2m";
+      };
+    };
 in
 {
   name = "cluster";
@@ -29,10 +37,13 @@ in
         users.users.alice.isNormalUser = true;
         environment.systemPackages = [ pkgs.oath-toolkit ];
       };
-    web = {
-      imports = [ common ];
-      services.magrathea.agent.enable = true;
-    };
+    web =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.agent.enable = true;
+        environment.systemPackages = [ pkgs.nebula ];
+      };
   };
 
   testScript = ''
@@ -170,6 +181,37 @@ in
                                                              "grep -i fresh | tail -n 5 || true"))
             show("web status", out)
             assert "confirmed by the voters" in out, out
+
+        with subtest("CA rotation with the offline root (ADR-0047): the root signs the new CAs; after the overlap they sign"):
+            for m in nodes:
+                login(step_up=True)
+                laptop.wait_until_succeeds(as_alice(
+                    f"magrathea admin -yes node rotate-ca -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass {m.name}"),
+                    timeout=180)
+            out = node_list()
+            assert out.count("next CA until") == 3, out
+            def fingerprint(m, path):
+                found = re.search(r'"fingerprint":\s*"([0-9a-f]{64})"', m.succeed(f"nebula-cert print -json -path {path}"))
+                assert found is not None
+                return found.group(1)
+            nexts = set()
+            for m in nodes:
+                m.wait_until_succeeds("test -f /var/lib/magrathea-server/keys/ca-next.key && "
+                                      "! test -e /var/lib/magrathea-server/keys/ca-proposed.crt", timeout=60)
+                nexts.add(fingerprint(m, "/var/lib/magrathea-server/keys/ca-next.crt"))
+            # The bundle of web has both CAs of each node; after the overlap, web renews with a new CA.
+            web.wait_until_succeeds("test $(grep -c 'BEGIN NEBULA CERTIFICATE' /var/lib/magrathea/current/ca.crt) -eq 6", timeout=240)
+            def web_issuer():
+                out = web.succeed("nebula-cert print -json -path /var/lib/magrathea/current/operational.crt")
+                found = re.search(r'"issuer":\s*"([0-9a-f]{64})"', out)
+                assert found is not None, out
+                return found.group(1)
+            for attempt in range(60):
+                if web_issuer() in nexts:
+                    break
+                web.sleep(10)
+            assert web_issuer() in nexts, (web_issuer(), nexts)
+            show("node list after the rotation", node_list())
 
         with subtest("web uses the other nodes when n1 is down"):
             stop_node(n1)

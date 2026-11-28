@@ -109,12 +109,42 @@ func (c *Chain) Signed(since uint64) []*signv1.Signed {
 }
 
 // CABundlePEM returns the CA bundle of the current manifest (plans/16): the CA certificates of all nodes.
-func (c *Chain) CABundlePEM() []byte {
+func (c *Chain) CABundlePEM() []byte { return BundlePEM(c.Current()) }
+
+// BundlePEM returns the CA bundle of m: the CAs of each node (NodeCAs).
+func BundlePEM(m *signv1.Manifest) []byte {
 	var b bytes.Buffer
-	for _, n := range c.Current().GetNodes() {
-		b.Write(n.GetCaCertificate())
+	for _, n := range m.GetNodes() {
+		for _, ca := range NodeCAs(n) {
+			b.Write(ca)
+		}
 	}
 	return b.Bytes()
+}
+
+// RotationEdit is the edit of the manifest for the rotation of the CA of the node id to the CA next (ADR-0047): the
+// next CA, when there is one, becomes the current CA, and next becomes the next CA.
+func RotationEdit(id string, next []byte) func(*signv1.Manifest) {
+	return func(m *signv1.Manifest) {
+		for _, n := range m.GetNodes() {
+			if n.GetId() == id {
+				if len(n.GetNextCaCertificate()) > 0 {
+					n.CaCertificate = n.GetNextCaCertificate()
+				}
+				n.NextCaCertificate = next
+			}
+		}
+	}
+}
+
+// NodeCAs returns the CA certificates (PEM) of a node: the current one, and the next one during a rotation
+// (ADR-0047). An expired CA stays until the next rotation; Nebula ignores it.
+func NodeCAs(n *signv1.ManifestNode) [][]byte {
+	out := [][]byte{n.GetCaCertificate()}
+	if len(n.GetNextCaCertificate()) > 0 {
+		out = append(out, n.GetNextCaCertificate())
+	}
+	return out
 }
 
 // Voters returns the API keys of the voters of m.

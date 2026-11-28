@@ -18,6 +18,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/settings"
 	"github.com/slackhq/nebula/cert"
@@ -404,12 +405,14 @@ func (a *Agent) issuerRemoved(pemBytes []byte) bool {
 		return false
 	}
 	for _, n := range nodes {
-		ca, _, err := cert.UnmarshalCertificateFromPEM(n.GetCaCertificate())
-		if err != nil {
-			continue
-		}
-		if fp, err := ca.Fingerprint(); err == nil && fp == c.Issuer() {
-			return false
+		for _, pem := range manifest.NodeCAs(n) {
+			ca, _, err := cert.UnmarshalCertificateFromPEM(pem)
+			if err != nil {
+				continue
+			}
+			if fp, err := ca.Fingerprint(); err == nil && fp == c.Issuer() {
+				return false
+			}
 		}
 	}
 	return true

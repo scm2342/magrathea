@@ -190,13 +190,35 @@ magrathea admin device revoke -local laptop
 sudo -u magrathea magrathea server revoke-local laptop   # as the user of the node: the database stays writable
 ```
 
-## The end of the CA of a node
+## The rotation of the CA of a node
 
-The CA of a server node lives 2 years. From release 0.14, `node list` (and the TUI, the GUI and MCP) warns 6 months
-before its end, and urgently in the last month; Prometheus has the alerts `MagratheaCAExpiresSoon` and
-`MagratheaCAExpiresVerySoon` (`contrib/monitoring/`). Near the end, the node issues certificates with shorter
-lifetimes, and after the end none. Replace such a node in time: add a new node, then remove the old one (refer
-to [Add a node](#add-a-node) and [Voters](#voters)). An automatic rotation of the CA is planned.
+The CA of a server node lives 2 years. From release 0.14, the node rotates it itself (ADR-0047):
+
+1. 6 months before the end of its newest CA, the node makes a new CA on its host (`keys/ca-proposed.key`) and
+   proposes the next manifest with it.
+2. Without an offline root, the voters sign it automatically. With an offline root, the root must sign it:
+   `node list` shows "a new CA waits for signatures" and a warning, and Prometheus has the alert
+   `MagratheaCARotationWaiting` after one day. Sign it (risk high):
+
+   ```sh
+   magrathea admin node rotate-ca -root-detached n1     # or -root-key /media/usb/magrathea-root.key
+   ```
+
+3. The devices get both CAs of the node in their CA bundle (`node list`: "next CA until …"). The node signs with
+   the new CA only after the overlap: the largest lifetime of a certificate in the network (at least the 30 days of
+   the node certificates), counted from the acceptance of the manifest. Then each device that is in use has the new
+   CA.
+4. The next rotation, 18 months later, removes the old CA from the manifest; it has expired by then. An expired CA
+   can stay in the bundle until then; Nebula logs a warning for it.
+
+`node list` (and the TUI, the GUI and MCP) warns when the newest CA of a node ends in less than 150 days (the
+rotation did not happen; examine the log of the node), and urgently in the last month; Prometheus has the alerts
+`MagratheaCAExpiresSoon` and `MagratheaCAExpiresVerySoon` (`contrib/monitoring/`). Near the end, the node issues
+certificates with shorter lifetimes, and after the end none. Without a rotation, replace the node: add a new node,
+then remove the old one (refer to [Add a node](#add-a-node) and [Voters](#voters)).
+
+An unmanaged device (a plain Nebula, refer to [unmanaged clients](unmanaged-clients.md)) gets the new CA only with its
+next renewal (`unmanaged renew`); its maximum lifetime is part of the overlap.
 
 ## Certificate checks
 

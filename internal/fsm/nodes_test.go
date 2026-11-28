@@ -24,6 +24,12 @@ import (
 
 // newNodeRequest returns the signed request of a new server node.
 func (n *adminNet) newNodeRequest(name string) (*signv1.Signed, *signv1.NodeJoinRequest) {
+	s, req, _ := n.newNodeRequestKey(name)
+	return s, req
+}
+
+// newNodeRequestKey is newNodeRequest, also with the key of the new node.
+func (n *adminNet) newNodeRequestKey(name string) (*signv1.Signed, *signv1.NodeJoinRequest, sign.Signer) {
 	t := n.t
 	t.Helper()
 	key, _, err := sign.GenerateEd25519()
@@ -44,7 +50,7 @@ func (n *adminNet) newNodeRequest(name string) (*signv1.Signed, *signv1.NodeJoin
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s, req
+	return s, req, key
 }
 
 // nextManifest returns the manifest after the current one of the state, with the edit, signed by the signers.

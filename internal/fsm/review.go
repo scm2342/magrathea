@@ -238,6 +238,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			}
 		case *raftv1.Operation_SetSetting:
 			r = settingRisk(v.SetSetting)
+		case *raftv1.Operation_ApproveCaRotation:
+			r = RiskHigh // a new CA of a node: it signs certificates for the network (ADR-0047)
 		case *raftv1.Operation_SetAuditRetention:
 			if v.SetAuditRetention.GetRetentionMs() < DefaultAuditRetention.Milliseconds() {
 				r = RiskHigh // a shorter history of the audit log (F22)

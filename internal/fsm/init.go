@@ -147,7 +147,8 @@ func applyInitNetwork(ctx context.Context, a *apply) error {
 			[]any{node.GetId(), netID, node.GetName(), ip4.String(), ip6.String(), node.GetApiPubkey(),
 				node.GetTlsSpkiHash(), now}},
 		{`INSERT INTO ip_allocations VALUES (?, 1, NULL, ?, NULL)`, []any{netID, node.GetId()}},
-		{`INSERT INTO node_cas VALUES (?, ?, ?, ?, ?, 'active')`,
+		{`INSERT INTO node_cas (fingerprint, network_id, node_id, certificate, not_after_ms, state)
+			VALUES (?, ?, ?, ?, ?, 'active')`,
 			[]any{caFP, netID, node.GetId(), node.GetCaCertificate(), ca.NotAfter().UnixMilli()}},
 		{`INSERT INTO manifests VALUES (?, 1, ?, ?)`, []any{netID, signedBytes, a.cfg.NetworkFingerprint}},
 		{`INSERT INTO users VALUES (?, ?, ?, ?, ?, 'local', 'invited', ?)`,

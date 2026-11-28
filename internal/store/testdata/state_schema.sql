@@ -25,6 +25,23 @@ CREATE UNIQUE INDEX audit_events_seq ON audit_events (network_id, seq) WHERE seq
 -- index audit_events_time
 CREATE INDEX audit_events_time ON audit_events (network_id, time_ms);
 
+-- table ca_rotation_signatures
+CREATE TABLE ca_rotation_signatures (
+			node_id   TEXT NOT NULL REFERENCES ca_rotations (node_id) ON DELETE CASCADE,
+			voter_id  TEXT NOT NULL,
+			signature BLOB NOT NULL, -- sign.v1.Signature
+			PRIMARY KEY (node_id, voter_id)
+		) STRICT;
+
+-- table ca_rotations
+CREATE TABLE ca_rotations (
+			node_id     TEXT PRIMARY KEY REFERENCES nodes (id),
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			next_ca     BLOB NOT NULL,
+			manifest    BLOB NOT NULL, -- sign.v1.Signed: the body and the signatures of the proposal
+			proposed_ms INTEGER NOT NULL
+		) STRICT;
+
 -- table canary_reports
 CREATE TABLE canary_reports (
 			start_index INTEGER NOT NULL,
@@ -334,7 +351,7 @@ CREATE TABLE node_cas (
 			certificate  BLOB NOT NULL,
 			not_after_ms INTEGER NOT NULL,
 			state        TEXT NOT NULL CHECK (state IN ('active', 'retiring', 'removed', 'compromised'))
-		) STRICT;
+		, since_ms INTEGER) STRICT;
 
 -- index node_cas_node
 CREATE INDEX node_cas_node ON node_cas (node_id);

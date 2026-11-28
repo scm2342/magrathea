@@ -264,7 +264,10 @@ type runtime struct {
 	// The export of the audit events of this node (F22): syslog (a flag of the node) and the OTLP endpoint.
 	auditSyslog *auditexport.Syslog
 	auditOTLP   *auditexport.OTLP
-	freshAt     atomic.Int64 // Unix ms: the state was confirmed current (plans/08 G3); also in <dir>/fresh-at
+	// The rotation of the CA of this node (ADR-0047): the time of the last proposal, and the test options.
+	caProposedAt time.Time
+	caOpts       caOptions
+	freshAt      atomic.Int64 // Unix ms: the state was confirmed current (plans/08 G3); also in <dir>/fresh-at
 	// The overlay DNS on the host of the node (plan 26, question 118): dns.json in the generation of its Nebula
 	// (magrathea nebula sets the link DNS), and the stub resolver.
 	noDNS bool
@@ -297,6 +300,14 @@ type network struct {
 
 	checkpointEvery uint64             // RunOptions.CheckpointEvery
 	tune            func(*raft.Config) // RunOptions.RaftTune
+	caOverlap       time.Duration      // RunOptions.CAOverlap
+}
+
+func (nw *network) overlap() time.Duration {
+	if nw == nil {
+		return 0
+	}
+	return nw.caOverlap
 }
 
 func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *slog.Logger, reg prometheus.Registerer,
@@ -323,6 +334,9 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	var isEd bool
 	if rt.nodeKey, isEd = k.(ed25519.PrivateKey); !isEd {
 		return nil, errors.New("servernode: keys/node.key is not an Ed25519 key")
+	}
+	if err := repairCAFiles(dir); err != nil {
+		return nil, err
 	}
 	caCert, err := os.ReadFile(filepath.Join(dir, "keys", "ca.crt"))
 	if err != nil {
@@ -410,7 +424,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	}
 	rt.closers = append(rt.closers, rt.raft.Close)
 	rt.srv, err = server.New(server.Config{NodeID: cfg.NodeID, NodeKey: rt.nodeKey, CA: ca, State: state, Local: local,
-		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert,
+		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert, CAOverlap: nw.overlap(),
 		CredentialPub: credPub, CredentialPriv: credPriv, Registry: reg,
 		Fresh: func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
 		Recheck: func() bool {
@@ -576,6 +590,10 @@ type RunOptions struct {
 	// nodes of a cluster need the same value; 0: 1024) and a change of the Raft configuration.
 	CheckpointEvery uint64
 	RaftTune        func(*raft.Config)
+	// CARotateBefore, CALifetime and CAOverlap are for tests only: the rotation of the CA of the node (ADR-0047)
+	// before the end of its newest CA (0: 180 days), the lifetime of a new CA (0: 2 years) and L (0: the largest
+	// lifetime of a certificate).
+	CARotateBefore, CALifetime, CAOverlap time.Duration
 }
 
 // logRingSize: the recent log records that a node keeps in memory (plans/12).
@@ -621,7 +639,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	dialer := &cluster.Dialer{Cert: cert, Peers: peers}
 	trans := raft.NewNetworkTransportWithConfig(&raft.NetworkTransportConfig{Stream: mux.StreamLayer(dialer), MaxPool: 3,
 		Timeout: 10 * time.Second, ServerAddressProvider: cluster.IDProvider{}})
-	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune,
+	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune, caOverlap: o.CAOverlap,
 		forward: func(ctx context.Context, leader string, entry []byte) (fsm.Result, error) {
 			r, err := dialer.Forward(ctx, leader, entry)
 			if err == nil && r.Error != "" {
@@ -634,6 +652,7 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 	}
 	rt.srv.SetTelemetry(reg, ring, spans, tp)
 	rt.export = export
+	rt.caOpts = caOptions{rotateBefore: o.CARotateBefore, lifetime: o.CALifetime}
 	defer rt.close()
 	if o.AuditSyslog != "" {
 		host, _ := os.Hostname()
@@ -791,6 +810,10 @@ func RunWith(ctx context.Context, dir string, o RunOptions) error {
 			log.Warn("IP pool lease", "error", err)
 		}
 		lcancel()
+		// The rotation of the CA of this node, and the signatures of the rotations of other nodes (ADR-0047).
+		cctx, ccancel := context.WithTimeout(ctx, 30*time.Second)
+		rt.caRound(cctx)
+		ccancel()
 		// The signature round (plans/23): this node signs the manifests of approved change sets as a voter.
 		sctx, scancel := context.WithTimeout(ctx, 10*time.Second)
 		if _, err := rt.srv.SignManifests(sctx); err != nil && ctx.Err() == nil {

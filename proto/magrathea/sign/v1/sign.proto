@@ -83,6 +83,9 @@ message ManifestNode {
   bytes ca_certificate = 6; // Nebula CA certificate (PEM); empty if the node has no CA
   repeated string endpoints = 7; // Nebula UDP endpoints (host:port)
   repeated string api_endpoints = 8; // API endpoints (https://host:port; plans/23); empty in older manifests
+  // The next CA of the node during its rotation (ADR-0047): in the CA bundles; the node signs with it L after the
+  // state machine accepted the manifest.
+  bytes next_ca_certificate = 9;
 }
 
 // The request of a new server node to join the cluster (plans/23): its public keys, made on the new host. Signed

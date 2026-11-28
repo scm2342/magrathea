@@ -1398,6 +1398,7 @@ rows = [
     ["0044", "Offline root on the admin machine, rotation", "Accepted"],
     ["0045", "CA keys in a separate signer process", "Accepted"],
     ["0046", "Encrypted backup of the state", "Accepted"],
+    ["0047", "Automatic rotation of node CAs", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1423,7 +1424,7 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Ideas",
     "15 ideas in ideas/ (ADR-0031)",
     "!Phases 5 and 6, security fixes (plans 28–30)",
-    "All answered (124–129, 131–155); 0.14: groups C, D, E (ADR-0043 to 0046).",
+    "All answered (124–129, 131–155); 0.14: groups C, D, E (ADR-0043 to 0047).",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",

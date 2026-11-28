@@ -122,6 +122,8 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_END_ROLLOUT:           {1: applyEndRollout},
 	raftv1.CommandType_COMMAND_TYPE_RECORD_POSTURES:       {1: applyRecordPostures},
 	raftv1.CommandType_COMMAND_TYPE_PRUNE_AUDIT:           {1: applyPruneAudit},
+	raftv1.CommandType_COMMAND_TYPE_PROPOSE_CA_ROTATION:   {1: applyProposeCARotation},
+	raftv1.CommandType_COMMAND_TYPE_SIGN_CA_ROTATION:      {1: applySignCARotation},
 }
 
 // AppliedIndex returns the index and term of the last applied entry.

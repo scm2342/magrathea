@@ -27,12 +27,18 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "The state of {{ $labels.node }}{{ $labels.instance }} was not confirmed for {{ $value | humanizeDuration }}; at max_replica_staleness it stops the renewals."
-      # F11 of plan 30: plan 08 rotates a CA six months before its end; until then, replace the node.
+      # F11 of plan 30, ADR-0047: the node rotates its CA six months before the end; 150 days: it did not happen.
       - alert: MagratheaCAExpiresSoon
-        expr: magrathea_ca_expiry_seconds / 86400 < 180 and magrathea_ca_expiry_seconds / 86400 >= 30
+        expr: magrathea_ca_expiry_seconds / 86400 < 150 and magrathea_ca_expiry_seconds / 86400 >= 30
         labels: {severity: warning}
         annotations:
-          summary: "The CA of {{ $labels.node }}{{ $labels.instance }} ends in {{ printf \"%.0f\" $value }} days: replace the node in time (magrathea admin node list)."
+          summary: "The CA of {{ $labels.node }}{{ $labels.instance }} ends in {{ printf \"%.0f\" $value }} days and the automatic rotation did not happen: examine the log of the node (magrathea admin node list)."
+      - alert: MagratheaCARotationWaiting
+        expr: max without (node, instance) (magrathea_ca_rotations_waiting) > 0
+        for: 1d
+        labels: {severity: warning}
+        annotations:
+          summary: "A new CA of a server node waits for signatures for a day; with an offline root, sign it (magrathea admin node list, magrathea admin node rotate-ca)."
       - alert: MagratheaCAExpiresVerySoon
         expr: magrathea_ca_expiry_seconds / 86400 < 30
         labels: {severity: critical}

@@ -114,6 +114,10 @@ mode. Magrathea uses these countermeasures:
      new cluster manifest. Without an offline root, the voters sign it automatically. With an offline root, the
      admin must sign it. Magrathea shows an alert and repeats it each week until the admin signs.
    - The node starts to sign with the new CA only after all hosts have the new manifest, or after the time L.
+     Release 0.14 (ADR-0047) uses only the time L, counted from the acceptance of the manifest in the state; the
+     manifest node has `next_ca_certificate`; the next rotation removes the old CA when it has expired (one manifest
+     change for each rotation). A node proposes its new CA itself (a node command); `node rotate-ca` signs it with
+     the root.
 3. **Validation and dead-man rollback in the agent.** The agent validates a new configuration and applies it.
    Then it must connect to one or more Magrathea nodes and one or more lighthouses in 60 seconds
    (configurable). If this fails,

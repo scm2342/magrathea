@@ -298,6 +298,9 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 		case *raftv1.Operation_SetRoot:
 			out = append(out, "a new offline root: from now on, only the new root confirms the server nodes and "+
 				"approves a break-glass (ADR-0044); keep the new key offline")
+		case *raftv1.Operation_ApproveCaRotation:
+			out = append(out, "the offline root signs the new CA of the server node "+v.ApproveCaRotation.GetNodeId()+
+				": the devices get it in their CA bundle, and the node signs with it after the overlap (ADR-0047)")
 		case *raftv1.Operation_SetAuditRetention:
 			if d := v.SetAuditRetention.GetRetentionMs() / (24 * 3600 * 1000); d < 365 {
 				out = append(out, fmt.Sprintf("the audit log keeps the events for %d days only; the older events are "+

@@ -611,8 +611,11 @@ type ManifestNode struct {
 	CaCertificate []byte                 `protobuf:"bytes,6,opt,name=ca_certificate,json=caCertificate,proto3" json:"ca_certificate,omitempty"` // Nebula CA certificate (PEM); empty if the node has no CA
 	Endpoints     []string               `protobuf:"bytes,7,rep,name=endpoints,proto3" json:"endpoints,omitempty"`                              // Nebula UDP endpoints (host:port)
 	ApiEndpoints  []string               `protobuf:"bytes,8,rep,name=api_endpoints,json=apiEndpoints,proto3" json:"api_endpoints,omitempty"`    // API endpoints (https://host:port; plans/23); empty in older manifests
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The next CA of the node during its rotation (ADR-0047): in the CA bundles; the node signs with it L after the
+	// state machine accepted the manifest.
+	NextCaCertificate []byte `protobuf:"bytes,9,opt,name=next_ca_certificate,json=nextCaCertificate,proto3" json:"next_ca_certificate,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ManifestNode) Reset() {
@@ -697,6 +700,13 @@ func (x *ManifestNode) GetEndpoints() []string {
 func (x *ManifestNode) GetApiEndpoints() []string {
 	if x != nil {
 		return x.ApiEndpoints
+	}
+	return nil
+}
+
+func (x *ManifestNode) GetNextCaCertificate() []byte {
+	if x != nil {
+		return x.NextCaCertificate
 	}
 	return nil
 }
@@ -1528,7 +1538,7 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"rootPubkey\x125\n" +
 	"\x05nodes\x18\a \x03(\v2\x1f.magrathea.sign.v1.ManifestNodeR\x05nodes\x126\n" +
 	"\x17removed_ca_fingerprints\x18\b \x03(\fR\x15removedCaFingerprints\x120\n" +
-	"\x14config_agreement_off\x18\t \x01(\bR\x12configAgreementOff\"\xda\x02\n" +
+	"\x14config_agreement_off\x18\t \x01(\bR\x12configAgreementOff\"\x8a\x03\n" +
 	"\fManifestNode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x128\n" +
@@ -1538,7 +1548,8 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\rtls_spki_hash\x18\x05 \x01(\fR\vtlsSpkiHash\x12%\n" +
 	"\x0eca_certificate\x18\x06 \x01(\fR\rcaCertificate\x12\x1c\n" +
 	"\tendpoints\x18\a \x03(\tR\tendpoints\x12#\n" +
-	"\rapi_endpoints\x18\b \x03(\tR\fapiEndpoints\"?\n" +
+	"\rapi_endpoints\x18\b \x03(\tR\fapiEndpoints\x12.\n" +
+	"\x13next_ca_certificate\x18\t \x01(\fR\x11nextCaCertificate\"?\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +

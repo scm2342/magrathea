@@ -50,6 +50,8 @@ enum CommandType {
   COMMAND_TYPE_END_ROLLOUT = 24;
   COMMAND_TYPE_RECORD_POSTURES = 25;
   COMMAND_TYPE_PRUNE_AUDIT = 26; // release 0.14 (F22, F36): the retention of the audit log
+  COMMAND_TYPE_PROPOSE_CA_ROTATION = 27; // release 0.14 (F11, ADR-0047): a node proposes its next CA
+  COMMAND_TYPE_SIGN_CA_ROTATION = 28; // release 0.14 (F11, ADR-0047): a voter signs a proposed rotation
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -160,6 +162,7 @@ message Operation {
     SetConfigAgreement set_config_agreement = 41; // release 0.14 (ADR-0043): a manifest operation
     SetRoot set_root = 42; // release 0.14 (ADR-0044): a manifest operation
     SetAuditRetention set_audit_retention = 43; // release 0.14 (F36)
+    ApproveCARotation approve_ca_rotation = 44; // release 0.14 (F11, ADR-0047): the offline root signs a rotation
   }
 }
 
@@ -580,6 +583,26 @@ message RecordAuditEvents {
 // sends it after each start when the state has another report.
 // The signature of a voter for the manifest of an approved change set (plans/23): the change set waits in the state
 // "approved" until a majority of the voters of the current manifest signed its manifest. Node-signed (envelope).
+// The proposal of the next CA of the signing node (ADR-0047). The manifest is the current one with the edit of the
+// rotation for this node; its signatures (the node as a voter, or none) count with those of SignCARotation.
+message ProposeCARotation {
+  bytes next_ca_certificate = 1; // Nebula CA certificate (PEM), made on the node
+  magrathea.sign.v1.Signed manifest = 2;
+}
+
+// A voter signs the proposed rotation of a node (ADR-0047; a network without an offline root).
+message SignCARotation {
+  string node_id = 1; // the node of the rotation
+  magrathea.sign.v1.Signature signature = 2; // purpose "manifest", over the body of the proposed manifest
+}
+
+// The offline root signs the proposed rotation of a node (ADR-0047): the manifest of the proposal with the
+// signature of the root.
+message ApproveCARotation {
+  string node_id = 1;
+  magrathea.sign.v1.Signed manifest = 2;
+}
+
 message SignManifest {
   string change_set_id = 1;
   magrathea.sign.v1.Signature signature = 2; // purpose "manifest", over the body of the manifest in the change set

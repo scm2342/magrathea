@@ -161,6 +161,23 @@ func hostNetworks() []netip.Prefix {
 	return out
 }
 
+// testCAOptions reads the times of the CA rotation (ADR-0047) for the VM tests from the environment:
+// MAGRATHEA_TEST_CA_ROTATE_BEFORE and MAGRATHEA_TEST_CA_OVERLAP (Go durations). Not for production: a short overlap
+// can make the devices refuse the certificates of the new CA.
+func testCAOptions(o *servernode.RunOptions) error {
+	for name, dst := range map[string]*time.Duration{"MAGRATHEA_TEST_CA_ROTATE_BEFORE": &o.CARotateBefore,
+		"MAGRATHEA_TEST_CA_OVERLAP": &o.CAOverlap} {
+		if v := os.Getenv(name); v != "" {
+			d, err := time.ParseDuration(v)
+			if err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+			*dst = d
+		}
+	}
+	return nil
+}
+
 func serverRun(fs *flag.FlagSet, x cmdIO) func() int {
 	stderr := x.stderr
 	dir := fs.String("dir", defaultServerDir, "data `dir`ectory of the node")
@@ -185,8 +202,13 @@ func serverRun(fs *flag.FlagSet, x cmdIO) func() int {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		server.Version = Version
-		if err := servernode.RunWith(ctx, *dir, servernode.RunOptions{Logger: log, MetricsListen: *metrics, AuditSyslog: *auditSyslog,
-			MetricsToken: token, NoDNS: !*dns, DNSPort: *dnsPort}); err != nil {
+		o := servernode.RunOptions{Logger: log, MetricsListen: *metrics, AuditSyslog: *auditSyslog,
+			MetricsToken: token, NoDNS: !*dns, DNSPort: *dnsPort}
+		if err := testCAOptions(&o); err != nil {
+			log.Error("test options", "error", err)
+			return 2
+		}
+		if err := servernode.RunWith(ctx, *dir, o); err != nil {
 			log.Error("server stopped", "error", err)
 			return 1
 		}

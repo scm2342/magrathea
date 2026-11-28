@@ -189,6 +189,7 @@ The rows with more than one node (partitions, loss of voters) come in Phase 3.
 |-----------|---------|
 | (A node is down.) | `n1` stops; `web` renews at `n2` or `n3` (the agent uses all nodes of the manifest, 23). |
 | Partition the cluster 2/1. | `n3` is cut off from `n1` and `n2`: `n3` has no quorum; the majority accepts a change from the laptop; `web`, which reaches only `n3`, renews from the replica of `n3`; after the end of the partition, `n3` has the change. |
+| (The CA of a node ends, ADR-0047.) | With `MAGRATHEA_TEST_CA_ROTATE_BEFORE` and `MAGRATHEA_TEST_CA_OVERLAP` (test options of `server run`, not for production), each node proposes a new CA at once; the laptop signs each with the root (`node rotate-ca`); `web` has six CAs in its bundle, and after the overlap of 2 minutes a certificate of a new CA. Without a root (the automatic signatures of the voters): `TestRotateCAVoters` in `internal/admin`. |
 | Destroy 2 of 3 voters permanently. | `n2` and `n3` stop: no change is possible; `magrathea server recover` with the root key on `n1`; the laptop makes a change again; `n2` and `n3` are non-voters in the new manifest; `web` renews. |
 
 Not yet in it: 5 nodes, an upgrade with mixed versions, and the scale tests for renewals.

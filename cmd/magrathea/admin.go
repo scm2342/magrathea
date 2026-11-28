@@ -51,6 +51,8 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   node add [-voter | -nonvoter] [-root-key <file> | -root-detached] <request file>
                                       add a server node (critical; the request comes from magrathea server prepare-join)
   node promote|demote|remove [-root-key <file> | -root-detached] <name>
+  node rotate-ca [-root-key <file> | -root-detached] <name>
+                                      sign the new CA of a node with the offline root (ADR-0047; high)
                                       make a node a voter or a non-voter, or remove it (critical)
   node credentials <name> on|off      a credential node checks logins (critical; off: a new credential key)
   node settings [-management manual|automatic] [-target 3|5] [-max-staleness budget|off|<duration>] [-otlp <url>|off]
@@ -218,6 +220,7 @@ func adminLeaves() []adminLeaf {
 		{path: "node promote", setup: adminNodePromote},
 		{path: "node demote", setup: adminNodePromote},
 		{path: "node remove", setup: adminNodePromote},
+		{path: "node rotate-ca", setup: adminNodePromote},
 		{path: "node groups", setup: adminNodeGroups},
 		{path: "node strict-outbound", setup: adminNodeStrictOutbound},
 		{path: "node routing", setup: adminNodeRouting, words: onOff},
@@ -949,13 +952,29 @@ func adminNodeList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 				if n.GetStrictOutbound() {
 					strict = "  strict outbound"
 				}
-				fmt.Fprintf(stdout, "%-12s %-9s raft %-9s %-15s %-10s %-11s %-7s %s  groups %s%s\n", n.GetName(), n.GetRole(),
+				// The CAs (ADR-0047): the current one, the next one during a rotation, a new one that waits.
+				ca := "CA until " + msDate(n.GetCaNotAfterMs())
+				if n.GetNextCaNotAfterMs() > 0 {
+					ca += ", next CA until " + msDate(n.GetNextCaNotAfterMs())
+				}
+				if len(n.GetProposedCa()) > 0 {
+					ca += ", a new CA waits for signatures"
+				}
+				fmt.Fprintf(stdout, "%-12s %-9s raft %-9s %-15s %-10s %-11s %-7s %s  groups %s%s  %s\n", n.GetName(), n.GetRole(),
 					n.GetRaft(), n.GetIp4(), version, creds, leader, strings.Join(n.GetApiEndpoints(), " "), dashList(n.GetGroups()),
-					strict)
+					strict, ca)
 			}
 			return nil
 		}
 	}
+}
+
+// msDate is the UTC date of a time in Unix ms ("-" for 0).
+func msDate(ms int64) string {
+	if ms == 0 {
+		return "-"
+	}
+	return time.UnixMilli(ms).UTC().Format(time.DateOnly)
 }
 
 // adminNodeAdd is admin node add.
@@ -1050,7 +1069,7 @@ func adminNodeCredentials(noun, verb string) func(fs *flag.FlagSet, st *clientCt
 	}
 }
 
-// adminNodePromote is admin node promote, node demote, node remove.
+// adminNodePromote is admin node promote, node demote, node remove, node rotate-ca.
 func adminNodePromote(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		rf := addRootFlags(fs)
@@ -1071,6 +1090,8 @@ func adminNodePromote(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 				return applied(c.SetNodeRole(ctx, fs.Arg(0), "voter", root))
 			case "demote":
 				return applied(c.SetNodeRole(ctx, fs.Arg(0), "nonvoter", root))
+			case "rotate-ca":
+				return applied(c.RotateCA(ctx, fs.Arg(0), root))
 			}
 			err := applied(c.RemoveNode(ctx, fs.Arg(0), root))
 			if err == nil {

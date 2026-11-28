@@ -141,9 +141,11 @@ func (m *metrics) instrument(next http.Handler) http.Handler {
 type stateCollector struct{ s *Server }
 
 var (
-	devicesDesc  = prometheus.NewDesc("magrathea_devices", "Devices by state.", []string{"state"}, nil)
-	revisionDesc = prometheus.NewDesc("magrathea_revision", "Number of the newest revision.", nil, nil)
-	caExpiryDesc = prometheus.NewDesc("magrathea_ca_expiry_seconds", "Seconds until the CA of this node expires.", nil, nil)
+	devicesDesc   = prometheus.NewDesc("magrathea_devices", "Devices by state.", []string{"state"}, nil)
+	revisionDesc  = prometheus.NewDesc("magrathea_revision", "Number of the newest revision.", nil, nil)
+	caExpiryDesc  = prometheus.NewDesc("magrathea_ca_expiry_seconds", "Seconds until the newest CA of this node expires (ADR-0047: the next CA during a rotation).", nil, nil)
+	caWaitingDesc = prometheus.NewDesc("magrathea_ca_rotations_waiting",
+		"Proposed rotations of node CAs that wait for signatures (ADR-0047; with an offline root: admin node rotate-ca).", nil, nil)
 	issueLogDesc = prometheus.NewDesc("magrathea_issue_log_unreplicated", "Entries of the local issue log that are not replicated yet.", nil, nil)
 	auditLogDesc = prometheus.NewDesc("magrathea_audit_log_unreplicated", "Entries of the local audit log that are not replicated yet.", nil, nil)
 	localRevDesc = prometheus.NewDesc("magrathea_local_revocations_open",
@@ -165,6 +167,7 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- devicesDesc
 	ch <- revisionDesc
 	ch <- caExpiryDesc
+	ch <- caWaitingDesc
 	ch <- issueLogDesc
 	ch <- auditLogDesc
 	ch <- auditAgeDesc
@@ -180,7 +183,12 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 	s := c.s
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	ch <- prometheus.MustNewConstMetric(caExpiryDesc, prometheus.GaugeValue, s.cfg.CA.Cert.NotAfter().Sub(s.cfg.Now()).Seconds())
+	// The newest CA (ADR-0047): its end is near only when the rotation did not happen.
+	ch <- prometheus.MustNewConstMetric(caExpiryDesc, prometheus.GaugeValue, s.NewestCA().Cert.NotAfter().Sub(s.cfg.Now()).Seconds())
+	var waiting int
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM ca_rotations`).Scan(&waiting); err == nil {
+		ch <- prometheus.MustNewConstMetric(caWaitingDesc, prometheus.GaugeValue, float64(waiting))
+	}
 	ch <- prometheus.MustNewConstMetric(stalenessDesc, prometheus.GaugeValue, s.staleness().Seconds())
 	if open, err := s.locallyRevoked(ctx); err == nil {
 		ch <- prometheus.MustNewConstMetric(localRevDesc, prometheus.GaugeValue, float64(len(open)))
