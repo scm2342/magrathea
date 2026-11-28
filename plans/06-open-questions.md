@@ -444,7 +444,8 @@ with the context.
 
 157. ~~The release of the admin functions in the web GUI~~ (29, 05): **Decision (2026-11-27):** the user wants them,
      in two steps (the daily admin work, then "Advanced"), in release 0.15, right after 0.14; the functions of
-     plan 29 (the Android admin functions, the debug mode, `auto-restricted`) move to 0.16.
+     plan 29 (the Android admin functions, the debug mode, `auto-restricted`) move to 0.16. Moved by question 173
+     (2026-11-28): the web GUI admin functions in 0.16, the plan 29 functions in 0.17.
 
 ### Questions of the node keys (30, F11c, F11d)
 
@@ -515,3 +516,49 @@ with the context.
      restore makes a new credential key, all users must set their credentials again, and the restore makes a new owner
      invitation (the root signs the restore). Recommendation: (b): a stolen backup with a recipient key then gives no
      credentials; a total loss is rare, and the restore needs the offline root anyway.
+
+### Questions of the migration of a plain Nebula network (request of the user, 2026-11-28; refer to 10, 24, 05)
+
+166. ~~Relays~~ (10, 24; question 105): **Decision (2026-11-28):** (a), ADR-0051, plan 31. Magrathea configures no
+     relays; a device behind CGNAT can not reach a device behind another NAT without hole punching. (a) A relay switch
+     for each server node (`magrathea admin node relay <node> on|off`, off by default; risk high: more traffic and the
+     metadata of who talks to whom): only the nodes with the switch are relays (`am_relay`); the devices get
+     `relay.relays` = the overlay addresses of these nodes and `use_relays` when there is one, as new keys of the
+     allowlist of `nebulacfg` (the values checked against the relays of the state); the client setting `relay.use` (rule
+     `advanced`) turns the use off on a device; later, devices with the profile flag `relay`; (b) each server node is a
+     relay; (c) no relays. Recommendation: (a): the admin selects the relays (the user, 2026-11-28: not each server
+     node); a relay sees only encrypted packets (ADR-0014 holds).
+167. ~~A fixed listen port of a device~~ (10; question 105): **Decision (2026-11-28):** (a), plan 31. `CheckDevice`
+     refuses each port other than 0. (a) A client setting `listen.port` and an optional advertised endpoint
+     (`lighthouse.advertise_addrs`) for a device, set by an admin only (not by the user; risk medium), for a host behind
+     a port forward; (b) no. Recommendation: (a).
+168. ~~Stable overlay addresses~~ (15): **Decision (2026-11-28):** (c), both, plan 31. after a reinstall (new keys), a
+     host is a new device with a new address, and services that bind to overlay addresses need a change of their
+     configuration. (a) "Replace a device": a new join takes over the name, the groups, the owner and the address of a
+     revoked device (the old certificates are on the blocklist first); (b) an address in the token (`token create
+     -ip4`); (c) both. Recommendation: (a): no free choice of addresses; the reuse stays bound to the same name.
+169. ~~A route that is also a local network~~ (24): **Decision (2026-11-28):** (a), plan 31. when a route network (for
+     example 192.168.178.0/24) is also the network of a local interface, the route through the overlay can win over the
+     local network. (a) The agent sees it and prefers the local network (a higher metric or an `ip rule`, as for
+     `routes.excluded`), shows it in `magrathea status`, and a setting forces the route; (b) a flag of the route that
+     the admin sets; (c) as today. Recommendation: (a), first reproduced in a VM test.
+170. ~~DNS while an exit node is in use~~ (24): **Decision (2026-11-28):** (a), plan 31. with `dns.mode split`, the
+     other names go to the resolver of the local network, outside the tunnel. (a) While an exit node is in use, all
+     names go to `dns.servers` (the setting `exit.dns`: `servers`, the default when `dns.servers` is set, or `keep`); a
+     warning in `magrathea status` without `dns.servers`; the same in the Android app; (b) as today. Recommendation:
+     (a): else the queries leak.
+171. ~~A declarative join on NixOS~~ (09): **Decision (2026-11-28):** (a), plan 31. (a)
+     `services.magrathea.agent.joinFile` (a path, for example a sops secret), `joinName` and a required
+     `networkFingerprint`; a oneshot unit joins once when the device has no state; the join refuses a descriptor of
+     another network; `magrathea install` gets the same with flags; (b) no. Recommendation: (a): a pinned fingerprint
+     replaces the interactive check.
+172. ~~A change of the endpoints of a server node~~ (23): **Decision (2026-11-28):** (a), in release 0.15, plan 31. (a)
+     a change set for the endpoints (risk critical; the root signs the manifest), with a time where both endpoints are
+     in `static_host_map`; (b) an idea for later. Recommendation: (b): there is a workaround (keep the port), and it
+     touches the signed manifest and the join descriptors.
+173. ~~The release of the items 166 to 171~~ (05): **Decision (2026-11-28):** (a), plan 31; question 157 moves to 0.16
+     (the web GUI), the plan 29 functions to 0.17; 172 is in 0.15 too. (a) a release 0.15 for the migration of a plain
+     Nebula network (166 to 171, the VM test of a gateway and an exit node on one host, the documentation), then the
+     admin functions in the web GUI in 0.16 and the plan 29 functions in 0.17 (this moves the decision of question 157);
+     (b) after 0.15 (web GUI) as 0.16; (c) in 0.14 (0.14 comes later). Recommendation: (a): the migration waits for
+     these items, and 0.14 stays the release of the security review.

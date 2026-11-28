@@ -217,10 +217,19 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   `android-release`), `release-sign-android`, the emulator test in `check`, the F-Droid metadata (draft). The exit
   test on phones is open.
 
+## Release 0.15 – The migration of a plain Nebula network
+- Plan 31 (questions 166 to 173, ADR-0051): relays on the server nodes that the admin selects, a fixed listen port
+  of a device, stable overlay addresses (replace a device; an address in the token), a route that is also a local
+  network, DNS while an exit node is in use, a declarative join on NixOS, a change of the endpoints of a server node,
+  a VM test of a gateway and an exit node on one host, and a guide for the migration.
+- **Exit:** A plain Nebula network with a phone behind CGNAT, a home gateway and an exit node changes to Magrathea
+  without a loss of function.
+
 ## Phase 6 – Frontends on more devices
-- Plan 29 (questions 131 to 137): release 0.11 the local web GUI, 0.12 passkeys, 0.15 all admin functions in the
-  web GUI (question 157), 0.16 the Android admin functions, the debug mode and `auto-restricted` (moved from 0.13:
-  releases 0.13 and 0.14 fix the findings of the security review, plan 30, questions 142 and 147).
+- Plan 29 (questions 131 to 137): release 0.11 the local web GUI, 0.12 passkeys, 0.16 all admin functions in the
+  web GUI (question 157; moved from 0.15 by question 173), 0.17 the Android admin functions, the debug mode and
+  `auto-restricted` (moved from 0.13: releases 0.13 and 0.14 fix the findings of the security review, plan 30,
+  questions 142 and 147; 0.15 is the migration of a plain Nebula network, plan 31, question 173).
 - Local web GUI: `magrathea gui` (local web server on `127.0.0.1`, pages from the Go server, ADR-0041), with the
   admin and client functions of the TUI (ADR-0025).
 - Passkeys and security keys for local users in the local web GUI (release 0.12). Passkeys on Android: Phase 7
@@ -230,7 +239,7 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - Debug mode for clients (opt-in), with control in all UIs and MCP debug tools (refer to 11).
 - Mode `auto-restricted`.
 - **Exit:** An admin can do all tasks without the CLI. The web GUI gets all admin functions in two steps (the daily
-  admin work, then "Advanced"; plan 29, question 157) in release 0.15.
+  admin work, then "Advanced"; plan 29, question 157) in release 0.16.
 - Release 0.11 (plan 29): done. `magrathea gui` (`internal/gui`): the local web server (the single-use secret, the
   cookie, the Host and Origin checks, a strict CSP), This device, the login, add device, the pages of the TUI with
   their actions, the review and step-up, the proposals, the policy edit; the VM test `gui` with headless Chromium.

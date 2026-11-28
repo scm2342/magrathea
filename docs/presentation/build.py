@@ -1328,7 +1328,7 @@ phases = [
     ("3", "More nodes", "0.6 Raft cluster, CA per node, no-quorum mode"),
     ("4", "Routing", "0.7 gateways, exit nodes; 0.8 settings; 0.9–0.9.5 unmanaged, nodes"),
     ("5", "Android", "0.10 the Android client"),
-    ("6", "Frontends", "0.11 web GUI ✓, 0.12 passkeys ✓; 0.15 GUI admin; 0.16 app, debug"),
+    ("6", "Frontends", "0.11 web GUI ✓, 0.12 passkeys ✓; 0.16 GUI admin; 0.17 app, debug"),
     ("7", "Public + OIDC", "join link, .well-known, MCP HTTP"),
     ("8", "Other platforms", "macOS, Windows, FreeBSD, Open/NetBSD"),
     ("9", "Hardening", "TPM/HSM, external review"),
@@ -1402,6 +1402,7 @@ rows = [
     ["0048", "Identity key, vote key, short-lived TLS keys", "Accepted"],
     ["0049", "Signer with encrypted keys", "Accepted"],
     ["0050", "Restore makes new credentials", "Accepted"],
+    ["0051", "Relays on selected server nodes", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1425,7 +1426,7 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Ideas",
     "16 ideas in ideas/ (ADR-0031)",
     "!Phases 5 and 6, security fixes (plans 28–30)",
-    "All answered (124–129, 131–165); ADR-0043 to 0050. Phase 7: OIDC offboarding and SCIM (164), a signed .well-known (63); routers: IDEA-0016 (64).",
+    "All answered (124–129, 131–173); ADR-0043 to 0051. 0.15: migration of plain Nebula (166–173, plan 31).",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
@@ -1468,8 +1469,9 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
     "0.13 (plan 30): the fixes of the security review: groups A and B, lint, govulncheck, fuzzing.",
     "0.14 (plan 30): groups C, D, E of the review (node containment, key lifecycle, backup).",
-    "0.15 (plan 29): all admin functions in the web GUI.",
-    "0.16 (plan 29): Android admin, debug mode, auto-restricted.",
+    "0.15 (plan 31): the migration of a plain Nebula network (relays, stable addresses).",
+    "0.16 (plan 29): all admin functions in the web GUI.",
+    "0.17 (plan 29): Android admin, debug mode, auto-restricted.",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
     "Linux and Android (client); CLI, TUI, web GUI and MCP",

@@ -2,9 +2,10 @@
 
 The security review of release 0.11.0 (`assessment/`, not in git; 2026-11-27, commit fe2fc15) found 46 points: 3 high,
 24 medium, 19 low. Release 0.13 fixes groups A and B (decision of the user, 2026-11-27). The features that plan 29 had
-for 0.13 (the Android admin functions, the debug mode, `auto-restricted`) move to release 0.16 (questions 142 and
-157; 0.14 has groups C, D and E, 0.15 the admin functions in the web GUI). The user does not
-follow the recommendation of the review to stop the work on features; the fixes of groups A and B come first.
+for 0.13 (the Android admin functions, the debug mode, `auto-restricted`) move to release 0.17 (questions 142, 157 and
+173; 0.14 has groups C, D and E; 0.15 the migration of plan 31, 0.16 the admin functions in the web GUI, 0.17 the
+functions of plan 29, question 173). The user does not follow the recommendation of the review to stop the work on
+features; the fixes of groups A and B come first.
 
 ## Rules
 

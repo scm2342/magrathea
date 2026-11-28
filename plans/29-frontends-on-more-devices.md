@@ -7,10 +7,10 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
 
 ## Decisions (questions 131 to 137)
 
-- 131: three releases. **0.11** the local web GUI; **0.12** passkeys; **0.16** (first planned as 0.13, then 0.15)
-  the Android admin functions, the debug mode and `auto-restricted`; releases 0.13 and 0.14 fix the findings of the
-  security review (plan 30; questions 142, 147); **0.15** has all admin functions in the web GUI (question 157).
-  The exit test of the phase comes after 0.16.
+- 131: three releases. **0.11** the local web GUI; **0.12** passkeys; **0.17** (first planned as 0.13, then 0.15,
+  then 0.16) the Android admin functions, the debug mode and `auto-restricted`; releases 0.13 and 0.14 fix the
+  findings of the security review (plan 30; questions 142, 147); **0.16** has all admin functions in the web GUI
+  (question 157; 0.15 is the migration of plan 31, question 173). The exit test of the phase comes after 0.17.
 - 132: the web GUI is pages that the Go server makes (`html/template`), with a small JavaScript file of our own and
   no JavaScript toolchain (ADR-0041; supersedes question 10).
 - 133: the network setting `auth.step_up.critical` = `any` (default: password + TOTP or a passkey) or `webauthn`
@@ -157,12 +157,13 @@ mode) and plan 03 (the approval modes). Questions 131 to 137 (06).
 
 - 0.12: passkeys: the registration and the login in the web GUI (RP ID `localhost`), `magrathea login --webauthn`,
   `auth.methods` with `webauthn`, the step-up setting (question 133). Android: with Phase 7 (question 139).
-- 0.15 (question 157): all admin functions in the web GUI (refer to the section of 0.15).
-- 0.16 (was 0.13, then 0.15; plan 30, questions 142, 147, 157): the Android admin functions (question 134), the
-  debug mode on Linux and Android with the queries in the CLI, the TUI, the GUI and MCP (plan 11; the role
+- 0.16 (question 157; moved from 0.15 by question 173): all admin functions in the web GUI (refer to the section of
+  0.16).
+- 0.17 (was 0.13, then 0.15, then 0.16; plan 30, questions 142, 147, 157, 173): the Android admin functions (question
+  134), the debug mode on Linux and Android with the queries in the CLI, the TUI, the GUI and MCP (plan 11; the role
   `debugger`, the consent of the user for MCP, questions 143, 144, 146), `auto-restricted` (questions 136, 145).
 
-## Release 0.15: all admin functions in the web GUI (decision of the user, 2026-11-27; question 157)
+## Release 0.16 (was 0.15): all admin functions in the web GUI (decision of the user, 2026-11-27; question 157)
 
 The exit of Phase 6 (05) is "an admin can do all tasks without the CLI". The web GUI of 0.11 has the functions of
 the TUI; the other admin functions are only in the CLI. They come into the GUI in two steps, in release 0.15

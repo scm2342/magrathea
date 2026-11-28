@@ -1,0 +1,58 @@
+# 31 – The migration of a plain Nebula network (release 0.15)
+
+A plain Nebula network (made by hand, for example with NixOS) must change to Magrathea without a loss of function.
+An assessment of such a network (2026-11-28, not in git) found the gaps below. Questions 166 to 173 decided them.
+Release 0.15 closes them; the admin functions in the web GUI move to 0.16, the functions of plan 29 to 0.17
+(question 173).
+
+## Decisions
+
+- 166 (ADR-0051): relays on the server nodes that the admin selects: `magrathea admin node relay <node> on|off`
+  (off by default; risk high). Only these nodes have `am_relay`. The devices get `relay.relays` (the overlay
+  addresses of these nodes) and `use_relays` when there is one relay; the values are checked against the relays of
+  the state. The client setting `relay.use` (rule `advanced`) turns the use off on a device. Later: devices with
+  the profile flag `relay`.
+- 167: a fixed listen port of a device behind a port forward: the client setting `listen.port` and an optional
+  advertised endpoint (`lighthouse.advertise_addrs`), set by an admin only (risk medium). Check the exit node
+  (`so_mark`) and the kill switch (the allowed Nebula traffic).
+- 168: stable overlay addresses, both ways: (a) "replace a device": a token that replaces a revoked device; the new
+  device gets its name, groups, owner and address (the old certificates are on the blocklist first); (b) an
+  address in the token (`token create -ip4`), checked against the pool, the leases of the nodes and the reuse time.
+- 169: a route network that is also the network of a local interface: the agent prefers the local network (a higher
+  metric or an `ip rule`, as `routes.excluded`), shows it in `magrathea status`, and a setting forces the route.
+  First a VM test that shows the problem.
+- 170: while an exit node is in use, all names go to `dns.servers` (the setting `exit.dns`: `servers`, the default
+  when `dns.servers` is set, or `keep`); without `dns.servers`, `magrathea status` warns. The same in the Android
+  app. Check the kill switch (DNS to the local resolver is "local network").
+- 171: a declarative join on NixOS: `services.magrathea.agent.joinFile` (a path, for example a sops secret),
+  `joinName` and a required `networkFingerprint`; a oneshot unit joins once when the device has no state; the join
+  refuses a descriptor of another network. `magrathea install` gets the same with flags (`contrib/`).
+- 172: a change of the endpoints of a server node: a change set (risk critical; the root signs the manifest when
+  there is one), with a time where the old and the new endpoints are both in `static_host_map`; the join
+  descriptors of the node get the new endpoints.
+
+## Small decisions (not questions)
+
+- A VM test: one host is the gateway of a route to its own uplink network and an exit node; a client with the route
+  reaches the network, a client with only the exit node does not, and the full tunnel and the route work at the
+  same time on one client.
+- Documentation: services that bind to an overlay address order after `magrathea-nebula.service` (it signals
+  `READY=1` after the start of the interface) or use `net.ipv4.ip_nonlocal_bind`; a guide "from a plain Nebula
+  network to Magrathea" (`doc/admin/`): the parallel operation, the translation of the Nebula firewalls into a
+  policy, `unsafe_routes` into routes, a full tunnel into an exit node, the removal of the old CA (not tested
+  parts marked); the Prometheus scrape over the overlay in `doc/admin/monitoring.md`.
+
+## Steps
+
+- [ ] 166 relays (ADR-0051): the operation, `nebulacfg` (the new keys, the checks), the configuration of the nodes
+  and the devices, the client setting; a VM test where two clients behind NAT without hole punching reach each
+  other only through the relay, and a test that a node can not put another relay into the configuration of a
+  device.
+- [ ] The VM test of a gateway and an exit node on one host.
+- [ ] 168 stable addresses (both ways).
+- [ ] 169 the route that is a local network (first the VM test).
+- [ ] 167 the listen port.
+- [ ] 170 the DNS with an exit node (Linux and Android).
+- [ ] 171 the declarative join (NixOS module, `magrathea install`).
+- [ ] 172 the change of the endpoints of a server node.
+- [ ] The documentation.

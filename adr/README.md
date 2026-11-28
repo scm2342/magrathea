@@ -54,3 +54,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0048](0048-identity-key-vote-key-and-signed-tls-keys.md) | An identity key and a vote key for each server node, and short-lived TLS keys | Accepted |
 | [ADR-0049](0049-signer-with-encrypted-keys.md) | The signer process keeps the keys of the node encrypted with a wrapping key | Accepted |
 | [ADR-0050](0050-restore-resets-the-credentials.md) | A restore from a backup makes new credentials | Accepted |
+| [ADR-0051](0051-relays-on-selected-server-nodes.md) | Relays on the server nodes that the admin selects | Accepted |

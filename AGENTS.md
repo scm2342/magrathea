@@ -16,8 +16,8 @@ plan 26); release 0.9.5 (a server node as a gateway and an exit node, plan 27); 
 client, plan 28); Phase 6: releases 0.11 (the local web GUI) and 0.12 (passkeys), plan 29; release 0.13 (the fixes of
 the security review, plan 30)** (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in
 `mobile/`). The exit tests of Phases 1 to 5 run on a real network and on phones; release 0.14 (groups C, D and E of
-the security review, plan 30) is next, then 0.15 (all admin functions in the web GUI) and 0.16 (the Android admin
-functions, the debug mode, `auto-restricted`; plan 29).
+the security review, plan 30) is next, then 0.15 (the migration of a plain Nebula network, plan 31), 0.16 (all admin
+functions in the web GUI) and 0.17 (the Android admin functions, the debug mode, `auto-restricted`; plan 29).
 
 ## Layout
 
