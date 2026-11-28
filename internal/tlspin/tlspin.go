@@ -124,10 +124,90 @@ func VerifyChain(raw [][]byte, pins [][]byte, now time.Time) error {
 }
 
 // Identity is the TLS identity of a node (ADR-0048): its identity key, and the TLS keys that it signs.
-type Identity struct {
+// CertKeys makes the certificates of the identity key (ADR-0048): in the process (LocalKeys), or in the signer
+// process that has the keys (ADR-0049).
+type CertKeys interface {
+	// Self returns the self-signed certificate of the identity key; its PrivateKey signs the TLS handshakes of the
+	// clients before release 0.14 and the client certificate between the nodes.
+	Self(name string, now time.Time) (tls.Certificate, error)
+	// Leaf returns a TLS leaf for the TLS key pub, signed by the identity key, valid from notBefore to notAfter.
+	Leaf(pub ed25519.PublicKey, name string, notBefore, notAfter time.Time) ([]byte, error)
+	// Cross returns the identity certificate signed by the previous key and the self-signed certificate of the
+	// previous key, during the overlap after a rotation (F11c); nil, nil without a previous key.
+	Cross(name string, now time.Time) ([]byte, []byte, error)
+}
+
+// LocalKeys are CertKeys with the keys in the process.
+type LocalKeys struct {
 	Key ed25519.PrivateKey
-	// Previous is the node key before a rotation (F11c), during the overlap: the chain also has the identity
-	// certificate of Key signed by Previous, and the self-signed certificate of Previous.
+	// Previous is the node key before a rotation (F11c), during the overlap.
+	Previous ed25519.PrivateKey
+}
+
+// Self is CertKeys.Self.
+func (k LocalKeys) Self(name string, now time.Time) (tls.Certificate, error) {
+	c, _, err := Certificate(k.Key, name, now)
+	return c, err
+}
+
+func serialNumber() (*big.Int, error) {
+	return rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
+}
+
+// Leaf is CertKeys.Leaf.
+func (k LocalKeys) Leaf(pub ed25519.PublicKey, name string, notBefore, notAfter time.Time) ([]byte, error) {
+	if notAfter.Sub(notBefore) > TLSKeyLifetime {
+		return nil, errors.New("tlspin: a TLS key lives at most 7 days")
+	}
+	self, err := k.Self(name, notBefore)
+	if err != nil {
+		return nil, err
+	}
+	parent, err := x509.ParseCertificate(self.Certificate[0])
+	if err != nil {
+		return nil, err
+	}
+	serial, err := serialNumber()
+	if err != nil {
+		return nil, err
+	}
+	tmpl := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: name}, NotBefore: notBefore,
+		NotAfter: notAfter, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	return x509.CreateCertificate(rand.Reader, tmpl, parent, pub, k.Key)
+}
+
+// Cross is CertKeys.Cross.
+func (k LocalKeys) Cross(name string, now time.Time) ([]byte, []byte, error) {
+	if k.Previous == nil {
+		return nil, nil, nil
+	}
+	prev, _, err := Certificate(k.Previous, name, now)
+	if err != nil {
+		return nil, nil, err
+	}
+	parent, err := x509.ParseCertificate(prev.Certificate[0])
+	if err != nil {
+		return nil, nil, err
+	}
+	serial, err := serialNumber()
+	if err != nil {
+		return nil, nil, err
+	}
+	tmpl := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: name}, NotBefore: now.Add(-time.Hour),
+		NotAfter: now.Add(TLSKeyLifetime - time.Hour), KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+		BasicConstraintsValid: true, IsCA: true}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, k.Key.Public(), k.Previous)
+	if err != nil {
+		return nil, nil, err
+	}
+	return der, prev.Certificate[0], nil
+}
+
+// Identity is the TLS identity of a node (ADR-0048): the certificates of its identity key (Keys), and the TLS keys
+// that it signs. Without Keys, LocalKeys of Key and Previous.
+type Identity struct {
+	Keys     CertKeys
+	Key      ed25519.PrivateKey
 	Previous ed25519.PrivateKey
 	Name     string
 	Now      func() time.Time
@@ -145,9 +225,16 @@ func (i *Identity) now() time.Time {
 	return time.Now()
 }
 
+func (i *Identity) keys() CertKeys {
+	if i.Keys != nil {
+		return i.Keys
+	}
+	return LocalKeys{Key: i.Key, Previous: i.Previous}
+}
+
 func (i *Identity) self() (*tls.Certificate, error) {
 	if i.legacy == nil {
-		c, _, err := Certificate(i.Key, i.Name, i.now())
+		c, err := i.keys().Self(i.Name, i.now())
 		if err != nil {
 			return nil, err
 		}
@@ -174,60 +261,24 @@ func (i *Identity) chain() (*tls.Certificate, error) {
 	if err != nil {
 		return nil, err
 	}
-	parent, err := x509.ParseCertificate(self.Certificate[0])
-	if err != nil {
-		return nil, err
-	}
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, err
 	}
-	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
-	if err != nil {
-		return nil, err
-	}
 	now := i.now()
-	tmpl := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: i.Name},
-		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(TLSKeyLifetime - time.Hour),
-		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, pub, i.Key)
+	der, err := i.keys().Leaf(pub, i.Name, now.Add(-time.Hour), now.Add(TLSKeyLifetime-time.Hour))
 	if err != nil {
 		return nil, err
 	}
 	chain := [][]byte{der, self.Certificate[0]}
-	if i.Previous != nil {
-		cross, prev, err := i.cross(parent, now)
-		if err != nil {
-			return nil, err
-		}
+	cross, prev, err := i.keys().Cross(i.Name, now)
+	if err != nil {
+		return nil, err
+	}
+	if cross != nil {
 		chain = [][]byte{der, cross, prev}
 	}
 	return &tls.Certificate{Certificate: chain, PrivateKey: key}, nil
-}
-
-// cross returns the identity certificate of Key signed by Previous (as long as the TLS key) and the self-signed
-// certificate of Previous.
-func (i *Identity) cross(self *x509.Certificate, now time.Time) ([]byte, []byte, error) {
-	prev, _, err := Certificate(i.Previous, i.Name, now)
-	if err != nil {
-		return nil, nil, err
-	}
-	parent, err := x509.ParseCertificate(prev.Certificate[0])
-	if err != nil {
-		return nil, nil, err
-	}
-	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
-	if err != nil {
-		return nil, nil, err
-	}
-	tmpl := &x509.Certificate{SerialNumber: serial, Subject: self.Subject, NotBefore: now.Add(-time.Hour),
-		NotAfter: now.Add(TLSKeyLifetime - time.Hour), KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
-		BasicConstraintsValid: true, IsCA: true}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, i.Key.Public(), i.Previous)
-	if err != nil {
-		return nil, nil, err
-	}
-	return der, prev.Certificate[0], nil
 }
 
 // current returns the chain of the TLS key; a new key each day.
