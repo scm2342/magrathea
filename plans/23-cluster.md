@@ -144,8 +144,12 @@ offline root, because the admin does not know the keys of the new node at the in
     - An enabled feature that a node does not know (a node older than the reports, or a downgrade): the node stops
       at the entry (08) and continues after the upgrade.
     - The base features: until release 0.15.0, all features of that release (no network was in use before it;
-      the code for older nodes, states and agents went with it). From 0.15.0, the list does not change: each new
-      feature has its gate and a test of it (question 174 for the devices).
+      the code for older nodes and states went with it: the branches of the gates, the old output for a group any,
+      the restore of a snapshot without a checkpoint). From 0.15.0, the list does not change: each new feature has
+      its gate and a test of it (question 174 for the devices). Kept: the self-signed TLS certificate of the node
+      key (clients without the ALPN of ADR-0048, for example curl and monitoring, and the client certificate
+      between the nodes), the signature of a manifest with the node key (the state machine checks it in
+      SignManifest; it can go with question 174), and agent paths that also serve the server nodes.
     - An operation with an unknown field next to a known operation is rejected: two versions could read it
       differently. Rule for the development: a new field that changes the result of the FSM needs a new
       operation or a new command version, not only a new field.
