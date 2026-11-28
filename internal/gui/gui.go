@@ -33,6 +33,8 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
 )
 
 // Backend is the part of the client library (internal/admin) that the GUI uses. The command adapts *admin.Client;
@@ -85,6 +87,14 @@ type Backend interface {
 	// conflict again at the current revision (plans/11).
 	Revisions(ctx context.Context, limit uint32) ([]*apiv1.Revision, error)
 	Rebase(ctx context.Context, id string) (string, *apiv1.Effects, error)
+	// "Advanced" (0.16 step 2): the server nodes, and the operations that the client makes with the next manifest
+	// (without the offline root: root nil).
+	Nodes(ctx context.Context) (*apiv1.ListNodesResponse, error)
+	AddNodeOp(ctx context.Context, requestText, role string, root sign.Signer) (proto.Message, error)
+	SetNodeRoleOp(ctx context.Context, name, role string, root sign.Signer) (proto.Message, error)
+	RemoveNodeOp(ctx context.Context, name string, root sign.Signer) (proto.Message, error)
+	SetConfigAgreementOp(ctx context.Context, enabled bool, root sign.Signer) (proto.Message, error)
+	Features(ctx context.Context) (*apiv1.ListFeaturesResponse, error)
 	// Settings returns the entries of all layers, and with a device its effective settings (plans/24).
 	Settings(ctx context.Context, device string) (*apiv1.ListSettingsResponse, error)
 

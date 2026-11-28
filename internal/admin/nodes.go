@@ -41,19 +41,20 @@ func (c *Client) Nodes(ctx context.Context) (*apiv1.ListNodesResponse, error) {
 	return out, err
 }
 
-// AddNode adds the server node of the request text (MGN1:…) with the role (voter or nonvoter) (plans/23,
-// question 95). The next manifest with the node is signed by the offline root (root; necessary when the network
-// has one). Without a root, a majority of the voter nodes signs it after the approvals; AddNode waits for it up to
-// one minute. The change set is critical (step-up, four-eyes). It returns the revision.
-func (c *Client) AddNode(ctx context.Context, requestText, role string, root sign.Signer) (uint64, error) {
+// AddNodeOp makes the operation of AddNode (the web GUI shows its review first): it adds the server node of the request
+// text (MGN1:…) with the role (voter or nonvoter) (plans/23, question 95). The next manifest with the node is signed by
+// the offline root (root; necessary when the network has one). Without a root, a majority of the voter nodes signs it
+// after the approvals; AddNode waits for it up to one minute. The change set is critical (step-up, four-eyes). It
+// returns the revision.
+func (c *Client) AddNodeOp(ctx context.Context, requestText, role string, root sign.Signer) (proto.Message, error) {
 	signedReq, req, err := nodejoin.Parse(requestText)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	if role == "" { // a voter until the voter target, then a non-voter (question 96)
 		nodes, err := c.Nodes(ctx)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		voters := 0
 		for _, n := range nodes.GetNodes() {
@@ -68,7 +69,7 @@ func (c *Client) AddNode(ctx context.Context, requestText, role string, root sig
 	}
 	r, err := manifestRole(role)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
 		next.Nodes = append(next.Nodes, &signv1.ManifestNode{Id: req.GetNodeId(), Name: req.GetName(), Role: r,
@@ -77,17 +78,26 @@ func (c *Client) AddNode(ctx context.Context, requestText, role string, root sig
 		return nil
 	})
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return c.submitNodeOp(ctx, &raftv1.AddNode{Request: signedReq, Role: role, Manifest: m})
+	return &raftv1.AddNode{Request: signedReq, Role: role, Manifest: m}, nil
 }
 
-// SetNodeRole promotes (voter) or demotes (nonvoter) the server node name (plans/23): a critical change set with
-// the next manifest, as AddNode.
-func (c *Client) SetNodeRole(ctx context.Context, name, role string, root sign.Signer) (uint64, error) {
-	r, err := manifestRole(role)
+// AddNode is AddNodeOp, submitted (it waits up to one minute for the signatures of the voters).
+func (c *Client) AddNode(ctx context.Context, requestText, role string, root sign.Signer) (uint64, error) {
+	op, err := c.AddNodeOp(ctx, requestText, role, root)
 	if err != nil {
 		return 0, err
+	}
+	return c.submitNodeOp(ctx, op)
+}
+
+// SetNodeRoleOp makes the operation of SetNodeRole (the web GUI shows its review first): it promotes (voter) or demotes
+// (nonvoter) the server node name (plans/23): a critical change set with the next manifest, as AddNode.
+func (c *Client) SetNodeRoleOp(ctx context.Context, name, role string, root sign.Signer) (proto.Message, error) {
+	r, err := manifestRole(role)
+	if err != nil {
+		return nil, err
 	}
 	var id string
 	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
@@ -99,14 +109,24 @@ func (c *Client) SetNodeRole(ctx context.Context, name, role string, root sign.S
 		return nil
 	})
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return c.submitNodeOp(ctx, &raftv1.SetNodeRole{NodeId: id, Role: role, Manifest: m})
+	return &raftv1.SetNodeRole{NodeId: id, Role: role, Manifest: m}, nil
 }
 
-// SetConfigAgreement turns the agreement of a second node on the configuration of the agents on or off (ADR-0043):
-// the next manifest has the switch (critical; with an offline root, root signs it).
-func (c *Client) SetConfigAgreement(ctx context.Context, enabled bool, root sign.Signer) (uint64, error) {
+// SetNodeRole is SetNodeRoleOp, submitted (it waits up to one minute for the signatures of the voters).
+func (c *Client) SetNodeRole(ctx context.Context, name, role string, root sign.Signer) (uint64, error) {
+	op, err := c.SetNodeRoleOp(ctx, name, role, root)
+	if err != nil {
+		return 0, err
+	}
+	return c.submitNodeOp(ctx, op)
+}
+
+// SetConfigAgreementOp makes the operation of SetConfigAgreement (the web GUI shows its review first): it turns the
+// agreement of a second node on the configuration of the agents on or off (ADR-0043): the next manifest has the switch
+// (critical; with an offline root, root signs it).
+func (c *Client) SetConfigAgreementOp(ctx context.Context, enabled bool, root sign.Signer) (proto.Message, error) {
 	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
 		if next.GetConfigAgreementOff() != enabled {
 			return fmt.Errorf("admin: the agreement of a second node is %s already", map[bool]string{true: "on", false: "off"}[enabled])
@@ -115,9 +135,18 @@ func (c *Client) SetConfigAgreement(ctx context.Context, enabled bool, root sign
 		return nil
 	})
 	if err != nil {
+		return nil, err
+	}
+	return &raftv1.SetConfigAgreement{Enabled: enabled, Manifest: m}, nil
+}
+
+// SetConfigAgreement is SetConfigAgreementOp, submitted (it waits up to one minute for the signatures of the voters).
+func (c *Client) SetConfigAgreement(ctx context.Context, enabled bool, root sign.Signer) (uint64, error) {
+	op, err := c.SetConfigAgreementOp(ctx, enabled, root)
+	if err != nil {
 		return 0, err
 	}
-	return c.submitNodeOp(ctx, &raftv1.SetConfigAgreement{Enabled: enabled, Manifest: m})
+	return c.submitNodeOp(ctx, op)
 }
 
 // SetNodeEndpoints gives the server node new Nebula and API endpoints (plan 31, question 172); the old ones stay in
@@ -210,9 +239,10 @@ func (c *Client) SetRoot(ctx context.Context, pub ed25519.PublicKey, oldRoot, ne
 	return c.submitNodeOp(ctx, &raftv1.SetRoot{RootPubkey: pub, Manifest: m})
 }
 
-// RemoveNode removes the server node name (plans/23): the next manifest is without it and has its CA in
-// removed_ca_fingerprints. The devices with a certificate of that CA renew at another node.
-func (c *Client) RemoveNode(ctx context.Context, name string, root sign.Signer) (uint64, error) {
+// RemoveNodeOp makes the operation of RemoveNode (the web GUI shows its review first): it removes the server node name
+// (plans/23): the next manifest is without it and has its CA in removed_ca_fingerprints. The devices with a certificate
+// of that CA renew at another node.
+func (c *Client) RemoveNodeOp(ctx context.Context, name string, root sign.Signer) (proto.Message, error) {
 	var id string
 	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
 		n, err := nodeByName(next, name)
@@ -243,9 +273,18 @@ func (c *Client) RemoveNode(ctx context.Context, name string, root sign.Signer) 
 		return nil
 	})
 	if err != nil {
+		return nil, err
+	}
+	return &raftv1.RemoveNode{NodeId: id, Manifest: m}, nil
+}
+
+// RemoveNode is RemoveNodeOp, submitted (it waits up to one minute for the signatures of the voters).
+func (c *Client) RemoveNode(ctx context.Context, name string, root sign.Signer) (uint64, error) {
+	op, err := c.RemoveNodeOp(ctx, name, root)
+	if err != nil {
 		return 0, err
 	}
-	return c.submitNodeOp(ctx, &raftv1.RemoveNode{NodeId: id, Manifest: m})
+	return c.submitNodeOp(ctx, op)
 }
 
 // SetNodeCredentials sets the setting "credentials" of the server node name (plans/07; critical). When a node

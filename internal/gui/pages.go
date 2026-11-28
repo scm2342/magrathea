@@ -36,11 +36,14 @@ var funcs = template.FuncMap{
 // parsePages parses the pages; {{base}} is the path of the pages without the last slash (F40).
 func parsePages(base string) (*pageSet, error) {
 	fm := template.FuncMap{"base": func() string { return strings.TrimSuffix(base, "/") },
-		"modes":     func() []string { return []string{"off", "optional", "default-on", "required"} },
-		"kills":     func() []string { return []string{"default", "on", "off"} },
-		"approvals": func() []string { return []string{"auto", "holding", "approval"} },
-		"roles":     func() []string { return userRoles },
-		"rules":     func() []string { return []string{"simple", "advanced", "locked"} }}
+		"modes":       func() []string { return []string{"off", "optional", "default-on", "required"} },
+		"kills":       func() []string { return []string{"default", "on", "off"} },
+		"approvals":   func() []string { return []string{"auto", "holding", "approval"} },
+		"roles":       func() []string { return userRoles },
+		"rules":       func() []string { return []string{"simple", "advanced", "locked"} },
+		"managements": func() []string { return []string{"manual", "automatic"} },
+		"methods":     func() []string { return []string{"password", "totp", "recovery", "webauthn"} },
+		"stepups":     func() []string { return []string{"any", "webauthn", "webauthn-high"} }}
 	for k, v := range funcs {
 		fm[k] = v
 	}

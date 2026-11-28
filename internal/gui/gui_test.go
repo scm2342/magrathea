@@ -47,6 +47,7 @@ type fake struct {
 	stepUpAuth   []string // the factors of the last step-up
 	methods      []string // auth.methods (default with webauthn)
 	recommend    bool
+	offlineRoot  bool // the network has an offline root (Advanced)
 }
 
 func (f *fake) record(s string) {

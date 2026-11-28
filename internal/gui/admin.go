@@ -26,6 +26,7 @@ var adminTabs = []tabLink{
 	{Name: "Policy", Path: "/policy"}, {Name: "DNS", Path: "/dns"}, {Name: "Routes", Path: "/routes"},
 	{Name: "Exit nodes", Path: "/exits"}, {Name: "Profiles and tokens", Path: "/profiles"},
 	{Name: "Settings", Path: "/settings"},
+	{Name: "Advanced", Path: "/advanced"},
 	{Name: "Certificates", Path: "/certificates"},
 	{Name: "Audit", Path: "/audit"},
 	{Name: "Changes", Path: "/changes"},
@@ -43,6 +44,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /groups/{id}/users", s.groupUsers)
 	s.changeRoutes(mux)
 	s.networkRoutes(mux)
+	s.advancedRoutes(mux)
 }
 
 // lists is the data of the admin pages: the devices and the proposals always (for the badge), the rest for the
@@ -364,6 +366,11 @@ func submitResult(ctx context.Context, title string, p Pending) (result, error) 
 	var proposed *admin.ProposedError
 	if errors.As(err, &proposed) {
 		return result{notice: fmt.Sprintf("%s: proposed as %s; it waits for a second approval.", title, proposed.ID)}, nil
+	}
+	var signing *admin.SigningError
+	if errors.As(err, &signing) { // a change of the cluster manifest (plans/23): the voter nodes sign it
+		return result{notice: fmt.Sprintf("%s: approved as %s; it is applied when the voter nodes signed the next "+
+			"manifest (some seconds; Changes shows it).", title, signing.ID)}, nil
 	}
 	if err != nil {
 		return result{}, err

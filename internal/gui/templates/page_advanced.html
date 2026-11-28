@@ -1,0 +1,86 @@
+{{define "main"}}
+{{template "flash" .}}
+{{with .Page}}
+<h1>Advanced</h1>
+<p class="warn">These changes affect the whole network: the server nodes, the cluster, the authentication of all users
+and the devices that can still join. Most are critical: they need a step-up and the approval of a second owner or
+admin. Read each review carefully.</p>
+{{if .OfflineRoot}}<p>This network has an offline root: a change of the cluster manifest shows the command of the CLI
+with <code>-root-key</code>; the key file stays offline.</p>{{end}}
+{{range .Warnings}}<p class="warn">{{.}}</p>{{end}}
+
+<h2>Server nodes</h2>
+<table class="list">
+<thead><tr><th>Name</th><th>Role</th><th>Raft</th><th>Version</th><th>Credentials</th><th>Relay</th><th>Groups</th><th></th></tr></thead>
+<tbody>
+{{range .Nodes}}
+<tr>
+  <td>{{.Name}}{{if .Leader}} (leader){{end}}</td><td>{{.Role}}</td><td>{{.Raft}}</td><td>{{.Version}}</td>
+  <td>{{if .Credentials}}yes{{else}}no{{end}}</td><td>{{if .Relay}}yes{{else}}no{{end}}</td><td>{{.Groups}}</td>
+  <td class="actions"><details><summary>Actions</summary><div class="panel">
+    <p class="dim">API: {{.Endpoints}}. Groups and strict outbound: the page Devices.</p>
+    {{if eq .Role "voter"}}<form method="post" action="{{base}}/advanced/nodes/{{.ID}}/demote"><button type="submit" class="secondary">Make a non-voter …</button></form>
+    {{else}}<form method="post" action="{{base}}/advanced/nodes/{{.ID}}/promote"><button type="submit">Make a voter …</button></form>{{end}}
+    <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/relay"><input type="hidden" name="on" value="{{if .Relay}}off{{else}}on{{end}}"><button type="submit" class="secondary">Relay {{if .Relay}}off{{else}}on{{end}} …</button></form>
+    <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/credentials"><input type="hidden" name="on" value="{{if .Credentials}}off{{else}}on{{end}}"><button type="submit" class="secondary">Credential node {{if .Credentials}}off{{else}}on{{end}} …</button></form>
+    <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/keys"><button type="submit" class="secondary">New keys …</button></form>
+    <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
+  </div></details></td>
+</tr>
+{{end}}
+</tbody>
+</table>
+<details class="create"><summary>Add a server node</summary>
+<form method="post" action="{{base}}/advanced/nodes" class="panel">
+  <label>The request of the new node (MGN1:…, from <code>magrathea server prepare-join</code>) <textarea name="request" rows="4" required></textarea></label>
+  <label>Role <select name="role"><option value="auto">voter until the voter target, then a non-voter</option><option>voter</option><option>nonvoter</option></select></label>
+  <button type="submit">Review</button>
+</form>
+</details>
+
+<h2>Cluster</h2>
+<form method="post" action="{{base}}/advanced/cluster" class="panel">
+  <label>Voter management <select name="management">{{$m := .Management}}{{range $o := managements}}<option{{if eq $o $m}} selected{{end}}>{{$o}}</option>{{end}}</select></label>
+  <label>Voter target <select name="target"><option{{if eq .Target 3}} selected{{end}}>3</option><option{{if eq .Target 5}} selected{{end}}>5</option></select></label>
+  <label>Max staleness of a node (budget, off, or at least 1h) <input name="staleness" value="{{.Staleness}}"></label>
+  <label>OTLP export (an https URL, off; empty: no change) <input name="otlp"></label>
+  <button type="submit">Review</button>
+</form>
+{{if .Recommend}}<form method="post" action="{{base}}/advanced/cluster/recommendation"><p>Recommendation: make {{.Recommend}} a voter.</p><button type="submit">Apply …</button></form>{{end}}
+<form method="post" action="{{base}}/advanced/cluster/routing"><input type="hidden" name="on" value="{{if .NodeRouting}}off{{else}}on{{end}}">
+  <p>Server nodes as gateways and exit nodes: {{if .NodeRouting}}on{{else}}off{{end}}.</p><button type="submit" class="secondary">Turn {{if .NodeRouting}}off{{else}}on{{end}} …</button></form>
+<form method="post" action="{{base}}/advanced/cluster/agreement" class="inline"><p>The agreement of a second node on the configurations of the devices:</p>
+  <select name="on"><option>on</option><option>off</option></select><button type="submit" class="secondary">Set …</button></form>
+
+<h2>Authentication</h2>
+<form method="post" action="{{base}}/advanced/auth" class="panel">
+  <fieldset><legend>Methods (a method that you turn off loses the credentials of all users)</legend>
+  {{$h := .Methods}}{{range $o := methods}}<label><input type="checkbox" name="method-{{$o}}"{{if index $h $o}} checked{{end}}> {{$o}}</label>{{end}}</fieldset>
+  <label>Step-up for critical changes <select name="stepup">{{$s := .StepUp}}{{range $o := stepups}}<option{{if eq $o $s}} selected{{end}}>{{$o}}</option>{{end}}</select></label>
+  <label><input type="checkbox" name="each"{{if .EachChange}} checked{{end}} value="on"> A step-up for each change set (for hosts with untrusted programs)</label>
+  <button type="submit">Review</button>
+</form>
+
+<h2>Device features</h2>
+<p class="dim">A device feature opens when {{.Quota}} % of the active devices have it, after a notice and a grace period of
+{{.Grace}} (question 174). The old devices tell their users to update.</p>
+{{range .NodeFeatures}}<p class="warn">Waits for server nodes: {{.}}</p>{{end}}
+{{if .FeatureRows}}
+<table class="list"><thead><tr><th>Feature</th><th>Phase</th><th>Devices</th><th>Deadline</th><th></th></tr></thead><tbody>
+{{range .FeatureRows}}<tr><td>{{.Name}}</td><td>{{.Phase}}{{if .Held}}, held{{end}}</td><td>{{.With}} of {{.Active}}</td><td>{{or .Deadline "-"}}</td>
+<td class="actions"><details><summary>Actions</summary><div class="panel">
+{{if .Lacking}}<p>Lacking: {{.Lacking}}</p>{{end}}
+{{if ne .Phase "enabled"}}
+<form method="post" action="{{base}}/advanced/features/{{if .Held}}release{{else}}hold{{end}}"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" class="secondary">{{if .Held}}Release{{else}}Hold{{end}} …</button></form>
+<form method="post" action="{{base}}/advanced/features/enable"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" class="danger">Enable at once …</button></form>
+{{end}}
+</div></details></td></tr>{{end}}
+</tbody></table>
+{{else}}<p class="dim">No device feature in this release.</p>{{end}}
+<form method="post" action="{{base}}/advanced/features" class="inline">
+  <label>Quota (%) <input name="quota" value="{{.Quota}}" inputmode="numeric"></label>
+  <label>Grace period <input name="grace" value="{{.Grace}}"></label>
+  <button type="submit">Review</button>
+</form>
+{{end}}
+{{end}}

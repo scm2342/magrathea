@@ -101,6 +101,15 @@ It has the views and the actions of the TUI:
     or remove an entry, as `magrathea admin setting set|clear`. "The effective settings of a device" shows the
     values of one device with their source and the conflicts, as `setting list -device` (refer to
     [Client settings](admin/client-settings.md)).
+- **Advanced** (from release 0.16, behind a warning): the server nodes (make a voter or a non-voter, relay, credential
+  node, new keys, remove, add a node with its `MGN1:` request), the cluster (voter management and target, max staleness,
+  OTLP export, the recommendation, server nodes as gateways and exit nodes, the agreement of a second node), the
+  authentication (methods, the step-up of critical changes, a step-up for each change set) and the device features
+  (quota, grace period, hold, enable at once; refer to [Server nodes](admin/server-nodes.md#device-features)). It is
+  only ease of use: the server nodes check each change, as from the CLI. A change that needs the signature of the
+  offline root (for example a new node in a network with an offline root) shows the command of the CLI with `-root-key`;
+  the key file stays offline. Not in the GUI: the commands on a server node itself (`server init`, `prepare-join`,
+  `join`, `recover`), the offline root key, `node endpoints`, `root set` and `monitor serve`.
 
 Protections: the link that `magrathea gui` prints (and gives to the browser) contains a secret that is valid once
 and for 60 seconds; the browser changes it into a cookie for this browser session. The pages are below a random
