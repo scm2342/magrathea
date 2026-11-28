@@ -2,6 +2,22 @@
 {
   perSystem =
     { pkgs, config, ... }:
+    let
+      # nix flake check with a log file and a status file in .cache/check/ (nix/check-log.py): the readable log on
+      # the terminal and in .cache/check/<time>.log, the progress in .cache/check/status.txt (check-status).
+      checkLogged = pkgs.writeShellScript "check-logged" ''
+        set -o pipefail
+        d="$PRJ_ROOT/.cache/check"
+        mkdir -p "$d"
+        log="$d/$(date +%Y%m%d-%H%M%S).log"
+        ln -sfn "$log" "$d/latest.log"
+        nix flake check -L --log-format internal-json "$@" 2>&1 |
+          ${pkgs.python3}/bin/python3 ${./check-log.py} "$log" "$d/status.txt"
+        rc=$?
+        echo "exit code: $rc" >> "$d/status.txt"
+        exit "$rc"
+      '';
+    in
     {
       devshells.default = {
         # Not "magrathea": devshell puts an entry point with this name into PATH, and it would hide the magrathea
@@ -64,19 +80,30 @@
         commands = [
           {
             name = "check";
-            help = "run all checks, also the VM tests (ADR-0032)";
-            command = "nix flake check -L \"$@\"";
+            help = "run all checks, also the VM tests (ADR-0032); at most $MAGRATHEA_CHECK_JOBS (6) builds at once; check-status shows the progress";
+            # Not more builds at once: with the default of the host (20 on the machine of the maintainer), the VM
+            # tests got too little CPU, and the browser of the VM test gui timed out.
+            command = ''
+              ${checkLogged} --max-jobs "''${MAGRATHEA_CHECK_JOBS:-6}" "$@"
+            '';
           }
           {
             name = "check-remote";
-            help = "run all checks on nixbuild.net (a remote store; your SSH key; paid by CPU time)";
+            help = "run all checks on nixbuild.net (a remote store; your SSH key; paid by CPU time); check-status shows the progress";
             # Evaluation here, all builds there (also the VM tests: kvm, nixos-test). Nix connects as the user, not
             # as the daemon: ~/.ssh/config must have the key for eu.nixbuild.net (plans/14). The checks give no
             # output, so nothing comes back.
             command = ''
               store=''${MAGRATHEA_REMOTE_STORE:-ssh-ng://eu.nixbuild.net}
               echo "check-remote: the builds run on $store"
-              nix flake check -L --eval-store auto --store "$store" "$@"
+              ${checkLogged} --eval-store auto --store "$store" "$@"
+            '';
+          }
+          {
+            name = "check-status";
+            help = "the progress of the running or last check (watch -n 10 check-status)";
+            command = ''
+              cat "$PRJ_ROOT/.cache/check/status.txt" 2>/dev/null || echo "check-status: no check ran yet"
             '';
           }
           {
