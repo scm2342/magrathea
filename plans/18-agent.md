@@ -205,10 +205,11 @@ Phase 1 step 7b (`internal/servernode`, `magrathea server init|run`):
   owner.mgjoin              the owner invitation (0600; valid 24 hours)
 ```
 
-- `server init -network <name> -owner <login> -endpoint <host> [-endpoint …] -root-key <file>`: makes the network
-  (offline root by default, question 5; `-no-offline-root` to opt out), applies `InitNetwork`, writes the first
-  generation of the node's Nebula, and prints the owner invitation (MGJ1 text, also in `owner.mgjoin`). Each
-  `-endpoint` is a host: the Nebula endpoint is `<host>:4242/udp`, the API endpoint `https://<host>:4242`. The
+- `server init -network <name> -owner <login> -endpoint <host> [-endpoint …] -root-pub <key>`: makes the network
+  (offline root by default, question 5; `-no-offline-root` to opt out; from release 0.14 the root signs on the
+  machine of the admin through a request file, ADR-0044, and `-root-on-node -root-key <file>` is only for a
+  lab), applies `InitNetwork`, writes the first generation of the node's Nebula, and prints the owner
+  invitation (MGJ1 text, also in `owner.mgjoin`). Each `-endpoint` is a host: the Nebula endpoint is `<host>:4242/udp`, the API endpoint `https://<host>:4242`. The
   passphrase of the root comes from `-root-passphrase-file` or the first line of stdin. `node.json` is written
   last: a node without it is incomplete.
 - `server run`: serves the API, and writes a new Nebula generation for the node when its configuration changes or

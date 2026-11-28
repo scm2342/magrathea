@@ -127,6 +127,45 @@ func GenerateEd25519() (Signer, ed25519.PrivateKey, error) {
 func (s *ed25519Signer) Public() PublicKey               { return s.pub }
 func (s *ed25519Signer) Sign(msg []byte) ([]byte, error) { return ed25519.Sign(s.priv, msg), nil }
 
+// BatchSigner signs more messages at once (the detached root: one request for all, ADR-0044).
+type BatchSigner interface {
+	Signer
+	SignAll(msgs [][]byte) ([][]byte, error)
+}
+
+// SignBodies signs each body for its purpose with s, in one batch when s is a BatchSigner.
+func SignBodies(s Signer, purposes []Purpose, bodies [][]byte) ([]*signv1.Signed, error) {
+	msgs := make([][]byte, len(bodies))
+	for i := range bodies {
+		msgs[i] = Message(purposes[i], bodies[i])
+	}
+	var sigs [][]byte
+	if b, ok := s.(BatchSigner); ok {
+		var err error
+		if sigs, err = b.SignAll(msgs); err != nil {
+			return nil, err
+		}
+	} else {
+		for _, m := range msgs {
+			sig, err := s.Sign(m)
+			if err != nil {
+				return nil, err
+			}
+			sigs = append(sigs, sig)
+		}
+	}
+	if len(sigs) != len(bodies) {
+		return nil, errors.New("sign: wrong number of signatures")
+	}
+	id := s.Public().ID()
+	out := make([]*signv1.Signed, len(bodies))
+	for i := range bodies {
+		out[i] = &signv1.Signed{Body: bodies[i], Signatures: []*signv1.Signature{{KeyId: id[:], Algorithm: s.Public().Algorithm,
+			Signature: sigs[i]}}}
+	}
+	return out, nil
+}
+
 // Sign signs body for purpose p with each signer.
 func Sign(p Purpose, body []byte, signers ...Signer) (*signv1.Signed, error) {
 	if len(body) > MaxBodySize {

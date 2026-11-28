@@ -1,7 +1,8 @@
 # The tutorial doc/getting-started.md, step by step: one server node, two clients (laptop and nas) with the
 # systemd installation (`magrathea install`), and a policy that lets the laptop reach a web service on nas. Keep the
 # commands equal to the tutorial. Differences: -runtime (the units in /run, because /etc/systemd/system is
-# read-only on NixOS), -yes instead of the comparison of the fingerprint, the files for the passphrases, and the
+# read-only on NixOS), -yes instead of the comparison of the fingerprint, the files for the passphrases, a FIFO for the
+# path of the signature file of the root, and the
 # overlay address instead of the name nas.home.internal (the overlay DNS of the systemd installation is not tested).
 { magrathea }:
 let
@@ -65,14 +66,34 @@ in
     server_ip = found.group(1)
 
     try:
-        with subtest("step 1: the server node"):
+        with subtest("step 1: the offline root on the laptop, the server node"):
+            # The root key on the machine of the admin, never on the node (ADR-0044).
+            laptop.succeed("echo 'correct horse battery staple' > /tmp/rootpass && chmod 0644 /tmp/rootpass")
+            out = laptop.succeed(as_alice("${magrathea}/bin/magrathea root init -out magrathea-root.key "
+                                          "-passphrase-file /tmp/rootpass"))
+            show("root init", out)
+            pub = out.strip().splitlines()[-1]
+            assert pub.startswith("MGK1:"), out
             show("install", server.succeed("${magrathea}/bin/magrathea install -runtime -server"))
-            server.succeed("echo 'correct horse battery staple' > /tmp/rootpass")
-            out = server.succeed(
-                f"magrathea-server-init -network home -owner alice -endpoint {server_ip} "
-                "-root-key /root/magrathea-root.key -root-passphrase-file /tmp/rootpass")
+            # The init waits for the path of the signature file (here through a FIFO, in a terminal it asks).
+            server.succeed("mkfifo /tmp/sigpath")
+            server.succeed(
+                f"(magrathea-server-init -network home -owner alice -endpoint {server_ip} -root-pub {pub} "
+                "0<>/tmp/sigpath > /tmp/init.out 2>&1; echo $? > /tmp/init.rc) < /dev/null > /dev/null 2>&1 &")
+            server.wait_until_succeeds("find /tmp -maxdepth 2 -name root-request-1.mgroot | grep -q .", timeout=60)
+            req = server.succeed("find /tmp -maxdepth 2 -name root-request-1.mgroot").strip()
+            show("init waits", server.succeed("cat /tmp/init.out"))
+            copy(server, req, laptop, "/home/alice/root-request-1.mgroot")
+            out = laptop.succeed(as_alice("${magrathea}/bin/magrathea root sign -yes -root-key magrathea-root.key "
+                                          "-root-passphrase-file /tmp/rootpass root-request-1.mgroot"))
+            show("root sign", out)
+            assert "Cluster manifest version 1" in out and "node-cert" in out, out
+            copy(laptop, "/home/alice/root-request-1.mgroot.sig", server, req + ".sig")
+            server.succeed(f"echo {req}.sig > /tmp/sigpath")
+            server.wait_until_succeeds("test -s /tmp/init.rc", timeout=120)
+            out = server.succeed("cat /tmp/init.out")
             show("server init", out)
-            assert "MGJ1:" in out
+            assert server.succeed("cat /tmp/init.rc").strip() == "0" and "MGJ1:" in out, out
             server.wait_for_unit("magrathea-server.service")
             server.wait_for_unit("magrathea-server-nebula.service")
             server.wait_until_succeeds("curl -sk https://127.0.0.1:4242/healthz", timeout=60)

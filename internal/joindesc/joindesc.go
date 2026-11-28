@@ -85,6 +85,12 @@ func TokenProofKey(token string) sign.Signer {
 	return sign.NewEd25519Signer(ed25519.NewKeyFromSeed(seed[:]))
 }
 
+// NodeCertBody returns the body of the NodeCert (the root signs it, purpose node-cert).
+func NodeCertBody(nodeID string, nodeKey ed25519.PublicKey, fingerprint []byte, notAfter time.Time) ([]byte, error) {
+	return proto.MarshalOptions{Deterministic: true}.Marshal(&signv1.NodeCert{Version: 1, NodeId: nodeID,
+		NodePubkey: nodeKey, NetworkFingerprint: fingerprint, NotAfterMs: notAfter.UnixMilli()})
+}
+
 // MakeNodeCert signs the node key with the offline root (purpose node-cert).
 func MakeNodeCert(root sign.Signer, nodeID string, nodeKey ed25519.PublicKey, fingerprint []byte, notAfter time.Time) (*signv1.Signed, error) {
 	return sign.SignMessage(sign.PurposeNodeCert, &signv1.NodeCert{Version: 1, NodeId: nodeID, NodePubkey: nodeKey,

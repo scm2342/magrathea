@@ -38,16 +38,35 @@ The tutorial uses the systemd installation. For NixOS and for `magrathea up`, re
 
 ## Step 1: make the network on the server host
 
+The **offline root key** confirms the server nodes of the network. Make it on the laptop (your machine), never
+on a server node. In the unpacked release on the laptop:
+
+```sh
+./magrathea root init -out ~/magrathea-root.key
+```
+
+It asks for a passphrase two times and prints the public key (`MGK1:…`). Later, keep the key file offline (for
+example on a USB drive): you need it to add server nodes and for emergencies.
+
+On the server host, with the public key:
+
 ```sh
 sudo ./magrathea install -server
-sudo magrathea-server-init -network home -owner alice -endpoint vpn.example.com \
-  -root-key /root/magrathea-root.key
+sudo magrathea-server-init -network home -owner alice -endpoint vpn.example.com -root-pub MGK1:…
 ```
 
 - `install -server` installs the binary, the users and the units of a server node.
-- `magrathea-server-init` makes the network `home` with the owner `alice`. It asks for a passphrase for the
-  **offline root key** in `/root/magrathea-root.key` (two times). Later, move this file to an offline place (for
-  example a USB drive): you need it to add server nodes and for emergencies.
+- `magrathea-server-init` makes the network `home` with the owner `alice`. The root must sign the first manifest
+  of the network: the command writes a request file (`root-request-1.mgroot`), shows its path, and waits for the
+  path of the signature file. Copy the request to the laptop (for example with `scp`) and sign it there:
+
+  ```sh
+  ./magrathea root sign -root-key ~/magrathea-root.key root-request-1.mgroot
+  ```
+
+  `root sign` shows what it signs (the manifest of the network `home` with one node, and the key of the node), asks,
+  and writes `root-request-1.mgroot.sig`. Copy it back into the directory of the request on the server host, and
+  type its path at the command.
 - The command shows the **network fingerprint**: write it down. It also writes the invitation for the first device
   of `alice` to `/var/lib/magrathea-server/owner.mgjoin` (valid for 24 hours and one device).
 
@@ -190,8 +209,8 @@ The rule has one direction: `nas` can not open connections to the laptop. To all
 
 The VM test `getting-started` (`nix/tests/getting-started.nix`) runs these steps with three NixOS VMs and the
 systemd installation. Differences: `install -runtime` (NixOS has a read-only `/etc/systemd/system`), `-yes`
-instead of the comparison of the fingerprint, files for the passphrases, and the overlay address instead of the
-name. Other distributions are not tested.
+instead of the comparison of the fingerprint, files for the passphrases, a FIFO for the path of the signature
+file, and the overlay address instead of the name. Other distributions are not tested.
 
 ## Next steps
 

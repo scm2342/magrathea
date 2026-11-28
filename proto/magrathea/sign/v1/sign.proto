@@ -141,14 +141,17 @@ message ManifestFreshness {
 // reads it. The root key never goes to a server node.
 message RootRequest {
   uint32 version = 1;
-  string purpose = 2; // the purpose of the signature (for example "manifest", "node-cert", "break-glass")
-  bytes body = 3; // the signed body
-  bytes root_key_id = 4; // the key ID of the root that must sign
+  bytes root_key_id = 2; // the key ID of the root that must sign
+  repeated RootItem items = 3; // one or more bodies to sign (server init: the manifest and the node certificate)
+}
+message RootItem {
+  string purpose = 1; // the purpose of the signature (for example "manifest", "node-cert", "break-glass")
+  bytes body = 2; // the signed body
 }
 message RootSignature {
   uint32 version = 1;
   bytes request_hash = 2; // SHA-256 of the RootRequest (protobuf)
-  Signature signature = 3;
+  repeated Signature signatures = 3; // one for each item, in the same order
 }
 
 // Session (plans/13, plans/16). Signed by the node key of the issuer (purpose "session").

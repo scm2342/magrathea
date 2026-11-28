@@ -67,6 +67,12 @@ func (c *Chain) Append(next *signv1.Signed) error {
 	if err != nil {
 		return err
 	}
+	// A new root signs too: the proof that the key exists and is the intended one (ADR-0044, the rotation).
+	if r := m.GetRootPubkey(); len(r) > 0 && !bytes.Equal(r, c.Current().GetRootPubkey()) {
+		if err := sign.VerifyAll(sign.PurposeManifest, next, ed25519Key(r)); err != nil {
+			return fmt.Errorf("manifest: the new root must sign it: %w", err)
+		}
+	}
 	c.signed = append(c.signed, next)
 	c.parsed = append(c.parsed, m)
 	return nil

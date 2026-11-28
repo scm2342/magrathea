@@ -41,7 +41,9 @@ in [plan 19](../../plans/19-governance.md#risk-classes).
   revision, and approve the new one: `magrathea change rebase <ID>`, then `magrathea change approve <new ID>`.
 - **Break-glass**: an owner approves a high or critical change alone with the offline root key, when no second
   admin is available. All admins see an alert:
-  `magrathea change approve -root-key /media/usb/magrathea-root.key <ID>`.
+  `magrathea change approve -root-key /media/usb/magrathea-root.key <ID>`, or `-root-detached` when the root key is
+  on another machine (`magrathea root sign` there shows the hash of the change set; compare it with
+  `magrathea change show <ID>`).
 
 The TUI (view Changes) and the GUI (page Changes) show the proposals with a badge, and approve or reject them
 after the same review.

@@ -511,10 +511,10 @@ func TestBreakGlassAPI(t *testing.T) {
 		t.Fatalf("high change: %v, want a proposal", err)
 	}
 	_, other, _ := ed25519.GenerateKey(rand.Reader)
-	if _, err := alice.BreakGlass(ctx, pe.ID, other); err == nil {
+	if _, err := alice.BreakGlass(ctx, pe.ID, rootSigner(other)); err == nil {
 		t.Fatal("break-glass with another key")
 	}
-	r, err := alice.BreakGlass(ctx, pe.ID, priv)
+	r, err := alice.BreakGlass(ctx, pe.ID, rootSigner(priv))
 	if err != nil || r.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
 		t.Fatalf("break-glass: %v %v", r, err)
 	}

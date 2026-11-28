@@ -102,10 +102,10 @@ in
 
     try:
         with subtest("network with an offline root; Alice (owner) joins and logs in"):
-            # As in the README: the root key in /root, the passphrase typed twice into a terminal (script makes one).
-            # The passphrase must not appear on the terminal; the key belongs to root, mode 0600.
+            # The root key on the node (-root-on-node, the way for a lab), the passphrase typed twice into a terminal
+            # (script makes one). The passphrase must not appear on the terminal; the key belongs to root, mode 0600.
             init = (f"magrathea-server-init -network home -owner alice -endpoint {server_ip} -cidr4 10.87.0.0/16 "
-                    "-root-key /root/magrathea-root.key")
+                    "-root-on-node -root-key /root/magrathea-root.key")
             # Type each line after its prompt, as a person does: input before the prompt comes while the terminal
             # still echoes (a race under load, found in check).
             wait = lambda text: f"until grep -q '{text}' /tmp/init.typescript 2>/dev/null; do sleep 0.2; done; sleep 1; "

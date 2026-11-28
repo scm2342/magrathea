@@ -132,16 +132,19 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
 
 ### Group E: the keys, the audit, backup and restore
 
-- [ ] F10 (ADR-0044): `magrathea root init`, `server init -root-pub`, the detached signing flow, the rotation of the
+- [x] F10 (ADR-0044): `magrathea root init`, `server init -root-pub`, the detached signing flow, the rotation of the
   root; `-root-on-node` for a lab. Technical defaults: the private root key signs only messages (manifest 1 and
   the NodeCert at `server init`, the manifest of `server recover`, the manifests and break-glass approvals of the
   admin commands). Thus one detached signer for all of them: it writes the message into a request file and waits
   for the signature file; `magrathea root sign <request>` on the machine with the root shows the purpose and the
   content (for a manifest: its version, nodes and root), asks, and writes the signature. Steps: F10a `root init`,
   `root sign` and the detached signer (done: `internal/rootsign`, `magrathea root init|pub|sign`; `change show`
-  prints the hash that a break-glass approval signs); F10b `server init -root-pub` and `server recover -root-pub`
-  (`-root-key` on a node only with `-root-on-node`); F10c `-root-detached` for the admin commands; F10d the
-  rotation (the old and the new root sign the manifest; feature gate).
+  prints the hash that a break-glass approval signs); F10b `server init -root-pub` and `server recover -root-detached`
+  (`-root-key` on a node only with `-root-on-node`; done: one request for the manifest and the NodeCert of the
+  init, `sign.SignBodies`; the recovery signs before Raft changes, refer to 18 and 23); F10c `-root-detached` for
+  the admin commands (done: `node add|promote|demote|remove|recommendation|config-agreement`, `change approve`; the
+  admin client takes a `sign.Signer` of the root); F10d the rotation (the old and the new root sign the manifest;
+  feature gate; done: operation 42 `SetRoot` behind its gate, the rule in the manifest chain, `admin root set`).
 - [ ] F11: the rotation of the node CAs (plan 08: six months before the end), a rotation of the node key, an alert
   before the end; separate keys for the TLS identity, the API signatures and the manifest votes.
 - [ ] F12, F29 (ADR-0045): `magrathea signer`, systemd credentials, the sandbox of all units, the helpers with full

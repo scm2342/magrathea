@@ -295,6 +295,9 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 		case *raftv1.Operation_SetAuthMethods:
 			out = append(out, "authentication methods: "+strings.Join(v.SetAuthMethods.GetMethods(), ", ")+
 				"; a method that is turned off loses the credentials of all users (plans/13)")
+		case *raftv1.Operation_SetRoot:
+			out = append(out, "a new offline root: from now on, only the new root confirms the server nodes and "+
+				"approves a break-glass (ADR-0044); keep the new key offline")
 		case *raftv1.Operation_SetConfigAgreement:
 			if v.SetConfigAgreement.GetEnabled() {
 				out = append(out, "the devices apply a new configuration only when a second server node gives the same one")

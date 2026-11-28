@@ -3,6 +3,7 @@ package fsm
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -231,8 +232,30 @@ func ManifestOf(op *raftv1.Operation) *signv1.Signed {
 		return o.RemoveNode.GetManifest()
 	case *raftv1.Operation_SetConfigAgreement:
 		return o.SetConfigAgreement.GetManifest()
+	case *raftv1.Operation_SetRoot:
+		return o.SetRoot.GetManifest()
 	}
 	return nil
+}
+
+// setRoot sets the offline root (ADR-0044, F10): a rotation, or the first root of a network without one. The
+// manifest chain checks the signatures: the old root (or the voters) and the new root.
+func (c *changeSet) setRoot(ctx context.Context, o *raftv1.SetRoot) error {
+	if err := c.require(rolesRBAC, "SetRoot"); err != nil { // an owner: the root is the trust anchor
+		return err
+	}
+	if len(o.GetRootPubkey()) != ed25519.PublicKeySize {
+		return reject("the root key has %d bytes (Ed25519: 32)", len(o.GetRootPubkey()))
+	}
+	chain, err := loadChain(ctx, c.apply, c.net.id)
+	if err != nil {
+		return err
+	}
+	if bytes.Equal(chain.Current().GetRootPubkey(), o.GetRootPubkey()) {
+		return reject("the network has this root already")
+	}
+	return c.nextManifest(ctx, o.GetManifest(), "the current manifest with the new root",
+		func(m *signv1.Manifest) { m.RootPubkey = o.GetRootPubkey() })
 }
 
 // setConfigAgreement turns the agreement of a second node on the configuration of the agents on or off

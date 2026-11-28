@@ -5,21 +5,24 @@ one node; add more nodes later. The design is in [plan 23](../../plans/23-cluste
 
 ## Make the network (the first node)
 
-Install the host as a server node (refer to [Installation](../installation.md)). Then make the network:
+Make the offline root key on your machine (refer to
+[The offline root key](#the-offline-root-key-on-your-own-machine-release-014)), install the host as a server node
+(refer to [Installation](../installation.md)), and make the network with the public key of the root:
 
 ```sh
-sudo magrathea-server-init -network home -owner alice -endpoint vpn.example.com \
-  -root-key /root/magrathea-root.key
+sudo magrathea-server-init -network home -owner alice -endpoint vpn.example.com -root-pub MGK1:…
 ```
 
 - `-network home`: the name of the network. The DNS zone is `home.internal` (`-zone` sets another one).
 - `-owner alice`: the login of the first user. This user has the role `owner`.
 - `-endpoint vpn.example.com`: the public name or address. The devices connect to it (API: TCP 4242, Nebula: UDP
   4242). Repeat the option for more names.
-- `-root-key …`: makes the offline root key in this file (it belongs to root, mode 0600). The command asks for
-  its passphrase two times; the terminal does not show it. The root key confirms the server nodes of the network.
-  Move the file to an offline place (for example, a USB drive in a safe). Without it, use `-no-offline-root`: then
-  the fingerprint in the invitation is the only trust anchor (trust on first use).
+- `-root-pub MGK1:…`: the public key of the offline root (`magrathea root init` prints it). The root confirms the
+  server nodes of the network. The command writes one request file for the root (the first manifest and the key of
+  the node) and waits for the path of the signature file: sign the request with `magrathea root sign` on your
+  machine. Without a root, use `-no-offline-root`: then the fingerprint in the invitation is the only trust anchor
+  (trust on first use). Only for a lab: `-root-on-node -root-key /root/magrathea-root.key` makes the root key on
+  the node (it asks for the passphrase two times; move the file off the node).
 - `-cidr4` and `-cidr6` set the overlay networks (default: random private networks); `-node-name` the name of
   the node.
 
@@ -52,6 +55,19 @@ signature file. Copy the request to the machine with the root key, check what `r
 its version, its nodes and the root), sign it, and copy the `.sig` file back. The root key never goes to a server
 node.
 
+To replace the root (for example when the key file can be lost or stolen), make a new key with `root init` and set
+it while the old key still exists (critical):
+
+```sh
+magrathea admin root set -new-root-pub MGK1:… -root-detached     # the old root and the new root sign
+```
+
+Both roots sign the new manifest: the old one confirms the change, the new one proves that its key exists. With
+`-new-root-key <file>` and `-root-key <file>`, the keys on this machine sign; else each one gets a request. After
+the change, only the new root confirms server nodes and break-glass approvals. A network without a root can get
+its first root with the same command (the voters and the new root sign). When the old root is lost too, only the
+recovery of plan 08 is left.
+
 ## Why more server nodes
 
 With one server node, there is one lighthouse. The tunnels continue when it is down, but new tunnels and renewals
@@ -65,7 +81,8 @@ one node is reachable, the devices keep their current configuration (the tunnels
 answers. Upgrade the nodes one after the other in a short time: a node of another release can compile another
 configuration, and the devices then wait. To turn the agreement off (not recommended; for example when your
 nodes are often not reachable at the same time): `magrathea admin node config-agreement off` (critical; with an
-offline root, add `-root-key <file>`). The setting is in the signed manifest, so one node can not change it.
+offline root, add `-root-detached` or `-root-key <file>`). The setting is in the signed manifest, so one node can
+not change it.
 
 Each hour, a majority of the voters signs that the newest manifest (the list of the server nodes) is current. A
 device also asks a second node for newer manifests. When a device has no such statement for more than 7 days, it
@@ -91,9 +108,12 @@ The commands of this page are tested with real hosts in the VM test `cluster` (t
    the approval of a second owner or admin when the network has one). With an offline root, give its key:
 
    ```sh
-   magrathea admin node add -root-key root.key n2.mgnode
+   magrathea admin node add -root-detached n2.mgnode     # or: -root-key <file> on this machine
    magrathea admin node list
    ```
+
+   `-root-detached` writes a request file for the root and waits for the path of the signature file of
+   `magrathea root sign` (refer to [The offline root key](#the-offline-root-key-on-your-own-machine-release-014)).
 
    Without `-voter` or `-nonvoter`, the new node is a voter until the cluster has the voter target (default 3),
    then a non-voter. A non-voter has a copy of the state but does not vote. `node list` shows the network
@@ -111,7 +131,7 @@ The commands of this page are tested with real hosts in the VM test `cluster` (t
 ## Voters
 
 Make a node a voter or a non-voter, or remove it (critical change sets; with an offline root, add
-`-root-key <file>`):
+`-root-detached` or `-root-key <file>`):
 
 ```sh
 magrathea admin node demote n2
@@ -182,10 +202,14 @@ When the quorum is lost permanently (for example, 2 of 3 voters are destroyed), 
 and make it a new cluster with one voter. Then stop each other node and let it join:
 
 ```sh
-sudo magrathea server recover -root-key /root/magrathea-root.key   # shows the age of its data; asks
+sudo magrathea server recover -root-detached                       # shows the age of its data; asks; the root signs
 sudo chown -R magrathea:magrathea /var/lib/magrathea-server        # the files of the node user
 sudo -u magrathea magrathea server rejoin https://n1.example.org:4242   # on each other node
 ```
+
+With an offline root, `-root-detached` writes the request of the root into the current directory (or
+`-root-request-dir <dir>`) and waits for the path of the signature file of `magrathea root sign`; the root signs
+before the recovery changes anything. Only for a lab: `-root-on-node -root-key <file>`.
 
 Do not start an old node with its old data: it can make a second cluster with another old node. Without an
 offline root, the cluster can not add nodes after a recovery until the old voters are back.

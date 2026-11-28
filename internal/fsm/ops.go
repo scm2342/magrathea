@@ -123,6 +123,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setStepUpEachChange(ctx, o.SetStepUpEachChange)
 	case *raftv1.Operation_SetConfigAgreement:
 		return c.setConfigAgreement(ctx, o.SetConfigAgreement)
+	case *raftv1.Operation_SetRoot:
+		return c.setRoot(ctx, o.SetRoot)
 	case *raftv1.Operation_SetDeviceState:
 		return c.setDeviceState(ctx, o.SetDeviceState)
 	case *raftv1.Operation_RenameDevice:

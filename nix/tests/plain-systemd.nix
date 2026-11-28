@@ -61,7 +61,7 @@ in
             # The root key in /root (the wrapper runs server init as magrathea; README step 1).
             server.succeed("echo 'correct horse battery staple' > /tmp/rootpass && chmod 0644 /tmp/rootpass")
             out = server.succeed(f"/usr/local/bin/magrathea-server-init -network home -owner alice -endpoint {server_ip} "
-                                 "-cidr4 10.87.0.0/16 -root-key /root/magrathea-root.key -root-passphrase-file /tmp/rootpass")
+                                 "-cidr4 10.87.0.0/16 -root-on-node -root-key /root/magrathea-root.key -root-passphrase-file /tmp/rootpass")
             server.succeed("test \"$(stat -c '%U %a' /root/magrathea-root.key)\" = 'root 600'")
             show("server init", out)
             server.wait_for_unit("magrathea-server.service")

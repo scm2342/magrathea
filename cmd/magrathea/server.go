@@ -25,6 +25,7 @@ import (
 
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/rootkey"
+	"github.com/scm2342/magrathea/internal/rootsign"
 	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/servernode"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -69,7 +70,11 @@ func serverInit(fs *flag.FlagSet, x cmdIO) func() int {
 	apiPort := fs.Int("api-port", server.DefaultAPIPort, "TCP port of the Magrathea API")
 	nebulaPort := fs.Int("nebula-port", 4242, "UDP port of the Nebula lighthouse of this node")
 	noRoot := fs.Bool("no-offline-root", false, "make no offline root key (trust on first use, ADR-0006)")
-	rootFile := fs.String("root-key", "", "`file` for the encrypted offline root key (keep it offline)")
+	rootPub := fs.String("root-pub", "", "the public key of the offline root (MGK1:…, from magrathea root init on your machine); "+
+		"the root signs the requests of the init there")
+	requestDir := fs.String("root-request-dir", ".", "`dir`ectory for the requests of the offline root (-root-pub)")
+	onNode := fs.Bool("root-on-node", false, "with -root-key: make the root key on this server node (only for a lab, ADR-0044)")
+	rootFile := fs.String("root-key", "", "`file` for the encrypted offline root key on this node (with -root-on-node)")
 	passFile := fs.String("root-passphrase-file", "", "`file` with the passphrase of the root key (default: read stdin)")
 	socket := fs.String("nebula-socket", "/run/magrathea-server/nebula.sock", "control socket `file` of the node's Nebula")
 	socketGroup := fs.String("nebula-socket-group", "", "group of the control socket")
@@ -103,15 +108,34 @@ func serverInit(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 		}
 		params.Avoid = hostNetworks()
-		if !*noRoot {
-			if *rootFile == "" {
-				return fail("-root-key <file> is necessary (or -no-offline-root)")
+		switch {
+		case *noRoot:
+			if *rootPub != "" || *rootFile != "" {
+				return fail("-no-offline-root with a root")
 			}
+		case *rootPub != "":
+			if *rootFile != "" {
+				return fail("-root-pub or -root-key, not both")
+			}
+			pub, err := rootsign.ParsePublicKey(*rootPub)
+			if err != nil {
+				return fail("-root-pub: %v", err)
+			}
+			params.Root = &rootsign.Detached{Pub: pub, Dir: *requestDir, In: stdin, Out: stdout}
+		case *rootFile != "":
+			if !*onNode {
+				return fail("-root-key makes the offline root on this server node: make it on your machine with " +
+					"magrathea root init and give -root-pub (or add -root-on-node, only for a lab)")
+			}
+			fmt.Fprintln(stderr, "magrathea server init: WARNING: the offline root key is made on this server node "+
+				"(-root-on-node): move it off the node now (ADR-0044)")
 			priv, err := makeRootKey(*rootFile, *passFile, stdin, stderr)
 			if err != nil {
 				return fail("%v", err)
 			}
 			params.Root = sign.NewEd25519Signer(priv)
+		default:
+			return fail("-root-pub <public key of magrathea root init> is necessary (or -no-offline-root)")
 		}
 		res, err := servernode.Init(context.Background(), servernode.InitOptions{Dir: *dir, Network: params,
 			NodeConfig: servernode.NodeConfig{Listen: fmt.Sprintf("[::]:%d", *apiPort), APIPort: uint16(*apiPort),
@@ -121,7 +145,7 @@ func serverInit(fs *flag.FlagSet, x cmdIO) func() int {
 			return fail("%v", err)
 		}
 		fmt.Fprintf(stdout, "Network %s made. Node %s. Network fingerprint: %x\n", *network, res.Network.NodeID, res.Network.Fingerprint)
-		if !*noRoot {
+		if *rootFile != "" {
 			fmt.Fprintf(stdout, "Offline root key: %s (move it to an offline place)\n", *rootFile)
 		}
 		fmt.Fprintf(stdout, "Join the first device of %s (valid 24 hours, single use) with the file %s or:\n%s\n", *owner, res.JoinFile, res.JoinText)
@@ -311,7 +335,11 @@ func serverRecover(fs *flag.FlagSet, x cmdIO) func() int {
 	stdout := x.stdout
 	stderr := x.stderr
 	dir := fs.String("dir", defaultServerDir, "data `dir`ectory of the node (the node must be stopped)")
-	rootFile := fs.String("root-key", "", "the offline root key `file` (necessary when the network has one)")
+	detached := fs.Bool("root-detached", false, "the offline root signs on your machine (magrathea root sign): the "+
+		"node writes a request into -root-request-dir and waits for the signature file")
+	requestDir := fs.String("root-request-dir", ".", "`dir`ectory for the request of the offline root (-root-detached)")
+	onNode := fs.Bool("root-on-node", false, "with -root-key: the root key file is on this server node (only for a lab)")
+	rootFile := fs.String("root-key", "", "the offline root key `file` on this node (with -root-on-node)")
 	passFile := fs.String("root-passphrase-file", "", "`file` with the passphrase of the root key (default: ask)")
 	yes := fs.Bool("yes", false, "do not ask")
 	return func() int {
@@ -331,12 +359,30 @@ func serverRecover(fs *flag.FlagSet, x cmdIO) func() int {
 		fmt.Fprintf(stdout, "Replica of this node: last applied index %d, last confirmed current %s ago, %d active nodes.\n"+
 			"Use the node with the newest replica. This node becomes the only voter of a new cluster; the other nodes "+
 			"must join it with magrathea server rejoin, or stay stopped.\n", info.AppliedIndex, age, info.Nodes)
-		var root ed25519.PrivateKey
-		if *rootFile != "" {
-			if root, err = loadRootKey(*rootFile, *passFile, stderr); err != nil {
+		var root sign.Signer
+		switch {
+		case *detached && *rootFile != "":
+			fmt.Fprintln(stderr, "magrathea server recover: -root-detached or -root-key, not both")
+			return 2
+		case *detached:
+			pub, err := servernode.NetworkRoot(ctx, *dir)
+			if err != nil || pub == nil {
+				fmt.Fprintf(stderr, "magrathea server recover: the network has no offline root (%v)\n", err)
+				return 1
+			}
+			root = &rootsign.Detached{Pub: pub, Dir: *requestDir, In: stdin, Out: stdout}
+		case *rootFile != "":
+			if !*onNode {
+				fmt.Fprintln(stderr, "magrathea server recover: -root-key reads the root key on this server node: "+
+					"use -root-detached (or add -root-on-node, only for a lab)")
+				return 2
+			}
+			key, err := loadRootKey(*rootFile, *passFile, stderr)
+			if err != nil {
 				fmt.Fprintf(stderr, "magrathea server recover: %v\n", err)
 				return 1
 			}
+			root = sign.NewEd25519Signer(key)
 		}
 		if !*yes {
 			fmt.Fprint(stdout, "Type yes to continue: ")

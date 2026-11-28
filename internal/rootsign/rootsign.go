@@ -81,14 +81,18 @@ func decode(prefix, text string, m proto.Message) ([]byte, error) {
 	return b, proto.Unmarshal(b, m)
 }
 
-// NewRequest returns the request for a signature of msg by the root pub, as text.
-func NewRequest(pub ed25519.PublicKey, msg []byte) (string, error) {
-	p, body, err := split(msg)
-	if err != nil {
-		return "", err
-	}
+// NewRequest returns the request for signatures of the messages msgs by the root pub, as text.
+func NewRequest(pub ed25519.PublicKey, msgs ...[]byte) (string, error) {
 	id := key(pub).ID()
-	return encode(requestPrefix, &signv1.RootRequest{Version: 1, Purpose: string(p), Body: body, RootKeyId: id[:]})
+	r := &signv1.RootRequest{Version: 1, RootKeyId: id[:]}
+	for _, msg := range msgs {
+		p, body, err := split(msg)
+		if err != nil {
+			return "", err
+		}
+		r.Items = append(r.Items, &signv1.RootItem{Purpose: string(p), Body: body})
+	}
+	return encode(requestPrefix, r)
 }
 
 // ParseRequest reads a request.
@@ -97,8 +101,13 @@ func ParseRequest(text string) (*signv1.RootRequest, error) {
 	if _, err := decode(requestPrefix, text, r); err != nil {
 		return nil, err
 	}
-	if r.GetVersion() != 1 || r.GetPurpose() == "" {
+	if r.GetVersion() != 1 || len(r.GetItems()) == 0 || len(r.GetItems()) > 16 {
 		return nil, errors.New("rootsign: not a valid request")
+	}
+	for _, it := range r.GetItems() {
+		if it.GetPurpose() == "" {
+			return nil, errors.New("rootsign: an item without a purpose")
+		}
 	}
 	return r, nil
 }
@@ -112,8 +121,8 @@ func requestHash(r *signv1.RootRequest) ([]byte, error) {
 	return h[:], nil
 }
 
-// Sign signs a request with the root (on the machine with the root) and returns the signature as text. The
-// request must be for this root.
+// Sign signs each item of a request with the root (on the machine with the root) and returns the signature as
+// text. The request must be for this root.
 func Sign(r *signv1.RootRequest, priv ed25519.PrivateKey) (string, error) {
 	pub := priv.Public().(ed25519.PublicKey)
 	id := key(pub).ID()
@@ -124,13 +133,17 @@ func Sign(r *signv1.RootRequest, priv ed25519.PrivateKey) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sig := ed25519.Sign(priv, sign.Message(sign.Purpose(r.GetPurpose()), r.GetBody()))
-	return encode(signaturePrefix, &signv1.RootSignature{Version: 1, RequestHash: h, Signature: &signv1.Signature{
-		KeyId: id[:], Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Signature: sig}})
+	out := &signv1.RootSignature{Version: 1, RequestHash: h}
+	for _, it := range r.GetItems() {
+		out.Signatures = append(out.Signatures, &signv1.Signature{KeyId: id[:], Algorithm: signv1.Algorithm_ALGORITHM_ED25519,
+			Signature: ed25519.Sign(priv, sign.Message(sign.Purpose(it.GetPurpose()), it.GetBody()))})
+	}
+	return encode(signaturePrefix, out)
 }
 
-// Check returns the signature bytes of a signature text for the request text, verified with the root pub.
-func Check(requestText, signatureText string, pub ed25519.PublicKey) ([]byte, error) {
+// Check returns the signatures of a signature text for the request text (one for each item), verified with the
+// root pub.
+func Check(requestText, signatureText string, pub ed25519.PublicKey) ([][]byte, error) {
 	r, err := ParseRequest(requestText)
 	if err != nil {
 		return nil, err
@@ -143,18 +156,33 @@ func Check(requestText, signatureText string, pub ed25519.PublicKey) ([]byte, er
 	if err != nil {
 		return nil, err
 	}
-	if !bytes.Equal(s.GetRequestHash(), h) {
+	if !bytes.Equal(s.GetRequestHash(), h) || len(s.GetSignatures()) != len(r.GetItems()) {
 		return nil, errors.New("rootsign: the signature is for another request")
 	}
-	sig := s.GetSignature().GetSignature()
-	if !ed25519.Verify(pub, sign.Message(sign.Purpose(r.GetPurpose()), r.GetBody()), sig) {
-		return nil, errors.New("rootsign: the signature is not of the root")
+	var out [][]byte
+	for i, it := range r.GetItems() {
+		sig := s.GetSignatures()[i].GetSignature()
+		if !ed25519.Verify(pub, sign.Message(sign.Purpose(it.GetPurpose()), it.GetBody()), sig) {
+			return nil, errors.New("rootsign: a signature is not of the root")
+		}
+		out = append(out, sig)
 	}
-	return sig, nil
+	return out, nil
 }
 
 // Describe returns some lines about what a request signs, for the admin who signs it.
 func Describe(r *signv1.RootRequest) []string {
+	var out []string
+	for i, it := range r.GetItems() {
+		if len(r.GetItems()) > 1 {
+			out = append(out, fmt.Sprintf("Item %d of %d:", i+1, len(r.GetItems())))
+		}
+		out = append(out, describeItem(it)...)
+	}
+	return out
+}
+
+func describeItem(r *signv1.RootItem) []string {
 	h := sha256.Sum256(r.GetBody())
 	out := []string{"Purpose: " + r.GetPurpose(), "SHA-256 of the body: " + hex.EncodeToString(h[:])}
 	switch sign.Purpose(r.GetPurpose()) {
@@ -213,18 +241,28 @@ func (d *Detached) Public() sign.PublicKey { return key(d.Pub) }
 
 // Sign writes the request, waits for the signature file and checks it.
 func (d *Detached) Sign(msg []byte) ([]byte, error) {
-	req, err := NewRequest(d.Pub, msg)
+	sigs, err := d.SignAll([][]byte{msg})
+	if err != nil {
+		return nil, err
+	}
+	return sigs[0], nil
+}
+
+// SignAll signs more messages with one request (one copy to the machine with the root and back).
+func (d *Detached) SignAll(msgs [][]byte) ([][]byte, error) {
+	req, err := NewRequest(d.Pub, msgs...)
 	if err != nil {
 		return nil, err
 	}
 	d.n++
 	file := filepath.Join(d.Dir, fmt.Sprintf("root-request-%d.mgroot", d.n))
-	if err := os.WriteFile(file, []byte(req), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte(req), 0o644); err != nil {
 		return nil, err
 	}
 	fmt.Fprintf(d.Out, "The offline root must sign. Copy %s to the machine with the root key, and run there:\n"+
 		"  magrathea root sign -root-key <root key file> %s\n"+
-		"Then copy the signature file back. The path of the signature file: ", file, filepath.Base(file))
+		"Then copy the signature file back (for example into the same directory). The path of the signature file: ",
+		file, filepath.Base(file))
 	if d.in == nil {
 		d.in = bufio.NewReader(d.In)
 	}

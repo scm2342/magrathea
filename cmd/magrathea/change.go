@@ -139,25 +139,25 @@ func changeCommand() *command {
 // changeDecide is change approve or change reject.
 func changeDecide(st *clientCtx, verb string, failTo func(io.Writer, error) int, usage func(io.Writer) int) func(*flag.FlagSet, cmdIO) func() int {
 	return func(fs *flag.FlagSet, x cmdIO) func() int {
-		rootFile := fs.String("root-key", "", "break-glass (ADR-0035): approve as an owner with the offline root key in this `file`")
-		passFile := fs.String("root-passphrase-file", "", "`file` with the passphrase of the root key (default: ask)")
+		rf := addRootFlags(fs) // break-glass (ADR-0035): approve as an owner with the offline root
 		pwFile := fs.String("password-file", "", "an MCP proposal: read the password of the step-up from this `file` (automation)")
 		return func() int {
 			ctx, c, stdout, stderr := st.ctx, st.c, x.stdout, x.stderr
 			fail := func(err error) int { return failTo(stderr, err) }
-			if fs.NArg() != 1 || (*rootFile != "" && verb != "approve") {
+			breakGlass := *rf.file != "" || *rf.detached
+			if fs.NArg() != 1 || (breakGlass && verb != "approve") {
 				return usage(stderr)
 			}
 			var err error
 			id := fs.Arg(0)
 			var r *apiv1.ApproveChangeSetResponse
-			if *rootFile != "" {
-				key, kerr := loadRootKey(*rootFile, *passFile, stderr)
-				if kerr != nil {
-					return fail(kerr)
+			if breakGlass {
+				root, rerr := rf.signer(ctx, c, x)
+				if rerr != nil {
+					return fail(rerr)
 				}
 				fmt.Fprintln(stdout, "Break-glass: the approval with the offline root replaces a second owner or admin. All admins see an alert.")
-				r, err = c.BreakGlass(ctx, id, key)
+				r, err = c.BreakGlass(ctx, id, root)
 			} else {
 				if verb == "approve" {
 					if err := passkeyHint(ctx, c, id); err != nil {

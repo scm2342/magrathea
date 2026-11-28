@@ -136,6 +136,9 @@ The agent accepts a new manifest when all these are true:
 
 - A network without a root can **add** a root later: a manifest, signed by the voter majority, sets
   `root_pubkey`. After that, each manifest needs the root. A root cannot be removed without the root.
+- From release 0.14 (ADR-0044, F10): a manifest with a new `root_pubkey` needs the signature of the new root too
+  (the proof of the key): a rotation is signed by the old and the new root, the first root by the voters and the
+  root. Only the operation `SetRoot` (42, critical, an owner) changes the root; `magrathea admin root set`.
 - The CA bundle of the Nebula configuration comes from `nodes[].ca_certificate`. Removed CAs stay in
   `removed_ca_fingerprints` for one lifetime L (08). From release 0.14, the agent takes it from its verified chain,
   not from the bundle of a node (F09 of plan 30).

@@ -62,7 +62,7 @@ in
             server.succeed("echo 'correct horse battery staple' > /tmp/pass && chmod 0644 /tmp/pass")
             out = server.succeed(
                 "magrathea-server-init -network home -owner alice -node-name n1 "
-                f"-endpoint {server_ip} -cidr4 10.87.0.0/16 -root-key /tmp/root.key -root-passphrase-file /tmp/pass"
+                f"-endpoint {server_ip} -cidr4 10.87.0.0/16 -root-on-node -root-key /tmp/root.key -root-passphrase-file /tmp/pass"
             )
             show("server init", out)
             assert "MGJ1:" in out

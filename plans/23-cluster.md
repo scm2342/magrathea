@@ -304,7 +304,9 @@ offline root, because the admin does not know the keys of the new node at the in
       local revocations that the state does not have, for the alert (0.6h).
     - The agents get the new blocklist with their next configuration (at most the long-poll time).
 - 0.6f (done): recovery after the permanent loss of the quorum (08 G8). Technical defaults:
-  - `magrathea server recover [-root-key <file>]` (the node stopped, root access): it shows the last applied
+  - `magrathea server recover [-root-detached]` (the node stopped, root access; release 0.14: the root signs
+    through a request file before the recovery changes anything, ADR-0044; `-root-on-node -root-key <file>` only
+    for a lab): it shows the last applied
     index and the age of the replica (`fresh-at`), and asks for confirmation. Raft `RecoverCluster` makes this
     node the only voter; the state stays. The command name has no `--from-local`: the replica is always local.
   - With an offline root, the root signs the next manifest with this node as the only voter, and the node sends

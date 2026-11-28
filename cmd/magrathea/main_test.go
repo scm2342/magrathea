@@ -44,21 +44,94 @@ func TestServerInitWithRoot(t *testing.T) {
 	if err := os.WriteFile(pass, []byte("correct horse battery staple\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	args := func(node string, more ...string) []string {
+		return append([]string{"server", "init", "-dir", filepath.Join(dir, node), "-network", "home", "-owner", "alice",
+			"-node-name", "n1", "-endpoint", "192.0.2.1", "-nebula-socket", filepath.Join(dir, node+".sock")}, more...)
+	}
 	var out, errOut bytes.Buffer
-	code := run([]string{"server", "init", "-dir", filepath.Join(dir, "node"), "-network", "home", "-owner", "alice",
-		"-node-name", "n1", "-endpoint", "192.0.2.1", "-root-key", filepath.Join(dir, "root.key"),
-		"-root-passphrase-file", pass, "-nebula-socket", filepath.Join(dir, "neb.sock")}, &out, &errOut)
-	if code != 0 {
+	// The root key on the node only for a lab (ADR-0044).
+	if code := run(args("lab", "-root-key", filepath.Join(dir, "root.key"), "-root-passphrase-file", pass), &out, &errOut); code == 0 ||
+		!strings.Contains(errOut.String(), "-root-pub") {
+		t.Fatalf("-root-key without -root-on-node: %d %s", code, errOut.String())
+	}
+	errOut.Reset()
+	if code := run(args("lab", "-root-on-node", "-root-key", filepath.Join(dir, "root.key"), "-root-passphrase-file", pass),
+		&out, &errOut); code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
-	if !strings.Contains(out.String(), "MGJ1:") || !strings.Contains(out.String(), "Offline root key") {
-		t.Errorf("output:\n%s", out.String())
+	if !strings.Contains(out.String(), "MGJ1:") || !strings.Contains(out.String(), "Offline root key") ||
+		!strings.Contains(errOut.String(), "WARNING") {
+		t.Errorf("output:\n%s\n%s", out.String(), errOut.String())
 	}
-	if _, err := os.Stat(filepath.Join(dir, "node", "keys", "node-cert.pb")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "lab", "keys", "node-cert.pb")); err != nil {
 		t.Errorf("NodeCert: %v", err)
 	}
 	if code := run([]string{"server", "init", "-dir", filepath.Join(dir, "other"), "-network", "home", "-owner", "alice",
 		"-endpoint", "x"}, &out, &errOut); code == 0 {
-		t.Error("init without -root-key and without -no-offline-root accepted")
+		t.Error("init without a root and without -no-offline-root accepted")
 	}
+}
+
+// TestServerInitDetachedRoot (ADR-0044, F10): server init -root-pub writes one request for the manifest and the
+// NodeCert, waits for the signature file of magrathea root sign, and makes the network with them.
+func TestServerInitDetachedRoot(t *testing.T) {
+	dir := t.TempDir()
+	key, pass := filepath.Join(dir, "root.key"), filepath.Join(dir, "pass")
+	if err := os.WriteFile(pass, []byte("correct horse battery staple\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	if code := run([]string{"root", "init", "-out", key, "-passphrase-file", pass}, &out, &errOut); code != 0 {
+		t.Fatal(errOut.String())
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	pub := lines[len(lines)-1]
+	reqDir := filepath.Join(dir, "requests")
+	if err := os.Mkdir(reqDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	saved := stdin
+	defer func() { stdin = saved }()
+	stdin = &rootSigner{t: t, dir: reqDir, key: key, pass: pass}
+	out.Reset()
+	if code := run([]string{"server", "init", "-dir", filepath.Join(dir, "node"), "-network", "home", "-owner", "alice",
+		"-node-name", "n1", "-endpoint", "192.0.2.1", "-nebula-socket", filepath.Join(dir, "node.sock"),
+		"-root-pub", pub, "-root-request-dir", reqDir}, &out, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s\n%s", code, errOut.String(), out.String())
+	}
+	if reqs, _ := filepath.Glob(filepath.Join(reqDir, "*.mgroot")); len(reqs) != 1 {
+		t.Errorf("%d requests, want one for the manifest and the NodeCert", len(reqs))
+	}
+	if _, err := os.Stat(filepath.Join(dir, "node", "keys", "node-cert.pb")); err != nil {
+		t.Errorf("NodeCert: %v", err)
+	}
+	if !strings.Contains(out.String(), "MGJ1:") || strings.Contains(out.String(), "Offline root key:") {
+		t.Errorf("output:\n%s", out.String())
+	}
+}
+
+// rootSigner is the admin at the machine with the root: when the command asks for the signature file, it signs the
+// newest request with magrathea root sign and gives the path.
+type rootSigner struct {
+	t              *testing.T
+	dir, key, pass string
+	buf            []byte
+}
+
+func (r *rootSigner) Read(p []byte) (int, error) {
+	if len(r.buf) == 0 {
+		reqs, _ := filepath.Glob(filepath.Join(r.dir, "*.mgroot"))
+		if len(reqs) == 0 {
+			r.t.Fatal("no request")
+		}
+		req := reqs[len(reqs)-1]
+		var out, errOut bytes.Buffer
+		if code := run([]string{"root", "sign", "-yes", "-root-key", r.key, "-root-passphrase-file", r.pass, req}, &out, &errOut); code != 0 {
+			r.t.Fatalf("root sign: %s", errOut.String())
+		}
+		r.buf = []byte(req + ".sig\n")
+	}
+	n := copy(p, r.buf)
+	r.buf = r.buf[n:]
+	return n, nil
 }

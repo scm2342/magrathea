@@ -109,7 +109,7 @@ func stateChain(ctx context.Context, db *sql.DB) (*manifest.Chain, error) {
 // recover`, root access on the node). Raft keeps the state of the node. With an offline root, root signs the next
 // manifest, in which this node is the only voter; the node sends it to its cluster after the start. Without an
 // offline root, the manifest can not change (the old voters must sign it): the other nodes keep their roles.
-func Recover(ctx context.Context, dir string, root ed25519.PrivateKey) error {
+func Recover(ctx context.Context, dir string, root sign.Signer) error {
 	cfg, err := LoadConfig(dir)
 	if err != nil {
 		return err
@@ -130,9 +130,26 @@ func Recover(ctx context.Context, dir string, root ed25519.PrivateKey) error {
 	hasRoot := len(chain.Current().GetRootPubkey()) > 0
 	switch {
 	case hasRoot && root == nil:
-		return errors.New("servernode: the network has an offline root: give its key (-root-key)")
+		return errors.New("servernode: the network has an offline root: it must sign (-root-detached, or -root-key with -root-on-node)")
 	case !hasRoot && root != nil:
 		return errors.New("servernode: the network has no offline root")
+	}
+	// The root signs first: a detached signature can fail or stop, and the recovery must not be half done.
+	var raw []byte
+	if root != nil {
+		next := proto.Clone(chain.Current()).(*signv1.Manifest)
+		fsm.RecoveryManifest(next, cfg.NodeID)
+		body, err := chain.Next(next)
+		if err != nil {
+			return err
+		}
+		signed, err := sign.Sign(sign.PurposeManifest, body, root)
+		if err != nil {
+			return err
+		}
+		if raw, err = proto.Marshal(signed); err != nil {
+			return err
+		}
 	}
 	f, err := fsm.New(db, fsm.Config{NetworkFingerprint: fp})
 	if err != nil {
@@ -144,21 +161,25 @@ func Recover(ctx context.Context, dir string, root ed25519.PrivateKey) error {
 	if root == nil {
 		return nil
 	}
-	next := proto.Clone(chain.Current()).(*signv1.Manifest)
-	fsm.RecoveryManifest(next, cfg.NodeID)
-	body, err := chain.Next(next)
-	if err != nil {
-		return err
-	}
-	signed, err := sign.Sign(sign.PurposeManifest, body, sign.NewEd25519Signer(root))
-	if err != nil {
-		return err
-	}
-	raw, err := proto.Marshal(signed)
-	if err != nil {
-		return err
-	}
 	return generation.WriteFileAtomic(filepath.Join(dir, recoveryFile), raw, 0o640)
+}
+
+// NetworkRoot returns the offline root of the network of the node in dir (nil: none), for the detached signer of
+// a recovery (ADR-0044).
+func NetworkRoot(ctx context.Context, dir string) (ed25519.PublicKey, error) {
+	db, err := store.Open(ctx, filepath.Join(dir, "state.db"), store.KindState)
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	chain, err := stateChain(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	if r := chain.Current().GetRootPubkey(); len(r) == ed25519.PublicKeySize {
+		return ed25519.PublicKey(r), nil
+	}
+	return nil, nil
 }
 
 // Rejoin makes a node of the old cluster a member of a recovered cluster (plans/08 G8): it deletes the Raft data

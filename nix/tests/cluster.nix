@@ -99,7 +99,7 @@ in
         with subtest("setup: n1 with an offline root, the owner, web"):
             n1.succeed("echo 'root passphrase' > /tmp/pass && chmod 0644 /tmp/pass")
             n1.succeed("magrathea-server-init -network home -owner alice -node-name n1 "
-                       f"-endpoint {ips['n1']} -cidr4 10.87.0.0/16 -root-key /tmp/root.key -root-passphrase-file /tmp/pass")
+                       f"-endpoint {ips['n1']} -cidr4 10.87.0.0/16 -root-on-node -root-key /tmp/root.key -root-passphrase-file /tmp/pass")
             n1.wait_for_unit("magrathea-server.service")
             n1.wait_for_open_port(4242)
             copy(n1, "/var/lib/magrathea-server/owner.mgjoin", laptop, "/tmp/owner.mgjoin")
@@ -156,9 +156,20 @@ in
 
         with subtest("freshness: the voters confirm the newest manifest; web gets the statement (ADR-0043)"):
             # The keepers check each minute; the agent at its start and each 10 minutes: a restart asks at once.
-            web.wait_until_succeeds("systemctl restart magrathea-agent && sleep 20 && "
-                                    "magrathea status | grep -q 'confirmed by the voters'", timeout=420)
-            show("web status", web.succeed("magrathea status"))
+            for attempt in range(20):
+                web.succeed("systemctl restart magrathea-agent")
+                web.sleep(20)
+                out = web.succeed("magrathea status")
+                if "confirmed by the voters" in out:
+                    break
+                show(f"web status (attempt {attempt})", out)
+                show("web agent.json", web.succeed("cat /var/lib/magrathea/agent.json"))
+                show("web agent log", web.succeed("journalctl -u magrathea-agent --no-pager | tail -n 8"))
+                for m in (n1, n2, n3):
+                    show(f"{m.name} freshness log", m.succeed("journalctl -u magrathea-server --no-pager | "
+                                                             "grep -i fresh | tail -n 5 || true"))
+            show("web status", out)
+            assert "confirmed by the voters" in out, out
 
         with subtest("web uses the other nodes when n1 is down"):
             stop_node(n1)
@@ -191,7 +202,7 @@ in
             stop_node(n3)
             laptop.fail(as_alice("timeout 60 magrathea admin group create without-quorum"))
             stop_node(n1)
-            show("recover", n1.succeed("magrathea server recover -dir /var/lib/magrathea-server -root-key /tmp/root.key "
+            show("recover", n1.succeed("magrathea server recover -dir /var/lib/magrathea-server -root-on-node -root-key /tmp/root.key "
                                        "-root-passphrase-file /tmp/pass -yes"))
             n1.succeed("chown -R magrathea:magrathea /var/lib/magrathea-server")
             start_node(n1)

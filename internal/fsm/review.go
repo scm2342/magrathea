@@ -258,7 +258,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 				r = RiskCritical
 			}
 		case *raftv1.Operation_SetUserRoles, *raftv1.Operation_AddNode, *raftv1.Operation_SetNodeRole,
-			*raftv1.Operation_RemoveNode, *raftv1.Operation_SetNodeCredentials, *raftv1.Operation_SetConfigAgreement:
+			*raftv1.Operation_RemoveNode, *raftv1.Operation_SetNodeCredentials, *raftv1.Operation_SetConfigAgreement,
+			*raftv1.Operation_SetRoot:
 			r = RiskCritical // AddNode: the CA of the new node can sign any certificate (question 95)
 		case *raftv1.Operation_SetVoterSettings, *raftv1.Operation_SetReplicaStaleness, *raftv1.Operation_SetTelemetryExport,
 			*raftv1.Operation_PutRoute, *raftv1.Operation_DeleteRoute, *raftv1.Operation_PutExitNode,

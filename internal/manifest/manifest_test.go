@@ -162,8 +162,11 @@ func TestRootTakesOver(t *testing.T) {
 	a, b, cc := newNode(t, "node_a"), newNode(t, "node_b"), newNode(t, "node_c")
 	root, _, _ := sign.GenerateEd25519()
 	c, _ := start(t, nil, a, b, cc)
-	// The voter majority adds a root.
-	if err := c.Append(next(t, c, manifestOf(root, a, b, cc), a.s, b.s)); err != nil {
+	// The voter majority adds a root; the new root signs too (proof of possession, ADR-0044).
+	if err := c.Append(next(t, c, manifestOf(root, a, b, cc), a.s, b.s)); err == nil {
+		t.Fatal("a new root without its signature")
+	}
+	if err := c.Append(next(t, c, manifestOf(root, a, b, cc), a.s, b.s, root)); err != nil {
 		t.Fatalf("add root: %v", err)
 	}
 	// From now on, the voters alone cannot sign.
@@ -179,6 +182,30 @@ func TestRootTakesOver(t *testing.T) {
 	}
 	if err := c.Append(next(t, c, manifestOf(nil, a, b), root)); err != nil {
 		t.Fatalf("root removes itself: %v", err)
+	}
+}
+
+// TestRootRotation (ADR-0044, F10): a new root is valid when the old root and the new root sign the manifest.
+func TestRootRotation(t *testing.T) {
+	a := newNode(t, "node_a")
+	old, _, _ := sign.GenerateEd25519()
+	nw, _, _ := sign.GenerateEd25519()
+	c, _ := start(t, old, a)
+	for name, by := range map[string][]sign.Signer{"the old root only": {old}, "the new root only": {nw},
+		"the voter and the new root": {a.s, nw}} {
+		if err := c.Append(next(t, c, manifestOf(nw, a), by...)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if err := c.Append(next(t, c, manifestOf(nw, a), old, nw)); err != nil {
+		t.Fatalf("rotation: %v", err)
+	}
+	// Then only the new root.
+	if err := c.Append(next(t, c, manifestOf(nw, a), old)); err == nil {
+		t.Error("the old root after the rotation")
+	}
+	if err := c.Append(next(t, c, manifestOf(nw, a), nw)); err != nil {
+		t.Errorf("the new root: %v", err)
 	}
 }
 

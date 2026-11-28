@@ -255,7 +255,8 @@ in
         };
         environment.systemPackages = [
           # The same as contrib/bin/magrathea-server-init: server init runs as magrathea; the script moves the
-          # offline root key to the path of -root-key (root, 0600).
+          # offline root key to the path of -root-key (root, 0600). The requests of a detached root (-root-pub) go
+          # into the temporary directory; put the signature file there too.
           (pkgs.writeShellScriptBin "magrathea-server-init" ''
             set -e
             PATH=${lib.makeBinPath [ pkgs.coreutils ]}:$PATH
@@ -283,7 +284,8 @@ in
             rc=0
             ${runAs} ${bin} server init -dir ${cfg.server.dataDir} \
               -api-port ${toString cfg.server.apiPort} -nebula-port ${toString cfg.server.nebulaPort} \
-              -nebula-socket /run/magrathea-server/nebula.sock -nebula-socket-group magrathea "$@" || rc=$?
+              -nebula-socket /run/magrathea-server/nebula.sock -nebula-socket-group magrathea \
+              -root-request-dir "$tmp" "$@" || rc=$?
             if [ "$rc" = 0 ] && [ -n "$key" ]; then
               if ! install -m 0600 -o root -g root "$tmp/root.key" "$key"; then
                 echo "magrathea-server-init: the offline root key is in $tmp/root.key: move it now" >&2

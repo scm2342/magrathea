@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -58,7 +59,7 @@ func TestAddServerNode(t *testing.T) {
 	if _, err := alice.AddNode(ctx, text, "voter", nil); err == nil {
 		t.Fatal("add without the root key in a network with a root")
 	}
-	if _, err := alice.AddNode(ctx, text, "voter", root); err != nil {
+	if _, err := alice.AddNode(ctx, text, "voter", rootSigner(root)); err != nil {
 		t.Fatalf("add node: %v", err)
 	}
 	if _, err := servernode.Join(ctx, dir, "https://"+first.addr, first.fingerprint); err != nil {
@@ -175,18 +176,18 @@ func TestAddServerNode(t *testing.T) {
 		}
 		t.Fatalf("n2 is not %s in Raft: %v", want, nodes)
 	}
-	if _, err := alice.SetNodeRole(ctx, "n2", "nonvoter", root); err != nil {
+	if _, err := alice.SetNodeRole(ctx, "n2", "nonvoter", rootSigner(root)); err != nil {
 		t.Fatalf("demote: %v", err)
 	}
 	waitRaft("nonvoter")
-	if _, err := alice.SetNodeRole(ctx, "n1", "nonvoter", root); err == nil {
+	if _, err := alice.SetNodeRole(ctx, "n1", "nonvoter", rootSigner(root)); err == nil {
 		t.Fatal("the last voter was demoted")
 	}
-	if _, err := alice.SetNodeRole(ctx, "n2", "voter", root); err != nil {
+	if _, err := alice.SetNodeRole(ctx, "n2", "voter", rootSigner(root)); err != nil {
 		t.Fatalf("promote: %v", err)
 	}
 	waitRaft("voter")
-	if _, err := alice.RemoveNode(ctx, "n2", root); err != nil {
+	if _, err := alice.RemoveNode(ctx, "n2", rootSigner(root)); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 	waitRaft("gone")
@@ -274,7 +275,7 @@ func startNode(t *testing.T, first *firstNode, name, role string, root ed25519.P
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := first.c.AddNode(ctx, text, role, root); err != nil {
+	if _, err := first.c.AddNode(ctx, text, role, rootSigner(root)); err != nil {
 		t.Fatalf("add %s: %v", name, err)
 	}
 	if _, err := servernode.Join(ctx, dir, "https://"+first.addr, first.fingerprint); err != nil {
@@ -437,7 +438,17 @@ func TestRecoverCluster(t *testing.T) {
 	if err := servernode.Recover(ctx, first.dir, nil); err == nil {
 		t.Fatal("recovery without the root key of a network with a root")
 	}
-	if err := servernode.Recover(ctx, first.dir, root); err != nil {
+	// The root signs before the recovery changes anything (the detached flow can fail or stop, ADR-0044).
+	if err := servernode.Recover(ctx, first.dir, failingSigner{sign.NewEd25519Signer(root)}); err == nil {
+		t.Fatal("recovery with a failed signature of the root")
+	}
+	if _, err := os.Stat(filepath.Join(first.dir, "recover-manifest.pb")); err == nil {
+		t.Fatal("a recovery manifest after a failed signature")
+	}
+	if pub, err := servernode.NetworkRoot(ctx, first.dir); err != nil || !pub.Equal(root.Public()) {
+		t.Fatalf("network root %x %v", pub, err)
+	}
+	if err := servernode.Recover(ctx, first.dir, sign.NewEd25519Signer(root)); err != nil {
 		t.Fatalf("recover: %v", err)
 	}
 	runNode(t, first.dir)
@@ -479,5 +490,46 @@ func TestConfigAgreement(t *testing.T) {
 	}
 	if _, err := alice.SetConfigAgreement(ctx, true, nil); err != nil {
 		t.Fatalf("on: %v", err)
+	}
+}
+
+// failingSigner is a root that does not sign (a detached signature that the admin stopped).
+type failingSigner struct{ sign.Signer }
+
+func (failingSigner) Sign([]byte) ([]byte, error) { return nil, errors.New("not signed") }
+
+// rootSigner is the signer of the root key k (nil: none).
+func rootSigner(k ed25519.PrivateKey) sign.Signer {
+	if k == nil {
+		return nil
+	}
+	return sign.NewEd25519Signer(k)
+}
+
+// TestSetRoot (ADR-0044, F10): the rotation of the offline root; afterwards, only the new root signs a manifest.
+func TestSetRoot(t *testing.T) {
+	_, old, _ := ed25519.GenerateKey(rand.Reader)
+	newPub, nw, _ := ed25519.GenerateKey(rand.Reader)
+	first := ownerNode(t, sign.NewEd25519Signer(old))
+	alice := first.c
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	if _, err := alice.SetRoot(ctx, newPub, rootSigner(old), nil); err == nil {
+		t.Fatal("a rotation without the signature of the new root")
+	}
+	if _, err := alice.SetRoot(ctx, newPub, nil, rootSigner(nw)); err == nil {
+		t.Fatal("a rotation without the signature of the old root")
+	}
+	if _, err := alice.SetRoot(ctx, newPub, rootSigner(old), rootSigner(nw)); err != nil {
+		t.Fatalf("rotation: %v", err)
+	}
+	if pub, err := alice.NetworkRoot(ctx); err != nil || !pub.Equal(newPub) {
+		t.Fatalf("network root %x %v", pub, err)
+	}
+	if _, err := alice.SetConfigAgreement(ctx, false, rootSigner(old)); err == nil {
+		t.Error("the old root signs after the rotation")
+	}
+	if _, err := alice.SetConfigAgreement(ctx, false, rootSigner(nw)); err != nil {
+		t.Errorf("the new root: %v", err)
 	}
 }

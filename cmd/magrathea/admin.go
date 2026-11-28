@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
@@ -21,7 +20,9 @@ import (
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/rootsign"
 	"github.com/scm2342/magrathea/internal/settings"
+	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"golang.org/x/term"
 )
@@ -34,7 +35,10 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   node groups <node> [<group> …]      the groups of a server node (the complete list; plan 26)
   node strict-outbound <node> on|off  outbound rules of the node only to the hosts that accept it (plan 26)
   node routing on|off                 server nodes can be gateways and exit nodes (plan 27; on: critical)
-  node config-agreement [-root-key <file>] [-root-passphrase-file <file>] on|off
+  root set -new-root-pub <MGK1:…> [-new-root-key <file>] [-root-key <file> | -root-detached]
+                                      a new offline root (critical; magrathea root init makes it): the old root
+                                      and the new root sign (without -new-root-key: a request for the new one too)
+  node config-agreement [-root-key <file> | -root-detached] on|off
                                       off: the devices apply a new configuration without a second node (critical)
   auth show                           the authentication methods and the step-up for critical changes
   auth methods <method> …             the methods: password totp [recovery] [webauthn] (critical; a method that is
@@ -44,14 +48,14 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       also high; the web GUI makes it) (critical)
   auth step-up-each-change on|off     on: each change set needs a step-up for it (the password and TOTP code, or a
                                       passkey); for hosts with untrusted programs (critical)
-  node add [-voter | -nonvoter] [-root-key <file>] [-root-passphrase-file <file>] <request file>
+  node add [-voter | -nonvoter] [-root-key <file> | -root-detached] <request file>
                                       add a server node (critical; the request comes from magrathea server prepare-join)
-  node promote|demote|remove [-root-key <file>] [-root-passphrase-file <file>] <name>
+  node promote|demote|remove [-root-key <file> | -root-detached] <name>
                                       make a node a voter or a non-voter, or remove it (critical)
   node credentials <name> on|off      a credential node checks logins (critical; off: a new credential key)
   node settings [-management manual|automatic] [-target 3|5] [-max-staleness budget|off|<duration>] [-otlp <url>|off]
                                       the voter management, max_replica_staleness, the OTLP export (high)
-  node recommendation [-root-key <file>] [-root-passphrase-file <file>] apply
+  node recommendation [-root-key <file> | -root-detached] apply
                                       promote the non-voter of the recommendation (critical)
   token show <token ID>               the join text of a token that an MCP session of this user proposed
   profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b] [-strict-outbound]
@@ -216,6 +220,7 @@ func adminLeaves() []adminLeaf {
 		{path: "node strict-outbound", setup: adminNodeStrictOutbound},
 		{path: "node routing", setup: adminNodeRouting, words: onOff},
 		{path: "node config-agreement", setup: adminNodeConfigAgreement, words: onOff},
+		{path: "root set", setup: adminRootSet},
 		{path: "node credentials", setup: adminNodeCredentials},
 		{path: "node settings", setup: adminNodeSettings,
 			values: map[string][]string{"management": {"manual", "automatic"}, "target": {"3", "5"},
@@ -322,21 +327,50 @@ func adminPolicySet(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 	}
 }
 
+// adminRootSet is admin root set (ADR-0044): the rotation of the offline root, or the first root of a network.
+func adminRootSet(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		rf := addRootFlags(fs)
+		newPub := fs.String("new-root-pub", "", "the public key of the new root (MGK1:…, from magrathea root init)")
+		newFile := fs.String("new-root-key", "", "the key `file` of the new root on this machine (default: a request "+
+			"for the new root too)")
+		newPass := fs.String("new-root-passphrase-file", "", "`file` with the passphrase of the new root key (default: ask)")
+		return func() error {
+			if fs.NArg() != 0 || *newPub == "" {
+				return errUsage
+			}
+			pub, err := rootsign.ParsePublicKey(*newPub)
+			if err != nil {
+				return err
+			}
+			old, err := rf.signer(st.ctx, st.c, x)
+			if err != nil {
+				return err
+			}
+			var nw sign.Signer = &rootsign.Detached{Pub: pub, Dir: *rf.dir, In: x.stdin, Out: x.stdout}
+			if *newFile != "" {
+				key, err := loadRootKey(*newFile, *newPass, x.stderr)
+				if err != nil {
+					return err
+				}
+				nw = sign.NewEd25519Signer(key)
+			}
+			return appliedTo(x.stdout)(st.c.SetRoot(st.ctx, pub, old, nw))
+		}
+	}
+}
+
 // adminNodeConfigAgreement is admin node config-agreement [-root-key <file>] on|off (ADR-0043).
 func adminNodeConfigAgreement(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
-		rootFile := fs.String("root-key", "", "the offline root key `file` (necessary when the network has one)")
-		passFile := fs.String("root-passphrase-file", "", "`file` with the passphrase of the root key (default: ask)")
+		rf := addRootFlags(fs)
 		return func() error {
 			if fs.NArg() != 1 || (fs.Arg(0) != "on" && fs.Arg(0) != "off") {
 				return errUsage
 			}
-			var root ed25519.PrivateKey
-			if *rootFile != "" {
-				var err error
-				if root, err = loadRootKey(*rootFile, *passFile, x.stderr); err != nil {
-					return err
-				}
+			root, rerr := rf.signer(st.ctx, st.c, x)
+			if rerr != nil {
+				return rerr
 			}
 			return appliedTo(x.stdout)(st.c.SetConfigAgreement(st.ctx, fs.Arg(0) == "on", root))
 		}
@@ -346,18 +380,14 @@ func adminNodeConfigAgreement(noun, verb string) func(fs *flag.FlagSet, st *clie
 // adminNodeRecommendation is admin node recommendation [-root-key <file>] apply.
 func adminNodeRecommendation(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
-		rootFile := fs.String("root-key", "", "the offline root key `file` (necessary when the network has one)")
-		passFile := fs.String("root-passphrase-file", "", "`file` with the passphrase of the root key (default: ask)")
+		rf := addRootFlags(fs)
 		return func() error {
 			if fs.NArg() != 1 || fs.Arg(0) != "apply" {
 				return errUsage
 			}
-			var root ed25519.PrivateKey
-			if *rootFile != "" {
-				var err error
-				if root, err = loadRootKey(*rootFile, *passFile, x.stderr); err != nil {
-					return err
-				}
+			root, rerr := rf.signer(st.ctx, st.c, x)
+			if rerr != nil {
+				return rerr
 			}
 			return appliedTo(x.stdout)(st.c.ApplyRecommendation(st.ctx, root))
 		}
@@ -906,13 +936,11 @@ func adminNodeAdd(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		voter := fs.Bool("voter", false, "add the node as a voter")
 		nonvoter := fs.Bool("nonvoter", false, "add the node as a non-voter (default: a voter until the voter target, then a non-voter)")
-		rootFile := fs.String("root-key", "", "the offline root key `file` (necessary when the network has one)")
-		passFile := fs.String("root-passphrase-file", "", "`file` with the passphrase of the root key (default: ask)")
+		rf := addRootFlags(fs)
 		return func() error {
 			ctx := st.ctx
 			c := st.c
 			stdout := x.stdout
-			stderr := x.stderr
 			applied := appliedTo(stdout)
 			if fs.NArg() != 1 {
 				return errUsage
@@ -921,11 +949,9 @@ func adminNodeAdd(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 			if err != nil {
 				return err
 			}
-			var root ed25519.PrivateKey
-			if *rootFile != "" {
-				if root, err = loadRootKey(*rootFile, *passFile, stderr); err != nil {
-					return err
-				}
+			root, rerr := rf.signer(st.ctx, st.c, x)
+			if rerr != nil {
+				return rerr
 			}
 			role := "" // the voter target decides (question 96)
 			switch {
@@ -1000,23 +1026,18 @@ func adminNodeCredentials(noun, verb string) func(fs *flag.FlagSet, st *clientCt
 // adminNodePromote is admin node promote, node demote, node remove.
 func adminNodePromote(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
-		rootFile := fs.String("root-key", "", "the offline root key `file` (necessary when the network has one)")
-		passFile := fs.String("root-passphrase-file", "", "`file` with the passphrase of the root key (default: ask)")
+		rf := addRootFlags(fs)
 		return func() error {
 			ctx := st.ctx
 			c := st.c
 			stdout := x.stdout
-			stderr := x.stderr
 			applied := appliedTo(stdout)
 			if fs.NArg() != 1 {
 				return errUsage
 			}
-			var root ed25519.PrivateKey
-			if *rootFile != "" {
-				var err error
-				if root, err = loadRootKey(*rootFile, *passFile, stderr); err != nil {
-					return err
-				}
+			root, rerr := rf.signer(st.ctx, st.c, x)
+			if rerr != nil {
+				return rerr
 			}
 			switch verb {
 			case "promote":

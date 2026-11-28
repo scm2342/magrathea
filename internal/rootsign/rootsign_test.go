@@ -38,8 +38,8 @@ func TestSignAndCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sig, err := Check(req, sigText, pub)
-	if err != nil || !ed25519.Verify(pub, msg, sig) {
+	sigs, err := Check(req, sigText, pub)
+	if err != nil || len(sigs) != 1 || !ed25519.Verify(pub, msg, sigs[0]) {
 		t.Fatalf("check: %v", err)
 	}
 	// A signature for another request.
@@ -106,5 +106,23 @@ func TestDetached(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "magrathea root sign") {
 		t.Errorf("no instructions: %q", out.String())
+	}
+	// Two bodies in one request (server init: the manifest and the node certificate).
+	files, _ := filepath.Glob(filepath.Join(dir, "*.mgroot"))
+	signed, err := sign.SignBodies(d, []sign.Purpose{sign.PurposeManifest, sign.PurposeNodeCert}, [][]byte{[]byte("m"), []byte("c")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, _ := filepath.Glob(filepath.Join(dir, "*.mgroot"))
+	if len(after) != len(files)+1 {
+		t.Errorf("%d requests for two bodies", len(after)-len(files))
+	}
+	if sign.VerifyAll(sign.PurposeManifest, signed[0], d.Public()) != nil || sign.VerifyAll(sign.PurposeNodeCert, signed[1], d.Public()) != nil {
+		t.Error("the batch signatures do not verify")
+	}
+	text, _ := os.ReadFile(after[len(after)-1])
+	r, _ := ParseRequest(string(text))
+	if desc := strings.Join(Describe(r), "\n"); !strings.Contains(desc, "Item 2 of 2") {
+		t.Errorf("describe:\n%s", desc)
 	}
 }

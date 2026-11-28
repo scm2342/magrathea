@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/hex"
@@ -40,7 +41,7 @@ func (c *Client) Nodes(ctx context.Context) (*apiv1.ListNodesResponse, error) {
 // question 95). The next manifest with the node is signed by the offline root (root; necessary when the network
 // has one). Without a root, a majority of the voter nodes signs it after the approvals; AddNode waits for it up to
 // one minute. The change set is critical (step-up, four-eyes). It returns the revision.
-func (c *Client) AddNode(ctx context.Context, requestText, role string, root ed25519.PrivateKey) (uint64, error) {
+func (c *Client) AddNode(ctx context.Context, requestText, role string, root sign.Signer) (uint64, error) {
 	signedReq, req, err := nodejoin.Parse(requestText)
 	if err != nil {
 		return 0, err
@@ -79,7 +80,7 @@ func (c *Client) AddNode(ctx context.Context, requestText, role string, root ed2
 
 // SetNodeRole promotes (voter) or demotes (nonvoter) the server node name (plans/23): a critical change set with
 // the next manifest, as AddNode.
-func (c *Client) SetNodeRole(ctx context.Context, name, role string, root ed25519.PrivateKey) (uint64, error) {
+func (c *Client) SetNodeRole(ctx context.Context, name, role string, root sign.Signer) (uint64, error) {
 	r, err := manifestRole(role)
 	if err != nil {
 		return 0, err
@@ -101,7 +102,7 @@ func (c *Client) SetNodeRole(ctx context.Context, name, role string, root ed2551
 
 // SetConfigAgreement turns the agreement of a second node on the configuration of the agents on or off (ADR-0043):
 // the next manifest has the switch (critical; with an offline root, root signs it).
-func (c *Client) SetConfigAgreement(ctx context.Context, enabled bool, root ed25519.PrivateKey) (uint64, error) {
+func (c *Client) SetConfigAgreement(ctx context.Context, enabled bool, root sign.Signer) (uint64, error) {
 	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
 		if next.GetConfigAgreementOff() != enabled {
 			return fmt.Errorf("admin: the agreement of a second node is %s already", map[bool]string{true: "on", false: "off"}[enabled])
@@ -115,9 +116,45 @@ func (c *Client) SetConfigAgreement(ctx context.Context, enabled bool, root ed25
 	return c.submitNodeOp(ctx, &raftv1.SetConfigAgreement{Enabled: enabled, Manifest: m})
 }
 
+// SetRoot sets the offline root of the network to pub (ADR-0044, F10): a rotation (oldRoot signs), or the first
+// root of a network without one (the voters sign after the approvals). newRoot must sign too. Critical.
+func (c *Client) SetRoot(ctx context.Context, pub ed25519.PublicKey, oldRoot, newRoot sign.Signer) (uint64, error) {
+	if newRoot == nil || !bytes.Equal(newRoot.Public().Key, pub) {
+		return 0, errors.New("admin: the new root must sign the manifest with the key of -new-root-pub")
+	}
+	chain, err := c.manifestChain(ctx)
+	if err != nil {
+		return 0, err
+	}
+	cur := chain.Current()
+	switch {
+	case bytes.Equal(cur.GetRootPubkey(), pub):
+		return 0, errors.New("admin: the network has this root already")
+	case len(cur.GetRootPubkey()) > 0 && oldRoot == nil:
+		return 0, errors.New("admin: the current offline root must sign the rotation (-root-key or -root-detached)")
+	case len(cur.GetRootPubkey()) == 0 && oldRoot != nil:
+		return 0, errors.New("admin: the network has no offline root yet: only the new root signs")
+	}
+	next := proto.Clone(cur).(*signv1.Manifest)
+	next.RootPubkey = pub
+	body, err := chain.Next(next)
+	if err != nil {
+		return 0, err
+	}
+	signers := []sign.Signer{newRoot}
+	if oldRoot != nil {
+		signers = []sign.Signer{oldRoot, newRoot}
+	}
+	m, err := sign.Sign(sign.PurposeManifest, body, signers...)
+	if err != nil {
+		return 0, err
+	}
+	return c.submitNodeOp(ctx, &raftv1.SetRoot{RootPubkey: pub, Manifest: m})
+}
+
 // RemoveNode removes the server node name (plans/23): the next manifest is without it and has its CA in
 // removed_ca_fingerprints. The devices with a certificate of that CA renew at another node.
-func (c *Client) RemoveNode(ctx context.Context, name string, root ed25519.PrivateKey) (uint64, error) {
+func (c *Client) RemoveNode(ctx context.Context, name string, root sign.Signer) (uint64, error) {
 	var id string
 	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
 		n, err := nodeByName(next, name)
@@ -180,7 +217,7 @@ func (c *Client) SetVoterSettings(ctx context.Context, management string, target
 
 // ApplyRecommendation promotes the non-voter of the recommendation of the automatic voter management (question
 // 98): a normal critical change set (SetNodeRole).
-func (c *Client) ApplyRecommendation(ctx context.Context, root ed25519.PrivateKey) (uint64, error) {
+func (c *Client) ApplyRecommendation(ctx context.Context, root sign.Signer) (uint64, error) {
 	nodes, err := c.Nodes(ctx)
 	if err != nil {
 		return 0, err
@@ -229,9 +266,21 @@ func nodeByName(m *signv1.Manifest, name string) (*signv1.ManifestNode, error) {
 	return nil, fmt.Errorf("admin: no server node %q", name)
 }
 
-// nextManifest returns the manifest after the current one, with the change edit: signed by the offline root
-// (necessary when the network has one), else without a signature (the voters sign it after the approvals).
-func (c *Client) nextManifest(ctx context.Context, root ed25519.PrivateKey, edit func(*signv1.Manifest) error) (*signv1.Signed, error) {
+// NetworkRoot returns the offline root of the network (nil: none), from the verified manifest chain (the detached
+// signer of the root, ADR-0044).
+func (c *Client) NetworkRoot(ctx context.Context) (ed25519.PublicKey, error) {
+	chain, err := c.manifestChain(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r := chain.Current().GetRootPubkey(); len(r) == ed25519.PublicKeySize {
+		return ed25519.PublicKey(r), nil
+	}
+	return nil, nil
+}
+
+// manifestChain returns the manifest chain of the network, verified from version 1.
+func (c *Client) manifestChain(ctx context.Context) (*manifest.Chain, error) {
 	var ms []*signv1.Signed
 	if err := c.call(ctx, func(h *http.Client, base string) error {
 		resp, err := apiv1connect.NewEnrollServiceClient(h, base).GetNetworkManifests(ctx,
@@ -255,6 +304,16 @@ func (c *Client) nextManifest(ctx context.Context, root ed25519.PrivateKey, edit
 			return nil, err
 		}
 	}
+	return chain, nil
+}
+
+// nextManifest returns the manifest after the current one, with the change edit: signed by the offline root
+// (necessary when the network has one), else without a signature (the voters sign it after the approvals).
+func (c *Client) nextManifest(ctx context.Context, root sign.Signer, edit func(*signv1.Manifest) error) (*signv1.Signed, error) {
+	chain, err := c.manifestChain(ctx)
+	if err != nil {
+		return nil, err
+	}
 	next := proto.Clone(chain.Current()).(*signv1.Manifest)
 	if err := edit(next); err != nil {
 		return nil, err
@@ -267,7 +326,7 @@ func (c *Client) nextManifest(ctx context.Context, root ed25519.PrivateKey, edit
 	case len(chain.Current().GetRootPubkey()) > 0 && root == nil:
 		return nil, errors.New("admin: the network has an offline root: give its key (-root-key) to sign the cluster manifest")
 	case root != nil:
-		return sign.Sign(sign.PurposeManifest, body, sign.NewEd25519Signer(root))
+		return sign.Sign(sign.PurposeManifest, body, root)
 	}
 	return &signv1.Signed{Body: body}, nil // the voters sign it after the approvals (plans/23)
 }

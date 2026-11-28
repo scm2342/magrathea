@@ -122,25 +122,31 @@ func NewNetwork(p NetworkParams) (*Network, error) {
 		}},
 	}
 	nodeSigner := sign.NewEd25519Signer(n.NodeKey)
-	signer := nodeSigner
 	if p.Root != nil {
 		m.RootPubkey = p.Root.Public().Key
-		signer = p.Root
 	}
 	body, err := manifest.First(m)
 	if err != nil {
 		return nil, err
 	}
-	if n.Manifest, err = sign.Sign(sign.PurposeManifest, body, signer); err != nil {
-		return nil, err
-	}
-	n.Fingerprint = manifest.Fingerprint(n.Manifest)
-	if p.Root != nil {
-		// The NodeCert is valid as long as the node CA (a new node key needs a new NodeCert).
-		if n.NodeCert, err = joindesc.MakeNodeCert(p.Root, n.NodeID, n.NodeKey.Public().(ed25519.PublicKey), n.Fingerprint,
-			n.CA.Cert.NotAfter()); err != nil {
+	sum := sha256.Sum256(body) // the network fingerprint (manifest.Fingerprint)
+	n.Fingerprint = sum[:]
+	if p.Root == nil {
+		if n.Manifest, err = sign.Sign(sign.PurposeManifest, body, nodeSigner); err != nil {
 			return nil, err
 		}
+	} else {
+		// The root signs the manifest and the NodeCert in one batch: a detached root needs one request (ADR-0044).
+		// The NodeCert is valid as long as the node CA (a new node key needs a new NodeCert).
+		ncBody, err := joindesc.NodeCertBody(n.NodeID, n.NodeKey.Public().(ed25519.PublicKey), n.Fingerprint, n.CA.Cert.NotAfter())
+		if err != nil {
+			return nil, err
+		}
+		signed, err := sign.SignBodies(p.Root, []sign.Purpose{sign.PurposeManifest, sign.PurposeNodeCert}, [][]byte{body, ncBody})
+		if err != nil {
+			return nil, err
+		}
+		n.Manifest, n.NodeCert = signed[0], signed[1]
 	}
 
 	userID, err := newID(ids.User)

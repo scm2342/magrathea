@@ -6,7 +6,6 @@ package admin
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -362,11 +361,11 @@ func (c *Client) Decide(ctx context.Context, id string, approve bool) (*apiv1.Ap
 
 // BreakGlass approves a proposed change set as an owner, with a second signature of the offline root key instead
 // of the approval of a second owner or admin (ADR-0035). The server records a security alert.
-func (c *Client) BreakGlass(ctx context.Context, id string, root ed25519.PrivateKey) (*apiv1.ApproveChangeSetResponse, error) {
+func (c *Client) BreakGlass(ctx context.Context, id string, root sign.Signer) (*apiv1.ApproveChangeSetResponse, error) {
 	return c.decide(ctx, id, true, root)
 }
 
-func (c *Client) decide(ctx context.Context, id string, approve bool, root ed25519.PrivateKey) (*apiv1.ApproveChangeSetResponse, error) {
+func (c *Client) decide(ctx context.Context, id string, approve bool, root sign.Signer) (*apiv1.ApproveChangeSetResponse, error) {
 	p, err := c.PrepareDecision(ctx, id, approve)
 	if err != nil {
 		return nil, err
@@ -432,7 +431,7 @@ func (p *PendingDecision) Submit(ctx context.Context, assertion *raftv1.PasskeyA
 	return p.submit(ctx, assertion, nil)
 }
 
-func (p *PendingDecision) submit(ctx context.Context, assertion *raftv1.PasskeyAssertion, root ed25519.PrivateKey) (*apiv1.ApproveChangeSetResponse, error) {
+func (p *PendingDecision) submit(ctx context.Context, assertion *raftv1.PasskeyAssertion, root sign.Signer) (*apiv1.ApproveChangeSetResponse, error) {
 	c := p.c
 	if p.body.GetDecision() == raftv1.Approval_DECISION_APPROVE {
 		if err := c.stepUpForChange(ctx, p.body.GetChangeSetHash(), assertion != nil); err != nil {
@@ -456,7 +455,7 @@ func (p *PendingDecision) submit(ctx context.Context, assertion *raftv1.PasskeyA
 	if root != nil {
 		rb := proto.Clone(body).(*raftv1.Approval)
 		rb.UserId, rb.Session, rb.WebauthnAssertion = "", nil, nil
-		if req.RootApproval, err = sign.SignMessage(sign.PurposeBreakGlass, rb, sign.NewEd25519Signer(root)); err != nil {
+		if req.RootApproval, err = sign.SignMessage(sign.PurposeBreakGlass, rb, root); err != nil {
 			return nil, err
 		}
 	}
@@ -646,6 +645,8 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetStepUpEachChange{SetStepUpEachChange: v}}
 	case *raftv1.SetConfigAgreement:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetConfigAgreement{SetConfigAgreement: v}}
+	case *raftv1.SetRoot:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetRoot{SetRoot: v}}
 	case *raftv1.SetNodeStrictOutbound:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetNodeStrictOutbound{SetNodeStrictOutbound: v}}
 	}

@@ -157,6 +157,7 @@ message Operation {
     SetStepUpCritical set_step_up_critical = 39; // release 0.12 (question 133)
     SetStepUpEachChange set_step_up_each_change = 40; // release 0.14 (question 141)
     SetConfigAgreement set_config_agreement = 41; // release 0.14 (ADR-0043): a manifest operation
+    SetRoot set_root = 42; // release 0.14 (ADR-0044): a manifest operation
   }
 }
 
@@ -412,6 +413,14 @@ message SetStepUpEachChange {
 // the next manifest has config_agreement_off = !enabled. Critical.
 message SetConfigAgreement {
   bool enabled = 1;
+  magrathea.sign.v1.Signed manifest = 2;
+}
+
+// SetRoot sets the offline root of the network (ADR-0044, F10): a new root, or the first one of a network without a
+// root. The next manifest has root_pubkey; the old root (or the voters, without a root) and the new root sign it.
+// Critical.
+message SetRoot {
+  bytes root_pubkey = 1; // Ed25519
   magrathea.sign.v1.Signed manifest = 2;
 }
 
