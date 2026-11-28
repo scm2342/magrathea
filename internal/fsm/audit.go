@@ -198,3 +198,18 @@ func (c *changeSet) setAuditRetention(ctx context.Context, o *raftv1.SetAuditRet
 	}
 	return c.exec(ctx, `UPDATE networks SET audit_retention_ms = ? WHERE id = ?`, o.GetRetentionMs(), c.net.id)
 }
+
+// applyCheckpoint accepts the request of a node for a checkpoint (ADR-0046); Apply sets Result.Checkpoint.
+func applyCheckpoint(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	if err := proto.Unmarshal(a.env.GetPayload(), &raftv1.Checkpoint{}); err != nil {
+		return reject("malformed Checkpoint")
+	}
+	return nil
+}

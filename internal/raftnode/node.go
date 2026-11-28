@@ -425,6 +425,9 @@ func InstallBackup(cfg Config, snap []byte, last uint64) error {
 	return w.SetUint64([]byte("CurrentTerm"), 1)
 }
 
+// ErrNoCheckpoint: the node has no checkpoint of the state yet (BackupSnapshot).
+var ErrNoCheckpoint = errors.New("raftnode: no checkpoint of the state yet")
+
 // BackupSnapshot returns the data of a backup (ADR-0046): the newest checkpoint (its index and state hash), the
 // index of the last applied entry, and the snapshot of ADR-0042 (the checkpoint and the entries after it).
 func (n *Node) BackupSnapshot() (checkpoint uint64, stateHash [32]byte, last uint64, snap []byte, err error) {
@@ -443,7 +446,7 @@ func (n *Node) BackupSnapshot() (checkpoint uint64, stateHash [32]byte, last uin
 		}
 	}
 	if checkpoint == 0 {
-		return 0, stateHash, 0, nil, errors.New("raftnode: no checkpoint of the state yet (try again later)")
+		return 0, stateHash, 0, nil, ErrNoCheckpoint
 	}
 	b, err := os.ReadFile(a.checkpointFile(checkpoint) + ".hash")
 	if err != nil {

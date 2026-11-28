@@ -44,3 +44,20 @@ func (s *Server) PruneAudit(ctx context.Context) (bool, error) {
 	}
 	return true, nil
 }
+
+// Checkpoint asks for a checkpoint of the state on each node (ADR-0046: the first backup of a network). It returns
+// the index of the checkpoint.
+func (s *Server) Checkpoint(ctx context.Context) (uint64, error) {
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_CHECKPOINT, &raftv1.Checkpoint{})
+	if err != nil {
+		return 0, err
+	}
+	res, err := s.raftApply(ctx, entry)
+	if err != nil {
+		return 0, err
+	}
+	if res.Rejected() {
+		return 0, fmt.Errorf("the checkpoint: %s", res.Reason)
+	}
+	return res.Index, nil
+}

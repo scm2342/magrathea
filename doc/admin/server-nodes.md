@@ -267,7 +267,7 @@ magrathea admin backup -out state-2026-11-28.age   # an owner, with a step-up
 ```
 
 The backup has the newest checkpoint of the state with the attestations of the voters, and the entries after
-it; it has no keys of the nodes. The audit log has each backup.
+it; it has no keys of the nodes. When the network has no checkpoint yet (a new network), the node makes one first. The audit log has each backup.
 
 After the loss of all server nodes, restore the backup on a new host (it needs the offline root; the backup must
 pass the check of the attestations of the voters):

@@ -195,7 +195,8 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
   design: (1) operation 47 `SetBackupRecipients` (age X25519 recipients of the network, at least one; risk critical);
   (2) `magrathea admin backup -out <file>` (role owner, a step-up, an audit event): the node that answers gives its
   newest checkpoint of ADR-0042 (the database, its state hash, the attestations of the voters) and the Raft entries
-  after it, encrypted to the recipients; (3) `magrathea server recover -from-backup <file> -identity <age identity>
+  after it, encrypted to the recipients; without a checkpoint (a new network: the first one comes at entry 1024),
+  the node first sends the node command `Checkpoint` (31; the state after it is a checkpoint on each node); (3) `magrathea server recover -from-backup <file> -identity <age identity>
   -root-key|-root-detached` on a new host: it checks the attestations with the voters of the manifest of the
   checkpoint (a file of somebody with the public recipients alone is refused), replays the entries with the state
   machine, makes the keys of a new node, and sends `RecoverCluster` version 2: the join request of the new node and

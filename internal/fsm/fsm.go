@@ -66,8 +66,8 @@ type Result struct {
 	Index   uint64
 	Skipped bool   // the entry was applied before (index <= applied index)
 	Reason  string // not empty: the command was rejected
-	// Checkpoint: this entry is the first of the state machine at or after a multiple of CheckpointEvery: the
-	// state after it is a checkpoint (ADR-0042), the same index on each node.
+	// Checkpoint: this entry is the first of the state machine at or after a multiple of CheckpointEvery, or an
+	// accepted Checkpoint command: the state after it is a checkpoint (ADR-0042), the same index on each node.
 	Checkpoint bool
 }
 
@@ -129,6 +129,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_SIGN_CA_ROTATION:      {1: applySignCARotation},
 	raftv1.CommandType_COMMAND_TYPE_PROPOSE_NODE_KEYS:     {1: applyProposeNodeKeys},
 	raftv1.CommandType_COMMAND_TYPE_SIGN_NODE_KEYS:        {1: applySignNodeKeys},
+	raftv1.CommandType_COMMAND_TYPE_CHECKPOINT:            {1: applyCheckpoint},
 }
 
 // AppliedIndex returns the index and term of the last applied entry.
@@ -220,6 +221,9 @@ func (f *FSM) Apply(ctx context.Context, index, term uint64, data []byte) (res R
 		if _, err := tx.ExecContext(ctx, `RELEASE command`); err != nil {
 			return res, err
 		}
+	}
+	if res.Reason == "" && h != nil && env.GetType() == raftv1.CommandType_COMMAND_TYPE_CHECKPOINT {
+		res.Checkpoint = true // a checkpoint on request (ADR-0046)
 	}
 	if res.Reason != "" {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO command_rejections VALUES (?, ?, ?, ?, ?)`,

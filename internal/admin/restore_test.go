@@ -97,3 +97,41 @@ func TestRestore(t *testing.T) {
 		t.Errorf("after the restore: voters %d, groups %d, credentials %d, alice %s", voters, groups, creds, state)
 	}
 }
+
+// TestBackupOfNewNetwork (ADR-0046): a new network has no checkpoint yet (the first one comes at entry 1024); the
+// backup asks for one (the node command Checkpoint) and then works, and the backup restores.
+func TestBackupOfNewNetwork(t *testing.T) {
+	_, root, _ := ed25519.GenerateKey(rand.Reader)
+	first := ownerNodeOpts(t, sign.NewEd25519Signer(root), nil)
+	defer first.stop()
+	alice := first.c
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	id, _ := age.GenerateX25519Identity()
+	if _, err := alice.SetBackupRecipients(ctx, []string{id.Recipient().String()}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := alice.Backup(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.GetCheckpointIndex() == 0 || r.GetCheckpointIndex() > r.GetLastIndex() {
+		t.Errorf("checkpoint %d, last %d", r.GetCheckpointIndex(), r.GetLastIndex())
+	}
+	// A second backup at once: the same checkpoint (no new one for each backup).
+	r2, err := alice.Backup(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r2.GetCheckpointIndex() != r.GetCheckpointIndex() {
+		t.Errorf("a new checkpoint for the second backup: %d, %d", r2.GetCheckpointIndex(), r.GetCheckpointIndex())
+	}
+	dir := t.TempDir()
+	o := servernode.RestoreOptions{Dir: dir, Backup: r.GetBackup(), Identities: []age.Identity{id},
+		Root: sign.NewEd25519Signer(root), Name: "n9", NebulaEndpoints: []string{"192.0.2.9:4242"},
+		NodeConfig: servernode.NodeConfig{Listen: "127.0.0.1:0", APIPort: 4242, APIEndpoints: []string{"https://192.0.2.9:4242"},
+			NebulaSocket: filepath.Join(dir, "neb.sock")}}
+	if _, err := servernode.RestoreBackup(ctx, o); err != nil {
+		t.Fatal(err)
+	}
+}

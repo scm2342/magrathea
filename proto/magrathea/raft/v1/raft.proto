@@ -54,6 +54,7 @@ enum CommandType {
   COMMAND_TYPE_SIGN_CA_ROTATION = 28; // release 0.14 (F11, ADR-0047): a voter signs a proposed rotation
   COMMAND_TYPE_PROPOSE_NODE_KEYS = 29; // release 0.14 (F11c, ADR-0048): a node proposes its new keys
   COMMAND_TYPE_SIGN_NODE_KEYS = 30; // release 0.14 (F11c, ADR-0048): a voter signs the proposed keys
+  COMMAND_TYPE_CHECKPOINT = 31; // release 0.14 (ADR-0046): a node asks for a checkpoint of the state (a backup)
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -445,6 +446,10 @@ message SetAuditRetention {
 message PruneAudit {
   magrathea.sign.v1.Signed freshness = 1;
 }
+
+// Checkpoint: the state after this entry is a checkpoint of ADR-0042 on each node (ADR-0046: a backup needs a
+// checkpoint, and the first one at a multiple of the distance can be far away). A node signs it.
+message Checkpoint {}
 
 message SetNodeRouting {
   bool enabled = 1;
