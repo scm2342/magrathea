@@ -1,7 +1,12 @@
-{ lib, ... }:
+{ lib, inputs, ... }:
 {
   perSystem =
-    { pkgs, config, ... }:
+    {
+      pkgs,
+      config,
+      inputs',
+      ...
+    }:
     {
       # VM tests need Linux and KVM. The Nix daemon runs them (ADR-0032).
       checks = {
@@ -267,12 +272,13 @@
         getting-started = pkgs.testers.runNixOSTest (
           import ./tests/getting-started.nix { magrathea = config.packages.magrathea; }
         );
-        # The upgrade of a v0.1.0 installation (NixOS module) to the current module.
-        upgrade-v0_1_0 = pkgs.testers.runNixOSTest (
-          import ./tests/upgrade-v0.1.0.nix {
+        # The upgrade of a v0.15.0 network (the binary and the module of the tag) to the current release (plans/14).
+        upgrade-v0_15_0 = pkgs.testers.runNixOSTest (
+          import ./tests/upgrade-v0.15.0.nix {
             magratheaModule = ./module.nix;
-            oldModule = ./tests/module-v0.1.0.nix;
             magrathea = config.packages.magrathea;
+            oldModule = "${inputs.magrathea-v0_15_0}/nix/module.nix";
+            oldMagrathea = inputs'.magrathea-v0_15_0.packages.magrathea;
           }
         );
         # Release 0.2: governance with two admins (plans/19).

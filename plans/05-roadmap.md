@@ -225,8 +225,8 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - **Exit:** A plain Nebula network with a phone behind CGNAT, a home gateway and an exit node changes to Magrathea
   without a loss of function.
 - Also: the base features of the gate are the features of 0.15.0, and the code for older nodes and states went
-  (plan 23); from 0.15.0, each new feature has its gate. After the release: the VM test `upgrade-v0.15.0` replaces
-  `upgrade-v0.1.0`.
+  (plan 23); from 0.15.0, each new feature has its gate. After the release, the VM test `upgrade-v0.15.0` replaced
+  `upgrade-v0.1.0` (plan 14).
 
 ## Phase 6 – Frontends on more devices
 - Plan 29 (questions 131 to 137): release 0.11 the local web GUI, 0.12 passkeys, 0.16 all admin functions in the
