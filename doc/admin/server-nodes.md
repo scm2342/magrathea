@@ -267,8 +267,21 @@ magrathea admin backup -out state-2026-11-28.age   # an owner, with a step-up
 ```
 
 The backup has the newest checkpoint of the state with the attestations of the voters, and the entries after
-it; it has no keys of the nodes. The audit log has each backup. The restore on a new host (`magrathea server recover
--from-backup`) follows in a later step of release 0.14.
+it; it has no keys of the nodes. The audit log has each backup.
+
+After the loss of all server nodes, restore the backup on a new host (it needs the offline root; the backup must
+pass the check of the attestations of the voters):
+
+```sh
+sudo -u magrathea magrathea server recover -from-backup state-2026-11-28.age -identity backup-key.txt \
+    -name n1 -endpoint n1.example.org -root-detached
+```
+
+The new node gets the state of the backup and new keys; the root signs the manifest with the new node as the only
+voter (the old nodes stay as non-voters: remove them later) and its NodeCert. The credentials of all users go
+(ADR-0050): each user sets them again; the owner gets a new invitation (`owner.mgjoin`, valid for 24 hours). Not
+done yet: the devices find the new node only when it keeps the endpoint of a lost node and the devices accept its
+new key (a later step of release 0.14).
 
 ## Recovery
 

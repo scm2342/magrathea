@@ -606,3 +606,48 @@ func TestBackupSnapshot(t *testing.T) {
 		t.Errorf("state hash %x, file %s", h, b)
 	}
 }
+
+// TestInstallBackup (ADR-0046): the snapshot of a backup goes into the state and the snapshot store of a new node;
+// the node starts with it as the only voter, and new entries follow the restored index.
+func TestInstallBackup(t *testing.T) {
+	testCheckpointEvery = 4
+	defer func() { testCheckpointEvery = 0 }()
+	src := mustStart(t, t.TempDir(), true, nil)
+	for i := 0; i < 10; i++ {
+		src.apply(t, junk(i))
+	}
+	_, _, last, snap, err := src.BackupSnapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := rejections(t, src.db)
+	src.stop(t)
+
+	dir := t.TempDir()
+	ctx := context.Background()
+	db, err := store.Open(ctx, filepath.Join(dir, "state.db"), store.KindState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := fsm.New(db, fsm.Config{NetworkFingerprint: fingerprint})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := InstallBackup(Config{NodeID: "nod_test", DataDir: dir, FSM: f, DB: db, LogOutput: testWriter{t}}, snap, last); err != nil {
+		t.Fatal(err)
+	}
+	if got := rejections(t, db); got != want || applied(t, db) != last {
+		t.Fatalf("installed: %d rejections (want %d), applied %d (want %d)", got, want, applied(t, db), last)
+	}
+	if err := InstallBackup(Config{NodeID: "nod_test", DataDir: dir, FSM: f, DB: db}, snap, last); err == nil {
+		t.Error("installed over an existing state")
+	}
+	db.Close()
+	// The node starts with the restored state as the only voter; a new entry follows the restored index.
+	n := mustStart(t, dir, false, nil)
+	defer n.stop(t)
+	n.apply(t, junk(99))
+	if got := applied(t, n.db); got <= last || rejections(t, n.db) != want+1 {
+		t.Errorf("after the start: applied %d (restored %d), %d rejections", got, last, rejections(t, n.db))
+	}
+}

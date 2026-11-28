@@ -813,6 +813,7 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 		rt.reconcileMembers()
 		rt.credentialShares(ctx)
 		rt.applyRecovery(ctx)
+		rt.applyRestore(ctx)
 		rt.updateExport(ctx)
 		rt.exportAudit(ctx)
 		if rt.raft.IsLeader() { // the staged rollout (plans/08 G7)

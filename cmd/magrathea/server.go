@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"filippo.io/age"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/rootsign"
 	"github.com/scm2342/magrathea/internal/server"
@@ -327,11 +328,26 @@ func serverRecover(fs *flag.FlagSet, x cmdIO) func() int {
 	rootFile := fs.String("root-key", "", "the offline root key `file` on this node (with -root-on-node)")
 	passFile := fs.String("root-passphrase-file", "", "`file` with the passphrase of the root key (default: ask)")
 	yes := fs.Bool("yes", false, "do not ask")
+	// The restore from a backup on a new host (ADR-0046).
+	fromBackup := fs.String("from-backup", "", "make a new node in -dir from this encrypted backup `file` (magrathea admin backup)")
+	identity := fs.String("identity", "", "the age identity `file` of a backup recipient (with -from-backup)")
+	name := fs.String("name", "", "with -from-backup: the name of the new node (DNS label; default: the host name)")
+	var endpoints listFlag
+	fs.Var(&endpoints, "endpoint", "with -from-backup: public host name or address of the new node (more than once possible)")
+	apiPort := fs.Int("api-port", server.DefaultAPIPort, "with -from-backup: TCP port of the Magrathea API")
+	nebulaPort := fs.Int("nebula-port", 4242, "with -from-backup: UDP port of the Nebula lighthouse")
+	socket := fs.String("nebula-socket", "/run/magrathea-server/nebula.sock", "with -from-backup: control socket `file` of the node's Nebula")
+	socketGroup := fs.String("nebula-socket-group", "", "with -from-backup: group of the control socket")
 	return func() int {
 		if fs.NArg() != 0 {
 			return 2
 		}
 		ctx := context.Background()
+		if *fromBackup != "" {
+			return restoreMain(ctx, x, restoreArgs{dir: *dir, file: *fromBackup, identity: *identity, name: *name,
+				endpoints: endpoints, apiPort: *apiPort, nebulaPort: *nebulaPort, socket: *socket, socketGroup: *socketGroup,
+				detached: *detached, requestDir: *requestDir, onNode: *onNode, rootFile: *rootFile, passFile: *passFile, yes: *yes})
+		}
 		info, err := servernode.ReplicaInfo(ctx, *dir)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea server recover: %v\n", err)
@@ -384,6 +400,93 @@ func serverRecover(fs *flag.FlagSet, x cmdIO) func() int {
 		fmt.Fprintln(stdout, "Recovered. Start the node (magrathea server run, or the systemd units).")
 		return 0
 	}
+}
+
+// restoreArgs are the flags of server recover -from-backup.
+type restoreArgs struct {
+	dir, file, identity, name      string
+	endpoints                      []string
+	apiPort, nebulaPort            int
+	socket, socketGroup            string
+	detached, onNode, yes          bool
+	requestDir, rootFile, passFile string
+}
+
+// restoreMain is server recover -from-backup (ADR-0046, ADR-0050): a new node from a backup, signed by the root.
+func restoreMain(ctx context.Context, x cmdIO, a restoreArgs) int {
+	stdout, stderr := x.stdout, x.stderr
+	fail := func(err error) int {
+		fmt.Fprintf(stderr, "magrathea server recover: %v\n", err)
+		return 1
+	}
+	if a.identity == "" || len(a.endpoints) == 0 {
+		fmt.Fprintln(stderr, "magrathea server recover: -from-backup needs -identity and -endpoint")
+		return 2
+	}
+	data, err := os.ReadFile(a.file)
+	if err != nil {
+		return fail(err)
+	}
+	idf, err := os.Open(a.identity)
+	if err != nil {
+		return fail(err)
+	}
+	ids, err := age.ParseIdentities(idf)
+	idf.Close()
+	if err != nil {
+		return fail(err)
+	}
+	if a.name == "" {
+		h, _ := os.Hostname()
+		a.name = strings.ToLower(strings.Split(h, ".")[0])
+	}
+	var root sign.Signer
+	switch {
+	case a.detached && a.rootFile != "":
+		fmt.Fprintln(stderr, "magrathea server recover: -root-detached or -root-key, not both")
+		return 2
+	case a.detached:
+		pub, err := servernode.BackupRoot(ctx, data, ids, os.TempDir())
+		if err != nil {
+			return fail(err)
+		}
+		root = &rootsign.Detached{Pub: pub, Dir: a.requestDir, In: x.stdin, Out: stdout}
+	case a.rootFile != "" && a.onNode:
+		key, err := loadRootKey(a.rootFile, a.passFile, stderr)
+		if err != nil {
+			return fail(err)
+		}
+		root = sign.NewEd25519Signer(key)
+	default:
+		fmt.Fprintln(stderr, "magrathea server recover: a restore needs the offline root: -root-detached (or -root-key "+
+			"with -root-on-node, only for a lab)")
+		return 2
+	}
+	fmt.Fprintf(stdout, "Restore of a lost network from %s into a new node %s in %s. The credentials of all users "+
+		"go: each user sets them again; the owner gets a new invitation (ADR-0050).\n", a.file, a.name, a.dir)
+	if !a.yes {
+		fmt.Fprint(stdout, "Type yes to continue: ")
+		line, _ := bufio.NewReader(x.stdin).ReadString('\n')
+		if strings.TrimSpace(line) != "yes" {
+			fmt.Fprintln(stderr, "magrathea server recover: canceled")
+			return 1
+		}
+	}
+	var nebEPs, apiEPs []string
+	for _, e := range a.endpoints {
+		nebEPs = append(nebEPs, net.JoinHostPort(e, strconv.Itoa(a.nebulaPort)))
+		apiEPs = append(apiEPs, "https://"+net.JoinHostPort(e, strconv.Itoa(a.apiPort)))
+	}
+	res, err := servernode.RestoreBackup(ctx, servernode.RestoreOptions{Dir: a.dir, Backup: data, Identities: ids, Root: root,
+		Name: a.name, NebulaEndpoints: nebEPs, NodeConfig: servernode.NodeConfig{Listen: fmt.Sprintf("[::]:%d", a.apiPort),
+			APIPort: uint16(a.apiPort), APIEndpoints: apiEPs, NebulaSocket: a.socket, NebulaGroup: a.socketGroup}})
+	if err != nil {
+		return fail(err)
+	}
+	fmt.Fprintf(stdout, "Restored the state up to entry %d. Start the node (magrathea server run, or the systemd units).\n"+
+		"The invitation of the owner %s (%s; valid for 24 hours):\n%s\n", res.LastIndex, res.OwnerLogin, res.JoinFile,
+		res.JoinText)
+	return 0
 }
 
 // serverRejoin makes this stopped node of the old cluster a member of the recovered cluster (plans/08 G8).

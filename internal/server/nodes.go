@@ -19,6 +19,7 @@ import (
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/manifest"
+	"github.com/scm2342/magrathea/internal/sign"
 	"golang.org/x/crypto/curve25519"
 	"golang.org/x/crypto/nacl/box"
 	"google.golang.org/protobuf/proto"
@@ -708,6 +709,29 @@ func (s *Server) KeepLease(ctx context.Context, size int) error {
 }
 
 // ApplyRecovery sends the manifest of a recovery (plans/08 G8, RecoverCluster) to the cluster.
+// ApplyRestore sends the restore of this new node (RecoverCluster version 2, ADR-0046, ADR-0050): the manifest of
+// the root with this node as the only voter, its request, and the new owner invitation.
+func (s *Server) ApplyRestore(ctx context.Context, p *raftv1.RecoverCluster) error {
+	signed, err := sign.SignMessage(sign.PurposeRaftCommand, p, s.signer)
+	if err != nil {
+		return err
+	}
+	entry, err := proto.Marshal(&raftv1.Envelope{Version: 2, Type: raftv1.CommandType_COMMAND_TYPE_RECOVER_CLUSTER,
+		Payload: signed.GetBody(), Signer: s.cfg.NodeID, Signatures: signed.GetSignatures()})
+	if err != nil {
+		return err
+	}
+	res, err := s.raftApply(ctx, entry)
+	if err != nil {
+		return err
+	}
+	if res.Rejected() {
+		return fmt.Errorf("server: restore rejected: %s", res.Reason)
+	}
+	s.log.Warn("restored cluster: this node is the only voter; the users set their credentials again (ADR-0050)")
+	return nil
+}
+
 func (s *Server) ApplyRecovery(ctx context.Context, m *signv1.Signed) error {
 	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RECOVER_CLUSTER,
 		&raftv1.RecoverCluster{Manifest: m})

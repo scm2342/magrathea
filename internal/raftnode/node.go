@@ -11,6 +11,7 @@
 package raftnode
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/hex"
@@ -365,6 +366,63 @@ func Recover(cfg Config) error {
 		return fmt.Errorf("raftnode: recover: %w", err)
 	}
 	return nil
+}
+
+// InstallBackup puts the snapshot of a backup (ADR-0046) into a new node: the state gets it now (the restore
+// checks the backup before), and the Raft snapshot store gets it with the configuration of this node as the only
+// voter at the index last, so that the node starts with it and new entries follow it. The node must not have a Raft
+// state yet.
+func InstallBackup(cfg Config, snap []byte, last uint64) error {
+	if cfg.NodeID == "" || cfg.FSM == nil || cfg.DB == nil {
+		return errors.New("raftnode: NodeID, FSM and DB are necessary")
+	}
+	out := cfg.LogOutput
+	if out == nil {
+		out = os.Stderr
+	}
+	logger := hclog.New(&hclog.LoggerOptions{Name: "raft", Output: out, Level: hclog.Info, JSONFormat: true})
+	base := filepath.Join(cfg.DataDir, "raft")
+	for _, d := range []string{"tmp", "wal"} {
+		if err := os.MkdirAll(filepath.Join(base, d), 0o750); err != nil {
+			return err
+		}
+	}
+	w, err := wal.Open(filepath.Join(base, "wal"))
+	if err != nil {
+		return fmt.Errorf("raftnode: raft-wal: %w", err)
+	}
+	defer w.Close()
+	snaps, err := raft.NewFileSnapshotStoreWithLogger(filepath.Join(base, "snapshots"), 2, logger)
+	if err != nil {
+		return err
+	}
+	exists, err := raft.HasExistingState(w, w, snaps)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return errors.New("raftnode: the node has a Raft state already")
+	}
+	// The state first: the restore of the own snapshot format (the checkpoint and the entries).
+	ad := &adapter{fsm: cfg.FSM, db: cfg.DB, tmpDir: filepath.Join(base, "tmp"), fatal: make(chan struct{}),
+		changed: make(chan struct{}), log: logger}
+	if err := ad.restore(io.NopCloser(bytes.NewReader(snap)), false); err != nil {
+		return fmt.Errorf("raftnode: the state of the backup: %w", err)
+	}
+	addr, trans := raft.NewInmemTransport(raft.ServerAddress(cfg.NodeID))
+	conf := raft.Configuration{Servers: []raft.Server{{Suffrage: raft.Voter, ID: raft.ServerID(cfg.NodeID), Address: addr}}}
+	sink, err := snaps.Create(raft.SnapshotVersionMax, last, 1, conf, last, trans)
+	if err != nil {
+		return err
+	}
+	if _, err := sink.Write(snap); err != nil {
+		_ = sink.Cancel()
+		return err
+	}
+	if err := sink.Close(); err != nil {
+		return err
+	}
+	return w.SetUint64([]byte("CurrentTerm"), 1)
 }
 
 // BackupSnapshot returns the data of a backup (ADR-0046): the newest checkpoint (its index and state hash), the
