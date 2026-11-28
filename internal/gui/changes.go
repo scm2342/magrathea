@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +17,8 @@ import (
 
 func (s *Server) changeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /changes", s.changesPage)
+	mux.HandleFunc("POST /changes/{id}/rebase", s.rebasePost)
+	mux.HandleFunc("POST /revisions/{n}/rollback", s.rollbackPost)
 	mux.HandleFunc("POST /changes/{id}/{action}", s.decidePost)
 	mux.HandleFunc("GET /policy", s.policyPage)
 	mux.HandleFunc("GET /policy/edit", s.policyEditPage)
@@ -25,7 +28,17 @@ func (s *Server) changeRoutes(mux *http.ServeMux) {
 // ---- Changes (plans/19, plans/20): the proposals, their review, approve and reject.
 
 type changesView struct {
-	Rows []changeRow
+	Rows      []changeRow
+	Conflicts []changeRow // the own change sets in conflict: they need a rebase
+	Revisions []revisionRow
+	ChainOK   bool
+}
+
+type revisionRow struct {
+	Number                  uint64
+	Author, Applied, Change string
+	Ops, Undo               []string // JSON
+	Reversible              bool
 }
 
 type changeRow struct {
@@ -64,6 +77,45 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 				time.UnixMilli(ap.GetTimeMs()).Local().Format(time.DateTime)))
 		}
 		v.Rows = append(v.Rows, row)
+	}
+	var conflicts []*apiv1.GetChangeSetResponse
+	var revs []*apiv1.Revision
+	err := s.do(r, func(ctx context.Context) (err error) {
+		if conflicts, err = s.b.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT); err != nil {
+			return err
+		}
+		revs, err = s.b.Revisions(ctx, 20)
+		return err
+	})
+	if err != nil {
+		d.Error = joinErr(d.Error, err.Error())
+	}
+	for _, g := range conflicts {
+		c := admin.Decode(g)
+		if c.CS.GetAuthorUserId() != d.Who.GetUserId() {
+			continue // only the author can rebase
+		}
+		row := changeRow{ID: c.CS.GetId(), Risk: admin.RiskName(c.GetEffects()), Author: login(c.CS.GetAuthorUserId()),
+			Origin: c.CS.GetOrigin(), Operations: len(c.CS.GetOperations())}
+		for _, op := range c.CS.GetOperations() {
+			b, _ := protojson.Marshal(op)
+			row.Ops = append(row.Ops, string(b))
+		}
+		v.Conflicts = append(v.Conflicts, row)
+	}
+	v.ChainOK = admin.ChainOK(revs)
+	for _, rv := range revs {
+		row := revisionRow{Number: rv.GetNumber(), Author: rv.GetAuthorLogin(), Change: rv.GetChangeSetId(),
+			Applied: time.UnixMilli(rv.GetAppliedMs()).Local().Format(time.DateTime), Reversible: rv.GetReversible() && rv.GetNumber() > 0}
+		for _, op := range rv.GetOperations() {
+			b, _ := protojson.Marshal(op)
+			row.Ops = append(row.Ops, string(b))
+		}
+		for _, op := range rv.GetUndo() {
+			b, _ := protojson.Marshal(op)
+			row.Undo = append(row.Undo, string(b))
+		}
+		v.Revisions = append(v.Revisions, row)
 	}
 	d.Page = v
 	s.pages.renderStatus(w, r, "changes", d, http.StatusOK)
@@ -284,4 +336,47 @@ func changeSetFor(d *admin.Decoded, approve, eachChange bool) []byte {
 	}
 	h := sha256.Sum256(d.GetChangeSet().GetBody())
 	return h[:]
+}
+
+// rebasePost proposes an own change set in conflict again at the current revision (as magrathea change rebase);
+// the new proposal waits for its approvals in the list.
+func (s *Server) rebasePost(w http.ResponseWriter, r *http.Request) {
+	const back = "/changes"
+	var id string
+	err := s.do(r, func(ctx context.Context) (err error) { id, _, err = s.b.Rebase(ctx, r.PathValue("id")); return err })
+	if err != nil {
+		redirect(w, r, back, "Rebase: "+err.Error())
+		return
+	}
+	redirect(w, r, back, "Proposed again as "+id+" at the current revision: review and approve it in the list.")
+}
+
+// rollbackPost reverts a revision with a new change set of its undo operations (as magrathea change rollback): the
+// review first.
+func (s *Server) rollbackPost(w http.ResponseWriter, r *http.Request) {
+	const back = "/changes"
+	n, err := strconv.ParseUint(r.PathValue("n"), 10, 64)
+	if err != nil || n == 0 {
+		redirect(w, r, back, "No revision "+r.PathValue("n")+".")
+		return
+	}
+	var revs []*apiv1.Revision
+	if err := s.do(r, func(ctx context.Context) (err error) { revs, err = s.b.Revisions(ctx, 20); return err }); err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	for _, rv := range revs {
+		if rv.GetNumber() != n {
+			continue
+		}
+		if !rv.GetReversible() || len(rv.GetUndo()) == 0 {
+			redirect(w, r, back, fmt.Sprintf("Revision %d can not be rolled back (an operation has no inverse: a deletion, "+
+				"a revocation, an approval, a new user or profile).", n))
+			return
+		}
+		s.change(w, r, back, fmt.Sprintf("Roll back revision %d (by %s)", n, rv.GetAuthorLogin()),
+			"A new revision with the undo operations; the history stays.", rv.GetUndo()...)
+		return
+	}
+	redirect(w, r, back, fmt.Sprintf("Revision %d is not one of the newest 20; use magrathea change rollback %d.", n, n))
 }

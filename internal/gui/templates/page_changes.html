@@ -32,5 +32,29 @@
 </tbody>
 </table>
 {{else}}<p class="dim">No proposals.</p>{{end}}
+{{if .Conflicts}}
+<h2>Your change sets in conflict</h2>
+<p class="dim">Another change came first: propose them again at the current revision, then approve them.</p>
+<table class="list"><thead><tr><th>ID</th><th>Risk</th><th>Operations</th><th></th></tr></thead><tbody>
+{{range .Conflicts}}<tr><td><code>{{.ID}}</code></td><td class="risk-{{.Risk}}">{{.Risk}}</td><td>{{.Operations}}</td>
+<td class="actions"><details><summary>Actions</summary><div class="panel"><pre class="details">{{range .Ops}}{{.}}
+{{end}}</pre><form method="post" action="{{base}}/changes/{{.ID}}/rebase"><button type="submit">Rebase</button></form></div></details></td></tr>{{end}}
+</tbody></table>
+{{end}}
+<h2>Revisions</h2>
+{{if .Revisions}}
+<p class="dim">The newest 20. {{if .ChainOK}}The hash chain is complete.{{else}}<strong class="warn">The hash chain does not link: tell the owners.</strong>{{end}}</p>
+<table class="list"><thead><tr><th>Revision</th><th>Author</th><th>Applied</th><th>Change set</th><th></th></tr></thead><tbody>
+{{range .Revisions}}<tr><td>{{.Number}}</td><td>{{.Author}}</td><td>{{.Applied}}</td><td><code>{{.Change}}</code></td>
+<td class="actions"><details><summary>Details</summary><div class="panel">
+<p><strong>Operations</strong></p><pre class="details">{{range .Ops}}{{.}}
+{{end}}</pre>
+{{if .Reversible}}<p><strong>Undo</strong></p><pre class="details">{{range .Undo}}{{.}}
+{{end}}</pre>
+<form method="post" action="{{base}}/revisions/{{.Number}}/rollback"><button type="submit" class="secondary">Roll back …</button></form>
+{{else}}<p class="dim">Not reversible.</p>{{end}}
+</div></details></td></tr>{{end}}
+</tbody></table>
+{{else}}<p class="dim">No revisions.</p>{{end}}
 {{end}}
 {{end}}

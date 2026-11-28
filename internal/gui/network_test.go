@@ -10,6 +10,9 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/admin"
+	"google.golang.org/protobuf/proto"
 )
 
 func (f *fake) NewID(prefix string) (string, error) { return prefix + "_new", nil }
@@ -324,6 +327,65 @@ func TestSettingsPage(t *testing.T) {
 	} {
 		if w := e.req("POST", "/settings", bad, nil); !strings.Contains(w.Header().Get("Location"), "nothing+changed") {
 			t.Errorf("a bad setting %v: %s", bad, w.Header().Get("Location"))
+		}
+	}
+}
+
+// conflicts are a change set in conflict of alice and one of bob.
+func (f *fake) conflicts() []*apiv1.GetChangeSetResponse {
+	var out []*apiv1.GetChangeSetResponse
+	for _, c := range []struct{ id, author string }{{"chg_mine", "usr_alice"}, {"chg_bobs", "usr_bob"}} {
+		body, _ := proto.Marshal(&raftv1.ChangeSet{Id: c.id, AuthorUserId: c.author,
+			Operations: []*raftv1.Operation{admin.Op(&raftv1.CreateGroup{Id: "grp_x", Name: "x"})}})
+		out = append(out, &apiv1.GetChangeSetResponse{State: apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT,
+			ChangeSet: &signv1.Signed{Body: body}, Effects: &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_LOW}})
+	}
+	return out
+}
+
+func (f *fake) Revisions(context.Context, uint32) ([]*apiv1.Revision, error) {
+	undo := admin.Op(&raftv1.SetPolicy{Text: "allow from any to any icmp\n"})
+	return []*apiv1.Revision{
+		{Number: 7, Hash: []byte{7}, PrevHash: []byte{6}, AuthorLogin: "alice", ChangeSetId: "chg_7", Reversible: true,
+			Operations: []*raftv1.Operation{admin.Op(&raftv1.SetPolicy{Text: "allow from any to any tcp/22\n"})},
+			Undo:       []*raftv1.Operation{undo}},
+		{Number: 6, Hash: []byte{6}, PrevHash: []byte{5}, AuthorLogin: "bob", ChangeSetId: "chg_6",
+			Operations: []*raftv1.Operation{admin.Op(&raftv1.SetDeviceState{DeviceId: "dev_phone", State: "revoked"})}},
+	}, nil
+}
+
+func (f *fake) Rebase(_ context.Context, id string) (string, *apiv1.Effects, error) {
+	f.record("rebase " + id)
+	return "chg_again", &apiv1.Effects{}, nil
+}
+
+// TestChangesRevisions (release 0.16): the own change sets in conflict with Rebase; the revisions with the check of
+// the hash chain, the undo operations and Roll back (the review of the undo operations).
+func TestChangesRevisions(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	body := e.req("GET", "/changes", nil, nil).Body.String()
+	for _, want := range []string{"Your change sets in conflict", "chg_mine", "/changes/chg_mine/rebase", "Revisions",
+		"The hash chain is complete.", "/revisions/7/rollback", "Not reversible."} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the changes page has no %q", want)
+		}
+	}
+	if strings.Contains(body, "chg_bobs") {
+		t.Error("the change set of bob in the list of the own conflicts")
+	}
+	w := e.req("POST", "/changes/chg_mine/rebase", url.Values{}, nil)
+	if !e.f.called("rebase chg_mine") || !strings.Contains(w.Header().Get("Location"), "chg_again") {
+		t.Errorf("rebase: %s", w.Header().Get("Location"))
+	}
+	e.apply(e.req("POST", "/revisions/7/rollback", url.Values{}, nil))
+	if op := e.f.lastOp().GetSetPolicy(); op.GetText() != "allow from any to any icmp\n" {
+		t.Fatalf("rollback: %v", e.f.lastOp())
+	}
+	for _, n := range []string{"6", "3", "x"} {
+		if w := e.req("POST", "/revisions/"+n+"/rollback", url.Values{}, nil); strings.HasPrefix(w.Header().Get("Location"), "/review/") {
+			t.Errorf("rollback of %s: a review", n)
 		}
 	}
 }

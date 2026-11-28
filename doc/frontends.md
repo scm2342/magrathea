@@ -71,6 +71,10 @@ It has the views and the actions of the TUI:
   accept the text, the page shows the error with your text, so that you can correct it.
 - **Changes**: "Review" shows the effects, the operations and the approvals of a proposal; "Approve" and "Reject"
   show the review page first. With the step-up policy `webauthn`, the review page shows "Approve with a passkey".
+  From release 0.16, "Changes" also shows your change sets in conflict ("Rebase" proposes them again at the current
+  revision, as `magrathea change rebase`) and the newest 20 revisions with the check of the hash chain, their
+  operations and undo operations ("Roll back" shows the review of the undo operations, as `magrathea change
+  rollback`).
 - **Account**: register and remove passkeys (refer to [Your account](user/account.md#passkeys)).
 - From release 0.16, the daily admin work of the CLI (plans/29):
   - **DNS**: the admin records of the overlay zone; "Add a record" (A, AAAA or CNAME) and "Remove", as `magrathea

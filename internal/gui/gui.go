@@ -81,6 +81,10 @@ type Backend interface {
 	NewJoinToken(tok *raftv1.CreateToken, valid time.Duration) (string, error)
 	JoinDescriptorWait(ctx context.Context, token string) (string, string, error)
 	ReplacedDevice(ctx context.Context, ref string) (*apiv1.Device, error)
+	// Revisions returns the newest revisions (with their undo operations); Rebase proposes an own change set in
+	// conflict again at the current revision (plans/11).
+	Revisions(ctx context.Context, limit uint32) ([]*apiv1.Revision, error)
+	Rebase(ctx context.Context, id string) (string, *apiv1.Effects, error)
 	// Settings returns the entries of all layers, and with a device its effective settings (plans/24).
 	Settings(ctx context.Context, device string) (*apiv1.ListSettingsResponse, error)
 

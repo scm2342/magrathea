@@ -500,7 +500,10 @@ func (f *fake) AuditEvents(context.Context, time.Time) ([]*apiv1.AuditEvent, err
 		{TimeMs: f.now().Add(-time.Minute).UnixMilli(), Action: "alert.login_failed", Actor: "bob"}}, nil
 }
 
-func (f *fake) ChangeSets(context.Context, apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
+func (f *fake) ChangeSets(_ context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
+	if state == apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT {
+		return f.conflicts(), nil
+	}
 	body, _ := proto.Marshal(&raftv1.ChangeSet{Id: "chg_1", AuthorUserId: "usr_bob", Origin: "claude",
 		ExpiresMs:  f.now().Add(time.Hour).UnixMilli(),
 		Operations: []*raftv1.Operation{admin.Op(&raftv1.SetDeviceState{DeviceId: "dev_laptop", State: "revoked"})}})
