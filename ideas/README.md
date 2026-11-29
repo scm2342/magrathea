@@ -22,6 +22,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0016](0016-router-support.md) | The agent on routers (OpenWrt) | New | ADR-0030, ADR-0016, ADR-0036 |
 | [IDEA-0017](0017-tray-icon.md) | A desktop client app with a tray icon | New | ADR-0014, ADR-0041, ADR-0026, ADR-0004, ADR-0011 |
 | [IDEA-0018](0018-mcp-and-catalogs-on-the-public-web-presence.md) | MCP and the AI and API catalogs on the public web presence | New | ADR-0014, ADR-0020, ADR-0024, ADR-0026, ADR-0027 |
+| [IDEA-0019](0019-invitation-through-the-app-store-installation.md) | Keep the invitation through the installation from an app store | New | ADR-0011, ADR-0019, ADR-0024, ADR-0027, ADR-0039 |
 
 ## Rules (ADR-0031)
 

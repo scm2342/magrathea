@@ -37,3 +37,5 @@ version, where the keys live, and how we build and test the app (questions 124 t
 
 - IDEA-0015 (an Android-only factor): a second Keystore key with the user authentication of the phone, next to the
   device key of this ADR; a login without a domain for passkeys (question 139).
+- IDEA-0019 (keep the invitation through the installation from an app store): more difficult: the install referrer
+  is a function of Google Play, so only a build for Google Play can have it.
