@@ -42,15 +42,17 @@ type fake struct {
 	passkeys []*apiv1.OwnCredential
 	pkErr    error // the answer of the node to a passkey ceremony
 
-	stepUpPolicy string   // auth.step_up.critical (default any)
-	eachChange   bool     // auth.step_up.each_change (question 141)
-	stepUpAuth   []string // the factors of the last step-up
-	methods      []string // auth.methods (default with webauthn)
-	recommend    bool
-	offlineRoot  bool // the network has an offline root (Advanced)
-	unmanaged    bool // Hosts has the unmanaged device router
-	restricted   bool // the laptop is auto-restricted
-	halted       bool // a staged rollout is halted
+	stepUpPolicy  string   // auth.step_up.critical (default any)
+	eachChange    bool     // auth.step_up.each_change (question 141)
+	stepUpAuth    []string // the factors of the last step-up
+	methods       []string // auth.methods (default with webauthn)
+	recommend     bool
+	offlineRoot   bool // the network has an offline root (Advanced)
+	unmanaged     bool // Hosts has the unmanaged device router
+	restricted    bool // the laptop is auto-restricted
+	halted        bool // a staged rollout is halted
+	noCredentials bool // WhoAmI: the user has no credentials yet
+	creds         []admin.Credentials
 }
 
 func (f *fake) record(s string) {
@@ -75,7 +77,7 @@ func (f *fake) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
 	if roles == nil {
 		roles = []string{"owner"}
 	}
-	w := &apiv1.WhoAmIResponse{UserId: "usr_alice", Login: "alice", Roles: roles, HasCredentials: true, NetworkName: "home",
+	w := &apiv1.WhoAmIResponse{UserId: "usr_alice", Login: "alice", Roles: roles, HasCredentials: !f.noCredentials, NetworkName: "home",
 		AuthMethods: f.methods, StepUpCritical: f.stepUpPolicy, RecommendPasskeyStepUp: f.recommend,
 		StepUpEachChange: f.eachChange}
 	if w.AuthMethods == nil {

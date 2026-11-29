@@ -2,6 +2,7 @@
 {{template "flash" .}}
 {{with .Page}}
 <h1>Account</h1>
+<p><a href="{{base}}/credentials">The password, the TOTP and the recovery codes</a></p>
 <h2>Passkeys</h2>
 {{if .Off}}<p class="warn">Passkeys are off in this network. An owner or admin can turn them on:
 <code>magrathea admin auth methods password totp recovery webauthn</code></p>{{end}}
@@ -40,7 +41,7 @@ login alone, and a step-up. The password and TOTP stay as the fallback.</p>
 <thead><tr><th>Type</th><th>Set</th></tr></thead>
 <tbody>{{range .Others}}<tr><td>{{.Type}}</td><td>{{time .CreatedMs}}</td></tr>{{end}}</tbody>
 </table>
-<p class="dim">Change them on this device with <code>magrathea credential password</code>, <code>totp</code> or
-<code>recovery</code>.</p>
+<p class="dim">Change them on the page <a href="{{base}}/credentials">Credentials</a> (or with <code>magrathea
+credential password</code>, <code>totp</code> or <code>recovery</code>).</p>
 {{end}}
 {{end}}

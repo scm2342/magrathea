@@ -99,6 +99,8 @@ type Backend interface {
 	// The rest of the admin functions (release 0.16.1): the staged rollout, the backup.
 	Rollout(ctx context.Context) (*apiv1.GetRolloutResponse, error)
 	Backup(ctx context.Context) (*apiv1.BackupResponse, error)
+	// SetCredentials sets the credentials of the own user (the first setup, or a change with a step-up).
+	SetCredentials(ctx context.Context, cr admin.Credentials) ([]string, error)
 	// Settings returns the entries of all layers, and with a device its effective settings (plans/24).
 	Settings(ctx context.Context, device string) (*apiv1.ListSettingsResponse, error)
 
@@ -162,18 +164,19 @@ type Server struct {
 
 	call sync.Mutex // one call of the backend at a time: the client library keeps one session
 
-	mu         sync.Mutex
-	hosts      map[string]bool // the permitted Host headers: localhost, 127.0.0.1 and [::1] with the port
-	port       int
-	prefix     string    // the path of the pages: /s/<random>/
-	secret     string    // the single-use secret of the URL; empty after its use
-	used       string    // the secret after its use: a second use is a theft (F41)
-	stopServe  func()    // stops Serve
-	secretEnd  time.Time // the end of the validity of the secret
-	cookies    map[string]bool
-	reviews    map[string]*review
-	ceremonies map[string]*ceremony // the passkey ceremonies between begin and finish
-	lastAccess atomic.Int64         // unix ms of the last request
+	mu           sync.Mutex
+	hosts        map[string]bool // the permitted Host headers: localhost, 127.0.0.1 and [::1] with the port
+	port         int
+	prefix       string    // the path of the pages: /s/<random>/
+	secret       string    // the single-use secret of the URL; empty after its use
+	used         string    // the secret after its use: a second use is a theft (F41)
+	stopServe    func()    // stops Serve
+	secretEnd    time.Time // the end of the validity of the secret
+	cookies      map[string]bool
+	reviews      map[string]*review
+	pendingCreds map[string]*pendingCredentials // new TOTP secrets that wait for the code (release 0.16.1)
+	ceremonies   map[string]*ceremony           // the passkey ceremonies between begin and finish
+	lastAccess   atomic.Int64                   // unix ms of the last request
 
 	pages *pageSet
 }

@@ -22,6 +22,11 @@ magrathea whoami
   operating-system user. The CLI, the TUI and the GUI use this session.
 - `whoami`: shows the user, the roles, the device and the session.
 
+In the web GUI (from release 0.16.1): the login page links **Credentials**; there you set up the password, the TOTP
+secret (a QR code for the authenticator) and the recovery codes, without the CLI. Secrets go through the browser
+there: use a browser profile without extensions that you do not trust. The page is not stored by the browser, the
+TOTP secret stays in the memory of `magrathea gui` for at most 10 minutes, and the recovery codes show only once.
+
 ## Step-up
 
 A change of the risk class medium or higher needs a **step-up**: a login with the password and TOTP in the last 10

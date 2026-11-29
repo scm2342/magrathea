@@ -33,6 +33,7 @@ type ceremony struct {
 
 func (s *Server) passkeyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /account", s.accountPage)
+	s.credentialRoutes(mux)
 	mux.HandleFunc("POST /account/step-up", s.accountStepUp)
 	mux.HandleFunc("POST /account/passkeys/{id}/remove", s.removePasskey)
 	mux.HandleFunc("POST /webauthn/begin", s.webauthnBegin)

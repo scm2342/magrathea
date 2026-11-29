@@ -2,11 +2,13 @@ package gui
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"strings"
 	"testing"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 )
 
 func (f *fake) Rollout(context.Context) (*apiv1.GetRolloutResponse, error) {
@@ -79,5 +81,75 @@ func TestCompleteAdminFunctions(t *testing.T) {
 	if !e.f.called("backup") || !strings.Contains(w.Header().Get("Content-Disposition"), "magrathea-backup-") ||
 		!strings.HasPrefix(w.Body.String(), "age-encryption.org") {
 		t.Errorf("backup download: %d %v", w.Code, w.Header())
+	}
+}
+
+func (f *fake) SetCredentials(_ context.Context, cr admin.Credentials) ([]string, error) {
+	f.creds = append(f.creds, cr)
+	if cr.TOTPSeed != nil && cr.TOTPCode != "123456" {
+		return nil, errors.New("the TOTP code is not valid")
+	}
+	if cr.NewRecoveryCodes {
+		return []string{"aaaa-bbbb", "cccc-dddd"}, nil
+	}
+	return nil, nil
+}
+
+// TestCredentialsPage (release 0.16.1, decision of the user): the first setup without a session (the password
+// twice, the TOTP secret as a QR code and as text, the confirmation with a code, the recovery codes once); the
+// mitigations: no-store, no secret in the URL, the secret only in the memory until the confirmation; the changes
+// with a session.
+func TestCredentialsPage(t *testing.T) {
+	e := newEnv(t)
+	e.login() // the cookie of the link (no session)
+	e.f.noCredentials = true
+	body := e.req("GET", "/credentials", nil, nil).Body.String()
+	for _, want := range []string{"Set up your credentials", `autocomplete="new-password"`, "browser profile without extensions"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the setup page has no %q", want)
+		}
+	}
+	if w := e.req("POST", "/credentials/start", url.Values{"password": {"short"}, "password2": {"short"}}, nil); !strings.Contains(
+		w.Header().Get("Location"), "nothing+changed") {
+		t.Error("a short password")
+	}
+	if w := e.req("POST", "/credentials/start", url.Values{"password": {"a long password 1"}, "password2": {"another"}}, nil); !strings.Contains(
+		w.Header().Get("Location"), "not+the+same") {
+		t.Error("two different passwords")
+	}
+	w := e.req("POST", "/credentials/start", url.Values{"password": {"a long password 1"}, "password2": {"a long password 1"}}, nil)
+	page := w.Body.String()
+	if w.Code != 200 || !strings.Contains(page, `class="qr"`) || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("the second step: %d %s", w.Code, w.Header())
+	}
+	id := page[strings.Index(page, `name="id" value="`)+len(`name="id" value="`):]
+	id = id[:strings.Index(id, `"`)]
+	e.f.creds = nil
+	w = e.req("POST", "/credentials/confirm", url.Values{"id": {id}, "code": {"000000"}}, nil)
+	if !strings.Contains(w.Header().Get("Location"), "not+valid") || strings.Contains(w.Header().Get("Location"), "a+long") {
+		t.Errorf("a wrong code: %s", w.Header().Get("Location"))
+	}
+	w = e.req("POST", "/credentials/confirm", url.Values{"id": {id}, "code": {"123456"}}, nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "aaaa-bbbb") || len(e.f.creds) != 2 {
+		t.Fatalf("the confirmation: %d %v", w.Code, e.f.creds)
+	}
+	if cr := e.f.creds[1]; cr.Password != "a long password 1" || len(cr.TOTPSeed) == 0 || !cr.NewRecoveryCodes {
+		t.Errorf("credentials: %+v", cr)
+	}
+	// The secret is gone after the use.
+	if w := e.req("POST", "/credentials/confirm", url.Values{"id": {id}, "code": {"123456"}}, nil); !strings.Contains(
+		w.Header().Get("Location"), "no+longer+valid") {
+		t.Error("the secret after its use")
+	}
+	// With credentials and a session: the changes.
+	e.f.noCredentials = false
+	e.f.session = true
+	if body := e.req("GET", "/credentials", nil, nil).Body.String(); !strings.Contains(body, "Change the password") {
+		t.Error("no change forms")
+	}
+	e.f.creds = nil
+	if w := e.req("POST", "/credentials/recovery", url.Values{}, nil); !strings.Contains(w.Body.String(), "cccc-dddd") ||
+		len(e.f.creds) != 1 || !e.f.creds[0].NewRecoveryCodes {
+		t.Errorf("new recovery codes: %v", e.f.creds)
 	}
 }

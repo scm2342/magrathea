@@ -78,6 +78,10 @@ It has the views and the actions of the TUI:
   operations and undo operations ("Roll back" shows the review of the undo operations, as `magrathea change
   rollback`).
 - **Account**: register and remove passkeys (refer to [Your account](user/account.md#passkeys)).
+- **Credentials** (from release 0.16.1; the login page links it): the first setup without a session (a password,
+  the TOTP secret as a QR code and as text, the confirmation with a code, then the recovery codes once), and with a
+  session and a step-up the change of the password, a new TOTP secret and new recovery codes (refer to
+  [Your account](user/account.md)).
 - From release 0.16, the daily admin work of the CLI (plans/29):
   - **DNS**: the admin records of the overlay zone; "Add a record" (A, AAAA or CNAME) and "Remove", as `magrathea
     admin dns record` (refer to [Overlay DNS](admin/dns.md)).

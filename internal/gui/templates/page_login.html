@@ -16,6 +16,7 @@
   {{end}}
   <button type="submit">Log in</button>
 </form>
+<p class="dim">No credentials yet? <a href="{{base}}/credentials">Set them up</a>.</p>
 <p class="dim">{{if .Recovery}}<a href="{{base}}/login?next={{.Next}}">Use a TOTP code</a>{{else}}<a href="{{base}}/login?recovery=1&amp;next={{.Next}}">Use a recovery code</a>{{end}}</p>
 {{end}}
 {{end}}
