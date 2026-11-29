@@ -251,7 +251,11 @@ func (e *enrollService) GetEnrollmentStatus(ctx context.Context, req *connect.Re
 
 // GetNetworkManifests returns the manifest chain without a signed request. The chain is public: version 1 is
 // anchored by the network fingerprint, and each later version is signed (plans/16).
-func (e *enrollService) GetNetworkManifests(ctx context.Context, _ *connect.Request[apiv1.GetNetworkManifestsRequest]) (*connect.Response[apiv1.GetNetworkManifestsResponse], error) {
+func (e *enrollService) GetNetworkManifests(ctx context.Context, req *connect.Request[apiv1.GetNetworkManifestsRequest]) (*connect.Response[apiv1.GetNetworkManifestsResponse], error) {
+	if wait := e.s.limits.manifests.Allow(sourceKey(req.Peer().Addr), e.s.cfg.Now()); wait > 0 {
+		e.s.metrics.limited.WithLabelValues("manifests").Inc()
+		return nil, tooMany(wait)
+	}
 	m, err := e.s.manifests(ctx, 0)
 	if err != nil {
 		return nil, err
