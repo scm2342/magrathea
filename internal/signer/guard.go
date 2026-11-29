@@ -23,11 +23,11 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	signerv1 "github.com/scm2342/magrathea/gen/magrathea/signer/v1"
-	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -273,7 +273,7 @@ func (g *guard) checkQueued(r *signerv1.IssueRequest, q *raftv1.EnrollDevice, m 
 	// The addresses: a host number of the lease, in both networks.
 	ok := false
 	for _, h := range lease.GetHosts() {
-		a4, a6, err := fsm.LeaseAddrs(lease.GetCidr4(), lease.GetCidr6(), h)
+		a4, a6, err := statemodel.LeaseAddrs(lease.GetCidr4(), lease.GetCidr6(), h)
 		if err != nil {
 			continue
 		}

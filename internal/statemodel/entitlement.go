@@ -6,7 +6,9 @@ package statemodel
 import (
 	"context"
 	"database/sql"
+	"encoding/binary"
 	"errors"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -82,6 +84,33 @@ func Entitlement(ctx context.Context, q Querier, deviceID string) (*raftv1.Entit
 		e.UnsafeNetworks = append(e.UnsafeNetworks, u.String())
 	}
 	return e, nil
+}
+
+// HostAddrs returns the IPv4 and IPv6 address with host number n (plans/15: the same host number in both). It is
+// here, not in the state machine, because the signer uses it and the binary for MIPS has no SQLite (plans/09).
+func HostAddrs(p4, p6 netip.Prefix, n uint32) (netip.Addr, netip.Addr, error) {
+	size := uint64(1) << (32 - p4.Bits())
+	if n == 0 || uint64(n) >= size-1 { // not the network address, not the broadcast address
+		return netip.Addr{}, netip.Addr{}, fmt.Errorf("host number %d outside %s", n, p4)
+	}
+	b4 := p4.Addr().As4()
+	v4 := binary.BigEndian.Uint32(b4[:]) + n
+	binary.BigEndian.PutUint32(b4[:], v4)
+	b6 := p6.Addr().As16()
+	binary.BigEndian.PutUint64(b6[8:], uint64(n))
+	return netip.AddrFrom4(b4), netip.AddrFrom16(b6), nil
+}
+
+// LeaseAddrs returns the addresses of host number n in the networks cidr4 and cidr6 (the check of the signer, plan
+// 30 step 3).
+func LeaseAddrs(cidr4, cidr6 string, n uint32) (netip.Addr, netip.Addr, error) {
+	p4, err4 := netip.ParsePrefix(cidr4)
+	p6, err6 := netip.ParsePrefix(cidr6)
+	if err4 != nil || err6 != nil || !p4.Addr().Is4() || p4 != p4.Masked() || !p6.Addr().Is6() || p6.Addr().Is4In6() ||
+		p6 != p6.Masked() || p6.Bits() > 64 {
+		return netip.Addr{}, netip.Addr{}, fmt.Errorf("the networks %q and %q", cidr4, cidr6)
+	}
+	return HostAddrs(p4, p6, n)
 }
 
 // LeasePrefix is the prefix of the subject of the entitlement of the IP pool lease of a node.

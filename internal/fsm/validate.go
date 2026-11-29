@@ -3,6 +3,7 @@ package fsm
 import (
 	"crypto/sha256"
 	"encoding/binary"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"net/netip"
 	"regexp"
 	"strings"
@@ -71,32 +72,13 @@ func parseCIDR6(s string) (netip.Prefix, error) {
 	return p, nil
 }
 
-// LeaseAddrs returns the addresses of host number n in the networks cidr4 and cidr6 (the check of the signer, plan 30
-// step 3).
-func LeaseAddrs(cidr4, cidr6 string, n uint32) (netip.Addr, netip.Addr, error) {
-	p4, err := parseCIDR4(cidr4)
-	if err != nil {
-		return netip.Addr{}, netip.Addr{}, err
-	}
-	p6, err := parseCIDR6(cidr6)
-	if err != nil {
-		return netip.Addr{}, netip.Addr{}, err
-	}
-	return hostAddrs(p4, p6, n)
-}
-
-// hostAddrs returns the IPv4 and IPv6 address with host number n (plans/15: the same host number in both).
+// hostAddrs returns the IPv4 and IPv6 address with host number n (statemodel.HostAddrs), as a rejection.
 func hostAddrs(p4, p6 netip.Prefix, n uint32) (netip.Addr, netip.Addr, error) {
-	size := uint64(1) << (32 - p4.Bits())
-	if n == 0 || uint64(n) >= size-1 { // not the network address, not the broadcast address
-		return netip.Addr{}, netip.Addr{}, reject("host number %d outside %s", n, p4)
+	a4, a6, err := statemodel.HostAddrs(p4, p6, n)
+	if err != nil {
+		return netip.Addr{}, netip.Addr{}, reject("%v", err)
 	}
-	b4 := p4.Addr().As4()
-	v4 := binary.BigEndian.Uint32(b4[:]) + n
-	binary.BigEndian.PutUint32(b4[:], v4)
-	b6 := p6.Addr().As16()
-	binary.BigEndian.PutUint64(b6[8:], uint64(n))
-	return netip.AddrFrom4(b4), netip.AddrFrom16(b6), nil
+	return a4, a6, nil
 }
 
 // RevisionHash returns the hash of a revision in the hash chain (plans/11):
