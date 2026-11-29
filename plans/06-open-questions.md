@@ -503,7 +503,9 @@ with the context.
      the actor `scim:<idp>`. (b) Only the refresh check. (c) Only SCIM. (d) Neither (offboarding by the admin).
      Recommendation: (a): the refresh check closes the gap for each OIDC network, also without a public web presence;
      SCIM gives the immediate offboarding and the group sync where the IdP can reach the network. Decide the details
-     with the design of Phase 7.
+     with the design of Phase 7. Changed by the design of Phase 7 (32, ADR-0053, 2026-11-29): a background task
+     refreshes the token of each *user* (one refresher in the cluster), not the renewals; a renewal reads only the
+     lapse in the state; the user lapses (the device state `lapsed`), not suspended.
 
 ### Questions of the restore from a backup (30, ADR-0046)
 
@@ -620,3 +622,77 @@ with the context.
      of all nodes (`admin node entitlements on`, critical; with an offline root, with the root key). The signer of an
      existing node gets the network fingerprint from an install step (root writes it into the directory of the
      signer: `magrathea install`, the NixOS module); until then it requires nothing, and `node list` shows it.
+
+### Questions of the design of Phase 7 (32; the draft of the user, 2026-11-29; ADR-0053 to ADR-0055)
+
+The user decided these questions in the design draft of Phase 7 (branch `phase7-design`, 2026-11-29). The draft
+had the numbers 179 to 204; here each number is one higher (179 was already the switch of the entitlements).
+
+180. ~~The default times of the liveness of an OIDC user~~ (32, ADR-0053): **Decision (2026-11-29):** the refresh
+     interval 1 h, the browser check 30 days, the authentication age off, the grace for an IdP that does not answer
+     24 h (the secure default; the admin can make it longer, or `unlimited`).
+181. ~~The effect of a logout at the IdP~~ (32, ADR-0053): **Decision (2026-11-29):** `sessions` by default (a
+     logout token ends the Magrathea sessions of the user); `devices` (also the network: a lapse) with the coupling
+     `session`.
+182. ~~The effect of a lapse: at once, or at the end of the certificate lifetime~~ (32, ADR-0053): **Decision
+     (2026-11-29):** at once (the blocklist). The lapse is soft: the new device state `lapsed`, and a login resumes.
+     A fault of the client registration is never a lapse; a brake stops the lapses when many users of one IdP are
+     refused in 1 hour.
+183. ~~The edge: a subcommand of the one binary, or a separate binary~~ (32, ADR-0054): **Decision (2026-11-29):**
+     a subcommand, `magrathea edge` (ADR-0004); the same OCI image.
+184. ~~The channel between the edge and the cluster~~ (32, ADR-0054): **Decision (2026-11-29):** the pull relay:
+     the nodes poll the edge; no inbound port in the cluster, no secret of the network on the edge.
+185. ~~The high availability of the edge in the first release~~ (32, ADR-0054): **Decision (2026-11-29):** one
+     replica in Phase 7, with an internal interface for the waiting requests. A later release: more replicas with
+     NATS as the shared queue (the chart can deploy it). Kafka and Redis: IDEA-0020.
+186. ~~The discovery order for a domain~~ (32): **Decision (2026-11-29):** `https://<domain>/.well-known/magrathea`,
+     then `https://magrathea.<domain>/.well-known/magrathea`; no discovery through DNS alone.
+187. ~~Request access through `.well-known`: on or off by default~~ (32): **Decision (2026-11-29):** off; the admin
+     turns it on for each network.
+188. ~~SCIM without OIDC~~ (32): **Decision (2026-11-29):** no: SCIM does not authenticate a person.
+189. ~~The expression language of the identity rules~~ (32, ADR-0055): **Decision (2026-11-29):** CEL (`cel-go`)
+     in a line format in the style of `.mgpolicy`; one node evaluates, and the result goes into the state.
+190. ~~Roles from claims~~ (32, ADR-0055): **Decision (2026-11-29):** yes, as a proposal: a rule can give a role
+     (never `owner`); the first time for each user and role, a human approves a proposal with the risk class
+     critical; a role that the rule does not give any more goes at once.
+191. ~~How the identity rules combine~~ (32, ADR-0055): **Decision (2026-11-29):** `deny` wins; `grant`: the union
+     of the groups; `enroll`: the first match; an error of an expression never opens access (an error in `deny`
+     denies).
+192. ~~The mass brake of SCIM~~ (32): **Decision (2026-11-29):** 10 % of the IdP users, at least 20, in 1 h; the
+     admin can change the two values and the time (`scim.mass_limit`); the rest becomes one proposal.
+193. ~~The user key of an OIDC user~~ (32): **Decision (2026-11-29):** (`iss`, `sub`) by default; the admin can
+     select another claim for each IdP (`key`); the key can not change while the IdP has users; the review warns
+     for a claim that can change or move to another person (`email`).
+194. ~~The client types at the IdP~~ (32): **Decision (2026-11-29):** confidential (`private_key_jwt` preferred,
+     or a secret) and public with PKCE; one to three clients for each IdP (`browser`, `device`, `web`); the server
+     is always the only caller of the token endpoint.
+195. ~~A device of a user with a profile (15: the owner is a user or a profile)~~ (32, 15): **Decision
+     (2026-11-29):** the owner stays the user; the profile gives only the settings of the device and its groups.
+196. ~~Liveness and quorum: without quorum, no lapse can be written~~ (32, ADR-0053, 08): **Decision
+     (2026-11-29):** the default accepts it (ADR-0002, a written conflict): the renewal reads only the lapse in its
+     replica. Configurable: `max_replica_staleness` (it exists) and the new `oidc.max_verdict_age` (default off). A
+     refused renewal ends the access only at the end of the certificate.
+197. ~~The lapse for an IdP that does not answer~~ (32, ADR-0053): **Decision (2026-11-29):** after the grace
+     (question 180). The resume is automatic at the next successful refresh (the default); the setting
+     `oidc.unreachable_resume login` makes a login of each user necessary.
+198. ~~The RP ID of the Android passkeys is the host of the edge~~ (32, ADR-0054; question 139): **Decision
+     (2026-11-29):** accept it for the first release (the session is bound to the device key), and document that
+     the operator of the edge is a trusted party for the passkeys.
+199. ~~The edge for more than one organization~~ (32, ADR-0054): **Decision (2026-11-29):** one instance for each
+     organization; it serves all networks and domains of the organization, and the network is in each relay path.
+     An operator for many instances is IDEA-0005.
+200. ~~The list of the networks in the discovery document~~ (32): **Decision (2026-11-29):** opt-in for each
+     network (`listed`, default off).
+201. ~~The TLS of the edge~~ (32): **Decision (2026-11-29):** three modes: the built-in ACME (TLS-ALPN-01 and
+     HTTP-01, no DNS-01, a state directory), files, or a proxy that ends TLS (the default of the Helm chart; a
+     passthrough is optional). The chart makes an `HTTPRoute` or an `Ingress` and never owns the Gateway.
+202. ~~A Helm chart or an operator~~ (32): **Decision (2026-11-29):** the Helm chart only in Phase 7; the operator
+     stays IDEA-0005.
+203. ~~Invitations~~ (32): **Decision (2026-11-29):** an invitation link without a token for each network with
+     OIDC; no list of the networks by the permissions of a user; the app store referrer is IDEA-0019.
+204. ~~The edge as a member of the overlay~~ (32, ADR-0054): **Decision (2026-11-29):** the pull relay stays. The
+     relay listener and the relay URL are configurable; a membership of the overlay is a deployment that the
+     documentation describes with its cost, not a function of the edge.
+205. ~~Groups directly from a claim~~ (32, ADR-0055): **Decision (2026-11-29):** `give groups from '<CEL>'`; the
+     IdP fills only the groups that the admin marked as IdP-managed (a name in Magrathea and the value of the IdP);
+     the other values are candidates that the admin can adopt.
