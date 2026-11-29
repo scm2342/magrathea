@@ -122,6 +122,7 @@ func (s *Socket) Call(ctx context.Context, session string, fn func(h *http.Clien
 		h := &http.Client{Transport: &apiclient.SigningTransport{Base: apiclient.Pinned(t.GetPins()), Header: header(t.GetNodeId()),
 			Session: session}}
 		err = fn(h, t.GetBase())
+		h.CloseIdleConnections() // a client for each call: no idle connection stays on the node (S-04)
 		if !agent.Retryable(ctx, err) {
 			return err
 		}
