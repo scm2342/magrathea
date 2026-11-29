@@ -50,6 +50,7 @@ You are a user when you have a login in a network, or when you use a device that
 | [Your account](user/account.md) | The password, TOTP, recovery codes, passkeys, the login. |
 | [Daily use](user/daily-use.md) | The status of your device, names, the exit node, your settings, a new device. |
 | [Android](user/android.md) | The Android app. |
+| [Security and privacy](user/security.md) | What the join protects, what the admins can see and what they can not see. |
 
 ## Design documents
 

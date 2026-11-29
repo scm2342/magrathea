@@ -338,10 +338,10 @@ a sound design, a very young code base, not for production. Some of its statemen
 Streamable HTTP is not implemented yet; the socket of the signer has mode 0660; there is no CI server; the gate
 counts all active server nodes, not only the voters). Question 207 decided the actions, release 0.20:
 
-- [ ] M-01: the offline root key is a single point of loss: without it, a backup can not be restored and a
+- [x] M-01: the offline root key is a single point of loss: without it, a backup can not be restored and a
   recovery can not add nodes. The documentation (server nodes, getting started) and the output of `root init` say:
   keep an offline backup of the key file and of its passphrase, in a second place.
-- [ ] M-02: a page for the users (`doc/user/security.md`): what the confirmation screen of a join protects, what the
+- [x] M-02: a page for the users (`doc/user/security.md`): what the confirmation screen of a join protects, what the
   operator of a network can see (the overlay addresses, the DNS names, the traffic through an exit node, which
   devices are connected, the posture reports), and what Magrathea does not do (no access to the data in the
   tunnels between devices).

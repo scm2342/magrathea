@@ -1,0 +1,52 @@
+# Security and privacy for users
+
+This page tells you what Magrathea protects on your device, what the admins of a network can see, and what they can
+not see. It is true from release 0.20.
+
+## The join: compare the fingerprint
+
+Before your device joins, it shows the network name, the **network fingerprint**, the server nodes (their addresses),
+and when the network has an offline root, that the root confirmed the node. Your device makes its keys only after you
+confirm, and the keys never leave the device.
+
+- The fingerprint is the protection. Compare it with the fingerprint that your admin told you through another way (a
+  chat, a phone call, a printed page). Do not trust a fingerprint that comes in the same message as the invitation.
+- A false invitation can put your device into the network of an attacker. That network can then send the DNS names
+  of your device to its DNS servers (`dns.mode full`), send your internet traffic through its exit node, and reach
+  the services on your device that its policy permits. Thus: no fingerprint, no join.
+- An invitation is a secret for a limited time (default 24 hours, one device). Do not give it to other persons.
+
+## What the admins of the network can see
+
+| They see | Details |
+|----------|---------|
+| Your devices | the name, the overlay addresses, the state, the groups, the end of the certificates |
+| Which devices are connected | "online via n1" or "seen 3h ago": a server node saw a tunnel or the agent (release 0.19; the admins can turn it off). Only the newest time, no history. |
+| The posture report | the platform, the agent version, the client settings that you changed, the advanced mode |
+| The audit log | your logins, your changes and approvals, with the time |
+| The public addresses | the lighthouses (the server nodes) see the internet address of each device, as in each Nebula network |
+| DNS names | with `dns.mode full`, the DNS servers of the network get all names that your device looks up; with `split` (the default), only the names of the network zone |
+| Internet traffic through an exit node | when you use an exit node, that host carries your internet traffic (as a VPN provider). Without an exit node, your internet traffic does not go through the network. |
+| Traffic to a site through a gateway | the gateway host carries the traffic to the networks of its route |
+| The state of your device in a debug session | only when you turn on the debug mode, a user with the role `debugger` reads the state, the network data, the logs or the metrics of that device until the end that you select (`magrathea debug status` shows who read what) |
+
+## What they can not see
+
+- The data in the tunnels between two devices. Nebula encrypts it from device to device; a server node that relays a
+  tunnel forwards encrypted packets only.
+- Your password and your passkeys. The server keeps a hash of the password (Argon2id); a passkey stays on your
+  device or your security key.
+- The keys of your device. A server node never gets them.
+- What you do on your device outside the network.
+
+Magrathea does not record your traffic. The admins decide what a server node logs; ask them for the rules of your
+organization.
+
+## What you can do
+
+- Use a passkey for your account when the admins permit it: a passkey protects you against phishing (refer to
+  [Your account](account.md)).
+- Keep the clock of your device correct (NTP). A wrong clock can stop the renewal of the certificates.
+- On a computer with more persons: the members of the group `magrathea-users` can use the device for Magrathea
+  (for example log in as themselves). Ask the admin of the computer who is in the group.
+- `magrathea status` shows the state of your device, its certificates, and the exit node and DNS settings in use.
