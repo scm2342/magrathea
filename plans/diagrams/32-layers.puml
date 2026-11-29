@@ -1,0 +1,19 @@
+@startuml layers
+!theme plain
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 12
+start
+:IdP claims (ID token, userinfo)
+SCIM attributes and groups;
+:user attributes
+(only the allowlist claims.keep, in the state);
+:identity rules (CEL expressions)
+evaluated by the server
+at login, refresh, SCIM change;
+:groups, profile, approval mode;
+:operational certificate (groups);
+:.mgpolicy (plan 17, unchanged)
+allow from group:… to …;
+:Nebula firewall of each host;
+stop
+@enduml

@@ -1,0 +1,33 @@
+@startuml overview
+!theme plain
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 12
+skinparam componentStyle rectangle
+
+cloud "public internet" {
+  component "edge\n(magrathea edge, optional)\n----\n/.well-known/magrathea\n/j (landing page)\n/n/<network>/oidc/callback\n/n/<network>/oidc/backchannel-logout\n/n/<network>/scim/v2/…\n/.well-known/assetlinks.json" as edge
+}
+actor "browser" as browser
+node "IdP\n(OIDC, SCIM client)" as idp
+
+node "server nodes" as nodes {
+  component "server\n(Raft, FSM,\nOIDC client)" as server
+  component "signer\n(CA keys)" as signer
+  database "state\n(credential key)" as state
+}
+
+node "device" as device {
+  component "agent + Nebula" as agent
+  component "CLI, TUI, GUI,\nAndroid app" as ui
+}
+
+browser --> edge : HTTPS
+idp --> edge : SCIM,\nlogout token
+server --> edge : pull relay\n(outbound only)
+server <--> idp : token, userinfo,\nJWKS, device grant
+agent --> server : enrollment (pins),\noverlay
+browser --> agent : loopback redirect\n(127.0.0.1)
+ui -- agent
+server -- signer
+server -- state
+@enduml

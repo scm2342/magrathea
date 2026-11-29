@@ -1,0 +1,29 @@
+@startuml relay
+!theme plain
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 12
+participant "IdP or browser" as c
+participant "edge" as e
+participant "node of network N" as n
+participant "Raft" as r
+
+n -> e : GET /edge/v1/poll (long poll,\nsigned with the node API key)
+activate n
+c -> e : request R (SCIM, logout, callback)
+activate e
+note over e : queue R for N (max. 30 s),\nhold the connection
+e --> n : R (lease 10 s)
+deactivate n
+n -> n : check R itself\n(token hash, JWT signature,\nstate + PKCE)
+opt the change needs the state
+  n -> r : apply
+  r --> n : committed
+end
+n -> e : POST /edge/v1/answer/R (signed)
+e --> c : answer A
+deactivate e
+
+== no node polls ==
+c -> e : request
+e --> c : 503 + Retry-After
+@enduml

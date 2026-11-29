@@ -1,0 +1,42 @@
+@startuml oidc-enroll
+!theme plain
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 12
+actor User as u
+participant "client\n(agent, app)" as c
+participant "browser" as b
+participant "edge\n(optional)" as e
+participant "node" as n
+participant "IdP" as i
+
+u -> c : join acme.org
+c -> c : discovery, confirmation,\nmake keys
+c -> n : BeginOidcEnroll(public keys,\nproof of possession, device data, flow)
+n -> n : state (bound to the device keys),\nnonce, PKCE verifier
+alt browser flow
+  n --> c : authorization URL
+  c -> b : open
+  b -> i : login
+  alt loopback redirect
+    i --> b : redirect to 127.0.0.1
+    b -> c : code, state
+    c -> n : code, state
+  else HTTPS redirect (edge)
+    i --> b : redirect to the edge
+    b -> e : code, state
+    e -> n : relay (pull)
+  end
+else device grant
+  n --> c : user code, URL, QR code
+  u -> i : login on any device
+  n -> i : poll the token endpoint
+end
+n -> i : token request (code + verifier,\nor device code; client authentication)
+i --> n : ID token, refresh token
+n -> n : check the ID token, keep claims.keep,\nfind (iss, sub) or make the user,\nevaluate the identity rules
+opt device grant
+  n -> u : confirm on another device (plan 03)
+end
+n -> n : store the refresh token (encrypted),\nIdP proof, IP, certificates
+n --> c : certificates, manifest, configuration
+@enduml

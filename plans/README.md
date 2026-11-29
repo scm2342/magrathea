@@ -36,6 +36,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [28-android-client.md](28-android-client.md) | Android client (Phase 5, release 0.10, ADR-0039): Go core through gomobile, VpnService, keys in the Keystore |
 | [30-security-fixes.md](30-security-fixes.md) | Security fixes from the assessment of 0.11.0: release 0.13 (groups A and B, govulncheck, fuzzing, lint), release 0.14 (groups C, D, E) |
 | [31-migration-of-a-plain-nebula-network.md](31-migration-of-a-plain-nebula-network.md) | The migration of a plain Nebula network: release 0.15 (relays, listen port, stable addresses, local routes, exit DNS, a declarative join, node endpoints) |
+| [32-phase-7-oidc-edge-scim.md](32-phase-7-oidc-edge-scim.md) | Phase 7: OIDC (the liveness of the users, the identity rules in CEL), the edge (a public component with a pull relay), SCIM, the onboarding through a domain: releases 0.19 to 0.22 |
 | [29-frontends-on-more-devices.md](29-frontends-on-more-devices.md) | Frontends on more devices (Phase 6, releases 0.11 and later): the local web GUI, passkeys, Android admin functions, debug mode |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).

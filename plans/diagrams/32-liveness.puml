@@ -1,0 +1,19 @@
+@startuml liveness
+!theme plain
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 13
+hide empty description
+
+[*] --> Live : first login
+Live : devices active,\ncertificates renew
+Lapsed : devices in the state "lapsed":\nonly the bootstrap certificate,\nthe OIDC login is permitted
+Disabled : by an admin or SCIM DELETE:\ndevices suspended
+
+Live -> Live : refresh OK, login
+Live --> Lapsed : refused, logout,\nmax-age, rules, scim
+Live --> Lapsed : unreachable\n(after the grace)
+Lapsed --> Live : login OK\n(unreachable: also refresh OK)
+Live --> Disabled : admin
+Lapsed --> Disabled : admin
+Disabled --> Live : admin enables\n(if not lapsed)
+@enduml
