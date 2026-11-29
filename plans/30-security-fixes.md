@@ -241,6 +241,11 @@ Release 0.17.1 (a patch on the branch `release-0.17`; each fix on `main` first):
 - [x] S-06: documentation: the minimum length of a password is a check of the client (the server sees only the
   Argon2id hash); passkeys are the recommended method for admins. Done: `doc/admin/users.md`.
 
+Release 0.17.2 (a patch of 0.17.1): the limits of S-04 showed two problems of the clients. The first fix of 0.17.1
+gave all clients with the same pins one transport; it made dials of the agent hang (a join failed with a timeout in
+3 of 8 runs of a test). 0.17.2 takes it back: a frontend makes a client for each call, as before, and closes its idle
+connections at the end, so that no call leaves a connection on the node.
+
 Release 0.18 (a security release; design questions first):
 
 - [ ] S-01a: one compromised server node can issue any certificate; a comparison of the logs on the same node does
