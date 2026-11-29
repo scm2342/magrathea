@@ -47,3 +47,5 @@ provider (IdP) is only in the overlay or in an internal network, the new device 
   rules of this ADR (the invariant, the methods).
 - IDEA-0017 (a desktop client app with a tray icon): the app starts the OIDC login through the browser for users
   who do not use a terminal.
+- IDEA-0018 (MCP and the AI and API catalogs on the public web presence): more difficult: a hosted AI tool has no
+  device key, so its session is not bound to a device.

@@ -29,3 +29,6 @@ server gives AI tools access to Magrathea.
 
 - IDEA-0008 (network topology view): the MCP server can supply the same map as a resource.
 - IDEA-0010 (devshell command run-cluster with MCP): the MCP server examines a local test network.
+- IDEA-0018 (MCP and the AI and API catalogs on the public web presence): a public way to the Streamable HTTP
+  endpoint for hosted AI tools; it must keep the rules of this ADR (read and propose only) and must not end the
+  TLS connection outside the server nodes.
