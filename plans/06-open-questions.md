@@ -705,3 +705,13 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      time, no history. On by default; an owner or an admin can turn it off for the network (risk high). The precision
      is 5 minutes: each node sends its observations in a batch every 5 minutes; "online" is a device that a node saw
      in the last 10 minutes.
+
+### Questions of the maturity review of 2026-11-29 (30; `SECURITY-AND-MATURITY-REVIEW.md`, not in git)
+
+207. ~~What to do with the maturity review of 2026-11-29~~ (30): **Decision (2026-11-30):** release 0.20 is a short
+     hardening release; Phase 7 moves to the releases 0.21 to 0.24. In 0.20: a warning in the documentation and in
+     `root init` to keep an offline backup of the root key and its passphrase; a page for the users about the
+     security of a network (what the confirmation screen protects, what the operator can see); a command for long
+     fuzz runs of all fuzz targets; a chaos VM test; an SBOM of each release (`release sign`). The long fuzz runs and
+     the chaos test are not part of `check` (it runs long already): the release procedure runs them every few
+     releases. Not now: an external review, a second maintainer, and the report upstream (question 130 stays open).

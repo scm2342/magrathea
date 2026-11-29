@@ -1,4 +1,4 @@
-# 32 – Phase 7: OIDC, the edge, SCIM and the identity rules (releases 0.20 to 0.23)
+# 32 – Phase 7: OIDC, the edge, SCIM and the identity rules (releases 0.21 to 0.24)
 
 Phase 7 (refer to 05) has this exit criterion: **an organization with SSO adds users without join files.** This plan
 designs the parts that were not designed: the liveness of OIDC users without SCIM, OIDC without a central component,
@@ -511,7 +511,7 @@ who knows the domain can send a request (ADR-0027).
 Without quorum (plan 03 and plan 08, G3: "an OIDC rule operates without quorum"): this is true only for a user that
 the state knows and that is not lapsed. The node evaluates the rules of its replica on the new claims, uses its IP
 lease, and commits the device when the quorum is back (as a profile token; with the entitlements of ADR-0052, the
-proof for the signer must be designed in 0.20). The first login of a new user, a resume after a lapse and the
+proof for the signer must be designed in 0.21). The first login of a new user, a resume after a lapse and the
 storage of a new refresh token are writes to the state: they need quorum, and the client shows a clear error.
 
 "Enroll first, log in later" (ADR-0026) stays: a device enrolls with a `holding` token, then `magrathea login` does
@@ -787,10 +787,10 @@ one instance for each organization). A hosted edge by the Magrathea project is n
 | Release | Content |
 |---------|---------|
 | spikes | S7-1 the "Continue in app" intent URL, and the loopback redirect in an Android app; S7-2 MCP clients and TLS; S7-3 the IdP matrix of §2.10 (Keycloak in a VM test; Entra ID, Google and Okta by hand); S7-4 CEL: the determinism, the cost limit, the size of the binary; the number of groups that a Nebula certificate can have |
-| 0.20 | OIDC without the edge: the IdP configuration, the client types, the login for admins (CLI, TUI, local GUI, MCP over stdio), the enrollment (loopback, device grant, Android Custom Tab), just-in-time users, the identity rules with CEL, the liveness (the refresh check, the browser check, the device state `lapsed`, lapse and resume). A VM test with Keycloak. |
-| 0.21 | The edge: `magrathea edge`, the pull relay, the networks and the domains of one organization, `.well-known` with the signed chain, the discovery by domain, request access, the HTTPS redirect URI, back-channel logout, the Helm chart, the NixOS module. |
-| 0.22 | SCIM 2.0 through the edge (with the mass brake); Android App Links, "Continue in app", the invitation link without a token, and passkeys. |
-| 0.23 | MCP through Streamable HTTP with OAuth 2.1; the optional web GUI on the server nodes; push. |
+| 0.21 | OIDC without the edge: the IdP configuration, the client types, the login for admins (CLI, TUI, local GUI, MCP over stdio), the enrollment (loopback, device grant, Android Custom Tab), just-in-time users, the identity rules with CEL, the liveness (the refresh check, the browser check, the device state `lapsed`, lapse and resume). A VM test with Keycloak. |
+| 0.22 | The edge: `magrathea edge`, the pull relay, the networks and the domains of one organization, `.well-known` with the signed chain, the discovery by domain, request access, the HTTPS redirect URI, back-channel logout, the Helm chart, the NixOS module. |
+| 0.23 | SCIM 2.0 through the edge (with the mass brake); Android App Links, "Continue in app", the invitation link without a token, and passkeys. |
+| 0.24 | MCP through Streamable HTTP with OAuth 2.1; the optional web GUI on the server nodes; push. |
 | later | More than one replica of the edge, with NATS as the shared queue (§8.1). Not necessary for the exit of Phase 7. |
 
 Each new function gets a feature gate (plan 23), because 0.15 and later run in a network that is in use.

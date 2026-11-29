@@ -329,3 +329,30 @@ Release 0.18 (a security release; design questions first):
 Accepted (no change): S-02 (the upstream report is question 130; the documentation of the limit for unmanaged
 clients is not added now), S-07 (`update-vulndb` before each release; no CI server, ADR-0034), P-01 to P-03 (process
 risks; the user decides about a stop of new functions).
+
+## The maturity review of 2026-11-29 (question 207)
+
+An AI agent (another model) made a security and maturity review of 0.18 from the documentation and the code
+(`SECURITY-AND-MATURITY-REVIEW.md`, not in git). It found no new defect. Its verdict is the status of the README:
+a sound design, a very young code base, not for production. Some of its statements were wrong or old (MCP over
+Streamable HTTP is not implemented yet; the socket of the signer has mode 0660; there is no CI server; the gate
+counts all active server nodes, not only the voters). Question 207 decided the actions, release 0.20:
+
+- [ ] M-01: the offline root key is a single point of loss: without it, a backup can not be restored and a
+  recovery can not add nodes. The documentation (server nodes, getting started) and the output of `root init` say:
+  keep an offline backup of the key file and of its passphrase, in a second place.
+- [ ] M-02: a page for the users (`doc/user/security.md`): what the confirmation screen of a join protects, what the
+  operator of a network can see (the overlay addresses, the DNS names, the traffic through an exit node, which
+  devices are connected, the posture reports), and what Magrathea does not do (no access to the data in the
+  tunnels between devices).
+- [ ] M-03: long fuzz runs: the devshell command `fuzz-long [duration]` runs each fuzz target (state machine,
+  restore, policy parser, manifest chain, signed request headers, signatures, Base45) for the duration (default
+  1h each); not in `check`.
+- [ ] M-04: a chaos VM test (not in `check`; `vm-test chaos`): a node stops during an enrollment, a partition
+  during a staged rollout of a policy, packet loss during a Raft election; the cluster converges, the devices keep
+  their tunnels, the hash chain stays complete.
+- [ ] M-05: an SBOM of each release: `release sign` writes `sbom.cdx.json` (CycloneDX, the modules of the binary)
+  next to the tarballs; minisign signs it with the other files.
+- The release procedure (`release/README.md`): run `fuzz-long` and `vm-test chaos` every few releases (at least
+  before a release that changes the state machine, the enrollment or the signer).
+
