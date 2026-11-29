@@ -271,6 +271,12 @@ Release 0.18 (a security release; design questions first):
   Done: step 1 for the devices (state migration 33, `internal/statemodel/entitlement.go`, command 38, the round of
   the voters in the loop of the node, the purpose `entitlement` of the vote key). The server nodes have no Nebula key
   in the state yet: their entitlements are a later step.
+  Step 2 (question 179): the switch is a field of the manifest (on for new networks; `admin node entitlements on`
+  after the upgrade, critical, with the root key when the network has one). The signer verifies the manifest chain
+  from the network fingerprint in its directory (written by `server init`/`join` of 0.18, by `magrathea install`
+  and by the NixOS module for an existing node), keeps the newest verified manifest, and refuses an older one. With
+  the field on, `Issue` needs the signatures of a majority of the voters of that manifest on an entitlement with the
+  same content as the request, before their end (the clock of the signer).
 
 Accepted (no change): S-02 (the upstream report is question 130; the documentation of the limit for unmanaged
 clients is not added now), S-07 (`update-vulndb` before each release; no CI server, ADR-0034), P-01 to P-03 (process

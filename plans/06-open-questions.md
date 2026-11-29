@@ -614,3 +614,9 @@ with the context.
      the IP pool leases; the signer checks the proof of the token. S-01a: a numbered issue log that the signer signs;
      each node reports a gap; an alert when a node issues nothing while its devices renew elsewhere. On by default
      when all nodes have 0.18; an admin can turn it off (critical).
+179. ~~The switch of the entitlements and the trust anchor of the signer~~ (30, ADR-0052): **Decision (2026-11-29):**
+     the switch is a field of the manifest (as `node config-agreement`): the signer trusts only the manifest, not its
+     server. New networks (`server init` of 0.18) have it on; an existing network turns it on once after the upgrade
+     of all nodes (`admin node entitlements on`, critical; with an offline root, with the root key). The signer of an
+     existing node gets the network fingerprint from an install step (root writes it into the directory of the
+     signer: `magrathea install`, the NixOS module); until then it requires nothing, and `node list` shows it.
