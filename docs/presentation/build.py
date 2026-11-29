@@ -1483,6 +1483,9 @@ rows = [
     ["0050", "Restore makes new credentials", "Accepted"],
     ["0051", "Relays on selected server nodes", "Accepted"],
     ["0052", "Signer only with voter-signed entitlements", "Accepted"],
+    ["0053", "Liveness of OIDC users, soft lapse", "Accepted"],
+    ["0054", "The edge: least access, pull relay", "Accepted"],
+    ["0055", "Identity rules with CEL", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1490,7 +1493,7 @@ col_w = (W - 2 * MARGIN - Inches(0.2) * (ncol - 1)) / ncol
 for i in range(ncol):
     part = rows[i * per:(i + 1) * per]
     table(s, MARGIN + i * (col_w + Inches(0.2)), BODY_TOP, col_w, ["ADR", "Title", "Status"], part,
-          [0.55, 2.6, 0.95], size=8, row_h=0.31,
+          [0.55, 2.6, 0.95], size=7, row_h=0.27,
           highlight={j: (TEAL_LIGHT if r[2] == "Accepted" else SAND_LIGHT) for j, r in enumerate(part)})
 
 # 17 Open questions
@@ -1506,7 +1509,7 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Ideas",
     "17 ideas in ideas/ (ADR-0031)",
     "!Phases 5 and 6, security fixes (plans 28–30)",
-    "All answered (124–129, 131–179); ADR-0043 to 0052. 0.15 ✓: migration of plain Nebula (166–173, plan 31). "
+    "All answered (124–129, 131–205); ADR-0043 to 0055. Phase 7 design (180–205, plan 32). 0.15 ✓: migration of plain Nebula (166–173, plan 31). "
     "0.16 ✓: device features (174), a token address in a lease (175), the GUI admin functions. "
     "0.17 ✓: Android admin (134), auto-restricted (136, 145), the debug mode (135, 143, 144, 146), the removal of a user (176).",
 ], size=15)
@@ -1554,7 +1557,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
     "Phase 6 exit test: an admin does all tasks without the CLI (0.17).",
     "Security review 2026-11-29 (177): 0.17.1, 0.17.2 (login timing, API limits); 0.18 (178, 179, ADR-0052): the signer only with entitlements that the voters signed; a numbered issue log.",
-    "Phase 7 from 0.19: the join link, .well-known, OIDC, MCP over HTTP.",
+    "Phase 7 (plan 32): 0.19 OIDC without the edge (liveness, CEL rules); 0.20 the edge; 0.21 SCIM, App Links; 0.22 MCP over HTTP.",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
     "Linux and Android (client and admin functions); CLI, TUI, web GUI and MCP",
