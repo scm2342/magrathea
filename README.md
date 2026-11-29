@@ -56,7 +56,7 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Release.** The current release is 0.17.1 (the fixes of the second review, [plan 30](plans/30-security-fixes.md)).
+- **Release.** The current release is 0.17.2 (the fixes of the second review, [plan 30](plans/30-security-fixes.md)).
   Next: the security release 0.18, then Phase 7. The roadmap is in
   [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates
   the state of the server nodes automatically; an older binary refuses a newer state.
