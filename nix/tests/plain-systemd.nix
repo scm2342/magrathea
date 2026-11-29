@@ -76,7 +76,10 @@ in
             laptop.succeed("usermod -a -G magrathea-users alice")
             text = server.succeed("cat /var/lib/magrathea-server/owner.mgjoin").strip()
             laptop.succeed(f"echo '{text}' > /tmp/owner.mgjoin")
-            show("join", laptop.succeed("/usr/local/bin/magrathea-join -yes -name laptop /tmp/owner.mgjoin"))
+            # The join file where the admin has it (a bug of 0.16): in a home directory 0700, mode 0600 (the token is
+            # a secret); the wrapper runs the join as the user magrathea and opens the file itself.
+            laptop.succeed("install -m 0600 /tmp/owner.mgjoin /root/owner.mgjoin && chmod 0700 /root")
+            show("join", laptop.succeed("/usr/local/bin/magrathea-join -yes -name laptop /root/owner.mgjoin"))
             laptop.wait_for_unit("magrathea-nebula.service")
             laptop.wait_for_unit("magrathea-agent.service")
             laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=60)

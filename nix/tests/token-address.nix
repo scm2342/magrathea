@@ -97,7 +97,10 @@ in
             show("token create", out)
             copy(laptop, "/tmp/gw.mgjoin", gw, "/tmp/gw.mgjoin")
             n1.wait_until_succeeds("journalctl -u magrathea-server | grep -q 'leased addresses for tokens'", timeout=60)
-            gw.succeed("magrathea-join -yes -name gw /tmp/gw.mgjoin")
+            # The join file in a home directory 0700 with mode 0600 (a bug of 0.16: the wrapper of NixOS runs the join
+            # as the user magrathea; it opens the file itself).
+            gw.succeed("install -m 0600 /tmp/gw.mgjoin /root/gw.mgjoin && chmod 0700 /root")
+            gw.succeed("magrathea-join -yes -name gw /root/gw.mgjoin")
             gw.wait_until_succeeds("ip -4 addr show dev mg0 | grep -q 'inet 10.23.42.254/24'", timeout=60)
             show("gw", gw.succeed("magrathea status"))
             # The lease has one address less: the lease loop tops it up only below the half.

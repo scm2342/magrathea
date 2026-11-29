@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -68,9 +69,10 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 	name := fs.String("name", "", "name of this device (DNS label; default: the host name)")
 	yes := fs.Bool("yes", false, "confirm the network without a question (only for automation)")
 	fingerprint := fs.String("fingerprint", "", "join only the network with this `fingerprint` (hex), without a question (a declarative join)")
+	joinFD := fs.Int("join-fd", 0, "read the join text from this open file `descriptor` (the wrapper magrathea-join opens the file as the caller)")
 	return func() int {
-		if fs.NArg() != 1 {
-			fmt.Fprintln(stderr, "usage: magrathea join [-name <device>] [-yes | -fingerprint <hex>] <join file | MGJ1 text | join link>")
+		if (*joinFD > 2) == (fs.NArg() == 1) {
+			fmt.Fprintln(stderr, "usage: magrathea join [-name <device>] [-yes | -fingerprint <hex>] <join file | MGJ1 text | join link> | -join-fd <n>")
 			return 2
 		}
 		if *fingerprint != "" {
@@ -80,8 +82,22 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 		}
 		text := fs.Arg(0)
-		if !strings.HasPrefix(text, "MGJ1:") && !strings.HasPrefix(text, "https://") {
+		if *joinFD > 2 {
+			// The wrapper magrathea-join (a bug of release 0.16): it runs the join as the user magrathea, which can
+			// not read a file in the home directory of the admin; the wrapper opens the file and gives the descriptor.
+			b, err := io.ReadAll(io.LimitReader(os.NewFile(uintptr(*joinFD), "join file"), 64<<10))
+			if err != nil {
+				fmt.Fprintf(stderr, "magrathea join: the join file (descriptor %d): %v\n", *joinFD, err)
+				return 1
+			}
+			text = strings.TrimSpace(string(b))
+		} else if !strings.HasPrefix(text, "MGJ1:") && !strings.HasPrefix(text, "https://") {
 			b, err := os.ReadFile(text)
+			if errors.Is(err, os.ErrPermission) {
+				fmt.Fprintf(stderr, "magrathea join: %v (the join runs as the user %s: it can not read this file; use "+
+					"magrathea-join from release 0.16.1, put the file into /run, or give the MGJ1 text)\n", err, osUserName())
+				return 1
+			}
 			if err != nil {
 				fmt.Fprintf(stderr, "magrathea join: %v\n", err)
 				return 1

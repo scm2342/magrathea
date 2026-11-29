@@ -286,7 +286,18 @@ in
           extraConfig = builtins.readFile ../contrib/polkit/50-magrathea.rules;
         };
         environment.systemPackages = [
-          (pkgs.writeShellScriptBin "magrathea-join" ''exec ${runAs} ${bin} join ${agentFlags} "$@"'')
+          # A join file as the last argument: opened here, as the caller, and given as descriptor 3 (the user
+          # magrathea can not read a file in the home directory of the admin; no copy of the token on a disk).
+          (pkgs.writeShellScriptBin "magrathea-join" ''
+            args=("$@")
+            if [ ''${#args[@]} -gt 0 ] && [ -f "''${args[-1]}" ]; then
+              file=''${args[-1]}
+              unset 'args[-1]'
+              exec 3<"$file"
+              exec ${runAs} ${bin} join ${agentFlags} "''${args[@]}" -join-fd 3
+            fi
+            exec ${runAs} ${bin} join ${agentFlags} "$@"
+          '')
         ];
         # The declarative join (plan 31, question 171); the same as contrib/systemd/magrathea-agent-join.service.
         assertions = [
