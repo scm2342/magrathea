@@ -196,3 +196,39 @@ the TUI; the other admin functions are only in the CLI. They come into the GUI i
   `-root-key`. The key of an unmanaged device is not made in the GUI (`-make-key` only in the CLI, ADR-0036).
   `node endpoints` stays in the CLI (it is rare, and the overlap needs care).
 
+
+## Release 0.17: `auto-restricted` (questions 136, 145)
+
+Technical defaults (decided by the agent, 2026-11-29):
+
+- **The device.** A join with the mode `auto-restricted` makes an active device with `restricted_until_ms` (the
+  time of the join plus the restricted period, migration 30). Its operational certificate has only the group
+  `mg:new-device`: not `mg:member`, not the groups of the owner or the profile, not `u:<owner>`. Thus `any` in the
+  policy (the group `mg:member`) does not select it, as source or as destination. The compiler gives each server
+  node an inbound rule for `mg:new-device` at the API port (as for `mg:member` and `mg:bootstrap`), and the device
+  gets its zone view for the overlay DNS (the stub resolver on the device answers it: no firewall rule). The
+  policy can select the device with `group:mg:new-device`, for example to an exit node; no other `mg:` group is
+  possible in the policy.
+- **Who.** A token or a profile with the mode needs the role owner or admin of the author (question 145). A user
+  without a role can use it for the own devices (the token of "add device") when the network setting
+  `devices.restricted_for_users` is on (default off); then "add device" makes `auto-restricted` instead of
+  `approval`.
+- **Promote.** `ApproveDevice` of an active restricted device ends the restriction: the device gets the groups of
+  its owner or profile, and the agent renews at once (its certificate has other groups). Risk class medium, as the
+  approval of a pending device. The device lists show "restricted until <date>", and the approve action of the
+  CLI, the TUI and the GUI promotes it.
+- **The end.** A node command `DeviceExpiryStep` (command 34) of the leader with each new freshness statement of
+  the voters (as `DeviceFeatureStep`: the time of a majority of the voters, not of one node): a restricted device
+  after `restricted_until_ms` becomes pending (only the bootstrap certificate; the badge of the approvers counts
+  it), and a pending or quarantined device that waits longer than the pending expiry (default 30 days, plans/03)
+  is revoked (its certificates go on the blocklist; the address is free after their expiry). The time of the
+  state change is `state_since_ms` (migration 30; for the devices before it, `created_ms`).
+- **Settings of the network** (operation 53 `SetDeviceLifecycle`, risk high): `restricted_ms` (default 7 days, 1
+  hour to 90 days), `pending_expiry_ms` (default 30 days, at least 1 day), `restricted_for_users` (default off).
+  CLI: `magrathea admin device settings [-restricted 7d] [-pending-expiry 30d] [-restricted-for-users on|off]`;
+  the GUI: Advanced.
+- **Gates:** `check/auto-restricted` (the mode in tokens, profiles and joins, the groups of the compiler, the
+  promotion), the command 34 and the operation 53.
+- **Tests:** the FSM (the mode, the roles, the promotion, the end, the expiry, the gate), the compiler (the
+  groups, the API invariant, `group:mg:new-device`), the server (the certificate groups), the CLI flow, and a VM
+  test: a restricted device reaches only the API; after the promotion, its service.
