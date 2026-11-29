@@ -106,6 +106,10 @@ on a real network and on phones; Phase 7 is next.
   (pre-push hook that runs `check`),
   `release sign <minisign key> <APK keystore>
   [tag]` and `release apk-key <file>` (the signed release of a tag, `release/README.md`).
+- Run the devshell commands through `nix develop -c <command>` (for example `nix develop -c check`) in a shell
+  that may be older than the flake, for example the shell of an agent session (it keeps the `PATH` of its start).
+  Else an old version of a command runs: on 2026-11-29 an old `check` ran without the limit of 6 builds, and the
+  overload made tests fail.
 - Nix sees only the files that git tracks. Run `git add` on new files before `check`, else the checks do not
   include them.
 - The test plan is `plans/14-testing.md`. Network tests run in NixOS VM tests (ADR-0032).
