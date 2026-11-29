@@ -191,13 +191,15 @@ Set the approval mode on each token, each OIDC rule or each profile.
 | `approval` | The device becomes **pending**. This is the same as `holding`, but Magrathea notifies an approver (web, Android push, TUI). With one click, the approver gives the device the permissions of the owner or the profile. |
 | `deny` | Magrathea records the request but issues nothing. Use this mode, for example, for unknown OIDC users on `.well-known`. |
 
-OIDC rules map claims to results. Examples:
-- `groups contains "eng"` → profile `developer`, mode `auto`.
-- `email ends with @acme.org` → mode `approval`.
-- All other users → `deny`.
+OIDC rules map claims to results. From the design of Phase 7 (refer to 32, §7; ADR-0055), the OIDC rules are the
+**identity rules** in CEL: `deny` (wins), `grant` (the groups, a union), and `enroll` (the mode and the profile of
+a new device, the first match). Examples:
+- `enroll corp if '"eng" in claims.groups' mode auto profile developer`.
+- `enroll corp if 'claims.email.endsWith("@acme.org")' mode approval`.
+- No matching `enroll` rule → the user can not enroll.
 
 A device in the mode `holding` can also log in through OIDC after the enrollment ("enroll first, log in
-later"). The OIDC rules then give the groups or the profile (refer to 13).
+later"). The identity rules then give the groups (refer to 13 and 32).
 
 A pending or quarantined device expires after 30 days (configurable). Magrathea then deletes the device and puts
 its bootstrap certificate on the blocklist. The IP becomes free when that certificate expires.
@@ -241,6 +243,9 @@ Enrollment must also operate when the Raft cluster has no quorum. Refer to
 - Profile tokens and OIDC rules operate without quorum. The node uses its leased IP pool and its local token
   counter. This is on by default. The admin can turn it off for each profile or OIDC rule. A leaked multi-use
   token can then be used on each node up to the part of the limit of that node.
+- An OIDC rule operates without quorum only for a user that the state knows and that is not lapsed (refer to 32,
+  §5.3): the first login of a new user, a resume after a lapse and the storage of a new refresh token are writes to
+  the state and need quorum.
 - Single-use user tokens require quorum. Without quorum, Magrathea cannot make sure that a token is used only
   one time. The client then shows a clear error message.
 

@@ -54,6 +54,13 @@ commands for Phase 1. It is the base for the database schema and for `proto/magr
 Later phases add: IPLease and token counters (Phase 3), DNS records and settings (Phase 2 and 4),
 OIDC rules (Phase 7).
 
+Phase 7 (refer to 32): the IdPs with their clients (`browser`, `device`, `web`) and settings; for each OIDC user the
+IdP proof (`account_at`, `seen_at`, `auth_at`, the session, the lapse) and the refresh token (encrypted with the
+credential key); the refresher lease; the new device state `lapsed` (as quarantined; a mark for the resume, as
+`suspended_with_owner`); groups of the kind `idp` with the value of the IdP (`idp_value`); the identity rules; the
+attachments of the edge. A device of a user with a profile has two fields: the user stays the owner, the profile
+gives the settings and its groups (question 195).
+
 ## IP allocation
 
 - `cidr4` and `cidr6` are set at `server init` (see *Network defaults*).

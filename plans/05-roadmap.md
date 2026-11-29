@@ -277,14 +277,19 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 ## Phase 7 – Optional public parts and OIDC
 - Spikes first: "Continue in app" intent URL in the main Android browsers; MCP clients with a TLS certificate that
   browsers do not trust.
+- The design is in [32-phase-7-oidc-edge-scim.md](32-phase-7-oidc-edge-scim.md) (questions 180 to 205, ADR-0053 to
+  ADR-0055). Spikes S7-1 to S7-4 first; the releases 0.19 (OIDC without the edge), 0.20 (the edge), 0.21 (SCIM,
+  Android App Links and passkeys), 0.22 (MCP over Streamable HTTP, the web GUI on the nodes, push).
 - OIDC: the server is the OIDC client. Login for admins and MCP. Enrollment through the device grant (with the
-  phishing countermeasure, refer to 03) and the browser flow. "Enroll first, log in later". Rules from claims to
-  profiles (ADR-0026). Enrollment without quorum for OIDC rules.
-- Provisioning and offboarding of OIDC users (question 164): a check of the refresh token at the renewals (a user
-  that the IdP disables loses the access), and optional SCIM 2.0 with the public web presence.
+  phishing countermeasure, refer to 03) and the browser flow. "Enroll first, log in later". The identity rules in
+  CEL from claims to groups, modes and profiles (ADR-0026, ADR-0055). Enrollment without quorum for a known user.
+- Provisioning and offboarding of OIDC users (question 164, ADR-0053): a refresher checks the refresh token of each
+  user (a user that the IdP disables lapses within the refresh interval), a browser check, and optional SCIM 2.0
+  through the edge.
 - The `.well-known` descriptor carries the signed manifest chain (question 63).
-- Public web presence: ACME, join link with the static landing page and "Continue in app",
-  `.well-known/magrathea` discovery, access requests without a credential (ADR-0019, ADR-0024).
+- Public web presence: the edge (`magrathea edge`, ADR-0054) with a pull relay and least access; ACME, join link
+  with the static landing page and "Continue in app", `.well-known/magrathea` discovery, access requests without a
+  credential, the invitation link without a token (ADR-0019, ADR-0024).
 - MCP through Streamable HTTP with OAuth 2.1 (refer to 11).
 - Optional: the web GUI on the server nodes, with a TLS certificate that the browsers trust.
 - Optional: Android push through FCM or UnifiedPush. Push carries only a signal, never data.
