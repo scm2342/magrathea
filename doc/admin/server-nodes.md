@@ -54,7 +54,7 @@ A command that needs the root writes a request file (`root-request-<n>.mgroot`) 
 signature file. Copy the request to the machine with the root key, check what `root sign` shows (for a manifest:
 its version, its nodes and the root), sign it, and copy the `.sig` file back. The root key never goes to a server
 node. The commands on a server node run as the user `magrathea`: the `.sig` file must be readable for it. From
-release 0.17, `root sign` writes it with mode 0644 (`scp` keeps the mode); with release 0.16, `chmod 0644` it. A
+release 0.16.1, `root sign` writes it with mode 0644 (`scp` keeps the mode); with release 0.16.0, `chmod 0644` it. A
 wrong path, a file that the command can not read, or a wrong signature gives the reason and the prompt again.
 
 To replace the root (for example when the key file can be lost or stolen), make a new key with `root init` and set

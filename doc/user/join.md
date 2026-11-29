@@ -23,8 +23,8 @@ invitation; `magrathea down` stops it. `magrathea down -purge` stops it and dele
 question); then an admin revokes the device.
 
 On a host with the systemd or NixOS installation that has not joined yet (for example to make the first device of
-the owner before the host itself joins), `up` also operates. From release 0.17, the commands of the user (`status`,
-`login`, `admin`, the TUI, the GUI, MCP) use the running `up` of this user first; with release 0.16 give its state
+the owner before the host itself joins), `up` also operates. From release 0.16.1, the commands of the user (`status`,
+`login`, `admin`, the TUI, the GUI, MCP) use the running `up` of this user first; with release 0.16.0 give its state
 directory or socket: `magrathea status -dir ~/.local/state/magrathea`, `magrathea login -socket
 ~/.local/state/magrathea/run/agent.sock`.
 
@@ -40,6 +40,9 @@ sudo magrathea-join -name laptop invite.mgjoin
 
 `magrathea-join` enrolls the device and writes the first configuration; the units then start. When the server
 node just started or does not answer, the enrollment tries again for up to 60 seconds.
+The join runs as the user `magrathea`. From release 0.16.1, `magrathea-join` opens the join file itself, as the
+caller, so a file in your home directory (mode 0600) operates; with release 0.16.0, put it into `/run` (owner
+`magrathea`, mode 0600) or give the `MGJ1:` text.
 
 ## With NixOS
 
