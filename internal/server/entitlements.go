@@ -5,11 +5,16 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
+
+	"connectrpc.com/connect"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
@@ -86,4 +91,73 @@ func (s *Server) SignEntitlements(ctx context.Context) (int, error) {
 		}
 	}
 	return signed, flush()
+}
+
+// entitlementWait is the longest wait of a certificate request for the signatures of the voters (a new device, a
+// change of its groups): then the request fails as unavailable, and the agent tries again.
+const entitlementWait = 15 * time.Second
+
+// RunEntitlements runs the signature round soon after each change of the state (at most each 2 s, and each minute),
+// so that a new device waits only some seconds for its entitlement. It returns when ctx ends.
+func (s *Server) RunEntitlements(ctx context.Context) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		changed := s.cfg.Raft.Changed()
+		if _, err := s.SignEntitlements(ctx); err != nil && ctx.Err() == nil {
+			s.log.Warn("entitlement signatures", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-changed:
+		case <-ticker.C:
+		}
+		select { // more changes come together
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+// proof is the input of the guard of the signer (ADR-0052) for a certificate of the subject: the manifest chain, and
+// the signatures of the voters on its entitlement. When the manifest requires the entitlements, it waits up to
+// entitlementWait for a majority.
+func (s *Server) proof(ctx context.Context, kind, subject string) (*pki.Proof, error) {
+	for deadline := s.cfg.Now().Add(entitlementWait); ; {
+		changed := s.cfg.Raft.Changed()
+		chain, err := s.currentChain(ctx)
+		if err != nil {
+			return nil, err
+		}
+		p := &pki.Proof{Kind: kind, SubjectID: subject, Manifests: chain.Signed(0)}
+		if kind == "node" { // the entitlements of the server nodes: a later step of 0.18
+			return p, nil
+		}
+		var voters int
+		for _, n := range chain.Current().GetNodes() {
+			if n.GetRole() == signv1.ManifestNode_ROLE_VOTER {
+				voters++
+			}
+		}
+		_, sigs, err := fsm.EntitlementSignatures(ctx, s.cfg.State, subject, s.cfg.Now())
+		if err != nil {
+			return nil, err
+		}
+		p.Entitlements = sigs
+		if !chain.Current().GetEntitlementsRequired() || len(sigs) >= sign.Majority(voters) {
+			return p, nil
+		}
+		if !s.cfg.Now().Before(deadline) {
+			return nil, connect.NewError(connect.CodeUnavailable, errors.New("the entitlement of the device waits for the "+
+				"signatures of the voters (ADR-0052): try again"))
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-changed:
+		case <-time.After(time.Second):
+		}
+	}
 }

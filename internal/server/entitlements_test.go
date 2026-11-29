@@ -39,4 +39,9 @@ func TestSignEntitlements(t *testing.T) {
 	if n, err := e.srv.SignEntitlements(ctx); err != nil || n != 1 {
 		t.Errorf("a round after a change of the groups: %d %v", n, err)
 	}
+	// The proof for the signer: the chain from version 1 and the signatures; without the switch, no wait.
+	p, err := e.srv.proof(ctx, "operational", a.id)
+	if err != nil || len(p.Manifests) == 0 || len(p.Entitlements) != 1 || p.SubjectID != a.id {
+		t.Errorf("the proof: %+v %v", p, err)
+	}
 }

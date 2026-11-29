@@ -2,9 +2,12 @@ package signer
 
 import (
 	"bytes"
+	"connectrpc.com/connect"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/hex"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -120,6 +123,36 @@ func TestSocket(t *testing.T) {
 	logged, _ := os.ReadFile(logFile)
 	if !strings.Contains(string(logged), "laptop.home") {
 		t.Errorf("issue log: %q", logged)
+	}
+	// ADR-0052: with the fingerprint and a manifest that requires the entitlements, the signer refuses a certificate
+	// without the signatures of a majority of the voters, through the socket too.
+	var vs []voter
+	for _, id := range []string{"nod_1", "nod_2", "nod_3"} {
+		s, _, _ := sign.GenerateEd25519()
+		vs = append(vs, voter{id, s})
+	}
+	required, fp := chain(t, true, vs...)
+	if err := os.WriteFile(filepath.Join(dir, FingerprintFile), []byte(hex.EncodeToString(fp)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	req := pki.HostCertRequest{Name: "laptop.home", Networks: []netip.Prefix{netip.MustParsePrefix("10.87.0.5/16")},
+		Groups: []string{"mg:member"}, PublicKey: x, Lifetime: time.Hour,
+		Proof: &pki.Proof{Kind: "operational", SubjectID: "dev_1", Manifests: required}}
+	if _, err := cur.Issue(req, now); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("without an entitlement: %v", err)
+	}
+	for _, v := range vs[:2] {
+		e := &raftv1.Entitlement{Version: 1, NetworkId: "net_1", SubjectId: "dev_1", Name: "laptop.home",
+			Networks: []string{"10.87.0.5/16"}, Groups: []string{"mg:member"}, NebulaPubkey: x, Operational: true,
+			VoterId: v.id, TimeMs: now.UnixMilli(), ValidUntilMs: now.Add(time.Hour).UnixMilli()}
+		s, err := sign.SignMessage(sign.PurposeEntitlement, e, v.s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Proof.Entitlements = append(req.Proof.Entitlements, s)
+	}
+	if _, err := cur.Issue(req, now); err != nil {
+		t.Fatalf("with the entitlement of 2 of 3 voters: %v", err)
 	}
 	// The next keys of a rotation.
 	n, v, err := c.NextKeys(true)

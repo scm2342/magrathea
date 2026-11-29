@@ -69,9 +69,13 @@ func (a *adminService) IssueUnmanagedCertificate(ctx context.Context, req *conne
 		return nil, err
 	}
 	lifetime := min(time.Duration(min(lifetimeMs, gate))*time.Millisecond, ca.Certificate().NotAfter().Sub(now)-time.Minute)
+	proof, err := s.proof(ctx, "unmanaged", d.id) // ADR-0052
+	if err != nil {
+		return nil, err
+	}
 	c, err := ca.Issue(pki.HostCertRequest{Name: d.certName(n.zone),
 		Networks:       []netip.Prefix{netip.PrefixFrom(d.ip4, n.cidr4.Bits()), netip.PrefixFrom(d.ip6, n.cidr6.Bits())},
-		UnsafeNetworks: unsafe, Groups: d.groups, PublicKey: d.nebulaPub, Lifetime: lifetime}, now)
+		UnsafeNetworks: unsafe, Groups: d.groups, PublicKey: d.nebulaPub, Lifetime: lifetime, Proof: proof}, now)
 	if err != nil {
 		s.metrics.certs.WithLabelValues("unmanaged", "error").Inc()
 		return nil, err

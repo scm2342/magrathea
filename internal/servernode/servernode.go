@@ -744,6 +744,7 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	var wg sync.WaitGroup
 	defer func() { cancel(); wg.Wait() }()
 	wg.Go(func() { rt.srv.ReplicateLogs(bctx) })
+	wg.Go(func() { rt.srv.RunEntitlements(bctx) }) // ADR-0052: this node signs the entitlements as a voter
 	if o.MetricsListen != "" {
 		wg.Go(func() {
 			if err := telemetry.Serve(bctx, o.MetricsListen, telemetry.Handler(reg, rt.srv.Ready, o.MetricsToken), log); err != nil {
@@ -880,12 +881,6 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			log.Warn("manifest signatures", "error", err)
 		}
 		scancel()
-		// The entitlements of the devices (ADR-0052): this node signs them as a voter.
-		ectx, ecancel := context.WithTimeout(ctx, 30*time.Second)
-		if _, err := rt.srv.SignEntitlements(ectx); err != nil && ctx.Err() == nil {
-			log.Warn("entitlement signatures", "error", err)
-		}
-		ecancel()
 		select {
 		case <-ctx.Done():
 			// A stop is not a failure: after 5 s, the remaining connections are closed.

@@ -151,8 +151,12 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 	for _, r := range reqs {
 		// A certificate can not outlive its CA (pki.ErrBeyondCA): shorten it.
 		lifetime := min(r.lifetime, ca.Certificate().NotAfter().Sub(now)-time.Minute)
+		proof, err := s.proof(ctx, r.kind, d.id) // ADR-0052: the input of the guard of the signer
+		if err != nil {
+			return nil, err
+		}
 		req := pki.HostCertRequest{Name: r.name, Networks: networks, Groups: r.groups, PublicKey: d.nebulaPub,
-			Lifetime: lifetime}
+			Lifetime: lifetime, Proof: proof}
 		if r.kind == "operational" {
 			req.UnsafeNetworks = unsafe
 		}
@@ -247,7 +251,11 @@ func (s *Server) NodeCertificate(ctx context.Context, nebulaPub []byte) ([]byte,
 	if err != nil {
 		return nil, err
 	}
-	c, err := ca.Issue(pki.HostCertRequest{Name: s.cfg.NodeID, Groups: groups, PublicKey: nebulaPub, UnsafeNetworks: unsafe,
+	proof, err := s.proof(ctx, "node", s.cfg.NodeID)
+	if err != nil {
+		return nil, err
+	}
+	c, err := ca.Issue(pki.HostCertRequest{Name: s.cfg.NodeID, Groups: groups, PublicKey: nebulaPub, UnsafeNetworks: unsafe, Proof: proof,
 		Networks: []netip.Prefix{netip.PrefixFrom(a4, n.cidr4.Bits()), netip.PrefixFrom(a6, n.cidr6.Bits())},
 		Lifetime: min(NodeCertLifetime, ca.Certificate().NotAfter().Sub(now)-time.Minute)}, now)
 	if err != nil {
