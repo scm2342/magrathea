@@ -226,7 +226,8 @@ in
             alice("admin -yes setting set -device laptop listen.port 4243")
             alice("admin -yes setting set -device laptop listen.advertise 192.0.2.7:4243")
             laptop.wait_until_succeeds("ss -ulpn | grep -q ':4243 '", timeout=90)
-            laptop.succeed("grep -q '192.0.2.7:4243' /var/lib/magrathea/current/nebula.yml")
+            # Two change sets, two configurations: the port can come first (the full check found it).
+            laptop.wait_until_succeeds("grep -q '192.0.2.7:4243' /var/lib/magrathea/current/nebula.yml", timeout=90)
             laptop.wait_until_succeeds("nft list table inet magrathea | grep -q 'chain output'", timeout=60)
             laptop.wait_until_succeeds(web_get, timeout=90)
             laptop.succeed(nas_get)
