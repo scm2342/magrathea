@@ -292,6 +292,17 @@ Release 0.18 (a security release; design questions first):
   of the node comes from `server init` with the local keys, before the signer). A certificate waits for the
   signatures only when the keys are in the signer (`Guarded`). Step 2 is done; the documentation is in
   `doc/admin/server-nodes.md`.
+  Step 3 (technical defaults, decided by the agent, 2026-11-29): two more kinds of entitlement, in the same message
+  (its field `kind`) and table. A **token** (subject: the token ID): a profile token that is valid and has no fixed
+  address: its hash, its proof key, its approval mode, its end, the zone, and the groups of a new device of its
+  profile (`auto`: the groups of the profile; `auto-restricted`: `mg:new-device`; `approval` and `holding`: none, only
+  the bootstrap certificate). A **lease** (subject: `lease:<node ID>`): the host numbers of the IP pool lease of the
+  node. For a device of its local queue, the server sends the queued `EnrollDevice` (the `EnrollBody` and the token
+  proof) and the signatures on the token and on the lease of the node. The signer checks: a majority on both; the
+  token proof over the `EnrollBody` with the proof key; the hash of the token; the Nebula key and the network
+  fingerprint of the body; the time of the body before the end of the token; the lease of its own node (its node key
+  in the manifest) and the address in it; the name `<device>.<zone>` and the groups of the token. A compromised node
+  can thus enroll only a device that knows a valid token, with the groups of its profile.
 
 Accepted (no change): S-02 (the upstream report is question 130; the documentation of the limit for unmanaged
 clients is not added now), S-07 (`update-vulndb` before each release; no CI server, ADR-0034), P-01 to P-03 (process
