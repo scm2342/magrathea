@@ -670,6 +670,9 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 				if p := admin.PresenceText(d, time.Now()); p != "" { // release 0.19 (plan 33)
 					custom += "  (" + p + ")"
 				}
+				if v := d.GetAgentVersion(); v != "" {
+					custom += "  (agent " + v + ")"
+				}
 				fmt.Fprintf(stdout, "%-20s %-12s %-15s %-8s %-20s %s%s\n", d.GetName(),
 					strings.ToLower(strings.TrimPrefix(d.GetState().String(), "DEVICE_STATE_")), d.GetIp4(),
 					d.GetVerificationCode(), d.GetOwner(), strings.Join(d.GetGroups(), ","), custom)

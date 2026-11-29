@@ -139,6 +139,8 @@ func (m *model) merge(s *snapshot) {
 			d.groups = s.groups
 		case "policy":
 			d.policy = s.policy
+		case "features":
+			d.feats = s.feats
 		case "audit":
 			d.audit = s.audit
 		}
@@ -258,7 +260,7 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			i = (i + 1) % len(tabs)
 		}
 		return m.switchTab(tabs[i])
-	case "1", "2", "3", "4", "5", "6", "7", "8":
+	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
 		if t := tab(key[0] - '1'); slices.Contains(tabs, t) {
 			return m.switchTab(t)
 		}
@@ -363,7 +365,9 @@ func (m *model) move(n int) {
 	m.scroll[m.active] = max(m.scroll[m.active]+n, 0)
 }
 
-func (m *model) isList() bool { return m.active != tabDevice && m.active != tabPolicy }
+func (m *model) isList() bool {
+	return m.active != tabDevice && m.active != tabPolicy && m.active != tabFeatures
+}
 
 // bodyHeight is the number of lines between the header (3 lines) and the footer (2 lines).
 func (m *model) bodyHeight() int { return max(m.h-5, 3) }
@@ -562,7 +566,7 @@ func (m *model) footer() string {
 var helpLines = []string{
 	"Keys",
 	"",
-	"  1 … 8, tab, shift+tab   select a view",
+	"  1 … 9, tab, shift+tab   select a view",
 	"  j/k, up/down            move the cursor or scroll",
 	"  g/G, pgup/pgdown        first/last row, page",
 	"  enter / esc             details / back",

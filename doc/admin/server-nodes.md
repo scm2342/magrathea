@@ -370,7 +370,17 @@ lack them:
 
 ```sh
 magrathea admin features list
+# Versions: server nodes: 0.19.0 ×2, 0.18.0 ×1; agents: 0.19.0 ×12, 0.18.0 ×3, unknown ×1
+# Node features: 31 after the base of release 0.15.0, 30 enabled (they stay enabled)
+#   enabled  cmd/39/1
+#   waits    op/60 (lacking: n3 (0.18.0))
 ```
+
+From release 0.19 (plan 33), the list also has the versions: the server nodes by their reported version, and the
+active devices by the agent version of their last status report ("unknown": no report yet), and each enabled
+feature by name. An enabled feature is the ratchet: it stays enabled. The same view is in the web GUI (Advanced,
+Versions and the feature gate), the TUI (tab 9, Features) and MCP (`get_features`). The device list shows the
+agent version of each device: `(agent 0.19.0)` in `admin device list`.
 
 ### Device features
 

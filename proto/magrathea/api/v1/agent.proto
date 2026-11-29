@@ -105,6 +105,9 @@ message Posture {
   uint64 config_version = 4;
   string platform = 5; // for example linux/amd64
   repeated string features = 6; // the device features of the agent, sorted (plans/23, question 174)
+  // The version of the agent (release 0.19, plan 33): the server node sets it from ReportStatusRequest.agent_version
+  // (also for older agents, which send it there); informational only.
+  string agent_version = 7;
 }
 
 message ReportStatusResponse {}

@@ -191,7 +191,9 @@ func TestCLIFlow(t *testing.T) {
 		t.Errorf("node list after strict-outbound off:\n%s", out)
 	}
 	// The features (question 174): the node gate has the operations of 0.16; the settings of the device features.
-	if out := adm("features", "list"); !strings.Contains(out, "all enabled") || !strings.Contains(out, "quota 90 %") ||
+	// Release 0.19: the enabled features by name (the ratchet), none waits, and the versions.
+	if out := adm("features", "list"); !strings.Contains(out, "enabled  cmd/39/1") || strings.Contains(out, "waits") ||
+		!strings.Contains(out, "Versions: server nodes: ") || !strings.Contains(out, "quota 90 %") ||
 		!strings.Contains(out, "grace period 240h0m0s") {
 		t.Errorf("features:\n%s", out)
 	}

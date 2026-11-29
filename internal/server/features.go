@@ -5,8 +5,10 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"github.com/scm2342/magrathea/internal/freshness"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/manifest"
+	"google.golang.org/protobuf/proto"
 )
 
 // ErrUpdateNecessary is the reason of a refusal: the device lacks an enabled device feature.
@@ -122,7 +125,50 @@ func (a *adminService) ListFeatures(ctx context.Context, _ *connect.Request[apiv
 			Held: st.Held, DevicesWith: uint32(st.With), NoticeMs: st.NoticeMs, DeadlineMs: st.DeadlineMs,
 			EnabledMs: st.EnabledMs, LackingDevices: st.Lacking})
 	}
+	if resp.NodeVersions, err = versionCounts(ctx, s.cfg.State, `SELECT coalesce(v.binary_version, ''), count(*) FROM nodes n
+		LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.state = 'active' GROUP BY 1 ORDER BY 1 DESC`); err != nil {
+		return nil, err
+	}
+	// The agent version is in the posture blob: count it here.
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT p.posture FROM devices d LEFT JOIN device_postures p ON p.device_id = d.id
+		WHERE d.state = 'active'`)
+	if err != nil {
+		return nil, err
+	}
+	agents := map[string]uint32{}
+	for rows.Next() {
+		var blob []byte
+		if err := rows.Scan(&blob); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ps := &apiv1.Posture{}
+		_ = proto.Unmarshal(blob, ps)
+		agents[ps.GetAgentVersion()]++
+	}
+	rows.Close()
+	for _, v := range slices.Backward(slices.Sorted(maps.Keys(agents))) {
+		resp.AgentVersions = append(resp.AgentVersions, &apiv1.VersionCount{Version: v, Count: agents[v]})
+	}
 	return connect.NewResponse(resp), nil
+}
+
+// versionCounts reads rows of (version, count).
+func versionCounts(ctx context.Context, q *sql.DB, query string) ([]*apiv1.VersionCount, error) {
+	rows, err := q.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*apiv1.VersionCount
+	for rows.Next() {
+		v := &apiv1.VersionCount{}
+		if err := rows.Scan(&v.Version, &v.Count); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
 }
 
 var (

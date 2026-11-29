@@ -36,6 +36,9 @@ func (m *model) body() []string {
 	if m.active == tabPolicy {
 		return scrolled(m.policyView(), m.scroll[tabPolicy])
 	}
+	if m.active == tabFeatures {
+		return scrolled(m.featuresView(), m.scroll[tabFeatures])
+	}
 	if !m.fetchedFor(m.active) {
 		return []string{stDim.Render("loading …")}
 	}
@@ -63,7 +66,7 @@ var emptyText = map[tab]string{
 
 func (m *model) fetchedFor(t tab) bool {
 	name := map[tab]string{tabDevices: "devices", tabCerts: "devices", tabUsers: "users", tabGroups: "groups",
-		tabPolicy: "policy", tabAudit: "audit", tabChanges: "change sets"}[t]
+		tabPolicy: "policy", tabAudit: "audit", tabChanges: "change sets", tabFeatures: "features"}[t]
 	return m.data.fetched[name]
 }
 
@@ -216,6 +219,36 @@ func (m *model) policyView() []string {
 	}
 	out := []string{stDim.Render(fmt.Sprintf("# revision %d", p.GetRevision()))}
 	return append(out, strings.Split(strings.TrimRight(p.GetText(), "\n"), "\n")...)
+}
+
+// featuresView is the tab Features (release 0.19, plan 33): the versions of the server nodes and of the agents, the
+// enabled features of the node gate (the ratchet: they stay enabled), the features that wait, and the device
+// features.
+func (m *model) featuresView() []string {
+	f := m.data.feats
+	if f == nil {
+		return []string{stDim.Render("loading …")}
+	}
+	out := []string{stTitle.Render("Versions"), "  " + admin.VersionsText("server nodes", f.GetNodeVersions()),
+		"  " + admin.VersionsText("agents", f.GetAgentVersions()), "",
+		stTitle.Render("Node features after the base of release 0.15.0"),
+		stDim.Render("  A feature opens when all active server nodes report it; then it stays open (the ratchet).")}
+	for _, n := range f.GetNodeFeatures() {
+		if n.GetEnabled() {
+			out = append(out, "  enabled  "+n.GetName())
+		} else {
+			out = append(out, stWarn.Render("  waits    "+n.GetName()+" (lacking: "+strings.Join(n.GetLackingNodes(), ", ")+")"))
+		}
+	}
+	out = append(out, "", stTitle.Render(fmt.Sprintf("Device features (quota %d %% of %d active devices)",
+		f.GetQuotaPercent(), f.GetActiveDevices())))
+	if len(f.GetDeviceFeatures()) == 0 {
+		out = append(out, "  none in this release")
+	}
+	for _, d := range f.GetDeviceFeatures() {
+		out = append(out, fmt.Sprintf("  %-24s %s, %d devices", d.GetName(), d.GetPhase(), d.GetDevicesWith()))
+	}
+	return out
 }
 
 func (m *model) columns() []string {

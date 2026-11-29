@@ -109,3 +109,21 @@ func agoText(d time.Duration) string {
 	}
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
+
+// VersionsText describes the versions of the server nodes or of the agents (release 0.19, plan 33): "agents:
+// 0.19.0 ×5, 0.18.0 ×2, unknown ×1". An empty version is "unknown" (no report; an agent before 0.19 reports it
+// with its next status report).
+func VersionsText(what string, vs []*apiv1.VersionCount) string {
+	if len(vs) == 0 {
+		return what + ": none"
+	}
+	var parts []string
+	for _, v := range vs {
+		name := v.GetVersion()
+		if name == "" {
+			name = "unknown"
+		}
+		parts = append(parts, fmt.Sprintf("%s ×%d", name, v.GetCount()))
+	}
+	return what + ": " + strings.Join(parts, ", ")
+}

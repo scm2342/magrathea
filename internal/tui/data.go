@@ -33,6 +33,8 @@ type Backend interface {
 	ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error)
 	// Nodes returns the server nodes with the recommendation of the voter management (plans/23, question 98).
 	Nodes(ctx context.Context) (*apiv1.ListNodesResponse, error)
+	// Features returns the feature gate, the device features and the versions (release 0.19, plan 33).
+	Features(ctx context.Context) (*apiv1.ListFeaturesResponse, error)
 	// Prepare asks the node for the review of the operations (PreviewChangeSet).
 	Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, Pending, error)
 	StepUp(ctx context.Context, password, totpCode string) error
@@ -60,11 +62,12 @@ const (
 	tabCerts
 	tabAudit
 	tabChanges
+	tabFeatures // release 0.19 (plan 33): the versions and the feature gate
 	numTabs
 )
 
 var tabNames = [numTabs]string{"This device", "Devices", "Users", "Groups", "Policy", "Certificates", "Audit",
-	"Changes"}
+	"Changes", "Features"}
 
 // readRoles are the roles that can read the network (the server checks the same list).
 var readRoles = []string{"owner", "admin", "approver", "viewer"}
@@ -90,6 +93,7 @@ type snapshot struct {
 	users   []*apiv1.User
 	groups  []*apiv1.Group
 	policy  *apiv1.GetPolicyResponse
+	feats   *apiv1.ListFeaturesResponse
 	audit   []*apiv1.AuditEvent
 	fetched map[string]bool // the names of the fetched lists (an empty list is also fetched)
 	err     error           // the first error
@@ -153,6 +157,9 @@ func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
 	case tabAudit:
 		s.audit, err = b.AuditEvents(ctx, now.Add(-auditSpan))
 		note("audit", err)
+	case tabFeatures:
+		s.feats, err = b.Features(ctx)
+		note("features", err)
 	}
 	return s
 }

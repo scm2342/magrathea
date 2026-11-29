@@ -66,6 +66,14 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
   <button type="submit">Review</button>
 </form>
 
+<h2>Versions and the feature gate</h2>
+{{range .Versions}}<p>{{.}}</p>{{end}}
+<p class="dim">A new function of the server nodes opens when all active server nodes report it; then it stays open (the
+ratchet), also when an older node joins later (plan 23).</p>
+{{if .EnabledFeatures}}<details><summary>Enabled after the base of release 0.15.0: {{len .EnabledFeatures}}</summary>
+<pre class="details">{{range .EnabledFeatures}}{{.}}
+{{end}}</pre></details>{{end}}
+
 <h2>Device features</h2>
 <p class="dim">A device feature opens when {{.Quota}} % of the active devices have it, after a notice and a grace period of
 {{.Grace}} (question 174). The old devices tell their users to update.</p>

@@ -233,6 +233,13 @@ func (f *fake) AuditEvents(context.Context, time.Time) ([]*apiv1.AuditEvent, err
 func (f *fake) ChangeSets(context.Context, apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
 	return f.changes, f.auth("change sets")
 }
+func (f *fake) Features(context.Context) (*apiv1.ListFeaturesResponse, error) {
+	return &apiv1.ListFeaturesResponse{QuotaPercent: 90, ActiveDevices: 2,
+		NodeFeatures:  []*apiv1.NodeFeature{{Name: "cmd/39/1", Enabled: true}, {Name: "op/60", LackingNodes: []string{"n2 (0.18.0)"}}},
+		NodeVersions:  []*apiv1.VersionCount{{Version: "0.19.0", Count: 1}, {Version: "0.18.0", Count: 1}},
+		AgentVersions: []*apiv1.VersionCount{{Version: "0.19.0", Count: 2}}}, f.auth("features")
+}
+
 func (f *fake) Nodes(context.Context) (*apiv1.ListNodesResponse, error) {
 	if f.nodes == nil {
 		return &apiv1.ListNodesResponse{}, f.auth("nodes")
@@ -398,7 +405,12 @@ func TestLoginAndBadge(t *testing.T) {
 	if f.logins != 1 {
 		t.Fatalf("%d logins", f.logins)
 	}
-	wantScreen(t, m, "bob (admin)", "session 12h0m, step-up 10m", "● 1 pending device · 1 proposal", "8 Changes")
+	wantScreen(t, m, "bob (admin)", "session 12h0m, step-up 10m", "● 1 pending device · 1 proposal", "8 Changes", "9 Features")
+	// Release 0.19 (plan 33): the versions and the feature gate.
+	keys(t, m, "9")
+	wantScreen(t, m, "server nodes: 0.19.0 ×1, 0.18.0 ×1", "agents: 0.19.0 ×2", "enabled  cmd/39/1",
+		"waits    op/60 (lacking: n2 (0.18.0))", "none in this release")
+	keys(t, m, "1")
 
 	keys(t, m, "2")
 	wantScreen(t, m, "NAME", "new-phone", "pending", "4711", "laptop", "10.87.0.2", "SEEN", "online via n1")

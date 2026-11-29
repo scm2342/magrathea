@@ -127,11 +127,15 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 		}
 		var custom sql.NullBool
 		var reported sql.NullInt64
-		if err := s.cfg.State.QueryRowContext(ctx, `SELECT custom_settings, reported_ms FROM device_postures WHERE device_id = ?`,
-			id).Scan(&custom, &reported); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		var posture []byte
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT custom_settings, reported_ms, posture FROM device_postures
+			WHERE device_id = ?`, id).Scan(&custom, &reported, &posture); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
 		dev.CustomSettings, dev.PostureReportedMs = custom.Bool, reported.Int64
+		if ps := (&apiv1.Posture{}); len(posture) > 0 && proto.Unmarshal(posture, ps) == nil {
+			dev.AgentVersion = ps.GetAgentVersion() // release 0.19 (plan 33)
+		}
 		if err := s.cfg.State.QueryRowContext(ctx, `SELECT lifetime_ms FROM unmanaged_devices WHERE device_id = ?`, id).
 			Scan(&dev.UnmanagedLifetimeMs); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err

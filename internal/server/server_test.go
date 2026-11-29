@@ -1659,7 +1659,8 @@ func TestSettings(t *testing.T) {
 }
 
 // TestPostureReport (question 109): the report of the agent goes into the local log, the replicator sends it, and
-// the device list shows the custom settings.
+// the device list shows the custom settings; release 0.19 (plan 33): the version of the status report goes with the
+// posture, into the device list and the versions of ListFeatures.
 func TestPostureReport(t *testing.T) {
 	e := newEnv(t, time.Second)
 	ctx := context.Background()
@@ -1673,7 +1674,7 @@ func TestPostureReport(t *testing.T) {
 	}
 	posture, _ := proto.Marshal(&apiv1.Posture{Overrides: []*apiv1.Setting{{Key: "tun.mtu", Value: "1400", Source: "user"}}})
 	if _, err := laptop.client.ReportStatus(ctx, connect.NewRequest(&apiv1.ReportStatusRequest{AppliedConfigVersion: 1,
-		Posture: posture})); err != nil {
+		Posture: posture, AgentVersion: "0.18.0"})); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := e.srv.replicate(ctx, e.srv.postureLog()); err != nil || n != 1 {
@@ -1684,8 +1685,18 @@ func TestPostureReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := resp.Msg.GetDevices()[0]; !d.GetCustomSettings() || d.GetPostureReportedMs() == 0 {
+	if d := resp.Msg.GetDevices()[0]; !d.GetCustomSettings() || d.GetPostureReportedMs() == 0 || d.GetAgentVersion() != "0.18.0" {
 		t.Errorf("device: %v", d)
+	}
+	f, err := (&adminService{e.srv}).ListFeatures(sctx, connect.NewRequest(&apiv1.ListFeaturesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := f.Msg.GetAgentVersions(); len(a) != 1 || a[0].GetVersion() != "0.18.0" || a[0].GetCount() != 1 {
+		t.Errorf("agent versions: %v", a)
+	}
+	if n := f.Msg.GetNodeVersions(); len(n) != 1 || n[0].GetVersion() != Version {
+		t.Errorf("node versions: %v", n)
 	}
 }
 

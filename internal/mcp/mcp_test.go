@@ -126,6 +126,10 @@ func (f *fake) AuditEvents(context.Context, time.Time) ([]*apiv1.AuditEvent, err
 	return nil, f.auth()
 }
 func (f *fake) Revisions(context.Context, uint32) ([]*apiv1.Revision, error) { return nil, f.auth() }
+func (f *fake) Features(context.Context) (*apiv1.ListFeaturesResponse, error) {
+	return &apiv1.ListFeaturesResponse{NodeFeatures: []*apiv1.NodeFeature{{Name: "cmd/39/1", Enabled: true}},
+		AgentVersions: []*apiv1.VersionCount{{Version: "0.19.0", Count: 2}}}, f.auth()
+}
 func (f *fake) ChangeSets(context.Context, apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
 	return nil, f.auth()
 }
@@ -257,7 +261,7 @@ func TestReadTools(t *testing.T) {
 	f := &fake{}
 	cs := connect2(t, f, Options{})
 	want := []string{"debug_compare_with_expected", "debug_get_logs", "debug_get_metrics", "debug_get_network",
-		"debug_get_state", "debug_list_clients", "device_status", "explain_reachability", "get_metrics", "get_policy", "get_traces", "list_audit_events", "list_certificate_expiry",
+		"debug_get_state", "debug_list_clients", "device_status", "explain_reachability", "get_features", "get_metrics", "get_policy", "get_traces", "list_audit_events", "list_certificate_expiry",
 		"list_devices", "list_dns_records", "list_exit_nodes", "list_groups", "list_proposals", "list_revisions", "list_routes",
 		"list_server_nodes", "list_settings", "list_users", "preview_policy", "propose_device_approve", "propose_device_groups", "propose_device_rename",
 		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_exit_node", "propose_exit_offer",
@@ -330,6 +334,11 @@ func TestDebugTools(t *testing.T) {
 // TestAnalyzeTools: explain_reachability and preview_policy (plans/22).
 func TestAnalyzeTools(t *testing.T) {
 	cs := connect2(t, &fake{}, Options{})
+	// Release 0.19 (plan 33): the versions and the feature gate.
+	if out, isErr := call(t, cs, "get_features", map[string]any{}); isErr || !strings.Contains(out, `"enabled_node_features":["cmd/39/1"]`) ||
+		!strings.Contains(out, `"0.19.0":2`) {
+		t.Errorf("get_features: %s", out)
+	}
 	out, isErr := call(t, cs, "explain_reachability", map[string]any{"from": "laptop", "to": "db", "proto": "tcp", "port": 22})
 	for _, want := range []string{`"allowed":true`, `"line":1`, "allow from user:alice to device:db tcp/22", `"policy_revision":4`} {
 		if isErr || !strings.Contains(out, want) {

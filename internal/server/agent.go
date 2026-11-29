@@ -192,7 +192,7 @@ func (a *agentService) ReportStatus(ctx context.Context, req *connect.Request[ap
 	}
 	// The posture report (plans/24, question 109): informational only; the last one of each device.
 	if p := m.GetPosture(); len(p) > 0 {
-		if err := a.s.recordPosture(ctx, id, p); err != nil {
+		if err := a.s.recordPosture(ctx, id, p, m.GetAgentVersion()); err != nil {
 			a.s.log.Info("posture report not recorded", "device", id, "error", err)
 		}
 	}
@@ -232,12 +232,21 @@ func (s *Server) checkStaleness(ctx context.Context, outageBudget time.Duration)
 }
 
 // recordPosture keeps the posture report of a device in the local log (the last one); the replicator sends it.
-func (s *Server) recordPosture(ctx context.Context, device string, posture []byte) error {
+func (s *Server) recordPosture(ctx context.Context, device string, posture []byte, agentVersion string) error {
 	if len(posture) > fsm.MaxPostureSize {
 		return fmt.Errorf("posture of %d bytes", len(posture))
 	}
-	if err := proto.Unmarshal(posture, &apiv1.Posture{}); err != nil {
+	ps := &apiv1.Posture{}
+	if err := proto.Unmarshal(posture, ps); err != nil {
 		return err
+	}
+	// The version of the agent (release 0.19, plan 33): from the status report; text of the device: clip it.
+	if v := clip(agentVersion); v != "" && v != ps.GetAgentVersion() {
+		ps.AgentVersion = v
+		var err error
+		if posture, err = proto.Marshal(ps); err != nil {
+			return err
+		}
 	}
 	now := s.cfg.Now().UnixMilli()
 	payload, err := proto.Marshal(&raftv1.DevicePosture{DeviceId: device, ReportedMs: now, Posture: posture})

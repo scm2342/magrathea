@@ -33,6 +33,7 @@ type Backend interface {
 	Policy(ctx context.Context) (*apiv1.GetPolicyResponse, error)
 	AuditEvents(ctx context.Context, since time.Time) ([]*apiv1.AuditEvent, error)
 	Revisions(ctx context.Context, limit uint32) ([]*apiv1.Revision, error)
+	Features(ctx context.Context) (*apiv1.ListFeaturesResponse, error)
 	ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error)
 	DNSRecords(ctx context.Context) (string, []*apiv1.DNSRecord, error)
 	Routes(ctx context.Context) ([]*apiv1.Route, error)
@@ -100,6 +101,9 @@ func NewServer(b Backend, o Options) *mcp.Server {
 		t.getPolicy)
 	addRead(s, "list_certificate_expiry", "The devices by the end of their operational certificate, the earliest"+
 		" first."+untrusted, t.certExpiry)
+	addRead(s, "get_features", "The versions of the server nodes and of the agents, the features of the node gate"+
+		" (enabled ones stay enabled: the ratchet; waiting ones with the nodes that lack them), and the device"+
+		" features with their phase.", t.getFeatures)
 	addRead(s, "list_audit_events", "The audit log of the network, the newest first."+untrusted, t.auditEvents)
 	addRead(s, "list_revisions", "The revisions of the configuration (the hash chain), the newest first.",
 		t.revisions)
@@ -1068,4 +1072,52 @@ func (t *tools) getTraces(ctx context.Context, in NodeIn) (Traces, error) {
 		out.Spans = out.Spans[len(out.Spans)-n:]
 	}
 	return out, err
+}
+
+// Features is the answer of get_features (release 0.19, plan 33).
+type Features struct {
+	NodeVersions   map[string]uint32 `json:"node_versions"`  // version -> active server nodes ("": no report)
+	AgentVersions  map[string]uint32 `json:"agent_versions"` // version -> active devices ("": no report yet)
+	Enabled        []string          `json:"enabled_node_features"`
+	Waiting        []WaitingFeature  `json:"waiting_node_features"`
+	DeviceFeatures []DeviceFeature   `json:"device_features"`
+}
+
+type WaitingFeature struct {
+	Name    string   `json:"name"`
+	Lacking []string `json:"lacking_nodes"`
+}
+
+type DeviceFeature struct {
+	Name        string `json:"name"`
+	Phase       string `json:"phase"`
+	DevicesWith uint32 `json:"devices_with"`
+	Deadline    string `json:"deadline,omitempty"`
+}
+
+func (t *tools) getFeatures(ctx context.Context, _ none) (Features, error) {
+	f, err := t.b.Features(ctx)
+	if err != nil {
+		return Features{}, err
+	}
+	out := Features{NodeVersions: map[string]uint32{}, AgentVersions: map[string]uint32{}, Enabled: []string{},
+		Waiting: []WaitingFeature{}, DeviceFeatures: []DeviceFeature{}}
+	for _, v := range f.GetNodeVersions() {
+		out.NodeVersions[v.GetVersion()] = v.GetCount()
+	}
+	for _, v := range f.GetAgentVersions() {
+		out.AgentVersions[v.GetVersion()] = v.GetCount()
+	}
+	for _, n := range f.GetNodeFeatures() {
+		if n.GetEnabled() {
+			out.Enabled = append(out.Enabled, n.GetName())
+		} else {
+			out.Waiting = append(out.Waiting, WaitingFeature{Name: n.GetName(), Lacking: nonNil(n.GetLackingNodes())})
+		}
+	}
+	for _, d := range f.GetDeviceFeatures() {
+		out.DeviceFeatures = append(out.DeviceFeatures, DeviceFeature{Name: d.GetName(), Phase: d.GetPhase(),
+			DevicesWith: d.GetDevicesWith(), Deadline: timeText(d.GetDeadlineMs())})
+	}
+	return out, nil
 }

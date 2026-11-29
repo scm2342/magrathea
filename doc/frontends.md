@@ -22,10 +22,12 @@ magrathea tui
 - **This device** (each user who can use the agent socket, also without a role): the device, its certificates,
   Nebula and the tunnels with the name of each peer.
 - With the role `owner`, `admin`, `approver` or `viewer`: the views Devices (pending first), Users, Groups,
-  Policy, Certificates (the earliest end first), Audit (24 hours) and Changes (the proposals). The header shows a
-  badge with the number of pending devices and of the proposals that wait for you.
+  Policy, Certificates (the earliest end first), Audit (24 hours), Changes (the proposals) and Features (the
+  versions of the server nodes and of the agents, and the feature gate; release 0.19). The header shows a badge
+  with the number of pending devices and of the proposals that wait for you. Devices has the column SEEN (which
+  devices are connected, release 0.19).
 - Without a session, the TUI asks for the password and the TOTP code (`ctrl+r`: a recovery code).
-- Keys: `1` … `8` or `tab` select a view, `j`/`k` move, `enter` shows the details, `/` filters, `r` refreshes (else
+- Keys: `1` … `9` or `tab` select a view, `j`/`k` move, `enter` shows the details, `/` filters, `r` refreshes (else
   every 5 seconds), `?` shows the help, `q` stops.
 - Actions: in Devices, `a` approves a pending or quarantined device (compare the verification code), `x` rejects
   it, `R` revokes a device and `n` renames it; on a server node, `m` sets its groups and `o` its strict outbound

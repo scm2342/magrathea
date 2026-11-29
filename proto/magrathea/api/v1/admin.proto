@@ -106,6 +106,7 @@ message Device {
   // or the view is off), and the names of the nodes that saw it in the last 10 minutes (online).
   int64 last_seen_ms = 16;
   repeated string seen_via = 17;
+  string agent_version = 18; // the version of the agent in the last posture report (release 0.19); empty: no report
 }
 
 message ListDevicesRequest {
@@ -442,6 +443,16 @@ message ListFeaturesResponse {
   int64 grace_ms = 4;
   uint32 active_devices = 5; // the devices that the quota counts
   int64 step_ms = 6; // the time of the last step (the freshness statement); 0: none yet
+  // The versions in the network (release 0.19, plan 33): the active server nodes by their reported version, and the
+  // active devices by the agent version of their last posture report ("" : no report, or an agent before 0.19 that
+  // did not report yet).
+  repeated VersionCount node_versions = 7;
+  repeated VersionCount agent_versions = 8;
+}
+
+message VersionCount {
+  string version = 1;
+  uint32 count = 2;
 }
 
 message NodeFeature {

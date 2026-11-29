@@ -48,7 +48,9 @@ func (f *fake) SetEntitlementsOp(_ context.Context, on bool, root sign.Signer) (
 
 func (f *fake) Features(context.Context) (*apiv1.ListFeaturesResponse, error) {
 	return &apiv1.ListFeaturesResponse{QuotaPercent: 90, GraceMs: 864000000, ActiveDevices: 4,
-		NodeFeatures: []*apiv1.NodeFeature{{Name: "op/60", LackingNodes: []string{"n2 (0.15.0)"}}},
+		NodeFeatures:  []*apiv1.NodeFeature{{Name: "op/60", LackingNodes: []string{"n2 (0.15.0)"}}, {Name: "cmd/39/1", Enabled: true}},
+		NodeVersions:  []*apiv1.VersionCount{{Version: "0.19.0", Count: 2}, {Version: "0.15.0", Count: 1}},
+		AgentVersions: []*apiv1.VersionCount{{Version: "0.19.0", Count: 3}, {Count: 1}},
 		DeviceFeatures: []*apiv1.DeviceFeatureState{{Name: "device/test", Phase: "notice", DevicesWith: 3,
 			DeadlineMs: 1, LackingDevices: []string{"phone"}}}}, nil
 }
@@ -61,7 +63,8 @@ func TestAdvancedPage(t *testing.T) {
 	e.f.session = true
 	body := e.req("GET", "/advanced", nil, nil).Body.String()
 	for _, want := range []string{"These changes affect the whole network", "n1 (leader)", "2 voters: no fault tolerance",
-		"make n2 a voter", "Waits for server nodes: op/60 (lacking: n2 (0.15.0))", "device/test", "3 of 4", "Lacking: phone",
+		"make n2 a voter", "Waits for server nodes: op/60 (lacking: n2 (0.15.0))",
+		"Server nodes: 0.19.0 ×2, 0.15.0 ×1", "Agents: 0.19.0 ×3, unknown ×1", "Enabled after the base of release 0.15.0: 1", "cmd/39/1", "device/test", "3 of 4", "Lacking: phone",
 		`name="method-password" checked`, `value="budget"`, `value="10d"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the advanced page has no %q", want)

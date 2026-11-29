@@ -58,6 +58,8 @@ type advancedView struct {
 	Quota                     uint32
 	Grace                     string
 	NodeFeatures              []string // the features of the node gate that wait for server nodes
+	EnabledFeatures           []string // the enabled features of the node gate (the ratchet; release 0.19)
+	Versions                  []string // the versions of the server nodes and of the agents (release 0.19)
 	Profiles                  []string
 	Users                     []string
 	Recipients                string // the age recipients of the backups, one per line
@@ -141,8 +143,11 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 	for _, nf := range f.GetNodeFeatures() {
 		if !nf.GetEnabled() {
 			v.NodeFeatures = append(v.NodeFeatures, nf.GetName()+" (lacking: "+strings.Join(nf.GetLackingNodes(), ", ")+")")
+		} else {
+			v.EnabledFeatures = append(v.EnabledFeatures, nf.GetName())
 		}
 	}
+	v.Versions = []string{admin.VersionsText("Server nodes", f.GetNodeVersions()), admin.VersionsText("Agents", f.GetAgentVersions())}
 	for _, df := range f.GetDeviceFeatures() {
 		row := featureRow{Name: df.GetName(), Phase: df.GetPhase(), Held: df.GetHeld(), With: df.GetDevicesWith(),
 			Active: f.GetActiveDevices(), Lacking: strings.Join(df.GetLackingDevices(), ", ")}

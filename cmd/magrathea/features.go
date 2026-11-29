@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"github.com/scm2342/magrathea/internal/admin"
 	"strconv"
 	"strings"
 	"time"
@@ -30,20 +31,24 @@ func adminFeatures(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 // featuresText prints the features for a person.
 func featuresText(x cmdIO, r *apiv1.ListFeaturesResponse, now time.Time) {
 	out := x.stdout
-	var waiting []string
+	fmt.Fprintln(out, "Versions: "+admin.VersionsText("server nodes", r.GetNodeVersions())+"; "+
+		admin.VersionsText("agents", r.GetAgentVersions()))
+	var enabled, waiting []string
 	for _, f := range r.GetNodeFeatures() {
-		if !f.GetEnabled() {
+		if f.GetEnabled() {
+			enabled = append(enabled, f.GetName())
+		} else {
 			waiting = append(waiting, fmt.Sprintf("%s (lacking: %s)", f.GetName(), strings.Join(f.GetLackingNodes(), ", ")))
 		}
 	}
-	fmt.Fprintf(out, "Node features: %d after the base of release 0.15.0", len(r.GetNodeFeatures()))
-	if len(waiting) == 0 {
-		fmt.Fprintln(out, ", all enabled")
-	} else {
-		fmt.Fprintf(out, ", %d wait for the upgrade of server nodes:\n", len(waiting))
-		for _, w := range waiting {
-			fmt.Fprintln(out, "  "+w)
-		}
+	// The ratchet (plans/23): an enabled feature stays enabled, also when an older node joins later.
+	fmt.Fprintf(out, "Node features: %d after the base of release 0.15.0, %d enabled (they stay enabled)\n",
+		len(r.GetNodeFeatures()), len(enabled))
+	for _, e := range enabled {
+		fmt.Fprintln(out, "  enabled  "+e)
+	}
+	for _, w := range waiting {
+		fmt.Fprintln(out, "  waits    "+w)
 	}
 	grace := time.Duration(r.GetGraceMs()) * time.Millisecond
 	step := "none yet"
