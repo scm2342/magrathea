@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -124,7 +125,12 @@ func (rt *runtime) watchUnlogged(ctx context.Context) {
 // watchPresence reports every server.PresenceInterval the devices that this node sees (release 0.19, plan 33): the
 // tunnels of its Nebula and the long-polls of the agents. Without its Nebula (starting), only the long-polls.
 func (rt *runtime) watchPresence(ctx context.Context) {
-	t := time.NewTicker(server.PresenceInterval)
+	interval := server.PresenceInterval
+	// Only for the VM tests: a shorter interval (MAGRATHEA_PRESENCE_INTERVAL, for example 20s).
+	if d, err := time.ParseDuration(os.Getenv("MAGRATHEA_PRESENCE_INTERVAL")); err == nil && d >= time.Second {
+		interval = d
+	}
+	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
 		select {

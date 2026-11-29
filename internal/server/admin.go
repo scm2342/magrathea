@@ -140,7 +140,7 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 			Scan(&dev.UnmanagedLifetimeMs); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
-		if presenceOn && (presenceAll || own) {
+		if presenceOn && (presenceAll || own) && d.state != "revoked" { // a revoked device is not connected
 			if dev.LastSeenMs, dev.SeenVia, err = s.presenceOf(ctx, id); err != nil {
 				return nil, err
 			}

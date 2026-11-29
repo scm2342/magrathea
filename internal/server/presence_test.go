@@ -70,6 +70,13 @@ func TestPresence(t *testing.T) {
 	if len(mine) != 1 || mine["phone"] == nil || mine["phone"].GetLastSeenMs() == 0 {
 		t.Errorf("a user without a role: %v", mine)
 	}
+	// A revoked device is not shown as connected (its observation is from before the revocation).
+	if res := e.changeSet(owner, op(&raftv1.SetDeviceState{DeviceId: phone.id, State: "revoked"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if d := list(ownerUser)["phone"]; d.GetLastSeenMs() != 0 || len(d.GetSeenVia()) != 0 {
+		t.Errorf("a revoked device: %v %v", d.GetLastSeenMs(), d.GetSeenVia())
+	}
 	if res := e.changeSet(owner, op(&raftv1.SetPresence{On: false})); res.Rejected() {
 		t.Fatal(res.Reason)
 	}

@@ -16,6 +16,8 @@ in
       {
         imports = [ common ];
         services.magrathea.server.enable = true;
+        # Release 0.19 (plan 33): the presence report every 20 s, not every 5 minutes.
+        systemd.services.magrathea-server.environment.MAGRATHEA_PRESENCE_INTERVAL = "20s";
         environment.systemPackages = [ pkgs.iptables pkgs.nebula ]; # nebula-cert print: the CA of the node
         # The export of the audit events (F22): a syslog receiver on the loopback.
         services.magrathea.server.auditSyslog = "tcp://127.0.0.1:5514";
@@ -262,6 +264,16 @@ in
                                      "/var/lib/magrathea-server/node.json | grep -o '[0-9a-f]*$'").strip()
             assert pinned and pinned == node_fp, (pinned, node_fp)
             server.succeed("test -s /var/lib/magrathea-signer/manifest.pb")
+
+        with subtest("which devices are connected, the versions and the feature gate (release 0.19, plan 33)"):
+            # The laptop has a tunnel to the server node and an open long-poll: "online via" the node.
+            laptop.wait_until_succeeds(as_alice("magrathea admin device list") + " | grep -E '^laptop .*online via '",
+                                       timeout=120)
+            out = laptop.succeed(as_alice("magrathea admin device list"))
+            show("device list (presence)", out)
+            out = laptop.succeed(as_alice("magrathea admin features list"))
+            show("features list", out)
+            assert "Versions: server nodes: " in out and "enabled  cmd/39/1" in out and "waits" not in out, out
 
         with subtest("a compromised server process gets no certificate without an entitlement (S-01b, ADR-0052)"):
             # As the user of the server process, straight to the socket of the signer: a certificate for the address
