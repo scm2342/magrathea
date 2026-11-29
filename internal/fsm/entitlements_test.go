@@ -49,7 +49,7 @@ func TestSignEntitlements(t *testing.T) {
 	n.enableAll()
 	wantReject(t, n.apply(n.entitlements(n.f.node, signed(func(e *raftv1.Entitlement) { e.Groups = append(e.Groups, "admins") }))),
 		"not the content of the state")
-	wantReject(t, n.apply(n.entitlements(n.f.node, signed(func(e *raftv1.Entitlement) { e.ValidUntilMs = n.now + 25*3600_000 }))),
+	wantReject(t, n.apply(n.entitlements(n.f.node, signed(func(e *raftv1.Entitlement) { e.ValidUntilMs = n.now + 37*3600_000 }))), // more than 1.5 × 24 h
 		"the end")
 	other, _, _ := sign.GenerateEd25519()
 	wantReject(t, n.apply(n.entitlements(other, signed(nil))), "the signature of the voter")

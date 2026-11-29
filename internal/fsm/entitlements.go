@@ -79,8 +79,8 @@ func applySignEntitlements(ctx context.Context, a *apply) error {
 		if err != nil {
 			return err
 		}
-		if end := e.GetValidUntilMs(); end <= e.GetTimeMs() || end > e.GetTimeMs()+validity.Milliseconds() {
-			return reject("entitlement %d of %s: the end %d (at most %s after its time)", i, e.GetSubjectId(), end, validity)
+		if end, most := e.GetValidUntilMs(), statemodel.SignedValidity(validity); end <= e.GetTimeMs() || end > e.GetTimeMs()+most.Milliseconds() {
+			return reject("entitlement %d of %s: the end %d (at most %s after its time)", i, e.GetSubjectId(), end, most)
 		}
 		// The newest signature of each voter stays.
 		if _, err := a.tx.ExecContext(ctx, `INSERT INTO entitlement_signatures (subject_id, node_id, time_ms, valid_until_ms,

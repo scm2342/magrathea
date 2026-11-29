@@ -81,10 +81,12 @@ func (s *Server) SignEntitlements(ctx context.Context) (int, error) {
 		if err != nil {
 			return signed, err
 		}
-		if own != nil && statemodel.SameEntitlement(own, content) && own.GetValidUntilMs()-now.UnixMilli() > validity.Milliseconds()/2 {
-			continue // valid for more than half of its time
+		if own != nil && statemodel.SameEntitlement(own, content) &&
+			own.GetValidUntilMs()-now.UnixMilli() > statemodel.ResignBelow(validity).Milliseconds() {
+			continue // valid for long enough (more than the staleness limit, with a margin)
 		}
-		content.VoterId, content.TimeMs, content.ValidUntilMs = s.cfg.NodeID, now.UnixMilli(), now.Add(validity).UnixMilli()
+		content.VoterId, content.TimeMs = s.cfg.NodeID, now.UnixMilli()
+		content.ValidUntilMs = now.Add(statemodel.SignedValidity(validity)).UnixMilli()
 		sig, err := sign.SignMessage(sign.PurposeEntitlement, content, s.cfg.VoteSigner)
 		if err != nil {
 			return signed, fmt.Errorf("server: the signature of an entitlement: %w", err)

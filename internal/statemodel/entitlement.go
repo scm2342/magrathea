@@ -229,6 +229,16 @@ func SameEntitlement(a, b *raftv1.Entitlement) bool {
 	return a != nil && b != nil && proto.Equal(strip(a), strip(b))
 }
 
+// SignedValidity is the validity of a signature on an entitlement whose subject has the staleness limit d
+// (EntitlementValidity): 1.5 × d, at most EntitlementLimit. A voter signs again when less than ResignBelow is left,
+// so that the signatures in the replica of a node outlive its staleness limit when the node loses the quorum (the
+// renewals stop at the staleness limit, not earlier; ADR-0052).
+func SignedValidity(d time.Duration) time.Duration { return min(d*3/2, EntitlementLimit) }
+
+// ResignBelow is the remaining validity of a signature under which the voter signs again: 5/6 of SignedValidity
+// (1.25 × d).
+func ResignBelow(d time.Duration) time.Duration { return SignedValidity(d) * 5 / 6 }
+
 // EntitlementValidity is the longest validity of a signature on the entitlement of a device: max_replica_staleness
 // (plan 08 G3; 0: the outage budget of the profile; off: EntitlementLimit), at most EntitlementLimit.
 func EntitlementValidity(ctx context.Context, q Querier, subjectID string) (time.Duration, error) {

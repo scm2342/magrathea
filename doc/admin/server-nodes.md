@@ -260,8 +260,9 @@ Nebula key of the device or node, signed by a majority of the voters. A compromi
 ask for what the state already gives.
 
 - The voters sign the entitlements soon after each change (some seconds). A new device, or a device with new
-  groups, waits for them; a renewal uses the existing entitlement and needs no quorum, for the time of
-  `max_replica_staleness` (by default the outage budget; at most 30 days).
+  groups, waits for them; a renewal uses the existing entitlement and needs no quorum. A signature is valid for
+  1.5 × `max_replica_staleness` (by default the outage budget; at most 30 days), and the voters sign again when
+  less than 1.25 × is left: a node without quorum renews until its state is stale, as before.
 - The switch is in the cluster manifest, because the signer trusts only it, not its server. A network made with
   `server init` of release 0.18 has it on. An existing network: upgrade all server nodes first, then turn it on
   (critical; with an offline root, with the root key):

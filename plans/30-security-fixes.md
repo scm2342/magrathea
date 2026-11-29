@@ -263,7 +263,10 @@ Release 0.18 (a security release; design questions first):
   fingerprints of issued certificates). The time is `max_replica_staleness` (plan 08 G3; by default the outage
   budget of the profile; at most 30 days, also with `off`): after it, a node refuses renewals already today, so the
   resilience does not change. Each voter signs the current entitlement of each device and server node with its vote
-  key (the signed body: the content, its time and its end) and signs again after half of the time or at a change;
+  key (the signed body: the content, its time and its end) and signs again after half of the time or at a change
+  (changed after the VM test `cluster`: a signature is valid for 1.5 × the time, at most 30 days, and the voter
+  signs again when less than 1.25 × is left; with half of the time, the signatures of a node without quorum ended
+  before its staleness limit, and the renewals stopped too early);
   node command 38 `SignEntitlements` (a batch); the state machine checks that the signer is a voter of the current
   manifest, that the content is the content that it computes from the state, and the time; it keeps the newest
   signature of each voter. A bootstrap certificate needs the entitlement too (its name is the device ID; only the

@@ -3,10 +3,12 @@ package server
 import (
 	"context"
 	"testing"
+	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
 // TestSignEntitlements (release 0.18, ADR-0052): after the gate, the voter signs the entitlement of each device
@@ -71,5 +73,32 @@ func TestNodeEntitlementRound(t *testing.T) {
 	// No third report: the state has the key.
 	if err := e.srv.ReportVersion(ctx, nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestEntitlementOutlivesStaleness (release 0.18, ADR-0052; found by the VM test cluster): with the round of the
+// voters at each step, the signatures on an entitlement are valid for at least the staleness limit of the node
+// after each round. Thus a node that loses the quorum renews until its state is stale, not shorter.
+func TestEntitlementOutlivesStaleness(t *testing.T) {
+	e := newEnv(t, 0)
+	a := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	d, err := statemodel.EntitlementValidity(ctx, e.state, a.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	e.srv.cfg.Now = func() time.Time { return now }
+	for i := range 30 {
+		if _, err := e.srv.SignEntitlements(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, sigs, err := fsm.EntitlementSignatures(ctx, e.state, a.id, now.Add(d)); err != nil || len(sigs) == 0 {
+			t.Fatalf("step %d: no signature valid for the staleness limit %v (%v)", i, d, err)
+		}
+		now = now.Add(d / 10)
 	}
 }
