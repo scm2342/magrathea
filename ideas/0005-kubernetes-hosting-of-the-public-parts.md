@@ -30,3 +30,9 @@ open ports on the lighthouses for HTTPS, or to run ACME on them.
 - Extension: run `magrathea server` nodes in Kubernetes (StatefulSet with `NET_ADMIN` and `/dev/net/tun`; the
   OCI image exists, ADR-0010). Open points: the CA key in a PVC or a Secret (ADR-0006), stable underlay
   addresses for `static_host_map`, and Raft placement across failure domains.
+- Extension (2026-11-29, from the design of Phase 7): an operator for a provider that hosts the public component
+  for many organizations. The decision is one instance of the public component for each organization (a fault
+  in one instance does not go to another organization). The operator makes and updates one instance for each
+  organization from a custom resource (the hosts, the networks with their fingerprints, the TLS certificates
+  through cert-manager). We are not sure that we want this; without it, a provider uses one Helm release for each
+  organization.
