@@ -1482,6 +1482,7 @@ rows = [
     ["0049", "Signer with encrypted keys", "Accepted"],
     ["0050", "Restore makes new credentials", "Accepted"],
     ["0051", "Relays on selected server nodes", "Accepted"],
+    ["0052", "Signer only with voter-signed entitlements", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1505,7 +1506,7 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Ideas",
     "17 ideas in ideas/ (ADR-0031)",
     "!Phases 5 and 6, security fixes (plans 28–30)",
-    "All answered (124–129, 131–177); ADR-0043 to 0051. 0.15 ✓: migration of plain Nebula (166–173, plan 31). "
+    "All answered (124–129, 131–178); ADR-0043 to 0052. 0.15 ✓: migration of plain Nebula (166–173, plan 31). "
     "0.16 ✓: device features (174), a token address in a lease (175), the GUI admin functions. "
     "0.17 ✓: Android admin (134), auto-restricted (136, 145), the debug mode (135, 143, 144, 146), the removal of a user (176).",
 ], size=15)
@@ -1552,7 +1553,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 4 exit test: an office LAN and an exit node on a real network.",
     "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
     "Phase 6 exit test: an admin does all tasks without the CLI (0.17).",
-    "Security review 2026-11-29 (177): 0.17.1 (login timing, API limits), 0.18 (constrained signer).",
+    "Security review 2026-11-29 (177): 0.17.1, 0.17.2 (login timing, API limits); 0.18 (178, ADR-0052): the signer only with entitlements that the voters signed.",
     "Phase 7 from 0.19: the join link, .well-known, OIDC, MCP over HTTP.",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
