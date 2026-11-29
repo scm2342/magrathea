@@ -50,6 +50,7 @@ func TestJoinBySnapshot(t *testing.T) {
 	}
 	// n1 has a checkpoint and a snapshot.
 	deadline := time.Now().Add(60 * time.Second)
+	extra := 0
 	for {
 		cps, _ := filepath.Glob(filepath.Join(first.dir, "raft", "checkpoints", "checkpoint-*.db"))
 		// A real snapshot (raft/snapshots always has the directory "snapshots"): Raft compacted the log, so n2 must
@@ -63,6 +64,17 @@ func TestJoinBySnapshot(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("n1: %d checkpoints, %d snapshots, the first log segment %v", len(cps), len(snaps), first1)
+		}
+		// More entries: a segment goes only when a snapshot after it exists and newer entries are in a later
+		// segment; without new entries, that can wait for ever (the full check failed once).
+		if extra++; extra%5 == 0 {
+			id, err := alice.NewID(ids.Group)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := alice.Submit(ctx, Op(&raftv1.CreateGroup{Id: id, Name: fmt.Sprintf("x%d", extra)})); err != nil {
+				t.Fatalf("group x%d: %v", extra, err)
+			}
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
