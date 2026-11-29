@@ -600,3 +600,11 @@ with the context.
      new user. The removal revokes the devices and the open tokens of the user, and deletes the credentials, the
      passkeys, the roles and the group memberships (risk high, with the step-up). Always a tombstone (no real
      delete of an unused user), and no revive. Refer to 13, "Removal of a user".
+177. ~~The security review of 2026-11-29~~ (30; `assessment/`, not in git, commit 10c0891): **Decision
+     (2026-11-29):** release 0.17.1 (a patch) fixes S-05 (a dummy hash for an unknown login) and S-04 (limits for
+     connections and long-polls, a rate limit for the open procedures), and documents S-03 (the recommended setup for
+     networks with more than one person) and S-06 (the client checks the length of a password). Release 0.18 is a
+     security release: S-01a (a numbered issue log that the signer signs; each node finds a gap) and S-01b (the
+     signer refuses a certificate that the state does not know), with a batch of design questions first; the next
+     work (Phase 7) moves to 0.19. Accepted: S-02 (the upstream report stays question 130), S-07, P-01 to P-03.
+     Refer to 30, "The review of 2026-11-29".

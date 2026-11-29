@@ -254,7 +254,8 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   `mg:new-device`, the promotion, the expiry of pending devices), the debug mode (the session of the device, the role
   `debugger`, the queries through the state, the CLI, the TUI, the web GUI, MCP and Android), and the admin
   functions of the Android app (add device, the devices that wait, the proposals). The VM tests `auto-restricted`
-  and `debug-mode`. Next: the exit test of Phase 6, then Phase 7.
+  and `debug-mode`. Next: the exit test of Phase 6; the security releases 0.17.1 and 0.18 (question 177, plan 30);
+  Phase 7 from release 0.19.
 - Release 0.11 (plan 29): done. `magrathea gui` (`internal/gui`): the local web server (the single-use secret, the
   cookie, the Host and Origin checks, a strict CSP), This device, the login, add device, the pages of the TUI with
   their actions, the review and step-up, the proposals, the policy edit; the VM test `gui` with headless Chromium.
