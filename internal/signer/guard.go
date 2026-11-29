@@ -19,9 +19,11 @@ import (
 	"sync"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	signerv1 "github.com/scm2342/magrathea/gen/magrathea/signer/v1"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/pki"
@@ -39,12 +41,15 @@ const (
 var errNoEntitlement = errors.New("signer: no entitlement of a majority of the voters for this certificate (ADR-0052)")
 
 type guard struct {
-	dir string
-	now func() time.Time
-	mu  sync.Mutex
+	dir     string
+	now     func() time.Time
+	nodePub func() []byte // the node key of this signer: its node in the manifest (the lease of a queued device)
+	mu      sync.Mutex
 }
 
-func newGuard(dir string) *guard { return &guard{dir: dir, now: time.Now} }
+func newGuard(dir string, nodePub func() []byte) *guard {
+	return &guard{dir: dir, now: time.Now, nodePub: nodePub}
+}
 
 // fingerprint returns the network fingerprint of the directory; nil: none yet (no check).
 func (g *guard) fingerprint() ([]byte, error) {
@@ -119,6 +124,9 @@ func (g *guard) check(r *signerv1.IssueRequest) error {
 		}
 	}
 	now := g.now().UnixMilli()
+	if q := r.GetQueued(); q != nil {
+		return g.checkQueued(r, q, m, fp, keys, now)
+	}
 	seen := map[string]bool{}
 	for _, s := range r.GetEntitlements() {
 		e := &raftv1.Entitlement{}
@@ -179,4 +187,125 @@ func samePrefixes(a, b []string) bool {
 	}
 	ca, cb := canon(a), canon(b)
 	return ca != nil && cb != nil && slices.Equal(ca, cb)
+}
+
+// agreed returns the content of the entitlement of the subject that a majority of the voters signed, valid at now
+// (nil: none).
+func agreed(sigs []*signv1.Signed, keys map[string][]byte, networkID, subject string, now int64) *raftv1.Entitlement {
+	votes := map[string]map[string]bool{} // the content -> the voters
+	contents := map[string]*raftv1.Entitlement{}
+	for _, s := range sigs {
+		e := &raftv1.Entitlement{}
+		if proto.Unmarshal(s.GetBody(), e) != nil || keys[e.GetVoterId()] == nil || e.GetSubjectId() != subject ||
+			e.GetNetworkId() != networkID || e.GetValidUntilMs() <= now {
+			continue
+		}
+		if sign.VerifyAll(sign.PurposeEntitlement, s, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519,
+			Key: keys[e.GetVoterId()]}) != nil {
+			continue
+		}
+		c := proto.Clone(e).(*raftv1.Entitlement)
+		c.VoterId, c.TimeMs, c.ValidUntilMs = "", 0, 0
+		k, err := proto.MarshalOptions{Deterministic: true}.Marshal(c)
+		if err != nil {
+			continue
+		}
+		if votes[string(k)] == nil {
+			votes[string(k)], contents[string(k)] = map[string]bool{}, c
+		}
+		votes[string(k)][e.GetVoterId()] = true
+	}
+	for k, v := range votes {
+		if len(v) >= sign.Majority(len(keys)) {
+			return contents[k]
+		}
+	}
+	return nil
+}
+
+// checkQueued checks the certificate of a device of the local queue (the enrollment without quorum, plan 30 step 3):
+// a majority on its token and on the lease of this node, the token proof over its EnrollBody, and the request
+// within them.
+func (g *guard) checkQueued(r *signerv1.IssueRequest, q *raftv1.EnrollDevice, m *signv1.Manifest, fp []byte,
+	keys map[string][]byte, now int64) error {
+	refuse := func(why string) error { return fmt.Errorf("%w: a queued device: %s", errNoEntitlement, why) }
+	body := &apiv1.EnrollBody{}
+	if err := proto.Unmarshal(q.GetEnrollBody(), body); err != nil {
+		return refuse("no EnrollBody")
+	}
+	var tokenID string
+	for _, s := range r.GetTokenEntitlements() {
+		e := &raftv1.Entitlement{}
+		if proto.Unmarshal(s.GetBody(), e) == nil && e.GetKind() == "token" {
+			tokenID = e.GetSubjectId()
+			break
+		}
+	}
+	tok := agreed(r.GetTokenEntitlements(), keys, m.GetNetworkId(), tokenID, now)
+	if tok == nil || tok.GetKind() != "token" {
+		return refuse("no token entitlement of a majority of the voters")
+	}
+	var self string
+	for _, n := range m.GetNodes() {
+		if g.nodePub != nil && bytes.Equal(n.GetApiPubkey(), g.nodePub()) {
+			self = n.GetId()
+		}
+	}
+	lease := agreed(r.GetLeaseEntitlements(), keys, m.GetNetworkId(), "lease:"+self, now)
+	if self == "" || lease == nil || lease.GetKind() != "lease" {
+		return refuse("no lease entitlement of this node of a majority of the voters")
+	}
+	proof := &signv1.Signed{Body: q.GetEnrollBody(), Signatures: q.GetTokenProof()}
+	if err := sign.VerifyAll(sign.PurposeEnrollToken, proof, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519,
+		Key: tok.GetProofPubkey()}); err != nil {
+		return refuse("the token proof")
+	}
+	switch {
+	case !bytes.Equal(body.GetTokenHash(), tok.GetTokenHash()) || !bytes.Equal(q.GetTokenHash(), tok.GetTokenHash()):
+		return refuse("another token")
+	case !bytes.Equal(body.GetNebulaPubkey(), r.GetPublicKey()) || !bytes.Equal(body.GetNetworkFingerprint(), fp):
+		return refuse("another key or network")
+	case body.GetTimeMs() >= tok.GetExpiresMs():
+		return refuse("the token was expired")
+	case r.GetSubjectId() != q.GetDeviceId():
+		return refuse("another device")
+	}
+	// The addresses: a host number of the lease, in both networks.
+	ok := false
+	for _, h := range lease.GetHosts() {
+		a4, a6, err := fsm.LeaseAddrs(lease.GetCidr4(), lease.GetCidr6(), h)
+		if err != nil {
+			continue
+		}
+		b4, b6 := netip.PrefixFrom(a4, mustBits(lease.GetCidr4())).String(), netip.PrefixFrom(a6, mustBits(lease.GetCidr6())).String()
+		if samePrefixes(r.GetNetworks(), []string{b4, b6}) {
+			ok = true
+			break
+		}
+	}
+	if !ok {
+		return refuse("an address that is not in the lease of this node")
+	}
+	switch r.GetKind() {
+	case "bootstrap":
+		if r.GetName() == q.GetDeviceId() && slices.Equal(sorted(r.GetGroups()), sorted(pki.BootstrapGroups())) &&
+			len(r.GetUnsafeNetworks()) == 0 {
+			return nil
+		}
+	case "operational":
+		if len(tok.GetGroups()) > 0 && r.GetName() == body.GetDeviceName()+"."+tok.GetZone() &&
+			slices.Equal(sorted(r.GetGroups()), sorted(tok.GetGroups())) && len(r.GetUnsafeNetworks()) == 0 {
+			return nil
+		}
+	}
+	return refuse("the certificate is not the one of the token")
+}
+
+// mustBits returns the prefix length of a network (0 for a bad one: no address matches).
+func mustBits(cidr string) int {
+	p, err := netip.ParsePrefix(cidr)
+	if err != nil {
+		return 0
+	}
+	return p.Bits()
 }

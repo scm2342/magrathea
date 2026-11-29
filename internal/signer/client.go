@@ -174,6 +174,7 @@ func (i issuer) Issue(req pki.HostCertRequest, now time.Time) (cert.Certificate,
 	}
 	if p := req.Proof; p != nil {
 		r.Kind, r.SubjectId, r.Manifests, r.Entitlements = p.Kind, p.SubjectID, p.Manifests, p.Entitlements
+		r.Queued, r.TokenEntitlements, r.LeaseEntitlements = p.Queued, p.TokenEntitlements, p.LeaseEntitlements
 	}
 	cx, cancel := ctx()
 	defer cancel()

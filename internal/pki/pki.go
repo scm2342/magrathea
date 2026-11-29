@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/slackhq/nebula/cert"
 )
@@ -125,6 +126,10 @@ type Proof struct {
 	SubjectID    string // the device or the node
 	Manifests    []*signv1.Signed
 	Entitlements []*signv1.Signed
+	// A device of the local queue (plan 30 step 3): its EnrollDevice, and the signatures on its token and the lease.
+	Queued            *raftv1.EnrollDevice
+	TokenEntitlements []*signv1.Signed
+	LeaseEntitlements []*signv1.Signed
 }
 
 // Issue signs a host certificate with the times from now. It refuses a certificate that would expire after the

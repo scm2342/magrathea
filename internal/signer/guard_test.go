@@ -73,7 +73,7 @@ func TestGuard(t *testing.T) {
 		vs = append(vs, voter{id, s})
 	}
 	dir := t.TempDir()
-	g := newGuard(dir)
+	g := newGuard(dir, nil)
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	g.now = func() time.Time { return now }
 	pub := make([]byte, 32)

@@ -71,6 +71,20 @@ func parseCIDR6(s string) (netip.Prefix, error) {
 	return p, nil
 }
 
+// LeaseAddrs returns the addresses of host number n in the networks cidr4 and cidr6 (the check of the signer, plan 30
+// step 3).
+func LeaseAddrs(cidr4, cidr6 string, n uint32) (netip.Addr, netip.Addr, error) {
+	p4, err := parseCIDR4(cidr4)
+	if err != nil {
+		return netip.Addr{}, netip.Addr{}, err
+	}
+	p6, err := parseCIDR6(cidr6)
+	if err != nil {
+		return netip.Addr{}, netip.Addr{}, err
+	}
+	return hostAddrs(p4, p6, n)
+}
+
 // hostAddrs returns the IPv4 and IPv6 address with host number n (plans/15: the same host number in both).
 func hostAddrs(p4, p6 netip.Prefix, n uint32) (netip.Addr, netip.Addr, error) {
 	size := uint64(1) << (32 - p4.Bits())

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -130,6 +131,11 @@ func (s *Server) RunEntitlements(ctx context.Context) {
 // the signatures of the voters on its entitlement. When the manifest requires the entitlements, it waits up to
 // entitlementWait for a majority.
 func (s *Server) proof(ctx context.Context, kind, subject string) (*pki.Proof, error) {
+	if kind == "bootstrap" || kind == "operational" {
+		if p, err := s.queuedProof(ctx, kind, subject); err != nil || p != nil {
+			return p, err
+		}
+	}
 	for deadline := s.cfg.Now().Add(entitlementWait); ; {
 		changed := s.cfg.Raft.Changed()
 		chain, err := s.currentChain(ctx)
@@ -162,4 +168,36 @@ func (s *Server) proof(ctx context.Context, kind, subject string) (*pki.Proof, e
 		case <-time.After(time.Second):
 		}
 	}
+}
+
+// queuedProof is the proof of a device of the local queue (the enrollment without quorum, plan 30 step 3): its
+// EnrollDevice, and the signatures on its token and on the lease of this node; no wait (there is no quorum). nil:
+// the device is not in the queue.
+func (s *Server) queuedProof(ctx context.Context, kind, subject string) (*pki.Proof, error) {
+	qs, err := s.queued(ctx)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(qs, func(q queuedEnroll) bool { return q.p.GetDeviceId() == subject })
+	if i < 0 {
+		return nil, nil
+	}
+	q := qs[i].p
+	chain, err := s.currentChain(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p := &pki.Proof{Kind: kind, SubjectID: subject, Manifests: chain.Signed(0), Queued: q}
+	var tokenID string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT id FROM tokens WHERE hash = ?`, q.GetTokenHash()).Scan(&tokenID); err != nil {
+		return nil, err
+	}
+	now := s.cfg.Now()
+	if _, p.TokenEntitlements, err = fsm.EntitlementSignatures(ctx, s.cfg.State, tokenID, now); err != nil {
+		return nil, err
+	}
+	if _, p.LeaseEntitlements, err = fsm.EntitlementSignatures(ctx, s.cfg.State, statemodel.LeasePrefix+s.cfg.NodeID, now); err != nil {
+		return nil, err
+	}
+	return p, nil
 }

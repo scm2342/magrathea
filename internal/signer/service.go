@@ -43,7 +43,7 @@ func Serve(ctx context.Context, path string, l *Local, logFile string, ready fun
 		return err
 	}
 	mux := http.NewServeMux()
-	mux.Handle(signerv1connect.NewSignerServiceHandler(&service{l: l, logFile: logFile, guard: newGuard(filepath.Dir(logFile))}))
+	mux.Handle(signerv1connect.NewSignerServiceHandler(&service{l: l, logFile: logFile, guard: newGuard(filepath.Dir(logFile), func() []byte { return l.NodePublic() })}))
 	hs := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()

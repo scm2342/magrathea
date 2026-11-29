@@ -11,6 +11,7 @@
 package signerv1
 
 import (
+	v11 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	v1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -974,12 +975,17 @@ type IssueRequest struct {
 	// The proof of ADR-0052 (release 0.18): the manifest chain from version 1, and the signatures of the voters on the
 	// entitlement of the subject. The signer requires them when its newest verified manifest has
 	// entitlements_required.
-	Manifests     []*v1.Signed `protobuf:"bytes,9,rep,name=manifests,proto3" json:"manifests,omitempty"`
-	Entitlements  []*v1.Signed `protobuf:"bytes,10,rep,name=entitlements,proto3" json:"entitlements,omitempty"`
-	Kind          string       `protobuf:"bytes,11,opt,name=kind,proto3" json:"kind,omitempty"`                            // bootstrap, operational, node or unmanaged
-	SubjectId     string       `protobuf:"bytes,12,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"` // the device or the node
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Manifests    []*v1.Signed `protobuf:"bytes,9,rep,name=manifests,proto3" json:"manifests,omitempty"`
+	Entitlements []*v1.Signed `protobuf:"bytes,10,rep,name=entitlements,proto3" json:"entitlements,omitempty"`
+	Kind         string       `protobuf:"bytes,11,opt,name=kind,proto3" json:"kind,omitempty"`                            // bootstrap, operational, node or unmanaged
+	SubjectId    string       `protobuf:"bytes,12,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"` // the device or the node
+	// A device of the local queue (the enrollment without quorum, plan 30 step 3): its EnrollDevice (the EnrollBody and
+	// the token proof), and the signatures of the voters on the entitlements of its token and of the lease of the node.
+	Queued            *v11.EnrollDevice `protobuf:"bytes,13,opt,name=queued,proto3" json:"queued,omitempty"`
+	TokenEntitlements []*v1.Signed      `protobuf:"bytes,14,rep,name=token_entitlements,json=tokenEntitlements,proto3" json:"token_entitlements,omitempty"`
+	LeaseEntitlements []*v1.Signed      `protobuf:"bytes,15,rep,name=lease_entitlements,json=leaseEntitlements,proto3" json:"lease_entitlements,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *IssueRequest) Reset() {
@@ -1094,6 +1100,27 @@ func (x *IssueRequest) GetSubjectId() string {
 		return x.SubjectId
 	}
 	return ""
+}
+
+func (x *IssueRequest) GetQueued() *v11.EnrollDevice {
+	if x != nil {
+		return x.Queued
+	}
+	return nil
+}
+
+func (x *IssueRequest) GetTokenEntitlements() []*v1.Signed {
+	if x != nil {
+		return x.TokenEntitlements
+	}
+	return nil
+}
+
+func (x *IssueRequest) GetLeaseEntitlements() []*v1.Signed {
+	if x != nil {
+		return x.LeaseEntitlements
+	}
+	return nil
 }
 
 type IssueResponse struct {
@@ -1344,7 +1371,7 @@ var File_magrathea_signer_v1_signer_proto protoreflect.FileDescriptor
 
 const file_magrathea_signer_v1_signer_proto_rawDesc = "" +
 	"\n" +
-	" magrathea/signer/v1/signer.proto\x12\x13magrathea.signer.v1\x1a\x1cmagrathea/sign/v1/sign.proto\"\r\n" +
+	" magrathea/signer/v1/signer.proto\x12\x13magrathea.signer.v1\x1a\x1cmagrathea/raft/v1/raft.proto\x1a\x1cmagrathea/sign/v1/sign.proto\"\r\n" +
 	"\vInfoRequest\"P\n" +
 	"\fInfoResponse\x12\x1f\n" +
 	"\vnode_pubkey\x18\x01 \x01(\fR\n" +
@@ -1396,7 +1423,7 @@ const file_magrathea_signer_v1_signer_proto_rawDesc = "" +
 	"lifetimeMs\x12\x15\n" +
 	"\x06now_ms\x18\x03 \x01(\x03R\x05nowMs\"6\n" +
 	"\x12ProposedCAResponse\x12 \n" +
-	"\vcertificate\x18\x01 \x01(\fR\vcertificate\"\xa8\x03\n" +
+	"\vcertificate\x18\x01 \x01(\fR\vcertificate\"\xf5\x04\n" +
 	"\fIssueRequest\x12%\n" +
 	"\x0eca_fingerprint\x18\x01 \x01(\fR\rcaFingerprint\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
@@ -1413,7 +1440,10 @@ const file_magrathea_signer_v1_signer_proto_rawDesc = "" +
 	" \x03(\v2\x19.magrathea.sign.v1.SignedR\fentitlements\x12\x12\n" +
 	"\x04kind\x18\v \x01(\tR\x04kind\x12\x1d\n" +
 	"\n" +
-	"subject_id\x18\f \x01(\tR\tsubjectId\"1\n" +
+	"subject_id\x18\f \x01(\tR\tsubjectId\x127\n" +
+	"\x06queued\x18\r \x01(\v2\x1f.magrathea.raft.v1.EnrollDeviceR\x06queued\x12H\n" +
+	"\x12token_entitlements\x18\x0e \x03(\v2\x19.magrathea.sign.v1.SignedR\x11tokenEntitlements\x12H\n" +
+	"\x12lease_entitlements\x18\x0f \x03(\v2\x19.magrathea.sign.v1.SignedR\x11leaseEntitlements\"1\n" +
 	"\rIssueResponse\x12 \n" +
 	"\vcertificate\x18\x01 \x01(\fR\vcertificate\")\n" +
 	"\x0fNextKeysRequest\x12\x16\n" +
@@ -1493,40 +1523,44 @@ var file_magrathea_signer_v1_signer_proto_goTypes = []any{
 	(*SyncKeysRequest)(nil),    // 23: magrathea.signer.v1.SyncKeysRequest
 	(*SyncKeysResponse)(nil),   // 24: magrathea.signer.v1.SyncKeysResponse
 	(*v1.Signed)(nil),          // 25: magrathea.sign.v1.Signed
+	(*v11.EnrollDevice)(nil),   // 26: magrathea.raft.v1.EnrollDevice
 }
 var file_magrathea_signer_v1_signer_proto_depIdxs = []int32{
 	0,  // 0: magrathea.signer.v1.SignRequest.key:type_name -> magrathea.signer.v1.Key
 	25, // 1: magrathea.signer.v1.IssueRequest.manifests:type_name -> magrathea.sign.v1.Signed
 	25, // 2: magrathea.signer.v1.IssueRequest.entitlements:type_name -> magrathea.sign.v1.Signed
-	1,  // 3: magrathea.signer.v1.SignerService.Info:input_type -> magrathea.signer.v1.InfoRequest
-	3,  // 4: magrathea.signer.v1.SignerService.Sign:input_type -> magrathea.signer.v1.SignRequest
-	5,  // 5: magrathea.signer.v1.SignerService.Handshake:input_type -> magrathea.signer.v1.HandshakeRequest
-	7,  // 6: magrathea.signer.v1.SignerService.TLSSelf:input_type -> magrathea.signer.v1.TLSSelfRequest
-	9,  // 7: magrathea.signer.v1.SignerService.TLSLeaf:input_type -> magrathea.signer.v1.TLSLeafRequest
-	11, // 8: magrathea.signer.v1.SignerService.TLSCross:input_type -> magrathea.signer.v1.TLSCrossRequest
-	13, // 9: magrathea.signer.v1.SignerService.CurrentCA:input_type -> magrathea.signer.v1.CurrentCARequest
-	15, // 10: magrathea.signer.v1.SignerService.SyncCAs:input_type -> magrathea.signer.v1.SyncCAsRequest
-	17, // 11: magrathea.signer.v1.SignerService.ProposedCA:input_type -> magrathea.signer.v1.ProposedCARequest
-	19, // 12: magrathea.signer.v1.SignerService.Issue:input_type -> magrathea.signer.v1.IssueRequest
-	21, // 13: magrathea.signer.v1.SignerService.NextKeys:input_type -> magrathea.signer.v1.NextKeysRequest
-	23, // 14: magrathea.signer.v1.SignerService.SyncKeys:input_type -> magrathea.signer.v1.SyncKeysRequest
-	2,  // 15: magrathea.signer.v1.SignerService.Info:output_type -> magrathea.signer.v1.InfoResponse
-	4,  // 16: magrathea.signer.v1.SignerService.Sign:output_type -> magrathea.signer.v1.SignResponse
-	6,  // 17: magrathea.signer.v1.SignerService.Handshake:output_type -> magrathea.signer.v1.HandshakeResponse
-	8,  // 18: magrathea.signer.v1.SignerService.TLSSelf:output_type -> magrathea.signer.v1.TLSSelfResponse
-	10, // 19: magrathea.signer.v1.SignerService.TLSLeaf:output_type -> magrathea.signer.v1.TLSLeafResponse
-	12, // 20: magrathea.signer.v1.SignerService.TLSCross:output_type -> magrathea.signer.v1.TLSCrossResponse
-	14, // 21: magrathea.signer.v1.SignerService.CurrentCA:output_type -> magrathea.signer.v1.CurrentCAResponse
-	16, // 22: magrathea.signer.v1.SignerService.SyncCAs:output_type -> magrathea.signer.v1.SyncCAsResponse
-	18, // 23: magrathea.signer.v1.SignerService.ProposedCA:output_type -> magrathea.signer.v1.ProposedCAResponse
-	20, // 24: magrathea.signer.v1.SignerService.Issue:output_type -> magrathea.signer.v1.IssueResponse
-	22, // 25: magrathea.signer.v1.SignerService.NextKeys:output_type -> magrathea.signer.v1.NextKeysResponse
-	24, // 26: magrathea.signer.v1.SignerService.SyncKeys:output_type -> magrathea.signer.v1.SyncKeysResponse
-	15, // [15:27] is the sub-list for method output_type
-	3,  // [3:15] is the sub-list for method input_type
-	3,  // [3:3] is the sub-list for extension type_name
-	3,  // [3:3] is the sub-list for extension extendee
-	0,  // [0:3] is the sub-list for field type_name
+	26, // 3: magrathea.signer.v1.IssueRequest.queued:type_name -> magrathea.raft.v1.EnrollDevice
+	25, // 4: magrathea.signer.v1.IssueRequest.token_entitlements:type_name -> magrathea.sign.v1.Signed
+	25, // 5: magrathea.signer.v1.IssueRequest.lease_entitlements:type_name -> magrathea.sign.v1.Signed
+	1,  // 6: magrathea.signer.v1.SignerService.Info:input_type -> magrathea.signer.v1.InfoRequest
+	3,  // 7: magrathea.signer.v1.SignerService.Sign:input_type -> magrathea.signer.v1.SignRequest
+	5,  // 8: magrathea.signer.v1.SignerService.Handshake:input_type -> magrathea.signer.v1.HandshakeRequest
+	7,  // 9: magrathea.signer.v1.SignerService.TLSSelf:input_type -> magrathea.signer.v1.TLSSelfRequest
+	9,  // 10: magrathea.signer.v1.SignerService.TLSLeaf:input_type -> magrathea.signer.v1.TLSLeafRequest
+	11, // 11: magrathea.signer.v1.SignerService.TLSCross:input_type -> magrathea.signer.v1.TLSCrossRequest
+	13, // 12: magrathea.signer.v1.SignerService.CurrentCA:input_type -> magrathea.signer.v1.CurrentCARequest
+	15, // 13: magrathea.signer.v1.SignerService.SyncCAs:input_type -> magrathea.signer.v1.SyncCAsRequest
+	17, // 14: magrathea.signer.v1.SignerService.ProposedCA:input_type -> magrathea.signer.v1.ProposedCARequest
+	19, // 15: magrathea.signer.v1.SignerService.Issue:input_type -> magrathea.signer.v1.IssueRequest
+	21, // 16: magrathea.signer.v1.SignerService.NextKeys:input_type -> magrathea.signer.v1.NextKeysRequest
+	23, // 17: magrathea.signer.v1.SignerService.SyncKeys:input_type -> magrathea.signer.v1.SyncKeysRequest
+	2,  // 18: magrathea.signer.v1.SignerService.Info:output_type -> magrathea.signer.v1.InfoResponse
+	4,  // 19: magrathea.signer.v1.SignerService.Sign:output_type -> magrathea.signer.v1.SignResponse
+	6,  // 20: magrathea.signer.v1.SignerService.Handshake:output_type -> magrathea.signer.v1.HandshakeResponse
+	8,  // 21: magrathea.signer.v1.SignerService.TLSSelf:output_type -> magrathea.signer.v1.TLSSelfResponse
+	10, // 22: magrathea.signer.v1.SignerService.TLSLeaf:output_type -> magrathea.signer.v1.TLSLeafResponse
+	12, // 23: magrathea.signer.v1.SignerService.TLSCross:output_type -> magrathea.signer.v1.TLSCrossResponse
+	14, // 24: magrathea.signer.v1.SignerService.CurrentCA:output_type -> magrathea.signer.v1.CurrentCAResponse
+	16, // 25: magrathea.signer.v1.SignerService.SyncCAs:output_type -> magrathea.signer.v1.SyncCAsResponse
+	18, // 26: magrathea.signer.v1.SignerService.ProposedCA:output_type -> magrathea.signer.v1.ProposedCAResponse
+	20, // 27: magrathea.signer.v1.SignerService.Issue:output_type -> magrathea.signer.v1.IssueResponse
+	22, // 28: magrathea.signer.v1.SignerService.NextKeys:output_type -> magrathea.signer.v1.NextKeysResponse
+	24, // 29: magrathea.signer.v1.SignerService.SyncKeys:output_type -> magrathea.signer.v1.SyncKeysResponse
+	18, // [18:30] is the sub-list for method output_type
+	6,  // [6:18] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_signer_v1_signer_proto_init() }
