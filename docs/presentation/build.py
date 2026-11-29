@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-11-28"
+DATE = "2026-11-29"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 5, Phase 6 in part (releases 0.2–0.12, 0.16), security fixes 0.13–0.14, migration 0.15 – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 6 (releases 0.2–0.12, 0.16, 0.17), security fixes 0.13–0.14, migration 0.15 – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1380,6 +1380,23 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'VM tests gui (each page), token-address (a /24 with .254), upgrade-v0.15.0',
 ], size=13)
 
+s = new_slide('Debug mode, auto-restricted, Android admin: release 0.17', 'plan 29')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.17'], [
+    ['Debug mode', 'the user turns it on: scopes, at most 7 days, signed by the device key'],
+    ['Debugger', 'a role that only an owner gives; queries through the state'],
+    ['MCP', 'debug tools; only with the consent of the user of the device'],
+    ['auto-restricted', 'active at once, only mg:new-device until the promotion'],
+    ['Android admin', 'add device (QR), the devices that wait, the proposals'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Read-only',
+    'State, network, logs, metrics; never keys, tokens or traffic; no commands',
+    '!Untrusted data',
+    'The answers come from the device (ADR-0014); each query is in the audit log',
+    '!Tested',
+    'VM tests debug-mode, auto-restricted; the Go core of the app',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1389,7 +1406,7 @@ phases = [
     ("3", "More nodes", "0.6 Raft cluster, CA per node, no-quorum mode"),
     ("4", "Routing", "0.7 gateways, exit nodes; 0.8 settings; 0.9–0.9.5 unmanaged, nodes"),
     ("5", "Android", "0.10 the Android client"),
-    ("6", "Frontends", "0.11 web GUI ✓, 0.12 passkeys ✓, 0.16 GUI admin ✓; 0.17 app, debug"),
+    ("6", "Frontends", "0.11 web GUI ✓, 0.12 passkeys ✓, 0.16 GUI admin ✓, 0.17 app, debug ✓"),
     ("7", "Public + OIDC", "join link, .well-known, MCP HTTP"),
     ("8", "Other platforms", "macOS, Windows, FreeBSD, Open/NetBSD"),
     ("9", "Hardening", "TPM/HSM, external review"),
@@ -1488,7 +1505,8 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "17 ideas in ideas/ (ADR-0031)",
     "!Phases 5 and 6, security fixes (plans 28–30)",
     "All answered (124–129, 131–175); ADR-0043 to 0051. 0.15 ✓: migration of plain Nebula (166–173, plan 31). "
-    "0.16 ✓: device features (174), a token address in a lease (175), the GUI admin functions.",
+    "0.16 ✓: device features (174), a token address in a lease (175), the GUI admin functions. "
+    "0.17 ✓: Android admin (134), auto-restricted (136, 145), the debug mode (135, 143, 144, 146).",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
@@ -1507,7 +1525,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 6, security fixes", "releases 0.2 to 0.16"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 6, security fixes", "releases 0.2 to 0.17"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1521,6 +1539,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.11: the web GUI (magrathea gui); 0.12: passkeys; 0.13, 0.14: the fixes of the security review; 0.14: backup",
     "0.15: relays, stable addresses, local routes, port forwards, exit DNS, declarative join, node endpoints",
     "0.16: all admin functions in the web GUI; device features (quota, notice, grace); token address in a lease",
+    "0.17: Android admin functions; the debug mode (role debugger, consent, MCP tools); auto-restricted",
     "VM tests (e2e, resilience, cluster, …), an Android emulator, a browser",
     "Release: 11 Linux tarballs, minisign, the Android APK; NixOS module; magrathea install / up",
 ], size=12)
@@ -1531,10 +1550,11 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 3 exit test: a cluster of 3 nodes on a real network.",
     "Phase 4 exit test: an office LAN and an exit node on a real network.",
     "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
-    "0.17 (plan 29): Android admin, debug mode, auto-restricted.",
+    "Phase 6 exit test: an admin does all tasks without the CLI (0.17).",
+    "Phase 7: the join link, .well-known, OIDC, MCP over HTTP.",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
-    "Linux and Android (client); CLI, TUI, web GUI and MCP",
+    "Linux and Android (client and admin functions); CLI, TUI, web GUI and MCP",
     "No public upload of releases before the move to GitHub",
 ], size=14)
 

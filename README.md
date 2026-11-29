@@ -56,7 +56,7 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Release.** The current release is 0.16; release 0.17 is in development. The roadmap is in
+- **Release.** The current release is 0.17; the exit test of Phase 6 and then Phase 7 are next. The roadmap is in
   [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates
   the state of the server nodes automatically; an older binary refuses a newer state.
 - **Who makes it.** One maintainer, with an AI coding agent: most of the code, the tests and the documentation are
@@ -74,7 +74,9 @@ Read these facts before you decide:
   functions to move a network that was made by hand with Nebula (refer to the
   [migration guide](doc/admin/migration.md)). Release 0.16 puts all admin functions into the web GUI (refer to
   [Frontends](doc/frontends.md#the-web-gui)), and a change that needs new agents waits until most devices have
-  them (refer to [Server nodes](doc/admin/server-nodes.md#device-features)).
+  them (refer to [Server nodes](doc/admin/server-nodes.md#device-features)). Release 0.17 adds the admin functions
+  of the Android app, the debug mode (refer to [The debug mode](doc/admin/debug.md)) and the mode `auto-restricted`
+  for new devices (refer to [Devices](doc/admin/devices.md)).
 - **Nebula.** Magrathea embeds Nebula 1.12 with one patch (a firewall reload that removes a rule must also stop
   the running flows of that rule; refer to [`third_party/`](third_party/README.md)). The patch is not reported to
   the Nebula project yet.

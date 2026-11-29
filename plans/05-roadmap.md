@@ -250,6 +250,11 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   nodes, profiles and join tokens, users, client settings, revisions with rollback, rebase) and "Advanced" (server
   nodes, cluster, authentication, device features, unmanaged devices); a change with the offline root shows the CLI
   command. The VM tests `gui`, `token-address` and `upgrade-v0.15.0`. Next: release 0.17.
+- Release 0.17 (plan 29, questions 134 to 136, 143 to 146): done. The mode `auto-restricted` (the group
+  `mg:new-device`, the promotion, the expiry of pending devices), the debug mode (the session of the device, the role
+  `debugger`, the queries through the state, the CLI, the TUI, the web GUI, MCP and Android), and the admin
+  functions of the Android app (add device, the devices that wait, the proposals). The VM tests `auto-restricted`
+  and `debug-mode`. Next: the exit test of Phase 6, then Phase 7.
 - Release 0.11 (plan 29): done. `magrathea gui` (`internal/gui`): the local web server (the single-use secret, the
   cookie, the Host and Origin checks, a strict CSP), This device, the login, add device, the pages of the TUI with
   their actions, the review and step-up, the proposals, the policy edit; the VM test `gui` with headless Chromium.
