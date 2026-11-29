@@ -197,10 +197,15 @@
           }
           {
             name = "vm-test";
-            help = "run one VM test: vm-test <name> [--rebuild]";
+            help = "run one VM test: vm-test <name> [--rebuild] (also the long tests that are not in check: chaos)";
             command = ''
               test="$1"; shift
-              nix build -L ".#checks.$(nix eval --impure --raw --expr builtins.currentSystem).$test" "$@"
+              sys=$(nix eval --impure --raw --expr builtins.currentSystem)
+              attr=".#checks.$sys.$test"
+              if [ "$(nix eval ".#checks.$sys" --apply "c: c ? \"$test\"")" != true ]; then
+                attr=".#legacyPackages.$sys.slowChecks.$test" # plan 30, M-04: not part of check
+              fi
+              nix build -L "$attr" "$@"
             '';
           }
         ];

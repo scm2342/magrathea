@@ -8,6 +8,16 @@
       ...
     }:
     {
+      # Long tests that are not part of check (plan 30, M-04, question 207): the release procedure runs them every few
+      # releases (vm-test chaos).
+      legacyPackages.slowChecks = {
+        chaos = pkgs.testers.runNixOSTest (
+          import ./tests/chaos.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
+      };
       # VM tests need Linux and KVM. The Nix daemon runs them (ADR-0032).
       checks = {
         # All Go unit tests of the main module, with the vendored dependencies of the package build.

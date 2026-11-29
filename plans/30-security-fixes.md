@@ -348,11 +348,17 @@ counts all active server nodes, not only the voters). Question 207 decided the a
 - [x] M-03: long fuzz runs: the devshell command `fuzz-long [duration]` runs each fuzz target (state machine,
   restore, policy parser, manifest chain, signed request headers, signatures, Base45) for the duration (default
   1h each); not in `check`.
-- [ ] M-04: a chaos VM test (not in `check`; `vm-test chaos`): a node stops during an enrollment, a partition
+- [x] M-04: a chaos VM test (not in `check`; `vm-test chaos`): a node stops during an enrollment, a partition
   during a staged rollout of a policy, packet loss during a Raft election; the cluster converges, the devices keep
   their tunnels, the hash chain stays complete.
-- [ ] M-05: an SBOM of each release: `release sign` writes `sbom.cdx.json` (CycloneDX, the modules of the binary)
+- [x] M-05: an SBOM of each release: `release sign` writes `sbom.cdx.json` (CycloneDX, the modules of the binary)
   next to the tarballs; minisign signs it with the other files.
 - The release procedure (`release/README.md`): run `fuzz-long` and `vm-test chaos` every few releases (at least
   before a release that changes the state machine, the enrollment or the signer).
+- Done (2026-11-30). The first run of the chaos test found a bug: under packet loss, a client that did not get the
+  answer submitted an applied change set again and reported the refusal of the copy as a failure; the node now
+  answers with the state of the first submission (95f844f). Limit of the test: the moment of the death of the
+  leader in the enrollment is not certain (the join can go to another node, or end before); the result (the device
+  is enrolled, the cluster converges) is checked. The SBOM: the build information of a vendor build has no
+  `go.sum` hashes; the patched Nebula is a note on its module (`go:replace`).
 
