@@ -260,7 +260,8 @@ func (x *Revision) GetUndo() []*v1.Operation {
 
 type ListRevisionsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Limit         uint32                 `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"` // default 20
+	Limit         uint32                 `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`           // default 20
+	Operations    bool                   `protobuf:"varint,2,opt,name=operations,proto3" json:"operations,omitempty"` // also the operations and the undo operations of each revision (the details in a frontend)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -300,6 +301,13 @@ func (x *ListRevisionsRequest) GetLimit() uint32 {
 		return x.Limit
 	}
 	return 0
+}
+
+func (x *ListRevisionsRequest) GetOperations() bool {
+	if x != nil {
+		return x.Operations
+	}
+	return false
 }
 
 type ListRevisionsResponse struct {
@@ -1083,9 +1091,12 @@ const file_magrathea_api_v1_change_proto_rawDesc = "" +
 	"reversible\x18\t \x01(\bR\n" +
 	"reversible\x120\n" +
 	"\x04undo\x18\n" +
-	" \x03(\v2\x1c.magrathea.raft.v1.OperationR\x04undo\",\n" +
+	" \x03(\v2\x1c.magrathea.raft.v1.OperationR\x04undo\"L\n" +
 	"\x14ListRevisionsRequest\x12\x14\n" +
-	"\x05limit\x18\x01 \x01(\rR\x05limit\"Q\n" +
+	"\x05limit\x18\x01 \x01(\rR\x05limit\x12\x1e\n" +
+	"\n" +
+	"operations\x18\x02 \x01(\bR\n" +
+	"operations\"Q\n" +
 	"\x15ListRevisionsResponse\x128\n" +
 	"\trevisions\x18\x01 \x03(\v2\x1a.magrathea.api.v1.RevisionR\trevisions\",\n" +
 	"\x12GetRevisionRequest\x12\x16\n" +

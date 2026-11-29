@@ -712,12 +712,13 @@ func Op(m any) *raftv1.Operation {
 	panic(fmt.Sprintf("admin: no operation for %T", m))
 }
 
-// Revisions returns the newest revisions.
+// Revisions returns the newest revisions, with their operations and undo operations (the details and the roll back
+// of the frontends).
 func (c *Client) Revisions(ctx context.Context, limit uint32) ([]*apiv1.Revision, error) {
 	var resp *connect.Response[apiv1.ListRevisionsResponse]
 	err := c.change(ctx, func(s apiv1connect.ChangeServiceClient) error {
 		var err error
-		resp, err = s.ListRevisions(ctx, connect.NewRequest(&apiv1.ListRevisionsRequest{Limit: limit}))
+		resp, err = s.ListRevisions(ctx, connect.NewRequest(&apiv1.ListRevisionsRequest{Limit: limit, Operations: true}))
 		return err
 	})
 	if err != nil {

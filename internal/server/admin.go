@@ -724,7 +724,9 @@ func (c *changeService) ListRevisions(ctx context.Context, req *connect.Request[
 		if err != nil {
 			return nil, err
 		}
-		r.Operations, r.Undo = nil, nil
+		if !req.Msg.GetOperations() {
+			r.Operations, r.Undo = nil, nil
+		}
 		resp.Revisions = append(resp.Revisions, r)
 	}
 	return connect.NewResponse(resp), nil

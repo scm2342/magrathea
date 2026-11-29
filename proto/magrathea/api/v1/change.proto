@@ -38,6 +38,7 @@ message Revision {
 
 message ListRevisionsRequest {
   uint32 limit = 1; // default 20
+  bool operations = 2; // also the operations and the undo operations of each revision (the details in a frontend)
 }
 
 message ListRevisionsResponse {
