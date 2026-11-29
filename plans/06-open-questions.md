@@ -608,3 +608,9 @@ with the context.
      signer refuses a certificate that the state does not know), with a batch of design questions first; the next
      work (Phase 7) moves to 0.19. Accepted: S-02 (the upstream report stays question 130), S-07, P-01 to P-03.
      Refer to 30, "The review of 2026-11-29".
+178. ~~The design of the security release 0.18~~ (30, ADR-0052): **Decision (2026-11-29):** S-01b: the signer
+     issues only with an entitlement (the device, its name, addresses, groups and Nebula key) that a majority of the
+     voters signed; renewals need no quorum. Enrollment without quorum: the voters also sign the profile tokens and
+     the IP pool leases; the signer checks the proof of the token. S-01a: a numbered issue log that the signer signs;
+     each node reports a gap; an alert when a node issues nothing while its devices renew elsewhere. On by default
+     when all nodes have 0.18; an admin can turn it off (critical).

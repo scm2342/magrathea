@@ -249,10 +249,15 @@ connections at the end, so that no call leaves a connection on the node.
 Release 0.18 (a security release; design questions first):
 
 - [ ] S-01a: one compromised server node can issue any certificate; a comparison of the logs on the same node does
-  not help (its server process makes it). Direction: the signer numbers each certificate and signs the line of its
-  issue log; the server replicates the signed lines; the state machine of each node finds a gap in the numbers.
-- [ ] S-01b: the signer refuses a certificate for a device, a name, a group or an address that the state does not
-  have (IDEA-0004, ADR-0049); the open point: a state that the compromised server writes must not be the proof.
+  not help (its server process makes it). Decided (question 178, ADR-0052): the signer numbers each certificate and
+  signs the line of its issue log; the server replicates the signed lines; the state machine of each node reports a
+  gap in the numbers; an alert when a node issues nothing while its devices renew elsewhere.
+- [ ] S-01b: decided (question 178, ADR-0052): the signer issues only with an entitlement that a majority of the
+  voters signed (renewals without quorum); the voters also sign the profile tokens and the IP pool leases, for the
+  enrollment without quorum; on by default when all nodes have 0.18, an admin can turn it off (critical). Steps:
+  (1) the entitlements in the state and the signature round of the voters, (2) the check in the signer (with the
+  manifest chain), (3) the tokens and the leases, (4) the numbered issue log and the gap detection, (5) the switch,
+  the documentation and the VM tests (a node whose server asks for a certificate without an entitlement).
 
 Accepted (no change): S-02 (the upstream report is question 130; the documentation of the limit for unmanaged
 clients is not added now), S-07 (`update-vulndb` before each release; no CI server, ADR-0034), P-01 to P-03 (process
