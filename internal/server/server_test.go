@@ -521,6 +521,56 @@ func TestWatchConfig(t *testing.T) {
 	}
 }
 
+// TestManifestsLimit (S-04 of the review of 2026-11-29): the open GetNetworkManifests has a rate limit for each
+// source address.
+func TestManifestsLimit(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	var err error
+	n := 0
+	for ; n < 200; n++ {
+		if _, err = e.enrollClient().GetNetworkManifests(ctx, connect.NewRequest(&apiv1.GetNetworkManifestsRequest{})); err != nil {
+			break
+		}
+	}
+	if connect.CodeOf(err) != connect.CodeResourceExhausted || n < 50 {
+		t.Fatalf("after %d calls: %v; want a rate limit after the burst", n, err)
+	}
+}
+
+// TestWatchConfigLimit (S-04 of the review of 2026-11-29): a device has at most 2 parallel long-polls; a third one
+// ends the oldest (an answer without a configuration, as after MaxWait), the others continue.
+func TestWatchConfigLimit(t *testing.T) {
+	e := newEnv(t, 3*time.Second)
+	a := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	first, err := a.client.WatchConfig(ctx, connect.NewRequest(&apiv1.WatchConfigRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	idle := &apiv1.WatchConfigRequest{KnownHash: first.Msg.GetConfig().GetConfigHash(), KnownManifestVersion: 1}
+	ended := make([]chan time.Duration, 3)
+	start := time.Now()
+	for i := range ended {
+		ended[i] = make(chan time.Duration, 1)
+		go func() {
+			if _, err := a.client.WatchConfig(ctx, connect.NewRequest(idle)); err != nil {
+				t.Errorf("long-poll %d: %v", i, err)
+			}
+			ended[i] <- time.Since(start)
+		}()
+		time.Sleep(300 * time.Millisecond) // the order of the long-polls
+	}
+	if d := <-ended[0]; d > 1500*time.Millisecond {
+		t.Errorf("the oldest long-poll ended after %v; want at the start of the third (0.6 s)", d)
+	}
+	for i := 1; i < 3; i++ {
+		if d := <-ended[i]; d < 2500*time.Millisecond {
+			t.Errorf("long-poll %d ended after %v; want after MaxWait", i, d)
+		}
+	}
+}
+
 func TestDeviceStates(t *testing.T) {
 	e := newEnv(t, 300*time.Millisecond)
 	owner := e.enroll(e.net.OwnerToken, "laptop")

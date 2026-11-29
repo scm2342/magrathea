@@ -67,6 +67,7 @@ type Mux struct {
 	attest  chan net.Conn
 	fresh   chan net.Conn
 	http    *chanListener
+	limits  *sourceLimits // S-04: connections and handshakes of each source address
 }
 
 // Listen wraps l with TLS. cfg is the TLS configuration of the API; Listen adds the ALPN protocols and asks for a
@@ -75,7 +76,9 @@ func Listen(l net.Listener, cfg *tls.Config, peers Peers, log *slog.Logger) *Mux
 	cfg = cfg.Clone()
 	cfg.NextProtos = []string{ALPNRaft, ALPNForward, ALPNAttest, ALPNFresh, "h2", "http/1.1"}
 	cfg.ClientAuth = tls.RequestClientCert
-	m := &Mux{ln: tls.NewListener(l, cfg), peers: peers, log: log, raft: make(chan net.Conn, 16),
+	lim := newSourceLimits()
+	m := &Mux{ln: tls.NewListener(&limitedListener{Listener: l, s: lim}, cfg), limits: lim, peers: peers, log: log,
+		raft:    make(chan net.Conn, 16),
 		forward: make(chan net.Conn, 16), attest: make(chan net.Conn, 16), fresh: make(chan net.Conn, 16),
 		http: &chanListener{ch: make(chan net.Conn, 64), addr: l.Addr(), closed: make(chan struct{})}}
 	go m.serve()
@@ -114,8 +117,15 @@ func (m *Mux) serve() {
 }
 
 func (m *Mux) route(c *tls.Conn) {
+	done, ok := m.limits.handshake(sourceOf(c.RemoteAddr()))
+	if !ok {
+		c.Close() // S-04: too many handshakes in progress of this source, or of all sources
+		return
+	}
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-	if err := c.Handshake(); err != nil {
+	err := c.Handshake()
+	done()
+	if err != nil {
 		c.Close()
 		return
 	}

@@ -55,6 +55,7 @@ type limiters struct {
 	loginUser, loginSource, enrollSource *ratelimit.Backoff
 	enroll, token, renew, report         *ratelimit.Bucket
 	debugSession, debugQuery             *ratelimit.Bucket // release 0.17: for each device, for each debugger
+	manifests                            *ratelimit.Bucket // the open GetNetworkManifests, for each source (S-04)
 	argon2                               ratelimit.Sem
 }
 
@@ -71,7 +72,10 @@ func newLimiters(l Limits) *limiters {
 		// The debug sessions of a device: the values of the renewal; the queries of a debugger: those of a token.
 		debugSession: &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},
 		debugQuery:   &ratelimit.Bucket{Burst: l.TokenBurst, Every: l.TokenEvery},
-		argon2:       ratelimit.NewSem(l.Argon2Parallel),
+		// The open manifest chain (S-04 of the review of 2026-11-29): more than the enrollment, because the devices
+		// behind one NAT ask for it after a restore (the rediscovery of the agents).
+		manifests: &ratelimit.Bucket{Burst: 60, Every: time.Second},
+		argon2:    ratelimit.NewSem(l.Argon2Parallel),
 	}
 }
 

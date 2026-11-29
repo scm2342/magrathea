@@ -13,6 +13,18 @@ The design is in [plan 12](../../plans/12-monitoring.md).
 The metrics of the node can require a bearer token (`magrathea server run -metrics-token-file <file>`). The logs
 are JSON on stderr (journald); use `-log-format text` and `-log-level debug` for more detail.
 
+## Limits of the API
+
+The API port of a server node has limits against an overload (release 0.17.1). `magrathea_rate_limited_total`
+counts the refused requests by the limit (for example `login`, `enroll`, `renew`, `manifests`):
+
+- At most 256 open connections and 16 TLS handshakes in progress of one source address, and 1024 handshakes in
+  progress of all sources. A connection over the limit closes at once. Many devices behind one NAT share one
+  address: the Android app, for example, reaches the nodes on their public endpoints.
+- At most 2 parallel long-polls of one device; a third one ends the oldest.
+- The manifest chain (open, without a signature): 60 requests of one address at once, then one each second.
+- Logins: increasing delays for each user and each source address after 3 failures; no lockout.
+
 ## The telemetry of all server nodes
 
 `magrathea monitor` shows the telemetry of all server nodes on your device, through your session (the roles

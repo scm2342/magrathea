@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -25,6 +26,8 @@ func (a *agentService) WatchConfig(ctx context.Context, req *connect.Request[api
 	id := deviceFrom(ctx).id
 	timer := time.NewTimer(s.cfg.MaxWait)
 	defer timer.Stop()
+	newer, done := s.polls.begin(id) // S-04: at most maxPollsPerDevice long-polls of a device
+	defer done()
 	for {
 		changed := s.cfg.Raft.Changed() // before the read: no change is lost
 		snap, err := s.config(ctx)
@@ -55,6 +58,9 @@ func (a *agentService) WatchConfig(ctx context.Context, req *connect.Request[api
 		}
 		select {
 		case <-changed:
+		case <-newer: // a newer long-poll of the device ends this one (as after MaxWait)
+			resp.ServerTimeMs = s.cfg.Now().UnixMilli()
+			return connect.NewResponse(resp), nil
 		case <-timer.C:
 			resp.ServerTimeMs = s.cfg.Now().UnixMilli() // the time of the answer (plans/08: clock check)
 			return connect.NewResponse(resp), nil
@@ -245,4 +251,43 @@ func (s *Server) recordPosture(ctx context.Context, device string, posture []byt
 	}
 	s.kickLogs()
 	return nil
+}
+
+// maxPollsPerDevice is the number of parallel WatchConfig long-polls of one device (S-04 of the review of
+// 2026-11-29): an agent has one; two leave room for a restart, whose old request can still wait.
+const maxPollsPerDevice = 2
+
+// polls are the running long-polls of each device, the oldest first.
+type polls struct {
+	mu sync.Mutex
+	m  map[string][]chan struct{}
+}
+
+// begin registers a long-poll of the device. newer closes when a newer long-poll ends this one; done removes it.
+func (p *polls) begin(device string) (newer <-chan struct{}, done func()) {
+	ch := make(chan struct{})
+	p.mu.Lock()
+	if p.m == nil {
+		p.m = map[string][]chan struct{}{}
+	}
+	list := append(p.m[device], ch)
+	for len(list) > maxPollsPerDevice {
+		close(list[0])
+		list = list[1:]
+	}
+	p.m[device] = list
+	p.mu.Unlock()
+	return ch, func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		l := p.m[device]
+		if i := slices.Index(l, ch); i >= 0 {
+			l = slices.Delete(l, i, i+1)
+		}
+		if len(l) == 0 {
+			delete(p.m, device)
+		} else {
+			p.m[device] = l
+		}
+	}
 }
