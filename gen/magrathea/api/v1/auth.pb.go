@@ -882,8 +882,11 @@ type WhoAmIResponse struct {
 	// devices.restricted_for_users (release 0.17, question 145): "add device" of a user without a role makes an
 	// auto-restricted device instead of approval.
 	RestrictedForUsers bool `protobuf:"varint,13,opt,name=restricted_for_users,json=restrictedForUsers,proto3" json:"restricted_for_users,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The step-up for each change set is off, and the network has two or more active owners and admins (S-03 of the
+	// review of 2026-11-29): the recommended setup is on (refer to doc/admin/users.md).
+	RecommendEachChange bool `protobuf:"varint,14,opt,name=recommend_each_change,json=recommendEachChange,proto3" json:"recommend_each_change,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *WhoAmIResponse) Reset() {
@@ -1007,6 +1010,13 @@ func (x *WhoAmIResponse) GetRestrictedForUsers() bool {
 	return false
 }
 
+func (x *WhoAmIResponse) GetRecommendEachChange() bool {
+	if x != nil {
+		return x.RecommendEachChange
+	}
+	return false
+}
+
 var File_magrathea_api_v1_auth_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_auth_proto_rawDesc = "" +
@@ -1060,7 +1070,7 @@ const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	"\x16totp_confirmation_code\x18\x02 \x01(\tR\x14totpConfirmationCode\x12U\n" +
 	"\x15webauthn_registration\x18\x03 \x01(\v2 .magrathea.api.v1.WebAuthnResultR\x14webauthnRegistration\"\x1a\n" +
 	"\x18SetOwnCredentialResponse\"\x0f\n" +
-	"\rWhoAmIRequest\"\xf6\x03\n" +
+	"\rWhoAmIRequest\"\xaa\x04\n" +
 	"\x0eWhoAmIResponse\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12\x14\n" +
@@ -1075,7 +1085,8 @@ const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	" \x01(\tR\x0estepUpCritical\x129\n" +
 	"\x19recommend_passkey_step_up\x18\v \x01(\bR\x16recommendPasskeyStepUp\x12-\n" +
 	"\x13step_up_each_change\x18\f \x01(\bR\x10stepUpEachChange\x120\n" +
-	"\x14restricted_for_users\x18\r \x01(\bR\x12restrictedForUsers2\xe7\x05\n" +
+	"\x14restricted_for_users\x18\r \x01(\bR\x12restrictedForUsers\x122\n" +
+	"\x15recommend_each_change\x18\x0e \x01(\bR\x13recommendEachChange2\xe7\x05\n" +
 	"\vAuthService\x12i\n" +
 	"\x10GetCredentialKey\x12).magrathea.api.v1.GetCredentialKeyRequest\x1a*.magrathea.api.v1.GetCredentialKeyResponse\x12H\n" +
 	"\x05Login\x12\x1e.magrathea.api.v1.LoginRequest\x1a\x1f.magrathea.api.v1.LoginResponse\x12K\n" +

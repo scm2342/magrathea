@@ -584,15 +584,18 @@ func (a *authService) authSettings(ctx context.Context, networkID string, resp *
 		return err
 	}
 	resp.AuthMethods = methods
-	var lack int
+	var lack, admins int
 	if err := a.s.cfg.State.QueryRowContext(ctx, `SELECT step_up_critical, step_up_each_change, restricted_for_users, (SELECT count(*) FROM users u
 		WHERE u.network_id = n.id
 		AND u.state = 'active' AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role IN ('owner', 'admin'))
-		AND NOT EXISTS (SELECT 1 FROM credentials c WHERE c.user_id = u.id AND c.type = 'webauthn'))
+		AND NOT EXISTS (SELECT 1 FROM credentials c WHERE c.user_id = u.id AND c.type = 'webauthn')),
+		(SELECT count(*) FROM users u WHERE u.network_id = n.id AND u.state = 'active'
+			AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role IN ('owner', 'admin')))
 		FROM networks n WHERE n.id = ?`, networkID).Scan(&resp.StepUpCritical, &resp.StepUpEachChange, &resp.RestrictedForUsers,
-		&lack); err != nil {
+		&lack, &admins); err != nil {
 		return err
 	}
+	resp.RecommendEachChange = !resp.StepUpEachChange && admins >= 2 // S-03 of the review of 2026-11-29
 	resp.RecommendPasskeyStepUp = resp.StepUpCritical == "any" && lack == 0 && slices.Contains(methods, "webauthn")
 	return nil
 }

@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -36,5 +37,43 @@ func TestStepUpEachChange(t *testing.T) {
 	}
 	if _, err := c.Submit(ctx, group("b")); err != nil || asked != 1 {
 		t.Fatalf("with the step-up for the change set: %v (asked %d)", err, asked)
+	}
+}
+
+// TestRecommendEachChange (S-03 of the review of 2026-11-29): with two or more active owners and admins and without
+// the step-up for each change set, WhoAmI recommends it; with one admin, or with the setting on, it does not.
+func TestRecommendEachChange(t *testing.T) {
+	alice := owner(t)
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	if who, err := alice.WhoAmI(ctx); err != nil || who.GetRecommendEachChange() {
+		t.Fatalf("one admin: %v %v", who.GetRecommendEachChange(), err)
+	}
+	bob, _ := invite(t, alice, "bob")
+	uid, err := alice.UserID(ctx, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := alice.Submit(ctx, Op(&raftv1.SetUserRoles{UserId: uid, Roles: []string{"admin"}})); err != nil {
+		t.Fatal(err)
+	}
+	setupLogin(t, bob, "bob")
+	if who, err := alice.WhoAmI(ctx); err != nil || !who.GetRecommendEachChange() {
+		t.Fatalf("two admins: %v %v", who.GetRecommendEachChange(), err)
+	}
+	alice.ChangeStepUp = func(context.Context) (string, string, error) {
+		return "a long password for alice", freshCode(t, alice), nil
+	}
+	// Two admins: the change needs the approval of bob.
+	_, err = alice.Submit(ctx, Op(&raftv1.SetStepUpEachChange{Enabled: true}))
+	var pe *ProposedError
+	if !errors.As(err, &pe) {
+		t.Fatalf("on: %v, want a proposal", err)
+	}
+	if _, err := bob.Decide(ctx, pe.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if who, _ := alice.WhoAmI(ctx); who.GetRecommendEachChange() {
+		t.Fatal("the setting is on: no recommendation")
 	}
 }

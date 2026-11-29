@@ -8,6 +8,9 @@
 <code>magrathea admin auth methods password totp recovery webauthn</code></p>{{end}}
 {{if .Recommend}}<p class="notice">Each owner and admin has a passkey. Critical changes can then need a step-up with a
 passkey: <code>magrathea admin auth step-up-critical webauthn</code> (a critical change).</p>{{end}}
+{{if .EachChange}}<p class="notice">This network has two or more owners and admins. The recommended setup: a step-up for
+each change set (Advanced, Authentication), passkeys with the step-up policy webauthn-high, and the approval of a second
+admin. Refer to the guide for admins, "Users and authentication".</p>{{end}}
 {{if eq .Policy "webauthn"}}<p class="dim">Critical changes need a step-up with a passkey.</p>{{end}}
 <p class="dim">A passkey (a security key, or the passkey of a password manager) with a PIN or a fingerprint is a
 login alone, and a step-up. The password and TOTP stay as the fallback.</p>

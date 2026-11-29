@@ -120,4 +120,7 @@ message WhoAmIResponse {
   // devices.restricted_for_users (release 0.17, question 145): "add device" of a user without a role makes an
   // auto-restricted device instead of approval.
   bool restricted_for_users = 13;
+  // The step-up for each change set is off, and the network has two or more active owners and admins (S-03 of the
+  // review of 2026-11-29): the recommended setup is on (refer to doc/admin/users.md).
+  bool recommend_each_change = 14;
 }

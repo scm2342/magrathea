@@ -196,6 +196,7 @@ func (s *Server) webauthnFinish(w http.ResponseWriter, r *http.Request) {
 type accountView struct {
 	Off         bool // passkeys are off in the network (auth.methods)
 	Recommend   bool // owner or admin: the step-up policy webauthn is possible (question 133)
+	EachChange  bool // owner or admin: two or more admins, and no step-up for each change set (S-03)
 	Policy      string
 	StepUp      bool // the step-up of the session is valid
 	StepUpUntil string
@@ -214,6 +215,9 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 		Recommend: d.Who.GetRecommendPasskeyStepUp() && slices.ContainsFunc(d.Who.GetRoles(), func(r string) bool {
 			return r == "owner" || r == "admin"
 		})}
+	v.EachChange = d.Who.GetRecommendEachChange() && slices.ContainsFunc(d.Who.GetRoles(), func(r string) bool {
+		return r == "owner" || r == "admin"
+	})
 	now := s.o.Now()
 	if until := time.UnixMilli(d.Who.GetSession().GetStepUpUntilMs()); until.After(now.Add(30 * time.Second)) {
 		v.StepUp, v.StepUpUntil = true, until.Local().Format("15:04")

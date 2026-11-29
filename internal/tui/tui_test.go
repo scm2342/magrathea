@@ -772,6 +772,16 @@ func TestBadgeRecommendation(t *testing.T) {
 	wantScreen(t, m, "● promote node n3")
 }
 
+// TestRecommendEachChange (S-03 of the review of 2026-11-29): an admin sees the recommendation of the step-up for each
+// change set on This device.
+func TestRecommendEachChange(t *testing.T) {
+	f := adminFake(t)
+	f.who.RecommendEachChange = true
+	m := loggedIn(t, f)
+	keys(t, m, "1")
+	wantScreen(t, m, "Two or more owners and admins")
+}
+
 // TestExitNode (plans/24, question 104): the view This device shows the exit node; x selects the next one: the
 // default, the offered exit nodes, off.
 func TestExitNode(t *testing.T) {
