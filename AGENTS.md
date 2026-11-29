@@ -101,7 +101,8 @@ plan 30), then Phase 7 (plan 32, releases 0.21 to 0.24).
   `check` (all checks; at most 6 builds at once, `MAGRATHEA_CHECK_JOBS`; the log in `.cache/check/`),
   `check-status` (the progress of the running or last check: the running, finished and failed builds),
   `check-remote` (all checks on nixbuild.net, `plans/14-testing.md`), `vm-test <name>` (one VM test),
-  `fuzz-long [duration]` (each fuzz target for a long time, default 1h; not in `check`: every few releases),
+  `fuzz-long [duration]` (each fuzz target for a long time, default 1h; not in `check`: the user runs it and
+  `vm-test chaos` every few releases; agents do not run them),
   `gen-proto`
   (code in `gen/` from `proto/`),
   `update-vendor-hash` (`vendorHash` and the hash of the Go modules of the Android core; after each change of
