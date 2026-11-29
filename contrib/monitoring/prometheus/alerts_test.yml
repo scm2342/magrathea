@@ -9,6 +9,12 @@ tests:
         values: '1 0 0 0 0'
       - series: 'magrathea_raft_quorum{node="n2"}'
         values: '1 0 0 0 0'
+      - series: 'magrathea_issue_log_last_line_seconds{node="n1",issuer="nod_a"}'
+        values: '90000+60x200'
+      - series: 'magrathea_issue_log_last_line_seconds{node="n1",issuer="nod_b"}'
+        values: '60x200'
+      - series: 'magrathea_issue_log_last_line_seconds{node="n2",issuer="nod_a"}'
+        values: '90000+60x200'
       - series: 'magrathea_issue_anomalies{node="n1"}'
         values: '0 0 2 2 2'
       - series: 'magrathea_fleet_min_validity_budget_ratio{node="n1"}'
@@ -28,6 +34,15 @@ tests:
       - series: 'magrathea_audit_exported_total{node="n1",sink="syslog tls://siem:6514",result="ok"}'
         values: '5+1x20 25x40'
     alert_rule_test:
+      # S-01a: one alert for the silent issuer (not one for each node that reports it), after an hour.
+      - eval_time: 30m
+        alertname: MagratheaIssueLogSilent
+      - eval_time: 70m
+        alertname: MagratheaIssueLogSilent
+        exp_alerts:
+          - exp_labels: {severity: warning, issuer: nod_a}
+            exp_annotations:
+              summary: "nod_a sent no line of its issue log for 1d 2h 10m 0s, while other nodes issue certificates: examine the node (its devices may only use other nodes)."
       # F11 of plan 30: a warning six months before the end of a CA (plan 08 rotates it then), critical in the last
       # month.
       - eval_time: 1m

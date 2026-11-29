@@ -288,6 +288,22 @@ Each node checks the certificates of the other nodes: their groups and lifetimes
 certificates that it sees in its tunnels against the issue logs. A difference shows in `node list` as
 "Certificate anomaly". Examine the node that issued the certificate.
 
+From release 0.18 (S-01a, ADR-0052), the signer gives each certificate the next number and signs the line of its
+issue log with the node key. The server process can not make or change such a line. The cluster reports these
+anomalies:
+
+- A missing number: the signer issued a certificate that the issue log of the server does not have. Two
+  certificates at the same time can come in the other sequence: a missing number becomes an anomaly only when a line
+  that is 10 minutes newer (by the clock of the signer) came. The late line resolves the anomaly. A crash of the
+  server between the issue and its log also gives a missing number.
+- A number that came before (for example, a signer that a backup restored), a line that is not correct, and a
+  certificate without a line from a node that sent lines.
+
+A node can keep back its newest lines: this is not a gap that the cluster can see. The metric
+`magrathea_issue_log_last_line_seconds{issuer}` shows the time since the newest line of each node, and the alert
+`MagratheaIssueLogSilent` fires when a node sends no line for a day while other nodes issue certificates. A node
+that the devices do not use also sends few lines (its own certificate: each 7.5 days).
+
 ## Backup
 
 From release 0.14 (ADR-0046), an owner can make an encrypted backup of the replicated state. First set the age

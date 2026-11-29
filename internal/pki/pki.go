@@ -130,6 +130,8 @@ type Proof struct {
 	Queued            *raftv1.EnrollDevice
 	TokenEntitlements []*signv1.Signed
 	LeaseEntitlements []*signv1.Signed
+	// Line is an output: the numbered line of the issue log of the signer (S-01a), set by the client of the signer.
+	Line *signv1.Signed
 }
 
 // Issue signs a host certificate with the times from now. It refuses a certificate that would expire after the

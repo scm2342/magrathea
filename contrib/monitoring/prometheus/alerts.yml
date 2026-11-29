@@ -84,6 +84,16 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "{{ $value }} certificates differ from the issue logs or the state (magrathea admin node list): examine the issuing node."
+      # S-01a (release 0.18): a node does not send its numbered issue log for a day, while another node issued in the
+      # last hour. The tail of a log can not be proven: a compromised node can issue and keep the lines back.
+      - alert: MagratheaIssueLogSilent
+        expr: |
+          max by (issuer) (magrathea_issue_log_last_line_seconds) > 24 * 3600
+            and on () (min(magrathea_issue_log_last_line_seconds) < 3600)
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.issuer }} sent no line of its issue log for {{ $value | humanizeDuration }}, while other nodes issue certificates: examine the node (its devices may only use other nodes)."
       - alert: MagratheaLocalRevocationOpen
         expr: magrathea_local_revocations_open > 0
         for: 1h

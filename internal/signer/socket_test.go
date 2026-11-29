@@ -8,6 +8,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"google.golang.org/protobuf/proto"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -153,6 +155,33 @@ func TestSocket(t *testing.T) {
 	}
 	if _, err := cur.Issue(req, now); err != nil {
 		t.Fatalf("with the entitlement of 2 of 3 voters: %v", err)
+	}
+	// S-01a: the numbered line of the issue log, signed by the node key. The same certificate as the first (the same
+	// second): the same line, number 1; the refused request did not take a number. Another certificate: number 2. The
+	// socket does not sign such a line.
+	seq := func() uint64 {
+		t.Helper()
+		line := &raftv1.IssueLine{}
+		if req.Proof.Line == nil || proto.Unmarshal(req.Proof.Line.GetBody(), line) != nil {
+			t.Fatalf("the issue line: %v", req.Proof.Line)
+		}
+		return line.GetSeq()
+	}
+	if n := seq(); n != 1 {
+		t.Errorf("the line of the same certificate: %d", n)
+	}
+	if _, err := cur.Issue(req, now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if n := seq(); n != 2 {
+		t.Errorf("the line of another certificate: %d", n)
+	}
+	if err := sign.VerifyAll(sign.PurposeIssueLog, req.Proof.Line, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519,
+		Key: local.NodePublic()}); err != nil {
+		t.Errorf("the signature of the line: %v", err)
+	}
+	if _, err := c.Node().Sign(sign.Message(sign.PurposeIssueLog, []byte("x"))); err == nil {
+		t.Error("the socket signed an issue line")
 	}
 	// The next keys of a rotation.
 	n, v, err := c.NextKeys(true)

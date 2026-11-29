@@ -151,3 +151,89 @@ func TestIssueAnomalies(t *testing.T) {
 		t.Errorf("not resolved after the log: %v %v", resolved, err)
 	}
 }
+
+// TestIssueLog (S-01a, release 0.18): the numbered lines of the signer, behind the gate. A missing number is an
+// anomaly after IssueLogGrace (of the time of the lines), and the late line resolves it; two lines in the other
+// sequence are not an anomaly. A line of another certificate or key, a number that came before, and a certificate
+// without a line after lines are anomalies of the certificate.
+func TestIssueLog(t *testing.T) {
+	n := newAdminNet(t)
+	node := n.nodeID()
+	t0 := int64(1_800_000_000_000)
+	line := func(by sign.Signer, b byte, seq uint64, ms int64) *raftv1.IssuedCert {
+		c := &raftv1.IssuedCert{Fingerprint: bytes.Repeat([]byte{b}, 32), NodeId: node, Kind: "operational", NotBeforeMs: 1,
+			NotAfterMs: ms + 1000}
+		if by != nil {
+			var err error
+			if c.Line, err = sign.SignMessage(sign.PurposeIssueLog, &raftv1.IssueLine{Seq: seq, Fingerprint: c.GetFingerprint(),
+				TimeMs: ms, NotAfterMs: c.GetNotAfterMs()}, by); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return c
+	}
+	open := func() []string {
+		var out []string
+		rows, err := n.db.Query(`SELECT reason FROM issue_anomalies WHERE resolved_index IS NULL ORDER BY reason`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var r string
+			_ = rows.Scan(&r)
+			out = append(out, r)
+		}
+		return out
+	}
+	want := func(step string, parts ...string) {
+		t.Helper()
+		got := open()
+		if len(got) != len(parts) {
+			t.Fatalf("%s: anomalies %q, want %q", step, got, parts)
+		}
+		for i, p := range parts {
+			if !strings.Contains(got[i], p) {
+				t.Errorf("%s: anomaly %q, want %q", step, got[i], p)
+			}
+		}
+	}
+	// The gate is closed: a node of 0.17. The line is not checked.
+	mustApply(t, n.apply(n.report(n.f.node, node, &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.17.0",
+		Features: []string{"op/1"}})))
+	mustApply(t, n.apply(n.issued(n.f.node, line(n.f.node, 1, 1, t0))))
+	if c := count(t, n.db, "issue_log_nodes"); c != 0 {
+		t.Fatalf("before the gate: %d nodes", c)
+	}
+	mustApply(t, n.apply(n.report(n.f.node, node, &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.18.0",
+		Features: Features()})))
+
+	mustApply(t, n.apply(n.issued(n.f.node, line(n.f.node, 2, 2, t0), line(n.f.node, 3, 3, t0))))
+	// 5 before 4 (two certificates at the same time): no anomaly.
+	mustApply(t, n.apply(n.issued(n.f.node, line(n.f.node, 5, 5, t0+1000))))
+	mustApply(t, n.apply(n.issued(n.f.node, line(n.f.node, 4, 4, t0+1000))))
+	want("the other sequence")
+	// 6 and 7 do not come; 8 waits for them until a line after IssueLogGrace.
+	mustApply(t, n.apply(n.issued(n.f.node, line(n.f.node, 8, 8, t0+2000))))
+	mustApply(t, n.apply(n.issued(n.f.node, line(n.f.node, 9, 9, t0+3000))))
+	want("in the grace time")
+	mustApply(t, n.apply(n.issued(n.f.node, line(n.f.node, 10, 10, t0+2000+IssueLogGrace.Milliseconds()))))
+	want("a gap", "misses the lines 6 to 7")
+	mustApply(t, n.apply(n.issued(n.f.node, line(n.f.node, 6, 6, t0+1500))))
+	want("one of two late lines", "misses the lines 6 to 7")
+	mustApply(t, n.apply(n.issued(n.f.node, line(n.f.node, 7, 7, t0+1500))))
+	want("the late lines")
+
+	// Anomalies of the certificate.
+	other, _, _ := sign.GenerateEd25519()
+	wrong := line(n.f.node, 21, 11, t0+5000)
+	wrong.Fingerprint = bytes.Repeat([]byte{22}, 32)
+	mustApply(t, n.apply(n.issued(n.f.node, wrong, line(other, 23, 11, t0+5000), line(n.f.node, 24, 3, t0+5000),
+		line(nil, 25, 0, t0+5000))))
+	want("the certificates", "no numbered line", "the number 3 of the line came before", "does not verify",
+		"the numbered line is of another certificate")
+	var next int64
+	if err := n.db.QueryRow(`SELECT next_seq FROM issue_log_nodes WHERE node_id = ?`, node).Scan(&next); err != nil || next != 11 {
+		t.Errorf("the next number %d %v", next, err)
+	}
+}

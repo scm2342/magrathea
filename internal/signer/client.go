@@ -182,6 +182,9 @@ func (i issuer) Issue(req pki.HostCertRequest, now time.Time) (cert.Certificate,
 	if err != nil {
 		return nil, err
 	}
+	if req.Proof != nil {
+		req.Proof.Line = res.Msg.GetLine() // S-01a: the numbered line for the replicated issue log
+	}
 	c, _, err := cert.UnmarshalCertificateFromPEM(res.Msg.GetCertificate())
 	return c, err
 }

@@ -248,7 +248,7 @@ connections at the end, so that no call leaves a connection on the node.
 
 Release 0.18 (a security release; design questions first):
 
-- [ ] S-01a: one compromised server node can issue any certificate; a comparison of the logs on the same node does
+- [x] S-01a: one compromised server node can issue any certificate; a comparison of the logs on the same node does
   not help (its server process makes it). Decided (question 178, ADR-0052): the signer numbers each certificate and
   signs the line of its issue log; the server replicates the signed lines; the state machine of each node reports a
   gap in the numbers; an alert when a node issues nothing while its devices renew elsewhere.
@@ -304,6 +304,17 @@ Release 0.18 (a security release; design questions first):
   in the manifest) and the address in it; the name `<device>.<zone>` and the groups of the token. A compromised node
   can thus enroll only a device that knows a valid token, with the groups of its profile. Done: step 3 (the kinds
   `token` and `lease`, the round signs them, the proof of a queued device, the check in the guard).
+  Step 4 (technical defaults, decided by the agent, 2026-11-29): the signer counts in `issued.seq` in its directory;
+  each line (`IssueLine`: the number, the fingerprint, the time and the end of the certificate) is signed with the
+  node key, purpose `issue-log` (not a purpose of the socket: the server can not sign one). A renewal in the same
+  second gives the same certificate and the same line. The server replicates the line with the certificate
+  (`IssuedCert.line`). The state machine (gate `check/issue-log`, state migration 35) verifies the line with the key
+  of the node (or the key of its last line, after a rotation), and keeps for each node the next number, the lines
+  after a missing number, and the missing ranges. A missing number becomes an anomaly when a line that is
+  `IssueLogGrace` (10 minutes, by the clock of the signer) newer comes; a late line resolves it. A wrong line, a
+  number that came before, and a certificate without a line after lines are anomalies of the certificate. The tail
+  can not be proven: the metric `magrathea_issue_log_last_line_seconds{issuer}` and the alert
+  `MagratheaIssueLogSilent` (no line for a day, while another node issued in the last hour). Done: step 4.
 
 Accepted (no change): S-02 (the upstream report is question 130; the documentation of the limit for unmanaged
 clients is not added now), S-07 (`update-vulndb` before each release; no CI server, ADR-0034), P-01 to P-03 (process

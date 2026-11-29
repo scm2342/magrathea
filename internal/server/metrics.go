@@ -157,6 +157,11 @@ var (
 		"Age of the oldest change set that waits for an approval or for signatures (0: none).", nil, nil)
 	anomalyDesc = prometheus.NewDesc("magrathea_issue_anomalies",
 		"Unresolved differences between the issue logs and the state (plans/02, question 99).", nil, nil)
+	issueLineAgeDesc = prometheus.NewDesc("magrathea_issue_log_last_line_seconds",
+		"Seconds since the newest numbered line of the issue log of each node (S-01a, by the clock of its signer). A node "+
+			"that issues certificates and does not send its log has a high value.", []string{"issuer"}, nil)
+	issueLineWaitingDesc = prometheus.NewDesc("magrathea_issue_log_waiting_lines",
+		"Numbered lines of each node after a missing number, in the grace time of the missing number (S-01a).", []string{"issuer"}, nil)
 	stalenessDesc = prometheus.NewDesc("magrathea_replica_staleness_seconds",
 		"Seconds since the state of this node was confirmed current (plans/08 G3).", nil, nil)
 	auditAgeDesc = prometheus.NewDesc("magrathea_audit_log_oldest_unreplicated_seconds",
@@ -173,6 +178,8 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- auditAgeDesc
 	ch <- stalenessDesc
 	ch <- anomalyDesc
+	ch <- issueLineAgeDesc
+	ch <- issueLineWaitingDesc
 	ch <- fleetValidityDesc
 	ch <- leaseFreeDesc
 	ch <- oldestProposalDesc
@@ -200,6 +207,20 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 	var anomalies float64
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM issue_anomalies WHERE resolved_index IS NULL`).Scan(&anomalies); err == nil {
 		ch <- prometheus.MustNewConstMetric(anomalyDesc, prometheus.GaugeValue, anomalies)
+	}
+	if rows, err := s.cfg.State.QueryContext(ctx, `SELECT l.node_id, l.last_time_ms, (SELECT count(*) FROM issue_log_ahead a
+			WHERE a.node_id = l.node_id) FROM issue_log_nodes l`); err == nil {
+		for rows.Next() {
+			var node string
+			var last int64
+			var waiting float64
+			if rows.Scan(&node, &last, &waiting) == nil {
+				ch <- prometheus.MustNewConstMetric(issueLineAgeDesc, prometheus.GaugeValue,
+					s.cfg.Now().Sub(time.UnixMilli(last)).Seconds(), node)
+				ch <- prometheus.MustNewConstMetric(issueLineWaitingDesc, prometheus.GaugeValue, waiting, node)
+			}
+		}
+		_ = rows.Close()
 	}
 	counts := map[string]float64{}
 	for st := range stateOf {

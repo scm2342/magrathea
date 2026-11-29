@@ -146,6 +146,7 @@ message IssueRequest {
 
 message IssueResponse {
   bytes certificate = 1; // Nebula PEM
+  magrathea.sign.v1.Signed line = 2; // the numbered line of the issue log (S-01a), signed by the node key
 }
 
 message NextKeysRequest {

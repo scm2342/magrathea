@@ -6,7 +6,7 @@ The design is in [plan 12](../../plans/12-monitoring.md).
 
 | Endpoint | Default | Content |
 |----------|---------|---------|
-| node `/metrics` | `127.0.0.1:9464` | Raft, certificates, enrollments, renewals, logins, rate limits, audit log, device features (`magrathea_device_feature_lacking`, `magrathea_device_feature_deadline_seconds`; [Server nodes](server-nodes.md#device-features)) |
+| node `/metrics` | `127.0.0.1:9464` | Raft, certificates, enrollments, renewals, logins, rate limits, audit log, device features (`magrathea_device_feature_lacking`, `magrathea_device_feature_deadline_seconds`; [Server nodes](server-nodes.md#device-features)), the numbered issue logs (`magrathea_issue_log_last_line_seconds`, `magrathea_issue_log_waiting_lines`; [Certificate checks](server-nodes.md#certificate-checks)) |
 | agent `/metrics` | `127.0.0.1:9465` | certificate expiry, renewals, rollbacks, configuration version |
 | `/healthz`, `/readyz` | on both, and on the API port of the node | liveness and readiness |
 

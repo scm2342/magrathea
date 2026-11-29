@@ -86,8 +86,17 @@ func applyRecordIssuedCerts(ctx context.Context, a *apply) error {
 				return err
 			}
 		}
-		// The comparison with the state (question 99), and a report of a node that saw it before the log.
-		if err := recordAnomaly(ctx, a, net.id, c); err != nil {
+		// The numbered line of the signer (S-01a), the comparison with the state (question 99), and a report of a
+		// node that saw it before the log.
+		var extra []string
+		if on, err := gateOpen(ctx, a, featureIssueLog); err != nil {
+			return err
+		} else if on {
+			if extra, err = recordLine(ctx, a, net.id, c); err != nil {
+				return err
+			}
+		}
+		if err := recordAnomaly(ctx, a, net.id, c, extra); err != nil {
 			return err
 		}
 		if _, err := a.tx.ExecContext(ctx, `UPDATE issue_anomalies SET resolved_index = ? WHERE fingerprint = ?
@@ -116,10 +125,11 @@ const lifetimeSlack = pki.ClockTolerance + time.Minute
 
 // recordAnomaly compares a logged certificate of a device with the state (plans/02, question 99): the groups of
 // the device (bootstrap: the bootstrap group) and the lifetime of its profile (or the defaults). A difference is
-// an anomaly. A group change between the issue and the log can make a false anomaly; the reason says it.
-func recordAnomaly(ctx context.Context, a *apply, networkID string, c *raftv1.IssuedCert) error {
+// an anomaly. A group change between the issue and the log can make a false anomaly; the reason says it. extra are
+// other reasons (the numbered line, S-01a); they apply also to a certificate of a server node.
+func recordAnomaly(ctx context.Context, a *apply, networkID string, c *raftv1.IssuedCert, extra []string) error {
 	if c.GetDeviceId() == "" {
-		return nil
+		return insertAnomaly(ctx, a, networkID, c, extra)
 	}
 	var user, profile, login sql.NullString
 	var budget, boot sql.NullInt64
@@ -146,7 +156,7 @@ func recordAnomaly(ctx context.Context, a *apply, networkID string, c *raftv1.Is
 		}
 		want, limit = slices.Sorted(slices.Values(groups)), opLife
 	}
-	var reasons []string
+	reasons := extra
 	if !slices.Equal(got, want) {
 		reasons = append(reasons, fmt.Sprintf("groups %v, the state has %v (also after a group change during the issue)",
 			got, want))
@@ -164,11 +174,20 @@ func recordAnomaly(ctx context.Context, a *apply, networkID string, c *raftv1.Is
 	if life := time.Duration(c.GetNotAfterMs()-c.GetNotBeforeMs()) * time.Millisecond; life > limit+lifetimeSlack {
 		reasons = append(reasons, fmt.Sprintf("lifetime %v, the limit is %v", life, limit))
 	}
+	return insertAnomaly(ctx, a, networkID, c, reasons)
+}
+
+// insertAnomaly records the reasons of a certificate as an anomaly of its content (none: nothing).
+func insertAnomaly(ctx context.Context, a *apply, networkID string, c *raftv1.IssuedCert, reasons []string) error {
 	if len(reasons) == 0 {
 		return nil
 	}
+	var device any
+	if c.GetDeviceId() != "" {
+		device = c.GetDeviceId()
+	}
 	_, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO issue_anomalies VALUES (?, ?, 'content', ?, ?, ?, ?, NULL)`,
-		c.GetFingerprint(), networkID, c.GetNodeId(), c.GetDeviceId(), c.GetKind()+" certificate: "+strings.Join(reasons, "; "), a.index)
+		c.GetFingerprint(), networkID, c.GetNodeId(), device, c.GetKind()+" certificate: "+strings.Join(reasons, "; "), a.index)
 	return err
 }
 

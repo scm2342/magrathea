@@ -728,6 +728,17 @@ message IssuedCert {
   int64 not_before_ms = 6;
   int64 not_after_ms = 7;
   uint64 key_epoch = 8; // key epoch of the device at the issue (plans/16): older epochs go to the blocklist
+  // The line of the issue log of the signer (S-01a, ADR-0052): an IssueLine, signed by the node key (purpose
+  // issue-log; only the signer makes it, with the next number). Empty: a node without the signer.
+  magrathea.sign.v1.Signed line = 9;
+}
+
+// IssueLine is one line of the numbered issue log of a signer (S-01a, ADR-0052).
+message IssueLine {
+  uint64 seq = 1; // 1, 2, 3, ... for each certificate of the signer
+  bytes fingerprint = 2; // of the certificate: 32 bytes, as IssuedCert.fingerprint
+  int64 time_ms = 3;
+  int64 not_after_ms = 4;
 }
 
 message RecordIssuedCerts {

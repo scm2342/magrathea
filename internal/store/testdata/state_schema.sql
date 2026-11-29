@@ -314,6 +314,32 @@ CREATE TABLE issue_anomalies (
 			resolved_index INTEGER
 		) STRICT;
 
+-- table issue_log_ahead
+CREATE TABLE issue_log_ahead (
+			node_id TEXT NOT NULL REFERENCES nodes (id),
+			seq     INTEGER NOT NULL,
+			time_ms INTEGER NOT NULL,
+			PRIMARY KEY (node_id, seq)
+		) STRICT, WITHOUT ROWID;
+
+-- table issue_log_gaps
+CREATE TABLE issue_log_gaps (
+			node_id  TEXT NOT NULL REFERENCES nodes (id),
+			from_seq INTEGER NOT NULL,
+			to_seq   INTEGER NOT NULL,
+			missing  INTEGER NOT NULL,
+			anomaly  BLOB NOT NULL, -- the key of the entry in issue_anomalies
+			PRIMARY KEY (node_id, from_seq)
+		) STRICT, WITHOUT ROWID;
+
+-- table issue_log_nodes
+CREATE TABLE issue_log_nodes (
+			node_id      TEXT PRIMARY KEY REFERENCES nodes (id),
+			next_seq     INTEGER NOT NULL,
+			last_time_ms INTEGER NOT NULL,
+			api_pubkey   BLOB NOT NULL CHECK (length(api_pubkey) = 32)
+		) STRICT;
+
 -- table issued_cert_groups
 CREATE TABLE issued_cert_groups (
 			fingerprint BLOB NOT NULL REFERENCES issued_certs (fingerprint) ON DELETE CASCADE,

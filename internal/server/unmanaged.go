@@ -85,7 +85,7 @@ func (a *adminService) IssueUnmanagedCertificate(ctx context.Context, req *conne
 	if err != nil {
 		return nil, err
 	}
-	if err := s.recordIssued(ctx, d.id, d.keyEpoch, "operational", d.groups, c.Fingerprint, c.NotBefore(), c.NotAfter(), now); err != nil {
+	if err := s.recordIssued(ctx, d.id, d.keyEpoch, "operational", d.groups, proof.Line, c.Fingerprint, c.NotBefore(), c.NotAfter(), now); err != nil {
 		return nil, err
 	}
 	s.audit(ctx, user, auditUnmanagedCert, d.id, map[string]any{"lifetime_ms": lifetime.Milliseconds(),

@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
@@ -170,7 +171,7 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 		if err != nil {
 			return nil, err
 		}
-		if err := s.recordIssued(ctx, d.id, d.keyEpoch, r.kind, r.groups, c.Fingerprint, c.NotBefore(), c.NotAfter(), now); err != nil {
+		if err := s.recordIssued(ctx, d.id, d.keyEpoch, r.kind, r.groups, proof.Line, c.Fingerprint, c.NotBefore(), c.NotAfter(), now); err != nil {
 			return nil, err
 		}
 		*r.dst = pem
@@ -179,9 +180,10 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 }
 
 // recordIssued writes a certificate into the local issue log (plans/02, plans/07). ReplicateLogs sends the
-// log to the cluster in batches (RecordIssuedCerts).
+// log to the cluster in batches (RecordIssuedCerts). line is the numbered line of the signer (S-01a; nil: the
+// certificate did not come from the signer process).
 func (s *Server) recordIssued(ctx context.Context, deviceID string, keyEpoch uint64, kind string, groups []string,
-	fingerprint func() (string, error), notBefore, notAfter, now time.Time) error {
+	line *signv1.Signed, fingerprint func() (string, error), notBefore, notAfter, now time.Time) error {
 	fp, err := fingerprint()
 	if err != nil {
 		return err
@@ -191,7 +193,8 @@ func (s *Server) recordIssued(ctx context.Context, deviceID string, keyEpoch uin
 		return err
 	}
 	payload, err := proto.Marshal(&raftv1.IssuedCert{Fingerprint: raw, DeviceId: deviceID, NodeId: s.cfg.NodeID,
-		Kind: kind, Groups: groups, NotBeforeMs: notBefore.UnixMilli(), NotAfterMs: notAfter.UnixMilli(), KeyEpoch: keyEpoch})
+		Kind: kind, Groups: groups, NotBeforeMs: notBefore.UnixMilli(), NotAfterMs: notAfter.UnixMilli(), KeyEpoch: keyEpoch,
+		Line: line})
 	if err != nil {
 		return err
 	}
@@ -263,7 +266,7 @@ func (s *Server) NodeCertificate(ctx context.Context, nebulaPub []byte) ([]byte,
 		return nil, err
 	}
 	s.metrics.certs.WithLabelValues("node", "ok").Inc()
-	if err := s.recordIssued(ctx, "", 0, "operational", groups, c.Fingerprint, c.NotBefore(), c.NotAfter(), now); err != nil {
+	if err := s.recordIssued(ctx, "", 0, "operational", groups, proof.Line, c.Fingerprint, c.NotBefore(), c.NotAfter(), now); err != nil {
 		return nil, err
 	}
 	return c.MarshalPEM()

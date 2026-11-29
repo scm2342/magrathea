@@ -17,10 +17,12 @@ import (
 	"sync"
 	"time"
 
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/tlspin"
+	"google.golang.org/protobuf/proto"
 )
 
 // KeyOverlap is the time after a rotation of the node keys (F11c, ADR-0048) in which the node also shows its old
@@ -438,3 +440,12 @@ func (l *Local) SyncKeys(api, vote []byte, now time.Time) (bool, error) {
 
 // String describes l for the log.
 func (l *Local) String() string { return fmt.Sprintf("local keys of %x", l.NodePublic()[:4]) }
+
+// SignIssueLine signs a line of the numbered issue log with the node key (S-01a, ADR-0052). Only the signer process
+// calls it; the purpose is not one of NodePurposes, so the Sign of the socket can not make such a line.
+func (l *Local) SignIssueLine(line proto.Message) (*signv1.Signed, error) {
+	l.mu.Lock()
+	key := l.node
+	l.mu.Unlock()
+	return sign.SignMessage(sign.PurposeIssueLog, line, NewLimited(key, []sign.Purpose{sign.PurposeIssueLog}))
+}

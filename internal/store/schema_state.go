@@ -748,6 +748,31 @@ var stateMigrations = []Migration{
 	{Version: 34, Name: "node nebula keys", Up: execAll(
 		`ALTER TABLE nodes ADD COLUMN nebula_pubkey BLOB CHECK (nebula_pubkey IS NULL OR length(nebula_pubkey) = 32)`,
 	)},
+	// Release 0.18 (S-01a, ADR-0052): the numbered issue log of each signer. The next number that the cluster
+	// expects, the newest time of a line, the key of the last line (a rotation of the node keys); the lines after a
+	// missing one; and the missing ranges with their anomaly.
+	{Version: 35, Name: "numbered issue log", Up: execAll(
+		`CREATE TABLE issue_log_nodes (
+			node_id      TEXT PRIMARY KEY REFERENCES nodes (id),
+			next_seq     INTEGER NOT NULL,
+			last_time_ms INTEGER NOT NULL,
+			api_pubkey   BLOB NOT NULL CHECK (length(api_pubkey) = 32)
+		) STRICT`,
+		`CREATE TABLE issue_log_ahead (
+			node_id TEXT NOT NULL REFERENCES nodes (id),
+			seq     INTEGER NOT NULL,
+			time_ms INTEGER NOT NULL,
+			PRIMARY KEY (node_id, seq)
+		) STRICT, WITHOUT ROWID`,
+		`CREATE TABLE issue_log_gaps (
+			node_id  TEXT NOT NULL REFERENCES nodes (id),
+			from_seq INTEGER NOT NULL,
+			to_seq   INTEGER NOT NULL,
+			missing  INTEGER NOT NULL,
+			anomaly  BLOB NOT NULL, -- the key of the entry in issue_anomalies
+			PRIMARY KEY (node_id, from_seq)
+		) STRICT, WITHOUT ROWID`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

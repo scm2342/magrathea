@@ -3,6 +3,7 @@ package signer
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,12 +12,17 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"connectrpc.com/connect"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	signerv1 "github.com/scm2342/magrathea/gen/magrathea/signer/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/signer/v1/signerv1connect"
+	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
 )
@@ -27,6 +33,10 @@ type service struct {
 	logFile string
 	guard   *guard // ADR-0052: the entitlements, with the directory of the issue log
 	mu      sync.Mutex
+	// The last line (S-01a): a renewal in the same second gives the same certificate, and the same line (the issue
+	// log of the server has the certificate once; another number would be a gap).
+	lastFP   string
+	lastLine *signv1.Signed
 }
 
 // Serve answers on the Unix socket path with the keys of l until ctx ends; each certificate goes into the issue
@@ -196,6 +206,26 @@ type issued struct {
 	Name        string   `json:"name"`
 	Groups      []string `json:"groups"`
 	NotAfterMs  int64    `json:"not_after_ms"`
+	Seq         uint64   `json:"seq,omitempty"` // S-01a: the number of the line
+}
+
+// seqFile has the number of the last line of the issue log (S-01a).
+const seqFile = "issued.seq"
+
+// nextSeq returns the number of the next line (under s.mu).
+func (s *service) nextSeq() (uint64, error) {
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(s.logFile), seqFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return 1, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	n, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("signer: %s: %w", seqFile, err)
+	}
+	return n + 1, nil
 }
 
 func (s *service) Issue(_ context.Context, r *connect.Request[signerv1.IssueRequest]) (*connect.Response[signerv1.IssueResponse], error) {
@@ -231,21 +261,47 @@ func (s *service) Issue(_ context.Context, r *connect.Request[signerv1.IssueRequ
 	if err != nil {
 		return nil, err
 	}
-	// The issue log first: a certificate that is not in it does not leave the signer.
-	line, err := json.Marshal(issued{TimeMs: now.UnixMilli(), CA: string(r.Msg.GetCaFingerprint()), Fingerprint: fp,
-		Name: c.Name(), Groups: c.Groups(), NotAfterMs: c.NotAfter().UnixMilli()})
-	if err != nil {
-		return nil, err
-	}
+	// The issue log first: a certificate that is not in it does not leave the signer. Each line has the next number,
+	// and the node key signs it (S-01a): the cluster finds a gap.
 	s.mu.Lock()
-	f, err := os.OpenFile(s.logFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err == nil {
-		_, err = f.Write(append(line, '\n'))
-		if err == nil {
-			err = f.Sync()
+	signedLine, err := func() (*signv1.Signed, error) {
+		if fp == s.lastFP && s.lastLine != nil {
+			return s.lastLine, nil
 		}
-		_ = f.Close()
-	}
+		raw, err := hex.DecodeString(fp)
+		if err != nil {
+			return nil, err
+		}
+		seq, err := s.nextSeq()
+		if err != nil {
+			return nil, err
+		}
+		signedLine, err := s.l.SignIssueLine(&raftv1.IssueLine{Seq: seq, Fingerprint: raw, TimeMs: now.UnixMilli(),
+			NotAfterMs: c.NotAfter().UnixMilli()})
+		if err != nil {
+			return nil, err
+		}
+		line, err := json.Marshal(issued{TimeMs: now.UnixMilli(), CA: string(r.Msg.GetCaFingerprint()), Fingerprint: fp,
+			Name: c.Name(), Groups: c.Groups(), NotAfterMs: c.NotAfter().UnixMilli(), Seq: seq})
+		if err != nil {
+			return nil, err
+		}
+		f, err := os.OpenFile(s.logFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+		if err == nil {
+			_, err = f.Write(append(line, '\n'))
+			if err == nil {
+				err = f.Sync()
+			}
+			_ = f.Close()
+		}
+		if err == nil {
+			err = generation.WriteFileAtomic(filepath.Join(filepath.Dir(s.logFile), seqFile), []byte(strconv.FormatUint(seq, 10)), 0o640)
+		}
+		if err == nil {
+			s.lastFP, s.lastLine = fp, signedLine
+		}
+		return signedLine, err
+	}()
 	s.mu.Unlock()
 	if err != nil {
 		return nil, fmt.Errorf("signer: the issue log: %w", err)
@@ -254,7 +310,7 @@ func (s *service) Issue(_ context.Context, r *connect.Request[signerv1.IssueRequ
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&signerv1.IssueResponse{Certificate: pemBytes}), nil
+	return connect.NewResponse(&signerv1.IssueResponse{Certificate: pemBytes, Line: signedLine}), nil
 }
 
 func (s *service) NextKeys(_ context.Context, r *connect.Request[signerv1.NextKeysRequest]) (*connect.Response[signerv1.NextKeysResponse], error) {
