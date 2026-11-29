@@ -456,7 +456,20 @@ func (c *changeService) SubmitChangeSet(ctx context.Context, req *connect.Reques
 		return nil, err
 	}
 	if err := s.apply(ctx, entry); err != nil {
-		if connect.CodeOf(err) == connect.CodeFailedPrecondition { // the FSM rejected it
+		// A client that did not get the answer submits the same change set again (found by the chaos VM test, plan
+		// 30 M-04): the state has it already, with the same signed body. Then the answer is its state, not the refusal.
+		if connect.CodeOf(err) == connect.CodeFailedPrecondition {
+			h := sha256.Sum256(req.Msg.GetChangeSet().GetBody())
+			var known int
+			if qerr := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM change_sets WHERE id = ? AND hash = ?`, cs.GetId(),
+				h[:]).Scan(&known); qerr == nil && known > 0 {
+				state, rev, serr := s.changeSetState(ctx, cs.GetId())
+				if serr != nil {
+					return nil, serr
+				}
+				s.log.Info("change set submitted again: its state", "change_set", cs.GetId(), "state", state)
+				return connect.NewResponse(&apiv1.SubmitChangeSetResponse{ChangeSetId: cs.GetId(), State: state, Revision: rev}), nil
+			}
 			s.audit(ctx, user, auditChangeRejected, cs.GetId(), map[string]any{"device": deviceFrom(ctx).id, "reason": errText(err)})
 		}
 		return nil, err
