@@ -17,13 +17,14 @@ import (
 
 // NodePurposes are the purposes of the node key: its commands and seals, the join descriptors and requests, the
 // sessions, the freshness statements, the attestations, the passkey challenges, the revocations without quorum,
-// and the manifests (for the agents before release 0.14, ADR-0048).
+// the manifests and the entitlements (for a voter without a vote key, ADR-0048, ADR-0052).
 var NodePurposes = []sign.Purpose{sign.PurposeRaftCommand, sign.PurposeRaftEnvelope, sign.PurposeDescriptor,
 	sign.PurposeSession, sign.PurposeFreshness, sign.PurposeAttestation, sign.PurposeWebAuthn, sign.PurposeNodeJoin,
-	sign.PurposeRevokeLocal, sign.PurposeManifest, sign.PurposeNodeKeys}
+	sign.PurposeRevokeLocal, sign.PurposeManifest, sign.PurposeNodeKeys, sign.PurposeEntitlement}
 
-// VotePurposes are the purposes of the vote key (ADR-0048): the manifests, and the proof of a new vote key.
-var VotePurposes = []sign.Purpose{sign.PurposeManifest, sign.PurposeNodeKeys}
+// VotePurposes are the purposes of the vote key (ADR-0048): the manifests, the proof of a new vote key, and the
+// entitlements (ADR-0052).
+var VotePurposes = []sign.Purpose{sign.PurposeManifest, sign.PurposeNodeKeys, sign.PurposeEntitlement}
 
 // ErrPurpose: the key does not sign the message.
 var ErrPurpose = errors.New("signer: the key does not sign this purpose")

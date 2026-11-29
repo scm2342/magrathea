@@ -1,0 +1,109 @@
+package statemodel
+
+// The entitlements of ADR-0052 (release 0.18): what the signer of a node may issue for a device. The state machine
+// and the server compute the same content from the state; the voters sign it.
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/netip"
+	"slices"
+	"time"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/pki"
+	"google.golang.org/protobuf/proto"
+)
+
+// EntitlementLimit is the longest validity of a signature on an entitlement (ADR-0052), also when
+// max_replica_staleness is off.
+const EntitlementLimit = 30 * 24 * time.Hour
+
+// Entitlement returns the content of the entitlement of the device: without the voter, the time and the end. nil:
+// the device gets no certificate (suspended, revoked, unknown).
+func Entitlement(ctx context.Context, q Querier, deviceID string) (*raftv1.Entitlement, error) {
+	var netID, cidr4, cidr6, zone, name, state, ip4, ip6 string
+	var user, profile, login sql.NullString
+	var pub []byte
+	err := q.QueryRowContext(ctx, `SELECT n.id, n.cidr4, n.cidr6, n.dns_zone, d.name, d.state, d.ip4, d.ip6,
+			d.owner_user_id, d.owner_profile_id, u.login, d.nebula_pubkey
+		FROM devices d JOIN networks n ON n.id = d.network_id LEFT JOIN users u ON u.id = d.owner_user_id
+		WHERE d.id = ?`, deviceID).Scan(&netID, &cidr4, &cidr6, &zone, &name, &state, &ip4, &ip6, &user, &profile,
+		&login, &pub)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	e := &raftv1.Entitlement{Version: 1, NetworkId: netID, SubjectId: deviceID, NebulaPubkey: pub}
+	switch state {
+	case "active":
+		e.Operational = true
+	case "pending", "quarantined":
+	default:
+		return nil, nil
+	}
+	for _, p := range [][2]string{{ip4, cidr4}, {ip6, cidr6}} {
+		a, err := netip.ParseAddr(p[0])
+		if err != nil {
+			return nil, err
+		}
+		c, err := netip.ParsePrefix(p[1])
+		if err != nil {
+			return nil, err
+		}
+		e.Networks = append(e.Networks, netip.PrefixFrom(a, c.Bits()).String())
+	}
+	if !e.Operational {
+		return e, nil // the bootstrap certificate: the device ID, only mg:bootstrap
+	}
+	e.Name = CertName(name, login.String, zone)
+	if e.Groups, err = Groups(ctx, q, deviceID, profile.String, user.String, login.String); err != nil {
+		return nil, err
+	}
+	slices.Sort(e.Groups)
+	unsafe, err := UnsafeNetworks(ctx, q, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range unsafe {
+		e.UnsafeNetworks = append(e.UnsafeNetworks, u.String())
+	}
+	return e, nil
+}
+
+// SameEntitlement reports whether a and b have the same content (without the voter, the time and the end).
+func SameEntitlement(a, b *raftv1.Entitlement) bool {
+	strip := func(e *raftv1.Entitlement) *raftv1.Entitlement {
+		c := proto.Clone(e).(*raftv1.Entitlement)
+		c.VoterId, c.TimeMs, c.ValidUntilMs = "", 0, 0
+		return c
+	}
+	return a != nil && b != nil && proto.Equal(strip(a), strip(b))
+}
+
+// EntitlementValidity is the longest validity of a signature on the entitlement of a device: max_replica_staleness
+// (plan 08 G3; 0: the outage budget of the profile; off: EntitlementLimit), at most EntitlementLimit.
+func EntitlementValidity(ctx context.Context, q Querier, deviceID string) (time.Duration, error) {
+	var setting int64
+	var budget sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT n.max_replica_staleness_ms, p.outage_budget_ms FROM devices d
+		JOIN networks n ON n.id = d.network_id LEFT JOIN profiles p ON p.id = d.owner_profile_id WHERE d.id = ?`, deviceID).
+		Scan(&setting, &budget)
+	if err != nil {
+		return 0, err
+	}
+	d := time.Duration(setting) * time.Millisecond
+	switch {
+	case setting < 0:
+		d = EntitlementLimit
+	case setting == 0:
+		d = pki.DefaultOutageBudget // a device of a user
+		if budget.Valid {
+			d = time.Duration(budget.Int64) * time.Millisecond
+		}
+	}
+	return min(d, EntitlementLimit), nil
+}

@@ -880,6 +880,12 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			log.Warn("manifest signatures", "error", err)
 		}
 		scancel()
+		// The entitlements of the devices (ADR-0052): this node signs them as a voter.
+		ectx, ecancel := context.WithTimeout(ctx, 30*time.Second)
+		if _, err := rt.srv.SignEntitlements(ectx); err != nil && ctx.Err() == nil {
+			log.Warn("entitlement signatures", "error", err)
+		}
+		ecancel()
 		select {
 		case <-ctx.Done():
 			// A stop is not a failure: after 5 s, the remaining connections are closed.

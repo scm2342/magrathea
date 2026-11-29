@@ -205,6 +205,16 @@ CREATE TABLE enabled_features (
 			feature TEXT PRIMARY KEY
 		) STRICT, WITHOUT ROWID;
 
+-- table entitlement_signatures
+CREATE TABLE entitlement_signatures (
+			subject_id     TEXT NOT NULL,
+			node_id        TEXT NOT NULL REFERENCES nodes (id),
+			time_ms        INTEGER NOT NULL,
+			valid_until_ms INTEGER NOT NULL,
+			signed         BLOB NOT NULL, -- magrathea.sign.v1.Signed of an Entitlement
+			PRIMARY KEY (subject_id, node_id)
+		) STRICT;
+
 -- table envelope_seen
 CREATE TABLE envelope_seen (
 			digest  BLOB PRIMARY KEY CHECK (length(digest) = 32),

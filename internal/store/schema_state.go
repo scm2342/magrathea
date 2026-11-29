@@ -732,6 +732,18 @@ var stateMigrations = []Migration{
 		`ALTER TABLE users ADD COLUMN deleted_ms INTEGER`,
 		`ALTER TABLE users ADD COLUMN removed_login TEXT`,
 	)},
+	// Release 0.18 (ADR-0052): the signatures of the voters on the entitlements of the devices; the newest of each
+	// voter for each device.
+	{Version: 33, Name: "entitlements", Up: execAll(
+		`CREATE TABLE entitlement_signatures (
+			subject_id     TEXT NOT NULL,
+			node_id        TEXT NOT NULL REFERENCES nodes (id),
+			time_ms        INTEGER NOT NULL,
+			valid_until_ms INTEGER NOT NULL,
+			signed         BLOB NOT NULL, -- magrathea.sign.v1.Signed of an Entitlement
+			PRIMARY KEY (subject_id, node_id)
+		) STRICT`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

@@ -1,0 +1,74 @@
+package fsm
+
+import (
+	"testing"
+	"time"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/statemodel"
+	"google.golang.org/protobuf/proto"
+)
+
+// entitlements is a SignEntitlements of the fixture node with the bodies signed by key.
+func (n *adminNet) entitlements(key sign.Signer, es ...*raftv1.Entitlement) []byte {
+	n.t.Helper()
+	p := &raftv1.SignEntitlements{}
+	for _, e := range es {
+		s, err := sign.SignMessage(sign.PurposeEntitlement, e, key)
+		if err != nil {
+			n.t.Fatal(err)
+		}
+		p.Entitlements = append(p.Entitlements, s)
+	}
+	return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_SIGN_ENTITLEMENTS, p)
+}
+
+// TestSignEntitlements (release 0.18, ADR-0052): the gate; a voter signs the content of the state, with an end within
+// the validity; another content, another key or a longer end is refused; a change of the device makes the
+// signature old.
+func TestSignEntitlements(t *testing.T) {
+	n := newAdminNet(t)
+	ctx := t.Context()
+	dev := n.owner.device
+	content, err := statemodel.Entitlement(ctx, n.db, dev)
+	if err != nil || content == nil || !content.GetOperational() || len(content.GetNetworks()) != 2 {
+		t.Fatalf("the content: %v %v", content, err)
+	}
+	signed := func(edit func(*raftv1.Entitlement)) *raftv1.Entitlement {
+		e := proto.Clone(content).(*raftv1.Entitlement)
+		e.VoterId, e.TimeMs, e.ValidUntilMs = n.nodeID(), n.now, n.now+3600_000
+		if edit != nil {
+			edit(e)
+		}
+		return e
+	}
+	wantReject(t, n.apply(n.entitlements(n.f.node, signed(nil))), "")
+	n.enableAll()
+	wantReject(t, n.apply(n.entitlements(n.f.node, signed(func(e *raftv1.Entitlement) { e.Groups = append(e.Groups, "admins") }))),
+		"not the content of the state")
+	wantReject(t, n.apply(n.entitlements(n.f.node, signed(func(e *raftv1.Entitlement) { e.ValidUntilMs = n.now + 25*3600_000 }))),
+		"the end")
+	other, _, _ := sign.GenerateEd25519()
+	wantReject(t, n.apply(n.entitlements(other, signed(nil))), "the signature of the voter")
+	wantReject(t, n.apply(n.entitlements(n.f.node, signed(func(e *raftv1.Entitlement) { e.VoterId = "nod_x" }))), "another voter")
+	mustApply(t, n.apply(n.entitlements(n.f.node, signed(nil))))
+	got, sigs, err := EntitlementSignatures(ctx, n.db, dev, time.UnixMilli(n.now))
+	if err != nil || len(sigs) != 1 || !statemodel.SameEntitlement(got, content) {
+		t.Fatalf("the signatures: %d %v", len(sigs), err)
+	}
+	// An older signature does not replace a newer one.
+	mustApply(t, n.apply(n.entitlements(n.f.node, signed(func(e *raftv1.Entitlement) { e.TimeMs, e.ValidUntilMs = n.now-1000, n.now+1000 }))))
+	if own, _ := OwnEntitlement(ctx, n.db, dev, n.nodeID()); own.GetTimeMs() != n.now {
+		t.Errorf("the newest signature stays: %d", own.GetTimeMs())
+	}
+	// After the end, and after a change of the groups of the device, the signature does not count.
+	if _, sigs, _ := EntitlementSignatures(ctx, n.db, dev, time.UnixMilli(n.now+3600_000)); len(sigs) != 0 {
+		t.Error("a signature after its end")
+	}
+	g := n.group("ops")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(g, &raftv1.SetDeviceGroups{DeviceId: dev, GroupIds: []string{g.Id}}), nil)))
+	if _, sigs, _ := EntitlementSignatures(ctx, n.db, dev, time.UnixMilli(n.now)); len(sigs) != 0 {
+		t.Error("a signature of the old groups counts")
+	}
+}

@@ -136,6 +136,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_DEVICE_DEBUG_SESSION:  {1: applyDeviceDebugSession},
 	raftv1.CommandType_COMMAND_TYPE_DEBUG_QUERY:           {1: applyDebugQuery},
 	raftv1.CommandType_COMMAND_TYPE_DEBUG_ANSWER:          {1: applyDebugAnswer},
+	raftv1.CommandType_COMMAND_TYPE_SIGN_ENTITLEMENTS:     {1: applySignEntitlements},
 }
 
 // AppliedIndex returns the index and term of the last applied entry.

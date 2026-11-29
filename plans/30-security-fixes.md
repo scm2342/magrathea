@@ -268,6 +268,9 @@ Release 0.18 (a security release; design questions first):
   manifest, that the content is the content that it computes from the state, and the time; it keeps the newest
   signature of each voter. A bootstrap certificate needs the entitlement too (its name is the device ID; only the
   group `mg:bootstrap`); a pending device has an entitlement without the operational certificate.
+  Done: step 1 for the devices (state migration 33, `internal/statemodel/entitlement.go`, command 38, the round of
+  the voters in the loop of the node, the purpose `entitlement` of the vote key). The server nodes have no Nebula key
+  in the state yet: their entitlements are a later step.
 
 Accepted (no change): S-02 (the upstream report is question 130; the documentation of the limit for unmanaged
 clients is not added now), S-07 (`update-vulndb` before each release; no CI server, ADR-0034), P-01 to P-03 (process

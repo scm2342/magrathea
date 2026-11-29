@@ -61,6 +61,7 @@ enum CommandType {
   COMMAND_TYPE_DEVICE_DEBUG_SESSION = 35; // release 0.17 (plans/29): the debug session of a device, signed by it
   COMMAND_TYPE_DEBUG_QUERY = 36; // release 0.17 (plans/29): a query of a debugger
   COMMAND_TYPE_DEBUG_ANSWER = 37; // release 0.17 (plans/29): the answer of the device
+  COMMAND_TYPE_SIGN_ENTITLEMENTS = 38; // release 0.18 (ADR-0052): the signatures of a voter on the entitlements
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -563,6 +564,29 @@ message DebugAnswerBody {
   bytes data = 3; // at most 256 KiB: JSON (state, network), text (logs, metrics)
   string error = 4; // the query is not possible on the device (for example a scope that the user did not give)
   int64 time_ms = 5;
+}
+
+// Entitlement (ADR-0052, release 0.18): what the signer of a node may issue for a device. A voter signs it with its
+// vote key (purpose "entitlement"); the signer issues a certificate only with the signatures of a majority of the
+// voters of the current manifest on the same content, before valid_until_ms.
+message Entitlement {
+  uint32 version = 1; // 1
+  string network_id = 2;
+  string subject_id = 3; // the device ID
+  string name = 4; // the name of the operational certificate (the bootstrap certificate has the device ID)
+  repeated string networks = 5; // the overlay addresses with the prefix length of the network
+  repeated string unsafe_networks = 6; // a gateway or an exit node (plans/24)
+  repeated string groups = 7; // of the operational certificate, sorted
+  bytes nebula_pubkey = 8;
+  bool operational = 9; // false: only the bootstrap certificate (a pending or quarantined device)
+  string voter_id = 10; // the node of the signature
+  int64 time_ms = 11;
+  int64 valid_until_ms = 12; // at most time_ms + max_replica_staleness (at most 30 days)
+}
+
+// SignEntitlements (node-signed, ADR-0052): the signatures of one voter on current entitlements.
+message SignEntitlements {
+  repeated magrathea.sign.v1.Signed entitlements = 1; // Entitlement, signed by the vote key of voter_id
 }
 
 // Checkpoint: the state after this entry is a checkpoint of ADR-0042 on each node (ADR-0046: a backup needs a
