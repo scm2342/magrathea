@@ -46,18 +46,15 @@ func TestSignEntitlements(t *testing.T) {
 	}
 }
 
-// TestNodeEntitlementRound (release 0.18, ADR-0052): after the gate, the version report brings the Nebula key of the
-// node into the state (a second report), and the round signs the entitlement of the node; its certificate has a
-// proof with the signature.
+// TestNodeEntitlementRound (release 0.18, ADR-0052): the version report brings the Nebula key of the node into the
+// state, also when this report opens the gate (then it reports again: the node calls ReportVersion only until its
+// first success), and the round signs the entitlement of the node; its certificate has a proof with the signature.
 func TestNodeEntitlementRound(t *testing.T) {
 	e := newEnv(t, 0)
 	ctx := context.Background()
 	e.srv.cfg.NebulaPub = make([]byte, 32)
 	e.srv.cfg.NebulaPub[0] = 7
-	if err := e.srv.ReportVersion(ctx, nil); err != nil { // opens the gate
-		t.Fatal(err)
-	}
-	if err := e.srv.ReportVersion(ctx, nil); err != nil { // the key, now behind the open gate
+	if err := e.srv.ReportVersion(ctx, nil); err != nil { // opens the gate, and the key behind it
 		t.Fatal(err)
 	}
 	var stored []byte

@@ -267,8 +267,19 @@ func (s *Server) Recommend(ctx context.Context, rec *raftv1.RecommendVoter) erro
 var Version = "dev"
 
 // ReportVersion sends the version and the features of this binary to the cluster (ReportNodeVersion), when the
-// state has another report of this node. The feature gate of the FSM uses the reports (question 97).
+// state has another report of this node. The feature gate of the FSM uses the reports (question 97). A report that
+// opens the gate check/entitlements does not store the Nebula key yet (ADR-0052): then a second report follows.
 func (s *Server) ReportVersion(ctx context.Context, sharePub []byte) error {
+	for range 2 {
+		if done, err := s.reportVersion(ctx, sharePub); err != nil || done {
+			return err
+		}
+	}
+	return nil
+}
+
+// reportVersion is one step of ReportVersion. done: the state has the report (nothing was sent).
+func (s *Server) reportVersion(ctx context.Context, sharePub []byte) (bool, error) {
 	features := fsm.Features()
 	var version, stored string
 	var storedShare, storedNebula []byte
@@ -282,26 +293,26 @@ func (s *Server) ReportVersion(ctx context.Context, sharePub []byte) error {
 	}
 	if err == nil && version == Version && stored == strings.Join(features, "\n") &&
 		(sharePub == nil || bytes.Equal(storedShare, sharePub)) && nebulaDone {
-		return nil
+		return true, nil
 	}
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
+		return false, err
 	}
 	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_REPORT_NODE_VERSION,
 		&raftv1.ReportNodeVersion{NodeId: s.cfg.NodeID, BinaryVersion: Version, Features: features,
 			CredentialSharePubkey: sharePub, NebulaPubkey: s.cfg.NebulaPub})
 	if err != nil {
-		return err
+		return false, err
 	}
 	res, err := s.raftApply(ctx, entry)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if res.Rejected() {
-		return fmt.Errorf("server: version report rejected: %s", res.Reason)
+		return false, fmt.Errorf("server: version report rejected: %s", res.Reason)
 	}
 	s.log.Info("version reported", "version", Version, "features", len(features))
-	return nil
+	return false, nil
 }
 
 // SignManifests signs, as a voter of the current manifest, the cluster manifests of the approved change sets
