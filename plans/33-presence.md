@@ -40,9 +40,15 @@ this view; Phase 7 moves to the releases 0.20 to 0.23 (refer to 05 and 32).
   clear message ("the agent on this device is older: restart or upgrade it"), not the raw error `unimplemented`
   (found by the user, 2026-11-29).
 
+- The feature gate and the ratchet in all frontends (request of the user, 2026-11-29): `admin features list` also
+  names the enabled node features (the ratchet: an enabled feature stays enabled), the device list shows the agent
+  version of each device (from its posture report), and the TUI and MCP get the view of the features (the web GUI
+  has it in Advanced).
+
 ## Steps
 
 1. The state, the command, the switch and the gate; the observations of the nodes.
 2. The API and the frontends; the documentation.
-3. The message for an older agent; a VM test (a device goes offline: "online" ends after 10 minutes, with a short
+3. The features and the versions in all frontends.
+4. The message for an older agent; a VM test (a device goes offline: "online" ends after 10 minutes, with a short
    time in the test).
