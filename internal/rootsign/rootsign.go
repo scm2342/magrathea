@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"time"
@@ -266,13 +267,35 @@ func (d *Detached) SignAll(msgs [][]byte) ([][]byte, error) {
 	if d.in == nil {
 		d.in = bufio.NewReader(d.In)
 	}
-	line, err := d.in.ReadString('\n')
-	if err != nil && line == "" {
-		return nil, fmt.Errorf("rootsign: no signature file: %w", err)
+	// A wrong path, a file that this process can not read, or a wrong signature: the reason and the prompt again
+	// (a new run would need a new request and a new signature). Only the end of the input stops it.
+	for {
+		line, err := d.in.ReadString('\n')
+		if err != nil && line == "" {
+			return nil, fmt.Errorf("rootsign: no signature file: %w", err)
+		}
+		path := strings.TrimSpace(line)
+		sigText, err := os.ReadFile(path)
+		if err == nil {
+			sigs, cerr := Check(req, string(sigText), d.Pub)
+			if cerr == nil {
+				return sigs, nil
+			}
+			err = cerr
+		}
+		hint := ""
+		if errors.Is(err, os.ErrPermission) {
+			hint = fmt.Sprintf(" (this command runs as the user %s: make the file readable for it, for example "+
+				"chmod 0644 %s)", userName(), path)
+		}
+		fmt.Fprintf(d.Out, "%v%s\nThe path of the signature file: ", err, hint)
 	}
-	sigText, err := os.ReadFile(strings.TrimSpace(line))
-	if err != nil {
-		return nil, err
+}
+
+// userName is the name of the user of this process, for a hint.
+func userName() string {
+	if u, err := user.Current(); err == nil {
+		return u.Username
 	}
-	return Check(req, string(sigText), d.Pub)
+	return fmt.Sprint(os.Getuid())
 }

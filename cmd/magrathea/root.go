@@ -120,7 +120,9 @@ func rootSign(fs *flag.FlagSet, x cmdIO) func() int {
 		if dest == "" {
 			dest = fs.Arg(0) + ".sig"
 		}
-		if err := os.WriteFile(dest, []byte(sig), 0o600); err != nil {
+		// 0644: a signature is not secret (as the request), and the command that waits for it can run as another
+		// user (server init as the user magrathea).
+		if err := os.WriteFile(dest, []byte(sig), 0o644); err != nil {
 			return fail(err)
 		}
 		fmt.Fprintf(x.stdout, "Signature: %s (copy it back to the command that waits for it)\n", dest)

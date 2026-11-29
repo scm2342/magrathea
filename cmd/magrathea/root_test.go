@@ -67,4 +67,8 @@ func TestRootCommands(t *testing.T) {
 	if _, err := rootsign.Check(req, string(sigText), pub); err != nil {
 		t.Fatal(err)
 	}
+	// Readable for the command that waits for it (server init runs as the user magrathea; a bug of 0.16: 0600).
+	if fi, err := os.Stat(reqFile + ".sig"); err != nil || fi.Mode().Perm() != 0o644 {
+		t.Errorf("the signature file: %v, %v (want 0644)", fi.Mode().Perm(), err)
+	}
 }

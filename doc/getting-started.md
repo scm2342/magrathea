@@ -65,8 +65,9 @@ sudo magrathea-server-init -network home -owner alice -endpoint vpn.example.com 
   ```
 
   `root sign` shows what it signs (the manifest of the network `home` with one node, and the key of the node), asks,
-  and writes `root-request-1.mgroot.sig`. Copy it back into the directory of the request on the server host, and
-  type its path at the command.
+  and writes `root-request-1.mgroot.sig` (mode 0644: a signature is not secret). Copy it back into the directory of
+  the request on the server host, and type its path at the command. The command runs as the user `magrathea`: when
+  it can not read the file (or the path or the signature is wrong), it tells the reason and asks again.
 - The command shows the **network fingerprint**: write it down. It also writes the invitation for the first device
   of `alice` to `/var/lib/magrathea-server/owner.mgjoin` (valid for 24 hours and one device).
 

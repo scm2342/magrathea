@@ -3,6 +3,7 @@ package rootsign
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -124,5 +125,38 @@ func TestDetached(t *testing.T) {
 	r, _ := ParseRequest(string(text))
 	if desc := strings.Join(Describe(r), "\n"); !strings.Contains(desc, "Item 2 of 2") {
 		t.Errorf("describe:\n%s", desc)
+	}
+}
+
+// TestDetachedAsksAgain (a bug of release 0.16: the init stopped at an unreadable signature file, and a new run
+// needs a new signature): a path that does not exist, a file that the process can not read, and a wrong signature
+// each give the reason and the prompt again; then the right file. The end of the input stops it.
+func TestDetachedAsksAgain(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "wrong.sig"), []byte("not a signature\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	in := io.MultiReader(strings.NewReader(filepath.Join(dir, "missing.sig")+"\n"+filepath.Join(dir, "wrong.sig")+"\n"),
+		&signer{dir: dir, priv: priv, t: t})
+	d := &Detached{Pub: pub, Dir: dir, In: in, Out: &out}
+	s, err := sign.Sign(sign.PurposeNodeCert, []byte("body"), d)
+	if err != nil {
+		t.Fatalf("after two wrong answers: %v\n%s", err, out.String())
+	}
+	if err := sign.VerifyAll(sign.PurposeNodeCert, s, d.Public()); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(out.String(), "The path of the signature file: "); n != 3 {
+		t.Errorf("%d prompts, want 3:\n%s", n, out.String())
+	}
+	if !strings.Contains(out.String(), "missing.sig") {
+		t.Errorf("no reason for the missing file:\n%s", out.String())
+	}
+	// The end of the input: an error, no endless loop.
+	d = &Detached{Pub: pub, Dir: dir, In: strings.NewReader(filepath.Join(dir, "missing.sig") + "\n"), Out: &out}
+	if _, err := sign.Sign(sign.PurposeNodeCert, []byte("body"), d); err == nil {
+		t.Error("no error at the end of the input")
 	}
 }
