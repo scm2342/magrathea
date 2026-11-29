@@ -238,6 +238,50 @@ func (c *Core) SetExit(selection string) (string, error) {
 	return string(b), err
 }
 
+// Debug returns the debug session of this device and the queries of the debuggers (release 0.17, plans/29; JSON of
+// magrathea.local.v1.GetDebugResponse).
+func (c *Core) Debug() (string, error) {
+	a, err := c.agent()
+	if err != nil {
+		return "", err
+	}
+	b, err := protojson.Marshal(a.DebugStatus())
+	return string(b), err
+}
+
+// SetDebug turns the debug session on (for forMs milliseconds, the scopes separated by commas, empty: all; mcp: the
+// queries of MCP sessions too) or off. It needs the running core: the agent signs the session and reports it.
+func (c *Core) SetDebug(on bool, forMs int64, scopes string, mcp bool) error {
+	return c.setDebug(&localv1.SetDebugRequest{On: on, ForMs: forMs, Scopes: splitScopes(scopes), Mcp: mcp})
+}
+
+// SetDebugMCPAlways sets the permanent consent for the queries of MCP sessions on this device.
+func (c *Core) SetDebugMCPAlways(on bool) error {
+	return c.setDebug(&localv1.SetDebugRequest{McpAlways: map[bool]string{true: "on", false: "off"}[on]})
+}
+
+func (c *Core) setDebug(req *localv1.SetDebugRequest) error {
+	c.mu.Lock()
+	a := c.a
+	c.mu.Unlock()
+	if a == nil {
+		return errors.New("mobile: connect to change the debug mode")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return a.SetDebug(ctx, req)
+}
+
+func splitScopes(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // agent returns the agent of the running core, or an agent of the directory (the app is not connected).
 func (c *Core) agent() (*agent.Agent, error) {
 	c.mu.Lock()

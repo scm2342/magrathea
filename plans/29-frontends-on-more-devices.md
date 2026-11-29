@@ -288,4 +288,7 @@ Technical defaults (decided by the agent, 2026-11-29):
   side ("This device", key `D`: on for 4 hours with all scopes, or off); the debugger side is in the CLI, the web
   GUI (the page "Debug", also for a user with only the role `debugger`) and MCP. The answer of the scope state has
   the configuration version and hash that the server node compiled for the device (`debug_compare_with_expected`).
-  The origin of a query has at most 64 bytes (the node shortens the name of an MCP client).
+  The origin of a query has at most 64 bytes (the node shortens the name of an MCP client). Step 3: the Android
+  app has the device side ("This device", "Debug mode": 1, 4 or 24 hours, the scopes, MCP; off; the newest queries)
+  through the Go core (`Debug`, `SetDebug`, `SetDebugMCPAlways`); the agent of Android exports no metrics, so a
+  query of the scope metrics gets a refusal of the device.

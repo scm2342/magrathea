@@ -30,6 +30,9 @@ Android 13 (API 33) or later, and all server nodes on release 0.10 or later.
 - **Exit node**: "This device" lists the exit nodes of the offer; the choice is the same as `magrathea exit`.
   With the full tunnel, the local network stays local unless the setting `exit.local_network` is `block`.
 - **Settings**: the same settings as `magrathea settings` (simple, and advanced after a warning).
+- **Debug mode** (release 0.17): "This device", "Debug mode": turn it on for 1, 4 or 24 hours with the scopes (and
+  the queries of MCP sessions, if you want), or off. It needs the connection. The section shows the newest queries.
+  The same as `magrathea debug` (refer to [The debug mode](../admin/debug.md)).
 - **Update necessary**: when the app is too old for the network, "This device" shows a card with the date. Install
   the new release of the app before that date, else the phone gets no new certificate after it (refer to
   [Daily use](daily-use.md#the-status-of-your-device)).
@@ -50,5 +53,5 @@ Android 13 (API 33) or later, and all server nodes on release 0.10 or later.
 
 The emulator test `android-emulator` covers the join, the tunnel, the operational certificate and a name of the
 zone. The Go tests cover the key rotation with a P-256 key, and the Keystore keys, the DNS, the settings and the
-account of the core against a server node. The scan of a QR code, the renewal, the account and the settings in the
-app on a phone are not tested yet.
+account of the core against a server node, and the debug mode of the core (on, off, the MCP consent). The scan of
+a QR code, the renewal, the account, the settings and the debug mode in the app on a phone are not tested yet.

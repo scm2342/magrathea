@@ -189,6 +189,29 @@ func TestCore(t *testing.T) {
 	if p.changed.Load() == before {
 		t.Fatal("no Changed after the new MTU")
 	}
+	// The debug mode (release 0.17): the session goes to the server node; the status shows it.
+	if err := c.SetDebug(true, 3600_000, "state, logs", false); err != nil {
+		t.Fatalf("debug on: %v", err)
+	}
+	var dbg struct {
+		UntilMs   string   `json:"untilMs"`
+		Scopes    []string `json:"scopes"`
+		MCPAlways bool     `json:"mcpAlways"`
+	}
+	if dj, err := c.Debug(); err != nil || json.Unmarshal([]byte(dj), &dbg) != nil || strings.Join(dbg.Scopes, ",") != "logs,state" ||
+		dbg.UntilMs == "" {
+		t.Fatalf("debug %s: %v", dj, err)
+	}
+	if err := c.SetDebugMCPAlways(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetDebug(false, 0, "", false); err != nil {
+		t.Fatalf("debug off: %v", err)
+	}
+	dbg.UntilMs, dbg.Scopes = "", nil
+	if dj, _ := c.Debug(); json.Unmarshal([]byte(dj), &dbg) != nil || dbg.UntilMs != "" || !dbg.MCPAlways {
+		t.Fatalf("debug after off: %s", dj)
+	}
 	// The credentials and the login of the owner (plans/13).
 	who, err := c.WhoAmI()
 	if err != nil || !strings.Contains(who, `"login":"alice"`) || strings.Contains(who, `"hasCredentials":true`) {
@@ -241,6 +264,9 @@ func TestCore(t *testing.T) {
 		t.Fatalf("reload: %v", err)
 	}
 	c.Stop()
+	if err := c.SetDebug(true, 0, "", false); err == nil || !strings.Contains(err.Error(), "connect") {
+		t.Errorf("debug without the running core: %v", err)
+	}
 	if c.neb.running() {
 		t.Fatal("nebula runs after Stop")
 	}

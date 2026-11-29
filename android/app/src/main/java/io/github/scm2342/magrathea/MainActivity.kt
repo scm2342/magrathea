@@ -20,6 +20,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -29,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -237,6 +239,7 @@ fun DeviceScreen(app: MagratheaApp, open: (String) -> Unit) {
             }
         }
         s?.optJSONObject("exit")?.let { e -> ExitSection(app, e, running) { tick++ } }
+        DebugSection(app, running, tick) { tick++ }
         s?.let { st ->
             Section("Tunnels") {
                 val t = st.optJSONArray("tunnels")
@@ -293,6 +296,83 @@ fun ExitSection(app: MagratheaApp, e: JSONObject, running: Boolean, onChange: ()
             }
         }
         if (!running) Text("Connect to change the exit node.", style = MaterialTheme.typography.bodySmall)
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+// The debug mode (release 0.17, plan 29): a user with the role debugger reads the state, the network, the logs and
+// the metrics of this device until the end; never keys or traffic. The user turns it on here.
+@Composable
+fun DebugSection(app: MagratheaApp, running: Boolean, tick: Int, onChange: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var debug by remember { mutableStateOf<JSONObject?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var hours by remember { mutableStateOf(4) }
+    var mcp by remember { mutableStateOf(false) }
+    val scopes = listOf("state", "network", "logs", "metrics")
+    val chosen = remember { mutableStateMapOf<String, Boolean>().apply { scopes.forEach { put(it, true) } } }
+    LaunchedEffect(tick) {
+        while (true) {
+            withContext(Dispatchers.IO) {
+                debug = try { JSONObject(app.core.debug()) } catch (e: Exception) { null }
+            }
+            delay(5000)
+        }
+    }
+    fun run(f: () -> Unit) = scope.launch {
+        try {
+            withContext(Dispatchers.IO) { f() }
+            error = null
+        } catch (x: Exception) {
+            error = x.message
+        }
+        onChange()
+    }
+    val d = debug ?: return
+    Section("Debug mode") {
+        val until = d.optString("untilMs").toLongOrNull() ?: 0L
+        val server = d.optString("serverUntilMs").toLongOrNull() ?: 0L
+        val fmt = DateFormat.getDateTimeInstance()
+        when {
+            until > 0 -> {
+                Text("On until ${fmt.format(Date(until))}, scopes ${d.list("scopes").joinToString(", ")}" +
+                    if (d.optBoolean("mcp")) ", also MCP sessions" else "")
+                OutlinedButton(enabled = running, onClick = { run { app.core.setDebug(false, 0, "", false) } }) { Text("Turn off") }
+            }
+            server > System.currentTimeMillis() -> Text("On until ${fmt.format(Date(server))}: an admin turned it on (a service device).")
+            else -> {
+                Text("Off. A debugger reads only the data of the scopes, until the end; never keys or traffic.",
+                    style = MaterialTheme.typography.bodySmall)
+                listOf(1, 4, 24).forEach { h ->
+                    Row(Modifier.fillMaxWidth().selectable(selected = hours == h, onClick = { hours = h })) {
+                        RadioButton(selected = hours == h, onClick = null)
+                        Text("For $h hours", Modifier.padding(start = 8.dp))
+                    }
+                }
+                scopes.forEach { sc ->
+                    Row(Modifier.fillMaxWidth().selectable(selected = chosen[sc] == true, onClick = { chosen[sc] = chosen[sc] != true })) {
+                        Checkbox(checked = chosen[sc] == true, onCheckedChange = null)
+                        Text(sc, Modifier.padding(start = 8.dp))
+                    }
+                }
+                Row(Modifier.fillMaxWidth().selectable(selected = mcp, onClick = { mcp = !mcp })) {
+                    Checkbox(checked = mcp || d.optBoolean("mcpAlways"), onCheckedChange = null)
+                    Text("Also the queries of MCP sessions (an AI tool)", Modifier.padding(start = 8.dp))
+                }
+                Button(enabled = running && chosen.values.any { it }, onClick = {
+                    val list = scopes.filter { chosen[it] == true }.joinToString(",")
+                    run { app.core.setDebug(true, hours * 3_600_000L, list, mcp) }
+                }) { Text("Turn on") }
+            }
+        }
+        val queries = d.optJSONArray("queries")
+        for (i in 0 until minOf(queries?.length() ?: 0, 5)) {
+            val q = queries!!.getJSONObject(i)
+            val who = q.optString("debugger") + q.optString("origin").let { if (it.isEmpty()) "" else " through $it" }
+            Text("${fmt.format(Date(q.optString("timeMs").toLongOrNull() ?: 0))}  ${q.optString("scope")}  $who",
+                style = MaterialTheme.typography.bodySmall)
+        }
+        if (!running) Text("Connect to change the debug mode.", style = MaterialTheme.typography.bodySmall)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
 }
