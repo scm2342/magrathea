@@ -88,10 +88,10 @@ cmd_sign() {
   (cd "$out" && sha256sum "magrathea-$v.apk" >>SHA256SUMS)
 
   echo "release: sign all files with minisign (the password of the minisign key)"
-  minisign -S -s "$key" -m "$out"/*.tar.gz "$out/magrathea-$v.apk" "$out/SHA256SUMS"
+  minisign -S -s "$key" -m "$out"/*.tar.gz "$out"/*.cdx.json "$out/magrathea-$v.apk" "$out/SHA256SUMS"
 
   echo "release: verify"
-  for f in "$out"/*.tar.gz "$out/magrathea-$v.apk" "$out/SHA256SUMS"; do
+  for f in "$out"/*.tar.gz "$out"/*.cdx.json "$out/magrathea-$v.apk" "$out/SHA256SUMS"; do
     minisign -V -q -p "$pub" -m "$f"
   done
   (cd "$out" && sha256sum -c --quiet SHA256SUMS)

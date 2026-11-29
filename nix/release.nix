@@ -3,6 +3,8 @@
 {
   lib,
   runCommand,
+  go,
+  jq,
   magrathea,
   version,
 }:
@@ -42,7 +44,7 @@ let
     });
   name = t: "magrathea-${version}-linux-${t.name}";
 in
-runCommand "magrathea-release-${version}" { } ''
+runCommand "magrathea-release-${version}" { nativeBuildInputs = [ go jq ]; } ''
   mkdir -p $out work
   ${lib.concatMapStrings (t: ''
     d=work/${name t}
@@ -65,5 +67,26 @@ runCommand "magrathea-release-${version}" { } ''
   v=$(work/${name (builtins.head targets)}/magrathea version)
   echo "$v"
   case "$v" in "magrathea ${version} "*) ;; *) echo "wrong version: $v"; exit 1 ;; esac
-  (cd $out && sha256sum *.tar.gz > SHA256SUMS)
+  # The SBOM (plan 30, M-05): the Go modules of the binary (its build information), as CycloneDX JSON; the same for
+  # all targets. Reproducible: no time, no random serial number.
+  export HOME=$TMPDIR
+  go version -m work/${name (builtins.head targets)}/magrathea > buildinfo.txt
+  goversion=$(head -n 1 buildinfo.txt | awk '{print $2}')
+  # A line "=>" replaces the module of the line before it (the patched Nebula in third_party/, ADR-0040).
+  awk -F'\t' '$2 == "dep" { if (row) print row; row = $3 "\t" $4 "\t" $5 "\t" } $2 == "=>" { row = row $3 }
+    END { if (row) print row }' buildinfo.txt |
+    jq -R -s --arg v "${version}" --arg go "$goversion" '
+      [split("\n")[] | select(length > 0) | split("\t")] as $rows
+      | {bomFormat: "CycloneDX", specVersion: "1.5", version: 1,
+         metadata: {component: {type: "application", name: "magrathea", version: $v,
+           purl: ("pkg:golang/github.com/scm2342/magrathea@v" + $v)},
+           tools: {components: [{type: "application", name: "go", version: $go}]}},
+         components: [ $rows[] | {type: "library", name: .[0], version: .[1],
+           purl: ("pkg:golang/" + .[0] + "@" + .[1]),
+           properties: ((if (.[2] // "") != "" then [{name: "go:sum", value: .[2]}] else [] end)
+             + (if (.[3] // "") != "" then [{name: "go:replace", value: ("replaced by " + .[3])}] else [] end))}
+           | if (.properties | length) == 0 then del(.properties) else . end ]}
+    ' > $out/magrathea-${version}.cdx.json
+  jq -e '.components | length > 10' $out/magrathea-${version}.cdx.json > /dev/null
+  (cd $out && sha256sum *.tar.gz *.cdx.json > SHA256SUMS)
 ''
