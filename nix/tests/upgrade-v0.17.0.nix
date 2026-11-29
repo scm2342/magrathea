@@ -1,8 +1,8 @@
-# The upgrade of a v0.16.0 network to the current release (plans/14, plan 23). The hosts start with the binary and
-# the NixOS module of the tag v0.16.0 (the flake input magrathea-v0_16_0) and switch to the current ones (a
+# The upgrade of a v0.17.0 network to the current release (plans/14, plan 23). The hosts start with the binary and
+# the NixOS module of the tag v0.17.0 (the flake input magrathea-v0_17_0) and switch to the current ones (a
 # specialisation that replaces the module and the package, as `nixos-rebuild switch`). The order of plan 23: the
 # server node first, then the devices. Between the steps, old agents and the old CLI operate with the new server
-# node, and the new agent operates with the state of v0.16.0: the data formats (internal/store, proto/, the
+# node, and the new agent operates with the state of v0.17.0: the data formats (internal/store, proto/, the
 # FSM) and the feature ratchet.
 {
   magratheaModule,
@@ -24,7 +24,7 @@ let
   };
 in
 {
-  name = "upgrade-v0.16.0";
+  name = "upgrade-v0.17.0";
 
   nodes = {
     n1 = {
@@ -106,7 +106,7 @@ in
         laptop.succeed(f"echo {code} | " + as_alice("magrathea login -password-file /tmp/pass"))
 
     try:
-        with subtest("v0.16.0: a network with the owner's laptop and web"):
+        with subtest("v0.17.0: a network with the owner's laptop and web"):
             show("n1 version (old)", version(n1))
             n1.succeed("magrathea-server-init -network home -owner alice -node-name n1 "
                        f"-endpoint {n1_ip} -cidr4 10.87.0.0/16 -no-offline-root")
@@ -155,7 +155,7 @@ in
             new_generation(web, before)
             show("web status (old agent, new node)", web.succeed("magrathea status"))
 
-        with subtest("the devices switch: the new agent continues with the state of v0.16.0"):
+        with subtest("the devices switch: the new agent continues with the state of v0.17.0"):
             switch(web, ["magrathea-nebula", "magrathea-agent"])
             switch(laptop, ["magrathea-nebula", "magrathea-agent"])
             for m in (web, laptop):

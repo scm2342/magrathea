@@ -178,8 +178,8 @@ file is removed. `q` stops the TUI. Go tests: the models of `internal/tui` with 
 
 ## Upgrade tests
 
-- `nix/tests/upgrade-v0.16.0.nix`: a server node, the owner's laptop and `web` start with the binary and the NixOS
-  module of the tag v0.16.0 (the flake input `magrathea-v0_16_0`, with its own lock) and switch to the current
+- `nix/tests/upgrade-v0.17.0.nix`: a server node, the owner's laptop and `web` start with the binary and the NixOS
+  module of the tag v0.17.0 (the flake input `magrathea-v0_17_0`, with its own lock) and switch to the current
   release (a specialisation that replaces the module and the package, as `nixos-rebuild switch`). The order of
   plan 23: the server node first. Then the old agent of `web` renews with the new node, and a change of the old CLI
   reaches it. Then the devices switch: the new agent continues with the state of v0.16.0, and a policy change of
