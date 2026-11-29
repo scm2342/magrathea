@@ -352,6 +352,15 @@ func WithNode(ctx context.Context, id string) context.Context {
 // NodeFrom returns the node of WithNode, or "".
 func NodeFrom(ctx context.Context) string { id, _ := ctx.Value(nodeKey{}).(string); return id }
 
+// closeIdle closes the idle connections of the clients of c.
+func (c *client) closeIdle() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, h := range c.https {
+		h.CloseIdleConnections()
+	}
+}
+
 func (c *client) http(t target) *http.Client {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -445,6 +454,7 @@ func (a *Agent) Call(ctx context.Context, fn func(h *http.Client, base string) e
 func (a *Agent) CallAs(ctx context.Context, osUser, session string, fn func(h *http.Client, base string) error) error {
 	c := a.newClient()
 	c.osUser, c.session = osUser, session
+	defer c.closeIdle() // a client for each call: no idle connection stays on the node (S-04)
 	var err error
 	only := NodeFrom(ctx)
 	for _, t := range a.targets() {
