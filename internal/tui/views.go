@@ -221,7 +221,7 @@ func (m *model) policyView() []string {
 func (m *model) columns() []string {
 	switch m.active {
 	case tabDevices:
-		return []string{"NAME", "STATE", "IPV4", "CODE", "OWNER", "GROUPS"}
+		return []string{"NAME", "STATE", "IPV4", "CODE", "OWNER", "GROUPS", "SEEN"}
 	case tabUsers:
 		return []string{"LOGIN", "STATE", "ROLES", "NAME"}
 	case tabGroups:
@@ -254,7 +254,7 @@ func (m *model) rows() []row {
 				state += ", server node" // plan 26
 			}
 			r := row{item: d, cells: []string{d.GetName(), state, d.GetIp4(), dash(d.GetVerificationCode()),
-				d.GetOwner(), dash(strings.Join(d.GetGroups(), ","))}, details: protoDetails(d)}
+				d.GetOwner(), dash(strings.Join(d.GetGroups(), ",")), dash(admin.PresenceText(d, now))}, details: protoDetails(d)}
 			switch d.GetState() {
 			case apiv1.DeviceState_DEVICE_STATE_PENDING, apiv1.DeviceState_DEVICE_STATE_QUARANTINED:
 				r.style = &stWarn

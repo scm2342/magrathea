@@ -424,6 +424,7 @@ message ListNodesResponse {
   bool restricted_for_users = 17;
   repeated string backup_recipients = 18; // the age recipients of the backups (ADR-0046); empty: no backup
   int64 audit_retention_ms = 19; // the retention of the audit log (F22)
+  bool presence = 20; // the view of the connected devices (release 0.19, plan 33)
 }
 
 message VoterRecommendation {

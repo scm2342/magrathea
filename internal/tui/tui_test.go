@@ -353,7 +353,7 @@ func adminFake(t *testing.T) *fake {
 		devices: []*apiv1.Device{
 			{Name: "new-phone", State: apiv1.DeviceState_DEVICE_STATE_PENDING, Owner: "carol", VerificationCode: "4711"},
 			{Name: "laptop", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Owner: "bob", Ip4: "10.87.0.2",
-				OperationalNotAfterMs: now.Add(30 * time.Hour).UnixMilli()},
+				OperationalNotAfterMs: now.Add(30 * time.Hour).UnixMilli(), LastSeenMs: now.UnixMilli(), SeenVia: []string{"n1"}},
 			{Name: "server", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Owner: "bob", Ip4: "10.87.0.1",
 				OperationalNotAfterMs: now.Add(5 * time.Hour).UnixMilli()},
 		},
@@ -401,7 +401,7 @@ func TestLoginAndBadge(t *testing.T) {
 	wantScreen(t, m, "bob (admin)", "session 12h0m, step-up 10m", "● 1 pending device · 1 proposal", "8 Changes")
 
 	keys(t, m, "2")
-	wantScreen(t, m, "NAME", "new-phone", "pending", "4711", "laptop", "10.87.0.2")
+	wantScreen(t, m, "NAME", "new-phone", "pending", "4711", "laptop", "10.87.0.2", "SEEN", "online via n1")
 	keys(t, m, "/", "lap", "enter")
 	wantScreen(t, m, "laptop")
 	dontWantScreen(t, m, "new-phone")

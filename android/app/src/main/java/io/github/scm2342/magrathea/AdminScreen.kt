@@ -149,6 +149,7 @@ fun AdminScreen(app: MagratheaApp, onBack: () -> Unit) {
                         d.optString("verification_code").takeIf { it.isNotEmpty() }?.let {
                             Text("Verification code: $it", fontFamily = FontFamily.Monospace)
                         }
+                        d.optString("presence").takeIf { it.isNotEmpty() }?.let { Text(it) } // release 0.19
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(enabled = !busy, onClick = {
                                 run({ app.core.reviewDevice(d.optString("id"), d.optString("name"), true, d.optString("verification_code")) }) { review = it }

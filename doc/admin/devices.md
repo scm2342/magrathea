@@ -107,3 +107,30 @@ magrathea admin device revoke db1
 A revoked device loses all its tunnels at once: its certificates go on the blocklist of all hosts. A revocation
 can not be rolled back; enroll the device again with a new token. Without quorum, refer to
 [Server nodes](server-nodes.md#without-quorum).
+
+## Which devices are connected
+
+The state `active` does not say that a device is connected. From release 0.19 (plan 33), each server node reports
+every 5 minutes the devices that it sees: a tunnel to the node, or an open connection of the agent to its API. The
+device list shows the result:
+
+```sh
+magrathea admin device list
+# laptop  active  10.87.0.16  …  (online via n1, n2)
+# phone   active  10.87.0.17  …  (seen 3h ago)
+```
+
+- "online via …": the server nodes that saw the device in the last 10 minutes. "seen … ago": the newest
+  observation. Nothing: never seen. A device that has no tunnel to a server node (for example, it only talks to
+  other devices) and no agent connection is not seen.
+- The state keeps only the newest time of each device and node, no history.
+- The owners, admins and viewers see all devices; each user sees the own devices (a user without a role gets only
+  the own devices in `admin device list`). The web GUI (Devices, the column Seen), the TUI (the column SEEN), MCP
+  (`list_devices`: `last_seen`, `online_via`) and the Android app (the devices that wait) show the same.
+- The view is on by default. To turn it off (risk high; the server nodes delete all observations):
+
+  ```sh
+  magrathea admin device presence off       # on: again
+  ```
+
+  In the web GUI: Advanced, Cluster.

@@ -49,6 +49,7 @@ type advancedView struct {
 	Target                    uint32
 	Staleness                 string // budget, off or a duration
 	NodeRouting               bool
+	Presence                  bool // the view of the connected devices (release 0.19, plan 33)
 	Methods                   map[string]bool
 	StepUp                    string
 	EachChange                bool
@@ -108,6 +109,7 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.OfflineRoot, v.Warnings = nodes.GetOfflineRoot(), nodes.GetWarnings()
 	v.Management, v.Target, v.NodeRouting = nodes.GetVoterManagement(), nodes.GetVoterTarget(), nodes.GetNodeRouting()
+	v.Presence = nodes.GetPresence()
 	v.Recommend = nodes.GetRecommendation().GetPromote()
 	switch ms := nodes.GetMaxReplicaStalenessMs(); {
 	case ms == 0:
@@ -319,6 +321,10 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 		s.change(w, r, back, "Server nodes as gateways and exit nodes: "+onOff(on),
 			"On: the CA hosts forward the traffic of other hosts (critical, ADR-0038).",
 			admin.Op(&raftv1.SetNodeRouting{Enabled: on}))
+	case "presence": // release 0.19, plan 33, question 206
+		s.change(w, r, back, "The view of the connected devices: "+onOff(on),
+			"Off deletes the observations of the server nodes; on shows which devices are connected (risk high).",
+			admin.Op(&raftv1.SetPresence{On: on}))
 	case "entitlements": // ADR-0052, question 179
 		nodes, err := s.nodes(r)
 		if err != nil {

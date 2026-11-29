@@ -3417,6 +3417,7 @@ type ListNodesResponse struct {
 	RestrictedForUsers bool     `protobuf:"varint,17,opt,name=restricted_for_users,json=restrictedForUsers,proto3" json:"restricted_for_users,omitempty"`
 	BackupRecipients   []string `protobuf:"bytes,18,rep,name=backup_recipients,json=backupRecipients,proto3" json:"backup_recipients,omitempty"`    // the age recipients of the backups (ADR-0046); empty: no backup
 	AuditRetentionMs   int64    `protobuf:"varint,19,opt,name=audit_retention_ms,json=auditRetentionMs,proto3" json:"audit_retention_ms,omitempty"` // the retention of the audit log (F22)
+	Presence           bool     `protobuf:"varint,20,opt,name=presence,proto3" json:"presence,omitempty"`                                           // the view of the connected devices (release 0.19, plan 33)
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -3582,6 +3583,13 @@ func (x *ListNodesResponse) GetAuditRetentionMs() int64 {
 		return x.AuditRetentionMs
 	}
 	return 0
+}
+
+func (x *ListNodesResponse) GetPresence() bool {
+	if x != nil {
+		return x.Presence
+	}
+	return false
 }
 
 type VoterRecommendation struct {
@@ -4594,7 +4602,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x06Canary\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\"\x12\n" +
-	"\x10ListNodesRequest\"\xd2\x06\n" +
+	"\x10ListNodesRequest\"\xee\x06\n" +
 	"\x11ListNodesResponse\x122\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x1c.magrathea.api.v1.ServerNodeR\x05nodes\x12)\n" +
 	"\x10manifest_version\x18\x02 \x01(\x04R\x0fmanifestVersion\x12!\n" +
@@ -4616,7 +4624,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x11pending_expiry_ms\x18\x10 \x01(\x03R\x0fpendingExpiryMs\x120\n" +
 	"\x14restricted_for_users\x18\x11 \x01(\bR\x12restrictedForUsers\x12+\n" +
 	"\x11backup_recipients\x18\x12 \x03(\tR\x10backupRecipients\x12,\n" +
-	"\x12audit_retention_ms\x18\x13 \x01(\x03R\x10auditRetentionMs\"G\n" +
+	"\x12audit_retention_ms\x18\x13 \x01(\x03R\x10auditRetentionMs\x12\x1a\n" +
+	"\bpresence\x18\x14 \x01(\bR\bpresence\"G\n" +
 	"\x13VoterRecommendation\x12\x18\n" +
 	"\apromote\x18\x01 \x01(\tR\apromote\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x15\n" +

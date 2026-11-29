@@ -17,6 +17,12 @@ certificates and the same update notice on the page "This device".
 The device continues to operate when no server node is reachable: the agent renews the certificates when a node
 is reachable again. If the device was offline for a long time, it uses its bootstrap certificate to get a new one.
 
+## Your devices
+
+`magrathea admin device list` (after `magrathea login`) shows your devices, also without a role: the state, the
+address, and whether a server node sees the device now ("online via …") or when it saw it last ("seen … ago";
+release 0.19). The admins can turn this view off for the network.
+
 ## Names
 
 With systemd-resolved, your device resolves the names of the overlay zone, for example `nas.home.internal` (a

@@ -90,7 +90,8 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	}
 	addRead(s, "whoami", "The user of this session, the roles and the device.", t.whoami)
 	addRead(s, "list_devices", "The devices of the network: pending and quarantined first, with state, owner, overlay"+
-		" addresses, groups and the end of the operational certificate."+untrusted, t.listDevices)
+		" addresses, groups, the end of the operational certificate, and whether a server node sees it (last_seen,"+
+		" online_via)."+untrusted, t.listDevices)
 	addRead(s, "list_users", "The users of the network: login, ID, roles and state (display names only if the"+
 		" session shows them)."+untrusted, t.listUsers)
 	addRead(s, "list_groups", "The groups of the network with their users and devices."+untrusted, t.listGroups)
@@ -292,6 +293,10 @@ type Device struct {
 	CustomSettings   bool     `json:"custom_settings,omitempty"` // the posture report (informational, plans/24)
 	Unmanaged        bool     `json:"unmanaged,omitempty"`       // a plain Nebula without the agent (plans/25)
 	ServerNode       bool     `json:"server_node,omitempty"`     // a server node, not a device (plan 26)
+	// Which devices are connected (release 0.19, plan 33): the newest observation of a server node, and the nodes
+	// that saw the device in the last 10 minutes (online). Empty: never seen, the view is off, or no right.
+	LastSeen  string   `json:"last_seen,omitempty"`
+	OnlineVia []string `json:"online_via,omitempty"`
 }
 
 type DeviceList struct {
@@ -308,7 +313,8 @@ func (t *tools) listDevices(ctx context.Context, _ none) (DeviceList, error) {
 		out.Devices = append(out.Devices, Device{Name: d.GetName(), ID: d.GetId(), State: state(d.GetState()),
 			Owner: d.GetOwner(), IPv4: d.GetIp4(), IPv6: d.GetIp6(), Groups: nonNil(d.GetGroups()),
 			CertValidUntil: timeText(d.GetOperationalNotAfterMs()), VerificationCode: d.GetVerificationCode(),
-			CustomSettings: d.GetCustomSettings(), Unmanaged: d.GetUnmanagedLifetimeMs() > 0, ServerNode: d.GetServerNode()})
+			CustomSettings: d.GetCustomSettings(), Unmanaged: d.GetUnmanagedLifetimeMs() > 0, ServerNode: d.GetServerNode(),
+			LastSeen: timeText(d.GetLastSeenMs()), OnlineVia: d.GetSeenVia()})
 	}
 	return out, nil
 }

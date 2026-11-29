@@ -5,6 +5,7 @@ package admin
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -84,4 +85,27 @@ func (c *Client) SetDebugSession(ctx context.Context, deviceID string, until tim
 		o.UntilMs = until.UnixMilli()
 	}
 	return c.Submit(ctx, Op(o))
+}
+
+// PresenceText describes whether the device is connected (release 0.19, plan 33): "online via n1, n2", "seen 3h
+// ago", or "" (never seen, or the view is off, or no right to see it).
+func PresenceText(d *apiv1.Device, now time.Time) string {
+	if v := d.GetSeenVia(); len(v) > 0 {
+		return "online via " + strings.Join(v, ", ")
+	}
+	if ms := d.GetLastSeenMs(); ms > 0 {
+		return "seen " + agoText(now.Sub(time.UnixMilli(ms))) + " ago"
+	}
+	return ""
+}
+
+// agoText is a short rounded duration: 5m, 3h, 2d.
+func agoText(d time.Duration) string {
+	switch {
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", max(1, int(d.Minutes())))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }

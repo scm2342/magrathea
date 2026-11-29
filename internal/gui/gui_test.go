@@ -484,9 +484,9 @@ func TestSafeNext(t *testing.T) {
 func (f *fake) Hosts(context.Context) ([]*apiv1.Device, error) {
 	hosts := []*apiv1.Device{
 		{Id: "dev_laptop", Name: "laptop", Owner: "alice", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Ip4: "10.87.0.16",
-			OperationalNotAfterMs: f.now().Add(48 * time.Hour).UnixMilli()},
+			OperationalNotAfterMs: f.now().Add(48 * time.Hour).UnixMilli(), LastSeenMs: f.now().UnixMilli(), SeenVia: []string{"n1"}},
 		{Id: "dev_phone", Name: "phone", Owner: "bob", State: apiv1.DeviceState_DEVICE_STATE_PENDING, VerificationCode: "4711",
-			Groups: []string{"dev"}},
+			Groups: []string{"dev"}, LastSeenMs: f.now().Add(-3 * time.Hour).UnixMilli()},
 		{Id: "nod_n1", Name: "n1", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, ServerNode: true, Groups: []string{"mg:node", "db"},
 			OperationalNotAfterMs: f.now().Add(2 * time.Hour).UnixMilli()},
 	}
@@ -657,7 +657,7 @@ func TestAdminPagesNeedLoginAndRole(t *testing.T) {
 	}
 	b := e.req("GET", "/devices", nil, nil).Body.String()
 	for _, want := range []string{"laptop", "phone", "4711", "server node", "/devices/dev_phone/approve", "/devices/nod_n1/groups",
-		`value="db"`} {
+		`value="db"`, "online via n1", "seen 3h ago"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("devices without %q", want)
 		}

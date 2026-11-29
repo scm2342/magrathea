@@ -154,7 +154,8 @@ func (s *Server) voterInfo(ctx context.Context, resp *apiv1.ListNodesResponse) e
 		return err
 	}
 	resp.StalenessMs = s.staleness().Milliseconds()
-	if err := s.cfg.State.QueryRowContext(ctx, `SELECT audit_retention_ms FROM networks`).Scan(&resp.AuditRetentionMs); err != nil {
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT audit_retention_ms, presence FROM networks`).Scan(&resp.AuditRetentionMs,
+		&resp.Presence); err != nil {
 		return err
 	}
 	recipients, err := fsm.BackupRecipients(ctx, s.cfg.State)

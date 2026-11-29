@@ -100,6 +100,9 @@ func TestAdvancedPage(t *testing.T) {
 	check(url.Values{"on": {"on"}}, "/advanced/cluster/entitlements", func(o *raftv1.Operation) bool {
 		return o.GetSetEntitlements().GetRequired()
 	})
+	check(url.Values{"on": {"off"}}, "/advanced/cluster/presence", func(o *raftv1.Operation) bool { // release 0.19
+		return o.GetSetPresence() != nil && !o.GetSetPresence().GetOn()
+	})
 	check(url.Values{}, "/advanced/cluster/recommendation", func(o *raftv1.Operation) bool { return o.GetSetNodeRole().GetNodeId() == "nod_n2" })
 	check(url.Values{"method-password": {"on"}, "method-totp": {"on"}, "method-webauthn": {"on"}, "stepup": {"webauthn"}},
 		"/advanced/auth", func(o *raftv1.Operation) bool { return o.GetSetStepUpCritical().GetPolicy() == "webauthn" })

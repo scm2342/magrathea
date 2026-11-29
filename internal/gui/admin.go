@@ -203,7 +203,7 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 	now := s.o.Now()
 	switch page {
 	case "devices":
-		v.Columns, v.Empty = []string{"Name", "State", "IPv4", "Code", "Owner", "Groups"}, "No devices."
+		v.Columns, v.Empty = []string{"Name", "State", "IPv4", "Code", "Owner", "Groups", "Seen"}, "No devices."
 		for _, g := range l.groups {
 			v.Groups = append(v.Groups, g.GetName())
 		}
@@ -222,7 +222,7 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 				state += ", restricted until " + time.UnixMilli(ms).Local().Format(time.DateTime)
 			}
 			row := listRow{ID: d.GetId(), Cells: []string{d.GetName(), state, d.GetIp4(), dash(d.GetVerificationCode()),
-				d.GetOwner(), dash(strings.Join(d.GetGroups(), ", "))}, Details: details(d), Kind: "device",
+				d.GetOwner(), dash(strings.Join(d.GetGroups(), ", ")), dash(admin.PresenceText(d, now))}, Details: details(d), Kind: "device",
 				State: stateName(d.GetState()), Value: d.GetName(), Code: d.GetVerificationCode(),
 				Fields: map[string]string{"groups": strings.Join(d.GetDeviceGroups(), " ")}}
 			switch d.GetState() {

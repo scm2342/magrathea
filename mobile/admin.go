@@ -61,6 +61,7 @@ type adminDevice struct {
 	State            string `json:"state"` // pending, quarantined, active, suspended, revoked
 	VerificationCode string `json:"verification_code,omitempty"`
 	Restricted       bool   `json:"restricted,omitempty"` // auto-restricted: the approval promotes it
+	Presence         string `json:"presence,omitempty"`   // "online via n1", "seen 3h ago" (release 0.19, plan 33)
 }
 
 // proposalJSON is a proposed change set in the list of the app.
@@ -107,7 +108,8 @@ func (c *Core) Devices() (string, error) {
 		}
 		for _, d := range ds {
 			out.Devices = append(out.Devices, adminDevice{ID: d.GetId(), Name: d.GetName(), Owner: d.GetOwner(),
-				State: stateName(d.GetState()), VerificationCode: d.GetVerificationCode(), Restricted: d.GetRestrictedUntilMs() > 0})
+				State: stateName(d.GetState()), VerificationCode: d.GetVerificationCode(), Restricted: d.GetRestrictedUntilMs() > 0,
+				Presence: admin.PresenceText(d, time.Now())})
 		}
 		return nil
 	})

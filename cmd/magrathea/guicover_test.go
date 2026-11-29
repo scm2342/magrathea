@@ -11,8 +11,8 @@ var (
 	guiFunctions = map[string]string{
 		"debug list": "Debug", "debug state": "Debug: Query", "debug network": "Debug: Query", "debug logs": "Debug: Query",
 		"debug metrics": "Debug: Query", "debug session": "Debug: The debug session of a service device",
-		"debug allowed": "Debug: Settings",
-		"token create":  "Profiles and tokens: Make a join token", "token show": "Changes: the join text after the approval",
+		"debug allowed": "Debug: Settings", "device presence": "Advanced: Cluster",
+		"token create": "Profiles and tokens: Make a join token", "token show": "Changes: the join text after the approval",
 		"profile put": "Profiles and tokens", "group create": "Groups: Add a group", "group list": "Groups",
 		"group members": "Groups: Set the users", "user create": "Users: Add a user", "user list": "Users",
 		"user roles": "Users: Set the roles", "user disable": "Users", "user enable": "Users", "user remove": "Users: Remove", "device list": "Devices",

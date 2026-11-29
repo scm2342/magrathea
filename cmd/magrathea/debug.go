@@ -203,6 +203,16 @@ func debugSession(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 }
 
 // debugAllowed is admin debug allowed on|off.
+// devicePresence is admin device presence on|off: the view of the connected devices (release 0.19, plan 33).
+func devicePresence(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func() error {
+		if fs.NArg() != 1 || (fs.Arg(0) != "on" && fs.Arg(0) != "off") {
+			return errUsage
+		}
+		return appliedTo(x.stdout)(st.c.SetPresence(st.ctx, fs.Arg(0) == "on"))
+	}
+}
+
 func debugAllowed(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func() error {
 		if fs.NArg() != 1 || (fs.Arg(0) != "on" && fs.Arg(0) != "off") {

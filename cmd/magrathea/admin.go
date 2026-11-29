@@ -94,7 +94,10 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   user remove <login>                 remove the user (high; release 0.17): its devices and open tokens are revoked,
                                       its credentials deleted; the login is free again. Refused while the policy
                                       names user:<login>
-  device list                         pending and quarantined devices first; the server nodes last
+  device list                         pending and quarantined devices first; the server nodes last; "online via
+                                      <node>" or "seen 3h ago" (release 0.19; a user without a role: the own
+                                      devices)
+  device presence on|off              the view of the connected devices (high; on by default)
   device approve <name>
   device groups <name> [<group> …]
   device rename <name> <new name>
@@ -306,6 +309,7 @@ func adminLeaves() []adminLeaf {
 		{path: "debug metrics", setup: debugQuery},
 		{path: "debug session", setup: noVerb(debugSession), words: onOff},
 		{path: "debug allowed", setup: noVerb(debugAllowed), words: onOff},
+		{path: "device presence", setup: noVerb(devicePresence), words: onOff},
 	}
 }
 
@@ -662,6 +666,9 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 				}
 				if ms := d.GetRestrictedUntilMs(); ms > 0 { // auto-restricted (release 0.17): approve promotes it
 					custom += "  (restricted until " + time.UnixMilli(ms).Local().Format(time.DateTime) + "; approve: promote)"
+				}
+				if p := admin.PresenceText(d, time.Now()); p != "" { // release 0.19 (plan 33)
+					custom += "  (" + p + ")"
 				}
 				fmt.Fprintf(stdout, "%-20s %-12s %-15s %-8s %-20s %s%s\n", d.GetName(),
 					strings.ToLower(strings.TrimPrefix(d.GetState().String(), "DEVICE_STATE_")), d.GetIp4(),
