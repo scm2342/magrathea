@@ -5,9 +5,12 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -111,8 +114,31 @@ func EncodeSession(s *signv1.Signed) (string, error) {
 // DialTimeout is the connect timeout of the API clients.
 var DialTimeout = 5 * time.Second
 
-// Pinned returns the HTTP transport with TLS pins and the timeouts of the API clients.
+// Pinned returns the HTTP transport with TLS pins and the timeouts of the API clients. The transports with the same
+// pins are one transport: the frontends make a client for each call, and the calls reuse the connections (else each
+// call leaves an idle connection on the node, and a frontend reaches the limit of the open connections of its
+// address: S-04 of the review of 2026-11-29).
 func Pinned(pins [][]byte) http.RoundTripper {
+	var key strings.Builder
+	for _, p := range pins {
+		fmt.Fprintf(&key, "%d:%s", len(p), p)
+	}
+	pinnedMu.Lock()
+	defer pinnedMu.Unlock()
+	if t, ok := pinned[key.String()]; ok {
+		return t
+	}
+	t := newPinned(pins)
+	pinned[key.String()] = t
+	return t
+}
+
+var (
+	pinnedMu sync.Mutex
+	pinned   = map[string]*http.Transport{}
+)
+
+func newPinned(pins [][]byte) *http.Transport {
 	return &http.Transport{
 		TLSClientConfig:     tlspin.ClientConfig(pins),
 		ForceAttemptHTTP2:   true,
