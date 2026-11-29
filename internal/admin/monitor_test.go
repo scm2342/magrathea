@@ -55,8 +55,16 @@ func TestMonitor(t *testing.T) {
 	if _, err := mon.NodeMetrics(ctx, id); err != nil {
 		t.Errorf("monitor role: %v", err)
 	}
-	if _, err := mon.Devices(ctx); connect.CodeOf(err) != connect.CodePermissionDenied {
-		t.Errorf("the monitor role reads the devices: %v", err)
+	// Release 0.19 (question 206): each user gets the own devices, also with only the role monitor; not the devices
+	// of others.
+	ds, err := mon.Devices(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range ds {
+		if d.GetOwner() != "mona" {
+			t.Errorf("the monitor role reads the device %s of %s", d.GetName(), d.GetOwner())
+		}
 	}
 	plain, _ := invite(t, alice, "pat")
 	if _, err := plain.NodeMetrics(ctx, id); connect.CodeOf(err) != connect.CodePermissionDenied {
