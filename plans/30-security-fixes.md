@@ -302,7 +302,8 @@ Release 0.18 (a security release; design questions first):
   token proof over the `EnrollBody` with the proof key; the hash of the token; the Nebula key and the network
   fingerprint of the body; the time of the body before the end of the token; the lease of its own node (its node key
   in the manifest) and the address in it; the name `<device>.<zone>` and the groups of the token. A compromised node
-  can thus enroll only a device that knows a valid token, with the groups of its profile.
+  can thus enroll only a device that knows a valid token, with the groups of its profile. Done: step 3 (the kinds
+  `token` and `lease`, the round signs them, the proof of a queued device, the check in the guard).
 
 Accepted (no change): S-02 (the upstream report is question 130; the documentation of the limit for unmanaged
 clients is not added now), S-07 (`update-vulndb` before each release; no CI server, ADR-0034), P-01 to P-03 (process
