@@ -62,6 +62,9 @@ type Config struct {
 	NodeSigner, VoteSigner sign.Signer
 	// NebulaPub is the Nebula key of this node (X25519): the version report sends it (ADR-0052).
 	NebulaPub []byte
+	// Guarded: the CA is in the signer process, whose guard checks the entitlements (ADR-0052); a certificate waits
+	// for them. Without it (the key files of a lab, the tests), there is no guard and no wait.
+	Guarded bool
 	// CAOverlap, when set, is L of the CA rotation (ADR-0047) instead of the largest lifetime: for tests only.
 	CAOverlap time.Duration
 	Logger    *slog.Logger  // default slog.Default

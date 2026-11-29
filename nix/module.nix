@@ -198,6 +198,12 @@ in
         type = lib.types.str;
         default = "/var/lib/magrathea-server";
       };
+      # The network fingerprint (hex) for the signer (release 0.18, ADR-0052, question 179): the trust anchor of
+      # the check of the manifests. null: from node.json of the node, at the first start, when the signer has none.
+      networkFingerprint = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+      };
       apiPort = lib.mkOption {
         type = lib.types.port;
         default = 4242;
@@ -360,7 +366,9 @@ in
           after = [ "magrathea-signer-key.service" ];
           serviceConfig = sandbox // {
             # The keys of server init, server join and older installations move into the signer (encrypted).
-            ExecStartPre = "+${bin} signer -dir ${signerDir} -import ${cfg.server.dataDir}/keys -import-only -owner magrathea-signer";
+            # The network fingerprint (ADR-0052): the option, else node.json, only when the signer has none.
+            ExecStartPre = "+${bin} signer -dir ${signerDir} -import ${cfg.server.dataDir}/keys -import-only -owner magrathea-signer"
+              + lib.optionalString (cfg.server.networkFingerprint != null) " -fingerprint ${cfg.server.networkFingerprint}";
             ExecStart = "${bin} signer -dir ${signerDir} -socket ${signerSocket}";
             User = "magrathea-signer";
             Group = "magrathea-signer";

@@ -32,6 +32,8 @@ func signerMain(fs *flag.FlagSet, x cmdIO) func() int {
 		"its data directory) into the signer")
 	importOnly := fs.Bool("import-only", false, "only the import, then end (the unit runs it as root before the start)")
 	owner := fs.String("owner", "", "after the import, give the data directory to this `user` (and its group)")
+	fingerprint := fs.String("fingerprint", "", "the network `fingerprint` (hex) for the check of the manifests "+
+		"(ADR-0052); default: from node.json of the server node at the import, when the signer has none")
 	makeKey := fs.Bool("make-wrapping-key", false, "make the credential of the wrapping key (dir/wrapping-key.cred, with "+
 		"systemd-creds: the TPM when the host has one), when there is none, then end (as root)")
 	return func() int {
@@ -59,6 +61,21 @@ func signerMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 			if n > 0 {
 				fmt.Fprintf(x.stderr, "magrathea signer: %d key files of %s moved into the signer\n", n, *importFrom)
+			}
+		}
+		// The trust anchor of the guard (question 179): as root, before the start; only when the signer has none.
+		if *importFrom != "" || *fingerprint != "" {
+			nodeJSON := ""
+			if *importFrom != "" {
+				nodeJSON = filepath.Join(filepath.Dir(filepath.Clean(*importFrom)), "node.json")
+			}
+			warn, err := signer.PinFingerprint(*dir, *fingerprint, nodeJSON)
+			if err != nil {
+				fmt.Fprintf(x.stderr, "magrathea signer: %v\n", err)
+				return 1
+			}
+			if warn != "" {
+				fmt.Fprintf(x.stderr, "magrathea signer: warning: %s\n", warn)
 			}
 		}
 		if *owner != "" {

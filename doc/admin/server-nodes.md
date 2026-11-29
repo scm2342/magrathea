@@ -251,6 +251,37 @@ keys wait for signatures" until the root signs. Then the node starts again with 
 shows its old TLS identity, so that the devices with the old pin connect and get the new manifest. The sessions
 that the node issued end: log in again (`magrathea login`).
 
+### Entitlements: one compromised node can not mint certificates (release 0.18)
+
+Without this protection, the signer of a node issues each certificate that its server process asks for: an attacker
+who controls the process `magrathea server` of one node can get a certificate for each device, address and group.
+With it (ADR-0052), the signer issues only with an **entitlement**: the name, the addresses, the groups and the
+Nebula key of the device or node, signed by a majority of the voters. A compromised server process can then only
+ask for what the state already gives.
+
+- The voters sign the entitlements soon after each change (some seconds). A new device, or a device with new
+  groups, waits for them; a renewal uses the existing entitlement and needs no quorum, for the time of
+  `max_replica_staleness` (by default the outage budget; at most 30 days).
+- The switch is in the cluster manifest, because the signer trusts only it, not its server. A network made with
+  `server init` of release 0.18 has it on. An existing network: upgrade all server nodes first, then turn it on
+  (critical; with an offline root, with the root key):
+
+  ```sh
+  magrathea admin node entitlements on        # -root-key <file> or -root-detached with an offline root
+  ```
+
+- The signer checks the manifests from the network fingerprint in its directory
+  (`/var/lib/magrathea-signer/network-fingerprint`). At its first start, the signer copies it from `node.json` of
+  the node, only when it has none. Safer: give it explicitly, so that a server that is already compromised at the
+  upgrade can not give another one: `magrathea signer -fingerprint <hex>`, or in NixOS
+  `services.magrathea.server.networkFingerprint`.
+- Limits: the protection needs two or more voters (with one voter, that node is the majority). It does not stop an
+  attacker with root on a node (then the key of its CA is open). Without the signer (the key files of a lab), there
+  is no check.
+
+Not tested yet: the switch on an existing network after an upgrade; the refusal of a certificate without an
+entitlement in a VM test (the unit tests have it).
+
 ## Certificate checks
 
 Each node checks the certificates of the other nodes: their groups and lifetimes against the state, and the

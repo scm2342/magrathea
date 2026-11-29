@@ -129,6 +129,7 @@ The module makes the same users, units and command as the systemd installation. 
 | `services.magrathea.server.openFirewall` | `true` | open TCP and UDP 4242 |
 | `services.magrathea.server.metricsListen` | `127.0.0.1:9464` | metrics and health of the node |
 | `services.magrathea.server.auditSyslog` | `""` | the syslog target of the audit events of the node (refer to [monitoring](admin/monitoring.md#export-of-the-audit-log)) |
+| `services.magrathea.server.networkFingerprint` | `null` | the network fingerprint for the check of the signer (release 0.18; null: from `node.json` at the first start; refer to [entitlements](admin/server-nodes.md#entitlements-one-compromised-node-can-not-mint-certificates-release-018)) |
 | `services.magrathea.agent.enable` | `false` | the agent and Nebula of a device |
 | `services.magrathea.agent.users` | `[ ]` | users that can use `login`, `admin` and `change` |
 | `services.magrathea.agent.settingsUsers` | `[ ]` | users that can change the settings of the host (`magrathea settings`, `magrathea exit`); root can always |

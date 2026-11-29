@@ -120,6 +120,8 @@ func NewNetwork(p NetworkParams) (*Network, error) {
 	}
 	m := &signv1.Manifest{
 		VersionFormat: 1, NetworkId: n.NetworkID, CreatedMs: p.Now.UnixMilli(),
+		// Release 0.18 (question 179): a new network requires the entitlements in the signers from the start.
+		EntitlementsRequired: true,
 		Nodes: []*signv1.ManifestNode{{
 			Id: n.NodeID, Name: p.NodeName, Role: signv1.ManifestNode_ROLE_VOTER,
 			ApiPubkey: n.NodeKey.Public().(ed25519.PublicKey), TlsSpkiHash: n.TLSPin, CaCertificate: caPEM,

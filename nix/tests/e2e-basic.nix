@@ -252,6 +252,13 @@ in
             props = server.succeed("systemctl show -p PrivateNetwork -p User magrathea-signer")
             assert "PrivateNetwork=yes" in props and "User=magrathea-signer" in props, props
             show("signer security", server.succeed("systemd-analyze security magrathea-signer | tail -n 1"))
+            # Release 0.18 (ADR-0052, question 179): the signer pinned the network fingerprint of node.json at its first
+            # start and keeps the newest verified manifest (a new network requires the entitlements).
+            pinned = server.succeed("cat /var/lib/magrathea-signer/network-fingerprint").strip()
+            node_fp = server.succeed("grep -o '\"network_fingerprint\": *\"[0-9a-f]*' "
+                                     "/var/lib/magrathea-server/node.json | grep -o '[0-9a-f]*$'").strip()
+            assert pinned and pinned == node_fp, (pinned, node_fp)
+            server.succeed("test -s /var/lib/magrathea-signer/manifest.pb")
 
         with subtest("the units are sandboxed (F29): read-only system, no home, the helpers with full paths"):
             for m, units in ((server, ["magrathea-server", "magrathea-server-nebula"]), (laptop, ["magrathea-agent", "magrathea-nebula"])):

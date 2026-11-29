@@ -326,6 +326,7 @@ type network struct {
 	segmentSize     int                // RunOptions.RaftSegmentSize
 	caOverlap       time.Duration      // RunOptions.CAOverlap
 	limits          *server.Limits     // RunOptions.Limits
+	guarded         bool               // the keys are in the signer process (its guard checks the entitlements)
 	keys            signer.Keys        // the keys of the node, opened by RunWith
 }
 
@@ -433,7 +434,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	rt.closers = append(rt.closers, rt.raft.Close)
 	rt.srv, err = server.New(server.Config{NodeID: cfg.NodeID, NodeSigner: rt.keys.Node(), VoteSigner: rt.keys.Vote(), NebulaPub: rt.nebPub, CA: ca, State: state, Local: local,
 		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert, CAOverlap: nw.overlap(),
-		CredentialPub: credPub, CredentialPriv: credPriv, Registry: reg, Limits: nw.testLimits(),
+		CredentialPub: credPub, CredentialPriv: credPriv, Registry: reg, Limits: nw.testLimits(), Guarded: nw != nil && nw.guarded,
 		Fresh: func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
 		Recheck: func() bool {
 			if !rt.raft.CheckFresh() {
@@ -684,7 +685,7 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	dialer := &cluster.Dialer{Cert: cert, Peers: peers}
 	trans := raft.NewNetworkTransportWithConfig(&raft.NetworkTransportConfig{Stream: mux.StreamLayer(dialer), MaxPool: 3,
 		Timeout: 10 * time.Second, ServerAddressProvider: cluster.IDProvider{}})
-	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, keys: keys, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune, segmentSize: o.RaftSegmentSize, caOverlap: o.CAOverlap, limits: o.Limits,
+	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, keys: keys, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune, segmentSize: o.RaftSegmentSize, caOverlap: o.CAOverlap, limits: o.Limits, guarded: o.SignerSocket != "",
 		forward: func(ctx context.Context, leader string, entry []byte) (fsm.Result, error) {
 			r, err := dialer.Forward(ctx, leader, entry)
 			if err == nil && r.Error != "" {

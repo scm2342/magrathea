@@ -144,7 +144,7 @@ func (s *Server) proof(ctx context.Context, kind, subject string) (*pki.Proof, e
 			return nil, err
 		}
 		p.Entitlements = sigs
-		if !chain.Current().GetEntitlementsRequired() || len(sigs) >= sign.Majority(voters) {
+		if !s.cfg.Guarded || !chain.Current().GetEntitlementsRequired() || len(sigs) >= sign.Majority(voters) {
 			return p, nil
 		}
 		if !s.cfg.Now().Before(deadline) {

@@ -285,8 +285,13 @@ Release 0.18 (a security release; design questions first):
   the round soon after each change of the state (at most each 2 s), and with the field on a certificate waits up to
   15 s for a majority (then unavailable: the agent tries again). The server nodes: the version report carries the
   Nebula key of the node; the state machine keeps it behind the gate `check/entitlements` (state migration 34); the
-  entitlement of a node has its ID as the name, its addresses, groups and unsafe networks; the round signs it. Open
-  in step 2: the fingerprint at the setup and the install step, the field on for new networks, the documentation.
+  entitlement of a node has its ID as the name, its addresses, groups and unsafe networks; the round signs it. The
+  fingerprint: the root step before the start of the signer (`-import`) copies it from `node.json` of the node only
+  when the signer has none; `magrathea signer -fingerprint` and the NixOS option `networkFingerprint` give it
+  explicitly (then a different one is an error). New networks have the field on in manifest 1 (the first certificate
+  of the node comes from `server init` with the local keys, before the signer). A certificate waits for the
+  signatures only when the keys are in the signer (`Guarded`). Step 2 is done; the documentation is in
+  `doc/admin/server-nodes.md`.
 
 Accepted (no change): S-02 (the upstream report is question 130; the documentation of the limit for unmanaged
 clients is not added now), S-07 (`update-vulndb` before each release; no CI server, ADR-0034), P-01 to P-03 (process
