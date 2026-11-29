@@ -59,6 +59,9 @@ magrathea admin auth methods password totp recovery webauthn      # critical
   loses the credentials of all users.
 - A network of an older release turns passkeys on with the command above. A passkey works in the web GUI on the
   address `http://localhost:<port>` (the RP ID is `localhost`).
+- The minimum length of a password (12 characters) is a check of the client: the client sends only the Argon2id
+  hash, so the server can not check the length. A user with a changed client can set a shorter password for the own
+  account; the second factor (TOTP) is still necessary. For admins, passkeys are the recommended method.
 
 ## Step-up policies
 
@@ -80,6 +83,14 @@ magrathea admin auth step-up-each-change on            # or: off (default); crit
   shell) can then not change the network alone. The CLI asks for them at each change (`MAGRATHEA_PASSWORD_FILE`
   and the code on stdin for scripts), the GUI on the review page; the TUI only for the approval of a proposal
   (make own changes in the GUI or the CLI then).
+
+**The recommended setup for a network with more than one person** (from the security review of 2026-11-29):
+`step-up-each-change on`, a passkey for each owner and admin with `step-up-critical webauthn-high`, and two or more
+owners and admins (then each high and critical change needs the approval of a second one). A malware or an AI tool
+with a shell in the account of an admin can otherwise use the session for 12 hours: changes of the risk low at any
+time, higher ones in the 10 minutes after a login. The defaults stay as they are, for a home network with one
+admin. From release 0.17.1, `auth show`, the web GUI (Account) and the TUI (This device) recommend
+`step-up-each-change` when the network has two or more owners and admins.
 
 ## Sessions
 

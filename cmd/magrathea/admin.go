@@ -931,6 +931,10 @@ func adminAuthShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 			if who.GetRecommendPasskeyStepUp() {
 				fmt.Fprintln(stdout, "Each owner and admin has a passkey: magrathea admin auth step-up-critical webauthn")
 			}
+			if who.GetRecommendEachChange() {
+				fmt.Fprintln(stdout, "Two or more owners and admins: the recommended setup is a step-up for each change set: "+
+					"magrathea admin auth step-up-each-change on (doc/admin/users.md)")
+			}
 			return nil
 		}
 	}

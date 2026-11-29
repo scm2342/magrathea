@@ -43,6 +43,7 @@ type fake struct {
 	pkErr    error // the answer of the node to a passkey ceremony
 
 	stepUpPolicy  string   // auth.step_up.critical (default any)
+	eachHint      bool     // WhoAmI: recommend the step-up for each change set (S-03)
 	eachChange    bool     // auth.step_up.each_change (question 141)
 	stepUpAuth    []string // the factors of the last step-up
 	methods       []string // auth.methods (default with webauthn)
@@ -79,7 +80,7 @@ func (f *fake) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
 	}
 	w := &apiv1.WhoAmIResponse{UserId: "usr_alice", Login: "alice", Roles: roles, HasCredentials: !f.noCredentials, NetworkName: "home",
 		AuthMethods: f.methods, StepUpCritical: f.stepUpPolicy, RecommendPasskeyStepUp: f.recommend,
-		StepUpEachChange: f.eachChange}
+		StepUpEachChange: f.eachChange, RecommendEachChange: f.eachHint}
 	if w.AuthMethods == nil {
 		w.AuthMethods = []string{"password", "recovery", "totp", "webauthn"}
 	}
@@ -950,6 +951,15 @@ func TestPasskeyCeremonies(t *testing.T) {
 			t.Errorf("account without %q", want)
 		}
 	}
+	// S-03 of the review of 2026-11-29: the recommendation of the step-up for each change set.
+	if strings.Contains(b, "two or more owners") {
+		t.Error("the recommendation without the hint of the node")
+	}
+	e.f.eachHint = true
+	if b := e.req("GET", "/account", nil, nil).Body.String(); !strings.Contains(b, "two or more owners and admins") {
+		t.Error("the account page without the recommendation of the step-up for each change set")
+	}
+	e.f.eachHint = false
 	if w := e.req("POST", "/account/passkeys/crd_pk/remove", url.Values{}, nil); w.Code != http.StatusSeeOther || !e.f.called("pk-remove crd_pk") {
 		t.Errorf("remove: %d", w.Code)
 	}

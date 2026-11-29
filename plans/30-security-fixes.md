@@ -232,10 +232,12 @@ Release 0.17.1 (a patch on the branch `release-0.17`; each fix on `main` first):
   rate limit for each source (60 at once, then one each second; more than the enrollment: after a restore, the
   devices behind one NAT ask for it). Done, with the tests TestSourceLimits, TestSourceConnLimit,
   TestWatchConfigLimit and TestManifestsLimit.
-- [ ] S-03: documentation: for a network with more than one person, the recommended setup is
+- [x] S-03: documentation: for a network with more than one person, the recommended setup is
   `auth.step_up.each_change` on, passkeys with `webauthn-high`, and two admins (refer to 13); the default stays.
-- [ ] S-06: documentation: the minimum length of a password is a check of the client (the server sees only the
-  Argon2id hash); passkeys are the recommended method for admins.
+  Done: `doc/admin/users.md`; `WhoAmIResponse.recommend_each_change` (two or more active owners and admins, the
+  setting off), shown by `admin auth show`, the web GUI (Account) and the TUI (This device).
+- [x] S-06: documentation: the minimum length of a password is a check of the client (the server sees only the
+  Argon2id hash); passkeys are the recommended method for admins. Done: `doc/admin/users.md`.
 
 Release 0.18 (a security release; design questions first):
 
