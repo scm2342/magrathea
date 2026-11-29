@@ -738,6 +738,11 @@ func TestUserAndGroupActions(t *testing.T) {
 	if w := e.req("POST", "/users/usr_bob/enable", url.Values{}, nil); !strings.Contains(w.Header().Get("Location"), urlQuery("active already")) {
 		t.Error("enable an active user")
 	}
+	// The removal (question 176): the review, then RemoveUser.
+	e.apply(e.req("POST", "/users/usr_bob/remove", url.Values{}, nil))
+	if op := e.f.lastOp().GetRemoveUser(); op.GetUserId() != "usr_bob" {
+		t.Fatalf("remove: %v", e.f.lastOp())
+	}
 	e.apply(e.req("POST", "/groups/grp_dev/users", url.Values{"users": {"alice, bob"}}, nil))
 	op := e.f.lastOp().GetSetGroupMembers()
 	if op.GetGroupId() != "grp_dev" || strings.Join(op.GetUserIds(), ",") != "usr_alice,usr_bob" || strings.Join(op.GetDeviceIds(), ",") != "dev_phone" {

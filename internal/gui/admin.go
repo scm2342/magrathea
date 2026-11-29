@@ -543,6 +543,10 @@ func (s *Server) userAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.change(w, r, back, "Enable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "active"}))
+	case "remove": // question 176: a tombstone; the login is free again
+		s.change(w, r, back, "Remove user "+u.GetLogin(), "The devices and the open tokens of the user are revoked, and "+
+			"the credentials deleted; this can not be rolled back. The login is free for a new user. A policy that "+
+			"names user:"+u.GetLogin()+" must change first.", admin.Op(&raftv1.RemoveUser{UserId: u.GetId()}))
 	case "roles":
 		roles := formRoles(r)
 		s.change(w, r, back, "Roles of "+u.GetLogin()+": "+dash(strings.Join(roles, ", ")),

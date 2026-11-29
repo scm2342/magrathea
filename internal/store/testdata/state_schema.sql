@@ -644,7 +644,7 @@ CREATE TABLE users (
 			email        TEXT,
 			kind         TEXT NOT NULL CHECK (kind IN ('local', 'oidc')),
 			state        TEXT NOT NULL CHECK (state IN ('invited', 'active', 'disabled')),
-			created_ms   INTEGER NOT NULL,
+			created_ms   INTEGER NOT NULL, deleted_ms INTEGER, removed_login TEXT,
 			UNIQUE (network_id, login)
 		) STRICT;
 

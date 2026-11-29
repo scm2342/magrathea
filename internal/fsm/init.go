@@ -152,7 +152,7 @@ func applyInitNetwork(ctx context.Context, a *apply) error {
 			VALUES (?, ?, ?, ?, ?, 'active')`,
 			[]any{caFP, netID, node.GetId(), node.GetCaCertificate(), ca.NotAfter().UnixMilli()}},
 		{`INSERT INTO manifests VALUES (?, 1, ?, ?)`, []any{netID, signedBytes, a.cfg.NetworkFingerprint}},
-		{`INSERT INTO users VALUES (?, ?, ?, ?, ?, 'local', 'invited', ?)`,
+		{`INSERT INTO users (id, network_id, login, display_name, email, kind, state, created_ms) VALUES (?, ?, ?, ?, ?, 'local', 'invited', ?)`,
 			[]any{owner.GetId(), netID, owner.GetLogin(), owner.GetDisplayName(), nullString(owner.GetEmail()), now}},
 		{`INSERT INTO tokens (id, network_id, hash, kind, user_id, profile_id, approval_mode, max_uses, uses, expires_ms, created_by, created_ms, revoked_ms, proof_pubkey) VALUES (?, ?, ?, 'user', ?, NULL, ?, 1, 0, ?, ?, ?, NULL, NULL)`,
 			[]any{tok.GetId(), netID, tok.GetHash(), owner.GetId(), tok.GetApprovalMode(), tok.GetExpiresMs(),

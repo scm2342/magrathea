@@ -36,6 +36,7 @@
   {{else if eq .Kind "user"}}
     {{if eq .State "disabled"}}<form method="post" action="{{base}}/users/{{.ID}}/enable"><button type="submit">Enable</button></form>
     {{else}}<form method="post" action="{{base}}/users/{{.ID}}/disable"><button type="submit" class="danger">Disable</button></form>{{end}}
+    <form method="post" action="{{base}}/users/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
     <form method="post" action="{{base}}/users/{{.ID}}/roles" class="panel">{{template "role-fields" .}}<button type="submit">Set the roles</button></form>
   {{else if eq .Kind "route"}}
     <form method="post" action="{{base}}/routes" class="panel">

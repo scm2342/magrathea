@@ -726,6 +726,12 @@ var stateMigrations = []Migration{
 			error       TEXT NOT NULL DEFAULT ''
 		) STRICT`,
 	)},
+	// Release 0.17 (plans/13, question 176): the removal of a user, a tombstone. The login moves into removed_login,
+	// and login becomes the user ID: the login is free again without a rebuild of users (seven tables refer to it).
+	{Version: 32, Name: "user removal", Up: execAll(
+		`ALTER TABLE users ADD COLUMN deleted_ms INTEGER`,
+		`ALTER TABLE users ADD COLUMN removed_login TEXT`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

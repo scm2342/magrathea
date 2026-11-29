@@ -29,9 +29,10 @@ magrathea tui
   every 5 seconds), `?` shows the help, `q` stops.
 - Actions: in Devices, `a` approves a pending or quarantined device (compare the verification code), `x` rejects
   it, `R` revokes a device and `n` renames it; on a server node, `m` sets its groups and `o` its strict outbound
-  rules. In Groups, `u` sets the users of a group. In Users, `d` disables and `e` enables a user. Each action shows
-  the review first (risk class and effects); `y` applies it, `n` cancels. When the change needs a step-up, the TUI
-  asks for the password and the TOTP code. A change that needs a second admin becomes a proposal.
+  rules. In Groups, `u` sets the users of a group. In Users, `d` disables, `e` enables and `R` removes a user
+  (release 0.17). Each action shows the review first (risk class and effects); `y` applies it, `n` cancels. When
+  the change needs a step-up, the TUI asks for the password and the TOTP code. A change that needs a second admin
+  becomes a proposal.
 - In Changes, `a` approves and `x` rejects a proposal of another user, after its review. A rejection of a proposal
   of risk medium or higher needs a step-up too.
 - In Policy, `e` opens the policy in `$VISUAL` or `$EDITOR` (default `vi`). After the editor, the TUI shows the
@@ -68,7 +69,7 @@ It has the views and the actions of the TUI:
   the TUI). A change that needs a step-up asks for the password and the TOTP code on the review page.
 - With the role `owner`, `admin`, `approver` or `viewer` and a session: the pages **Devices** (approve or reject a
   pending device with its verification code, revoke, rename; from release 0.16.1 also suspend, activate and the
-  groups of a device; the groups and the strict outbound rules of a server node), **Users** (disable, enable),
+  groups of a device; the groups and the strict outbound rules of a server node), **Users** (disable, enable, remove),
   **Groups** (the users of a group; from release 0.16.1 "Add a group"), **Policy**, **Certificates** (the earliest
   end first), **Audit** (24 hours; from release 0.16.1 the retention) and **Changes** (the proposals; from release
   0.16.1 a halted staged rollout and "Continue to all hosts"). Each list has a filter; the actions of a row are

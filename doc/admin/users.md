@@ -11,6 +11,8 @@ magrathea admin user list
 magrathea admin user roles bob approver viewer        # the complete list; no role: only the own devices
 magrathea admin user disable bob
 magrathea admin user enable bob
+magrathea admin user remove bob                       # release 0.17: the login is free again
+magrathea admin user list -removed                    # also the removed users
 ```
 
 - The roles: `owner` (all, also the roles of users), `admin` (all except the roles), `approver` (approve a new
@@ -25,6 +27,13 @@ magrathea admin user enable bob
 - `user disable` suspends the active devices of the user; their certificates go on the blocklist, and the sessions
   of the user stop working. `user enable` makes these devices active again.
 - Magrathea keeps at least one owner that is not disabled.
+- `user remove` (release 0.17; risk high, with the step-up; in the web GUI "Remove …" in Users, in the TUI `R`)
+  removes a user for ever: the devices of the user are revoked, the open tokens end, and the credentials, passkeys,
+  roles and group memberships are deleted. The login is then free for a new user. The record stays as a tombstone
+  (`user list -removed` shows it, with its ID): old change sets and audit events refer to it; a change set of a
+  removed author shows the user ID. Magrathea refuses the removal while the policy names `user:<login>` (else a new
+  user with the same login would get its access): change the policy first. You can not remove your own user, and
+  there is no undo.
 
 ## Groups of users
 

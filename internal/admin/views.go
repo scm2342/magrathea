@@ -47,10 +47,15 @@ func (c *Client) Hosts(ctx context.Context) ([]*apiv1.Device, error) {
 }
 
 // Users returns the users of the network.
-func (c *Client) Users(ctx context.Context) ([]*apiv1.User, error) {
+func (c *Client) Users(ctx context.Context) ([]*apiv1.User, error) { return c.listUsers(ctx, false) }
+
+// AllUsers returns the users with the removed ones (the tombstones, question 176; User.removed_ms set).
+func (c *Client) AllUsers(ctx context.Context) ([]*apiv1.User, error) { return c.listUsers(ctx, true) }
+
+func (c *Client) listUsers(ctx context.Context, removed bool) ([]*apiv1.User, error) {
 	var out []*apiv1.User
 	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
-		resp, err := s.ListUsers(ctx, connect.NewRequest(&apiv1.ListUsersRequest{}))
+		resp, err := s.ListUsers(ctx, connect.NewRequest(&apiv1.ListUsersRequest{IncludeRemoved: removed}))
 		if err == nil {
 			out = resp.Msg.GetUsers()
 		}

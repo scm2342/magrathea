@@ -123,11 +123,13 @@ message User {
   string display_name = 3;
   repeated string roles = 4;
   string state = 5;
+  int64 removed_ms = 6; // release 0.17 (question 176): a tombstone; login is the old login
 }
 
 message ListUsersRequest {
   string page_token = 1;
   uint32 page_size = 2;
+  bool include_removed = 3; // release 0.17: also the removed users (tombstones)
 }
 
 message ListUsersResponse {

@@ -104,9 +104,11 @@ settings and "add device".
   login is free without a new table: seven tables refer to `users`, and a migration can not rebuild it). In the
   same operation: the devices of the user that are not revoked are revoked (their certificates go on the
   blocklist), the open tokens of the user end, the credentials and passkeys are deleted, and the roles and group
-  memberships go. The rules stay: at least one owner (the invariant of the change set), and a policy that names
-  `user:<login>` refuses the removal (the compile does not find the login; change the policy first). Thus a new
-  user with the same login does not get the access of the old one. The lists of the frontends do not show removed
+  memberships go. The rules stay: at least one owner (the invariant of the change set), and the removal is
+  refused while the policy names `user:<login>` (an explicit check: the policy check runs only when a change set
+  sets the policy, and a rule of a deleted name matches nothing; for a login that is free again, it would match
+  the new user). Thus a new user with the same login does not get the access of the old one. The own user can not
+  be removed; the removal of an owner needs an owner. The lists of the frontends do not show removed
   users (`admin user list -removed` shows them). Old audit events and change sets name the old login as text; the
   change sets of a removed author show the user ID. No real delete and no revive.
 - Phase 1 (step 8a): `magrathea credential setup` sets the first password, TOTP and recovery codes on the enrolled

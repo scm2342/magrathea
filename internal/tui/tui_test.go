@@ -555,13 +555,19 @@ func TestUserActionProposed(t *testing.T) {
 	f.risk, f.propose = apiv1.RiskClass_RISK_CLASS_HIGH, "chg_X"
 	m := loggedIn(t, f)
 	keys(t, m, "3")
-	wantScreen(t, m, "d disable · e enable", "alice")
+	wantScreen(t, m, "d disable · e enable · R remove", "alice")
 	keys(t, m, "d")
 	wantScreen(t, m, "Disable user alice", "Review: risk high")
 	keys(t, m, "y")
 	wantScreen(t, m, "Disable user alice: proposed as chg_X; it waits for a second approval.")
 	keys(t, m, "e")
 	wantScreen(t, m, "alice is active already.")
+	// The removal (question 176): the review with the note, then RemoveUser.
+	keys(t, m, "R")
+	wantScreen(t, m, "Remove user alice", "The devices and open tokens")
+	if op := f.prepared[0].GetRemoveUser(); op == nil {
+		t.Fatalf("remove: %v", f.prepared)
+	}
 }
 
 // TestNoActionWithoutSession: without a session, the action keys do nothing.

@@ -258,6 +258,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			if v.SetUserState.GetState() == "disabled" {
 				r = RiskHigh
 			}
+		case *raftv1.Operation_RemoveUser:
+			r = RiskHigh // as a disable; the removal also revokes the devices (question 176)
 		case *raftv1.Operation_CreateUser:
 			if len(v.CreateUser.GetRoles()) > 0 {
 				r = RiskCritical

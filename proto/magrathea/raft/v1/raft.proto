@@ -183,6 +183,7 @@ message Operation {
     SetDeviceLifecycle set_device_lifecycle = 53; // release 0.17 (plans/29): auto-restricted and the pending expiry
     SetDebugSession set_debug_session = 54; // release 0.17 (plans/29, question 146): the debug session of a service device
     SetDebugAllowed set_debug_allowed = 55; // release 0.17 (plans/29): debug sessions in the network (default on)
+    RemoveUser remove_user = 56; // release 0.17 (plans/13, question 176): a tombstone; the login is free again
   }
 }
 
@@ -197,6 +198,13 @@ message CreateUser {
 message SetUserRoles {
   string user_id = 1;
   repeated string roles = 2;
+}
+
+// RemoveUser makes the user a tombstone (plans/13, question 176; risk high): hidden in the lists, the login free for
+// a new user. It revokes the devices and the open tokens of the user and deletes the credentials, the roles and the
+// group memberships. Refused while the policy names user:<login>.
+message RemoveUser {
+  string user_id = 1;
 }
 
 message SetUserState {

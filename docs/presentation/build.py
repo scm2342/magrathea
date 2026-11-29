@@ -1387,7 +1387,8 @@ table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.17'], [
     ['MCP', 'debug tools; only with the consent of the user of the device'],
     ['auto-restricted', 'active at once, only mg:new-device until the promotion'],
     ['Android admin', 'add device (QR), the devices that wait, the proposals'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+    ['Remove a user', 'a tombstone; devices revoked; the login is free again'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
 add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     '!Read-only',
     'State, network, logs, metrics; never keys, tokens or traffic; no commands',
@@ -1504,9 +1505,9 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Ideas",
     "17 ideas in ideas/ (ADR-0031)",
     "!Phases 5 and 6, security fixes (plans 28–30)",
-    "All answered (124–129, 131–175); ADR-0043 to 0051. 0.15 ✓: migration of plain Nebula (166–173, plan 31). "
+    "All answered (124–129, 131–176); ADR-0043 to 0051. 0.15 ✓: migration of plain Nebula (166–173, plan 31). "
     "0.16 ✓: device features (174), a token address in a lease (175), the GUI admin functions. "
-    "0.17 ✓: Android admin (134), auto-restricted (136, 145), the debug mode (135, 143, 144, 146).",
+    "0.17 ✓: Android admin (134), auto-restricted (136, 145), the debug mode (135, 143, 144, 146), the removal of a user (176).",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",

@@ -296,7 +296,7 @@ func TestMigrationDeviceKeys(t *testing.T) {
 	k := func(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
 	for _, q := range []string{
 		`INSERT INTO networks (id, name, cidr4, cidr6, dns_zone, cert_version, created_ms) VALUES ('net_1', 'home', '10.87.0.0/16', 'fd00::/64', 'home.internal', 2, 1)`,
-		`INSERT INTO users VALUES ('usr_1', 'net_1', 'alice', 'Alice', NULL, 'local', 'active', 1)`,
+		`INSERT INTO users (id, network_id, login, display_name, email, kind, state, created_ms) VALUES ('usr_1', 'net_1', 'alice', 'Alice', NULL, 'local', 'active', 1)`,
 		`INSERT INTO groups (id, network_id, name, description, created_ms) VALUES ('grp_1', 'net_1', 'staff', '', 1)`,
 	} {
 		if _, err := db.Exec(q); err != nil {

@@ -415,6 +415,10 @@ func (m *model) action(key string) tea.Cmd {
 				return nil
 			}
 			return m.change("Enable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "active"}))
+		case "R": // question 176: a tombstone; the login is free again
+			return m.change("Remove user "+u.GetLogin(), "The devices and open tokens of the user are revoked and the "+
+				"credentials deleted; this can not be rolled back. The login is free for a new user.",
+				admin.Op(&raftv1.RemoveUser{UserId: u.GetId()}))
 		}
 	}
 	return nil
@@ -423,7 +427,7 @@ func (m *model) action(key string) tea.Cmd {
 // actionKeys are the keys of the row actions of each tab, for the footer.
 var actionKeys = map[tab]string{
 	tabDevices: "a approve · x reject · R revoke · n rename · server node: m groups · o strict outbound",
-	tabUsers:   "d disable · e enable",
+	tabUsers:   "d disable · e enable · R remove",
 	tabGroups:  "u users",
 	tabChanges: "a approve · x reject",
 }

@@ -85,9 +85,12 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   group list                          the groups with their users and devices
   group members <group> [<login> …]   the users of the group (the complete list); their devices get the group
   user create -login <login> [-name <display name>] [-roles owner,admin,approver,viewer,monitor,debugger]
-  user list
+  user list [-removed]                -removed: also the removed users
   user roles <login> [<role> …]       set the roles (no role: only the own devices)
   user disable|enable <login>
+  user remove <login>                 remove the user (high; release 0.17): its devices and open tokens are revoked,
+                                      its credentials deleted; the login is free again. Refused while the policy
+                                      names user:<login>
   device list                         pending and quarantined devices first; the server nodes last
   device approve <name>
   device groups <name> [<group> …]
@@ -230,6 +233,7 @@ func adminLeaves() []adminLeaf {
 		{path: "user roles", setup: adminUserRoles},
 		{path: "user disable", setup: adminUserRoles},
 		{path: "user enable", setup: adminUserRoles},
+		{path: "user remove", setup: adminUserRoles},
 		{path: "device list", setup: adminDeviceList},
 		{path: "device approve", setup: adminDeviceApprove},
 		{path: "device suspend", setup: adminDeviceApprove},
@@ -547,11 +551,16 @@ func adminUserCreate(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 // adminUserList is admin user list.
 func adminUserList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		removed := fs.Bool("removed", false, "also the removed users (release 0.17)")
 		return func() error {
 			ctx := st.ctx
 			c := st.c
 			stdout := x.stdout
-			users, err := c.Users(ctx)
+			list := c.Users
+			if *removed {
+				list = c.AllUsers
+			}
+			users, err := list(ctx)
 			if err != nil {
 				return err
 			}
@@ -560,14 +569,18 @@ func adminUserList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 				if roles == "" {
 					roles = "-"
 				}
-				fmt.Fprintf(stdout, "%-20s %-10s %-30s %s\n", u.GetLogin(), u.GetState(), roles, u.GetDisplayName())
+				state := u.GetState()
+				if u.GetRemovedMs() > 0 {
+					state = "removed " + time.UnixMilli(u.GetRemovedMs()).Local().Format(time.DateOnly) + " (" + u.GetId() + ")"
+				}
+				fmt.Fprintf(stdout, "%-20s %-10s %-30s %s\n", u.GetLogin(), state, roles, u.GetDisplayName())
 			}
 			return nil
 		}
 	}
 }
 
-// adminUserRoles is admin user roles, user disable, user enable.
+// adminUserRoles is admin user roles, user disable, user enable, user remove.
 func adminUserRoles(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		return func() error {
@@ -588,6 +601,8 @@ func adminUserRoles(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 				return applied(c.Submit(ctx, admin.Op(&raftv1.SetUserRoles{UserId: uid, Roles: args[1:]})))
 			case "disable":
 				return applied(c.Submit(ctx, admin.Op(&raftv1.SetUserState{UserId: uid, State: "disabled"})))
+			case "remove": // question 176: a tombstone; the login is free again
+				return applied(c.Submit(ctx, admin.Op(&raftv1.RemoveUser{UserId: uid})))
 			}
 			return applied(c.Submit(ctx, admin.Op(&raftv1.SetUserState{UserId: uid, State: "active"})))
 		}

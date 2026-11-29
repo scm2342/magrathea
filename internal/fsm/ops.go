@@ -128,6 +128,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setDebugSession(ctx, o.SetDebugSession)
 	case *raftv1.Operation_SetDebugAllowed:
 		return c.setDebugAllowed(ctx, o.SetDebugAllowed)
+	case *raftv1.Operation_RemoveUser:
+		return c.removeUser(ctx, o.RemoveUser)
 	case *raftv1.Operation_SetNodeRouting:
 		return c.setNodeRouting(ctx, o.SetNodeRouting)
 	case *raftv1.Operation_SetAuthMethods:
@@ -237,7 +239,7 @@ func (c *changeSet) createUser(ctx context.Context, o *raftv1.CreateUser) error 
 		}
 		return reject("login %q is in use", o.GetLogin())
 	}
-	if err := c.exec(ctx, `INSERT INTO users VALUES (?, ?, ?, ?, ?, 'local', 'invited', ?)`, o.GetId(), c.net.id,
+	if err := c.exec(ctx, `INSERT INTO users (id, network_id, login, display_name, email, kind, state, created_ms) VALUES (?, ?, ?, ?, ?, 'local', 'invited', ?)`, o.GetId(), c.net.id,
 		o.GetLogin(), o.GetDisplayName(), nullString(o.GetEmail()), c.now); err != nil {
 		return err
 	}

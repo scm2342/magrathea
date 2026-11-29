@@ -570,7 +570,7 @@ var helpLines = []string{
 	"  r                       refresh now (else every 5 seconds)",
 	"  L                       log in",
 	"  Devices: a approve, x reject (pending), R revoke, n rename",
-	"  Users: d disable, e enable",
+	"  Users: d disable, e enable, R remove (the login is free again)",
 	"  Changes: a approve, x reject a proposal",
 	"  This device: a add device (a token for one new device of yours, as a QR code)",
 	"  This device: D debug mode on (4 hours, all scopes) or off: a debugger reads the state and the logs",

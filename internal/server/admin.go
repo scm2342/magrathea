@@ -148,12 +148,14 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 	return connect.NewResponse(resp), nil
 }
 
-func (a *adminService) ListUsers(ctx context.Context, _ *connect.Request[apiv1.ListUsersRequest]) (*connect.Response[apiv1.ListUsersResponse], error) {
+func (a *adminService) ListUsers(ctx context.Context, req *connect.Request[apiv1.ListUsersRequest]) (*connect.Response[apiv1.ListUsersResponse], error) {
 	s := a.s
 	if _, err := s.caller(ctx, readRoles); err != nil {
 		return nil, err
 	}
-	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, login, display_name, state FROM users ORDER BY login`)
+	// A removed user (question 176) is a tombstone: only with include_removed, with its old login.
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, coalesce(removed_login, login), display_name, state,
+		coalesce(deleted_ms, 0) FROM users WHERE deleted_ms IS NULL OR ? ORDER BY 2, id`, req.Msg.GetIncludeRemoved())
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +163,7 @@ func (a *adminService) ListUsers(ctx context.Context, _ *connect.Request[apiv1.L
 	resp := &apiv1.ListUsersResponse{}
 	for rows.Next() {
 		u := &apiv1.User{}
-		if err := rows.Scan(&u.Id, &u.Login, &u.DisplayName, &u.State); err != nil {
+		if err := rows.Scan(&u.Id, &u.Login, &u.DisplayName, &u.State, &u.RemovedMs); err != nil {
 			return nil, err
 		}
 		resp.Users = append(resp.Users, u)
