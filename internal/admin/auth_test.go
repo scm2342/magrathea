@@ -205,11 +205,15 @@ func TestCredentialsAndSessions(t *testing.T) {
 	if err := other.Login(ctx, "alice", password, used, ""); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Errorf("TOTP replay: %v", err)
 	}
-	// The session for another operating-system user on the same device: refused.
+	// The session for another operating-system user on the same device: not used (release 0.16.1: the request goes
+	// on without it; a procedure that needs a session refuses with the reason).
 	mallory := newClient(t, c.dev.(*Direct).Agent, "mallory")
 	mallory.Session = session
-	if _, err := mallory.WhoAmI(ctx); connect.CodeOf(err) != connect.CodeUnauthenticated {
-		t.Errorf("session of another os user: %v", err)
+	if who, err := mallory.WhoAmI(ctx); err != nil || who.GetSession() != nil {
+		t.Errorf("session of another os user: %v %v", who.GetSession(), err)
+	}
+	if _, err := mallory.Devices(ctx); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("session of another os user, a procedure that needs a session: %v", err)
 	}
 	// A change with the step-up of the login.
 	if _, err := c.SetCredentials(ctx, Credentials{Password: "another long password"}); err != nil {
@@ -231,8 +235,11 @@ func TestCredentialsAndSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Session = session
-	if _, err := c.WhoAmI(ctx); connect.CodeOf(err) != connect.CodeUnauthenticated {
-		t.Errorf("revoked session: %v", err)
+	if who, err := c.WhoAmI(ctx); err != nil || who.GetSession() != nil {
+		t.Errorf("revoked session: %v %v", who.GetSession(), err)
+	}
+	if _, err := c.Devices(ctx); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("revoked session, a procedure that needs a session: %v", err)
 	}
 
 	// The audit log (plans/11): the node replicates its local log some seconds after an event. A delayed attempt
