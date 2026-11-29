@@ -5,10 +5,10 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | Idea | Title | Status | Related ADRs |
 |------|-------|--------|--------------|
 | [IDEA-0001](0001-gitops-import-of-the-configuration.md) | GitOps import of the configuration | Parked | ADR-0021 |
-| [IDEA-0002](0002-shared-policy-compiler-in-wasm.md) | Shared policy compiler in WASM | Parked | ADR-0004, ADR-0025 |
+| [IDEA-0002](0002-shared-policy-compiler-in-wasm.md) | Shared policy compiler in WASM | Parked | ADR-0004, ADR-0025, ADR-0055 |
 | [IDEA-0003](0003-group-check-for-lighthouse-queries-upstream.md) | Group check for lighthouse queries (upstream Nebula) | Parked | ADR-0027 |
 | [IDEA-0004](0004-constrained-node-cas.md) | Constrained node CAs | Parked | ADR-0006, ADR-0027, ADR-0037 |
-| [IDEA-0005](0005-kubernetes-hosting-of-the-public-parts.md) | Kubernetes hosting of the public parts | New | ADR-0006, ADR-0019, ADR-0024, ADR-0027 |
+| [IDEA-0005](0005-kubernetes-hosting-of-the-public-parts.md) | Kubernetes hosting of the public parts | New | ADR-0006, ADR-0019, ADR-0024, ADR-0027, ADR-0054 |
 | [IDEA-0006](0006-kubernetes-network-integration.md) | Kubernetes network integration (CNI, Cilium, Multus) | New | ADR-0009, ADR-0014, ADR-0016, ADR-0027, ADR-0032 |
 | [IDEA-0007](0007-measured-boot-and-remote-attestation.md) | Measured boot and remote attestation | New | ADR-0002, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0013, ADR-0014, ADR-0024, ADR-0027, ADR-0032 |
 | [IDEA-0008](0008-network-topology-view.md) | Network topology view in the TUI and the GUI | New | ADR-0014, ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0025 |
@@ -21,9 +21,9 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0015](0015-android-biometric-factor.md) | An Android-only factor: a Keystore key with the fingerprint or the PIN | New | ADR-0039, ADR-0026 |
 | [IDEA-0016](0016-router-support.md) | The agent on routers (OpenWrt) | New | ADR-0030, ADR-0016, ADR-0036 |
 | [IDEA-0017](0017-tray-icon.md) | A desktop client app with a tray icon | New | ADR-0014, ADR-0041, ADR-0026, ADR-0004, ADR-0011 |
-| [IDEA-0018](0018-mcp-and-catalogs-on-the-public-web-presence.md) | MCP and the AI and API catalogs on the public web presence | New | ADR-0014, ADR-0020, ADR-0024, ADR-0026, ADR-0027 |
-| [IDEA-0019](0019-invitation-through-the-app-store-installation.md) | Keep the invitation through the installation from an app store | New | ADR-0011, ADR-0019, ADR-0024, ADR-0027, ADR-0039 |
-| [IDEA-0020](0020-kafka-and-redis-as-the-queue-of-the-public-component.md) | Kafka and Redis as the shared queue of the public component | New | ADR-0004, ADR-0010, ADR-0024, ADR-0027 |
+| [IDEA-0018](0018-mcp-and-catalogs-on-the-public-web-presence.md) | MCP and the AI and API catalogs on the public web presence | New | ADR-0014, ADR-0020, ADR-0024, ADR-0026, ADR-0027, ADR-0053, ADR-0054 |
+| [IDEA-0019](0019-invitation-through-the-app-store-installation.md) | Keep the invitation through the installation from an app store | New | ADR-0011, ADR-0019, ADR-0024, ADR-0027, ADR-0039, ADR-0054 |
+| [IDEA-0020](0020-kafka-and-redis-as-the-queue-of-the-public-component.md) | Kafka and Redis as the shared queue of the public component | New | ADR-0004, ADR-0010, ADR-0024, ADR-0027, ADR-0054 |
 
 ## Rules (ADR-0031)
 

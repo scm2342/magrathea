@@ -8,6 +8,7 @@
   difficult, the function can only be in a build for Google Play), ADR-0024 (no custom URL scheme, and each
   external service is optional: the idea must stay optional), ADR-0027 (the client never enrolls automatically from
   a link: the idea must keep the confirmation screen)
+- Also related: ADR-0054 (the edge serves the invitation link without a token)
 
 ## Idea
 

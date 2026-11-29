@@ -8,6 +8,8 @@
   AI client has no device key), ADR-0027 (bearer tokens for MCP are permitted, because many clients do not support
   DPoP: a public endpoint makes a stolen token more useful), ADR-0014 (no control on the client: the catalogs are
   only data for the client)
+- Also related: ADR-0054 (the edge: MCP through it is not part of Phase 7), ADR-0053 (more difficult: the liveness
+  of the user is the only control of a session without a device key)
 
 ## Idea
 

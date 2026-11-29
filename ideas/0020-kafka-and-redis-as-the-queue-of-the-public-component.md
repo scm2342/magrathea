@@ -6,6 +6,7 @@
   must stay an option), ADR-0004 (one Go module, one binary, no cgo: more difficult, each queue client is a
   dependency of the one binary, and the Go `plugin` package is not usable), ADR-0010 (the OCI image: a variant or
   a second image for a queue adapter), ADR-0027 (the queue sees the requests: a new trusted party)
+- Also related: ADR-0054 (the edge has one replica in Phase 7; NATS is planned for more replicas)
 
 ## Idea
 

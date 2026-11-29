@@ -4,6 +4,7 @@
 - Date: 2026-11-22
 - Related ADRs: ADR-0004 (Go; a WASM build of the Go compiler is possible, a Rust compiler adds a language),
   ADR-0025 (the local web GUI already has a Go server, so it needs no WASM)
+- Also related: ADR-0055 (the identity rules: the same compiler could check them in a frontend)
 
 ## Idea
 

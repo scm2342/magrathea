@@ -56,3 +56,6 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0050](0050-restore-resets-the-credentials.md) | A restore from a backup makes new credentials | Accepted |
 | [ADR-0051](0051-relays-on-selected-server-nodes.md) | Relays on the server nodes that the admin selects | Accepted |
 | [ADR-0052](0052-voter-signed-entitlements-for-the-signer.md) | The signer issues only certificates with an entitlement that the voters signed | Accepted |
+| [ADR-0053](0053-liveness-of-oidc-users.md) | The liveness of OIDC users: an IdP proof for each user, and a soft lapse | Accepted |
+| [ADR-0054](0054-the-edge-with-least-access.md) | The edge: an optional public component with least access and a pull relay | Accepted |
+| [ADR-0055](0055-identity-rules-with-cel.md) | Identity rules with CEL: attributes become groups at the issue of a certificate | Accepted |
