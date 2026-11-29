@@ -52,6 +52,8 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
   <p>Server nodes as gateways and exit nodes: {{if .NodeRouting}}on{{else}}off{{end}}.</p><button type="submit" class="secondary">Turn {{if .NodeRouting}}off{{else}}on{{end}} …</button></form>
 <form method="post" action="{{base}}/advanced/cluster/agreement" class="inline"><p>The agreement of a second node on the configurations of the devices:</p>
   <select name="on"><option>on</option><option>off</option></select><button type="submit" class="secondary">Set …</button></form>
+<form method="post" action="{{base}}/advanced/cluster/entitlements" class="inline"><p>The signers issue only with an entitlement that a majority of the voters signed (release 0.18; it protects with 2 or more voters):</p>
+  <select name="on"><option>on</option><option>off</option></select><button type="submit" class="secondary">Set …</button></form>
 
 <h2>Authentication</h2>
 <form method="post" action="{{base}}/advanced/auth" class="panel">

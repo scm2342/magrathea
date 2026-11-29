@@ -680,6 +680,8 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_ApproveCaRotation{ApproveCaRotation: v}}
 	case *raftv1.SetAuditRetention:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetAuditRetention{SetAuditRetention: v}}
+	case *raftv1.SetEntitlements:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetEntitlements{SetEntitlements: v}}
 	case *raftv1.SetConfigAgreement:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetConfigAgreement{SetConfigAgreement: v}}
 	case *raftv1.SetRoot:

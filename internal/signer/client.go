@@ -172,6 +172,9 @@ func (i issuer) Issue(req pki.HostCertRequest, now time.Time) (cert.Certificate,
 	for _, n := range req.UnsafeNetworks {
 		r.UnsafeNetworks = append(r.UnsafeNetworks, n.String())
 	}
+	if p := req.Proof; p != nil {
+		r.Kind, r.SubjectId, r.Manifests, r.Entitlements = p.Kind, p.SubjectID, p.Manifests, p.Entitlements
+	}
 	cx, cancel := ctx()
 	defer cancel()
 	res, err := i.c.c.Issue(cx, connect.NewRequest(r))

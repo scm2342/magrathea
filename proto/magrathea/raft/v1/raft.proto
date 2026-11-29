@@ -185,6 +185,7 @@ message Operation {
     SetDebugSession set_debug_session = 54; // release 0.17 (plans/29, question 146): the debug session of a service device
     SetDebugAllowed set_debug_allowed = 55; // release 0.17 (plans/29): debug sessions in the network (default on)
     RemoveUser remove_user = 56; // release 0.17 (plans/13, question 176): a tombstone; the login is free again
+    SetEntitlements set_entitlements = 57; // release 0.18 (ADR-0052, question 179): a manifest operation
   }
 }
 
@@ -455,6 +456,13 @@ message SetStepUpEachChange {
 // the next manifest has config_agreement_off = !enabled. Critical.
 message SetConfigAgreement {
   bool enabled = 1;
+  magrathea.sign.v1.Signed manifest = 2;
+}
+
+// SetEntitlements turns the requirement of the entitlements in the signers on or off (ADR-0052, question 179): the
+// next manifest has entitlements_required = required. Critical.
+message SetEntitlements {
+  bool required = 1;
   magrathea.sign.v1.Signed manifest = 2;
 }
 

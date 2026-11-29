@@ -319,6 +319,19 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 		s.change(w, r, back, "Server nodes as gateways and exit nodes: "+onOff(on),
 			"On: the CA hosts forward the traffic of other hosts (critical, ADR-0038).",
 			admin.Op(&raftv1.SetNodeRouting{Enabled: on}))
+	case "entitlements": // ADR-0052, question 179
+		nodes, err := s.nodes(r)
+		if err != nil {
+			redirect(w, r, back, err.Error())
+			return
+		}
+		if nodes.GetOfflineRoot() {
+			redirect(w, r, back, rootCommand("node entitlements "+onOff(on)))
+			return
+		}
+		s.manifestChange(w, r, "The requirement of the entitlements in the signers: "+onOff(on),
+			"Off: one compromised server node can mint a certificate for each device, address and group (critical).",
+			func(ctx context.Context) (proto.Message, error) { return s.b.SetEntitlementsOp(ctx, on, nil) })
 	case "agreement", "recommendation":
 		nodes, err := s.nodes(r)
 		if err != nil {

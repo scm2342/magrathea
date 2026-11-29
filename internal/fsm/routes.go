@@ -332,6 +332,14 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 				out = append(out, "the devices apply the configuration of one server node without a second one: one "+
 					"compromised node can change the firewall of its devices (ADR-0043)")
 			}
+		case *raftv1.Operation_SetEntitlements:
+			if v.SetEntitlements.GetRequired() {
+				out = append(out, "the signers issue a certificate only with an entitlement that a majority of the voters "+
+					"signed: one compromised server node can not mint certificates (ADR-0052; it needs 2 or more voters)")
+			} else {
+				out = append(out, "the signers issue each certificate that their server asks for: one compromised server "+
+					"node can mint a certificate for each device, address and group (ADR-0052)")
+			}
 		case *raftv1.Operation_SetStepUpEachChange:
 			if v.SetStepUpEachChange.GetEnabled() {
 				out = append(out, "each change set needs a step-up for it (the password and TOTP, or a passkey); "+

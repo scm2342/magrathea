@@ -182,11 +182,20 @@ func (c *changeSet) nextManifest(ctx context.Context, op *signv1.Signed, what st
 	want := proto.Clone(prev).(*signv1.Manifest)
 	edit(want)
 	// Each field of the content: a manifest operation changes only what its edit changes (also the switch of the
-	// agreement, ADR-0043).
-	if !proto.Equal(&signv1.Manifest{RootPubkey: next.GetRootPubkey(), Nodes: next.GetNodes(),
-		RemovedCaFingerprints: next.GetRemovedCaFingerprints(), ConfigAgreementOff: next.GetConfigAgreementOff()},
-		&signv1.Manifest{RootPubkey: want.GetRootPubkey(), Nodes: want.GetNodes(),
-			RemovedCaFingerprints: want.GetRemovedCaFingerprints(), ConfigAgreementOff: want.GetConfigAgreementOff()}) {
+	// agreement, ADR-0043, and of the entitlements, ADR-0052: behind its gate, an older node does not compare it).
+	content := func(m *signv1.Manifest, entitlements bool) *signv1.Manifest {
+		c := &signv1.Manifest{RootPubkey: m.GetRootPubkey(), Nodes: m.GetNodes(),
+			RemovedCaFingerprints: m.GetRemovedCaFingerprints(), ConfigAgreementOff: m.GetConfigAgreementOff()}
+		if entitlements {
+			c.EntitlementsRequired = m.GetEntitlementsRequired()
+		}
+		return c
+	}
+	withEntitlements, err := gateOpen(ctx, c.apply, featureEntitlements)
+	if err != nil {
+		return err
+	}
+	if !proto.Equal(content(next, withEntitlements), content(want, withEntitlements)) {
 		return reject("the manifest is not %s", what)
 	}
 	signed := &signv1.Signed{Body: op.GetBody(), Signatures: append([]*signv1.Signature{}, op.GetSignatures()...)}
@@ -269,6 +278,8 @@ func ManifestOf(op *raftv1.Operation) *signv1.Signed {
 		return o.RemoveNode.GetManifest()
 	case *raftv1.Operation_SetConfigAgreement:
 		return o.SetConfigAgreement.GetManifest()
+	case *raftv1.Operation_SetEntitlements:
+		return o.SetEntitlements.GetManifest()
 	case *raftv1.Operation_SetRoot:
 		return o.SetRoot.GetManifest()
 	case *raftv1.Operation_SetNodeEndpoints:
@@ -312,6 +323,23 @@ func (c *changeSet) setConfigAgreement(ctx context.Context, o *raftv1.SetConfigA
 	}
 	return c.nextManifest(ctx, o.GetManifest(), "the current manifest with the switch of the agreement",
 		func(m *signv1.Manifest) { m.ConfigAgreementOff = !o.GetEnabled() })
+}
+
+// setEntitlements turns the requirement of the entitlements in the signers on or off (ADR-0052, question 179): the
+// next manifest has the switch, so that each signer gets it signed (it does not trust its server).
+func (c *changeSet) setEntitlements(ctx context.Context, o *raftv1.SetEntitlements) error {
+	if err := c.require(rolesAdmin, "SetEntitlements"); err != nil {
+		return err
+	}
+	chain, err := loadChain(ctx, c.apply, c.net.id)
+	if err != nil {
+		return err
+	}
+	if chain.Current().GetEntitlementsRequired() == o.GetRequired() {
+		return reject("the requirement of the entitlements is %s already", map[bool]string{true: "on", false: "off"}[o.GetRequired()])
+	}
+	return c.nextManifest(ctx, o.GetManifest(), "the current manifest with the switch of the entitlements",
+		func(m *signv1.Manifest) { m.EntitlementsRequired = o.GetRequired() })
 }
 
 // loadChain returns the manifest chain of the state, verified from version 1 (the fingerprint of the network).

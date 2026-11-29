@@ -18,6 +18,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// featureEntitlements: the manifest operations compare the switch of the entitlements (release 0.18).
+const featureEntitlements = "check/entitlements"
+
 // MaxEntitlementsBatch is the largest number of signatures of one SignEntitlements.
 const MaxEntitlementsBatch = 500
 

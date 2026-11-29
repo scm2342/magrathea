@@ -5,6 +5,8 @@ syntax = "proto3";
 // each key and makes the certificates itself.
 package magrathea.signer.v1;
 
+import "magrathea/sign/v1/sign.proto";
+
 option go_package = "github.com/scm2342/magrathea/gen/magrathea/signer/v1;signerv1";
 
 service SignerService {
@@ -127,6 +129,13 @@ message IssueRequest {
   bytes public_key = 6; // X25519
   int64 lifetime_ms = 7;
   int64 now_ms = 8;
+  // The proof of ADR-0052 (release 0.18): the manifest chain from version 1, and the signatures of the voters on the
+  // entitlement of the subject. The signer requires them when its newest verified manifest has
+  // entitlements_required.
+  repeated magrathea.sign.v1.Signed manifests = 9;
+  repeated magrathea.sign.v1.Signed entitlements = 10;
+  string kind = 11; // bootstrap, operational, node or unmanaged
+  string subject_id = 12; // the device or the node
 }
 
 message IssueResponse {

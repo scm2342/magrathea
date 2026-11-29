@@ -149,6 +149,31 @@ func (c *Client) SetConfigAgreement(ctx context.Context, enabled bool, root sign
 	return c.submitNodeOp(ctx, op)
 }
 
+// SetEntitlementsOp makes the operation of SetEntitlements (ADR-0052, question 179): the next manifest requires (or
+// not) the entitlements in the signers; the voters sign it, and with an offline root also root.
+func (c *Client) SetEntitlementsOp(ctx context.Context, required bool, root sign.Signer) (proto.Message, error) {
+	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
+		if next.GetEntitlementsRequired() == required {
+			return fmt.Errorf("admin: the requirement of the entitlements is %s already", map[bool]string{true: "on", false: "off"}[required])
+		}
+		next.EntitlementsRequired = required
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &raftv1.SetEntitlements{Required: required, Manifest: m}, nil
+}
+
+// SetEntitlements is SetEntitlementsOp, submitted (it waits up to one minute for the signatures of the voters).
+func (c *Client) SetEntitlements(ctx context.Context, required bool, root sign.Signer) (uint64, error) {
+	op, err := c.SetEntitlementsOp(ctx, required, root)
+	if err != nil {
+		return 0, err
+	}
+	return c.submitNodeOp(ctx, op)
+}
+
 // SetNodeEndpoints gives the server node new Nebula and API endpoints (plan 31, question 172); the old ones stay in
 // the configurations for the overlap. The next manifest has them (the voters sign; with an offline root, root).
 // Critical.

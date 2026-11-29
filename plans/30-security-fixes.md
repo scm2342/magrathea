@@ -277,6 +277,13 @@ Release 0.18 (a security release; design questions first):
   and by the NixOS module for an existing node), keeps the newest verified manifest, and refuses an older one. With
   the field on, `Issue` needs the signatures of a majority of the voters of that manifest on an entitlement with the
   same content as the request, before their end (the clock of the signer).
+  Done in step 2 so far: the field `entitlements_required` (manifest field 10), operation 57 `SetEntitlements`
+  (critical; `admin node entitlements`, the web GUI in Advanced), the comparison of the field in each manifest
+  operation (behind the gate `check/entitlements`), the guard of the signer (`internal/signer/guard.go`: the
+  fingerprint file, the newest verified manifest, the majority on the same content). Open in step 2: the server
+  sends the proof; the entitlements of the server nodes (their Nebula key in the state) and of the unmanaged
+  devices; the wait for the signatures at an enrollment; the fingerprint at the setup and the install step; the
+  field on for new networks; the documentation. Until then, no manifest has the field on.
 
 Accepted (no change): S-02 (the upstream report is question 130; the documentation of the limit for unmanaged
 clients is not added now), S-07 (`update-vulndb` before each release; no CI server, ADR-0034), P-01 to P-03 (process

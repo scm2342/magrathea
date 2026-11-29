@@ -5,6 +5,7 @@ import (
 	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
@@ -70,5 +71,35 @@ func TestSignEntitlements(t *testing.T) {
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(g, &raftv1.SetDeviceGroups{DeviceId: dev, GroupIds: []string{g.Id}}), nil)))
 	if _, sigs, _ := EntitlementSignatures(ctx, n.db, dev, time.UnixMilli(n.now)); len(sigs) != 0 {
 		t.Error("a signature of the old groups counts")
+	}
+}
+
+// TestEntitlementsSwitch (release 0.18, question 179): the requirement of the entitlements is in the signed manifest;
+// SetEntitlements must have exactly the switch; critical.
+func TestEntitlementsSwitch(t *testing.T) {
+	n := newAdminNetWith(t, func(f *fixture) { f.withRoot() })
+	on := func(m *signv1.Manifest) { m.EntitlementsRequired = true }
+	set := func(required bool, edit func(*signv1.Manifest)) []byte {
+		return n.changeSet(n.owner, ops(&raftv1.SetEntitlements{Required: required, Manifest: n.nextManifest(edit, n.f.root)}), nil)
+	}
+	wantReject(t, n.apply(set(true, on)), "operation 57")
+	n.enableAll()
+	// Another manifest operation can not change the switch on the way.
+	sreq, req := n.newNodeRequest("n2")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.AddNode{Request: sreq, Role: "voter",
+		Manifest: n.nextManifest(func(m *signv1.Manifest) {
+			withNode(req, signv1.ManifestNode_ROLE_VOTER)(m)
+			on(m)
+		}, n.f.root)}), nil)), "not the current manifest")
+	wantReject(t, n.apply(set(true, func(*signv1.Manifest) {})), "manifest")
+	wantReject(t, n.apply(set(false, func(*signv1.Manifest) {})), "off already")
+	mustApply(t, n.apply(set(true, on)))
+	if !n.currentManifest().GetEntitlementsRequired() {
+		t.Fatal("the manifest does not have the switch")
+	}
+	mustApply(t, n.apply(set(false, func(m *signv1.Manifest) { m.EntitlementsRequired = false })))
+	if r := (&changeSet{}).operationsRisk([]*raftv1.Operation{{Op: &raftv1.Operation_SetEntitlements{
+		SetEntitlements: &raftv1.SetEntitlements{}}}}); r != RiskCritical {
+		t.Errorf("risk %v", r)
 	}
 }

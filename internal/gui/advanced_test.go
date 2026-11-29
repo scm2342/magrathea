@@ -42,6 +42,10 @@ func (f *fake) SetConfigAgreementOp(_ context.Context, on bool, root sign.Signer
 	return &raftv1.SetConfigAgreement{Enabled: on}, nil
 }
 
+func (f *fake) SetEntitlementsOp(_ context.Context, on bool, root sign.Signer) (proto.Message, error) {
+	return &raftv1.SetEntitlements{Required: on}, nil
+}
+
 func (f *fake) Features(context.Context) (*apiv1.ListFeaturesResponse, error) {
 	return &apiv1.ListFeaturesResponse{QuotaPercent: 90, GraceMs: 864000000, ActiveDevices: 4,
 		NodeFeatures: []*apiv1.NodeFeature{{Name: "op/60", LackingNodes: []string{"n2 (0.15.0)"}}},
@@ -92,6 +96,9 @@ func TestAdvancedPage(t *testing.T) {
 	check(url.Values{"on": {"on"}}, "/advanced/cluster/routing", func(o *raftv1.Operation) bool { return o.GetSetNodeRouting().GetEnabled() })
 	check(url.Values{"on": {"off"}}, "/advanced/cluster/agreement", func(o *raftv1.Operation) bool {
 		return o.GetSetConfigAgreement() != nil && !o.GetSetConfigAgreement().GetEnabled()
+	})
+	check(url.Values{"on": {"on"}}, "/advanced/cluster/entitlements", func(o *raftv1.Operation) bool {
+		return o.GetSetEntitlements().GetRequired()
 	})
 	check(url.Values{}, "/advanced/cluster/recommendation", func(o *raftv1.Operation) bool { return o.GetSetNodeRole().GetNodeId() == "nod_n2" })
 	check(url.Values{"method-password": {"on"}, "method-totp": {"on"}, "method-webauthn": {"on"}, "stepup": {"webauthn"}},

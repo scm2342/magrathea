@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 type service struct {
 	l       *Local
 	logFile string
+	guard   *guard // ADR-0052: the entitlements, with the directory of the issue log
 	mu      sync.Mutex
 }
 
@@ -41,7 +43,7 @@ func Serve(ctx context.Context, path string, l *Local, logFile string, ready fun
 		return err
 	}
 	mux := http.NewServeMux()
-	mux.Handle(signerv1connect.NewSignerServiceHandler(&service{l: l, logFile: logFile}))
+	mux.Handle(signerv1connect.NewSignerServiceHandler(&service{l: l, logFile: logFile, guard: newGuard(filepath.Dir(logFile))}))
 	hs := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
@@ -211,6 +213,12 @@ func (s *service) Issue(_ context.Context, r *connect.Request[signerv1.IssueRequ
 	unsafe, err := prefixes(r.Msg.GetUnsafeNetworks())
 	if err != nil {
 		return nil, invalid(err)
+	}
+	if err := s.guard.check(r.Msg); err != nil {
+		if errors.Is(err, errNoEntitlement) {
+			return nil, connect.NewError(connect.CodePermissionDenied, err)
+		}
+		return nil, err
 	}
 	now := time.UnixMilli(r.Msg.GetNowMs())
 	c, err := ca.Issue(pki.HostCertRequest{Name: r.Msg.GetName(), Networks: nets, UnsafeNetworks: unsafe,

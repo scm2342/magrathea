@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/slackhq/nebula/cert"
 )
 
@@ -114,6 +115,16 @@ type HostCertRequest struct {
 	Groups         []string
 	PublicKey      []byte // X25519, 32 bytes
 	Lifetime       time.Duration
+	Proof          *Proof // ADR-0052: for the signer process; a local CA ignores it
+}
+
+// Proof is the input of the check of the signer (ADR-0052, release 0.18): the manifest chain from version 1 and the
+// signatures of the voters on the entitlement of the subject.
+type Proof struct {
+	Kind         string // bootstrap, operational, node or unmanaged
+	SubjectID    string // the device or the node
+	Manifests    []*signv1.Signed
+	Entitlements []*signv1.Signed
 }
 
 // Issue signs a host certificate with the times from now. It refuses a certificate that would expire after the

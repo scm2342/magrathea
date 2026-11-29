@@ -50,6 +50,9 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       and the new root sign (without -new-root-key: a request for the new one too)
   node config-agreement [-root-key <file> | -root-detached] on|off
                                       off: the devices apply a new configuration without a second node (critical)
+  node entitlements [-root-key <file> | -root-detached] on|off
+                                      on: the signers issue only with an entitlement that a majority of the voters
+                                      signed (release 0.18, ADR-0052; critical; on for new networks)
   auth show                           the authentication methods and the step-up for critical changes
   auth methods <method> …             the methods: password totp [recovery] [webauthn] (critical; a method that is
                                       turned off loses the credentials of all users)
@@ -271,6 +274,7 @@ func adminLeaves() []adminLeaf {
 		{path: "node endpoints", setup: adminNodeEndpoints},
 		{path: "node routing", setup: adminNodeRouting, words: onOff},
 		{path: "node config-agreement", setup: adminNodeConfigAgreement, words: onOff},
+		{path: "node entitlements", setup: adminNodeEntitlements, words: onOff},
 		{path: "root set", setup: adminRootSet},
 		{path: "node credentials", setup: adminNodeCredentials},
 		{path: "node settings", setup: adminNodeSettings,
@@ -431,6 +435,23 @@ func adminNodeConfigAgreement(noun, verb string) func(fs *flag.FlagSet, st *clie
 				return rerr
 			}
 			return appliedTo(x.stdout)(st.c.SetConfigAgreement(st.ctx, fs.Arg(0) == "on", root))
+		}
+	}
+}
+
+// adminNodeEntitlements is admin node entitlements [-root-key <file>] on|off (ADR-0052, question 179).
+func adminNodeEntitlements(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		rf := addRootFlags(fs)
+		return func() error {
+			if fs.NArg() != 1 || (fs.Arg(0) != "on" && fs.Arg(0) != "off") {
+				return errUsage
+			}
+			root, rerr := rf.signer(st.ctx, st.c, x)
+			if rerr != nil {
+				return rerr
+			}
+			return appliedTo(x.stdout)(st.c.SetEntitlements(st.ctx, fs.Arg(0) == "on", root))
 		}
 	}
 }

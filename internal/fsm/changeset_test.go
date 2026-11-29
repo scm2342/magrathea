@@ -224,6 +224,8 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetAuditRetention{SetAuditRetention: v}}
 		case *raftv1.SetConfigAgreement:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetConfigAgreement{SetConfigAgreement: v}}
+		case *raftv1.SetEntitlements:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetEntitlements{SetEntitlements: v}}
 		case *raftv1.SetRoot:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetRoot{SetRoot: v}}
 		case *raftv1.Operation:

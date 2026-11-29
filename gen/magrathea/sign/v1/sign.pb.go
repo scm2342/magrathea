@@ -504,8 +504,11 @@ type Manifest struct {
 	// The agents apply a new configuration without the agreement of a second node (ADR-0043, question 148; default
 	// off: the agreement is on). In the signed manifest, so that one node can not turn the check off.
 	ConfigAgreementOff bool `protobuf:"varint,9,opt,name=config_agreement_off,json=configAgreementOff,proto3" json:"config_agreement_off,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The signers issue only with an entitlement that a majority of the voters signed (ADR-0052, question 179). In
+	// the signed manifest: the signer trusts only it, not its server process.
+	EntitlementsRequired bool `protobuf:"varint,10,opt,name=entitlements_required,json=entitlementsRequired,proto3" json:"entitlements_required,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *Manifest) Reset() {
@@ -597,6 +600,13 @@ func (x *Manifest) GetRemovedCaFingerprints() [][]byte {
 func (x *Manifest) GetConfigAgreementOff() bool {
 	if x != nil {
 		return x.ConfigAgreementOff
+	}
+	return false
+}
+
+func (x *Manifest) GetEntitlementsRequired() bool {
+	if x != nil {
+		return x.EntitlementsRequired
 	}
 	return false
 }
@@ -1629,7 +1639,7 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"nodePubkey\x12/\n" +
 	"\x13network_fingerprint\x18\x04 \x01(\fR\x12networkFingerprint\x12 \n" +
 	"\fnot_after_ms\x18\x05 \x01(\x03R\n" +
-	"notAfterMs\"\xe8\x02\n" +
+	"notAfterMs\"\x9d\x03\n" +
 	"\bManifest\x12%\n" +
 	"\x0eversion_format\x18\x01 \x01(\rR\rversionFormat\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x04R\aversion\x12\x1d\n" +
@@ -1642,7 +1652,9 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"rootPubkey\x125\n" +
 	"\x05nodes\x18\a \x03(\v2\x1f.magrathea.sign.v1.ManifestNodeR\x05nodes\x126\n" +
 	"\x17removed_ca_fingerprints\x18\b \x03(\fR\x15removedCaFingerprints\x120\n" +
-	"\x14config_agreement_off\x18\t \x01(\bR\x12configAgreementOff\"\xab\x03\n" +
+	"\x14config_agreement_off\x18\t \x01(\bR\x12configAgreementOff\x123\n" +
+	"\x15entitlements_required\x18\n" +
+	" \x01(\bR\x14entitlementsRequired\"\xab\x03\n" +
 	"\fManifestNode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x128\n" +
