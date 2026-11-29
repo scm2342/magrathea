@@ -243,3 +243,40 @@ Technical defaults (decided by the agent, 2026-11-29):
 - **Tests:** the FSM (the mode, the roles, the promotion, the end, the expiry, the gate), the compiler (the
   groups, the API invariant, `group:mg:new-device`), the server (the certificate groups), the CLI flow, and a VM
   test: a restricted device reaches only the API; after the promotion, its service.
+
+## Release 0.17: the debug mode (plan 11, questions 135, 143, 144, 146)
+
+Technical defaults (decided by the agent, 2026-11-29):
+
+- **The debug session of a device.** The user turns it on on the device: `magrathea debug on [-for 4h] [-scope
+  state,network,logs,metrics] [-mcp]` (the TUI, the web GUI "This device", the Android app); `debug off` ends it,
+  `debug status` shows it and the queries. The agent signs a `DebugSession` with the device key (the end, at most 7
+  days; the scopes; the MCP consent) and reports it; the server node submits it as the node command
+  `DeviceDebugSession` (command 35); the state machine checks the device signature and keeps the session of each
+  device. A setting on the device (`debug.mcp_always`, simple) is the permanent consent of question 144.
+- **A service device** (a device of a profile, question 146): operation 54 `SetDebugSession` (risk medium, with the
+  step-up), only when its profile permits it (`PutProfile.debug_permitted`, default off). A network setting
+  `debug.allowed` (default on) can forbid all debug sessions (high).
+- **Who queries** (question 143): the role `debugger`; only an owner gives it (`SetUserRoles` with `debugger` needs
+  the role owner); it is not part of owner or admin. A query of an MCP session (the origin of the request) needs
+  the MCP consent of the session of the device.
+- **The transport.** The queries and the answers go through the replicated state, so that a debugger at one server
+  node and a device at another one work: node command 36 `DebugQuery` (the node submits the query of the session of
+  the debugger: the device, the scope, the origin) and node command 37 `DebugAnswer` (the node submits the answer of
+  the device, signed by the device key). The answer has at most 256 KiB (logs: the newest lines). The state machine
+  checks the role, the open session, the scope and the consent, and writes an audit event for each query. Queries
+  and answers go after 1 hour. The agent gets the open queries of its device in its long-poll (`WatchConfig` returns
+  at a new query), answers them through `ReportDebug` (an agent RPC), and keeps the list for `debug status`.
+- **The data** (read-only; never keys, tokens, traffic or remote commands): `state` (the versions, the platform,
+  the configuration version and hash, the effective settings and the overrides, the certificate metadata),
+  `network` (the Nebula tunnels with their underlay addresses and relays, the routes, the DNS status), `logs` (the
+  newest lines of the agent, from a ring buffer of 2000 lines; the level of the query), `metrics` (the Prometheus
+  text of the agent). The data comes from the client: untrusted (ADR-0014), for diagnosis only.
+- **The debugger side:** `magrathea admin debug list` (the devices with an open session), `admin debug
+  state|network|logs|metrics <device>` (a query; the CLI waits up to 60 s for the answer), the MCP tools
+  `debug_list_clients`, `debug_get_state`, `debug_get_network`, `debug_get_logs`, `debug_get_metrics` and
+  `debug_compare_with_expected` (the configuration version and hash of the device against the compiled
+  configuration), and a page "Debug" in the web GUI.
+- **Steps:** (1) the state machine, the server, the agent, the CLI of both sides, a VM test (a device turns on the
+  debug mode; a debugger reads its state and logs; a query without a session or the role is refused; each query is
+  in the audit log); (2) MCP, the TUI and the web GUI; (3) Android.
