@@ -27,10 +27,13 @@ in
   name = "upgrade-v0.17.0";
 
   nodes = {
-    n1 = {
-      imports = [ common ];
-      services.magrathea.server.enable = true;
-    };
+    n1 =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.server.enable = true;
+        environment.systemPackages = [ pkgs.nebula ]; # nebula-cert print: the CA of the node
+      };
     laptop =
       { pkgs, ... }:
       {
@@ -47,9 +50,11 @@ in
   };
 
   testScript = ''
+    import base64
     import json
     import re
     import shlex
+    import time
 
     start_all()
     for m in (n1, laptop, web):
@@ -97,13 +102,14 @@ in
     used_codes = []
     secret = "/home/alice/totp.secret"
 
-    def login():
+    def login(step_up=False):
         code = laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip()
         while code in used_codes:
             laptop.sleep(5)
             code = laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip()
         used_codes.append(code)
-        laptop.succeed(f"echo {code} | " + as_alice("magrathea login -password-file /tmp/pass"))
+        flag = "-step-up " if step_up else ""
+        laptop.succeed(f"echo {code} | " + as_alice(f"magrathea login {flag}-password-file /tmp/pass"))
 
     try:
         with subtest("v0.17.0: a network with the owner's laptop and web"):
@@ -176,6 +182,43 @@ in
             show("device list (new)", laptop.succeed(as_alice("magrathea admin device list")))
             state = json.loads(web.succeed("cat /var/lib/magrathea/agent.json"))
             show("web agent state", json.dumps(state, indent=2))
+
+        with subtest("after the upgrade: the entitlements on (ADR-0052); the devices renew with them"):
+            # The signer pinned the network fingerprint of node.json at its first start with 0.18.
+            pinned = n1.succeed("cat /var/lib/magrathea-signer/network-fingerprint").strip()
+            node_fp = n1.succeed("grep -o '\"network_fingerprint\": *\"[0-9a-f]*' "
+                                 "/var/lib/magrathea-server/node.json | grep -o '[0-9a-f]*$'").strip()
+            assert pinned and pinned == node_fp, (pinned, node_fp)
+            login(step_up=True)
+            show("entitlements on", laptop.succeed(as_alice("magrathea admin -yes node entitlements on")))
+            laptop.fail(as_alice("magrathea admin -yes node entitlements on"))  # on already
+            # web renews (outage budget 3m) with the entitlement that the voter signed; the laptop reaches it.
+            before = generation(web)
+            new_generation(web, before)
+            new_generation(web, generation(web))
+            laptop.wait_until_succeeds(f"ping -c 1 -W 2 {web_ip}", timeout=120)
+            # The signer refuses a request of the server process without an entitlement.
+            host = n1.succeed("nebula-cert print -json -path /var/lib/magrathea-server/nebula/current/host.crt")
+            ca_fp = re.search(r'"issuer":\s*"([0-9a-f]{64})"', host)
+            assert ca_fp is not None, host
+            body = json.dumps({
+                "caFingerprint": base64.b64encode(ca_fp.group(1).encode()).decode(),
+                "name": "forged.home.internal", "networks": ["10.87.0.99/16"], "groups": ["mg:member"],
+                "publicKey": base64.b64encode(bytes(32)).decode(), "lifetimeMs": "3600000",
+                "nowMs": str(int(time.time() * 1000)), "kind": "operational", "subjectId": "dev_forged",
+            })
+            n1.succeed(f"echo {shlex.quote(body)} > /tmp/forged.json && chmod 0644 /tmp/forged.json")
+            out = n1.succeed(
+                "runuser -u magrathea -- curl -s -w '\\n%{http_code}' --unix-socket /run/magrathea-signer/signer.sock "
+                "-H 'Content-Type: application/json' --data @/tmp/forged.json "
+                "http://signer/magrathea.signer.v1.SignerService/Issue")
+            show("forged request", out)
+            assert out.rstrip().endswith("403") and "permission_denied" in out, out
+            out = laptop.succeed(as_alice("magrathea admin node list"))
+            show("node list", out)
+            # No anomaly of the numbered issue log (S-01a). A content anomaly of the group change above can be there
+            # (question 99: a certificate during the change of the groups).
+            assert "S-01a" not in out, out
     except Exception:
         diagnose()
         raise

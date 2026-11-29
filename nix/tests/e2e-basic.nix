@@ -16,7 +16,7 @@ in
       {
         imports = [ common ];
         services.magrathea.server.enable = true;
-        environment.systemPackages = [ pkgs.iptables ];
+        environment.systemPackages = [ pkgs.iptables pkgs.nebula ]; # nebula-cert print: the CA of the node
         # The export of the audit events (F22): a syslog receiver on the loopback.
         services.magrathea.server.auditSyslog = "tcp://127.0.0.1:5514";
         systemd.services.syslog-receiver = {
@@ -41,8 +41,11 @@ in
   };
 
   testScript = ''
+    import base64
+    import json
     import re
     import shlex
+    import time
 
     start_all()
     for m in (server, laptop, db):
@@ -259,6 +262,33 @@ in
                                      "/var/lib/magrathea-server/node.json | grep -o '[0-9a-f]*$'").strip()
             assert pinned and pinned == node_fp, (pinned, node_fp)
             server.succeed("test -s /var/lib/magrathea-signer/manifest.pb")
+
+        with subtest("a compromised server process gets no certificate without an entitlement (S-01b, ADR-0052)"):
+            # As the user of the server process, straight to the socket of the signer: a certificate for the address
+            # of the laptop with the group admins, for another key. The CA is the CA of the node (its host certificate).
+            host = server.succeed("nebula-cert print -json -path /var/lib/magrathea-server/nebula/current/host.crt")
+            ca_fp = re.search(r'"issuer":\s*"([0-9a-f]{64})"', host)
+            assert ca_fp is not None, host
+            seq_before = server.succeed("cat /var/lib/magrathea-signer/issued.seq").strip()
+            body = json.dumps({
+                "caFingerprint": base64.b64encode(ca_fp.group(1).encode()).decode(),
+                "name": "laptop.alice.home.internal", "networks": ["10.87.0.16/16"], "groups": ["admins", "mg:member"],
+                "publicKey": base64.b64encode(bytes(32)).decode(), "lifetimeMs": "3600000",
+                "nowMs": str(int(time.time() * 1000)), "kind": "operational", "subjectId": "dev_forged",
+            })
+            server.succeed(f"echo {shlex.quote(body)} > /tmp/forged.json && chmod 0644 /tmp/forged.json")
+            out = server.succeed(
+                "runuser -u magrathea -- curl -s -w '\\n%{http_code}' --unix-socket /run/magrathea-signer/signer.sock "
+                "-H 'Content-Type: application/json' --data @/tmp/forged.json "
+                "http://signer/magrathea.signer.v1.SignerService/Issue")
+            show("forged request", out)
+            assert out.rstrip().endswith("403") and "permission_denied" in out, out
+            # The refused request took no number; the signer numbers the lines of the certificates (S-01a), and the
+            # state has them (the metric of the newest line of the node).
+            assert server.succeed("cat /var/lib/magrathea-signer/issued.seq").strip() == seq_before
+            server.wait_until_succeeds("curl -sf http://127.0.0.1:9464/metrics | grep -q '^magrathea_issue_log_last_line_seconds{issuer=\"nod_'",
+                                       timeout=120)
+            show("issue log metrics", server.succeed("curl -sf http://127.0.0.1:9464/metrics | grep magrathea_issue_log"))
 
         with subtest("the units are sandboxed (F29): read-only system, no home, the helpers with full paths"):
             for m, units in ((server, ["magrathea-server", "magrathea-server-nebula"]), (laptop, ["magrathea-agent", "magrathea-nebula"])):

@@ -279,8 +279,9 @@ ask for what the state already gives.
   attacker with root on a node (then the key of its CA is open). Without the signer (the key files of a lab), there
   is no check.
 
-Not tested yet: the switch on an existing network after an upgrade; the refusal of a certificate without an
-entitlement in a VM test (the unit tests have it).
+Tested in the VM tests `e2e-basic` (a new network) and `upgrade-v0.17.0` (the switch on a network of 0.17.0 after
+the upgrade): the pinned fingerprint, the renewals with entitlements, and the refusal of a request of the server
+process without an entitlement.
 
 ## Certificate checks
 

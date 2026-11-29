@@ -252,7 +252,7 @@ Release 0.18 (a security release; design questions first):
   not help (its server process makes it). Decided (question 178, ADR-0052): the signer numbers each certificate and
   signs the line of its issue log; the server replicates the signed lines; the state machine of each node reports a
   gap in the numbers; an alert when a node issues nothing while its devices renew elsewhere.
-- [ ] S-01b: decided (question 178, ADR-0052): the signer issues only with an entitlement that a majority of the
+- [x] S-01b: decided (question 178, ADR-0052): the signer issues only with an entitlement that a majority of the
   voters signed (renewals without quorum); the voters also sign the profile tokens and the IP pool leases, for the
   enrollment without quorum; on by default when all nodes have 0.18, an admin can turn it off (critical). Steps:
   (1) the entitlements in the state and the signature round of the voters, (2) the check in the signer (with the
@@ -315,6 +315,13 @@ Release 0.18 (a security release; design questions first):
   number that came before, and a certificate without a line after lines are anomalies of the certificate. The tail
   can not be proven: the metric `magrathea_issue_log_last_line_seconds{issuer}` and the alert
   `MagratheaIssueLogSilent` (no line for a day, while another node issued in the last hour). Done: step 4.
+  Step 5 done: the VM test `e2e-basic` sends a request of the server process (its user, the socket of the signer)
+  without an entitlement: the signer refuses it (`permission_denied`) and gives it no number; the state has the
+  numbered lines. `upgrade-v0.17.0` turns the switch on after the upgrade of a network of 0.17.0 (the signer pinned
+  the fingerprint of `node.json`), the devices renew with entitlements, and the same request is refused. The VM test
+  `node-routing` found a bug: the version report that opens the gate did not store the Nebula key of the node, so
+  its own certificate never got an entitlement (fixed: a second report).
+- [x] S-01b: steps 1 to 5 are done.
 
 Accepted (no change): S-02 (the upstream report is question 130; the documentation of the limit for unmanaged
 clients is not added now), S-07 (`update-vulndb` before each release; no CI server, ADR-0034), P-01 to P-03 (process
