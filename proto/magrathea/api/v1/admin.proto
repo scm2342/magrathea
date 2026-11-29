@@ -102,6 +102,10 @@ message Device {
   bool server_node = 13;
   int64 restricted_until_ms = 14; // auto-restricted (release 0.17, plans/29): the end of the restriction; 0: none
   repeated string device_groups = 15; // the groups of the device itself (not of its owner or profile), sorted
+  // Which devices are connected (release 0.19, plan 33): the newest time that a server node saw the device (0: never,
+  // or the view is off), and the names of the nodes that saw it in the last 10 minutes (online).
+  int64 last_seen_ms = 16;
+  repeated string seen_via = 17;
 }
 
 message ListDevicesRequest {

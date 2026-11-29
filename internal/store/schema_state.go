@@ -773,6 +773,18 @@ var stateMigrations = []Migration{
 			PRIMARY KEY (node_id, from_seq)
 		) STRICT, WITHOUT ROWID`,
 	)},
+	// Release 0.19 (plan 33, question 206): which devices are connected. The switch of the network (default on), and
+	// the newest observation of each device by each node (no history).
+	{Version: 36, Name: "presence", Up: execAll(
+		`ALTER TABLE networks ADD COLUMN presence INTEGER NOT NULL DEFAULT 1 CHECK (presence IN (0, 1))`,
+		`CREATE TABLE device_presence (
+			device_id TEXT NOT NULL REFERENCES devices (id),
+			node_id   TEXT NOT NULL REFERENCES nodes (id),
+			seen_ms   INTEGER NOT NULL,
+			via       TEXT NOT NULL CHECK (via IN ('tunnel', 'api')),
+			PRIMARY KEY (device_id, node_id)
+		) STRICT, WITHOUT ROWID`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

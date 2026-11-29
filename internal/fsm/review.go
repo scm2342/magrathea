@@ -280,6 +280,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			if v.SetDebugAllowed.GetAllowed() {
 				r = RiskHigh
 			}
+		case *raftv1.Operation_SetPresence:
+			r = RiskHigh // on: presence data of the people; off: less support (question 206)
 		case *raftv1.Operation_SetVoterSettings, *raftv1.Operation_SetReplicaStaleness, *raftv1.Operation_SetTelemetryExport,
 			*raftv1.Operation_PutRoute, *raftv1.Operation_DeleteRoute, *raftv1.Operation_PutExitNode,
 			*raftv1.Operation_DeleteExitNode, *raftv1.Operation_SetExitOffer:

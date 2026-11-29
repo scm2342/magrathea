@@ -156,6 +156,15 @@ CREATE TABLE device_postures (
 			posture         BLOB NOT NULL -- magrathea.api.v1.Posture
 		, features TEXT NOT NULL DEFAULT '') STRICT;
 
+-- table device_presence
+CREATE TABLE device_presence (
+			device_id TEXT NOT NULL REFERENCES devices (id),
+			node_id   TEXT NOT NULL REFERENCES nodes (id),
+			seen_ms   INTEGER NOT NULL,
+			via       TEXT NOT NULL CHECK (via IN ('tunnel', 'api')),
+			PRIMARY KEY (device_id, node_id)
+		) STRICT, WITHOUT ROWID;
+
 -- table devices
 CREATE TABLE devices (
 			id               TEXT PRIMARY KEY,
@@ -428,7 +437,7 @@ CREATE TABLE networks (
 			CHECK (device_feature_grace_ms >= 86400000), device_feature_step_ms INTEGER NOT NULL DEFAULT 0, restricted_ms INTEGER NOT NULL DEFAULT 604800000
 			CHECK (restricted_ms BETWEEN 3600000 AND 7776000000), pending_expiry_ms INTEGER NOT NULL DEFAULT 2592000000
 			CHECK (pending_expiry_ms >= 86400000), restricted_for_users INTEGER NOT NULL DEFAULT 0
-			CHECK (restricted_for_users IN (0, 1)), device_expiry_step_ms INTEGER NOT NULL DEFAULT 0, debug_allowed INTEGER NOT NULL DEFAULT 1 CHECK (debug_allowed IN (0, 1))) STRICT;
+			CHECK (restricted_for_users IN (0, 1)), device_expiry_step_ms INTEGER NOT NULL DEFAULT 0, debug_allowed INTEGER NOT NULL DEFAULT 1 CHECK (debug_allowed IN (0, 1)), presence INTEGER NOT NULL DEFAULT 1 CHECK (presence IN (0, 1))) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (

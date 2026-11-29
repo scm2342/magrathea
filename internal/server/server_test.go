@@ -719,6 +719,10 @@ func TestRotateKeys(t *testing.T) {
 
 func op(m proto.Message) *raftv1.Operation {
 	switch v := m.(type) {
+	case *raftv1.CreateUser:
+		return &raftv1.Operation{Op: &raftv1.Operation_CreateUser{CreateUser: v}}
+	case *raftv1.SetPresence:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetPresence{SetPresence: v}}
 	case *raftv1.CreateGroup:
 		return &raftv1.Operation{Op: &raftv1.Operation_CreateGroup{CreateGroup: v}}
 	case *raftv1.SetNodeGroups:

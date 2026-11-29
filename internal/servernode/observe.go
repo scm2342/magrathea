@@ -121,6 +121,33 @@ func (rt *runtime) watchUnlogged(ctx context.Context) {
 	}
 }
 
+// watchPresence reports every server.PresenceInterval the devices that this node sees (release 0.19, plan 33): the
+// tunnels of its Nebula and the long-polls of the agents. Without its Nebula (starting), only the long-polls.
+func (rt *runtime) watchPresence(ctx context.Context) {
+	t := time.NewTicker(server.PresenceInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		var addrs []netip.Addr
+		if tunnels, err := nebulactl.New(rt.cfg.NebulaSocket, 5*time.Second).Hostmap(); err == nil {
+			for _, tn := range tunnels {
+				for _, v := range tn.VpnAddrs {
+					if a, err := netip.ParseAddr(v); err == nil {
+						addrs = append(addrs, a)
+					}
+				}
+			}
+		}
+		if _, err := rt.srv.ReportPresence(ctx, addrs); err != nil && ctx.Err() == nil {
+			rt.log.Warn("presence report", "error", err)
+		}
+	}
+}
+
 // RevokeLocal revokes a device on the node of dir without quorum and without an admin session (plans/07: root
 // access on the node): `magrathea server revoke-local`. The running node blocks the device at its next
 // configuration; without a signed statement, the cluster does not get the revocation: an admin must revoke the

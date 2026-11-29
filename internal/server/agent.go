@@ -263,6 +263,17 @@ type polls struct {
 	m  map[string][]chan struct{}
 }
 
+// devices returns the devices with an open long-poll (plan 33).
+func (p *polls) devices() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := make([]string, 0, len(p.m))
+	for d := range p.m {
+		out = append(out, d)
+	}
+	return out
+}
+
 // begin registers a long-poll of the device. newer closes when a newer long-poll ends this one; done removes it.
 func (p *polls) begin(device string) (newer <-chan struct{}, done func()) {
 	ch := make(chan struct{})

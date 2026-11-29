@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +25,8 @@ import (
 var (
 	readRoles  = []string{"owner", "admin", "approver", "viewer"}
 	adminRoles = []string{"owner", "admin"}
+	// presenceRoles see which devices of the network are connected (question 206).
+	presenceRoles = []string{"owner", "admin", "viewer"}
 )
 
 // caller returns the user of the session of the request, if the user has one of the roles. Administration needs a
@@ -52,7 +55,24 @@ type adminService struct{ s *Server }
 
 func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[apiv1.ListDevicesRequest]) (*connect.Response[apiv1.ListDevicesResponse], error) {
 	s := a.s
-	if _, err := s.caller(ctx, readRoles); err != nil {
+	// A user without a read role sees only the own devices (release 0.19, question 206); the presence of all devices
+	// is for the owners, admins and viewers, the presence of the own devices for each user.
+	sess, err := requireSession(ctx, false, s.cfg.Now())
+	if err != nil {
+		return nil, err
+	}
+	roles, err := column(ctx, s.cfg.State, `SELECT role FROM user_roles WHERE user_id = ?`, sess.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	full := slices.ContainsFunc(roles, func(r string) bool { return slices.Contains(readRoles, r) })
+	presenceAll := slices.ContainsFunc(roles, func(r string) bool { return slices.Contains(presenceRoles, r) })
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	presenceOn, err := fsm.PresenceOn(ctx, s.cfg.State, n.id)
+	if err != nil {
 		return nil, err
 	}
 	// Devices that wait for an approval first (plans/19, question 80), then by name.
@@ -69,6 +89,10 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 		}
 		st := stateOf[d.state]
 		if req.Msg.GetState() != apiv1.DeviceState_DEVICE_STATE_UNSPECIFIED && req.Msg.GetState() != st {
+			continue
+		}
+		own := d.ownerUser != "" && d.ownerUser == sess.GetUserId()
+		if !full && !own {
 			continue
 		}
 		owner := d.ownerLogin
@@ -112,10 +136,15 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 			Scan(&dev.UnmanagedLifetimeMs); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
+		if presenceOn && (presenceAll || own) {
+			if dev.LastSeenMs, dev.SeenVia, err = s.presenceOf(ctx, id); err != nil {
+				return nil, err
+			}
+		}
 		resp.Devices = append(resp.Devices, dev)
 	}
 	// The server nodes (plan 26): hosts of the network for the views, after the devices.
-	if req.Msg.GetIncludeNodes() && (req.Msg.GetState() == apiv1.DeviceState_DEVICE_STATE_UNSPECIFIED ||
+	if full && req.Msg.GetIncludeNodes() && (req.Msg.GetState() == apiv1.DeviceState_DEVICE_STATE_UNSPECIFIED ||
 		req.Msg.GetState() == apiv1.DeviceState_DEVICE_STATE_ACTIVE) {
 		rows, err := s.cfg.State.QueryContext(ctx, `SELECT n.id, n.name, n.ip4, n.ip6, (SELECT max(c.not_after_ms)
 			FROM issued_certs c WHERE c.node_id = n.id AND c.device_id IS NULL AND c.kind = 'operational')

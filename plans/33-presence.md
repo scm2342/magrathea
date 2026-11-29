@@ -11,8 +11,8 @@ this view; Phase 7 moves to the releases 0.20 to 0.23 (refer to 05 and 32).
 - Release 0.19, before Phase 7.
 - Visibility: the roles `owner`, `admin` and `viewer` see all devices; each user sees the own devices. The state
   keeps only the newest time of each device and node, no history.
-- On by default; an owner can turn it off for the network (risk high, an audit event). When it is off, the nodes
-  send nothing, and the state deletes all observations.
+- On by default; an owner or an admin can turn it off for the network (risk high, an audit event). When it is off,
+  the nodes send nothing, and the state deletes all observations.
 - Precision: 5 minutes. "Online" is a device that a node saw in the last 10 minutes.
 
 ## Design (technical defaults, decided by the agent, 2026-11-29)

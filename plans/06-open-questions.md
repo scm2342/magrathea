@@ -702,6 +702,6 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 206. ~~Which devices are connected: the release, the visibility, the default and the precision~~ (33): **Decision
      (2026-11-29):** release 0.19, before Phase 7 (Phase 7 moves to the releases 0.20 to 0.23; a patch release has
      only fixes). The owners, admins and viewers see all devices; each user sees the own devices; only the newest
-     time, no history. On by default; an owner can turn it off for the network (risk high). The precision is 5
-     minutes: each node sends its observations in a batch every 5 minutes; "online" is a device that a node saw in
-     the last 10 minutes.
+     time, no history. On by default; an owner or an admin can turn it off for the network (risk high). The precision
+     is 5 minutes: each node sends its observations in a batch every 5 minutes; "online" is a device that a node saw
+     in the last 10 minutes.

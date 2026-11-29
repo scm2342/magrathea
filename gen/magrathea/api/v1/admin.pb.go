@@ -349,8 +349,12 @@ type Device struct {
 	ServerNode        bool     `protobuf:"varint,13,opt,name=server_node,json=serverNode,proto3" json:"server_node,omitempty"`
 	RestrictedUntilMs int64    `protobuf:"varint,14,opt,name=restricted_until_ms,json=restrictedUntilMs,proto3" json:"restricted_until_ms,omitempty"` // auto-restricted (release 0.17, plans/29): the end of the restriction; 0: none
 	DeviceGroups      []string `protobuf:"bytes,15,rep,name=device_groups,json=deviceGroups,proto3" json:"device_groups,omitempty"`                   // the groups of the device itself (not of its owner or profile), sorted
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Which devices are connected (release 0.19, plan 33): the newest time that a server node saw the device (0: never,
+	// or the view is off), and the names of the nodes that saw it in the last 10 minutes (online).
+	LastSeenMs    int64    `protobuf:"varint,16,opt,name=last_seen_ms,json=lastSeenMs,proto3" json:"last_seen_ms,omitempty"`
+	SeenVia       []string `protobuf:"bytes,17,rep,name=seen_via,json=seenVia,proto3" json:"seen_via,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Device) Reset() {
@@ -484,6 +488,20 @@ func (x *Device) GetRestrictedUntilMs() int64 {
 func (x *Device) GetDeviceGroups() []string {
 	if x != nil {
 		return x.DeviceGroups
+	}
+	return nil
+}
+
+func (x *Device) GetLastSeenMs() int64 {
+	if x != nil {
+		return x.LastSeenMs
+	}
+	return 0
+}
+
+func (x *Device) GetSeenVia() []string {
+	if x != nil {
+		return x.SeenVia
 	}
 	return nil
 }
@@ -4322,7 +4340,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x1aMakeJoinDescriptorResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
 	"\x04link\x18\x02 \x01(\tR\x04link\x12$\n" +
-	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\x9c\x04\n" +
+	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xd9\x04\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -4340,7 +4358,10 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\vserver_node\x18\r \x01(\bR\n" +
 	"serverNode\x12.\n" +
 	"\x13restricted_until_ms\x18\x0e \x01(\x03R\x11restrictedUntilMs\x12#\n" +
-	"\rdevice_groups\x18\x0f \x03(\tR\fdeviceGroups\"\xc0\x01\n" +
+	"\rdevice_groups\x18\x0f \x03(\tR\fdeviceGroups\x12 \n" +
+	"\flast_seen_ms\x18\x10 \x01(\x03R\n" +
+	"lastSeenMs\x12\x19\n" +
+	"\bseen_via\x18\x11 \x03(\tR\aseenVia\"\xc0\x01\n" +
 	"\x12ListDevicesRequest\x123\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1d.magrathea.api.v1.DeviceStateR\x05state\x12\x14\n" +
 	"\x05owner\x18\x02 \x01(\tR\x05owner\x12\x1d\n" +

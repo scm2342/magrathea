@@ -71,6 +71,11 @@ func (c *Client) SetDebugAllowed(ctx context.Context, on bool) (uint64, error) {
 	return c.Submit(ctx, Op(&raftv1.SetDebugAllowed{Allowed: on}))
 }
 
+// SetPresence turns the view of the connected devices on or off (operation 58, plan 33).
+func (c *Client) SetPresence(ctx context.Context, on bool) (uint64, error) {
+	return c.Submit(ctx, Op(&raftv1.SetPresence{On: on}))
+}
+
 // SetDebugSession turns on (until > 0) or off the debug session of a device of a profile with debug_permitted
 // (operation 54).
 func (c *Client) SetDebugSession(ctx context.Context, deviceID string, until time.Time, scopes []string, mcp bool) (uint64, error) {
