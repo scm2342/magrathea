@@ -50,6 +50,7 @@ type fake struct {
 	offlineRoot  bool // the network has an offline root (Advanced)
 	unmanaged    bool // Hosts has the unmanaged device router
 	restricted   bool // the laptop is auto-restricted
+	halted       bool // a staged rollout is halted
 }
 
 func (f *fake) record(s string) {
@@ -691,7 +692,7 @@ func TestDeviceActions(t *testing.T) {
 	}
 	for _, c := range []struct{ path, want string }{
 		{"/devices/dev_laptop/approve", "does not wait"}, {"/devices/dev_laptop/reject", "does not wait"},
-		{"/devices/nod_n1/revoke", "not for n1"}, {"/devices/dev_laptop/groups", "not for laptop"},
+		{"/devices/nod_n1/revoke", "not for n1"}, {"/devices/dev_laptop/outbound", "not for laptop"},
 		{"/devices/dev_laptop/rename", "a new name is necessary"}, {"/devices/dev_none/revoke", "no device"},
 	} {
 		w := e.req("POST", c.path, url.Values{}, nil)

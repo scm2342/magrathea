@@ -338,8 +338,9 @@ type Device struct {
 	// A device with a plain Nebula (plans/25): no agent, long-lived certificates. 0: not unmanaged.
 	UnmanagedLifetimeMs int64 `protobuf:"varint,12,opt,name=unmanaged_lifetime_ms,json=unmanagedLifetimeMs,proto3" json:"unmanaged_lifetime_ms,omitempty"`
 	// A server node (plan 26, ADR-0037): a host of the network, not a device (ListDevicesRequest.include_nodes).
-	ServerNode        bool  `protobuf:"varint,13,opt,name=server_node,json=serverNode,proto3" json:"server_node,omitempty"`
-	RestrictedUntilMs int64 `protobuf:"varint,14,opt,name=restricted_until_ms,json=restrictedUntilMs,proto3" json:"restricted_until_ms,omitempty"` // auto-restricted (release 0.17, plans/29): the end of the restriction; 0: none
+	ServerNode        bool     `protobuf:"varint,13,opt,name=server_node,json=serverNode,proto3" json:"server_node,omitempty"`
+	RestrictedUntilMs int64    `protobuf:"varint,14,opt,name=restricted_until_ms,json=restrictedUntilMs,proto3" json:"restricted_until_ms,omitempty"` // auto-restricted (release 0.17, plans/29): the end of the restriction; 0: none
+	DeviceGroups      []string `protobuf:"bytes,15,rep,name=device_groups,json=deviceGroups,proto3" json:"device_groups,omitempty"`                   // the groups of the device itself (not of its owner or profile), sorted
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -470,6 +471,13 @@ func (x *Device) GetRestrictedUntilMs() int64 {
 		return x.RestrictedUntilMs
 	}
 	return 0
+}
+
+func (x *Device) GetDeviceGroups() []string {
+	if x != nil {
+		return x.DeviceGroups
+	}
+	return nil
 }
 
 type ListDevicesRequest struct {
@@ -3362,9 +3370,11 @@ type ListNodesResponse struct {
 	UnmanagedMaxLifetimeMs int64    `protobuf:"varint,14,opt,name=unmanaged_max_lifetime_ms,json=unmanagedMaxLifetimeMs,proto3" json:"unmanaged_max_lifetime_ms,omitempty"` // the gate of the unmanaged devices (plans/25); 0: off
 	// The lifecycle of new devices (release 0.17, plans/29): the period of auto-restricted, the pending expiry, and
 	// whether users without a role can use auto-restricted.
-	RestrictedMs       int64 `protobuf:"varint,15,opt,name=restricted_ms,json=restrictedMs,proto3" json:"restricted_ms,omitempty"`
-	PendingExpiryMs    int64 `protobuf:"varint,16,opt,name=pending_expiry_ms,json=pendingExpiryMs,proto3" json:"pending_expiry_ms,omitempty"`
-	RestrictedForUsers bool  `protobuf:"varint,17,opt,name=restricted_for_users,json=restrictedForUsers,proto3" json:"restricted_for_users,omitempty"`
+	RestrictedMs       int64    `protobuf:"varint,15,opt,name=restricted_ms,json=restrictedMs,proto3" json:"restricted_ms,omitempty"`
+	PendingExpiryMs    int64    `protobuf:"varint,16,opt,name=pending_expiry_ms,json=pendingExpiryMs,proto3" json:"pending_expiry_ms,omitempty"`
+	RestrictedForUsers bool     `protobuf:"varint,17,opt,name=restricted_for_users,json=restrictedForUsers,proto3" json:"restricted_for_users,omitempty"`
+	BackupRecipients   []string `protobuf:"bytes,18,rep,name=backup_recipients,json=backupRecipients,proto3" json:"backup_recipients,omitempty"`    // the age recipients of the backups (ADR-0046); empty: no backup
+	AuditRetentionMs   int64    `protobuf:"varint,19,opt,name=audit_retention_ms,json=auditRetentionMs,proto3" json:"audit_retention_ms,omitempty"` // the retention of the audit log (F22)
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -3516,6 +3526,20 @@ func (x *ListNodesResponse) GetRestrictedForUsers() bool {
 		return x.RestrictedForUsers
 	}
 	return false
+}
+
+func (x *ListNodesResponse) GetBackupRecipients() []string {
+	if x != nil {
+		return x.BackupRecipients
+	}
+	return nil
+}
+
+func (x *ListNodesResponse) GetAuditRetentionMs() int64 {
+	if x != nil {
+		return x.AuditRetentionMs
+	}
+	return 0
 }
 
 type VoterRecommendation struct {
@@ -3875,7 +3899,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x1aMakeJoinDescriptorResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
 	"\x04link\x18\x02 \x01(\tR\x04link\x12$\n" +
-	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xf7\x03\n" +
+	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\x9c\x04\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -3892,7 +3916,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x15unmanaged_lifetime_ms\x18\f \x01(\x03R\x13unmanagedLifetimeMs\x12\x1f\n" +
 	"\vserver_node\x18\r \x01(\bR\n" +
 	"serverNode\x12.\n" +
-	"\x13restricted_until_ms\x18\x0e \x01(\x03R\x11restrictedUntilMs\"\xc0\x01\n" +
+	"\x13restricted_until_ms\x18\x0e \x01(\x03R\x11restrictedUntilMs\x12#\n" +
+	"\rdevice_groups\x18\x0f \x03(\tR\fdeviceGroups\"\xc0\x01\n" +
 	"\x12ListDevicesRequest\x123\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1d.magrathea.api.v1.DeviceStateR\x05state\x12\x14\n" +
 	"\x05owner\x18\x02 \x01(\tR\x05owner\x12\x1d\n" +
@@ -4122,7 +4147,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x06Canary\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\"\x12\n" +
-	"\x10ListNodesRequest\"\xf7\x05\n" +
+	"\x10ListNodesRequest\"\xd2\x06\n" +
 	"\x11ListNodesResponse\x122\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x1c.magrathea.api.v1.ServerNodeR\x05nodes\x12)\n" +
 	"\x10manifest_version\x18\x02 \x01(\x04R\x0fmanifestVersion\x12!\n" +
@@ -4142,7 +4167,9 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x19unmanaged_max_lifetime_ms\x18\x0e \x01(\x03R\x16unmanagedMaxLifetimeMs\x12#\n" +
 	"\rrestricted_ms\x18\x0f \x01(\x03R\frestrictedMs\x12*\n" +
 	"\x11pending_expiry_ms\x18\x10 \x01(\x03R\x0fpendingExpiryMs\x120\n" +
-	"\x14restricted_for_users\x18\x11 \x01(\bR\x12restrictedForUsers\"G\n" +
+	"\x14restricted_for_users\x18\x11 \x01(\bR\x12restrictedForUsers\x12+\n" +
+	"\x11backup_recipients\x18\x12 \x03(\tR\x10backupRecipients\x12,\n" +
+	"\x12audit_retention_ms\x18\x13 \x01(\x03R\x10auditRetentionMs\"G\n" +
 	"\x13VoterRecommendation\x12\x18\n" +
 	"\apromote\x18\x01 \x01(\tR\apromote\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x15\n" +

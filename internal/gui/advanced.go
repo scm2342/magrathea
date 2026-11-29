@@ -33,6 +33,8 @@ func (s *Server) advancedRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /advanced/features", s.featuresSet)
 	mux.HandleFunc("POST /advanced/features/{action}", s.featureAction)
 	mux.HandleFunc("POST /advanced/lifecycle", s.lifecycleSet)
+	mux.HandleFunc("POST /advanced/backup/recipients", s.backupRecipients)
+	mux.HandleFunc("POST /advanced/backup", s.backupDownload)
 	mux.HandleFunc("POST /advanced/unmanaged/gate", s.unmanagedGate)
 	mux.HandleFunc("POST /advanced/unmanaged", s.unmanagedAdd)
 	mux.HandleFunc("POST /advanced/unmanaged/{id}/{action}", s.unmanagedAction)
@@ -57,6 +59,7 @@ type advancedView struct {
 	NodeFeatures              []string // the features of the node gate that wait for server nodes
 	Profiles                  []string
 	Users                     []string
+	Recipients                string // the age recipients of the backups, one per line
 	Restricted, PendingExpiry string // the lifecycle of new devices (release 0.17)
 	RestrictedForUsers        bool
 	Unmanaged                 []unmanagedRow
@@ -67,6 +70,7 @@ type unmanagedRow struct{ ID, Name, Owner, State, Lifetime string }
 
 type nodeView struct {
 	ID, Name, Role, Raft, Version string
+	RotateCA                      string // a new CA waits for the offline root: the CLI command
 	Leader, Credentials, Relay    bool
 	Strict                        bool
 	Groups, Endpoints             string
@@ -118,6 +122,9 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 			Version: dash(n.GetVersion()), Leader: n.GetLeader(), Credentials: n.GetCredentials(), Relay: n.GetRelay(),
 			Strict: n.GetStrictOutbound(), Groups: dash(strings.Join(n.GetGroups(), ", ")),
 			Endpoints: strings.Join(n.GetApiEndpoints(), " "), KeysRequested: n.GetKeysRequested()})
+		if len(n.GetProposedCa()) > 0 && nodes.GetOfflineRoot() { // ADR-0047: without a root, the voters sign it
+			v.Nodes[len(v.Nodes)-1].RotateCA = "magrathea admin node rotate-ca -root-key <file> " + n.GetName()
+		}
 	}
 	v.Methods = map[string]bool{}
 	for _, m := range d.Who.GetAuthMethods() {
@@ -142,6 +149,7 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 		}
 		v.FeatureRows = append(v.FeatureRows, row)
 	}
+	v.Recipients = strings.Join(nodes.GetBackupRecipients(), "\n")
 	v.Restricted, v.PendingExpiry = duration(nodes.GetRestrictedMs()), duration(nodes.GetPendingExpiryMs())
 	v.RestrictedForUsers = nodes.GetRestrictedForUsers()
 	if ms := nodes.GetUnmanagedMaxLifetimeMs(); ms > 0 {
@@ -612,4 +620,34 @@ func (s *Server) lifecycleSet(w http.ResponseWriter, r *http.Request) {
 		duration(restricted.Milliseconds()), duration(expiry.Milliseconds()), onOff(forUsers)), "",
 		admin.Op(&raftv1.SetDeviceLifecycle{RestrictedMs: restricted.Milliseconds(), PendingExpiryMs: expiry.Milliseconds(),
 			RestrictedForUsers: forUsers}))
+}
+
+// backupRecipients sets the age recipients of the backups (as backup recipients; critical: a holder of a recipient
+// key can read the whole state).
+func (s *Server) backupRecipients(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	rs := strings.Fields(r.PostFormValue("recipients"))
+	if len(rs) == 0 || len(rs) > 8 {
+		redirect(w, r, back, "1 to 8 age recipients (age1…); nothing changed.")
+		return
+	}
+	s.change(w, r, back, "The recipients of the backups: "+strings.Join(rs, " "),
+		"Each holder of a recipient key can read the whole state, also the credentials (critical). Keep the keys offline.",
+		admin.Op(&raftv1.SetBackupRecipients{Recipients: rs}))
+}
+
+// backupDownload makes an encrypted backup of the state and sends it as a download (as magrathea admin backup:
+// an owner with a step-up, ADR-0046). The file is encrypted to the recipients: the browser only stores it.
+func (s *Server) backupDownload(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	var b *apiv1.BackupResponse
+	if err := s.do(r, func(ctx context.Context) (err error) { b, err = s.b.Backup(ctx); return err }); err != nil {
+		redirect(w, r, back, "Backup: "+err.Error()+" (a backup needs the role owner and a step-up: the page Account)")
+		return
+	}
+	name := "magrathea-backup-" + s.o.Now().Format("20060102-150405") + ".age"
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(b.GetBackup())
 }

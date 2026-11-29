@@ -96,6 +96,9 @@ type Backend interface {
 	SetConfigAgreementOp(ctx context.Context, enabled bool, root sign.Signer) (proto.Message, error)
 	Features(ctx context.Context) (*apiv1.ListFeaturesResponse, error)
 	IssueUnmanaged(ctx context.Context, device string) (*apiv1.IssueUnmanagedCertificateResponse, error)
+	// The rest of the admin functions (release 0.16.1): the staged rollout, the backup.
+	Rollout(ctx context.Context) (*apiv1.GetRolloutResponse, error)
+	Backup(ctx context.Context) (*apiv1.BackupResponse, error)
 	// Settings returns the entries of all layers, and with a device its effective settings (plans/24).
 	Settings(ctx context.Context, device string) (*apiv1.ListSettingsResponse, error)
 

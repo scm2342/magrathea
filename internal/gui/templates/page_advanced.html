@@ -23,6 +23,7 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
     {{else}}<form method="post" action="{{base}}/advanced/nodes/{{.ID}}/promote"><button type="submit">Make a voter …</button></form>{{end}}
     <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/relay"><input type="hidden" name="on" value="{{if .Relay}}off{{else}}on{{end}}"><button type="submit" class="secondary">Relay {{if .Relay}}off{{else}}on{{end}} …</button></form>
     <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/credentials"><input type="hidden" name="on" value="{{if .Credentials}}off{{else}}on{{end}}"><button type="submit" class="secondary">Credential node {{if .Credentials}}off{{else}}on{{end}} …</button></form>
+    {{if .RotateCA}}<p class="warn">A new CA of this node waits for the offline root: <code>{{.RotateCA}}</code></p>{{end}}
     <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/keys"><button type="submit" class="secondary">New keys …</button></form>
     <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
   </div></details></td>
@@ -82,6 +83,14 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
   <label>Grace period <input name="grace" value="{{.Grace}}"></label>
   <button type="submit">Review</button>
 </form>
+
+<h2>Backup</h2>
+<p class="dim">An encrypted backup of the replicated state (ADR-0046): only the holders of the recipient keys can read it.</p>
+<form method="post" action="{{base}}/advanced/backup/recipients" class="panel">
+  <label>The age recipients (age1…, one per line; 1 to 8) <textarea name="recipients" rows="3">{{.Recipients}}</textarea></label>
+  <button type="submit">Review</button>
+</form>
+{{if .Recipients}}<form method="post" action="{{base}}/advanced/backup"><p>A backup needs the role owner and a step-up.</p><button type="submit">Download a backup</button></form>{{end}}
 
 <h2>New devices</h2>
 <p class="dim">The mode auto-restricted: a new device is active at once, but only with the group mg:new-device (the

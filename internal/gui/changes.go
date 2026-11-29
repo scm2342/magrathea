@@ -18,6 +18,7 @@ import (
 func (s *Server) changeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /changes", s.changesPage)
 	mux.HandleFunc("POST /changes/{id}/rebase", s.rebasePost)
+	mux.HandleFunc("POST /rollout/continue", s.rolloutContinue)
 	mux.HandleFunc("POST /revisions/{n}/rollback", s.rollbackPost)
 	mux.HandleFunc("POST /changes/{id}/{action}", s.decidePost)
 	mux.HandleFunc("GET /policy", s.policyPage)
@@ -32,6 +33,8 @@ type changesView struct {
 	Conflicts []changeRow // the own change sets in conflict: they need a rebase
 	Revisions []revisionRow
 	ChainOK   bool
+	Rollout   *apiv1.GetRolloutResponse // the staged rollout (plans/08 G7); nil or start 0: none
+	RolloutAt string
 }
 
 type revisionRow struct {
@@ -84,9 +87,15 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 		if conflicts, err = s.b.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT); err != nil {
 			return err
 		}
-		revs, err = s.b.Revisions(ctx, 20)
+		if revs, err = s.b.Revisions(ctx, 20); err != nil {
+			return err
+		}
+		v.Rollout, err = s.b.Rollout(ctx)
 		return err
 	})
+	if v.Rollout.GetStartIndex() > 0 {
+		v.RolloutAt = time.UnixMilli(v.Rollout.GetStartedMs()).Local().Format(time.DateTime)
+	}
 	if err != nil {
 		d.Error = joinErr(d.Error, err.Error())
 	}
@@ -379,4 +388,20 @@ func (s *Server) rollbackPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirect(w, r, back, fmt.Sprintf("Revision %d is not one of the newest 20; use magrathea change rollback %d.", n, n))
+}
+
+// rolloutContinue sends a halted staged rollout to all hosts (as magrathea admin rollout continue).
+func (s *Server) rolloutContinue(w http.ResponseWriter, r *http.Request) {
+	const back = "/changes"
+	var ro *apiv1.GetRolloutResponse
+	if err := s.do(r, func(ctx context.Context) (err error) { ro, err = s.b.Rollout(ctx); return err }); err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	if ro.GetState() != "halted" {
+		redirect(w, r, back, "No halted rollout; nothing changed.")
+		return
+	}
+	s.change(w, r, back, fmt.Sprintf("Continue the rollout of revision %d to all hosts", ro.GetRevision()),
+		"The canaries stopped it: "+ro.GetReason(), admin.Op(&raftv1.ContinueRollout{StartIndex: ro.GetStartIndex()}))
 }

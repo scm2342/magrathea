@@ -26,6 +26,9 @@
     {{end}}
     {{if .Restricted}}<form method="post" action="{{base}}/devices/{{.ID}}/approve"><button type="submit">Promote (end the restriction)</button></form>{{end}}
     {{if ne .State "revoked"}}<form method="post" action="{{base}}/devices/{{.ID}}/revoke"><button type="submit" class="danger">Revoke</button></form>{{end}}
+    {{if eq .State "active"}}<form method="post" action="{{base}}/devices/{{.ID}}/suspend"><button type="submit" class="secondary">Suspend</button></form>{{end}}
+    {{if eq .State "suspended"}}<form method="post" action="{{base}}/devices/{{.ID}}/activate"><button type="submit">Activate</button></form>{{end}}
+    <form method="post" action="{{base}}/devices/{{.ID}}/groups" class="inline"><label>Groups of the device (separated by spaces; the groups of its owner or profile come too) <input name="groups" value="{{index .Fields "groups"}}" list="groups"></label><button type="submit">Set the groups</button></form>
     <form method="post" action="{{base}}/devices/{{.ID}}/rename" class="inline"><label>New name <input name="name" value="{{.Value}}" required></label><button type="submit">Rename</button></form>
   {{else if eq .Kind "node"}}
     <form method="post" action="{{base}}/devices/{{.ID}}/groups" class="inline"><label>Groups (separated by spaces) <input name="groups" value="{{.Value}}" list="groups"></label><button type="submit">Set the groups</button></form>
@@ -189,6 +192,19 @@
 </form>
 <details><summary>The settings</summary><dl class="facts">{{range .Keys}}<dt>{{.Key}}</dt><dd>{{.Doc}}</dd>{{end}}</dl></details>
 </details>
+{{else if eq .Page "groups"}}
+<details class="create"><summary>Add a group</summary>
+<form method="post" action="{{base}}/groups" class="panel">
+  <label>Name (a DNS label; group:&lt;name&gt; in the policy) <input name="name" required></label>
+  <label>Description <input name="description"></label>
+  <button type="submit">Add</button>
+</form>
+</details>
+{{else if eq .Page "audit"}}
+<form method="post" action="{{base}}/audit/retention" class="inline">
+  <label>Keep the audit events for (days; at least 30, less than 365 is high) <input name="days" value="{{.Retention}}" inputmode="numeric"></label>
+  <button type="submit">Review</button>
+</form>
 {{end}}
 {{end}}
 

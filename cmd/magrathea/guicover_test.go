@@ -1,0 +1,71 @@
+package main
+
+import (
+	"slices"
+	"testing"
+)
+
+// guiFunctions are the admin commands that the web GUI has, with the place (plan 29, release 0.16; a bug of
+// 0.16.0: some were missing). cliOnly are the commands that stay in the CLI on purpose, with the reason.
+var (
+	guiFunctions = map[string]string{
+		"token create": "Profiles and tokens: Make a join token", "token show": "Changes: the join text after the approval",
+		"profile put": "Profiles and tokens", "group create": "Groups: Add a group", "group list": "Groups",
+		"group members": "Groups: Set the users", "user create": "Users: Add a user", "user list": "Users",
+		"user roles": "Users: Set the roles", "user disable": "Users", "user enable": "Users", "device list": "Devices",
+		"device approve": "Devices: Approve, Promote", "device suspend": "Devices: Suspend",
+		"device activate": "Devices: Activate", "device groups": "Devices: Set the groups",
+		"device revoke": "Devices: Revoke (-local: the CLI)", "device rename": "Devices: Rename",
+		"device settings": "Advanced: New devices", "policy set": "Policy: Edit", "policy show": "Policy",
+		"rollout status": "Changes: Staged rollout", "rollout continue": "Changes: Continue to all hosts",
+		"audit list": "Audit", "audit retention": "Audit: the retention", "backup": "Advanced: Download a backup",
+		"backup recipients": "Advanced: Backup", "auth show": "Advanced: Authentication",
+		"auth methods": "Advanced: Authentication", "auth step-up-critical": "Advanced: Authentication",
+		"auth step-up-each-change": "Advanced: Authentication", "features list": "Advanced: Device features",
+		"features settings": "Advanced: Device features", "features hold": "Advanced: Device features",
+		"features enable": "Advanced: Device features", "node list": "Advanced: Server nodes",
+		"node add": "Advanced: Add a server node", "node promote": "Advanced: Make a voter",
+		"node demote": "Advanced: Make a non-voter", "node remove": "Advanced: Remove",
+		"node rotate-ca": "Advanced: the CLI command (only with the offline root)", "node rotate-keys": "Advanced: New keys",
+		"node groups": "Devices: Set the groups", "node strict-outbound": "Devices: Strict outbound",
+		"node relay": "Advanced: Relay", "node routing": "Advanced: Cluster", "node config-agreement": "Advanced: Cluster",
+		"node credentials": "Advanced: Credential node", "node settings": "Advanced: Cluster",
+		"node recommendation": "Advanced: Cluster", "dns record list": "DNS", "dns record add": "DNS: Add a record",
+		"dns record remove": "DNS: Remove", "route list": "Routes", "route put": "Routes", "route remove": "Routes",
+		"exit list": "Exit nodes", "exit put": "Exit nodes", "exit remove": "Exit nodes", "exit offer": "Exit nodes",
+		"unmanaged gate": "Advanced: Unmanaged devices", "unmanaged add": "Advanced: Unmanaged devices (-make-key: the CLI)",
+		"unmanaged renew": "Advanced: Unmanaged devices", "unmanaged issue": "Advanced: Unmanaged devices",
+		"setting list": "Settings", "setting set": "Settings", "setting clear": "Settings: Remove",
+	}
+	cliOnly = map[string]string{
+		"node endpoints": "rare, and the overlap needs care (plan 29)",
+		"root set":       "the offline root key stays offline (plan 29)",
+	}
+)
+
+// TestGUICoversAdmin: each command of magrathea admin is in the GUI or in the CLI on purpose (a bug of 0.16.0). A
+// new command needs an entry in one of the lists, and the GUI function itself.
+func TestGUICoversAdmin(t *testing.T) {
+	var paths []string
+	for _, l := range adminLeaves() {
+		paths = append(paths, l.path)
+		_, gui := guiFunctions[l.path]
+		_, cli := cliOnly[l.path]
+		switch {
+		case !gui && !cli:
+			t.Errorf("admin %s: not in the GUI and not in the list of the CLI-only commands", l.path)
+		case gui && cli:
+			t.Errorf("admin %s: in both lists", l.path)
+		}
+	}
+	for p := range guiFunctions {
+		if !slices.Contains(paths, p) {
+			t.Errorf("the GUI list has %q, which is not a command of magrathea admin", p)
+		}
+	}
+	for p := range cliOnly {
+		if !slices.Contains(paths, p) {
+			t.Errorf("the CLI list has %q, which is not a command of magrathea admin", p)
+		}
+	}
+}

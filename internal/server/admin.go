@@ -97,6 +97,10 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 			return nil, err
 		}
 		dev.RestrictedUntilMs = until.Int64
+		if dev.DeviceGroups, err = column(ctx, s.cfg.State, `SELECT g.name FROM device_groups dg JOIN groups g ON g.id = dg.group_id
+			WHERE dg.device_id = ? AND g.deleted_ms IS NULL ORDER BY g.name`, id); err != nil {
+			return nil, err
+		}
 		var custom sql.NullBool
 		var reported sql.NullInt64
 		if err := s.cfg.State.QueryRowContext(ctx, `SELECT custom_settings, reported_ms FROM device_postures WHERE device_id = ?`,

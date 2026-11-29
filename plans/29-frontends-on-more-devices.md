@@ -195,6 +195,15 @@ the TUI; the other admin functions are only in the CLI. They come into the GUI i
   change set waits for them); with an offline root, a change of the manifest shows the CLI command with
   `-root-key`. The key of an unmanaged device is not made in the GUI (`-make-key` only in the CLI, ADR-0036).
   `node endpoints` stays in the CLI (it is rare, and the overlap needs care).
+- Release 0.16.1 (a report of the migration of a network, decisions of the user 2026-11-29): the functions that 0.16
+  missed on the pages of 0.11: create a group, the groups of a device, suspend and activate, the retention of the
+  audit log, the staged rollout (status and continue), `rotate-ca` (with an offline root: the CLI command), the
+  backup recipients and the backup as a download in Advanced (the file is encrypted to the recipients). The test
+  `TestGUICoversAdmin` (cmd/magrathea) keeps the list complete: each command of `magrathea admin` is in the GUI or in
+  the list of the CLI-only commands (`node endpoints`, `root set`). The credentials of the user (the first setup,
+  password, TOTP, recovery codes) come to the Account page too, with mitigations: `Cache-Control: no-store`,
+  `autocomplete="new-password"`, no secret in a URL, the TOTP secret only in the memory of the GUI until the
+  confirmation, the recovery codes shown once, and a note about browser extensions.
 
 
 ## Release 0.17: `auto-restricted` (questions 136, 145)

@@ -154,6 +154,14 @@ func (s *Server) voterInfo(ctx context.Context, resp *apiv1.ListNodesResponse) e
 		return err
 	}
 	resp.StalenessMs = s.staleness().Milliseconds()
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT audit_retention_ms FROM networks`).Scan(&resp.AuditRetentionMs); err != nil {
+		return err
+	}
+	recipients, err := fsm.BackupRecipients(ctx, s.cfg.State)
+	if err != nil {
+		return err
+	}
+	resp.BackupRecipients = recipients
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT hex(fingerprint), source, reason FROM issue_anomalies
 		WHERE resolved_index IS NULL ORDER BY detected_index DESC LIMIT 20`)
 	if err != nil {

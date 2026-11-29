@@ -63,9 +63,11 @@ It has the views and the actions of the TUI:
 - **Add a device**: the review, then the token as a QR code, as a join file to download, and as `MGJ1:` text (as in
   the TUI). A change that needs a step-up asks for the password and the TOTP code on the review page.
 - With the role `owner`, `admin`, `approver` or `viewer` and a session: the pages **Devices** (approve or reject a
-  pending device with its verification code, revoke, rename; the groups and the strict outbound rules of a server
-  node), **Users** (disable, enable), **Groups** (the users of a group), **Policy**, **Certificates** (the earliest
-  end first), **Audit** (24 hours) and **Changes** (the proposals). Each list has a filter; the actions of a row are
+  pending device with its verification code, revoke, rename; from release 0.16.1 also suspend, activate and the
+  groups of a device; the groups and the strict outbound rules of a server node), **Users** (disable, enable),
+  **Groups** (the users of a group; from release 0.16.1 "Add a group"), **Policy**, **Certificates** (the earliest
+  end first), **Audit** (24 hours; from release 0.16.1 the retention) and **Changes** (the proposals; from release
+  0.16.1 a halted staged rollout and "Continue to all hosts"). Each list has a filter; the actions of a row are
   under "Actions". The header shows the badge: the pending devices and the proposals that wait for you.
 - **Policy**: "Edit" opens the policy in a text area; "Review the change" shows the review. When the node does not
   accept the text, the page shows the error with your text, so that you can correct it.
@@ -107,7 +109,9 @@ It has the views and the actions of the TUI:
   authentication (methods, the step-up of critical changes, a step-up for each change set) and the device features
   (quota, grace period, hold, enable at once; refer to [Server nodes](admin/server-nodes.md#device-features)), and the
   unmanaged devices (the gate, add with the public key in PEM, renew, issue after an approval; the result has
-  `host.crt`, `ca.crt` and `nebula.yml` to download; refer to [Unmanaged clients](admin/unmanaged-clients.md)). It is
+  `host.crt`, `ca.crt` and `nebula.yml` to download; refer to [Unmanaged clients](admin/unmanaged-clients.md)), and
+  from release 0.16.1 the backup (the recipients, and "Download a backup": an owner with a step-up) and a new CA of a
+  node that waits for the offline root (the CLI command). It is
   only ease of use: the server nodes check each change, as from the CLI. A change that needs the signature of the
   offline root (for example a new node in a network with an offline root) shows the command of the CLI with `-root-key`;
   the key file stays offline. Not in the GUI: the commands on a server node itself (`server init`, `prepare-join`,

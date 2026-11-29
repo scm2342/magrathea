@@ -41,6 +41,12 @@
 {{end}}</pre><form method="post" action="{{base}}/changes/{{.ID}}/rebase"><button type="submit">Rebase</button></form></div></details></td></tr>{{end}}
 </tbody></table>
 {{end}}
+{{with .Rollout}}{{if .StartIndex}}
+<h2>Staged rollout</h2>
+<p>Revision {{.Revision}}: <strong>{{.State}}</strong>, started {{$.Page.RolloutAt}}; {{.Held}} hosts wait.{{if .Reason}} {{.Reason}}{{end}}</p>
+{{if .Canaries}}<ul>{{range .Canaries}}<li>canary {{.Name}}: {{.State}}</li>{{end}}</ul>{{end}}
+{{if eq .State "halted"}}<form method="post" action="{{base}}/rollout/continue"><button type="submit" class="secondary">Continue to all hosts …</button></form>{{end}}
+{{end}}{{end}}
 <h2>Revisions</h2>
 {{if .Revisions}}
 <p class="dim">The newest 20. {{if .ChainOK}}The hash chain is complete.{{else}}<strong class="warn">The hash chain does not link: tell the owners.</strong>{{end}}</p>

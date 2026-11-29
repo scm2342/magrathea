@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -42,6 +43,8 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /users", s.userCreate)
 	mux.HandleFunc("POST /users/{id}/{action}", s.userAction)
 	mux.HandleFunc("POST /groups/{id}/users", s.groupUsers)
+	mux.HandleFunc("POST /groups", s.groupCreate)
+	mux.HandleFunc("POST /audit/retention", s.auditRetention)
 	s.changeRoutes(mux)
 	s.networkRoutes(mux)
 	s.advancedRoutes(mux)
@@ -60,7 +63,8 @@ type lists struct {
 	routes   []*apiv1.Route
 	exits    *apiv1.ListExitNodesResponse
 	settings *apiv1.ListSettingsResponse
-	device   string // the device of the effective settings (the page Settings)
+	nodes    *apiv1.ListNodesResponse // the network settings (the retention of the audit log)
+	device   string                   // the device of the effective settings (the page Settings)
 	profiles []*apiv1.Profile
 }
 
@@ -97,6 +101,8 @@ func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
 		case "audit":
 			l.audit, err = s.b.AuditEvents(ctx, s.o.Now().Add(-auditSpan))
 			note("audit", err)
+			l.nodes, err = s.b.Nodes(ctx)
+			note("retention", err)
 		default:
 			note(page, s.fetchNetwork(ctx, page, l))
 		}
@@ -149,6 +155,7 @@ type listView struct {
 	Exits     []string // the names of the exit nodes (for the forms of the offers)
 	Profiles  []string
 	Users     []string     // the logins (for the form of the join tokens)
+	Retention string       // the retention of the audit log in days (the page Audit)
 	Keys      []settingKey // the catalogue of the client settings
 	Device    string       // the device of the effective settings
 	Effective []string     // its effective settings and conflicts
@@ -216,7 +223,8 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 			}
 			row := listRow{ID: d.GetId(), Cells: []string{d.GetName(), state, d.GetIp4(), dash(d.GetVerificationCode()),
 				d.GetOwner(), dash(strings.Join(d.GetGroups(), ", "))}, Details: details(d), Kind: "device",
-				State: stateName(d.GetState()), Value: d.GetName(), Code: d.GetVerificationCode()}
+				State: stateName(d.GetState()), Value: d.GetName(), Code: d.GetVerificationCode(),
+				Fields: map[string]string{"groups": strings.Join(d.GetDeviceGroups(), " ")}}
 			switch d.GetState() {
 			case apiv1.DeviceState_DEVICE_STATE_PENDING, apiv1.DeviceState_DEVICE_STATE_QUARANTINED:
 				row.Class, row.Waiting = "warn", true
@@ -271,6 +279,9 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 		}
 	case "audit":
 		v.Columns, v.Empty = []string{"Time", "Action", "Actor", "Target"}, "No events in the last 24 hours."
+		if ms := l.nodes.GetAuditRetentionMs(); ms > 0 {
+			v.Retention = fmt.Sprint(ms / (24 * time.Hour.Milliseconds()))
+		}
 		events := slices.Clone(l.audit)
 		slices.SortStableFunc(events, func(a, b *apiv1.AuditEvent) int { return int(b.GetTimeMs() - a.GetTimeMs()) })
 		for _, e := range events {
@@ -416,7 +427,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 	name, id, state := d.GetName(), d.GetId(), d.GetState()
 	waiting := state == apiv1.DeviceState_DEVICE_STATE_PENDING || state == apiv1.DeviceState_DEVICE_STATE_QUARANTINED
 	action := r.PathValue("action")
-	if d.GetServerNode() != (action == "groups" || action == "outbound") {
+	if (d.GetServerNode() && action != "groups" && action != "outbound") || (!d.GetServerNode() && action == "outbound") {
 		redirect(w, r, back, "This action is not for "+name+".")
 		return
 	}
@@ -457,8 +468,21 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.change(w, r, back, "Rename device "+name+" to "+v, "", admin.Op(&raftv1.RenameDevice{DeviceId: id, Name: v}))
+	case "suspend", "activate":
+		to := map[string]string{"suspend": "suspended", "activate": "active"}[action]
+		if (action == "suspend") != (state == apiv1.DeviceState_DEVICE_STATE_ACTIVE) ||
+			(action == "activate" && state != apiv1.DeviceState_DEVICE_STATE_SUSPENDED) {
+			redirect(w, r, back, name+" is "+stateName(state)+": nothing changed.")
+			return
+		}
+		note := "The device keeps its address and its groups; its certificates go on the blocklist until it is active again."
+		if action == "activate" {
+			note = "The device gets a certificate again at its next renewal."
+		}
+		s.change(w, r, back, strings.ToUpper(action[:1])+action[1:]+" device "+name, note,
+			admin.Op(&raftv1.SetDeviceState{DeviceId: id, State: to}))
 	case "groups":
-		op := &raftv1.SetNodeGroups{NodeId: id}
+		var ids []string
 		for _, g := range listInput(r.PostFormValue("groups")) {
 			gid := ""
 			for _, x := range groups {
@@ -470,8 +494,14 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 				redirect(w, r, back, "No group "+g+"; nothing changed.")
 				return
 			}
-			op.GroupIds = append(op.GroupIds, gid)
+			ids = append(ids, gid)
 		}
+		if !d.GetServerNode() {
+			s.change(w, r, back, "Groups of the device "+name, "The complete list of the groups of the device itself; the "+
+				"groups of its owner or profile come too.", admin.Op(&raftv1.SetDeviceGroups{DeviceId: id, GroupIds: ids}))
+			return
+		}
+		op := &raftv1.SetNodeGroups{NodeId: id, GroupIds: ids}
 		s.change(w, r, back, "Groups of the server node "+name, "", admin.Op(op))
 	case "outbound":
 		v := r.PostFormValue("strict")
@@ -641,4 +671,35 @@ func (s *Server) userCreate(w http.ResponseWriter, r *http.Request) {
 	s.change(w, r, back, "Add the user "+login, "Then invite the user: Profiles and tokens, a join token for the user.",
 		admin.Op(&raftv1.CreateUser{Id: id, Login: login, DisplayName: strings.TrimSpace(r.PostFormValue("name")),
 			Roles: formRoles(r)}))
+}
+
+// groupCreate makes a group (as magrathea admin group create).
+func (s *Server) groupCreate(w http.ResponseWriter, r *http.Request) {
+	const back = "/groups"
+	name := strings.TrimSpace(r.PostFormValue("name"))
+	if name == "" {
+		redirect(w, r, back, "A group needs a name; nothing changed.")
+		return
+	}
+	id, err := s.b.NewID(ids.Group)
+	if err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	s.change(w, r, back, "Add the group "+name, "Then give it to users (here), devices (Devices) or profiles, and use "+
+		"group:"+name+" in the policy.", admin.Op(&raftv1.CreateGroup{Id: id, Name: name,
+		Description: strings.TrimSpace(r.PostFormValue("description"))}))
+}
+
+// auditRetention sets the retention of the audit log (as magrathea admin audit retention; less than 365 days:
+// high).
+func (s *Server) auditRetention(w http.ResponseWriter, r *http.Request) {
+	const back = "/audit"
+	days, err := strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(r.PostFormValue("days")), "d"))
+	if err != nil || days < 30 {
+		redirect(w, r, back, "The retention is at least 30 days; nothing changed.")
+		return
+	}
+	s.change(w, r, back, fmt.Sprintf("Keep the audit events for %d days", days), "",
+		admin.Op(&raftv1.SetAuditRetention{RetentionMs: int64(days) * 24 * time.Hour.Milliseconds()}))
 }
