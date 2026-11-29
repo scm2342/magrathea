@@ -306,6 +306,7 @@ func (s *Server) authenticate(next http.Handler, open ...string) http.Handler {
 		}
 		if sess != nil {
 			ctx = context.WithValue(ctx, sessionKey{}, sess)
+			ctx = context.WithValue(ctx, signedSessionKey{}, r.Header.Get(SessionHeader))
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

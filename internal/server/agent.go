@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -35,8 +36,21 @@ func (a *agentService) WatchConfig(ctx context.Context, req *connect.Request[api
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the device has no configuration"))
 		}
 		resp := &apiv1.WatchConfigResponse{LatestManifestVersion: snap.manifestVersion, ServerTimeMs: s.cfg.Now().UnixMilli()}
+		// The debug mode (release 0.17): the open queries of the device, and the end of its session.
+		if resp.DebugQueries, err = s.debugQueries(ctx, id); err != nil {
+			return nil, err
+		}
+		if resp.DebugUntilMs, err = s.debugUntil(ctx, id); err != nil {
+			return nil, err
+		}
+		newQuery := slices.ContainsFunc(resp.DebugQueries, func(q *apiv1.DebugQueryInfo) bool {
+			return !slices.Contains(req.Msg.GetKnownDebugQueries(), q.GetId())
+		})
 		if !bytes.Equal(b.GetConfigHash(), req.Msg.GetKnownHash()) || snap.manifestVersion > req.Msg.GetKnownManifestVersion() {
 			resp.Config = b
+			return connect.NewResponse(resp), nil
+		}
+		if newQuery {
 			return connect.NewResponse(resp), nil
 		}
 		select {

@@ -1,0 +1,404 @@
+package agent
+
+// The debug mode of the device (release 0.17, plans/29; questions 135, 143, 144, 146). The user turns on a debug
+// session; the agent signs it with the device key and reports it. The agent gets the open queries of the debuggers
+// in its long-poll and answers them, read-only: never keys, tokens, traffic or remote commands.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/common/expfmt"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/encoding/protojson"
+)
+
+// The limits of the debug mode (the state machine has the same: internal/fsm).
+const (
+	debugDefault   = 4 * time.Hour
+	debugMax       = 7 * 24 * time.Hour
+	debugAnswerMax = 256 << 10
+	logRingLines   = 2000
+	debugRecent    = 50
+)
+
+var debugScopes = []string{"state", "network", "logs", "metrics"}
+
+// DebugState is the debug session that this agent signed last (in agent.json).
+type DebugState struct {
+	UntilMs   int64    `json:"until_ms,omitempty"`
+	Scopes    []string `json:"scopes,omitempty"`
+	MCP       bool     `json:"mcp,omitempty"`
+	TimeMs    int64    `json:"time_ms,omitempty"` // the time of the last signed session: each new one is newer
+	MCPAlways bool     `json:"mcp_always,omitempty"`
+}
+
+// debugRun is the state of the debug mode in memory: the open and answered queries, the session in the state.
+type debugRun struct {
+	mu          sync.Mutex
+	known       map[string]bool // the queries that the agent answered or tries
+	recent      []*localv1.LocalDebugQuery
+	serverUntil int64
+}
+
+// logRing keeps the newest log lines of the agent for the scope logs.
+type logRing struct {
+	mu    sync.Mutex
+	lines []logLine
+	next  int
+}
+
+type logLine struct {
+	level slog.Level
+	text  string
+}
+
+func (r *logRing) add(l logLine) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.lines) < logRingLines {
+		r.lines = append(r.lines, l)
+		return
+	}
+	r.lines[r.next] = l
+	r.next = (r.next + 1) % logRingLines
+}
+
+// tail returns the newest lines at level or higher, at most max bytes, the oldest first.
+func (r *logRing) tail(level slog.Level, max int) []byte {
+	r.mu.Lock()
+	ordered := append(slices.Clone(r.lines[r.next:]), r.lines[:r.next]...)
+	r.mu.Unlock()
+	var out []string
+	size := 0
+	for i := len(ordered) - 1; i >= 0; i-- {
+		l := ordered[i]
+		if l.level < level {
+			continue
+		}
+		if size+len(l.text)+1 > max {
+			break
+		}
+		size += len(l.text) + 1
+		out = append(out, l.text)
+	}
+	slices.Reverse(out)
+	if len(out) == 0 {
+		return nil
+	}
+	return []byte(strings.Join(out, "\n") + "\n")
+}
+
+// ringHandler writes each record to the next handler and, as text, to the ring.
+type ringHandler struct {
+	next slog.Handler
+	ring *logRing
+	text slog.Handler // formats into buf
+	buf  *bytes.Buffer
+	mu   *sync.Mutex
+}
+
+func newRingHandler(next slog.Handler, ring *logRing) *ringHandler {
+	buf := &bytes.Buffer{}
+	return &ringHandler{next: next, ring: ring, buf: buf, mu: &sync.Mutex{},
+		text: slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug})}
+}
+
+func (h *ringHandler) Enabled(ctx context.Context, l slog.Level) bool {
+	return l >= slog.LevelDebug || h.next.Enabled(ctx, l)
+}
+
+func (h *ringHandler) Handle(ctx context.Context, r slog.Record) error {
+	h.mu.Lock()
+	h.buf.Reset()
+	_ = h.text.Handle(ctx, r)
+	line := strings.TrimRight(h.buf.String(), "\n")
+	h.mu.Unlock()
+	h.ring.add(logLine{level: r.Level, text: line})
+	if h.next.Enabled(ctx, r.Level) {
+		return h.next.Handle(ctx, r)
+	}
+	return nil
+}
+
+func (h *ringHandler) WithAttrs(as []slog.Attr) slog.Handler {
+	return &ringHandler{next: h.next.WithAttrs(as), ring: h.ring, text: h.text.WithAttrs(as), buf: h.buf, mu: h.mu}
+}
+
+func (h *ringHandler) WithGroup(name string) slog.Handler {
+	return &ringHandler{next: h.next.WithGroup(name), ring: h.ring, text: h.text.WithGroup(name), buf: h.buf, mu: h.mu}
+}
+
+// SetDebug turns the debug session of this device on (for a duration, with the scopes) or off, and reports it.
+// With mcp_always and not on, it changes only the permanent consent for MCP.
+func (a *Agent) SetDebug(ctx context.Context, m *localv1.SetDebugRequest) error {
+	a.mu.RLock()
+	st := a.state.Debug
+	a.mu.RUnlock()
+	switch m.GetMcpAlways() {
+	case "":
+	case "on", "off":
+		st.MCPAlways = m.GetMcpAlways() == "on"
+		if !m.GetOn() {
+			a.mu.Lock()
+			a.state.Debug.MCPAlways = st.MCPAlways
+			a.mu.Unlock()
+			a.log.Info("debug: the permanent consent for MCP", "on", st.MCPAlways)
+			return a.saveState()
+		}
+	default:
+		return fmt.Errorf("mcp-always %q (on or off)", m.GetMcpAlways())
+	}
+	next := st
+	next.TimeMs = max(a.opt.Now().Add(a.clock.Offset()).UnixMilli(), st.TimeMs+1)
+	next.UntilMs, next.Scopes, next.MCP = 0, nil, false
+	if m.GetOn() {
+		d := time.Duration(m.GetForMs()) * time.Millisecond
+		if d == 0 {
+			d = debugDefault
+		}
+		if d < time.Minute || d > debugMax {
+			return fmt.Errorf("the duration %s (1m to %s)", d, debugMax)
+		}
+		scopes := m.GetScopes()
+		if len(scopes) == 0 {
+			scopes = debugScopes
+		}
+		for _, s := range scopes {
+			if !slices.Contains(debugScopes, s) {
+				return fmt.Errorf("scope %q (state, network, logs, metrics)", s)
+			}
+		}
+		next.UntilMs = next.TimeMs + d.Milliseconds()
+		next.Scopes = slices.Compact(slices.Sorted(slices.Values(scopes)))
+		next.MCP = m.GetMcp() || st.MCPAlways
+	}
+	session := &raftv1.DebugSession{DeviceId: a.state.DeviceID, UntilMs: next.UntilMs, Scopes: next.Scopes, Mcp: next.MCP,
+		TimeMs: next.TimeMs}
+	signed, err := sign.SignMessage(sign.PurposeDebugSession, session, a.signer())
+	if err != nil {
+		return err
+	}
+	c := a.newClient()
+	if err := c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
+		_, err := s.ReportDebug(ctx, connect.NewRequest(&apiv1.ReportDebugRequest{Session: signed}))
+		return err
+	}); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.state.Debug = next
+	a.mu.Unlock()
+	a.log.Info("debug session", "on", m.GetOn(), "until", time.UnixMilli(next.UntilMs), "scopes", next.Scopes, "mcp", next.MCP)
+	return a.saveState()
+}
+
+// DebugStatus returns the session, the consent and the queries.
+func (a *Agent) DebugStatus() *localv1.GetDebugResponse {
+	a.mu.RLock()
+	st := a.state.Debug
+	a.mu.RUnlock()
+	out := &localv1.GetDebugResponse{McpAlways: st.MCPAlways}
+	if st.UntilMs > a.opt.Now().UnixMilli() {
+		out.UntilMs, out.Scopes, out.Mcp = st.UntilMs, st.Scopes, st.MCP
+	}
+	a.debug.mu.Lock()
+	out.ServerUntilMs = a.debug.serverUntil
+	for _, q := range slices.Backward(a.debug.recent) {
+		out.Queries = append(out.Queries, q)
+	}
+	a.debug.mu.Unlock()
+	return out
+}
+
+// knownDebugQueries are the open queries that the agent has: the long-poll returns only for another one.
+func (a *Agent) knownDebugQueries() []string {
+	a.debug.mu.Lock()
+	defer a.debug.mu.Unlock()
+	return slices.Sorted(maps.Keys(a.debug.known))
+}
+
+// answerDebug answers the new queries of the long-poll.
+func (a *Agent) answerDebug(ctx context.Context, c *client, resp *apiv1.WatchConfigResponse) {
+	a.debug.mu.Lock()
+	a.debug.serverUntil = resp.GetDebugUntilMs()
+	var todo []*apiv1.DebugQueryInfo
+	open := map[string]bool{}
+	for _, q := range resp.GetDebugQueries() {
+		open[q.GetId()] = true
+		if !a.debug.known[q.GetId()] {
+			todo = append(todo, q)
+		}
+	}
+	// Forget the queries that are not open any more (the long-poll sends only open ones).
+	for id := range a.debug.known {
+		if !open[id] {
+			delete(a.debug.known, id)
+		}
+	}
+	for _, q := range todo {
+		a.debug.known[q.GetId()] = true
+	}
+	a.debug.mu.Unlock()
+	for _, q := range todo {
+		data, qerr := a.debugData(ctx, q)
+		lq := &localv1.LocalDebugQuery{Id: q.GetId(), Scope: q.GetScope(), Level: q.GetLevel(), Debugger: q.GetDebugger(),
+			Origin: q.GetOrigin(), TimeMs: q.GetTimeMs()}
+		body := &raftv1.DebugAnswerBody{QueryId: q.GetId(), DeviceId: a.state.DeviceID, Data: data,
+			TimeMs: a.opt.Now().Add(a.clock.Offset()).UnixMilli()}
+		if qerr != nil {
+			body.Error, body.Data = qerr.Error(), nil
+		}
+		err := func() error {
+			signed, err := sign.SignMessage(sign.PurposeDebugAnswer, body, a.signer())
+			if err != nil {
+				return err
+			}
+			return c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
+				_, err := s.ReportDebug(ctx, connect.NewRequest(&apiv1.ReportDebugRequest{Answer: signed}))
+				return err
+			})
+		}()
+		switch {
+		case err != nil:
+			lq.Error = err.Error()
+		case qerr != nil:
+			lq.Error, lq.AnsweredMs = qerr.Error(), body.GetTimeMs()
+		default:
+			lq.AnsweredMs = body.GetTimeMs()
+		}
+		a.log.Info("debug query", "query", q.GetId(), "scope", q.GetScope(), "debugger", q.GetDebugger(),
+			"origin", q.GetOrigin(), "bytes", len(body.GetData()), "error", lq.Error)
+		a.debug.mu.Lock()
+		a.debug.recent = append(a.debug.recent, lq)
+		if len(a.debug.recent) > debugRecent {
+			a.debug.recent = a.debug.recent[len(a.debug.recent)-debugRecent:]
+		}
+		if err != nil {
+			delete(a.debug.known, q.GetId()) // the next long-poll tries again
+		}
+		a.debug.mu.Unlock()
+	}
+}
+
+// debugData is the answer to a query: JSON (state, network) or text (logs, metrics), at most 256 KiB.
+func (a *Agent) debugData(_ context.Context, q *apiv1.DebugQueryInfo) ([]byte, error) {
+	a.mu.RLock()
+	st := a.state.Debug
+	a.mu.RUnlock()
+	// A session that the user turned on: only its scopes. A service device (the admin turned it on, question 146):
+	// the state machine checked the scope.
+	if st.UntilMs > a.opt.Now().UnixMilli() && !slices.Contains(st.Scopes, q.GetScope()) {
+		return nil, fmt.Errorf("the debug session of this device does not give the scope %s", q.GetScope())
+	}
+	pj := protojson.MarshalOptions{UseProtoNames: true}
+	switch q.GetScope() {
+	case "state":
+		status := a.Status()
+		status.Tunnels = nil
+		b := a.currentBundle()
+		m := map[string]any{"agent_version": Version, "platform": runtime.GOOS + "/" + runtime.GOARCH}
+		if raw, err := pj.Marshal(status); err == nil {
+			m["status"] = json.RawMessage(raw)
+		}
+		if raw, err := pj.Marshal(a.localSettings()); err == nil {
+			m["settings"] = json.RawMessage(raw)
+		}
+		if b != nil {
+			m["config_version"], m["config_hash"] = b.GetConfigVersion(), fmt.Sprintf("%x", b.GetConfigHash())
+		}
+		return limitJSON(m)
+	case "network":
+		status := a.Status()
+		m := map[string]any{"nebula_running": status.GetNebulaRunning(), "nebula_error": status.GetNebulaError()}
+		if raw, err := pj.Marshal(&localv1.GetStatusResponse{Tunnels: status.GetTunnels(), Dns: status.GetDns(),
+			Exit: status.GetExit()}); err == nil {
+			m["network"] = json.RawMessage(raw)
+		}
+		return limitJSON(m)
+	case "logs":
+		level := slog.LevelInfo
+		switch q.GetLevel() {
+		case "debug":
+			level = slog.LevelDebug
+		case "warn":
+			level = slog.LevelWarn
+		case "error":
+			level = slog.LevelError
+		}
+		return a.logs.tail(level, debugAnswerMax), nil
+	case "metrics":
+		g, ok := a.opt.Registry.(prometheus.Gatherer)
+		if !ok {
+			return nil, errors.New("this agent exports no metrics")
+		}
+		mfs, err := g.Gather()
+		if err != nil {
+			return nil, err
+		}
+		var buf bytes.Buffer
+		enc := expfmt.NewEncoder(&buf, expfmt.NewFormat(expfmt.TypeTextPlain))
+		for _, mf := range mfs {
+			if err := enc.Encode(mf); err != nil {
+				return nil, err
+			}
+			if buf.Len() > debugAnswerMax {
+				return buf.Bytes()[:debugAnswerMax], nil
+			}
+		}
+		return buf.Bytes(), nil
+	}
+	return nil, fmt.Errorf("scope %q", q.GetScope())
+}
+
+func limitJSON(m map[string]any) ([]byte, error) {
+	b, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > debugAnswerMax {
+		return nil, fmt.Errorf("the answer has %d bytes (at most %d)", len(b), debugAnswerMax)
+	}
+	return b, nil
+}
+
+func (l *localService) SetDebug(ctx context.Context, req *connect.Request[localv1.SetDebugRequest]) (*connect.Response[localv1.SetDebugResponse], error) {
+	p, err := peer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := l.a.settingsCaller(ctx); err != nil {
+		return nil, err
+	}
+	if err := l.a.SetDebug(ctx, req.Msg); err != nil {
+		if connect.CodeOf(err) != connect.CodeUnknown {
+			return nil, err
+		}
+		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+	}
+	l.a.log.Info("debug session through the agent socket", "caller", p, "on", req.Msg.GetOn())
+	return connect.NewResponse(&localv1.SetDebugResponse{Debug: l.a.DebugStatus()}), nil
+}
+
+func (l *localService) GetDebug(ctx context.Context, _ *connect.Request[localv1.GetDebugRequest]) (*connect.Response[localv1.GetDebugResponse], error) {
+	if _, err := peer(ctx); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(l.a.DebugStatus()), nil
+}

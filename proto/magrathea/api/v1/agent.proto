@@ -15,19 +15,43 @@ service AgentService {
   rpc GetManifests(GetManifestsRequest) returns (GetManifestsResponse);
   rpc RotateKeys(RotateKeysRequest) returns (RotateKeysResponse);
   rpc ReportStatus(ReportStatusRequest) returns (ReportStatusResponse);
+  // The debug mode (release 0.17, plans/29): the session of the device, and the answers to the queries.
+  rpc ReportDebug(ReportDebugRequest) returns (ReportDebugResponse);
 }
 
 message WatchConfigRequest {
   uint64 known_version = 1;
   uint64 known_manifest_version = 2;
   bytes known_hash = 3; // config_hash of the configuration that the agent has; empty: none
+  // The open debug queries that the agent has (release 0.17): the long-poll returns at once for another one.
+  repeated string known_debug_queries = 4;
 }
 
 message WatchConfigResponse {
   ConfigBundle config = 1; // empty if no change
   uint64 latest_manifest_version = 2;
   int64 server_time_ms = 3; // clock check (plans/08)
+  // The open debug queries of this device (release 0.17): the long-poll returns at a new one.
+  repeated DebugQueryInfo debug_queries = 4;
+  // The debug session of the device in the state (0: none).
+  int64 debug_until_ms = 5;
 }
+
+message DebugQueryInfo {
+  string id = 1;
+  string scope = 2;
+  string level = 3;
+  string debugger = 4; // the login
+  string origin = 5;
+  int64 time_ms = 6;
+}
+
+message ReportDebugRequest {
+  magrathea.sign.v1.Signed session = 1; // raft.v1.DebugSession, signed by the device key (debug-session)
+  magrathea.sign.v1.Signed answer = 2; // raft.v1.DebugAnswerBody, signed by the device key (debug-answer)
+}
+
+message ReportDebugResponse {}
 
 message RenewRequest {
   bool operational = 1;

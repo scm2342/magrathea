@@ -133,6 +133,9 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_DEVICE_FEATURE_STEP:   {1: applyDeviceFeatureStep},
 	raftv1.CommandType_COMMAND_TYPE_RELEASE_LEASE_HOST:    {1: applyReleaseLeaseHost},
 	raftv1.CommandType_COMMAND_TYPE_DEVICE_EXPIRY_STEP:    {1: applyDeviceExpiryStep},
+	raftv1.CommandType_COMMAND_TYPE_DEVICE_DEBUG_SESSION:  {1: applyDeviceDebugSession},
+	raftv1.CommandType_COMMAND_TYPE_DEBUG_QUERY:           {1: applyDebugQuery},
+	raftv1.CommandType_COMMAND_TYPE_DEBUG_ANSWER:          {1: applyDebugAnswer},
 }
 
 // AppliedIndex returns the index and term of the last applied entry.

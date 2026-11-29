@@ -40,6 +40,9 @@ var (
 	cliOnly = map[string]string{
 		"node endpoints": "rare, and the overlap needs care (plan 29)",
 		"root set":       "the offline root key stays offline (plan 29)",
+		// Release 0.17: the page Debug of the web GUI is step 2 of the debug mode (plan 29); then in guiFunctions.
+		"debug list": "step 2", "debug state": "step 2", "debug network": "step 2", "debug logs": "step 2",
+		"debug metrics": "step 2", "debug session": "step 2", "debug allowed": "step 2",
 	}
 )
 

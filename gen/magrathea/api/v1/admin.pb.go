@@ -3875,6 +3875,386 @@ func (x *DeviceFeatureState) GetLackingDevices() []string {
 	return nil
 }
 
+type ListDebugSessionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDebugSessionsRequest) Reset() {
+	*x = ListDebugSessionsRequest{}
+	mi := &file_magrathea_api_v1_admin_proto_msgTypes[56]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDebugSessionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDebugSessionsRequest) ProtoMessage() {}
+
+func (x *ListDebugSessionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_admin_proto_msgTypes[56]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDebugSessionsRequest.ProtoReflect.Descriptor instead.
+func (*ListDebugSessionsRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_admin_proto_rawDescGZIP(), []int{56}
+}
+
+type ListDebugSessionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sessions      []*DebugSessionInfo    `protobuf:"bytes,1,rep,name=sessions,proto3" json:"sessions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDebugSessionsResponse) Reset() {
+	*x = ListDebugSessionsResponse{}
+	mi := &file_magrathea_api_v1_admin_proto_msgTypes[57]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDebugSessionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDebugSessionsResponse) ProtoMessage() {}
+
+func (x *ListDebugSessionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_admin_proto_msgTypes[57]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDebugSessionsResponse.ProtoReflect.Descriptor instead.
+func (*ListDebugSessionsResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_admin_proto_rawDescGZIP(), []int{57}
+}
+
+func (x *ListDebugSessionsResponse) GetSessions() []*DebugSessionInfo {
+	if x != nil {
+		return x.Sessions
+	}
+	return nil
+}
+
+type DebugSessionInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Device        string                 `protobuf:"bytes,1,opt,name=device,proto3" json:"device,omitempty"` // the name
+	DeviceId      string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	UntilMs       int64                  `protobuf:"varint,3,opt,name=until_ms,json=untilMs,proto3" json:"until_ms,omitempty"`
+	Scopes        []string               `protobuf:"bytes,4,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	Mcp           bool                   `protobuf:"varint,5,opt,name=mcp,proto3" json:"mcp,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DebugSessionInfo) Reset() {
+	*x = DebugSessionInfo{}
+	mi := &file_magrathea_api_v1_admin_proto_msgTypes[58]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DebugSessionInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DebugSessionInfo) ProtoMessage() {}
+
+func (x *DebugSessionInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_admin_proto_msgTypes[58]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DebugSessionInfo.ProtoReflect.Descriptor instead.
+func (*DebugSessionInfo) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_admin_proto_rawDescGZIP(), []int{58}
+}
+
+func (x *DebugSessionInfo) GetDevice() string {
+	if x != nil {
+		return x.Device
+	}
+	return ""
+}
+
+func (x *DebugSessionInfo) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *DebugSessionInfo) GetUntilMs() int64 {
+	if x != nil {
+		return x.UntilMs
+	}
+	return 0
+}
+
+func (x *DebugSessionInfo) GetScopes() []string {
+	if x != nil {
+		return x.Scopes
+	}
+	return nil
+}
+
+func (x *DebugSessionInfo) GetMcp() bool {
+	if x != nil {
+		return x.Mcp
+	}
+	return false
+}
+
+type StartDebugQueryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Device        string                 `protobuf:"bytes,1,opt,name=device,proto3" json:"device,omitempty"` // the name
+	Scope         string                 `protobuf:"bytes,2,opt,name=scope,proto3" json:"scope,omitempty"`
+	Level         string                 `protobuf:"bytes,3,opt,name=level,proto3" json:"level,omitempty"`
+	Origin        string                 `protobuf:"bytes,4,opt,name=origin,proto3" json:"origin,omitempty"` // the client (an MCP server sets its name)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartDebugQueryRequest) Reset() {
+	*x = StartDebugQueryRequest{}
+	mi := &file_magrathea_api_v1_admin_proto_msgTypes[59]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartDebugQueryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartDebugQueryRequest) ProtoMessage() {}
+
+func (x *StartDebugQueryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_admin_proto_msgTypes[59]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartDebugQueryRequest.ProtoReflect.Descriptor instead.
+func (*StartDebugQueryRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_admin_proto_rawDescGZIP(), []int{59}
+}
+
+func (x *StartDebugQueryRequest) GetDevice() string {
+	if x != nil {
+		return x.Device
+	}
+	return ""
+}
+
+func (x *StartDebugQueryRequest) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *StartDebugQueryRequest) GetLevel() string {
+	if x != nil {
+		return x.Level
+	}
+	return ""
+}
+
+func (x *StartDebugQueryRequest) GetOrigin() string {
+	if x != nil {
+		return x.Origin
+	}
+	return ""
+}
+
+type StartDebugQueryResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	QueryId       string                 `protobuf:"bytes,1,opt,name=query_id,json=queryId,proto3" json:"query_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartDebugQueryResponse) Reset() {
+	*x = StartDebugQueryResponse{}
+	mi := &file_magrathea_api_v1_admin_proto_msgTypes[60]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartDebugQueryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartDebugQueryResponse) ProtoMessage() {}
+
+func (x *StartDebugQueryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_admin_proto_msgTypes[60]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartDebugQueryResponse.ProtoReflect.Descriptor instead.
+func (*StartDebugQueryResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_admin_proto_rawDescGZIP(), []int{60}
+}
+
+func (x *StartDebugQueryResponse) GetQueryId() string {
+	if x != nil {
+		return x.QueryId
+	}
+	return ""
+}
+
+type GetDebugAnswerRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	QueryId       string                 `protobuf:"bytes,1,opt,name=query_id,json=queryId,proto3" json:"query_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetDebugAnswerRequest) Reset() {
+	*x = GetDebugAnswerRequest{}
+	mi := &file_magrathea_api_v1_admin_proto_msgTypes[61]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetDebugAnswerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetDebugAnswerRequest) ProtoMessage() {}
+
+func (x *GetDebugAnswerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_admin_proto_msgTypes[61]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetDebugAnswerRequest.ProtoReflect.Descriptor instead.
+func (*GetDebugAnswerRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_admin_proto_rawDescGZIP(), []int{61}
+}
+
+func (x *GetDebugAnswerRequest) GetQueryId() string {
+	if x != nil {
+		return x.QueryId
+	}
+	return ""
+}
+
+type GetDebugAnswerResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Done          bool                   `protobuf:"varint,1,opt,name=done,proto3" json:"done,omitempty"`
+	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	TimeMs        int64                  `protobuf:"varint,4,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetDebugAnswerResponse) Reset() {
+	*x = GetDebugAnswerResponse{}
+	mi := &file_magrathea_api_v1_admin_proto_msgTypes[62]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetDebugAnswerResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetDebugAnswerResponse) ProtoMessage() {}
+
+func (x *GetDebugAnswerResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_admin_proto_msgTypes[62]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetDebugAnswerResponse.ProtoReflect.Descriptor instead.
+func (*GetDebugAnswerResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_admin_proto_rawDescGZIP(), []int{62}
+}
+
+func (x *GetDebugAnswerResponse) GetDone() bool {
+	if x != nil {
+		return x.Done
+	}
+	return false
+}
+
+func (x *GetDebugAnswerResponse) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *GetDebugAnswerResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *GetDebugAnswerResponse) GetTimeMs() int64 {
+	if x != nil {
+		return x.TimeMs
+	}
+	return 0
+}
+
 var File_magrathea_api_v1_admin_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_admin_proto_rawDesc = "" +
@@ -4195,7 +4575,30 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"deadlineMs\x12\x1d\n" +
 	"\n" +
 	"enabled_ms\x18\a \x01(\x03R\tenabledMs\x12'\n" +
-	"\x0flacking_devices\x18\b \x03(\tR\x0elackingDevices2\xd5\x0e\n" +
+	"\x0flacking_devices\x18\b \x03(\tR\x0elackingDevices\"\x1a\n" +
+	"\x18ListDebugSessionsRequest\"[\n" +
+	"\x19ListDebugSessionsResponse\x12>\n" +
+	"\bsessions\x18\x01 \x03(\v2\".magrathea.api.v1.DebugSessionInfoR\bsessions\"\x8c\x01\n" +
+	"\x10DebugSessionInfo\x12\x16\n" +
+	"\x06device\x18\x01 \x01(\tR\x06device\x12\x1b\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x19\n" +
+	"\buntil_ms\x18\x03 \x01(\x03R\auntilMs\x12\x16\n" +
+	"\x06scopes\x18\x04 \x03(\tR\x06scopes\x12\x10\n" +
+	"\x03mcp\x18\x05 \x01(\bR\x03mcp\"t\n" +
+	"\x16StartDebugQueryRequest\x12\x16\n" +
+	"\x06device\x18\x01 \x01(\tR\x06device\x12\x14\n" +
+	"\x05scope\x18\x02 \x01(\tR\x05scope\x12\x14\n" +
+	"\x05level\x18\x03 \x01(\tR\x05level\x12\x16\n" +
+	"\x06origin\x18\x04 \x01(\tR\x06origin\"4\n" +
+	"\x17StartDebugQueryResponse\x12\x19\n" +
+	"\bquery_id\x18\x01 \x01(\tR\aqueryId\"2\n" +
+	"\x15GetDebugAnswerRequest\x12\x19\n" +
+	"\bquery_id\x18\x01 \x01(\tR\aqueryId\"o\n" +
+	"\x16GetDebugAnswerResponse\x12\x12\n" +
+	"\x04done\x18\x01 \x01(\bR\x04done\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x17\n" +
+	"\atime_ms\x18\x04 \x01(\x03R\x06timeMs2\x90\x11\n" +
 	"\fAdminService\x12Z\n" +
 	"\vListDevices\x12$.magrathea.api.v1.ListDevicesRequest\x1a%.magrathea.api.v1.ListDevicesResponse\x12T\n" +
 	"\tListUsers\x12\".magrathea.api.v1.ListUsersRequest\x1a#.magrathea.api.v1.ListUsersResponse\x12W\n" +
@@ -4217,7 +4620,10 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\n" +
 	"GetRollout\x12#.magrathea.api.v1.GetRolloutRequest\x1a$.magrathea.api.v1.GetRolloutResponse\x12T\n" +
 	"\tListNodes\x12\".magrathea.api.v1.ListNodesRequest\x1a#.magrathea.api.v1.ListNodesResponse\x12]\n" +
-	"\fListFeatures\x12%.magrathea.api.v1.ListFeaturesRequest\x1a&.magrathea.api.v1.ListFeaturesResponse\x12o\n" +
+	"\fListFeatures\x12%.magrathea.api.v1.ListFeaturesRequest\x1a&.magrathea.api.v1.ListFeaturesResponse\x12l\n" +
+	"\x11ListDebugSessions\x12*.magrathea.api.v1.ListDebugSessionsRequest\x1a+.magrathea.api.v1.ListDebugSessionsResponse\x12f\n" +
+	"\x0fStartDebugQuery\x12(.magrathea.api.v1.StartDebugQueryRequest\x1a).magrathea.api.v1.StartDebugQueryResponse\x12c\n" +
+	"\x0eGetDebugAnswer\x12'.magrathea.api.v1.GetDebugAnswerRequest\x1a(.magrathea.api.v1.GetDebugAnswerResponse\x12o\n" +
 	"\x12MakeJoinDescriptor\x12+.magrathea.api.v1.MakeJoinDescriptorRequest\x1a,.magrathea.api.v1.MakeJoinDescriptorResponseB9Z7github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1b\x06proto3"
 
 var (
@@ -4232,7 +4638,7 @@ func file_magrathea_api_v1_admin_proto_rawDescGZIP() []byte {
 	return file_magrathea_api_v1_admin_proto_rawDescData
 }
 
-var file_magrathea_api_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 56)
+var file_magrathea_api_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 63)
 var file_magrathea_api_v1_admin_proto_goTypes = []any{
 	(*Profile)(nil),                           // 0: magrathea.api.v1.Profile
 	(*ListProfilesRequest)(nil),               // 1: magrathea.api.v1.ListProfilesRequest
@@ -4290,14 +4696,21 @@ var file_magrathea_api_v1_admin_proto_goTypes = []any{
 	(*ListFeaturesResponse)(nil),              // 53: magrathea.api.v1.ListFeaturesResponse
 	(*NodeFeature)(nil),                       // 54: magrathea.api.v1.NodeFeature
 	(*DeviceFeatureState)(nil),                // 55: magrathea.api.v1.DeviceFeatureState
-	(DeviceState)(0),                          // 56: magrathea.api.v1.DeviceState
-	(*Setting)(nil),                           // 57: magrathea.api.v1.Setting
-	(*v1.Signed)(nil),                         // 58: magrathea.sign.v1.Signed
+	(*ListDebugSessionsRequest)(nil),          // 56: magrathea.api.v1.ListDebugSessionsRequest
+	(*ListDebugSessionsResponse)(nil),         // 57: magrathea.api.v1.ListDebugSessionsResponse
+	(*DebugSessionInfo)(nil),                  // 58: magrathea.api.v1.DebugSessionInfo
+	(*StartDebugQueryRequest)(nil),            // 59: magrathea.api.v1.StartDebugQueryRequest
+	(*StartDebugQueryResponse)(nil),           // 60: magrathea.api.v1.StartDebugQueryResponse
+	(*GetDebugAnswerRequest)(nil),             // 61: magrathea.api.v1.GetDebugAnswerRequest
+	(*GetDebugAnswerResponse)(nil),            // 62: magrathea.api.v1.GetDebugAnswerResponse
+	(DeviceState)(0),                          // 63: magrathea.api.v1.DeviceState
+	(*Setting)(nil),                           // 64: magrathea.api.v1.Setting
+	(*v1.Signed)(nil),                         // 65: magrathea.sign.v1.Signed
 }
 var file_magrathea_api_v1_admin_proto_depIdxs = []int32{
 	0,  // 0: magrathea.api.v1.ListProfilesResponse.profiles:type_name -> magrathea.api.v1.Profile
-	56, // 1: magrathea.api.v1.Device.state:type_name -> magrathea.api.v1.DeviceState
-	56, // 2: magrathea.api.v1.ListDevicesRequest.state:type_name -> magrathea.api.v1.DeviceState
+	63, // 1: magrathea.api.v1.Device.state:type_name -> magrathea.api.v1.DeviceState
+	63, // 2: magrathea.api.v1.ListDevicesRequest.state:type_name -> magrathea.api.v1.DeviceState
 	5,  // 3: magrathea.api.v1.ListDevicesResponse.devices:type_name -> magrathea.api.v1.Device
 	8,  // 4: magrathea.api.v1.ListUsersResponse.users:type_name -> magrathea.api.v1.User
 	11, // 5: magrathea.api.v1.ListGroupsResponse.groups:type_name -> magrathea.api.v1.Group
@@ -4307,60 +4720,67 @@ var file_magrathea_api_v1_admin_proto_depIdxs = []int32{
 	24, // 9: magrathea.api.v1.ListRoutesResponse.routes:type_name -> magrathea.api.v1.Route
 	31, // 10: magrathea.api.v1.IssueUnmanagedCertificateResponse.lighthouses:type_name -> magrathea.api.v1.UnmanagedLighthouse
 	34, // 11: magrathea.api.v1.ListSettingsResponse.entries:type_name -> magrathea.api.v1.SettingEntry
-	57, // 12: magrathea.api.v1.ListSettingsResponse.effective:type_name -> magrathea.api.v1.Setting
+	64, // 12: magrathea.api.v1.ListSettingsResponse.effective:type_name -> magrathea.api.v1.Setting
 	28, // 13: magrathea.api.v1.ListExitNodesResponse.exit_nodes:type_name -> magrathea.api.v1.ExitNode
 	29, // 14: magrathea.api.v1.ListExitNodesResponse.offers:type_name -> magrathea.api.v1.ExitOfferInfo
 	39, // 15: magrathea.api.v1.ExplainReachabilityResponse.policy_lines:type_name -> magrathea.api.v1.PolicyLine
-	58, // 16: magrathea.api.v1.ServerNode.proposed_keys:type_name -> magrathea.sign.v1.Signed
-	58, // 17: magrathea.api.v1.RevokeDeviceLocalRequest.revocation:type_name -> magrathea.sign.v1.Signed
+	65, // 16: magrathea.api.v1.ServerNode.proposed_keys:type_name -> magrathea.sign.v1.Signed
+	65, // 17: magrathea.api.v1.RevokeDeviceLocalRequest.revocation:type_name -> magrathea.sign.v1.Signed
 	48, // 18: magrathea.api.v1.GetRolloutResponse.canaries:type_name -> magrathea.api.v1.Canary
 	41, // 19: magrathea.api.v1.ListNodesResponse.nodes:type_name -> magrathea.api.v1.ServerNode
 	51, // 20: magrathea.api.v1.ListNodesResponse.recommendation:type_name -> magrathea.api.v1.VoterRecommendation
 	54, // 21: magrathea.api.v1.ListFeaturesResponse.node_features:type_name -> magrathea.api.v1.NodeFeature
 	55, // 22: magrathea.api.v1.ListFeaturesResponse.device_features:type_name -> magrathea.api.v1.DeviceFeatureState
-	6,  // 23: magrathea.api.v1.AdminService.ListDevices:input_type -> magrathea.api.v1.ListDevicesRequest
-	9,  // 24: magrathea.api.v1.AdminService.ListUsers:input_type -> magrathea.api.v1.ListUsersRequest
-	12, // 25: magrathea.api.v1.AdminService.ListGroups:input_type -> magrathea.api.v1.ListGroupsRequest
-	14, // 26: magrathea.api.v1.AdminService.GetPolicy:input_type -> magrathea.api.v1.GetPolicyRequest
-	17, // 27: magrathea.api.v1.AdminService.ListAuditEvents:input_type -> magrathea.api.v1.ListAuditEventsRequest
-	19, // 28: magrathea.api.v1.AdminService.GetClusterStatus:input_type -> magrathea.api.v1.GetClusterStatusRequest
-	1,  // 29: magrathea.api.v1.AdminService.ListProfiles:input_type -> magrathea.api.v1.ListProfilesRequest
-	22, // 30: magrathea.api.v1.AdminService.ListDNSRecords:input_type -> magrathea.api.v1.ListDNSRecordsRequest
-	26, // 31: magrathea.api.v1.AdminService.ListRoutes:input_type -> magrathea.api.v1.ListRoutesRequest
-	36, // 32: magrathea.api.v1.AdminService.ListExitNodes:input_type -> magrathea.api.v1.ListExitNodesRequest
-	33, // 33: magrathea.api.v1.AdminService.ListSettings:input_type -> magrathea.api.v1.ListSettingsRequest
-	30, // 34: magrathea.api.v1.AdminService.IssueUnmanagedCertificate:input_type -> magrathea.api.v1.IssueUnmanagedCertificateRequest
-	38, // 35: magrathea.api.v1.AdminService.ExplainReachability:input_type -> magrathea.api.v1.ExplainReachabilityRequest
-	44, // 36: magrathea.api.v1.AdminService.RevokeDeviceLocal:input_type -> magrathea.api.v1.RevokeDeviceLocalRequest
-	42, // 37: magrathea.api.v1.AdminService.Backup:input_type -> magrathea.api.v1.BackupRequest
-	46, // 38: magrathea.api.v1.AdminService.GetRollout:input_type -> magrathea.api.v1.GetRolloutRequest
-	49, // 39: magrathea.api.v1.AdminService.ListNodes:input_type -> magrathea.api.v1.ListNodesRequest
-	52, // 40: magrathea.api.v1.AdminService.ListFeatures:input_type -> magrathea.api.v1.ListFeaturesRequest
-	3,  // 41: magrathea.api.v1.AdminService.MakeJoinDescriptor:input_type -> magrathea.api.v1.MakeJoinDescriptorRequest
-	7,  // 42: magrathea.api.v1.AdminService.ListDevices:output_type -> magrathea.api.v1.ListDevicesResponse
-	10, // 43: magrathea.api.v1.AdminService.ListUsers:output_type -> magrathea.api.v1.ListUsersResponse
-	13, // 44: magrathea.api.v1.AdminService.ListGroups:output_type -> magrathea.api.v1.ListGroupsResponse
-	15, // 45: magrathea.api.v1.AdminService.GetPolicy:output_type -> magrathea.api.v1.GetPolicyResponse
-	18, // 46: magrathea.api.v1.AdminService.ListAuditEvents:output_type -> magrathea.api.v1.ListAuditEventsResponse
-	20, // 47: magrathea.api.v1.AdminService.GetClusterStatus:output_type -> magrathea.api.v1.GetClusterStatusResponse
-	2,  // 48: magrathea.api.v1.AdminService.ListProfiles:output_type -> magrathea.api.v1.ListProfilesResponse
-	23, // 49: magrathea.api.v1.AdminService.ListDNSRecords:output_type -> magrathea.api.v1.ListDNSRecordsResponse
-	27, // 50: magrathea.api.v1.AdminService.ListRoutes:output_type -> magrathea.api.v1.ListRoutesResponse
-	37, // 51: magrathea.api.v1.AdminService.ListExitNodes:output_type -> magrathea.api.v1.ListExitNodesResponse
-	35, // 52: magrathea.api.v1.AdminService.ListSettings:output_type -> magrathea.api.v1.ListSettingsResponse
-	32, // 53: magrathea.api.v1.AdminService.IssueUnmanagedCertificate:output_type -> magrathea.api.v1.IssueUnmanagedCertificateResponse
-	40, // 54: magrathea.api.v1.AdminService.ExplainReachability:output_type -> magrathea.api.v1.ExplainReachabilityResponse
-	45, // 55: magrathea.api.v1.AdminService.RevokeDeviceLocal:output_type -> magrathea.api.v1.RevokeDeviceLocalResponse
-	43, // 56: magrathea.api.v1.AdminService.Backup:output_type -> magrathea.api.v1.BackupResponse
-	47, // 57: magrathea.api.v1.AdminService.GetRollout:output_type -> magrathea.api.v1.GetRolloutResponse
-	50, // 58: magrathea.api.v1.AdminService.ListNodes:output_type -> magrathea.api.v1.ListNodesResponse
-	53, // 59: magrathea.api.v1.AdminService.ListFeatures:output_type -> magrathea.api.v1.ListFeaturesResponse
-	4,  // 60: magrathea.api.v1.AdminService.MakeJoinDescriptor:output_type -> magrathea.api.v1.MakeJoinDescriptorResponse
-	42, // [42:61] is the sub-list for method output_type
-	23, // [23:42] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	58, // 23: magrathea.api.v1.ListDebugSessionsResponse.sessions:type_name -> magrathea.api.v1.DebugSessionInfo
+	6,  // 24: magrathea.api.v1.AdminService.ListDevices:input_type -> magrathea.api.v1.ListDevicesRequest
+	9,  // 25: magrathea.api.v1.AdminService.ListUsers:input_type -> magrathea.api.v1.ListUsersRequest
+	12, // 26: magrathea.api.v1.AdminService.ListGroups:input_type -> magrathea.api.v1.ListGroupsRequest
+	14, // 27: magrathea.api.v1.AdminService.GetPolicy:input_type -> magrathea.api.v1.GetPolicyRequest
+	17, // 28: magrathea.api.v1.AdminService.ListAuditEvents:input_type -> magrathea.api.v1.ListAuditEventsRequest
+	19, // 29: magrathea.api.v1.AdminService.GetClusterStatus:input_type -> magrathea.api.v1.GetClusterStatusRequest
+	1,  // 30: magrathea.api.v1.AdminService.ListProfiles:input_type -> magrathea.api.v1.ListProfilesRequest
+	22, // 31: magrathea.api.v1.AdminService.ListDNSRecords:input_type -> magrathea.api.v1.ListDNSRecordsRequest
+	26, // 32: magrathea.api.v1.AdminService.ListRoutes:input_type -> magrathea.api.v1.ListRoutesRequest
+	36, // 33: magrathea.api.v1.AdminService.ListExitNodes:input_type -> magrathea.api.v1.ListExitNodesRequest
+	33, // 34: magrathea.api.v1.AdminService.ListSettings:input_type -> magrathea.api.v1.ListSettingsRequest
+	30, // 35: magrathea.api.v1.AdminService.IssueUnmanagedCertificate:input_type -> magrathea.api.v1.IssueUnmanagedCertificateRequest
+	38, // 36: magrathea.api.v1.AdminService.ExplainReachability:input_type -> magrathea.api.v1.ExplainReachabilityRequest
+	44, // 37: magrathea.api.v1.AdminService.RevokeDeviceLocal:input_type -> magrathea.api.v1.RevokeDeviceLocalRequest
+	42, // 38: magrathea.api.v1.AdminService.Backup:input_type -> magrathea.api.v1.BackupRequest
+	46, // 39: magrathea.api.v1.AdminService.GetRollout:input_type -> magrathea.api.v1.GetRolloutRequest
+	49, // 40: magrathea.api.v1.AdminService.ListNodes:input_type -> magrathea.api.v1.ListNodesRequest
+	52, // 41: magrathea.api.v1.AdminService.ListFeatures:input_type -> magrathea.api.v1.ListFeaturesRequest
+	56, // 42: magrathea.api.v1.AdminService.ListDebugSessions:input_type -> magrathea.api.v1.ListDebugSessionsRequest
+	59, // 43: magrathea.api.v1.AdminService.StartDebugQuery:input_type -> magrathea.api.v1.StartDebugQueryRequest
+	61, // 44: magrathea.api.v1.AdminService.GetDebugAnswer:input_type -> magrathea.api.v1.GetDebugAnswerRequest
+	3,  // 45: magrathea.api.v1.AdminService.MakeJoinDescriptor:input_type -> magrathea.api.v1.MakeJoinDescriptorRequest
+	7,  // 46: magrathea.api.v1.AdminService.ListDevices:output_type -> magrathea.api.v1.ListDevicesResponse
+	10, // 47: magrathea.api.v1.AdminService.ListUsers:output_type -> magrathea.api.v1.ListUsersResponse
+	13, // 48: magrathea.api.v1.AdminService.ListGroups:output_type -> magrathea.api.v1.ListGroupsResponse
+	15, // 49: magrathea.api.v1.AdminService.GetPolicy:output_type -> magrathea.api.v1.GetPolicyResponse
+	18, // 50: magrathea.api.v1.AdminService.ListAuditEvents:output_type -> magrathea.api.v1.ListAuditEventsResponse
+	20, // 51: magrathea.api.v1.AdminService.GetClusterStatus:output_type -> magrathea.api.v1.GetClusterStatusResponse
+	2,  // 52: magrathea.api.v1.AdminService.ListProfiles:output_type -> magrathea.api.v1.ListProfilesResponse
+	23, // 53: magrathea.api.v1.AdminService.ListDNSRecords:output_type -> magrathea.api.v1.ListDNSRecordsResponse
+	27, // 54: magrathea.api.v1.AdminService.ListRoutes:output_type -> magrathea.api.v1.ListRoutesResponse
+	37, // 55: magrathea.api.v1.AdminService.ListExitNodes:output_type -> magrathea.api.v1.ListExitNodesResponse
+	35, // 56: magrathea.api.v1.AdminService.ListSettings:output_type -> magrathea.api.v1.ListSettingsResponse
+	32, // 57: magrathea.api.v1.AdminService.IssueUnmanagedCertificate:output_type -> magrathea.api.v1.IssueUnmanagedCertificateResponse
+	40, // 58: magrathea.api.v1.AdminService.ExplainReachability:output_type -> magrathea.api.v1.ExplainReachabilityResponse
+	45, // 59: magrathea.api.v1.AdminService.RevokeDeviceLocal:output_type -> magrathea.api.v1.RevokeDeviceLocalResponse
+	43, // 60: magrathea.api.v1.AdminService.Backup:output_type -> magrathea.api.v1.BackupResponse
+	47, // 61: magrathea.api.v1.AdminService.GetRollout:output_type -> magrathea.api.v1.GetRolloutResponse
+	50, // 62: magrathea.api.v1.AdminService.ListNodes:output_type -> magrathea.api.v1.ListNodesResponse
+	53, // 63: magrathea.api.v1.AdminService.ListFeatures:output_type -> magrathea.api.v1.ListFeaturesResponse
+	57, // 64: magrathea.api.v1.AdminService.ListDebugSessions:output_type -> magrathea.api.v1.ListDebugSessionsResponse
+	60, // 65: magrathea.api.v1.AdminService.StartDebugQuery:output_type -> magrathea.api.v1.StartDebugQueryResponse
+	62, // 66: magrathea.api.v1.AdminService.GetDebugAnswer:output_type -> magrathea.api.v1.GetDebugAnswerResponse
+	4,  // 67: magrathea.api.v1.AdminService.MakeJoinDescriptor:output_type -> magrathea.api.v1.MakeJoinDescriptorResponse
+	46, // [46:68] is the sub-list for method output_type
+	24, // [24:46] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_admin_proto_init() }
@@ -4375,7 +4795,7 @@ func file_magrathea_api_v1_admin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_api_v1_admin_proto_rawDesc), len(file_magrathea_api_v1_admin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   56,
+			NumMessages:   63,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

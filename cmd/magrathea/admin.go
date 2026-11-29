@@ -79,11 +79,12 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       promote the non-voter of the recommendation (critical)
   token show <token ID>               the join text of a token that an MCP session of this user proposed
   profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b] [-strict-outbound]
-              [-key-rotation 8760h]
+              [-key-rotation 8760h] [-debug-permitted]
+                                      -debug-permitted: an admin can turn on the debug session of its devices
   group create <name>
   group list                          the groups with their users and devices
   group members <group> [<login> …]   the users of the group (the complete list); their devices get the group
-  user create -login <login> [-name <display name>] [-roles owner,admin,approver,viewer,monitor]
+  user create -login <login> [-name <display name>] [-roles owner,admin,approver,viewer,monitor,debugger]
   user list
   user roles <login> [<role> …]       set the roles (no role: only the own devices)
   user disable|enable <login>
@@ -136,6 +137,13 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       a value and/or the override rule of a client setting in one layer
                                       (locked, dns.mode full, dns.servers: high; else medium)
   setting clear (-network | -profile <name> | -group <name> | -device <name>) <key>
+  debug list                          the devices with an open debug session (release 0.17)
+  debug state|network|logs|metrics [-level info] [-wait 60s] <device>
+                                      a query of the open debug session of the device (the role debugger); the
+                                      data comes from the device: untrusted, for diagnosis only
+  debug session [-for 4h] [-scope state,network,logs,metrics] [-mcp] <device> on|off
+                                      the debug session of a device of a profile with -debug-permitted (medium)
+  debug allowed on|off                debug sessions in the network (default on; on: high; off ends all sessions)
 
 Change sets (magrathea change …):
   list [-n 20]          the newest revisions (hash chain checked)
@@ -283,6 +291,13 @@ func adminLeaves() []adminLeaf {
 		{path: "setting list", setup: settingAdmin},
 		{path: "setting set", setup: settingAdmin, values: map[string][]string{"rule": {"simple", "advanced", "locked"}}},
 		{path: "setting clear", setup: settingAdmin},
+		{path: "debug list", setup: noVerb(debugList)},
+		{path: "debug state", setup: debugQuery},
+		{path: "debug network", setup: debugQuery},
+		{path: "debug logs", setup: debugQuery, values: map[string][]string{"level": {"debug", "info", "warn", "error"}}},
+		{path: "debug metrics", setup: debugQuery},
+		{path: "debug session", setup: noVerb(debugSession), words: onOff},
+		{path: "debug allowed", setup: noVerb(debugAllowed), words: onOff},
 	}
 }
 
@@ -1414,6 +1429,7 @@ func profilePut(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	groups := fs.String("groups", "", "groups of the profile, separated by commas")
 	strict := fs.Bool("strict-outbound", false, "outbound rules only from the inbound rules of the peers")
 	rotation := fs.Duration("key-rotation", 0, "the devices rotate their keys after this time (0: 12 months)")
+	debug := fs.Bool("debug-permitted", false, "an admin can turn on the debug session of the devices (release 0.17)")
 	return func() error {
 		ctx := st.ctx
 		c := st.c
@@ -1422,7 +1438,7 @@ func profilePut(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 			return errUsage
 		}
 		p := &raftv1.PutProfile{Name: *name, OutageBudgetMs: budget.Milliseconds(), BootstrapLifetimeMs: boot.Milliseconds(),
-			ApprovalMode: *mode, StrictOutbound: *strict, KeyRotationMs: rotation.Milliseconds()}
+			ApprovalMode: *mode, StrictOutbound: *strict, KeyRotationMs: rotation.Milliseconds(), DebugPermitted: *debug}
 		old, err := c.Profile(ctx, *name)
 		if err != nil {
 			return err

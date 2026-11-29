@@ -109,6 +109,21 @@ CREATE TABLE credentials (
 -- index credentials_user
 CREATE INDEX credentials_user ON credentials (user_id);
 
+-- table debug_queries
+CREATE TABLE debug_queries (
+			id          TEXT PRIMARY KEY,
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			device_id   TEXT NOT NULL REFERENCES devices (id),
+			user_id     TEXT NOT NULL REFERENCES users (id),
+			scope       TEXT NOT NULL CHECK (scope IN ('state', 'network', 'logs', 'metrics')),
+			level       TEXT NOT NULL,
+			origin      TEXT NOT NULL,
+			created_ms  INTEGER NOT NULL,
+			answered_ms INTEGER NOT NULL DEFAULT 0,
+			data        BLOB,
+			error       TEXT NOT NULL DEFAULT ''
+		) STRICT;
+
 -- table device_features
 CREATE TABLE device_features (
 			network_id  TEXT NOT NULL REFERENCES networks (id),
@@ -157,7 +172,7 @@ CREATE TABLE devices (
 			host_number      INTEGER NOT NULL CHECK (host_number >= 16),
 			ip4              TEXT NOT NULL,
 			ip6              TEXT NOT NULL,
-			created_ms       INTEGER NOT NULL, suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1)), restricted_until_ms INTEGER, state_since_ms INTEGER NOT NULL DEFAULT 0,
+			created_ms       INTEGER NOT NULL, suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1)), restricted_until_ms INTEGER, state_since_ms INTEGER NOT NULL DEFAULT 0, debug_until_ms INTEGER NOT NULL DEFAULT 0, debug_scopes TEXT NOT NULL DEFAULT '', debug_mcp INTEGER NOT NULL DEFAULT 0 CHECK (debug_mcp IN (0, 1)), debug_time_ms INTEGER NOT NULL DEFAULT 0,
 			CHECK ((owner_user_id IS NULL) <> (owner_profile_id IS NULL))
 		) STRICT;
 
@@ -377,7 +392,7 @@ CREATE TABLE networks (
 			CHECK (device_feature_grace_ms >= 86400000), device_feature_step_ms INTEGER NOT NULL DEFAULT 0, restricted_ms INTEGER NOT NULL DEFAULT 604800000
 			CHECK (restricted_ms BETWEEN 3600000 AND 7776000000), pending_expiry_ms INTEGER NOT NULL DEFAULT 2592000000
 			CHECK (pending_expiry_ms >= 86400000), restricted_for_users INTEGER NOT NULL DEFAULT 0
-			CHECK (restricted_for_users IN (0, 1)), device_expiry_step_ms INTEGER NOT NULL DEFAULT 0) STRICT;
+			CHECK (restricted_for_users IN (0, 1)), device_expiry_step_ms INTEGER NOT NULL DEFAULT 0, debug_allowed INTEGER NOT NULL DEFAULT 1 CHECK (debug_allowed IN (0, 1))) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (
@@ -486,7 +501,7 @@ CREATE TABLE profiles (
 			enroll_without_quorum    INTEGER NOT NULL CHECK (enroll_without_quorum IN (0, 1)),
 			created_ms               INTEGER NOT NULL,
 			deleted_ms               INTEGER
-		) STRICT;
+		, debug_permitted INTEGER NOT NULL DEFAULT 0 CHECK (debug_permitted IN (0, 1))) STRICT;
 
 -- index profiles_name
 CREATE UNIQUE INDEX profiles_name ON profiles (network_id, name) WHERE deleted_ms IS NULL;

@@ -99,7 +99,7 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	}
 	wctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	req := &apiv1.WatchConfigRequest{KnownManifestVersion: a.state.ManifestVersion}
+	req := &apiv1.WatchConfigRequest{KnownManifestVersion: a.state.ManifestVersion, KnownDebugQueries: a.knownDebugQueries()}
 	if b := a.currentBundle(); b != nil {
 		req.KnownVersion, req.KnownHash = b.GetConfigVersion(), b.GetConfigHash()
 	}
@@ -125,6 +125,7 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 		return err
 	}
 	a.checkClock(resp.Msg.GetServerTimeMs())
+	a.answerDebug(ctx, c, resp.Msg)
 	if resp.Msg.GetLatestManifestVersion() > a.state.ManifestVersion {
 		var mr *connect.Response[apiv1.GetManifestsResponse]
 		if err := c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {

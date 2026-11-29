@@ -69,6 +69,8 @@ type State struct {
 	// UpdateRefused: the server nodes refused the last renewal, because this agent lacks an enabled device feature
 	// (question 174): their message. Empty after a renewal.
 	UpdateRefused string `json:"update_refused,omitempty"`
+	// Debug is the debug session that this agent signed last (release 0.17), and the permanent MCP consent.
+	Debug DebugState `json:"debug,omitzero"`
 }
 
 // Options configure the agent.
@@ -140,6 +142,9 @@ type Agent struct {
 	peerManifests func(ctx context.Context, c *client, node string, since uint64) ([]*signv1.Signed, *signv1.Signed, error)
 	manifestAt    time.Time
 	manifestTurn  int
+	// The debug mode (release 0.17): the newest log lines, and the queries.
+	logs  *logRing
+	debug debugRun
 }
 
 // New returns the agent of the directory. Load reads an existing enrollment.
@@ -165,8 +170,10 @@ func New(opt Options) *Agent {
 	if opt.Nebula == nil {
 		opt.Nebula = ctlNebula{socket: opt.NebulaSocket}
 	}
-	a := &Agent{opt: opt, keys: opt.Keys, nebula: opt.Nebula, gens: generation.Store{Base: opt.Dir}, log: opt.Log, stub: zone.NewStub(),
-		dnsCh: make(chan struct{}, 1), ownUID: os.Getuid()}
+	ring := &logRing{}
+	a := &Agent{opt: opt, keys: opt.Keys, nebula: opt.Nebula, gens: generation.Store{Base: opt.Dir},
+		log: slog.New(newRingHandler(opt.Log.Handler(), ring)), stub: zone.NewStub(), dnsCh: make(chan struct{}, 1),
+		ownUID: os.Getuid(), logs: ring, debug: debugRun{known: map[string]bool{}}}
 	a.m = newMetrics(a, opt.Registry)
 	return a
 }

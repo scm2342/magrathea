@@ -142,7 +142,7 @@ func (n *testNet) addProfileToken(value, mode string, maxUses int) string {
 	n.t.Helper()
 	netID := n.f.payload.GetNetworkId()
 	prf := newID(n.t, ids.Profile, n.f.now)
-	if _, err := n.db.Exec(`INSERT INTO profiles VALUES (?, ?, ?, 1, 1, 'auto', 0, 0, 0, 0, 0, 0, 0, 1, NULL)`,
+	if _, err := n.db.Exec(`INSERT INTO profiles (id, network_id, name, outage_budget_ms, bootstrap_lifetime_ms, approval_mode, lighthouse, relay, gateway, key_rotation_ms, max_replica_staleness_ms, strict_outbound, enroll_without_quorum, created_ms, deleted_ms) VALUES (?, ?, ?, 1, 1, 'auto', 0, 0, 0, 0, 0, 0, 0, 1, NULL)`,
 		prf, netID, "p"+strings.ToLower(prf[len(prf)-6:])); err != nil {
 		n.t.Fatal(err)
 	}

@@ -26,6 +26,44 @@ service LocalAgentService {
   rpc SetOverride(SetOverrideRequest) returns (SetOverrideResponse);
   // Turn the advanced mode on (confirmed: the user saw the warning) or off.
   rpc SetAdvanced(SetAdvancedRequest) returns (SetAdvancedResponse);
+  // The debug mode (release 0.17, plans/29): turn the debug session of this device on or off (the agent signs it
+  // with the device key), and its status with the queries of the debuggers.
+  rpc SetDebug(SetDebugRequest) returns (SetDebugResponse);
+  rpc GetDebug(GetDebugRequest) returns (GetDebugResponse);
+}
+
+message SetDebugRequest {
+  bool on = 1; // false: off
+  int64 for_ms = 2; // the duration (at most 7 days); 0: 4 hours
+  repeated string scopes = 3; // state, network, logs, metrics; empty: all
+  bool mcp = 4; // the queries of MCP sessions too (question 144)
+  string mcp_always = 5; // "on" or "off": the permanent consent for MCP on this device; empty: no change
+}
+
+message SetDebugResponse {
+  GetDebugResponse debug = 1;
+}
+
+message GetDebugRequest {}
+
+message GetDebugResponse {
+  int64 until_ms = 1; // 0: off
+  repeated string scopes = 2;
+  bool mcp = 3;
+  bool mcp_always = 4;
+  repeated LocalDebugQuery queries = 5; // the newest first
+  int64 server_until_ms = 6; // the session in the state (from the last long-poll)
+}
+
+message LocalDebugQuery {
+  string id = 1;
+  string scope = 2;
+  string level = 3;
+  string debugger = 4;
+  string origin = 5;
+  int64 time_ms = 6;
+  int64 answered_ms = 7;
+  string error = 8;
 }
 
 message GetSettingsRequest {}

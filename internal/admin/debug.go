@@ -1,0 +1,82 @@
+package admin
+
+// The debug mode (release 0.17, plans/29): the debugger side.
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+)
+
+// DebugSessions returns the devices with an open debug session.
+func (c *Client) DebugSessions(ctx context.Context) ([]*apiv1.DebugSessionInfo, error) {
+	var out []*apiv1.DebugSessionInfo
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.ListDebugSessions(ctx, connect.NewRequest(&apiv1.ListDebugSessionsRequest{}))
+		if err == nil {
+			out = resp.Msg.GetSessions()
+		}
+		return err
+	})
+	return out, err
+}
+
+// DebugQuery starts a query of the open debug session of a device and waits up to wait for the answer. origin is
+// the client (an MCP server sets its name; empty: the CLI, the TUI, the web GUI).
+func (c *Client) DebugQuery(ctx context.Context, device, scope, level, origin string, wait time.Duration) (*apiv1.GetDebugAnswerResponse, error) {
+	var id string
+	if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.StartDebugQuery(ctx, connect.NewRequest(&apiv1.StartDebugQueryRequest{Device: device, Scope: scope,
+			Level: level, Origin: origin}))
+		if err == nil {
+			id = resp.Msg.GetQueryId()
+		}
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	deadline := time.Now().Add(wait)
+	for delay := 200 * time.Millisecond; ; delay = min(2*delay, 2*time.Second) {
+		var out *apiv1.GetDebugAnswerResponse
+		if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+			resp, err := s.GetDebugAnswer(ctx, connect.NewRequest(&apiv1.GetDebugAnswerRequest{QueryId: id}))
+			if err == nil {
+				out = resp.Msg
+			}
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		if out.GetDone() {
+			return out, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("no answer of the device in %s (query %s; is the device online?)", wait, id)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(delay):
+		}
+	}
+}
+
+// SetDebugAllowed permits or forbids the debug sessions of the network (operation 55).
+func (c *Client) SetDebugAllowed(ctx context.Context, on bool) (uint64, error) {
+	return c.Submit(ctx, Op(&raftv1.SetDebugAllowed{Allowed: on}))
+}
+
+// SetDebugSession turns on (until > 0) or off the debug session of a device of a profile with debug_permitted
+// (operation 54).
+func (c *Client) SetDebugSession(ctx context.Context, deviceID string, until time.Time, scopes []string, mcp bool) (uint64, error) {
+	o := &raftv1.SetDebugSession{DeviceId: deviceID, Scopes: scopes, Mcp: mcp}
+	if !until.IsZero() {
+		o.UntilMs = until.UnixMilli()
+	}
+	return c.Submit(ctx, Op(o))
+}

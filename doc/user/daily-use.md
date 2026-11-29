@@ -54,6 +54,20 @@ A change of the settings (`settings set`, `settings advanced`, `settings reset`,
 it needs root (`sudo`), the group `magrathea-settings` (NixOS: `services.magrathea.agent.settingsUsers`), or
 `magrathea up` (the user of `up`). Reading them needs the group `magrathea-users`.
 
+## Debug mode
+
+When an admin helps you with a problem, you can let a user with the role `debugger` read the state, the network,
+the logs and the metrics of this device, for a limited time (release 0.17):
+
+```sh
+sudo magrathea debug on -for 1h        # default 4 hours, all scopes; -scope state,logs: fewer
+magrathea debug status                 # who read what
+sudo magrathea debug off
+```
+
+The data never contains keys or traffic, and the debugger cannot change the device. Refer to
+[The debug mode](../admin/debug.md).
+
 ## Add another device of yours
 
 - In the TUI: "This device", key `a`. In the GUI: "Add a device". Both show a QR code, a join file and the

@@ -1,0 +1,71 @@
+# The debug mode
+
+The design is in [plan 29](../../plans/29-frontends-on-more-devices.md) (release 0.17: the debug mode). Step 1 is
+in the command line; the TUI, the web GUI, MCP and Android follow.
+
+With the debug mode, a user with the role `debugger` can read diagnostic data of one device: its state, its
+network, its logs and its metrics. The user of the device turns it on, for a limited time and for some scopes. The
+data never contains keys, tokens or traffic, and a debugger cannot send commands to the device.
+
+## On the device: the user turns it on
+
+```sh
+magrathea debug on                                  # 4 hours, all scopes
+magrathea debug on -for 30m -scope state,logs        # at most 7 days
+magrathea debug on -mcp                             # the queries of an AI tool (MCP) of the debugger too
+magrathea debug status                              # the session and the queries of the debuggers
+magrathea debug off
+magrathea debug mcp-always on|off                   # the permanent consent for MCP on this device
+```
+
+- The agent signs the session with the key of the device. The server nodes record it; the debuggers see it.
+- A change needs the same rights as a change of the settings: root (`sudo`), the group `magrathea-settings`, or the
+  user of `magrathea up` (refer to [Daily use](../user/daily-use.md#settings)).
+- `debug status` shows each query: the time, the scope, the debugger and the result.
+
+## The scopes
+
+| Scope | Data |
+|-------|------|
+| `state` | The versions, the platform, the configuration version and hash, the effective settings, the certificates (metadata), the DNS and the exit node. |
+| `network` | The Nebula tunnels with their underlay addresses, the DNS status, the exit node. |
+| `logs` | The newest lines of the agent (the last 2000 lines in memory, at most 256 KiB); `-level` selects the lowest level. |
+| `metrics` | The Prometheus text of the agent. |
+
+The data comes from the device: it is not trusted (ADR-0014). Use it for diagnosis only.
+
+## The debugger
+
+Only an owner gives the role `debugger`; `owner` and `admin` do not include it.
+
+```sh
+magrathea admin user roles carol viewer debugger    # critical
+magrathea admin debug list                          # the devices with an open debug session
+magrathea admin debug state laptop                  # the CLI waits up to 60 s for the answer (-wait)
+magrathea admin debug logs -level debug laptop
+```
+
+- The server nodes refuse a query without the role, without an open session of the device, or for a scope that
+  the session does not give. A query of an MCP session needs the consent of the user (`-mcp`).
+- The queries and the answers go through the replicated state: the debugger and the device can use different
+  server nodes. The device gets the query in its long-poll and answers in some seconds when it is online. Queries
+  and answers are deleted after one hour.
+- Each query is in the audit log (`debug.query`; a refused query too), and each change of a session
+  (`device.debug_session`).
+
+## Service devices and the switch of the network
+
+A device of a profile has no user who can turn on the debug mode. When the profile permits it, an admin can turn on
+its session:
+
+```sh
+magrathea admin profile put -name kiosk -groups kiosks -debug-permitted
+magrathea admin debug session -for 2h -scope state,logs kiosk-1 on    # medium
+magrathea admin debug session kiosk-1 off
+```
+
+A device of a user: only the user turns on its session. The network permits debug sessions by default;
+`magrathea admin debug allowed off` forbids them and ends all sessions (`on` again: high).
+
+All server nodes must have release 0.17 for the debug mode (the feature gate, refer to
+[Server nodes](server-nodes.md)).

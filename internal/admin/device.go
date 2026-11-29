@@ -175,3 +175,21 @@ func (s *Socket) Status(ctx context.Context) (*localv1.GetStatusResponse, error)
 	}
 	return resp.Msg, nil
 }
+
+// SetDebug turns the debug session of this device on or off, or changes the permanent MCP consent (release 0.17).
+func (s *Socket) SetDebug(ctx context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error) {
+	resp, err := s.local.SetDebug(ctx, connect.NewRequest(req))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetDebug(), nil
+}
+
+// Debug returns the debug session of this device and the queries of the debuggers.
+func (s *Socket) Debug(ctx context.Context) (*localv1.GetDebugResponse, error) {
+	resp, err := s.local.GetDebug(ctx, connect.NewRequest(&localv1.GetDebugRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}

@@ -642,7 +642,7 @@ func listInput(v string) []string {
 }
 
 // userRoles are the roles of a user (plans/13), in the order of the forms.
-var userRoles = []string{"owner", "admin", "approver", "viewer", "monitor"}
+var userRoles = []string{"owner", "admin", "approver", "viewer", "monitor", "debugger"}
 
 // formRoles are the checked roles of a form.
 func formRoles(r *http.Request) []string {

@@ -35,6 +35,7 @@ const (
 	PurposeSession      Purpose = "session"
 	PurposeRotate       Purpose = "rotate"
 	PurposeDebugAnswer  Purpose = "debug-answer"
+	PurposeDebugSession Purpose = "debug-session"      // the debug session of a device, signed by it (release 0.17)
 	PurposeEnroll       Purpose = "enroll"             // proof of possession at enrollment
 	PurposeEnrollToken  Purpose = "enroll-token"       // the proof of the token at enrollment (F21)
 	PurposeCredential   Purpose = "credential"         // change of the own credentials (plans/13)

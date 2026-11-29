@@ -269,6 +269,14 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			r = RiskCritical // AddNode: the CA of the new node can sign any certificate (question 95)
 		case *raftv1.Operation_SetDeviceFeatureSettings, *raftv1.Operation_HoldDeviceFeature, *raftv1.Operation_SetDeviceLifecycle:
 			r = RiskHigh // the date when old devices drop out (question 174)
+		case *raftv1.Operation_SetDebugSession:
+			if v.SetDebugSession.GetUntilMs() > 0 {
+				r = RiskMedium // the debuggers read the state, the logs and the metrics of the device (question 146)
+			}
+		case *raftv1.Operation_SetDebugAllowed:
+			if v.SetDebugAllowed.GetAllowed() {
+				r = RiskHigh
+			}
 		case *raftv1.Operation_SetVoterSettings, *raftv1.Operation_SetReplicaStaleness, *raftv1.Operation_SetTelemetryExport,
 			*raftv1.Operation_PutRoute, *raftv1.Operation_DeleteRoute, *raftv1.Operation_PutExitNode,
 			*raftv1.Operation_DeleteExitNode, *raftv1.Operation_SetExitOffer:

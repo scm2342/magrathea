@@ -60,6 +60,12 @@ const (
 	// LocalAgentServiceSetAdvancedProcedure is the fully-qualified name of the LocalAgentService's
 	// SetAdvanced RPC.
 	LocalAgentServiceSetAdvancedProcedure = "/magrathea.local.v1.LocalAgentService/SetAdvanced"
+	// LocalAgentServiceSetDebugProcedure is the fully-qualified name of the LocalAgentService's
+	// SetDebug RPC.
+	LocalAgentServiceSetDebugProcedure = "/magrathea.local.v1.LocalAgentService/SetDebug"
+	// LocalAgentServiceGetDebugProcedure is the fully-qualified name of the LocalAgentService's
+	// GetDebug RPC.
+	LocalAgentServiceGetDebugProcedure = "/magrathea.local.v1.LocalAgentService/GetDebug"
 )
 
 // LocalAgentServiceClient is a client for the magrathea.local.v1.LocalAgentService service.
@@ -80,6 +86,10 @@ type LocalAgentServiceClient interface {
 	SetOverride(context.Context, *connect.Request[v1.SetOverrideRequest]) (*connect.Response[v1.SetOverrideResponse], error)
 	// Turn the advanced mode on (confirmed: the user saw the warning) or off.
 	SetAdvanced(context.Context, *connect.Request[v1.SetAdvancedRequest]) (*connect.Response[v1.SetAdvancedResponse], error)
+	// The debug mode (release 0.17, plans/29): turn the debug session of this device on or off (the agent signs it
+	// with the device key), and its status with the queries of the debuggers.
+	SetDebug(context.Context, *connect.Request[v1.SetDebugRequest]) (*connect.Response[v1.SetDebugResponse], error)
+	GetDebug(context.Context, *connect.Request[v1.GetDebugRequest]) (*connect.Response[v1.GetDebugResponse], error)
 }
 
 // NewLocalAgentServiceClient constructs a client for the magrathea.local.v1.LocalAgentService
@@ -141,6 +151,18 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("SetAdvanced")),
 			connect.WithClientOptions(opts...),
 		),
+		setDebug: connect.NewClient[v1.SetDebugRequest, v1.SetDebugResponse](
+			httpClient,
+			baseURL+LocalAgentServiceSetDebugProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("SetDebug")),
+			connect.WithClientOptions(opts...),
+		),
+		getDebug: connect.NewClient[v1.GetDebugRequest, v1.GetDebugResponse](
+			httpClient,
+			baseURL+LocalAgentServiceGetDebugProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("GetDebug")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -154,6 +176,8 @@ type localAgentServiceClient struct {
 	getSettings       *connect.Client[v1.GetSettingsRequest, v1.GetSettingsResponse]
 	setOverride       *connect.Client[v1.SetOverrideRequest, v1.SetOverrideResponse]
 	setAdvanced       *connect.Client[v1.SetAdvancedRequest, v1.SetAdvancedResponse]
+	setDebug          *connect.Client[v1.SetDebugRequest, v1.SetDebugResponse]
+	getDebug          *connect.Client[v1.GetDebugRequest, v1.GetDebugResponse]
 }
 
 // GetIdentity calls magrathea.local.v1.LocalAgentService.GetIdentity.
@@ -196,6 +220,16 @@ func (c *localAgentServiceClient) SetAdvanced(ctx context.Context, req *connect.
 	return c.setAdvanced.CallUnary(ctx, req)
 }
 
+// SetDebug calls magrathea.local.v1.LocalAgentService.SetDebug.
+func (c *localAgentServiceClient) SetDebug(ctx context.Context, req *connect.Request[v1.SetDebugRequest]) (*connect.Response[v1.SetDebugResponse], error) {
+	return c.setDebug.CallUnary(ctx, req)
+}
+
+// GetDebug calls magrathea.local.v1.LocalAgentService.GetDebug.
+func (c *localAgentServiceClient) GetDebug(ctx context.Context, req *connect.Request[v1.GetDebugRequest]) (*connect.Response[v1.GetDebugResponse], error) {
+	return c.getDebug.CallUnary(ctx, req)
+}
+
 // LocalAgentServiceHandler is an implementation of the magrathea.local.v1.LocalAgentService
 // service.
 type LocalAgentServiceHandler interface {
@@ -215,6 +249,10 @@ type LocalAgentServiceHandler interface {
 	SetOverride(context.Context, *connect.Request[v1.SetOverrideRequest]) (*connect.Response[v1.SetOverrideResponse], error)
 	// Turn the advanced mode on (confirmed: the user saw the warning) or off.
 	SetAdvanced(context.Context, *connect.Request[v1.SetAdvancedRequest]) (*connect.Response[v1.SetAdvancedResponse], error)
+	// The debug mode (release 0.17, plans/29): turn the debug session of this device on or off (the agent signs it
+	// with the device key), and its status with the queries of the debuggers.
+	SetDebug(context.Context, *connect.Request[v1.SetDebugRequest]) (*connect.Response[v1.SetDebugResponse], error)
+	GetDebug(context.Context, *connect.Request[v1.GetDebugRequest]) (*connect.Response[v1.GetDebugResponse], error)
 }
 
 // NewLocalAgentServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -272,6 +310,18 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("SetAdvanced")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServiceSetDebugHandler := connect.NewUnaryHandler(
+		LocalAgentServiceSetDebugProcedure,
+		svc.SetDebug,
+		connect.WithSchema(localAgentServiceMethods.ByName("SetDebug")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localAgentServiceGetDebugHandler := connect.NewUnaryHandler(
+		LocalAgentServiceGetDebugProcedure,
+		svc.GetDebug,
+		connect.WithSchema(localAgentServiceMethods.ByName("GetDebug")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.local.v1.LocalAgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LocalAgentServiceGetIdentityProcedure:
@@ -290,6 +340,10 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServiceSetOverrideHandler.ServeHTTP(w, r)
 		case LocalAgentServiceSetAdvancedProcedure:
 			localAgentServiceSetAdvancedHandler.ServeHTTP(w, r)
+		case LocalAgentServiceSetDebugProcedure:
+			localAgentServiceSetDebugHandler.ServeHTTP(w, r)
+		case LocalAgentServiceGetDebugProcedure:
+			localAgentServiceGetDebugHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -329,4 +383,12 @@ func (UnimplementedLocalAgentServiceHandler) SetOverride(context.Context, *conne
 
 func (UnimplementedLocalAgentServiceHandler) SetAdvanced(context.Context, *connect.Request[v1.SetAdvancedRequest]) (*connect.Response[v1.SetAdvancedResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.SetAdvanced is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) SetDebug(context.Context, *connect.Request[v1.SetDebugRequest]) (*connect.Response[v1.SetDebugResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.SetDebug is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) GetDebug(context.Context, *connect.Request[v1.GetDebugRequest]) (*connect.Response[v1.GetDebugResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.GetDebug is not implemented"))
 }

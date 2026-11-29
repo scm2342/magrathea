@@ -703,6 +703,29 @@ var stateMigrations = []Migration{
 			CHECK (restricted_for_users IN (0, 1))`,
 		`ALTER TABLE networks ADD COLUMN device_expiry_step_ms INTEGER NOT NULL DEFAULT 0`,
 	)},
+	// Release 0.17 (plans/29): the debug mode. The session of each device (until 0: none), the permission of a
+	// profile for the admin, the switch of the network, and the queries with their answers (for one hour).
+	{Version: 31, Name: "debug mode", Up: execAll(
+		`ALTER TABLE devices ADD COLUMN debug_until_ms INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE devices ADD COLUMN debug_scopes TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE devices ADD COLUMN debug_mcp INTEGER NOT NULL DEFAULT 0 CHECK (debug_mcp IN (0, 1))`,
+		`ALTER TABLE devices ADD COLUMN debug_time_ms INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE profiles ADD COLUMN debug_permitted INTEGER NOT NULL DEFAULT 0 CHECK (debug_permitted IN (0, 1))`,
+		`ALTER TABLE networks ADD COLUMN debug_allowed INTEGER NOT NULL DEFAULT 1 CHECK (debug_allowed IN (0, 1))`,
+		`CREATE TABLE debug_queries (
+			id          TEXT PRIMARY KEY,
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			device_id   TEXT NOT NULL REFERENCES devices (id),
+			user_id     TEXT NOT NULL REFERENCES users (id),
+			scope       TEXT NOT NULL CHECK (scope IN ('state', 'network', 'logs', 'metrics')),
+			level       TEXT NOT NULL,
+			origin      TEXT NOT NULL,
+			created_ms  INTEGER NOT NULL,
+			answered_ms INTEGER NOT NULL DEFAULT 0,
+			data        BLOB,
+			error       TEXT NOT NULL DEFAULT ''
+		) STRICT`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

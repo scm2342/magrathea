@@ -10,5 +10,6 @@ an invitation (a join file, `MGJ1:` text or a QR code) and tells you the network
 
 What you can do depends on the admin: the policy decides which hosts your devices reach, and the admin can lock
 settings. What the admin can see: your devices, their state and their settings (the posture report), and the
-audit log of your logins and changes. Magrathea does not record your traffic; when you use an exit node, that
-host carries your internet traffic.
+audit log of your logins and changes. Only when you turn on the debug mode, a debugger reads the state and the
+logs of that device, until the end that you select ([Daily use](daily-use.md#debug-mode)). Magrathea does not
+record your traffic; when you use an exit node, that host carries your internet traffic.

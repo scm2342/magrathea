@@ -281,6 +281,13 @@
             oldMagrathea = inputs'.magrathea-v0_16_0.packages.magrathea;
           }
         );
+        # Release 0.17 (plans/29): the debug mode: a session of the device, the queries of a debugger.
+        debug-mode = pkgs.testers.runNixOSTest (
+          import ./tests/debug-mode.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.17 (plans/29): the mode auto-restricted and the promotion.
         auto-restricted = pkgs.testers.runNixOSTest (
           import ./tests/auto-restricted.nix {

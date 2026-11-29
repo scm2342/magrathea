@@ -124,6 +124,10 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.enableDeviceFeature(ctx, o.EnableDeviceFeature)
 	case *raftv1.Operation_SetDeviceLifecycle:
 		return c.setDeviceLifecycle(ctx, o.SetDeviceLifecycle)
+	case *raftv1.Operation_SetDebugSession:
+		return c.setDebugSession(ctx, o.SetDebugSession)
+	case *raftv1.Operation_SetDebugAllowed:
+		return c.setDebugAllowed(ctx, o.SetDebugAllowed)
 	case *raftv1.Operation_SetNodeRouting:
 		return c.setNodeRouting(ctx, o.SetNodeRouting)
 	case *raftv1.Operation_SetAuthMethods:
@@ -221,6 +225,9 @@ func (c *changeSet) createUser(ctx context.Context, o *raftv1.CreateUser) error 
 	if err := checkUser(o); err != nil {
 		return err
 	}
+	if err := c.gateRoles(ctx, o.GetRoles()); err != nil {
+		return err
+	}
 	if err := c.reservedAny(ctx, "login", o.GetLogin()); err != nil {
 		return err
 	}
@@ -254,6 +261,9 @@ func (c *changeSet) setUserRoles(ctx context.Context, o *raftv1.SetUserRoles) er
 		return err
 	}
 	if err := checkRoles(o.GetRoles()); err != nil {
+		return err
+	}
+	if err := c.gateRoles(ctx, o.GetRoles()); err != nil {
 		return err
 	}
 	if err := c.exec(ctx, `DELETE FROM user_roles WHERE user_id = ?`, o.GetUserId()); err != nil {
@@ -425,16 +435,26 @@ func (c *changeSet) putProfile(ctx context.Context, o *raftv1.PutProfile) error 
 	if deleted.Valid {
 		return reject("profile %s is deleted", o.GetId())
 	}
+	// The debug permission (release 0.17, question 146): behind the gate (an older node ignores the field).
+	if o.GetDebugPermitted() {
+		if on, err := gateOpen(ctx, c.apply, featureDebugMode); err != nil {
+			return err
+		} else if !on {
+			return reject("PutProfile: debug_permitted needs release 0.17 on all server nodes")
+		}
+	}
 	vals := []any{o.GetName(), o.GetOutageBudgetMs(), o.GetBootstrapLifetimeMs(), o.GetApprovalMode(),
 		flags["lighthouse"], flags["relay"], flags["gateway"], o.GetKeyRotationMs(), o.GetMaxReplicaStalenessMs(),
-		o.GetStrictOutbound(), o.GetEnrollWithoutQuorum()}
+		o.GetStrictOutbound(), o.GetEnrollWithoutQuorum(), o.GetDebugPermitted()}
 	if isNew {
-		err = c.exec(ctx, `INSERT INTO profiles VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+		err = c.exec(ctx, `INSERT INTO profiles (id, network_id, name, outage_budget_ms, bootstrap_lifetime_ms,
+			approval_mode, lighthouse, relay, gateway, key_rotation_ms, max_replica_staleness_ms, strict_outbound,
+			enroll_without_quorum, debug_permitted, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			append(append([]any{o.GetId(), c.net.id}, vals...), c.now)...)
 	} else {
 		err = c.exec(ctx, `UPDATE profiles SET name = ?, outage_budget_ms = ?, bootstrap_lifetime_ms = ?,
 			approval_mode = ?, lighthouse = ?, relay = ?, gateway = ?, key_rotation_ms = ?, max_replica_staleness_ms = ?,
-			strict_outbound = ?, enroll_without_quorum = ? WHERE id = ?`, append(vals, o.GetId())...)
+			strict_outbound = ?, enroll_without_quorum = ?, debug_permitted = ? WHERE id = ?`, append(vals, o.GetId())...)
 	}
 	if err != nil {
 		return err

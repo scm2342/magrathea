@@ -686,6 +686,10 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_HoldDeviceFeature{HoldDeviceFeature: v}}
 	case *raftv1.SetDeviceLifecycle:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetDeviceLifecycle{SetDeviceLifecycle: v}}
+	case *raftv1.SetDebugSession:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetDebugSession{SetDebugSession: v}}
+	case *raftv1.SetDebugAllowed:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetDebugAllowed{SetDebugAllowed: v}}
 	case *raftv1.EnableDeviceFeature:
 		return &raftv1.Operation{Op: &raftv1.Operation_EnableDeviceFeature{EnableDeviceFeature: v}}
 	}

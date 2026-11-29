@@ -71,6 +71,7 @@ func commands() *command {
 		leaf("status", statusMain),
 		exitCommand(),
 		settingsCommand(),
+		debugCommand(),
 		leaf("install", installMain),
 		leaf("uninstall", uninstallMain),
 		authCommand("login"),
@@ -106,6 +107,7 @@ Commands for a device without systemd units (end-user mode):
   status    the state of this device (both modes)
   exit      the exit node of this device: exit, exit use <name>|off|default (needs the agent socket)
   settings  the client settings of this device: settings, settings set|reset|advanced (needs the agent socket)
+  debug     the debug mode of this device: debug on|off|status (needs the agent socket; release 0.17)
 
 Installation with systemd:
   install   sudo magrathea install [-server]: users, units and the commands magrathea-join, magrathea-server-init, magrathea-server-join

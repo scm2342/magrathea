@@ -82,6 +82,15 @@ const (
 	// AdminServiceListFeaturesProcedure is the fully-qualified name of the AdminService's ListFeatures
 	// RPC.
 	AdminServiceListFeaturesProcedure = "/magrathea.api.v1.AdminService/ListFeatures"
+	// AdminServiceListDebugSessionsProcedure is the fully-qualified name of the AdminService's
+	// ListDebugSessions RPC.
+	AdminServiceListDebugSessionsProcedure = "/magrathea.api.v1.AdminService/ListDebugSessions"
+	// AdminServiceStartDebugQueryProcedure is the fully-qualified name of the AdminService's
+	// StartDebugQuery RPC.
+	AdminServiceStartDebugQueryProcedure = "/magrathea.api.v1.AdminService/StartDebugQuery"
+	// AdminServiceGetDebugAnswerProcedure is the fully-qualified name of the AdminService's
+	// GetDebugAnswer RPC.
+	AdminServiceGetDebugAnswerProcedure = "/magrathea.api.v1.AdminService/GetDebugAnswer"
 	// AdminServiceMakeJoinDescriptorProcedure is the fully-qualified name of the AdminService's
 	// MakeJoinDescriptor RPC.
 	AdminServiceMakeJoinDescriptorProcedure = "/magrathea.api.v1.AdminService/MakeJoinDescriptor"
@@ -120,6 +129,10 @@ type AdminServiceClient interface {
 	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
 	// The features of the node gate and the device features (plans/23, question 174).
 	ListFeatures(context.Context, *connect.Request[v1.ListFeaturesRequest]) (*connect.Response[v1.ListFeaturesResponse], error)
+	// The debug mode (release 0.17, plans/29): the role debugger.
+	ListDebugSessions(context.Context, *connect.Request[v1.ListDebugSessionsRequest]) (*connect.Response[v1.ListDebugSessionsResponse], error)
+	StartDebugQuery(context.Context, *connect.Request[v1.StartDebugQueryRequest]) (*connect.Response[v1.StartDebugQueryResponse], error)
+	GetDebugAnswer(context.Context, *connect.Request[v1.GetDebugAnswerRequest]) (*connect.Response[v1.GetDebugAnswerResponse], error)
 	// The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
 	// token value; only its hash is in the state. The value is not stored and not logged.
 	MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error)
@@ -244,6 +257,24 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ListFeatures")),
 			connect.WithClientOptions(opts...),
 		),
+		listDebugSessions: connect.NewClient[v1.ListDebugSessionsRequest, v1.ListDebugSessionsResponse](
+			httpClient,
+			baseURL+AdminServiceListDebugSessionsProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListDebugSessions")),
+			connect.WithClientOptions(opts...),
+		),
+		startDebugQuery: connect.NewClient[v1.StartDebugQueryRequest, v1.StartDebugQueryResponse](
+			httpClient,
+			baseURL+AdminServiceStartDebugQueryProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("StartDebugQuery")),
+			connect.WithClientOptions(opts...),
+		),
+		getDebugAnswer: connect.NewClient[v1.GetDebugAnswerRequest, v1.GetDebugAnswerResponse](
+			httpClient,
+			baseURL+AdminServiceGetDebugAnswerProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("GetDebugAnswer")),
+			connect.WithClientOptions(opts...),
+		),
 		makeJoinDescriptor: connect.NewClient[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse](
 			httpClient,
 			baseURL+AdminServiceMakeJoinDescriptorProcedure,
@@ -273,6 +304,9 @@ type adminServiceClient struct {
 	getRollout                *connect.Client[v1.GetRolloutRequest, v1.GetRolloutResponse]
 	listNodes                 *connect.Client[v1.ListNodesRequest, v1.ListNodesResponse]
 	listFeatures              *connect.Client[v1.ListFeaturesRequest, v1.ListFeaturesResponse]
+	listDebugSessions         *connect.Client[v1.ListDebugSessionsRequest, v1.ListDebugSessionsResponse]
+	startDebugQuery           *connect.Client[v1.StartDebugQueryRequest, v1.StartDebugQueryResponse]
+	getDebugAnswer            *connect.Client[v1.GetDebugAnswerRequest, v1.GetDebugAnswerResponse]
 	makeJoinDescriptor        *connect.Client[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse]
 }
 
@@ -366,6 +400,21 @@ func (c *adminServiceClient) ListFeatures(ctx context.Context, req *connect.Requ
 	return c.listFeatures.CallUnary(ctx, req)
 }
 
+// ListDebugSessions calls magrathea.api.v1.AdminService.ListDebugSessions.
+func (c *adminServiceClient) ListDebugSessions(ctx context.Context, req *connect.Request[v1.ListDebugSessionsRequest]) (*connect.Response[v1.ListDebugSessionsResponse], error) {
+	return c.listDebugSessions.CallUnary(ctx, req)
+}
+
+// StartDebugQuery calls magrathea.api.v1.AdminService.StartDebugQuery.
+func (c *adminServiceClient) StartDebugQuery(ctx context.Context, req *connect.Request[v1.StartDebugQueryRequest]) (*connect.Response[v1.StartDebugQueryResponse], error) {
+	return c.startDebugQuery.CallUnary(ctx, req)
+}
+
+// GetDebugAnswer calls magrathea.api.v1.AdminService.GetDebugAnswer.
+func (c *adminServiceClient) GetDebugAnswer(ctx context.Context, req *connect.Request[v1.GetDebugAnswerRequest]) (*connect.Response[v1.GetDebugAnswerResponse], error) {
+	return c.getDebugAnswer.CallUnary(ctx, req)
+}
+
 // MakeJoinDescriptor calls magrathea.api.v1.AdminService.MakeJoinDescriptor.
 func (c *adminServiceClient) MakeJoinDescriptor(ctx context.Context, req *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error) {
 	return c.makeJoinDescriptor.CallUnary(ctx, req)
@@ -404,6 +453,10 @@ type AdminServiceHandler interface {
 	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
 	// The features of the node gate and the device features (plans/23, question 174).
 	ListFeatures(context.Context, *connect.Request[v1.ListFeaturesRequest]) (*connect.Response[v1.ListFeaturesResponse], error)
+	// The debug mode (release 0.17, plans/29): the role debugger.
+	ListDebugSessions(context.Context, *connect.Request[v1.ListDebugSessionsRequest]) (*connect.Response[v1.ListDebugSessionsResponse], error)
+	StartDebugQuery(context.Context, *connect.Request[v1.StartDebugQueryRequest]) (*connect.Response[v1.StartDebugQueryResponse], error)
+	GetDebugAnswer(context.Context, *connect.Request[v1.GetDebugAnswerRequest]) (*connect.Response[v1.GetDebugAnswerResponse], error)
 	// The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
 	// token value; only its hash is in the state. The value is not stored and not logged.
 	MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error)
@@ -524,6 +577,24 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ListFeatures")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceListDebugSessionsHandler := connect.NewUnaryHandler(
+		AdminServiceListDebugSessionsProcedure,
+		svc.ListDebugSessions,
+		connect.WithSchema(adminServiceMethods.ByName("ListDebugSessions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceStartDebugQueryHandler := connect.NewUnaryHandler(
+		AdminServiceStartDebugQueryProcedure,
+		svc.StartDebugQuery,
+		connect.WithSchema(adminServiceMethods.ByName("StartDebugQuery")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceGetDebugAnswerHandler := connect.NewUnaryHandler(
+		AdminServiceGetDebugAnswerProcedure,
+		svc.GetDebugAnswer,
+		connect.WithSchema(adminServiceMethods.ByName("GetDebugAnswer")),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminServiceMakeJoinDescriptorHandler := connect.NewUnaryHandler(
 		AdminServiceMakeJoinDescriptorProcedure,
 		svc.MakeJoinDescriptor,
@@ -568,6 +639,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListNodesHandler.ServeHTTP(w, r)
 		case AdminServiceListFeaturesProcedure:
 			adminServiceListFeaturesHandler.ServeHTTP(w, r)
+		case AdminServiceListDebugSessionsProcedure:
+			adminServiceListDebugSessionsHandler.ServeHTTP(w, r)
+		case AdminServiceStartDebugQueryProcedure:
+			adminServiceStartDebugQueryHandler.ServeHTTP(w, r)
+		case AdminServiceGetDebugAnswerProcedure:
+			adminServiceGetDebugAnswerHandler.ServeHTTP(w, r)
 		case AdminServiceMakeJoinDescriptorProcedure:
 			adminServiceMakeJoinDescriptorHandler.ServeHTTP(w, r)
 		default:
@@ -649,6 +726,18 @@ func (UnimplementedAdminServiceHandler) ListNodes(context.Context, *connect.Requ
 
 func (UnimplementedAdminServiceHandler) ListFeatures(context.Context, *connect.Request[v1.ListFeaturesRequest]) (*connect.Response[v1.ListFeaturesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListFeatures is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListDebugSessions(context.Context, *connect.Request[v1.ListDebugSessionsRequest]) (*connect.Response[v1.ListDebugSessionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListDebugSessions is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) StartDebugQuery(context.Context, *connect.Request[v1.StartDebugQueryRequest]) (*connect.Response[v1.StartDebugQueryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.StartDebugQuery is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) GetDebugAnswer(context.Context, *connect.Request[v1.GetDebugAnswerRequest]) (*connect.Response[v1.GetDebugAnswerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.GetDebugAnswer is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error) {

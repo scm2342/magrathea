@@ -54,6 +54,7 @@ type limiters struct {
 	cfg                                  Limits
 	loginUser, loginSource, enrollSource *ratelimit.Backoff
 	enroll, token, renew, report         *ratelimit.Bucket
+	debugSession, debugQuery             *ratelimit.Bucket // release 0.17: for each device, for each debugger
 	argon2                               ratelimit.Sem
 }
 
@@ -67,6 +68,9 @@ func newLimiters(l Limits) *limiters {
 		token:        &ratelimit.Bucket{Burst: l.TokenBurst, Every: l.TokenEvery},
 		renew:        &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},
 		report:       &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},
+		// The debug sessions of a device: the values of the renewal; the queries of a debugger: those of a token.
+		debugSession: &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},
+		debugQuery:   &ratelimit.Bucket{Burst: l.TokenBurst, Every: l.TokenEvery},
 		argon2:       ratelimit.NewSem(l.Argon2Parallel),
 	}
 }

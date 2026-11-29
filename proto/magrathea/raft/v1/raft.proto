@@ -58,6 +58,9 @@ enum CommandType {
   COMMAND_TYPE_DEVICE_FEATURE_STEP = 32; // release 0.16 (plans/23, question 174): the phases of the device features
   COMMAND_TYPE_RELEASE_LEASE_HOST = 33; // release 0.16 (plans/07, question 175): a node gives back leased addresses
   COMMAND_TYPE_DEVICE_EXPIRY_STEP = 34; // release 0.17 (plans/29, question 136): restricted and pending devices end
+  COMMAND_TYPE_DEVICE_DEBUG_SESSION = 35; // release 0.17 (plans/29): the debug session of a device, signed by it
+  COMMAND_TYPE_DEBUG_QUERY = 36; // release 0.17 (plans/29): a query of a debugger
+  COMMAND_TYPE_DEBUG_ANSWER = 37; // release 0.17 (plans/29): the answer of the device
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -178,6 +181,8 @@ message Operation {
     HoldDeviceFeature hold_device_feature = 51; // release 0.16 (question 174): hold a device feature in its phase
     EnableDeviceFeature enable_device_feature = 52; // release 0.16 (question 174): enable a device feature at once
     SetDeviceLifecycle set_device_lifecycle = 53; // release 0.17 (plans/29): auto-restricted and the pending expiry
+    SetDebugSession set_debug_session = 54; // release 0.17 (plans/29, question 146): the debug session of a service device
+    SetDebugAllowed set_debug_allowed = 55; // release 0.17 (plans/29): debug sessions in the network (default on)
   }
 }
 
@@ -227,6 +232,7 @@ message PutProfile {
   int64 max_replica_staleness_ms = 9;
   bool strict_outbound = 10;
   bool enroll_without_quorum = 11;
+  bool debug_permitted = 12; // release 0.17 (question 146): an admin can turn on the debug session of its devices
 }
 
 message SetPolicy {
@@ -494,6 +500,61 @@ message SetDeviceLifecycle {
 // pending expiry is revoked.
 message DeviceExpiryStep {
   magrathea.sign.v1.Signed freshness = 1;
+}
+
+// The debug session of a device (plans/11, plans/29; release 0.17): the device signs it (purpose debug-session),
+// or an admin sets it for a service device (SetDebugSession). until_ms 0: off.
+message DebugSession {
+  string device_id = 1;
+  int64 until_ms = 2; // at most 7 days after time_ms
+  repeated string scopes = 3; // state, network, logs, metrics
+  bool mcp = 4; // the consent of the user for the queries of MCP sessions (question 144)
+  int64 time_ms = 5;
+}
+
+// DeviceDebugSession (node-signed): the session that the device signed and reported.
+message DeviceDebugSession {
+  magrathea.sign.v1.Signed session = 1; // DebugSession, signed by the device key
+}
+
+// SetDebugSession turns on (or off) the debug session of a device of a profile that permits it (risk medium).
+message SetDebugSession {
+  string device_id = 1;
+  int64 until_ms = 2;
+  repeated string scopes = 3;
+  bool mcp = 4;
+}
+
+// SetDebugAllowed permits or forbids the debug sessions of the network (forbid: low; permit: high).
+message SetDebugAllowed {
+  bool allowed = 1;
+}
+
+// DebugQuery (node-signed): the query of a debugger for the open session of a device. The node checked the request
+// of the debugger; the state machine checks the session of the debugger (the role debugger), the session of the
+// device, the scope and the consent for MCP.
+message DebugQuery {
+  string id = 1;
+  string device_id = 2;
+  string scope = 3; // state, network, logs or metrics
+  string level = 4; // logs: debug, info, warn or error
+  string origin = 5; // the client of the debugger (for example an MCP server; set by the client)
+  magrathea.sign.v1.Signed session = 6; // the session of the debugger
+  int64 time_ms = 7;
+}
+
+// DebugAnswer (node-signed): the answer of the device (DebugAnswerBody, signed by the device key, purpose
+// debug-answer).
+message DebugAnswer {
+  magrathea.sign.v1.Signed answer = 1;
+}
+
+message DebugAnswerBody {
+  string query_id = 1;
+  string device_id = 2;
+  bytes data = 3; // at most 256 KiB: JSON (state, network), text (logs, metrics)
+  string error = 4; // the query is not possible on the device (for example a scope that the user did not give)
+  int64 time_ms = 5;
 }
 
 // Checkpoint: the state after this entry is a checkpoint of ADR-0042 on each node (ADR-0046: a backup needs a

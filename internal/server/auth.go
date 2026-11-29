@@ -35,6 +35,21 @@ var errLogin = connect.NewError(connect.CodeUnauthenticated, errors.New("login f
 
 type sessionKey struct{}
 
+// signedSessionKey is the context key of the session header (the signed session; checked): the state machine checks
+// it again in a DebugQuery.
+type signedSessionKey struct{}
+
+// signedSessionFrom returns the signed session of the request.
+func signedSessionFrom(ctx context.Context) (*signv1.Signed, error) {
+	v, _ := ctx.Value(signedSessionKey{}).(string)
+	raw, err := base64.RawURLEncoding.DecodeString(v)
+	signed := &signv1.Signed{}
+	if err != nil || v == "" || proto.Unmarshal(raw, signed) != nil {
+		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("login necessary (magrathea login)"))
+	}
+	return signed, nil
+}
+
 func sessionFrom(ctx context.Context) *signv1.Session {
 	s, _ := ctx.Value(sessionKey{}).(*signv1.Session)
 	return s

@@ -48,6 +48,9 @@ const (
 	// AgentServiceReportStatusProcedure is the fully-qualified name of the AgentService's ReportStatus
 	// RPC.
 	AgentServiceReportStatusProcedure = "/magrathea.api.v1.AgentService/ReportStatus"
+	// AgentServiceReportDebugProcedure is the fully-qualified name of the AgentService's ReportDebug
+	// RPC.
+	AgentServiceReportDebugProcedure = "/magrathea.api.v1.AgentService/ReportDebug"
 )
 
 // AgentServiceClient is a client for the magrathea.api.v1.AgentService service.
@@ -58,6 +61,8 @@ type AgentServiceClient interface {
 	GetManifests(context.Context, *connect.Request[v1.GetManifestsRequest]) (*connect.Response[v1.GetManifestsResponse], error)
 	RotateKeys(context.Context, *connect.Request[v1.RotateKeysRequest]) (*connect.Response[v1.RotateKeysResponse], error)
 	ReportStatus(context.Context, *connect.Request[v1.ReportStatusRequest]) (*connect.Response[v1.ReportStatusResponse], error)
+	// The debug mode (release 0.17, plans/29): the session of the device, and the answers to the queries.
+	ReportDebug(context.Context, *connect.Request[v1.ReportDebugRequest]) (*connect.Response[v1.ReportDebugResponse], error)
 }
 
 // NewAgentServiceClient constructs a client for the magrathea.api.v1.AgentService service. By
@@ -101,6 +106,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("ReportStatus")),
 			connect.WithClientOptions(opts...),
 		),
+		reportDebug: connect.NewClient[v1.ReportDebugRequest, v1.ReportDebugResponse](
+			httpClient,
+			baseURL+AgentServiceReportDebugProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("ReportDebug")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -111,6 +122,7 @@ type agentServiceClient struct {
 	getManifests *connect.Client[v1.GetManifestsRequest, v1.GetManifestsResponse]
 	rotateKeys   *connect.Client[v1.RotateKeysRequest, v1.RotateKeysResponse]
 	reportStatus *connect.Client[v1.ReportStatusRequest, v1.ReportStatusResponse]
+	reportDebug  *connect.Client[v1.ReportDebugRequest, v1.ReportDebugResponse]
 }
 
 // WatchConfig calls magrathea.api.v1.AgentService.WatchConfig.
@@ -138,6 +150,11 @@ func (c *agentServiceClient) ReportStatus(ctx context.Context, req *connect.Requ
 	return c.reportStatus.CallUnary(ctx, req)
 }
 
+// ReportDebug calls magrathea.api.v1.AgentService.ReportDebug.
+func (c *agentServiceClient) ReportDebug(ctx context.Context, req *connect.Request[v1.ReportDebugRequest]) (*connect.Response[v1.ReportDebugResponse], error) {
+	return c.reportDebug.CallUnary(ctx, req)
+}
+
 // AgentServiceHandler is an implementation of the magrathea.api.v1.AgentService service.
 type AgentServiceHandler interface {
 	// Long-poll: returns when the configuration version is higher than known_version, or after a timeout.
@@ -146,6 +163,8 @@ type AgentServiceHandler interface {
 	GetManifests(context.Context, *connect.Request[v1.GetManifestsRequest]) (*connect.Response[v1.GetManifestsResponse], error)
 	RotateKeys(context.Context, *connect.Request[v1.RotateKeysRequest]) (*connect.Response[v1.RotateKeysResponse], error)
 	ReportStatus(context.Context, *connect.Request[v1.ReportStatusRequest]) (*connect.Response[v1.ReportStatusResponse], error)
+	// The debug mode (release 0.17, plans/29): the session of the device, and the answers to the queries.
+	ReportDebug(context.Context, *connect.Request[v1.ReportDebugRequest]) (*connect.Response[v1.ReportDebugResponse], error)
 }
 
 // NewAgentServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -185,6 +204,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("ReportStatus")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceReportDebugHandler := connect.NewUnaryHandler(
+		AgentServiceReportDebugProcedure,
+		svc.ReportDebug,
+		connect.WithSchema(agentServiceMethods.ByName("ReportDebug")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.AgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AgentServiceWatchConfigProcedure:
@@ -197,6 +222,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceRotateKeysHandler.ServeHTTP(w, r)
 		case AgentServiceReportStatusProcedure:
 			agentServiceReportStatusHandler.ServeHTTP(w, r)
+		case AgentServiceReportDebugProcedure:
+			agentServiceReportDebugHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -224,4 +251,8 @@ func (UnimplementedAgentServiceHandler) RotateKeys(context.Context, *connect.Req
 
 func (UnimplementedAgentServiceHandler) ReportStatus(context.Context, *connect.Request[v1.ReportStatusRequest]) (*connect.Response[v1.ReportStatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AgentService.ReportStatus is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) ReportDebug(context.Context, *connect.Request[v1.ReportDebugRequest]) (*connect.Response[v1.ReportDebugResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AgentService.ReportDebug is not implemented"))
 }

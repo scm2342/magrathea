@@ -40,6 +40,10 @@ service AdminService {
   rpc ListNodes(ListNodesRequest) returns (ListNodesResponse);
   // The features of the node gate and the device features (plans/23, question 174).
   rpc ListFeatures(ListFeaturesRequest) returns (ListFeaturesResponse);
+  // The debug mode (release 0.17, plans/29): the role debugger.
+  rpc ListDebugSessions(ListDebugSessionsRequest) returns (ListDebugSessionsResponse);
+  rpc StartDebugQuery(StartDebugQueryRequest) returns (StartDebugQueryResponse);
+  rpc GetDebugAnswer(GetDebugAnswerRequest) returns (GetDebugAnswerResponse);
   // The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
   // token value; only its hash is in the state. The value is not stored and not logged.
   rpc MakeJoinDescriptor(MakeJoinDescriptorRequest) returns (MakeJoinDescriptorResponse);
@@ -447,4 +451,40 @@ message DeviceFeatureState {
   int64 deadline_ms = 6;
   int64 enabled_ms = 7;
   repeated string lacking_devices = 8; // the names of active devices without it (at most 50)
+}
+
+message ListDebugSessionsRequest {}
+
+message ListDebugSessionsResponse {
+  repeated DebugSessionInfo sessions = 1;
+}
+
+message DebugSessionInfo {
+  string device = 1; // the name
+  string device_id = 2;
+  int64 until_ms = 3;
+  repeated string scopes = 4;
+  bool mcp = 5;
+}
+
+message StartDebugQueryRequest {
+  string device = 1; // the name
+  string scope = 2;
+  string level = 3;
+  string origin = 4; // the client (an MCP server sets its name)
+}
+
+message StartDebugQueryResponse {
+  string query_id = 1;
+}
+
+message GetDebugAnswerRequest {
+  string query_id = 1;
+}
+
+message GetDebugAnswerResponse {
+  bool done = 1;
+  bytes data = 2;
+  string error = 3;
+  int64 time_ms = 4;
 }

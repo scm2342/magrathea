@@ -68,8 +68,9 @@ This page tells how Magrathea works and gives the terms that the other pages use
 ## Users and governance
 
 - **Roles**: `owner` (all, also the roles of users), `admin` (all except the roles), `approver` (approve a new
-  device of a user that has no groups), `viewer` (read), `monitor` (only the telemetry of the server nodes). A user
-  without a role manages only the own devices.
+  device of a user that has no groups), `viewer` (read), `monitor` (only the telemetry of the server nodes),
+  `debugger` (the queries of the debug sessions that the users of devices turn on; release 0.17). A user without a
+  role manages only the own devices.
 - **Session**: `magrathea login` (password and TOTP code, a recovery code, or a passkey) starts a session for 12
   hours, for one device and one operating-system user.
 - **Review**: before a change applies, Magrathea shows its effects and its **risk class**: low, medium, high or
