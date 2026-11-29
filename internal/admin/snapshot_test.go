@@ -55,11 +55,14 @@ func TestJoinBySnapshot(t *testing.T) {
 		// A real snapshot (raft/snapshots always has the directory "snapshots"): Raft compacted the log, so n2 must
 		// get the snapshot.
 		snaps, _ := filepath.Glob(filepath.Join(first.dir, "raft", "snapshots", "snapshots", "*", "state.bin"))
-		if len(cps) > 0 && len(snaps) > 0 {
+		// And the first segment of the log is gone (the compaction after the snapshot can come later under load):
+		// else n1 sends its log from index 1, and n2 needs no snapshot (the full check found it).
+		first1, _ := filepath.Glob(filepath.Join(first.dir, "raft", "wal", "00000000000000000001-*.wal"))
+		if len(cps) > 0 && len(snaps) > 0 && len(first1) == 0 {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("n1: %d checkpoints, %d snapshots", len(cps), len(snaps))
+			t.Fatalf("n1: %d checkpoints, %d snapshots, the first log segment %v", len(cps), len(snaps), first1)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
