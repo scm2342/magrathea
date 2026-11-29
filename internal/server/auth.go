@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -175,6 +177,37 @@ func (a *authService) secrets(ctx context.Context, userID string) (map[string]us
 
 // checkFactors verifies the password and the second factor (TOTP or a recovery code), and records the use of the
 // second factor through Raft (replay protection, plans/13).
+// verifyPassword checks a password against its Argon2id hash. Parallel Argon2id operations have a limit (plans/02):
+// 64 MiB each.
+func (a *authService) verifyPassword(ctx context.Context, h *raftv1.PasswordHash, password string) (bool, error) {
+	if err := a.s.limits.argon2.Acquire(ctx); err != nil {
+		return false, connect.NewError(connect.CodeDeadlineExceeded, err)
+	}
+	defer a.s.limits.argon2.Release()
+	return credential.VerifyPassword(h, password), nil
+}
+
+// dummyHash is an Argon2id hash with the parameters of the passwords, of a random password (S-05 of the review of
+// 2026-11-29): a login with an unknown name, or of a user without a password, checks it, so that the time of the
+// answer does not show which logins exist.
+var dummyHash = sync.OnceValue(func() *raftv1.PasswordHash {
+	b := make([]byte, 24)
+	_, _ = rand.Read(b)
+	h, err := credential.HashPassword(base64.RawURLEncoding.EncodeToString(b), rand.Reader)
+	if err != nil {
+		panic(err) // only a failure of the random source of the system
+	}
+	return h
+})
+
+// dummyCheck takes the time of a password check and returns the error of a failed login.
+func (a *authService) dummyCheck(ctx context.Context, password string) error {
+	if _, err := a.verifyPassword(ctx, dummyHash(), password); err != nil {
+		return err
+	}
+	return errLogin
+}
+
 func (a *authService) checkFactors(ctx context.Context, userID, password, totpCode, recoveryCode string) ([]string, error) {
 	sec, err := a.secrets(ctx, userID)
 	if err != nil {
@@ -182,14 +215,12 @@ func (a *authService) checkFactors(ctx context.Context, userID, password, totpCo
 	}
 	pw, ok := sec["password"]
 	if !ok {
-		return nil, errLogin
+		return nil, a.dummyCheck(ctx, password) // S-05: the same time as a wrong password
 	}
-	// Parallel argon2id operations have a limit (plans/02): 64 MiB each.
-	if err := a.s.limits.argon2.Acquire(ctx); err != nil {
-		return nil, connect.NewError(connect.CodeDeadlineExceeded, err)
+	match, err := a.verifyPassword(ctx, pw.secret.GetPassword(), password)
+	if err != nil {
+		return nil, err
 	}
-	match := credential.VerifyPassword(pw.secret.GetPassword(), password)
-	a.s.limits.argon2.Release()
 	if !match {
 		return nil, errLogin
 	}
@@ -289,7 +320,7 @@ func (a *authService) Login(ctx context.Context, req *connect.Request[apiv1.Logi
 	login := req.Msg.GetLogin()
 	check := func() ([]string, error) {
 		if userID == "" {
-			return nil, errLogin
+			return nil, a.dummyCheck(ctx, req.Msg.GetPassword()) // S-05: the same time as a wrong password
 		}
 		return a.checkFactors(ctx, userID, req.Msg.GetPassword(), req.Msg.GetTotpCode(), req.Msg.GetRecoveryCode())
 	}

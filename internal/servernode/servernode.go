@@ -307,6 +307,14 @@ func LoadConfig(dir string) (NodeConfig, error) {
 	return c, json.Unmarshal(b, &c)
 }
 
+// testLimits are the rate limits of RunOptions.Limits (tests only; nil: the defaults).
+func (nw *network) testLimits() *server.Limits {
+	if nw == nil {
+		return nil
+	}
+	return nw.limits
+}
+
 // network is the cluster network of a running node (plans/23); nil: Raft in memory (server init).
 type network struct {
 	trans   raft.Transport
@@ -317,6 +325,7 @@ type network struct {
 	tune            func(*raft.Config) // RunOptions.RaftTune
 	segmentSize     int                // RunOptions.RaftSegmentSize
 	caOverlap       time.Duration      // RunOptions.CAOverlap
+	limits          *server.Limits     // RunOptions.Limits
 	keys            signer.Keys        // the keys of the node, opened by RunWith
 }
 
@@ -424,7 +433,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	rt.closers = append(rt.closers, rt.raft.Close)
 	rt.srv, err = server.New(server.Config{NodeID: cfg.NodeID, NodeSigner: rt.keys.Node(), VoteSigner: rt.keys.Vote(), CA: ca, State: state, Local: local,
 		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert, CAOverlap: nw.overlap(),
-		CredentialPub: credPub, CredentialPriv: credPriv, Registry: reg,
+		CredentialPub: credPub, CredentialPriv: credPriv, Registry: reg, Limits: nw.testLimits(),
 		Fresh: func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
 		Recheck: func() bool {
 			if !rt.raft.CheckFresh() {
@@ -594,6 +603,8 @@ type RunOptions struct {
 	RaftTune        func(*raft.Config)
 	// RaftSegmentSize is for tests only: the size of the segments of the Raft log (raftnode.Config.SegmentSize).
 	RaftSegmentSize int
+	// Limits is for tests only: the rate limits of the API (nil: server.DefaultLimits).
+	Limits *server.Limits
 	// CARotateBefore, CALifetime and CAOverlap are for tests only: the rotation of the CA of the node (ADR-0047)
 	// before the end of its newest CA (0: 180 days), the lifetime of a new CA (0: 2 years) and L (0: the largest
 	// lifetime of a certificate).
@@ -673,7 +684,7 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	dialer := &cluster.Dialer{Cert: cert, Peers: peers}
 	trans := raft.NewNetworkTransportWithConfig(&raft.NetworkTransportConfig{Stream: mux.StreamLayer(dialer), MaxPool: 3,
 		Timeout: 10 * time.Second, ServerAddressProvider: cluster.IDProvider{}})
-	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, keys: keys, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune, segmentSize: o.RaftSegmentSize, caOverlap: o.CAOverlap,
+	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, keys: keys, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune, segmentSize: o.RaftSegmentSize, caOverlap: o.CAOverlap, limits: o.Limits,
 		forward: func(ctx context.Context, leader string, entry []byte) (fsm.Result, error) {
 			r, err := dialer.Forward(ctx, leader, entry)
 			if err == nil && r.Error != "" {
