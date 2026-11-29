@@ -595,3 +595,8 @@ with the context.
      (1 to 64). Recommendation: (a) and the size of 1/8, in release 0.16, with a failing test first (a `/24`, a lease
      of 64, `-ip4 .254`) and the VM test of the migration with a host at `.254`; the documentation tells the limit
      and the workaround now.
+176. ~~The removal of a user~~ (13; found in the migration of a network, release 0.16): **Decision (2026-11-29):**
+     a removal makes a tombstone, in release 0.17.0. The user is hidden in all lists, and the login is free for a
+     new user. The removal revokes the devices and the open tokens of the user, and deletes the credentials, the
+     passkeys, the roles and the group memberships (risk high, with the step-up). Always a tombstone (no real
+     delete of an unused user), and no revive. Refer to 13, "Removal of a user".

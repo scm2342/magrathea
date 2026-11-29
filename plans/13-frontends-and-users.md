@@ -98,6 +98,17 @@ settings and "add device".
 - Reset: An admin makes a new user token. The old credentials stay valid until the user sets new ones. An admin
   can also delete them immediately.
 - Invariant: at least one local user with the role `owner`.
+- **Removal of a user** (question 176, release 0.17.0): operation 56 `RemoveUser` (risk high, with the step-up;
+  behind the gate of the operation). The user becomes a tombstone: `deleted_ms` set, the state `disabled`, the
+  login moves into `removed_login`, and `login` becomes the user ID (a user ID is never a valid login; thus the
+  login is free without a new table: seven tables refer to `users`, and a migration can not rebuild it). In the
+  same operation: the devices of the user that are not revoked are revoked (their certificates go on the
+  blocklist), the open tokens of the user end, the credentials and passkeys are deleted, and the roles and group
+  memberships go. The rules stay: at least one owner (the invariant of the change set), and a policy that names
+  `user:<login>` refuses the removal (the compile does not find the login; change the policy first). Thus a new
+  user with the same login does not get the access of the old one. The lists of the frontends do not show removed
+  users (`admin user list -removed` shows them). Old audit events and change sets name the old login as text; the
+  change sets of a removed author show the user ID. No real delete and no revive.
 - Phase 1 (step 8a): `magrathea credential setup` sets the first password, TOTP and recovery codes on the enrolled
   device (no session is necessary for the first credentials). `magrathea login` (password and TOTP, or
   `-recovery`), `logout`, `whoami`. The session is in a file of the operating-system user (`$MAGRATHEA_SESSION_FILE`,
