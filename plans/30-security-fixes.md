@@ -258,6 +258,16 @@ Release 0.18 (a security release; design questions first):
   (1) the entitlements in the state and the signature round of the voters, (2) the check in the signer (with the
   manifest chain), (3) the tokens and the leases, (4) the numbered issue log and the gap detection, (5) the switch,
   the documentation and the VM tests (a node whose server asks for a certificate without an entitlement).
+  Technical defaults (decided by the agent, 2026-11-29): an entitlement is valid for a limited time, else a
+  compromised server could show its signer the old entitlement of a revoked device (the blocklist has only the
+  fingerprints of issued certificates). The time is `max_replica_staleness` (plan 08 G3; by default the outage
+  budget of the profile; at most 30 days, also with `off`): after it, a node refuses renewals already today, so the
+  resilience does not change. Each voter signs the current entitlement of each device and server node with its vote
+  key (the signed body: the content, its time and its end) and signs again after half of the time or at a change;
+  node command 38 `SignEntitlements` (a batch); the state machine checks that the signer is a voter of the current
+  manifest, that the content is the content that it computes from the state, and the time; it keeps the newest
+  signature of each voter. A bootstrap certificate needs the entitlement too (its name is the device ID; only the
+  group `mg:bootstrap`); a pending device has an entitlement without the operational certificate.
 
 Accepted (no change): S-02 (the upstream report is question 130; the documentation of the limit for unmanaged
 clients is not added now), S-07 (`update-vulndb` before each release; no CI server, ADR-0034), P-01 to P-03 (process
