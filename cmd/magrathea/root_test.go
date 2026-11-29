@@ -28,6 +28,10 @@ func TestRootCommands(t *testing.T) {
 	if err != nil {
 		t.Fatalf("init output %q: %v", out.String(), err)
 	}
+	// M-01 (release 0.20, question 207): the root key is a single point of loss: the warning to back it up.
+	if !strings.Contains(errb.String(), "backup") || !strings.Contains(errb.String(), "passphrase") {
+		t.Errorf("init without the warning about the backup: %q", errb.String())
+	}
 	if code := run([]string{"root", "init", "-out", key, "-passphrase-file", pass}, &out, &errb); code == 0 {
 		t.Error("init over an existing key")
 	}

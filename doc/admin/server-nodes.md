@@ -57,6 +57,12 @@ node. The commands on a server node run as the user `magrathea`: the `.sig` file
 release 0.16.1, `root sign` writes it with mode 0644 (`scp` keeps the mode); with release 0.16.0, `chmod 0644` it. A
 wrong path, a file that the command can not read, or a wrong signature gives the reason and the prompt again.
 
+**Keep a backup of the root key.** The root key is the one key that you can not make again. Without it, a backup
+of the network can not be restored (refer to [Backup](#backup)), and after a recovery the cluster can not add server
+nodes. Keep the key file and its passphrase in two places, offline and apart (for example two USB drives in two
+safes; the passphrase on paper or in a password manager), and check the backup with `magrathea root pub -root-key
+<the copy>` (the same `MGK1:…`).
+
 To replace the root (for example when the key file can be lost or stolen), make a new key with `root init` and set
 it while the old key still exists (critical):
 

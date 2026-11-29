@@ -46,7 +46,8 @@ on a server node. In the unpacked release on the laptop:
 ```
 
 It asks for a passphrase two times and prints the public key (`MGK1:…`). Later, keep the key file offline (for
-example on a USB drive): you need it to add server nodes and for emergencies.
+example on a USB drive): you need it to add server nodes and for emergencies. Also make a backup of the key file
+and of its passphrase in a second place: without the key, a backup of the network can not be restored.
 
 On the server host, with the public key:
 

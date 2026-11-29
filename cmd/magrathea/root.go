@@ -52,6 +52,10 @@ func rootInit(fs *flag.FlagSet, x cmdIO) func() int {
 		fmt.Fprintf(x.stdout, "Offline root key: %s. Keep it on this machine or offline (for example on a USB drive in "+
 			"a safe), never on a server node.\nPublic key (for magrathea server init -root-pub):\n%s\n", *out,
 			rootsign.PublicKeyText(priv.Public().(ed25519.PublicKey)))
+		// M-01 (release 0.20): without this key, a backup can not be restored and a recovery can not add nodes.
+		fmt.Fprintln(x.stderr, "Important: make an offline backup of this key file and of its passphrase now, in a second "+
+			"place (for example a second USB drive in another safe). Without the key, a backup of the network can not be "+
+			"restored, and after a recovery the cluster can not add server nodes.")
 		return 0
 	}
 }
