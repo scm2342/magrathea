@@ -283,10 +283,10 @@ Release 0.18 (a security release; design questions first):
   fingerprint file, the newest verified manifest, the majority on the same content); the server sends the proof
   (the chain and the signatures) with each certificate of a device, of an unmanaged device and of the node; it runs
   the round soon after each change of the state (at most each 2 s), and with the field on a certificate waits up to
-  15 s for a majority (then unavailable: the agent tries again). Open in step 2: the entitlements of the server
-  nodes (their Nebula key in the state; until then, `admin node entitlements on` would stop the certificate of the
-  node: do not use it before), the fingerprint at the setup and the install step, the field on for new networks,
-  the documentation.
+  15 s for a majority (then unavailable: the agent tries again). The server nodes: the version report carries the
+  Nebula key of the node; the state machine keeps it behind the gate `check/entitlements` (state migration 34); the
+  entitlement of a node has its ID as the name, its addresses, groups and unsafe networks; the round signs it. Open
+  in step 2: the fingerprint at the setup and the install step, the field on for new networks, the documentation.
 
 Accepted (no change): S-02 (the upstream report is question 130; the documentation of the limit for unmanaged
 clients is not added now), S-07 (`update-vulndb` before each release; no CI server, ADR-0034), P-01 to P-03 (process

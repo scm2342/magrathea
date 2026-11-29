@@ -859,6 +859,9 @@ message ReportNodeVersion {
   // The share key of the node (X25519) for the credential key (plans/23), when the state has none (the first node
   // of a network).
   bytes credential_share_pubkey = 4;
+  // The Nebula key of the node (X25519, release 0.18, ADR-0052): the content of the entitlement of its certificate.
+  // The state machine keeps it behind the gate check/entitlements.
+  bytes nebula_pubkey = 5;
 }
 
 // A new credential key (plans/07): after a credential node was removed or lost the setting. A credential node

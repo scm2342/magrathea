@@ -45,3 +45,34 @@ func TestSignEntitlements(t *testing.T) {
 		t.Errorf("the proof: %+v %v", p, err)
 	}
 }
+
+// TestNodeEntitlementRound (release 0.18, ADR-0052): after the gate, the version report brings the Nebula key of the
+// node into the state (a second report), and the round signs the entitlement of the node; its certificate has a
+// proof with the signature.
+func TestNodeEntitlementRound(t *testing.T) {
+	e := newEnv(t, 0)
+	ctx := context.Background()
+	e.srv.cfg.NebulaPub = make([]byte, 32)
+	e.srv.cfg.NebulaPub[0] = 7
+	if err := e.srv.ReportVersion(ctx, nil); err != nil { // opens the gate
+		t.Fatal(err)
+	}
+	if err := e.srv.ReportVersion(ctx, nil); err != nil { // the key, now behind the open gate
+		t.Fatal(err)
+	}
+	var stored []byte
+	if err := e.state.QueryRow(`SELECT nebula_pubkey FROM nodes WHERE id = ?`, e.net.NodeID).Scan(&stored); err != nil || len(stored) != 32 || stored[0] != 7 {
+		t.Fatalf("the key of the node: %x %v", stored, err)
+	}
+	if n, err := e.srv.SignEntitlements(ctx); err != nil || n != 1 {
+		t.Fatalf("the round: %d %v", n, err)
+	}
+	p, err := e.srv.proof(ctx, "node", e.net.NodeID)
+	if err != nil || len(p.Entitlements) != 1 {
+		t.Errorf("the proof of the node: %+v %v", p, err)
+	}
+	// No third report: the state has the key.
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+}

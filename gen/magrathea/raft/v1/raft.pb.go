@@ -7138,8 +7138,11 @@ type ReportNodeVersion struct {
 	// The share key of the node (X25519) for the credential key (plans/23), when the state has none (the first node
 	// of a network).
 	CredentialSharePubkey []byte `protobuf:"bytes,4,opt,name=credential_share_pubkey,json=credentialSharePubkey,proto3" json:"credential_share_pubkey,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// The Nebula key of the node (X25519, release 0.18, ADR-0052): the content of the entitlement of its certificate.
+	// The state machine keeps it behind the gate check/entitlements.
+	NebulaPubkey  []byte `protobuf:"bytes,5,opt,name=nebula_pubkey,json=nebulaPubkey,proto3" json:"nebula_pubkey,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ReportNodeVersion) Reset() {
@@ -7196,6 +7199,13 @@ func (x *ReportNodeVersion) GetFeatures() []string {
 func (x *ReportNodeVersion) GetCredentialSharePubkey() []byte {
 	if x != nil {
 		return x.CredentialSharePubkey
+	}
+	return nil
+}
+
+func (x *ReportNodeVersion) GetNebulaPubkey() []byte {
+	if x != nil {
+		return x.NebulaPubkey
 	}
 	return nil
 }
@@ -9096,12 +9106,13 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12+\n" +
 	"\x11credential_pubkey\x18\x02 \x01(\fR\x10credentialPubkey\x12\x1d\n" +
 	"\n" +
-	"sealed_key\x18\x03 \x01(\fR\tsealedKey\"\xa7\x01\n" +
+	"sealed_key\x18\x03 \x01(\fR\tsealedKey\"\xcc\x01\n" +
 	"\x11ReportNodeVersion\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12%\n" +
 	"\x0ebinary_version\x18\x02 \x01(\tR\rbinaryVersion\x12\x1a\n" +
 	"\bfeatures\x18\x03 \x03(\tR\bfeatures\x126\n" +
-	"\x17credential_share_pubkey\x18\x04 \x01(\fR\x15credentialSharePubkey\"\xd1\x01\n" +
+	"\x17credential_share_pubkey\x18\x04 \x01(\fR\x15credentialSharePubkey\x12#\n" +
+	"\rnebula_pubkey\x18\x05 \x01(\fR\fnebulaPubkey\"\xd1\x01\n" +
 	"\x13RotateCredentialKey\x12\x1d\n" +
 	"\n" +
 	"old_pubkey\x18\x01 \x01(\fR\toldPubkey\x12\x1d\n" +

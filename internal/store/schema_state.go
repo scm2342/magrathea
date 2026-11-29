@@ -744,6 +744,10 @@ var stateMigrations = []Migration{
 			PRIMARY KEY (subject_id, node_id)
 		) STRICT`,
 	)},
+	// Release 0.18 (ADR-0052): the Nebula key of each server node, for the entitlement of its certificate.
+	{Version: 34, Name: "node nebula keys", Up: execAll(
+		`ALTER TABLE nodes ADD COLUMN nebula_pubkey BLOB CHECK (nebula_pubkey IS NULL OR length(nebula_pubkey) = 32)`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

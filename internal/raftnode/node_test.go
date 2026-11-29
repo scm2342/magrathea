@@ -272,7 +272,7 @@ func enableUnknownCommand(t *testing.T, db *sql.DB) {
 	t.Helper()
 	for _, q := range []string{
 		`INSERT INTO networks (id, name, cidr4, cidr6, dns_zone, cert_version, created_ms) VALUES ('net_t', 't', '', '', '', 2, 0)`,
-		`INSERT INTO nodes VALUES ('nod_t', 'net_t', 'n1', 'voter', '', '', zeroblob(32), zeroblob(32), 1, 'active', 0, NULL, 0, 0)`,
+		`INSERT INTO nodes (id, network_id, name, role, ip4, ip6, api_pubkey, tls_spki_hash, credentials, state, created_ms, credential_share_pubkey, strict_outbound, relay) VALUES ('nod_t', 'net_t', 'n1', 'voter', '', '', zeroblob(32), zeroblob(32), 1, 'active', 0, NULL, 0, 0)`,
 		`INSERT INTO node_versions VALUES ('nod_t', '0.9.0', 'cmd/99/1', 1)`,
 	} {
 		if _, err := db.Exec(q); err != nil {
@@ -377,7 +377,7 @@ func TestRestoreOverState(t *testing.T) {
 	defer db.Close()
 	for _, q := range []string{
 		`INSERT INTO networks (id, name, cidr4, cidr6, dns_zone, cert_version, created_ms) VALUES ('net_t', 't', '', '', '', 2, 0)`,
-		`INSERT INTO nodes VALUES ('nod_t', 'net_t', 'n1', 'voter', '', '', zeroblob(32), zeroblob(32), 1, 'active', 0, NULL, 0, 0)`,
+		`INSERT INTO nodes (id, network_id, name, role, ip4, ip6, api_pubkey, tls_spki_hash, credentials, state, created_ms, credential_share_pubkey, strict_outbound, relay) VALUES ('nod_t', 'net_t', 'n1', 'voter', '', '', zeroblob(32), zeroblob(32), 1, 'active', 0, NULL, 0, 0)`,
 		`INSERT INTO users (id, network_id, login, display_name, kind, state, created_ms) VALUES ('usr_t', 'net_t', 'a', 'A', 'local', 'active', 0)`,
 		`INSERT INTO devices (id, network_id, name, owner_user_id, owner_profile_id, state, nebula_pubkey, signing_pubkey, signing_key_id, key_epoch, host_number, ip4, ip6, created_ms, suspended_with_owner) VALUES ('dev_t', 'net_t', 'd', 'usr_t', NULL, 'active', randomblob(32), randomblob(32), randomblob(16), 0, 16, '10.0.0.16', 'fd00::10', 0, 0)`,
 		`INSERT INTO ip_allocations VALUES ('net_t', 16, 'dev_t', NULL, NULL)`,

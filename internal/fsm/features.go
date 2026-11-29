@@ -331,6 +331,20 @@ func applyReportNodeVersion(ctx context.Context, a *apply) error {
 			return reject("features are not sorted or not unique")
 		}
 	}
+	// The Nebula key of the node (ADR-0052): the content of the entitlement of its certificate; behind the gate (an
+	// older node does not keep it).
+	if k := p.GetNebulaPubkey(); len(k) > 0 {
+		if on, err := gateOpen(ctx, a, featureEntitlements); err != nil {
+			return err
+		} else if on {
+			if len(k) != 32 {
+				return reject("Nebula key size")
+			}
+			if _, err := a.tx.ExecContext(ctx, `UPDATE nodes SET nebula_pubkey = ? WHERE id = ?`, k, p.GetNodeId()); err != nil {
+				return err
+			}
+		}
+	}
 	// The share key of the node (plans/23): a new key makes the old share useless.
 	if k := p.GetCredentialSharePubkey(); len(k) > 0 {
 		if len(k) != 32 {

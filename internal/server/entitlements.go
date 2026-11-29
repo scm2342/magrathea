@@ -40,8 +40,9 @@ func (s *Server) SignEntitlements(ctx context.Context) (int, error) {
 	if !voter || s.cfg.VoteSigner == nil {
 		return 0, nil
 	}
+	// The devices and the server nodes with their Nebula key (from their version report).
 	devices, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE state IN ('active', 'pending', 'quarantined')
-		ORDER BY id`)
+		UNION ALL SELECT id FROM nodes WHERE state = 'active' AND nebula_pubkey IS NOT NULL ORDER BY 1`)
 	if err != nil {
 		return 0, err
 	}
@@ -132,9 +133,6 @@ func (s *Server) proof(ctx context.Context, kind, subject string) (*pki.Proof, e
 			return nil, err
 		}
 		p := &pki.Proof{Kind: kind, SubjectID: subject, Manifests: chain.Signed(0)}
-		if kind == "node" { // the entitlements of the server nodes: a later step of 0.18
-			return p, nil
-		}
 		var voters int
 		for _, n := range chain.Current().GetNodes() {
 			if n.GetRole() == signv1.ManifestNode_ROLE_VOTER {

@@ -103,3 +103,34 @@ func TestEntitlementsSwitch(t *testing.T) {
 		t.Errorf("risk %v", r)
 	}
 }
+
+// TestNodeEntitlement (release 0.18, ADR-0052): the Nebula key of a node comes with its version report, behind the
+// gate; then the node has an entitlement (its ID as the name, its groups), and a voter can sign it.
+func TestNodeEntitlement(t *testing.T) {
+	n := newAdminNet(t)
+	ctx := t.Context()
+	node := n.nodeID()
+	key := make([]byte, 32)
+	key[0] = 9
+	report := func() []byte {
+		return n.report(n.f.node, node, &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.18.0", Features: Features(),
+			NebulaPubkey: key})
+	}
+	mustApply(t, n.apply(n.report(n.f.node, node, &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.17.0",
+		Features: []string{"op/1"}, NebulaPubkey: key})))
+	if e, err := statemodel.Entitlement(ctx, n.db, node); err != nil || e != nil {
+		t.Fatalf("before the gate: %v %v", e, err)
+	}
+	mustApply(t, n.apply(report())) // opens the gate
+	mustApply(t, n.apply(report()))
+	e, err := statemodel.Entitlement(ctx, n.db, node)
+	if err != nil || e == nil || e.GetName() != node || !e.GetOperational() || len(e.GetNetworks()) != 2 ||
+		e.GetNebulaPubkey()[0] != 9 {
+		t.Fatalf("the entitlement of the node: %v %v", e, err)
+	}
+	e.VoterId, e.TimeMs, e.ValidUntilMs = node, n.now, n.now+3600_000
+	mustApply(t, n.apply(n.entitlements(n.f.node, e)))
+	if _, sigs, err := EntitlementSignatures(ctx, n.db, node, time.UnixMilli(n.now)); err != nil || len(sigs) != 1 {
+		t.Fatalf("the signature of the node entitlement: %d %v", len(sigs), err)
+	}
+}

@@ -271,12 +271,17 @@ var Version = "dev"
 func (s *Server) ReportVersion(ctx context.Context, sharePub []byte) error {
 	features := fsm.Features()
 	var version, stored string
-	var storedShare []byte
+	var storedShare, storedNebula []byte
 	err := s.cfg.State.QueryRowContext(ctx, `SELECT coalesce(v.binary_version, ''), coalesce(v.features, ''),
-		n.credential_share_pubkey FROM nodes n LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.id = ?`,
-		s.cfg.NodeID).Scan(&version, &stored, &storedShare)
+		n.credential_share_pubkey, n.nebula_pubkey FROM nodes n LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.id = ?`,
+		s.cfg.NodeID).Scan(&version, &stored, &storedShare, &storedNebula)
+	// The Nebula key goes into the state after the gate (ADR-0052): until the state has it, the report comes again.
+	nebulaDone := len(s.cfg.NebulaPub) == 0 || bytes.Equal(storedNebula, s.cfg.NebulaPub)
+	if on, ferr := fsm.FeatureOn(ctx, s.cfg.State, "check/entitlements"); ferr != nil || !on {
+		nebulaDone = true
+	}
 	if err == nil && version == Version && stored == strings.Join(features, "\n") &&
-		(sharePub == nil || bytes.Equal(storedShare, sharePub)) {
+		(sharePub == nil || bytes.Equal(storedShare, sharePub)) && nebulaDone {
 		return nil
 	}
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -284,7 +289,7 @@ func (s *Server) ReportVersion(ctx context.Context, sharePub []byte) error {
 	}
 	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_REPORT_NODE_VERSION,
 		&raftv1.ReportNodeVersion{NodeId: s.cfg.NodeID, BinaryVersion: Version, Features: features,
-			CredentialSharePubkey: sharePub})
+			CredentialSharePubkey: sharePub, NebulaPubkey: s.cfg.NebulaPub})
 	if err != nil {
 		return err
 	}

@@ -12,7 +12,7 @@ func fixture(t *testing.T) *sql.DB {
 	db, _ := open(t, KindState)
 	k := func(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
 	must(t, db, `INSERT INTO networks (id, name, cidr4, cidr6, dns_zone, cert_version, created_ms) VALUES ('net_1', 'home', '10.87.0.0/16', 'fd00::/64', 'home.internal', 2, 1)`)
-	must(t, db, `INSERT INTO nodes VALUES ('nod_1', 'net_1', 'n1', 'voter', '10.87.0.1', 'fd00::1', ?, ?, 1, 'active', 1, NULL, 0, 0)`,
+	must(t, db, `INSERT INTO nodes (id, network_id, name, role, ip4, ip6, api_pubkey, tls_spki_hash, credentials, state, created_ms, credential_share_pubkey, strict_outbound, relay) VALUES ('nod_1', 'net_1', 'n1', 'voter', '10.87.0.1', 'fd00::1', ?, ?, 1, 'active', 1, NULL, 0, 0)`,
 		k(1), k(2))
 	must(t, db, `INSERT INTO users (id, network_id, login, display_name, email, kind, state, created_ms) VALUES ('usr_1', 'net_1', 'alice', 'Alice', NULL, 'local', 'active', 1)`)
 	must(t, db, `INSERT INTO profiles (id, network_id, name, outage_budget_ms, bootstrap_lifetime_ms, approval_mode, lighthouse, relay, gateway, key_rotation_ms, max_replica_staleness_ms, strict_outbound, enroll_without_quorum, created_ms, deleted_ms) VALUES ('prf_1', 'net_1', 'server', 1, 1, 'auto', 0, 0, 0, 0, 0, 0, 0, 1, NULL)`)

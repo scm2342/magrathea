@@ -60,6 +60,8 @@ type Config struct {
 	// NodeSigner and VoteSigner, when set, sign instead of NodeKey and VoteKey (the keys of internal/signer,
 	// ADR-0049); NodeKey then only gives the public key.
 	NodeSigner, VoteSigner sign.Signer
+	// NebulaPub is the Nebula key of this node (X25519): the version report sends it (ADR-0052).
+	NebulaPub []byte
 	// CAOverlap, when set, is L of the CA rotation (ADR-0047) instead of the largest lifetime: for tests only.
 	CAOverlap time.Duration
 	Logger    *slog.Logger  // default slog.Default
