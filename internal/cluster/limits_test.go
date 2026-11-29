@@ -17,11 +17,12 @@ func closedSoon(c net.Conn, d time.Duration) bool {
 }
 
 // TestSourceLimits (S-04 of the review of 2026-11-29): one source address has at most maxHandshakesPerSource TLS
-// handshakes in progress and at most maxConnsPerSource open connections; the next connection closes at once.
+// handshakes in progress; a further connection waits for a free slot (a burst of a client, or of many devices behind
+// one NAT, must not fail), and closes when none is free within handshakeWait.
 func TestSourceLimits(t *testing.T) {
-	defer func(h, c int) { maxHandshakesPerSource, maxConnsPerSource = h, c }(maxHandshakesPerSource, maxConnsPerSource)
-	maxHandshakesPerSource, maxConnsPerSource = 3, 5
-	_, _ = node(t, nil, "nod_1")
+	defer func(h, c int, w time.Duration) { maxHandshakesPerSource, maxConnsPerSource, handshakeWait = h, c, w }(
+		maxHandshakesPerSource, maxConnsPerSource, handshakeWait)
+	maxHandshakesPerSource, maxConnsPerSource, handshakeWait = 3, 50, 700*time.Millisecond
 	m, _ := node(t, staticPeers{}, "nod_x")
 	addr := m.http.addr.String()
 	dial := func() net.Conn {
@@ -38,19 +39,20 @@ func TestSourceLimits(t *testing.T) {
 		slow = append(slow, dial())
 	}
 	time.Sleep(200 * time.Millisecond)
-	for i, c := range slow {
-		if closedSoon(c, 100*time.Millisecond) {
-			t.Fatalf("handshake %d closed", i)
-		}
-	}
-	if !closedSoon(dial(), 2*time.Second) {
+	// A fourth one waits, and closes after handshakeWait without a free slot.
+	start := time.Now()
+	if !closedSoon(dial(), 3*time.Second) {
 		t.Fatal("a fourth handshake in progress of the same source is not refused")
 	}
-	// After the end of a handshake (here: the connection closes), a new one is possible.
-	slow[0].Close()
+	if d := time.Since(start); d < 500*time.Millisecond {
+		t.Errorf("the fourth connection closed after %v, want after it waited for a slot", d)
+	}
+	// A fifth one gets the slot that becomes free while it waits.
+	fifth := dial()
 	time.Sleep(200 * time.Millisecond)
-	if closedSoon(dial(), 300*time.Millisecond) {
-		t.Fatal("a handshake after a free slot is refused")
+	slow[0].Close()
+	if closedSoon(fifth, time.Second) {
+		t.Fatal("a connection that waits gets no free slot")
 	}
 }
 

@@ -227,7 +227,9 @@ Release 0.17.1 (a patch on the branch `release-0.17`; each fix on `main` first):
 - [x] S-04: no limit on connections and long-polls. Fix (defaults decided by the agent; many devices can be behind
   one NAT, for example phones: the app reaches the nodes on their public endpoints): on the listener of the API and
   the cluster (one port), at most 256 open connections and 16 TLS handshakes in progress of one source address, and
-  1024 handshakes in progress of all sources (`internal/cluster`); at most 2 parallel `WatchConfig` long-polls of one
+  1024 handshakes in progress of all sources (`internal/cluster`; a connection waits up to 10 s for a free handshake
+  slot: the first version closed it at once, and the check of the branch found that a burst of one client, and the
+  connections of three nodes on one address, failed); at most 2 parallel `WatchConfig` long-polls of one
   device (a third one ends the oldest with an answer without a configuration); `GetNetworkManifests` with its own
   rate limit for each source (60 at once, then one each second; more than the enrollment: after a restore, the
   devices behind one NAT ask for it). Done, with the tests TestSourceLimits, TestSourceConnLimit,
