@@ -292,3 +292,20 @@ Technical defaults (decided by the agent, 2026-11-29):
   app has the device side ("This device", "Debug mode": 1, 4 or 24 hours, the scopes, MCP; off; the newest queries)
   through the Go core (`Debug`, `SetDebug`, `SetDebugMCPAlways`); the agent of Android exports no metrics, so a
   query of the scope metrics gets a refusal of the device.
+
+## Release 0.17: the Android admin functions (question 134)
+
+Technical defaults (decided by the agent, 2026-11-29):
+
+- The screen "Admin" of the app (a button on "This device"): "Add a device" (a single-use token of the own user,
+  valid 24 hours; its QR code with zxing, error correction M, and the `MGJ1:` text), "Devices that wait" (pending,
+  quarantined and auto-restricted devices: approve or promote, reject, with the verification code), and "Proposed
+  change sets" (the operations, the review, approve or reject). The policy and the other admin functions stay in the
+  web GUI, the TUI and the CLI.
+- The Go core has the functions: `Devices`, `Proposals`, `ReviewDevice`, `ReviewAddDevice`, `ReviewDecision` and
+  `Confirm`. A review asks the server node for the effects and keeps the prepared change for 10 minutes; `Confirm`
+  signs and submits it once. The step-up rule is the rule of the TUI: risk medium and higher without a valid
+  step-up, or each change set with `auth.step_up.each_change`; then the app asks for the password and the TOTP code
+  (passkeys on Android come with Phase 7, question 139). The author rejects the own proposal without a step-up.
+- Tests: the Go test of the core ("add device" with its review and its join text, the lists, a confirmation
+  without a review); the screen on a phone is not tested yet.

@@ -37,7 +37,12 @@ Android 13 (API 33) or later, and all server nodes on release 0.10 or later.
   the new release of the app before that date, else the phone gets no new certificate after it (refer to
   [Daily use](daily-use.md#the-status-of-your-device)).
 - **Account**: the first credentials of the user (password and TOTP, and the recovery codes), the login, the
-  logout. The phone needs a login only for the credentials; the admin functions are in the CLI, the TUI and MCP.
+  logout. The phone needs a login for the credentials and the admin functions.
+- **Admin** (release 0.17): "Add a device" makes a token for one new device of yours, valid 24 hours, and shows its
+  QR code; "Devices that wait" approves (or promotes an auto-restricted device) or rejects a device, with its
+  verification code; "Proposed change sets" approves or rejects a proposal. Each change shows the review of the
+  server node first; risk medium and higher needs your password and the TOTP code (a step-up). The other admin
+  functions (for example the policy) are in the web GUI, the TUI and the CLI.
 
 ## How it works
 
@@ -53,5 +58,6 @@ Android 13 (API 33) or later, and all server nodes on release 0.10 or later.
 
 The emulator test `android-emulator` covers the join, the tunnel, the operational certificate and a name of the
 zone. The Go tests cover the key rotation with a P-256 key, and the Keystore keys, the DNS, the settings and the
-account of the core against a server node, and the debug mode of the core (on, off, the MCP consent). The scan of
-a QR code, the renewal, the account, the settings and the debug mode in the app on a phone are not tested yet.
+account of the core against a server node, the debug mode of the core (on, off, the MCP consent), and the admin
+functions of the core ("add device" with its review, the lists). The scan of a QR code, the renewal, the account,
+the settings, the debug mode and the admin screen in the app on a phone are not tested yet.

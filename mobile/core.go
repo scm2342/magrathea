@@ -46,6 +46,7 @@ type Core struct {
 	totpSeed []byte // NewTOTP, until SetCredentials
 	// factory makes the device of a TUN file descriptor (tests: a device without a kernel TUN).
 	factory func(fd int) overlay.DeviceFactory
+	change  pendingChange // the change of the last review of the admin functions (release 0.17)
 }
 
 // NewCore returns the core for the directory.

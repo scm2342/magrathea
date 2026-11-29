@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
                         !enrolled -> JoinScreen(app, shared) { enrolled = true }
                         screen == "settings" -> SettingsScreen(app) { screen = "device" }
                         screen == "account" -> AccountScreen(app) { screen = "device" }
+                        screen == "admin" -> AdminScreen(app) { screen = "device" }
                         else -> DeviceScreen(app) { screen = it }
                     }
                 }
@@ -200,6 +201,9 @@ fun DeviceScreen(app: MagratheaApp, open: (String) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { open("settings") }) { Text("Settings") }
             OutlinedButton(onClick = { open("account") }) { Text("Account") }
+            OutlinedButton(onClick = { open("admin") }) { Text("Admin") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!running) {
                 Button(onClick = {
                     val i = VpnService.prepare(context)

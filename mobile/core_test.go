@@ -250,6 +250,27 @@ func TestCore(t *testing.T) {
 	if who, err = c.WhoAmI(); err != nil || !strings.Contains(who, `"session":`) {
 		t.Fatalf("whoami after the login %s: %v", who, err)
 	}
+	// The admin functions (release 0.17, question 134): the devices, the proposals, "add device" with its review.
+	if dj, err := c.Devices(); err != nil || !strings.Contains(dj, `"name":"phone"`) || !strings.Contains(dj, `"state":"active"`) {
+		t.Fatalf("devices %s: %v", dj, err)
+	}
+	if pj, err := c.Proposals(); err != nil || pj != `{"proposals":[]}` {
+		t.Fatalf("proposals %s: %v", pj, err)
+	}
+	if _, err := c.Confirm("", ""); err == nil {
+		t.Fatal("a confirmation without a review")
+	}
+	rj, err := c.ReviewAddDevice()
+	if err != nil || !strings.Contains(rj, `"title":"Add a device"`) || !strings.Contains(rj, "active at once") {
+		t.Fatalf("review add device %s: %v", rj, err)
+	}
+	res, err := c.Confirm("", "")
+	if err != nil || !strings.Contains(res, `"join_text":"MGJ1:`) || !strings.Contains(res, `"mode":"auto"`) {
+		t.Fatalf("add device %s: %v", res, err)
+	}
+	if _, err := c.Confirm("", ""); err == nil {
+		t.Fatal("a second confirmation of the same review")
+	}
 	if err := c.Logout(); err != nil {
 		t.Fatal(err)
 	}
