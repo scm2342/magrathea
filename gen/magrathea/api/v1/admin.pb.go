@@ -338,9 +338,10 @@ type Device struct {
 	// A device with a plain Nebula (plans/25): no agent, long-lived certificates. 0: not unmanaged.
 	UnmanagedLifetimeMs int64 `protobuf:"varint,12,opt,name=unmanaged_lifetime_ms,json=unmanagedLifetimeMs,proto3" json:"unmanaged_lifetime_ms,omitempty"`
 	// A server node (plan 26, ADR-0037): a host of the network, not a device (ListDevicesRequest.include_nodes).
-	ServerNode    bool `protobuf:"varint,13,opt,name=server_node,json=serverNode,proto3" json:"server_node,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ServerNode        bool  `protobuf:"varint,13,opt,name=server_node,json=serverNode,proto3" json:"server_node,omitempty"`
+	RestrictedUntilMs int64 `protobuf:"varint,14,opt,name=restricted_until_ms,json=restrictedUntilMs,proto3" json:"restricted_until_ms,omitempty"` // auto-restricted (release 0.17, plans/29): the end of the restriction; 0: none
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Device) Reset() {
@@ -462,6 +463,13 @@ func (x *Device) GetServerNode() bool {
 		return x.ServerNode
 	}
 	return false
+}
+
+func (x *Device) GetRestrictedUntilMs() int64 {
+	if x != nil {
+		return x.RestrictedUntilMs
+	}
+	return 0
 }
 
 type ListDevicesRequest struct {
@@ -3352,8 +3360,13 @@ type ListNodesResponse struct {
 	IssueAnomalies         []string `protobuf:"bytes,12,rep,name=issue_anomalies,json=issueAnomalies,proto3" json:"issue_anomalies,omitempty"`
 	NodeRouting            bool     `protobuf:"varint,13,opt,name=node_routing,json=nodeRouting,proto3" json:"node_routing,omitempty"`                                      // the gate: server nodes can be gateways and exit nodes (plan 27, ADR-0038)
 	UnmanagedMaxLifetimeMs int64    `protobuf:"varint,14,opt,name=unmanaged_max_lifetime_ms,json=unmanagedMaxLifetimeMs,proto3" json:"unmanaged_max_lifetime_ms,omitempty"` // the gate of the unmanaged devices (plans/25); 0: off
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// The lifecycle of new devices (release 0.17, plans/29): the period of auto-restricted, the pending expiry, and
+	// whether users without a role can use auto-restricted.
+	RestrictedMs       int64 `protobuf:"varint,15,opt,name=restricted_ms,json=restrictedMs,proto3" json:"restricted_ms,omitempty"`
+	PendingExpiryMs    int64 `protobuf:"varint,16,opt,name=pending_expiry_ms,json=pendingExpiryMs,proto3" json:"pending_expiry_ms,omitempty"`
+	RestrictedForUsers bool  `protobuf:"varint,17,opt,name=restricted_for_users,json=restrictedForUsers,proto3" json:"restricted_for_users,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ListNodesResponse) Reset() {
@@ -3482,6 +3495,27 @@ func (x *ListNodesResponse) GetUnmanagedMaxLifetimeMs() int64 {
 		return x.UnmanagedMaxLifetimeMs
 	}
 	return 0
+}
+
+func (x *ListNodesResponse) GetRestrictedMs() int64 {
+	if x != nil {
+		return x.RestrictedMs
+	}
+	return 0
+}
+
+func (x *ListNodesResponse) GetPendingExpiryMs() int64 {
+	if x != nil {
+		return x.PendingExpiryMs
+	}
+	return 0
+}
+
+func (x *ListNodesResponse) GetRestrictedForUsers() bool {
+	if x != nil {
+		return x.RestrictedForUsers
+	}
+	return false
 }
 
 type VoterRecommendation struct {
@@ -3841,7 +3875,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x1aMakeJoinDescriptorResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
 	"\x04link\x18\x02 \x01(\tR\x04link\x12$\n" +
-	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xc7\x03\n" +
+	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xf7\x03\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -3857,7 +3891,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x13posture_reported_ms\x18\v \x01(\x03R\x11postureReportedMs\x122\n" +
 	"\x15unmanaged_lifetime_ms\x18\f \x01(\x03R\x13unmanagedLifetimeMs\x12\x1f\n" +
 	"\vserver_node\x18\r \x01(\bR\n" +
-	"serverNode\"\xc0\x01\n" +
+	"serverNode\x12.\n" +
+	"\x13restricted_until_ms\x18\x0e \x01(\x03R\x11restrictedUntilMs\"\xc0\x01\n" +
 	"\x12ListDevicesRequest\x123\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1d.magrathea.api.v1.DeviceStateR\x05state\x12\x14\n" +
 	"\x05owner\x18\x02 \x01(\tR\x05owner\x12\x1d\n" +
@@ -4087,7 +4122,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x06Canary\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\"\x12\n" +
-	"\x10ListNodesRequest\"\xf4\x04\n" +
+	"\x10ListNodesRequest\"\xf7\x05\n" +
 	"\x11ListNodesResponse\x122\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x1c.magrathea.api.v1.ServerNodeR\x05nodes\x12)\n" +
 	"\x10manifest_version\x18\x02 \x01(\x04R\x0fmanifestVersion\x12!\n" +
@@ -4104,7 +4139,10 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\fstaleness_ms\x18\v \x01(\x03R\vstalenessMs\x12'\n" +
 	"\x0fissue_anomalies\x18\f \x03(\tR\x0eissueAnomalies\x12!\n" +
 	"\fnode_routing\x18\r \x01(\bR\vnodeRouting\x129\n" +
-	"\x19unmanaged_max_lifetime_ms\x18\x0e \x01(\x03R\x16unmanagedMaxLifetimeMs\"G\n" +
+	"\x19unmanaged_max_lifetime_ms\x18\x0e \x01(\x03R\x16unmanagedMaxLifetimeMs\x12#\n" +
+	"\rrestricted_ms\x18\x0f \x01(\x03R\frestrictedMs\x12*\n" +
+	"\x11pending_expiry_ms\x18\x10 \x01(\x03R\x0fpendingExpiryMs\x120\n" +
+	"\x14restricted_for_users\x18\x11 \x01(\bR\x12restrictedForUsers\"G\n" +
 	"\x13VoterRecommendation\x12\x18\n" +
 	"\apromote\x18\x01 \x01(\tR\apromote\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x15\n" +

@@ -205,7 +205,9 @@ Technical defaults (decided by the agent, 2026-11-29):
   time of the join plus the restricted period, migration 30). Its operational certificate has only the group
   `mg:new-device`: not `mg:member`, not the groups of the owner or the profile, not `u:<owner>`. Thus `any` in the
   policy (the group `mg:member`) does not select it, as source or as destination. The compiler gives each server
-  node an inbound rule for `mg:new-device` at the API port (as for `mg:member` and `mg:bootstrap`), and the device
+  node an inbound rule for `mg:new-device` at the API port (as for `mg:member` and `mg:bootstrap`) while the gate
+  is open (the ratchet records it), also without a restricted device: a promoted device renews with its restricted
+  certificate (the VM test found it; before the gate, all nodes compile the same configuration), and the device
   gets its zone view for the overlay DNS (the stub resolver on the device answers it: no firewall rule). The
   policy can select the device with `group:mg:new-device`, for example to an exit node; no other `mg:` group is
   possible in the policy.

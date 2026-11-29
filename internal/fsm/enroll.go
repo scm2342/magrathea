@@ -85,6 +85,20 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 		return reject("token %s has no uses left", tokID)
 	}
 	state, ok := deviceStateOf[mode]
+	var restrictedUntil any // NULL: not restricted
+	if mode == "auto-restricted" {
+		// Release 0.17 (plans/29): active with only the group mg:new-device, until the end of the period.
+		if on, err := gateOpen(ctx, a, featureAutoRestricted); err != nil {
+			return err
+		} else if !on {
+			return reject("approval mode auto-restricted: not all server nodes have release 0.17")
+		}
+		l, err := loadLifecycle(ctx, a.tx, net.id)
+		if err != nil {
+			return err
+		}
+		state, ok, restrictedUntil = "active", true, now+l.restrictedMs
+	}
 	if !ok {
 		return reject("approval mode %q is not supported by EnrollDevice version 1", mode)
 	}
@@ -207,9 +221,11 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 
 	// Writes. The device row comes first: the allocation refers to it.
 	keyID := sign.DeviceKey(p.GetSigningPubkey()).ID()
-	if _, err := a.tx.ExecContext(ctx, `INSERT INTO devices VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0)`,
+	if _, err := a.tx.ExecContext(ctx, `INSERT INTO devices (id, network_id, name, owner_user_id, owner_profile_id,
+		state, nebula_pubkey, signing_pubkey, signing_key_id, key_epoch, host_number, ip4, ip6, created_ms,
+		suspended_with_owner, restricted_until_ms, state_since_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, ?, ?)`,
 		p.GetDeviceId(), net.id, name, userID, profileID, state, p.GetNebulaPubkey(), p.GetSigningPubkey(),
-		keyID[:], host, ip4.String(), ip6.String(), now); err != nil {
+		keyID[:], host, ip4.String(), ip6.String(), now, restrictedUntil, now); err != nil {
 		return err
 	}
 	// The address of a replaced device is free in its reuse time: its certificates are on the blocklist.

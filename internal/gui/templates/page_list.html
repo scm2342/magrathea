@@ -24,6 +24,7 @@
     <form method="post" action="{{base}}/devices/{{.ID}}/approve"><button type="submit">Approve</button></form>
     <form method="post" action="{{base}}/devices/{{.ID}}/reject"><button type="submit" class="secondary">Reject</button></form>
     {{end}}
+    {{if .Restricted}}<form method="post" action="{{base}}/devices/{{.ID}}/approve"><button type="submit">Promote (end the restriction)</button></form>{{end}}
     {{if ne .State "revoked"}}<form method="post" action="{{base}}/devices/{{.ID}}/revoke"><button type="submit" class="danger">Revoke</button></form>{{end}}
     <form method="post" action="{{base}}/devices/{{.ID}}/rename" class="inline"><label>New name <input name="name" value="{{.Value}}" required></label><button type="submit">Rename</button></form>
   {{else if eq .Kind "node"}}
@@ -151,7 +152,7 @@
 <form method="post" action="{{base}}/tokens" class="panel">
   <label>For <select name="kind"><option>profile</option><option>user</option></select></label>
   <label>Profile or user (login) <input name="target" list="targets"></label>
-  <label>Mode <select name="mode"><option>auto</option><option>holding</option><option>approval</option></select></label>
+  <label>Mode <select name="mode"><option>auto</option><option>auto-restricted</option><option>holding</option><option>approval</option></select></label>
   <label>Uses (0: no limit) <input name="uses" value="1" inputmode="numeric"></label>
   <label>Valid (for example 24h or 7d) <input name="valid" value="24h"></label>
   <label>Fixed IPv4 address (only single-use; empty: the next free one) <input name="ip4"></label>

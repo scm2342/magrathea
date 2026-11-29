@@ -92,6 +92,11 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 			return nil, err
 		}
 		dev.OperationalNotAfterMs = notAfter.Int64
+		var until sql.NullInt64 // auto-restricted (release 0.17)
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT restricted_until_ms FROM devices WHERE id = ?`, id).Scan(&until); err != nil {
+			return nil, err
+		}
+		dev.RestrictedUntilMs = until.Int64
 		var custom sql.NullBool
 		var reported sql.NullInt64
 		if err := s.cfg.State.QueryRowContext(ctx, `SELECT custom_settings, reported_ms FROM device_postures WHERE device_id = ?`,

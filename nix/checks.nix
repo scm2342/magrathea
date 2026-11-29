@@ -281,6 +281,13 @@
             oldMagrathea = inputs'.magrathea-v0_16_0.packages.magrathea;
           }
         );
+        # Release 0.17 (plans/29): the mode auto-restricted and the promotion.
+        auto-restricted = pkgs.testers.runNixOSTest (
+          import ./tests/auto-restricted.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.16 (question 175): a token address in the IP pool lease of a node, in a /24.
         token-address = pkgs.testers.runNixOSTest (
           import ./tests/token-address.nix {

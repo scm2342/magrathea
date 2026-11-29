@@ -280,8 +280,11 @@ func (c *Client) PrepareAddDevice(ctx context.Context, valid time.Duration) (*Ne
 		return nil, err
 	}
 	mode := "approval"
-	if slices.Contains(who.GetRoles(), "owner") || slices.Contains(who.GetRoles(), "admin") {
+	switch {
+	case slices.Contains(who.GetRoles(), "owner") || slices.Contains(who.GetRoles(), "admin"):
 		mode = "auto"
+	case who.GetRestrictedForUsers(): // release 0.17 (question 145): restricted until an approver promotes it
+		mode = "auto-restricted"
 	}
 	value, err := joindesc.NewToken(rand.Reader)
 	if err != nil {

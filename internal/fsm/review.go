@@ -267,7 +267,7 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			*raftv1.Operation_SetNodeEndpoints, *raftv1.Operation_EnableDeviceFeature,
 			*raftv1.Operation_SetRoot:
 			r = RiskCritical // AddNode: the CA of the new node can sign any certificate (question 95)
-		case *raftv1.Operation_SetDeviceFeatureSettings, *raftv1.Operation_HoldDeviceFeature:
+		case *raftv1.Operation_SetDeviceFeatureSettings, *raftv1.Operation_HoldDeviceFeature, *raftv1.Operation_SetDeviceLifecycle:
 			r = RiskHigh // the date when old devices drop out (question 174)
 		case *raftv1.Operation_SetVoterSettings, *raftv1.Operation_SetReplicaStaleness, *raftv1.Operation_SetTelemetryExport,
 			*raftv1.Operation_PutRoute, *raftv1.Operation_DeleteRoute, *raftv1.Operation_PutExitNode,

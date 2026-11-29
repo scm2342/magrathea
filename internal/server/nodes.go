@@ -148,8 +148,9 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 // voterInfo adds the voter management, the warnings and the recommendation to resp (plans/23, questions 96, 98).
 func (s *Server) voterInfo(ctx context.Context, resp *apiv1.ListNodesResponse) error {
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT voter_management, voter_target, max_replica_staleness_ms, node_routing,
-			unmanaged_max_lifetime_ms FROM networks`).Scan(&resp.VoterManagement, &resp.VoterTarget,
-		&resp.MaxReplicaStalenessMs, &resp.NodeRouting, &resp.UnmanagedMaxLifetimeMs); err != nil {
+			unmanaged_max_lifetime_ms, restricted_ms, pending_expiry_ms, restricted_for_users FROM networks`).Scan(
+		&resp.VoterManagement, &resp.VoterTarget, &resp.MaxReplicaStalenessMs, &resp.NodeRouting,
+		&resp.UnmanagedMaxLifetimeMs, &resp.RestrictedMs, &resp.PendingExpiryMs, &resp.RestrictedForUsers); err != nil {
 		return err
 	}
 	resp.StalenessMs = s.staleness().Milliseconds()

@@ -197,6 +197,15 @@ func TestCLIFlow(t *testing.T) {
 		"not a device feature") {
 		t.Errorf("hold of an unknown feature: %s", errOut)
 	}
+	// The lifecycle of new devices (release 0.17): the settings; a token in the mode auto-restricted.
+	if out := adm("device", "settings"); !strings.Contains(out, "auto-restricted: 168h0m0s; pending expiry: 720h0m0s; restricted for users: off") {
+		t.Errorf("device settings:\n%s", out)
+	}
+	adm("device", "settings", "-restricted", "3d", "-restricted-for-users", "on")
+	if out := adm("device", "settings"); !strings.Contains(out, "auto-restricted: 72h0m0s; pending expiry: 720h0m0s; restricted for users: on") {
+		t.Errorf("device settings after the change:\n%s", out)
+	}
+	adm("token", "create", "-user", "alice", "-mode", "auto-restricted")
 	// A relay (ADR-0051).
 	adm("node", "relay", "n1", "on")
 	if out := adm("node", "list"); !strings.Contains(out, "  relay") {

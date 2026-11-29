@@ -525,8 +525,8 @@ func (s *Server) profilePut(w http.ResponseWriter, r *http.Request) {
 	case err1 != nil || err2 != nil || err3 != nil:
 		redirect(w, r, back, "The durations are for example 24h, 90m or 30d; nothing changed.")
 		return
-	case mode != "auto" && mode != "holding" && mode != "approval":
-		redirect(w, r, back, "The mode is auto, holding or approval; nothing changed.")
+	case mode != "auto" && mode != "auto-restricted" && mode != "holding" && mode != "approval":
+		redirect(w, r, back, "The mode is auto, auto-restricted, holding or approval; nothing changed.")
 		return
 	}
 	var profiles []*apiv1.Profile
@@ -591,8 +591,8 @@ func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 	case err != nil || valid <= 0:
 		redirect(w, r, back, "The validity is for example 24h or 7d; nothing changed.")
 		return
-	case mode != "auto" && mode != "holding" && mode != "approval":
-		redirect(w, r, back, "The mode is auto, holding or approval; nothing changed.")
+	case mode != "auto" && mode != "auto-restricted" && mode != "holding" && mode != "approval":
+		redirect(w, r, back, "The mode is auto, auto-restricted, holding or approval; nothing changed.")
 		return
 	case replace == "" && kind != "profile" && kind != "user", replace == "" && target == "":
 		redirect(w, r, back, "A token is for a profile or a user (or it replaces a device); nothing changed.")
@@ -697,6 +697,8 @@ func (s *Server) changeJoin(w http.ResponseWriter, r *http.Request, back, title,
 		}
 		res.joinText, res.mode = text, mode
 		res.joinNote = title + ". " + map[string]string{"auto": "A new device is active at once.",
+			"auto-restricted": "A new device is active at once, but restricted (only the API and the overlay DNS, and " +
+				"the rules for group:mg:new-device) until an approver promotes it.",
 			"holding":  "A new device waits in the state quarantined until an admin approves it.",
 			"approval": "A new device waits until an admin approves it."}[mode]
 		res.notice = ""

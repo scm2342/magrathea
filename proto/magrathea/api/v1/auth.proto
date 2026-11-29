@@ -117,4 +117,7 @@ message WhoAmIResponse {
   // The setting webauthn is possible and not set: each owner and admin has a passkey (question 133).
   bool recommend_passkey_step_up = 11;
   bool step_up_each_change = 12; // auth.step_up.each_change (question 141): each change set needs a step-up for it
+  // devices.restricted_for_users (release 0.17, question 145): "add device" of a user without a role makes an
+  // auto-restricted device instead of approval.
+  bool restricted_for_users = 13;
 }

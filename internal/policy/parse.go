@@ -230,7 +230,7 @@ func parseSelector(s string, destination bool) (Selector, error) {
 	default:
 		return Selector{}, fmt.Errorf("selector %q: unknown kind %q", s, kind)
 	}
-	if !label.MatchString(name) {
+	if !label.MatchString(name) && !(kind == KindGroup && name == GroupNewDevice) {
 		return Selector{}, fmt.Errorf("selector %q: %q is not a DNS label", s, name)
 	}
 	return Selector{Kind: kind, Name: name}, nil

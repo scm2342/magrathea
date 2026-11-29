@@ -122,6 +122,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.holdDeviceFeature(ctx, o.HoldDeviceFeature)
 	case *raftv1.Operation_EnableDeviceFeature:
 		return c.enableDeviceFeature(ctx, o.EnableDeviceFeature)
+	case *raftv1.Operation_SetDeviceLifecycle:
+		return c.setDeviceLifecycle(ctx, o.SetDeviceLifecycle)
 	case *raftv1.Operation_SetNodeRouting:
 		return c.setNodeRouting(ctx, o.SetNodeRouting)
 	case *raftv1.Operation_SetAuthMethods:
@@ -472,11 +474,27 @@ func (c *changeSet) createToken(ctx context.Context, o *raftv1.CreateToken) erro
 		o = proto.Clone(o).(*raftv1.CreateToken)
 		o.Kind, o.UserId, o.ProfileId = replaced.kind, replaced.user, replaced.profile
 	}
-	// Without the role owner or admin: "add device" for the own user (question 85). An admin approves the device.
-	if c.require(rolesAdmin, "CreateToken") != nil && (o.GetKind() != "user" || o.GetUserId() != c.author ||
-		o.GetMaxUses() != 1 || o.GetApprovalMode() != "approval") {
-		return reject("CreateToken without the role owner or admin: only a single-use token for the own user in " +
-			"the mode approval")
+	// auto-restricted (release 0.17, question 145): behind its gate.
+	restricted := o.GetApprovalMode() == "auto-restricted"
+	if restricted {
+		if on, err := gateOpen(ctx, c.apply, featureAutoRestricted); err != nil {
+			return err
+		} else if !on {
+			return reject("approval mode auto-restricted: not all server nodes have release 0.17")
+		}
+	}
+	// Without the role owner or admin: "add device" for the own user (question 85). An admin approves the device;
+	// with devices.restricted_for_users, the device can be auto-restricted instead (question 145).
+	if c.require(rolesAdmin, "CreateToken") != nil {
+		forUsers, err := RestrictedForUsers(ctx, c.tx)
+		if err != nil {
+			return err
+		}
+		if o.GetKind() != "user" || o.GetUserId() != c.author || o.GetMaxUses() != 1 ||
+			(o.GetApprovalMode() != "approval" && !(restricted && forUsers)) {
+			return reject("CreateToken without the role owner or admin: only a single-use token for the own user in " +
+				"the mode approval (or auto-restricted, when the network permits it)")
+		}
 	}
 	switch {
 	case !ids.Valid(ids.Token, o.GetId()):
@@ -486,7 +504,7 @@ func (c *changeSet) createToken(ctx context.Context, o *raftv1.CreateToken) erro
 	case o.GetExpiresMs() <= c.now:
 		return reject("token expires before time_ms")
 	}
-	if _, ok := deviceStateOf[o.GetApprovalMode()]; !ok {
+	if _, ok := deviceStateOf[o.GetApprovalMode()]; !ok && !restricted {
 		return reject("approval mode %q is not supported for tokens in this version", o.GetApprovalMode())
 	}
 	var userID, profileID any
@@ -577,8 +595,17 @@ func (c *changeSet) approveDevice(ctx context.Context, o *raftv1.ApproveDevice) 
 	if err != nil {
 		return err
 	}
+	until, err := restrictedUntil(ctx, c.tx, o.GetDeviceId())
+	if err != nil {
+		return err
+	}
+	if state == "active" && until > 0 && o.GetProfileId() == "" && len(o.GetGroupIds()) == 0 {
+		// The promotion of an auto-restricted device (plans/29): it gets the groups of its owner or profile.
+		return c.exec(ctx, `UPDATE devices SET restricted_until_ms = NULL, state_since_ms = ? WHERE id = ?`, c.now,
+			o.GetDeviceId())
+	}
 	if state != "pending" && state != "quarantined" {
-		return reject("device %s is %s, not pending or quarantined", o.GetDeviceId(), state)
+		return reject("device %s is %s, not pending, quarantined or restricted", o.GetDeviceId(), state)
 	}
 	if dis, err := c.ownerDisabled(ctx, o.GetDeviceId()); err != nil {
 		return err
@@ -599,7 +626,8 @@ func (c *changeSet) approveDevice(ctx context.Context, o *raftv1.ApproveDevice) 
 			return err
 		}
 	}
-	return c.exec(ctx, `UPDATE devices SET state = 'active' WHERE id = ?`, o.GetDeviceId())
+	return c.exec(ctx, `UPDATE devices SET state = 'active', restricted_until_ms = NULL, state_since_ms = ? WHERE id = ?`,
+		c.now, o.GetDeviceId())
 }
 
 func (c *changeSet) setDeviceGroups(ctx context.Context, o *raftv1.SetDeviceGroups) error {
@@ -695,7 +723,8 @@ func (c *changeSet) setDeviceState(ctx context.Context, o *raftv1.SetDeviceState
 		}
 	}
 	// An explicit change of the admin: the device no longer follows the state of its owner.
-	if err := c.exec(ctx, `UPDATE devices SET state = ?, suspended_with_owner = 0 WHERE id = ?`, to, o.GetDeviceId()); err != nil {
+	if err := c.exec(ctx, `UPDATE devices SET state = ?, suspended_with_owner = 0, state_since_ms = ? WHERE id = ?`, to,
+		c.now, o.GetDeviceId()); err != nil {
 		return err
 	}
 	if to != "revoked" {

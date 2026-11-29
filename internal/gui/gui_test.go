@@ -49,6 +49,7 @@ type fake struct {
 	recommend    bool
 	offlineRoot  bool // the network has an offline root (Advanced)
 	unmanaged    bool // Hosts has the unmanaged device router
+	restricted   bool // the laptop is auto-restricted
 }
 
 func (f *fake) record(s string) {
@@ -484,6 +485,9 @@ func (f *fake) Hosts(context.Context) ([]*apiv1.Device, error) {
 			Groups: []string{"dev"}},
 		{Id: "nod_n1", Name: "n1", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, ServerNode: true, Groups: []string{"mg:node", "db"},
 			OperationalNotAfterMs: f.now().Add(2 * time.Hour).UnixMilli()},
+	}
+	if f.restricted {
+		hosts[0].RestrictedUntilMs = f.now().Add(72 * time.Hour).UnixMilli()
 	}
 	if f.unmanaged {
 		hosts = append(hosts, &apiv1.Device{Id: "dev_router", Name: "router", Owner: "alice",

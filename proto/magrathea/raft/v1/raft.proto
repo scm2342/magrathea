@@ -57,6 +57,7 @@ enum CommandType {
   COMMAND_TYPE_CHECKPOINT = 31; // release 0.14 (ADR-0046): a node asks for a checkpoint of the state (a backup)
   COMMAND_TYPE_DEVICE_FEATURE_STEP = 32; // release 0.16 (plans/23, question 174): the phases of the device features
   COMMAND_TYPE_RELEASE_LEASE_HOST = 33; // release 0.16 (plans/07, question 175): a node gives back leased addresses
+  COMMAND_TYPE_DEVICE_EXPIRY_STEP = 34; // release 0.17 (plans/29, question 136): restricted and pending devices end
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -176,6 +177,7 @@ message Operation {
     SetDeviceFeatureSettings set_device_feature_settings = 50; // release 0.16 (question 174): the quota and the grace
     HoldDeviceFeature hold_device_feature = 51; // release 0.16 (question 174): hold a device feature in its phase
     EnableDeviceFeature enable_device_feature = 52; // release 0.16 (question 174): enable a device feature at once
+    SetDeviceLifecycle set_device_lifecycle = 53; // release 0.17 (plans/29): auto-restricted and the pending expiry
   }
 }
 
@@ -477,6 +479,21 @@ message DeviceFeatureStep {
 message ReleaseLeaseHost {
   repeated uint32 released = 1;
   repeated uint32 refused = 2;
+}
+
+// The lifecycle of new devices (plans/29, questions 136, 145; high): the period of auto-restricted, the expiry of
+// pending and quarantined devices, and whether users without a role can use auto-restricted for their own devices.
+message SetDeviceLifecycle {
+  int64 restricted_ms = 1; // 1 hour to 90 days
+  int64 pending_expiry_ms = 2; // at least 1 day
+  bool restricted_for_users = 3;
+}
+
+// DeviceExpiryStep (node-signed, the leader each hour, plans/29): with the time of the freshness statement of the
+// voters, a restricted device after its period becomes pending, and a pending or quarantined device after the
+// pending expiry is revoked.
+message DeviceExpiryStep {
+  magrathea.sign.v1.Signed freshness = 1;
 }
 
 // Checkpoint: the state after this entry is a checkpoint of ADR-0042 on each node (ADR-0046: a backup needs a

@@ -352,6 +352,12 @@ func (c *changeSet) checkPolicy(ctx context.Context) error {
 			return err
 		}
 	}
+	// group:mg:new-device (release 0.17): only behind the gate (an older node can not parse it).
+	if on, err := gateOpen(ctx, c.apply, featureAutoRestricted); err != nil {
+		return err
+	} else if on {
+		names.Groups[policy.GroupNewDevice] = true
+	}
 	if err := p.Check(names); err != nil {
 		return reject("policy: %v", err)
 	}

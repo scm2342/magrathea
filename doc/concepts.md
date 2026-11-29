@@ -51,9 +51,10 @@ This page tells how Magrathea works and gives the terms that the other pages use
 - **Profile**: the settings of a group of service devices (the outage budget, the groups, the approval mode).
 - **Join token**: an invitation for one or more devices, for a user or a profile. It comes as a join file
   (`.mgjoin`), as `MGJ1:` text, or as a QR code.
-- **Approval mode** of a token: `auto` (the device is `active` at once), `holding` (the device is `quarantined`
-  until an admin approves it), `approval` (the device is `pending` until an admin approves it). A quarantined or
-  pending device can reach only the API of the server nodes.
+- **Approval mode** of a token: `auto` (the device is `active` at once), `auto-restricted` (from release 0.17: the
+  device is `active` at once, but restricted until an approver promotes it), `holding` (the device is
+  `quarantined` until an admin approves it), `approval` (the device is `pending` until an admin approves it). A
+  quarantined or pending device can reach only the API of the server nodes.
 - **Verification code**: a code that the new device shows and the admin sees in the device list. Compare them
   before you approve.
 

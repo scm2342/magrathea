@@ -690,6 +690,19 @@ var stateMigrations = []Migration{
 			PRIMARY KEY (network_id, feature)
 		) STRICT, WITHOUT ROWID`,
 	)},
+	// Release 0.17 (plans/29, questions 136, 145): auto-restricted and the expiry of pending devices. The end of the
+	// restriction of a device (NULL: none), the time of its last change of state (0: created_ms), and the settings.
+	{Version: 30, Name: "device lifecycle", Up: execAll(
+		`ALTER TABLE devices ADD COLUMN restricted_until_ms INTEGER`,
+		`ALTER TABLE devices ADD COLUMN state_since_ms INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE networks ADD COLUMN restricted_ms INTEGER NOT NULL DEFAULT 604800000
+			CHECK (restricted_ms BETWEEN 3600000 AND 7776000000)`,
+		`ALTER TABLE networks ADD COLUMN pending_expiry_ms INTEGER NOT NULL DEFAULT 2592000000
+			CHECK (pending_expiry_ms >= 86400000)`,
+		`ALTER TABLE networks ADD COLUMN restricted_for_users INTEGER NOT NULL DEFAULT 0
+			CHECK (restricted_for_users IN (0, 1))`,
+		`ALTER TABLE networks ADD COLUMN device_expiry_step_ms INTEGER NOT NULL DEFAULT 0`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

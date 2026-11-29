@@ -223,7 +223,7 @@ func TestEnrollApprovalModes(t *testing.T) {
 	if u := n.uses(tokenHash("holding")); u != 2 {
 		t.Errorf("uses of the multi-use token: %d", u)
 	}
-	wantReject(t, n.apply(n.enroll("restricted", "r-1", nil)), "not supported")
+	wantReject(t, n.apply(n.enroll("restricted", "r-1", nil)), "release 0.17") // the gate
 }
 
 func TestEnrollRejections(t *testing.T) {

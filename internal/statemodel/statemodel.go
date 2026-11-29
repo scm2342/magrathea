@@ -7,6 +7,7 @@ package statemodel
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/netip"
 	"slices"
 	"strings"
@@ -45,6 +46,15 @@ func list(ctx context.Context, q Querier, query string, args ...any) ([]string, 
 // Groups returns the groups of the operational certificate of a device (plans/02): the groups of its profile, of
 // the device, and of its owner, with the reserved groups (pki.OperationalGroups).
 func Groups(ctx context.Context, q Querier, deviceID, profileID, ownerUserID, ownerLogin string) ([]string, error) {
+	// An auto-restricted device (release 0.17, plans/29): only mg:new-device until its promotion.
+	var restricted bool
+	if err := q.QueryRowContext(ctx, `SELECT restricted_until_ms IS NOT NULL FROM devices WHERE id = ?`, deviceID).
+		Scan(&restricted); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	if restricted {
+		return []string{policy.GroupNewDevice}, nil
+	}
 	profileGroups, err := list(ctx, q, `SELECT g.name FROM profile_groups pg JOIN groups g ON g.id = pg.group_id
 		WHERE pg.profile_id = ? AND g.deleted_ms IS NULL`, profileID)
 	if err != nil {
@@ -87,6 +97,13 @@ func CertName(device, ownerLogin, zone string) string {
 // sorted by ID.
 func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint16) (*policy.Model, error) {
 	model := &policy.Model{APIPort: apiPort}
+	// auto-restricted (release 0.17): the server nodes accept mg:new-device at the API port while the gate is open
+	// (the ratchet records it), also when no device is restricted now: a promoted device renews with its restricted
+	// certificate. Before the gate, all nodes compile the same configuration as before.
+	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM enabled_features WHERE feature = 'check/auto-restricted'`).
+		Scan(&model.Restricted); err != nil {
+		return nil, err
+	}
 	nrows, err := q.QueryContext(ctx, `SELECT id, name, ip4, ip6, strict_outbound FROM nodes WHERE network_id = ? AND state = 'active' ORDER BY id`, networkID)
 	if err != nil {
 		return nil, err
@@ -164,6 +181,9 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 			h.CertName = CertName(d.name, d.login, zone)
 			if h.Groups, err = Groups(ctx, q, d.id, d.profile, d.user, d.login); err != nil {
 				return nil, err
+			}
+			if slices.Equal(h.Groups, []string{policy.GroupNewDevice}) {
+				model.Restricted = true // (the gate is open: the device exists)
 			}
 		}
 		model.Hosts = append(model.Hosts, h)

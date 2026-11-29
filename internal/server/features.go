@@ -149,3 +149,50 @@ func (s *Server) collectDeviceFeatures(ctx context.Context, ch chan<- prometheus
 		ch <- prometheus.MustNewConstMetric(featureDeadlineDesc, prometheus.GaugeValue, left, st.Name)
 	}
 }
+
+// DeviceExpiryStep submits the newest freshness statement of the voters as the time of the next step of the
+// lifecycle of new devices (release 0.17, plans/29: the end of auto-restricted, the pending expiry). The leader
+// calls it; a statement goes only once. It reports whether it submitted a step.
+func (s *Server) DeviceExpiryStep(ctx context.Context) (bool, error) {
+	if on, err := fsm.FeatureOn(ctx, s.cfg.State, "cmd/34/1"); err != nil || !on {
+		return false, err
+	}
+	get := s.freshness.Load()
+	if get == nil {
+		return false, nil
+	}
+	stmt := (*get)()
+	if stmt == nil {
+		return false, nil
+	}
+	chain, err := s.currentChain(ctx)
+	if err != nil {
+		return false, err
+	}
+	at, err := freshness.Verify(stmt, manifest.Fingerprint(chain.Signed(0)[0]), chain.Current())
+	if err != nil || at.UnixMilli() <= s.expiryStepped.Load() {
+		return false, nil
+	}
+	var last int64
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT device_expiry_step_ms FROM networks`).Scan(&last); err != nil {
+		return false, err
+	}
+	if at.UnixMilli() <= last {
+		s.expiryStepped.Store(last)
+		return false, nil
+	}
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_DEVICE_EXPIRY_STEP,
+		&raftv1.DeviceExpiryStep{Freshness: stmt})
+	if err != nil {
+		return false, err
+	}
+	res, err := s.raftApply(ctx, entry)
+	if err != nil {
+		return false, err
+	}
+	s.expiryStepped.Store(at.UnixMilli())
+	if res.Rejected() {
+		return false, fmt.Errorf("the step of the device lifecycle: %s", res.Reason)
+	}
+	return true, nil
+}

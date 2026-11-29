@@ -27,8 +27,9 @@ magrathea admin token create -profile servers -mode holding -out db.mgjoin   # a
 magrathea admin token create -user alice -out phone.mgjoin                   # a device of a user
 ```
 
-- `-mode auto|holding|approval`: `auto` (the device is `active` at once), `holding` (the device stays in quarantine
-  until you approve it), `approval` (the device is `pending` until you approve it).
+- `-mode auto|auto-restricted|holding|approval`: `auto` (the device is `active` at once), `auto-restricted`
+  (refer to [Restricted devices](#restricted-devices)), `holding` (the device stays in quarantine until you approve
+  it), `approval` (the device is `pending` until you approve it).
 - `-uses N` (default 1), `-valid 24h`: the number of devices and the lifetime of the token.
 - `-out` writes the join file; the command also prints the `MGJ1:` text. The TUI and the GUI show a QR code
   ("add device").
@@ -67,6 +68,31 @@ magrathea admin device approve db
   unmanaged devices.
 - Compare the verification code with the code that the device showed. Then `device approve db`: `db` becomes
   `active` and gets its certificate with its groups.
+- A pending or quarantined device that nobody approves is revoked after the pending expiry (default 30 days;
+  `device settings -pending-expiry`, from release 0.17).
+
+## Restricted devices
+
+From release 0.17, a token or a profile with the mode `auto-restricted` (owners and admins) makes a device that is
+`active` at once, but restricted: its certificate has only the group `mg:new-device`. It reaches the API of the
+server nodes and has the overlay DNS, but `any` in the policy does not select it, as source or destination. Give it
+more with rules for `group:mg:new-device`, for example `allow from group:mg:new-device to exit:home any`.
+
+- `device list` shows "restricted until <date>". `device approve <name>` (the TUI: `a`; the GUI: "Promote")
+  ends the restriction: the device gets the groups of its owner or profile, and its agent renews at once.
+- Without a promotion, the device becomes `pending` at the end of the period (default 7 days): only the bootstrap
+  certificate, and the approvers see it in the badge.
+- The settings of the network (risk high; the GUI: Advanced, "New devices"):
+
+```sh
+magrathea admin device settings                                  # the current values
+magrathea admin device settings -restricted 3d -pending-expiry 14d
+magrathea admin device settings -restricted-for-users on         # "add device" of a user without a role
+```
+
+With `-restricted-for-users on`, "add device" of a user without a role makes an `auto-restricted` device instead
+of a pending one. The end of the period and the pending expiry use the time that a majority of the voters signed
+(each hour), not the clock of one node.
 
 ## Groups, names, states
 

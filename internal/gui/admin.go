@@ -158,17 +158,18 @@ type listView struct {
 }
 
 type listRow struct {
-	ID      string
-	Cells   []string
-	Class   string // warn or error
-	Details string // all fields (JSON)
-	Kind    string // device, node, user, group: the actions of the row
-	State   string
-	Value   string            // the current value of the forms (a name, the logins, the groups)
-	Waiting bool              // the device waits for an approval
-	Code    string            // the verification code
-	Fields  map[string]string // the current values of an edit form (routes, exit nodes)
-	Checks  map[string]bool   // the current check boxes of an edit form
+	ID         string
+	Cells      []string
+	Class      string // warn or error
+	Details    string // all fields (JSON)
+	Kind       string // device, node, user, group: the actions of the row
+	State      string
+	Value      string            // the current value of the forms (a name, the logins, the groups)
+	Waiting    bool              // the device waits for an approval
+	Code       string            // the verification code
+	Restricted bool              // an auto-restricted device: approve promotes it
+	Fields     map[string]string // the current values of an edit form (routes, exit nodes)
+	Checks     map[string]bool   // the current check boxes of an edit form
 }
 
 func (s *Server) listPage(page, title string) http.HandlerFunc {
@@ -210,6 +211,9 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 			if d.GetServerNode() {
 				state += ", server node"
 			}
+			if ms := d.GetRestrictedUntilMs(); ms > 0 {
+				state += ", restricted until " + time.UnixMilli(ms).Local().Format(time.DateTime)
+			}
 			row := listRow{ID: d.GetId(), Cells: []string{d.GetName(), state, d.GetIp4(), dash(d.GetVerificationCode()),
 				d.GetOwner(), dash(strings.Join(d.GetGroups(), ", "))}, Details: details(d), Kind: "device",
 				State: stateName(d.GetState()), Value: d.GetName(), Code: d.GetVerificationCode()}
@@ -217,6 +221,7 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 			case apiv1.DeviceState_DEVICE_STATE_PENDING, apiv1.DeviceState_DEVICE_STATE_QUARANTINED:
 				row.Class, row.Waiting = "warn", true
 			}
+			row.Restricted = d.GetRestrictedUntilMs() > 0
 			if d.GetServerNode() {
 				row.Kind = "node"
 				var own []string
@@ -417,6 +422,11 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 	}
 	switch action {
 	case "approve":
+		if d.GetRestrictedUntilMs() > 0 { // auto-restricted (release 0.17): the approval promotes it
+			s.change(w, r, back, "Promote device "+name, "The device gets the groups of its owner or profile.",
+				admin.Op(&raftv1.ApproveDevice{DeviceId: id}))
+			return
+		}
 		if !waiting {
 			redirect(w, r, back, name+" does not wait for an approval.")
 			return

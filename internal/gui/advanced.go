@@ -32,32 +32,35 @@ func (s *Server) advancedRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /advanced/auth", s.authSet)
 	mux.HandleFunc("POST /advanced/features", s.featuresSet)
 	mux.HandleFunc("POST /advanced/features/{action}", s.featureAction)
+	mux.HandleFunc("POST /advanced/lifecycle", s.lifecycleSet)
 	mux.HandleFunc("POST /advanced/unmanaged/gate", s.unmanagedGate)
 	mux.HandleFunc("POST /advanced/unmanaged", s.unmanagedAdd)
 	mux.HandleFunc("POST /advanced/unmanaged/{id}/{action}", s.unmanagedAction)
 }
 
 type advancedView struct {
-	OfflineRoot  bool
-	Nodes        []nodeView
-	Warnings     []string
-	Recommend    string // the non-voter of the recommendation of the automatic voter management
-	Management   string
-	Target       uint32
-	Staleness    string // budget, off or a duration
-	NodeRouting  bool
-	Methods      map[string]bool
-	StepUp       string
-	EachChange   bool
-	Features     *apiv1.ListFeaturesResponse
-	FeatureRows  []featureRow
-	Quota        uint32
-	Grace        string
-	NodeFeatures []string // the features of the node gate that wait for server nodes
-	Profiles     []string
-	Users        []string
-	Unmanaged    []unmanagedRow
-	UnmanagedMax string // the gate: off, or the maximum lifetime (30d)
+	OfflineRoot               bool
+	Nodes                     []nodeView
+	Warnings                  []string
+	Recommend                 string // the non-voter of the recommendation of the automatic voter management
+	Management                string
+	Target                    uint32
+	Staleness                 string // budget, off or a duration
+	NodeRouting               bool
+	Methods                   map[string]bool
+	StepUp                    string
+	EachChange                bool
+	Features                  *apiv1.ListFeaturesResponse
+	FeatureRows               []featureRow
+	Quota                     uint32
+	Grace                     string
+	NodeFeatures              []string // the features of the node gate that wait for server nodes
+	Profiles                  []string
+	Users                     []string
+	Restricted, PendingExpiry string // the lifecycle of new devices (release 0.17)
+	RestrictedForUsers        bool
+	Unmanaged                 []unmanagedRow
+	UnmanagedMax              string // the gate: off, or the maximum lifetime (30d)
 }
 
 type unmanagedRow struct{ ID, Name, Owner, State, Lifetime string }
@@ -139,6 +142,8 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 		}
 		v.FeatureRows = append(v.FeatureRows, row)
 	}
+	v.Restricted, v.PendingExpiry = duration(nodes.GetRestrictedMs()), duration(nodes.GetPendingExpiryMs())
+	v.RestrictedForUsers = nodes.GetRestrictedForUsers()
 	if ms := nodes.GetUnmanagedMaxLifetimeMs(); ms > 0 {
 		v.UnmanagedMax = duration(ms)
 	} else {
@@ -590,4 +595,21 @@ func (s *Server) unmanagedResult(ctx context.Context, device string) (result, er
 		time.UnixMilli(resp.GetNotAfterMs()).Local().Format(time.DateTime), strings.Join(lh, "; ")),
 		files: []resultFile{{"host.crt", string(resp.GetCertificate())}, {"ca.crt", string(resp.GetCaBundle())},
 			{"nebula.yml", string(cfg)}}}, nil
+}
+
+// lifecycleSet sets the lifecycle of new devices (release 0.17, plans/29; as device settings): the period of
+// auto-restricted, the pending expiry, and auto-restricted for the devices of users without a role.
+func (s *Server) lifecycleSet(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	restricted, err1 := parseDuration(r.PostFormValue("restricted"), 0)
+	expiry, err2 := parseDuration(r.PostFormValue("expiry"), 0)
+	if err1 != nil || err2 != nil || restricted < time.Hour || restricted > 90*24*time.Hour || expiry < 24*time.Hour {
+		redirect(w, r, back, "The restricted period is 1h to 90d, the pending expiry at least 1d; nothing changed.")
+		return
+	}
+	forUsers := r.PostFormValue("forusers") == "on"
+	s.change(w, r, back, fmt.Sprintf("New devices: auto-restricted %s, pending expiry %s, restricted for users %s",
+		duration(restricted.Milliseconds()), duration(expiry.Milliseconds()), onOff(forUsers)), "",
+		admin.Op(&raftv1.SetDeviceLifecycle{RestrictedMs: restricted.Milliseconds(), PendingExpiryMs: expiry.Milliseconds(),
+			RestrictedForUsers: forUsers}))
 }

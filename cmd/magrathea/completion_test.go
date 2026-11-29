@@ -152,7 +152,7 @@ func TestComplete(t *testing.T) {
 		{[]string{"nebula", "-config", ""}, []string{":file"}},
 		{[]string{"admin", "-yes", "tok"}, []string{"token"}},
 		{[]string{"admin", "token", ""}, []string{"create", "show"}},
-		{[]string{"admin", "token", "create", "-mode", ""}, []string{"approval", "auto", "holding"}},
+		{[]string{"admin", "token", "create", "-mode", ""}, []string{"approval", "auto", "auto-restricted", "holding"}},
 		{[]string{"admin", "token", "create", "-out", ""}, []string{":file"}},
 		{[]string{"admin", "node", "routing", ""}, []string{"off", "on"}},
 		{[]string{"admin", "node", "recommendation", "-root-key", "k", ""}, []string{"apply"}},

@@ -141,6 +141,13 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetDeviceFeatureSettings{SetDeviceFeatureSettings: &raftv1.SetDeviceFeatureSettings{
 			QuotaPercent: uint32(quota), GraceMs: grace.Milliseconds()}}})
+	case *raftv1.Operation_SetDeviceLifecycle:
+		l, err := loadLifecycle(ctx, q, c.net.id)
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetDeviceLifecycle{SetDeviceLifecycle: &raftv1.SetDeviceLifecycle{
+			RestrictedMs: l.restrictedMs, PendingExpiryMs: l.pendingExpiryMs, RestrictedForUsers: l.forUsers}}})
 	case *raftv1.Operation_HoldDeviceFeature:
 		st, err := loadDeviceFeature(ctx, q, c.net.id, o.HoldDeviceFeature.GetFeature())
 		if err != nil {

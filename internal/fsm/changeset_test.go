@@ -196,6 +196,8 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetDeviceFeatureSettings{SetDeviceFeatureSettings: v}}
 		case *raftv1.HoldDeviceFeature:
 			op = &raftv1.Operation{Op: &raftv1.Operation_HoldDeviceFeature{HoldDeviceFeature: v}}
+		case *raftv1.SetDeviceLifecycle:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetDeviceLifecycle{SetDeviceLifecycle: v}}
 		case *raftv1.EnableDeviceFeature:
 			op = &raftv1.Operation{Op: &raftv1.Operation_EnableDeviceFeature{EnableDeviceFeature: v}}
 		case *raftv1.SetAuthMethods:
@@ -556,7 +558,7 @@ func TestGroupsAndTokens(t *testing.T) {
 	prf := n.profile("kiosk")
 	tok := n.token("kiosk token", "profile", prf.Id, "auto", 5)
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(prf, tok), nil)))
-	wantReject(t, n.apply(n.changeSet(n.owner, ops(n.token("r", "profile", prf.Id, "auto-restricted", 0)), nil)), "not supported")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(n.token("r", "profile", prf.Id, "auto-restricted", 0)), nil)), "release 0.17") // the gate (plans/29)
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(n.token("u", "user", "usr_x", "auto", 1)), nil)), "does not exist")
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RevokeToken{TokenId: tok.Id}), nil)))
 	wantReject(t, n.apply(n.enroll("kiosk token", "k1", nil)), "revoked")

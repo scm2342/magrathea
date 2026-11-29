@@ -327,6 +327,10 @@ func (m *model) action(key string) tea.Cmd {
 		state := d.GetState()
 		switch key {
 		case "a":
+			if d.GetRestrictedUntilMs() > 0 { // auto-restricted (release 0.17): the approval promotes it
+				return m.change("Promote device "+name, "The device gets the groups of its owner or profile.",
+					admin.Op(&raftv1.ApproveDevice{DeviceId: id}))
+			}
 			if state != apiv1.DeviceState_DEVICE_STATE_PENDING && state != apiv1.DeviceState_DEVICE_STATE_QUARANTINED {
 				m.notice = name + " does not wait for an approval."
 				return nil

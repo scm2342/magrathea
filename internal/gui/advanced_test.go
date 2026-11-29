@@ -16,6 +16,7 @@ import (
 
 func (f *fake) Nodes(context.Context) (*apiv1.ListNodesResponse, error) {
 	return &apiv1.ListNodesResponse{OfflineRoot: f.offlineRoot, VoterManagement: "manual", VoterTarget: 3,
+		RestrictedMs: 7 * 24 * 3600_000, PendingExpiryMs: 30 * 24 * 3600_000,
 		MaxReplicaStalenessMs: 0, Warnings: []string{"2 voters: no fault tolerance"},
 		Recommendation: &apiv1.VoterRecommendation{Promote: "n2"},
 		Nodes: []*apiv1.ServerNode{
@@ -187,5 +188,37 @@ func TestAdvancedUnmanaged(t *testing.T) {
 	w = e.req("POST", "/advanced/unmanaged/dev_router/issue", url.Values{}, nil)
 	if !strings.HasPrefix(w.Header().Get("Location"), "/review/") || !e.f.called("issue router") {
 		t.Fatalf("issue: %s", w.Header().Get("Location"))
+	}
+}
+
+// TestRestrictedDevices (release 0.17): the lifecycle settings on Advanced; a restricted device in the list with
+// Promote (ApproveDevice).
+func TestRestrictedDevices(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	body := e.req("GET", "/advanced", nil, nil).Body.String()
+	for _, want := range []string{"New devices", `name="restricted" value="7d"`, `name="expiry" value="30d"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the advanced page has no %q", want)
+		}
+	}
+	e.apply(e.req("POST", "/advanced/lifecycle", url.Values{"restricted": {"3d"}, "expiry": {"14d"}, "forusers": {"on"}}, nil))
+	if op := e.f.lastOp().GetSetDeviceLifecycle(); op.GetRestrictedMs() != 3*86400_000 || op.GetPendingExpiryMs() != 14*86400_000 ||
+		!op.GetRestrictedForUsers() {
+		t.Fatalf("lifecycle: %v", e.f.lastOp())
+	}
+	if w := e.req("POST", "/advanced/lifecycle", url.Values{"restricted": {"1m"}, "expiry": {"14d"}}, nil); strings.HasPrefix(
+		w.Header().Get("Location"), "/review/") {
+		t.Error("a period of one minute")
+	}
+	e.f.restricted = true
+	body = e.req("GET", "/devices", nil, nil).Body.String()
+	if !strings.Contains(body, "restricted until") || !strings.Contains(body, "Promote (end the restriction)") {
+		t.Errorf("the devices page:\n%s", body)
+	}
+	e.apply(e.req("POST", "/devices/dev_laptop/approve", url.Values{}, nil))
+	if op := e.f.lastOp().GetApproveDevice(); op.GetDeviceId() != "dev_laptop" {
+		t.Fatalf("promote: %v", e.f.lastOp())
 	}
 }

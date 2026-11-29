@@ -843,6 +843,10 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			if _, err := rt.srv.DeviceFeatureStep(fctx); err != nil && ctx.Err() == nil {
 				log.Warn("device features", "error", err)
 			}
+			// The lifecycle of new devices (release 0.17): the end of auto-restricted, the pending expiry.
+			if _, err := rt.srv.DeviceExpiryStep(fctx); err != nil && ctx.Err() == nil {
+				log.Warn("device lifecycle", "error", err)
+			}
 			fcancel()
 		}
 		leaseSize := rt.cfg.IPLeaseSize

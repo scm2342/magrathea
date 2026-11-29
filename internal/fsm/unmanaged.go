@@ -121,7 +121,9 @@ func (c *changeSet) addUnmanagedDevice(ctx context.Context, o *raftv1.AddUnmanag
 		return err
 	}
 	keyID := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: signing}.ID()
-	if err := c.exec(ctx, `INSERT INTO devices VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, 0, ?, ?, ?, ?, 0)`,
+	if err := c.exec(ctx, `INSERT INTO devices (id, network_id, name, owner_user_id, owner_profile_id, state,
+		nebula_pubkey, signing_pubkey, signing_key_id, key_epoch, host_number, ip4, ip6, created_ms, suspended_with_owner)
+		VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, 0, ?, ?, ?, ?, 0)`,
 		o.GetDeviceId(), c.net.id, o.GetName(), user, profile, o.GetNebulaPubkey(), signing, keyID[:], hosts[0],
 		ip4.String(), ip6.String(), c.now); err != nil {
 		return err

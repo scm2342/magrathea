@@ -95,6 +95,7 @@ message Device {
   int64 unmanaged_lifetime_ms = 12;
   // A server node (plan 26, ADR-0037): a host of the network, not a device (ListDevicesRequest.include_nodes).
   bool server_node = 13;
+  int64 restricted_until_ms = 14; // auto-restricted (release 0.17, plans/29): the end of the restriction; 0: none
 }
 
 message ListDevicesRequest {
@@ -404,6 +405,11 @@ message ListNodesResponse {
   repeated string issue_anomalies = 12;
   bool node_routing = 13; // the gate: server nodes can be gateways and exit nodes (plan 27, ADR-0038)
   int64 unmanaged_max_lifetime_ms = 14; // the gate of the unmanaged devices (plans/25); 0: off
+  // The lifecycle of new devices (release 0.17, plans/29): the period of auto-restricted, the pending expiry, and
+  // whether users without a role can use auto-restricted.
+  int64 restricted_ms = 15;
+  int64 pending_expiry_ms = 16;
+  bool restricted_for_users = 17;
 }
 
 message VoterRecommendation {

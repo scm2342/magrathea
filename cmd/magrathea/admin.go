@@ -91,6 +91,9 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   device approve <name>
   device groups <name> [<group> …]
   device rename <name> <new name>
+  device settings [-restricted 7d] [-pending-expiry 30d] [-restricted-for-users on|off]
+                                      auto-restricted and the expiry of pending devices (high; without flags:
+                                      the current values; release 0.17)
   device suspend|activate|revoke <name>
   device revoke -local <name>         revoke on the node that answers, also without quorum (step-up)
   policy set [-now] <file>            -now: without the canary phase (a change of more than 20 hosts)
@@ -208,9 +211,9 @@ type adminLeaf struct {
 func adminLeaves() []adminLeaf {
 	onOff := []string{"on", "off"}
 	return []adminLeaf{
-		{path: "token create", setup: noVerb(tokenCreate), values: map[string][]string{"mode": {"auto", "holding", "approval"}}},
+		{path: "token create", setup: noVerb(tokenCreate), values: map[string][]string{"mode": {"auto", "auto-restricted", "holding", "approval"}}},
 		{path: "token show", setup: adminTokenShow},
-		{path: "profile put", setup: noVerb(profilePut), values: map[string][]string{"mode": {"auto", "holding", "approval"}}},
+		{path: "profile put", setup: noVerb(profilePut), values: map[string][]string{"mode": {"auto", "auto-restricted", "holding", "approval"}}},
 		{path: "group create", setup: adminGroupCreate},
 		{path: "group list", setup: adminGroupList},
 		{path: "group members", setup: adminGroupMembers},
@@ -226,6 +229,7 @@ func adminLeaves() []adminLeaf {
 		{path: "device groups", setup: adminDeviceApprove},
 		{path: "device revoke", setup: adminDeviceRevoke},
 		{path: "device rename", setup: adminDeviceRename},
+		{path: "device settings", setup: adminDeviceSettings},
 		{path: "policy set", setup: adminPolicySet, args: argFile},
 		{path: "policy show", setup: adminPolicyShow},
 		{path: "rollout status", setup: adminRolloutStatus},
@@ -605,6 +609,9 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 					}
 					custom += ")"
 				}
+				if ms := d.GetRestrictedUntilMs(); ms > 0 { // auto-restricted (release 0.17): approve promotes it
+					custom += "  (restricted until " + time.UnixMilli(ms).Local().Format(time.DateTime) + "; approve: promote)"
+				}
 				fmt.Fprintf(stdout, "%-20s %-12s %-15s %-8s %-20s %s%s\n", d.GetName(),
 					strings.ToLower(strings.TrimPrefix(d.GetState().String(), "DEVICE_STATE_")), d.GetIp4(),
 					d.GetVerificationCode(), d.GetOwner(), strings.Join(d.GetGroups(), ","), custom)
@@ -646,6 +653,55 @@ func adminDeviceApprove(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 			}
 			state := map[string]string{"suspend": "suspended", "activate": "active", "revoke": "revoked"}[verb]
 			return applied(c.Submit(ctx, admin.Op(&raftv1.SetDeviceState{DeviceId: d.GetId(), State: state})))
+		}
+	}
+}
+
+// adminDeviceSettings is admin device settings: auto-restricted and the expiry of pending devices (release 0.17,
+// plans/29); a flag that is not given keeps its value.
+func adminDeviceSettings(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		restricted := fs.String("restricted", "", "the period of auto-restricted (for example 7d; 1h to 90d)")
+		expiry := fs.String("pending-expiry", "", "a pending or quarantined device is revoked after this time (for example 30d)")
+		forUsers := fs.String("restricted-for-users", "", "on: add device of a user without a role makes an auto-restricted device")
+		return func() error {
+			if fs.NArg() != 0 {
+				return errUsage
+			}
+			cur, err := st.c.Nodes(st.ctx)
+			if err != nil {
+				return err
+			}
+			op := &raftv1.SetDeviceLifecycle{RestrictedMs: cur.GetRestrictedMs(), PendingExpiryMs: cur.GetPendingExpiryMs(),
+				RestrictedForUsers: cur.GetRestrictedForUsers()}
+			if *restricted == "" && *expiry == "" && *forUsers == "" {
+				fmt.Fprintf(x.stdout, "auto-restricted: %s; pending expiry: %s; restricted for users: %s\n",
+					time.Duration(op.RestrictedMs)*time.Millisecond, time.Duration(op.PendingExpiryMs)*time.Millisecond,
+					map[bool]string{true: "on", false: "off"}[op.RestrictedForUsers])
+				return nil
+			}
+			if *restricted != "" {
+				d, err := parseDays(*restricted)
+				if err != nil {
+					return err
+				}
+				op.RestrictedMs = d.Milliseconds()
+			}
+			if *expiry != "" {
+				d, err := parseDays(*expiry)
+				if err != nil {
+					return err
+				}
+				op.PendingExpiryMs = d.Milliseconds()
+			}
+			switch *forUsers {
+			case "":
+			case "on", "off":
+				op.RestrictedForUsers = *forUsers == "on"
+			default:
+				return errUsage
+			}
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(op)))
 		}
 	}
 }
@@ -1268,7 +1324,7 @@ func adminPolicyShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	profile := fs.String("profile", "", "profile of the new devices")
 	user := fs.String("user", "", "login of the owner of the new device")
-	mode := fs.String("mode", "auto", "approval mode: auto, holding or approval")
+	mode := fs.String("mode", "auto", "approval mode: auto, auto-restricted, holding or approval")
 	uses := fs.Uint("uses", 1, "number of devices (0: no limit)")
 	valid := fs.Duration("valid", 24*time.Hour, "validity of the token")
 	out := fs.String("out", "", "write the join file (MGJ1 text) to this `file`")

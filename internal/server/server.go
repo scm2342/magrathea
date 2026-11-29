@@ -99,6 +99,8 @@ type Server struct {
 	cas atomic.Pointer[caSet]
 	// featureStepped is the time of the last freshness statement that DeviceFeatureStep submitted.
 	featureStepped atomic.Int64
+	// expiryStepped is the time of the last freshness statement that DeviceExpiryStep submitted.
+	expiryStepped atomic.Int64
 	// pruned is the time of the last freshness statement that PruneAudit submitted.
 	pruned atomic.Int64
 

@@ -20,6 +20,9 @@ const CompilerVersion = 1
 const (
 	GroupMember    = "mg:member"
 	GroupBootstrap = "mg:bootstrap"
+	// GroupNewDevice is the only group of an auto-restricted device (release 0.17, plans/29): not mg:member, thus
+	// any does not select it. It is the only mg: group that the policy can select (group:mg:new-device).
+	GroupNewDevice = "mg:new-device"
 	userPrefix     = "u:"
 )
 
@@ -109,6 +112,9 @@ type Model struct {
 	Routes  []Route // sorted by name
 	Exits   []Exit  // sorted by name
 	APIPort uint16  // TCP port of the Magrathea API on the overlay IP of the server nodes
+	// Restricted: the gate of auto-restricted is open (release 0.17): the server nodes accept mg:new-device at the
+	// API port. Before the gate the output is the same as before.
+	Restricted bool
 }
 
 // FirewallRule is one Nebula firewall rule. Exactly one of Host and Group is set. LocalCIDR is set on a gateway:
@@ -364,6 +370,9 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 		if h := &m.Hosts[i]; h.Server {
 			inbound[h.ID][FirewallRule{Port: api, Proto: ProtoTCP, Group: GroupMember}] = true
 			inbound[h.ID][FirewallRule{Port: api, Proto: ProtoTCP, Group: GroupBootstrap}] = true
+			if m.Restricted {
+				inbound[h.ID][FirewallRule{Port: api, Proto: ProtoTCP, Group: GroupNewDevice}] = true
+			}
 		}
 	}
 
@@ -604,8 +613,10 @@ func validateModel(m *Model) error {
 			return fmt.Errorf("policy: device name %q twice", h.Device)
 		case h.Operational && (h.CertName == "" || names[h.CertName]):
 			return fmt.Errorf("policy: certificate name %q missing or twice", h.CertName)
-		case h.Operational && !slices.Contains(h.Groups, GroupMember):
+		case h.Operational && !slices.Contains(h.Groups, GroupMember) && !slices.Equal(h.Groups, []string{GroupNewDevice}):
 			return fmt.Errorf("policy: host %s: operational certificate without %s", h.ID, GroupMember)
+		case h.Server && slices.Contains(h.Groups, GroupNewDevice):
+			return fmt.Errorf("policy: server node %s with %s", h.ID, GroupNewDevice)
 		case h.Server && !h.Operational:
 			return fmt.Errorf("policy: server node %s without an operational certificate", h.ID)
 		case slices.Contains(h.Groups, GroupBootstrap):

@@ -157,7 +157,7 @@ CREATE TABLE devices (
 			host_number      INTEGER NOT NULL CHECK (host_number >= 16),
 			ip4              TEXT NOT NULL,
 			ip6              TEXT NOT NULL,
-			created_ms       INTEGER NOT NULL, suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1)),
+			created_ms       INTEGER NOT NULL, suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1)), restricted_until_ms INTEGER, state_since_ms INTEGER NOT NULL DEFAULT 0,
 			CHECK ((owner_user_id IS NULL) <> (owner_profile_id IS NULL))
 		) STRICT;
 
@@ -374,7 +374,10 @@ CREATE TABLE networks (
 			CHECK (unmanaged_max_lifetime_ms >= 0), node_routing INTEGER NOT NULL DEFAULT 0 CHECK (node_routing IN (0, 1)), step_up_critical TEXT NOT NULL DEFAULT 'any' CHECK (step_up_critical IN ('any', 'webauthn', 'webauthn-high')), step_up_each_change INTEGER NOT NULL DEFAULT 0 CHECK (step_up_each_change IN (0, 1)), audit_retention_ms INTEGER NOT NULL DEFAULT 31536000000
 			CHECK (audit_retention_ms >= 2592000000), backup_recipients TEXT NOT NULL DEFAULT '', device_feature_quota INTEGER NOT NULL DEFAULT 90
 			CHECK (device_feature_quota BETWEEN 50 AND 100), device_feature_grace_ms INTEGER NOT NULL DEFAULT 864000000
-			CHECK (device_feature_grace_ms >= 86400000), device_feature_step_ms INTEGER NOT NULL DEFAULT 0) STRICT;
+			CHECK (device_feature_grace_ms >= 86400000), device_feature_step_ms INTEGER NOT NULL DEFAULT 0, restricted_ms INTEGER NOT NULL DEFAULT 604800000
+			CHECK (restricted_ms BETWEEN 3600000 AND 7776000000), pending_expiry_ms INTEGER NOT NULL DEFAULT 2592000000
+			CHECK (pending_expiry_ms >= 86400000), restricted_for_users INTEGER NOT NULL DEFAULT 0
+			CHECK (restricted_for_users IN (0, 1)), device_expiry_step_ms INTEGER NOT NULL DEFAULT 0) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (

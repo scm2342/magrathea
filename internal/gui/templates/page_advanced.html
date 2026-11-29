@@ -83,6 +83,17 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
   <button type="submit">Review</button>
 </form>
 
+<h2>New devices</h2>
+<p class="dim">The mode auto-restricted: a new device is active at once, but only with the group mg:new-device (the
+API, the overlay DNS and the rules for group:mg:new-device) until an approver promotes it; after the period, it is
+pending. A pending or quarantined device is revoked after the pending expiry.</p>
+<form method="post" action="{{base}}/advanced/lifecycle" class="panel">
+  <label>The period of auto-restricted (1h to 90d) <input name="restricted" value="{{.Restricted}}"></label>
+  <label>Pending expiry (at least 1d) <input name="expiry" value="{{.PendingExpiry}}"></label>
+  <label><input type="checkbox" name="forusers" value="on"{{if .RestrictedForUsers}} checked{{end}}> "Add device" of a user without a role makes an auto-restricted device (instead of approval)</label>
+  <button type="submit">Review</button>
+</form>
+
 <h2>Unmanaged devices</h2>
 <p class="dim">Devices with a plain Nebula (for example Mobile Nebula): long-lived certificates, no agent, the key on
 the device (plans/25). The admin renews them.</p>
