@@ -168,7 +168,13 @@ func TestCLIFlow(t *testing.T) {
 	if !strings.Contains(list, "db") || !strings.Contains(list, "active") {
 		t.Errorf("device list:\n%s", list)
 	}
-	// The server node is a host of the list (plan 26), the last row; device commands do not find it.
+	// The server node is a host of the list (plan 26), the last row; device commands do not find it. Its
+	// certificate comes into the state with the replication of the issue log of the node (2 s after the issue; after
+	// a failed try, the next one is a minute later: the check failed once without the wait).
+	for deadline := time.Now().Add(90 * time.Second); !strings.Contains(list, "(server node, certificate until") &&
+		time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
+		list = adm("device", "list")
+	}
 	if lines := strings.Split(strings.TrimSpace(list), "\n"); !strings.HasPrefix(lines[len(lines)-1], "n1 ") ||
 		!strings.Contains(lines[len(lines)-1], "(server node, certificate until") {
 		t.Errorf("device list without the server node:\n%s", list)
