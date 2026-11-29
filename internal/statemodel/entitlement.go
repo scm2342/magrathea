@@ -14,6 +14,7 @@ import (
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/policy"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -24,8 +25,13 @@ const EntitlementLimit = 30 * 24 * time.Hour
 // Entitlement returns the content of the entitlement of the device or the server node: without the voter, the time
 // and the end. nil: the subject gets no certificate (suspended, revoked, removed, unknown, a node without its key).
 func Entitlement(ctx context.Context, q Querier, deviceID string) (*raftv1.Entitlement, error) {
-	if strings.HasPrefix(deviceID, "nod_") {
+	switch {
+	case strings.HasPrefix(deviceID, "nod_"):
 		return nodeEntitlement(ctx, q, deviceID)
+	case strings.HasPrefix(deviceID, "tok_"):
+		return tokenEntitlement(ctx, q, deviceID)
+	case strings.HasPrefix(deviceID, LeasePrefix):
+		return leaseEntitlement(ctx, q, strings.TrimPrefix(deviceID, LeasePrefix))
 	}
 	var netID, cidr4, cidr6, zone, name, state, ip4, ip6 string
 	var user, profile, login sql.NullString
@@ -74,6 +80,72 @@ func Entitlement(ctx context.Context, q Querier, deviceID string) (*raftv1.Entit
 	}
 	for _, u := range unsafe {
 		e.UnsafeNetworks = append(e.UnsafeNetworks, u.String())
+	}
+	return e, nil
+}
+
+// LeasePrefix is the prefix of the subject of the entitlement of the IP pool lease of a node.
+const LeasePrefix = "lease:"
+
+// tokenEntitlement is the entitlement of a profile token for the enrollment without quorum (plan 30, step 3): a
+// valid token without a fixed address, its proof key, mode and end, and the groups of a new device of its profile.
+func tokenEntitlement(ctx context.Context, q Querier, tokenID string) (*raftv1.Entitlement, error) {
+	var netID, zone, kind, mode string
+	var profile sql.NullString
+	var hash, proof []byte
+	var expires int64
+	var revoked, host sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT n.id, n.dns_zone, t.kind, t.approval_mode, t.profile_id, t.hash, t.proof_pubkey,
+			t.expires_ms, t.revoked_ms, t.host_number
+		FROM tokens t JOIN networks n ON n.id = t.network_id WHERE t.id = ?`, tokenID).
+		Scan(&netID, &zone, &kind, &mode, &profile, &hash, &proof, &expires, &revoked, &host)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && (kind != "profile" || revoked.Valid || host.Valid || len(proof) == 0)) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	e := &raftv1.Entitlement{Version: 1, Kind: "token", NetworkId: netID, SubjectId: tokenID, TokenHash: hash,
+		ProofPubkey: proof, ApprovalMode: mode, ExpiresMs: expires, Zone: zone}
+	switch mode {
+	case "auto":
+		if e.Groups, err = Groups(ctx, q, "", profile.String, "", ""); err != nil {
+			return nil, err
+		}
+		slices.Sort(e.Groups)
+	case "auto-restricted":
+		e.Groups = []string{policy.GroupNewDevice}
+	}
+	return e, nil
+}
+
+// leaseEntitlement is the entitlement of the IP pool lease of a node (plan 30, step 3).
+func leaseEntitlement(ctx context.Context, q Querier, nodeID string) (*raftv1.Entitlement, error) {
+	var netID, cidr4, cidr6 string
+	err := q.QueryRowContext(ctx, `SELECT n.id, n.cidr4, n.cidr6 FROM nodes s JOIN networks n ON n.id = s.network_id
+		WHERE s.id = ? AND s.state = 'active'`, nodeID).Scan(&netID, &cidr4, &cidr6)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT host_number FROM ip_leases WHERE network_id = ? AND node_id = ? ORDER BY host_number`,
+		netID, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	e := &raftv1.Entitlement{Version: 1, Kind: "lease", NetworkId: netID, SubjectId: LeasePrefix + nodeID, Cidr4: cidr4, Cidr6: cidr6}
+	for rows.Next() {
+		var h uint32
+		if err := rows.Scan(&h); err != nil {
+			return nil, err
+		}
+		e.Hosts = append(e.Hosts, h)
+	}
+	if err := rows.Err(); err != nil || len(e.Hosts) == 0 {
+		return nil, err
 	}
 	return e, nil
 }

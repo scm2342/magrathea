@@ -590,6 +590,18 @@ message Entitlement {
   string voter_id = 10; // the node of the signature
   int64 time_ms = 11;
   int64 valid_until_ms = 12; // at most time_ms + max_replica_staleness (at most 30 days)
+  // Step 3 (plan 30): the enrollment without quorum. kind "token" (subject: the token ID): a valid profile token;
+  // groups are the groups of a new device of it (empty: only the bootstrap certificate). kind "lease" (subject:
+  // "lease:<node ID>"): the IP pool lease of a node. Empty: a device or a server node.
+  string kind = 13;
+  bytes token_hash = 14;
+  bytes proof_pubkey = 15;
+  string approval_mode = 16;
+  int64 expires_ms = 17;
+  string zone = 18;
+  repeated uint32 hosts = 19; // the host numbers of the lease, sorted
+  string cidr4 = 20; // the networks of the lease
+  string cidr6 = 21;
 }
 
 // SignEntitlements (node-signed, ADR-0052): the signatures of one voter on current entitlements.

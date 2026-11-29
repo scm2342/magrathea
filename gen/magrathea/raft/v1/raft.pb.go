@@ -4902,8 +4902,20 @@ type Entitlement struct {
 	VoterId        string                 `protobuf:"bytes,10,opt,name=voter_id,json=voterId,proto3" json:"voter_id,omitempty"` // the node of the signature
 	TimeMs         int64                  `protobuf:"varint,11,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
 	ValidUntilMs   int64                  `protobuf:"varint,12,opt,name=valid_until_ms,json=validUntilMs,proto3" json:"valid_until_ms,omitempty"` // at most time_ms + max_replica_staleness (at most 30 days)
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Step 3 (plan 30): the enrollment without quorum. kind "token" (subject: the token ID): a valid profile token;
+	// groups are the groups of a new device of it (empty: only the bootstrap certificate). kind "lease" (subject:
+	// "lease:<node ID>"): the IP pool lease of a node. Empty: a device or a server node.
+	Kind          string   `protobuf:"bytes,13,opt,name=kind,proto3" json:"kind,omitempty"`
+	TokenHash     []byte   `protobuf:"bytes,14,opt,name=token_hash,json=tokenHash,proto3" json:"token_hash,omitempty"`
+	ProofPubkey   []byte   `protobuf:"bytes,15,opt,name=proof_pubkey,json=proofPubkey,proto3" json:"proof_pubkey,omitempty"`
+	ApprovalMode  string   `protobuf:"bytes,16,opt,name=approval_mode,json=approvalMode,proto3" json:"approval_mode,omitempty"`
+	ExpiresMs     int64    `protobuf:"varint,17,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
+	Zone          string   `protobuf:"bytes,18,opt,name=zone,proto3" json:"zone,omitempty"`
+	Hosts         []uint32 `protobuf:"varint,19,rep,packed,name=hosts,proto3" json:"hosts,omitempty"` // the host numbers of the lease, sorted
+	Cidr4         string   `protobuf:"bytes,20,opt,name=cidr4,proto3" json:"cidr4,omitempty"`         // the networks of the lease
+	Cidr6         string   `protobuf:"bytes,21,opt,name=cidr6,proto3" json:"cidr6,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Entitlement) Reset() {
@@ -5018,6 +5030,69 @@ func (x *Entitlement) GetValidUntilMs() int64 {
 		return x.ValidUntilMs
 	}
 	return 0
+}
+
+func (x *Entitlement) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *Entitlement) GetTokenHash() []byte {
+	if x != nil {
+		return x.TokenHash
+	}
+	return nil
+}
+
+func (x *Entitlement) GetProofPubkey() []byte {
+	if x != nil {
+		return x.ProofPubkey
+	}
+	return nil
+}
+
+func (x *Entitlement) GetApprovalMode() string {
+	if x != nil {
+		return x.ApprovalMode
+	}
+	return ""
+}
+
+func (x *Entitlement) GetExpiresMs() int64 {
+	if x != nil {
+		return x.ExpiresMs
+	}
+	return 0
+}
+
+func (x *Entitlement) GetZone() string {
+	if x != nil {
+		return x.Zone
+	}
+	return ""
+}
+
+func (x *Entitlement) GetHosts() []uint32 {
+	if x != nil {
+		return x.Hosts
+	}
+	return nil
+}
+
+func (x *Entitlement) GetCidr4() string {
+	if x != nil {
+		return x.Cidr4
+	}
+	return ""
+}
+
+func (x *Entitlement) GetCidr6() string {
+	if x != nil {
+		return x.Cidr6
+	}
+	return ""
 }
 
 // SignEntitlements (node-signed, ADR-0052): the signatures of one voter on current entitlements.
@@ -8936,7 +9011,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x12\n" +
 	"\x04data\x18\x03 \x01(\fR\x04data\x12\x14\n" +
 	"\x05error\x18\x04 \x01(\tR\x05error\x12\x17\n" +
-	"\atime_ms\x18\x05 \x01(\x03R\x06timeMs\"\xf7\x02\n" +
+	"\atime_ms\x18\x05 \x01(\x03R\x06timeMs\"\xe7\x04\n" +
 	"\vEntitlement\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +
@@ -8952,7 +9027,18 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\bvoter_id\x18\n" +
 	" \x01(\tR\avoterId\x12\x17\n" +
 	"\atime_ms\x18\v \x01(\x03R\x06timeMs\x12$\n" +
-	"\x0evalid_until_ms\x18\f \x01(\x03R\fvalidUntilMs\"Q\n" +
+	"\x0evalid_until_ms\x18\f \x01(\x03R\fvalidUntilMs\x12\x12\n" +
+	"\x04kind\x18\r \x01(\tR\x04kind\x12\x1d\n" +
+	"\n" +
+	"token_hash\x18\x0e \x01(\fR\ttokenHash\x12!\n" +
+	"\fproof_pubkey\x18\x0f \x01(\fR\vproofPubkey\x12#\n" +
+	"\rapproval_mode\x18\x10 \x01(\tR\fapprovalMode\x12\x1d\n" +
+	"\n" +
+	"expires_ms\x18\x11 \x01(\x03R\texpiresMs\x12\x12\n" +
+	"\x04zone\x18\x12 \x01(\tR\x04zone\x12\x14\n" +
+	"\x05hosts\x18\x13 \x03(\rR\x05hosts\x12\x14\n" +
+	"\x05cidr4\x18\x14 \x01(\tR\x05cidr4\x12\x14\n" +
+	"\x05cidr6\x18\x15 \x01(\tR\x05cidr6\"Q\n" +
 	"\x10SignEntitlements\x12=\n" +
 	"\fentitlements\x18\x01 \x03(\v2\x19.magrathea.sign.v1.SignedR\fentitlements\"\f\n" +
 	"\n" +

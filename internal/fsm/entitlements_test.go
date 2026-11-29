@@ -1,6 +1,7 @@
 package fsm
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -132,5 +133,45 @@ func TestNodeEntitlement(t *testing.T) {
 	mustApply(t, n.apply(n.entitlements(n.f.node, e)))
 	if _, sigs, err := EntitlementSignatures(ctx, n.db, node, time.UnixMilli(n.now)); err != nil || len(sigs) != 1 {
 		t.Fatalf("the signature of the node entitlement: %d %v", len(sigs), err)
+	}
+}
+
+// TestTokenAndLeaseEntitlements (release 0.18, plan 30 step 3): a valid profile token and the IP pool lease of a
+// node have entitlements; a voter signs them; a user token, a revoked token and a token with an address have none.
+func TestTokenAndLeaseEntitlements(t *testing.T) {
+	n := newAdminNet(t)
+	ctx := t.Context()
+	n.enableAll()
+	g := n.group("kiosks")
+	prf := n.profile("kiosk", g.Id)
+	tok := n.token("kiosk token", "profile", prf.Id, "auto", 0)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(g, prf, tok), nil)))
+	e, err := statemodel.Entitlement(ctx, n.db, tok.Id)
+	if err != nil || e == nil || e.GetKind() != "token" || e.GetApprovalMode() != "auto" || len(e.GetProofPubkey()) != 32 ||
+		!slices.Contains(e.GetGroups(), "kiosks") || e.GetZone() != "home.internal" {
+		t.Fatalf("the token entitlement: %v %v", e, err)
+	}
+	e.VoterId, e.TimeMs, e.ValidUntilMs = n.nodeID(), n.now, n.now+3600_000
+	mustApply(t, n.apply(n.entitlements(n.f.node, e)))
+	if _, sigs, _ := EntitlementSignatures(ctx, n.db, tok.Id, time.UnixMilli(n.now)); len(sigs) != 1 {
+		t.Errorf("the signature of the token: %d", len(sigs))
+	}
+	// A user token: none.
+	if e, _ := statemodel.Entitlement(ctx, n.db, n.f.payload.GetOwnerInvitation().GetId()); e != nil {
+		t.Errorf("a user token: %v", e)
+	}
+	// A revoked token: none.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RevokeToken{TokenId: tok.Id}), nil)))
+	if e, _ := statemodel.Entitlement(ctx, n.db, tok.Id); e != nil {
+		t.Errorf("a revoked token: %v", e)
+	}
+	// The lease of the node: its host numbers.
+	if _, err := n.db.Exec(`INSERT INTO ip_leases (network_id, host_number, node_id) VALUES (?, 200, ?), (?, 201, ?)`,
+		n.f.payload.GetNetworkId(), n.nodeID(), n.f.payload.GetNetworkId(), n.nodeID()); err != nil {
+		t.Fatal(err)
+	}
+	l, err := statemodel.Entitlement(ctx, n.db, statemodel.LeasePrefix+n.nodeID())
+	if err != nil || l == nil || l.GetKind() != "lease" || !slices.Equal(l.GetHosts(), []uint32{200, 201}) || l.GetCidr4() == "" {
+		t.Fatalf("the lease entitlement: %v %v", l, err)
 	}
 }
