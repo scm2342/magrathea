@@ -22,6 +22,12 @@ one. The state is in `~/.local/state/magrathea`. Later, `sudo magrathea up` star
 invitation; `magrathea down` stops it. `magrathea down -purge` stops it and deletes the state of the device (after a
 question); then an admin revokes the device.
 
+On a host with the systemd or NixOS installation that has not joined yet (for example to make the first device of
+the owner before the host itself joins), `up` also operates. From release 0.17, the commands of the user (`status`,
+`login`, `admin`, the TUI, the GUI, MCP) use the running `up` of this user first; with release 0.16 give its state
+directory or socket: `magrathea status -dir ~/.local/state/magrathea`, `magrathea login -socket
+~/.local/state/magrathea/run/agent.sock`.
+
 ## With the systemd installation
 
 For a device that must always be connected (refer to [Installation](../installation.md#the-systemd-installation)):

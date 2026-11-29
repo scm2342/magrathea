@@ -34,19 +34,44 @@ const upStateDir = ".local/state/magrathea"
 // clientDefaultDir is the default state directory of the client commands (login, admin, change, status): the
 // systemd installation if it exists, else the state of `up` of this user.
 func clientDefaultDir() string {
-	if _, err := os.Stat(filepath.Join(defaultAgentDir, "agent.json")); !errors.Is(err, os.ErrNotExist) {
-		return defaultAgentDir // also when this user can not read it: the CLI then uses the agent socket
-	}
 	home := upHomeOfCaller()
 	if home == "" || os.Geteuid() != 0 {
 		home, _ = os.UserHomeDir()
 	}
+	up := ""
 	if home != "" {
-		if _, err := os.Stat(filepath.Join(home, upStateDir, "agent.json")); err == nil {
-			return filepath.Join(home, upStateDir)
+		up = filepath.Join(home, upStateDir)
+	}
+	return clientDirFor(defaultAgentDir, defaultSocket, up)
+}
+
+// clientDirFor decides the state directory of the client commands: a running `magrathea up` of this user first (as
+// frontendSocket); then the systemd installation when it has joined (agent.json), or when this user can not search
+// its directory and its agent socket exists (the agent runs: the CLI uses the socket); then the state of `up`
+// (not running); else the systemd directory. A directory that this user can not search is not "joined": an
+// installed but not joined NixOS agent (a bug of release 0.16).
+func clientDirFor(system, socket, up string) string {
+	if up != "" && upSocket(up) != "" {
+		return up
+	}
+	_, err := os.Stat(filepath.Join(system, "agent.json"))
+	switch {
+	case err == nil:
+		return system
+	case errors.Is(err, os.ErrPermission):
+		if _, serr := os.Stat(socket); serr == nil {
+			return system
 		}
 	}
-	return defaultAgentDir
+	if up != "" {
+		if _, err := os.Stat(filepath.Join(up, "agent.json")); err == nil {
+			return up
+		}
+		if _, err := os.Stat(up); err == nil {
+			return up
+		}
+	}
+	return system
 }
 
 // statusMain shows the state of this device: magrathea status [-dir …].
@@ -56,6 +81,11 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 	dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent")
 	return func() int {
 		b, err := os.ReadFile(filepath.Join(*dir, "agent.json"))
+		if errors.Is(err, os.ErrPermission) {
+			fmt.Fprintf(stderr, "magrathea status: %v (the state of the agent of the systemd installation; this user "+
+				"can not read it: try sudo, or for magrathea up: -dir ~/%s)\n", err, upStateDir)
+			return 1
+		}
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea status: %v (not enrolled, or no access: try sudo)\n", err)
 			return 1
