@@ -56,8 +56,8 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Release.** The current release is 0.17.2. Next: the security release 0.18 (the second review,
-  [plan 30](plans/30-security-fixes.md)), then Phase 7. The roadmap is in
+- **Release.** The current release is 0.18 (a security release, [plan 30](plans/30-security-fixes.md)). Next:
+  release 0.19 (which devices are connected, [plan 33](plans/33-presence.md)), then Phase 7. The roadmap is in
   [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates
   the state of the server nodes automatically; an older binary refuses a newer state.
 - **Who makes it.** One maintainer, with an AI coding agent: most of the code, the tests and the documentation are
@@ -79,7 +79,7 @@ Read these facts before you decide:
   of the Android app, the debug mode (refer to [The debug mode](doc/admin/debug.md)), the mode `auto-restricted`
   for new devices (refer to [Devices](doc/admin/devices.md)) and the removal of a user (refer to
   [Users](doc/admin/users.md)). A second internal review (2026-11-29) found that one compromised server node could
-  issue each certificate. Releases 0.17.1 and 0.17.2 add limits against an overload of the API; release 0.18 (next)
+  issue each certificate. Releases 0.17.1 and 0.17.2 add limits against an overload of the API; release 0.18
   lets the signer of a node issue only what a majority of the voters signed, and numbers its issue log, so that the
   cluster finds a certificate that is not in the log (refer to
   [Server nodes](doc/admin/server-nodes.md#entitlements-one-compromised-node-can-not-mint-certificates-release-018)).

@@ -1557,7 +1557,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
     "Phase 6 exit test: an admin does all tasks without the CLI (0.17).",
     "Security review 2026-11-29 (177): 0.17.1, 0.17.2 (login timing, API limits); 0.18 (178, 179, ADR-0052): the signer only with entitlements that the voters signed; a numbered issue log.",
-    "Phase 7 (plan 32): 0.19 OIDC without the edge (liveness, CEL rules); 0.20 the edge; 0.21 SCIM, App Links; 0.22 MCP over HTTP.",
+    "0.19: which devices are connected (plan 33). Phase 7 (plan 32): 0.20 OIDC (liveness, CEL rules); 0.21 the edge; 0.22 SCIM; 0.23 MCP over HTTP.",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
     "Linux and Android (client and admin functions); CLI, TUI, web GUI and MCP",

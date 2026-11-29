@@ -696,3 +696,12 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 205. ~~Groups directly from a claim~~ (32, ADR-0055): **Decision (2026-11-29):** `give groups from '<CEL>'`; the
      IdP fills only the groups that the admin marked as IdP-managed (a name in Magrathea and the value of the IdP);
      the other values are candidates that the admin can adopt.
+
+### Questions of release 0.19, which devices are connected (33; request of the user, 2026-11-29)
+
+206. ~~Which devices are connected: the release, the visibility, the default and the precision~~ (33): **Decision
+     (2026-11-29):** release 0.19, before Phase 7 (Phase 7 moves to the releases 0.20 to 0.23; a patch release has
+     only fixes). The owners, admins and viewers see all devices; each user sees the own devices; only the newest
+     time, no history. On by default; an owner can turn it off for the network (risk high). The precision is 5
+     minutes: each node sends its observations in a batch every 5 minutes; "online" is a device that a node saw in
+     the last 10 minutes.

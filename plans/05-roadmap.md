@@ -255,7 +255,8 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   `debugger`, the queries through the state, the CLI, the TUI, the web GUI, MCP and Android), and the admin
   functions of the Android app (add device, the devices that wait, the proposals). The VM tests `auto-restricted`
   and `debug-mode`. Next: the exit test of Phase 6; the security releases 0.17.1 and 0.18 (question 177, plan 30);
-  Phase 7 from release 0.19.
+  Phase 7 from release 0.19 (changed: release 0.19 is the view of the connected devices, plan 33; Phase 7 from
+  0.20).
 - Release 0.11 (plan 29): done. `magrathea gui` (`internal/gui`): the local web server (the single-use secret, the
   cookie, the Host and Origin checks, a strict CSP), This device, the login, add device, the pages of the TUI with
   their actions, the review and step-up, the proposals, the policy edit; the VM test `gui` with headless Chromium.
@@ -278,8 +279,9 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - Spikes first: "Continue in app" intent URL in the main Android browsers; MCP clients with a TLS certificate that
   browsers do not trust.
 - The design is in [32-phase-7-oidc-edge-scim.md](32-phase-7-oidc-edge-scim.md) (questions 180 to 205, ADR-0053 to
-  ADR-0055). Spikes S7-1 to S7-4 first; the releases 0.19 (OIDC without the edge), 0.20 (the edge), 0.21 (SCIM,
-  Android App Links and passkeys), 0.22 (MCP over Streamable HTTP, the web GUI on the nodes, push).
+  ADR-0055). Spikes S7-1 to S7-4 first; the releases 0.20 (OIDC without the edge), 0.21 (the edge), 0.22 (SCIM,
+  Android App Links and passkeys), 0.23 (MCP over Streamable HTTP, the web GUI on the nodes, push). Release 0.19
+  before Phase 7: which devices are connected (refer to 33, question 206).
 - OIDC: the server is the OIDC client. Login for admins and MCP. Enrollment through the device grant (with the
   phishing countermeasure, refer to 03) and the browser flow. "Enroll first, log in later". The identity rules in
   CEL from claims to groups, modes and profiles (ADR-0026, ADR-0055). Enrollment without quorum for a known user.
