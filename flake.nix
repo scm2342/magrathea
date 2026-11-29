@@ -6,10 +6,13 @@
     flake-parts.url = "github:hercules-ci/flake-parts";
     devshell.url = "github:numtide/devshell";
     devshell.inputs.nixpkgs.follows = "nixpkgs";
-    # The last release, for the VM test upgrade-v0.15.0 (plans/14): its binary and its NixOS module, with its own
+    # The last release, for the VM test upgrade-v0.16.0 (plans/14): its binary and its NixOS module, with its own
     # lock (no follows: the old release builds as it was released). The tag of this checkout; after the move to a
     # public host, the URL of the host.
-    magrathea-v0_15_0.url = "git+file:///home/scm/plang/go/magrathea?ref=refs/tags/v0.15.0";
+    magrathea-v0_16_0.url = "git+file:///home/scm/plang/go/magrathea?ref=refs/tags/v0.16.0";
+    # The old release has the release before it as an input (for its own upgrade test): not needed here, so the
+    # chain of releases does not grow in the lock.
+    magrathea-v0_16_0.inputs.magrathea-v0_15_0.follows = "";
   };
 
   outputs =

@@ -178,19 +178,19 @@ file is removed. `q` stops the TUI. Go tests: the models of `internal/tui` with 
 
 ## Upgrade tests
 
-- `nix/tests/upgrade-v0.15.0.nix`: a server node, the owner's laptop and `web` start with the binary and the NixOS
-  module of the tag v0.15.0 (the flake input `magrathea-v0_15_0`, with its own lock) and switch to the current
+- `nix/tests/upgrade-v0.16.0.nix`: a server node, the owner's laptop and `web` start with the binary and the NixOS
+  module of the tag v0.16.0 (the flake input `magrathea-v0_16_0`, with its own lock) and switch to the current
   release (a specialisation that replaces the module and the package, as `nixos-rebuild switch`). The order of
   plan 23: the server node first. Then the old agent of `web` renews with the new node, and a change of the old CLI
-  reaches it. Then the devices switch: the new agent continues with the state of v0.15.0, and a policy change of
+  reaches it. Then the devices switch: the new agent continues with the state of v0.16.0, and a policy change of
   the new CLI reaches `web`. Thus the test covers the data formats (`internal/store`, `proto/`, the FSM) and the
   feature gate between two releases.
-- The flake input is the tag in the local checkout (`git+file://…?ref=refs/tags/v0.15.0`): the evaluation is on the
+- The flake input is the tag in the local checkout (`git+file://…?ref=refs/tags/v0.16.0`): the evaluation is on the
   machine of the developer, also for `check-remote`. In another checkout, change the path (or use
   `--override-input`); after the move to a public host, the URL of the host.
 - At each release, the test of the last release replaces the test of the release before it: a new flake input
   (`magrathea-v0_16_0`), a new file, and the old input and file go. The test of v0.1.0 (the layout of the module of
-  v0.1.0 with the current binary) went with the test of v0.15.0.
+  v0.1.0 with the current binary) went with the test of v0.15.0, and that one with the test of v0.16.0.
 
 ## Resilience tests for one node (Phase 1 step 9h)
 
