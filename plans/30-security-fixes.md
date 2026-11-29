@@ -212,3 +212,34 @@ Each new check of the FSM is behind a feature gate; a new gate stays on (the rat
   patches. Done (refer to `third_party/README.md`): `nebula-patches` (the patches apply, their tests pass) and
   `nebula-patches-needed` (for each patch, a test of it fails on the unpatched release; else the patch can go).
 - [x] The setting `auth.step_up.each_change` (question 141). Done (refer to 13).
+
+## The review of 2026-11-29 (question 177)
+
+A second review (`assessment/magrathea-security-review-2026-11-29.typ`, not in git; commit 10c0891, after release
+0.17.0) found 3 process risks and 7 points in the code and the design: no defect of the severity high or critical in
+the code.
+
+Release 0.17.1 (a patch on the branch `release-0.17`; each fix on `main` first):
+
+- [ ] S-05: the login time shows whether a login exists (the check returns before Argon2id). Fix: a dummy Argon2id
+  hash with the same parameters for an unknown login.
+- [ ] S-04: no limit on connections and long-polls. Fix (defaults decided by the agent): at most 64 open
+  connections of one source address on the API listener; at most 2 parallel `WatchConfig` long-polls of one device
+  (a third one ends the oldest); `GetNetworkManifests` under the rate limit of the enrollment for each source; at most
+  64 parallel TLS handshakes of the cluster listener.
+- [ ] S-03: documentation: for a network with more than one person, the recommended setup is
+  `auth.step_up.each_change` on, passkeys with `webauthn-high`, and two admins (refer to 13); the default stays.
+- [ ] S-06: documentation: the minimum length of a password is a check of the client (the server sees only the
+  Argon2id hash); passkeys are the recommended method for admins.
+
+Release 0.18 (a security release; design questions first):
+
+- [ ] S-01a: one compromised server node can issue any certificate; a comparison of the logs on the same node does
+  not help (its server process makes it). Direction: the signer numbers each certificate and signs the line of its
+  issue log; the server replicates the signed lines; the state machine of each node finds a gap in the numbers.
+- [ ] S-01b: the signer refuses a certificate for a device, a name, a group or an address that the state does not
+  have (IDEA-0004, ADR-0049); the open point: a state that the compromised server writes must not be the proof.
+
+Accepted (no change): S-02 (the upstream report is question 130; the documentation of the limit for unmanaged
+clients is not added now), S-07 (`update-vulndb` before each release; no CI server, ADR-0034), P-01 to P-03 (process
+risks; the user decides about a stop of new functions).
