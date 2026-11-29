@@ -100,6 +100,34 @@
             '';
           }
           {
+            name = "fuzz-long";
+            help = "run each fuzz target for a long time (default 1h each; fuzz-long 4h): not in check, every few releases (M-03)";
+            # Plan 30, M-03 (question 207): check runs only short fuzz runs. A crash input goes into testdata/fuzz of
+            # its package: commit it with the fix (it is then a normal test case). The log is in .cache/fuzz/.
+            command = ''
+              set -o pipefail # the result of go test, not of tee
+              d=''${1:-1h}
+              mkdir -p "$PRJ_ROOT/.cache/fuzz"
+              log="$PRJ_ROOT/.cache/fuzz/$(date +%Y%m%d-%H%M%S).log"
+              cd "$PRJ_ROOT"
+              failed=""
+              for t in "internal/fsm FuzzApply" "internal/fsm FuzzApplyEntry" "internal/raftnode FuzzRestore" \
+                "internal/policy FuzzParse" "internal/manifest FuzzAppend" "internal/joindesc FuzzBase45" \
+                "internal/sign FuzzParseRequestHeader" "internal/sign FuzzVerify"; do
+                set -- $t
+                echo "fuzz-long: $2 ($1) for $d" | tee -a "$log"
+                if ! go test -run XXX -fuzz "^$2\$" -fuzztime "$d" "./$1" 2>&1 | tee -a "$log"; then
+                  failed="$failed $2"
+                fi
+              done
+              if [ -n "$failed" ]; then
+                echo "fuzz-long: failed:$failed (the log: $log)"
+                exit 1
+              fi
+              echo "fuzz-long: all targets passed (the log: $log)"
+            '';
+          }
+          {
             name = "check-status";
             help = "the progress of the running or last check (watch -n 10 check-status)";
             command = ''

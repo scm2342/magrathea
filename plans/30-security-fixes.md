@@ -345,7 +345,7 @@ counts all active server nodes, not only the voters). Question 207 decided the a
   operator of a network can see (the overlay addresses, the DNS names, the traffic through an exit node, which
   devices are connected, the posture reports), and what Magrathea does not do (no access to the data in the
   tunnels between devices).
-- [ ] M-03: long fuzz runs: the devshell command `fuzz-long [duration]` runs each fuzz target (state machine,
+- [x] M-03: long fuzz runs: the devshell command `fuzz-long [duration]` runs each fuzz target (state machine,
   restore, policy parser, manifest chain, signed request headers, signatures, Base45) for the duration (default
   1h each); not in `check`.
 - [ ] M-04: a chaos VM test (not in `check`; `vm-test chaos`): a node stops during an enrollment, a partition
