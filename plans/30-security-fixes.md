@@ -221,8 +221,9 @@ the code.
 
 Release 0.17.1 (a patch on the branch `release-0.17`; each fix on `main` first):
 
-- [ ] S-05: the login time shows whether a login exists (the check returns before Argon2id). Fix: a dummy Argon2id
-  hash with the same parameters for an unknown login.
+- [x] S-05: the login time shows whether a login exists (the check returns before Argon2id). Fix: a dummy Argon2id
+  hash with the same parameters for an unknown login. Done: also for a user without a password; the test compares
+  the medians of 7 logins of each kind (before: 41 to 48 ms faster; after: the same time).
 - [ ] S-04: no limit on connections and long-polls. Fix (defaults decided by the agent): at most 64 open
   connections of one source address on the API listener; at most 2 parallel `WatchConfig` long-polls of one device
   (a third one ends the oldest); `GetNetworkManifests` under the rate limit of the enrollment for each source; at most
