@@ -82,8 +82,9 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 	return func() int {
 		b, err := os.ReadFile(filepath.Join(*dir, "agent.json"))
 		if errors.Is(err, os.ErrPermission) {
-			fmt.Fprintf(stderr, "magrathea status: %v (the state of the agent of the systemd installation; this user "+
-				"can not read it: try sudo, or for magrathea up: -dir ~/%s)\n", err, upStateDir)
+			fmt.Fprintf(stderr, "magrathea status: %v: status reads the state of the agent of the systemd installation; "+
+				"use sudo magrathea status (login, admin and exit use the agent socket without sudo; for magrathea up: "+
+				"-dir ~/%s)\n", err, upStateDir)
 			return 1
 		}
 		if err != nil {

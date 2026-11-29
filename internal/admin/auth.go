@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -85,10 +86,13 @@ func (c *Client) Logout(ctx context.Context) error {
 		_, err := s.Logout(ctx, connect.NewRequest(&apiv1.LogoutRequest{Revocation: rev}))
 		return err
 	})
-	if err == nil {
-		c.Session = nil
+	// The local session goes also when the server refuses the revocation (a bug of release 0.16: a session that
+	// the server does not accept stayed, and blocked the next commands).
+	c.Session = nil
+	if err != nil {
+		return fmt.Errorf("the local session is removed, but the server did not revoke it: %w", err)
 	}
-	return err
+	return nil
 }
 
 // Credentials are the new credentials of SetCredentials. Empty fields stay unchanged.
@@ -171,4 +175,17 @@ func (c *Client) SetCredentials(ctx context.Context, cr Credentials) ([]string, 
 		return nil, err
 	}
 	return codes, nil
+}
+
+// UseSession sets the session of the session file when it is for this device and this operating-system user. A
+// session of another device (the file is for each user, not for each device: magrathea up and then the systemd
+// agent, a new join, another network) is not used: the server would refuse it (a bug of release 0.16).
+func (c *Client) UseSession(s *signv1.Signed) bool {
+	sess := &signv1.Session{}
+	if s == nil || proto.Unmarshal(s.GetBody(), sess) != nil || sess.GetDeviceId() != c.deviceID ||
+		(sess.GetOsUser() != "" && c.OSUser != "" && sess.GetOsUser() != c.OSUser) {
+		return false
+	}
+	c.Session = s
+	return true
 }

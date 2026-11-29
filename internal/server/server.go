@@ -294,14 +294,16 @@ func (s *Server) authenticate(next http.Handler, open ...string) http.Handler {
 			http.Error(w, "the device is "+d.state+": only the agent service", http.StatusForbidden)
 			return
 		}
-		sess, err := s.verifySessionHeader(r, d)
-		if err != nil {
-			s.log.Info("session refused", "path", r.URL.Path, "device", d.id, "error", err)
-			http.Error(w, "unauthenticated: session", http.StatusUnauthorized)
-			return
-		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		ctx := context.WithValue(r.Context(), deviceKey{}, d)
+		sess, err := s.verifySessionHeader(r, d)
+		if err != nil {
+			// The request of the device is valid; the session is not (another device, another network, expired):
+			// the request goes on without a session (as without the header), and a procedure that needs a session
+			// gives the reason (a bug of release 0.16: a bare 401 for all requests, also whoami and logout).
+			s.log.Info("session ignored", "path", r.URL.Path, "device", d.id, "error", err)
+			sess, ctx = nil, context.WithValue(ctx, sessionRefusedKey{}, err.Error())
+		}
 		if sess != nil {
 			ctx = context.WithValue(ctx, sessionKey{}, sess)
 		}

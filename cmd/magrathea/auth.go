@@ -109,7 +109,7 @@ func openClient(dir, socket string) (*admin.Client, error) {
 		if b, err := os.ReadFile(f); err == nil {
 			s := &signv1.Signed{}
 			if proto.Unmarshal(b, s) == nil {
-				c.Session = s
+				c.UseSession(s) // only a session of this device; login writes a new one over it
 			}
 		}
 	}

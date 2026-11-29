@@ -89,8 +89,15 @@ func (s *Server) verifySessionHeader(r *http.Request, d *device) (*signv1.Sessio
 }
 
 // requireSession returns the session of the request, or an error that asks for a login.
+// sessionRefusedKey is the context key of the reason why the server ignored the session header of a request.
+type sessionRefusedKey struct{}
+
 func requireSession(ctx context.Context, stepUp bool, now time.Time) (*signv1.Session, error) {
 	sess := sessionFrom(ctx)
+	if why, ok := ctx.Value(sessionRefusedKey{}).(string); sess == nil && ok {
+		return nil, connect.NewError(connect.CodeUnauthenticated, fmt.Errorf("your session is not valid on this "+
+			"device (%s): magrathea login", why))
+	}
 	if sess == nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("login necessary (magrathea login)"))
 	}

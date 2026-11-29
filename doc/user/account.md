@@ -36,6 +36,15 @@ magrathea credential recovery     # new recovery codes
 magrathea logout
 ```
 
+`logout` revokes the session and removes the local session file, also when the server does not accept it.
+
+The session file is `~/.cache/magrathea/session.pb`, one for your operating-system user, and a session is for one
+device. After a change of the device (for example from `magrathea up` to the systemd or NixOS agent, a new join, or
+another network), the commands do not use the old session (from release 0.16.1): `whoami` operates without it, and a
+command that needs a session says "your session is not valid on this device (…): magrathea login". With release
+0.16.0, a session of another device gave "unauthenticated: 401 Unauthorized" for all commands: remove the file
+(`rm ~/.cache/magrathea/session.pb`) and log in again.
+
 ## Passkeys
 
 In the web GUI (`magrathea gui`), page **Account**, a user with a session and a step-up registers a passkey (a
