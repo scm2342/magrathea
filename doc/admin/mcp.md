@@ -24,6 +24,10 @@ Example configuration of an MCP client:
   `propose_device_rename`, `propose_dns_record_add`, `propose_dns_record_remove`, `propose_route`,
   `propose_route_remove`, `propose_exit_node`, `propose_exit_offer`, `propose_setting`, `propose_group_users`,
   `propose_node_groups`, `propose_node_strict_outbound`, and `propose_join_token`.
+- Debug tools (release 0.17, refer to [The debug mode](debug.md)): `debug_list_clients`, `debug_get_state`,
+  `debug_get_network`, `debug_get_logs`, `debug_get_metrics` and `debug_compare_with_expected` (the configuration
+  that the device reports against the configuration that the server node compiled for it). They need the role
+  `debugger` and a debug session that permits MCP sessions (`magrathea debug on -mcp` on the device).
 
 ## The documentation for the AI tool
 

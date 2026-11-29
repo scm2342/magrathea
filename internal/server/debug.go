@@ -10,12 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -139,6 +141,11 @@ func (a *adminService) StartDebugQuery(ctx context.Context, req *connect.Request
 		return nil, err
 	}
 	m := req.Msg
+	origin := textsafe.Clean(m.GetOrigin())
+	for len(origin) > fsm.MaxDebugOrigin { // the name of an MCP client can be longer (80 characters)
+		_, n := utf8.DecodeLastRuneInString(origin)
+		origin = origin[:len(origin)-n]
+	}
 	if !slices.Contains(fsm.DebugScopes, m.GetScope()) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("scope %q (state, network, logs, metrics)", m.GetScope()))
 	}
@@ -159,11 +166,11 @@ func (a *adminService) StartDebugQuery(ctx context.Context, req *connect.Request
 	if err != nil {
 		return nil, err
 	}
-	q := &raftv1.DebugQuery{Id: id, DeviceId: device, Scope: m.GetScope(), Level: m.GetLevel(), Origin: m.GetOrigin(),
+	q := &raftv1.DebugQuery{Id: id, DeviceId: device, Scope: m.GetScope(), Level: m.GetLevel(), Origin: origin,
 		Session: signed, TimeMs: now.UnixMilli()}
 	details := map[string]any{"scope": m.GetScope(), "query": id}
-	if m.GetOrigin() != "" {
-		details["origin"] = m.GetOrigin()
+	if origin != "" {
+		details["origin"] = origin
 	}
 	if err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_DEBUG_QUERY, q); err != nil {
 		details["refused"] = err.Error()
@@ -184,8 +191,10 @@ func (a *adminService) GetDebugAnswer(ctx context.Context, req *connect.Request[
 	}
 	resp := &apiv1.GetDebugAnswerResponse{}
 	var answered int64
-	err = s.cfg.State.QueryRowContext(ctx, `SELECT answered_ms, coalesce(data, x''), coalesce(error, '') FROM debug_queries
-		WHERE id = ? AND user_id = ?`, req.Msg.GetQueryId(), user).Scan(&answered, &resp.Data, &resp.Error)
+	var device, scope string
+	err = s.cfg.State.QueryRowContext(ctx, `SELECT answered_ms, coalesce(data, x''), coalesce(error, ''), device_id, scope
+		FROM debug_queries WHERE id = ? AND user_id = ?`, req.Msg.GetQueryId(), user).
+		Scan(&answered, &resp.Data, &resp.Error, &device, &scope)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no query of yours with this ID (or older than one hour)"))
 	}
@@ -193,5 +202,14 @@ func (a *adminService) GetDebugAnswer(ctx context.Context, req *connect.Request[
 		return nil, err
 	}
 	resp.Done, resp.TimeMs = answered > 0, answered
+	if resp.Done && scope == "state" {
+		snap, err := s.config(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if b := s.bundleFor(snap, device); b != nil {
+			resp.ExpectedConfigVersion, resp.ExpectedConfigHash = b.GetConfigVersion(), b.GetConfigHash()
+		}
+	}
 	return connect.NewResponse(resp), nil
 }

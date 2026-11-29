@@ -46,6 +46,24 @@
 </table>
 {{end}}{{end}}
 {{end}}
+{{with .Debug}}
+<h2>Debug mode</h2>
+<p class="dim">A user with the role debugger reads the data of the scopes until the end: never keys, tokens or traffic;
+no commands. Each query is in the audit log.</p>
+{{if .On}}<p>On until {{.Until}}, scopes {{.Scopes}}{{if .MCP}}, also MCP sessions{{end}}.</p>
+<form method="post" action="{{base}}/device/debug" class="inline"><input type="hidden" name="action" value="off"><button type="submit" class="secondary">Turn off</button></form>
+{{else}}{{if .Service}}<p>On until {{.Service}}: an admin turned it on (a service device).</p>{{else}}<p>Off.</p>{{end}}
+<form method="post" action="{{base}}/device/debug" class="panel"><input type="hidden" name="action" value="on">
+  <label>For <select name="for"><option>30m</option><option>1h</option><option selected>4h</option><option>24h</option><option>168h</option></select></label>
+  <fieldset><legend>Scopes</legend>{{range $sc := debugScopes}}<label><input type="checkbox" name="scope-{{$sc}}" value="on" checked> {{$sc}}</label>{{end}}</fieldset>
+  <label><input type="checkbox" name="mcp" value="on"{{if .MCPAlways}} checked{{end}}> Also the queries of MCP sessions (an AI tool of the debugger)</label>
+  <button type="submit">Turn on</button>
+</form>{{end}}
+<form method="post" action="{{base}}/device/debug" class="inline"><input type="hidden" name="action" value="mcp-always"><input type="hidden" name="on" value="{{if .MCPAlways}}off{{else}}on{{end}}">
+  <p>MCP sessions always permitted on this device: {{if .MCPAlways}}yes{{else}}no{{end}}.</p><button type="submit" class="secondary">{{if .MCPAlways}}Do not permit{{else}}Always permit{{end}}</button></form>
+{{if .Queries}}<table><thead><tr><th>Time</th><th>Scope</th><th>Debugger</th><th>Result</th></tr></thead>
+<tbody>{{range .Queries}}<tr><td>{{.Time}}</td><td>{{.Scope}}</td><td>{{.Who}}</td><td>{{.Result}}</td></tr>{{end}}</tbody></table>{{end}}
+{{end}}
 <h2>Add a device</h2>
 <p>A single-use token for one new device of your user, valid 24 hours: the QR code for the phone, or the join file.</p>
 <form method="post" action="{{base}}/add-device" class="inline"><button type="submit">Add a device …</button></form>

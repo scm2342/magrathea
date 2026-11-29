@@ -29,6 +29,7 @@ const (
 	MaxDebugAnswer   = 256 << 10
 	DebugQueryLife   = time.Hour
 	RoleDebugger     = "debugger"
+	MaxDebugOrigin   = 64 // bytes
 	maxDebugLevelLen = 8
 )
 
@@ -208,7 +209,7 @@ func applyDebugQuery(ctx context.Context, a *apply) error {
 	if !ids.Valid(ids.DebugQuery, p.GetId()) {
 		return reject("debug query ID %q", p.GetId())
 	}
-	if !slices.Contains(DebugScopes, p.GetScope()) || len(p.GetLevel()) > maxDebugLevelLen || len(p.GetOrigin()) > 64 {
+	if !slices.Contains(DebugScopes, p.GetScope()) || len(p.GetLevel()) > maxDebugLevelLen || len(p.GetOrigin()) > MaxDebugOrigin {
 		return reject("debug query: scope %q, level %q", p.GetScope(), p.GetLevel())
 	}
 	sess := &signv1.Session{}

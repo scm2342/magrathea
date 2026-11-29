@@ -44,6 +44,9 @@ magrathea tui
 - In This device, the section "Exit node" shows the offer and the exit node in use. `x` selects the next one: the
   default of the mode, each offered exit node, and off (not for the mode `required`). This is the same as
   `magrathea exit use` and needs the right to change the settings of the host.
+- In This device, the section "Debug mode" (release 0.17) shows the debug session and the queries of the debuggers.
+  `D` turns it on (4 hours, all scopes, without MCP) or off; `magrathea debug on` has the other options (refer to
+  [The debug mode](admin/debug.md)). It needs the same right as `x`.
 
 The VM test `tui` covers the login, "add device", the approval and the policy edit. The scan of the QR code with
 a phone is not tested.
@@ -57,8 +60,9 @@ magrathea gui
 `magrathea gui` starts a local web server on `localhost` (127.0.0.1 and ::1, a random port) and opens the browser.
 It has the views and the actions of the TUI:
 
-- **This device**: the device, its certificates, DNS, the exit node (with the selection) and the Nebula tunnels.
-  The page updates every 5 seconds.
+- **This device**: the device, its certificates, DNS, the exit node (with the selection), the debug mode (on with
+  the duration, the scopes and MCP; off; the queries; release 0.17) and the Nebula tunnels. The page updates every 5
+  seconds.
 - **Log in** with the password and the TOTP code, a recovery code, or a passkey.
 - **Add a device**: the review, then the token as a QR code, as a join file to download, and as `MGJ1:` text (as in
   the TUI). A change that needs a step-up asks for the password and the TOTP code on the review page.
@@ -107,6 +111,10 @@ It has the views and the actions of the TUI:
     or remove an entry, as `magrathea admin setting set|clear`. "The effective settings of a device" shows the
     values of one device with their source and the conflicts, as `setting list -device` (refer to
     [Client settings](admin/client-settings.md)).
+- **Debug** (release 0.17; for the read roles and the role `debugger`): the open debug sessions; for a debugger a
+  query of each scope with its answer (for the scope state also the configuration that the server node compiled
+  for the device); for an owner or admin the switch of the network and the debug session of a service device
+  (refer to [The debug mode](admin/debug.md)).
 - **Advanced** (from release 0.16, behind a warning): the server nodes (make a voter or a non-voter, relay, credential
   node, new keys, remove, add a node with its `MGN1:` request), the cluster (voter management and target, max staleness,
   OTLP export, the recommendation, server nodes as gateways and exit nodes, the agreement of a second node), the

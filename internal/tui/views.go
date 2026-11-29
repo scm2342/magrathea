@@ -143,6 +143,34 @@ func (m *model) deviceView() []string {
 			out = append(out, "  kill switch on: no traffic outside the tunnel")
 		}
 	}
+	if dbg := m.data.debug; dbg != nil {
+		out = append(out, "", stHeader.Render("Debug mode"))
+		switch {
+		case dbg.GetUntilMs() > 0:
+			until := time.UnixMilli(dbg.GetUntilMs())
+			line := fmt.Sprintf("  on until %s (%s), scopes %s", until.Local().Format(time.DateTime), short(until.Sub(now)),
+				strings.Join(dbg.GetScopes(), ", "))
+			if dbg.GetMcp() {
+				line += ", also MCP sessions"
+			}
+			out = append(out, stWarn.Render(line))
+		case dbg.GetServerUntilMs() > now.UnixMilli():
+			out = append(out, stWarn.Render("  on until "+time.UnixMilli(dbg.GetServerUntilMs()).Local().Format(time.DateTime)+
+				": an admin turned it on (a service device)"))
+		default:
+			out = append(out, "  off (D: on for 4 hours; magrathea debug on: more options)")
+		}
+		for i, q := range dbg.GetQueries() {
+			if i == 5 {
+				break
+			}
+			who := q.GetDebugger()
+			if q.GetOrigin() != "" {
+				who += " through " + q.GetOrigin()
+			}
+			out = append(out, fmt.Sprintf("  %s  %-8s %s", time.UnixMilli(q.GetTimeMs()).Local().Format(time.DateTime), q.GetScope(), who))
+		}
+	}
 	if w := m.data.who; w.GetRecommendPasskeyStepUp() && slices.ContainsFunc(w.GetRoles(), func(r string) bool {
 		return r == "owner" || r == "admin"
 	}) {

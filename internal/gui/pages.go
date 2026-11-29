@@ -43,7 +43,8 @@ func parsePages(base string) (*pageSet, error) {
 		"rules":       func() []string { return []string{"simple", "advanced", "locked"} },
 		"managements": func() []string { return []string{"manual", "automatic"} },
 		"methods":     func() []string { return []string{"password", "totp", "recovery", "webauthn"} },
-		"stepups":     func() []string { return []string{"any", "webauthn", "webauthn-high"} }}
+		"stepups":     func() []string { return []string{"any", "webauthn", "webauthn-high"} },
+		"debugScopes": func() []string { return debugScopes }}
 	for k, v := range funcs {
 		fm[k] = v
 	}
@@ -131,6 +132,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /review/{id}/join", s.joinFile)
 	mux.HandleFunc("GET /review/{id}/file/{name}", s.resultFileDownload)
 	s.adminRoutes(mux)
+	s.debugRoutes(mux)
 	s.passkeyRoutes(mux)
 	return mux
 }
@@ -168,6 +170,9 @@ func (s *Server) base(r *http.Request, tab, title string) *pageData {
 	if d.LoggedIn && canRead(who.GetRoles()) {
 		d.Tabs = append(d.Tabs, adminTabs...)
 	}
+	if d.LoggedIn && (canRead(who.GetRoles()) || slices.Contains(who.GetRoles(), "debugger")) {
+		d.Tabs = append(d.Tabs, tabLink{Name: "Debug", Path: "/debug"})
+	}
 	if d.LoggedIn {
 		d.Tabs = append(d.Tabs, tabLink{Name: "Account", Path: "/account"})
 	}
@@ -197,6 +202,7 @@ type devicePage struct {
 	Updates []string // the device features that this agent lacks (question 174)
 	Certs   []certRow
 	Exit    *exitView
+	Debug   *debugLocal // the debug mode (release 0.17)
 }
 
 type certRow struct {
@@ -243,6 +249,11 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 			v.Choices = append(v.Choices, "off")
 		}
 		p.Exit = v
+	}
+	if dbg, err := s.localDebug(r); err != nil {
+		d.Error = joinErr(d.Error, "debug mode: "+err.Error())
+	} else {
+		p.Debug = dbg
 	}
 	if d.LoggedIn && canRead(d.Who.GetRoles()) {
 		if l, err := s.fetch(r, "device"); err == nil {

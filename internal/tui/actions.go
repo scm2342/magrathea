@@ -529,6 +529,29 @@ func (m *model) nextExit() tea.Cmd {
 	}
 }
 
+// toggleDebug turns the debug session of this device on (4 hours, all scopes, without MCP) or off (release 0.17).
+func (m *model) toggleDebug() tea.Cmd {
+	on := m.data.debug.GetUntilMs() == 0
+	req := &localv1.SetDebugRequest{On: on}
+	what := "off"
+	if on {
+		req.ForMs, what = (4 * time.Hour).Milliseconds(), "on for 4 hours, all scopes"
+	}
+	b := m.b
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_, err := b.SetLocalDebug(ctx, req)
+		return debugSetMsg{what, err}
+	}
+}
+
+// debugSetMsg is the result of a change of the debug mode.
+type debugSetMsg struct {
+	what string
+	err  error
+}
+
 // exitSetMsg is the result of a selection of the exit node.
 type exitSetMsg struct {
 	selection string

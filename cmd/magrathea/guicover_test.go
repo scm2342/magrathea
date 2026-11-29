@@ -9,7 +9,10 @@ import (
 // 0.16.0: some were missing). cliOnly are the commands that stay in the CLI on purpose, with the reason.
 var (
 	guiFunctions = map[string]string{
-		"token create": "Profiles and tokens: Make a join token", "token show": "Changes: the join text after the approval",
+		"debug list": "Debug", "debug state": "Debug: Query", "debug network": "Debug: Query", "debug logs": "Debug: Query",
+		"debug metrics": "Debug: Query", "debug session": "Debug: The debug session of a service device",
+		"debug allowed": "Debug: Settings",
+		"token create":  "Profiles and tokens: Make a join token", "token show": "Changes: the join text after the approval",
 		"profile put": "Profiles and tokens", "group create": "Groups: Add a group", "group list": "Groups",
 		"group members": "Groups: Set the users", "user create": "Users: Add a user", "user list": "Users",
 		"user roles": "Users: Set the roles", "user disable": "Users", "user enable": "Users", "device list": "Devices",
@@ -40,9 +43,6 @@ var (
 	cliOnly = map[string]string{
 		"node endpoints": "rare, and the overlap needs care (plan 29)",
 		"root set":       "the offline root key stays offline (plan 29)",
-		// Release 0.17: the page Debug of the web GUI is step 2 of the debug mode (plan 29); then in guiFunctions.
-		"debug list": "step 2", "debug state": "step 2", "debug network": "step 2", "debug logs": "step 2",
-		"debug metrics": "step 2", "debug session": "step 2", "debug allowed": "step 2",
 	}
 )
 

@@ -284,4 +284,8 @@ Technical defaults (decided by the agent, 2026-11-29):
   configuration), and a page "Debug" in the web GUI.
 - **Steps:** (1) the state machine, the server, the agent, the CLI of both sides, a VM test (a device turns on the
   debug mode; a debugger reads its state and logs; a query without a session or the role is refused; each query is
-  in the audit log); (2) MCP, the TUI and the web GUI; (3) Android.
+  in the audit log); (2) MCP, the TUI and the web GUI; (3) Android. Decided in step 2: the TUI has only the device
+  side ("This device", key `D`: on for 4 hours with all scopes, or off); the debugger side is in the CLI, the web
+  GUI (the page "Debug", also for a user with only the role `debugger`) and MCP. The answer of the scope state has
+  the configuration version and hash that the server node compiled for the device (`debug_compare_with_expected`).
+  The origin of a query has at most 64 bytes (the node shortens the name of an MCP client).

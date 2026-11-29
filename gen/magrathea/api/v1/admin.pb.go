@@ -34,6 +34,7 @@ type Profile struct {
 	Groups              []string               `protobuf:"bytes,6,rep,name=groups,proto3" json:"groups,omitempty"`                                        // the names, sorted
 	StrictOutbound      bool                   `protobuf:"varint,7,opt,name=strict_outbound,json=strictOutbound,proto3" json:"strict_outbound,omitempty"` // release 0.16: for the edit form of the web GUI
 	KeyRotationMs       int64                  `protobuf:"varint,8,opt,name=key_rotation_ms,json=keyRotationMs,proto3" json:"key_rotation_ms,omitempty"`  // 0: 12 months
+	DebugPermitted      bool                   `protobuf:"varint,9,opt,name=debug_permitted,json=debugPermitted,proto3" json:"debug_permitted,omitempty"` // release 0.17: an admin can turn on the debug session of its devices (question 146)
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -122,6 +123,13 @@ func (x *Profile) GetKeyRotationMs() int64 {
 		return x.KeyRotationMs
 	}
 	return 0
+}
+
+func (x *Profile) GetDebugPermitted() bool {
+	if x != nil {
+		return x.DebugPermitted
+	}
+	return false
 }
 
 type ListProfilesRequest struct {
@@ -4188,13 +4196,17 @@ func (x *GetDebugAnswerRequest) GetQueryId() string {
 }
 
 type GetDebugAnswerResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Done          bool                   `protobuf:"varint,1,opt,name=done,proto3" json:"done,omitempty"`
-	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
-	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
-	TimeMs        int64                  `protobuf:"varint,4,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Done   bool                   `protobuf:"varint,1,opt,name=done,proto3" json:"done,omitempty"`
+	Data   []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	Error  string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	TimeMs int64                  `protobuf:"varint,4,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
+	// The scope state: the configuration that the server node compiled for the device now (to compare it with the
+	// configuration that the device reports).
+	ExpectedConfigVersion uint64 `protobuf:"varint,5,opt,name=expected_config_version,json=expectedConfigVersion,proto3" json:"expected_config_version,omitempty"`
+	ExpectedConfigHash    []byte `protobuf:"bytes,6,opt,name=expected_config_hash,json=expectedConfigHash,proto3" json:"expected_config_hash,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *GetDebugAnswerResponse) Reset() {
@@ -4255,11 +4267,25 @@ func (x *GetDebugAnswerResponse) GetTimeMs() int64 {
 	return 0
 }
 
+func (x *GetDebugAnswerResponse) GetExpectedConfigVersion() uint64 {
+	if x != nil {
+		return x.ExpectedConfigVersion
+	}
+	return 0
+}
+
+func (x *GetDebugAnswerResponse) GetExpectedConfigHash() []byte {
+	if x != nil {
+		return x.ExpectedConfigHash
+	}
+	return nil
+}
+
 var File_magrathea_api_v1_admin_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\n" +
-	"\x1cmagrathea/api/v1/admin.proto\x12\x10magrathea.api.v1\x1a\x1dmagrathea/api/v1/enroll.proto\x1a\x1cmagrathea/sign/v1/sign.proto\"\x99\x02\n" +
+	"\x1cmagrathea/api/v1/admin.proto\x12\x10magrathea.api.v1\x1a\x1dmagrathea/api/v1/enroll.proto\x1a\x1cmagrathea/sign/v1/sign.proto\"\xc2\x02\n" +
 	"\aProfile\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12(\n" +
@@ -4268,7 +4294,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\rapproval_mode\x18\x05 \x01(\tR\fapprovalMode\x12\x16\n" +
 	"\x06groups\x18\x06 \x03(\tR\x06groups\x12'\n" +
 	"\x0fstrict_outbound\x18\a \x01(\bR\x0estrictOutbound\x12&\n" +
-	"\x0fkey_rotation_ms\x18\b \x01(\x03R\rkeyRotationMs\"\x15\n" +
+	"\x0fkey_rotation_ms\x18\b \x01(\x03R\rkeyRotationMs\x12'\n" +
+	"\x0fdebug_permitted\x18\t \x01(\bR\x0edebugPermitted\"\x15\n" +
 	"\x13ListProfilesRequest\"M\n" +
 	"\x14ListProfilesResponse\x125\n" +
 	"\bprofiles\x18\x01 \x03(\v2\x19.magrathea.api.v1.ProfileR\bprofiles\"P\n" +
@@ -4593,12 +4620,14 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x17StartDebugQueryResponse\x12\x19\n" +
 	"\bquery_id\x18\x01 \x01(\tR\aqueryId\"2\n" +
 	"\x15GetDebugAnswerRequest\x12\x19\n" +
-	"\bquery_id\x18\x01 \x01(\tR\aqueryId\"o\n" +
+	"\bquery_id\x18\x01 \x01(\tR\aqueryId\"\xd9\x01\n" +
 	"\x16GetDebugAnswerResponse\x12\x12\n" +
 	"\x04done\x18\x01 \x01(\bR\x04done\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x12\x17\n" +
-	"\atime_ms\x18\x04 \x01(\x03R\x06timeMs2\x90\x11\n" +
+	"\atime_ms\x18\x04 \x01(\x03R\x06timeMs\x126\n" +
+	"\x17expected_config_version\x18\x05 \x01(\x04R\x15expectedConfigVersion\x120\n" +
+	"\x14expected_config_hash\x18\x06 \x01(\fR\x12expectedConfigHash2\x90\x11\n" +
 	"\fAdminService\x12Z\n" +
 	"\vListDevices\x12$.magrathea.api.v1.ListDevicesRequest\x1a%.magrathea.api.v1.ListDevicesResponse\x12T\n" +
 	"\tListUsers\x12\".magrathea.api.v1.ListUsersRequest\x1a#.magrathea.api.v1.ListUsersResponse\x12W\n" +

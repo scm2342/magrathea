@@ -115,6 +115,9 @@ func (m *model) merge(s *snapshot) {
 	if s.who != nil {
 		d.who = s.who
 	}
+	if s.debug != nil {
+		d.debug = s.debug
+	}
 	if s.status != nil {
 		d.status = s.status
 	}
@@ -179,6 +182,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.loginDone(msg)
 	case preparedMsg:
 		return m.prepared(msg)
+	case debugSetMsg:
+		if msg.err != nil {
+			m.errLine = msg.err.Error()
+			return m, nil
+		}
+		m.errLine, m.notice = "", "Debug mode: "+msg.what
+		return m, m.refresh()
 	case exitSetMsg:
 		if msg.err != nil {
 			m.errLine = msg.err.Error()
@@ -288,6 +298,10 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		if m.isList() && !m.details && m.loggedIn() {
 			return m, m.action(key)
+		}
+	case "D":
+		if m.active == tabDevice {
+			return m, m.toggleDebug()
 		}
 	case "a":
 		if m.active == tabDevice {
@@ -530,7 +544,7 @@ func (m *model) footer() string {
 	case m.details:
 		keys = "esc back · j/k scroll"
 	case m.active == tabDevice:
-		keys = "a add device (QR code) · " + keys
+		keys = "a add device (QR code) · D debug mode on/off · " + keys
 		if e := m.data.status.GetExit(); e != nil && len(e.GetExitNodes()) > 0 {
 			keys = "x next exit node · " + keys
 		}
@@ -559,6 +573,7 @@ var helpLines = []string{
 	"  Users: d disable, e enable",
 	"  Changes: a approve, x reject a proposal",
 	"  This device: a add device (a token for one new device of yours, as a QR code)",
+	"  This device: D debug mode on (4 hours, all scopes) or off: a debugger reads the state and the logs",
 	"  Policy: e edit in $VISUAL or $EDITOR (default vi), then the review",
 	"  Each change shows the review first; y applies it, n cancels.",
 	"  q, ctrl+c               stop",

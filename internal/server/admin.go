@@ -226,7 +226,7 @@ func (a *adminService) ListProfiles(ctx context.Context, _ *connect.Request[apiv
 		return nil, err
 	}
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT p.id, p.name, p.outage_budget_ms, p.bootstrap_lifetime_ms,
-			p.approval_mode, p.strict_outbound, p.key_rotation_ms, coalesce((SELECT group_concat(name, char(10)) FROM
+			p.approval_mode, p.strict_outbound, p.key_rotation_ms, p.debug_permitted, coalesce((SELECT group_concat(name, char(10)) FROM
 				(SELECT g.name FROM profile_groups pg JOIN groups g ON g.id = pg.group_id WHERE pg.profile_id = p.id
 				ORDER BY g.name)), '')
 		FROM profiles p WHERE p.deleted_ms IS NULL ORDER BY p.name`)
@@ -239,7 +239,7 @@ func (a *adminService) ListProfiles(ctx context.Context, _ *connect.Request[apiv
 		p := &apiv1.Profile{}
 		var groups string
 		if err := rows.Scan(&p.Id, &p.Name, &p.OutageBudgetMs, &p.BootstrapLifetimeMs, &p.ApprovalMode, &p.StrictOutbound,
-			&p.KeyRotationMs, &groups); err != nil {
+			&p.KeyRotationMs, &p.DebugPermitted, &groups); err != nil {
 			return nil, err
 		}
 		if groups != "" {

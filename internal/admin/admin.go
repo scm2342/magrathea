@@ -83,6 +83,16 @@ func (c *Client) SetExit(ctx context.Context, selection string) (*localv1.LocalE
 	return c.dev.SetExit(ctx, selection)
 }
 
+// LocalDebug returns the debug session of this device and the queries (release 0.17).
+func (c *Client) LocalDebug(ctx context.Context) (*localv1.GetDebugResponse, error) {
+	return c.dev.Debug(ctx)
+}
+
+// SetLocalDebug turns the debug session of this device on or off, or changes the permanent MCP consent.
+func (c *Client) SetLocalDebug(ctx context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error) {
+	return c.dev.SetDebug(ctx, req)
+}
+
 // New returns a client that acts through the device.
 func New(ctx context.Context, dev Device) (*Client, error) {
 	id, net, osUser, err := dev.Identity(ctx)

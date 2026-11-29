@@ -58,6 +58,7 @@ message Profile {
   repeated string groups = 6; // the names, sorted
   bool strict_outbound = 7; // release 0.16: for the edit form of the web GUI
   int64 key_rotation_ms = 8; // 0: 12 months
+  bool debug_permitted = 9; // release 0.17: an admin can turn on the debug session of its devices (question 146)
 }
 
 message ListProfilesRequest {}
@@ -487,4 +488,8 @@ message GetDebugAnswerResponse {
   bytes data = 2;
   string error = 3;
   int64 time_ms = 4;
+  // The scope state: the configuration that the server node compiled for the device now (to compare it with the
+  // configuration that the device reports).
+  uint64 expected_config_version = 5;
+  bytes expected_config_hash = 6;
 }

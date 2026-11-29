@@ -22,6 +22,9 @@ type Backend interface {
 	LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, error)
 	// SetExit selects the exit node of this device (plans/24, question 104): a name, off, or default.
 	SetExit(ctx context.Context, selection string) (*localv1.LocalExit, error)
+	// LocalDebug and SetLocalDebug: the debug session of this device (release 0.17, plans/29).
+	LocalDebug(ctx context.Context) (*localv1.GetDebugResponse, error)
+	SetLocalDebug(ctx context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error)
 	Hosts(ctx context.Context) ([]*apiv1.Device, error) // the devices and the server nodes (plan 26)
 	Users(ctx context.Context) ([]*apiv1.User, error)
 	Groups(ctx context.Context) ([]*apiv1.Group, error)
@@ -80,6 +83,7 @@ type snapshot struct {
 	at      time.Time
 	who     *apiv1.WhoAmIResponse
 	status  *localv1.GetStatusResponse
+	debug   *localv1.GetDebugResponse
 	devices []*apiv1.Device
 	nodes   *apiv1.ListNodesResponse
 	changes []*admin.Decoded
@@ -114,6 +118,8 @@ func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
 	var err error
 	s.status, err = b.LocalStatus(ctx)
 	note("status", err)
+	s.debug, err = b.LocalDebug(ctx)
+	note("debug mode", err)
 	s.who, err = b.WhoAmI(ctx)
 	note("identity", err)
 	if s.who == nil || !canRead(s.who.GetRoles()) || s.who.GetSession() == nil {

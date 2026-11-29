@@ -1,7 +1,8 @@
 # The debug mode
 
-The design is in [plan 29](../../plans/29-frontends-on-more-devices.md) (release 0.17: the debug mode). Step 1 is
-in the command line; the TUI, the web GUI, MCP and Android follow.
+The design is in [plan 29](../../plans/29-frontends-on-more-devices.md) (release 0.17: the debug mode). The
+device side is in the CLI, the TUI ("This device", key `D`) and the web GUI ("This device"); the debugger side is in
+the CLI, the web GUI (the page "Debug") and MCP. Android follows.
 
 With the debug mode, a user with the role `debugger` can read diagnostic data of one device: its state, its
 network, its logs and its metrics. The user of the device turns it on, for a limited time and for some scopes. The
@@ -50,6 +51,8 @@ magrathea admin debug logs -level debug laptop
 - The queries and the answers go through the replicated state: the debugger and the device can use different
   server nodes. The device gets the query in its long-poll and answers in some seconds when it is online. Queries
   and answers are deleted after one hour.
+- An AI tool queries through `magrathea mcp` with the debug tools (refer to [AI tools (MCP)](mcp.md)); the
+  server nodes refuse them without the consent of the user for MCP.
 - Each query is in the audit log (`debug.query`; a refused query too), and each change of a session
   (`device.debug_session`).
 

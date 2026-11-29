@@ -48,6 +48,11 @@ type Backend interface {
 	LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, error)
 	// SetExit selects the exit node of this device (plans/24): a name, off, or default.
 	SetExit(ctx context.Context, selection string) (*localv1.LocalExit, error)
+	// The debug mode (release 0.17): the session of this device, and the queries of a debugger.
+	LocalDebug(ctx context.Context) (*localv1.GetDebugResponse, error)
+	SetLocalDebug(ctx context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error)
+	DebugSessions(ctx context.Context) ([]*apiv1.DebugSessionInfo, error)
+	DebugQuery(ctx context.Context, device, scope, level, origin string, wait time.Duration) (*apiv1.GetDebugAnswerResponse, error)
 	// PrepareAddDevice prepares a single-use token for the own user (plans/20): the review, the approval mode, and
 	// the function that creates the token and returns its join text.
 	PrepareAddDevice(ctx context.Context, valid time.Duration) (*apiv1.Effects, string, func(context.Context) (string, error), error)

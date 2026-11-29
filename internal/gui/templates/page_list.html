@@ -223,6 +223,7 @@
   <label>Groups (separated by commas) <input name="groups" value="{{index .Fields "groups"}}" list="groups"></label>
   <label>Key rotation (empty: 12 months) <input name="rotation" value="{{index .Fields "rotation"}}"></label>
   <label><input type="checkbox" name="strict"{{if index .Checks "strict"}} checked{{end}}> Strict outbound (outbound rules only to the hosts that accept it)</label>
+  <label><input type="checkbox" name="debug"{{if index .Checks "debug"}} checked{{end}}> Debug permitted (an admin can turn on the debug session of its devices; release 0.17)</label>
 {{end}}
 
 {{define "role-fields"}}

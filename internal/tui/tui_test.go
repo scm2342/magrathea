@@ -49,6 +49,24 @@ type fake struct {
 	stepUps   int
 	exit      *localv1.LocalExit // the exit node of this device (plans/24); SetExit changes the selection
 	decided   []string           // "approve chg_A", "reject chg_A"
+	debug     *localv1.GetDebugResponse
+}
+
+func (f *fake) LocalDebug(context.Context) (*localv1.GetDebugResponse, error) {
+	if f.debug == nil {
+		return &localv1.GetDebugResponse{}, nil
+	}
+	return f.debug, nil
+}
+
+func (f *fake) SetLocalDebug(_ context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error) {
+	f.debug = &localv1.GetDebugResponse{}
+	if req.GetOn() {
+		f.debug = &localv1.GetDebugResponse{UntilMs: now.Add(time.Duration(req.GetForMs()) * time.Millisecond).UnixMilli(),
+			Scopes: []string{"logs", "metrics", "network", "state"}, Queries: []*localv1.LocalDebugQuery{{Scope: "logs",
+				Debugger: "carol", TimeMs: now.UnixMilli()}}}
+	}
+	return f.debug, nil
 }
 
 // joinText is an MGJ1 text of a typical size (plans/13: about 400 bytes, 600 base45 characters).
@@ -251,7 +269,7 @@ func runCmd(cmd tea.Cmd) []tea.Msg {
 				out = append(out, runCmd(c)...)
 			}
 			return out
-		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg, editorDoneMsg:
+		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg, editorDoneMsg, debugSetMsg:
 			return []tea.Msg{msg}
 		}
 	case <-time.After(200 * time.Millisecond): // a timer (cursor blink)
@@ -769,6 +787,20 @@ func TestExitNode(t *testing.T) {
 	keys(t, m, "x", "x")
 	if f.exit.GetSelection() == "off" {
 		t.Error("off in the mode required")
+	}
+}
+
+// TestDebugMode (release 0.17): D turns the debug session of this device on (4 hours) and off; the view shows it
+// and the queries.
+func TestDebugMode(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}}
+	m := start(t, f)
+	wantScreen(t, m, "Debug mode", "off (D: on for 4 hours", "D debug mode on/off")
+	keys(t, m, "D")
+	wantScreen(t, m, "Debug mode: on for 4 hours, all scopes", "scopes logs, metrics, network, state", "carol")
+	keys(t, m, "D")
+	if f.debug.GetUntilMs() != 0 {
+		t.Error("the second D did not turn it off")
 	}
 }
 

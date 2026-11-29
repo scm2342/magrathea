@@ -475,7 +475,7 @@ func profileRows(l *lists, v *listView) {
 			Fields: map[string]string{"name": p.GetName(), "budget": duration(p.GetOutageBudgetMs()),
 				"boot": duration(p.GetBootstrapLifetimeMs()), "mode": p.GetApprovalMode(), "groups": strings.Join(p.GetGroups(), ","),
 				"rotation": map[bool]string{true: duration(p.GetKeyRotationMs()), false: ""}[p.GetKeyRotationMs() > 0]},
-			Checks: map[string]bool{"strict": p.GetStrictOutbound()}})
+			Checks: map[string]bool{"strict": p.GetStrictOutbound(), "debug": p.GetDebugPermitted()}})
 	}
 	for _, u := range l.users {
 		v.Users = append(v.Users, u.GetLogin())
@@ -543,7 +543,8 @@ func (s *Server) profilePut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	op := &raftv1.PutProfile{Name: name, OutageBudgetMs: budget.Milliseconds(), BootstrapLifetimeMs: boot.Milliseconds(),
-		ApprovalMode: mode, StrictOutbound: r.PostFormValue("strict") != "", KeyRotationMs: rotation.Milliseconds()}
+		ApprovalMode: mode, StrictOutbound: r.PostFormValue("strict") != "", KeyRotationMs: rotation.Milliseconds(),
+		DebugPermitted: r.PostFormValue("debug") != ""}
 	title := "Add the profile " + name
 	for _, p := range profiles {
 		if p.GetName() == name {

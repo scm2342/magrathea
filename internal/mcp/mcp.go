@@ -51,6 +51,8 @@ type Backend interface {
 	UserID(ctx context.Context, login string) (string, error)
 	Profile(ctx context.Context, name string) (*apiv1.Profile, error)
 	ProposeJoinToken(ctx context.Context, origin string, tok *raftv1.CreateToken, valid time.Duration) (string, string, *apiv1.Effects, error)
+	DebugSessions(ctx context.Context) ([]*apiv1.DebugSessionInfo, error)
+	DebugQuery(ctx context.Context, device, scope, level, origin string, wait time.Duration) (*apiv1.GetDebugAnswerResponse, error)
 }
 
 // Options configure the server.
@@ -157,6 +159,7 @@ func NewServer(b Backend, o Options) *mcp.Server {
 		proposeNote, false, t.proposeSetting)
 	addPropose(s, t, "propose_exit_offer", "Propose the exit node offer of a profile or a group (mode off, optional,"+
 		" default-on or required; the offered exit nodes). Risk high."+proposeNote, false, t.proposeExitOffer)
+	addDebug(s, t)
 	return s
 }
 

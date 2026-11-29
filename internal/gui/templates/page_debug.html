@@ -1,0 +1,43 @@
+{{define "main"}}
+{{template "flash" .}}
+{{with .Page}}
+<h1>Debug</h1>
+<p class="dim">The debug mode (release 0.17): the user of a device turns on a debug session for some scopes and a
+limited time. A user with the role debugger reads the data. The data comes from the device: it is not trusted, use
+it for diagnosis only. Each query is in the audit log.</p>
+<h2>Open debug sessions</h2>
+{{if .Sessions}}
+<table class="list"><thead><tr><th>Device</th><th>Until</th><th>Scopes</th><th>MCP</th><th></th></tr></thead><tbody>
+{{$dbg := .Debugger}}
+{{range .Sessions}}<tr><td>{{.Device}}</td><td>{{.Until}}</td><td>{{.Scopes}}</td><td>{{if .MCP}}permitted{{else}}no{{end}}</td>
+<td class="actions">{{if $dbg}}<form method="post" action="{{base}}/debug" class="inline"><input type="hidden" name="device" value="{{.Device}}">
+  <select name="scope">{{range .ScopeList}}<option>{{.}}</option>{{end}}</select>
+  <select name="level" aria-label="the level of the logs"><option>debug</option><option selected>info</option><option>warn</option><option>error</option></select>
+  <button type="submit">Query</button></form>{{end}}</td></tr>{{end}}
+</tbody></table>
+{{if not .Debugger}}<p class="dim">The queries need the role debugger (only an owner gives it).</p>{{end}}
+{{else}}<p class="dim">No device has an open debug session. The user of a device turns it on: <code>magrathea debug on</code>, or "This device".</p>{{end}}
+{{if .AnswerErr}}<p class="error">{{.AnswerErr}}</p>{{end}}
+{{with .Answer}}
+<h2>{{.Scope}} of {{.Device}} <span class="dim">({{.Time}}, from the device: untrusted)</span></h2>
+{{if .Compare}}<p>{{.Compare}}</p>{{end}}
+<pre class="debug">{{.Data}}</pre>
+{{end}}
+{{if .Admin}}
+<h2>Settings</h2>
+<form method="post" action="{{base}}/debug/settings/allowed" class="inline"><select name="on" aria-label="debug sessions in the network"><option>on</option><option>off</option></select>
+  <p>Debug sessions in the network (off ends all sessions; on: high).</p><button type="submit" class="secondary">Set …</button></form>
+<details class="create"><summary>The debug session of a service device</summary>
+<form method="post" action="{{base}}/debug/settings/session" class="panel">
+  <p class="dim">Only for a device of a profile with "debug permitted" (risk medium). A device of a user: only its user.</p>
+  <label>Device <input name="device" required></label>
+  <label>On or off <select name="on"><option>on</option><option>off</option></select></label>
+  <label>For <select name="for"><option>1h</option><option selected>4h</option><option>24h</option><option>168h</option></select></label>
+  <fieldset><legend>Scopes</legend>{{range $sc := debugScopes}}<label><input type="checkbox" name="scope-{{$sc}}" value="on" checked> {{$sc}}</label>{{end}}</fieldset>
+  <label><input type="checkbox" name="mcp" value="on"> Also the queries of MCP sessions</label>
+  <button type="submit">Review</button>
+</form>
+</details>
+{{end}}
+{{end}}
+{{end}}
