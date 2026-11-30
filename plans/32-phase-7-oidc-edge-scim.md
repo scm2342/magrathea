@@ -1076,4 +1076,10 @@ each one commit (or a few), each new operation and command behind the feature ga
   key: the key of the request). An approver decides with operation 67 `DecideAccessRequest` (risk as an invitation:
   high; with a new user critical when it has roles): a new local user (login, display name), an existing user, a
   profile, or a denial, and the mode; the state machine allocates the lowest free address itself and makes the device.
-  Then the poll gives the certificates. `magrathea admin access list|approve|deny`, the web GUI (Devices).
+  Then the poll gives the certificates. `magrathea admin access list|on|off|approve|deny`, the web GUI (Devices).
+- **Access requests, details of the implementation** (decided by the agent, 2026-11-30): the poll is an `AccessPoll`
+  (the ID and the time, ±5 minutes) signed with the device key with the new purpose `access-poll`, not a signed
+  request of plans/16 (the device does not exist yet). `magrathea up -request` gives the flags to the join. `access
+  off` and a denial are low; off deletes the open requests and is not reversible. A request goes to the API of the
+  server nodes of the descriptor; the path `/n/<network>/access` of the edge stays reserved (the node answers 404).
+  The poll of an approved request gives the enrollment until the request ends (7 days), not for a revoked device.

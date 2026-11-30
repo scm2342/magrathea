@@ -1,0 +1,93 @@
+package fsm
+
+import (
+	"testing"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"google.golang.org/protobuf/proto"
+)
+
+// TestAccessRequest (release 0.22, plan 32 §5.2, §12.4): only when the network accepts requests; the body without a
+// token; a denial; an approval for a new user makes the device with the lowest free address; the risk; off deletes
+// the open requests.
+func TestAccessRequest(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	change := func(o ...any) []byte { return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true}) }
+	refused := func(o ...any) []byte {
+		return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true, effects: make([]byte, 32)})
+	}
+	request := func(name string, edit func(*apiv1.EnrollBody)) (string, []byte) {
+		b := &apiv1.EnrollBody{Version: 1, DeviceName: name, NebulaPubkey: randKey(t), SigningPubkey: randKey(t)}
+		if edit != nil {
+			edit(b)
+		}
+		body, _ := proto.Marshal(b)
+		id := newID(t, ids.Access, n.f.now)
+		return id, n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_ACCESS_REQUEST,
+			&raftv1.RecordAccessRequest{RequestId: id, EnrollBody: body, ClaimedName: "Dana", ClaimedEmail: "dana@example.com",
+				TimeMs: n.now})
+	}
+	_, e := request("phone", nil)
+	wantReject(t, n.apply(e), "accepts no access requests")
+	if r := (&changeSet{}).operationsRisk(ops(&raftv1.SetRequestAccess{On: true})); r != RiskHigh {
+		t.Errorf("risk on: %v", r)
+	}
+	if r := (&changeSet{}).operationsRisk(ops(&raftv1.SetRequestAccess{}, &raftv1.DecideAccessRequest{})); r != RiskLow {
+		t.Errorf("risk of off and a denial: %v", r)
+	}
+	mustApply(t, n.apply(change(&raftv1.SetRequestAccess{On: true})))
+	if u := n.lastUndo(); len(u) != 1 || u[0].GetSetRequestAccess().GetOn() {
+		t.Errorf("the undo: %v", u)
+	}
+	_, e = request("phone", func(b *apiv1.EnrollBody) { b.TokenHash = make([]byte, 32) })
+	wantReject(t, n.apply(e), "has a token")
+	_, e = request("Bad Name", nil)
+	wantReject(t, n.apply(e), "DNS label")
+	denied, e := request("tablet", nil)
+	mustApply(t, n.apply(e))
+	first, e := request("phone", nil)
+	mustApply(t, n.apply(e))
+	mustApply(t, n.apply(change(&raftv1.DecideAccessRequest{RequestId: denied})))
+	wantReject(t, n.apply(refused(&raftv1.DecideAccessRequest{RequestId: denied, Approve: true,
+		DeviceId: newID(t, ids.Device, n.f.now), UserId: n.owner.user})), "decided or expired")
+
+	user := newID(t, ids.User, n.f.now)
+	dev := newID(t, ids.Device, n.f.now)
+	approve := &raftv1.DecideAccessRequest{RequestId: first, Approve: true, DeviceId: dev, Mode: "auto",
+		NewUser: &raftv1.CreateUser{Id: user, Login: "dana", DisplayName: "Dana", Roles: []string{"admin"}}}
+	if r := (&changeSet{}).operationsRisk(ops(approve)); r != RiskCritical {
+		t.Errorf("risk of a new admin: %v", r)
+	}
+	approve.NewUser.Roles = nil
+	if r := (&changeSet{}).operationsRisk(ops(approve)); r != RiskHigh {
+		t.Errorf("risk of an approval: %v", r)
+	}
+	approve.UserId = n.owner.user
+	wantReject(t, n.apply(refused(approve)), "one owner")
+	approve.UserId = ""
+	_, want4, _, err := NextDeviceAddrs(ctx, n.db, n.f.payload.GetNetworkId(), n.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, n.apply(change(approve)))
+	var owner, ip4, name, linked string
+	if err := n.db.QueryRow(`SELECT d.owner_user_id, d.ip4, d.name, r.device_id FROM devices d
+		JOIN access_requests r ON r.device_id = d.id WHERE d.id = ?`, dev).Scan(&owner, &ip4, &name, &linked); err != nil ||
+		owner != user || ip4 != want4.String() || name != "phone" {
+		t.Errorf("the device: %s %s %s %v", owner, ip4, name, err)
+	}
+	pending, e := request("watch", nil)
+	mustApply(t, n.apply(e))
+	mustApply(t, n.apply(change(&raftv1.SetRequestAccess{})))
+	var undo []byte
+	if err := n.db.QueryRow(`SELECT undo FROM revisions ORDER BY number DESC LIMIT 1`).Scan(&undo); err != nil || undo != nil {
+		t.Errorf("off is reversible: %v", err)
+	}
+	var c int
+	if err := n.db.QueryRow(`SELECT count(*) FROM access_requests WHERE id = ?`, pending).Scan(&c); err != nil || c != 0 {
+		t.Errorf("the open request stays after off: %d %v", c, err)
+	}
+}

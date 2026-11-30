@@ -67,6 +67,7 @@ type lists struct {
 	nodes    *apiv1.ListNodesResponse // the network settings (the retention of the audit log)
 	device   string                   // the device of the effective settings (the page Settings)
 	profiles []*apiv1.Profile
+	access   *apiv1.ListAccessRequestsResponse // the page Devices (release 0.22)
 }
 
 // fetch gets the data of a page. It asks only for what the page needs.
@@ -99,6 +100,12 @@ func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
 		case "devices":
 			l.groups, err = s.b.Groups(ctx)
 			note("groups", err)
+			l.access, err = s.b.AccessRequests(ctx)
+			note("access requests", err)
+			l.users, err = s.b.Users(ctx)
+			note("users", err)
+			l.profiles, err = s.b.Profiles(ctx)
+			note("profiles", err)
 		case "audit":
 			l.audit, err = s.b.AuditEvents(ctx, s.o.Now().Add(-auditSpan))
 			note("audit", err)
@@ -163,6 +170,8 @@ type listView struct {
 	// Fields and Checks are empty: the create forms share the parts of the edit forms of the rows.
 	Fields map[string]string
 	Checks map[string]bool
+	// Access: the access requests (the page Devices, release 0.22).
+	Access *apiv1.ListAccessRequestsResponse
 }
 
 type listRow struct {
@@ -207,6 +216,13 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 		v.Columns, v.Empty = []string{"Name", "State", "IPv4", "Code", "Owner", "Groups", "Seen"}, "No devices."
 		for _, g := range l.groups {
 			v.Groups = append(v.Groups, g.GetName())
+		}
+		v.Access = l.access
+		for _, u := range l.users {
+			v.Users = append(v.Users, u.GetLogin())
+		}
+		for _, p := range l.profiles {
+			v.Profiles = append(v.Profiles, p.GetName())
 		}
 		for _, d := range l.devices {
 			state := stateName(d.GetState())

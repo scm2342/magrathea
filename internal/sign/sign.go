@@ -49,6 +49,7 @@ const (
 	PurposeWebAuthn     Purpose = "webauthn"           // the challenge of a passkey ceremony, signed by a node (plans/29)
 	PurposeOidc         Purpose = "oidc"               // the challenge of an OIDC login, signed by a node (plan 32)
 	PurposeEdgeBundle   Purpose = "edge-bundle"        // the public bundle of a network for the edge (plan 32 §4.3)
+	PurposeAccessPoll   Purpose = "access-poll"        // the poll of an access request by the device (plan 32 §5.2)
 	PurposeAttestation  Purpose = "state-attestation"  // the state hash of a checkpoint (ADR-0042)
 )
 

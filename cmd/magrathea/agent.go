@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/oidcflow"
@@ -75,10 +76,14 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 	device := fs.Bool("device", false, "without a token: the device grant (type a code in a browser on another device)")
 	noBrowser := fs.Bool("no-browser", false, "without a token: only print the link of the IdP; do not open the browser")
 	web := fs.Bool("web", false, "without a token: a link for a browser on any device, through the edge (release 0.22)")
+	request := fs.Bool("request", false, "without a token: an access request; an approver decides (release 0.22)")
+	claimName := fs.String("claim-name", "", "-request: your name for the approver (not verified)")
+	claimEmail := fs.String("claim-email", "", "-request: your e-mail address for the approver (not verified)")
 	return func() int {
-		if (*joinFD > 2) == (fs.NArg() == 1) {
+		if (*joinFD > 2) == (fs.NArg() == 1) || (*request && (*idp != "" || *device || *web)) {
 			fmt.Fprintln(stderr, "usage: magrathea join [-name <device>] [-yes | -fingerprint <hex>] [-idp <name>] [-device] "+
-				"[-web] [-no-browser] <join file | MGJ1 text | join link | domain[/network]> | -join-fd <n>")
+				"[-web] [-no-browser] [-request [-claim-name <text>] [-claim-email <text>]] "+
+				"<join file | MGJ1 text | join link | domain[/network]> | -join-fd <n>")
 			return 2
 		}
 		if *fingerprint != "" {
@@ -132,6 +137,9 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			if c.Idp != "" {
 				fmt.Fprintf(stdout, "Login:        at the IdP %s (the enrollment with your account)\n", c.Idp)
 			}
+			if c.Request {
+				fmt.Fprintln(stdout, "Access:       a request; an administrator of the network decides")
+			}
 			if c.RootKey != nil {
 				fmt.Fprintf(stdout, "Offline root: %x (the root confirmed the node)\n", c.RootKey)
 			} else {
@@ -170,6 +178,14 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 				}
 				fmt.Fprintln(stdout, "Compare the code with the code at the IdP. Waiting...")
 			}}}
+		if *request {
+			oj.Request = &agent.AccessJoin{ClaimedName: *claimName, ClaimedEmail: *claimEmail,
+				Show: func(code, id string, expires time.Time) {
+					fmt.Fprintf(stdout, "Access request %s sent. Verification code: %s\n", id, code)
+					fmt.Fprintf(stdout, "Tell an administrator the code through another channel (for example, by phone). "+
+						"The request ends at %s. Waiting...\n", expires.Local().Format(time.DateTime))
+				}}
+		}
 		resp, err := a.JoinWith(ctx, text, *name, runtime.GOOS, confirm, oj)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea join: %v\n", err)

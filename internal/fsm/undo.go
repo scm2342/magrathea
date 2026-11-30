@@ -149,6 +149,12 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetDebugAllowed{SetDebugAllowed: &raftv1.SetDebugAllowed{Allowed: on}}})
 	case *raftv1.Operation_SetEdgeAttachment:
 		return c.edgeInverse(ctx, o.SetEdgeAttachment)
+	case *raftv1.Operation_SetRequestAccess:
+		on, err := RequestAccessOn(ctx, q, c.net.id)
+		if err != nil || (on && !o.SetRequestAccess.GetOn()) {
+			return nil, false, err // off deletes the open requests
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetRequestAccess{SetRequestAccess: &raftv1.SetRequestAccess{On: on}}})
 	case *raftv1.Operation_SetGroupIdp:
 		var idp, value sql.NullString
 		if err := q.QueryRowContext(ctx, `SELECT idp_id, idp_value FROM groups WHERE id = ?`, o.SetGroupIdp.GetGroupId()).

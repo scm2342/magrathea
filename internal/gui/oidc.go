@@ -37,6 +37,8 @@ func (s *Server) oidcRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /groups/{id}/idp", s.groupIdp)
 	mux.HandleFunc("POST /advanced/edges", s.edgeAttach)
 	mux.HandleFunc("POST /advanced/edges/detach", s.edgeDetach)
+	mux.HandleFunc("POST /access-requests/{verb}", s.accessSet)
+	mux.HandleFunc("POST /access-requests/{id}/{verb}", s.accessDecide)
 }
 
 // oidcBegin begins a login (or a step-up, stepup=1) with the IdP and sends the browser to it. A GET: a form POST
@@ -305,4 +307,55 @@ func (s *Server) edgeAttach(w http.ResponseWriter, r *http.Request) {
 func (s *Server) edgeDetach(w http.ResponseWriter, r *http.Request) {
 	u := r.PostFormValue("url")
 	s.change(w, r, "/advanced", "Detach the network from the edge "+u, "", admin.Op(&raftv1.SetEdgeAttachment{PublicUrl: u, Remove: true}))
+}
+
+// accessSet turns the access requests on or off (as admin access on|off).
+func (s *Server) accessSet(w http.ResponseWriter, r *http.Request) {
+	on := r.PathValue("verb") == "on"
+	if !on && r.PathValue("verb") != "off" {
+		http.NotFound(w, r)
+		return
+	}
+	title := map[bool]string{true: "Accept access requests", false: "Accept no access requests"}[on]
+	s.change(w, r, "/devices", title, "On: devices without a credential can ask for access; an approver decides "+
+		"(high). Off deletes the open requests.", admin.Op(&raftv1.SetRequestAccess{On: on}))
+}
+
+// accessDecide approves or denies an access request (as admin access approve|deny).
+func (s *Server) accessDecide(w http.ResponseWriter, r *http.Request) {
+	const back = "/devices"
+	verb := r.PathValue("verb")
+	var owner *admin.AccessOwner
+	switch verb {
+	case "deny":
+	case "approve":
+		name := strings.TrimSpace(r.PostFormValue("owner"))
+		owner = &admin.AccessOwner{Mode: r.PostFormValue("mode")}
+		switch r.PostFormValue("kind") {
+		case "user":
+			owner.User = name
+		case "profile":
+			owner.Profile = name
+		default:
+			owner.NewUser = &raftv1.CreateUser{Login: name, DisplayName: strings.TrimSpace(r.PostFormValue("display"))}
+		}
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	var op *raftv1.DecideAccessRequest
+	err := s.do(r, func(ctx context.Context) (err error) {
+		op, err = s.b.AccessDecisionOp(ctx, r.PathValue("id"), owner)
+		return err
+	})
+	if err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	if verb == "deny" {
+		s.change(w, r, back, "Deny the access request", "", admin.Op(op))
+		return
+	}
+	s.change(w, r, back, "Approve the access request", "The device gets the lowest free address and its certificates "+
+		"at its next poll (high). Compare the verification code with the person first.", admin.Op(op))
 }

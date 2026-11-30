@@ -1,9 +1,10 @@
 # The edge (the public component)
 
-> Release 0.22, in development. This page describes the parts that exist now (steps a to c of plan 32 §12): the
+> Release 0.22, in development. This page describes the parts that exist now (steps a to d of plan 32 §12): the
 > edge process, its configuration, its public pages, the attachment of a network, the OIDC redirect through the
-> edge and back-channel logout. The discovery by domain and the access requests follow in the next steps. Not
-> tested outside the unit tests yet.
+> edge, back-channel logout, and the discovery by domain (with the method `request` when the network accepts
+> [access requests](devices.md#access-requests)). The installation (step e) follows. Not tested outside the unit
+> tests yet.
 
 The edge is the optional public part of the networks of an organization (plan 32 §4, ADR-0054): one small web server,
 `magrathea edge`. It serves the discovery document, the landing page of the join links, and later the HTTPS redirect
@@ -66,8 +67,8 @@ magrathea admin edge detach https://join.acme.org/n/prod
   only the pin, not the web PKI. For example: `openssl x509 -in cert.pem -pubkey -noout | openssl pkey -pubin
   -outform der | sha256sum`.
 - Each credential node publishes the bundle (the manifest chain, a descriptor without a token, the methods: `oidc`
-  with an IdP) each minute, and polls the requests. A node logs a failed publish and counts it
-  (`magrathea_security_alerts_total{kind="edge_publish"}`).
+  with an IdP, `request` when the network accepts access requests) each minute, and polls the requests. A node logs
+  a failed publish and counts it (`magrathea_security_alerts_total{kind="edge_publish"}`).
 - The web GUI: Advanced, "The edge".
 
 ## OIDC through the edge
@@ -90,7 +91,8 @@ magrathea admin edge detach https://join.acme.org/n/prod
 | `/n/<network>/.well-known/magrathea` | the entry of one network (also a network that is not listed) |
 | `/j`, `/n/<network>/j` | the static landing page of a join link (no script; the token stays in the fragment) |
 | `/.well-known/assetlinks.json` | Digital Asset Links of the Android app (from release 0.23; `[]` before) |
-| `/n/<network>/oidc/callback`, `…/oidc/backchannel-logout`, `…/access` | held until a server node of the network answers (the relay); HTTP 503 without an answer in 30 s |
+| `/n/<network>/oidc/callback`, `…/oidc/backchannel-logout` | held until a server node of the network answers (the relay); HTTP 503 without an answer in 30 s |
+| `/n/<network>/access` | reserved for a later release: in release 0.22 the access request (`join -request`) goes to the API of the server nodes of the descriptor, and the node answers this path with HTTP 404 |
 | `/edge/v1/<host>/<network>/bundle`, `…/poll`, `…/answer/<id>` | the relay API for the server nodes: each request signed with a node key (plans/16) |
 
 - The edge keeps the bundle of a network only when its manifest chain starts at the configured fingerprint and a

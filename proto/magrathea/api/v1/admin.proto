@@ -55,6 +55,28 @@ service AdminService {
   rpc ListIdpGroups(ListIdpGroupsRequest) returns (ListIdpGroupsResponse);
   // The attachments of the network to edges (release 0.22, plan 32 §4.4).
   rpc ListEdges(ListEdgesRequest) returns (ListEdgesResponse);
+  // The open and the decided access requests (release 0.22, plan 32 §5.2), and the setting request_access.
+  rpc ListAccessRequests(ListAccessRequestsRequest) returns (ListAccessRequestsResponse);
+}
+
+message ListAccessRequestsRequest {}
+
+message AccessRequest {
+  string id = 1;
+  string name = 2; // the device name
+  string verification_code = 3; // the approver compares it with the code on the device
+  string claimed_name = 4; // not verified
+  string claimed_email = 5; // not verified
+  string platform = 6;
+  int64 created_ms = 7;
+  int64 expires_ms = 8;
+  string state = 9; // open, denied or approved
+  string device_id = 10; // approved: the device
+}
+
+message ListAccessRequestsResponse {
+  bool request_access = 1; // the network accepts access requests
+  repeated AccessRequest requests = 2;
 }
 
 message Idp {

@@ -1115,6 +1115,22 @@ func (f *fake) GroupIdpOp(_ context.Context, group, idp, value string) (*raftv1.
 	return &raftv1.SetGroupIdp{GroupId: "grp_" + group, IdpId: idp, IdpValue: value}, nil
 }
 
+func (f *fake) AccessRequests(context.Context) (*apiv1.ListAccessRequestsResponse, error) {
+	return &apiv1.ListAccessRequestsResponse{RequestAccess: true, Requests: []*apiv1.AccessRequest{{Id: "acr_1", Name: "phone",
+		VerificationCode: "ABC-DEF", ClaimedName: "Dana <b>", State: "open"}}}, nil
+}
+
+func (f *fake) AccessDecisionOp(_ context.Context, ref string, owner *admin.AccessOwner) (*raftv1.DecideAccessRequest, error) {
+	op := &raftv1.DecideAccessRequest{RequestId: ref}
+	if owner != nil {
+		op.Approve, op.Mode, op.DeviceId, op.UserId = true, owner.Mode, "dev_new", owner.User
+		if owner.NewUser != nil {
+			op.NewUser = &raftv1.CreateUser{Id: "usr_new", Login: owner.NewUser.GetLogin(), DisplayName: owner.NewUser.GetDisplayName()}
+		}
+	}
+	return op, nil
+}
+
 func (f *fake) Edges(context.Context) ([]*apiv1.EdgeAttachment, error) {
 	return []*apiv1.EdgeAttachment{{PublicUrl: "https://join.acme.org/n/home"}}, nil
 }

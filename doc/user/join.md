@@ -76,6 +76,22 @@ device of the same account belongs to the same user. With `-device`, type the co
 command shows, and only for a join that you started yourself. The first join of your account needs a cluster with
 quorum (it makes your user); without quorum it ends with an error: try again later.
 
+## With an access request (no token, no account)
+
+From release 0.22, a network can accept **access requests** (the admin turns them on: `magrathea admin access on`).
+Then a device can ask for access without a token and without an account at an IdP. An admin decides:
+
+```sh
+sudo magrathea up -name phone -request -claim-name "Dana Smith" -claim-email dana@example.com acme.org
+sudo magrathea join -name phone -request -claim-name "Dana Smith" acme.org/prod   # the systemd installation
+```
+
+The argument is a domain of an edge (see above) or a join file without a token. The command shows a **verification
+code** and waits. Tell the admin the code through another channel (for example, by phone): the name and the e-mail
+address that you give are not verified, and the admin compares the code before the approval. When the admin approves
+the request, the device gets its certificates and the command continues as a normal join. A denied request ends with
+an error. A request ends after 7 days; Ctrl-C stops the wait, and then you start again with a new request.
+
 ## After the join
 
 The output shows the state:

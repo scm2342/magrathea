@@ -127,6 +127,8 @@ type Backend interface {
 	IdpDescriptor(ctx context.Context, idp string, valid time.Duration) (string, error)
 	IdpGroups(ctx context.Context, idp string) (*apiv1.ListIdpGroupsResponse, error)
 	Edges(ctx context.Context) ([]*apiv1.EdgeAttachment, error)
+	AccessRequests(ctx context.Context) (*apiv1.ListAccessRequestsResponse, error)
+	AccessDecisionOp(ctx context.Context, ref string, owner *admin.AccessOwner) (*raftv1.DecideAccessRequest, error)
 	GroupIdpOp(ctx context.Context, group, idp, value string) (*raftv1.SetGroupIdp, error)
 	PutIdpOp(ctx context.Context, spec admin.IdpSpec) (*raftv1.PutIdp, error)
 	LinkUserIdpOp(ctx context.Context, login, idp, key string) (*raftv1.SetUserIdp, error)

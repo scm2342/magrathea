@@ -487,3 +487,76 @@ func edgeAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO)
 		}
 	}
 }
+
+// accessAdmin is admin access list|on|off|approve|deny (release 0.22, plan 32 §5.2).
+func accessAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		var user, newUser, display, roles, profile, mode *string
+		if verb == "approve" {
+			user = fs.String("user", "", "the device belongs to this existing user (`login`)")
+			newUser = fs.String("new-user", "", "the device belongs to a new local user with this `login` (the user sets the credentials on the device)")
+			display = fs.String("display-name", "", "the display name of the new user")
+			roles = fs.String("roles", "", "the roles of the new user, separated by commas (critical)")
+			profile = fs.String("profile", "", "the device belongs to this `profile`")
+			mode = fs.String("mode", "auto", "approval mode: auto, auto-restricted, holding or approval")
+		}
+		return func() error {
+			ctx, c, out := st.ctx, st.c, x.stdout
+			args := fs.Args()
+			switch verb {
+			case "list":
+				if len(args) != 0 {
+					return errUsage
+				}
+				l, err := c.AccessRequests(ctx)
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(out, "Access requests: %s\n", map[bool]string{true: "on", false: "off"}[l.GetRequestAccess()])
+				for _, r := range l.GetRequests() {
+					fmt.Fprintf(out, "%-8s %s %-20s code %s  claims %q <%s>  %s  until %s\n", r.GetState(), r.GetId(),
+						r.GetName(), r.GetVerificationCode(), textsafe.Clean(r.GetClaimedName()),
+						textsafe.Clean(r.GetClaimedEmail()), textsafe.Clean(r.GetPlatform()),
+						time.UnixMilli(r.GetExpiresMs()).Local().Format(time.DateTime))
+				}
+				return nil
+			case "on", "off":
+				if len(args) != 0 {
+					return errUsage
+				}
+				return appliedTo(out)(c.Submit(ctx, admin.Op(&raftv1.SetRequestAccess{On: verb == "on"})))
+			}
+			if len(args) != 1 {
+				return errUsage
+			}
+			var owner *admin.AccessOwner
+			if verb == "approve" {
+				n := 0
+				for _, v := range []string{*user, *newUser, *profile} {
+					if v != "" {
+						n++
+					}
+				}
+				if n != 1 {
+					return fmt.Errorf("approve: give one of -user, -new-user or -profile")
+				}
+				owner = &admin.AccessOwner{User: *user, Profile: *profile, Mode: *mode}
+				if *newUser != "" {
+					owner.NewUser = &raftv1.CreateUser{Login: *newUser, DisplayName: *display, Roles: splitList(*roles)}
+				}
+			}
+			op, err := c.AccessDecisionOp(ctx, args[0], owner)
+			if err != nil {
+				return err
+			}
+			if err := appliedTo(out)(c.Submit(ctx, admin.Op(op))); err != nil {
+				return err
+			}
+			if verb == "approve" {
+				fmt.Fprintln(out, "Compare the verification code with the code on the device. The device gets its certificates "+
+					"at its next poll.")
+			}
+			return nil
+		}
+	}
+}

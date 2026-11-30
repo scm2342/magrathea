@@ -69,6 +69,7 @@ enum CommandType {
   COMMAND_TYPE_TAKE_REFRESHER_LEASE = 43; // release 0.21 (plan 32 §2.6): the refresher lease of a credential node
   COMMAND_TYPE_RECORD_WEB_CODE = 44; // release 0.22 (plan 32 §12.3): the code of the redirect through the edge
   COMMAND_TYPE_RECORD_LOGOUT = 45; // release 0.22 (plan 32 §12.3): a back-channel logout
+  COMMAND_TYPE_RECORD_ACCESS_REQUEST = 46; // release 0.22 (plan 32 §5.2): an access request without a credential
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -201,6 +202,8 @@ message Operation {
     DecideRuleMembership decide_rule_membership = 63; // release 0.21 (plan 32 §11.6): a proposal of approve (high)
     SetGroupIdp set_group_idp = 64; // release 0.21 (plan 32 §7.5): an IdP-managed group (high)
     SetEdgeAttachment set_edge_attachment = 65; // release 0.22 (plan 32 §4.4): the network on an edge (high)
+    SetRequestAccess set_request_access = 66; // release 0.22 (plan 32 §5.2): access requests on or off (high)
+    DecideAccessRequest decide_access_request = 67; // release 0.22 (plan 32 §5.2): approve or deny a request
   }
 }
 
@@ -632,6 +635,25 @@ message SetEdgeAttachment {
   bool remove = 4;
 }
 
+// SetRequestAccess turns the access requests of the network on or off (plan 32 §5.2; default off). Off deletes the
+// open requests.
+message SetRequestAccess {
+  bool on = 1;
+}
+
+// DecideAccessRequest approves or denies an access request (plan 32 §5.2). The approval makes the device: for an
+// existing user, for a new local user (an invitation: the user sets the credentials on the device), or for a
+// profile; the state machine allocates the lowest free address.
+message DecideAccessRequest {
+  string request_id = 1;
+  bool approve = 2;
+  string device_id = 3; // the ID of the new device
+  string user_id = 4; // an existing user
+  CreateUser new_user = 5; // or a new local user (its roles: critical)
+  string profile_id = 6; // or a profile
+  string mode = 7; // auto, auto-restricted, approval or holding
+}
+
 // SetIdentityRules sets the identity rules of the network (plan 32 §7.4; the text in the line format, empty: none).
 // The state machine checks the lines and the names, not the CEL expressions: the server nodes type-check them before
 // the change set, and only they evaluate them.
@@ -847,6 +869,16 @@ message EnrollOidcDevice {
   reserved 10; // the groups of a new user: now proof.rules (plan 32 §11.6)
   RecordIdpLogin proof = 11; // release 0.21 (plan 32 §2.2): the IdP proof of this login (user_id as above)
   string profile_id = 12; // the profile of the enroll rule (question 195): the settings and the groups; empty: none
+}
+
+// RecordAccessRequest (node-signed; plan 32 §5.2): a request of a device without a credential. The node checked the
+// proof of possession of the signed body; the request has no address and no certificate.
+message RecordAccessRequest {
+  string request_id = 1;
+  bytes enroll_body = 2; // EnrollBody without a token and without an IdP
+  string claimed_name = 3; // not verified
+  string claimed_email = 4; // not verified
+  int64 time_ms = 5;
 }
 
 // RecordWebCode (node-signed, a credential node; plan 32 §12.3): the code of the redirect of the flow web, sealed to

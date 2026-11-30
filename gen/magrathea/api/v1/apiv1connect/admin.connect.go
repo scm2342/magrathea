@@ -101,6 +101,9 @@ const (
 	AdminServiceListIdpGroupsProcedure = "/magrathea.api.v1.AdminService/ListIdpGroups"
 	// AdminServiceListEdgesProcedure is the fully-qualified name of the AdminService's ListEdges RPC.
 	AdminServiceListEdgesProcedure = "/magrathea.api.v1.AdminService/ListEdges"
+	// AdminServiceListAccessRequestsProcedure is the fully-qualified name of the AdminService's
+	// ListAccessRequests RPC.
+	AdminServiceListAccessRequestsProcedure = "/magrathea.api.v1.AdminService/ListAccessRequests"
 )
 
 // AdminServiceClient is a client for the magrathea.api.v1.AdminService service.
@@ -150,6 +153,8 @@ type AdminServiceClient interface {
 	ListIdpGroups(context.Context, *connect.Request[v1.ListIdpGroupsRequest]) (*connect.Response[v1.ListIdpGroupsResponse], error)
 	// The attachments of the network to edges (release 0.22, plan 32 §4.4).
 	ListEdges(context.Context, *connect.Request[v1.ListEdgesRequest]) (*connect.Response[v1.ListEdgesResponse], error)
+	// The open and the decided access requests (release 0.22, plan 32 §5.2), and the setting request_access.
+	ListAccessRequests(context.Context, *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error)
 }
 
 // NewAdminServiceClient constructs a client for the magrathea.api.v1.AdminService service. By
@@ -313,6 +318,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ListEdges")),
 			connect.WithClientOptions(opts...),
 		),
+		listAccessRequests: connect.NewClient[v1.ListAccessRequestsRequest, v1.ListAccessRequestsResponse](
+			httpClient,
+			baseURL+AdminServiceListAccessRequestsProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListAccessRequests")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -343,6 +354,7 @@ type adminServiceClient struct {
 	listIdps                  *connect.Client[v1.ListIdpsRequest, v1.ListIdpsResponse]
 	listIdpGroups             *connect.Client[v1.ListIdpGroupsRequest, v1.ListIdpGroupsResponse]
 	listEdges                 *connect.Client[v1.ListEdgesRequest, v1.ListEdgesResponse]
+	listAccessRequests        *connect.Client[v1.ListAccessRequestsRequest, v1.ListAccessRequestsResponse]
 }
 
 // ListDevices calls magrathea.api.v1.AdminService.ListDevices.
@@ -470,6 +482,11 @@ func (c *adminServiceClient) ListEdges(ctx context.Context, req *connect.Request
 	return c.listEdges.CallUnary(ctx, req)
 }
 
+// ListAccessRequests calls magrathea.api.v1.AdminService.ListAccessRequests.
+func (c *adminServiceClient) ListAccessRequests(ctx context.Context, req *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error) {
+	return c.listAccessRequests.CallUnary(ctx, req)
+}
+
 // AdminServiceHandler is an implementation of the magrathea.api.v1.AdminService service.
 type AdminServiceHandler interface {
 	ListDevices(context.Context, *connect.Request[v1.ListDevicesRequest]) (*connect.Response[v1.ListDevicesResponse], error)
@@ -517,6 +534,8 @@ type AdminServiceHandler interface {
 	ListIdpGroups(context.Context, *connect.Request[v1.ListIdpGroupsRequest]) (*connect.Response[v1.ListIdpGroupsResponse], error)
 	// The attachments of the network to edges (release 0.22, plan 32 §4.4).
 	ListEdges(context.Context, *connect.Request[v1.ListEdgesRequest]) (*connect.Response[v1.ListEdgesResponse], error)
+	// The open and the decided access requests (release 0.22, plan 32 §5.2), and the setting request_access.
+	ListAccessRequests(context.Context, *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error)
 }
 
 // NewAdminServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -676,6 +695,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ListEdges")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceListAccessRequestsHandler := connect.NewUnaryHandler(
+		AdminServiceListAccessRequestsProcedure,
+		svc.ListAccessRequests,
+		connect.WithSchema(adminServiceMethods.ByName("ListAccessRequests")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.AdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AdminServiceListDevicesProcedure:
@@ -728,6 +753,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListIdpGroupsHandler.ServeHTTP(w, r)
 		case AdminServiceListEdgesProcedure:
 			adminServiceListEdgesHandler.ServeHTTP(w, r)
+		case AdminServiceListAccessRequestsProcedure:
+			adminServiceListAccessRequestsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -835,4 +862,8 @@ func (UnimplementedAdminServiceHandler) ListIdpGroups(context.Context, *connect.
 
 func (UnimplementedAdminServiceHandler) ListEdges(context.Context, *connect.Request[v1.ListEdgesRequest]) (*connect.Response[v1.ListEdgesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListEdges is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListAccessRequests(context.Context, *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListAccessRequests is not implemented"))
 }

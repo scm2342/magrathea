@@ -283,6 +283,19 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 		case *raftv1.Operation_PutIdp, *raftv1.Operation_RemoveIdp, *raftv1.Operation_SetUserIdp,
 			*raftv1.Operation_SetIdentityRules:
 			r = RiskCritical // a new way to log in as a user; the rules give groups to future users (plan 32 §7.4)
+		case *raftv1.Operation_SetRequestAccess:
+			r = RiskLow // off: only fewer ways in
+			if v.SetRequestAccess.GetOn() {
+				r = RiskHigh // devices without a credential can ask for access (plan 32 §5.2)
+			}
+		case *raftv1.Operation_DecideAccessRequest:
+			r = RiskLow // a denial
+			if d := v.DecideAccessRequest; d.GetApprove() {
+				r = RiskHigh // as an invitation (plan 32 §12.4)
+				if len(d.GetNewUser().GetRoles()) > 0 {
+					r = RiskCritical
+				}
+			}
 		case *raftv1.Operation_SetEdgeAttachment:
 			r = RiskHigh // the public pages, the OIDC redirect and SCIM of the network go through the edge (plan 32 §4.4)
 		case *raftv1.Operation_DecideRuleMembership, *raftv1.Operation_SetGroupIdp:

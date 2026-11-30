@@ -203,6 +203,33 @@
   <button type="submit">Add</button>
 </form>
 </details>
+{{else if eq .Page "devices"}}{{with .Access}}
+<details class="create"{{range .Requests}}{{if eq .State "open"}} open{{end}}{{end}}><summary>Access requests ({{if .RequestAccess}}on{{else}}off{{end}})</summary>
+<div class="panel">
+<p>Devices without a credential can ask for access (release 0.22). The name and the e-mail address of a request are
+not verified: compare the verification code with the person through another channel (for example, by phone).</p>
+<form method="post" action="{{base}}/access-requests/{{if .RequestAccess}}off{{else}}on{{end}}" class="inline">
+<button type="submit" class="secondary">{{if .RequestAccess}}Off (deletes the open requests){{else}}On (high){{end}}</button></form>
+{{range .Requests}}
+<div class="panel">
+<p><strong>{{.Name}}</strong> ({{.State}}{{if .Platform}}, {{.Platform}}{{end}}): code <strong>{{.VerificationCode}}</strong>,
+claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
+{{if eq .State "open"}}
+<form method="post" action="{{base}}/access-requests/{{.Id}}/approve" class="inline">
+  <label>Owner <select name="kind"><option value="new">a new user</option><option value="user">an existing user</option><option value="profile">a profile</option></select></label>
+  <label>Login, user or profile <input name="owner" required list="owners"></label>
+  <label>Display name (a new user) <input name="display" value="{{.ClaimedName}}"></label>
+  <label>Mode <select name="mode">{{range $o := approvals}}<option>{{$o}}</option>{{end}}</select></label>
+  <button type="submit">Approve</button>
+</form>
+<form method="post" action="{{base}}/access-requests/{{.Id}}/deny" class="inline"><button type="submit" class="danger">Deny</button></form>
+{{end}}
+</div>
+{{else}}<p class="dim">No access requests.</p>{{end}}
+</div>
+</details>
+{{end}}
+<datalist id="owners">{{range .Users}}<option value="{{.}}">{{end}}{{range .Profiles}}<option value="{{.}}">{{end}}</datalist>
 {{else if eq .Page "audit"}}
 <form method="post" action="{{base}}/audit/retention" class="inline">
   <label>Keep the audit events for (days; at least 30, less than 365 is high) <input name="days" value="{{.Retention}}" inputmode="numeric"></label>

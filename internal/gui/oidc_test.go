@@ -117,6 +117,24 @@ func TestIdpAdminGUI(t *testing.T) {
 	if o := e.f.lastOp().GetSetEdgeAttachment(); o.GetPublicUrl() != "https://join.acme.org/n/home" || o.GetRemove() {
 		t.Errorf("attach: %v", e.f.lastOp())
 	}
+	// The access requests on the page Devices (release 0.22).
+	if body := e.req("GET", "/devices", nil, nil).Body.String(); !strings.Contains(body, "ABC-DEF") ||
+		!strings.Contains(body, "Dana &lt;b&gt;") || !strings.Contains(body, "/access-requests/acr_1/approve") {
+		t.Error("the devices page has no access request")
+	}
+	e.apply(e.req("POST", "/access-requests/off", url.Values{}, nil))
+	if o := e.f.lastOp().GetSetRequestAccess(); o == nil || o.GetOn() {
+		t.Errorf("SetRequestAccess: %v", e.f.lastOp())
+	}
+	e.apply(e.req("POST", "/access-requests/acr_1/approve", url.Values{"kind": {"new"}, "owner": {"dana"}, "display": {"Dana"},
+		"mode": {"auto"}}, nil))
+	if o := e.f.lastOp().GetDecideAccessRequest(); !o.GetApprove() || o.GetNewUser().GetLogin() != "dana" || o.GetRequestId() != "acr_1" {
+		t.Errorf("approve: %v", e.f.lastOp())
+	}
+	e.apply(e.req("POST", "/access-requests/acr_1/deny", url.Values{}, nil))
+	if o := e.f.lastOp().GetDecideAccessRequest(); o.GetApprove() || o.GetRequestId() != "acr_1" {
+		t.Errorf("deny: %v", e.f.lastOp())
+	}
 	e.apply(e.req("POST", "/advanced/idps/idp_1/remove", url.Values{}, nil))
 	if e.f.lastOp().GetRemoveIdp().GetId() != "idp_1" {
 		t.Errorf("RemoveIdp: %v", e.f.lastOp())

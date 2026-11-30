@@ -144,6 +144,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_TAKE_REFRESHER_LEASE:  {1: applyTakeRefresherLease},
 	raftv1.CommandType_COMMAND_TYPE_RECORD_WEB_CODE:       {1: applyRecordWebCode},
 	raftv1.CommandType_COMMAND_TYPE_RECORD_LOGOUT:         {1: applyRecordLogout},
+	raftv1.CommandType_COMMAND_TYPE_RECORD_ACCESS_REQUEST: {1: applyRecordAccessRequest},
 }
 
 // AppliedIndex returns the index and term of the last applied entry.

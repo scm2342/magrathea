@@ -38,13 +38,28 @@ type Confirmation struct {
 	RootKey     []byte // the offline root that confirmed the node; nil without a root
 	Endpoints   []string
 	Idp         string // release 0.21: the enrollment with this IdP (the user logs in there); empty: a token
+	Request     bool   // release 0.22: an access request (an approver decides)
 }
 
 // OidcJoin is an enrollment with an IdP instead of a token (release 0.21, plan 32 §5.3).
 type OidcJoin struct {
 	Idp  string // empty: the IdP of the descriptor
 	Flow oidcflow.Options
+	// Request: an access request instead of the IdP (release 0.22, plan 32 §5.2).
+	Request *AccessJoin
 }
+
+// AccessJoin is an access request without a credential: an approver decides (plan 32 §5.2).
+type AccessJoin struct {
+	ClaimedName, ClaimedEmail string // not verified: the approver checks them through another channel
+	// Show shows the verification code and the ID of the request: the user tells the approver the code.
+	Show func(code, requestID string, expires time.Time)
+	// Interval is the time between the polls (default 10 s).
+	Interval time.Duration
+}
+
+// ErrAccessDenied: an approver denied the access request.
+var ErrAccessDenied = errors.New("agent: the access request was denied")
 
 // ErrNotConfirmed means that the user did not confirm the network.
 var ErrNotConfirmed = errors.New("agent: the enrollment was not confirmed")
@@ -100,14 +115,21 @@ func (a *Agent) JoinWith(ctx context.Context, text, name, platform string, confi
 	if err != nil {
 		return nil, err
 	}
-	// A descriptor with a token: the token; without a token: the IdP (of oj, else of the descriptor).
+	// A descriptor with a token: the token; without a token: the access request, or the IdP (of oj, else of the
+	// descriptor).
 	idp := ""
 	switch {
 	case v.Token != "" && oj != nil && oj.Idp != "":
 		return nil, errors.New("agent: the descriptor has a token: join without an IdP")
+	case v.Token != "" && oj != nil && oj.Request != nil:
+		return nil, errors.New("agent: the descriptor has a token: join without a request")
 	case v.Token != "":
+	case oj != nil && oj.Request != nil:
+		if oj.Idp != "" {
+			return nil, errors.New("agent: an access request has no IdP")
+		}
 	case oj == nil:
-		return nil, errors.New("agent: the descriptor has no token: it is for the enrollment with an IdP")
+		return nil, errors.New("agent: the descriptor has no token: it is for the enrollment with an IdP or an access request")
 	default:
 		if idp = oj.Idp; idp == "" {
 			idp = d.GetOidcDisplay()
@@ -117,7 +139,7 @@ func (a *Agent) JoinWith(ctx context.Context, text, name, platform string, confi
 		}
 	}
 	if !confirm(Confirmation{NetworkName: d.GetNetworkName(), Fingerprint: d.GetNetworkFingerprint(), RootKey: v.RootKey,
-		Endpoints: d.GetEndpoints(), Idp: idp}) {
+		Endpoints: d.GetEndpoints(), Idp: idp, Request: v.Token == "" && oj.Request != nil}) {
 		return nil, ErrNotConfirmed
 	}
 
@@ -134,6 +156,13 @@ func (a *Agent) JoinWith(ctx context.Context, text, name, platform string, confi
 	pub := signer.Public().Key
 	a.sign = signer
 
+	if v.Token == "" && oj.Request != nil {
+		r, err := a.requestAccess(ctx, d, name, platform, nebPub, pub, oj.Request)
+		if err != nil {
+			return nil, err
+		}
+		return a.joined(r, d, chain, name)
+	}
 	if idp != "" {
 		r, err := a.enrollOidc(ctx, d, name, platform, idp, nebPub, pub, oj.Flow)
 		if err != nil {
@@ -578,4 +607,64 @@ func (a *Agent) enrollOidc(ctx context.Context, d *signv1.Descriptor, name, plat
 		return nil, errors.New("agent: the enrollment with the IdP gave no answer")
 	}
 	return out, nil
+}
+
+// requestAccess sends an access request (plan 32 §5.2) and polls it until an approver decided.
+func (a *Agent) requestAccess(ctx context.Context, d *signv1.Descriptor, name, platform string, nebPub, pub []byte,
+	o *AccessJoin) (*apiv1.EnrollResponse, error) {
+	body, err := sign.SignMessage(sign.PurposeEnroll, &apiv1.EnrollBody{Version: 1, NetworkFingerprint: d.GetNetworkFingerprint(),
+		DeviceName: name, Platform: platform, NebulaPubkey: nebPub, SigningPubkey: pub, TimeMs: a.opt.Now().UnixMilli()}, a.sign)
+	if err != nil {
+		return nil, err
+	}
+	var resp *connect.Response[apiv1.RequestAccessResponse]
+	var lastErr error
+	for _, ep := range d.GetEndpoints() {
+		c := apiv1connect.NewEnrollServiceClient(apiclient.New(d.GetPins(), nil, ""), ep)
+		resp, lastErr = c.RequestAccess(ctx, connect.NewRequest(&apiv1.RequestAccessRequest{Body: body,
+			ClaimedName: o.ClaimedName, ClaimedEmail: o.ClaimedEmail, Features: devfeature.Report()}))
+		if lastErr == nil || connect.CodeOf(lastErr) != connect.CodeUnavailable {
+			break
+		}
+	}
+	if lastErr != nil {
+		return nil, fmt.Errorf("agent: access request: %w", lastErr)
+	}
+	id := resp.Msg.GetRequestId()
+	if o.Show != nil {
+		o.Show(resp.Msg.GetVerificationCode(), id, time.UnixMilli(resp.Msg.GetExpiresMs()))
+	}
+	interval := o.Interval
+	if interval <= 0 {
+		interval = 10 * time.Second
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(interval):
+		}
+		poll, err := sign.SignMessage(sign.PurposeAccessPoll, &apiv1.AccessPoll{RequestId: id, TimeMs: a.opt.Now().UnixMilli()}, a.sign)
+		if err != nil {
+			return nil, err
+		}
+		var r *connect.Response[apiv1.GetAccessRequestResponse]
+		for _, ep := range d.GetEndpoints() {
+			c := apiv1connect.NewEnrollServiceClient(apiclient.New(d.GetPins(), nil, ""), ep)
+			if r, err = c.GetAccessRequest(ctx, connect.NewRequest(&apiv1.GetAccessRequestRequest{Poll: poll})); err == nil {
+				break
+			}
+		}
+		switch {
+		case err != nil && (connect.CodeOf(err) == connect.CodeNotFound || connect.CodeOf(err) == connect.CodeFailedPrecondition ||
+			connect.CodeOf(err) == connect.CodeUnauthenticated):
+			return nil, fmt.Errorf("agent: access request %s: %w", id, err)
+		case err != nil:
+			a.opt.Log.Info("access request: poll failed, try again", "error", err) // a lost node or a lost quorum
+		case r.Msg.GetState() == "denied":
+			return nil, ErrAccessDenied
+		case r.Msg.GetState() == "approved":
+			return r.Msg.GetEnrollment(), nil
+		}
+	}
 }

@@ -71,6 +71,36 @@ magrathea admin device approve db
 - A pending or quarantined device that nobody approves is revoked after the pending expiry (default 30 days;
   `device settings -pending-expiry`, from release 0.17).
 
+## Access requests
+
+From release 0.22, a network can accept requests of devices without a token and without an IdP account (plan 32
+§5.2). The setting is off by default.
+
+```sh
+magrathea admin access on                      # high; `access off` deletes the open requests
+magrathea admin access list
+# Access requests: on
+# open     acr_01M8… phone                code 7KQ-M2P  claims "Dana Smith" <dana@example.com>  android  until …
+magrathea admin access approve -new-user dana -display-name "Dana Smith" phone
+magrathea admin access approve -user carol -mode approval acr_01M8…
+magrathea admin access approve -profile kiosk phone
+magrathea admin access deny phone
+```
+
+- The user sends the request with `magrathea join -request` or `magrathea up -request`
+  ([Join a device](../user/join.md)). The request has the keys of the device, its name and a claimed name and e-mail address. **The claims are not
+  verified.** Compare the verification code with the person through another channel before the approval.
+- `access approve` needs one owner: an existing user (`-user`), a new local user (`-new-user`, with
+  `-display-name` and `-roles`; the user sets the credentials on the device, as after an invitation), or a profile
+  (`-profile`). `-mode` is the approval mode of the device (default `auto`). The state machine gives the device the
+  lowest free address. The device gets its certificates at its next poll (each 10 seconds).
+- The argument is the ID of the request or the device name of one open request.
+- The risk: `access on` and an approval are high, an approval with a new user with roles is critical; `access off`
+  and a denial are low.
+- At most 50 open requests are in a network; a request ends after 7 days. The enrollment rate limits of the source
+  address apply.
+- The web GUI has the same functions on the page Devices (Access requests).
+
 ## Restricted devices
 
 From release 0.17, a token or a profile with the mode `auto-restricted` (owners and admins) makes a device that is

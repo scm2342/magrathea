@@ -737,6 +737,10 @@ func op(m proto.Message) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetGroupIdp{SetGroupIdp: v}}
 	case *raftv1.SetEdgeAttachment:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetEdgeAttachment{SetEdgeAttachment: v}}
+	case *raftv1.SetRequestAccess:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetRequestAccess{SetRequestAccess: v}}
+	case *raftv1.DecideAccessRequest:
+		return &raftv1.Operation{Op: &raftv1.Operation_DecideAccessRequest{DecideAccessRequest: v}}
 	case *raftv1.CreateGroup:
 		return &raftv1.Operation{Op: &raftv1.Operation_CreateGroup{CreateGroup: v}}
 	case *raftv1.SetNodeGroups:

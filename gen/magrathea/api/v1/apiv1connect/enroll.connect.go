@@ -49,6 +49,12 @@ const (
 	// EnrollServiceCompleteOidcEnrollProcedure is the fully-qualified name of the EnrollService's
 	// CompleteOidcEnroll RPC.
 	EnrollServiceCompleteOidcEnrollProcedure = "/magrathea.api.v1.EnrollService/CompleteOidcEnroll"
+	// EnrollServiceRequestAccessProcedure is the fully-qualified name of the EnrollService's
+	// RequestAccess RPC.
+	EnrollServiceRequestAccessProcedure = "/magrathea.api.v1.EnrollService/RequestAccess"
+	// EnrollServiceGetAccessRequestProcedure is the fully-qualified name of the EnrollService's
+	// GetAccessRequest RPC.
+	EnrollServiceGetAccessRequestProcedure = "/magrathea.api.v1.EnrollService/GetAccessRequest"
 )
 
 // EnrollServiceClient is a client for the magrathea.api.v1.EnrollService service.
@@ -66,6 +72,11 @@ type EnrollServiceClient interface {
 	// enrolls the device.
 	BeginOidcEnroll(context.Context, *connect.Request[v1.BeginOidcEnrollRequest]) (*connect.Response[v1.BeginOidcEnrollResponse], error)
 	CompleteOidcEnroll(context.Context, *connect.Request[v1.CompleteOidcEnrollRequest]) (*connect.Response[v1.CompleteOidcEnrollResponse], error)
+	// The access request without a credential (release 0.22, plan 32 §5.2): only when the network accepts requests.
+	// The device sends its signed body (no token, no IdP) and a claimed name; an approver decides. The device asks for
+	// the result with a poll signed by its signing key; after the approval the answer has the enrollment.
+	RequestAccess(context.Context, *connect.Request[v1.RequestAccessRequest]) (*connect.Response[v1.RequestAccessResponse], error)
+	GetAccessRequest(context.Context, *connect.Request[v1.GetAccessRequestRequest]) (*connect.Response[v1.GetAccessRequestResponse], error)
 }
 
 // NewEnrollServiceClient constructs a client for the magrathea.api.v1.EnrollService service. By
@@ -109,6 +120,18 @@ func NewEnrollServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(enrollServiceMethods.ByName("CompleteOidcEnroll")),
 			connect.WithClientOptions(opts...),
 		),
+		requestAccess: connect.NewClient[v1.RequestAccessRequest, v1.RequestAccessResponse](
+			httpClient,
+			baseURL+EnrollServiceRequestAccessProcedure,
+			connect.WithSchema(enrollServiceMethods.ByName("RequestAccess")),
+			connect.WithClientOptions(opts...),
+		),
+		getAccessRequest: connect.NewClient[v1.GetAccessRequestRequest, v1.GetAccessRequestResponse](
+			httpClient,
+			baseURL+EnrollServiceGetAccessRequestProcedure,
+			connect.WithSchema(enrollServiceMethods.ByName("GetAccessRequest")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -119,6 +142,8 @@ type enrollServiceClient struct {
 	getNetworkManifests *connect.Client[v1.GetNetworkManifestsRequest, v1.GetNetworkManifestsResponse]
 	beginOidcEnroll     *connect.Client[v1.BeginOidcEnrollRequest, v1.BeginOidcEnrollResponse]
 	completeOidcEnroll  *connect.Client[v1.CompleteOidcEnrollRequest, v1.CompleteOidcEnrollResponse]
+	requestAccess       *connect.Client[v1.RequestAccessRequest, v1.RequestAccessResponse]
+	getAccessRequest    *connect.Client[v1.GetAccessRequestRequest, v1.GetAccessRequestResponse]
 }
 
 // Enroll calls magrathea.api.v1.EnrollService.Enroll.
@@ -146,6 +171,16 @@ func (c *enrollServiceClient) CompleteOidcEnroll(ctx context.Context, req *conne
 	return c.completeOidcEnroll.CallUnary(ctx, req)
 }
 
+// RequestAccess calls magrathea.api.v1.EnrollService.RequestAccess.
+func (c *enrollServiceClient) RequestAccess(ctx context.Context, req *connect.Request[v1.RequestAccessRequest]) (*connect.Response[v1.RequestAccessResponse], error) {
+	return c.requestAccess.CallUnary(ctx, req)
+}
+
+// GetAccessRequest calls magrathea.api.v1.EnrollService.GetAccessRequest.
+func (c *enrollServiceClient) GetAccessRequest(ctx context.Context, req *connect.Request[v1.GetAccessRequestRequest]) (*connect.Response[v1.GetAccessRequestResponse], error) {
+	return c.getAccessRequest.CallUnary(ctx, req)
+}
+
 // EnrollServiceHandler is an implementation of the magrathea.api.v1.EnrollService service.
 type EnrollServiceHandler interface {
 	// Enroll a new device with a token. The request has a proof of possession of the signing key.
@@ -161,6 +196,11 @@ type EnrollServiceHandler interface {
 	// enrolls the device.
 	BeginOidcEnroll(context.Context, *connect.Request[v1.BeginOidcEnrollRequest]) (*connect.Response[v1.BeginOidcEnrollResponse], error)
 	CompleteOidcEnroll(context.Context, *connect.Request[v1.CompleteOidcEnrollRequest]) (*connect.Response[v1.CompleteOidcEnrollResponse], error)
+	// The access request without a credential (release 0.22, plan 32 §5.2): only when the network accepts requests.
+	// The device sends its signed body (no token, no IdP) and a claimed name; an approver decides. The device asks for
+	// the result with a poll signed by its signing key; after the approval the answer has the enrollment.
+	RequestAccess(context.Context, *connect.Request[v1.RequestAccessRequest]) (*connect.Response[v1.RequestAccessResponse], error)
+	GetAccessRequest(context.Context, *connect.Request[v1.GetAccessRequestRequest]) (*connect.Response[v1.GetAccessRequestResponse], error)
 }
 
 // NewEnrollServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -200,6 +240,18 @@ func NewEnrollServiceHandler(svc EnrollServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(enrollServiceMethods.ByName("CompleteOidcEnroll")),
 		connect.WithHandlerOptions(opts...),
 	)
+	enrollServiceRequestAccessHandler := connect.NewUnaryHandler(
+		EnrollServiceRequestAccessProcedure,
+		svc.RequestAccess,
+		connect.WithSchema(enrollServiceMethods.ByName("RequestAccess")),
+		connect.WithHandlerOptions(opts...),
+	)
+	enrollServiceGetAccessRequestHandler := connect.NewUnaryHandler(
+		EnrollServiceGetAccessRequestProcedure,
+		svc.GetAccessRequest,
+		connect.WithSchema(enrollServiceMethods.ByName("GetAccessRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.EnrollService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case EnrollServiceEnrollProcedure:
@@ -212,6 +264,10 @@ func NewEnrollServiceHandler(svc EnrollServiceHandler, opts ...connect.HandlerOp
 			enrollServiceBeginOidcEnrollHandler.ServeHTTP(w, r)
 		case EnrollServiceCompleteOidcEnrollProcedure:
 			enrollServiceCompleteOidcEnrollHandler.ServeHTTP(w, r)
+		case EnrollServiceRequestAccessProcedure:
+			enrollServiceRequestAccessHandler.ServeHTTP(w, r)
+		case EnrollServiceGetAccessRequestProcedure:
+			enrollServiceGetAccessRequestHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -239,4 +295,12 @@ func (UnimplementedEnrollServiceHandler) BeginOidcEnroll(context.Context, *conne
 
 func (UnimplementedEnrollServiceHandler) CompleteOidcEnroll(context.Context, *connect.Request[v1.CompleteOidcEnrollRequest]) (*connect.Response[v1.CompleteOidcEnrollResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.EnrollService.CompleteOidcEnroll is not implemented"))
+}
+
+func (UnimplementedEnrollServiceHandler) RequestAccess(context.Context, *connect.Request[v1.RequestAccessRequest]) (*connect.Response[v1.RequestAccessResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.EnrollService.RequestAccess is not implemented"))
+}
+
+func (UnimplementedEnrollServiceHandler) GetAccessRequest(context.Context, *connect.Request[v1.GetAccessRequestRequest]) (*connect.Response[v1.GetAccessRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.EnrollService.GetAccessRequest is not implemented"))
 }

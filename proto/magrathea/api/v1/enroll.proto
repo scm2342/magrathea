@@ -22,6 +22,40 @@ service EnrollService {
   // enrolls the device.
   rpc BeginOidcEnroll(BeginOidcEnrollRequest) returns (BeginOidcEnrollResponse);
   rpc CompleteOidcEnroll(CompleteOidcEnrollRequest) returns (CompleteOidcEnrollResponse);
+  // The access request without a credential (release 0.22, plan 32 §5.2): only when the network accepts requests.
+  // The device sends its signed body (no token, no IdP) and a claimed name; an approver decides. The device asks for
+  // the result with a poll signed by its signing key; after the approval the answer has the enrollment.
+  rpc RequestAccess(RequestAccessRequest) returns (RequestAccessResponse);
+  rpc GetAccessRequest(GetAccessRequestRequest) returns (GetAccessRequestResponse);
+}
+
+message RequestAccessRequest {
+  // EnrollBody without token_hash and without idp, signed by the device signing key (purpose "enroll").
+  magrathea.sign.v1.Signed body = 1;
+  string claimed_name = 2; // not verified: the approver checks it through another channel
+  string claimed_email = 3; // not verified
+  repeated string features = 4; // the device features of the agent (as EnrollRequest)
+}
+
+message RequestAccessResponse {
+  string request_id = 1;
+  string verification_code = 2; // the approver compares it (plans/03)
+  int64 expires_ms = 3;
+}
+
+// AccessPoll is the poll of an access request, signed by the signing key of the request (purpose "access-poll").
+message AccessPoll {
+  string request_id = 1;
+  int64 time_ms = 2;
+}
+
+message GetAccessRequestRequest {
+  magrathea.sign.v1.Signed poll = 1; // AccessPoll
+}
+
+message GetAccessRequestResponse {
+  string state = 1; // open, denied or approved
+  EnrollResponse enrollment = 2; // approved: as the answer of Enroll
 }
 
 message BeginOidcEnrollRequest {

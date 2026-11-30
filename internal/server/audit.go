@@ -34,6 +34,7 @@ const (
 	auditBreakGlass       = "alert.break_glass"
 	auditJoinDescriptor   = "join_descriptor.made"
 	auditDeviceEnrolled   = "device.enrolled"
+	auditAccessRequested  = "device.access_requested"
 	auditKeysRotated      = "device.keys_rotated"
 	auditConfigRollback   = "agent.config_rollback"
 	auditUnmanagedCert    = "device.unmanaged_certificate"

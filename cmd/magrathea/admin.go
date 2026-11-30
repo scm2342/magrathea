@@ -121,6 +121,14 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   edge attach [-relay <URL>] [-spki <hex>] https://<host>/n/<network>
                                       attach the network to an edge: the credential nodes publish and poll (high)
   edge detach <public URL>            (high)
+  access list                         the access requests without a credential (release 0.22, plan 32 §5.2)
+  access on|off                       the network accepts access requests or not (on: high; off deletes the open
+                                      requests)
+  access approve (-user <login> | -new-user <login> [-display-name <text>] [-roles <list>] | -profile <name>)
+         [-mode auto] <ID or device name>
+                                      make the device of the request (high; a new user with roles: critical);
+                                      compare the verification code with the device first
+  access deny <ID or device name>
   idp rules show                      the identity rules (plan 32 §7.4)
   idp rules set <file>                the identity rules in CEL (critical; the node type-checks them first)
   idp rules test -idp <name> -claims <json file> [-login <login>] <file>
@@ -285,6 +293,11 @@ func adminLeaves() []adminLeaf {
 		{path: "edge list", setup: edgeAdmin},
 		{path: "edge attach", setup: edgeAdmin},
 		{path: "edge detach", setup: edgeAdmin},
+		{path: "access list", setup: accessAdmin},
+		{path: "access on", setup: accessAdmin},
+		{path: "access off", setup: accessAdmin},
+		{path: "access approve", setup: accessAdmin, values: map[string][]string{"mode": {"auto", "auto-restricted", "holding", "approval"}}},
+		{path: "access deny", setup: accessAdmin},
 		{path: "idp rules show", setup: idpRules},
 		{path: "idp rules set", setup: idpRules, args: argFile},
 		{path: "idp rules test", setup: idpRules, args: argFile},

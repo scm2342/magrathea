@@ -154,10 +154,13 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 	device := fs.Bool("device", false, "without a token: the device grant (a code to type in a browser on another device)")
 	noBrowser := fs.Bool("no-browser", false, "without a token: only print the link of the IdP")
 	web := fs.Bool("web", false, "without a token: a link for a browser on any device, through the edge (release 0.22)")
+	request := fs.Bool("request", false, "without a token: an access request; an approver decides (release 0.22)")
+	claimName := fs.String("claim-name", "", "-request: your name for the approver (not verified)")
+	claimEmail := fs.String("claim-email", "", "-request: your e-mail address for the approver (not verified)")
 	return func() int {
 		if fs.NArg() > 1 {
-			fmt.Fprintln(stderr, "usage: sudo magrathea up [-name <device>] [-yes] [-idp <name>] [-device] [-no-browser] "+
-				"[<join file | MGJ1 text>]")
+			fmt.Fprintln(stderr, "usage: sudo magrathea up [-name <device>] [-yes] [-idp <name>] [-device] [-web] [-no-browser] "+
+				"[-request [-claim-name <text>] [-claim-email <text>]] [<join file | MGJ1 text | domain[/network]>]")
 			return 2
 		}
 		log := slog.New(slog.NewTextHandler(stderr, nil)).With("component", "up")
@@ -232,6 +235,9 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 			if *web {
 				jargs = append(jargs, "-web")
+			}
+			if *request {
+				jargs = append(jargs, "-request", "-claim-name", *claimName, "-claim-email", *claimEmail)
 			}
 			j := asUser(append(jargs, text)...)
 			j.Stdin, j.Stdout, j.Stderr = stdin, stdout, stderr

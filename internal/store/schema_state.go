@@ -908,6 +908,24 @@ var stateMigrations = []Migration{
 		) STRICT, WITHOUT ROWID`,
 		`ALTER TABLE users ADD COLUMN sessions_after_ms INTEGER NOT NULL DEFAULT 0`,
 	)},
+	// Release 0.22 (plan 32 §5.2): the access requests without a credential (default off).
+	{Version: 46, Name: "access requests", Up: execAll(
+		`ALTER TABLE networks ADD COLUMN request_access INTEGER NOT NULL DEFAULT 0 CHECK (request_access IN (0, 1))`,
+		`CREATE TABLE access_requests (
+			id             TEXT PRIMARY KEY,
+			network_id     TEXT NOT NULL REFERENCES networks (id),
+			name           TEXT NOT NULL,
+			nebula_pubkey  BLOB NOT NULL UNIQUE CHECK (length(nebula_pubkey) = 32),
+			signing_pubkey BLOB NOT NULL UNIQUE CHECK (length(signing_pubkey) IN (32, 65)),
+			enroll_body    BLOB NOT NULL,
+			claimed_name   TEXT NOT NULL,
+			claimed_email  TEXT NOT NULL,
+			created_ms     INTEGER NOT NULL,
+			expires_ms     INTEGER NOT NULL,
+			denied_ms      INTEGER,
+			device_id      TEXT REFERENCES devices (id)
+		) STRICT`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

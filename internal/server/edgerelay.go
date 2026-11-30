@@ -31,6 +31,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/edge"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/textsafe"
@@ -209,6 +210,11 @@ func (s *Server) edgeBundle(ctx context.Context, a edgeAttachment) ([]byte, erro
 	idp := ""
 	if len(idps) > 0 {
 		b.Methods, idp = append(b.Methods, "oidc"), idps[0]
+	}
+	if on, err := fsm.RequestAccessOn(ctx, s.cfg.State, n.id); err != nil {
+		return nil, err
+	} else if on {
+		b.Methods = append(b.Methods, "request")
 	}
 	pin, err := tlspin.Pin(ed25519.PublicKey(s.signer.Public().Key))
 	if err != nil {
