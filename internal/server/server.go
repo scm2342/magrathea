@@ -26,6 +26,8 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/identity"
+	"github.com/scm2342/magrathea/internal/identity/rules"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/signer"
@@ -120,7 +122,12 @@ type Server struct {
 	webauthnUsed usedChallenges // the passkey challenges that this node accepted (plans/29)
 	oidcUsed     usedChallenges // the OIDC logins that this node completed (plan 32)
 	oidcCache    oidcProviders  // the discovery documents and the keys of the IdPs
-	previews     chan struct{}  // the places of the parallel previews (F01)
+
+	rulesMu       sync.Mutex // the last compiled identity rules (plan 32 §7.4)
+	rulesText     string
+	rulesCompiled *rules.Compiled
+	rulesParsed   *identity.Rules
+	previews      chan struct{} // the places of the parallel previews (F01)
 
 	limits  *limiters
 	polls   polls // the WatchConfig long-polls of each device (S-04)

@@ -96,6 +96,14 @@ client browser. This device seals the secrets to the credential key. Users: "Set
   <label><input type="checkbox" name="insecure" value="on"> Plain HTTP to the issuer (only for tests)</label>
   <button type="submit">Review</button>
 </form></details>
+<h3>Identity rules</h3>
+<p class="dim">Which claims Magrathea keeps (<code>keep</code>), who is denied, the groups (<code>grant</code>) and the mode
+and the profile of a new device (<code>enroll</code>), with CEL (plan 32 §7.4; the guide for admins, "Users"). Without an
+<code>enroll</code> rule, no user can enroll with OIDC. The node type-checks the rules before the review.</p>
+<form method="post" action="{{base}}/advanced/identity-rules" class="panel">
+  <label>The rules <textarea name="rules" rows="10" spellcheck="false">{{.IdentityRules}}</textarea></label>
+  <button type="submit">Review</button>
+</form>
 
 <h2>Versions and the feature gate</h2>
 {{range .Versions}}<p>{{.}}</p>{{end}}

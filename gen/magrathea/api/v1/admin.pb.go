@@ -247,6 +247,7 @@ func (*ListIdpsRequest) Descriptor() ([]byte, []int) {
 type ListIdpsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Idps          []*Idp                 `protobuf:"bytes,1,rep,name=idps,proto3" json:"idps,omitempty"`
+	IdentityRules string                 `protobuf:"bytes,2,opt,name=identity_rules,json=identityRules,proto3" json:"identity_rules,omitempty"` // the text of the identity rules (plan 32 §7.4)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -286,6 +287,13 @@ func (x *ListIdpsResponse) GetIdps() []*Idp {
 		return x.Idps
 	}
 	return nil
+}
+
+func (x *ListIdpsResponse) GetIdentityRules() string {
+	if x != nil {
+		return x.IdentityRules
+	}
+	return ""
 }
 
 type Profile struct {
@@ -4705,9 +4713,10 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\n" +
 	"has_secret\x18\x04 \x01(\bR\thasSecret\x12#\n" +
 	"\rsealed_secret\x18\x05 \x01(\fR\fsealedSecret\"\x11\n" +
-	"\x0fListIdpsRequest\"=\n" +
+	"\x0fListIdpsRequest\"d\n" +
 	"\x10ListIdpsResponse\x12)\n" +
-	"\x04idps\x18\x01 \x03(\v2\x15.magrathea.api.v1.IdpR\x04idps\"\xc2\x02\n" +
+	"\x04idps\x18\x01 \x03(\v2\x15.magrathea.api.v1.IdpR\x04idps\x12%\n" +
+	"\x0eidentity_rules\x18\x02 \x01(\tR\ridentityRules\"\xc2\x02\n" +
 	"\aProfile\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12(\n" +

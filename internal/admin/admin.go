@@ -712,6 +712,8 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_RemoveIdp{RemoveIdp: v}}
 	case *raftv1.SetUserIdp:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetUserIdp{SetUserIdp: v}}
+	case *raftv1.SetIdentityRules:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetIdentityRules{SetIdentityRules: v}}
 	case *raftv1.EnableDeviceFeature:
 		return &raftv1.Operation{Op: &raftv1.Operation_EnableDeviceFeature{EnableDeviceFeature: v}}
 	}

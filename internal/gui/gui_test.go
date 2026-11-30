@@ -1098,6 +1098,8 @@ func (f *fake) CompleteOidc(_ context.Context, req *apiv1.CompleteOidcLoginReque
 
 func (f *fake) ListIdps(context.Context) ([]*apiv1.Idp, error) { return f.idps, nil }
 
+func (f *fake) IdentityRules(context.Context) (string, error) { return "enroll corp mode approval\n", nil }
+
 func (f *fake) PutIdpOp(_ context.Context, spec admin.IdpSpec) (*raftv1.PutIdp, error) {
 	op := &raftv1.PutIdp{Id: "idp_1", Name: spec.Name, Issuer: spec.Issuer, Coupling: spec.Coupling, InsecureHttp: spec.InsecureHTTP}
 	for _, c := range spec.Clients {

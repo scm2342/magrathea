@@ -11,6 +11,7 @@ import (
 	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/identity"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
@@ -314,6 +315,17 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 			for _, cl := range o.GetClients() {
 				if cl.GetAuth() == "none" && cl.GetKind() == "web" {
 					out = append(out, "the web client of the IdP "+o.GetName()+" is public (no secret)")
+				}
+			}
+		case *raftv1.Operation_SetIdentityRules:
+			out = append(out, "the identity rules act at each login and on future users too: who is denied, the groups, "+
+				"and the mode and the profile of a new device (plan 32 §7.4)")
+			if r, err := identity.Parse(v.SetIdentityRules.GetText()); err == nil {
+				for _, g := range r.Grant {
+					if g.From != "" && !strings.Contains(g.From, ".filter(") {
+						out = append(out, fmt.Sprintf("identity rules, line %d: groups from a claim without a filter: the "+
+							"state keeps each group of each user (data minimization, plan 32 §7.5)", g.Line))
+					}
 				}
 			}
 		case *raftv1.Operation_SetUserIdp:

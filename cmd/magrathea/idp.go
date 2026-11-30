@@ -3,12 +3,16 @@ package main
 // magrathea admin idp … and admin user idp (release 0.21, plan 32 §11.1).
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
 
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/identity"
+	"github.com/scm2342/magrathea/internal/identity/rules"
 )
 
 // idpAdmin is admin idp list|show|put|remove.
@@ -127,4 +131,113 @@ func adminUserIdp(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(op)))
 		}
 	}
+}
+
+// idpRules is admin idp rules show|set|test (plan 32 §7.4).
+func idpRules(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		var idp, claimsFile, login *string
+		if verb == "test" {
+			idp = fs.String("idp", "", "the IdP of the claims")
+			claimsFile = fs.String("claims", "", "the claims of an ID token: a JSON object in this `file`")
+			login = fs.String("login", "", "user.login for the rules")
+		}
+		return func() error {
+			args := fs.Args()
+			switch verb {
+			case "show":
+				if len(args) != 0 {
+					return errUsage
+				}
+				text, err := st.c.IdentityRules(st.ctx)
+				if err != nil {
+					return err
+				}
+				if text == "" {
+					fmt.Fprintln(x.stdout, "# No identity rules: no user can enroll with OIDC.")
+				}
+				fmt.Fprint(x.stdout, text)
+				return nil
+			case "set":
+				if len(args) != 1 {
+					return errUsage
+				}
+				b, err := os.ReadFile(args[0])
+				if err != nil {
+					return err
+				}
+				if _, err := compileRules(string(b)); err != nil && rules.Available { // the node checks them too
+					return err
+				}
+				return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(&raftv1.SetIdentityRules{Text: string(b)})))
+			}
+			// test: local, without the network (this binary needs CEL).
+			if len(args) != 1 || *idp == "" || *claimsFile == "" {
+				return errUsage
+			}
+			b, err := os.ReadFile(args[0])
+			if err != nil {
+				return err
+			}
+			c, err := compileRules(string(b))
+			if err != nil {
+				return err
+			}
+			raw, err := os.ReadFile(*claimsFile)
+			if err != nil {
+				return err
+			}
+			var claims map[string]any
+			if err := json.Unmarshal(raw, &claims); err != nil {
+				return fmt.Errorf("%s: %w", *claimsFile, err)
+			}
+			r, _ := identity.Parse(string(b))
+			kept, warn := rules.Keep(r, *idp, claims)
+			res := c.Evaluate(*idp, kept, rules.User{Login: *login, Kind: "oidc"}, 0)
+			out := x.stdout
+			for _, w := range warn {
+				fmt.Fprintln(out, "warning:", w)
+			}
+			for _, e := range res.Errors {
+				fmt.Fprintln(out, "error:", e)
+			}
+			if res.Denied {
+				fmt.Fprintln(out, "denied")
+				return nil
+			}
+			fmt.Fprintf(out, "groups: %s\n", dashJoin(res.Groups))
+			if len(res.Approve) > 0 {
+				fmt.Fprintf(out, "  (the first membership is a proposal: %s)\n", strings.Join(res.Approve, ", "))
+			}
+			fmt.Fprintf(out, "groups from the IdP: %s\n", dashJoin(res.IdpGroups))
+			if e := res.Enroll; e != nil {
+				fmt.Fprintf(out, "enroll: mode %s, profile %s (line %d)\n", e.Mode, dashText(e.Profile), e.Line)
+			} else {
+				fmt.Fprintln(out, "enroll: no rule matches (the user can not enroll)")
+			}
+			return nil
+		}
+	}
+}
+
+func compileRules(text string) (*rules.Compiled, error) {
+	r, err := identity.Parse(text)
+	if err != nil {
+		return nil, err
+	}
+	return rules.Compile(r)
+}
+
+func dashJoin(l []string) string {
+	if len(l) == 0 {
+		return "-"
+	}
+	return strings.Join(l, ", ")
+}
+
+func dashText(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }

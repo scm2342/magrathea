@@ -69,6 +69,7 @@ type advancedView struct {
 	UnmanagedMax              string       // the gate: off, or the maximum lifetime (30d)
 	Idps                      []*apiv1.Idp // the identity providers (release 0.21, plan 32)
 	Redirect                  string       // the redirect URI of the client browser
+	IdentityRules             string
 }
 
 type unmanagedRow struct{ ID, Name, Owner, State, Lifetime string }
@@ -103,6 +104,9 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if v.Idps, err = s.b.ListIdps(ctx); err != nil {
+			return err
+		}
+		if v.IdentityRules, err = s.b.IdentityRules(ctx); err != nil {
 			return err
 		}
 		ps, err := s.b.Profiles(ctx)

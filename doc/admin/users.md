@@ -102,6 +102,55 @@ magrathea admin idp remove corp          # only without users
   new user (the enrollment with OIDC) follows in the next step. The test with a real Keycloak follows in the VM test
   of release 0.21; the unit tests use an IdP of the tests.
 
+## Identity rules
+
+The identity rules decide for the users of an IdP (from release 0.21; plan 32 §7.4): which claims Magrathea keeps,
+who is denied, which groups a user gets, and the mode and the profile of a new device. The expressions are CEL.
+
+```sh
+magrathea admin idp rules show
+magrathea admin idp rules test -idp corp -claims token.json rules.txt   # on this device, without the network
+magrathea admin idp rules set rules.txt                                  # critical
+```
+
+An example:
+
+```
+keep corp email: string, groups: list(string), department: string
+
+# deny: wins over all other rules
+deny corp if '"blocked" in claims.groups'
+
+# grant: the union of the groups of all matching rules; approve: the first membership is a proposal
+grant corp if '"eng" in claims.groups'                          give group:developers
+grant corp if 'claims.email.endsWith("@contractors.acme.org")'  give group:contractors approve
+
+# grant: the groups directly from a claim (IdP-managed groups; use a filter)
+grant corp give groups from 'claims.groups.filter(g, g.startsWith("vpn-"))'
+
+# enroll: the mode and the profile of a new device (the first rule that matches)
+enroll corp if 'claims.department == "finance"'  mode auto-restricted profile office
+enroll corp                                      mode approval
+```
+
+- `keep <idp> <claim>: <type>, …` declares the claims of the ID token that the rules can use, with their types:
+  `string`, `bool`, `int` or `list(string)`. Only these claims are kept. A claim with another type, a string longer
+  than 256 bytes or a list with more than 256 values is dropped, with a warning. A claim name is a CEL identifier
+  (letters, digits, `_`).
+- The expressions are in single quotes; use double quotes for the strings in CEL. They can use `claims.<claim>`,
+  `user.login`, `user.kind` and `idp`. The node type-checks each expression against the declared claims before the
+  change set: `claims.department == 1` or an undeclared claim is an error.
+- A missing claim never opens access: an expression on a claim that is not there is an error. An error in a `deny`
+  rule denies; an error in a `grant` or `enroll` rule does not match. For example, without the claim `groups`, the
+  `deny` rule above denies each login.
+- Each evaluation has a cost limit (100 000); an expensive expression stops with an error. Each list result is
+  sorted and without duplicates. A user gets at most 16 groups from the IdP (`give groups from`).
+- Without an `enroll` rule that matches, the user can not enroll a device with OIDC.
+- The identity rules name only IdPs, groups and profiles that exist. An IdP that the rules name can not be removed.
+- In this step of release 0.21, a `deny` rule refuses the login with OIDC. The groups and the enrollment follow in
+  the next steps. Not in this release: roles from claims (`give role:`) and dynamic groups (`group … = '…'`).
+- The web GUI: Advanced, "Identity rules".
+
 ## Step-up policies
 
 A change of the risk class medium or higher needs a step-up: a login in the last 10 minutes (refer to

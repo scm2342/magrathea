@@ -104,6 +104,10 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       add or change an IdP (critical); the secrets are sealed to the credential
                                       key; the client flags give all clients (without them, the clients stay)
   idp remove <name>                   only without users (critical)
+  idp rules show                      the identity rules (plan 32 §7.4)
+  idp rules set <file>                the identity rules in CEL (critical; the node type-checks them first)
+  idp rules test -idp <name> -claims <json file> [-login <login>] <file>
+                                      evaluate the rules of a file for the claims of an ID token, on this device
   device list                         pending and quarantined devices first; the server nodes last; "online via
                                       <node>" or "seen 3h ago" (release 0.19; a user without a role: the own
                                       devices)
@@ -255,6 +259,9 @@ func adminLeaves() []adminLeaf {
 		{path: "idp show", setup: idpAdmin},
 		{path: "idp put", setup: idpAdmin, values: map[string][]string{"coupling": {"account", "session", "login-only"}}},
 		{path: "idp remove", setup: idpAdmin},
+		{path: "idp rules show", setup: idpRules},
+		{path: "idp rules set", setup: idpRules, args: argFile},
+		{path: "idp rules test", setup: idpRules, args: argFile},
 		{path: "device list", setup: adminDeviceList},
 		{path: "device approve", setup: adminDeviceApprove},
 		{path: "device suspend", setup: adminDeviceApprove},

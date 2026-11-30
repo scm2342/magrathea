@@ -29,6 +29,11 @@ const LoopbackRedirect = "http://127.0.0.1" + OidcCallbackPath
 
 // ListIdps returns the IdPs of the network.
 func (c *Client) ListIdps(ctx context.Context) ([]*apiv1.Idp, error) {
+	resp, err := c.idps(ctx)
+	return resp.GetIdps(), err
+}
+
+func (c *Client) idps(ctx context.Context) (*apiv1.ListIdpsResponse, error) {
 	var resp *connect.Response[apiv1.ListIdpsResponse]
 	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
 		var err error
@@ -38,7 +43,13 @@ func (c *Client) ListIdps(ctx context.Context) ([]*apiv1.Idp, error) {
 	if err != nil {
 		return nil, err
 	}
-	return resp.Msg.GetIdps(), nil
+	return resp.Msg, nil
+}
+
+// IdentityRules returns the text of the identity rules (plan 32 §7.4).
+func (c *Client) IdentityRules(ctx context.Context) (string, error) {
+	resp, err := c.idps(ctx)
+	return resp.GetIdentityRules(), err
 }
 
 // Idp finds an IdP by name (nil: none).

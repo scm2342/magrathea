@@ -89,6 +89,26 @@ func TestIdp(t *testing.T) {
 		t.Errorf("the undo of a link: %v", u)
 	}
 
+	// The identity rules: the lines and the names; the CEL expressions are not checked here.
+	g := n.group("developers")
+	mustApply(t, n.apply(change(g)))
+	wantReject(t, n.apply(refused(&raftv1.SetIdentityRules{Text: "enroll other mode auto\n"})), "no IdP other")
+	wantReject(t, n.apply(refused(&raftv1.SetIdentityRules{Text: "grant corp give group:ops\n"})), "no group ops")
+	wantReject(t, n.apply(refused(&raftv1.SetIdentityRules{Text: "enroll corp mode auto profile x\n"})), "no profile x")
+	wantReject(t, n.apply(refused(&raftv1.SetIdentityRules{Text: "allow corp\n"})), "unknown rule")
+	rulesText := "keep corp groups: list(string)\ngrant corp if '\"eng\" in claims.groups' give group:developers\n" +
+		"enroll corp mode approval\n"
+	if r := (&changeSet{}).operationsRisk(ops(&raftv1.SetIdentityRules{Text: rulesText})); r != RiskCritical {
+		t.Errorf("risk of the rules %v", r)
+	}
+	mustApply(t, n.apply(change(&raftv1.SetIdentityRules{Text: rulesText})))
+	if u := n.lastUndo(); len(u) != 1 || u[0].GetSetIdentityRules() == nil || u[0].GetSetIdentityRules().GetText() != "" {
+		t.Errorf("the undo of the rules: %v", u)
+	}
+	if text, err := IdentityRules(ctx, n.db, n.f.payload.GetNetworkId()); err != nil || text != rulesText {
+		t.Errorf("the rules: %q %v", text, err)
+	}
+
 	// The issuer and the removal of an IdP with users.
 	wantReject(t, n.apply(refused(idp(func(p *raftv1.PutIdp) { p.Issuer = "https://other.example.com" }))), "does not change")
 	wantReject(t, n.apply(refused(&raftv1.RemoveIdp{Id: id})), "has users")
@@ -101,6 +121,8 @@ func TestIdp(t *testing.T) {
 	if u := n.lastUndo(); len(u) != 1 || u[0].GetSetUserIdp().GetIdpKey() != "sub-alice" {
 		t.Errorf("the undo of an unlink: %v", u)
 	}
+	wantReject(t, n.apply(refused(&raftv1.RemoveIdp{Id: id})), "the identity rules name the IdP corp")
+	mustApply(t, n.apply(change(&raftv1.SetIdentityRules{})))
 	mustApply(t, n.apply(change(&raftv1.RemoveIdp{Id: id})))
 	if u := n.lastUndo(); len(u) != 1 || len(u[0].GetPutIdp().GetClients()) != 2 ||
 		string(u[0].GetPutIdp().GetClients()[1].GetSealedSecret()) != "sealed" {

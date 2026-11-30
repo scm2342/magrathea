@@ -123,6 +123,7 @@ type Backend interface {
 	BeginOidc(ctx context.Context, req *apiv1.BeginOidcLoginRequest) (*apiv1.BeginOidcLoginResponse, error)
 	CompleteOidc(ctx context.Context, req *apiv1.CompleteOidcLoginRequest) (bool, error)
 	ListIdps(ctx context.Context) ([]*apiv1.Idp, error)
+	IdentityRules(ctx context.Context) (string, error)
 	PutIdpOp(ctx context.Context, spec admin.IdpSpec) (*raftv1.PutIdp, error)
 	LinkUserIdpOp(ctx context.Context, login, idp, key string) (*raftv1.SetUserIdp, error)
 }

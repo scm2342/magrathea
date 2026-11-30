@@ -170,7 +170,7 @@
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
           # The devshell command update-vendor-hash updates this hash too (after a change of go.mod or go.sum).
-          outputHash = "sha256-R2HlkgVpmgfViKZJDKrQQtMzCMtEJWXnBMmjGRnA/V4="; # mobile-gomodcache
+          outputHash = "sha256-M1/jcepyP4cYnwqQYH/5mFwa39XyESSzVzrccSlbEms="; # mobile-gomodcache
         };
         mkAar = version: pkgs.stdenv.mkDerivation {
           pname = "magrathea-core-aar";

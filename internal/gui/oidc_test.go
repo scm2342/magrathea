@@ -88,6 +88,13 @@ func TestIdpAdminGUI(t *testing.T) {
 		w.Header().Get("Location"), "needs+its+client+ID") && !strings.Contains(w.Header().Get("Location"), "needs%20its%20client%20ID") {
 		t.Errorf("a secret without a client: %s", w.Header().Get("Location"))
 	}
+	if !strings.Contains(body, "enroll corp mode approval") {
+		t.Error("the advanced page has no identity rules")
+	}
+	e.apply(e.req("POST", "/advanced/identity-rules", url.Values{"rules": {"enroll corp mode auto\r\nkeep corp a: string"}}, nil))
+	if got := e.f.lastOp().GetSetIdentityRules().GetText(); got != "enroll corp mode auto\nkeep corp a: string\n" {
+		t.Errorf("SetIdentityRules: %q", got)
+	}
 	e.apply(e.req("POST", "/advanced/idps/idp_1/remove", url.Values{}, nil))
 	if e.f.lastOp().GetRemoveIdp().GetId() != "idp_1" {
 		t.Errorf("RemoveIdp: %v", e.f.lastOp())

@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/oidctest"
 	"google.golang.org/protobuf/proto"
@@ -138,6 +139,29 @@ func TestOidcLogin(t *testing.T) {
 	if q.Get("max_age") != "0" || q.Get("prompt") != "login" {
 		t.Errorf("the step-up request: %v", q)
 	}
+
+	// The identity rules: a type error is refused before the change set; a deny rule refuses the login (also when
+	// the claim is missing: an error in a deny rule denies).
+	if _, err := c.Submit(ctx, Op(&raftv1.SetIdentityRules{Text: "keep corp groups: list(string)\n" +
+		"deny corp if 'claims.groups == 1'\n"})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("rules with a type error: %v", err)
+	}
+	if _, err := c.Submit(ctx, Op(&raftv1.SetIdentityRules{Text: "keep corp groups: list(string)\n" +
+		"deny corp if '\"blocked\" in claims.groups'\nenroll corp mode approval\n"})); err != nil {
+		t.Fatalf("rules: %v", err)
+	}
+	if text, err := c.IdentityRules(ctx); err != nil || !strings.Contains(text, "blocked") {
+		t.Errorf("IdentityRules: %q %v", text, err)
+	}
+	idp.Claims = map[string]any{"groups": []string{"blocked"}}
+	if err := c.LoginOidc(ctx, OidcOptions{Idp: "corp", Open: browser(t)}); err == nil || !strings.Contains(err.Error(), "deny") {
+		t.Fatalf("a denied user: %v", err)
+	}
+	idp.Claims = nil
+	if err := c.LoginOidc(ctx, OidcOptions{Idp: "corp", Open: browser(t)}); err == nil || !strings.Contains(err.Error(), "deny") {
+		t.Fatalf("without the claim of the deny rule: %v", err)
+	}
+	idp.Claims = map[string]any{"groups": []string{"eng"}}
 
 	// The device grant (the browser client has both flows).
 	if err := c.Logout(ctx); err != nil {

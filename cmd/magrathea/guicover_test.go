@@ -42,10 +42,12 @@ var (
 		"user idp": "Users: Set the IdP account", "idp list": "Advanced: Identity providers",
 		"idp show": "Advanced: Identity providers (the redirect URI)", "idp put": "Advanced: Add or change an identity provider",
 		"idp remove": "Advanced: Identity providers, Remove",
+		"idp rules show": "Advanced: Identity rules", "idp rules set": "Advanced: Identity rules",
 	}
 	cliOnly = map[string]string{
 		"node endpoints": "rare, and the overlap needs care (plan 29)",
 		"root set":       "the offline root key stays offline (plan 29)",
+		"idp rules test": "a local check of a file with the claims of an ID token",
 	}
 )
 

@@ -857,3 +857,25 @@ each new operation and command behind the feature gate (plan 23):
   `admin idp show <name>` prints the redirect URI to register at the IdP.
 - **Libraries**: `github.com/coreos/go-oidc/v3` (the ID token and the discovery) and `golang.org/x/oauth2` (the code
   exchange, PKCE, the device grant; already a dependency): pure Go (ADR-0004).
+
+### 11.2 Step (c) before step (b): the identity rules (decided by the agent, 2026-11-30)
+
+Step (c) comes before step (b): an enrollment with OIDC needs an `enroll` rule (§7.4: without a matching rule, the
+user can not enroll), and the users that the first login makes get their groups from the `grant` rules.
+
+- **The text**: the line format of §7.4 without the line `idp`: the operation `PutIdp` configures the IdPs (step a).
+  The lines are `keep`, `deny`, `grant` and `enroll`; `give role:` and the dynamic groups (`group … = '…'`) are refused
+  in this release. An expression is in single quotes (CEL uses double quotes for the strings). A claim name is a CEL
+  identifier. Limits: 64 KiB of text, 500 rules, 1024 bytes for each expression, 32 kept claims for each IdP.
+- **The operation** 62 `SetIdentityRules` (critical; owner or admin; state migration 38, `networks.identity_rules`).
+  The state machine parses the lines (the package `identity`, without CEL) and checks the names: each IdP, each group
+  and each profile exists; an IdP that the rules name can not be removed. The server node type-checks the CEL
+  expressions in the preview and at the submit (the package `identity/rules`); the state machine does not run CEL.
+- **The build tag**: `identity/rules` has CEL without the tag `nocel`, and not in the builds without the server (the
+  MIPS targets, as `cmd/magrathea/server_unsupported.go`); there `Compile` refuses the rules.
+- **The evaluation** (question 209): only the kept claims with their types (a wrong type or a value above the limits
+  is dropped, with a warning); the variables `claims.<name>`, `user.login`, `user.kind` and `idp`; a cost limit of
+  10⁵; the list results sorted and without duplicates; at most 16 groups from the IdP. In step (c), a `deny` rule
+  refuses the login with OIDC; the groups and the enrollment use the rules in step (b).
+- **The frontends**: `magrathea admin idp rules show|set|test` (`test` evaluates a file for the claims of an ID token
+  on this device, without the network), the web GUI (Advanced, "Identity rules").

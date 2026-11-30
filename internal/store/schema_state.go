@@ -813,6 +813,10 @@ var stateMigrations = []Migration{
 		`ALTER TABLE users ADD COLUMN idp_key TEXT`,
 		`CREATE UNIQUE INDEX users_idp_key ON users (idp_id, idp_key) WHERE idp_id IS NOT NULL`,
 	)},
+	// Release 0.21 (plan 32 §7.4): the identity rules (the text; the server nodes evaluate them).
+	{Version: 38, Name: "identity rules", Up: execAll(
+		`ALTER TABLE networks ADD COLUMN identity_rules TEXT NOT NULL DEFAULT ''`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

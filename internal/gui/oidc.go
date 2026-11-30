@@ -28,6 +28,7 @@ func (s *Server) oidcRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /login/oidc", s.oidcBegin)
 	mux.HandleFunc("POST /advanced/idps", s.idpPut)
 	mux.HandleFunc("POST /advanced/idps/{id}/remove", s.idpRemove)
+	mux.HandleFunc("POST /advanced/identity-rules", s.identityRulesSet)
 }
 
 // oidcBegin begins a login (or a step-up, stepup=1) with the IdP and sends the browser to it. A GET: a form POST
@@ -174,4 +175,15 @@ func (s *Server) userIdp(w http.ResponseWriter, r *http.Request, u *apiv1.User) 
 	}
 	s.change(w, r, back, title, "The account of the IdP can log in as the user, with the roles of the user (critical).",
 		admin.Op(op))
+}
+
+// identityRulesSet sets the identity rules (as admin idp rules set; critical). The node type-checks them.
+func (s *Server) identityRulesSet(w http.ResponseWriter, r *http.Request) {
+	text := strings.ReplaceAll(r.PostFormValue("rules"), "\r\n", "\n")
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	s.change(w, r, "/advanced", "The identity rules", "The rules act at each login and on future users too: who is "+
+		"denied, the groups, and the mode and the profile of a new device (critical).",
+		admin.Op(&raftv1.SetIdentityRules{Text: text}))
 }

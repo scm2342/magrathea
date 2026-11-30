@@ -10,9 +10,11 @@ import (
 	"errors"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/identity"
 	"github.com/scm2342/magrathea/internal/ids"
 )
 
@@ -170,6 +172,17 @@ func (c *changeSet) removeIdp(ctx context.Context, o *raftv1.RemoveIdp) error {
 	} else if used {
 		return reject("the IdP %s has users: remove their links first (magrathea admin user idp)", o.GetId())
 	}
+	var name string
+	if err := c.tx.QueryRowContext(ctx, `SELECT name FROM idps WHERE id = ?`, o.GetId()).Scan(&name); err != nil {
+		return err
+	}
+	text, err := IdentityRules(ctx, c.tx, c.net.id)
+	if err != nil {
+		return err
+	}
+	if r, err := identity.Parse(text); err == nil && slices.Contains(r.Idps(), name) {
+		return reject("the identity rules name the IdP %s: change them first", name)
+	}
 	if err := c.exec(ctx, `DELETE FROM idp_clients WHERE idp_id = ?`, o.GetId()); err != nil {
 		return err
 	}
@@ -269,6 +282,12 @@ func (c *changeSet) idpInverse(ctx context.Context, op *raftv1.Operation) (*raft
 		return c.idpBefore(ctx, o.PutIdp.GetId())
 	case *raftv1.Operation_RemoveIdp:
 		return c.idpBefore(ctx, o.RemoveIdp.GetId())
+	case *raftv1.Operation_SetIdentityRules:
+		text, err := IdentityRules(ctx, c.tx, c.net.id)
+		if err != nil {
+			return nil, false, err
+		}
+		return &raftv1.Operation{Op: &raftv1.Operation_SetIdentityRules{SetIdentityRules: &raftv1.SetIdentityRules{Text: text}}}, true, nil
 	case *raftv1.Operation_SetUserIdp:
 		var idp, key sql.NullString
 		if err := c.tx.QueryRowContext(ctx, `SELECT idp_id, idp_key FROM users WHERE id = ?`, o.SetUserIdp.GetUserId()).
@@ -279,4 +298,53 @@ func (c *changeSet) idpInverse(ctx context.Context, op *raftv1.Operation) (*raft
 			UserId: o.SetUserIdp.GetUserId(), IdpId: idp.String, IdpKey: key.String}}}, true, nil
 	}
 	return nil, false, nil
+}
+
+// setIdentityRules sets the identity rules (operation 62, critical; plan 32 §7.4). The state machine checks the
+// lines and the names of the IdPs, groups and profiles; the server nodes type-check the CEL expressions.
+func (c *changeSet) setIdentityRules(ctx context.Context, o *raftv1.SetIdentityRules) error {
+	if err := c.require(rolesAdmin, "SetIdentityRules"); err != nil {
+		return err
+	}
+	r, err := identity.Parse(o.GetText())
+	if err != nil {
+		return reject("identity rules: %v", err)
+	}
+	for _, idp := range r.Idps() {
+		if ok, err := c.exists(ctx, `SELECT 1 FROM idps WHERE network_id = ? AND name = ?`, c.net.id, idp); err != nil {
+			return err
+		} else if !ok {
+			return reject("identity rules: no IdP %s", idp)
+		}
+	}
+	for _, g := range r.Grant {
+		if g.Group == "" {
+			continue
+		}
+		if ok, err := c.exists(ctx, `SELECT 1 FROM groups WHERE network_id = ? AND name = ? AND deleted_ms IS NULL`, c.net.id,
+			g.Group); err != nil {
+			return err
+		} else if !ok {
+			return reject("identity rules: line %d: no group %s", g.Line, g.Group)
+		}
+	}
+	for _, e := range r.Enroll {
+		if e.Profile == "" {
+			continue
+		}
+		if ok, err := c.exists(ctx, `SELECT 1 FROM profiles WHERE network_id = ? AND name = ? AND deleted_ms IS NULL`, c.net.id,
+			e.Profile); err != nil {
+			return err
+		} else if !ok {
+			return reject("identity rules: line %d: no profile %s", e.Line, e.Profile)
+		}
+	}
+	return c.exec(ctx, `UPDATE networks SET identity_rules = ? WHERE id = ?`, o.GetText(), c.net.id)
+}
+
+// IdentityRules returns the text of the identity rules of the network.
+func IdentityRules(ctx context.Context, q querier, networkID string) (string, error) {
+	var text string
+	err := q.QueryRowContext(ctx, `SELECT identity_rules FROM networks WHERE id = ?`, networkID).Scan(&text)
+	return text, err
 }

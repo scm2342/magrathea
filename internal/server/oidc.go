@@ -24,8 +24,12 @@ import (
 	"connectrpc.com/connect"
 	"github.com/coreos/go-oidc/v3/oidc"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/credential"
+	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/identity"
+	"github.com/scm2342/magrathea/internal/identity/rules"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/textsafe"
@@ -281,6 +285,53 @@ func (a *authService) BeginOidcLogin(ctx context.Context, req *connect.Request[a
 	return connect.NewResponse(resp), nil
 }
 
+// checkIdentityRules type-checks the CEL expressions of each SetIdentityRules (plan 32 §7.3): before the change
+// set, because the state machine does not run CEL.
+func checkIdentityRules(ops []*raftv1.Operation) error {
+	for _, op := range ops {
+		o := op.GetSetIdentityRules()
+		if o == nil {
+			continue
+		}
+		r, err := identity.Parse(o.GetText())
+		if err == nil {
+			_, err = rules.Compile(r)
+		}
+		if err != nil {
+			return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("identity rules: %w", err))
+		}
+	}
+	return nil
+}
+
+// identityRules returns the compiled identity rules of the network (nil: none). The node keeps the last compiled
+// text in memory.
+func (s *Server) identityRules(ctx context.Context) (*rules.Compiled, *identity.Rules, error) {
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	text, err := fsm.IdentityRules(ctx, s.cfg.State, n.id)
+	if err != nil || text == "" {
+		return nil, nil, err
+	}
+	s.rulesMu.Lock()
+	defer s.rulesMu.Unlock()
+	if s.rulesText == text && s.rulesCompiled != nil {
+		return s.rulesCompiled, s.rulesParsed, nil
+	}
+	r, err := identity.Parse(text)
+	if err != nil {
+		return nil, nil, err
+	}
+	c, err := rules.Compile(r)
+	if err != nil {
+		return nil, nil, err
+	}
+	s.rulesText, s.rulesCompiled, s.rulesParsed = text, c, r
+	return c, r, nil
+}
+
 // oidcChallenge checks a challenge: signed by an active node, for the device and the operating-system user of the
 // request, not expired; it returns the challenge and its secret part.
 func (a *authService) oidcChallenge(ctx context.Context, signed *signv1.Signed) (*signv1.OidcChallenge, *signv1.OidcSecret, error) {
@@ -420,6 +471,21 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 		return nil, err
 	}
 	actor = userID
+	if c, r, err := a.s.identityRules(ctx); err != nil {
+		a.s.log.Error("the identity rules can not be compiled", "error", err)
+		return nil, fail("the identity rules of the network can not be checked on this node")
+	} else if c != nil {
+		var login, kind string
+		_ = a.s.cfg.State.QueryRowContext(ctx, `SELECT login, kind FROM users WHERE id = ?`, userID).Scan(&login, &kind)
+		kept, warn := rules.Keep(r, idp.name, claims)
+		res := c.Evaluate(idp.name, kept, rules.User{Login: login, Kind: kind}, 0)
+		for _, w := range append(warn, res.Errors...) {
+			a.s.log.Warn("identity rules", "idp", idp.name, "user", userID, "warning", w)
+		}
+		if res.Denied {
+			return nil, fail("the identity rules deny the user")
+		}
+	}
 	factor := []string{"oidc:" + idp.name}
 	if ch.GetSessionId() != "" { // a step-up
 		sess, err := requireSession(ctx, false, now)
@@ -574,6 +640,9 @@ func (a *adminService) ListIdps(ctx context.Context, _ *connect.Request[apiv1.Li
 		if err := rows.Err(); err != nil {
 			return nil, err
 		}
+	}
+	if resp.IdentityRules, err = fsm.IdentityRules(ctx, s.cfg.State, n.id); err != nil {
+		return nil, err
 	}
 	return connect.NewResponse(resp), nil
 }

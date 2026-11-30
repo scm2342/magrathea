@@ -445,6 +445,9 @@ func (c *changeService) SubmitChangeSet(ctx context.Context, req *connect.Reques
 	if cs.GetAuthorUserId() != user {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the author is not the user of this device"))
 	}
+	if err := checkIdentityRules(cs.GetOperations()); err != nil {
+		return nil, err
+	}
 	// ProposeChangeSet (plans/19): applied at once when the approvals are sufficient for the risk class, else
 	// proposed for more approvals. Version 2 (plans/22): also without approvals (an MCP proposal), with the origin.
 	payload, err := proto.Marshal(&raftv1.ProposeChangeSet{ChangeSet: req.Msg.GetChangeSet(), Approvals: req.Msg.GetApprovals(),
@@ -822,6 +825,9 @@ func (s *Server) preview(ctx context.Context, author string, ops []*raftv1.Opera
 		return nil, connect.NewError(connect.CodeResourceExhausted, errors.New("too many previews at the same time; try again"))
 	}
 	defer func() { <-s.previews }()
+	if err := checkIdentityRules(ops); err != nil {
+		return nil, err
+	}
 	return fsm.Preview(ctx, s.cfg.State, author, ops, nowMs)
 }
 
