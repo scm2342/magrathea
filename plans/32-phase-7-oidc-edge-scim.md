@@ -1102,3 +1102,62 @@ each one commit (or a few), each new operation and command behind the feature ga
   `helm lint` and `helm template`; a cluster is not tested.
 - **The VM test `edge`**: Pebble as the ACME CA; the module with the mode `acme`; the attachment with the pin; the
   discovery by domain and an access request (`join -request`) from the request to the active device.
+
+## 13. Release 0.23: the steps and the technical defaults
+
+Questions 214 to 217 (2026-11-30): SCIM pre-creates users, `externalId` is the IdP key, an unknown SCIM group is a
+candidate, and the order is SCIM first, then the Android parts. The steps, each one commit (or a few), each new
+operation and command behind the feature gate:
+
+- (a) The SCIM token and the relay: the bearer token of an IdP, the pre-filter of the edge, the relay of the SCIM
+  paths, the settings of the mass brake.
+- (b) SCIM on the server nodes: the resources Users and Groups, the discovery resources, the filters, PATCH; the
+  pre-created users, the deactivation, the SCIM groups and the IdP-managed groups.
+- (c) The mass brake and the proposals: the held deactivations, the decision of a human, the alert; the mark
+  `approve` of an IdP-managed group.
+- (d) The frontends, the VM test (a SCIM client through the edge), the documentation.
+- (e) The Helm chart of §8: the `HTTPRoute` (Gateway API) as an option, and the NetworkPolicy without egress.
+- (f) and later: the Android parts (App Links, "Continue in app", the invitation link without a token, passkeys).
+  Their technical defaults come before their code.
+
+### 13.1 Steps (a) to (c): technical defaults (decided by the agent, 2026-11-30)
+
+- **The token**: operation 68 `SetScimToken` (the IdP, the SHA-256 of the token, or remove; risk critical: a new way
+  to change users). `magrathea admin idp scim-token <idp>` makes a random token (32 bytes, base64url, the prefix
+  `mgscim_`), shows it one time with the SCIM URL (`https://<edge>/n/<network>/scim/v2`), and submits only the hash.
+  One token for each IdP; a new token replaces the old one at once.
+- **The edge**: the bundle has the hashes of the tokens (field 10); the edge relays `/n/{network}/scim/v2/…` (all
+  methods; the path setting `scim`) only with a bearer token whose hash is in the bundle, else HTTP 401 without a
+  relay. The relay request has the token (field 10 of `RelayRequest`, only for the kind `scim`). The node checks the
+  hash again and finds the IdP by it.
+- **The resources** (RFC 7643, RFC 7644, the subset that Entra ID and Okta use): `ServiceProviderConfig`,
+  `ResourceTypes`, `Schemas`; `Users` (GET with `filter=userName eq "…"` or `externalId eq "…"`, `startIndex`,
+  `count` (at most 100); GET, POST, PUT, PATCH, DELETE of one user); `Groups` (the same, with `displayName eq` and
+  `excludedAttributes=members`). PATCH: `replace`, `add`, `remove` of `active`, `displayName`, `name`, `emails`,
+  `externalId`, `members`; also the form of Entra ID without a path (a value object). JSON `application/scim+json`;
+  errors with the SCIM error schema. The SCIM `id` of a user is the user ID of Magrathea; of a group, the ID of the
+  SCIM group (`scg_…`).
+- **The users**: only users with `kind=oidc` of the IdP of the token (question 164). POST with an `externalId` that
+  an OIDC user of this IdP has: HTTP 409 (`uniqueness`); else a new user (question 214): the login from `userName`
+  (the part before `@`, as a DNS label, the first free login as at the first OIDC login), the display name, the
+  e-mail, no devices, the IdP key = `externalId` (question 215; without `externalId`: HTTP 400). The first login with
+  the same account binds to this user. A local user is never in a SCIM answer.
+- **The deactivation**: `active=false` (PATCH, PUT) and DELETE are a lapse with the reason `scim` (§2.4); the user
+  keeps its devices in the state `lapsed`. `active=true` clears the mark; then a login resumes (§2.4). DELETE does not
+  remove the user: an admin removes it (`admin user remove`). The audit actor is `scim:<idp>`.
+- **The groups** (question 216): a SCIM group is a record (`scim_groups`: the IdP, the display name, the external ID,
+  the members). Its display name is an IdP value of its members, as a value of `give groups from` (§7.5): it is a
+  candidate, and an adopted IdP-managed group (`SetGroupIdp` with this value) gets its members. A membership of a
+  user who is not an OIDC user of the IdP is ignored. The values of the claims and the SCIM values are separate: a
+  login does not remove a SCIM membership, and SCIM does not remove a value of the claims.
+- **The commands**: a credential node applies each SCIM change as node command 47 `ApplyScim` (the IdP, the request
+  ID of the relay, the change). The state machine checks the authority again; it applies each request ID one time
+  (the stored answer for a second node, §4.3).
+- **A group with critical access** (§2.7, §6): an IdP-managed group with the mark `approve` (a field of
+  `SetGroupIdp`, default off). A membership through it, from the claims or from SCIM, is a proposal for an approver
+  (`DecideRuleMembership`, as the groups with `approve` of the rules). SCIM never gives a role.
+- **The mass brake** (question 192): the settings of the IdP `scim_mass_percent` (default 10), `scim_mass_min`
+  (default 20) and `scim_mass_window` (default 1 h), with `admin idp put`. A deactivation over the limit in the window
+  is held (the table `scim_held`), with an alert and an audit event; SCIM answers as for a success (the IdP must not
+  retry). Operation 69 `DecideScimHold` (the IdP, approve or reject; risk high) applies the held deactivations, or
+  drops them. The refresh check stays the backstop.
