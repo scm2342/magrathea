@@ -293,14 +293,16 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   through the edge.
 - The `.well-known` descriptor carries the signed manifest chain (question 63).
 - Public web presence: the edge (`magrathea edge`, ADR-0054) with a pull relay and least access; ACME, join link
-  with the static landing page and "Continue in app", `.well-known/magrathea` discovery, access requests without a
-  credential, the invitation link without a token (ADR-0019, ADR-0024).
-- MCP through Streamable HTTP with OAuth 2.1 (refer to 11).
-- Optional: the web GUI on the server nodes, with a TLS certificate that the browsers trust.
-- Optional: Android push through FCM or UnifiedPush. Push carries only a signal, never data.
-- Passkeys on Android (Credential Manager), with the domain of the public web presence and its Digital Asset Links
-  (question 139).
+  with the static landing page, `.well-known/magrathea` discovery, access requests without a credential (ADR-0019,
+  ADR-0024). "Continue in app" and the invitation link without a token: IDEA-0022 (question 218).
+- Not in Phase 7 (questions 218 to 221): MCP through Streamable HTTP with OAuth 2.1 (IDEA-0024), the web GUI on the
+  server nodes (IDEA-0023), Android push, App Links and passkeys on Android (IDEA-0022).
 - **Exit:** An organization with SSO adds users without join files.
+- Releases 0.21 to 0.23 (plan 32): done. OIDC (identity providers, the login and the enrollment, identity rules in
+  CEL, the liveness), the edge (the discovery by domain, the access requests, the OIDC redirect through the edge,
+  back-channel logout, ACME, the Helm chart) and SCIM 2.0 with the mass brake. The VM tests `oidc` (Keycloak) and
+  `edge` (Pebble, a SCIM client). The exit: a user of the IdP joins with `magrathea join <domain>` and a login at the
+  IdP, without a join file. Not tested with a real Entra ID or Okta tenant. Next: Phase 8.
 
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed

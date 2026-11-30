@@ -56,13 +56,14 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Release.** The current release is 0.22: the edge, the optional public component
-  ([plan 32](plans/32-phase-7-oidc-edge-scim.md), [the edge](doc/admin/edge.md)): the discovery by domain
-  (`magrathea join acme.org`), access requests without a token (an admin compares a code and decides), the OIDC
-  redirect through the edge and back-channel logout, and the TLS mode acme. Release 0.21 added OIDC (identity
-  providers, identity rules in CEL, the liveness). Tested in VM tests with Keycloak and with Pebble as the ACME CA;
-  the OIDC redirect through the edge and the Helm chart in a cluster are not tested; other IdPs are not tested. Next:
-  release 0.23 (SCIM). The roadmap is in [plan 05](plans/05-roadmap.md).
+- **Release.** The current release is 0.23: SCIM 2.0 through the edge ([users](doc/admin/users.md#scim-release-023)):
+  the IdP creates and deactivates the OIDC users and sends its groups; a brake holds mass deactivations for a human.
+  Releases 0.21 and 0.22 added OIDC (identity providers, identity rules in CEL, the liveness) and the edge, the
+  optional public component ([the edge](doc/admin/edge.md)): the discovery by domain (`magrathea join acme.org`),
+  access requests without a token, the OIDC redirect through the edge, back-channel logout and ACME. This completes
+  Phase 7 ([plan 32](plans/32-phase-7-oidc-edge-scim.md)). Tested in VM tests with Keycloak, with Pebble as the ACME
+  CA and with a SCIM client; not tested: a real Entra ID or Okta tenant, the OIDC redirect through the edge, and the
+  Helm chart in a cluster. Next: Phase 8 (other platforms). The roadmap is in [plan 05](plans/05-roadmap.md).
   There is no promise of compatibility before release 1.0. Each release migrates the state of the server nodes
   automatically; an older binary refuses a newer state.
 - **Who makes it.** One maintainer, with an AI coding agent: most of the code, the tests and the documentation are
