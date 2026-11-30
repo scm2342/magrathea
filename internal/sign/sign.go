@@ -48,6 +48,7 @@ const (
 	PurposeRevokeLocal  Purpose = "revoke-local"       // a revocation without quorum (plans/07)
 	PurposeWebAuthn     Purpose = "webauthn"           // the challenge of a passkey ceremony, signed by a node (plans/29)
 	PurposeOidc         Purpose = "oidc"               // the challenge of an OIDC login, signed by a node (plan 32)
+	PurposeEdgeBundle   Purpose = "edge-bundle"        // the public bundle of a network for the edge (plan 32 §4.3)
 	PurposeAttestation  Purpose = "state-attestation"  // the state hash of a checkpoint (ADR-0042)
 )
 

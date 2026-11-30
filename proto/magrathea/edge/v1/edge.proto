@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+// The relay between the edge and the cluster (release 0.22, plan 32 §4.3, ADR-0054). The nodes pull: they publish
+// the public bundle of their network and poll the requests that the edge holds. Each call of a node is a signed
+// request (plans/16) with its node key; the bundle is signed by a node key too. The edge keeps nothing on disk.
+package magrathea.edge.v1;
+
+import "magrathea/sign/v1/sign.proto";
+
+option go_package = "github.com/scm2342/magrathea/gen/magrathea/edge/v1;edgev1";
+
+// Bundle is the public data of one network for the edge, signed by the node key of a node of the network (purpose
+// "edge-bundle"). The edge keeps the bundle with the highest revision whose chain starts at the fingerprint of the
+// attachment and whose signer is a node of the current manifest.
+message Bundle {
+  uint32 version = 1;
+  string network = 2; // the name of the network in the paths of the edge (the attachment)
+  uint64 revision = 3; // higher is newer (the time of the publish in ms)
+  repeated magrathea.sign.v1.Signed manifests = 4; // the manifest chain from version 1
+  // The discovery entry (plan 32 §5.1): a descriptor without a token, signed by the node (the endpoints, the pins,
+  // the display name of the IdP); the text MGJ1:… of joindesc.
+  string join_descriptor = 5;
+  repeated string methods = 6; // oidc, request
+  string display = 7; // the display name of the organization or network
+  bytes assetlinks = 8; // /.well-known/assetlinks.json (release 0.23); empty: none
+  string issuer_node_id = 9;
+}
+
+// RelayRequest is a request of a client to the edge that waits for an answer of a node.
+message RelayRequest {
+  string id = 1;
+  string kind = 2; // oidc-callback, backchannel-logout, access (release 0.22); scim (0.23)
+  string method = 3;
+  string path = 4;
+  string query = 5;
+  string content_type = 6;
+  bytes body = 7;
+  string client_addr = 8;
+  int64 received_ms = 9;
+}
+
+message PollResponse {
+  repeated RelayRequest requests = 1;
+}
+
+// RelayAnswer is the answer of a node to a RelayRequest; the edge sends it to the client.
+message RelayAnswer {
+  uint32 status = 1;
+  string content_type = 2; // text/html, application/json, application/scim+json, text/plain
+  bytes body = 3;
+  string location = 4; // a redirect (HTTPS only)
+}

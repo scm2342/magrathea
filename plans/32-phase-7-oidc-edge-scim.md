@@ -1009,11 +1009,12 @@ each one commit (or a few), each new operation and command behind the feature ga
   hosts (`name`, the TLS mode and its files, a path prefix), the attachments (`host`, `network`, `fingerprint`,
   `listed`), the paths of §4.1 (with `{network}`), the listener of the relay API (default: the public listener), the
   addresses of a trusted proxy (`proxy.trusted`), and the limits. The edge reads it at the start and at SIGHUP.
-- **The relay API** (`/edge/v1/…`, JSON over HTTPS; each request of a node signed with its node key, the signed request
-  of plan 16 with the purpose `request`): `PUT bundle/<network>` (the bundle, signed by a node key of the network:
-  the edge keeps the bundle with the highest revision and a valid signature, and it checks the manifest chain
-  against the fingerprint of the attachment), `POST poll/<network>` (a long poll of at most 55 s: the waiting
-  requests, each with an ID and a lease of 10 s), `POST answer/<network>/<id>` (the first answer wins). A node that is
+- **The relay API** (`/edge/v1/<host>/<network>/…`, protobuf over HTTPS (`magrathea.edge.v1`); each request of a node
+  signed with its node key, the signed request of plan 16 with the node field `edge:<host>/<network>`, so a request
+  for one attachment is not valid for another): `PUT bundle` (the bundle, signed by a node key of the network:
+  the edge keeps the bundle with the highest revision and a valid signature (purpose `edge-bundle`), and it checks the
+  manifest chain against the fingerprint of the attachment), `POST poll` (a long poll of at most 55 s: the waiting
+  requests, each with an ID and a lease of 10 s), `POST answer/<id>` (the first answer wins). A node that is
   not in the current manifest of the bundle gets 403; before the first bundle, the edge accepts a bundle whose chain
   starts at the fingerprint.
 - **The public endpoints** in (a): `/.well-known/magrathea` (the networks of the host with `listed`, each entry with

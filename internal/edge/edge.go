@@ -1,0 +1,667 @@
+package edge
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html/template"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	edgev1 "github.com/scm2342/magrathea/gen/magrathea/edge/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/manifest"
+	"github.com/scm2342/magrathea/internal/ratelimit"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
+)
+
+// The relay (plan 32 §4.3).
+const (
+	RelayPrefix  = "/edge/v1/"
+	maxPoll      = 55 * time.Second
+	requestLease = 10 * time.Second
+	maxBundle    = 1 << 20
+	protoType    = "application/x-protobuf"
+)
+
+// RelayNode is the node name of the signed requests of the nodes for an attachment (plans/16: the field d): a
+// request for one attachment is not valid for another.
+func RelayNode(host, network string) string { return "edge:" + host + "/" + network }
+
+// Edge is the server of the edge.
+type Edge struct {
+	cfg   *Config
+	log   *slog.Logger
+	now   func() time.Time
+	limit *ratelimit.Bucket
+	mu    sync.Mutex
+	nets  map[string]*network // host/network
+	certs map[string]cachedCert
+}
+
+type network struct {
+	att      *Attachment
+	verifier *sign.RequestVerifier
+	bundle   *edgev1.Bundle
+	signed   *signv1.Signed
+	chain    *manifest.Chain
+	waiting  map[string]*pending
+	order    []string
+	wake     chan struct{}
+}
+
+type pending struct {
+	req    *edgev1.RelayRequest
+	leased time.Time // until: another node can take it after this time
+	answer chan *edgev1.RelayAnswer
+}
+
+// New makes the edge from its configuration.
+func New(cfg *Config, log *slog.Logger) (*Edge, error) {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	e := &Edge{cfg: cfg, log: log, now: time.Now, nets: map[string]*network{}, certs: map[string]cachedCert{},
+		limit: &ratelimit.Bucket{Burst: cfg.Limits.Burst, Every: time.Duration(float64(time.Second) / cfg.Limits.Rate)}}
+	for i := range cfg.Networks {
+		a := &cfg.Networks[i]
+		v, err := sign.NewRequestVerifier(sign.RequestVerifierConfig{Node: RelayNode(a.Host, a.Network)})
+		if err != nil {
+			return nil, err
+		}
+		e.nets[a.Host+"/"+a.Network] = &network{att: a, verifier: v, waiting: map[string]*pending{}, wake: make(chan struct{})}
+	}
+	return e, nil
+}
+
+func (e *Edge) network(host, name string) *network {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.nets[host+"/"+name]
+}
+
+// ---- The relay API (/edge/v1/<host>/<network>/…)
+
+// RelayHandler serves the relay API.
+func (e *Edge) RelayHandler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("PUT "+RelayPrefix+"{host}/{network}/bundle", e.putBundle)
+	mux.HandleFunc("POST "+RelayPrefix+"{host}/{network}/poll", e.poll)
+	mux.HandleFunc("POST "+RelayPrefix+"{host}/{network}/answer/{id}", e.answer)
+	return mux
+}
+
+// nodeKeys are the API keys of the nodes of a manifest.
+func nodeKeys(m *signv1.Manifest) map[sign.KeyID]sign.PublicKey {
+	out := map[sign.KeyID]sign.PublicKey{}
+	for _, n := range m.GetNodes() {
+		k := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: n.GetApiPubkey()}
+		out[k.ID()] = k
+	}
+	return out
+}
+
+// readSigned reads the body and checks the signed request of a node of the chain.
+func (e *Edge) readSigned(w http.ResponseWriter, r *http.Request, n *network, chain *manifest.Chain, body []byte) bool {
+	if chain == nil {
+		http.Error(w, "no bundle of the network yet", http.StatusForbidden)
+		return false
+	}
+	keys := nodeKeys(chain.Current())
+	_, err := n.verifier.Verify(r.Header.Get(sign.RequestHeaderName), r.Method, r.URL.Path, body,
+		func(id sign.KeyID) (sign.PublicKey, bool) { k, ok := keys[id]; return k, ok })
+	if err != nil {
+		e.log.Info("relay request refused", "network", n.att.Network, "path", r.URL.Path, "error", err)
+		http.Error(w, "not a node of the network", http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
+func readBody(r *http.Request, limit int) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(r.Body, int64(limit)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > limit {
+		return nil, errors.New("the body is too large")
+	}
+	return b, nil
+}
+
+// putBundle keeps a newer bundle: its chain starts at the fingerprint of the attachment, a node of its current
+// manifest signed it and the request.
+func (e *Edge) putBundle(w http.ResponseWriter, r *http.Request) {
+	n := e.network(r.PathValue("host"), r.PathValue("network"))
+	if n == nil {
+		http.NotFound(w, r)
+		return
+	}
+	body, err := readBody(r, maxBundle)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
+		return
+	}
+	signed := &signv1.Signed{}
+	b := &edgev1.Bundle{}
+	if proto.Unmarshal(body, signed) != nil || proto.Unmarshal(signed.GetBody(), b) != nil || len(b.GetManifests()) == 0 ||
+		b.GetVersion() != 1 || b.GetNetwork() != n.att.Network {
+		http.Error(w, "a malformed bundle", http.StatusBadRequest)
+		return
+	}
+	chain, err := manifest.New(b.GetManifests()[0], n.att.fp)
+	if err == nil {
+		for _, m := range b.GetManifests()[1:] {
+			if err = chain.Append(m); err != nil {
+				break
+			}
+		}
+	}
+	if err != nil {
+		http.Error(w, "the manifest chain is not the chain of the fingerprint: "+err.Error(), http.StatusForbidden)
+		return
+	}
+	if !e.readSigned(w, r, n, chain, body) {
+		return
+	}
+	var signer sign.PublicKey
+	for _, nd := range chain.Current().GetNodes() {
+		if nd.GetId() == b.GetIssuerNodeId() {
+			signer = sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: nd.GetApiPubkey()}
+		}
+	}
+	if signer.Key == nil || sign.VerifyAll(sign.PurposeEdgeBundle, signed, signer) != nil {
+		http.Error(w, "the signature of the bundle", http.StatusForbidden)
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if n.bundle != nil && b.GetRevision() < n.bundle.GetRevision() {
+		http.Error(w, "an older bundle", http.StatusConflict)
+		return
+	}
+	// A newer manifest chain only: a node of an old manifest can not go back.
+	if n.chain != nil && chain.Current().GetVersion() < n.chain.Current().GetVersion() {
+		http.Error(w, "an older manifest", http.StatusConflict)
+		return
+	}
+	n.bundle, n.signed, n.chain = b, signed, chain
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// poll gives the waiting requests that no node holds, with a lease (a long poll of at most maxPoll).
+func (e *Edge) poll(w http.ResponseWriter, r *http.Request) {
+	n := e.network(r.PathValue("host"), r.PathValue("network"))
+	if n == nil {
+		http.NotFound(w, r)
+		return
+	}
+	body, err := readBody(r, 1024)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
+		return
+	}
+	e.mu.Lock()
+	chain := n.chain
+	e.mu.Unlock()
+	if !e.readSigned(w, r, n, chain, body) {
+		return
+	}
+	deadline := time.NewTimer(maxPoll)
+	defer deadline.Stop()
+	for {
+		e.mu.Lock()
+		now := e.now()
+		resp := &edgev1.PollResponse{}
+		for _, id := range n.order {
+			p := n.waiting[id]
+			if p != nil && now.After(p.leased) {
+				p.leased = now.Add(requestLease)
+				resp.Requests = append(resp.Requests, p.req)
+			}
+		}
+		wake := n.wake
+		e.mu.Unlock()
+		if len(resp.Requests) > 0 {
+			writeProto(w, resp)
+			return
+		}
+		select {
+		case <-wake:
+		case <-time.After(requestLease):
+		case <-deadline.C:
+			writeProto(w, resp)
+			return
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
+func writeProto(w http.ResponseWriter, m proto.Message) {
+	b, err := proto.Marshal(m)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", protoType)
+	_, _ = w.Write(b)
+}
+
+// answer gives the answer of a node to the client; the first answer wins.
+func (e *Edge) answer(w http.ResponseWriter, r *http.Request) {
+	n := e.network(r.PathValue("host"), r.PathValue("network"))
+	if n == nil {
+		http.NotFound(w, r)
+		return
+	}
+	body, err := readBody(r, e.cfg.Limits.Body*2)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
+		return
+	}
+	e.mu.Lock()
+	chain := n.chain
+	e.mu.Unlock()
+	if !e.readSigned(w, r, n, chain, body) {
+		return
+	}
+	a := &edgev1.RelayAnswer{}
+	if proto.Unmarshal(body, a) != nil {
+		http.Error(w, "a malformed answer", http.StatusBadRequest)
+		return
+	}
+	e.mu.Lock()
+	p := n.waiting[r.PathValue("id")]
+	if p != nil {
+		delete(n.waiting, r.PathValue("id"))
+	}
+	e.mu.Unlock()
+	if p == nil {
+		http.NotFound(w, r)
+		return
+	}
+	p.answer <- a
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// relay holds a request of a client until a node answers (at most AnswerWait).
+func (e *Edge) relay(w http.ResponseWriter, r *http.Request, n *network, kind string) {
+	body, err := readBody(r, e.cfg.Limits.Body)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
+		return
+	}
+	var idb [12]byte
+	_, _ = rand.Read(idb[:])
+	p := &pending{answer: make(chan *edgev1.RelayAnswer, 1), req: &edgev1.RelayRequest{
+		Id: base64.RawURLEncoding.EncodeToString(idb[:]), Kind: kind, Method: r.Method, Path: r.URL.Path,
+		Query: r.URL.RawQuery, ContentType: r.Header.Get("Content-Type"), Body: body,
+		ClientAddr: e.clientAddr(r).String(), ReceivedMs: e.now().UnixMilli()}}
+	e.mu.Lock()
+	if n.chain == nil || len(n.waiting) >= e.cfg.Limits.Waiting {
+		e.mu.Unlock()
+		http.Error(w, "the network can not take the request now", http.StatusServiceUnavailable)
+		return
+	}
+	n.waiting[p.req.Id] = p
+	n.order = append(n.order, p.req.Id)
+	close(n.wake)
+	n.wake = make(chan struct{})
+	e.mu.Unlock()
+	defer func() {
+		e.mu.Lock()
+		delete(n.waiting, p.req.Id)
+		kept := n.order[:0]
+		for _, id := range n.order {
+			if n.waiting[id] != nil {
+				kept = append(kept, id)
+			}
+		}
+		n.order = kept
+		e.mu.Unlock()
+	}()
+	select {
+	case a := <-p.answer:
+		writeAnswer(w, r, a)
+	case <-time.After(e.cfg.Limits.AnswerWait):
+		http.Error(w, "no server node of the network answered", http.StatusServiceUnavailable)
+	case <-r.Context().Done():
+	}
+}
+
+// writeAnswer sends the answer of a node: only some content types, a redirect only to HTTPS.
+func writeAnswer(w http.ResponseWriter, r *http.Request, a *edgev1.RelayAnswer) {
+	if loc := a.GetLocation(); loc != "" {
+		if !strings.HasPrefix(loc, "https://") {
+			http.Error(w, "the node answered a redirect that is not HTTPS", http.StatusBadGateway)
+			return
+		}
+		http.Redirect(w, r, loc, http.StatusSeeOther)
+		return
+	}
+	switch ct := a.GetContentType(); ct {
+	case "text/plain", "application/json", "application/scim+json":
+		w.Header().Set("Content-Type", ct+"; charset=utf-8")
+	case "text/html":
+		// The pages of a node: no scripts (the CSP of the edge).
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	default:
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	}
+	status := int(a.GetStatus())
+	if status < 200 || status > 599 {
+		status = http.StatusBadGateway
+	}
+	w.WriteHeader(status)
+	_, _ = w.Write(a.GetBody())
+}
+
+// ---- The public endpoints
+
+// clientAddr is the address of the client: the forwarded header only from a trusted proxy.
+func (e *Edge) clientAddr(r *http.Request) netip.Addr {
+	ap, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil {
+		return netip.Addr{}
+	}
+	addr := ap.Addr().Unmap()
+	for _, p := range e.cfg.Proxy.nets {
+		if p.Contains(addr) {
+			if f := r.Header.Get("X-Forwarded-For"); f != "" {
+				parts := strings.Split(f, ",")
+				if a, err := netip.ParseAddr(strings.TrimSpace(parts[len(parts)-1])); err == nil {
+					return a.Unmap()
+				}
+			}
+		}
+	}
+	return addr
+}
+
+// PublicHandler serves the public endpoints of the hosts (plan 32 §4.1).
+func (e *Edge) PublicHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cache-Control", "no-store")
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		host = strings.ToLower(host)
+		var hc *HostConfig
+		for i := range e.cfg.Hosts {
+			if e.cfg.Hosts[i].Name == host {
+				hc = &e.cfg.Hosts[i]
+			}
+		}
+		// The TLS server name is the Host header (plan 32 §4.4); an unknown host: 404 as an unknown network.
+		if hc == nil || (r.TLS != nil && !strings.EqualFold(r.TLS.ServerName, host)) {
+			http.NotFound(w, r)
+			return
+		}
+		if wait := e.limit.Allow(ratelimit.SourceKey(e.clientAddr(r)), e.now()); wait > 0 {
+			h.Set("Retry-After", fmt.Sprint(int(wait.Seconds())+1))
+			http.Error(w, "too many requests", http.StatusTooManyRequests)
+			return
+		}
+		path := r.URL.Path
+		switch path {
+		case "/.well-known/magrathea":
+			e.discovery(w, host, "")
+			return
+		case "/.well-known/assetlinks.json":
+			e.assetlinks(w, host)
+			return
+		}
+		if hc.Prefix != "" {
+			rest, ok := strings.CutPrefix(path, hc.Prefix)
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			path = rest
+		}
+		if path == "/j" {
+			landing(w, "")
+			return
+		}
+		for _, rt := range []struct{ pattern, kind, method string }{
+			{e.cfg.Paths.OidcCallback, "oidc-callback", http.MethodGet},
+			{e.cfg.Paths.BackchannelLogout, "backchannel-logout", http.MethodPost},
+			{e.cfg.Paths.Access, "access", http.MethodPost},
+			{"/n/{network}/.well-known/magrathea", "discovery", http.MethodGet},
+			{"/n/{network}/j", "landing", http.MethodGet},
+		} {
+			name, ok := matchNetwork(rt.pattern, path)
+			if !ok {
+				continue
+			}
+			n := e.network(host, name)
+			if n == nil || r.Method != rt.method {
+				http.NotFound(w, r)
+				return
+			}
+			switch rt.kind {
+			case "discovery":
+				e.discovery(w, host, name)
+			case "landing":
+				landing(w, name)
+			default:
+				e.relay(w, r, n, rt.kind)
+			}
+			return
+		}
+		http.NotFound(w, r)
+	})
+}
+
+// matchNetwork matches a path with a pattern with {network}.
+func matchNetwork(pattern, path string) (string, bool) {
+	before, after, _ := strings.Cut(pattern, "{network}")
+	rest, ok := strings.CutPrefix(path, before)
+	if !ok {
+		return "", false
+	}
+	name, ok := strings.CutSuffix(rest, after)
+	if !ok || !networkRE.MatchString(name) {
+		return "", false
+	}
+	return name, true
+}
+
+// DiscoveryEntry is one network of the discovery document (plan 32 §5.1). The descriptor and the manifests are
+// signed by the network: the outer document has no signature.
+type DiscoveryEntry struct {
+	Network       string   `json:"network"`
+	Display       string   `json:"display,omitempty"`
+	Descriptor    string   `json:"descriptor"`
+	ManifestChain []string `json:"manifest_chain"`
+	Methods       []string `json:"methods"`
+	Edge          string   `json:"edge"`
+}
+
+// Discovery is the document /.well-known/magrathea.
+type Discovery struct {
+	V        int              `json:"v"`
+	Kind     string           `json:"kind"`
+	Domain   string           `json:"domain"`
+	Networks []DiscoveryEntry `json:"networks"`
+}
+
+func (e *Edge) discovery(w http.ResponseWriter, host, only string) {
+	doc := Discovery{V: 2, Kind: "discovery", Domain: host, Networks: []DiscoveryEntry{}}
+	e.mu.Lock()
+	for _, a := range e.cfg.Networks {
+		n := e.nets[a.Host+"/"+a.Network]
+		if a.Host != host || n.bundle == nil || (only == "" && !a.Listed) || (only != "" && a.Network != only) {
+			continue
+		}
+		prefix := ""
+		for _, hc := range e.cfg.Hosts {
+			if hc.Name == host {
+				prefix = hc.Prefix
+			}
+		}
+		en := DiscoveryEntry{Network: a.Network, Display: n.bundle.GetDisplay(), Descriptor: n.bundle.GetJoinDescriptor(),
+			Methods: n.bundle.GetMethods(), Edge: "https://" + host + prefix + "/n/" + a.Network}
+		for _, m := range n.bundle.GetManifests() {
+			b, _ := proto.Marshal(m)
+			en.ManifestChain = append(en.ManifestChain, base64.RawURLEncoding.EncodeToString(b))
+		}
+		doc.Networks = append(doc.Networks, en)
+	}
+	e.mu.Unlock()
+	if only != "" && len(doc.Networks) == 0 {
+		http.Error(w, "404 page not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(doc)
+}
+
+// assetlinks merges the Digital Asset Links of the networks of the host (release 0.23; "[]" before).
+func (e *Edge) assetlinks(w http.ResponseWriter, host string) {
+	out := []json.RawMessage{}
+	e.mu.Lock()
+	for _, a := range e.cfg.Networks {
+		n := e.nets[a.Host+"/"+a.Network]
+		if a.Host != host || n.bundle == nil || len(n.bundle.GetAssetlinks()) == 0 {
+			continue
+		}
+		var list []json.RawMessage
+		if json.Unmarshal(n.bundle.GetAssetlinks(), &list) == nil {
+			out = append(out, list...)
+		}
+	}
+	e.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+var landingPage = template.Must(template.New("j").Parse(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magrathea</title></head>
+<body style="font-family: sans-serif; max-width: 40em; margin: 2em auto; padding: 0 1em">
+<h1>Join a Magrathea network{{if .}}: {{.}}{{end}}</h1>
+<p>Open this link in the Magrathea app on this device, or copy the whole link (with the part after #) and use it with
+<code>magrathea join</code> on a computer.</p>
+<p>Compare the network fingerprint with your administrator before you join.</p>
+</body></html>
+`))
+
+// landing is the static landing page of a join link (ADR-0019): the token stays in the fragment (no script).
+func landing(w http.ResponseWriter, network string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = landingPage.Execute(w, network)
+}
+
+// ---- The listeners
+
+// Run serves until ctx ends.
+func (e *Edge) Run(ctx context.Context) error {
+	public := http.Handler(e.PublicHandler())
+	if e.cfg.RelayListen == "" {
+		relay := e.RelayHandler()
+		pub := public
+		public = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, RelayPrefix) {
+				relay.ServeHTTP(w, r)
+				return
+			}
+			pub.ServeHTTP(w, r)
+		})
+	}
+	errs := make(chan error, 2)
+	var servers []*http.Server
+	start := func(addr string, h http.Handler, tlsOn bool) error {
+		srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
+			WriteTimeout: maxPoll + 10*time.Second}
+		l, err := net.Listen("tcp", addr)
+		if err != nil {
+			return err
+		}
+		if tlsOn {
+			srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: e.certificate}
+			l = tls.NewListener(l, srv.TLSConfig)
+		}
+		servers = append(servers, srv)
+		go func() { errs <- srv.Serve(l) }()
+		e.log.Info("edge listening", "address", l.Addr().String(), "tls", tlsOn)
+		return nil
+	}
+	tlsOn := e.cfg.TLS.Mode == "files"
+	if err := start(e.cfg.Listen, public, tlsOn); err != nil {
+		return err
+	}
+	if e.cfg.RelayListen != "" {
+		if err := start(e.cfg.RelayListen, e.RelayHandler(), tlsOn); err != nil {
+			return err
+		}
+	}
+	select {
+	case <-ctx.Done():
+	case err := <-errs:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	}
+	sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, s := range servers {
+		_ = s.Shutdown(sctx)
+	}
+	return nil
+}
+
+// certificate gives the certificate of the host of the TLS server name (the mode files); a changed file (its time)
+// is read again.
+func (e *Edge) certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+	name := strings.ToLower(hello.ServerName)
+	for _, h := range e.cfg.Hosts {
+		if h.Name != name && (name != "" || len(e.cfg.Hosts) != 1) {
+			continue
+		}
+		ci, err1 := os.Stat(h.CertFile)
+		ki, err2 := os.Stat(h.KeyFile)
+		if err1 != nil || err2 != nil {
+			return nil, fmt.Errorf("edge: the certificate of %s: %v %v", h.Name, err1, err2)
+		}
+		stamp := ci.ModTime().String() + "/" + ki.ModTime().String()
+		e.mu.Lock()
+		c, ok := e.certs[h.Name]
+		e.mu.Unlock()
+		if ok && c.stamp == stamp {
+			return c.cert, nil
+		}
+		kp, err := tls.LoadX509KeyPair(h.CertFile, h.KeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("edge: the certificate of %s: %w", h.Name, err)
+		}
+		e.mu.Lock()
+		e.certs[h.Name] = cachedCert{stamp: stamp, cert: &kp}
+		e.mu.Unlock()
+		return &kp, nil
+	}
+	return nil, fmt.Errorf("edge: no host %q", name)
+}
+
+type cachedCert struct {
+	stamp string
+	cert  *tls.Certificate
+}

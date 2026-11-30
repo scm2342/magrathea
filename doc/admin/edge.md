@@ -1,0 +1,68 @@
+# The edge (the public component)
+
+> Release 0.22, in development. This page describes the parts that exist now (step a of plan 32 §12): the edge
+> process, its configuration and its public pages. The nodes publish to the edge and poll it from step b; the
+> OIDC redirect, back-channel logout, the discovery by domain and the access requests follow in the next steps.
+> Not tested outside the unit tests yet.
+
+The edge is the optional public part of the networks of an organization (plan 32 §4, ADR-0054): one small web server,
+`magrathea edge`. It serves the discovery document, the landing page of the join links, and later the HTTPS redirect
+URI of the IdP and SCIM. It keeps no secret of a network and makes no decision: the server nodes publish a signed
+bundle to it, and they poll the requests that it holds (a pull relay). The server nodes need only outbound HTTPS to
+the edge; the edge has no data on disk.
+
+```sh
+magrathea edge -config /etc/magrathea/edge.yaml
+```
+
+## The configuration
+
+```yaml
+tls:
+  mode: files            # files (the certificate and the key from files) or proxy (HTTP behind a proxy that ends TLS)
+listen: ":443"           # default :443 (files), :80 (proxy)
+relay_listen: ""         # optional: a separate listener of the relay API /edge/v1/… (recommended: only the nodes reach it)
+hosts:
+  - name: join.acme.org
+    cert_file: /var/lib/acme/join.acme.org/fullchain.pem
+    key_file: /var/lib/acme/join.acme.org/key.pem
+    prefix: ""           # optional: a path prefix of all endpoints except /.well-known/…
+networks:
+  - host: join.acme.org
+    network: prod        # the name in the paths: /n/prod/…
+    fingerprint: 033bc0c0…   # the network fingerprint (magrathea admin node list): the trust anchor of the bundles
+    listed: true         # in /.well-known/magrathea of the host (default false: only /n/prod/.well-known/magrathea)
+proxy:
+  trusted: [10.0.0.0/8]  # the forwarded header only from these addresses (the rate limits use the client address)
+paths:                   # optional, with {network}
+  oidc_callback: /n/{network}/oidc/callback
+  backchannel_logout: /n/{network}/oidc/backchannel-logout
+  access: /n/{network}/access
+limits:                  # for each network
+  waiting: 100           # waiting requests
+  body: 65536            # bytes
+  rate: 20               # requests each second for each client address (burst 40)
+  answer_wait: 30s       # the longest wait for a server node
+```
+
+SIGHUP reads the configuration again. A changed certificate file is read again at the next connection.
+
+## The endpoints
+
+| Path | Content |
+|------|---------|
+| `/.well-known/magrathea` | the discovery document of the host: the listed networks, each with its descriptor without a token and its manifest chain (signed by the network) |
+| `/n/<network>/.well-known/magrathea` | the entry of one network (also a network that is not listed) |
+| `/j`, `/n/<network>/j` | the static landing page of a join link (no script; the token stays in the fragment) |
+| `/.well-known/assetlinks.json` | Digital Asset Links of the Android app (from release 0.23; `[]` before) |
+| `/n/<network>/oidc/callback`, `…/oidc/backchannel-logout`, `…/access` | held until a server node of the network answers (the relay); HTTP 503 without an answer in 30 s |
+| `/edge/v1/<host>/<network>/bundle`, `…/poll`, `…/answer/<id>` | the relay API for the server nodes: each request signed with a node key (plans/16) |
+
+- The edge keeps the bundle of a network only when its manifest chain starts at the configured fingerprint and a
+  node of its current manifest signed it; it keeps the newest one. A node that is not in the current manifest gets
+  HTTP 403 at the relay API.
+- An unknown host or network gives HTTP 404. With TLS, the server name of the connection must be the host of the
+  request. The pages have a strict Content-Security-Policy; the answers of a node are text, HTML without scripts or
+  JSON, and a redirect only to HTTPS.
+- The edge sees in transit what the clients and the IdP send to these paths (TLS ends at the edge, or at the proxy in
+  the mode `proxy`): its operator is a trusted party for them (plan 32 §4.2).
