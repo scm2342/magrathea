@@ -3,6 +3,8 @@ package edge
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
@@ -301,6 +303,11 @@ func (e *Edge) answer(w http.ResponseWriter, r *http.Request) {
 
 // relay holds a request of a client until a node answers (at most AnswerWait).
 func (e *Edge) relay(w http.ResponseWriter, r *http.Request, n *network, kind string) {
+	e.relayWith(w, r, n, kind, "")
+}
+
+// relayWith is relay with the bearer token of a SCIM request.
+func (e *Edge) relayWith(w http.ResponseWriter, r *http.Request, n *network, kind, bearer string) {
 	body, err := readBody(r, e.cfg.Limits.Body)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
@@ -311,7 +318,7 @@ func (e *Edge) relay(w http.ResponseWriter, r *http.Request, n *network, kind st
 	p := &pending{answer: make(chan *edgev1.RelayAnswer, 1), req: &edgev1.RelayRequest{
 		Id: base64.RawURLEncoding.EncodeToString(idb[:]), Kind: kind, Method: r.Method, Path: r.URL.Path,
 		Query: r.URL.RawQuery, ContentType: r.Header.Get("Content-Type"), Body: body,
-		ClientAddr: e.clientAddr(r).String(), ReceivedMs: e.now().UnixMilli()}}
+		ClientAddr: e.clientAddr(r).String(), ReceivedMs: e.now().UnixMilli(), Bearer: bearer}}
 	e.mu.Lock()
 	if n.chain == nil || len(n.waiting) >= e.cfg.Limits.Waiting {
 		e.mu.Unlock()
@@ -443,6 +450,15 @@ func (e *Edge) PublicHandler() http.Handler {
 			landing(w, "")
 			return
 		}
+		// SCIM 2.0 (release 0.23, plan 32 §13.1): all paths below the base, all methods, only with a known token.
+		if name, ok := matchNetworkBase(e.cfg.Paths.Scim, path); ok {
+			if n := e.network(host, name); n != nil {
+				e.scim(w, r, n)
+			} else {
+				http.NotFound(w, r)
+			}
+			return
+		}
 		for _, rt := range []struct{ pattern, kind, method string }{
 			{e.cfg.Paths.OidcCallback, "oidc-callback", http.MethodGet},
 			{e.cfg.Paths.BackchannelLogout, "backchannel-logout", http.MethodPost},
@@ -471,6 +487,43 @@ func (e *Edge) PublicHandler() http.Handler {
 		}
 		http.NotFound(w, r)
 	})
+}
+
+// matchNetworkBase matches a path with a base pattern with {network}: the base itself or a path below it.
+func matchNetworkBase(pattern, path string) (string, bool) {
+	before, after, _ := strings.Cut(pattern, "{network}")
+	rest, ok := strings.CutPrefix(path, before)
+	if !ok {
+		return "", false
+	}
+	name, tail, _ := strings.Cut(rest, "/")
+	if !networkRE.MatchString(name) || ("/"+tail != after && !strings.HasPrefix("/"+tail, after+"/")) {
+		return "", false
+	}
+	return name, true
+}
+
+// scim relays a SCIM request when the hash of its bearer token is in the bundle (the pre-filter; the node checks the
+// token again). Without a known token: HTTP 401 without a relay.
+func (e *Edge) scim(w http.ResponseWriter, r *http.Request, n *network) {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	sum := sha256.Sum256([]byte(token))
+	known := false
+	e.mu.Lock()
+	if n.bundle != nil {
+		for _, h := range n.bundle.GetScimTokenHashes() {
+			known = known || subtle.ConstantTimeCompare(h, sum[:]) == 1
+		}
+	}
+	e.mu.Unlock()
+	if !ok || token == "" || !known {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="scim"`)
+		w.Header().Set("Content-Type", "application/scim+json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"schemas":["urn:ietf:params:scim:api:messages:2.0:Error"],"status":"401"}`))
+		return
+	}
+	e.relayWith(w, r, n, "scim", token)
 }
 
 // matchNetwork matches a path with a pattern with {network}.

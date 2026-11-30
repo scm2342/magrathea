@@ -204,6 +204,7 @@ message Operation {
     SetEdgeAttachment set_edge_attachment = 65; // release 0.22 (plan 32 §4.4): the network on an edge (high)
     SetRequestAccess set_request_access = 66; // release 0.22 (plan 32 §5.2): access requests on or off (high)
     DecideAccessRequest decide_access_request = 67; // release 0.22 (plan 32 §5.2): approve or deny a request
+    SetScimToken set_scim_token = 68; // release 0.23 (plan 32 §13.1): the SCIM token of an IdP (critical)
   }
 }
 
@@ -633,6 +634,14 @@ message SetEdgeAttachment {
   string relay_url = 2;
   bytes spki = 3;
   bool remove = 4;
+}
+
+// SetScimToken sets the SCIM bearer token of an IdP (plan 32 §13.1): only its SHA-256; a new token replaces the old
+// one. remove: the IdP has no SCIM token.
+message SetScimToken {
+  string idp_id = 1;
+  bytes token_hash = 2;
+  bool remove = 3;
 }
 
 // SetRequestAccess turns the access requests of the network on or off (plan 32 §5.2; default off). Off deletes the

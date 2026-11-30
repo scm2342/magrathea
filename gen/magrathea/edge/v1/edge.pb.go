@@ -42,8 +42,11 @@ type Bundle struct {
 	Display        string   `protobuf:"bytes,7,opt,name=display,proto3" json:"display,omitempty"`       // the display name of the organization or network
 	Assetlinks     []byte   `protobuf:"bytes,8,opt,name=assetlinks,proto3" json:"assetlinks,omitempty"` // /.well-known/assetlinks.json (release 0.23); empty: none
 	IssuerNodeId   string   `protobuf:"bytes,9,opt,name=issuer_node_id,json=issuerNodeId,proto3" json:"issuer_node_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The SHA-256 of the SCIM bearer tokens of the IdPs (release 0.23, plan 32 §13.1): the pre-filter of the edge; the
+	// node checks the token again.
+	ScimTokenHashes [][]byte `protobuf:"bytes,10,rep,name=scim_token_hashes,json=scimTokenHashes,proto3" json:"scim_token_hashes,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Bundle) Reset() {
@@ -139,6 +142,13 @@ func (x *Bundle) GetIssuerNodeId() string {
 	return ""
 }
 
+func (x *Bundle) GetScimTokenHashes() [][]byte {
+	if x != nil {
+		return x.ScimTokenHashes
+	}
+	return nil
+}
+
 // RelayRequest is a request of a client to the edge that waits for an answer of a node.
 type RelayRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -151,6 +161,7 @@ type RelayRequest struct {
 	Body          []byte                 `protobuf:"bytes,7,opt,name=body,proto3" json:"body,omitempty"`
 	ClientAddr    string                 `protobuf:"bytes,8,opt,name=client_addr,json=clientAddr,proto3" json:"client_addr,omitempty"`
 	ReceivedMs    int64                  `protobuf:"varint,9,opt,name=received_ms,json=receivedMs,proto3" json:"received_ms,omitempty"`
+	Bearer        string                 `protobuf:"bytes,10,opt,name=bearer,proto3" json:"bearer,omitempty"` // the kind scim (release 0.23): the bearer token of the request
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -246,6 +257,13 @@ func (x *RelayRequest) GetReceivedMs() int64 {
 		return x.ReceivedMs
 	}
 	return 0
+}
+
+func (x *RelayRequest) GetBearer() string {
+	if x != nil {
+		return x.Bearer
+	}
+	return ""
 }
 
 type PollResponse struct {
@@ -365,7 +383,7 @@ var File_magrathea_edge_v1_edge_proto protoreflect.FileDescriptor
 
 const file_magrathea_edge_v1_edge_proto_rawDesc = "" +
 	"\n" +
-	"\x1cmagrathea/edge/v1/edge.proto\x12\x11magrathea.edge.v1\x1a\x1cmagrathea/sign/v1/sign.proto\"\xb4\x02\n" +
+	"\x1cmagrathea/edge/v1/edge.proto\x12\x11magrathea.edge.v1\x1a\x1cmagrathea/sign/v1/sign.proto\"\xe0\x02\n" +
 	"\x06Bundle\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x18\n" +
 	"\anetwork\x18\x02 \x01(\tR\anetwork\x12\x1a\n" +
@@ -377,7 +395,9 @@ const file_magrathea_edge_v1_edge_proto_rawDesc = "" +
 	"\n" +
 	"assetlinks\x18\b \x01(\fR\n" +
 	"assetlinks\x12$\n" +
-	"\x0eissuer_node_id\x18\t \x01(\tR\fissuerNodeId\"\xed\x01\n" +
+	"\x0eissuer_node_id\x18\t \x01(\tR\fissuerNodeId\x12*\n" +
+	"\x11scim_token_hashes\x18\n" +
+	" \x03(\fR\x0fscimTokenHashes\"\x85\x02\n" +
 	"\fRelayRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x16\n" +
@@ -389,7 +409,9 @@ const file_magrathea_edge_v1_edge_proto_rawDesc = "" +
 	"\vclient_addr\x18\b \x01(\tR\n" +
 	"clientAddr\x12\x1f\n" +
 	"\vreceived_ms\x18\t \x01(\x03R\n" +
-	"receivedMs\"K\n" +
+	"receivedMs\x12\x16\n" +
+	"\x06bearer\x18\n" +
+	" \x01(\tR\x06bearer\"K\n" +
 	"\fPollResponse\x12;\n" +
 	"\brequests\x18\x01 \x03(\v2\x1f.magrathea.edge.v1.RelayRequestR\brequests\"x\n" +
 	"\vRelayAnswer\x12\x16\n" +

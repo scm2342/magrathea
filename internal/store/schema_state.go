@@ -926,6 +926,14 @@ var stateMigrations = []Migration{
 			device_id      TEXT REFERENCES devices (id)
 		) STRICT`,
 	)},
+	// Release 0.23 (plan 32 §13.1): the SCIM token of an IdP (only its SHA-256).
+	{Version: 47, Name: "scim tokens", Up: execAll(
+		`CREATE TABLE scim_tokens (
+			idp_id     TEXT PRIMARY KEY REFERENCES idps (id) ON DELETE CASCADE,
+			token_hash BLOB NOT NULL UNIQUE CHECK (length(token_hash) = 32),
+			created_ms INTEGER NOT NULL
+		) STRICT`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

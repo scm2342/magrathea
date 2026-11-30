@@ -281,7 +281,7 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 				r = RiskHigh
 			}
 		case *raftv1.Operation_PutIdp, *raftv1.Operation_RemoveIdp, *raftv1.Operation_SetUserIdp,
-			*raftv1.Operation_SetIdentityRules:
+			*raftv1.Operation_SetIdentityRules, *raftv1.Operation_SetScimToken:
 			r = RiskCritical // a new way to log in as a user; the rules give groups to future users (plan 32 §7.4)
 		case *raftv1.Operation_SetRequestAccess:
 			r = RiskLow // off: only fewer ways in

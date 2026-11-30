@@ -163,6 +163,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setRequestAccess(ctx, o.SetRequestAccess)
 	case *raftv1.Operation_DecideAccessRequest:
 		return c.decideAccessRequest(ctx, o.DecideAccessRequest)
+	case *raftv1.Operation_SetScimToken:
+		return c.setScimToken(ctx, o.SetScimToken)
 	case *raftv1.Operation_SetBackupRecipients:
 		return c.setBackupRecipients(ctx, o.SetBackupRecipients)
 	case *raftv1.Operation_RequestNodeKeys:

@@ -4,6 +4,8 @@ package admin
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"strings"
 	"time"
@@ -365,4 +367,13 @@ func (c *Client) Edges(ctx context.Context) ([]*apiv1.EdgeAttachment, error) {
 		return nil, err
 	}
 	return resp.Msg.GetEdges(), nil
+}
+
+// NewScimToken makes a new SCIM bearer token (release 0.23): 32 random bytes, base64url, with the prefix mgscim_.
+func NewScimToken() (string, error) {
+	var b [32]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return "mgscim_" + base64.RawURLEncoding.EncodeToString(b[:]), nil
 }

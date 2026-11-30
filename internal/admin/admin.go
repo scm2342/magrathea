@@ -756,6 +756,8 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetGroupIdp{SetGroupIdp: v}}
 	case *raftv1.SetEdgeAttachment:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetEdgeAttachment{SetEdgeAttachment: v}}
+	case *raftv1.SetScimToken:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetScimToken{SetScimToken: v}}
 	case *raftv1.SetRequestAccess:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetRequestAccess{SetRequestAccess: v}}
 	case *raftv1.DecideAccessRequest:

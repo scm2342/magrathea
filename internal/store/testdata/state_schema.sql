@@ -707,6 +707,13 @@ CREATE TABLE rule_memberships (
 			PRIMARY KEY (user_id, group_id)
 		) STRICT, WITHOUT ROWID;
 
+-- table scim_tokens
+CREATE TABLE scim_tokens (
+			idp_id     TEXT PRIMARY KEY REFERENCES idps (id) ON DELETE CASCADE,
+			token_hash BLOB NOT NULL UNIQUE CHECK (length(token_hash) = 32),
+			created_ms INTEGER NOT NULL
+		) STRICT;
+
 -- table session_revocations
 CREATE TABLE session_revocations (
 			session_id TEXT PRIMARY KEY,

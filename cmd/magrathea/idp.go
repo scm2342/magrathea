@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
@@ -555,6 +556,46 @@ func accessAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdI
 			if verb == "approve" {
 				fmt.Fprintln(out, "Compare the verification code with the code on the device. The device gets its certificates "+
 					"at its next poll.")
+			}
+			return nil
+		}
+	}
+}
+
+// idpScimToken is admin idp scim-token [-remove] <idp> (release 0.23, plan 32 §13.1): a new random token, shown one
+// time; the state gets only its hash.
+func idpScimToken(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		remove := fs.Bool("remove", false, "remove the SCIM token of the IdP (SCIM stops)")
+		return func() error {
+			ctx, c, out := st.ctx, st.c, x.stdout
+			if fs.NArg() != 1 {
+				return errUsage
+			}
+			i, err := c.Idp(ctx, fs.Arg(0))
+			if err != nil {
+				return err
+			}
+			if i == nil {
+				return fmt.Errorf("no IdP %q", fs.Arg(0))
+			}
+			if *remove {
+				return appliedTo(out)(c.Submit(ctx, admin.Op(&raftv1.SetScimToken{IdpId: i.GetId(), Remove: true})))
+			}
+			token, err := admin.NewScimToken()
+			if err != nil {
+				return err
+			}
+			sum := sha256.Sum256([]byte(token))
+			if err := appliedTo(out)(c.Submit(ctx, admin.Op(&raftv1.SetScimToken{IdpId: i.GetId(), TokenHash: sum[:]}))); err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "The SCIM token of %s (shown only now; a new token replaces it):\n  %s\n", i.GetName(), token)
+			edges, err := c.Edges(ctx)
+			if err == nil && len(edges) > 0 {
+				fmt.Fprintf(out, "The SCIM URL (the tenant URL of the IdP): %s/scim/v2\n", edges[0].GetPublicUrl())
+			} else {
+				fmt.Fprintln(out, "The network has no edge yet: SCIM needs one (magrathea admin edge attach).")
 			}
 			return nil
 		}

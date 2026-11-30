@@ -216,6 +216,24 @@ func (s *Server) edgeBundle(ctx context.Context, a edgeAttachment) ([]byte, erro
 	} else if on {
 		b.Methods = append(b.Methods, "request")
 	}
+	// The pre-filter of SCIM (release 0.23): the hashes of the tokens.
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT t.token_hash FROM scim_tokens t JOIN idps i ON i.id = t.idp_id
+		WHERE i.network_id = ? ORDER BY t.idp_id`, n.id)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var h []byte
+		if err := rows.Scan(&h); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		b.ScimTokenHashes = append(b.ScimTokenHashes, h)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	pin, err := tlspin.Pin(ed25519.PublicKey(s.signer.Public().Key))
 	if err != nil {
 		return nil, err
@@ -301,6 +319,8 @@ func (s *Server) edgeRequest(ctx context.Context, a edgeAttachment, r *edgev1.Re
 		return s.edgeCallback(ctx, r)
 	case "backchannel-logout":
 		return s.edgeLogout(ctx, r)
+	case "scim":
+		return s.edgeScim(ctx, r)
 	}
 	s.log.Info("edge: a request without a handler", "edge", a.public, "kind", r.GetKind())
 	return &edgev1.RelayAnswer{Status: http.StatusNotFound, ContentType: "text/plain", Body: []byte("not available")}

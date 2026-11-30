@@ -56,6 +56,7 @@ var (
 		"node endpoints": "rare, and the overlap needs care (plan 29)",
 		"root set":       "the offline root key stays offline (plan 29)",
 		"idp rules test": "a local check of a file with the claims of an ID token",
+		"idp scim-token": "release 0.23, step (a): the web GUI follows in step (d)",
 	}
 )
 

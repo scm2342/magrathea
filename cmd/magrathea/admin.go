@@ -113,6 +113,8 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   idp descriptor [-valid 8760h] [-out <file>] <name>
                                       a join descriptor without a token: magrathea join with it enrolls with the
                                       IdP (not a secret; each user of the IdP can use it)
+  idp scim-token [-remove] <name>     a new SCIM token of the IdP (critical; shown one time), or -remove; the
+                                      SCIM URL is <edge>/scim/v2 (release 0.23)
   idp candidates <idp>                the values of give groups from without a group, the most users first
   idp memberships                     the proposals of the grant rules with approve, and the rejected ones
   idp membership approve|reject <login> <group>
@@ -285,6 +287,7 @@ func adminLeaves() []adminLeaf {
 		{path: "idp put", setup: idpAdmin, values: map[string][]string{"coupling": {"account", "session", "login-only"}}},
 		{path: "idp remove", setup: idpAdmin},
 		{path: "idp descriptor", setup: idpDescriptor},
+		{path: "idp scim-token", setup: idpScimToken},
 		{path: "idp candidates", setup: idpGroups},
 		{path: "idp memberships", setup: idpGroups},
 		{path: "idp membership approve", setup: idpGroups},

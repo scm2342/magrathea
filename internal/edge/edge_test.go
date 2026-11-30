@@ -2,6 +2,7 @@ package edge_test
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -220,5 +221,55 @@ func TestACMEConfig(t *testing.T) {
 	}
 	if a := c.TLS.ACME; a.Directory != edge.LetsEncrypt || a.HTTPListen != ":80" || c.Listen != ":443" {
 		t.Errorf("the defaults: %+v %s", a, c.Listen)
+	}
+}
+
+// TestScimRelay (release 0.23, plan 32 §13.1): a SCIM request without a known token gets 401 at the edge; with the
+// token of the bundle, the node gets it (all paths below the base, the token in the relay request).
+func TestScimRelay(t *testing.T) {
+	f := newFixture(t)
+	sum := sha256.Sum256([]byte("mgscim_good"))
+	if w := f.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", f.bundle(1, func(b *edgev1.Bundle) {
+		b.ScimTokenHashes = [][]byte{sum[:]}
+	}), f.node, "prod"); w.Code != http.StatusNoContent {
+		t.Fatal(w.Code)
+	}
+	scim := func(method, path, token string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(`{"active":false}`))
+		r.Host = "join.acme.org"
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		w := httptest.NewRecorder()
+		f.public.ServeHTTP(w, r)
+		return w
+	}
+	for _, tok := range []string{"", "mgscim_bad"} {
+		if w := scim(http.MethodGet, "/n/prod/scim/v2/Users", tok); w.Code != http.StatusUnauthorized {
+			t.Errorf("token %q: %d", tok, w.Code)
+		}
+	}
+	if w := scim(http.MethodGet, "/n/prod/scim/v2x/Users", "mgscim_good"); w.Code != http.StatusNotFound {
+		t.Errorf("a path that only starts with the base: %d", w.Code)
+	}
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- scim(http.MethodPatch, "/n/prod/scim/v2/Users/usr_1", "mgscim_good") }()
+	var req *edgev1.RelayRequest
+	for i := 0; i < 50 && req == nil; i++ {
+		w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/poll", nil, f.node, "prod")
+		resp := &edgev1.PollResponse{}
+		_ = proto.Unmarshal(w.Body.Bytes(), resp)
+		if len(resp.GetRequests()) > 0 {
+			req = resp.GetRequests()[0]
+		}
+	}
+	if req == nil || req.GetKind() != "scim" || req.GetMethod() != http.MethodPatch || req.GetBearer() != "mgscim_good" ||
+		req.GetPath() != "/n/prod/scim/v2/Users/usr_1" {
+		t.Fatalf("the polled request: %v", req)
+	}
+	ans, _ := proto.Marshal(&edgev1.RelayAnswer{Status: 200, ContentType: "application/scim+json", Body: []byte(`{}`)})
+	f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, f.node, "prod")
+	if w := <-done; w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/scim+json") {
+		t.Errorf("the answer: %d %s", w.Code, w.Header().Get("Content-Type"))
 	}
 }

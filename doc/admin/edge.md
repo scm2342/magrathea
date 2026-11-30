@@ -45,6 +45,7 @@ paths:                   # optional, with {network}
   oidc_callback: /n/{network}/oidc/callback
   backchannel_logout: /n/{network}/oidc/backchannel-logout
   access: /n/{network}/access
+  scim: /n/{network}/scim/v2   # the base: the edge relays all paths below it (release 0.23)
 limits:                  # for each network
   waiting: 100           # waiting requests
   body: 65536            # bytes
@@ -160,6 +161,7 @@ magrathea admin edge detach https://join.acme.org/n/prod
 | `/j`, `/n/<network>/j` | the static landing page of a join link (no script; the token stays in the fragment) |
 | `/.well-known/assetlinks.json` | Digital Asset Links of the Android app (from release 0.23; `[]` before) |
 | `/n/<network>/oidc/callback`, `…/oidc/backchannel-logout` | held until a server node of the network answers (the relay); HTTP 503 without an answer in 30 s |
+| `/n/<network>/scim/v2/…` | SCIM 2.0 (release 0.23): relayed only with a bearer token whose SHA-256 is in the bundle; else HTTP 401 at the edge ([SCIM](users.md#scim-release-023-in-development)) |
 | `/n/<network>/access` | reserved for a later release: in release 0.22 the access request (`join -request`) goes to the API of the server nodes of the descriptor, and the node answers this path with HTTP 404 |
 | `/edge/v1/<host>/<network>/bundle`, `…/poll`, `…/answer/<id>` | the relay API for the server nodes: each request signed with a node key (plans/16) |
 

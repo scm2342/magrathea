@@ -202,6 +202,22 @@ enroll corp                                      mode approval
   release: roles from claims (`give role:`) and dynamic groups (`group … = '…'`).
 - The web GUI: Advanced, "Identity rules".
 
+## SCIM (release 0.23, in development)
+
+SCIM 2.0 lets the IdP create, change and deactivate the OIDC users of the network, and send its groups (plan 32 §6,
+§13). It needs [an edge](edge.md): the IdP sends the SCIM requests to the edge, and the credential nodes poll them.
+
+```sh
+magrathea admin idp scim-token corp          # critical; shows the token one time, and the SCIM URL
+magrathea admin idp scim-token -remove corp
+```
+
+- The token is a bearer token for the IdP: give the token and the SCIM URL (`https://<edge>/n/<network>/scim/v2`)
+  to the SCIM application of the IdP. The state keeps only its SHA-256; the edge gets the hash and refuses other
+  tokens without a relay. A new token replaces the old one at once.
+- Step (a) of release 0.23 has the token and the relay only: the server node answers each SCIM request with HTTP
+  501. The resources (users, groups, the deactivation, the mass brake) follow in the next steps.
+
 ## Step-up policies
 
 A change of the risk class medium or higher needs a step-up: a login in the last 10 minutes (refer to

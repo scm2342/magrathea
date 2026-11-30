@@ -24,6 +24,9 @@ message Bundle {
   string display = 7; // the display name of the organization or network
   bytes assetlinks = 8; // /.well-known/assetlinks.json (release 0.23); empty: none
   string issuer_node_id = 9;
+  // The SHA-256 of the SCIM bearer tokens of the IdPs (release 0.23, plan 32 §13.1): the pre-filter of the edge; the
+  // node checks the token again.
+  repeated bytes scim_token_hashes = 10;
 }
 
 // RelayRequest is a request of a client to the edge that waits for an answer of a node.
@@ -37,6 +40,7 @@ message RelayRequest {
   bytes body = 7;
   string client_addr = 8;
   int64 received_ms = 9;
+  string bearer = 10; // the kind scim (release 0.23): the bearer token of the request
 }
 
 message PollResponse {

@@ -77,6 +77,8 @@ type PathConfig struct {
 	OidcCallback      string `yaml:"oidc_callback"`
 	BackchannelLogout string `yaml:"backchannel_logout"`
 	Access            string `yaml:"access"`
+	// Scim is the base of the SCIM 2.0 endpoints (release 0.23): the edge relays each path below it.
+	Scim string `yaml:"scim"`
 }
 
 // LimitConfig are the limits of each network (plan 32 §12.1).
@@ -194,7 +196,8 @@ func (c *Config) check() error {
 	def(&c.Paths.OidcCallback, "/n/{network}/oidc/callback")
 	def(&c.Paths.BackchannelLogout, "/n/{network}/oidc/backchannel-logout")
 	def(&c.Paths.Access, "/n/{network}/access")
-	for _, p := range []string{c.Paths.OidcCallback, c.Paths.BackchannelLogout, c.Paths.Access} {
+	def(&c.Paths.Scim, "/n/{network}/scim/v2")
+	for _, p := range []string{c.Paths.OidcCallback, c.Paths.BackchannelLogout, c.Paths.Access, c.Paths.Scim} {
 		if !strings.HasPrefix(p, "/") || strings.Count(p, "{network}") != 1 {
 			return fmt.Errorf("edge: the path %q: it starts with / and has {network} one time", p)
 		}
