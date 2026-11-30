@@ -137,8 +137,10 @@ in
             assert "state" in status and "alice" in status and "answered" in status, status
 
         with subtest("each query is in the audit log"):
-            laptop.wait_until_succeeds(as_alice("magrathea admin audit list -since 2h") + " | grep -q 'debug.query'",
-                                       timeout=90)
+            # The audit events come to the cluster asynchronously (ReplicateLogs): wait for all three queries (a race of
+            # the check of 2026-11-30 saw only two).
+            laptop.wait_until_succeeds(as_alice("magrathea admin audit list -since 2h") +
+                                       " | grep -c 'debug.query' | grep -qvE '^[0-2]$'", timeout=90)
             audit = alice("admin audit list -since 2h")
             show("audit", audit)
             assert audit.count("debug.query") >= 3, audit
