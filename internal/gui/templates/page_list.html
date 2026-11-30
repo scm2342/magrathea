@@ -38,6 +38,7 @@
     {{else}}<form method="post" action="{{base}}/users/{{.ID}}/disable"><button type="submit" class="danger">Disable</button></form>{{end}}
     <form method="post" action="{{base}}/users/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
     <form method="post" action="{{base}}/users/{{.ID}}/roles" class="panel">{{template "role-fields" .}}<button type="submit">Set the roles</button></form>
+    <form method="post" action="{{base}}/users/{{.ID}}/idp" class="inline"><label>IdP <input name="idp" value="{{index .Fields "idp"}}"></label><label>Account (the value of the key claim; both empty: none) <input name="key" value="{{index .Fields "idpkey"}}"></label><button type="submit">Set the IdP account</button></form>
   {{else if eq .Kind "route"}}
     <form method="post" action="{{base}}/routes" class="panel">
       <input type="hidden" name="name" value="{{index .Fields "name"}}">

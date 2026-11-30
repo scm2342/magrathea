@@ -173,7 +173,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.loading = false
 		m.merge(msg.s)
 		if m.needLogin() && m.login == nil && !m.skipped {
-			m.login = newLoginForm(m.data.who.GetLogin())
+			m.login = newLoginForm(m.data.who.GetLogin(), m.data.who.GetIdps())
 			return m, textinput.Blink
 		}
 		if !slices.Contains(m.tabs(), m.active) {
@@ -182,6 +182,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case loginDoneMsg:
 		return m.loginDone(msg)
+	case oidcBegunMsg:
+		return m.oidcBegun(msg)
 	case preparedMsg:
 		return m.prepared(msg)
 	case debugSetMsg:
@@ -249,7 +251,7 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.refresh()
 	case "L":
 		if m.data.who.GetHasCredentials() {
-			m.login, m.skipped = newLoginForm(m.data.who.GetLogin()), false
+			m.login, m.skipped = newLoginForm(m.data.who.GetLogin(), m.data.who.GetIdps()), false
 			return m, textinput.Blink
 		}
 	case "tab", "right", "l", "shift+tab", "left", "h":

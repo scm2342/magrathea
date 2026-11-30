@@ -39,14 +39,13 @@ var (
 		"unmanaged gate": "Advanced: Unmanaged devices", "unmanaged add": "Advanced: Unmanaged devices (-make-key: the CLI)",
 		"unmanaged renew": "Advanced: Unmanaged devices", "unmanaged issue": "Advanced: Unmanaged devices",
 		"setting list": "Settings", "setting set": "Settings", "setting clear": "Settings: Remove",
+		"user idp": "Users: Set the IdP account", "idp list": "Advanced: Identity providers",
+		"idp show": "Advanced: Identity providers (the redirect URI)", "idp put": "Advanced: Add or change an identity provider",
+		"idp remove": "Advanced: Identity providers, Remove",
 	}
 	cliOnly = map[string]string{
 		"node endpoints": "rare, and the overlap needs care (plan 29)",
 		"root set":       "the offline root key stays offline (plan 29)",
-		// Release 0.21 step (a): the GUI follows in the next commit.
-		"user idp": "0.21 (a): the GUI follows", "idp list": "0.21 (a): the GUI follows",
-		"idp show": "0.21 (a): the GUI follows", "idp put": "0.21 (a): the GUI follows",
-		"idp remove": "0.21 (a): the GUI follows",
 	}
 )
 

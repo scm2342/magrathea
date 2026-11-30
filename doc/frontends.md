@@ -106,8 +106,9 @@ It has the views and the actions of the TUI:
     new device replaces. After the review, the page shows the token as a QR code, as a join file and as text. The
     value stays on this device: when the token needs a second approval, "Changes" shows the join text after it
     (refer to [Devices](admin/devices.md#join-tokens)).
-  - **Users**: "Add a user" (login, display name, roles) and, under "Actions", "Set the roles", as `magrathea admin
-    user create` and `user roles` (refer to [Users](admin/users.md)). Then invite the user with a join token for
+  - **Users**: "Add a user" (login, display name, roles) and, under "Actions", "Set the roles" and (release 0.21)
+    "Set the IdP account", as `magrathea admin user create`, `user roles` and `user idp` (refer to
+    [Users](admin/users.md)). Then invite the user with a join token for
     the user.
   - **Settings**: the client settings of all layers; "Set a setting" (the layer, the profile, group or device, the
     priority of a group, the setting from the catalogue, the value, the override rule) and, under "Actions", change
@@ -126,7 +127,8 @@ It has the views and the actions of the TUI:
   unmanaged devices (the gate, add with the public key in PEM, renew, issue after an approval; the result has
   `host.crt`, `ca.crt` and `nebula.yml` to download; refer to [Unmanaged clients](admin/unmanaged-clients.md)), and
   from release 0.16.1 the backup (the recipients, and "Download a backup": an owner with a step-up) and a new CA of a
-  node that waits for the offline root (the CLI command). It is
+  node that waits for the offline root (the CLI command), and from release 0.21 the identity providers (OIDC; refer
+  to [Users](admin/users.md#identity-providers-oidc)). It is
   only ease of use: the server nodes check each change, as from the CLI. A change that needs the signature of the
   offline root (for example a new node in a network with an offline root) shows the command of the CLI with `-root-key`;
   the key file stays offline. Not in the GUI: the commands on a server node itself (`server init`, `prepare-join`,

@@ -54,6 +54,7 @@ type fake struct {
 	halted        bool // a staged rollout is halted
 	noCredentials bool // WhoAmI: the user has no credentials yet
 	creds         []admin.Credentials
+	idps          []*apiv1.Idp // release 0.21
 }
 
 func (f *fake) record(s string) {
@@ -81,6 +82,9 @@ func (f *fake) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
 	w := &apiv1.WhoAmIResponse{UserId: "usr_alice", Login: "alice", Roles: roles, HasCredentials: !f.noCredentials, NetworkName: "home",
 		AuthMethods: f.methods, StepUpCritical: f.stepUpPolicy, RecommendPasskeyStepUp: f.recommend,
 		StepUpEachChange: f.eachChange, RecommendEachChange: f.eachHint}
+	for _, i := range f.idps {
+		w.Idps = append(w.Idps, i.GetName())
+	}
 	if w.AuthMethods == nil {
 		w.AuthMethods = []string{"password", "recovery", "totp", "webauthn"}
 	}
@@ -1073,4 +1077,38 @@ func TestAccountNotes(t *testing.T) {
 	if b := e.req("GET", "/account", nil, nil).Body.String(); strings.Contains(b, "step-up-critical webauthn") {
 		t.Error("the recommendation for a viewer")
 	}
+}
+
+func (f *fake) BeginOidc(_ context.Context, req *apiv1.BeginOidcLoginRequest) (*apiv1.BeginOidcLoginResponse, error) {
+	f.record(fmt.Sprintf("begin oidc %s %s %d %v", req.GetIdp(), req.GetFlow(), req.GetPort(), req.GetStepUp()))
+	return &apiv1.BeginOidcLoginResponse{Challenge: &signv1.Signed{Body: []byte("challenge")},
+		AuthorizationUrl: "https://idp.example.com/auth?state=s1", ExpiresMs: f.now().Add(10 * time.Minute).UnixMilli()}, nil
+}
+
+func (f *fake) CompleteOidc(_ context.Context, req *apiv1.CompleteOidcLoginRequest) (bool, error) {
+	f.record("complete oidc " + string(req.GetChallenge().GetBody()) + " " + req.GetState() + " " + req.GetCode())
+	if req.GetState() != "s1" {
+		return false, connect.NewError(connect.CodeUnauthenticated, errors.New("OIDC login failed: the state"))
+	}
+	f.mu.Lock()
+	f.session = true
+	f.mu.Unlock()
+	return false, nil
+}
+
+func (f *fake) ListIdps(context.Context) ([]*apiv1.Idp, error) { return f.idps, nil }
+
+func (f *fake) PutIdpOp(_ context.Context, spec admin.IdpSpec) (*raftv1.PutIdp, error) {
+	op := &raftv1.PutIdp{Id: "idp_1", Name: spec.Name, Issuer: spec.Issuer, Coupling: spec.Coupling, InsecureHttp: spec.InsecureHTTP}
+	for _, c := range spec.Clients {
+		op.Clients = append(op.Clients, &raftv1.IdpClient{Kind: c.Kind, ClientId: c.ClientID, Auth: "none"})
+		if c.Secret != "" {
+			op.Clients[len(op.Clients)-1].Auth, op.Clients[len(op.Clients)-1].SealedSecret = "secret", []byte("sealed")
+		}
+	}
+	return op, nil
+}
+
+func (f *fake) LinkUserIdpOp(_ context.Context, login, idp, key string) (*raftv1.SetUserIdp, error) {
+	return &raftv1.SetUserIdp{UserId: "usr_" + login, IdpId: idp, IdpKey: key}, nil
 }

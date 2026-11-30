@@ -37,6 +37,7 @@ login alone, and a step-up. The password and TOTP stay as the fallback.</p>
     <div class="buttons"><button type="submit">Step-up</button>
     {{if .Passkeys}}<button type="button" class="secondary" data-passkey="step-up" data-next="/account">Use a passkey</button>{{end}}</div>
   </form>
+  {{range .Idps}}<p><a class="button secondary" href="{{base}}/login/oidc?idp={{.}}&amp;stepup=1&amp;next=/account">Step-up with {{.}}</a></p>{{end}}
 {{end}}
 <p id="passkey-status" role="status"></p>
 <h2>Other credentials</h2>

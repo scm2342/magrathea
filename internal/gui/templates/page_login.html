@@ -4,6 +4,7 @@
 <h1>Log in as {{.Login}}</h1>
 <p><button type="button" data-passkey="login" data-next="{{.Next}}">Log in with a passkey</button></p>
 <p id="passkey-status" role="status"></p>
+{{$next := .Next}}{{range .Idps}}<p><a class="button" href="{{base}}/login/oidc?idp={{.}}&amp;next={{$next}}">Log in with {{.}}</a></p>{{end}}
 <p class="dim">Or with the password and a TOTP code:</p>
 <form method="post" action="{{base}}/login" class="form">
   <input type="hidden" name="next" value="{{.Next}}">

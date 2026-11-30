@@ -48,6 +48,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	s.changeRoutes(mux)
 	s.networkRoutes(mux)
 	s.advancedRoutes(mux)
+	s.oidcRoutes(mux)
 }
 
 // lists is the data of the admin pages: the devices and the proposals always (for the badge), the rest for the
@@ -251,7 +252,7 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 			}
 			v.Rows = append(v.Rows, listRow{ID: u.GetId(), Cells: []string{u.GetLogin(), u.GetState(),
 				dash(strings.Join(u.GetRoles(), ", ")), u.GetDisplayName()}, Details: details(u), Kind: "user", State: u.GetState(),
-				Checks: checks})
+				Checks: checks, Fields: map[string]string{"idp": u.GetIdp(), "idpkey": u.GetIdpKey()}})
 		}
 	case "groups":
 		v.Columns, v.Empty = []string{"Name", "Members", "Description"}, "No groups."
@@ -547,6 +548,8 @@ func (s *Server) userAction(w http.ResponseWriter, r *http.Request) {
 		s.change(w, r, back, "Remove user "+u.GetLogin(), "The devices and the open tokens of the user are revoked, and "+
 			"the credentials deleted; this can not be rolled back. The login is free for a new user. A policy that "+
 			"names user:"+u.GetLogin()+" must change first.", admin.Op(&raftv1.RemoveUser{UserId: u.GetId()}))
+	case "idp":
+		s.userIdp(w, r, u)
 	case "roles":
 		roles := formRoles(r)
 		s.change(w, r, back, "Roles of "+u.GetLogin()+": "+dash(strings.Join(roles, ", ")),

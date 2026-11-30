@@ -613,7 +613,11 @@ func adminUserList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 				if u.GetRemovedMs() > 0 {
 					state = "removed " + time.UnixMilli(u.GetRemovedMs()).Local().Format(time.DateOnly) + " (" + u.GetId() + ")"
 				}
-				fmt.Fprintf(stdout, "%-20s %-10s %-30s %s\n", u.GetLogin(), state, roles, u.GetDisplayName())
+				idp := ""
+				if u.GetIdp() != "" {
+					idp = fmt.Sprintf(" (IdP %s: %s)", u.GetIdp(), textsafe.Clean(u.GetIdpKey()))
+				}
+				fmt.Fprintf(stdout, "%-20s %-10s %-30s %s%s\n", u.GetLogin(), state, roles, u.GetDisplayName(), idp)
 			}
 			return nil
 		}

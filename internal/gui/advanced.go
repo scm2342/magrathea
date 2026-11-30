@@ -66,7 +66,9 @@ type advancedView struct {
 	Restricted, PendingExpiry string // the lifecycle of new devices (release 0.17)
 	RestrictedForUsers        bool
 	Unmanaged                 []unmanagedRow
-	UnmanagedMax              string // the gate: off, or the maximum lifetime (30d)
+	UnmanagedMax              string       // the gate: off, or the maximum lifetime (30d)
+	Idps                      []*apiv1.Idp // the identity providers (release 0.21, plan 32)
+	Redirect                  string       // the redirect URI of the client browser
 }
 
 type unmanagedRow struct{ ID, Name, Owner, State, Lifetime string }
@@ -91,13 +93,16 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v := &advancedView{}
+	v := &advancedView{Redirect: admin.LoopbackRedirect}
 	var nodes *apiv1.ListNodesResponse
 	err := s.do(r, func(ctx context.Context) (err error) {
 		if nodes, err = s.b.Nodes(ctx); err != nil {
 			return err
 		}
 		if v.Features, err = s.b.Features(ctx); err != nil {
+			return err
+		}
+		if v.Idps, err = s.b.ListIdps(ctx); err != nil {
 			return err
 		}
 		ps, err := s.b.Profiles(ctx)

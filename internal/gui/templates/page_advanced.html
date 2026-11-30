@@ -66,6 +66,37 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
   <button type="submit">Review</button>
 </form>
 
+<h2>Identity providers (OIDC)</h2>
+<p class="dim">The users log in with an account of an IdP (release 0.21, plan 32); the roles come from Magrathea.
+Register the redirect URI <code>{{.Redirect}}</code> with any port (Keycloak: <code>http://127.0.0.1/*</code>) for the
+client browser. This device seals the secrets to the credential key. Users: "Set the IdP account".</p>
+{{if .Idps}}
+<table class="list"><thead><tr><th>Name</th><th>Issuer</th><th>Clients</th><th>Coupling</th><th>Users</th><th></th></tr></thead><tbody>
+{{range .Idps}}<tr><td>{{.Name}}</td><td>{{.Issuer}}{{if .InsecureHttp}} <span class="warn">(plain HTTP: only for tests)</span>{{end}}</td>
+<td>{{range .Clients}}{{.Kind}}: {{.ClientId}} ({{.Auth}}) {{end}}</td><td>{{.Coupling}}</td><td>{{.Users}}</td>
+<td class="actions"><details><summary>Actions</summary><div class="panel">
+<form method="post" action="{{base}}/advanced/idps/{{.Id}}/remove"><button type="submit" class="danger">Remove (only without users)</button></form>
+</div></details></td></tr>{{end}}
+</tbody></table>
+{{else}}<p class="dim">No identity provider.</p>{{end}}
+<details class="create"><summary>Add or change an identity provider</summary>
+<form method="post" action="{{base}}/advanced/idps" class="panel">
+  <label>Name (a DNS label; the name of an IdP that exists changes it) <input name="name" required></label>
+  <label>Issuer (https; empty for a change: the same) <input name="issuer"></label>
+  <label>Key claim (empty: sub, or the same) <input name="keyclaim"></label>
+  <label>Login claim (empty: preferred_username, or the same) <input name="loginclaim"></label>
+  <label>Coupling <select name="coupling"><option value="">(account, or the same)</option><option>account</option><option>session</option><option>login-only</option></select></label>
+  <p class="dim">The clients: with one client ID or more, these are all clients of the IdP; with none, the clients stay. An empty secret keeps the secret of the client.</p>
+  <label>Client ID browser (the login in the browser) <input name="browser"></label>
+  <label>Secret browser (a confidential client) <input type="password" name="browsersecret" autocomplete="off"></label>
+  <label>Client ID device (the device grant; empty: the browser client) <input name="device"></label>
+  <label>Secret device <input type="password" name="devicesecret" autocomplete="off"></label>
+  <label>Client ID web (the edge, from release 0.22) <input name="web"></label>
+  <label>Secret web <input type="password" name="websecret" autocomplete="off"></label>
+  <label><input type="checkbox" name="insecure" value="on"> Plain HTTP to the issuer (only for tests)</label>
+  <button type="submit">Review</button>
+</form></details>
+
 <h2>Versions and the feature gate</h2>
 {{range .Versions}}<p>{{.}}</p>{{end}}
 <p class="dim">A new function of the server nodes opens when all active server nodes report it; then it stays open (the

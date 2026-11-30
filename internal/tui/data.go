@@ -38,6 +38,9 @@ type Backend interface {
 	// Prepare asks the node for the review of the operations (PreviewChangeSet).
 	Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, Pending, error)
 	StepUp(ctx context.Context, password, totpCode string) error
+	// BeginOidc and CompleteOidc: the login and the step-up with an IdP, the device grant (release 0.21, plan 32).
+	BeginOidc(ctx context.Context, req *apiv1.BeginOidcLoginRequest) (*apiv1.BeginOidcLoginResponse, error)
+	CompleteOidc(ctx context.Context, req *apiv1.CompleteOidcLoginRequest) (bool, error)
 	// StepUpFor is a step-up for one change set (F31: the approval of an MCP proposal).
 	StepUpFor(ctx context.Context, changeSetHash []byte, password, totpCode string) error
 	// Decide approves or rejects a proposed change set (ApproveChangeSet).

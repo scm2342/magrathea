@@ -33,7 +33,7 @@ func qrLines(text string) ([]string, error) { return qrtext.Lines(text) }
 func (m *model) addDevice() tea.Cmd {
 	if !m.loggedIn() {
 		if m.data.who.GetHasCredentials() {
-			m.login, m.skipped = newLoginForm(m.data.who.GetLogin()), false
+			m.login, m.skipped = newLoginForm(m.data.who.GetLogin(), m.data.who.GetIdps()), false
 			m.notice = "\"Add device\" needs a login."
 		} else {
 			m.notice = "\"Add device\" needs credentials: magrathea credential setup"

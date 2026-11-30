@@ -203,6 +203,7 @@ type accountView struct {
 	Passkeys    []*apiv1.OwnCredential
 	Others      []*apiv1.OwnCredential
 	CanAdd      bool
+	Idps        []string // a step-up with an identity provider (release 0.21)
 }
 
 func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
@@ -234,6 +235,7 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	v.CanAdd = len(v.Passkeys) < 10
+	v.Idps = d.Who.GetIdps()
 	d.Page = v
 	s.pages.renderStatus(w, r, "account", d, http.StatusOK)
 }

@@ -280,11 +280,13 @@ type loginPage struct {
 	Login    string
 	Recovery bool
 	Next     string
+	Idps     []string // the identity providers (release 0.21)
 }
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 	d := s.base(r, "login", "Log in")
-	d.Page = &loginPage{Login: d.Who.GetLogin(), Recovery: r.URL.Query().Get("recovery") == "1", Next: safeNext(r.URL.Query().Get("next"))}
+	d.Page = &loginPage{Login: d.Who.GetLogin(), Recovery: r.URL.Query().Get("recovery") == "1", Next: safeNext(r.URL.Query().Get("next")),
+		Idps: d.Who.GetIdps()}
 	s.pages.renderStatus(w, r, "login", d, http.StatusOK)
 }
 
@@ -313,7 +315,7 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		d := s.base(r, "login", "Log in")
 		d.Error = "Login: " + err.Error()
-		d.Page = &loginPage{Login: d.Who.GetLogin(), Recovery: recovery, Next: next}
+		d.Page = &loginPage{Login: d.Who.GetLogin(), Recovery: recovery, Next: next, Idps: d.Who.GetIdps()}
 		s.pages.renderStatus(w, r, "login", d, http.StatusUnauthorized)
 		return
 	}

@@ -148,7 +148,7 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if r.forCS != nil || !r.noStep && m.needsStepUp(r.effects) {
-			r.stepUp = newLoginForm(m.data.who.GetLogin())
+			r.stepUp = newLoginForm(m.data.who.GetLogin(), m.data.who.GetIdps())
 			r.stepUp.stepUp = true
 			return m, textinput.Blink
 		}
@@ -198,7 +198,7 @@ func (m *model) updateStepUp(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if f.busy {
-		return m, nil
+		return m, f.stopOidc(k)
 	}
 	if k.String() == "esc" {
 		r.stepUp = nil
@@ -227,7 +227,7 @@ func (m *model) stepUpDone(msg stepUpDoneMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	f := r.stepUp
-	f.busy = false
+	f.busy, f.userCode, f.cancel = false, "", nil
 	if msg.err != nil {
 		f.err = msg.err.Error()
 		f.fields[1].SetValue("")

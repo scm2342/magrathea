@@ -209,6 +209,10 @@ type OidcOptions struct {
 	// Show shows the user code of the device grant; Device selects the device grant.
 	Device bool
 	Show   func(userCode, uri, uriComplete string)
+	// OnSuccess runs after the login in the handler of the redirect (the loopback flow), before the answer to the
+	// browser (the web GUI saves the session); Redirect, when set, is the page of the answer (a redirect).
+	OnSuccess func() error
+	Redirect  string
 }
 
 // LoginOidc logs in with the IdP: the loopback flow (a listener on 127.0.0.1 with a random port gets the redirect)
@@ -268,10 +272,19 @@ func (c *Client) LoginOidc(ctx context.Context, o OidcOptions) error {
 		q := r.URL.Query()
 		_, err := c.CompleteOidc(ctx, &apiv1.CompleteOidcLoginRequest{Challenge: begin.GetChallenge(), State: q.Get("state"),
 			Code: q.Get("code"), Error: q.Get("error")})
-		if err != nil {
-			fmt.Fprintf(w, "<p>Magrathea: the login failed: %s</p>", html.EscapeString(err.Error()))
-		} else {
+		if err == nil && o.OnSuccess != nil {
+			err = o.OnSuccess()
+		}
+		switch {
+		case err == nil && o.Redirect != "":
+			http.Redirect(w, r, o.Redirect, http.StatusSeeOther)
+		case err == nil:
 			fmt.Fprint(w, "<p>Magrathea: the login is complete. You can close this page.</p>")
+		default:
+			fmt.Fprintf(w, "<p>Magrathea: the login failed: %s</p>", html.EscapeString(err.Error()))
+			if o.Redirect != "" {
+				fmt.Fprintf(w, `<p><a href="%s">Back to Magrathea</a></p>`, html.EscapeString(o.Redirect))
+			}
 		}
 		done <- err
 	})}

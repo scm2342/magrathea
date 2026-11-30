@@ -118,6 +118,13 @@ type Backend interface {
 	RegisterPasskey(ctx context.Context, name string, challenge *signv1.Signed, response []byte) error
 	RemovePasskey(ctx context.Context, id string) error
 	OwnCredentials(ctx context.Context) ([]*apiv1.OwnCredential, error)
+
+	// OIDC (release 0.21, plan 32): the login, the identity providers, the IdP account of a user.
+	BeginOidc(ctx context.Context, req *apiv1.BeginOidcLoginRequest) (*apiv1.BeginOidcLoginResponse, error)
+	CompleteOidc(ctx context.Context, req *apiv1.CompleteOidcLoginRequest) (bool, error)
+	ListIdps(ctx context.Context) ([]*apiv1.Idp, error)
+	PutIdpOp(ctx context.Context, spec admin.IdpSpec) (*raftv1.PutIdp, error)
+	LinkUserIdpOp(ctx context.Context, login, idp, key string) (*raftv1.SetUserIdp, error)
 }
 
 // Asserted is an own change set whose approval gets a passkey assertion (admin.PreparedSubmit, F21).
@@ -182,6 +189,7 @@ type Server struct {
 	reviews      map[string]*review
 	pendingCreds map[string]*pendingCredentials // new TOTP secrets that wait for the code (release 0.16.1)
 	ceremonies   map[string]*ceremony           // the passkey ceremonies between begin and finish
+	oidc         *oidcPending                   // the OIDC login between the begin and the redirect (release 0.21)
 	lastAccess   atomic.Int64                   // unix ms of the last request
 
 	pages *pageSet
@@ -296,7 +304,14 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	mux.HandleFunc("POST /auth", s.auth)
 	mux.Handle("/", s.withCookie(s.routes()))
-	return s.checks(s.below(mux))
+	inner := s.below(mux)
+	return s.checks(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == admin.OidcCallbackPath && r.Method == http.MethodGet { // the redirect of the IdP (plan 32)
+			s.oidcCallback(w, r)
+			return
+		}
+		inner.ServeHTTP(w, r)
+	}))
 }
 
 // below serves the pages below the base (F40): the handlers see the paths without it, and a redirect to a path

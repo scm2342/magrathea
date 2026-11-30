@@ -5,9 +5,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,6 +52,28 @@ type fake struct {
 	exit      *localv1.LocalExit // the exit node of this device (plans/24); SetExit changes the selection
 	decided   []string           // "approve chg_A", "reject chg_A"
 	debug     *localv1.GetDebugResponse
+	polls     int    // CompleteOidc calls (release 0.21)
+	onPoll    func() // runs at each CompleteOidc
+}
+
+func (f *fake) BeginOidc(_ context.Context, req *apiv1.BeginOidcLoginRequest) (*apiv1.BeginOidcLoginResponse, error) {
+	f.calls = append(f.calls, fmt.Sprintf("begin oidc %s %s %v", req.GetIdp(), req.GetFlow(), req.GetStepUp()))
+	return &apiv1.BeginOidcLoginResponse{Challenge: &signv1.Signed{}, UserCode: "WDJB-MJHT",
+		VerificationUri: "https://idp.example.com/device", IntervalMs: 10, ExpiresMs: time.Now().Add(time.Minute).UnixMilli()}, nil
+}
+
+func (f *fake) CompleteOidc(context.Context, *apiv1.CompleteOidcLoginRequest) (bool, error) {
+	f.polls++
+	if f.onPoll != nil {
+		f.onPoll()
+	}
+	if f.polls == 1 {
+		return true, nil
+	}
+	f.logins++
+	f.session = &signv1.Session{UserId: f.who.GetUserId(), ExpiresMs: now.Add(12 * time.Hour).UnixMilli(),
+		StepUpUntilMs: now.Add(10 * time.Minute).UnixMilli(), Auth: []string{"oidc:corp"}}
+	return false, nil
 }
 
 func (f *fake) LocalDebug(context.Context) (*localv1.GetDebugResponse, error) {
@@ -276,7 +300,7 @@ func runCmd(cmd tea.Cmd) []tea.Msg {
 				out = append(out, runCmd(c)...)
 			}
 			return out
-		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg, editorDoneMsg, debugSetMsg:
+		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg, editorDoneMsg, debugSetMsg, oidcBegunMsg:
 			return []tea.Msg{msg}
 		}
 	case <-time.After(200 * time.Millisecond): // a timer (cursor blink)
@@ -835,7 +859,7 @@ func TestDebugMode(t *testing.T) {
 // TestLoginEcho: the TOTP code is visible in the login form (valid once, for 30 s); the password and a recovery
 // code are not.
 func TestLoginEcho(t *testing.T) {
-	f := newLoginForm("alice")
+	f := newLoginForm("alice", nil)
 	if f.fields[0].EchoMode != textinput.EchoPassword || f.fields[1].EchoMode != textinput.EchoNormal {
 		t.Errorf("echo: password %v, code %v", f.fields[0].EchoMode, f.fields[1].EchoMode)
 	}
@@ -914,4 +938,29 @@ func TestPasskeyOnlyCritical(t *testing.T) {
 	if f.submits != 0 || f.stepUps != 0 {
 		t.Fatalf("%d submits, %d step-ups", f.submits, f.stepUps)
 	}
+}
+
+// TestOidcDeviceLogin (release 0.21, plan 32): the login form offers the IdPs; ctrl+o begins the device grant, the
+// form shows the user code and polls until the IdP confirms it.
+func TestOidcDeviceLogin(t *testing.T) {
+	f := adminFake(t)
+	f.who.Idps = []string{"corp", "lab"}
+	m := start(t, f)
+	wantScreen(t, m, "Log in as bob", "ctrl+o: log in with corp", "ctrl+n: the next IdP")
+	run(t, m, tea.KeyMsg{Type: tea.KeyCtrlN})
+	wantScreen(t, m, "ctrl+o: log in with lab")
+	var shown string
+	f.onPoll = func() {
+		if shown == "" {
+			shown = screen(m)
+		}
+	}
+	run(t, m, tea.KeyMsg{Type: tea.KeyCtrlO})
+	if !strings.Contains(shown, "Open https://idp.example.com/device in a browser and type the code WDJB-MJHT") {
+		t.Errorf("the screen during the device grant:\n%s", shown)
+	}
+	if f.logins != 1 || f.polls != 2 || !slices.Contains(f.calls, "begin oidc lab device false") {
+		t.Fatalf("logins %d, polls %d, calls %v", f.logins, f.polls, f.calls)
+	}
+	wantScreen(t, m, "bob (admin)")
 }

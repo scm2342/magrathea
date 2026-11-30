@@ -96,6 +96,8 @@ magrathea admin idp remove corp          # only without users
   linked user; the review warns.
 - **At Keycloak**: a public client with the standard flow and the device grant ("OAuth 2.0 Device Authorization
   Grant"), PKCE S256, the redirect URI `http://127.0.0.1/*`.
+- The web GUI: Advanced, "Identity providers (OIDC)" (the list, add or change, remove), and Users, "Set the IdP
+  account". `magrathea admin user list` shows the account of each user.
 - In this step of release 0.21, only a user that exists and that has the account can log in. The first login of a
   new user (the enrollment with OIDC) follows in the next step. The test with a real Keycloak follows in the VM test
   of release 0.21; the unit tests use an IdP of the tests.

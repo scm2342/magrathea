@@ -1,0 +1,102 @@
+package gui
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+)
+
+// TestOidcLoginGUI (release 0.21, plan 32 §11.1): the login page links each IdP; the begin sends the browser to the
+// IdP with the port of the GUI; the redirect to 127.0.0.1/oidc/callback (outside the base, without the cookie)
+// completes the one pending login and goes back to the page on localhost; a second redirect finds no login.
+func TestOidcLoginGUI(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.idps = []*apiv1.Idp{{Id: "idp_1", Name: "corp", Issuer: "https://idp.example.com", Coupling: "account"}}
+	body := e.req("GET", "/login?next=/policy", nil, nil).Body.String()
+	if !strings.Contains(body, `/login/oidc?idp=corp&amp;next=%2fpolicy`) {
+		t.Fatalf("the login page has no link for the IdP: %s", body)
+	}
+	w := e.req("GET", "/login/oidc?idp=corp&next=/policy", nil, nil)
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "https://idp.example.com/auth?state=s1" {
+		t.Fatalf("begin: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	if !e.f.called("begin oidc corp loopback " + strings.TrimPrefix(e.host, "localhost:") + " false") {
+		t.Errorf("begin: %v", e.f.calls)
+	}
+	callback := func(state string) *http.Response {
+		r := strings.NewReader("")
+		req, _ := http.NewRequest("GET", "/oidc/callback?state="+state+"&code=c1", r)
+		req.Host = strings.Replace(e.host, "localhost", "127.0.0.1", 1) // no cookie: another host
+		rec := httptest.NewRecorder()
+		e.h.ServeHTTP(rec, req)
+		return rec.Result()
+	}
+	resp := callback("s1")
+	loc, _ := url.Parse(resp.Header.Get("Location"))
+	if resp.StatusCode != http.StatusSeeOther || loc.Host != e.host || loc.Path != e.s.prefix+"policy" ||
+		loc.Query().Get("notice") != "Logged in." || !e.f.called("complete oidc challenge s1 c1") {
+		t.Fatalf("callback: %d %s %v", resp.StatusCode, loc, e.f.calls)
+	}
+	resp = callback("s1")
+	if loc, _ := url.Parse(resp.Header.Get("Location")); !strings.Contains(loc.Query().Get("notice"), "No OIDC login waits") {
+		t.Errorf("a second redirect: %s", loc)
+	}
+	// A wrong state goes back to the login page with the error.
+	e.req("GET", "/login/oidc?idp=corp&next=/policy", nil, nil)
+	resp = callback("evil")
+	if loc, _ := url.Parse(resp.Header.Get("Location")); loc.Path != e.s.prefix+"login" ||
+		!strings.Contains(loc.Query().Get("notice"), "the state") {
+		t.Errorf("a wrong state: %s", loc)
+	}
+	// The step-up on the page Account.
+	e.f.session = true
+	if body := e.req("GET", "/account", nil, nil).Body.String(); !strings.Contains(body, "/login/oidc?idp=corp&amp;stepup=1&amp;next=/account") {
+		t.Errorf("the account page has no step-up with the IdP")
+	}
+	e.req("GET", "/login/oidc?idp=corp&stepup=1&next=/account", nil, nil)
+	if !e.f.called("begin oidc corp loopback " + strings.TrimPrefix(e.host, "localhost:") + " true") {
+		t.Errorf("step-up: %v", e.f.calls)
+	}
+}
+
+// TestIdpAdminGUI: Advanced lists the IdPs and makes PutIdp and RemoveIdp; Users sets the IdP account.
+func TestIdpAdminGUI(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.idps = []*apiv1.Idp{{Id: "idp_1", Name: "corp", Issuer: "https://idp.example.com", Coupling: "account", Users: 2,
+		Clients: []*apiv1.IdpClientInfo{{Kind: "browser", ClientId: "mg-native", Auth: "none"}}}}
+	body := e.req("GET", "/advanced", nil, nil).Body.String()
+	for _, want := range []string{"Identity providers (OIDC)", "http://127.0.0.1/oidc/callback", "browser: mg-native (none)",
+		"/advanced/idps/idp_1/remove"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the advanced page has no %q", want)
+		}
+	}
+	e.apply(e.req("POST", "/advanced/idps", url.Values{"name": {"corp"}, "issuer": {"https://idp.example.com"},
+		"browser": {"mg-native"}, "web": {"mg-web"}, "websecret": {"s3cret"}}, nil))
+	op := e.f.lastOp().GetPutIdp()
+	if op.GetName() != "corp" || len(op.GetClients()) != 2 || op.GetClients()[1].GetAuth() != "secret" {
+		t.Errorf("PutIdp: %v", op)
+	}
+	if w := e.req("POST", "/advanced/idps", url.Values{"name": {"x"}, "devicesecret": {"s"}}, nil); !strings.Contains(
+		w.Header().Get("Location"), "needs+its+client+ID") && !strings.Contains(w.Header().Get("Location"), "needs%20its%20client%20ID") {
+		t.Errorf("a secret without a client: %s", w.Header().Get("Location"))
+	}
+	e.apply(e.req("POST", "/advanced/idps/idp_1/remove", url.Values{}, nil))
+	if e.f.lastOp().GetRemoveIdp().GetId() != "idp_1" {
+		t.Errorf("RemoveIdp: %v", e.f.lastOp())
+	}
+	if body := e.req("GET", "/users", nil, nil).Body.String(); !strings.Contains(body, "/users/usr_bob/idp") {
+		t.Error("the users page has no form for the IdP account")
+	}
+	e.apply(e.req("POST", "/users/usr_bob/idp", url.Values{"idp": {"corp"}, "key": {"sub-bob"}}, nil))
+	if o := e.f.lastOp().GetSetUserIdp(); o.GetUserId() != "usr_bob" || o.GetIdpKey() != "sub-bob" {
+		t.Errorf("SetUserIdp: %v", e.f.lastOp())
+	}
+}

@@ -157,6 +157,8 @@ message User {
   repeated string roles = 4;
   string state = 5;
   int64 removed_ms = 6; // release 0.17 (question 176): a tombstone; login is the old login
+  string idp = 7; // release 0.21 (plan 32): the name of the IdP of the account of the user, or empty
+  string idp_key = 8; // the value of the key claim of the account
 }
 
 message ListUsersRequest {

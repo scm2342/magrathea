@@ -914,6 +914,8 @@ type User struct {
 	Roles         []string               `protobuf:"bytes,4,rep,name=roles,proto3" json:"roles,omitempty"`
 	State         string                 `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`
 	RemovedMs     int64                  `protobuf:"varint,6,opt,name=removed_ms,json=removedMs,proto3" json:"removed_ms,omitempty"` // release 0.17 (question 176): a tombstone; login is the old login
+	Idp           string                 `protobuf:"bytes,7,opt,name=idp,proto3" json:"idp,omitempty"`                               // release 0.21 (plan 32): the name of the IdP of the account of the user, or empty
+	IdpKey        string                 `protobuf:"bytes,8,opt,name=idp_key,json=idpKey,proto3" json:"idp_key,omitempty"`           // the value of the key claim of the account
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -988,6 +990,20 @@ func (x *User) GetRemovedMs() int64 {
 		return x.RemovedMs
 	}
 	return 0
+}
+
+func (x *User) GetIdp() string {
+	if x != nil {
+		return x.Idp
+	}
+	return ""
+}
+
+func (x *User) GetIdpKey() string {
+	if x != nil {
+		return x.IdpKey
+	}
+	return ""
 }
 
 type ListUsersRequest struct {
@@ -4744,7 +4760,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\rinclude_nodes\x18\x05 \x01(\bR\fincludeNodes\"q\n" +
 	"\x13ListDevicesResponse\x122\n" +
 	"\adevices\x18\x01 \x03(\v2\x18.magrathea.api.v1.DeviceR\adevices\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x9a\x01\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xc5\x01\n" +
 	"\x04User\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12!\n" +
@@ -4752,7 +4768,9 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x05roles\x18\x04 \x03(\tR\x05roles\x12\x14\n" +
 	"\x05state\x18\x05 \x01(\tR\x05state\x12\x1d\n" +
 	"\n" +
-	"removed_ms\x18\x06 \x01(\x03R\tremovedMs\"w\n" +
+	"removed_ms\x18\x06 \x01(\x03R\tremovedMs\x12\x10\n" +
+	"\x03idp\x18\a \x01(\tR\x03idp\x12\x17\n" +
+	"\aidp_key\x18\b \x01(\tR\x06idpKey\"w\n" +
 	"\x10ListUsersRequest\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\x01 \x01(\tR\tpageToken\x12\x1b\n" +

@@ -2,9 +2,12 @@ package tui
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 )
 
 // loginForm asks for the password and the TOTP code (or a recovery code). The input is not visible.
@@ -16,10 +19,16 @@ type loginForm struct {
 	stepUp   bool // the step-up of the session: password and TOTP code, no recovery code
 	busy     bool
 	err      string
+	// OIDC (release 0.21, plan 32): the identity providers, the selected one, and the device grant that runs.
+	idps     []string
+	idp      int
+	userCode string
+	verify   string
+	cancel   context.CancelFunc
 }
 
-func newLoginForm(login string) *loginForm {
-	f := &loginForm{login: login}
+func newLoginForm(login string, idps []string) *loginForm {
+	f := &loginForm{login: login, idps: idps}
 	for i := range f.fields {
 		t := textinput.New()
 		t.EchoMode = textinput.EchoPassword
@@ -52,7 +61,17 @@ func (f *loginForm) view() []string {
 		"  " + pad(f.codeLabel()+":", 15) + f.fields[1].View(),
 		"",
 	}
+	if len(f.idps) > 0 && f.userCode == "" {
+		line := "  ctrl+o: log in with " + f.idps[f.idp] + " (a code to type in a browser on any device)"
+		if len(f.idps) > 1 {
+			line += " · ctrl+n: the next IdP"
+		}
+		out = append(out, stDim.Render(line))
+	}
 	switch {
+	case f.userCode != "":
+		out = append(out, "  Open "+f.verify+" in a browser and type the code "+stTitle.Render(f.userCode),
+			stDim.Render("  Type the code only for a login that you started here. Waiting for the IdP … (esc: stop)"))
 	case f.busy:
 		out = append(out, stDim.Render("  logging in …"))
 	case f.err != "":
@@ -77,7 +96,7 @@ func (m *model) updateLogin(msg tea.Msg) (tea.Model, tea.Cmd) {
 	f := m.login
 	if k, ok := msg.(tea.KeyMsg); ok {
 		if f.busy {
-			return m, nil
+			return m, f.stopOidc(k)
 		}
 		switch {
 		case k.String() == "esc":
@@ -115,7 +134,7 @@ func (m *model) loginDone(msg loginDoneMsg) (tea.Model, tea.Cmd) {
 	if f == nil {
 		return m, nil
 	}
-	f.busy = false
+	f.busy, f.userCode, f.cancel = false, "", nil
 	if msg.err != nil {
 		f.err = msg.err.Error()
 		f.fields[1].SetValue("")
@@ -125,9 +144,97 @@ func (m *model) loginDone(msg loginDoneMsg) (tea.Model, tea.Cmd) {
 	return m, m.refresh()
 }
 
+// stopOidc stops a device grant that runs (esc).
+func (f *loginForm) stopOidc(k tea.KeyMsg) tea.Cmd {
+	if k.String() == "esc" && f.cancel != nil {
+		f.cancel()
+	}
+	return nil
+}
+
+// oidcBegunMsg is the answer of BeginOidcLogin (the device grant).
+type oidcBegunMsg struct {
+	f     *loginForm
+	begin *apiv1.BeginOidcLoginResponse
+	err   error
+}
+
+// startOidc begins the device grant with the selected IdP; a step-up is for the change set forCS (or none).
+func (m *model) startOidc(f *loginForm, forCS []byte) tea.Cmd {
+	f.busy, f.err = true, ""
+	ctx, cancel := context.WithTimeout(m.ctx, 11*time.Minute)
+	f.cancel = cancel
+	b, timeout := m.b, m.o.Timeout
+	req := &apiv1.BeginOidcLoginRequest{Idp: f.idps[f.idp], Flow: "device", StepUp: f.stepUp, ChangeSetHash: forCS}
+	return func() tea.Msg {
+		c, stop := context.WithTimeout(ctx, timeout)
+		defer stop()
+		begin, err := b.BeginOidc(c, req)
+		return oidcBegunMsg{f: f, begin: begin, err: err}
+	}
+}
+
+// oidcBegun shows the user code and polls until the user confirmed it at the IdP.
+func (m *model) oidcBegun(msg oidcBegunMsg) (tea.Model, tea.Cmd) {
+	f := msg.f
+	done := func(err error) tea.Msg {
+		if f.stepUp {
+			return stepUpDoneMsg{err}
+		}
+		return loginDoneMsg{err}
+	}
+	if msg.err != nil {
+		f.cancel()
+		f.cancel = nil
+		return m, func() tea.Msg { return done(msg.err) }
+	}
+	f.userCode, f.verify = msg.begin.GetUserCode(), msg.begin.GetVerificationUri()
+	b, onLogin, cancel := m.b, m.o.OnLogin, f.cancel
+	ctx := m.ctx
+	begin := msg.begin
+	return m, func() tea.Msg {
+		defer cancel()
+		interval := time.Duration(max(begin.GetIntervalMs(), 10)) * time.Millisecond // the node gives 5 s without a value
+		for {
+			select {
+			case <-ctx.Done():
+				return done(ctx.Err())
+			case <-time.After(interval):
+			}
+			if time.Now().UnixMilli() > begin.GetExpiresMs() {
+				return done(errors.New("the code expired: start again"))
+			}
+			pending, err := b.CompleteOidc(ctx, &apiv1.CompleteOidcLoginRequest{Challenge: begin.GetChallenge()})
+			if err != nil {
+				return done(err)
+			}
+			if !pending {
+				if onLogin != nil {
+					err = onLogin()
+				}
+				return done(err)
+			}
+		}
+	}
+}
+
 // formKey handles the keys of a login or step-up form, except esc and the submit.
 func (m *model) formKey(f *loginForm, k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch k.String() {
+	case "ctrl+o":
+		if len(f.idps) == 0 {
+			return m, nil
+		}
+		var forCS []byte
+		if f.stepUp && m.rev != nil {
+			forCS = m.rev.forCS
+		}
+		return m, m.startOidc(f, forCS)
+	case "ctrl+n":
+		if len(f.idps) > 1 {
+			f.idp = (f.idp + 1) % len(f.idps)
+		}
+		return m, nil
 	case "ctrl+r":
 		if !f.stepUp {
 			f.recovery = !f.recovery

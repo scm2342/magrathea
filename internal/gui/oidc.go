@@ -1,0 +1,177 @@
+package gui
+
+// The login with OIDC and the identity providers (release 0.21, plan 32 §11.1). The IdP redirects the browser to
+// http://127.0.0.1:<port of the GUI>/oidc/callback: outside the base and without the cookie (the cookie is for
+// localhost). The GUI keeps the one pending login in memory; the node checks the state.
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/admin"
+)
+
+type oidcPending struct {
+	challenge *signv1.Signed
+	next      string
+	expires   time.Time
+}
+
+func (s *Server) oidcRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /login/oidc", s.oidcBegin)
+	mux.HandleFunc("POST /advanced/idps", s.idpPut)
+	mux.HandleFunc("POST /advanced/idps/{id}/remove", s.idpRemove)
+}
+
+// oidcBegin begins a login (or a step-up, stepup=1) with the IdP and sends the browser to it. A GET: a form POST
+// can not redirect to another site (the CSP form-action).
+func (s *Server) oidcBegin(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	next, idp, stepUp := safeNext(q.Get("next")), q.Get("idp"), q.Get("stepup") == "1"
+	back := "/login?next=" + urlQuery(next)
+	if stepUp {
+		back = next
+	}
+	s.mu.Lock()
+	port := s.port
+	s.mu.Unlock()
+	var begin *apiv1.BeginOidcLoginResponse
+	err := s.do(r, func(ctx context.Context) (err error) {
+		begin, err = s.b.BeginOidc(ctx, &apiv1.BeginOidcLoginRequest{Idp: idp, Flow: "loopback", Port: uint32(port),
+			StepUp: stepUp})
+		return err
+	})
+	if err != nil {
+		redirect(w, r, back, "Login with "+idp+": "+err.Error())
+		return
+	}
+	s.mu.Lock()
+	s.oidc = &oidcPending{challenge: begin.GetChallenge(), next: next, expires: time.UnixMilli(begin.GetExpiresMs())}
+	s.mu.Unlock()
+	http.Redirect(w, r, begin.GetAuthorizationUrl(), http.StatusSeeOther)
+}
+
+// pageURL is the absolute URL of a page (with the host localhost of the cookie) and a notice.
+func (s *Server) pageURL(path, notice string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u := fmt.Sprintf("http://localhost:%d%s%s", s.port, s.prefix, strings.TrimPrefix(path, "/"))
+	if notice != "" {
+		sep := "?"
+		if strings.Contains(u, "?") {
+			sep = "&"
+		}
+		u += sep + "notice=" + url.QueryEscape(notice)
+	}
+	return u
+}
+
+// oidcCallback completes the pending login with the redirect of the IdP.
+func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	p := s.oidc
+	s.oidc = nil
+	s.mu.Unlock()
+	if p == nil || s.o.Now().After(p.expires) {
+		http.Redirect(w, r, s.pageURL("/login", "No OIDC login waits: start again."), http.StatusSeeOther)
+		return
+	}
+	q := r.URL.Query()
+	err := s.do(r, func(ctx context.Context) error {
+		_, err := s.b.CompleteOidc(ctx, &apiv1.CompleteOidcLoginRequest{Challenge: p.challenge, State: q.Get("state"),
+			Code: q.Get("code"), Error: q.Get("error")})
+		if err == nil && s.o.OnLogin != nil {
+			err = s.o.OnLogin()
+		}
+		return err
+	})
+	if err != nil {
+		http.Redirect(w, r, s.pageURL("/login?next="+url.QueryEscape(p.next), "Login: "+err.Error()), http.StatusSeeOther)
+		return
+	}
+	next := p.next
+	if s.o.LoginOnly {
+		next = "/done"
+	}
+	http.Redirect(w, r, s.pageURL(next, "Logged in."), http.StatusSeeOther)
+}
+
+// idpPut adds or changes an IdP (as admin idp put; critical). The secrets are sealed on this device.
+func (s *Server) idpPut(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	f := r.PostFormValue
+	spec := admin.IdpSpec{Name: strings.TrimSpace(f("name")), Issuer: strings.TrimSpace(f("issuer")),
+		KeyClaim: strings.TrimSpace(f("keyclaim")), LoginClaim: strings.TrimSpace(f("loginclaim")), Coupling: f("coupling"),
+		InsecureHTTP: f("insecure") == "on"}
+	for _, k := range []string{"browser", "device", "web"} {
+		if id := strings.TrimSpace(f(k)); id != "" {
+			spec.Clients = append(spec.Clients, admin.IdpClientSpec{Kind: k, ClientID: id, Secret: f(k + "secret")})
+		} else if f(k+"secret") != "" {
+			redirect(w, r, back, "The secret of the client "+k+" needs its client ID; nothing changed.")
+			return
+		}
+	}
+	var op *raftv1.PutIdp
+	err := s.do(r, func(ctx context.Context) (err error) { op, err = s.b.PutIdpOp(ctx, spec); return err })
+	if err == nil && op.GetIssuer() == "" {
+		err = fmt.Errorf("a new IdP needs the issuer")
+	}
+	if err != nil {
+		redirect(w, r, back, "Identity provider: "+err.Error())
+		return
+	}
+	note := "The linked accounts of the IdP can log in as their users (critical). Register the redirect URI " +
+		admin.LoopbackRedirect + " (any port) for the client browser at the IdP."
+	if op.GetInsecureHttp() {
+		note += " Plain HTTP: an attacker on the path can log in as each linked user; only for tests."
+	}
+	s.change(w, r, back, "The identity provider "+op.GetName()+" ("+op.GetIssuer()+")", note, admin.Op(op))
+}
+
+func (s *Server) idpRemove(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	var list []*apiv1.Idp
+	if err := s.do(r, func(ctx context.Context) (err error) { list, err = s.b.ListIdps(ctx); return err }); err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	for _, i := range list {
+		if i.GetId() == r.PathValue("id") {
+			s.change(w, r, back, "Remove the identity provider "+i.GetName(), "Only an IdP without users can go.",
+				admin.RemoveIdpOp(i.GetId()))
+			return
+		}
+	}
+	redirect(w, r, back, "No identity provider "+r.PathValue("id")+".")
+}
+
+// userIdp sets the IdP account of a user (as admin user idp; critical).
+func (s *Server) userIdp(w http.ResponseWriter, r *http.Request, u *apiv1.User) {
+	const back = "/users"
+	idp, key := strings.TrimSpace(r.PostFormValue("idp")), strings.TrimSpace(r.PostFormValue("key"))
+	if (idp == "") != (key == "") {
+		redirect(w, r, back, "Give the IdP and the account, or neither (no account); nothing changed.")
+		return
+	}
+	var op *raftv1.SetUserIdp
+	if err := s.do(r, func(ctx context.Context) (err error) {
+		op, err = s.b.LinkUserIdpOp(ctx, u.GetLogin(), idp, key)
+		return err
+	}); err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	title := "No IdP account for " + u.GetLogin()
+	if idp != "" {
+		title = fmt.Sprintf("The account %q of the IdP %s for %s", key, idp, u.GetLogin())
+	}
+	s.change(w, r, back, title, "The account of the IdP can log in as the user, with the roles of the user (critical).",
+		admin.Op(op))
+}
