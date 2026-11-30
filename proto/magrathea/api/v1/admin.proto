@@ -57,6 +57,26 @@ service AdminService {
   rpc ListEdges(ListEdgesRequest) returns (ListEdgesResponse);
   // The open and the decided access requests (release 0.22, plan 32 §5.2), and the setting request_access.
   rpc ListAccessRequests(ListAccessRequestsRequest) returns (ListAccessRequestsResponse);
+  // The SCIM state of an IdP (release 0.23, plan 32 §13.1): the token, the deactivations that the mass brake holds.
+  rpc GetScimState(GetScimStateRequest) returns (GetScimStateResponse);
+}
+
+message GetScimStateRequest {
+  string idp = 1; // the name of the IdP
+}
+
+message ScimHeldUser {
+  string user_id = 1;
+  string login = 2;
+  int64 held_ms = 3;
+}
+
+message GetScimStateResponse {
+  bool token = 1; // the IdP has a SCIM token
+  int64 token_created_ms = 2;
+  uint32 users = 3; // the SCIM users of the IdP
+  uint32 groups = 4; // the SCIM groups of the IdP
+  repeated ScimHeldUser held = 5;
 }
 
 message ListAccessRequestsRequest {}

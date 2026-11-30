@@ -965,6 +965,24 @@ var stateMigrations = []Migration{
 			expires_ms INTEGER NOT NULL
 		) STRICT`,
 	)},
+	// Release 0.23 (plan 32 §13.1): the mass brake of SCIM and the mark approve of an IdP-managed group.
+	{Version: 49, Name: "scim mass brake", Up: execAll(
+		`ALTER TABLE idps ADD COLUMN scim_mass_percent INTEGER NOT NULL DEFAULT 10`,
+		`ALTER TABLE idps ADD COLUMN scim_mass_min INTEGER NOT NULL DEFAULT 20`,
+		`ALTER TABLE idps ADD COLUMN scim_mass_window_ms INTEGER NOT NULL DEFAULT 3600000`,
+		`ALTER TABLE groups ADD COLUMN idp_approve INTEGER NOT NULL DEFAULT 0 CHECK (idp_approve IN (0, 1))`,
+		`CREATE TABLE scim_deactivations (
+			idp_id  TEXT NOT NULL REFERENCES idps (id) ON DELETE CASCADE,
+			user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+			at_ms   INTEGER NOT NULL
+		) STRICT`,
+		`CREATE INDEX scim_deactivations_at ON scim_deactivations (idp_id, at_ms)`,
+		`CREATE TABLE scim_held (
+			user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+			idp_id  TEXT NOT NULL REFERENCES idps (id) ON DELETE CASCADE,
+			held_ms INTEGER NOT NULL
+		) STRICT`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

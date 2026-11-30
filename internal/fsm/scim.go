@@ -179,7 +179,7 @@ func scimUser(ctx context.Context, a *apply, networkID, idpID string, u *raftv1.
 			return err
 		}
 		if !active {
-			return lapseUser(ctx, a, u.GetUserId(), "scim", now)
+			return scimDeactivate(ctx, a, idpID, u.GetUserId(), now)
 		}
 		return nil
 	}
@@ -221,9 +221,71 @@ func scimUser(ctx context.Context, a *apply, networkID, idpID string, u *raftv1.
 		return err
 	}
 	if !u.GetActive() {
-		return lapseUser(ctx, a, u.GetUserId(), "scim", now) // plan 32 §2.4: a login does not resume it
+		return scimDeactivate(ctx, a, idpID, u.GetUserId(), now) // plan 32 §2.4: a login does not resume it
 	}
-	return nil // active again: the next login resumes the lapse scim (recordIdpLogin)
+	// Active again: a held deactivation goes; the next login resumes the lapse scim (recordIdpLogin).
+	_, err = a.tx.ExecContext(ctx, `DELETE FROM scim_held WHERE user_id = ?`, u.GetUserId())
+	return err
+}
+
+// scimDeactivate lapses a user that SCIM deactivated, or holds the deactivation (the mass brake, question 192): more
+// deactivations in the window than the larger of the percent of the users of the IdP and the minimum.
+func scimDeactivate(ctx context.Context, a *apply, idpID, userID string, now int64) error {
+	s, err := LoadIdpSettings(ctx, a.tx, idpID)
+	if err != nil {
+		return err
+	}
+	if _, err := a.tx.ExecContext(ctx, `DELETE FROM scim_deactivations WHERE idp_id = ? AND at_ms <= ?`, idpID,
+		now-s.GetScimMassWindowMs()); err != nil {
+		return err
+	}
+	var done, users int64
+	if err := a.tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM scim_deactivations WHERE idp_id = ?1),
+		(SELECT count(*) FROM users WHERE idp_id = ?1 AND kind = 'oidc' AND deleted_ms IS NULL)`, idpID).
+		Scan(&done, &users); err != nil {
+		return err
+	}
+	if done >= max(int64(s.GetScimMassMin()), users*int64(s.GetScimMassPercent())/100) {
+		_, err := a.tx.ExecContext(ctx, `INSERT OR REPLACE INTO scim_held VALUES (?, ?, ?)`, userID, idpID, now)
+		return err
+	}
+	if _, err := a.tx.ExecContext(ctx, `INSERT INTO scim_deactivations VALUES (?, ?, ?)`, idpID, userID, now); err != nil {
+		return err
+	}
+	return lapseUser(ctx, a, userID, "scim", now)
+}
+
+// ScimHeld returns the users whose deactivation the mass brake holds, with the time (plan 32 §13.1).
+func ScimHeld(ctx context.Context, q querier, idpID string) ([]string, error) {
+	return column(ctx, q, `SELECT user_id FROM scim_held WHERE idp_id = ? ORDER BY held_ms, user_id`, idpID)
+}
+
+// decideScimHold applies the held deactivations of an IdP, or drops them (operation 69, high): a rejection keeps the
+// users active (the IdP was wrong).
+func (c *changeSet) decideScimHold(ctx context.Context, o *raftv1.DecideScimHold) error {
+	if err := c.require(rolesApprover, "DecideScimHold"); err != nil {
+		return err
+	}
+	if err := c.mustExist(ctx, "IdP", o.GetIdpId(), qIdp); err != nil {
+		return err
+	}
+	held, err := ScimHeld(ctx, c.tx, o.GetIdpId())
+	if err != nil {
+		return err
+	}
+	if len(held) == 0 {
+		return reject("DecideScimHold: the IdP has no held deactivations")
+	}
+	for _, u := range held {
+		if o.GetApprove() {
+			if err := lapseUser(ctx, c.apply, u, "scim", c.now); err != nil {
+				return err
+			}
+		} else if err := c.exec(ctx, `UPDATE scim_users SET active = 1 WHERE user_id = ?`, u); err != nil {
+			return err
+		}
+	}
+	return c.exec(ctx, `DELETE FROM scim_held WHERE idp_id = ?`, o.GetIdpId())
 }
 
 // scimGroup creates, changes or deletes a SCIM group (question 216: a candidate value) and sets the IdP-managed
@@ -318,8 +380,9 @@ func syncUsers(ctx context.Context, a *apply, idpID string, users []string, now 
 
 // ScimActive reports whether SCIM permits the user: true without a SCIM record.
 func ScimActive(ctx context.Context, q querier, userID string) (bool, error) {
-	var active bool
-	err := q.QueryRowContext(ctx, `SELECT active FROM scim_users WHERE user_id = ?`, userID).Scan(&active)
+	var active bool // a held deactivation is not applied yet
+	err := q.QueryRowContext(ctx, `SELECT active OR EXISTS (SELECT 1 FROM scim_held h WHERE h.user_id = s.user_id)
+		FROM scim_users s WHERE s.user_id = ?`, userID).Scan(&active)
 	if errors.Is(err, sql.ErrNoRows) {
 		return true, nil
 	}

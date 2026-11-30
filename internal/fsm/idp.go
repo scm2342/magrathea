@@ -103,6 +103,9 @@ const (
 	DefaultMassRefusalPct   = 20
 	DefaultMassRefusalMin   = 5
 	DefaultMaxIdpGroups     = 16
+	DefaultScimMassPct      = 10
+	DefaultScimMassMin      = 20
+	DefaultScimMassWindow   = time.Hour
 	minRefreshInterval      = 5 * time.Minute
 	maxIdpSettingDuration   = 365 * 24 * time.Hour
 )
@@ -113,7 +116,8 @@ func IdpSettings(s *raftv1.IdpSettings, coupling string) (*raftv1.IdpSettings, e
 	out := &raftv1.IdpSettings{RefreshIntervalMs: s.GetRefreshIntervalMs(), BrowserMaxAgeMs: s.GetBrowserMaxAgeMs(),
 		AuthMaxAgeMs: s.GetAuthMaxAgeMs(), UnreachableGraceMs: s.GetUnreachableGraceMs(),
 		UnreachableResume: s.GetUnreachableResume(), MassRefusalPercent: s.GetMassRefusalPercent(),
-		MassRefusalMin: s.GetMassRefusalMin(), LogoutEffect: s.GetLogoutEffect(), MaxIdpGroups: s.GetMaxIdpGroups()}
+		MassRefusalMin: s.GetMassRefusalMin(), LogoutEffect: s.GetLogoutEffect(), MaxIdpGroups: s.GetMaxIdpGroups(),
+		ScimMassPercent: s.GetScimMassPercent(), ScimMassMin: s.GetScimMassMin(), ScimMassWindowMs: s.GetScimMassWindowMs()}
 	def := func(v *int64, d time.Duration) {
 		if *v == 0 {
 			*v = d.Milliseconds()
@@ -140,6 +144,13 @@ func IdpSettings(s *raftv1.IdpSettings, coupling string) (*raftv1.IdpSettings, e
 	if out.MaxIdpGroups == 0 {
 		out.MaxIdpGroups = DefaultMaxIdpGroups
 	}
+	if out.ScimMassPercent == 0 {
+		out.ScimMassPercent = DefaultScimMassPct
+	}
+	if out.ScimMassMin == 0 {
+		out.ScimMassMin = DefaultScimMassMin
+	}
+	def(&out.ScimMassWindowMs, DefaultScimMassWindow)
 	maxMs := maxIdpSettingDuration.Milliseconds()
 	switch {
 	case out.RefreshIntervalMs < minRefreshInterval.Milliseconds() || out.RefreshIntervalMs > 7*24*time.Hour.Milliseconds():
@@ -158,20 +169,26 @@ func IdpSettings(s *raftv1.IdpSettings, coupling string) (*raftv1.IdpSettings, e
 		return nil, reject("logout effect: sessions or devices")
 	case out.MaxIdpGroups > 64:
 		return nil, reject("max IdP groups: at most 64")
+	case out.ScimMassPercent > 100 || out.ScimMassMin > 100000:
+		return nil, reject("SCIM mass brake: a percent of at most 100")
+	case out.ScimMassWindowMs < time.Minute.Milliseconds() || out.ScimMassWindowMs > 7*24*time.Hour.Milliseconds():
+		return nil, reject("SCIM mass window: 1 minute to 7 days")
 	}
 	return out, nil
 }
 
 // idpSettingsCols are the columns of the settings, in the order of setIdpSettings.
 const idpSettingsCols = `refresh_interval_ms, browser_max_age_ms, auth_max_age_ms, unreachable_grace_ms, unreachable_resume,
-	mass_refusal_percent, mass_refusal_min, logout_effect, max_idp_groups`
+	mass_refusal_percent, mass_refusal_min, logout_effect, max_idp_groups, scim_mass_percent, scim_mass_min,
+	scim_mass_window_ms`
 
 func (c *changeSet) setIdpSettings(ctx context.Context, id string, s *raftv1.IdpSettings) error {
 	return c.exec(ctx, `UPDATE idps SET refresh_interval_ms = ?, browser_max_age_ms = ?, auth_max_age_ms = ?,
 		unreachable_grace_ms = ?, unreachable_resume = ?, mass_refusal_percent = ?, mass_refusal_min = ?, logout_effect = ?,
-		max_idp_groups = ? WHERE id = ?`, s.GetRefreshIntervalMs(), s.GetBrowserMaxAgeMs(), s.GetAuthMaxAgeMs(),
-		s.GetUnreachableGraceMs(), s.GetUnreachableResume(), s.GetMassRefusalPercent(), s.GetMassRefusalMin(),
-		s.GetLogoutEffect(), s.GetMaxIdpGroups(), id)
+		max_idp_groups = ?, scim_mass_percent = ?, scim_mass_min = ?, scim_mass_window_ms = ? WHERE id = ?`,
+		s.GetRefreshIntervalMs(), s.GetBrowserMaxAgeMs(), s.GetAuthMaxAgeMs(), s.GetUnreachableGraceMs(),
+		s.GetUnreachableResume(), s.GetMassRefusalPercent(), s.GetMassRefusalMin(), s.GetLogoutEffect(),
+		s.GetMaxIdpGroups(), s.GetScimMassPercent(), s.GetScimMassMin(), s.GetScimMassWindowMs(), id)
 }
 
 // LoadIdpSettings returns the settings of an IdP.
@@ -179,7 +196,7 @@ func LoadIdpSettings(ctx context.Context, q querier, id string) (*raftv1.IdpSett
 	s := &raftv1.IdpSettings{}
 	err := q.QueryRowContext(ctx, `SELECT `+idpSettingsCols+` FROM idps WHERE id = ?`, id).Scan(&s.RefreshIntervalMs,
 		&s.BrowserMaxAgeMs, &s.AuthMaxAgeMs, &s.UnreachableGraceMs, &s.UnreachableResume, &s.MassRefusalPercent,
-		&s.MassRefusalMin, &s.LogoutEffect, &s.MaxIdpGroups)
+		&s.MassRefusalMin, &s.LogoutEffect, &s.MaxIdpGroups, &s.ScimMassPercent, &s.ScimMassMin, &s.ScimMassWindowMs)
 	return s, err
 }
 

@@ -377,3 +377,17 @@ func NewScimToken() (string, error) {
 	}
 	return "mgscim_" + base64.RawURLEncoding.EncodeToString(b[:]), nil
 }
+
+// ScimState returns the SCIM state of an IdP (release 0.23): the token, the counts, the held deactivations.
+func (c *Client) ScimState(ctx context.Context, idp string) (*apiv1.GetScimStateResponse, error) {
+	var resp *connect.Response[apiv1.GetScimStateResponse]
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		var err error
+		resp, err = s.GetScimState(ctx, connect.NewRequest(&apiv1.GetScimStateRequest{Idp: idp}))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}

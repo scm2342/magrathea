@@ -304,7 +304,7 @@ CREATE TABLE groups (
 			description TEXT NOT NULL,
 			created_ms  INTEGER NOT NULL,
 			deleted_ms  INTEGER
-		, idp_id TEXT REFERENCES idps (id), idp_value TEXT) STRICT;
+		, idp_id TEXT REFERENCES idps (id), idp_value TEXT, idp_approve INTEGER NOT NULL DEFAULT 0 CHECK (idp_approve IN (0, 1))) STRICT;
 
 -- index groups_idp_value
 CREATE UNIQUE INDEX groups_idp_value ON groups (idp_id, idp_value) WHERE idp_id IS NOT NULL AND deleted_ms IS NULL;
@@ -345,7 +345,7 @@ CREATE TABLE idps (
 			login_claim   TEXT NOT NULL,
 			coupling      TEXT NOT NULL CHECK (coupling IN ('account', 'session', 'login-only')),
 			insecure_http INTEGER NOT NULL CHECK (insecure_http IN (0, 1)),
-			created_ms    INTEGER NOT NULL, refresh_interval_ms INTEGER NOT NULL DEFAULT 3600000, browser_max_age_ms INTEGER NOT NULL DEFAULT 2592000000, auth_max_age_ms INTEGER NOT NULL DEFAULT 0, unreachable_grace_ms INTEGER NOT NULL DEFAULT 86400000, unreachable_resume TEXT NOT NULL DEFAULT 'auto' CHECK (unreachable_resume IN ('auto', 'login')), mass_refusal_percent INTEGER NOT NULL DEFAULT 20, mass_refusal_min INTEGER NOT NULL DEFAULT 5, logout_effect TEXT NOT NULL DEFAULT 'sessions' CHECK (logout_effect IN ('sessions', 'devices')), max_idp_groups INTEGER NOT NULL DEFAULT 16,
+			created_ms    INTEGER NOT NULL, refresh_interval_ms INTEGER NOT NULL DEFAULT 3600000, browser_max_age_ms INTEGER NOT NULL DEFAULT 2592000000, auth_max_age_ms INTEGER NOT NULL DEFAULT 0, unreachable_grace_ms INTEGER NOT NULL DEFAULT 86400000, unreachable_resume TEXT NOT NULL DEFAULT 'auto' CHECK (unreachable_resume IN ('auto', 'login')), mass_refusal_percent INTEGER NOT NULL DEFAULT 20, mass_refusal_min INTEGER NOT NULL DEFAULT 5, logout_effect TEXT NOT NULL DEFAULT 'sessions' CHECK (logout_effect IN ('sessions', 'devices')), max_idp_groups INTEGER NOT NULL DEFAULT 16, scim_mass_percent INTEGER NOT NULL DEFAULT 10, scim_mass_min INTEGER NOT NULL DEFAULT 20, scim_mass_window_ms INTEGER NOT NULL DEFAULT 3600000,
 			UNIQUE (network_id, name),
 			UNIQUE (network_id, issuer)
 		) STRICT;
@@ -707,6 +707,16 @@ CREATE TABLE rule_memberships (
 			PRIMARY KEY (user_id, group_id)
 		) STRICT, WITHOUT ROWID;
 
+-- table scim_deactivations
+CREATE TABLE scim_deactivations (
+			idp_id  TEXT NOT NULL REFERENCES idps (id) ON DELETE CASCADE,
+			user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+			at_ms   INTEGER NOT NULL
+		) STRICT;
+
+-- index scim_deactivations_at
+CREATE INDEX scim_deactivations_at ON scim_deactivations (idp_id, at_ms);
+
 -- table scim_groups
 CREATE TABLE scim_groups (
 			id           TEXT PRIMARY KEY,
@@ -716,6 +726,13 @@ CREATE TABLE scim_groups (
 			created_ms   INTEGER NOT NULL,
 			updated_ms   INTEGER NOT NULL,
 			UNIQUE (idp_id, display_name)
+		) STRICT;
+
+-- table scim_held
+CREATE TABLE scim_held (
+			user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+			idp_id  TEXT NOT NULL REFERENCES idps (id) ON DELETE CASCADE,
+			held_ms INTEGER NOT NULL
 		) STRICT;
 
 -- table scim_members

@@ -87,8 +87,10 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   group create <name>
   group list                          the groups with their users and devices
   group members <group> [<login> …]   the users of the group (the complete list); their devices get the group
-  group idp <group> [<idp> <value>]   an IdP-managed group: its users are the users of the IdP with the value
-                                      (give groups from of the identity rules); without <idp>: local again (high)
+  group idp [-approve] <group> [<idp> <value>]
+                                      an IdP-managed group: its users are the users of the IdP with the value
+                                      (give groups from, or a SCIM group); without <idp>: local again (high);
+                                      -approve: each membership is a proposal (a group with critical access)
   user create -login <login> [-name <display name>] [-roles owner,admin,approver,viewer,monitor,debugger]
   user list [-removed]                -removed: also the removed users
   user roles <login> [<role> …]       set the roles (no role: only the own devices)
@@ -105,7 +107,8 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
           [-browser-secret-file <file>] [-device-secret-file <file>] [-web-secret-file <file>] [-insecure-http]
           [-refresh-interval 1h] [-browser-max-age 720h|off] [-auth-max-age off] [-unreachable-grace 24h|unlimited]
           [-unreachable-resume auto|login] [-mass-refusal-percent 20] [-mass-refusal-min 5]
-          [-logout-effect sessions|devices] [-max-idp-groups 16]
+          [-logout-effect sessions|devices] [-max-idp-groups 16] [-scim-mass-percent 10] [-scim-mass-min 20]
+          [-scim-mass-window 1h]
                                       add or change an IdP (critical); the secrets are sealed to the credential
                                       key; the client flags give all clients (without them, the clients stay);
                                       the liveness settings of plan 32 §2.9 (without them, they stay)
@@ -115,6 +118,8 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       IdP (not a secret; each user of the IdP can use it)
   idp scim-token [-remove] <name>     a new SCIM token of the IdP (critical; shown one time), or -remove; the
                                       SCIM URL is <edge>/scim/v2 (release 0.23)
+  idp scim-held <name>                the SCIM state: the token, the users and groups, the held deactivations
+  idp scim-hold approve|reject <name> apply the deactivations that the mass brake held, or keep the users (high)
   idp candidates <idp>                the values of give groups from without a group, the most users first
   idp memberships                     the proposals of the grant rules with approve, and the rejected ones
   idp membership approve|reject <login> <group>
@@ -288,6 +293,9 @@ func adminLeaves() []adminLeaf {
 		{path: "idp remove", setup: idpAdmin},
 		{path: "idp descriptor", setup: idpDescriptor},
 		{path: "idp scim-token", setup: idpScimToken},
+		{path: "idp scim-held", setup: idpScimHeld},
+		{path: "idp scim-hold approve", setup: idpScimHeld},
+		{path: "idp scim-hold reject", setup: idpScimHeld},
 		{path: "idp candidates", setup: idpGroups},
 		{path: "idp memberships", setup: idpGroups},
 		{path: "idp membership approve", setup: idpGroups},

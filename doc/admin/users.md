@@ -232,8 +232,22 @@ magrathea admin idp scim-token -remove corp
   `userName`, `externalId`, `displayName` with `eq`; at most 100 results), PATCH (`add`, `replace`, `remove`; also
   the form of Entra ID without a path), `/ServiceProviderConfig`, `/ResourceTypes`, `/Schemas`. No bulk, no sort, no
   ETags.
-- Not yet in this step: the mass brake of deactivations and the mark `approve` of an IdP-managed group (step c).
-  Tested with the unit tests only (no SCIM client of a real IdP yet).
+- **The mass brake** (question 192): when SCIM deactivates more users in the window than the larger of
+  `-scim-mass-percent` (default 10) of the OIDC users of the IdP and `-scim-mass-min` (default 20), in
+  `-scim-mass-window` (default 1h; the settings of `admin idp put`), the next deactivations are held: the users stay
+  active, SCIM gets a success, and the server node makes an alert (`magrathea_security_alerts_total{kind="scim_mass"}`
+  and the audit event `alert.scim_mass`). A human decides:
+
+  ```sh
+  magrathea admin idp scim-held corp            # the token, the counts, the held deactivations
+  magrathea admin idp scim-hold approve corp    # apply them (high)
+  magrathea admin idp scim-hold reject corp     # drop them: the users stay active (the IdP was wrong)
+  ```
+
+- **A group with critical access**: `magrathea admin group idp -approve <group> corp <value>` marks an IdP-managed
+  group. Each membership from the IdP (the claims or SCIM) is then a proposal for an approver (`admin idp
+  memberships`, `admin idp membership approve|reject`), not a membership at once. SCIM never gives a role.
+- Tested with the unit tests only (no SCIM client of a real IdP yet).
 
 ## Step-up policies
 

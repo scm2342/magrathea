@@ -294,6 +294,9 @@ var idpSettingFlags = []struct{ name, usage string }{
 	{"mass-refusal-min", "the minimum number of refused users for the brake (default 5)"},
 	{"logout-effect", "sessions (default) or devices (the coupling session sets devices)"},
 	{"max-idp-groups", "the groups that a user gets from the IdP (default 16)"},
+	{"scim-mass-percent", "SCIM: more deactivations in the window are held for a human (default 10, release 0.23)"},
+	{"scim-mass-min", "SCIM: the minimum number of deactivations for the brake (default 20)"},
+	{"scim-mass-window", "SCIM: the window of the mass brake (default 1h)"},
 }
 
 // idpSettingsFrom returns the settings of the IdP with the given flags (nil: no flag, the settings stay).
@@ -347,6 +350,9 @@ func idpSettingsFrom(ctx context.Context, c *admin.Client, name string, set map[
 		num("mass-refusal-percent", &s.MassRefusalPercent),
 		num("mass-refusal-min", &s.MassRefusalMin),
 		num("max-idp-groups", &s.MaxIdpGroups),
+		num("scim-mass-percent", &s.ScimMassPercent),
+		num("scim-mass-min", &s.ScimMassMin),
+		dur("scim-mass-window", nil, &s.ScimMassWindowMs),
 	} {
 		if err != nil {
 			return nil, err
@@ -364,6 +370,10 @@ func idpSettingsFrom(ctx context.Context, c *admin.Client, name string, set map[
 // idpGroups is admin idp candidates|memberships|membership approve|reject and admin group idp (plan 32 §11.6).
 func idpGroups(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		approve := new(bool)
+		if noun == "group" {
+			approve = fs.Bool("approve", false, "a group with critical access: each membership from the IdP (claims or SCIM) is a proposal for an approver (release 0.23)")
+		}
 		return func() error {
 			ctx, c, out := st.ctx, st.c, x.stdout
 			args := fs.Args()
@@ -380,6 +390,7 @@ func idpGroups(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO)
 				if err != nil {
 					return err
 				}
+				op.Approve = *approve
 				return appliedTo(out)(c.Submit(ctx, admin.Op(op)))
 			case verb == "candidates":
 				if len(args) != 1 {
@@ -598,6 +609,43 @@ func idpScimToken(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 				fmt.Fprintln(out, "The network has no edge yet: SCIM needs one (magrathea admin edge attach).")
 			}
 			return nil
+		}
+	}
+}
+
+// idpScimHeld is admin idp scim-held <idp> and admin idp scim-hold approve|reject <idp> (release 0.23, plan 32
+// §13.1): the SCIM state, and the decision about the deactivations that the mass brake holds.
+func idpScimHeld(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			ctx, c, out := st.ctx, st.c, x.stdout
+			if fs.NArg() != 1 {
+				return errUsage
+			}
+			st, err := c.ScimState(ctx, fs.Arg(0))
+			if err != nil {
+				return err
+			}
+			if verb == "scim-held" {
+				if st.GetToken() {
+					fmt.Fprintf(out, "SCIM token since %s; %d users, %d groups\n",
+						time.UnixMilli(st.GetTokenCreatedMs()).Local().Format(time.DateTime), st.GetUsers(), st.GetGroups())
+				} else {
+					fmt.Fprintln(out, "No SCIM token.")
+				}
+				if len(st.GetHeld()) == 0 {
+					fmt.Fprintln(out, "No held deactivations.")
+				}
+				for _, h := range st.GetHeld() {
+					fmt.Fprintf(out, "held  %-20s since %s\n", h.GetLogin(), time.UnixMilli(h.GetHeldMs()).Local().Format(time.DateTime))
+				}
+				return nil
+			}
+			i, err := c.Idp(ctx, fs.Arg(0))
+			if err != nil {
+				return err
+			}
+			return appliedTo(out)(c.Submit(ctx, admin.Op(&raftv1.DecideScimHold{IdpId: i.GetId(), Approve: verb == "approve"})))
 		}
 	}
 }

@@ -46,17 +46,20 @@ var (
 		"edge list":      "Advanced: The edge", "edge attach": "Advanced: The edge, Attach", "edge detach": "Advanced: The edge, Detach",
 		"access list": "Devices: Access requests", "access on": "Devices: Access requests, On",
 		"access off": "Devices: Access requests, Off", "access approve": "Devices: Access requests, Approve",
-		"access deny": "Devices: Access requests, Deny",
+		"access deny":    "Devices: Access requests, Deny",
 		"idp candidates": "Advanced: Groups of the IdP", "idp memberships": "Advanced: Groups of the IdP",
 		"idp membership approve": "Advanced: Groups of the IdP, Approve",
 		"idp membership reject":  "Advanced: Groups of the IdP, Reject", "group idp": "Groups: The IdP value",
 		"idp rules show": "Advanced: Identity rules", "idp rules set": "Advanced: Identity rules",
 	}
 	cliOnly = map[string]string{
-		"node endpoints": "rare, and the overlap needs care (plan 29)",
-		"root set":       "the offline root key stays offline (plan 29)",
-		"idp rules test": "a local check of a file with the claims of an ID token",
-		"idp scim-token": "release 0.23, step (a): the web GUI follows in step (d)",
+		"node endpoints":        "rare, and the overlap needs care (plan 29)",
+		"root set":              "the offline root key stays offline (plan 29)",
+		"idp rules test":        "a local check of a file with the claims of an ID token",
+		"idp scim-token":        "release 0.23, step (a): the web GUI follows in step (d)",
+		"idp scim-held":         "release 0.23, step (c): the web GUI follows in step (d)",
+		"idp scim-hold approve": "release 0.23, step (c): the web GUI follows in step (d)",
+		"idp scim-hold reject":  "release 0.23, step (c): the web GUI follows in step (d)",
 	}
 )
 

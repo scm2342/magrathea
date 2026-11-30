@@ -298,7 +298,7 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			}
 		case *raftv1.Operation_SetEdgeAttachment:
 			r = RiskHigh // the public pages, the OIDC redirect and SCIM of the network go through the edge (plan 32 §4.4)
-		case *raftv1.Operation_DecideRuleMembership, *raftv1.Operation_SetGroupIdp:
+		case *raftv1.Operation_DecideRuleMembership, *raftv1.Operation_SetGroupIdp, *raftv1.Operation_DecideScimHold:
 			r = RiskHigh // a membership of a group (as SetGroupMembers with a source group: F18), plan 32 §11.6
 		case *raftv1.Operation_SetPresence:
 			r = RiskHigh // on: presence data of the people; off: less support (question 206)

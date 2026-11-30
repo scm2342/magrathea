@@ -58,7 +58,9 @@ func applyRuleGroups(ctx context.Context, a *apply, networkID, userID, idpID str
 		return err
 	}
 	for _, id := range idpGroups {
-		want[id] = false
+		if want[id], err = groupApprove(ctx, a, id); err != nil {
+			return err
+		}
 	}
 	rows, err := a.tx.QueryContext(ctx, `SELECT group_id, state FROM rule_memberships WHERE user_id = ? ORDER BY group_id`, userID)
 	if err != nil {
@@ -179,7 +181,10 @@ func (c *changeSet) setGroupIdp(ctx context.Context, o *raftv1.SetGroupIdp) erro
 		if o.GetIdpValue() != "" {
 			return reject("SetGroupIdp: a value without an IdP")
 		}
-		return c.exec(ctx, `UPDATE groups SET idp_id = NULL, idp_value = NULL WHERE id = ?`, o.GetGroupId())
+		if o.GetApprove() {
+			return reject("SetGroupIdp: approve without an IdP")
+		}
+		return c.exec(ctx, `UPDATE groups SET idp_id = NULL, idp_value = NULL, idp_approve = 0 WHERE id = ?`, o.GetGroupId())
 	}
 	if err := c.mustExist(ctx, "IdP", o.GetIdpId(), `SELECT 1 FROM idps WHERE id = ? AND network_id = ?`); err != nil {
 		return err
@@ -201,8 +206,8 @@ func (c *changeSet) setGroupIdp(ctx context.Context, o *raftv1.SetGroupIdp) erro
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if err := c.exec(ctx, `UPDATE groups SET idp_id = ?, idp_value = ? WHERE id = ?`, o.GetIdpId(), o.GetIdpValue(),
-		o.GetGroupId()); err != nil {
+	if err := c.exec(ctx, `UPDATE groups SET idp_id = ?, idp_value = ?, idp_approve = ? WHERE id = ?`, o.GetIdpId(),
+		o.GetIdpValue(), o.GetApprove(), o.GetGroupId()); err != nil {
 		return err
 	}
 	// The memberships apply at once from the stored values (plan 32 §7.5).
@@ -211,10 +216,7 @@ func (c *changeSet) setGroupIdp(ctx context.Context, o *raftv1.SetGroupIdp) erro
 		return err
 	}
 	for _, u := range users {
-		if err := c.exec(ctx, `INSERT INTO user_groups (user_id, group_id) VALUES (?, ?)`, u, o.GetGroupId()); err != nil {
-			return err
-		}
-		if err := c.exec(ctx, `INSERT INTO rule_memberships VALUES (?, ?, 'member', ?)`, u, o.GetGroupId(), c.now); err != nil {
+		if err := addIdpMembership(ctx, c.apply, u, o.GetGroupId(), o.GetApprove(), c.now); err != nil {
 			return err
 		}
 	}
@@ -264,13 +266,34 @@ func syncIdpGroups(ctx context.Context, a *apply, userID, idpID string, now int6
 		if slices.Contains(have, g) {
 			continue
 		}
-		if _, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_groups (user_id, group_id) VALUES (?, ?)`,
-			userID, g); err != nil {
+		approve, err := groupApprove(ctx, a, g)
+		if err != nil {
 			return err
 		}
-		if _, err := a.tx.ExecContext(ctx, `INSERT INTO rule_memberships VALUES (?, ?, 'member', ?)`, userID, g, now); err != nil {
+		if err := addIdpMembership(ctx, a, userID, g, approve, now); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// groupApprove reports whether an IdP-managed group has the mark approve (a group with critical access).
+func groupApprove(ctx context.Context, a *apply, groupID string) (bool, error) {
+	var approve bool
+	err := a.tx.QueryRowContext(ctx, `SELECT idp_approve FROM groups WHERE id = ?`, groupID).Scan(&approve)
+	return approve, err
+}
+
+// addIdpMembership adds a membership of an IdP-managed group: a proposal for an approver with the mark approve
+// (plan 32 §13.1), else a member at once.
+func addIdpMembership(ctx context.Context, a *apply, userID, groupID string, approve bool, now int64) error {
+	state := "member"
+	if approve {
+		state = "proposed"
+	} else if _, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_groups (user_id, group_id) VALUES (?, ?)`,
+		userID, groupID); err != nil {
+		return err
+	}
+	_, err := a.tx.ExecContext(ctx, `INSERT INTO rule_memberships VALUES (?, ?, ?, ?)`, userID, groupID, state, now)
+	return err
 }

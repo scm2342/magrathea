@@ -13,11 +13,13 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	edgev1 "github.com/scm2342/magrathea/gen/magrathea/edge/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
@@ -34,7 +36,10 @@ const (
 	scimMaxCount    = 100
 )
 
-const auditScim = "scim.change"
+const (
+	auditScim          = "scim.change"
+	auditAlertScimMass = "alert.scim_mass"
+)
 
 // scimError is an answer with the SCIM error schema (RFC 7644 §3.12).
 func scimError(status int, kind, detail string) *edgev1.RelayAnswer {
@@ -210,8 +215,23 @@ func (q *scimReq) apply(o *raftv1.ApplyScim) error {
 	if err == nil {
 		q.s.audit(q.ctx, "scim:"+q.idpKey, auditScim, q.r.GetId(), map[string]any{"method": q.r.GetMethod(),
 			"path": q.r.GetPath()})
+		if u := o.GetUser(); u != nil && u.GetSetActive() && !u.GetActive() {
+			q.alertHeld(u.GetUserId())
+		}
 	}
 	return err
+}
+
+// alertHeld makes the alert of the mass brake when the deactivation of the user is held (question 192).
+func (q *scimReq) alertHeld(userID string) {
+	held, err := fsm.ScimHeld(q.ctx, q.s.cfg.State, q.idp)
+	if err != nil || !slices.Contains(held, userID) {
+		return
+	}
+	q.s.log.Warn("alert: the SCIM mass brake holds deactivations; a human decides (magrathea admin idp scim-held)",
+		"idp", q.idpKey, "held", len(held))
+	q.s.metrics.alerts.WithLabelValues("scim_mass").Inc()
+	q.s.audit(q.ctx, "scim:"+q.idpKey, auditAlertScimMass, userID, map[string]any{"held": len(held)})
 }
 
 // applyError maps a refusal of the state machine to a SCIM error.
@@ -820,4 +840,41 @@ func (q *scimReq) patchGroup(c *raftv1.ScimGroupChange) *edgev1.RelayAnswer {
 		}
 	}
 	return nil
+}
+
+// GetScimState returns the SCIM state of an IdP (plan 32 §13.1).
+func (a *adminService) GetScimState(ctx context.Context, req *connect.Request[apiv1.GetScimStateRequest]) (*connect.Response[apiv1.GetScimStateResponse], error) {
+	s := a.s
+	if _, err := s.caller(ctx, readRoles); err != nil {
+		return nil, err
+	}
+	idp, err := s.loadIdp(ctx, "name", req.Msg.GetIdp())
+	if err != nil {
+		return nil, err
+	}
+	if idp == nil {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("the network has no IdP %q", req.Msg.GetIdp()))
+	}
+	resp := &apiv1.GetScimStateResponse{}
+	var created sql.NullInt64
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT (SELECT created_ms FROM scim_tokens WHERE idp_id = ?1),
+		(SELECT count(*) FROM scim_users WHERE idp_id = ?1), (SELECT count(*) FROM scim_groups WHERE idp_id = ?1)`,
+		idp.id).Scan(&created, &resp.Users, &resp.Groups); err != nil {
+		return nil, err
+	}
+	resp.Token, resp.TokenCreatedMs = created.Valid, created.Int64
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT h.user_id, u.login, h.held_ms FROM scim_held h JOIN users u
+		ON u.id = h.user_id WHERE h.idp_id = ? ORDER BY h.held_ms, u.login`, idp.id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		h := &apiv1.ScimHeldUser{}
+		if err := rows.Scan(&h.UserId, &h.Login, &h.HeldMs); err != nil {
+			return nil, err
+		}
+		resp.Held = append(resp.Held, h)
+	}
+	return connect.NewResponse(resp), rows.Err()
 }

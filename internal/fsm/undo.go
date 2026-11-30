@@ -159,12 +159,13 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetRequestAccess{SetRequestAccess: &raftv1.SetRequestAccess{On: on}}})
 	case *raftv1.Operation_SetGroupIdp:
 		var idp, value sql.NullString
-		if err := q.QueryRowContext(ctx, `SELECT idp_id, idp_value FROM groups WHERE id = ?`, o.SetGroupIdp.GetGroupId()).
-			Scan(&idp, &value); err != nil {
+		var approve bool
+		if err := q.QueryRowContext(ctx, `SELECT idp_id, idp_value, idp_approve FROM groups WHERE id = ?`,
+			o.SetGroupIdp.GetGroupId()).Scan(&idp, &value, &approve); err != nil {
 			return nilIfMissing(err)
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetGroupIdp{SetGroupIdp: &raftv1.SetGroupIdp{
-			GroupId: o.SetGroupIdp.GetGroupId(), IdpId: idp.String, IdpValue: value.String}}})
+			GroupId: o.SetGroupIdp.GetGroupId(), IdpId: idp.String, IdpValue: value.String, Approve: approve}}})
 	case *raftv1.Operation_PutIdp, *raftv1.Operation_RemoveIdp, *raftv1.Operation_SetUserIdp, *raftv1.Operation_SetIdentityRules:
 		return c.idpInverse(ctx, op)
 	case *raftv1.Operation_SetPresence:

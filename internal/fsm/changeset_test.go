@@ -220,6 +220,8 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetGroupIdp{SetGroupIdp: v}}
 		case *raftv1.SetEdgeAttachment:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetEdgeAttachment{SetEdgeAttachment: v}}
+		case *raftv1.DecideScimHold:
+			op = &raftv1.Operation{Op: &raftv1.Operation_DecideScimHold{DecideScimHold: v}}
 		case *raftv1.SetScimToken:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetScimToken{SetScimToken: v}}
 		case *raftv1.SetRequestAccess:

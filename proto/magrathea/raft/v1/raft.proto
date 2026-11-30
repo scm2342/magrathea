@@ -206,6 +206,7 @@ message Operation {
     SetRequestAccess set_request_access = 66; // release 0.22 (plan 32 §5.2): access requests on or off (high)
     DecideAccessRequest decide_access_request = 67; // release 0.22 (plan 32 §5.2): approve or deny a request
     SetScimToken set_scim_token = 68; // release 0.23 (plan 32 §13.1): the SCIM token of an IdP (critical)
+    DecideScimHold decide_scim_hold = 69; // release 0.23 (plan 32 §13.1): the held deactivations of SCIM (high)
   }
 }
 
@@ -597,6 +598,11 @@ message IdpSettings {
   uint32 mass_refusal_min = 7; // default 5
   string logout_effect = 8; // sessions (default) or devices
   uint32 max_idp_groups = 9; // default 16
+  // The mass brake of SCIM (release 0.23, plan 32 §13.1): more deactivations than the larger of the percent of the
+  // users of the IdP and the minimum in the window are held for a human.
+  uint32 scim_mass_percent = 10; // default 10
+  uint32 scim_mass_min = 11; // default 20
+  int64 scim_mass_window_ms = 12; // default 1 h
 }
 
 // An OIDC client of an IdP. The secret is sealed to the credential key (CredentialSecret with user_id
@@ -625,6 +631,9 @@ message SetGroupIdp {
   string group_id = 1;
   string idp_id = 2;
   string idp_value = 3;
+  // approve (release 0.23, plan 32 §13.1): a group with critical access: a membership from the claims or from SCIM
+  // is a proposal for an approver (DecideRuleMembership).
+  bool approve = 4;
 }
 
 // SetEdgeAttachment attaches the network to an edge, or detaches it (plan 32 §4.3, §4.4; risk high). public_url is
@@ -643,6 +652,12 @@ message SetScimToken {
   string idp_id = 1;
   bytes token_hash = 2;
   bool remove = 3;
+}
+
+// DecideScimHold applies the deactivations of SCIM that the mass brake held, or drops them (plan 32 §13.1).
+message DecideScimHold {
+  string idp_id = 1;
+  bool approve = 2;
 }
 
 // SetRequestAccess turns the access requests of the network on or off (plan 32 §5.2; default off). Off deletes the

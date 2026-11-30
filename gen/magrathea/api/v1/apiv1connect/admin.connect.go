@@ -104,6 +104,9 @@ const (
 	// AdminServiceListAccessRequestsProcedure is the fully-qualified name of the AdminService's
 	// ListAccessRequests RPC.
 	AdminServiceListAccessRequestsProcedure = "/magrathea.api.v1.AdminService/ListAccessRequests"
+	// AdminServiceGetScimStateProcedure is the fully-qualified name of the AdminService's GetScimState
+	// RPC.
+	AdminServiceGetScimStateProcedure = "/magrathea.api.v1.AdminService/GetScimState"
 )
 
 // AdminServiceClient is a client for the magrathea.api.v1.AdminService service.
@@ -155,6 +158,8 @@ type AdminServiceClient interface {
 	ListEdges(context.Context, *connect.Request[v1.ListEdgesRequest]) (*connect.Response[v1.ListEdgesResponse], error)
 	// The open and the decided access requests (release 0.22, plan 32 §5.2), and the setting request_access.
 	ListAccessRequests(context.Context, *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error)
+	// The SCIM state of an IdP (release 0.23, plan 32 §13.1): the token, the deactivations that the mass brake holds.
+	GetScimState(context.Context, *connect.Request[v1.GetScimStateRequest]) (*connect.Response[v1.GetScimStateResponse], error)
 }
 
 // NewAdminServiceClient constructs a client for the magrathea.api.v1.AdminService service. By
@@ -324,6 +329,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ListAccessRequests")),
 			connect.WithClientOptions(opts...),
 		),
+		getScimState: connect.NewClient[v1.GetScimStateRequest, v1.GetScimStateResponse](
+			httpClient,
+			baseURL+AdminServiceGetScimStateProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("GetScimState")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -355,6 +366,7 @@ type adminServiceClient struct {
 	listIdpGroups             *connect.Client[v1.ListIdpGroupsRequest, v1.ListIdpGroupsResponse]
 	listEdges                 *connect.Client[v1.ListEdgesRequest, v1.ListEdgesResponse]
 	listAccessRequests        *connect.Client[v1.ListAccessRequestsRequest, v1.ListAccessRequestsResponse]
+	getScimState              *connect.Client[v1.GetScimStateRequest, v1.GetScimStateResponse]
 }
 
 // ListDevices calls magrathea.api.v1.AdminService.ListDevices.
@@ -487,6 +499,11 @@ func (c *adminServiceClient) ListAccessRequests(ctx context.Context, req *connec
 	return c.listAccessRequests.CallUnary(ctx, req)
 }
 
+// GetScimState calls magrathea.api.v1.AdminService.GetScimState.
+func (c *adminServiceClient) GetScimState(ctx context.Context, req *connect.Request[v1.GetScimStateRequest]) (*connect.Response[v1.GetScimStateResponse], error) {
+	return c.getScimState.CallUnary(ctx, req)
+}
+
 // AdminServiceHandler is an implementation of the magrathea.api.v1.AdminService service.
 type AdminServiceHandler interface {
 	ListDevices(context.Context, *connect.Request[v1.ListDevicesRequest]) (*connect.Response[v1.ListDevicesResponse], error)
@@ -536,6 +553,8 @@ type AdminServiceHandler interface {
 	ListEdges(context.Context, *connect.Request[v1.ListEdgesRequest]) (*connect.Response[v1.ListEdgesResponse], error)
 	// The open and the decided access requests (release 0.22, plan 32 §5.2), and the setting request_access.
 	ListAccessRequests(context.Context, *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error)
+	// The SCIM state of an IdP (release 0.23, plan 32 §13.1): the token, the deactivations that the mass brake holds.
+	GetScimState(context.Context, *connect.Request[v1.GetScimStateRequest]) (*connect.Response[v1.GetScimStateResponse], error)
 }
 
 // NewAdminServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -701,6 +720,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ListAccessRequests")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceGetScimStateHandler := connect.NewUnaryHandler(
+		AdminServiceGetScimStateProcedure,
+		svc.GetScimState,
+		connect.WithSchema(adminServiceMethods.ByName("GetScimState")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.AdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AdminServiceListDevicesProcedure:
@@ -755,6 +780,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListEdgesHandler.ServeHTTP(w, r)
 		case AdminServiceListAccessRequestsProcedure:
 			adminServiceListAccessRequestsHandler.ServeHTTP(w, r)
+		case AdminServiceGetScimStateProcedure:
+			adminServiceGetScimStateHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -866,4 +893,8 @@ func (UnimplementedAdminServiceHandler) ListEdges(context.Context, *connect.Requ
 
 func (UnimplementedAdminServiceHandler) ListAccessRequests(context.Context, *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListAccessRequests is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) GetScimState(context.Context, *connect.Request[v1.GetScimStateRequest]) (*connect.Response[v1.GetScimStateResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.GetScimState is not implemented"))
 }
