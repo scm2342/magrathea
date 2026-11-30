@@ -28,3 +28,4 @@ for a user (it can not make an ID token).
 - The keys of the IdP rotate: the entitlement needs the new JWKS in time (the voters sign it again).
 - The groups from claims change at the next refresh: the entitlement is old until the voters sign again.
 - A replay of an ID token: the nonce of the request and a short validity; the signer keeps the used nonces.
+- Related: IDEA-0025 (a majority of the credential nodes checks the ID token, with quorum; plan 30 S-16).

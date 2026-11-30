@@ -791,3 +791,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 227. ~~The hardening of the signer~~ (30, ADR-0052): **Decision (2026-12-01):** release 0.24, with a new ADR: S-08
      (no issue without a verified policy) and S-09 (the clock of the signer, a maximum lifetime that the voters
      authorize). The topology view (34) moves to release 0.25; Phase 8 after it.
+228. ~~What to do with the second assessment of 2026-12-01~~ (30; ADR-0052; IDEA-0025, IDEA-0026): **Decision
+     (2026-12-01):** release 0.23.1 also gets S-11 (the callback of the edge, from the backlog), S-14 (the queue of
+     the edge), S-15 (HSTS) and more documentation in S-07. Release 0.24 also gets S-16 (an OIDC device of a user
+     with a role needs an approval: the finding H-1), S-17 (a longer verification code) and S-18. S-19 to S-21 are
+     the backlog.

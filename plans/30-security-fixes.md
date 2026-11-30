@@ -420,10 +420,70 @@ A new ADR (it changes what the voters authorize, ADR-0052):
 
 - [ ] S-10 (finding 5, the rest): the role "credential node" in the manifest that the voters sign; the edge accepts
   the bundle, the poll and the answer only from these nodes.
-- [ ] S-11 (finding 6): the node checks the `state` of a callback of the flow web (derived from a challenge that it
-  signed) before it writes the code into the state.
+- S-11 (finding 6): moved to release 0.23.1 (question 228; refer to the second assessment).
 - [ ] S-12 (finding 7, low): the Android app reads a join file of at most 64 KiB, not on the UI thread.
 - [ ] S-13 (finding 11, low): SCIM counts and pages in SQL, and reads the members only for the page.
 - The process points of the assessment (an independent build of the release, a signed image of the edge, a public
   channel for security reports, an independent review before production) stay with the user; the README keeps the
   status "not for production".
+
+
+## The second security assessment of 2026-12-01 (question 228)
+
+A second assessment (an AI agent, static reading only) replaced the file `SECURITY-ASSESSMENT.md` (not in git). Its
+tree is `main` at `dbcb7ac`. It has 17 findings: H-1, M-1 to M-7, L-1 to L-7, I-1 and I-2. Its verdict is the same:
+good for a test network or a home lab. The agent checked H-1, M-1, M-2, M-3, M-5, M-6 and L-7 against the code
+(2026-12-01): all are correct. The other findings are not checked yet: check each one before its fix. The second
+assessment did not see S-01 to S-06, which stay. It did not read most of `internal/fsm`, the policy compiler and the
+gateway code.
+
+Findings that the first plan has: M-3 (S-09), M-4 (S-08, the legacy mode), M-5 (S-07), M-1 (S-11), the process
+points of M-7 (with the user), the pinned vulnerability database of L-6 (accepted: `update-vulndb` before a release).
+
+### More fixes in release 0.23.1
+
+- [ ] S-11 (M-1, medium; moved from the backlog): a caller of the edge without authentication causes a replicated
+  write for each callback. The node records the hash of the `state` when the flow web begins, and `RECORD_WEB_CODE`
+  is refused for an unknown hash. A limit on the rows of `oidc_web_codes` (default by the agent: 1000) and on the
+  begun logins. Tests through the API: a callback without a begun login writes nothing; the limit.
+- [ ] S-14 (M-2, medium): the queue of the edge. (a) A quota for each kind: the open kinds (`oidc-callback`) can not
+  use the places of `scim` and `backchannel-logout` (a suppressed logout or deactivation is a security effect).
+  (b) Remove the route `access`: the node has no handler for it (plan 32 §12 lists it as optional; the access request
+  of a device goes to the API of a node). (c) The rate limit for each client address also before the relay API
+  (`/edge/v1/…`), which is on the public listener when `relay_listen` is empty. Tests: a full queue of callbacks
+  and a SCIM request; the limit on the relay API.
+- [ ] S-15 (L-3, low): the edge sends `Strict-Transport-Security` when it serves TLS. TLS 1.2 stays (IdP clients).
+- [ ] S-07 (more documentation): the limit of H-1 (`doc/admin/server-nodes.md`, `doc/admin/users.md`: until S-16,
+  owners and admins are local users, and OIDC devices get the mode `approval` or `holding`); the entitlements protect
+  from two voters (README, M-4); the admins can force the exit node, the DNS mode and routes
+  (`doc/user/security.md`, L-2); `release/README.md` names a self-update that is not built (L-7); the state of a
+  node is not encrypted at rest, and the replay memory is in memory (I-1, I-2); `relay_listen` on an address that
+  only the nodes reach (`doc/admin/edge.md`).
+
+### More fixes in release 0.24
+
+- [ ] S-16 (H-1, high): an OIDC enrollment trusts one credential node. `ENROLL_OIDC_DEVICE` has the signature of one
+  node, and the account key, the mode, the profile and the new user come from that node. One compromised server
+  process then enrolls a device for each OIDC user and signs a session for it: a way around ADR-0052. Fix: the state
+  machine refuses the modes `auto` and `auto-restricted` for an OIDC device of a user with a role (the device waits
+  for an approver), and for a new user whose rules give a role or a group with critical access. The new ADR of
+  S-08 and S-09 contains the decision. The full fix (a majority of the credential nodes checks the ID token) is
+  IDEA-0025. Tests: a forged entry of one node for an admin; a user without a role stays `auto`.
+- [ ] S-09 (M-3, more): `TLSLeaf` accepts only a window that starts near the time of the signer and has the
+  lifetime of a TLS leaf.
+- [ ] S-17 (M-6, medium; in the view of the agent low): the verification code has 30 bits, and a search of keys
+  finds an equal code. Fix: 8 digits (40 bits, `XXXX-XXXX`; default by the agent) behind the feature gate, in all
+  frontends; a warning when two waiting devices or requests have the same code.
+- [ ] S-18 (M-4): `magrathea status` and `admin node list` show when the entitlements have no effect (one voter).
+
+### Later (a backlog)
+
+- [ ] S-19 (L-4, low): `magrathea join` reads the join text from stdin when no argument is given; `-yes` without
+  `-fingerprint` gives a warning.
+- [ ] S-20 (L-5, low): the endpoints of the discovery document of an IdP must be HTTPS; an option to refuse internal
+  addresses.
+- [ ] S-21 (L-6, low): run `gosec` one time; add it to the lint set if the noise is small.
+- Ideas: IDEA-0025 (H-1, the full fix), IDEA-0026 (L-1, the keys of a Linux device in a TPM).
+- Accepted (no change): a password protocol without the password on the server (OPAQUE, M-5): passkeys are the
+  answer for users with a role. The process points of M-7 (`SECURITY.md` needs a contact of the user, an independent
+  review, the Nebula patch upstream: question 130) stay with the user.

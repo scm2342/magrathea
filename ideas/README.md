@@ -28,6 +28,8 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0022](0022-android-app-links-continue-in-app-and-passkeys.md) | Android App Links, "Continue in app", the invitation link without a token, passkeys and push | Parked | ADR-0024, ADR-0026, ADR-0054 |
 | [IDEA-0023](0023-web-gui-on-the-server-nodes.md) | The web GUI on the server nodes | Parked | ADR-0024, ADR-0026, ADR-0054 |
 | [IDEA-0024](0024-mcp-over-streamable-http.md) | MCP over Streamable HTTP with OAuth 2.1 on the server nodes | Parked | ADR-0020, ADR-0024, ADR-0026, ADR-0027 |
+| [IDEA-0025](0025-idp-proof-checked-by-a-majority-of-the-credential-nodes.md) | The IdP proof checked by a majority of the credential nodes | New | ADR-0014, ADR-0052, ADR-0053, ADR-0055 |
+| [IDEA-0026](0026-device-keys-in-a-tpm-on-linux.md) | The keys of a Linux device in a TPM or a systemd credential | New | ADR-0014, ADR-0049 |
 
 ## Rules (ADR-0031)
 
