@@ -55,6 +55,15 @@ type fake struct {
 	noCredentials bool // WhoAmI: the user has no credentials yet
 	creds         []admin.Credentials
 	idps          []*apiv1.Idp // release 0.21
+	olderServer   bool         // the server node is release 0.20: no OIDC, edge and access calls
+}
+
+// older is the answer of a server node of release 0.20 to a newer call (admin.ErrOlderServer).
+func (f *fake) older(procedure string) error {
+	if f.olderServer {
+		return &admin.OlderServerError{Procedure: procedure}
+	}
+	return nil
 }
 
 func (f *fake) record(s string) {
@@ -1096,9 +1105,14 @@ func (f *fake) CompleteOidc(_ context.Context, req *apiv1.CompleteOidcLoginReque
 	return false, nil
 }
 
-func (f *fake) ListIdps(context.Context) ([]*apiv1.Idp, error) { return f.idps, nil }
+func (f *fake) ListIdps(context.Context) ([]*apiv1.Idp, error) {
+	return f.idps, f.older("/magrathea.api.v1.AdminService/ListIdps")
+}
 
 func (f *fake) IdentityRules(context.Context) (string, error) {
+	if err := f.older("/magrathea.api.v1.AdminService/GetIdentityRules"); err != nil {
+		return "", err
+	}
 	return "enroll corp mode approval\n", nil
 }
 
@@ -1116,6 +1130,9 @@ func (f *fake) GroupIdpOp(_ context.Context, group, idp, value string) (*raftv1.
 }
 
 func (f *fake) AccessRequests(context.Context) (*apiv1.ListAccessRequestsResponse, error) {
+	if err := f.older("/magrathea.api.v1.AdminService/ListAccessRequests"); err != nil {
+		return nil, err
+	}
 	return &apiv1.ListAccessRequestsResponse{RequestAccess: true, Requests: []*apiv1.AccessRequest{{Id: "acr_1", Name: "phone",
 		VerificationCode: "ABC-DEF", ClaimedName: "Dana <b>", State: "open"}}}, nil
 }
@@ -1132,6 +1149,9 @@ func (f *fake) AccessDecisionOp(_ context.Context, ref string, owner *admin.Acce
 }
 
 func (f *fake) Edges(context.Context) ([]*apiv1.EdgeAttachment, error) {
+	if err := f.older("/magrathea.api.v1.AdminService/ListEdges"); err != nil {
+		return nil, err
+	}
 	return []*apiv1.EdgeAttachment{{PublicUrl: "https://join.acme.org/n/home"}}, nil
 }
 

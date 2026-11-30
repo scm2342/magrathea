@@ -8,6 +8,7 @@ package gui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -41,6 +42,8 @@ func (s *Server) advancedRoutes(mux *http.ServeMux) {
 }
 
 type advancedView struct {
+	// Older: the sections (oidc, edge) whose calls the server nodes do not have yet, with the note.
+	Older                     map[string]string
 	OfflineRoot               bool
 	Nodes                     []nodeView
 	Warnings                  []string
@@ -104,38 +107,54 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v := &advancedView{Redirect: admin.LoopbackRedirect}
 	var nodes *apiv1.ListNodesResponse
-	err := s.do(r, func(ctx context.Context) (err error) {
-		if nodes, err = s.b.Nodes(ctx); err != nil {
-			return err
-		}
-		if v.Features, err = s.b.Features(ctx); err != nil {
-			return err
-		}
-		if v.Idps, err = s.b.ListIdps(ctx); err != nil {
-			return err
-		}
-		if v.IdentityRules, err = s.b.IdentityRules(ctx); err != nil {
-			return err
-		}
-		if v.Edges, err = s.b.Edges(ctx); err != nil {
-			return err
-		}
-		for _, i := range v.Idps {
-			l, err := s.b.IdpGroups(ctx, i.GetName())
-			if err != nil {
-				return err
+	// Each section loads on its own (bug report of 2026-11-30): a call that the server nodes do not have yet hides
+	// only its section, with a note; the other sections still show.
+	v.Older = map[string]string{}
+	err := s.do(r, func(ctx context.Context) error {
+		var errs []error
+		section := func(name string, err error) bool {
+			switch {
+			case errors.Is(err, admin.ErrOlderServer):
+				v.Older[name] = err.Error()
+			case err != nil:
+				errs = append(errs, err)
 			}
-			v.IdpGroups = append(v.IdpGroups, idpGroupsView{ID: i.GetId(), Name: i.GetName(), List: l})
-			v.Memberships = l.GetMemberships()
+			return err == nil
 		}
+		var err error
+		nodes, err = s.b.Nodes(ctx)
+		section("nodes", err)
+		v.Features, err = s.b.Features(ctx)
+		section("features", err)
+		v.Idps, err = s.b.ListIdps(ctx)
+		if section("oidc", err) {
+			v.IdentityRules, err = s.b.IdentityRules(ctx)
+			section("oidc", err)
+			for _, i := range v.Idps {
+				l, err := s.b.IdpGroups(ctx, i.GetName())
+				if !section("oidc", err) {
+					break
+				}
+				v.IdpGroups = append(v.IdpGroups, idpGroupsView{ID: i.GetId(), Name: i.GetName(), List: l})
+				v.Memberships = l.GetMemberships()
+			}
+		}
+		v.Edges, err = s.b.Edges(ctx)
+		section("edge", err)
 		ps, err := s.b.Profiles(ctx)
+		section("profiles", err)
 		for _, p := range ps {
 			v.Profiles = append(v.Profiles, p.GetName())
 		}
-		return err
+		return errors.Join(errs...)
 	})
 	if err != nil {
 		d.Error = joinErr(d.Error, err.Error())
+	}
+	for _, name := range []string{"nodes", "features", "profiles"} {
+		if note := v.Older[name]; note != "" {
+			d.Error = joinErr(d.Error, note)
+		}
 	}
 	v.OfflineRoot, v.Warnings = nodes.GetOfflineRoot(), nodes.GetWarnings()
 	v.Management, v.Target, v.NodeRouting = nodes.GetVoterManagement(), nodes.GetVoterTarget(), nodes.GetNodeRouting()

@@ -100,8 +100,10 @@ func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
 		case "devices":
 			l.groups, err = s.b.Groups(ctx)
 			note("groups", err)
-			l.access, err = s.b.AccessRequests(ctx)
-			note("access requests", err)
+			// A server node before release 0.22 has no access requests: the page hides the section.
+			if l.access, err = s.b.AccessRequests(ctx); !errors.Is(err, admin.ErrOlderServer) {
+				note("access requests", err)
+			}
 			l.users, err = s.b.Users(ctx)
 			note("users", err)
 			l.profiles, err = s.b.Profiles(ctx)

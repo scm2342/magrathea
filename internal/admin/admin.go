@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 
@@ -113,18 +114,53 @@ func (c *Client) call(ctx context.Context, fn func(h *http.Client, base string) 
 	return c.dev.Call(ctx, header, fn)
 }
 
+// ErrOlderServer: the server node does not know a call of this frontend (bug report of 2026-11-30): it has an older
+// release. errors.Is(err, ErrOlderServer) is true for an *OlderServerError.
+var ErrOlderServer = errors.New("the server nodes are older than this frontend: upgrade the server nodes first")
+
+// OlderServerError is ErrOlderServer for one call.
+type OlderServerError struct{ Procedure string }
+
+func (e *OlderServerError) Error() string {
+	return fmt.Sprintf("%v (%s)", ErrOlderServer, path.Base(e.Procedure))
+}
+
+func (e *OlderServerError) Is(target error) bool { return target == ErrOlderServer }
+
+// olderServer turns the answer HTTP 404 of a server node (Connect: unimplemented without a message of the node) into
+// an *OlderServerError. A node that has the call and refuses a part of it gives its own message.
+func olderServer(next connect.UnaryFunc) connect.UnaryFunc {
+	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+		resp, err := next(ctx, req)
+		var ce *connect.Error
+		if errors.As(err, &ce) && ce.Code() == connect.CodeUnimplemented && strings.Contains(ce.Message(), "404") {
+			return nil, &OlderServerError{Procedure: req.Spec().Procedure}
+		}
+		return resp, err
+	}
+}
+
+// serverOpts are the options of the clients of the server nodes.
+var serverOpts = connect.WithInterceptors(connect.UnaryInterceptorFunc(olderServer))
+
 // Admin calls the AdminService.
 func (c *Client) Admin(ctx context.Context, fn func(apiv1connect.AdminServiceClient) error) error {
-	return c.call(ctx, func(h *http.Client, base string) error { return fn(apiv1connect.NewAdminServiceClient(h, base)) })
+	return c.call(ctx, func(h *http.Client, base string) error {
+		return fn(apiv1connect.NewAdminServiceClient(h, base, serverOpts))
+	})
 }
 
 func (c *Client) change(ctx context.Context, fn func(apiv1connect.ChangeServiceClient) error) error {
-	return c.call(ctx, func(h *http.Client, base string) error { return fn(apiv1connect.NewChangeServiceClient(h, base)) })
+	return c.call(ctx, func(h *http.Client, base string) error {
+		return fn(apiv1connect.NewChangeServiceClient(h, base, serverOpts))
+	})
 }
 
 // Auth calls the AuthService.
 func (c *Client) Auth(ctx context.Context, fn func(apiv1connect.AuthServiceClient) error) error {
-	return c.call(ctx, func(h *http.Client, base string) error { return fn(apiv1connect.NewAuthServiceClient(h, base)) })
+	return c.call(ctx, func(h *http.Client, base string) error {
+		return fn(apiv1connect.NewAuthServiceClient(h, base, serverOpts))
+	})
 }
 
 // User returns the user ID of the session (or, without a session, of the owner of this device).
@@ -720,6 +756,10 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetGroupIdp{SetGroupIdp: v}}
 	case *raftv1.SetEdgeAttachment:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetEdgeAttachment{SetEdgeAttachment: v}}
+	case *raftv1.SetRequestAccess:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetRequestAccess{SetRequestAccess: v}}
+	case *raftv1.DecideAccessRequest:
+		return &raftv1.Operation{Op: &raftv1.Operation_DecideAccessRequest{DecideAccessRequest: v}}
 	case *raftv1.EnableDeviceFeature:
 		return &raftv1.Operation{Op: &raftv1.Operation_EnableDeviceFeature{EnableDeviceFeature: v}}
 	}

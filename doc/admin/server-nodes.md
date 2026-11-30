@@ -388,6 +388,12 @@ feature by name. An enabled feature is the ratchet: it stays enabled. The same v
 Versions and the feature gate), the TUI (tab 9, Features) and MCP (`get_features`). The device list shows the
 agent version of each device: `(agent 0.19.0)` in `admin device list`.
 
+A frontend that is newer than the server nodes (for example, a device that updated first) can use a call that the
+nodes do not have yet. From release 0.22, all frontends then show `the server nodes are older than this frontend:
+upgrade the server nodes first (<call>)`, not the raw error `unimplemented: 404 Not Found`. On the page Advanced of the
+web GUI, only the sections of the missing calls (the identity providers, the edge) show this note; the other
+sections load. The page Devices hides the access requests.
+
 ### Device features
 
 From release 0.16 (question 174), some changes also need the new agent on the devices: a device feature. The

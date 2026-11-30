@@ -147,3 +147,34 @@ func TestIdpAdminGUI(t *testing.T) {
 		t.Errorf("SetUserIdp: %v", e.f.lastOp())
 	}
 }
+
+// TestOlderServerGUI (bug report of 2026-11-30): with a server node of release 0.20, the page Advanced shows the other
+// sections and a clear note instead of "unimplemented: 404 Not Found"; the page Devices shows no error.
+func TestOlderServerGUI(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.olderServer = true
+	body := e.req("GET", "/advanced", nil, nil).Body.String()
+	for _, want := range []string{"Server nodes", "Versions and the feature gate", "Device features",
+		"the server nodes are older than this frontend"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the advanced page has no %q", want)
+		}
+	}
+	if strings.Contains(body, "unimplemented") || strings.Contains(body, "404") {
+		t.Error("the advanced page shows the raw error")
+	}
+	if strings.Contains(body, "/advanced/idps\"") || strings.Contains(body, "/advanced/edges\"") {
+		t.Error("the advanced page has the forms of the calls that the server node does not have")
+	}
+	for _, want := range []string{"<h2>Backup</h2>", "<h2>Unmanaged devices</h2>"} { // after the sections that fail
+		if !strings.Contains(body, want) {
+			t.Errorf("the advanced page has no %q", want)
+		}
+	}
+	if body := e.req("GET", "/devices", nil, nil).Body.String(); strings.Contains(body, "older") ||
+		strings.Contains(body, "Access requests") {
+		t.Error("the devices page shows the access requests or an error with an older server node")
+	}
+}

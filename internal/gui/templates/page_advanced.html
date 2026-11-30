@@ -67,6 +67,7 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
 </form>
 
 <h2>Identity providers (OIDC)</h2>
+{{if .Older.oidc}}<p class="warn">Not available: {{.Older.oidc}}.</p>{{else}}
 <p class="dim">The users log in with an account of an IdP (release 0.21, plan 32); the roles come from Magrathea.
 Register the redirect URI <code>{{.Redirect}}</code> with any port (Keycloak: <code>http://127.0.0.1/*</code>) for the
 client browser. This device seals the secrets to the credential key. Users: "Set the IdP account".</p>
@@ -116,8 +117,10 @@ and the profile of a new device (<code>enroll</code>), with CEL (plan 32 §7.4; 
   <label>The rules <textarea name="rules" rows="10" spellcheck="false">{{.IdentityRules}}</textarea></label>
   <button type="submit">Review</button>
 </form>
+{{end}}
 
 <h2>The edge</h2>
+{{if .Older.edge}}<p class="warn">Not available: {{.Older.edge}}.</p>{{else}}
 <p class="dim">The public component of the organization (release 0.22, plan 32 §4): the credential nodes publish the
 public bundle to it and poll the requests that it holds. The edge needs the network in its configuration too.</p>
 {{range .Edges}}<p>{{.PublicUrl}}{{if .RelayUrl}} (relay {{.RelayUrl}}){{end}}
@@ -129,6 +132,7 @@ public bundle to it and poll the requests that it holds. The edge needs the netw
   <label>Pin of the TLS key (SHA-256 of the SPKI in hex; empty: the web PKI) <input name="spki"></label>
   <button type="submit">Review</button>
 </form></details>
+{{end}}
 
 <h2>Versions and the feature gate</h2>
 {{range .Versions}}<p>{{.}}</p>{{end}}

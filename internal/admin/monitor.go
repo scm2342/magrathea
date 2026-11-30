@@ -14,7 +14,7 @@ import (
 // monitorOn calls the MonitorService of the server node id only (plans/12).
 func (c *Client) monitorOn(ctx context.Context, id string, fn func(apiv1connect.MonitorServiceClient) error) error {
 	return c.call(agent.WithNode(ctx, id), func(h *http.Client, base string) error {
-		return fn(apiv1connect.NewMonitorServiceClient(h, base))
+		return fn(apiv1connect.NewMonitorServiceClient(h, base, serverOpts))
 	})
 }
 
