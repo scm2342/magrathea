@@ -297,3 +297,60 @@ func IdpText(i *apiv1.Idp) string {
 	b.WriteString("  (Keycloak: http://127.0.0.1/*; the device grant needs no redirect URI)\n")
 	return b.String()
 }
+
+// IdpGroups returns the candidates and the IdP-managed groups of the IdP (empty: none), and the memberships of
+// approve (plan 32 §11.6).
+func (c *Client) IdpGroups(ctx context.Context, idp string) (*apiv1.ListIdpGroupsResponse, error) {
+	var resp *connect.Response[apiv1.ListIdpGroupsResponse]
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		var err error
+		resp, err = s.ListIdpGroups(ctx, connect.NewRequest(&apiv1.ListIdpGroupsRequest{Idp: idp}))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+// RuleMembershipOp is the decision on the proposal of approve of the login in the group.
+func (c *Client) RuleMembershipOp(ctx context.Context, login, group string, approve bool) (*raftv1.DecideRuleMembership, error) {
+	l, err := c.IdpGroups(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range l.GetMemberships() {
+		if m.GetLogin() == login && m.GetGroup() == group && m.GetState() == "proposed" {
+			return &raftv1.DecideRuleMembership{UserId: m.GetUserId(), GroupId: m.GetGroupId(), Approve: approve}, nil
+		}
+	}
+	return nil, fmt.Errorf("admin: no proposal of %s in the group %s", login, group)
+}
+
+// GroupIdpOp makes the group IdP-managed with the value of the IdP (idp empty: a local group again).
+func (c *Client) GroupIdpOp(ctx context.Context, group, idp, value string) (*raftv1.SetGroupIdp, error) {
+	groups, err := c.Groups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	op := &raftv1.SetGroupIdp{IdpValue: value}
+	for _, g := range groups {
+		if g.GetName() == group {
+			op.GroupId = g.GetId()
+		}
+	}
+	if op.GroupId == "" {
+		return nil, fmt.Errorf("admin: no group %s", group)
+	}
+	if idp != "" {
+		i, err := c.Idp(ctx, idp)
+		if err != nil {
+			return nil, err
+		}
+		if i == nil {
+			return nil, fmt.Errorf("admin: no IdP %q", idp)
+		}
+		op.IdpId = i.GetId()
+	}
+	return op, nil
+}

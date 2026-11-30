@@ -98,7 +98,7 @@ func TestRevisionConstraints(t *testing.T) {
 
 func TestGroupTombstones(t *testing.T) {
 	db := fixture(t)
-	ins := `INSERT INTO groups VALUES (?, 'net_1', 'admins', '', 1, ?)`
+	ins := `INSERT INTO groups (id, network_id, name, description, created_ms, deleted_ms) VALUES (?, 'net_1', 'admins', '', 1, ?)`
 	must(t, db, ins, "grp_1", nil)
 	fails(t, db, "same name", ins, "grp_2", nil)
 	must(t, db, `UPDATE groups SET deleted_ms = 5 WHERE id = 'grp_1'`)

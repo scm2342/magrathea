@@ -279,7 +279,10 @@ CREATE TABLE groups (
 			description TEXT NOT NULL,
 			created_ms  INTEGER NOT NULL,
 			deleted_ms  INTEGER
-		) STRICT;
+		, idp_id TEXT REFERENCES idps (id), idp_value TEXT) STRICT;
+
+-- index groups_idp_value
+CREATE UNIQUE INDEX groups_idp_value ON groups (idp_id, idp_value) WHERE idp_id IS NOT NULL AND deleted_ms IS NULL;
 
 -- index groups_name
 CREATE UNIQUE INDEX groups_name ON groups (network_id, name) WHERE deleted_ms IS NULL;
@@ -654,6 +657,15 @@ CREATE TABLE routes (
 			UNIQUE (network_id, name)
 		) STRICT;
 
+-- table rule_memberships
+CREATE TABLE rule_memberships (
+			user_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+			group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+			state    TEXT NOT NULL CHECK (state IN ('member', 'proposed', 'rejected')),
+			since_ms INTEGER NOT NULL,
+			PRIMARY KEY (user_id, group_id)
+		) STRICT, WITHOUT ROWID;
+
 -- table session_revocations
 CREATE TABLE session_revocations (
 			session_id TEXT PRIMARY KEY,
@@ -715,6 +727,13 @@ CREATE TABLE user_groups (
 
 -- index user_groups_group
 CREATE INDEX user_groups_group ON user_groups (group_id);
+
+-- table user_idp_values
+CREATE TABLE user_idp_values (
+			user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+			value   TEXT NOT NULL,
+			PRIMARY KEY (user_id, value)
+		) STRICT, WITHOUT ROWID;
 
 -- table user_roles
 CREATE TABLE user_roles (

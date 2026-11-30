@@ -187,11 +187,17 @@ enroll corp                                      mode approval
   sorted and without duplicates. A user gets at most 16 groups from the IdP (`give groups from`).
 - Without an `enroll` rule that matches, the user can not enroll a device with OIDC.
 - The identity rules name only IdPs, groups and profiles that exist. An IdP that the rules name can not be removed.
-- A `deny` rule refuses the login and the enrollment with OIDC. The `grant` rules give the groups to a new user at
-  the first enrollment (a group with `approve`: not yet in this step; the groups at each login and refresh follow
-  with the liveness). `give groups from` is checked and evaluated, but the IdP-managed groups follow in a later
-  step. Not in this release: roles from claims (`give role:`), dynamic groups (`group … = '…'`) and a profile in an
-  `enroll` rule (a device of an OIDC user belongs to the user).
+- A `deny` rule refuses the login and the enrollment with OIDC. The `grant` rules give the groups at each login,
+  enrollment and refresh (with the claims of a new ID token): a group that the rules do not give any more goes at
+  once; a membership that an admin made stays. A group with `approve`: the first membership is a proposal
+  (`magrathea admin idp memberships`; `admin idp membership approve|reject <login> <group>`; the web GUI, Advanced);
+  a rejection stays while the rule gives the group.
+- **IdP-managed groups** (`give groups from`): the node keeps for each user only the values after the filter.
+  `magrathea admin idp candidates corp` lists the values without a group, the most users first;
+  `magrathea admin group idp <group> corp <value>` makes a group IdP-managed (only a group without user members;
+  high): its users are the users of the IdP with the value, at once. The web GUI (Advanced, "Groups of the IdP")
+  adopts a candidate as a new group. A new group has no policy rule, so it gives no access alone. Not in this
+  release: roles from claims (`give role:`) and dynamic groups (`group … = '…'`).
 - The web GUI: Advanced, "Identity rules".
 
 ## Step-up policies

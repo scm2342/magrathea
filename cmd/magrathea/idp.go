@@ -16,6 +16,7 @@ import (
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/identity"
 	"github.com/scm2342/magrathea/internal/identity/rules"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -356,4 +357,71 @@ func idpSettingsFrom(ctx context.Context, c *admin.Client, name string, set map[
 		s.LogoutEffect = v
 	}
 	return s, nil
+}
+
+// idpGroups is admin idp candidates|memberships|membership approve|reject and admin group idp (plan 32 §11.6).
+func idpGroups(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			ctx, c, out := st.ctx, st.c, x.stdout
+			args := fs.Args()
+			switch {
+			case noun == "group":
+				if len(args) != 1 && len(args) != 3 {
+					return errUsage
+				}
+				idp, value := "", ""
+				if len(args) == 3 {
+					idp, value = args[1], args[2]
+				}
+				op, err := c.GroupIdpOp(ctx, args[0], idp, value)
+				if err != nil {
+					return err
+				}
+				return appliedTo(out)(c.Submit(ctx, admin.Op(op)))
+			case verb == "candidates":
+				if len(args) != 1 {
+					return errUsage
+				}
+				l, err := c.IdpGroups(ctx, args[0])
+				if err != nil {
+					return err
+				}
+				for _, g := range l.GetGroups() {
+					fmt.Fprintf(out, "group %-20s %-30s %d users\n", g.GetGroup(), textsafe.Clean(g.GetValue()), g.GetUsers())
+				}
+				if len(l.GetCandidates()) == 0 {
+					fmt.Fprintln(out, "No candidates.")
+				}
+				for _, v := range l.GetCandidates() {
+					fmt.Fprintf(out, "candidate %-40s %d users\n", textsafe.Clean(v.GetValue()), v.GetUsers())
+				}
+				return nil
+			case verb == "memberships":
+				if len(args) != 0 {
+					return errUsage
+				}
+				l, err := c.IdpGroups(ctx, "")
+				if err != nil {
+					return err
+				}
+				if len(l.GetMemberships()) == 0 {
+					fmt.Fprintln(out, "No proposals.")
+				}
+				for _, m := range l.GetMemberships() {
+					fmt.Fprintf(out, "%-10s %-20s %-20s since %s\n", m.GetState(), m.GetLogin(), m.GetGroup(),
+						time.UnixMilli(m.GetSinceMs()).Local().Format(time.DateTime))
+				}
+				return nil
+			}
+			if len(args) != 2 {
+				return errUsage
+			}
+			op, err := c.RuleMembershipOp(ctx, args[0], args[1], verb == "approve")
+			if err != nil {
+				return err
+			}
+			return appliedTo(out)(c.Submit(ctx, admin.Op(op)))
+		}
+	}
 }

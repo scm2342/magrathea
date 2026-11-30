@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
@@ -152,6 +153,10 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setUserIdp(ctx, o.SetUserIdp)
 	case *raftv1.Operation_SetIdentityRules:
 		return c.setIdentityRules(ctx, o.SetIdentityRules)
+	case *raftv1.Operation_DecideRuleMembership:
+		return c.decideRuleMembership(ctx, o.DecideRuleMembership)
+	case *raftv1.Operation_SetGroupIdp:
+		return c.setGroupIdp(ctx, o.SetGroupIdp)
 	case *raftv1.Operation_SetBackupRecipients:
 		return c.setBackupRecipients(ctx, o.SetBackupRecipients)
 	case *raftv1.Operation_RequestNodeKeys:
@@ -361,7 +366,8 @@ func (c *changeSet) createGroup(ctx context.Context, o *raftv1.CreateGroup) erro
 	} else if taken {
 		return reject("group name %q is in use", o.GetName())
 	}
-	return c.exec(ctx, `INSERT INTO groups VALUES (?, ?, ?, ?, ?, NULL)`, o.GetId(), c.net.id, o.GetName(),
+	return c.exec(ctx, `INSERT INTO groups (id, network_id, name, description, created_ms) VALUES (?, ?, ?, ?, ?)`,
+		o.GetId(), c.net.id, o.GetName(),
 		o.GetDescription(), c.now)
 }
 
@@ -395,13 +401,35 @@ func (c *changeSet) setGroupMembers(ctx context.Context, o *raftv1.SetGroupMembe
 	if err := c.checkIDs(ctx, "device", o.GetDeviceIds(), qLiveDevice); err != nil {
 		return err
 	}
-	if err := c.exec(ctx, `DELETE FROM user_groups WHERE group_id = ?`, g); err != nil {
+	// An IdP-managed group (release 0.21, plan 32 §7.5): the users come from the IdP; the admin sets the devices.
+	idpManaged, err := c.exists(ctx, `SELECT 1 FROM groups WHERE id = ? AND idp_id IS NOT NULL`, g)
+	if err != nil {
 		return err
+	}
+	if idpManaged {
+		current, err := column(ctx, c.tx, `SELECT user_id FROM user_groups WHERE group_id = ? ORDER BY user_id`, g)
+		if err != nil {
+			return err
+		}
+		if want := slices.Sorted(slices.Values(o.GetUserIds())); !slices.Equal(want, current) {
+			return reject("group %s is IdP-managed: its users come from the IdP", g)
+		}
+	} else {
+		if err := c.exec(ctx, `DELETE FROM user_groups WHERE group_id = ?`, g); err != nil {
+			return err
+		}
+		// A membership of the rules that the admin removes goes from the rules too (the next login can give it again).
+		if err := c.exec(ctx, `DELETE FROM rule_memberships WHERE group_id = ? AND state = 'member'`, g); err != nil {
+			return err
+		}
 	}
 	if err := c.exec(ctx, `DELETE FROM device_groups WHERE group_id = ?`, g); err != nil {
 		return err
 	}
 	for _, u := range o.GetUserIds() {
+		if idpManaged {
+			break
+		}
 		if err := c.exec(ctx, `INSERT INTO user_groups VALUES (?, ?)`, u, g); err != nil {
 			return err
 		}

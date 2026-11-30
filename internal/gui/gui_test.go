@@ -1106,6 +1106,15 @@ func (f *fake) IdpDescriptor(_ context.Context, idp string, _ time.Duration) (st
 	return "MGJ1:" + idp, nil
 }
 
+func (f *fake) IdpGroups(_ context.Context, idp string) (*apiv1.ListIdpGroupsResponse, error) {
+	return &apiv1.ListIdpGroupsResponse{Candidates: []*apiv1.IdpValue{{Value: "vpn-eng", Users: 3}},
+		Memberships: []*apiv1.RuleMembership{{Login: "bob", UserId: "usr_bob", Group: "ops", GroupId: "grp_ops", State: "proposed"}}}, nil
+}
+
+func (f *fake) GroupIdpOp(_ context.Context, group, idp, value string) (*raftv1.SetGroupIdp, error) {
+	return &raftv1.SetGroupIdp{GroupId: "grp_" + group, IdpId: idp, IdpValue: value}, nil
+}
+
 func (f *fake) PutIdpOp(_ context.Context, spec admin.IdpSpec) (*raftv1.PutIdp, error) {
 	op := &raftv1.PutIdp{Id: "idp_1", Name: spec.Name, Issuer: spec.Issuer, Coupling: spec.Coupling, InsecureHttp: spec.InsecureHTTP}
 	for _, c := range spec.Clients {

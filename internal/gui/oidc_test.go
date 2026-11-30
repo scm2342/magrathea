@@ -99,6 +99,17 @@ func TestIdpAdminGUI(t *testing.T) {
 		!strings.Contains(w.Header().Get("Content-Disposition"), "mgjoin") {
 		t.Errorf("descriptor: %d %q", w.Code, w.Body.String())
 	}
+	if !strings.Contains(body, "vpn-eng") || !strings.Contains(body, "/advanced/rule-memberships/usr_bob/grp_ops/approve") {
+		t.Error("the advanced page has no groups of the IdP")
+	}
+	e.apply(e.req("POST", "/advanced/rule-memberships/usr_bob/grp_ops/approve", url.Values{}, nil))
+	if o := e.f.lastOp().GetDecideRuleMembership(); !o.GetApprove() || o.GetGroupId() != "grp_ops" {
+		t.Errorf("DecideRuleMembership: %v", e.f.lastOp())
+	}
+	e.apply(e.req("POST", "/advanced/idp-groups/idp_1/adopt", url.Values{"name": {"vpn-eng"}, "value": {"vpn-eng"}}, nil))
+	if o := e.f.lastOp().GetSetGroupIdp(); o.GetIdpId() != "idp_1" || o.GetIdpValue() != "vpn-eng" {
+		t.Errorf("adopt: %v", e.f.lastOp())
+	}
 	e.apply(e.req("POST", "/advanced/idps/idp_1/remove", url.Values{}, nil))
 	if e.f.lastOp().GetRemoveIdp().GetId() != "idp_1" {
 		t.Errorf("RemoveIdp: %v", e.f.lastOp())

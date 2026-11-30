@@ -157,21 +157,6 @@ func (a *apply) makeOidcUser(ctx context.Context, networkID string, o *raftv1.En
 		nullString(o.GetEmail()), o.GetDevice().GetTimeMs(), o.GetIdpId(), o.GetIdpKey()); err != nil {
 		return err
 	}
-	for _, g := range o.GetGroups() {
-		var gid string
-		err := a.tx.QueryRowContext(ctx, `SELECT id FROM groups WHERE network_id = ? AND name = ? AND deleted_ms IS NULL`,
-			networkID, g).Scan(&gid)
-		if errors.Is(err, sql.ErrNoRows) {
-			continue // the group was deleted after the evaluation: nothing to give
-		}
-		if err != nil {
-			return err
-		}
-		if _, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_groups (user_id, group_id) VALUES (?, ?)`,
-			o.GetUserId(), gid); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 
@@ -223,6 +208,11 @@ func recordIdpLogin(ctx context.Context, a *apply, networkID string, r *raftv1.R
 	}
 	if reason.Valid && loginResumes[reason.String] {
 		if err := resumeDevices(ctx, a, r.GetUserId(), r.GetTimeMs()); err != nil {
+			return err
+		}
+	}
+	if r.GetRules() != nil {
+		if err := applyRuleGroups(ctx, a, networkID, r.GetUserId(), r.GetIdpId(), r.GetRules(), r.GetTimeMs()); err != nil {
 			return err
 		}
 	}
@@ -350,6 +340,11 @@ func applyRecordIdpRefresh(ctx context.Context, a *apply) error {
 				refresh_token = coalesce(?, refresh_token) WHERE user_id = ?`, now, nullBytes(x.GetSealedRefreshToken()),
 				x.GetUserId()); err != nil {
 				return err
+			}
+			if x.GetRules() != nil {
+				if err := applyRuleGroups(ctx, a, net.id, x.GetUserId(), x.GetIdpId(), x.GetRules(), now); err != nil {
+					return err
+				}
 			}
 			// The resume of unreachable without the user (question 197); a refused token stays refused.
 			if x.GetResume() && reason.String == "unreachable" {

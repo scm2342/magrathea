@@ -283,6 +283,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 		case *raftv1.Operation_PutIdp, *raftv1.Operation_RemoveIdp, *raftv1.Operation_SetUserIdp,
 			*raftv1.Operation_SetIdentityRules:
 			r = RiskCritical // a new way to log in as a user; the rules give groups to future users (plan 32 §7.4)
+		case *raftv1.Operation_DecideRuleMembership, *raftv1.Operation_SetGroupIdp:
+			r = RiskHigh // a membership of a group (as SetGroupMembers with a source group: F18), plan 32 §11.6
 		case *raftv1.Operation_SetPresence:
 			r = RiskHigh // on: presence data of the people; off: less support (question 206)
 		case *raftv1.Operation_SetVoterSettings, *raftv1.Operation_SetReplicaStaleness, *raftv1.Operation_SetTelemetryExport,

@@ -43,6 +43,9 @@ var (
 		"idp show": "Advanced: Identity providers (the redirect URI)", "idp put": "Advanced: Add or change an identity provider",
 		"idp remove":     "Advanced: Identity providers, Remove",
 		"idp descriptor": "Advanced: Identity providers, Join descriptor",
+		"idp candidates": "Advanced: Groups of the IdP", "idp memberships": "Advanced: Groups of the IdP",
+		"idp membership approve": "Advanced: Groups of the IdP, Approve",
+		"idp membership reject":  "Advanced: Groups of the IdP, Reject", "group idp": "Groups: The IdP value",
 		"idp rules show": "Advanced: Identity rules", "idp rules set": "Advanced: Identity rules",
 	}
 	cliOnly = map[string]string{

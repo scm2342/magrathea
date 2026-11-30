@@ -97,6 +97,17 @@ client browser. This device seals the secrets to the credential key. Users: "Set
   <label><input type="checkbox" name="insecure" value="on"> Plain HTTP to the issuer (only for tests)</label>
   <button type="submit">Review</button>
 </form></details>
+<h3>Groups of the IdP</h3>
+<p class="dim">The values of <code>give groups from</code> without a group are candidates: "Adopt" makes an IdP-managed
+group (its users come from the IdP). A grant with <code>approve</code> makes a proposal.</p>
+{{range .IdpGroups}}{{$idp := .ID}}<h4>{{.Name}}</h4>
+{{range .List.Groups}}<p>group {{.Group}}: {{.Value}} ({{.Users}} users)</p>{{end}}
+{{if .List.Candidates}}<table class="list"><thead><tr><th>Value</th><th>Users</th><th></th></tr></thead><tbody>
+{{range .List.Candidates}}<tr><td>{{.Value}}</td><td>{{.Users}}</td><td><form method="post" action="{{base}}/advanced/idp-groups/{{$idp}}/adopt" class="inline"><input type="hidden" name="value" value="{{.Value}}"><label>Name <input name="name" required></label><button type="submit">Adopt</button></form></td></tr>{{end}}
+</tbody></table>{{else}}<p class="dim">No candidates.</p>{{end}}{{end}}
+{{if .Memberships}}<table class="list"><thead><tr><th>User</th><th>Group</th><th>State</th><th></th></tr></thead><tbody>
+{{range .Memberships}}<tr><td>{{.Login}}</td><td>{{.Group}}</td><td>{{.State}}</td><td>{{if eq .State "proposed"}}<form method="post" action="{{base}}/advanced/rule-memberships/{{.UserId}}/{{.GroupId}}/approve" class="inline"><button type="submit">Approve</button></form> <form method="post" action="{{base}}/advanced/rule-memberships/{{.UserId}}/{{.GroupId}}/reject" class="inline"><button type="submit" class="secondary">Reject</button></form>{{end}}</td></tr>{{end}}
+</tbody></table>{{end}}
 <h3>Identity rules</h3>
 <p class="dim">Which claims Magrathea keeps (<code>keep</code>), who is denied, the groups (<code>grant</code>) and the mode
 and the profile of a new device (<code>enroll</code>), with CEL (plan 32 §7.4; the guide for admins, "Users"). Without an

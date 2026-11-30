@@ -169,14 +169,6 @@ func (s *Server) completeOidcEnroll(ctx context.Context, req *connect.Request[ap
 	if o.Proof, err = s.idpProof(id, o.UserId); err != nil {
 		return nil, err
 	}
-	if o.NewUser {
-		// The groups of the grant rules, without the mark approve (its proposal is a later step of release 0.21).
-		for _, g := range res.Groups {
-			if !contains(res.Approve, g) {
-				o.Groups = append(o.Groups, g)
-			}
-		}
-	}
 
 	s.enrollMu.Lock()
 	devID, err := ids.New(ids.Device, now)
@@ -228,15 +220,6 @@ func (s *Server) completeOidcEnroll(ctx context.Context, req *connect.Request[ap
 		r.Msg.State = apiv1.DeviceState_DEVICE_STATE_PENDING
 	}
 	return &apiv1.CompleteOidcEnrollResponse{Enrollment: r.Msg}, nil
-}
-
-func contains(l []string, s string) bool {
-	for _, x := range l {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 // LoginFrom makes a login (a DNS label) from the login claim of a new user, else from the key (plan 32 §5.3): the

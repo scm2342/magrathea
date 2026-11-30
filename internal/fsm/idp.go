@@ -269,6 +269,11 @@ func (c *changeSet) removeIdp(ctx context.Context, o *raftv1.RemoveIdp) error {
 	if err := c.tx.QueryRowContext(ctx, `SELECT name FROM idps WHERE id = ?`, o.GetId()).Scan(&name); err != nil {
 		return err
 	}
+	if used, err := c.exists(ctx, `SELECT 1 FROM groups WHERE idp_id = ? AND deleted_ms IS NULL`, o.GetId()); err != nil {
+		return err
+	} else if used {
+		return reject("IdP-managed groups name the IdP %s: make them local first (magrathea admin group idp)", name)
+	}
 	text, err := IdentityRules(ctx, c.tx, c.net.id)
 	if err != nil {
 		return err

@@ -87,6 +87,8 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   group create <name>
   group list                          the groups with their users and devices
   group members <group> [<login> …]   the users of the group (the complete list); their devices get the group
+  group idp <group> [<idp> <value>]   an IdP-managed group: its users are the users of the IdP with the value
+                                      (give groups from of the identity rules); without <idp>: local again (high)
   user create -login <login> [-name <display name>] [-roles owner,admin,approver,viewer,monitor,debugger]
   user list [-removed]                -removed: also the removed users
   user roles <login> [<role> …]       set the roles (no role: only the own devices)
@@ -111,6 +113,10 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   idp descriptor [-valid 8760h] [-out <file>] <name>
                                       a join descriptor without a token: magrathea join with it enrolls with the
                                       IdP (not a secret; each user of the IdP can use it)
+  idp candidates <idp>                the values of give groups from without a group, the most users first
+  idp memberships                     the proposals of the grant rules with approve, and the rejected ones
+  idp membership approve|reject <login> <group>
+                                      decide a proposal of approve (high)
   idp rules show                      the identity rules (plan 32 §7.4)
   idp rules set <file>                the identity rules in CEL (critical; the node type-checks them first)
   idp rules test -idp <name> -claims <json file> [-login <login>] <file>
@@ -267,6 +273,11 @@ func adminLeaves() []adminLeaf {
 		{path: "idp put", setup: idpAdmin, values: map[string][]string{"coupling": {"account", "session", "login-only"}}},
 		{path: "idp remove", setup: idpAdmin},
 		{path: "idp descriptor", setup: idpDescriptor},
+		{path: "idp candidates", setup: idpGroups},
+		{path: "idp memberships", setup: idpGroups},
+		{path: "idp membership approve", setup: idpGroups},
+		{path: "idp membership reject", setup: idpGroups},
+		{path: "group idp", setup: idpGroups},
 		{path: "idp rules show", setup: idpRules},
 		{path: "idp rules set", setup: idpRules, args: argFile},
 		{path: "idp rules test", setup: idpRules, args: argFile},

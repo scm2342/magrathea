@@ -224,8 +224,8 @@ func (a *adminService) ListGroups(ctx context.Context, _ *connect.Request[apiv1.
 	}
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT g.id, g.name, g.description,
 			(SELECT count(*) FROM user_groups WHERE group_id = g.id) + (SELECT count(*) FROM device_groups WHERE group_id = g.id)
-			+ (SELECT count(*) FROM node_groups WHERE group_id = g.id)
-		FROM groups g WHERE g.deleted_ms IS NULL ORDER BY g.name`)
+			+ (SELECT count(*) FROM node_groups WHERE group_id = g.id), coalesce(i.name, ''), coalesce(g.idp_value, '')
+		FROM groups g LEFT JOIN idps i ON i.id = g.idp_id WHERE g.deleted_ms IS NULL ORDER BY g.name`)
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +233,7 @@ func (a *adminService) ListGroups(ctx context.Context, _ *connect.Request[apiv1.
 	resp := &apiv1.ListGroupsResponse{}
 	for rows.Next() {
 		g := &apiv1.Group{}
-		if err := rows.Scan(&g.Id, &g.Name, &g.Description, &g.MemberCount); err != nil {
+		if err := rows.Scan(&g.Id, &g.Name, &g.Description, &g.MemberCount, &g.Idp, &g.IdpValue); err != nil {
 			return nil, err
 		}
 		resp.Groups = append(resp.Groups, g)

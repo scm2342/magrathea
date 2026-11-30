@@ -382,14 +382,24 @@ type oidcAnswer struct{ state, code, err string }
 type oidcIdentity struct {
 	idp     *idpRow
 	claims  map[string]any
-	key     string // the value of the key claim
-	refresh string // the refresh token (empty: none, or the coupling login-only)
-	client  string // the kind of the client of the flow
+	key     string             // the value of the key claim
+	refresh string             // the refresh token (empty: none, or the coupling login-only)
+	client  string             // the kind of the client of the flow
+	rules   *raftv1.RuleGroups // the result of the grant rules (evaluateRules; nil: not evaluated)
+}
+
+// ruleGroupsOf is the result of the grant rules for the state (plan 32 §11.6); no rules: no groups.
+func ruleGroupsOf(res *rules.Result) *raftv1.RuleGroups {
+	if res == nil {
+		return &raftv1.RuleGroups{}
+	}
+	return &raftv1.RuleGroups{Groups: res.Groups, Approve: res.Approve, IdpValues: res.IdpGroups}
 }
 
 // idpProof is the IdP proof of the login for the user (plan 32 §2.2): the refresh token sealed to the credential key.
 func (s *Server) idpProof(id *oidcIdentity, userID string) (*raftv1.RecordIdpLogin, error) {
-	r := &raftv1.RecordIdpLogin{UserId: userID, IdpId: id.idp.id, ClientKind: id.client, TimeMs: s.cfg.Now().UnixMilli()}
+	r := &raftv1.RecordIdpLogin{UserId: userID, IdpId: id.idp.id, ClientKind: id.client, TimeMs: s.cfg.Now().UnixMilli(),
+		Rules: id.rules}
 	if at, ok := id.claims["auth_time"].(float64); ok && at > 0 {
 		r.AuthAtMs = int64(at) * 1000
 	}
@@ -510,10 +520,16 @@ func (s *Server) evaluateRules(ctx context.Context, id *oidcIdentity, u rules.Us
 		return nil, errors.New("the identity rules of the network can not be checked on this node")
 	}
 	if c == nil {
+		id.rules = ruleGroupsOf(nil)
 		return nil, nil
 	}
 	kept, warn := rules.Keep(r, id.idp.name, id.claims)
-	res := c.Evaluate(id.idp.name, kept, u, 0)
+	maxGroups := 0
+	if set, err := fsm.LoadIdpSettings(ctx, s.cfg.State, id.idp.id); err == nil {
+		maxGroups = int(set.GetMaxIdpGroups())
+	}
+	res := c.Evaluate(id.idp.name, kept, u, maxGroups)
+	id.rules = ruleGroupsOf(&res)
 	for _, w := range append(warn, res.Errors...) {
 		s.log.Warn("identity rules", "idp", id.idp.name, "login", u.Login, "warning", w)
 		s.metrics.alerts.WithLabelValues("identity_rules").Inc()
@@ -753,4 +769,72 @@ func (a *adminService) ListIdps(ctx context.Context, _ *connect.Request[apiv1.Li
 		return nil, err
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// ListIdpGroups returns the candidates and the IdP-managed groups of an IdP, and the memberships of approve
+// (plan 32 §11.6).
+func (a *adminService) ListIdpGroups(ctx context.Context, req *connect.Request[apiv1.ListIdpGroupsRequest]) (*connect.Response[apiv1.ListIdpGroupsResponse], error) {
+	s := a.s
+	if _, err := s.caller(ctx, readRoles); err != nil {
+		return nil, err
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	resp := &apiv1.ListIdpGroupsResponse{}
+	if name := req.Msg.GetIdp(); name != "" {
+		idp, err := s.loadIdp(ctx, "name", name)
+		if err != nil {
+			return nil, err
+		}
+		if idp == nil {
+			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("the network has no IdP %q", name))
+		}
+		rows, err := s.cfg.State.QueryContext(ctx, `SELECT v.value, count(*) FROM user_idp_values v JOIN users u ON u.id = v.user_id
+			WHERE u.idp_id = ? AND u.deleted_ms IS NULL AND NOT EXISTS (SELECT 1 FROM groups g WHERE g.idp_id = ?
+				AND g.idp_value = v.value AND g.deleted_ms IS NULL)
+			GROUP BY v.value ORDER BY count(*) DESC, v.value LIMIT 500`, idp.id, idp.id)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			c := &apiv1.IdpValue{}
+			if err := rows.Scan(&c.Value, &c.Users); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			resp.Candidates = append(resp.Candidates, c)
+		}
+		rows.Close()
+		rows, err = s.cfg.State.QueryContext(ctx, `SELECT g.name, g.idp_value, (SELECT count(*) FROM user_groups ug
+			WHERE ug.group_id = g.id) FROM groups g WHERE g.idp_id = ? AND g.deleted_ms IS NULL ORDER BY g.name`, idp.id)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			g := &apiv1.IdpManagedGroup{}
+			if err := rows.Scan(&g.Group, &g.Value, &g.Users); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			resp.Groups = append(resp.Groups, g)
+		}
+		rows.Close()
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT u.login, u.id, g.name, g.id, r.state, r.since_ms FROM rule_memberships r
+		JOIN users u ON u.id = r.user_id JOIN groups g ON g.id = r.group_id
+		WHERE u.network_id = ? AND r.state IN ('proposed', 'rejected') ORDER BY r.state, u.login, g.name`, n.id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		m := &apiv1.RuleMembership{}
+		if err := rows.Scan(&m.Login, &m.UserId, &m.Group, &m.GroupId, &m.State, &m.SinceMs); err != nil {
+			return nil, err
+		}
+		resp.Memberships = append(resp.Memberships, m)
+	}
+	return connect.NewResponse(resp), rows.Err()
 }

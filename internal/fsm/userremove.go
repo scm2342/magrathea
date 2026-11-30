@@ -68,7 +68,8 @@ func (c *changeSet) removeUser(ctx context.Context, o *raftv1.RemoveUser) error 
 	if err := c.exec(ctx, `UPDATE tokens SET revoked_ms = ? WHERE user_id = ? AND revoked_ms IS NULL`, c.now, id); err != nil {
 		return err
 	}
-	for _, table := range []string{"passkey_keys", "credentials", "user_roles", "user_groups", "idp_proofs"} {
+	for _, table := range []string{"passkey_keys", "credentials", "user_roles", "user_groups", "idp_proofs", "rule_memberships",
+		"user_idp_values"} {
 		if err := c.exec(ctx, `DELETE FROM `+table+` WHERE user_id = ?`, id); err != nil {
 			return err
 		}

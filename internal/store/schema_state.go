@@ -858,6 +858,25 @@ var stateMigrations = []Migration{
 			until_ms   INTEGER NOT NULL
 		) STRICT, WITHOUT ROWID`,
 	)},
+	// Release 0.21 (plan 32 §11.6): the memberships of the rules (member, proposed, rejected), the values of the IdP
+	// for each user (give groups from, after the filter), and the IdP-managed groups.
+	{Version: 42, Name: "rule groups", Up: execAll(
+		`CREATE TABLE rule_memberships (
+			user_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+			group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+			state    TEXT NOT NULL CHECK (state IN ('member', 'proposed', 'rejected')),
+			since_ms INTEGER NOT NULL,
+			PRIMARY KEY (user_id, group_id)
+		) STRICT, WITHOUT ROWID`,
+		`CREATE TABLE user_idp_values (
+			user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+			value   TEXT NOT NULL,
+			PRIMARY KEY (user_id, value)
+		) STRICT, WITHOUT ROWID`,
+		`ALTER TABLE groups ADD COLUMN idp_id TEXT REFERENCES idps (id)`,
+		`ALTER TABLE groups ADD COLUMN idp_value TEXT`,
+		`CREATE UNIQUE INDEX groups_idp_value ON groups (idp_id, idp_value) WHERE idp_id IS NOT NULL AND deleted_ms IS NULL`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

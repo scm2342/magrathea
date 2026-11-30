@@ -16,6 +16,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/ids"
 )
 
 type oidcPending struct {
@@ -30,6 +31,9 @@ func (s *Server) oidcRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /advanced/idps/{id}/remove", s.idpRemove)
 	mux.HandleFunc("POST /advanced/identity-rules", s.identityRulesSet)
 	mux.HandleFunc("POST /advanced/idps/{id}/descriptor", s.idpDescriptor)
+	mux.HandleFunc("POST /advanced/rule-memberships/{user}/{group}/{action}", s.ruleMembership)
+	mux.HandleFunc("POST /advanced/idp-groups/{idp}/adopt", s.idpAdopt)
+	mux.HandleFunc("POST /groups/{id}/idp", s.groupIdp)
 }
 
 // oidcBegin begins a login (or a step-up, stepup=1) with the IdP and sends the browser to it. A GET: a form POST
@@ -214,4 +218,67 @@ func (s *Server) idpDescriptor(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", `attachment; filename="magrathea-oidc.mgjoin"`)
 	_, _ = w.Write([]byte(text + "\n"))
+}
+
+// ruleMembership approves or rejects a proposal of approve (as admin idp membership; high).
+func (s *Server) ruleMembership(w http.ResponseWriter, r *http.Request) {
+	approve := r.PathValue("action") == "approve"
+	if !approve && r.PathValue("action") != "reject" {
+		http.NotFound(w, r)
+		return
+	}
+	verb := map[bool]string{true: "Approve", false: "Reject"}[approve]
+	s.change(w, r, "/advanced", verb+" the membership of a rule with approve", "The user gets the group (or not) as the "+
+		"identity rules propose it; a rejection stays while the rule gives the group.",
+		admin.Op(&raftv1.DecideRuleMembership{UserId: r.PathValue("user"), GroupId: r.PathValue("group"), Approve: approve}))
+}
+
+// idpAdopt makes a group for a candidate of the IdP (a new group, IdP-managed; high).
+func (s *Server) idpAdopt(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	name, value := strings.TrimSpace(r.PostFormValue("name")), r.PostFormValue("value")
+	var list []*apiv1.Idp
+	if err := s.do(r, func(ctx context.Context) (err error) { list, err = s.b.ListIdps(ctx); return err }); err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	idp := ""
+	for _, i := range list {
+		if i.GetId() == r.PathValue("idp") {
+			idp = i.GetId()
+		}
+	}
+	gid, err := s.b.NewID(ids.Group)
+	if idp == "" || err != nil || name == "" || value == "" {
+		redirect(w, r, back, "Adopt: the IdP, the name and the value are necessary; nothing changed.")
+		return
+	}
+	s.change(w, r, back, "Adopt the value "+value+" as the group "+name, "The users of the IdP with the value become "+
+		"members at once; a new group has no policy rule, so it gives no access alone.",
+		admin.Op(&raftv1.CreateGroup{Id: gid, Name: name}), admin.Op(&raftv1.SetGroupIdp{GroupId: gid, IdpId: idp, IdpValue: value}))
+}
+
+// groupIdp sets the IdP value of a group (as admin group idp; high).
+func (s *Server) groupIdp(w http.ResponseWriter, r *http.Request) {
+	const back = "/groups"
+	idp, value := strings.TrimSpace(r.PostFormValue("idp")), strings.TrimSpace(r.PostFormValue("value"))
+	var groups []*apiv1.Group
+	var op *raftv1.SetGroupIdp
+	err := s.do(r, func(ctx context.Context) (err error) {
+		if groups, err = s.b.Groups(ctx); err != nil {
+			return err
+		}
+		for _, g := range groups {
+			if g.GetId() == r.PathValue("id") {
+				op, err = s.b.GroupIdpOp(ctx, g.GetName(), idp, value)
+				return err
+			}
+		}
+		return fmt.Errorf("no group %s", r.PathValue("id"))
+	})
+	if err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	s.change(w, r, back, "The IdP value of the group", "An IdP-managed group gets its users from the IdP (high).", admin.Op(op))
 }

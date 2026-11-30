@@ -96,6 +96,9 @@ const (
 	AdminServiceMakeJoinDescriptorProcedure = "/magrathea.api.v1.AdminService/MakeJoinDescriptor"
 	// AdminServiceListIdpsProcedure is the fully-qualified name of the AdminService's ListIdps RPC.
 	AdminServiceListIdpsProcedure = "/magrathea.api.v1.AdminService/ListIdps"
+	// AdminServiceListIdpGroupsProcedure is the fully-qualified name of the AdminService's
+	// ListIdpGroups RPC.
+	AdminServiceListIdpGroupsProcedure = "/magrathea.api.v1.AdminService/ListIdpGroups"
 )
 
 // AdminServiceClient is a client for the magrathea.api.v1.AdminService service.
@@ -140,6 +143,9 @@ type AdminServiceClient interface {
 	MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error)
 	// The OIDC identity providers (release 0.21, plan 32) without the secrets of the clients.
 	ListIdps(context.Context, *connect.Request[v1.ListIdpsRequest]) (*connect.Response[v1.ListIdpsResponse], error)
+	// The groups of the rules (release 0.21, plan 32 §11.6): the values of an IdP without a group (the candidates),
+	// the IdP-managed groups, and the memberships of approve (proposed, rejected).
+	ListIdpGroups(context.Context, *connect.Request[v1.ListIdpGroupsRequest]) (*connect.Response[v1.ListIdpGroupsResponse], error)
 }
 
 // NewAdminServiceClient constructs a client for the magrathea.api.v1.AdminService service. By
@@ -291,6 +297,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ListIdps")),
 			connect.WithClientOptions(opts...),
 		),
+		listIdpGroups: connect.NewClient[v1.ListIdpGroupsRequest, v1.ListIdpGroupsResponse](
+			httpClient,
+			baseURL+AdminServiceListIdpGroupsProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListIdpGroups")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -319,6 +331,7 @@ type adminServiceClient struct {
 	getDebugAnswer            *connect.Client[v1.GetDebugAnswerRequest, v1.GetDebugAnswerResponse]
 	makeJoinDescriptor        *connect.Client[v1.MakeJoinDescriptorRequest, v1.MakeJoinDescriptorResponse]
 	listIdps                  *connect.Client[v1.ListIdpsRequest, v1.ListIdpsResponse]
+	listIdpGroups             *connect.Client[v1.ListIdpGroupsRequest, v1.ListIdpGroupsResponse]
 }
 
 // ListDevices calls magrathea.api.v1.AdminService.ListDevices.
@@ -436,6 +449,11 @@ func (c *adminServiceClient) ListIdps(ctx context.Context, req *connect.Request[
 	return c.listIdps.CallUnary(ctx, req)
 }
 
+// ListIdpGroups calls magrathea.api.v1.AdminService.ListIdpGroups.
+func (c *adminServiceClient) ListIdpGroups(ctx context.Context, req *connect.Request[v1.ListIdpGroupsRequest]) (*connect.Response[v1.ListIdpGroupsResponse], error) {
+	return c.listIdpGroups.CallUnary(ctx, req)
+}
+
 // AdminServiceHandler is an implementation of the magrathea.api.v1.AdminService service.
 type AdminServiceHandler interface {
 	ListDevices(context.Context, *connect.Request[v1.ListDevicesRequest]) (*connect.Response[v1.ListDevicesResponse], error)
@@ -478,6 +496,9 @@ type AdminServiceHandler interface {
 	MakeJoinDescriptor(context.Context, *connect.Request[v1.MakeJoinDescriptorRequest]) (*connect.Response[v1.MakeJoinDescriptorResponse], error)
 	// The OIDC identity providers (release 0.21, plan 32) without the secrets of the clients.
 	ListIdps(context.Context, *connect.Request[v1.ListIdpsRequest]) (*connect.Response[v1.ListIdpsResponse], error)
+	// The groups of the rules (release 0.21, plan 32 §11.6): the values of an IdP without a group (the candidates),
+	// the IdP-managed groups, and the memberships of approve (proposed, rejected).
+	ListIdpGroups(context.Context, *connect.Request[v1.ListIdpGroupsRequest]) (*connect.Response[v1.ListIdpGroupsResponse], error)
 }
 
 // NewAdminServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -625,6 +646,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ListIdps")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceListIdpGroupsHandler := connect.NewUnaryHandler(
+		AdminServiceListIdpGroupsProcedure,
+		svc.ListIdpGroups,
+		connect.WithSchema(adminServiceMethods.ByName("ListIdpGroups")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.AdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AdminServiceListDevicesProcedure:
@@ -673,6 +700,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceMakeJoinDescriptorHandler.ServeHTTP(w, r)
 		case AdminServiceListIdpsProcedure:
 			adminServiceListIdpsHandler.ServeHTTP(w, r)
+		case AdminServiceListIdpGroupsProcedure:
+			adminServiceListIdpGroupsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -772,4 +801,8 @@ func (UnimplementedAdminServiceHandler) MakeJoinDescriptor(context.Context, *con
 
 func (UnimplementedAdminServiceHandler) ListIdps(context.Context, *connect.Request[v1.ListIdpsRequest]) (*connect.Response[v1.ListIdpsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListIdps is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListIdpGroups(context.Context, *connect.Request[v1.ListIdpGroupsRequest]) (*connect.Response[v1.ListIdpGroupsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListIdpGroups is not implemented"))
 }

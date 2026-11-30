@@ -70,6 +70,13 @@ type advancedView struct {
 	Idps                      []*apiv1.Idp // the identity providers (release 0.21, plan 32)
 	Redirect                  string       // the redirect URI of the client browser
 	IdentityRules             string
+	IdpGroups                 []idpGroupsView // the candidates and the IdP-managed groups of each IdP
+	Memberships               []*apiv1.RuleMembership
+}
+
+type idpGroupsView struct {
+	ID, Name string
+	List     *apiv1.ListIdpGroupsResponse
 }
 
 type unmanagedRow struct{ ID, Name, Owner, State, Lifetime string }
@@ -108,6 +115,14 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 		}
 		if v.IdentityRules, err = s.b.IdentityRules(ctx); err != nil {
 			return err
+		}
+		for _, i := range v.Idps {
+			l, err := s.b.IdpGroups(ctx, i.GetName())
+			if err != nil {
+				return err
+			}
+			v.IdpGroups = append(v.IdpGroups, idpGroupsView{ID: i.GetId(), Name: i.GetName(), List: l})
+			v.Memberships = l.GetMemberships()
 		}
 		ps, err := s.b.Profiles(ctx)
 		for _, p := range ps {

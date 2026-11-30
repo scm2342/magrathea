@@ -232,6 +232,8 @@ func (s *Server) refreshDue(ctx context.Context, networkID string, now time.Time
 				id := &oidcIdentity{idp: idp, claims: claims}
 				if r, err := s.evaluateRules(ctx, id, rules.User{Login: d.login, Kind: d.kind}); err == nil && r != nil && r.Denied {
 					res = &raftv1.IdpRefreshResult{UserId: d.user, IdpId: d.idpID, Lapse: "rules"}
+				} else if err == nil {
+					res.Rules = id.rules // the groups of the new claims (§2.7)
 				}
 			}
 			out = append(out, res)

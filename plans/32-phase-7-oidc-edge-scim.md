@@ -966,3 +966,23 @@ Step (d) has three parts, each one commit or more.
   OIDC devices in the guard would weaken ADR-0052: no such rule (question 212).
 - Still in release 0.21 (question 213): the profile in an `enroll` rule (question 195), the groups with `approve`,
   and the IdP-managed groups. Later: the proposal of the brake of mass refusals.
+
+### 11.6 The groups of the rules, approve and the IdP-managed groups (decided by the agent, 2026-11-30; question 213)
+
+- **The groups at each login and refresh** (§2.7): the node writes the result of the `grant` rules with the IdP proof
+  (`RecordIdpLogin`, the results of `RecordIdpRefresh` with new claims, and the enrollment): the groups, the groups
+  with `approve`, and the values of `give groups from` (after the filter; the only stored claim values, §7.5). The
+  state machine keeps the memberships that the rules made apart (the table `rule_memberships`: member, proposed or
+  rejected): a group that the rules do not give any more is removed at once; a membership that an admin made stays.
+  Without rules, the rules give nothing.
+- **approve**: the first membership of a user in such a group is a proposal (`proposed`), not a membership. An owner
+  or admin decides with the operation `DecideRuleMembership` (risk high); a rejection stays while the rule gives the
+  group; when the rule stops, the record goes, and a new match is a new proposal. `magrathea admin idp memberships`
+  lists the proposals; `admin idp membership approve|reject <login> <group>`; the web GUI (Advanced).
+- **IdP-managed groups**: a group gets an IdP and a value (`SetGroupIdp`, risk high; the value is unique for each IdP;
+  only a group without user members). Its members are the users of the IdP whose stored values have the value; an
+  admin does not set them. `magrathea admin idp candidates <idp>` lists the values without a group, with the number
+  of users (the most first); `admin group idp <group> <idp> <value>` marks a group (also a new one: the adoption).
+- **A profile in an `enroll` rule** (question 195): the device has the user as the owner and the profile: the profile
+  gives the settings (the lifetimes, the outage budget, the flags) and its groups, the user the liveness and the user
+  groups.
