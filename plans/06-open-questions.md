@@ -755,3 +755,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 217. ~~The order of release 0.23~~ (32 §10): **Decision (2026-11-30):** one release: SCIM through the edge (with the
      mass brake) first, then the Android parts (App Links, "Continue in app", the invitation link without a token,
      passkeys). Also the parts of the Helm chart of §8 that 0.22 lacks (`HTTPRoute`, the NetworkPolicy).
+218. ~~The Android parts of release 0.23~~ (32 §10, §13; question 217): **Decision (2026-11-30):** not in Phase 7.
+     App Links, "Continue in app", the invitation link without a token and the passkeys on Android need spike S7-1 and
+     tests on a real phone with a public domain and a Google account. They are IDEA-0022 for a later phase. Release
+     0.23 is SCIM and the Helm parts of §8; release 0.24 stays MCP over Streamable HTTP, the web GUI on the server
+     nodes and push.

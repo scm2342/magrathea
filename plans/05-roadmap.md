@@ -279,8 +279,9 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - Spikes first: "Continue in app" intent URL in the main Android browsers; MCP clients with a TLS certificate that
   browsers do not trust.
 - The design is in [32-phase-7-oidc-edge-scim.md](32-phase-7-oidc-edge-scim.md) (questions 180 to 205, ADR-0053 to
-  ADR-0055). Spikes S7-1 to S7-4 first; the releases 0.21 (OIDC without the edge), 0.22 (the edge), 0.23 (SCIM,
-  Android App Links and passkeys), 0.24 (MCP over Streamable HTTP, the web GUI on the nodes, push). Before Phase 7:
+  ADR-0055). Spikes S7-1 to S7-4 first; the releases 0.21 (OIDC without the edge), 0.22 (the edge), 0.23 (SCIM;
+  the Android App Links and passkeys are IDEA-0022, question 218), 0.24 (MCP over Streamable HTTP, the web GUI on
+  the nodes, push). Before Phase 7:
   release 0.19, which devices are connected (refer to 33, question 206), and release 0.20, the hardening of the
   maturity review (refer to 30, question 207).
 - OIDC: the server is the OIDC client. Login for admins and MCP. Enrollment through the device grant (with the

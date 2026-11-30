@@ -802,7 +802,7 @@ one instance for each organization). A hosted edge by the Magrathea project is n
 | spikes | S7-1 the "Continue in app" intent URL, and the loopback redirect in an Android app; S7-2 MCP clients and TLS; S7-3 the IdP matrix of §2.10 (Keycloak in a VM test; Entra ID, Google and Okta by hand); S7-4 CEL: the determinism, the cost limit, the size of the binary; the number of groups that a Nebula certificate can have |
 | 0.21 | OIDC without the edge: the IdP configuration, the client types, the login for admins (CLI, TUI, local GUI, MCP over stdio), the enrollment (loopback, device grant, Android Custom Tab), just-in-time users, the identity rules with CEL, the liveness (the refresh check, the browser check, the device state `lapsed`, lapse and resume). A VM test with Keycloak. |
 | 0.22 | The edge: `magrathea edge`, the pull relay, the networks and the domains of one organization, `.well-known` with the signed chain, the discovery by domain, request access, the HTTPS redirect URI, back-channel logout, the Helm chart, the NixOS module. |
-| 0.23 | SCIM 2.0 through the edge (with the mass brake); Android App Links, "Continue in app", the invitation link without a token, and passkeys. |
+| 0.23 | SCIM 2.0 through the edge (with the mass brake); the Helm parts of §8. The Android parts (App Links, "Continue in app", the invitation link without a token, passkeys) are IDEA-0022 (question 218). |
 | 0.24 | MCP through Streamable HTTP with OAuth 2.1; the optional web GUI on the server nodes; push. |
 | later | More than one replica of the edge, with NATS as the shared queue (§8.1). Not necessary for the exit of Phase 7. |
 
@@ -1105,8 +1105,8 @@ each one commit (or a few), each new operation and command behind the feature ga
 
 ## 13. Release 0.23: the steps and the technical defaults
 
-Questions 214 to 217 (2026-11-30): SCIM pre-creates users, `externalId` is the IdP key, an unknown SCIM group is a
-candidate, and the order is SCIM first, then the Android parts. The steps, each one commit (or a few), each new
+Questions 214 to 218 (2026-11-30): SCIM pre-creates users, `externalId` is the IdP key, an unknown SCIM group is a
+candidate; the Android parts are not in Phase 7 (IDEA-0022). The steps, each one commit (or a few), each new
 operation and command behind the feature gate:
 
 - (a) The SCIM token and the relay: the bearer token of an IdP, the pre-filter of the edge, the relay of the SCIM
@@ -1117,8 +1117,8 @@ operation and command behind the feature gate:
   `approve` of an IdP-managed group.
 - (d) The frontends, the VM test (a SCIM client through the edge), the documentation.
 - (e) The Helm chart of §8: the `HTTPRoute` (Gateway API) as an option, and the NetworkPolicy without egress.
-- (f) and later: the Android parts (App Links, "Continue in app", the invitation link without a token, passkeys).
-  Their technical defaults come before their code.
+- The Android parts (App Links, "Continue in app", the invitation link without a token, passkeys) are not in Phase 7
+  (question 218): IDEA-0022.
 
 ### 13.1 Steps (a) to (c): technical defaults (decided by the agent, 2026-11-30)
 

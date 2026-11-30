@@ -46,3 +46,4 @@ decided its form.
 - IDEA-0018 (MCP and the catalogs on the public web presence): a public way to MCP; not part of Phase 7.
 - IDEA-0019 (the invitation through the installation from an app store).
 - IDEA-0020 (Kafka and Redis as the queue of more replicas; NATS is planned).
+- IDEA-0022 (Android App Links, "Continue in app" and passkeys through the edge; out of Phase 7, question 218).
