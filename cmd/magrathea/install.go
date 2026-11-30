@@ -27,14 +27,15 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stdout := x.stdout
 	stderr := x.stderr
 	server := fs.Bool("server", false, "install the units of a server node (default: the units of a device)")
+	edgeRole := fs.Bool("edge", false, "install the unit of the edge, magrathea-edge (release 0.22; the configuration: /etc/magrathea/edge.yaml)")
 	binDir := fs.String("bin-dir", "/usr/local/bin", "`dir`ectory of the binary and the commands (the units use it)")
 	runtime := fs.Bool("runtime", false, "units and users only until the next restart (/run; for tests and a read-only /etc)")
 	joinFile := fs.String("join-file", "", "a device: join with this join `file` once, by the unit magrathea-agent-join (a declarative join)")
 	joinName := fs.String("join-name", "", "the name of the device for -join-file (default: the host name)")
 	fingerprint := fs.String("fingerprint", "", "the fingerprint of the network (hex), necessary with -join-file")
 	return func() int {
-		if fs.NArg() != 0 || (*joinFile != "" && (*server || *fingerprint == "")) {
-			fmt.Fprintln(stderr, "usage: magrathea install [-server] [-bin-dir /usr/local/bin] [-runtime]\n"+
+		if fs.NArg() != 0 || (*joinFile != "" && (*server || *edgeRole || *fingerprint == "")) || (*server && *edgeRole) {
+			fmt.Fprintln(stderr, "usage: magrathea install [-server | -edge] [-bin-dir /usr/local/bin] [-runtime]\n"+
 				"       magrathea install -join-file <file> -fingerprint <hex> [-join-name <name>] [-bin-dir …] [-runtime]")
 			return 2
 		}
@@ -87,6 +88,9 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		fix := func(b []byte) []byte {
 			b = bytes.ReplaceAll(b, []byte("/usr/local/bin/"), []byte(*binDir+"/"))
 			return bytes.ReplaceAll(b, []byte(joinConfDirs[0]+"/"), []byte(confDir+"/"))
+		}
+		if *edgeRole {
+			return installEdge(stdout, fail, fix, unitDir, sysusersDir, confDir, *runtime)
 		}
 		units := roleUnits[*server]
 		stateDir := "/var/lib/magrathea"
@@ -229,6 +233,55 @@ var joinConfDirs = []string{"/etc/magrathea", "/run/magrathea-etc"}
 // unitDirs are the directories of `install` (and of `install -runtime`).
 var unitDirs = []string{"/etc/systemd/system", "/run/systemd/system"}
 
+// edgeInstalled reports whether the unit of the edge is installed.
+func edgeInstalled() bool {
+	for _, d := range unitDirs {
+		if _, err := os.Stat(filepath.Join(d, "magrathea-edge.service")); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// uninstallEdge removes the unit of the edge; the binary and the users file only without a device or a server node.
+// -purge: also the state directory (the ACME account and certificates) and the user magrathea-edge. The
+// configuration /etc/magrathea/edge.yaml stays.
+func uninstallEdge(stdout, stderr io.Writer, binDir string, purge bool) int {
+	_ = exec.Command("systemctl", "stop", "magrathea-edge.service").Run()
+	for _, flagSet := range [][]string{{"disable"}, {"disable", "--runtime"}} {
+		_ = exec.Command("systemctl", append(flagSet, "magrathea-edge.service")...).Run()
+	}
+	for _, d := range unitDirs {
+		removeFile(stdout, filepath.Join(d, "magrathea-edge.service"))
+	}
+	_ = exec.Command("systemctl", "daemon-reload").Run()
+	if !installed(false) && !installed(true) {
+		for _, f := range []string{"magrathea-join", "magrathea-server-init", "magrathea-server-join", "magrathea"} {
+			removeFile(stdout, filepath.Join(binDir, f))
+		}
+		for _, d := range []string{"/etc/sysusers.d", "/run/sysusers.d"} {
+			removeFile(stdout, filepath.Join(d, "magrathea.conf"))
+		}
+	}
+	if !purge {
+		fmt.Fprintln(stdout, "Uninstalled the edge. /var/lib/magrathea-edge, /etc/magrathea/edge.yaml and the user stay "+
+			"(sudo magrathea uninstall -edge -purge removes the state and the user).")
+		return 0
+	}
+	if err := os.RemoveAll("/var/lib/magrathea-edge"); err != nil {
+		fmt.Fprintf(stderr, "magrathea uninstall: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(stdout, "removed /var/lib/magrathea-edge")
+	for _, c := range [][]string{{"userdel", "magrathea-edge"}, {"groupdel", "magrathea-edge"}} {
+		if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
+			fmt.Fprintf(stderr, "%s: %v: %s\n", strings.Join(c, " "), err, bytes.TrimSpace(out))
+		}
+	}
+	fmt.Fprintln(stdout, "/etc/magrathea/edge.yaml stays.")
+	return 0
+}
+
 func installed(server bool) bool {
 	for _, d := range unitDirs {
 		if _, err := os.Stat(filepath.Join(d, roleUnits[server][0]+".service")); err == nil {
@@ -248,9 +301,10 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 	binDir := fs.String("bin-dir", "/usr/local/bin", "`dir`ectory of the binary and the commands")
 	purge := fs.Bool("purge", false, "also remove the state directory and the users")
 	yes := fs.Bool("yes", false, "with -purge -server: do not ask for the name of the network (automation)")
+	edgeRole := fs.Bool("edge", false, "remove the unit of the edge (release 0.22); -purge: also its state and its user")
 	return func() int {
-		if fs.NArg() != 0 {
-			fmt.Fprintln(stderr, "usage: magrathea uninstall [-server] [-purge [-yes]] [-bin-dir /usr/local/bin]")
+		if fs.NArg() != 0 || (*server && *edgeRole) {
+			fmt.Fprintln(stderr, "usage: magrathea uninstall [-server | -edge] [-purge [-yes]] [-bin-dir /usr/local/bin]")
 			return 2
 		}
 		fail := func(err error) int {
@@ -259,6 +313,9 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if os.Geteuid() != 0 {
 			return fail(errors.New("root is necessary: sudo magrathea uninstall"))
+		}
+		if *edgeRole {
+			return uninstallEdge(stdout, stderr, *binDir, *purge)
 		}
 		stateDir := "/var/lib/magrathea"
 		if *server {
@@ -309,7 +366,7 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 		}
 		other := installed(!*server) // the other role on the same host keeps the shared files
-		if !other {
+		if !other && !edgeInstalled() { // the edge uses the binary and the users file too
 			for _, f := range []string{"magrathea-join", "magrathea-server-init", "magrathea-server-join", "magrathea"} {
 				removeFile(stdout, filepath.Join(*binDir, f))
 			}
@@ -362,4 +419,39 @@ func removeFile(stdout io.Writer, name string) {
 	if err := os.Remove(name); err == nil {
 		fmt.Fprintf(stdout, "removed %s\n", name)
 	}
+}
+
+// installEdge installs the unit of the edge (release 0.22, plan 32 §12.5): the user magrathea-edge and the unit
+// magrathea-edge, enabled; it starts when /etc/magrathea/edge.yaml exists (with -runtime: /run/magrathea-etc;
+// doc/admin/edge.md).
+func installEdge(stdout io.Writer, fail func(error) int, fix func([]byte) []byte, unitDir, sysusersDir, confDir string,
+	runtime bool) int {
+	copies := map[string]string{"sysusers.d/magrathea.conf": filepath.Join(sysusersDir, "magrathea.conf"),
+		"systemd/magrathea-edge.service": filepath.Join(unitDir, "magrathea-edge.service")}
+	for src, dst := range copies {
+		b, err := iofs.ReadFile(contrib.Files, src)
+		if err != nil {
+			return fail(err)
+		}
+		if err := writeFile(dst, fix(b), 0o644); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintf(stdout, "wrote %s\n", dst)
+	}
+	for _, args := range [][]string{{"systemd-sysusers", filepath.Join(sysusersDir, "magrathea.conf")},
+		{"install", "-d", "-m", "0755", confDir}, {"systemctl", "daemon-reload"}} {
+		if out, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
+			return fail(fmt.Errorf("%s: %v: %s", strings.Join(args, " "), err, bytes.TrimSpace(out)))
+		}
+	}
+	enable := []string{"enable"}
+	if runtime {
+		enable = append(enable, "--runtime")
+	}
+	if out, err := exec.Command("systemctl", append(enable, "magrathea-edge.service")...).CombinedOutput(); err != nil {
+		return fail(fmt.Errorf("systemctl enable: %v: %s", err, bytes.TrimSpace(out)))
+	}
+	fmt.Fprintf(stdout, "Installed the edge. Next: write %s (doc/admin/edge.md), then: "+
+		"sudo systemctl start magrathea-edge\n", filepath.Join(confDir, "edge.yaml"))
+	return 0
 }

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: magrathea-edge
+description: The edge of Magrathea, the public component of the networks of an organization (plan 32 §4).
+type: application
+version: 0.22.0
+appVersion: "0.22.0"

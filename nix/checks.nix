@@ -160,6 +160,27 @@
             '';
             installPhase = "touch $out";
           };
+        # The Helm chart of the edge (release 0.22): lint, and a render with example values.
+        helm-lint = pkgs.runCommand "helm-lint" { nativeBuildInputs = [ pkgs.kubernetes-helm ]; } ''
+          export HOME=$TMPDIR
+          cp -r ${../contrib/helm/magrathea-edge} chart
+          chmod -R u+w chart
+          cat > values.yaml <<'EOF'
+          image: { repository: registry.example.org/magrathea-edge }
+          config:
+            hosts: [ { name: join.acme.org } ]
+            networks: [ { host: join.acme.org, network: prod, fingerprint: "00", listed: true } ]
+            proxy: { trusted: [ 10.0.0.0/8 ] }
+          ingress: { enabled: true, className: nginx }
+          EOF
+          helm lint --strict -f values.yaml chart
+          helm template test -f values.yaml chart > out.yaml
+          grep -q 'mode: proxy' out.yaml
+          grep -q 'listen: :8080' out.yaml
+          grep -q 'replicas: 1' out.yaml
+          if helm template test chart > /dev/null 2>&1; then echo "the chart renders without an image"; exit 1; fi
+          touch $out
+        '';
         buf-lint = pkgs.runCommand "buf-lint" { nativeBuildInputs = [ pkgs.buf ]; } ''
           cp -r ${../proto} proto && chmod -R u+w proto && cd proto
           HOME=$TMPDIR buf lint
@@ -326,6 +347,13 @@
         # Release 0.5: the MCP server through stdio (plans/22).
         mcp = pkgs.testers.runNixOSTest (
           import ./tests/mcp.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
+        # Release 0.22: the edge with the TLS mode acme (Pebble), the discovery and an access request (plan 32 §12).
+        edge = pkgs.testers.runNixOSTest (
+          import ./tests/edge.nix {
             magratheaModule = ./module.nix;
             magrathea = config.packages.magrathea;
           }

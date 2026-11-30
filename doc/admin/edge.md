@@ -1,10 +1,10 @@
 # The edge (the public component)
 
-> Release 0.22, in development. This page describes the parts that exist now (steps a to d of plan 32 §12): the
-> edge process, its configuration, its public pages, the attachment of a network, the OIDC redirect through the
-> edge, back-channel logout, and the discovery by domain (with the method `request` when the network accepts
-> [access requests](devices.md#access-requests)). The installation (step e) follows. Not tested outside the unit
-> tests yet.
+> Release 0.22. The edge process, its configuration, the installation, its public pages, the attachment of a
+> network, the OIDC redirect through the edge, back-channel logout, and the discovery by domain (with the method
+> `request` when the network accepts [access requests](devices.md#access-requests)). The VM test `edge` tests the
+> NixOS module, the TLS mode `acme`, the discovery and an access request; the OIDC redirect through the edge has only
+> unit tests.
 
 The edge is the optional public part of the networks of an organization (plan 32 §4, ADR-0054): one small web server,
 `magrathea edge`. It serves the discovery document, the landing page of the join links, and later the HTTPS redirect
@@ -20,8 +20,14 @@ magrathea edge -config /etc/magrathea/edge.yaml
 
 ```yaml
 tls:
-  mode: files            # files (the certificate and the key from files) or proxy (HTTP behind a proxy that ends TLS)
-listen: ":443"           # default :443 (files), :80 (proxy)
+  mode: files            # files (the certificate and the key from files), acme or proxy (HTTP behind a proxy that ends TLS)
+  acme:                  # only the mode acme
+    directory: https://acme-v02.api.letsencrypt.org/directory   # the default
+    accept_terms: true   # necessary: you accept the terms of the CA
+    email: admin@acme.org                # optional: the contact of the ACME account
+    state_dir: /var/lib/magrathea-edge/acme   # necessary: the account key and the certificates (0700)
+    http_listen: ":80"   # HTTP-01 and the redirect to HTTPS; "off": none (then only TLS-ALPN-01 on :443)
+listen: ":443"           # default :443 (files, acme), :80 (proxy)
 relay_listen: ""         # optional: a separate listener of the relay API /edge/v1/… (recommended: only the nodes reach it)
 hosts:
   - name: join.acme.org
@@ -47,6 +53,68 @@ limits:                  # for each network
 ```
 
 SIGHUP reads the configuration again. A changed certificate file is read again at the next connection.
+
+The TLS modes (plan 32 §8.1):
+
+- `files`: the certificates come from files, for example from certbot or `security.acme` of NixOS.
+- `acme`: the edge gets the certificates of its hosts itself, from Let's Encrypt or another ACME CA, with the
+  challenges TLS-ALPN-01 (port 443) and HTTP-01 (port 80). It asks only for the configured hosts. The state directory
+  must stay after a restart (else the rate limits of the CA stop new certificates); it has no data of a network. Use
+  `acme` for one instance only.
+- `proxy`: the edge speaks HTTP; a proxy ends TLS and is a trusted party. The proxy must wait 60 seconds or more for an
+  answer (the long poll of the server nodes) and must route `/.well-known/magrathea`,
+  `/.well-known/assetlinks.json`, `/j`, `/n/` and `/edge/v1/`.
+
+## The installation
+
+Each installation runs `magrathea edge -config <file>` as the user `magrathea-edge`, with only the capability
+`CAP_NET_BIND_SERVICE`. The edge needs no other component of Magrathea on its host.
+
+NixOS (the module of the flake):
+
+```nix
+services.magrathea.edge = {
+  enable = true;
+  openFirewall = true;          # the TCP ports 443 and 80
+  settings = {
+    tls.mode = "acme";
+    tls.acme = { accept_terms = true; email = "admin@acme.org"; state_dir = "/var/lib/magrathea-edge/acme"; };
+    hosts = [ { name = "join.acme.org"; } ];
+    networks = [ { host = "join.acme.org"; network = "prod"; fingerprint = "033bc0c0…"; listed = true; } ];
+  };
+};
+```
+
+`configFile` replaces `settings` with a file outside the store. `extraGroups` gives the user more groups, for example
+`acme` for the certificate files of `security.acme` (the mode `files`). Tested in the VM test `edge`.
+
+Other Linux distributions with systemd:
+
+```sh
+sudo magrathea install -edge      # the user magrathea-edge and the unit magrathea-edge (enabled)
+sudoedit /etc/magrathea/edge.yaml
+sudo systemctl start magrathea-edge
+sudo systemctl reload magrathea-edge   # after a change of the configuration (SIGHUP)
+```
+
+The unit starts only when `/etc/magrathea/edge.yaml` exists. Its state directory is `/var/lib/magrathea-edge` (for
+`tls.acme.state_dir: /var/lib/magrathea-edge/acme`). `sudo magrathea uninstall -edge` removes the unit (and the
+binary when no device or server node is on the host); `-purge` also removes the state directory and the user. The
+configuration file stays. The VM test `plain-systemd` tests `install -edge` and `uninstall -edge -purge`.
+
+Kubernetes: the Helm chart `contrib/helm/magrathea-edge` (in the source and in the release tarballs). There is no
+public image: build it with `nix build .#edge-image`, load it (`docker load < result`), and push it to your
+registry. The chart runs one replica (the edge keeps the waiting requests in memory: a second replica loses
+requests), in the mode `proxy` on port 8080, behind your Ingress:
+
+```sh
+helm install edge contrib/helm/magrathea-edge \
+  --set image.repository=registry.acme.org/magrathea-edge \
+  -f values.yaml     # config.hosts, config.networks, config.proxy.trusted, ingress (see values.yaml of the chart)
+```
+
+The chart is checked with `helm lint` and `helm template` (the check `helm-lint`); a deployment in a cluster is not
+tested.
 
 ## Attach a network
 

@@ -24,6 +24,8 @@ import (
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/ratelimit"
 	"github.com/scm2342/magrathea/internal/sign"
+	"golang.org/x/crypto/acme"
+	"golang.org/x/crypto/acme/autocert"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -587,8 +589,9 @@ func (e *Edge) Run(ctx context.Context) error {
 			pub.ServeHTTP(w, r)
 		})
 	}
-	errs := make(chan error, 2)
+	errs := make(chan error, 3)
 	var servers []*http.Server
+	getCert, protos := e.certificate, []string(nil)
 	start := func(addr string, h http.Handler, tlsOn bool) error {
 		srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
 			WriteTimeout: maxPoll + 10*time.Second}
@@ -597,7 +600,7 @@ func (e *Edge) Run(ctx context.Context) error {
 			return err
 		}
 		if tlsOn {
-			srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: e.certificate}
+			srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: getCert, NextProtos: protos}
 			l = tls.NewListener(l, srv.TLSConfig)
 		}
 		servers = append(servers, srv)
@@ -605,7 +608,20 @@ func (e *Edge) Run(ctx context.Context) error {
 		e.log.Info("edge listening", "address", l.Addr().String(), "tls", tlsOn)
 		return nil
 	}
-	tlsOn := e.cfg.TLS.Mode == "files"
+	tlsOn := e.cfg.TLS.Mode != "proxy"
+	if e.cfg.TLS.Mode == "acme" {
+		m, err := e.acmeManager()
+		if err != nil {
+			return err
+		}
+		getCert = m.GetCertificate
+		protos = []string{"h2", "http/1.1", acme.ALPNProto}
+		if a := e.cfg.TLS.ACME.HTTPListen; a != "off" {
+			if err := start(a, m.HTTPHandler(nil), false); err != nil {
+				return err
+			}
+		}
+	}
 	if err := start(e.cfg.Listen, public, tlsOn); err != nil {
 		return err
 	}
@@ -664,4 +680,20 @@ func (e *Edge) certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error)
 type cachedCert struct {
 	stamp string
 	cert  *tls.Certificate
+}
+
+// acmeManager is the mode acme (plan 32 §8.1): certificates only for the configured hosts; the account key and the
+// certificates in the state directory (0700).
+func (e *Edge) acmeManager() (*autocert.Manager, error) {
+	a := e.cfg.TLS.ACME
+	if err := os.MkdirAll(a.StateDir, 0o700); err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, h := range e.cfg.Hosts {
+		names = append(names, h.Name)
+	}
+	return &autocert.Manager{Prompt: autocert.AcceptTOS, Cache: autocert.DirCache(a.StateDir),
+		HostPolicy: autocert.HostWhitelist(names...), Email: a.Email,
+		Client: &acme.Client{DirectoryURL: a.Directory, UserAgent: "magrathea-edge"}}, nil
 }

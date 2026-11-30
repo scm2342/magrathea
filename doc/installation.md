@@ -69,6 +69,9 @@ magrathea-server` shows it). The daemons find `ip`, `nft` and `resolvectl` only 
 `/sbin` and `/bin` (or at an absolute path in `MAGRATHEA_IP`, `MAGRATHEA_NFT` and `MAGRATHEA_RESOLVECTL`), not
 through `PATH`.
 
+The edge (the optional public component, release 0.22) has its own installation: `sudo ./magrathea install -edge`,
+the NixOS option `services.magrathea.edge`, or the Helm chart. Refer to [The edge](admin/edge.md#the-installation).
+
 On a device:
 
 ```sh

@@ -30,9 +30,23 @@ type Config struct {
 	TLS         TLSModeConfig `yaml:"tls"`
 }
 
-// TLSModeConfig is the TLS mode of the edge (plan 32 §8.1): files or proxy (acme: step e of release 0.22).
+// TLSModeConfig is the TLS mode of the edge (plan 32 §8.1): files, proxy or acme.
 type TLSModeConfig struct {
-	Mode string `yaml:"mode"`
+	Mode string     `yaml:"mode"`
+	ACME ACMEConfig `yaml:"acme"`
+}
+
+// LetsEncrypt is the default directory of the mode acme.
+const LetsEncrypt = "https://acme-v02.api.letsencrypt.org/directory"
+
+// ACMEConfig is the mode acme (plan 32 §8.1, §12.5): the certificates of the configured hosts from an ACME CA, with
+// the challenges TLS-ALPN-01 (the public listener) and HTTP-01 (http_listen).
+type ACMEConfig struct {
+	Directory   string `yaml:"directory"`    // default Let's Encrypt
+	Email       string `yaml:"email"`        // optional: the contact of the account
+	AcceptTerms bool   `yaml:"accept_terms"` // necessary: the admin accepts the terms of the CA
+	StateDir    string `yaml:"state_dir"`    // necessary: the account key and the certificates
+	HTTPListen  string `yaml:"http_listen"`  // HTTP-01 and the redirect to HTTPS; default :80, "off": none
 }
 
 // HostConfig is a host name of the edge.
@@ -106,8 +120,22 @@ func (c *Config) check() error {
 	case "", "files":
 		c.TLS.Mode = "files"
 	case "proxy":
+	case "acme":
+		a := &c.TLS.ACME
+		if !a.AcceptTerms || a.StateDir == "" {
+			return fmt.Errorf("edge: tls.mode acme: tls.acme.accept_terms true (the terms of the CA) and tls.acme.state_dir")
+		}
+		if a.Directory == "" {
+			a.Directory = LetsEncrypt
+		}
+		if !strings.HasPrefix(a.Directory, "https://") {
+			return fmt.Errorf("edge: tls.acme.directory %q: an https URL", a.Directory)
+		}
+		if a.HTTPListen == "" {
+			a.HTTPListen = ":80"
+		}
 	default:
-		return fmt.Errorf("edge: tls.mode %q: files or proxy", c.TLS.Mode)
+		return fmt.Errorf("edge: tls.mode %q: files, proxy or acme", c.TLS.Mode)
 	}
 	if c.Listen == "" {
 		c.Listen = ":443"

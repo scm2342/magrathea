@@ -1,0 +1,50 @@
+# The values of the chart of the edge (doc/admin/edge.md, "Kubernetes").
+
+# The image: build it with `nix build .#edge-image` and push it to your registry (there is no public image).
+image:
+  repository: ""  # necessary, for example registry.acme.org/magrathea-edge
+  tag: ""         # default: the appVersion of the chart
+  pullPolicy: IfNotPresent
+
+# The configuration of the edge (doc/admin/edge.md). The chart sets `listen: ":8080"` and `tls.mode: proxy`: the
+# Ingress (or the Gateway) ends TLS. Give proxy.trusted the addresses of the proxy, else the rate limits of the edge
+# see only the proxy.
+config:
+  hosts: []
+  #  - name: join.acme.org
+  networks: []
+  #  - host: join.acme.org
+  #    network: prod
+  #    fingerprint: 5f3a…
+  #    listed: true
+  proxy:
+    trusted: []
+  #   - 10.0.0.0/8
+
+service:
+  type: ClusterIP
+  port: 80
+
+# The Ingress: it must wait 60 seconds or more for an answer (the long poll of the server nodes), and route the paths
+# /.well-known/magrathea, /.well-known/assetlinks.json, /j, /n/ and /edge/v1/ of the hosts. The default annotations
+# are for ingress-nginx.
+ingress:
+  enabled: false
+  className: ""
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "90"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "90"
+  tls: []
+  #  - secretName: join-acme-org-tls
+  #    hosts: [join.acme.org]
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

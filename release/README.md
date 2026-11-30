@@ -30,6 +30,9 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
      each file.
 4. Push `main` and the tag. Set `VERSION` to the next version on `main` (the next minor version: `main` gets new
    functions).
+5. Optional, from release 0.22: the image of the edge for the Helm chart (`doc/admin/edge.md`). It is not signed
+   and not in `dist/`: build it from the tag (`nix build .#edge-image` in a checkout of the tag), then
+   `docker load < result` and push it to the registry of the organization.
 
 Patch releases (for example, fixes from the exit test of a phase): make the branch `release-<major>.<minor>` from
 the last tag of that version when the first fix is necessary (`git switch -c release-0.1 v0.1.1`). Each fix goes

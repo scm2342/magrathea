@@ -1083,3 +1083,22 @@ each one commit (or a few), each new operation and command behind the feature ga
   off` and a denial are low; off deletes the open requests and is not reversible. A request goes to the API of the
   server nodes of the descriptor; the path `/n/<network>/access` of the edge stays reserved (the node answers 404).
   The poll of an approved request gives the enrollment until the request ends (7 days), not for a revoked device.
+
+### 12.5 Step (e): technical defaults (decided by the agent, 2026-11-30)
+
+- **The TLS mode `acme`** (§8.1): `golang.org/x/crypto/acme/autocert` with the challenges TLS-ALPN-01 (the public
+  listener) and HTTP-01 (`tls.acme.http_listen`, default `:80`, `off`: none; it also redirects to HTTPS). The settings
+  `tls.acme.directory` (default Let's Encrypt, only `https`), `email`, `accept_terms` (necessary) and `state_dir`
+  (necessary; 0700). Certificates only for the configured hosts.
+- **The units**: the user `magrathea-edge` (sysusers and the NixOS module), the unit `magrathea-edge` with the sandbox
+  of all units and only `CAP_NET_BIND_SERVICE`, `StateDirectory=magrathea-edge` (0700), SIGHUP as the reload. The
+  configuration of the systemd installation is `/etc/magrathea/edge.yaml` (the unit starts only when it exists);
+  `magrathea install -edge` installs the user and the unit. The NixOS module: `services.magrathea.edge` with
+  `settings` (Nix to YAML) or `configFile`, `openFirewall` (443 and 80) and `extraGroups`.
+- **The Helm chart** `contrib/helm/magrathea-edge`: one replica (the waiting requests are in memory: a second replica
+  loses requests; strategy `Recreate`), the mode `proxy` on port 8080, a ConfigMap from `values.config`, an optional
+  Ingress (the timeouts of ingress-nginx: 90 s), a non-root user, a read-only root file system. The image
+  (`nix build .#edge-image`, only the binary) has no public registry: the admin pushes it. The check `helm-lint` runs
+  `helm lint` and `helm template`; a cluster is not tested.
+- **The VM test `edge`**: Pebble as the ACME CA; the module with the mode `acme`; the attachment with the pin; the
+  discovery by domain and an access request (`join -request`) from the request to the active device.

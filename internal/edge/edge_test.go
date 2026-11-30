@@ -203,3 +203,22 @@ func TestRelay(t *testing.T) {
 		t.Errorf("no answer: %d", rec.Code)
 	}
 }
+
+// TestACMEConfig (plan 32 §8.1, §12.5): the mode acme needs the terms and the state directory; the defaults.
+func TestACMEConfig(t *testing.T) {
+	base := "hosts:\n  - name: join.acme.org\ntls:\n  mode: acme\n"
+	if _, err := edge.ParseConfig([]byte(base + "  acme:\n    state_dir: /var/lib/x\n")); err == nil ||
+		!strings.Contains(err.Error(), "accept_terms") {
+		t.Errorf("without the terms: %v", err)
+	}
+	if _, err := edge.ParseConfig([]byte(base + "  acme:\n    accept_terms: true\n    state_dir: /x\n    directory: http://ca/dir\n")); err == nil {
+		t.Error("a directory over HTTP")
+	}
+	c, err := edge.ParseConfig([]byte(base + "  acme:\n    accept_terms: true\n    state_dir: /var/lib/x\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := c.TLS.ACME; a.Directory != edge.LetsEncrypt || a.HTTPListen != ":80" || c.Listen != ":443" {
+		t.Errorf("the defaults: %+v %s", a, c.Listen)
+	}
+}

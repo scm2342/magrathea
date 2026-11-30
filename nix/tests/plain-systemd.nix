@@ -3,12 +3,15 @@
 # -runtime puts the units into /run/systemd/system, because /etc/systemd/system is read-only on NixOS.
 { magrathea }:
 let
-  host = {
+  host =
+    { pkgs, ... }:
+    {
+    environment.systemPackages = [ pkgs.curl ];
     networking.firewall.enable = false; # on other distributions: open TCP and UDP 4242 on the server node
     users.mutableUsers = true;
     # Other distributions have /usr/local/bin in PATH; NixOS does not.
     environment.extraInit = "export PATH=/usr/local/bin:$PATH";
-  };
+    };
 in
 {
   name = "plain-systemd";
@@ -70,6 +73,26 @@ in
             server.wait_for_unit("magrathea-server.service")
             server.wait_for_unit("magrathea-server-nebula.service")
             server.wait_for_open_port(4242)
+
+        with subtest("the edge on the server host: magrathea install -edge, uninstall -edge -purge"):
+            show("install -edge", server.succeed("/usr/local/bin/magrathea install -runtime -edge"))
+            server.succeed("getent passwd magrathea-edge")
+            server.fail("systemctl is-active magrathea-edge.service")  # no configuration yet
+            server.succeed("printf 'tls:\\n  mode: proxy\\nlisten: \"127.0.0.1:8080\"\\nhosts:\\n  - name: join.example.org\\n' "
+                           "> /run/magrathea-etc/edge.yaml")  # -runtime: the configuration is in /run
+            server.succeed("systemctl start magrathea-edge.service")
+            server.wait_for_open_port(8080)
+            server.succeed("curl -sf -H 'Host: join.example.org' http://127.0.0.1:8080/j | grep -qi magrathea")
+            pid = server.succeed("systemctl show -p MainPID --value magrathea-edge").strip()
+            status = server.succeed(f"grep -E '^(Uid|CapEff)' /proc/{pid}/status")
+            show("magrathea-edge", status)
+            assert status.split()[1] != "0", status
+            capm = re.search(r"CapEff:\s+(\S+)", status)
+            assert capm is not None and int(capm.group(1), 16) == 1 << 10, status
+            show("uninstall -edge", server.succeed("/usr/local/bin/magrathea uninstall -edge -purge"))
+            server.fail("getent passwd magrathea-edge")
+            server.succeed("test -x /usr/local/bin/magrathea")  # the server node keeps the binary
+            server.succeed("systemctl is-active magrathea-server.service")
 
         with subtest("device: magrathea install"):
             install(laptop, False)

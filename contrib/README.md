@@ -1,6 +1,6 @@
 # Installation files for Linux with systemd
 
-`sudo magrathea install [-server]` writes these files (they are embedded in the binary, package `contrib`) and
+`sudo magrathea install [-server | -edge]` writes these files (they are embedded in the binary, package `contrib`) and
 enables the units; `sudo magrathea uninstall` removes them (questions 77 and 78). Package builders can use them
 directly. They make the same installation as the NixOS module (`nix/module.nix`). The VM test `plain-systemd`
 tests `install` and `uninstall`.
@@ -25,3 +25,7 @@ A declarative join (release 0.15): `magrathea-agent-join.service` joins once whi
 needs `/etc/magrathea/join.mgjoin` (the join file, root only, mode 0600) and `/etc/magrathea/join.env`
 (`MAGRATHEA_JOIN_NAME=…` and `MAGRATHEA_JOIN_FINGERPRINT=…`); `magrathea install -join-file … -fingerprint …` writes
 them and enables the unit.
+
+The edge (release 0.22, `doc/admin/edge.md`): `magrathea install -edge` installs the user `magrathea-edge` and
+`magrathea-edge.service` (enabled; it starts when `/etc/magrathea/edge.yaml` exists). `helm/magrathea-edge` is the
+Helm chart of the edge for Kubernetes; it is not embedded in the binary.

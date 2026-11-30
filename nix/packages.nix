@@ -20,6 +20,29 @@
         version = pkgs.lib.fileContents ../VERSION;
       };
       packages.default = config.packages.magrathea;
+      # The image of the edge for the Helm chart (release 0.22, plan 32 §12.5; contrib/helm/magrathea-edge): only the
+      # binary; a user without a name (65532). The admin pushes it to a registry (docker load < result).
+      # The binary has the version of VERSION (as the release tarballs), not <VERSION>-dev.
+      packages.edge-image =
+        let
+          version = pkgs.lib.fileContents ../VERSION;
+          bin = config.packages.magrathea.override { inherit version; };
+        in
+        pkgs.dockerTools.buildLayeredImage {
+        name = "magrathea-edge";
+        tag = version;
+        contents = [ bin ];
+        config = {
+          Entrypoint = [ "${bin}/bin/magrathea" ];
+          Cmd = [
+            "edge"
+            "-config"
+            "/etc/magrathea/edge.yaml"
+          ];
+          User = "65532:65532";
+          ExposedPorts."8080/tcp" = { };
+        };
+      };
       packages.spike-readopt =
         (pkgs.callPackage ./spikes.nix {
           buildGoModule = pkgs.buildGoModule.override { go = pkgs.go_1_27; };

@@ -1,4 +1,5 @@
-# NixOS module of Magrathea (plans/18, plans/09): services.magrathea.agent and services.magrathea.server.
+# NixOS module of Magrathea (plans/18, plans/09): services.magrathea.agent, services.magrathea.server and (release 0.22)
+# services.magrathea.edge.
 # Each makes two units (ADR-0009): Nebula (`magrathea nebula`, user magrathea-nebula, CAP_NET_ADMIN) and the
 # Magrathea process (user magrathea). Nebula starts from the current generation without Magrathea (08 G5).
 #
@@ -63,6 +64,9 @@ let
     MAGRATHEA_RESOLVECTL = "${pkgs.systemd}/bin/resolvectl";
     MAGRATHEA_SYSTEMD_CREDS = "${pkgs.systemd}/bin/systemd-creds";
   };
+
+  # The configuration file of the edge (services.magrathea.edge.settings).
+  edgeConfig = (pkgs.formats.yaml { }).generate "magrathea-edge.yaml" cfg.edge.settings;
 
   # The signer of a server node (ADR-0049): its data directory and its socket.
   signerDir = "/var/lib/magrathea-signer";
@@ -233,9 +237,79 @@ in
         description = "Syslog target of the audit events of this node (RFC 5424): tls://host:port[?ca=<file>], or tcp://, udp:// to the loopback, or unix:///dev/log; empty: none.";
       };
     };
+    # The edge (release 0.22, plan 32 §4 and §12.5): the public component of the networks of an organization.
+    edge = {
+      enable = lib.mkEnableOption "the Magrathea edge (magrathea edge, the user magrathea-edge)";
+      settings = lib.mkOption {
+        type = (pkgs.formats.yaml { }).type;
+        default = { };
+        example = lib.literalExpression ''
+          {
+            tls.mode = "acme";
+            tls.acme = { accept_terms = true; email = "admin@acme.org"; state_dir = "/var/lib/magrathea-edge/acme"; };
+            hosts = [ { name = "join.acme.org"; } ];
+            networks = [ { host = "join.acme.org"; network = "prod"; fingerprint = "5f3a…"; listed = true; } ];
+          }
+        '';
+        description = "The configuration of the edge (doc/admin/edge.md) as Nix; it becomes the YAML file. For the TLS mode acme, the state directory /var/lib/magrathea-edge/acme.";
+      };
+      configFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "A configuration file outside the store (for example with a fingerprint that the host gets later); it replaces settings.";
+      };
+      openFirewall = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Open the TCP ports 443 and 80 (80: the ACME challenge HTTP-01 and the redirect to HTTPS).";
+      };
+      extraGroups = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        example = [ "acme" ];
+        description = "More groups of the user magrathea-edge, for example to read the certificate files of security.acme (the TLS mode files).";
+      };
+    };
   };
 
-  config = lib.mkIf (cfg.agent.enable || cfg.server.enable) (
+  config = lib.mkMerge [
+    (lib.mkIf cfg.edge.enable {
+      users.groups.magrathea-edge = { };
+      users.users.magrathea-edge = {
+        isSystemUser = true;
+        group = "magrathea-edge";
+        extraGroups = cfg.edge.extraGroups;
+      };
+      networking.firewall.allowedTCPPorts = lib.mkIf cfg.edge.openFirewall [
+        443
+        80
+      ];
+      # The same as contrib/systemd/magrathea-edge.service.
+      systemd.services.magrathea-edge = {
+        description = "Magrathea edge (the public component, plan 32 §4)";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        restartTriggers = lib.optional (cfg.edge.configFile == null) edgeConfig;
+        serviceConfig = sandbox // {
+          ExecStart = "${bin} edge -config ${if cfg.edge.configFile != null then cfg.edge.configFile else edgeConfig}";
+          ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
+          User = "magrathea-edge";
+          Group = "magrathea-edge";
+          UMask = "0077";
+          NoNewPrivileges = true;
+          PrivateDevices = true;
+          ProtectKernelTunables = true;
+          AmbientCapabilities = [ "CAP_NET_BIND_SERVICE" ];
+          CapabilityBoundingSet = [ "CAP_NET_BIND_SERVICE" ];
+          StateDirectory = "magrathea-edge";
+          StateDirectoryMode = "0700";
+          Restart = "always";
+          RestartSec = 5;
+        };
+      };
+    })
+    (lib.mkIf (cfg.agent.enable || cfg.server.enable) (
     lib.mkMerge [
       {
         users.groups.magrathea = { };
@@ -495,5 +569,6 @@ in
         ];
       })
     ]
-  );
+  ))
+  ];
 }
