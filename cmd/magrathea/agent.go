@@ -78,7 +78,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 	return func() int {
 		if (*joinFD > 2) == (fs.NArg() == 1) {
 			fmt.Fprintln(stderr, "usage: magrathea join [-name <device>] [-yes | -fingerprint <hex>] [-idp <name>] [-device] "+
-				"[-no-browser] <join file | MGJ1 text | join link> | -join-fd <n>")
+				"[-web] [-no-browser] <join file | MGJ1 text | join link | domain[/network]> | -join-fd <n>")
 			return 2
 		}
 		if *fingerprint != "" {
@@ -97,6 +97,16 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 				return 1
 			}
 			text = strings.TrimSpace(string(b))
+		} else if _, ferr := os.Stat(text); ferr != nil && agent.IsDomain(text) {
+			// The discovery by domain (release 0.22, plan 32 §5.1): acme.org or acme.org/<network>.
+			en, err := agent.Discover(context.Background(), nil, text)
+			if err != nil {
+				fmt.Fprintf(stderr, "magrathea join: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "Network %s (%s) of %s: methods %s\n", en.Network, en.Display, text,
+				strings.Join(en.Methods, ", "))
+			text = en.Descriptor
 		} else if !strings.HasPrefix(text, "MGJ1:") && !strings.HasPrefix(text, "https://") {
 			b, err := os.ReadFile(text)
 			if errors.Is(err, os.ErrPermission) {

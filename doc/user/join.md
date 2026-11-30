@@ -66,7 +66,11 @@ sudo magrathea up -name laptop -no-browser corp.mgjoin  # only prints the link o
 sudo magrathea up -name server -device corp.mgjoin      # a code to type in a browser on another device
 ```
 
-`magrathea join` (the systemd installation) has the same flags (`-idp`, `-device`, `-no-browser`). The first login
+`magrathea join` (the systemd installation) has the same flags (`-idp`, `-device`, `-web`, `-no-browser`).
+From release 0.22, with an edge of your organization, the domain is enough: `sudo magrathea up -name laptop
+acme.org` (or `acme.org/prod` for one network). The command reads `https://acme.org/.well-known/magrathea` (else
+`https://magrathea.acme.org/…`). Without a fingerprint from your admin, the web PKI is the only proof: compare the
+fingerprint on the confirmation screen with your admin. The first login
 at the IdP makes your user in the network (the login comes from your account, for example `dave-smith`); a later
 device of the same account belongs to the same user. With `-device`, type the code only at the address that the
 command shows, and only for a join that you started yourself. The first join of your account needs a cluster with

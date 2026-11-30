@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/scm2342/magrathea/internal/resolved"
@@ -207,7 +208,8 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 			// Root reads the join file (it can be a file of root); the join runs as the user. The user gets only a valid
 			// join text, never other content of a file (F25: a symbolic link of the user to a secret file of root).
 			text := fs.Arg(0)
-			if !strings.HasPrefix(text, "MGJ1:") && !strings.HasPrefix(text, "https://") {
+			if _, ferr := os.Stat(text); !strings.HasPrefix(text, "MGJ1:") && !strings.HasPrefix(text, "https://") &&
+				!(ferr != nil && agent.IsDomain(text)) { // a domain: the join of the user discovers it (plan 32 §5.1)
 				if text, err = readJoinFile(text); err != nil {
 					return fail(err)
 				}

@@ -1058,3 +1058,22 @@ each one commit (or a few), each new operation and command behind the feature ga
   `session`), the users lapse with the reason `logout`. A logout token with only `sid` does nothing in this release
   (the node does not keep the IdP session ID); the answer is HTTP 200.
 - State migration 45: `oidc_web_codes`, `logout_tokens`, `users.sessions_after_ms`.
+
+### 12.4 Step (d): technical defaults (decided by the agent, 2026-11-30)
+
+- **The discovery** (§5.1): `magrathea join acme.org` (and `up`) reads `https://acme.org/.well-known/magrathea`
+  (HTTPS only, at most 3 redirects, at most 1 MiB), else `https://magrathea.acme.org/.well-known/magrathea`;
+  `acme.org/prod` reads `https://acme.org/n/prod/.well-known/magrathea`, else the same on `magrathea.acme.org`.
+  With more than one listed network and no name, the command lists them and stops. The descriptor of the entry (without
+  a token) then goes the normal way: the client verifies it against the manifest chain of the server nodes (the
+  network fingerprint on the confirmation screen; `-fingerprint` for a check without a question).
+- **The access request** (§5.2): a network setting `request_access` (operation 66 `SetRequestAccess`, risk high,
+  default off; the bundle then has the method `request`). `magrathea join -request [-name] [-claim-name <text>]
+  [-claim-email <text>]` with a descriptor without a token sends the signed body (no token, no IdP) to
+  `RequestAccess` (the rate limit of the enrollment; at most 50 open requests in the network); the node writes node
+  command 46 `RecordAccessRequest` (the keys, the device name, the claimed name and e-mail, the verification code; the
+  end after 7 days). The client shows the verification code and polls `GetAccessRequest` (signed with the new device
+  key: the key of the request). An approver decides with operation 67 `DecideAccessRequest` (risk as an invitation:
+  high; with a new user critical when it has roles): a new local user (login, display name), an existing user, a
+  profile, or a denial, and the mode; the state machine allocates the lowest free address itself and makes the device.
+  Then the poll gives the certificates. `magrathea admin access list|approve|deny`, the web GUI (Devices).
