@@ -56,11 +56,11 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Release.** The current release is 0.19 (which devices are connected, the versions and the feature gate in all
-  frontends; [plan 33](plans/33-presence.md)). Next: release 0.20 (hardening after a maturity review, [plan
-  30](plans/30-security-fixes.md)), then Phase 7 ([plan 32](plans/32-phase-7-oidc-edge-scim.md)). The roadmap is in
-  [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each
-  release migrates the state of the server nodes automatically; an older binary refuses a newer state.
+- **Release.** The current release is 0.20 (hardening after a maturity review: an SBOM of each release, long fuzz
+  runs and a chaos test every few releases; [plan 30](plans/30-security-fixes.md)). Next: Phase 7 ([plan
+  32](plans/32-phase-7-oidc-edge-scim.md)), from release 0.21. The roadmap is in [plan 05](plans/05-roadmap.md).
+  There is no promise of compatibility before release 1.0. Each release migrates the state of the server nodes
+  automatically; an older binary refuses a newer state.
 - **Who makes it.** One maintainer, with an AI coding agent: most of the code, the tests and the documentation are
   written by the agent, under the direction and the decisions of the maintainer (`Co-Authored-By` in the git
   history). There is no team, no company, and no service level.

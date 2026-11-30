@@ -21,9 +21,10 @@ the device features with a quota, a notice and a grace period, plan 23; a token 
 07); release 0.17 (the Android admin functions, the debug mode, `auto-restricted`; plan 29); release 0.18 (a
 security release: the signer only with entitlements that the voters signed, a numbered issue log; plan 30,
 ADR-0052); release 0.19 (which devices are connected, the versions and the feature gate in all frontends; plan
-33)** (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`). The exit
-tests of Phases 1 to 6 run on a real network and on phones. Next: release 0.20 (hardening after the maturity review,
-plan 30), then Phase 7 (plan 32, releases 0.21 to 0.24).
+33); release 0.20 (hardening after the maturity review: the root key backup, a security page for users, an SBOM,
+fuzz-long and a chaos test outside check; plan 30)** (Linux: CLI, TUI, web GUI and MCP; Android: the app in
+`android/` with the Go core in `mobile/`). The exit tests of Phases 1 to 6 run on a real network and on phones.
+Next: Phase 7 (plan 32, releases 0.21 to 0.24).
 
 ## Layout
 
