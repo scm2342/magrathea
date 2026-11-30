@@ -959,6 +959,11 @@ Step (d) has three parts, each one commit or more.
 - Found by the test: a Keycloak client needs the client scopes `profile` and `email` (Magrathea asks for them;
   Keycloak refuses unknown scopes), and a realm without TLS needs `sslRequired none` for clients that are not
   local. The documentation for admins says it.
-- Open in release 0.21 (§11.3, §11.4): the enrollment without quorum of question 210, the profile in an `enroll`
-  rule (question 195), the groups with `approve`, the IdP-managed groups, and the proposal of the brake of mass
-  refusals.
+- Question 210, as built: a new device of a known, active user that is not lapsed goes into the local queue (an
+  `EnrollOidcDevice` with an address of the IP pool lease, without the proof), pending with only the bootstrap
+  certificate until the replay; the replay gives it the mode of the rules. Only on a node without the guard of the
+  signer: the guard (ADR-0052) accepts a queued device only with the entitlement of its token. A rule for queued
+  OIDC devices in the guard (bootstrap only, an address of the lease) weakens ADR-0052 a little: a question for the
+  user.
+- Open in release 0.21 (§11.3, §11.4): the profile in an `enroll` rule (question 195), the groups with `approve`, the
+  IdP-managed groups, and the proposal of the brake of mass refusals.

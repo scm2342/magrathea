@@ -133,7 +133,11 @@ magrathea admin idp remove corp          # only without users
   (below): without an `enroll` rule that matches, nobody enrolls. The first enrollment of an account makes the user
   (just-in-time: the kind `oidc`, the login from the login claim, for example `Dave.Smith@acme.org` gives
   `dave-smith`, with `-2` and so on when the login is in use; the groups of the `grant` rules). A device of an OIDC
-  user belongs to the user. Without quorum, the enrollment ends with an error (in this step of release 0.21).
+  user belongs to the user. Without quorum (question 210), a new device of a known user that is not lapsed is
+  enrolled from the IP pool lease of the node into its local queue: pending, only the bootstrap certificate, until
+  the cluster has it. Only on a node without the guard of the signer (ADR-0052): the guard accepts a queued device
+  only with the entitlement of its token, and an enrollment with OIDC has none. The first login of a user, and a
+  lapsed user, need quorum.
 - A user that exists and has the account logs in with `magrathea login -idp`; an admin can also link an account to
   a user that exists (`admin user idp`). The test with a real Keycloak follows in the VM test of release 0.21; the
   unit tests use an IdP of the tests.

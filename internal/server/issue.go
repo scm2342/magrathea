@@ -119,6 +119,10 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 	// certificate is not longer than an operational certificate.
 	if s.isQueued(ctx, d.id) {
 		d.bootstrapLifetime = min(d.bootstrapLifetime, operationalLifetime(d.outageBudget))
+		// An enrollment with OIDC without quorum (question 210): only the bootstrap certificate until the cluster has it.
+		if s.queuedOidc(ctx, d.id) {
+			operational = false
+		}
 	}
 	now := s.cfg.Now()
 	networks := []netip.Prefix{netip.PrefixFrom(d.ip4, n.cidr4.Bits()), netip.PrefixFrom(d.ip6, n.cidr6.Bits())}

@@ -190,6 +190,9 @@ func (s *Server) queuedProof(ctx context.Context, kind, subject string) (*pki.Pr
 		return nil, err
 	}
 	p := &pki.Proof{Kind: kind, SubjectID: subject, Manifests: chain.Signed(0), Queued: q}
+	if qs[i].oidc { // question 210: no token; a node without the signer guard only (enrollQueuedOidc)
+		return p, nil
+	}
 	var tokenID string
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT id FROM tokens WHERE hash = ?`, q.GetTokenHash()).Scan(&tokenID); err != nil {
 		return nil, err

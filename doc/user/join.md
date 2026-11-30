@@ -69,8 +69,8 @@ sudo magrathea up -name server -device corp.mgjoin      # a code to type in a br
 `magrathea join` (the systemd installation) has the same flags (`-idp`, `-device`, `-no-browser`). The first login
 at the IdP makes your user in the network (the login comes from your account, for example `dave-smith`); a later
 device of the same account belongs to the same user. With `-device`, type the code only at the address that the
-command shows, and only for a join that you started yourself. The join with OIDC needs a cluster with quorum (it
-writes to the state); without quorum it ends with an error: try again later.
+command shows, and only for a join that you started yourself. The first join of your account needs a cluster with
+quorum (it makes your user); without quorum it ends with an error: try again later.
 
 ## After the join
 

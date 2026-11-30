@@ -23,8 +23,10 @@ import (
 	"github.com/scm2342/magrathea/internal/identity/rules"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"github.com/scm2342/magrathea/internal/tlspin"
+	"google.golang.org/protobuf/proto"
 )
 
 // oidcEnrollBody checks the signed body of an enrollment with OIDC.
@@ -197,11 +199,19 @@ func (s *Server) completeOidcEnroll(ctx context.Context, req *connect.Request[ap
 	if err == nil {
 		err = s.apply(ctx, entry)
 	}
-	s.enrollMu.Unlock()
+	// Without quorum (question 210): a new device of a known, active user that is not lapsed goes into the local
+	// queue; it gets only the bootstrap certificate and waits until the cluster has it.
+	queued := false
 	if connect.CodeOf(err) == connect.CodeUnavailable {
-		return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("the cluster has no quorum: an enrollment with "+
-			"OIDC needs it; try again later (%w)", err))
+		if qerr := s.enrollQueuedOidc(ctx, o, n.id); qerr == nil {
+			queued, err = true, nil
+			s.log.Warn("device enrolled with OIDC without quorum: queued for the cluster", "device", devID,
+				"name", body.GetDeviceName())
+		} else {
+			err = connect.NewError(connect.CodeUnavailable, fmt.Errorf("the cluster has no quorum: %v; try again later", qerr))
+		}
 	}
+	s.enrollMu.Unlock()
 	if err != nil {
 		s.log.Info("enrollment with OIDC refused", "device", body.GetDeviceName(), "error", err)
 		return nil, err
@@ -209,10 +219,13 @@ func (s *Server) completeOidcEnroll(ctx context.Context, req *connect.Request[ap
 	actor = o.UserId
 	s.audit(ctx, actor, auditDeviceEnrolled, devID, map[string]any{"name": body.GetDeviceName(), "source": req.Peer().Addr,
 		"verification_code": VerificationCode(body.GetNebulaPubkey(), body.GetSigningPubkey()), "idp": idp.name,
-		"new_user": o.NewUser, "mode": o.Mode})
+		"new_user": o.NewUser, "mode": o.Mode, "queued": queued})
 	r, err := s.enrolled(ctx, n, devID, body)
 	if err != nil {
 		return nil, err
+	}
+	if queued { // question 210: pending (only the bootstrap certificate) until the cluster has the device
+		r.Msg.State = apiv1.DeviceState_DEVICE_STATE_PENDING
 	}
 	return &apiv1.CompleteOidcEnrollResponse{Enrollment: r.Msg}, nil
 }
@@ -304,4 +317,52 @@ func (s *Server) idpDescriptor(ctx context.Context, user string, m *apiv1.MakeJo
 	}
 	s.audit(ctx, user, auditJoinDescriptor, idp.id, map[string]any{"idp": idp.name})
 	return connect.NewResponse(&apiv1.MakeJoinDescriptorResponse{Text: text}), nil
+}
+
+// enrollQueuedOidc queues the enrollment of a known user without quorum (question 210): the user is active, has the
+// account and is not lapsed; the address comes from the IP pool lease of this node.
+func (s *Server) enrollQueuedOidc(ctx context.Context, o *raftv1.EnrollOidcDevice, networkID string) error {
+	if o.GetNewUser() {
+		return errors.New("the first login of a user needs quorum")
+	}
+	// The guard of the signer (ADR-0052) accepts a queued device only with the entitlement of its token; a queued
+	// enrollment with OIDC has no token (IDEA-0021).
+	if s.cfg.Guarded {
+		return errors.New("the signer issues no certificate for an enrollment with OIDC without quorum")
+	}
+	var lapse sql.NullString
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT p.lapse_reason FROM users u LEFT JOIN idp_proofs p ON p.user_id = u.id
+		WHERE u.id = ? AND u.state = 'active' AND u.deleted_ms IS NULL`, o.GetUserId()).Scan(&lapse); err != nil {
+		return errors.New("the user is not active")
+	}
+	if lapse.Valid {
+		return errors.New("the user is lapsed: the resume needs quorum")
+	}
+	qs, err := s.queued(ctx)
+	if err != nil {
+		return err
+	}
+	used := map[string]bool{}
+	for _, q := range qs {
+		used[q.p.GetIp4()] = true
+	}
+	if o.Device.Ip4, o.Device.Ip6, err = s.leaseAddrs(ctx, networkID, o.GetDevice().GetTimeMs(), used); err != nil {
+		return err
+	}
+	o.Proof = nil // a login without quorum renews no proof
+	signed, err := sign.SignMessage(sign.PurposeRaftCommand, o, s.signer)
+	if err != nil {
+		return err
+	}
+	entry, err := proto.Marshal(&raftv1.Envelope{Version: 1, Type: raftv1.CommandType_COMMAND_TYPE_ENROLL_OIDC_DEVICE,
+		Payload: signed.GetBody(), Signer: s.cfg.NodeID, Signatures: signed.GetSignatures()})
+	if err != nil {
+		return err
+	}
+	if _, err := s.cfg.Local.ExecContext(ctx, `INSERT INTO local_queue (command_type, payload, created_ms) VALUES (?, ?, ?)`,
+		int64(raftv1.CommandType_COMMAND_TYPE_ENROLL_OIDC_DEVICE), entry, s.cfg.Now().UnixMilli()); err != nil {
+		return err
+	}
+	s.metrics.queued.Inc()
+	return nil
 }

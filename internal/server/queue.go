@@ -28,6 +28,7 @@ type queuedEnroll struct {
 	seq   int64
 	entry []byte
 	p     *raftv1.EnrollDevice
+	oidc  bool // an EnrollOidcDevice (question 210): only the bootstrap certificate until the cluster has it
 }
 
 // overlay is the copy of the state with the queued commands.
@@ -40,8 +41,9 @@ type overlay struct {
 
 // queued returns the EnrollDevice commands of the local queue that are not committed and not failed.
 func (s *Server) queued(ctx context.Context) ([]queuedEnroll, error) {
-	rows, err := s.cfg.Local.QueryContext(ctx, `SELECT seq, payload FROM local_queue WHERE command_type = ?
-		AND committed_ms IS NULL ORDER BY seq`, int64(raftv1.CommandType_COMMAND_TYPE_ENROLL_DEVICE))
+	rows, err := s.cfg.Local.QueryContext(ctx, `SELECT seq, payload FROM local_queue WHERE command_type IN (?, ?)
+		AND committed_ms IS NULL ORDER BY seq`, int64(raftv1.CommandType_COMMAND_TYPE_ENROLL_DEVICE),
+		int64(raftv1.CommandType_COMMAND_TYPE_ENROLL_OIDC_DEVICE))
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +56,16 @@ func (s *Server) queued(ctx context.Context) ([]queuedEnroll, error) {
 		}
 		env := &raftv1.Envelope{}
 		q.p = &raftv1.EnrollDevice{}
-		if proto.Unmarshal(q.entry, env) != nil || proto.Unmarshal(env.GetPayload(), q.p) != nil {
+		if proto.Unmarshal(q.entry, env) != nil {
+			return nil, fmt.Errorf("server: local queue entry %d is malformed", q.seq)
+		}
+		if env.GetType() == raftv1.CommandType_COMMAND_TYPE_ENROLL_OIDC_DEVICE {
+			o := &raftv1.EnrollOidcDevice{}
+			if proto.Unmarshal(env.GetPayload(), o) != nil || o.GetDevice() == nil {
+				return nil, fmt.Errorf("server: local queue entry %d is malformed", q.seq)
+			}
+			q.p, q.oidc = o.GetDevice(), true
+		} else if proto.Unmarshal(env.GetPayload(), q.p) != nil {
 			return nil, fmt.Errorf("server: local queue entry %d is malformed", q.seq)
 		}
 		out = append(out, q)
@@ -169,6 +180,20 @@ func (s *Server) isQueued(ctx context.Context, id string) bool {
 	return false
 }
 
+// queuedOidc reports whether the device is an enrollment with OIDC of the local queue (question 210).
+func (s *Server) queuedOidc(ctx context.Context, id string) bool {
+	qs, err := s.queued(ctx)
+	if err != nil {
+		return false
+	}
+	for _, q := range qs {
+		if q.p.GetDeviceId() == id {
+			return q.oidc
+		}
+	}
+	return false
+}
+
 // enrollQueued makes the EnrollDevice command of an enrollment without quorum (question 100): only for a profile
 // token that is valid now and has uses left in the part of this node, with an address of the IP pool lease of
 // this node. It puts the command into the local queue and returns it.
@@ -217,42 +242,9 @@ func (s *Server) enrollQueued(ctx context.Context, p *raftv1.EnrollDevice, netwo
 			return unavailable(fmt.Sprintf("the part of this node of the token uses (%d) is used", share))
 		}
 	}
-	// An address of the lease that the queue does not use.
-	// Not an address that a token reserves (question 175): the lease loop releases it for the token.
-	reserved, err := fsm.LeaseRequests(ctx, s.cfg.State, s.cfg.NodeID, p.GetTimeMs())
+	ip4, ip6, err := s.leaseAddrs(ctx, networkID, p.GetTimeMs(), usedHosts)
 	if err != nil {
 		return err
-	}
-	rows, err := s.cfg.State.QueryContext(ctx, `SELECT host_number FROM ip_leases WHERE node_id = ? ORDER BY host_number DESC`,
-		s.cfg.NodeID)
-	if err != nil {
-		return err
-	}
-	var hosts []uint32
-	for rows.Next() {
-		var h uint32
-		if err := rows.Scan(&h); err != nil {
-			rows.Close()
-			return err
-		}
-		if !slices.Contains(reserved, h) { // only valid tokens (not expired, uses left) reserve an address
-			hosts = append(hosts, h)
-		}
-	}
-	rows.Close()
-	ip4, ip6 := "", ""
-	for _, h := range hosts {
-		a4, a6, err := fsm.HostAddrs(ctx, s.cfg.State, networkID, h)
-		if err != nil {
-			return err
-		}
-		if !usedHosts[a4.String()] {
-			ip4, ip6 = a4.String(), a6.String()
-			break
-		}
-	}
-	if ip4 == "" {
-		return unavailable("the IP pool lease of this node is used")
 	}
 	p.Ip4, p.Ip6 = ip4, ip6
 	signed, err := sign.SignMessage(sign.PurposeRaftCommand, p, s.signer)
@@ -300,4 +292,50 @@ func (s *Server) replayQueue(ctx context.Context) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// leaseAddrs returns an address of the IP pool lease of this node that the queue does not use (usedHosts: the IPv4
+// addresses of the queue).
+func (s *Server) leaseAddrs(ctx context.Context, networkID string, timeMs int64, usedHosts map[string]bool) (string, string, error) {
+	unavailable := func(msg string) error {
+		return connect.NewError(connect.CodeUnavailable, errors.New("the cluster has no quorum: "+msg))
+	}
+	// An address of the lease that the queue does not use.
+	// Not an address that a token reserves (question 175): the lease loop releases it for the token.
+	reserved, err := fsm.LeaseRequests(ctx, s.cfg.State, s.cfg.NodeID, timeMs)
+	if err != nil {
+		return "", "", err
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT host_number FROM ip_leases WHERE node_id = ? ORDER BY host_number DESC`,
+		s.cfg.NodeID)
+	if err != nil {
+		return "", "", err
+	}
+	var hosts []uint32
+	for rows.Next() {
+		var h uint32
+		if err := rows.Scan(&h); err != nil {
+			rows.Close()
+			return "", "", err
+		}
+		if !slices.Contains(reserved, h) { // only valid tokens (not expired, uses left) reserve an address
+			hosts = append(hosts, h)
+		}
+	}
+	rows.Close()
+	ip4, ip6 := "", ""
+	for _, h := range hosts {
+		a4, a6, err := fsm.HostAddrs(ctx, s.cfg.State, networkID, h)
+		if err != nil {
+			return "", "", err
+		}
+		if !usedHosts[a4.String()] {
+			ip4, ip6 = a4.String(), a6.String()
+			break
+		}
+	}
+	if ip4 == "" {
+		return "", "", unavailable("the IP pool lease of this node is used")
+	}
+	return ip4, ip6, nil
 }
