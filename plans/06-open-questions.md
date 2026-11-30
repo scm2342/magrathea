@@ -733,3 +733,11 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      the client secret or the `private_key_jwt` key and the refresh tokens are in the state, encrypted with the
      credential key (as the TOTP seeds); only credential nodes exchange codes and refresh tokens, and one of them
      holds the refresher lease; the other nodes forward the OIDC steps to a credential node.
+212. ~~The guard of the signer and an OIDC enrollment without quorum~~ (32, ADR-0052; question 210): **Decision
+     (2026-11-30):** no rule in the guard. On a node with the guard of the signer, an OIDC enrollment without quorum
+     is refused with a clear error; the local queue of question 210 works only on a node without the guard. The full
+     function without quorum stays IDEA-0021 (voter-signed entitlements of OIDC users).
+213. ~~The rest of release 0.21~~ (32 §11.5): **Decision (2026-11-30):** in 0.21: a profile in an `enroll` rule (a
+     device with a user as the owner and a profile, question 195), the groups with `approve` (a proposal for an
+     approver), and the IdP-managed groups (`give groups from`, the candidates, adopt). Later: the proposal of the
+     brake of mass refusals (in 0.21 an alert; the brake holds until a restart of the node).

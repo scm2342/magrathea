@@ -963,7 +963,6 @@ Step (d) has three parts, each one commit or more.
   `EnrollOidcDevice` with an address of the IP pool lease, without the proof), pending with only the bootstrap
   certificate until the replay; the replay gives it the mode of the rules. Only on a node without the guard of the
   signer: the guard (ADR-0052) accepts a queued device only with the entitlement of its token. A rule for queued
-  OIDC devices in the guard (bootstrap only, an address of the lease) weakens ADR-0052 a little: a question for the
-  user.
-- Open in release 0.21 (§11.3, §11.4): the profile in an `enroll` rule (question 195), the groups with `approve`, the
-  IdP-managed groups, and the proposal of the brake of mass refusals.
+  OIDC devices in the guard would weaken ADR-0052: no such rule (question 212).
+- Still in release 0.21 (question 213): the profile in an `enroll` rule (question 195), the groups with `approve`,
+  and the IdP-managed groups. Later: the proposal of the brake of mass refusals.
