@@ -1,0 +1,25 @@
+{{- if .Values.networkPolicy.enabled }}
+# No egress (plan 32 §8): the server nodes come to the edge; the edge connects to nothing. Ingress only to the port of
+# the edge.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "magrathea-edge.name" . }}
+  labels:
+    {{- include "magrathea-edge.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: magrathea-edge
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - port: 8080
+          protocol: TCP
+      {{- with .Values.networkPolicy.ingressFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  egress: []
+{{- end }}

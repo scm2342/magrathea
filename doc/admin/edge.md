@@ -114,6 +114,14 @@ helm install edge contrib/helm/magrathea-edge \
   -f values.yaml     # config.hosts, config.networks, config.proxy.trusted, ingress (see values.yaml of the chart)
 ```
 
+- `ingress.enabled` or (from release 0.23) `httpRoute.enabled` with `httpRoute.parentRefs`: an `HTTPRoute` of the
+  Gateway API that attaches to your Gateway (the chart never owns the Gateway; `httpRoute.timeout` default 90s, more
+  than the long poll of the server nodes). Select one.
+- `networkPolicy.enabled` (default on, from release 0.23): only ingress to the port of the edge
+  (`networkPolicy.ingressFrom` can limit it to the proxy), and no egress: the edge connects to nothing.
+- The chart needs only the rights of its namespace: no CRD (the `HTTPRoute` needs the Gateway API in the cluster), no
+  cluster role.
+
 The chart is checked with `helm lint` and `helm template` (the check `helm-lint`); a deployment in a cluster is not
 tested.
 

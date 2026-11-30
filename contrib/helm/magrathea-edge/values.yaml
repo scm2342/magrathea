@@ -38,6 +38,20 @@ ingress:
   #  - secretName: join-acme-org-tls
   #    hosts: [join.acme.org]
 
+# The HTTPRoute of the Gateway API (instead of the Ingress): it attaches to a Gateway that exists; the chart never
+# owns the Gateway.
+httpRoute:
+  enabled: false
+  parentRefs: []
+  #  - name: public-gateway
+  #    namespace: gateway
+  timeout: 90s   # more than the long poll of the server nodes (55 s)
+
+# The NetworkPolicy: ingress only to the port of the edge, no egress (the server nodes come to the edge).
+networkPolicy:
+  enabled: true
+  ingressFrom: []  # optional: the peers of the proxy, for example a namespaceSelector of the Ingress controller
+
 resources:
   requests:
     cpu: 50m

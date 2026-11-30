@@ -178,6 +178,18 @@
           grep -q 'mode: proxy' out.yaml
           grep -q 'listen: :8080' out.yaml
           grep -q 'replicas: 1' out.yaml
+          grep -q 'kind: NetworkPolicy' out.yaml
+          grep -q 'egress: \[\]' out.yaml
+          # The HTTPRoute instead of the Ingress; both: an error.
+          helm template test -f values.yaml --set ingress.enabled=false --set httpRoute.enabled=true \
+            --set 'httpRoute.parentRefs[0].name=public' chart > route.yaml
+          grep -q 'kind: HTTPRoute' route.yaml
+          grep -q 'request: "90s"' route.yaml
+          if grep -q 'kind: Ingress' route.yaml; then echo "an Ingress with the HTTPRoute"; exit 1; fi
+          if helm template test -f values.yaml --set httpRoute.enabled=true --set 'httpRoute.parentRefs[0].name=public' \
+            chart > /dev/null 2>&1; then echo "the chart renders an Ingress and an HTTPRoute"; exit 1; fi
+          helm lint --strict -f values.yaml --set ingress.enabled=false --set httpRoute.enabled=true \
+            --set 'httpRoute.parentRefs[0].name=public' chart
           if helm template test chart > /dev/null 2>&1; then echo "the chart renders without an image"; exit 1; fi
           touch $out
         '';
