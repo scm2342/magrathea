@@ -807,3 +807,43 @@ one instance for each organization). A hosted edge by the Magrathea project is n
 | later | More than one replica of the edge, with NATS as the shared queue (§8.1). Not necessary for the exit of Phase 7. |
 
 Each new function gets a feature gate (plan 23), because 0.15 and later run in a network that is in use.
+
+## 11. Release 0.21: the steps and the technical defaults
+
+The spikes S7-3 and S7-4 and the questions 208 to 211 are done. The steps of release 0.21, each one commit (or a few),
+each new operation and command behind the feature gate (plan 23):
+
+- (a) The IdP configuration and the login of admins with OIDC.
+- (b) The enrollment with OIDC (loopback, device grant) and the users that the first login makes.
+- (c) The identity rules in CEL (`grant`, `deny`, `enroll`, groups from a claim, dynamic groups).
+- (d) The liveness: the refresher, the lapse and the resume, the device state `lapsed`, the browser check.
+- (e) A VM test with Keycloak (the setup of the spike S7-3), the documentation, the status.
+
+### 11.1 Step (a): technical defaults (decided by the agent, 2026-11-30)
+
+- **The state** (a new state migration): the table `idps` (the ID, the name, the issuer, the claim of the user key
+  (default `sub`), the claim of the login (default `preferred_username`), the coupling, the settings of §2.9 as
+  JSON) and `idp_clients` (the IdP, the kind `browser`, `device` or `web`, the client ID, the authentication
+  `none`, `secret` or `private_key_jwt`, and the secret sealed to the credential key). The users get the columns
+  `idp_id` and `idp_key` (unique for each IdP); `users.kind` has `oidc` already.
+- **The operations**: `PutIdp` and `RemoveIdp` (risk critical: a new way to log in; `RemoveIdp` only without users of
+  the IdP). The frontend seals the client secret to the public credential key (`GetCredentialKey`), as the
+  credentials of the users (ADR-0050): the secret is never in plain text in a change set, a review or the audit log.
+- **Discovery and keys**: a credential node fetches the discovery document and the JWKS of the issuer (HTTPS, the web
+  PKI) when it needs them and keeps them in memory (at most 1 hour; again at an unknown `kid`). They are not in the
+  state: the state machine never verifies an ID token.
+- **The login** (new RPCs of the auth service, only on credential nodes, question 211): `BeginOidcLogin` (the IdP,
+  the flow `loopback` with the port of the frontend, or `device`) gives the authorization URL or the user code of the
+  device grant; `CompleteOidcLogin` (the `state` and the code, or a poll of the device grant) gives the session. The
+  node keeps `state`, `nonce` and the PKCE verifier in memory for 10 minutes, bound to the device key and the
+  operating-system user of the request (ADR-0027); PKCE (S256) in each flow, also in the device request (spike
+  S7-3). The node checks the ID token (`iss`, `aud`, `azp`, `nonce`, the signature, `exp`) and finds the user by
+  (`idp_id`, the key claim): only a user that exists and is active; the first login that makes a user is step (b).
+- **The session**: as a password login, with the method `oidc:<idp>`; a step-up is a new OIDC login with `max_age=0`
+  (`auth_time` must be newer than the request). The roles come only from Magrathea (plan 32 §7.4).
+- **The frontends**: `magrathea login -idp <name>` (the loopback flow: the CLI listens on `127.0.0.1` on a random port
+  and opens the URL, or prints it with `-no-browser`; `-device` for the device grant); the TUI and the local web GUI
+  offer the same; MCP over stdio uses the session of the CLI. `magrathea admin idp put|list|remove` and the GUI
+  (Advanced) configure the IdPs; `admin idp show <name>` prints the redirect URI to register at the IdP.
+- **Libraries**: `github.com/coreos/go-oidc/v3` (the ID token and the discovery) and `golang.org/x/oauth2` (the code
+  exchange, PKCE, the device grant; already a dependency): pure Go (ADR-0004).
