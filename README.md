@@ -56,9 +56,11 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Release.** The current release is 0.20 (hardening after a maturity review: an SBOM of each release, long fuzz
-  runs and a chaos test every few releases; [plan 30](plans/30-security-fixes.md)). Next: Phase 7 ([plan
-  32](plans/32-phase-7-oidc-edge-scim.md)), from release 0.21. The roadmap is in [plan 05](plans/05-roadmap.md).
+- **Release.** The current release is 0.21: OIDC without the edge ([plan 32](plans/32-phase-7-oidc-edge-scim.md)):
+  identity providers, the login and the enrollment with OIDC, the users of the first login, identity rules in CEL,
+  and the liveness (a refresher; a user whom the IdP disables lapses). Tested with an IdP of the unit tests and with
+  Keycloak in a VM test; other IdPs are not tested. Next: release 0.22 (the edge, the public component). The roadmap
+  is in [plan 05](plans/05-roadmap.md).
   There is no promise of compatibility before release 1.0. Each release migrates the state of the server nodes
   automatically; an older binary refuses a newer state.
 - **Who makes it.** One maintainer, with an AI coding agent: most of the code, the tests and the documentation are
