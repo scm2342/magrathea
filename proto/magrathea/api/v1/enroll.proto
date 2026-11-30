@@ -20,7 +20,7 @@ service EnrollService {
   // URL (the loopback redirect of the agent) or the user code of the device grant, and a challenge bound to the
   // signed body; Complete checks the ID token, evaluates the identity rules, makes the user at the first login, and
   // enrolls the device.
-  rpc BeginOidcEnroll(BeginOidcEnrollRequest) returns (BeginOidcLoginResponse);
+  rpc BeginOidcEnroll(BeginOidcEnrollRequest) returns (BeginOidcEnrollResponse);
   rpc CompleteOidcEnroll(CompleteOidcEnrollRequest) returns (CompleteOidcEnrollResponse);
 }
 
@@ -30,6 +30,10 @@ message BeginOidcEnrollRequest {
   string flow = 2; // loopback or device
   uint32 port = 3; // loopback: the port of the agent on 127.0.0.1
   repeated string features = 4; // the device features of the agent (as EnrollRequest)
+}
+
+message BeginOidcEnrollResponse {
+  BeginOidcLoginResponse begin = 1; // as for a login: the authorization URL or the user code, and the challenge
 }
 
 message CompleteOidcEnrollRequest {

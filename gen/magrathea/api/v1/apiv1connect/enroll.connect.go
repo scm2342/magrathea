@@ -64,7 +64,7 @@ type EnrollServiceClient interface {
 	// URL (the loopback redirect of the agent) or the user code of the device grant, and a challenge bound to the
 	// signed body; Complete checks the ID token, evaluates the identity rules, makes the user at the first login, and
 	// enrolls the device.
-	BeginOidcEnroll(context.Context, *connect.Request[v1.BeginOidcEnrollRequest]) (*connect.Response[v1.BeginOidcLoginResponse], error)
+	BeginOidcEnroll(context.Context, *connect.Request[v1.BeginOidcEnrollRequest]) (*connect.Response[v1.BeginOidcEnrollResponse], error)
 	CompleteOidcEnroll(context.Context, *connect.Request[v1.CompleteOidcEnrollRequest]) (*connect.Response[v1.CompleteOidcEnrollResponse], error)
 }
 
@@ -97,7 +97,7 @@ func NewEnrollServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(enrollServiceMethods.ByName("GetNetworkManifests")),
 			connect.WithClientOptions(opts...),
 		),
-		beginOidcEnroll: connect.NewClient[v1.BeginOidcEnrollRequest, v1.BeginOidcLoginResponse](
+		beginOidcEnroll: connect.NewClient[v1.BeginOidcEnrollRequest, v1.BeginOidcEnrollResponse](
 			httpClient,
 			baseURL+EnrollServiceBeginOidcEnrollProcedure,
 			connect.WithSchema(enrollServiceMethods.ByName("BeginOidcEnroll")),
@@ -117,7 +117,7 @@ type enrollServiceClient struct {
 	enroll              *connect.Client[v1.EnrollRequest, v1.EnrollResponse]
 	getEnrollmentStatus *connect.Client[v1.GetEnrollmentStatusRequest, v1.GetEnrollmentStatusResponse]
 	getNetworkManifests *connect.Client[v1.GetNetworkManifestsRequest, v1.GetNetworkManifestsResponse]
-	beginOidcEnroll     *connect.Client[v1.BeginOidcEnrollRequest, v1.BeginOidcLoginResponse]
+	beginOidcEnroll     *connect.Client[v1.BeginOidcEnrollRequest, v1.BeginOidcEnrollResponse]
 	completeOidcEnroll  *connect.Client[v1.CompleteOidcEnrollRequest, v1.CompleteOidcEnrollResponse]
 }
 
@@ -137,7 +137,7 @@ func (c *enrollServiceClient) GetNetworkManifests(ctx context.Context, req *conn
 }
 
 // BeginOidcEnroll calls magrathea.api.v1.EnrollService.BeginOidcEnroll.
-func (c *enrollServiceClient) BeginOidcEnroll(ctx context.Context, req *connect.Request[v1.BeginOidcEnrollRequest]) (*connect.Response[v1.BeginOidcLoginResponse], error) {
+func (c *enrollServiceClient) BeginOidcEnroll(ctx context.Context, req *connect.Request[v1.BeginOidcEnrollRequest]) (*connect.Response[v1.BeginOidcEnrollResponse], error) {
 	return c.beginOidcEnroll.CallUnary(ctx, req)
 }
 
@@ -159,7 +159,7 @@ type EnrollServiceHandler interface {
 	// URL (the loopback redirect of the agent) or the user code of the device grant, and a challenge bound to the
 	// signed body; Complete checks the ID token, evaluates the identity rules, makes the user at the first login, and
 	// enrolls the device.
-	BeginOidcEnroll(context.Context, *connect.Request[v1.BeginOidcEnrollRequest]) (*connect.Response[v1.BeginOidcLoginResponse], error)
+	BeginOidcEnroll(context.Context, *connect.Request[v1.BeginOidcEnrollRequest]) (*connect.Response[v1.BeginOidcEnrollResponse], error)
 	CompleteOidcEnroll(context.Context, *connect.Request[v1.CompleteOidcEnrollRequest]) (*connect.Response[v1.CompleteOidcEnrollResponse], error)
 }
 
@@ -233,7 +233,7 @@ func (UnimplementedEnrollServiceHandler) GetNetworkManifests(context.Context, *c
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.EnrollService.GetNetworkManifests is not implemented"))
 }
 
-func (UnimplementedEnrollServiceHandler) BeginOidcEnroll(context.Context, *connect.Request[v1.BeginOidcEnrollRequest]) (*connect.Response[v1.BeginOidcLoginResponse], error) {
+func (UnimplementedEnrollServiceHandler) BeginOidcEnroll(context.Context, *connect.Request[v1.BeginOidcEnrollRequest]) (*connect.Response[v1.BeginOidcEnrollResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.EnrollService.BeginOidcEnroll is not implemented"))
 }
 

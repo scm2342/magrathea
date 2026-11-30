@@ -43,7 +43,7 @@ func (s *Server) oidcEnrollBody(ctx context.Context, signed *signv1.Signed) (*ap
 }
 
 // BeginOidcEnroll begins the enrollment of a device with an IdP (plan 32 §5.3).
-func (e *enrollService) BeginOidcEnroll(ctx context.Context, req *connect.Request[apiv1.BeginOidcEnrollRequest]) (*connect.Response[apiv1.BeginOidcLoginResponse], error) {
+func (e *enrollService) BeginOidcEnroll(ctx context.Context, req *connect.Request[apiv1.BeginOidcEnrollRequest]) (*connect.Response[apiv1.BeginOidcEnrollResponse], error) {
 	s := e.s
 	var resp *apiv1.BeginOidcLoginResponse
 	err := s.limitedEnroll(ctx, req.Peer().Addr, func() error {
@@ -62,7 +62,7 @@ func (e *enrollService) BeginOidcEnroll(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(resp), nil
+	return connect.NewResponse(&apiv1.BeginOidcEnrollResponse{Begin: resp}), nil
 }
 
 // CompleteOidcEnroll completes the enrollment: the ID token, the rules, the user, the device.

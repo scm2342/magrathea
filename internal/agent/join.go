@@ -552,7 +552,7 @@ func (a *Agent) enrollOidc(ctx context.Context, d *signv1.Descriptor, name, plat
 			resp, err := cl.BeginOidcEnroll(ctx, connect.NewRequest(req))
 			if err == nil {
 				c = cl
-				return resp.Msg, nil
+				return resp.Msg.GetBegin(), nil
 			}
 			if lastErr = err; connect.CodeOf(err) != connect.CodeUnavailable {
 				break
