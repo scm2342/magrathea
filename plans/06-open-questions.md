@@ -782,3 +782,12 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      user). Default by the agent: only the current state; an owner or an admin can set up to 7 days (risk high).
 225. ~~The order~~ (34): **Decision (2026-12-01):** all three levels in release 0.24; Android and the desktop app
      later; Phase 8 after 0.24.
+
+### Questions of the security assessment of 2026-12-01 (30; `SECURITY-ASSESSMENT.md`, not in git)
+
+226. ~~What to do with the assessment of 2026-12-01~~ (30): **Decision (2026-12-01):** a patch release 0.23.1 (the
+     branch `release-0.23`, also on `main`) with the fixes S-01 to S-07 (the debug consent, SCIM, back-channel
+     logout, the SCIM token in the relay, the documentation), before the topology view.
+227. ~~The hardening of the signer~~ (30, ADR-0052): **Decision (2026-12-01):** release 0.24, with a new ADR: S-08
+     (no issue without a verified policy) and S-09 (the clock of the signer, a maximum lifetime that the voters
+     authorize). The topology view (34) moves to release 0.25; Phase 8 after it.

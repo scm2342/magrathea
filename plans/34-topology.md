@@ -1,4 +1,4 @@
-# 34 – The topology view: the paths between the hosts, live (release 0.24)
+# 34 – The topology view: the paths between the hosts, live (release 0.25)
 
 The user asked for a better view of the network (2026-12-01): the topology, preferably live, in the web GUI, later in
 the Android app and in a desktop app, and the same data in MCP. An example: "does my machine reach another machine
@@ -54,5 +54,5 @@ no round-trip time: a later step can measure them (§3).
 - Visibility: as presence: `owner`, `admin` and `viewer` see all paths; each user sees the own devices.
 - History: configurable; the default is the current state only; an owner or an admin can set up to 7 days (risk
   high).
-- Order: all three levels in release 0.24 (web GUI, TUI for the text parts, CLI, MCP); the Android app and the
-  desktop app (IDEA-0017) later. Phase 8 comes after release 0.24.
+- Order: all three levels in one release (web GUI, TUI for the text parts, CLI, MCP): 0.25, after the security fixes
+  (question 227). The Android app and the desktop app (IDEA-0017) later. Phase 8 comes after release 0.25.

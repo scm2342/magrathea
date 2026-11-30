@@ -304,7 +304,14 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   `edge` (Pebble, a SCIM client). The exit: a user of the IdP joins with `magrathea join <domain>` and a login at the
   IdP, without a join file. Not tested with a real Entra ID or Okta tenant. Next: Phase 8.
 
-## Release 0.24 – The topology view (before Phase 8)
+## Releases 0.23.1 and 0.24 – The fixes of the security assessment of 2026-12-01 (questions 226 and 227)
+- 0.23.1 (a patch release, branch `release-0.23`): the debug consent on a device with a user, SCIM (no session after
+  a deactivation, the order of a PATCH, a malformed `active`), back-channel logout with a custom key claim and the
+  cutoff of the sessions in the state machine, no SCIM token in the relay, the corrections of the documentation.
+- 0.24: the signer: no issue without a verified policy, the clock of the signer and a maximum lifetime that the voters
+  authorize (a new ADR). Refer to [30-security-fixes.md](30-security-fixes.md) (S-01 to S-13).
+
+## Release 0.25 – The topology view (before Phase 8)
 - This device (direct or through a relay), the intended topology as a graph in the web GUI with the path
   explanation, and the live paths (reports of the devices off by default, ADR-0056); the same data in the CLI, the
   TUI and MCP. Refer to [34-topology.md](34-topology.md) (questions 222 to 225). Android and the desktop app later.

@@ -1,4 +1,4 @@
-# 30 – Security fixes from the assessment (releases 0.13 and 0.14)
+# 30 – Security fixes from the assessments (releases 0.13, 0.14, 0.20, 0.23.1 and 0.24)
 
 The security review of release 0.11.0 (`assessment/`, not in git; 2026-11-27, commit fe2fc15) found 46 points: 3 high,
 24 medium, 19 low. Release 0.13 fixes groups A and B (decision of the user, 2026-11-27). The features that plan 29 had
@@ -362,3 +362,68 @@ counts all active server nodes, not only the voters). Question 207 decided the a
   is enrolled, the cluster converges) is checked. The SBOM: the build information of a vendor build has no
   `go.sum` hashes; the patched Nebula is a note on its module (`go:replace`).
 
+
+## The security assessment of 2026-12-01 (questions 226 and 227)
+
+An AI agent (another model) made a security and maturity assessment of the working tree between 0.22 and 0.23
+(`SECURITY-ASSESSMENT.md`, not in git). Its verdict: suitable for an isolated home lab; not ready to protect a
+production network. It found 11 points; the agent checked each one against the code (2026-12-01): all are correct.
+Some severities are lower in the view of the agent (noted). Each fix starts with a test that fails; the tests of SCIM
+and OIDC go through the API, not only through the state machine (the SCIM test of 0.23 had the same wrong assumption
+as the code).
+
+### Release 0.23.1: the patch release (question 226)
+
+On the branch `release-0.23` from `v0.23.0`, and on `main` (`release/README.md`, patch releases). Only fixes:
+
+- [ ] S-01 (finding 1, high): the debug consent. `SetDebugSession` refuses a device with a user owner, also with a
+  profile (question 195 made both possible in 0.21; the check took "no profile" as "a user"). The agent collects and
+  sends debug data only with a current local grant of its user for the scope and the time (and for MCP), also when
+  the node is not honest. Tests: a device with only a user, only a profile, both; an expired grant.
+- [ ] S-02 (finding 8, high): a user that SCIM deactivated gets no session. `CompleteOidcLogin` checks `ScimActive`
+  and the lapse before it signs a session or a step-up; a refusal of the state machine is a refusal, and only "no
+  quorum" is an exception. Tests through the API: a login, a step-up, an existing session, a shared active device,
+  the brake, a reactivation.
+- [ ] S-03 (finding 9, high for adopted groups): the order of a SCIM PATCH. The server sends the member operations in
+  their order (a list), and the state machine applies them in that order. Test: add, replace, remove in one request;
+  the SCIM members and the members of the Magrathea group.
+- [ ] S-04 (finding 10, medium): a malformed `active` is HTTP 400 and changes nothing; an omitted `active` is
+  unchanged (on a create: true); the boolean strings of Entra ID stay.
+- [ ] S-05 (finding 4, high where logout matters): back-channel logout finds the user. The node keeps the `sub` of
+  each IdP account (from the login, next to the configured key claim) and finds the user of a logout token by it; an
+  unmatched logout token is an audit event. The state machine checks `sessions_after_ms` for each session that it
+  checks (approvals, credentials, debug queries), as the HTTP check does. Tests: a key claim `oid` with a different
+  `sub`, two clients, a replay, the effects `sessions` and `devices`.
+- [ ] S-06 (finding 5, high with SCIM): the SCIM token does not cross the relay. The edge sends only the SHA-256 of
+  the bearer token (field `bearer_hash`; the field `bearer` is no longer set); the node compares the hash. The edge
+  accepts an answer only from the node that holds the lease of the request. Tests: a relay request has no token; an
+  answer of another node is refused.
+- [ ] S-07 (documentation): the password (the server keeps an Argon2id verifier; a credential node checks the
+  password at a login), the debug consent (personal and service devices, until S-01), the edge (the TLS terminator
+  sees the requests and the SCIM requests; the ACME state is on disk; the queue is in memory), SCIM (until S-02, and
+  the held deactivations), the revocation of a device (after each peer has the blocklist), the Android page (the
+  admin functions that the app has), the test status (a tested feature on a named phone, OS or IdP, with a date and
+  a tag).
+
+### Release 0.24: the signer (question 227)
+
+A new ADR (it changes what the voters authorize, ADR-0052):
+
+- [ ] S-08 (finding 2): when the network uses entitlements, the signer serves an issue only with a trusted pin and a
+  verified manifest; a missing or unreadable state is a refusal, never the legacy mode. Tests: the first start, an
+  upgrade, a lost kept manifest, a refusal after a good installation.
+- [ ] S-09 (finding 3): the signer takes the time from its own clock (the issue and the issue log), and the voters
+  authorize a maximum lifetime for each kind of certificate (operational, bootstrap, unmanaged, the renewal without
+  quorum); the signer refuses a longer one.
+
+### Later (a backlog)
+
+- [ ] S-10 (finding 5, the rest): the role "credential node" in the manifest that the voters sign; the edge accepts
+  the bundle, the poll and the answer only from these nodes.
+- [ ] S-11 (finding 6): the node checks the `state` of a callback of the flow web (derived from a challenge that it
+  signed) before it writes the code into the state.
+- [ ] S-12 (finding 7, low): the Android app reads a join file of at most 64 KiB, not on the UI thread.
+- [ ] S-13 (finding 11, low): SCIM counts and pages in SQL, and reads the members only for the page.
+- The process points of the assessment (an independent build of the release, a signed image of the edge, a public
+  channel for security reports, an independent review before production) stay with the user; the README keeps the
+  status "not for production".
