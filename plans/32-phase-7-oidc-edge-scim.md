@@ -986,3 +986,41 @@ Step (d) has three parts, each one commit or more.
 - **A profile in an `enroll` rule** (question 195): the device has the user as the owner and the profile: the profile
   gives the settings (the lifetimes, the outage budget, the flags) and its groups, the user the liveness and the user
   groups.
+
+## 12. Release 0.22: the steps and the technical defaults
+
+The design of the edge is decided (§4, §5.1, §5.2, §8; questions 183 to 187, 198 to 204). The steps of release 0.22,
+each one commit (or a few), each new operation and command behind the feature gate:
+
+- (a) `magrathea edge`: the configuration (the hosts, the attachments, the paths, the TLS modes `files` and
+  `proxy`), the public endpoints from the published bundle, and the relay API with the checks of §4.3.
+- (b) The cluster side of the relay: the attachment (`magrathea admin edge attach`), the publish of the bundle, the
+  poll of the credential nodes, the request IDs in the state (each one applied one time).
+- (c) OIDC through the edge: the HTTPS redirect URI (the client `web`), back-channel logout (the `jti` against a
+  replay, `oidc.logout_effect`).
+- (d) The discovery by domain (`magrathea join acme.org[/network]`, the descriptor of §5.1) and the access request
+  (§5.2).
+- (e) The hosting: the NixOS module, the unit in `contrib/` and `magrathea install`, the Helm chart, the TLS mode
+  `acme`; the VM tests, the documentation, the status.
+
+### 12.1 Step (a): technical defaults (decided by the agent, 2026-11-30)
+
+- **The configuration**: a YAML file (`magrathea edge -config <file>`), as the configuration of a server node: the
+  hosts (`name`, the TLS mode and its files, a path prefix), the attachments (`host`, `network`, `fingerprint`,
+  `listed`), the paths of §4.1 (with `{network}`), the listener of the relay API (default: the public listener), the
+  addresses of a trusted proxy (`proxy.trusted`), and the limits. The edge reads it at the start and at SIGHUP.
+- **The relay API** (`/edge/v1/…`, JSON over HTTPS; each request of a node signed with its node key, the signed request
+  of plan 16 with the purpose `request`): `PUT bundle/<network>` (the bundle, signed by a node key of the network:
+  the edge keeps the bundle with the highest revision and a valid signature, and it checks the manifest chain
+  against the fingerprint of the attachment), `POST poll/<network>` (a long poll of at most 55 s: the waiting
+  requests, each with an ID and a lease of 10 s), `POST answer/<network>/<id>` (the first answer wins). A node that is
+  not in the current manifest of the bundle gets 403; before the first bundle, the edge accepts a bundle whose chain
+  starts at the fingerprint.
+- **The public endpoints** in (a): `/.well-known/magrathea` (the networks of the host with `listed`, each entry with
+  the signature of the bundle), `/n/<network>/.well-known/magrathea` (one network, also a network that is not listed),
+  `/j` and `/n/<network>/j` (the static landing page from the binary), `/.well-known/assetlinks.json` (from the bundle;
+  empty before release 0.23). The relay endpoints of OIDC and SCIM follow in (c) and in release 0.23.
+- **The limits** (each network): at most 100 waiting requests, a body of at most 64 KiB, a rate limit for each client
+  address (20 requests each second, burst 40); the answer to a request that no node takes in 30 s is HTTP 503.
+- **No disk**: the edge keeps the bundles and the waiting requests only in memory; after a restart, the nodes publish
+  again (each minute, and at each change).
