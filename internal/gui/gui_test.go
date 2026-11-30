@@ -1148,6 +1148,13 @@ func (f *fake) AccessDecisionOp(_ context.Context, ref string, owner *admin.Acce
 	return op, nil
 }
 
+func (f *fake) ScimState(_ context.Context, idp string) (*apiv1.GetScimStateResponse, error) {
+	if err := f.older("/magrathea.api.v1.AdminService/GetScimState"); err != nil {
+		return nil, err
+	}
+	return &apiv1.GetScimStateResponse{Token: true, Users: 3, Held: []*apiv1.ScimHeldUser{{UserId: "usr_bob", Login: "bob"}}}, nil
+}
+
 func (f *fake) Edges(context.Context) ([]*apiv1.EdgeAttachment, error) {
 	if err := f.older("/magrathea.api.v1.AdminService/ListEdges"); err != nil {
 		return nil, err

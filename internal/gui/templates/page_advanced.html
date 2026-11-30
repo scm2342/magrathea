@@ -102,6 +102,14 @@ client browser. This device seals the secrets to the credential key. Users: "Set
 <p class="dim">The values of <code>give groups from</code> without a group are candidates: "Adopt" makes an IdP-managed
 group (its users come from the IdP). A grant with <code>approve</code> makes a proposal.</p>
 {{range .IdpGroups}}{{$idp := .ID}}<h4>{{.Name}}</h4>
+{{with .Scim}}<div class="panel"><p>SCIM (release 0.23): {{if .Token}}a token; {{.Users}} users, {{.Groups}} groups{{else}}no token{{end}}.
+The SCIM URL is &lt;the edge&gt;/scim/v2; SCIM needs an edge.</p>
+<form method="post" action="{{base}}/advanced/idps/{{$idp}}/scim-token" class="inline"><button type="submit">New SCIM token (critical)</button></form>
+{{if .Token}}<form method="post" action="{{base}}/advanced/idps/{{$idp}}/scim-token/remove" class="inline"><button type="submit" class="danger">Remove the SCIM token</button></form>{{end}}
+{{if .Held}}<p class="warn">The mass brake holds {{len .Held}} deactivations of SCIM:{{range .Held}} {{.Login}}{{end}}.</p>
+<form method="post" action="{{base}}/advanced/idps/{{$idp}}/scim-hold/approve" class="inline"><button type="submit">Apply them</button></form>
+<form method="post" action="{{base}}/advanced/idps/{{$idp}}/scim-hold/reject" class="inline"><button type="submit" class="secondary">Keep the users active</button></form>{{end}}
+</div>{{end}}
 {{range .List.Groups}}<p>group {{.Group}}: {{.Value}} ({{.Users}} users)</p>{{end}}
 {{if .List.Candidates}}<table class="list"><thead><tr><th>Value</th><th>Users</th><th></th></tr></thead><tbody>
 {{range .List.Candidates}}<tr><td>{{.Value}}</td><td>{{.Users}}</td><td><form method="post" action="{{base}}/advanced/idp-groups/{{$idp}}/adopt" class="inline"><input type="hidden" name="value" value="{{.Value}}"><label>Name <input name="name" required></label><button type="submit">Adopt</button></form></td></tr>{{end}}

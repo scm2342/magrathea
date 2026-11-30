@@ -117,6 +117,26 @@ func TestIdpAdminGUI(t *testing.T) {
 	if o := e.f.lastOp().GetSetEdgeAttachment(); o.GetPublicUrl() != "https://join.acme.org/n/home" || o.GetRemove() {
 		t.Errorf("attach: %v", e.f.lastOp())
 	}
+	// SCIM (release 0.23): the state, a new token (the review shows it), the held deactivations.
+	if !strings.Contains(body, "/advanced/idps/idp_1/scim-token") || !strings.Contains(body, "holds 1 deactivations") {
+		t.Error("the advanced page has no SCIM")
+	}
+	w := e.req("POST", "/advanced/idps/idp_1/scim-token", url.Values{}, nil)
+	if rv := e.req("GET", w.Header().Get("Location"), nil, nil).Body.String(); !strings.Contains(rv, "mgscim_") {
+		t.Error("the review shows no token")
+	}
+	e.apply(w)
+	if o := e.f.lastOp().GetSetScimToken(); o.GetIdpId() != "idp_1" || len(o.GetTokenHash()) != 32 {
+		t.Errorf("SetScimToken: %v", e.f.lastOp())
+	}
+	e.apply(e.req("POST", "/advanced/idps/idp_1/scim-hold/reject", url.Values{}, nil))
+	if o := e.f.lastOp().GetDecideScimHold(); o.GetIdpId() != "idp_1" || o.GetApprove() {
+		t.Errorf("DecideScimHold: %v", e.f.lastOp())
+	}
+	e.apply(e.req("POST", "/groups/grp_db/idp", url.Values{"idp": {"corp"}, "value": {"ops"}, "approve": {"on"}}, nil))
+	if o := e.f.lastOp().GetSetGroupIdp(); !o.GetApprove() {
+		t.Errorf("SetGroupIdp with approve: %v", e.f.lastOp())
+	}
 	// The access requests on the page Devices (release 0.22).
 	if body := e.req("GET", "/devices", nil, nil).Body.String(); !strings.Contains(body, "ABC-DEF") ||
 		!strings.Contains(body, "Dana &lt;b&gt;") || !strings.Contains(body, "/access-requests/acr_1/approve") {

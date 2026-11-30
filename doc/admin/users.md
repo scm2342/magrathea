@@ -202,7 +202,7 @@ enroll corp                                      mode approval
   release: roles from claims (`give role:`) and dynamic groups (`group … = '…'`).
 - The web GUI: Advanced, "Identity rules".
 
-## SCIM (release 0.23, in development)
+## SCIM (release 0.23)
 
 SCIM 2.0 lets the IdP create, change and deactivate the OIDC users of the network, and send its groups (plan 32 §6,
 §13). It needs [an edge](edge.md): the IdP sends the SCIM requests to the edge, and the credential nodes poll them.
@@ -247,7 +247,11 @@ magrathea admin idp scim-token -remove corp
 - **A group with critical access**: `magrathea admin group idp -approve <group> corp <value>` marks an IdP-managed
   group. Each membership from the IdP (the claims or SCIM) is then a proposal for an approver (`admin idp
   memberships`, `admin idp membership approve|reject`), not a membership at once. SCIM never gives a role.
-- Tested with the unit tests only (no SCIM client of a real IdP yet).
+- The web GUI: Advanced, "Groups of the IdP": the SCIM state, a new token (the review shows it one time), the held
+  deactivations; Groups: "Critical access" at the IdP value.
+- Tested: the unit tests, and the VM test `edge` with a SCIM client (curl) through the edge: a wrong token, a new
+  user, a group with a member into an adopted IdP-managed group, a deactivation in the form of Entra ID. Not tested
+  with a real Entra ID or Okta tenant.
 
 ## Step-up policies
 

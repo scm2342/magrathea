@@ -81,6 +81,7 @@ type advancedView struct {
 type idpGroupsView struct {
 	ID, Name string
 	List     *apiv1.ListIdpGroupsResponse
+	Scim     *apiv1.GetScimStateResponse // release 0.23; nil: a server node before 0.23
 }
 
 type unmanagedRow struct{ ID, Name, Owner, State, Lifetime string }
@@ -135,7 +136,11 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 				if !section("oidc", err) {
 					break
 				}
-				v.IdpGroups = append(v.IdpGroups, idpGroupsView{ID: i.GetId(), Name: i.GetName(), List: l})
+				sc, err := s.b.ScimState(ctx, i.GetName())
+				if err != nil && !errors.Is(err, admin.ErrOlderServer) {
+					section("oidc", err)
+				}
+				v.IdpGroups = append(v.IdpGroups, idpGroupsView{ID: i.GetId(), Name: i.GetName(), List: l, Scim: sc})
 				v.Memberships = l.GetMemberships()
 			}
 		}

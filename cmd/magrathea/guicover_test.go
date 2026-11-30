@@ -51,15 +51,13 @@ var (
 		"idp membership approve": "Advanced: Groups of the IdP, Approve",
 		"idp membership reject":  "Advanced: Groups of the IdP, Reject", "group idp": "Groups: The IdP value",
 		"idp rules show": "Advanced: Identity rules", "idp rules set": "Advanced: Identity rules",
+		"idp scim-token": "Advanced: Groups of the IdP, New SCIM token", "idp scim-held": "Advanced: Groups of the IdP (SCIM)",
+		"idp scim-hold approve": "Advanced: Groups of the IdP, Apply them", "idp scim-hold reject": "Advanced: Groups of the IdP, Keep the users active",
 	}
 	cliOnly = map[string]string{
-		"node endpoints":        "rare, and the overlap needs care (plan 29)",
-		"root set":              "the offline root key stays offline (plan 29)",
-		"idp rules test":        "a local check of a file with the claims of an ID token",
-		"idp scim-token":        "release 0.23, step (a): the web GUI follows in step (d)",
-		"idp scim-held":         "release 0.23, step (c): the web GUI follows in step (d)",
-		"idp scim-hold approve": "release 0.23, step (c): the web GUI follows in step (d)",
-		"idp scim-hold reject":  "release 0.23, step (c): the web GUI follows in step (d)",
+		"node endpoints": "rare, and the overlap needs care (plan 29)",
+		"root set":       "the offline root key stays offline (plan 29)",
+		"idp rules test": "a local check of a file with the claims of an ID token",
 	}
 )
 

@@ -105,6 +105,7 @@ in
   };
 
   testScript = ''
+    import json
     import re
     import shlex
 
@@ -218,6 +219,46 @@ in
             show("devices", devices)
             assert re.search(r"phone\s+active", devices), devices
             assert "approved" in owner.succeed(as_user("alice", "magrathea admin access list"))
+
+        with subtest("SCIM through the edge (release 0.23): a token, a user, a group, a deactivation"):
+            owner.succeed(as_user("alice", "magrathea admin -yes idp put -name corp -issuer https://idp.corp.test "
+                                           "-key-claim oid -browser-client mg"))
+            out = owner.succeed(as_user("alice", "magrathea admin -yes idp scim-token corp"))
+            show("scim-token", out)
+            found = re.search(r"(mgscim_[A-Za-z0-9_-]+)", out)
+            assert found is not None and "https://corp.test/n/home/scim/v2" in out, out
+            phone.succeed(f"echo 'Authorization: Bearer {found.group(1)}' > /tmp/scim.h")
+            owner.succeed(as_user("alice", "magrathea admin -yes group create eng"))
+            owner.succeed(as_user("alice", "magrathea admin -yes group idp eng corp Engineering"))
+            base = "https://corp.test/n/home/scim/v2"
+            scim = "curl -s --cacert /tmp/root.pem -H @/tmp/scim.h -H 'Content-Type: application/scim+json' "
+            # The edge knows the token after the next publish of the bundle (each minute).
+            phone.wait_until_succeeds(scim + f"-o /dev/null -w '%{{http_code}}' {base}/ServiceProviderConfig | grep -q 200",
+                                      timeout=120)
+            out = phone.succeed("curl -s --cacert /tmp/root.pem -o /dev/null -w '%{http_code}' "
+                                "-H 'Authorization: Bearer mgscim_wrong' " + base + "/Users")
+            assert out == "401", out
+            user = json.loads(phone.succeed(scim + "-X POST -d " + shlex.quote(json.dumps({
+                "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"], "externalId": "oid-erin",
+                "userName": "erin.example@corp.test", "displayName": "Erin Example", "active": True,
+                "emails": [{"value": "erin@corp.test", "primary": True}]})) + f" {base}/Users"))
+            show("SCIM user", json.dumps(user))
+            uid = user["id"]
+            group = json.loads(phone.succeed(scim + "-X POST -d " + shlex.quote(json.dumps({
+                "displayName": "Engineering", "members": [{"value": uid}]})) + f" {base}/Groups"))
+            show("SCIM group", json.dumps(group))
+            users = owner.succeed(as_user("alice", "magrathea admin user list"))
+            show("users", users)
+            assert re.search(r"^erin-example\s+active.*IdP corp", users, re.M), users
+            groups = owner.succeed(as_user("alice", "magrathea admin group list"))
+            show("groups", groups)
+            assert re.search(r"eng.*erin-example", groups), groups
+            phone.succeed(scim + "-X PATCH -d " + shlex.quote(json.dumps({
+                "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+                "Operations": [{"op": "Replace", "value": {"active": "False"}}]})) + f" {base}/Users/{uid}")
+            got = json.loads(phone.succeed(scim + f"{base}/Users/{uid}"))
+            assert got["active"] is False, got
+            show("scim-held", owner.succeed(as_user("alice", "magrathea admin idp scim-held corp")))
     except Exception:
         diagnose()
         raise

@@ -277,7 +277,8 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 		for _, g := range l.groups {
 			v.Rows = append(v.Rows, listRow{ID: g.GetId(), Cells: []string{g.GetName(), fmt.Sprint(g.GetMemberCount()),
 				g.GetDescription()}, Details: details(g), Kind: "group", Value: strings.Join(g.GetUsers(), " "),
-				Fields: map[string]string{"idp": g.GetIdp(), "idpvalue": g.GetIdpValue()}})
+				Fields: map[string]string{"idp": g.GetIdp(), "idpvalue": g.GetIdpValue()},
+				Checks: map[string]bool{"idpapprove": g.GetIdpApprove()}})
 		}
 	case "certificates":
 		v.Columns, v.Empty = []string{"Device", "State", "Valid until", "Remaining"}, "No devices."

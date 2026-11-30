@@ -284,6 +284,7 @@ message Group {
   repeated string nodes = 7; // the names of the server node members (plan 26), sorted
   string idp = 8; // release 0.21: an IdP-managed group: the name of the IdP and its value
   string idp_value = 9;
+  bool idp_approve = 10; // release 0.23: each membership from the IdP is a proposal (critical access)
 }
 
 message ListGroupsRequest {}

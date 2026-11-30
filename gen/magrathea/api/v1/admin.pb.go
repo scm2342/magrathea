@@ -2022,6 +2022,7 @@ type Group struct {
 	Nodes         []string               `protobuf:"bytes,7,rep,name=nodes,proto3" json:"nodes,omitempty"`     // the names of the server node members (plan 26), sorted
 	Idp           string                 `protobuf:"bytes,8,opt,name=idp,proto3" json:"idp,omitempty"`         // release 0.21: an IdP-managed group: the name of the IdP and its value
 	IdpValue      string                 `protobuf:"bytes,9,opt,name=idp_value,json=idpValue,proto3" json:"idp_value,omitempty"`
+	IdpApprove    bool                   `protobuf:"varint,10,opt,name=idp_approve,json=idpApprove,proto3" json:"idp_approve,omitempty"` // release 0.23: each membership from the IdP is a proposal (critical access)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2117,6 +2118,13 @@ func (x *Group) GetIdpValue() string {
 		return x.IdpValue
 	}
 	return ""
+}
+
+func (x *Group) GetIdpApprove() bool {
+	if x != nil {
+		return x.IdpApprove
+	}
+	return false
 }
 
 type ListGroupsRequest struct {
@@ -5758,7 +5766,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x0finclude_removed\x18\x03 \x01(\bR\x0eincludeRemoved\"i\n" +
 	"\x11ListUsersResponse\x12,\n" +
 	"\x05users\x18\x01 \x03(\v2\x16.magrathea.api.v1.UserR\x05users\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xe5\x01\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x86\x02\n" +
 	"\x05Group\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
@@ -5768,7 +5776,10 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\adevices\x18\x06 \x03(\tR\adevices\x12\x14\n" +
 	"\x05nodes\x18\a \x03(\tR\x05nodes\x12\x10\n" +
 	"\x03idp\x18\b \x01(\tR\x03idp\x12\x1b\n" +
-	"\tidp_value\x18\t \x01(\tR\bidpValue\"\x13\n" +
+	"\tidp_value\x18\t \x01(\tR\bidpValue\x12\x1f\n" +
+	"\vidp_approve\x18\n" +
+	" \x01(\bR\n" +
+	"idpApprove\"\x13\n" +
 	"\x11ListGroupsRequest\"E\n" +
 	"\x12ListGroupsResponse\x12/\n" +
 	"\x06groups\x18\x01 \x03(\v2\x17.magrathea.api.v1.GroupR\x06groups\".\n" +

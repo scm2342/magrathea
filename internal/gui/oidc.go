@@ -6,6 +6,7 @@ package gui
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"net/http"
@@ -35,6 +36,9 @@ func (s *Server) oidcRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /advanced/rule-memberships/{user}/{group}/{action}", s.ruleMembership)
 	mux.HandleFunc("POST /advanced/idp-groups/{idp}/adopt", s.idpAdopt)
 	mux.HandleFunc("POST /groups/{id}/idp", s.groupIdp)
+	mux.HandleFunc("POST /advanced/idps/{id}/scim-token", s.scimToken)
+	mux.HandleFunc("POST /advanced/idps/{id}/scim-token/remove", s.scimTokenRemove)
+	mux.HandleFunc("POST /advanced/idps/{id}/scim-hold/{verb}", s.scimHold)
 	mux.HandleFunc("POST /advanced/edges", s.edgeAttach)
 	mux.HandleFunc("POST /advanced/edges/detach", s.edgeDetach)
 	mux.HandleFunc("POST /access-requests/{verb}", s.accessSet)
@@ -275,7 +279,9 @@ func (s *Server) groupIdp(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, g := range groups {
 			if g.GetId() == r.PathValue("id") {
-				op, err = s.b.GroupIdpOp(ctx, g.GetName(), idp, value)
+				if op, err = s.b.GroupIdpOp(ctx, g.GetName(), idp, value); err == nil {
+					op.Approve = r.PostFormValue("approve") == "on"
+				}
 				return err
 			}
 		}
@@ -358,4 +364,35 @@ func (s *Server) accessDecide(w http.ResponseWriter, r *http.Request) {
 	}
 	s.change(w, r, back, "Approve the access request", "The device gets the lowest free address and its certificates "+
 		"at its next poll (high). Compare the verification code with the person first.", admin.Op(op))
+}
+
+// scimToken makes a new SCIM token of an IdP (as admin idp scim-token; critical): the review shows the token one time;
+// the state gets only its hash.
+func (s *Server) scimToken(w http.ResponseWriter, r *http.Request) {
+	token, err := admin.NewScimToken()
+	if err != nil {
+		redirect(w, r, "/advanced", err.Error())
+		return
+	}
+	sum := sha256.Sum256([]byte(token))
+	s.change(w, r, "/advanced", "A new SCIM token", "Copy the token now; it is shown only here, and it is valid when "+
+		"this change applies (a new token replaces the old one): "+token+" — the SCIM URL is <the edge>/scim/v2 (critical).",
+		admin.Op(&raftv1.SetScimToken{IdpId: r.PathValue("id"), TokenHash: sum[:]}))
+}
+
+func (s *Server) scimTokenRemove(w http.ResponseWriter, r *http.Request) {
+	s.change(w, r, "/advanced", "Remove the SCIM token", "SCIM stops for this IdP (critical).",
+		admin.Op(&raftv1.SetScimToken{IdpId: r.PathValue("id"), Remove: true}))
+}
+
+// scimHold decides about the deactivations that the mass brake held (as admin idp scim-hold; high).
+func (s *Server) scimHold(w http.ResponseWriter, r *http.Request) {
+	approve := r.PathValue("verb") == "approve"
+	if !approve && r.PathValue("verb") != "reject" {
+		http.NotFound(w, r)
+		return
+	}
+	title := map[bool]string{true: "Apply the held SCIM deactivations", false: "Drop the held SCIM deactivations"}[approve]
+	s.change(w, r, "/advanced", title, "The mass brake held these deactivations of SCIM: apply them, or keep the users "+
+		"active when the IdP was wrong (high).", admin.Op(&raftv1.DecideScimHold{IdpId: r.PathValue("id"), Approve: approve}))
 }
