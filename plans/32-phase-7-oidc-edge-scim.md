@@ -174,6 +174,10 @@ stop the network.
 
 ### 2.6 The refresh in a distributed cluster
 
+- Only credential nodes talk to the IdP (question 211): the client secret or the `private_key_jwt` key and the refresh
+  tokens are in the state, encrypted with the credential key; a credential node exchanges the codes and refreshes;
+  the other nodes forward the OIDC steps to a credential node. A refused token stays refused: the lapse needs a
+  login, also when the IdP accepts the old token again later (Keycloak does this after an enable; spike S7-3).
 - Refresh tokens are credentials: the state has them only encrypted with the credential key (ADR-0050). Each token
   has the client ID that it belongs to (§3). After a restore, the tokens are gone: the users lapse with the reason
   `restore` and log in again.
@@ -228,7 +232,7 @@ declared claims (`keep`, §7) and evaluates the identity rules again.
 | `oidc.max_verdict_age` | off | the maximum age of the mark of the refresher at a renewal (§2.2); at least 2 × the refresh interval |
 | `oidc.mass_refusal` | 20 %, at least 5 | more refusals in 1 h: a proposal, not lapses |
 | `oidc.logout_effect` | `sessions` | `sessions`: a logout token ends the Magrathea sessions (admin, MCP) of the user; `devices`: also the network (a lapse). The coupling `session` sets `devices` (question 181). |
-| `oidc.max_idp_groups` | 32 | the groups that a user gets from the IdP (§7.5) |
+| `oidc.max_idp_groups` | 16 | the groups that a user gets from the IdP (§7.5; question 209) |
 
 ### 2.10 IdP support (an assumption; the spike S7-3 checks it)
 
@@ -509,11 +513,12 @@ who knows the domain can send a request (ADR-0027).
 7. The node stores the refresh token (encrypted) and the IdP proof (§2), allocates the IP and issues the
    certificates.
 
-Without quorum (plan 03 and plan 08, G3: "an OIDC rule operates without quorum"): this is true only for a user that
-the state knows and that is not lapsed. The node evaluates the rules of its replica on the new claims, uses its IP
-lease, and commits the device when the quorum is back (as a profile token; with the entitlements of ADR-0052, the
-proof for the signer must be designed in 0.21). The first login of a new user, a resume after a lapse and the
-storage of a new refresh token are writes to the state: they need quorum, and the client shows a clear error.
+Without quorum (question 210; this narrows plan 03 and plan 08, G3): a new device of a user that the state knows
+and that is not lapsed gets only the bootstrap certificate and waits as pending. It becomes active when the quorum
+is back and the voters signed its entitlement (ADR-0052). The devices that exist renew as before. The first login
+of a new user, a resume after a lapse and the storage of a new refresh token are writes to the state: they need
+quorum, and the client shows a clear error. The full enrollment without quorum (voter-signed entitlements of OIDC
+users; the signer checks the ID token) is IDEA-0021.
 
 "Enroll first, log in later" (ADR-0026) stays: a device enrolls with a `holding` token, then `magrathea login` does
 the steps 1 to 7 for the device that exists.
@@ -619,6 +624,12 @@ type-checks each expression against the declared claims before it proposes the c
 with time, random data or I/O. A cost limit for each evaluation. One node evaluates, and the result goes into the
 state: the FSM does not run CEL, so two versions of the library in one cluster can not make two states.
 
+The spike S7-4 (`plans/spikes/cel.md`) and the questions 208 and 209 add: CEL adds about 6.7 MB to the binary (not
+1 MB as ADR-0055 assumed); it is behind a build tag, and the default build is one binary with CEL (ADR-0004). Only
+typed claims (`string`, `bool`, `int`, `list(string)`; no `map` and no `dyn`, because a comprehension over a map has
+a random order); each list result is sorted and without duplicates; a cost limit of 10⁵ for each evaluation; at
+most 256 values in a list claim and 256 bytes in a string claim (for the static estimate of the cost).
+
 ### 7.4 The identity rules (draft syntax)
 
 Three kinds of rules. `grant` and `deny` are continuous: the server evaluates them at each login, at each refresh
@@ -688,8 +699,9 @@ values of the IdP for this user. The admin does not write one rule for each grou
 - The server makes no automatic change of a name (two values of the IdP could become one name). Reserved names are
   refused (plan 15). A membership in a group with critical access is a proposal (§2.7).
 - A limit for the number of groups: the groups go into the certificate. A user gets at most `oidc.max_idp_groups`
-  groups from the IdP (default 32; the spike S7-4 checks the size limit of a Nebula certificate); more is an error
-  for this user, with an alert.
+  groups from the IdP (default 16, question 209); more is an error for this user, with an alert. The server also
+  refuses a certificate above 1100 bytes (above it, the Nebula handshake is fragmented on many paths; spike S7-4),
+  and the review warns for an IdP-managed group name longer than 32 characters.
 - Each change of a membership from a claim is an audit event (the actor `idp:<idp>`). A change of a group at the IdP
   changes the access in the network within the refresh interval, without a review in Magrathea: this is the purpose,
   and the mark "IdP-managed" is the agreement of the admin.

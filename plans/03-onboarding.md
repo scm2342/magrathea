@@ -243,9 +243,9 @@ Enrollment must also operate when the Raft cluster has no quorum. Refer to
 - Profile tokens and OIDC rules operate without quorum. The node uses its leased IP pool and its local token
   counter. This is on by default. The admin can turn it off for each profile or OIDC rule. A leaked multi-use
   token can then be used on each node up to the part of the limit of that node.
-- An OIDC rule operates without quorum only for a user that the state knows and that is not lapsed (refer to 32,
-  §5.3): the first login of a new user, a resume after a lapse and the storage of a new refresh token are writes to
-  the state and need quorum.
+- An OIDC rule without quorum (refer to 32, §5.3; question 210): a new device of a user that the state knows and
+  that is not lapsed gets only the bootstrap certificate and waits as pending until the quorum is back. The first
+  login of a new user, a resume after a lapse and the storage of a new refresh token need quorum.
 - Single-use user tokens require quorum. Without quorum, Magrathea cannot make sure that a token is used only
   one time. The client then shows a clear error message.
 

@@ -715,3 +715,21 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      fuzz runs of all fuzz targets; a chaos VM test; an SBOM of each release (`release sign`). The long fuzz runs and
      the chaos test are not part of `check` (it runs long already): the release procedure runs them every few
      releases. Not now: an external review, a second maintainer, and the report upstream (question 130 stays open).
+
+### Questions of release 0.21, OIDC without the edge (32; spikes S7-3 and S7-4)
+
+208. ~~The size of CEL~~ (32, ADR-0055; spike S7-4: about 6.7 MB, +14 %): **Decision (2026-11-30):** CEL behind a
+     build tag: the default build stays one binary with CEL (ADR-0004); a build without the server role can leave
+     it out with the tag. ADR-0055 stays; plan 32 has the real size.
+209. ~~The limits of the identity rules~~ (32, ADR-0055; spike S7-4): **Decision (2026-11-30):** only typed claims
+     (`string`, `bool`, `int`, `list(string)`; no `map`, no `dyn`), sorted list results without duplicates, a cost
+     limit of 10⁵ for each evaluation, at most 256 values in a list claim and 256 bytes in a string claim; the
+     server refuses a certificate above 1100 bytes (an error for the user and an alert); `oidc.max_idp_groups` 16.
+210. ~~An OIDC enrollment without quorum~~ (32, 03, 08; ADR-0052): **Decision (2026-11-30):** without quorum, a new
+     device of a known OIDC user gets only the bootstrap certificate and waits as pending; it becomes active when
+     the quorum is back (the voters sign its entitlement). The devices that exist renew as before. Voter-signed
+     entitlements of OIDC users, for the full function without quorum: IDEA-0021.
+211. ~~The IdP secrets and the nodes that talk to the IdP~~ (32, ADR-0050, ADR-0053): **Decision (2026-11-30):**
+     the client secret or the `private_key_jwt` key and the refresh tokens are in the state, encrypted with the
+     credential key (as the TOTP seeds); only credential nodes exchange codes and refresh tokens, and one of them
+     holds the refresher lease; the other nodes forward the OIDC steps to a credential node.

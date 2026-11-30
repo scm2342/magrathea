@@ -72,7 +72,7 @@ Notes:
 |-----------|-------------------|-------------------------|
 | Renew a certificate, download the configuration and the CA bundle | **no** | The node uses its local replica. The data can be old. |
 | Renewal of server and lighthouse certificates | **no** | The node uses its local CA. |
-| Enrollment with a **profile token** or an OIDC rule | **no** (degraded) | The node uses its **IP pool lease** and its local token counters. The cluster adds the results together when quorum is available again (refer to 07). An OIDC rule only for a user that the state knows and that is not lapsed (refer to 32). |
+| Enrollment with a **profile token** or an OIDC rule | **no** (degraded) | The node uses its **IP pool lease** and its local token counters. The cluster adds the results together when quorum is available again (refer to 07). An OIDC rule: a new device of a known user that is not lapsed waits as pending until the quorum is back (refer to 32, question 210). |
 | Renewal of a device of an OIDC user | **no** | The node reads only the lapse of the owner in its replica (ADR-0053). Without quorum, no lapse can be written: a user that the IdP disables keeps the access until the quorum is back (a written conflict, question 196). `oidc.max_verdict_age` (default off) makes the renewal depend on a refresher that operates. |
 | Enrollment with a **single-use user token** | yes | The enrollment fails with a clear error message. Without consensus, Magrathea cannot make sure that the token is used only one time. |
 | Admin changes (policy, groups, approval, revocation) | yes | The admin UI is read-only. It shows a "cluster degraded" banner. |

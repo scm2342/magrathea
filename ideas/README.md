@@ -24,6 +24,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0018](0018-mcp-and-catalogs-on-the-public-web-presence.md) | MCP and the AI and API catalogs on the public web presence | New | ADR-0014, ADR-0020, ADR-0024, ADR-0026, ADR-0027, ADR-0053, ADR-0054 |
 | [IDEA-0019](0019-invitation-through-the-app-store-installation.md) | Keep the invitation through the installation from an app store | New | ADR-0011, ADR-0019, ADR-0024, ADR-0027, ADR-0039, ADR-0054 |
 | [IDEA-0020](0020-kafka-and-redis-as-the-queue-of-the-public-component.md) | Kafka and Redis as the shared queue of the public component | New | ADR-0004, ADR-0010, ADR-0024, ADR-0027, ADR-0054 |
+| [IDEA-0021](0021-voter-signed-oidc-user-entitlements.md) | Voter-signed entitlements of OIDC users for the enrollment without quorum | New | ADR-0014, ADR-0052, ADR-0053, ADR-0055 |
 
 ## Rules (ADR-0031)
 
