@@ -864,6 +864,12 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			}
 			fcancel()
 		}
+		// The refresher of the OIDC refresh tokens (release 0.21, plan 32 §2.6): one credential node, once a minute.
+		xctx, xcancel := context.WithTimeout(ctx, 50*time.Second)
+		if err := rt.srv.RefreshStep(xctx, rt.raft.IsLeader()); err != nil && ctx.Err() == nil {
+			log.Warn("OIDC refresher", "error", err)
+		}
+		xcancel()
 		leaseSize := rt.cfg.IPLeaseSize
 		if leaseSize <= 0 {
 			leaseSize = 64

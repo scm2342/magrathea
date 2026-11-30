@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -316,6 +317,12 @@ func applyRecordIdpRefresh(ctx context.Context, a *apply) error {
 	if err := a.fresh(now); err != nil {
 		return err
 	}
+	// One refresher (plan 32 §2.6): only the holder of the lease.
+	if holder, until, err := RefresherHolder(ctx, a.tx, net.id); err != nil {
+		return err
+	} else if holder != a.env.GetSigner() || until < now {
+		return reject("RecordIdpRefresh: the node has not the refresher lease")
+	}
 	for i, x := range r.GetResults() {
 		var idp sql.NullString
 		var reason sql.NullString
@@ -359,4 +366,49 @@ func applyRecordIdpRefresh(ctx context.Context, a *apply) error {
 		}
 	}
 	return nil
+}
+
+// RefresherLease is the longest refresher lease (plan 32 §2.6).
+const RefresherLease = 5 * time.Minute
+
+func applyTakeRefresherLease(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyCredentialSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	r := &raftv1.TakeRefresherLease{}
+	if err := proto.Unmarshal(a.env.GetPayload(), r); err != nil {
+		return reject("malformed TakeRefresherLease")
+	}
+	if err := a.fresh(r.GetTimeMs()); err != nil {
+		return err
+	}
+	if r.GetUntilMs() <= r.GetTimeMs() || r.GetUntilMs() > r.GetTimeMs()+RefresherLease.Milliseconds() {
+		return reject("TakeRefresherLease: until 0 to 5 minutes after the time")
+	}
+	holder, until, err := RefresherHolder(ctx, a.tx, net.id)
+	if err != nil {
+		return err
+	}
+	if holder != "" && holder != a.env.GetSigner() && until >= r.GetTimeMs() {
+		return reject("the refresher lease is of the node %s until %d", holder, until)
+	}
+	_, err = a.tx.ExecContext(ctx, `INSERT INTO refresher_lease VALUES (?, ?, ?) ON CONFLICT (network_id) DO UPDATE
+		SET node_id = excluded.node_id, until_ms = excluded.until_ms`, net.id, a.env.GetSigner(), r.GetUntilMs())
+	return err
+}
+
+// RefresherHolder returns the node of the refresher lease and its end (none: "").
+func RefresherHolder(ctx context.Context, q querier, networkID string) (string, int64, error) {
+	var node string
+	var until int64
+	err := q.QueryRowContext(ctx, `SELECT node_id, until_ms FROM refresher_lease WHERE network_id = ?`, networkID).
+		Scan(&node, &until)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, nil
+	}
+	return node, until, err
 }

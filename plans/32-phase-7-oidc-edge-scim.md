@@ -945,3 +945,8 @@ Step (d) has three parts, each one commit or more.
 - The agent: `magrathea status` and the frontends show "a login with the IdP is due in N days" 3 days before the end
   of `browser_max_age`.
 - Not in step (d): back-channel logout (it needs the edge, release 0.22) and `oidc.max_verdict_age`.
+- As built (d3): the refresh is due when `account_at` is older than the interval (the logins spread the times; no
+  hash offset); at most 100 refreshes each minute. The brake of mass refusals and the faulty state of an IdP are in
+  the memory of the refresher node: an alert (log, metric, audit event `alert.idp_faulty`), no proposal yet; after
+  the brake, a restart of the node releases it. The notice of the browser check is in `whoami` and in the web GUI
+  (Account), not yet in `magrathea status` and the TUI.

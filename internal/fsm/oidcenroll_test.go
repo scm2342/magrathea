@@ -162,6 +162,13 @@ func TestLapse(t *testing.T) {
 		}
 		return dev, *reason
 	}
+	wantReject(t, n.apply(refresh(&raftv1.IdpRefreshResult{Lapse: "refused"})), "refresher lease")
+	lease := func(until int64) []byte {
+		return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_TAKE_REFRESHER_LEASE,
+			&raftv1.TakeRefresherLease{TimeMs: n.now, UntilMs: until})
+	}
+	wantReject(t, n.apply(lease(n.now+3600_000)), "5 minutes")
+	mustApply(t, n.apply(lease(n.now+300_000)))
 	wantReject(t, n.apply(refresh(&raftv1.IdpRefreshResult{Lapse: "bored"})), "the lapse")
 	wantReject(t, n.apply(refresh(&raftv1.IdpRefreshResult{})), "neither")
 	mustApply(t, n.apply(refresh(&raftv1.IdpRefreshResult{Lapse: "refused"})))

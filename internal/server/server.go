@@ -123,6 +123,8 @@ type Server struct {
 	oidcUsed     usedChallenges // the OIDC logins that this node completed (plan 32)
 	oidcCache    oidcProviders  // the discovery documents and the keys of the IdPs
 
+	refresher refresherState // the refresher of the refresh tokens (plan 32 §2.6)
+
 	rulesMu       sync.Mutex // the last compiled identity rules (plan 32 §7.4)
 	rulesText     string
 	rulesCompiled *rules.Compiled

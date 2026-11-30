@@ -3,8 +3,8 @@ package server
 import (
 	"context"
 	"encoding/hex"
-	"strings"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -51,6 +51,8 @@ func TestLapsedDevice(t *testing.T) {
 	if _, err := owner.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true})); err != nil {
 		t.Fatal(err)
 	}
+	apply(raftv1.CommandType_COMMAND_TYPE_TAKE_REFRESHER_LEASE, &raftv1.TakeRefresherLease{TimeMs: time.Now().UnixMilli(),
+		UntilMs: time.Now().Add(time.Minute).UnixMilli()})
 	apply(raftv1.CommandType_COMMAND_TYPE_RECORD_IDP_REFRESH, &raftv1.RecordIdpRefresh{TimeMs: time.Now().UnixMilli(),
 		Results: []*raftv1.IdpRefreshResult{{UserId: user, IdpId: idp, Lapse: "refused"}}})
 	var state string

@@ -1174,8 +1174,13 @@ type WhoAmIResponse struct {
 	// review of 2026-11-29): the recommended setup is on (refer to doc/admin/users.md).
 	RecommendEachChange bool     `protobuf:"varint,14,opt,name=recommend_each_change,json=recommendEachChange,proto3" json:"recommend_each_change,omitempty"`
 	Idps                []string `protobuf:"bytes,15,rep,name=idps,proto3" json:"idps,omitempty"` // release 0.21: the names of the OIDC identity providers (magrathea login -idp)
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Release 0.21 (plan 32 §2.3): the user of an IdP account: its IdP, the time when a browser login is due
+	// (0: none), and the reason of a lapse.
+	Idp           string `protobuf:"bytes,16,opt,name=idp,proto3" json:"idp,omitempty"`
+	IdpLoginDueMs int64  `protobuf:"varint,17,opt,name=idp_login_due_ms,json=idpLoginDueMs,proto3" json:"idp_login_due_ms,omitempty"`
+	IdpLapse      string `protobuf:"bytes,18,opt,name=idp_lapse,json=idpLapse,proto3" json:"idp_lapse,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WhoAmIResponse) Reset() {
@@ -1313,6 +1318,27 @@ func (x *WhoAmIResponse) GetIdps() []string {
 	return nil
 }
 
+func (x *WhoAmIResponse) GetIdp() string {
+	if x != nil {
+		return x.Idp
+	}
+	return ""
+}
+
+func (x *WhoAmIResponse) GetIdpLoginDueMs() int64 {
+	if x != nil {
+		return x.IdpLoginDueMs
+	}
+	return 0
+}
+
+func (x *WhoAmIResponse) GetIdpLapse() string {
+	if x != nil {
+		return x.IdpLapse
+	}
+	return ""
+}
+
 var File_magrathea_api_v1_auth_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_auth_proto_rawDesc = "" +
@@ -1390,7 +1416,7 @@ const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	"\x16totp_confirmation_code\x18\x02 \x01(\tR\x14totpConfirmationCode\x12U\n" +
 	"\x15webauthn_registration\x18\x03 \x01(\v2 .magrathea.api.v1.WebAuthnResultR\x14webauthnRegistration\"\x1a\n" +
 	"\x18SetOwnCredentialResponse\"\x0f\n" +
-	"\rWhoAmIRequest\"\xbe\x04\n" +
+	"\rWhoAmIRequest\"\x96\x05\n" +
 	"\x0eWhoAmIResponse\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12\x14\n" +
@@ -1407,7 +1433,10 @@ const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	"\x13step_up_each_change\x18\f \x01(\bR\x10stepUpEachChange\x120\n" +
 	"\x14restricted_for_users\x18\r \x01(\bR\x12restrictedForUsers\x122\n" +
 	"\x15recommend_each_change\x18\x0e \x01(\bR\x13recommendEachChange\x12\x12\n" +
-	"\x04idps\x18\x0f \x03(\tR\x04idps2\xba\a\n" +
+	"\x04idps\x18\x0f \x03(\tR\x04idps\x12\x10\n" +
+	"\x03idp\x18\x10 \x01(\tR\x03idp\x12'\n" +
+	"\x10idp_login_due_ms\x18\x11 \x01(\x03R\ridpLoginDueMs\x12\x1b\n" +
+	"\tidp_lapse\x18\x12 \x01(\tR\bidpLapse2\xba\a\n" +
 	"\vAuthService\x12i\n" +
 	"\x10GetCredentialKey\x12).magrathea.api.v1.GetCredentialKeyRequest\x1a*.magrathea.api.v1.GetCredentialKeyResponse\x12H\n" +
 	"\x05Login\x12\x1e.magrathea.api.v1.LoginRequest\x1a\x1f.magrathea.api.v1.LoginResponse\x12K\n" +

@@ -590,6 +590,13 @@ CREATE TABLE profiles (
 -- index profiles_name
 CREATE UNIQUE INDEX profiles_name ON profiles (network_id, name) WHERE deleted_ms IS NULL;
 
+-- table refresher_lease
+CREATE TABLE refresher_lease (
+			network_id TEXT PRIMARY KEY REFERENCES networks (id),
+			node_id    TEXT NOT NULL REFERENCES nodes (id),
+			until_ms   INTEGER NOT NULL
+		) STRICT, WITHOUT ROWID;
+
 -- table revisions
 CREATE TABLE revisions (
 			network_id    TEXT NOT NULL REFERENCES networks (id),

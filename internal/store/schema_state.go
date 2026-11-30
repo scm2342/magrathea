@@ -850,6 +850,14 @@ var stateMigrations = []Migration{
 		return looserCheck("devices", "CHECK (state IN ('pending', 'quarantined', 'active', 'suspended', 'revoked'))",
 			"CHECK (state IN ('pending', 'quarantined', 'active', 'suspended', 'revoked', 'lapsed'))")(ctx, tx)
 	}},
+	// Release 0.21 (plan 32 §2.6): the refresher lease: one credential node at a time refreshes the tokens.
+	{Version: 41, Name: "refresher lease", Up: execAll(
+		`CREATE TABLE refresher_lease (
+			network_id TEXT PRIMARY KEY REFERENCES networks (id),
+			node_id    TEXT NOT NULL REFERENCES nodes (id),
+			until_ms   INTEGER NOT NULL
+		) STRICT, WITHOUT ROWID`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

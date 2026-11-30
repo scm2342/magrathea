@@ -99,8 +99,18 @@ magrathea admin idp remove corp          # only without users
   `off`), `-auth-max-age` (`off`), `-unreachable-grace` (`24h`, or `unlimited`), `-unreachable-resume` (`auto` or
   `login`), `-mass-refusal-percent` (`20`) and `-mass-refusal-min` (`5`), `-logout-effect` (`sessions`; the coupling
   `session` sets `devices`), `-max-idp-groups` (`16`). `idp show` prints them. In this step of release 0.21, the
-  node records the IdP proof of each login (`magrathea admin user list` shows "last login at the IdP"); the
-  refresher follows in the next step.
+  node records the IdP proof of each login (`magrathea admin user list` shows "last login at the IdP").
+- **The refresher** (plan 32 §2.6): one credential node at a time (a lease in the state, 5 minutes; the leader
+  first) refreshes the token of each user after the refresh interval, at most 100 users each minute, and reads the
+  claims of the new ID token again (a `deny` of the identity rules is a lapse `rules`). The IdP refuses the token
+  (`invalid_grant`): a lapse `refused` at once. The IdP does not answer (a timeout, HTTP 5xx or 429): no lapse until
+  the grace ends, then the lapse `unreachable`. An error of the client registration (`invalid_client`, HTTP 401 or
+  403): an alert (the log, the metric `magrathea_security_alerts_total{kind="idp_faulty"}`, the audit event
+  `alert.idp_faulty`) and the same grace. More refusals in one hour than the brake permits: the refresher stops
+  the lapses of this IdP, with the alert `idp_mass_refusal`; check the IdP, then restart the node. The browser
+  check: a user without a browser login for `-browser-max-age` (or an `auth_time` older than `-auth-max-age`)
+  lapses with the reason `max-age`. `magrathea whoami` and the web GUI (Account) show the login that is due 3
+  days before. Without quorum, the refresher stops.
 - **The lapse** (plan 32 §2.4): when the IdP refuses the refresh token of a user (or does not answer for the grace,
   or the browser login is too old), the user lapses: the active devices of the user get the state `lapsed` (only
   the bootstrap certificate; the operational certificates go on the blocklist at once). A login of the user with

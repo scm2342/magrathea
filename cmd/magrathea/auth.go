@@ -309,6 +309,13 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 			} else {
 				fmt.Fprintln(stdout, "No session: magrathea login")
 			}
+			if l := who.GetIdpLapse(); l != "" {
+				fmt.Fprintf(stdout, "Your account at the IdP %s lapsed (%s): your devices are off the network until a "+
+					"login: magrathea login -idp %s\n", who.GetIdp(), l, who.GetIdp())
+			} else if due := who.GetIdpLoginDueMs(); due > 0 && time.Until(time.UnixMilli(due)) < 3*24*time.Hour {
+				fmt.Fprintf(stdout, "A login at the IdP %s is due before %s: magrathea login -idp %s\n", who.GetIdp(),
+					time.UnixMilli(due).Local().Format(time.DateTime), who.GetIdp())
+			}
 			if idps := who.GetIdps(); len(idps) > 0 {
 				fmt.Fprintf(stdout, "Identity providers: %s (magrathea login -idp <name>)\n", strings.Join(idps, ", "))
 			}

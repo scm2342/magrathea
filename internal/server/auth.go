@@ -567,6 +567,12 @@ func (a *authService) WhoAmI(ctx context.Context, _ *connect.Request[apiv1.WhoAm
 			return nil, err
 		}
 		resp.UserId, resp.HasCredentials = user, n > 0
+		var seen, maxAge int64
+		if err := a.s.cfg.State.QueryRowContext(ctx, `SELECT i.name, p.seen_at_ms, i.browser_max_age_ms,
+				coalesce(p.lapse_reason, '') FROM idp_proofs p JOIN idps i ON i.id = p.idp_id WHERE p.user_id = ?`, user).
+			Scan(&resp.Idp, &seen, &maxAge, &resp.IdpLapse); err == nil && maxAge > 0 {
+			resp.IdpLoginDueMs = seen + maxAge
+		}
 		roles, err := column(ctx, a.s.cfg.State, `SELECT role FROM user_roles WHERE user_id = ? ORDER BY role`, user)
 		if err != nil {
 			return nil, err

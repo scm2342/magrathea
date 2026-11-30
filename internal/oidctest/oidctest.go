@@ -32,7 +32,12 @@ type IdP struct {
 	Claims   map[string]any // more claims of the next login
 	AuthTime time.Time      // the claim auth_time of the next login (zero: now)
 	codes    map[string]grant
+	refresh  map[string]grant   // by refresh token (each refresh rotates it)
 	devices  map[string]*device // by device code
+	// RefuseRefresh: the token endpoint refuses each refresh token (invalid_grant, as after a disable).
+	RefuseRefresh bool
+	// Refreshes counts the refreshes.
+	Refreshes int
 	// Requests are the parameters of the authorization and device requests (for the checks of a test).
 	Requests []url.Values
 }
@@ -55,7 +60,8 @@ func New(clientID string) *IdP {
 	if err != nil {
 		panic(err)
 	}
-	i := &IdP{ClientID: clientID, key: key, Subject: "sub-1", codes: map[string]grant{}, devices: map[string]*device{}}
+	i := &IdP{ClientID: clientID, key: key, Subject: "sub-1", codes: map[string]grant{}, devices: map[string]*device{},
+		refresh: map[string]grant{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/openid-configuration", i.discovery)
 	mux.HandleFunc("/keys", i.keys)
@@ -186,6 +192,16 @@ func (i *IdP) token(w http.ResponseWriter, r *http.Request) {
 		}
 		delete(i.devices, f.Get("device_code"))
 		g = d.grant
+	case "refresh_token":
+		var ok bool
+		g, ok = i.refresh[f.Get("refresh_token")]
+		delete(i.refresh, f.Get("refresh_token"))
+		if !ok || i.RefuseRefresh {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
+			return
+		}
+		i.Refreshes++
+		g.nonce = ""
 	default:
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unsupported_grant_type"})
 		return
@@ -195,8 +211,19 @@ func (i *IdP) token(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
 		return
 	}
+	rt := random()
+	i.refresh[rt] = g
 	writeJSON(w, http.StatusOK, map[string]any{"access_token": random(), "token_type": "Bearer", "expires_in": 300,
-		"refresh_token": random(), "id_token": idToken})
+		"refresh_token": rt, "id_token": idToken})
+}
+
+// RefreshToken returns a new refresh token for the subject (as after a login).
+func (i *IdP) RefreshToken(sub string) string {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	rt := random()
+	i.refresh[rt] = grant{sub: sub}
+	return rt
 }
 
 // IDToken signs an ID token for the client.

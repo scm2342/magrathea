@@ -204,6 +204,8 @@ type accountView struct {
 	Others      []*apiv1.OwnCredential
 	CanAdd      bool
 	Idps        []string // a step-up with an identity provider (release 0.21)
+	IdpNotice   string   // a lapse, or a browser login at the IdP that is due (plan 32 §2.3)
+	Idp         string   // the IdP of the account of the user
 }
 
 func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
@@ -235,7 +237,14 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	v.CanAdd = len(v.Passkeys) < 10
-	v.Idps = d.Who.GetIdps()
+	v.Idps, v.Idp = d.Who.GetIdps(), d.Who.GetIdp()
+	if l := d.Who.GetIdpLapse(); l != "" {
+		v.IdpNotice = "Your account at the IdP " + d.Who.GetIdp() + " lapsed (" + l + "): your devices are off the " +
+			"network until a login with the IdP."
+	} else if due := d.Who.GetIdpLoginDueMs(); due > 0 && time.UnixMilli(due).Sub(now) < 3*24*time.Hour {
+		v.IdpNotice = "A login at the IdP " + d.Who.GetIdp() + " is due before " +
+			time.UnixMilli(due).Local().Format(time.DateTime) + "."
+	}
 	d.Page = v
 	s.pages.renderStatus(w, r, "account", d, http.StatusOK)
 }

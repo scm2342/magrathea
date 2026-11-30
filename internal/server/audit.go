@@ -39,6 +39,7 @@ const (
 	auditUnmanagedCert    = "device.unmanaged_certificate"
 	auditAlertLogins      = "alert.login_failures"
 	auditAlertEnrollments = "alert.enroll_failures"
+	auditIdpFaulty        = "alert.idp_faulty"
 )
 
 // audit writes an event into the local audit log (plans/07, plans/11). ReplicateLogs sends it to the cluster. The

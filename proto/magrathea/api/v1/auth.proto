@@ -159,4 +159,9 @@ message WhoAmIResponse {
   // review of 2026-11-29): the recommended setup is on (refer to doc/admin/users.md).
   bool recommend_each_change = 14;
   repeated string idps = 15; // release 0.21: the names of the OIDC identity providers (magrathea login -idp)
+  // Release 0.21 (plan 32 §2.3): the user of an IdP account: its IdP, the time when a browser login is due
+  // (0: none), and the reason of a lapse.
+  string idp = 16;
+  int64 idp_login_due_ms = 17;
+  string idp_lapse = 18;
 }

@@ -66,6 +66,7 @@ enum CommandType {
   COMMAND_TYPE_ENROLL_OIDC_DEVICE = 40; // release 0.21 (plan 32 §5.3): an enrollment with OIDC
   COMMAND_TYPE_RECORD_IDP_LOGIN = 41; // release 0.21 (plan 32 §2.2): the IdP proof of a login
   COMMAND_TYPE_RECORD_IDP_REFRESH = 42; // release 0.21 (plan 32 §2.5): the results of the refresher
+  COMMAND_TYPE_TAKE_REFRESHER_LEASE = 43; // release 0.21 (plan 32 §2.6): the refresher lease of a credential node
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -815,6 +816,13 @@ message EnrollOidcDevice {
   string mode = 9; // of the enroll rule: auto, auto-restricted, approval or holding
   repeated string groups = 10; // a new user: the groups of the grant rules (without the mark approve), sorted
   RecordIdpLogin proof = 11; // release 0.21 (plan 32 §2.2): the IdP proof of this login (user_id as above)
+}
+
+// TakeRefresherLease (node-signed, a credential node; plan 32 §2.6): the lease until until_ms (at most 5 minutes
+// after time_ms). The state machine gives it when it is free, expired, or of the same node.
+message TakeRefresherLease {
+  int64 time_ms = 1;
+  int64 until_ms = 2;
 }
 
 // RecordIdpRefresh (node-signed, a credential node; plan 32 §2.5, §2.6): the results of the refresher, at most
