@@ -1055,6 +1055,209 @@ func (x *WebAuthnChallenge) GetSession() []byte {
 	return nil
 }
 
+// The challenge of an OIDC login (release 0.21, plan 32 §11.1). Signed by the node key of the issuer (purpose
+// "oidc"); each credential node of the cluster accepts it until expires_ms (also after a failover of the frontend).
+type OidcChallenge struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	IdpId         string                 `protobuf:"bytes,2,opt,name=idp_id,json=idpId,proto3" json:"idp_id,omitempty"`
+	Flow          string                 `protobuf:"bytes,3,opt,name=flow,proto3" json:"flow,omitempty"`                         // loopback or device
+	DeviceId      string                 `protobuf:"bytes,4,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"` // the device and the operating-system user of the request that began the login
+	OsUser        string                 `protobuf:"bytes,5,opt,name=os_user,json=osUser,proto3" json:"os_user,omitempty"`
+	IssuerNodeId  string                 `protobuf:"bytes,6,opt,name=issuer_node_id,json=issuerNodeId,proto3" json:"issuer_node_id,omitempty"`
+	BegunMs       int64                  `protobuf:"varint,7,opt,name=begun_ms,json=begunMs,proto3" json:"begun_ms,omitempty"`
+	ExpiresMs     int64                  `protobuf:"varint,8,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
+	RedirectUri   string                 `protobuf:"bytes,9,opt,name=redirect_uri,json=redirectUri,proto3" json:"redirect_uri,omitempty"`          // loopback
+	SessionId     string                 `protobuf:"bytes,10,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`               // a step-up: the session of the request
+	ChangeSetHash []byte                 `protobuf:"bytes,11,opt,name=change_set_hash,json=changeSetHash,proto3" json:"change_set_hash,omitempty"` // a step-up for this change set
+	Sealed        []byte                 `protobuf:"bytes,12,opt,name=sealed,proto3" json:"sealed,omitempty"`                                      // OidcSecret, sealed to the credential key: the frontend can not read it
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OidcChallenge) Reset() {
+	*x = OidcChallenge{}
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OidcChallenge) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OidcChallenge) ProtoMessage() {}
+
+func (x *OidcChallenge) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OidcChallenge.ProtoReflect.Descriptor instead.
+func (*OidcChallenge) Descriptor() ([]byte, []int) {
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *OidcChallenge) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *OidcChallenge) GetIdpId() string {
+	if x != nil {
+		return x.IdpId
+	}
+	return ""
+}
+
+func (x *OidcChallenge) GetFlow() string {
+	if x != nil {
+		return x.Flow
+	}
+	return ""
+}
+
+func (x *OidcChallenge) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *OidcChallenge) GetOsUser() string {
+	if x != nil {
+		return x.OsUser
+	}
+	return ""
+}
+
+func (x *OidcChallenge) GetIssuerNodeId() string {
+	if x != nil {
+		return x.IssuerNodeId
+	}
+	return ""
+}
+
+func (x *OidcChallenge) GetBegunMs() int64 {
+	if x != nil {
+		return x.BegunMs
+	}
+	return 0
+}
+
+func (x *OidcChallenge) GetExpiresMs() int64 {
+	if x != nil {
+		return x.ExpiresMs
+	}
+	return 0
+}
+
+func (x *OidcChallenge) GetRedirectUri() string {
+	if x != nil {
+		return x.RedirectUri
+	}
+	return ""
+}
+
+func (x *OidcChallenge) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *OidcChallenge) GetChangeSetHash() []byte {
+	if x != nil {
+		return x.ChangeSetHash
+	}
+	return nil
+}
+
+func (x *OidcChallenge) GetSealed() []byte {
+	if x != nil {
+		return x.Sealed
+	}
+	return nil
+}
+
+// The secret part of an OidcChallenge.
+type OidcSecret struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
+	Nonce         string                 `protobuf:"bytes,2,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	CodeVerifier  string                 `protobuf:"bytes,3,opt,name=code_verifier,json=codeVerifier,proto3" json:"code_verifier,omitempty"` // PKCE (S256)
+	DeviceCode    string                 `protobuf:"bytes,4,opt,name=device_code,json=deviceCode,proto3" json:"device_code,omitempty"`       // device
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OidcSecret) Reset() {
+	*x = OidcSecret{}
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OidcSecret) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OidcSecret) ProtoMessage() {}
+
+func (x *OidcSecret) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OidcSecret.ProtoReflect.Descriptor instead.
+func (*OidcSecret) Descriptor() ([]byte, []int) {
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *OidcSecret) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *OidcSecret) GetNonce() string {
+	if x != nil {
+		return x.Nonce
+	}
+	return ""
+}
+
+func (x *OidcSecret) GetCodeVerifier() string {
+	if x != nil {
+		return x.CodeVerifier
+	}
+	return ""
+}
+
+func (x *OidcSecret) GetDeviceCode() string {
+	if x != nil {
+		return x.DeviceCode
+	}
+	return ""
+}
+
 // The state hash of a checkpoint (ADR-0042, F16), signed by the node key (purpose "state-attestation"). A node
 // restores a snapshot only when more than half of the voters attest its checkpoint.
 type StateAttestation struct {
@@ -1070,7 +1273,7 @@ type StateAttestation struct {
 
 func (x *StateAttestation) Reset() {
 	*x = StateAttestation{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[10]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1082,7 +1285,7 @@ func (x *StateAttestation) String() string {
 func (*StateAttestation) ProtoMessage() {}
 
 func (x *StateAttestation) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[10]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1095,7 +1298,7 @@ func (x *StateAttestation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StateAttestation.ProtoReflect.Descriptor instead.
 func (*StateAttestation) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{10}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *StateAttestation) GetVersion() uint32 {
@@ -1148,7 +1351,7 @@ type ManifestFreshness struct {
 
 func (x *ManifestFreshness) Reset() {
 	*x = ManifestFreshness{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[11]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1160,7 +1363,7 @@ func (x *ManifestFreshness) String() string {
 func (*ManifestFreshness) ProtoMessage() {}
 
 func (x *ManifestFreshness) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[11]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1173,7 +1376,7 @@ func (x *ManifestFreshness) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManifestFreshness.ProtoReflect.Descriptor instead.
 func (*ManifestFreshness) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{11}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ManifestFreshness) GetVersion() uint32 {
@@ -1218,7 +1421,7 @@ type RootRequest struct {
 
 func (x *RootRequest) Reset() {
 	*x = RootRequest{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[12]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1230,7 +1433,7 @@ func (x *RootRequest) String() string {
 func (*RootRequest) ProtoMessage() {}
 
 func (x *RootRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[12]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1243,7 +1446,7 @@ func (x *RootRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RootRequest.ProtoReflect.Descriptor instead.
 func (*RootRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{12}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RootRequest) GetVersion() uint32 {
@@ -1277,7 +1480,7 @@ type RootItem struct {
 
 func (x *RootItem) Reset() {
 	*x = RootItem{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[13]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1289,7 +1492,7 @@ func (x *RootItem) String() string {
 func (*RootItem) ProtoMessage() {}
 
 func (x *RootItem) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[13]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1302,7 +1505,7 @@ func (x *RootItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RootItem.ProtoReflect.Descriptor instead.
 func (*RootItem) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{13}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RootItem) GetPurpose() string {
@@ -1330,7 +1533,7 @@ type RootSignature struct {
 
 func (x *RootSignature) Reset() {
 	*x = RootSignature{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[14]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1342,7 +1545,7 @@ func (x *RootSignature) String() string {
 func (*RootSignature) ProtoMessage() {}
 
 func (x *RootSignature) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[14]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1355,7 +1558,7 @@ func (x *RootSignature) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RootSignature.ProtoReflect.Descriptor instead.
 func (*RootSignature) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{14}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RootSignature) GetVersion() uint32 {
@@ -1402,7 +1605,7 @@ type Session struct {
 
 func (x *Session) Reset() {
 	*x = Session{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[15]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1414,7 +1617,7 @@ func (x *Session) String() string {
 func (*Session) ProtoMessage() {}
 
 func (x *Session) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[15]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1427,7 +1630,7 @@ func (x *Session) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Session.ProtoReflect.Descriptor instead.
 func (*Session) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{15}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Session) GetVersion() uint32 {
@@ -1529,7 +1732,7 @@ type RotateDeviceKeys struct {
 
 func (x *RotateDeviceKeys) Reset() {
 	*x = RotateDeviceKeys{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[16]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1541,7 +1744,7 @@ func (x *RotateDeviceKeys) String() string {
 func (*RotateDeviceKeys) ProtoMessage() {}
 
 func (x *RotateDeviceKeys) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[16]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1554,7 +1757,7 @@ func (x *RotateDeviceKeys) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateDeviceKeys.ProtoReflect.Descriptor instead.
 func (*RotateDeviceKeys) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{16}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RotateDeviceKeys) GetVersion() uint32 {
@@ -1710,7 +1913,30 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x0eissuer_node_id\x18\a \x01(\tR\fissuerNodeId\x12\x1d\n" +
 	"\n" +
 	"expires_ms\x18\b \x01(\x03R\texpiresMs\x12\x18\n" +
-	"\asession\x18\t \x01(\fR\asession\"\xab\x01\n" +
+	"\asession\x18\t \x01(\fR\asession\"\xec\x02\n" +
+	"\rOidcChallenge\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12\x15\n" +
+	"\x06idp_id\x18\x02 \x01(\tR\x05idpId\x12\x12\n" +
+	"\x04flow\x18\x03 \x01(\tR\x04flow\x12\x1b\n" +
+	"\tdevice_id\x18\x04 \x01(\tR\bdeviceId\x12\x17\n" +
+	"\aos_user\x18\x05 \x01(\tR\x06osUser\x12$\n" +
+	"\x0eissuer_node_id\x18\x06 \x01(\tR\fissuerNodeId\x12\x19\n" +
+	"\bbegun_ms\x18\a \x01(\x03R\abegunMs\x12\x1d\n" +
+	"\n" +
+	"expires_ms\x18\b \x01(\x03R\texpiresMs\x12!\n" +
+	"\fredirect_uri\x18\t \x01(\tR\vredirectUri\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\n" +
+	" \x01(\tR\tsessionId\x12&\n" +
+	"\x0fchange_set_hash\x18\v \x01(\fR\rchangeSetHash\x12\x16\n" +
+	"\x06sealed\x18\f \x01(\fR\x06sealed\"~\n" +
+	"\n" +
+	"OidcSecret\x12\x14\n" +
+	"\x05state\x18\x01 \x01(\tR\x05state\x12\x14\n" +
+	"\x05nonce\x18\x02 \x01(\tR\x05nonce\x12#\n" +
+	"\rcode_verifier\x18\x03 \x01(\tR\fcodeVerifier\x12\x1f\n" +
+	"\vdevice_code\x18\x04 \x01(\tR\n" +
+	"deviceCode\"\xab\x01\n" +
 	"\x10StateAttestation\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12/\n" +
 	"\x13network_fingerprint\x18\x02 \x01(\fR\x12networkFingerprint\x12\x17\n" +
@@ -1778,7 +2004,7 @@ func file_magrathea_sign_v1_sign_proto_rawDescGZIP() []byte {
 }
 
 var file_magrathea_sign_v1_sign_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(Algorithm)(0),            // 0: magrathea.sign.v1.Algorithm
 	(ManifestNode_Role)(0),    // 1: magrathea.sign.v1.ManifestNode.Role
@@ -1792,13 +2018,15 @@ var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(*NodeKeys)(nil),          // 9: magrathea.sign.v1.NodeKeys
 	(*NodeJoinRequest)(nil),   // 10: magrathea.sign.v1.NodeJoinRequest
 	(*WebAuthnChallenge)(nil), // 11: magrathea.sign.v1.WebAuthnChallenge
-	(*StateAttestation)(nil),  // 12: magrathea.sign.v1.StateAttestation
-	(*ManifestFreshness)(nil), // 13: magrathea.sign.v1.ManifestFreshness
-	(*RootRequest)(nil),       // 14: magrathea.sign.v1.RootRequest
-	(*RootItem)(nil),          // 15: magrathea.sign.v1.RootItem
-	(*RootSignature)(nil),     // 16: magrathea.sign.v1.RootSignature
-	(*Session)(nil),           // 17: magrathea.sign.v1.Session
-	(*RotateDeviceKeys)(nil),  // 18: magrathea.sign.v1.RotateDeviceKeys
+	(*OidcChallenge)(nil),     // 12: magrathea.sign.v1.OidcChallenge
+	(*OidcSecret)(nil),        // 13: magrathea.sign.v1.OidcSecret
+	(*StateAttestation)(nil),  // 14: magrathea.sign.v1.StateAttestation
+	(*ManifestFreshness)(nil), // 15: magrathea.sign.v1.ManifestFreshness
+	(*RootRequest)(nil),       // 16: magrathea.sign.v1.RootRequest
+	(*RootItem)(nil),          // 17: magrathea.sign.v1.RootItem
+	(*RootSignature)(nil),     // 18: magrathea.sign.v1.RootSignature
+	(*Session)(nil),           // 19: magrathea.sign.v1.Session
+	(*RotateDeviceKeys)(nil),  // 20: magrathea.sign.v1.RotateDeviceKeys
 }
 var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	0,  // 0: magrathea.sign.v1.Signature.algorithm:type_name -> magrathea.sign.v1.Algorithm
@@ -1807,7 +2035,7 @@ var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	3,  // 3: magrathea.sign.v1.SignedDescriptor.node_cert:type_name -> magrathea.sign.v1.Signed
 	8,  // 4: magrathea.sign.v1.Manifest.nodes:type_name -> magrathea.sign.v1.ManifestNode
 	1,  // 5: magrathea.sign.v1.ManifestNode.role:type_name -> magrathea.sign.v1.ManifestNode.Role
-	15, // 6: magrathea.sign.v1.RootRequest.items:type_name -> magrathea.sign.v1.RootItem
+	17, // 6: magrathea.sign.v1.RootRequest.items:type_name -> magrathea.sign.v1.RootItem
 	2,  // 7: magrathea.sign.v1.RootSignature.signatures:type_name -> magrathea.sign.v1.Signature
 	8,  // [8:8] is the sub-list for method output_type
 	8,  // [8:8] is the sub-list for method input_type
@@ -1827,7 +2055,7 @@ func file_magrathea_sign_v1_sign_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_sign_v1_sign_proto_rawDesc), len(file_magrathea_sign_v1_sign_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   17,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -23,6 +23,41 @@ service AuthService {
   rpc BeginWebAuthn(BeginWebAuthnRequest) returns (BeginWebAuthnResponse);
   // The credentials of the own user without the secrets: the passkeys with their names (plans/29).
   rpc ListOwnCredentials(ListOwnCredentialsRequest) returns (ListOwnCredentialsResponse);
+  // The login with OIDC (release 0.21, plan 32 §3): only on a credential node (question 211). Begin gives the
+  // authorization URL (the loopback redirect of the frontend) or the user code of the device grant, and a challenge
+  // that the node signed; Complete gives the session (or, for a step-up, the session with a new step-up time).
+  rpc BeginOidcLogin(BeginOidcLoginRequest) returns (BeginOidcLoginResponse);
+  rpc CompleteOidcLogin(CompleteOidcLoginRequest) returns (CompleteOidcLoginResponse);
+}
+
+message BeginOidcLoginRequest {
+  string idp = 1; // the name of the IdP
+  string flow = 2; // loopback or device
+  uint32 port = 3; // loopback: the port of the frontend on 127.0.0.1 (redirect http://127.0.0.1:<port>/oidc/callback)
+  bool step_up = 4; // a step-up of the session of the request (max_age=0: the IdP asks for the credentials again)
+  bytes change_set_hash = 5; // step-up: for this change set (F31)
+}
+
+message BeginOidcLoginResponse {
+  magrathea.sign.v1.Signed challenge = 1; // sign.v1.OidcChallenge: give it to CompleteOidcLogin
+  string authorization_url = 2; // loopback: open it in the browser
+  string user_code = 3; // device: the user types it at verification_uri
+  string verification_uri = 4;
+  string verification_uri_complete = 5;
+  int64 interval_ms = 6; // device: the time between two calls of CompleteOidcLogin
+  int64 expires_ms = 7;
+}
+
+message CompleteOidcLoginRequest {
+  magrathea.sign.v1.Signed challenge = 1;
+  string state = 2; // loopback: the parameters of the redirect
+  string code = 3;
+  string error = 4; // loopback: the error of the redirect, if any
+}
+
+message CompleteOidcLoginResponse {
+  magrathea.sign.v1.Signed session = 1;
+  bool pending = 2; // device: the user did not confirm yet; call again after interval_ms
 }
 
 message BeginWebAuthnRequest {
@@ -123,4 +158,5 @@ message WhoAmIResponse {
   // The step-up for each change set is off, and the network has two or more active owners and admins (S-03 of the
   // review of 2026-11-29): the recommended setup is on (refer to doc/admin/users.md).
   bool recommend_each_change = 14;
+  repeated string idps = 15; // release 0.21: the names of the OIDC identity providers (magrathea login -idp)
 }

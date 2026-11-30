@@ -584,6 +584,11 @@ func (a *authService) authSettings(ctx context.Context, networkID string, resp *
 		return err
 	}
 	resp.AuthMethods = methods
+	idps, err := column(ctx, a.s.cfg.State, `SELECT name FROM idps WHERE network_id = ? ORDER BY name`, networkID)
+	if err != nil {
+		return err
+	}
+	resp.Idps = idps
 	var lack, admins int
 	if err := a.s.cfg.State.QueryRowContext(ctx, `SELECT step_up_critical, step_up_each_change, restricted_for_users, (SELECT count(*) FROM users u
 		WHERE u.network_id = n.id

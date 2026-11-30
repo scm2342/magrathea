@@ -280,6 +280,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			if v.SetDebugAllowed.GetAllowed() {
 				r = RiskHigh
 			}
+		case *raftv1.Operation_PutIdp, *raftv1.Operation_RemoveIdp, *raftv1.Operation_SetUserIdp:
+			r = RiskCritical // a new way to log in as a user (plan 32 §11.1)
 		case *raftv1.Operation_SetPresence:
 			r = RiskHigh // on: presence data of the people; off: less support (question 206)
 		case *raftv1.Operation_SetVoterSettings, *raftv1.Operation_SetReplicaStaleness, *raftv1.Operation_SetTelemetryExport,

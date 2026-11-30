@@ -785,6 +785,34 @@ var stateMigrations = []Migration{
 			PRIMARY KEY (device_id, node_id)
 		) STRICT, WITHOUT ROWID`,
 	)},
+	// Release 0.21 (plan 32 §11.1): the OIDC identity providers, their clients (the secret sealed to the credential
+	// key), and the IdP account of a user.
+	{Version: 37, Name: "idps", Up: execAll(
+		`CREATE TABLE idps (
+			id            TEXT PRIMARY KEY,
+			network_id    TEXT NOT NULL REFERENCES networks (id),
+			name          TEXT NOT NULL,
+			issuer        TEXT NOT NULL,
+			key_claim     TEXT NOT NULL,
+			login_claim   TEXT NOT NULL,
+			coupling      TEXT NOT NULL CHECK (coupling IN ('account', 'session', 'login-only')),
+			insecure_http INTEGER NOT NULL CHECK (insecure_http IN (0, 1)),
+			created_ms    INTEGER NOT NULL,
+			UNIQUE (network_id, name),
+			UNIQUE (network_id, issuer)
+		) STRICT`,
+		`CREATE TABLE idp_clients (
+			idp_id    TEXT NOT NULL REFERENCES idps (id) ON DELETE CASCADE,
+			kind      TEXT NOT NULL CHECK (kind IN ('browser', 'device', 'web')),
+			client_id TEXT NOT NULL,
+			auth      TEXT NOT NULL CHECK (auth IN ('none', 'secret')),
+			secret    BLOB,
+			PRIMARY KEY (idp_id, kind)
+		) STRICT, WITHOUT ROWID`,
+		`ALTER TABLE users ADD COLUMN idp_id TEXT REFERENCES idps (id)`,
+		`ALTER TABLE users ADD COLUMN idp_key TEXT`,
+		`CREATE UNIQUE INDEX users_idp_key ON users (idp_id, idp_key) WHERE idp_id IS NOT NULL`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

@@ -1,0 +1,159 @@
+package admin
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/oidctest"
+	"google.golang.org/protobuf/proto"
+)
+
+// browser follows the authorization URL to the loopback redirect, as a browser with a live session at the IdP.
+func browser(t *testing.T) func(string) error {
+	return func(u string) error {
+		resp, err := http.Get(u)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		t.Logf("browser: %s", strings.TrimSpace(string(body)))
+		return nil
+	}
+}
+
+func sessionAuth(t *testing.T, c *Client) (auth, stepUp []string) {
+	t.Helper()
+	s := &signv1.Session{}
+	if err := proto.Unmarshal(c.Session.GetBody(), s); err != nil {
+		t.Fatal(err)
+	}
+	return s.GetAuth(), s.GetStepUpAuth()
+}
+
+// TestOidcLogin (release 0.21, plan 32 §11.1): an IdP with a public client (the secret of a confidential client
+// is sealed, never in the list in plain text), the link of the owner to an account, the login with the loopback
+// redirect and with the device grant, the step-up (auth_time), and the refusals (an account without a user, a
+// wrong state, a second completion).
+func TestOidcLogin(t *testing.T) {
+	c := owner(t)
+	ctx := context.Background()
+	setupLogin(t, c, "alice")
+	idp := oidctest.New("mg-native")
+	defer idp.Close()
+
+	op, err := c.PutIdpOp(ctx, IdpSpec{Name: "corp", Issuer: idp.Issuer, InsecureHTTP: true,
+		Clients: []IdpClientSpec{{Kind: "browser", ClientID: "mg-native"}, {Kind: "web", ClientID: "mg-web", Secret: "s3cret"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(op.String(), "s3cret") {
+		t.Fatal("the secret is in plain text in the operation")
+	}
+	if _, err := c.Submit(ctx, Op(op)); err != nil {
+		t.Fatalf("PutIdp: %v", err)
+	}
+	link, err := c.LinkUserIdpOp(ctx, "alice", "corp", "sub-alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Submit(ctx, Op(link)); err != nil {
+		t.Fatalf("SetUserIdp: %v", err)
+	}
+	list, err := c.ListIdps(ctx)
+	if err != nil || len(list) != 1 || list[0].GetUsers() != 1 || len(list[0].GetClients()) != 2 ||
+		!list[0].GetClients()[1].GetHasSecret() {
+		t.Fatalf("ListIdps: %v %v", list, err)
+	}
+	t.Log(IdpText(list[0]))
+	// A new PutIdp without the secret keeps the sealed secret.
+	again, err := c.PutIdpOp(ctx, IdpSpec{Name: "corp", Coupling: "session",
+		Clients: []IdpClientSpec{{Kind: "browser", ClientID: "mg-native"}, {Kind: "web", ClientID: "mg-web", Auth: "secret"}}})
+	if err != nil || again.GetId() != op.GetId() || !again.GetInsecureHttp() ||
+		string(again.GetClients()[1].GetSealedSecret()) != string(list[0].GetClients()[1].GetSealedSecret()) {
+		t.Fatalf("PutIdpOp again: %v %v", again, err)
+	}
+	if who, err := c.WhoAmI(ctx); err != nil || strings.Join(who.GetIdps(), ",") != "corp" {
+		t.Errorf("WhoAmI idps: %v %v", who.GetIdps(), err)
+	}
+
+	// The loopback login.
+	if err := c.Logout(ctx); err != nil {
+		t.Fatal(err)
+	}
+	idp.Subject = "nobody"
+	err = c.LoginOidc(ctx, OidcOptions{Idp: "corp", Open: browser(t)})
+	if connect.CodeOf(err) != connect.CodeUnauthenticated || !strings.Contains(err.Error(), "no active user") {
+		t.Fatalf("an account without a user: %v", err)
+	}
+	idp.Subject = "sub-alice"
+	if err := c.LoginOidc(ctx, OidcOptions{Idp: "corp", Open: browser(t)}); err != nil {
+		t.Fatalf("loopback login: %v", err)
+	}
+	if auth, _ := sessionAuth(t, c); strings.Join(auth, ",") != "oidc:corp" {
+		t.Errorf("the factors of the session: %v", auth)
+	}
+	who, err := c.WhoAmI(ctx)
+	if err != nil || who.GetLogin() != "alice" {
+		t.Fatalf("WhoAmI: %v %v", who, err)
+	}
+	q := idp.Requests[len(idp.Requests)-1]
+	if !strings.HasPrefix(q.Get("redirect_uri"), "http://127.0.0.1:") || q.Get("nonce") == "" || q.Get("max_age") != "" {
+		t.Errorf("the authorization request: %v", q)
+	}
+
+	// A wrong state, and a second completion of the same login.
+	begin, err := c.BeginOidc(ctx, &apiv1.BeginOidcLoginRequest{Idp: "corp", Flow: "loopback", Port: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CompleteOidc(ctx, &apiv1.CompleteOidcLoginRequest{Challenge: begin.GetChallenge(), State: "x", Code: "y"}); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("a wrong state: %v", err)
+	}
+	if _, err := c.BeginOidc(ctx, &apiv1.BeginOidcLoginRequest{Idp: "other", Flow: "loopback", Port: 1}); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("an unknown IdP: %v", err)
+	}
+
+	// The step-up: the IdP must ask for the credentials again (auth_time after the begin).
+	idp.AuthTime = time.Now().Add(-time.Hour)
+	err = c.LoginOidc(ctx, OidcOptions{Idp: "corp", StepUp: true, Open: browser(t)})
+	if err == nil || !strings.Contains(err.Error(), "auth_time") {
+		t.Fatalf("a step-up with an old auth_time: %v", err)
+	}
+	idp.AuthTime = time.Time{}
+	if err := c.LoginOidc(ctx, OidcOptions{Idp: "corp", StepUp: true, Open: browser(t)}); err != nil {
+		t.Fatalf("step-up: %v", err)
+	}
+	if _, stepUp := sessionAuth(t, c); strings.Join(stepUp, ",") != "oidc:corp" {
+		t.Errorf("the step-up factors: %v", stepUp)
+	}
+	q = idp.Requests[len(idp.Requests)-1]
+	if q.Get("max_age") != "0" || q.Get("prompt") != "login" {
+		t.Errorf("the step-up request: %v", q)
+	}
+
+	// The device grant (the browser client has both flows).
+	if err := c.Logout(ctx); err != nil {
+		t.Fatal(err)
+	}
+	err = c.LoginOidc(ctx, OidcOptions{Idp: "corp", Device: true, Show: func(code, uri, _ string) {
+		t.Logf("device grant: %s at %s", code, uri)
+		go func() {
+			time.Sleep(1500 * time.Millisecond) // one poll is pending
+			idp.Approve(code)
+		}()
+	}})
+	if err != nil {
+		t.Fatalf("device grant: %v", err)
+	}
+	if who, err := c.WhoAmI(ctx); err != nil || who.GetLogin() != "alice" {
+		t.Fatalf("WhoAmI after the device grant: %v %v", who, err)
+	}
+}

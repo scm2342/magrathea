@@ -118,6 +118,8 @@ type Server struct {
 	totpSteps map[string]uint64 // last accepted TOTP step for each credential, before the replication
 
 	webauthnUsed usedChallenges // the passkey challenges that this node accepted (plans/29)
+	oidcUsed     usedChallenges // the OIDC logins that this node completed (plan 32)
+	oidcCache    oidcProviders  // the discovery documents and the keys of the IdPs
 	previews     chan struct{}  // the places of the parallel previews (F01)
 
 	limits  *limiters

@@ -27,6 +27,24 @@ secret (a QR code for the authenticator) and the recovery codes, without the CLI
 there: use a browser profile without extensions that you do not trust. The page is not stored by the browser, the
 TOTP secret stays in the memory of `magrathea gui` for at most 10 minutes, and the recovery codes show only once.
 
+## Log in with the account of your organization (OIDC)
+
+When the admins connected an identity provider (IdP) and your account (from release 0.21; `magrathea whoami` shows
+the names of the identity providers):
+
+```sh
+magrathea login -idp corp              # opens the browser; the IdP asks for your login there
+magrathea login -idp corp -no-browser  # only prints the link
+magrathea login -idp corp -device      # a code to type in a browser on another device
+magrathea login -idp corp -step-up     # a step-up: the IdP asks for your credentials again
+```
+
+- The browser goes back to `http://127.0.0.1:<port>/oidc/callback`: the CLI listens there for the time of the login.
+  The page then shows the result.
+- With `-device`, compare the code that the IdP shows with the code of the CLI. Type the code only at the address
+  that the CLI shows, and only for a login that you started yourself.
+- The session is for 12 hours, as with a password. The roles come from Magrathea, not from the IdP.
+
 ## Step-up
 
 A change of the risk class medium or higher needs a **step-up**: a login with the password and TOTP in the last 10

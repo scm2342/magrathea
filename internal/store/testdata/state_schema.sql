@@ -283,6 +283,31 @@ CREATE TABLE groups (
 -- index groups_name
 CREATE UNIQUE INDEX groups_name ON groups (network_id, name) WHERE deleted_ms IS NULL;
 
+-- table idp_clients
+CREATE TABLE idp_clients (
+			idp_id    TEXT NOT NULL REFERENCES idps (id) ON DELETE CASCADE,
+			kind      TEXT NOT NULL CHECK (kind IN ('browser', 'device', 'web')),
+			client_id TEXT NOT NULL,
+			auth      TEXT NOT NULL CHECK (auth IN ('none', 'secret')),
+			secret    BLOB,
+			PRIMARY KEY (idp_id, kind)
+		) STRICT, WITHOUT ROWID;
+
+-- table idps
+CREATE TABLE idps (
+			id            TEXT PRIMARY KEY,
+			network_id    TEXT NOT NULL REFERENCES networks (id),
+			name          TEXT NOT NULL,
+			issuer        TEXT NOT NULL,
+			key_claim     TEXT NOT NULL,
+			login_claim   TEXT NOT NULL,
+			coupling      TEXT NOT NULL CHECK (coupling IN ('account', 'session', 'login-only')),
+			insecure_http INTEGER NOT NULL CHECK (insecure_http IN (0, 1)),
+			created_ms    INTEGER NOT NULL,
+			UNIQUE (network_id, name),
+			UNIQUE (network_id, issuer)
+		) STRICT;
+
 -- table ip_allocations
 CREATE TABLE ip_allocations (
 			network_id     TEXT NOT NULL REFERENCES networks (id),
@@ -689,9 +714,12 @@ CREATE TABLE users (
 			email        TEXT,
 			kind         TEXT NOT NULL CHECK (kind IN ('local', 'oidc')),
 			state        TEXT NOT NULL CHECK (state IN ('invited', 'active', 'disabled')),
-			created_ms   INTEGER NOT NULL, deleted_ms INTEGER, removed_login TEXT,
+			created_ms   INTEGER NOT NULL, deleted_ms INTEGER, removed_login TEXT, idp_id TEXT REFERENCES idps (id), idp_key TEXT,
 			UNIQUE (network_id, login)
 		) STRICT;
+
+-- index users_idp_key
+CREATE UNIQUE INDEX users_idp_key ON users (idp_id, idp_key) WHERE idp_id IS NOT NULL;
 
 -- table voter_recommendations
 CREATE TABLE voter_recommendations (

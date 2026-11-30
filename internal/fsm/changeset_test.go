@@ -206,6 +206,12 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetDebugAllowed{SetDebugAllowed: v}}
 		case *raftv1.SetPresence:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetPresence{SetPresence: v}}
+		case *raftv1.PutIdp:
+			op = &raftv1.Operation{Op: &raftv1.Operation_PutIdp{PutIdp: v}}
+		case *raftv1.RemoveIdp:
+			op = &raftv1.Operation{Op: &raftv1.Operation_RemoveIdp{RemoveIdp: v}}
+		case *raftv1.SetUserIdp:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetUserIdp{SetUserIdp: v}}
 		case *raftv1.EnableDeviceFeature:
 			op = &raftv1.Operation{Op: &raftv1.Operation_EnableDeviceFeature{EnableDeviceFeature: v}}
 		case *raftv1.SetAuthMethods:

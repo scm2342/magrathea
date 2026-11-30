@@ -188,6 +188,9 @@ message Operation {
     RemoveUser remove_user = 56; // release 0.17 (plans/13, question 176): a tombstone; the login is free again
     SetEntitlements set_entitlements = 57; // release 0.18 (ADR-0052, question 179): a manifest operation
     SetPresence set_presence = 58; // release 0.19 (plan 33, question 206): the view of the connected devices
+    PutIdp put_idp = 59; // release 0.21 (plan 32): an OIDC identity provider and its clients
+    RemoveIdp remove_idp = 60; // release 0.21 (plan 32): only without users of the IdP
+    SetUserIdp set_user_idp = 61; // release 0.21 (plan 32): the IdP account of a user (the login with OIDC)
   }
 }
 
@@ -552,6 +555,40 @@ message SetDebugAllowed {
 // SetPresence turns the view of the connected devices on or off (plan 33; risk high); off deletes the observations.
 message SetPresence {
   bool on = 1;
+}
+
+// PutIdp adds an OIDC identity provider or replaces its settings and clients (plan 32 §11.1; risk critical). The
+// name is a DNS label; the issuer is an HTTPS URL (http only with insecure_http, for tests).
+message PutIdp {
+  string id = 1;
+  string name = 2;
+  string issuer = 3;
+  string key_claim = 4; // the claim of the user key (default sub)
+  string login_claim = 5; // the claim of the login (default preferred_username)
+  string coupling = 6; // account (default), session or login-only (plan 32 §2.3)
+  bool insecure_http = 7; // an issuer over plain HTTP: only for tests (the review warns)
+  repeated IdpClient clients = 8; // one for each kind; at least one
+}
+
+// An OIDC client of an IdP. The secret is sealed to the credential key (CredentialSecret with user_id
+// "idp:<idp id>", credential_id the kind): it is never in plain text in the state, a review or the audit log.
+message IdpClient {
+  string kind = 1; // browser (the loopback redirect), device (the device grant) or web (the edge)
+  string client_id = 2;
+  string auth = 3; // none (a public client, PKCE only) or secret (client_secret_basic)
+  bytes sealed_secret = 4; // auth secret: CredentialSecret.idp_client_secret, sealed
+}
+
+message RemoveIdp {
+  string id = 1;
+}
+
+// SetUserIdp links a user to an account of an IdP (the value of the key claim), or removes the link (idp_id empty).
+// Risk critical: the account of the IdP can then log in as the user.
+message SetUserIdp {
+  string user_id = 1;
+  string idp_id = 2;
+  string idp_key = 3;
 }
 
 // DebugQuery (node-signed): the query of a debugger for the open session of a device. The node checked the request
@@ -999,6 +1036,7 @@ message CredentialSecret {
     bytes totp_seed = 5;
     RecoveryCodes recovery = 6;
     WebAuthnCredential webauthn = 7;
+    string idp_client_secret = 8; // release 0.21 (plan 32): the secret of an OIDC client (IdpClient)
   }
 }
 

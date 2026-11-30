@@ -63,6 +63,43 @@ magrathea admin auth methods password totp recovery webauthn      # critical
   hash, so the server can not check the length. A user with a changed client can set a shorter password for the own
   account; the second factor (TOTP) is still necessary. For admins, passkeys are the recommended method.
 
+## Identity providers (OIDC)
+
+From release 0.21, a user can log in with an account of an OIDC identity provider (IdP) of your organization, for
+example Keycloak (plan 32). Only the credential nodes talk to the IdP; the state keeps the IdP, its clients and, for
+each user, the account at the IdP. The roles come only from Magrathea, never from the IdP.
+
+```sh
+magrathea admin idp put -name corp -issuer https://idp.example.com/realms/corp -browser-client magrathea   # critical
+magrathea admin idp show corp            # the settings, and the redirect URI to register at the IdP
+magrathea admin user idp alice corp 6c1f…   # the account of alice: the value of the key claim (default sub); critical
+magrathea admin idp list
+magrathea admin user idp alice           # alice has no account at an IdP any more
+magrathea admin idp remove corp          # only without users
+```
+
+- **The clients**: `-browser-client` is the client for the login in the browser (the CLI listens on `127.0.0.1` on
+  a random port). Register the redirect URI `http://127.0.0.1/oidc/callback` with any port (RFC 8252); at Keycloak,
+  `http://127.0.0.1/*`. `-device-client` is the client for the device grant (`magrathea login -idp corp -device`);
+  without it, the device grant uses the browser client (at Keycloak, one public client can have both flows).
+  `-web-client` is for the edge (from release 0.22). A command with client flags gives all clients of the IdP;
+  without client flags, the clients stay.
+- **Public or confidential**: a public client (the type "native" or "desktop") needs no secret; Magrathea sends
+  PKCE (S256) in each flow, also in the device request. A confidential client needs `-browser-secret-file <file>`
+  (or `-device-`, `-web-`): the CLI seals the secret to the credential key of the network. The secret is never in
+  plain text in a change set, the review or the audit log. A later `idp put` without the file keeps the secret.
+- **The key claim** (`-key-claim`, default `sub`) identifies the account. Use a claim that does not change: not the
+  email address. The issuer of an IdP with users does not change.
+- **The coupling** (`-coupling`, default `account`): the settings for the liveness of release 0.21 (plan 32 §2.3);
+  in this step, Magrathea records it, and the login does not use it yet.
+- `-insecure-http` permits an issuer over plain HTTP: only for tests. An attacker on the path can then log in as each
+  linked user; the review warns.
+- **At Keycloak**: a public client with the standard flow and the device grant ("OAuth 2.0 Device Authorization
+  Grant"), PKCE S256, the redirect URI `http://127.0.0.1/*`.
+- In this step of release 0.21, only a user that exists and that has the account can log in. The first login of a
+  new user (the enrollment with OIDC) follows in the next step. The test with a real Keycloak follows in the VM test
+  of release 0.21; the unit tests use an IdP of the tests.
+
 ## Step-up policies
 
 A change of the risk class medium or higher needs a step-up: a login in the last 10 minutes (refer to

@@ -137,6 +137,31 @@ message WebAuthnChallenge {
   bytes session = 9; // the session data of go-webauthn (JSON): the challenge, the allowed credentials
 }
 
+// The challenge of an OIDC login (release 0.21, plan 32 §11.1). Signed by the node key of the issuer (purpose
+// "oidc"); each credential node of the cluster accepts it until expires_ms (also after a failover of the frontend).
+message OidcChallenge {
+  uint32 version = 1;
+  string idp_id = 2;
+  string flow = 3; // loopback or device
+  string device_id = 4; // the device and the operating-system user of the request that began the login
+  string os_user = 5;
+  string issuer_node_id = 6;
+  int64 begun_ms = 7;
+  int64 expires_ms = 8;
+  string redirect_uri = 9; // loopback
+  string session_id = 10; // a step-up: the session of the request
+  bytes change_set_hash = 11; // a step-up for this change set
+  bytes sealed = 12; // OidcSecret, sealed to the credential key: the frontend can not read it
+}
+
+// The secret part of an OidcChallenge.
+message OidcSecret {
+  string state = 1;
+  string nonce = 2;
+  string code_verifier = 3; // PKCE (S256)
+  string device_code = 4; // device
+}
+
 // The state hash of a checkpoint (ADR-0042, F16), signed by the node key (purpose "state-attestation"). A node
 // restores a snapshot only when more than half of the voters attest its checkpoint.
 message StateAttestation {

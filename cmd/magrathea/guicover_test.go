@@ -43,6 +43,10 @@ var (
 	cliOnly = map[string]string{
 		"node endpoints": "rare, and the overlap needs care (plan 29)",
 		"root set":       "the offline root key stays offline (plan 29)",
+		// Release 0.21 step (a): the GUI follows in the next commit.
+		"user idp": "0.21 (a): the GUI follows", "idp list": "0.21 (a): the GUI follows",
+		"idp show": "0.21 (a): the GUI follows", "idp put": "0.21 (a): the GUI follows",
+		"idp remove": "0.21 (a): the GUI follows",
 	}
 )
 

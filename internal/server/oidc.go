@@ -1,0 +1,579 @@
+package server
+
+// The login with OIDC (release 0.21, plan 32 §3 and §11.1). Only a credential node talks to the IdP (question
+// 211): it has the credential key, which opens the secrets of the clients. The node makes state, nonce and the PKCE
+// verifier, seals them to the credential key in a challenge that it signs, and checks the ID token. The state
+// machine never verifies an ID token.
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/coreos/go-oidc/v3/oidc"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/credential"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/textsafe"
+	"golang.org/x/oauth2"
+	"google.golang.org/protobuf/proto"
+)
+
+// The times of an OIDC login.
+const (
+	OidcChallengeLifetime = 10 * time.Minute
+	oidcProviderMaxAge    = time.Hour       // the discovery document and the keys in memory (plan 32 §11.1)
+	oidcAuthTimeSkew      = 5 * time.Second // auth_time of a step-up: at most this much before the begin
+	oidcHTTPTimeout       = 15 * time.Second
+	maxOidcAnswer         = 64 << 10
+)
+
+// OidcCallbackPath is the path of the loopback redirect of a frontend (plan 32 §3).
+const OidcCallbackPath = "/oidc/callback"
+
+// OidcScopes are the scopes of a login.
+var OidcScopes = []string{oidc.ScopeOpenID, "profile", "email"}
+
+type idpRow struct {
+	id, name, issuer, keyClaim, loginClaim, coupling string
+	insecure                                         bool
+	clients                                          map[string]idpClientRow
+}
+
+type idpClientRow struct {
+	kind, clientID, auth string
+	secret               []byte
+}
+
+// loadIdp returns the IdP with the name or the ID (by), or nil.
+func (s *Server) loadIdp(ctx context.Context, by, value string) (*idpRow, error) {
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	col := "name"
+	if by == "id" {
+		col = "id"
+	}
+	r := &idpRow{clients: map[string]idpClientRow{}}
+	err = s.cfg.State.QueryRowContext(ctx, `SELECT id, name, issuer, key_claim, login_claim, coupling, insecure_http
+		FROM idps WHERE network_id = ? AND `+col+` = ?`, n.id, value).Scan(&r.id, &r.name, &r.issuer, &r.keyClaim,
+		&r.loginClaim, &r.coupling, &r.insecure)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT kind, client_id, auth, secret FROM idp_clients WHERE idp_id = ?`, r.id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c idpClientRow
+		if err := rows.Scan(&c.kind, &c.clientID, &c.auth, &c.secret); err != nil {
+			return nil, err
+		}
+		r.clients[c.kind] = c
+	}
+	return r, rows.Err()
+}
+
+// client returns the client of the flow: browser for the loopback redirect; device for the device grant, else
+// browser (one public client can have both flows, as at Keycloak).
+func (r *idpRow) client(flow string) (idpClientRow, bool) {
+	if flow == "device" {
+		if c, ok := r.clients["device"]; ok {
+			return c, true
+		}
+	}
+	c, ok := r.clients["browser"]
+	return c, ok
+}
+
+// oidcProviders keeps the discovery document and the keys of each issuer in memory, for at most an hour. The
+// remote key set fetches the keys again at an unknown kid.
+type oidcProviders struct {
+	mu sync.Mutex
+	m  map[string]oidcProvider
+}
+
+type oidcProvider struct {
+	p       *oidc.Provider
+	fetched time.Time
+}
+
+// oidcHTTP is the HTTP client to the IdPs: no redirects (a token endpoint does not redirect).
+func (s *Server) oidcHTTP() *http.Client {
+	return &http.Client{Timeout: oidcHTTPTimeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+// oidcContext is ctx with the HTTP client to the IdPs, for go-oidc and oauth2.
+func (s *Server) oidcContext(ctx context.Context) context.Context {
+	h := s.oidcHTTP()
+	return context.WithValue(oidc.ClientContext(ctx, h), oauth2.HTTPClient, h)
+}
+
+func (s *Server) oidcProvider(ctx context.Context, issuer string) (*oidc.Provider, error) {
+	now := s.cfg.Now()
+	s.oidcCache.mu.Lock()
+	if p, ok := s.oidcCache.m[issuer]; ok && now.Sub(p.fetched) < oidcProviderMaxAge {
+		s.oidcCache.mu.Unlock()
+		return p.p, nil
+	}
+	s.oidcCache.mu.Unlock()
+	p, err := oidc.NewProvider(s.oidcContext(ctx), issuer)
+	if err != nil {
+		s.log.Warn("the discovery of the IdP failed", "issuer", issuer, "error", err)
+		return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("the IdP %s is not available: %w", issuer, err))
+	}
+	s.oidcCache.mu.Lock()
+	if s.oidcCache.m == nil {
+		s.oidcCache.m = map[string]oidcProvider{}
+	}
+	s.oidcCache.m[issuer] = oidcProvider{p: p, fetched: now}
+	s.oidcCache.mu.Unlock()
+	return p, nil
+}
+
+// oauthConfig is the OAuth 2.0 configuration of the client; it opens the secret with the credential key.
+func (s *Server) oauthConfig(idp *idpRow, c idpClientRow, p *oidc.Provider, redirect string) (*oauth2.Config, error) {
+	ep := p.Endpoint()
+	cfg := &oauth2.Config{ClientID: c.clientID, Endpoint: ep, RedirectURL: redirect, Scopes: OidcScopes}
+	cfg.Endpoint.AuthStyle = oauth2.AuthStyleInParams
+	if c.auth == "secret" {
+		sec, err := credential.Open(s.credentialPub(), s.credentialPriv(), c.secret, credential.IdpSecretUser(idp.id), c.kind)
+		if err != nil || sec.GetIdpClientSecret() == "" {
+			s.log.Error("the secret of the OIDC client can not be read", "idp", idp.name, "client", c.kind)
+			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("the secret of the client %s of the "+
+				"IdP %s is not sealed to the credential key of this network", c.kind, idp.name))
+		}
+		cfg.ClientSecret = sec.GetIdpClientSecret()
+		cfg.Endpoint.AuthStyle = oauth2.AuthStyleInHeader
+	}
+	return cfg, nil
+}
+
+func randomText() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// BeginOidcLogin begins a login (or a step-up) with an IdP (plan 32 §11.1).
+func (a *authService) BeginOidcLogin(ctx context.Context, req *connect.Request[apiv1.BeginOidcLoginRequest]) (*connect.Response[apiv1.BeginOidcLoginResponse], error) {
+	if err := a.credentialNode(); err != nil {
+		return nil, err
+	}
+	d := deviceFrom(ctx)
+	if d.state != "active" {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("login only from an active device"))
+	}
+	now := a.s.cfg.Now()
+	m := req.Msg
+	ch := &signv1.OidcChallenge{Version: 1, Flow: m.GetFlow(), DeviceId: d.id, OsUser: d.osUser,
+		IssuerNodeId: a.s.cfg.NodeID, BegunMs: now.UnixMilli(), ExpiresMs: now.Add(OidcChallengeLifetime).UnixMilli()}
+	if m.GetStepUp() {
+		sess, err := requireSession(ctx, false, now)
+		if err != nil {
+			return nil, err
+		}
+		if h := m.GetChangeSetHash(); len(h) != 0 && len(h) != 32 {
+			return nil, invalid("change_set_hash: 32 bytes")
+		}
+		ch.SessionId, ch.ChangeSetHash = sess.GetSessionId(), m.GetChangeSetHash()
+	}
+	switch m.GetFlow() {
+	case "loopback":
+		if m.GetPort() == 0 || m.GetPort() > 65535 {
+			return nil, invalid("loopback: the port of the frontend (1 to 65535)")
+		}
+		ch.RedirectUri = fmt.Sprintf("http://127.0.0.1:%d%s", m.GetPort(), OidcCallbackPath)
+	case "device":
+	default:
+		return nil, invalid("flow: loopback or device")
+	}
+	idp, err := a.s.loadIdp(ctx, "name", m.GetIdp())
+	if err != nil {
+		return nil, err
+	}
+	if idp == nil {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("the network has no IdP %q", m.GetIdp()))
+	}
+	c, ok := idp.client(m.GetFlow())
+	if !ok {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("the IdP %s has no client for the flow %s "+
+			"(magrathea admin idp put)", idp.name, m.GetFlow()))
+	}
+	ch.IdpId = idp.id
+	p, err := a.s.oidcProvider(ctx, idp.issuer)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := a.s.oauthConfig(idp, c, p, ch.GetRedirectUri())
+	if err != nil {
+		return nil, err
+	}
+	sec := &signv1.OidcSecret{CodeVerifier: oauth2.GenerateVerifier()}
+	if sec.State, err = randomText(); err != nil {
+		return nil, err
+	}
+	if sec.Nonce, err = randomText(); err != nil {
+		return nil, err
+	}
+	opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(sec.GetCodeVerifier())}
+	if m.GetStepUp() { // the IdP asks for the credentials again (plan 32 §11.1)
+		opts = append(opts, oauth2.SetAuthURLParam("max_age", "0"), oauth2.SetAuthURLParam("prompt", "login"))
+	}
+	resp := &apiv1.BeginOidcLoginResponse{}
+	if m.GetFlow() == "loopback" {
+		resp.AuthorizationUrl = cfg.AuthCodeURL(sec.GetState(), append(opts, oidc.Nonce(sec.GetNonce()))...)
+	} else {
+		if cfg.Endpoint.DeviceAuthURL == "" {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("the IdP %s has no device grant", idp.name))
+		}
+		// PKCE also in the device request (spike S7-3: Keycloak needs it when the client enforces PKCE).
+		da, err := cfg.DeviceAuth(a.s.oidcContext(ctx), opts...)
+		if err != nil {
+			a.s.log.Info("the device authorization of the IdP failed", "idp", idp.name, "error", err)
+			return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("the IdP %s refused the device grant: %w", idp.name, err))
+		}
+		sec.DeviceCode = da.DeviceCode
+		resp.UserCode, resp.VerificationUri, resp.VerificationUriComplete = da.UserCode, da.VerificationURI, da.VerificationURIComplete
+		resp.IntervalMs = da.Interval * 1000
+		if da.Interval <= 0 {
+			resp.IntervalMs = 5000 // RFC 8628 3.2
+		}
+		if !da.Expiry.IsZero() && da.Expiry.UnixMilli() < ch.ExpiresMs {
+			ch.ExpiresMs = da.Expiry.UnixMilli()
+		}
+	}
+	raw, err := proto.Marshal(sec)
+	if err != nil {
+		return nil, err
+	}
+	if ch.Sealed, err = credential.SealBytes(a.s.credentialPub(), raw); err != nil {
+		return nil, err
+	}
+	signed, err := sign.SignMessage(sign.PurposeOidc, ch, a.s.signer)
+	if err != nil {
+		return nil, err
+	}
+	resp.Challenge, resp.ExpiresMs = signed, ch.GetExpiresMs()
+	return connect.NewResponse(resp), nil
+}
+
+// oidcChallenge checks a challenge: signed by an active node, for the device and the operating-system user of the
+// request, not expired; it returns the challenge and its secret part.
+func (a *authService) oidcChallenge(ctx context.Context, signed *signv1.Signed) (*signv1.OidcChallenge, *signv1.OidcSecret, error) {
+	bad := connect.NewError(connect.CodeUnauthenticated, errors.New("the OIDC login is not valid (start again)"))
+	ch := &signv1.OidcChallenge{}
+	if err := proto.Unmarshal(signed.GetBody(), ch); err != nil {
+		return nil, nil, bad
+	}
+	var key []byte
+	if err := a.s.cfg.State.QueryRowContext(ctx, `SELECT api_pubkey FROM nodes WHERE id = ? AND state = 'active'`,
+		ch.GetIssuerNodeId()).Scan(&key); err != nil {
+		return nil, nil, bad
+	}
+	if err := sign.VerifyAll(sign.PurposeOidc, signed, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}); err != nil {
+		return nil, nil, bad
+	}
+	d := deviceFrom(ctx)
+	if ch.GetVersion() != 1 || ch.GetDeviceId() != d.id || ch.GetOsUser() != d.osUser ||
+		ch.GetExpiresMs() <= a.s.cfg.Now().UnixMilli() {
+		return nil, nil, bad
+	}
+	raw, err := credential.OpenBytes(a.s.credentialPub(), a.s.credentialPriv(), ch.GetSealed())
+	sec := &signv1.OidcSecret{}
+	if err != nil || proto.Unmarshal(raw, sec) != nil || sec.GetState() == "" {
+		return nil, nil, bad
+	}
+	return ch, sec, nil
+}
+
+// CompleteOidcLogin checks the answer of the IdP and returns the session (plan 32 §11.1).
+func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Request[apiv1.CompleteOidcLoginRequest]) (*connect.Response[apiv1.CompleteOidcLoginResponse], error) {
+	if err := a.credentialNode(); err != nil {
+		return nil, err
+	}
+	d := deviceFrom(ctx)
+	if d.state != "active" {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("login only from an active device"))
+	}
+	ch, sec, err := a.oidcChallenge(ctx, req.Msg.GetChallenge())
+	if err != nil {
+		return nil, err
+	}
+	idp, err := a.s.loadIdp(ctx, "id", ch.GetIdpId())
+	if err != nil {
+		return nil, err
+	}
+	if idp == nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("the IdP of the login was removed"))
+	}
+	c, ok := idp.client(ch.GetFlow())
+	if !ok {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("the IdP %s has no client for the flow %s",
+			idp.name, ch.GetFlow()))
+	}
+	p, err := a.s.oidcProvider(ctx, idp.issuer)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := a.s.oauthConfig(idp, c, p, ch.GetRedirectUri())
+	if err != nil {
+		return nil, err
+	}
+	actor := "idp:" + idp.name
+	fail := func(why string) error {
+		a.s.log.Info("OIDC login failed", "idp", idp.name, "device", d.id, "reason", why)
+		a.s.audit(ctx, actor, auditLoginFailed, d.id, map[string]any{"source": req.Peer().Addr, "idp": idp.name, "error": why})
+		a.s.metrics.logins.WithLabelValues(connect.CodeUnauthenticated.String()).Inc()
+		return connect.NewError(connect.CodeUnauthenticated, errors.New("OIDC login failed: "+why))
+	}
+	var tok *oauth2.Token
+	octx := a.s.oidcContext(ctx)
+	now := a.s.cfg.Now()
+	switch ch.GetFlow() {
+	case "loopback":
+		if e := req.Msg.GetError(); e != "" {
+			return nil, fail("the IdP answered " + textsafe.Clean(truncate(e, 100)))
+		}
+		if subtle.ConstantTimeCompare([]byte(req.Msg.GetState()), []byte(sec.GetState())) != 1 || req.Msg.GetCode() == "" {
+			return nil, fail("the state of the redirect is not the state of the login")
+		}
+		if !a.s.oidcUsed.use(sec.GetState(), ch.GetExpiresMs(), now.UnixMilli()) {
+			return nil, fail("the login was completed already")
+		}
+		tok, err = cfg.Exchange(octx, req.Msg.GetCode(), oauth2.VerifierOption(sec.GetCodeVerifier()))
+		if err != nil {
+			return nil, fail("the code exchange: " + oauthError(err))
+		}
+	case "device":
+		var pending bool
+		tok, pending, err = pollDevice(octx, a.s.oidcHTTP(), cfg, sec.GetDeviceCode(), sec.GetCodeVerifier())
+		if pending {
+			return connect.NewResponse(&apiv1.CompleteOidcLoginResponse{Pending: true}), nil
+		}
+		if err != nil {
+			return nil, fail("the device grant: " + err.Error())
+		}
+		if !a.s.oidcUsed.use(sec.GetState(), ch.GetExpiresMs(), now.UnixMilli()) {
+			return nil, fail("the login was completed already")
+		}
+	default:
+		return nil, fail("flow")
+	}
+	rawID, _ := tok.Extra("id_token").(string)
+	if rawID == "" {
+		return nil, fail("the IdP gave no ID token")
+	}
+	idt, err := p.Verifier(&oidc.Config{ClientID: c.clientID, Now: a.s.cfg.Now}).Verify(octx, rawID)
+	if err != nil {
+		return nil, fail("the ID token: " + err.Error())
+	}
+	var claims map[string]any
+	if err := idt.Claims(&claims); err != nil {
+		return nil, fail("the claims of the ID token")
+	}
+	if ch.GetFlow() == "loopback" && subtle.ConstantTimeCompare([]byte(idt.Nonce), []byte(sec.GetNonce())) != 1 {
+		return nil, fail("the nonce of the ID token")
+	}
+	if azp, _ := claims["azp"].(string); (azp != "" && azp != c.clientID) || (azp == "" && len(idt.Audience) > 1) {
+		return nil, fail("the authorized party (azp) of the ID token is not the client")
+	}
+	key, _ := claims[idp.keyClaim].(string)
+	if key == "" {
+		return nil, fail("the ID token has no claim " + idp.keyClaim)
+	}
+	n, err := a.s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var userID string
+	err = a.s.cfg.State.QueryRowContext(ctx, `SELECT id FROM users WHERE network_id = ? AND idp_id = ? AND idp_key = ?
+		AND state = 'active' AND deleted_ms IS NULL`, n.id, idp.id, key).Scan(&userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fail(fmt.Sprintf("no active user has the account %q of the IdP %s (an admin links it: magrathea "+
+			"admin user idp)", truncate(textsafe.Clean(key), 100), idp.name))
+	}
+	if err != nil {
+		return nil, err
+	}
+	actor = userID
+	factor := []string{"oidc:" + idp.name}
+	if ch.GetSessionId() != "" { // a step-up
+		sess, err := requireSession(ctx, false, now)
+		if err != nil {
+			return nil, err
+		}
+		if sess.GetSessionId() != ch.GetSessionId() || sess.GetUserId() != userID {
+			return nil, fail("the account of the IdP is not the user of the session")
+		}
+		if at, _ := claims["auth_time"].(float64); time.Unix(int64(at), 0).Before(time.UnixMilli(ch.GetBegunMs()).Add(-oidcAuthTimeSkew)) {
+			return nil, fail("the IdP did not ask for the credentials again (auth_time)")
+		}
+		next := proto.Clone(sess).(*signv1.Session)
+		next.IssuerNodeId = a.s.cfg.NodeID
+		next.StepUpUntilMs = now.Add(StepUpLifetime).UnixMilli()
+		next.StepUpAuth = factor
+		next.StepUpChangeSet = ch.GetChangeSetHash()
+		signed, err := a.issue(next)
+		if err != nil {
+			return nil, err
+		}
+		a.s.audit(ctx, userID, auditStepUp, sess.GetSessionId(), map[string]any{"source": req.Peer().Addr, "idp": idp.name})
+		return connect.NewResponse(&apiv1.CompleteOidcLoginResponse{Session: signed}), nil
+	}
+	id, err := ids.New(ids.Session, now)
+	if err != nil {
+		return nil, err
+	}
+	signed, err := a.issue(&signv1.Session{Version: 1, SessionId: id, UserId: userID, DeviceId: d.id, OsUser: d.osUser,
+		IssuerNodeId: a.s.cfg.NodeID, IssuedMs: now.UnixMilli(), ExpiresMs: now.Add(SessionLifetime).UnixMilli(),
+		Auth: factor, StepUpUntilMs: now.Add(StepUpLifetime).UnixMilli(), StepUpAuth: factor})
+	if err != nil {
+		return nil, err
+	}
+	a.s.metrics.logins.WithLabelValues("ok").Inc()
+	a.s.log.Info("login", "user", userID, "device", d.id, "session", id, "idp", idp.name)
+	a.s.audit(ctx, userID, auditLogin, id, map[string]any{"device": d.id, "os_user": d.osUser, "source": req.Peer().Addr,
+		"factors": factor})
+	return connect.NewResponse(&apiv1.CompleteOidcLoginResponse{Session: signed}), nil
+}
+
+func truncate(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+// oauthError is the error code of the IdP (RFC 6749 5.2), or a short text.
+func oauthError(err error) string {
+	var re *oauth2.RetrieveError
+	if errors.As(err, &re) && re.ErrorCode != "" {
+		return textsafe.Clean(truncate(re.ErrorCode+" "+re.ErrorDescription, 200))
+	}
+	return truncate(err.Error(), 200)
+}
+
+// pollDevice asks the token endpoint once for the token of a device grant (RFC 8628 3.4). pending: the user did
+// not confirm yet.
+func pollDevice(ctx context.Context, h *http.Client, cfg *oauth2.Config, deviceCode, verifier string) (*oauth2.Token, bool, error) {
+	v := url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:device_code"}, "device_code": {deviceCode},
+		"code_verifier": {verifier}}
+	if cfg.ClientSecret == "" {
+		v.Set("client_id", cfg.ClientID)
+	}
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.Endpoint.TokenURL, strings.NewReader(v.Encode()))
+	if err != nil {
+		return nil, false, err
+	}
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Accept", "application/json")
+	if cfg.ClientSecret != "" {
+		r.SetBasicAuth(url.QueryEscape(cfg.ClientID), url.QueryEscape(cfg.ClientSecret))
+	}
+	resp, err := h.Do(r)
+	if err != nil {
+		return nil, false, errors.New("the token endpoint is not available")
+	}
+	defer resp.Body.Close()
+	var t struct {
+		AccessToken  string `json:"access_token"`
+		TokenType    string `json:"token_type"`
+		RefreshToken string `json:"refresh_token"`
+		ExpiresIn    int64  `json:"expires_in"`
+		IDToken      string `json:"id_token"`
+		Error        string `json:"error"`
+		Description  string `json:"error_description"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxOidcAnswer)).Decode(&t); err != nil {
+		return nil, false, fmt.Errorf("the answer of the token endpoint (HTTP %d)", resp.StatusCode)
+	}
+	switch {
+	case resp.StatusCode == http.StatusOK && t.AccessToken != "":
+		tok := &oauth2.Token{AccessToken: t.AccessToken, TokenType: t.TokenType, RefreshToken: t.RefreshToken}
+		if t.ExpiresIn > 0 {
+			tok.Expiry = time.Now().Add(time.Duration(t.ExpiresIn) * time.Second)
+		}
+		return tok.WithExtra(map[string]any{"id_token": t.IDToken}), false, nil
+	case t.Error == "authorization_pending" || t.Error == "slow_down":
+		return nil, true, nil
+	case t.Error != "":
+		return nil, false, errors.New(textsafe.Clean(truncate(t.Error+" "+t.Description, 200)))
+	}
+	return nil, false, fmt.Errorf("the answer of the token endpoint (HTTP %d)", resp.StatusCode)
+}
+
+// ListIdps returns the IdPs without the secrets (plan 32).
+func (a *adminService) ListIdps(ctx context.Context, _ *connect.Request[apiv1.ListIdpsRequest]) (*connect.Response[apiv1.ListIdpsResponse], error) {
+	s := a.s
+	if _, err := s.caller(ctx, readRoles); err != nil {
+		return nil, err
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT i.id, i.name, i.issuer, i.key_claim, i.login_claim, i.coupling,
+			i.insecure_http, (SELECT count(*) FROM users u WHERE u.idp_id = i.id)
+		FROM idps i WHERE i.network_id = ? ORDER BY i.name`, n.id)
+	if err != nil {
+		return nil, err
+	}
+	resp := &apiv1.ListIdpsResponse{}
+	for rows.Next() {
+		i := &apiv1.Idp{}
+		if err := rows.Scan(&i.Id, &i.Name, &i.Issuer, &i.KeyClaim, &i.LoginClaim, &i.Coupling, &i.InsecureHttp, &i.Users); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		resp.Idps = append(resp.Idps, i)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, i := range resp.Idps {
+		rows, err := s.cfg.State.QueryContext(ctx, `SELECT kind, client_id, auth, secret FROM idp_clients WHERE idp_id = ?
+			ORDER BY kind`, i.GetId())
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			c := &apiv1.IdpClientInfo{}
+			if err := rows.Scan(&c.Kind, &c.ClientId, &c.Auth, &c.SealedSecret); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			c.HasSecret = len(c.SealedSecret) > 0
+			i.Clients = append(i.Clients, c)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return connect.NewResponse(resp), nil
+}

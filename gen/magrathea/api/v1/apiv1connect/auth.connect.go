@@ -55,6 +55,12 @@ const (
 	// AuthServiceListOwnCredentialsProcedure is the fully-qualified name of the AuthService's
 	// ListOwnCredentials RPC.
 	AuthServiceListOwnCredentialsProcedure = "/magrathea.api.v1.AuthService/ListOwnCredentials"
+	// AuthServiceBeginOidcLoginProcedure is the fully-qualified name of the AuthService's
+	// BeginOidcLogin RPC.
+	AuthServiceBeginOidcLoginProcedure = "/magrathea.api.v1.AuthService/BeginOidcLogin"
+	// AuthServiceCompleteOidcLoginProcedure is the fully-qualified name of the AuthService's
+	// CompleteOidcLogin RPC.
+	AuthServiceCompleteOidcLoginProcedure = "/magrathea.api.v1.AuthService/CompleteOidcLogin"
 )
 
 // AuthServiceClient is a client for the magrathea.api.v1.AuthService service.
@@ -74,6 +80,11 @@ type AuthServiceClient interface {
 	BeginWebAuthn(context.Context, *connect.Request[v1.BeginWebAuthnRequest]) (*connect.Response[v1.BeginWebAuthnResponse], error)
 	// The credentials of the own user without the secrets: the passkeys with their names (plans/29).
 	ListOwnCredentials(context.Context, *connect.Request[v1.ListOwnCredentialsRequest]) (*connect.Response[v1.ListOwnCredentialsResponse], error)
+	// The login with OIDC (release 0.21, plan 32 §3): only on a credential node (question 211). Begin gives the
+	// authorization URL (the loopback redirect of the frontend) or the user code of the device grant, and a challenge
+	// that the node signed; Complete gives the session (or, for a step-up, the session with a new step-up time).
+	BeginOidcLogin(context.Context, *connect.Request[v1.BeginOidcLoginRequest]) (*connect.Response[v1.BeginOidcLoginResponse], error)
+	CompleteOidcLogin(context.Context, *connect.Request[v1.CompleteOidcLoginRequest]) (*connect.Response[v1.CompleteOidcLoginResponse], error)
 }
 
 // NewAuthServiceClient constructs a client for the magrathea.api.v1.AuthService service. By
@@ -135,6 +146,18 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(authServiceMethods.ByName("ListOwnCredentials")),
 			connect.WithClientOptions(opts...),
 		),
+		beginOidcLogin: connect.NewClient[v1.BeginOidcLoginRequest, v1.BeginOidcLoginResponse](
+			httpClient,
+			baseURL+AuthServiceBeginOidcLoginProcedure,
+			connect.WithSchema(authServiceMethods.ByName("BeginOidcLogin")),
+			connect.WithClientOptions(opts...),
+		),
+		completeOidcLogin: connect.NewClient[v1.CompleteOidcLoginRequest, v1.CompleteOidcLoginResponse](
+			httpClient,
+			baseURL+AuthServiceCompleteOidcLoginProcedure,
+			connect.WithSchema(authServiceMethods.ByName("CompleteOidcLogin")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -148,6 +171,8 @@ type authServiceClient struct {
 	whoAmI             *connect.Client[v1.WhoAmIRequest, v1.WhoAmIResponse]
 	beginWebAuthn      *connect.Client[v1.BeginWebAuthnRequest, v1.BeginWebAuthnResponse]
 	listOwnCredentials *connect.Client[v1.ListOwnCredentialsRequest, v1.ListOwnCredentialsResponse]
+	beginOidcLogin     *connect.Client[v1.BeginOidcLoginRequest, v1.BeginOidcLoginResponse]
+	completeOidcLogin  *connect.Client[v1.CompleteOidcLoginRequest, v1.CompleteOidcLoginResponse]
 }
 
 // GetCredentialKey calls magrathea.api.v1.AuthService.GetCredentialKey.
@@ -190,6 +215,16 @@ func (c *authServiceClient) ListOwnCredentials(ctx context.Context, req *connect
 	return c.listOwnCredentials.CallUnary(ctx, req)
 }
 
+// BeginOidcLogin calls magrathea.api.v1.AuthService.BeginOidcLogin.
+func (c *authServiceClient) BeginOidcLogin(ctx context.Context, req *connect.Request[v1.BeginOidcLoginRequest]) (*connect.Response[v1.BeginOidcLoginResponse], error) {
+	return c.beginOidcLogin.CallUnary(ctx, req)
+}
+
+// CompleteOidcLogin calls magrathea.api.v1.AuthService.CompleteOidcLogin.
+func (c *authServiceClient) CompleteOidcLogin(ctx context.Context, req *connect.Request[v1.CompleteOidcLoginRequest]) (*connect.Response[v1.CompleteOidcLoginResponse], error) {
+	return c.completeOidcLogin.CallUnary(ctx, req)
+}
+
 // AuthServiceHandler is an implementation of the magrathea.api.v1.AuthService service.
 type AuthServiceHandler interface {
 	// The public credential key (X25519): the client encrypts its credential records to it (plans/16).
@@ -207,6 +242,11 @@ type AuthServiceHandler interface {
 	BeginWebAuthn(context.Context, *connect.Request[v1.BeginWebAuthnRequest]) (*connect.Response[v1.BeginWebAuthnResponse], error)
 	// The credentials of the own user without the secrets: the passkeys with their names (plans/29).
 	ListOwnCredentials(context.Context, *connect.Request[v1.ListOwnCredentialsRequest]) (*connect.Response[v1.ListOwnCredentialsResponse], error)
+	// The login with OIDC (release 0.21, plan 32 §3): only on a credential node (question 211). Begin gives the
+	// authorization URL (the loopback redirect of the frontend) or the user code of the device grant, and a challenge
+	// that the node signed; Complete gives the session (or, for a step-up, the session with a new step-up time).
+	BeginOidcLogin(context.Context, *connect.Request[v1.BeginOidcLoginRequest]) (*connect.Response[v1.BeginOidcLoginResponse], error)
+	CompleteOidcLogin(context.Context, *connect.Request[v1.CompleteOidcLoginRequest]) (*connect.Response[v1.CompleteOidcLoginResponse], error)
 }
 
 // NewAuthServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -264,6 +304,18 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(authServiceMethods.ByName("ListOwnCredentials")),
 		connect.WithHandlerOptions(opts...),
 	)
+	authServiceBeginOidcLoginHandler := connect.NewUnaryHandler(
+		AuthServiceBeginOidcLoginProcedure,
+		svc.BeginOidcLogin,
+		connect.WithSchema(authServiceMethods.ByName("BeginOidcLogin")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceCompleteOidcLoginHandler := connect.NewUnaryHandler(
+		AuthServiceCompleteOidcLoginProcedure,
+		svc.CompleteOidcLogin,
+		connect.WithSchema(authServiceMethods.ByName("CompleteOidcLogin")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.AuthService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AuthServiceGetCredentialKeyProcedure:
@@ -282,6 +334,10 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 			authServiceBeginWebAuthnHandler.ServeHTTP(w, r)
 		case AuthServiceListOwnCredentialsProcedure:
 			authServiceListOwnCredentialsHandler.ServeHTTP(w, r)
+		case AuthServiceBeginOidcLoginProcedure:
+			authServiceBeginOidcLoginHandler.ServeHTTP(w, r)
+		case AuthServiceCompleteOidcLoginProcedure:
+			authServiceCompleteOidcLoginHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -321,4 +377,12 @@ func (UnimplementedAuthServiceHandler) BeginWebAuthn(context.Context, *connect.R
 
 func (UnimplementedAuthServiceHandler) ListOwnCredentials(context.Context, *connect.Request[v1.ListOwnCredentialsRequest]) (*connect.Response[v1.ListOwnCredentialsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AuthService.ListOwnCredentials is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) BeginOidcLogin(context.Context, *connect.Request[v1.BeginOidcLoginRequest]) (*connect.Response[v1.BeginOidcLoginResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AuthService.BeginOidcLogin is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) CompleteOidcLogin(context.Context, *connect.Request[v1.CompleteOidcLoginRequest]) (*connect.Response[v1.CompleteOidcLoginResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AuthService.CompleteOidcLogin is not implemented"))
 }

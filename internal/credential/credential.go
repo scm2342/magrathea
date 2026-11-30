@@ -191,3 +191,22 @@ func Open(pub, priv *[32]byte, data []byte, userID, credentialID string) (*raftv
 	}
 	return s, nil
 }
+
+// SealBytes encrypts data to the credential key (anonymous sealed box), for data that is not a credential record
+// (the secret part of an OIDC challenge, plan 32).
+func SealBytes(pub *[32]byte, data []byte) ([]byte, error) {
+	return box.SealAnonymous(nil, data, pub, rand.Reader)
+}
+
+// OpenBytes decrypts the data of SealBytes.
+func OpenBytes(pub, priv *[32]byte, data []byte) ([]byte, error) {
+	b, ok := box.OpenAnonymous(nil, data, pub, priv)
+	if !ok {
+		return nil, ErrRecord
+	}
+	return b, nil
+}
+
+// IdpSecretUser is the user ID of the sealed secret of an OIDC client (CredentialSecret; credential_id is the
+// kind of the client).
+func IdpSecretUser(idpID string) string { return "idp:" + idpID }

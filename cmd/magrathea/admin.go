@@ -94,6 +94,16 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   user remove <login>                 remove the user (high; release 0.17): its devices and open tokens are revoked,
                                       its credentials deleted; the login is free again. Refused while the policy
                                       names user:<login>
+  user idp <login> [<idp> <key>]      the account of the user at the IdP: the value of its key claim (for example
+                                      sub); without <idp>: no account (critical; release 0.21, plan 32)
+  idp list                            the OIDC identity providers
+  idp show <name>                     its settings and clients, and the redirect URI to register at the IdP
+  idp put -name <name> [-issuer <https URL>] [-key-claim sub] [-login-claim preferred_username]
+          [-coupling account|session|login-only] [-browser-client <ID>] [-device-client <ID>] [-web-client <ID>]
+          [-browser-secret-file <file>] [-device-secret-file <file>] [-web-secret-file <file>] [-insecure-http]
+                                      add or change an IdP (critical); the secrets are sealed to the credential
+                                      key; the client flags give all clients (without them, the clients stay)
+  idp remove <name>                   only without users (critical)
   device list                         pending and quarantined devices first; the server nodes last; "online via
                                       <node>" or "seen 3h ago" (release 0.19; a user without a role: the own
                                       devices)
@@ -240,6 +250,11 @@ func adminLeaves() []adminLeaf {
 		{path: "user disable", setup: adminUserRoles},
 		{path: "user enable", setup: adminUserRoles},
 		{path: "user remove", setup: adminUserRoles},
+		{path: "user idp", setup: adminUserIdp},
+		{path: "idp list", setup: idpAdmin},
+		{path: "idp show", setup: idpAdmin},
+		{path: "idp put", setup: idpAdmin, values: map[string][]string{"coupling": {"account", "session", "login-only"}}},
+		{path: "idp remove", setup: idpAdmin},
 		{path: "device list", setup: adminDeviceList},
 		{path: "device approve", setup: adminDeviceApprove},
 		{path: "device suspend", setup: adminDeviceApprove},

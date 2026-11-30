@@ -147,6 +147,8 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 			return nil, false, err
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetDebugAllowed{SetDebugAllowed: &raftv1.SetDebugAllowed{Allowed: on}}})
+	case *raftv1.Operation_PutIdp, *raftv1.Operation_RemoveIdp, *raftv1.Operation_SetUserIdp:
+		return c.idpInverse(ctx, op)
 	case *raftv1.Operation_SetPresence:
 		on, err := PresenceOn(ctx, q, c.net.id)
 		if err != nil {

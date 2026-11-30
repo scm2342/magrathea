@@ -11,9 +11,11 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/signal"
 	"os/user"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -137,6 +139,45 @@ func saveSession(c *admin.Client) error {
 	return generation.WriteFileAtomic(f, b, 0o600)
 }
 
+// oidcLogin is `magrathea login -idp` (release 0.21, plan 32 §11.1): the loopback flow (a listener on 127.0.0.1
+// gets the redirect of the browser) or the device grant.
+func oidcLogin(c *admin.Client, idp string, stepUp, device, noBrowser bool, stdout, stderr io.Writer) int {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	ctx, stop := context.WithTimeout(ctx, 11*time.Minute)
+	defer stop()
+	if !stepUp {
+		c.Session = nil
+	}
+	o := admin.OidcOptions{Idp: idp, StepUp: stepUp, Device: device,
+		Open: func(u string) error {
+			fmt.Fprintf(stdout, "Log in at the IdP %s in the browser:\n  %s\n", idp, u)
+			if !noBrowser {
+				if err := openBrowser(u); err != nil {
+					fmt.Fprintf(stderr, "magrathea login: open the link in your browser (%v)\n", err)
+				}
+			}
+			return nil
+		},
+		Show: func(code, uri, complete string) {
+			fmt.Fprintf(stdout, "On a device with a browser, open %s and type the code %s", uri, code)
+			if complete != "" {
+				fmt.Fprintf(stdout, "\n  (or open %s)", complete)
+			}
+			fmt.Fprintln(stdout, "\nCompare the code with the code at the IdP. Waiting...")
+		}}
+	if err := c.LoginOidc(ctx, o); err != nil {
+		fmt.Fprintf(stderr, "magrathea login: %v\n", err)
+		return 1
+	}
+	if err := saveSession(c); err != nil {
+		fmt.Fprintf(stderr, "magrathea login: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(stdout, "Logged in.")
+	return 0
+}
+
 // printTOTP shows the TOTP account for the authenticator app: in a terminal (tty) also as a QR code; a script or a
 // test reads the link and the secret.
 func printTOTP(w io.Writer, uri, secret string, tty bool) {
@@ -236,7 +277,9 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 	stepUp := fs.Bool("step-up", false, "renew the step-up of the current session")
 	secretOut := fs.String("totp-secret-out", "", "credential: also write the TOTP secret to this `file` (automation)")
 	webauthn := fs.Bool("webauthn", false, "log in with a passkey: in the browser, through the local web GUI (magrathea gui)")
-	noBrowser := fs.Bool("no-browser", false, "with -webauthn: only print the link; do not open the browser")
+	noBrowser := fs.Bool("no-browser", false, "with -webauthn or -idp: only print the link; do not open the browser")
+	idp := fs.String("idp", "", "log in with this OIDC identity `provider` (magrathea admin idp list; with -step-up: a step-up)")
+	device := fs.Bool("device", false, "with -idp: the device grant (type a code on another device) instead of the browser")
 	return func() int {
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea %s: %v\n", cmd, err)
@@ -266,6 +309,9 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 			} else {
 				fmt.Fprintln(stdout, "No session: magrathea login")
 			}
+			if idps := who.GetIdps(); len(idps) > 0 {
+				fmt.Fprintf(stdout, "Identity providers: %s (magrathea login -idp <name>)\n", strings.Join(idps, ", "))
+			}
 			return 0
 		case "logout":
 			if err := c.Logout(ctx); err != nil {
@@ -279,6 +325,9 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 		case "login":
 			if *webauthn {
 				return webauthnLogin(c, *noBrowser, stdout, stderr)
+			}
+			if *idp != "" {
+				return oidcLogin(c, *idp, *stepUp, *device, *noBrowser, stdout, stderr)
 			}
 			password, err := fromFileOr(p, *passFile, "Password")
 			if err != nil {

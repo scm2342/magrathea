@@ -826,24 +826,34 @@ each new operation and command behind the feature gate (plan 23):
   JSON) and `idp_clients` (the IdP, the kind `browser`, `device` or `web`, the client ID, the authentication
   `none`, `secret` or `private_key_jwt`, and the secret sealed to the credential key). The users get the columns
   `idp_id` and `idp_key` (unique for each IdP); `users.kind` has `oidc` already.
-- **The operations**: `PutIdp` and `RemoveIdp` (risk critical: a new way to log in; `RemoveIdp` only without users of
-  the IdP). The frontend seals the client secret to the public credential key (`GetCredentialKey`), as the
-  credentials of the users (ADR-0050): the secret is never in plain text in a change set, a review or the audit log.
+- **The operations** (59 to 61, behind the gate): `PutIdp` and `RemoveIdp` (risk critical: a new way to log in;
+  `RemoveIdp` only without users of the IdP; the issuer of an IdP with users does not change), and `SetUserIdp`
+  (critical: the account of an IdP for a user, unique for each IdP; for a user with a role only an owner, as
+  `SetUserRoles`; `RemoveUser` frees the account). The roles: owner or admin. The frontend seals the client secret
+  to the public credential key (`GetCredentialKey`), as the credentials of the users (ADR-0050): the secret is
+  never in plain text in a change set, a review or the audit log. The client auth is `none` or `secret` in this
+  release; `private_key_jwt` is later.
 - **Discovery and keys**: a credential node fetches the discovery document and the JWKS of the issuer (HTTPS, the web
   PKI) when it needs them and keeps them in memory (at most 1 hour; again at an unknown `kid`). They are not in the
   state: the state machine never verifies an ID token.
 - **The login** (new RPCs of the auth service, only on credential nodes, question 211): `BeginOidcLogin` (the IdP,
   the flow `loopback` with the port of the frontend, or `device`) gives the authorization URL or the user code of the
-  device grant; `CompleteOidcLogin` (the `state` and the code, or a poll of the device grant) gives the session. The
-  node keeps `state`, `nonce` and the PKCE verifier in memory for 10 minutes, bound to the device key and the
-  operating-system user of the request (ADR-0027); PKCE (S256) in each flow, also in the device request (spike
+  device grant, and a challenge; `CompleteOidcLogin` (the challenge, the `state` and the code, or a poll of the
+  device grant) gives the session. The node seals `state`, `nonce`, the PKCE verifier and the device code to the
+  credential key in the challenge, and signs it (purpose `oidc`; as the passkey challenges): each credential node
+  accepts it for 10 minutes, also after a failover of the frontend; the frontend can not read the secret part. The
+  challenge is bound to the device key and the operating-system user of the request (ADR-0027); a node completes a
+  login only once (the state in memory until its end). PKCE (S256) in each flow, also in the device request (spike
   S7-3). The node checks the ID token (`iss`, `aud`, `azp`, `nonce`, the signature, `exp`) and finds the user by
   (`idp_id`, the key claim): only a user that exists and is active; the first login that makes a user is step (b).
+  The redirect URI is `http://127.0.0.1:<port>/oidc/callback`; the frontend completes the login in the handler of
+  the redirect and shows the result in the browser. `WhoAmI` gives the names of the IdPs.
 - **The session**: as a password login, with the method `oidc:<idp>`; a step-up is a new OIDC login with `max_age=0`
   (`auth_time` must be newer than the request). The roles come only from Magrathea (plan 32 §7.4).
 - **The frontends**: `magrathea login -idp <name>` (the loopback flow: the CLI listens on `127.0.0.1` on a random port
   and opens the URL, or prints it with `-no-browser`; `-device` for the device grant); the TUI and the local web GUI
-  offer the same; MCP over stdio uses the session of the CLI. `magrathea admin idp put|list|remove` and the GUI
-  (Advanced) configure the IdPs; `admin idp show <name>` prints the redirect URI to register at the IdP.
+  offer the same; MCP over stdio uses the session of the CLI. `magrathea admin idp put|list|show|remove`,
+  `magrathea admin user idp <login> [<idp> <key>]` and the GUI (Advanced) configure the IdPs and the accounts;
+  `admin idp show <name>` prints the redirect URI to register at the IdP.
 - **Libraries**: `github.com/coreos/go-oidc/v3` (the ID token and the discovery) and `golang.org/x/oauth2` (the code
   exchange, PKCE, the device grant; already a dependency): pure Go (ADR-0004).

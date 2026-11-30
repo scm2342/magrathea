@@ -144,6 +144,12 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setEntitlements(ctx, o.SetEntitlements)
 	case *raftv1.Operation_SetPresence:
 		return c.setPresence(ctx, o.SetPresence)
+	case *raftv1.Operation_PutIdp:
+		return c.putIdp(ctx, o.PutIdp)
+	case *raftv1.Operation_RemoveIdp:
+		return c.removeIdp(ctx, o.RemoveIdp)
+	case *raftv1.Operation_SetUserIdp:
+		return c.setUserIdp(ctx, o.SetUserIdp)
 	case *raftv1.Operation_SetBackupRecipients:
 		return c.setBackupRecipients(ctx, o.SetBackupRecipients)
 	case *raftv1.Operation_RequestNodeKeys:

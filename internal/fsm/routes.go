@@ -303,6 +303,27 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 			out = append(out, "the device feature "+v.EnableDeviceFeature.GetFeature()+" is enabled at once, without "+
 				"the quota and the grace period: the devices without it get no new certificate and drop out "+
 				"(magrathea admin features list shows them; question 174)")
+		case *raftv1.Operation_PutIdp:
+			o := v.PutIdp
+			out = append(out, "the IdP "+o.GetName()+" ("+o.GetIssuer()+"): its linked accounts can log in as their "+
+				"users; the credential nodes trust the keys of the issuer (plan 32)")
+			if o.GetInsecureHttp() {
+				out = append(out, "the IdP "+o.GetName()+" uses plain HTTP: an attacker on the path can log in as each "+
+					"linked user; only for tests")
+			}
+			for _, cl := range o.GetClients() {
+				if cl.GetAuth() == "none" && cl.GetKind() == "web" {
+					out = append(out, "the web client of the IdP "+o.GetName()+" is public (no secret)")
+				}
+			}
+		case *raftv1.Operation_SetUserIdp:
+			if o := v.SetUserIdp; o.GetIdpId() != "" {
+				idp, login := o.GetIdpId(), o.GetUserId()
+				_ = c.tx.QueryRowContext(ctx, `SELECT name FROM idps WHERE id = ?`, idp).Scan(&idp)
+				_ = c.tx.QueryRowContext(ctx, `SELECT login FROM users WHERE id = ?`, login).Scan(&login)
+				out = append(out, fmt.Sprintf("the account %q of the IdP %s can log in as the user %s, with the roles of "+
+					"the user", o.GetIdpKey(), idp, login))
+			}
 		case *raftv1.Operation_SetBackupRecipients:
 			out = append(out, "the backups of the state are encrypted to these recipients: each holder of a recipient key "+
 				"can read the whole state (the users, the credentials, the policy); keep the keys offline (ADR-0046)")

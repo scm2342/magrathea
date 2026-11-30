@@ -16,11 +16,11 @@ import (
 )
 
 // NodePurposes are the purposes of the node key: its commands and seals, the join descriptors and requests, the
-// sessions, the freshness statements, the attestations, the passkey challenges, the revocations without quorum,
-// the manifests and the entitlements (for a voter without a vote key, ADR-0048, ADR-0052).
+// sessions, the freshness statements, the attestations, the passkey and OIDC challenges, the revocations without
+// quorum, the manifests and the entitlements (for a voter without a vote key, ADR-0048, ADR-0052).
 var NodePurposes = []sign.Purpose{sign.PurposeRaftCommand, sign.PurposeRaftEnvelope, sign.PurposeDescriptor,
 	sign.PurposeSession, sign.PurposeFreshness, sign.PurposeAttestation, sign.PurposeWebAuthn, sign.PurposeNodeJoin,
-	sign.PurposeRevokeLocal, sign.PurposeManifest, sign.PurposeNodeKeys, sign.PurposeEntitlement}
+	sign.PurposeRevokeLocal, sign.PurposeManifest, sign.PurposeNodeKeys, sign.PurposeEntitlement, sign.PurposeOidc}
 
 // VotePurposes are the purposes of the vote key (ADR-0048): the manifests, the proof of a new vote key, and the
 // entitlements (ADR-0052).

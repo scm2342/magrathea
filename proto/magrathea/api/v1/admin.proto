@@ -47,6 +47,34 @@ service AdminService {
   // The node signs a join descriptor for a token that exists in the state (plans/03, plans/16). The caller made the
   // token value; only its hash is in the state. The value is not stored and not logged.
   rpc MakeJoinDescriptor(MakeJoinDescriptorRequest) returns (MakeJoinDescriptorResponse);
+  // The OIDC identity providers (release 0.21, plan 32) without the secrets of the clients.
+  rpc ListIdps(ListIdpsRequest) returns (ListIdpsResponse);
+}
+
+message Idp {
+  string id = 1;
+  string name = 2;
+  string issuer = 3;
+  string key_claim = 4;
+  string login_claim = 5;
+  string coupling = 6;
+  bool insecure_http = 7;
+  repeated IdpClientInfo clients = 8; // sorted by kind
+  uint32 users = 9; // the users with an account of this IdP
+}
+
+message IdpClientInfo {
+  string kind = 1;
+  string client_id = 2;
+  string auth = 3;
+  bool has_secret = 4;
+  bytes sealed_secret = 5; // to keep the secret in a new PutIdp (the frontend can not open it)
+}
+
+message ListIdpsRequest {}
+
+message ListIdpsResponse {
+  repeated Idp idps = 1;
 }
 
 message Profile {

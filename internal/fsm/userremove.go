@@ -73,6 +73,7 @@ func (c *changeSet) removeUser(ctx context.Context, o *raftv1.RemoveUser) error 
 			return err
 		}
 	}
-	return c.exec(ctx, `UPDATE users SET state = 'disabled', deleted_ms = ?, removed_login = login, login = id WHERE id = ?`,
+	return c.exec(ctx, `UPDATE users SET state = 'disabled', deleted_ms = ?, removed_login = login, login = id,
+		idp_id = NULL, idp_key = NULL WHERE id = ?`,
 		c.now, id)
 }

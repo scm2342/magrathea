@@ -47,6 +47,7 @@ const (
 	PurposeNodeJoin     Purpose = "node-join"          // the request of a new server node (plans/23)
 	PurposeRevokeLocal  Purpose = "revoke-local"       // a revocation without quorum (plans/07)
 	PurposeWebAuthn     Purpose = "webauthn"           // the challenge of a passkey ceremony, signed by a node (plans/29)
+	PurposeOidc         Purpose = "oidc"               // the challenge of an OIDC login, signed by a node (plan 32)
 	PurposeAttestation  Purpose = "state-attestation"  // the state hash of a checkpoint (ADR-0042)
 )
 
