@@ -22,6 +22,9 @@ const CallbackPath = "/oidc/callback"
 // Options are the options of a flow.
 type Options struct {
 	Device bool // the device grant; else the loopback flow
+	// Web: the redirect URI of the edge (release 0.22): Open gets the link (for a browser on any device), and the
+	// frontend asks the node until the browser came back.
+	Web bool
 	// Open opens the authorization URL in a browser (the loopback flow); it can only print it.
 	Open func(url string) error
 	// Show shows the user code of the device grant.
@@ -32,8 +35,8 @@ type Options struct {
 	Redirect  string
 }
 
-// Begin asks the node for the login: port is the port of the loopback listener (0: the device grant).
-type Begin func(ctx context.Context, port uint32) (*apiv1.BeginOidcLoginResponse, error)
+// Begin asks the node for the login with the flow (loopback, device or web); port is the port of the loopback listener.
+type Begin func(ctx context.Context, flow string, port uint32) (*apiv1.BeginOidcLoginResponse, error)
 
 // Complete gives the node the redirect (state, code, error), or asks for the device grant (all empty). pending: the
 // user did not confirm the code yet.
@@ -41,12 +44,18 @@ type Complete func(ctx context.Context, challenge *apiv1.BeginOidcLoginResponse,
 
 // Run runs the flow.
 func Run(ctx context.Context, o Options, begin Begin, complete Complete) error {
-	if o.Device {
-		b, err := begin(ctx, 0)
+	if o.Device || o.Web {
+		flow := map[bool]string{true: "web", false: "device"}[o.Web]
+		b, err := begin(ctx, flow, 0)
 		if err != nil {
 			return err
 		}
-		if o.Show != nil {
+		if o.Web && o.Open != nil {
+			if err := o.Open(b.GetAuthorizationUrl()); err != nil {
+				return err
+			}
+		}
+		if o.Device && o.Show != nil {
 			o.Show(b.GetUserCode(), b.GetVerificationUri(), b.GetVerificationUriComplete())
 		}
 		interval := time.Duration(max(b.GetIntervalMs(), 1000)) * time.Millisecond
@@ -70,7 +79,7 @@ func Run(ctx context.Context, o Options, begin Begin, complete Complete) error {
 		return err
 	}
 	defer l.Close()
-	b, err := begin(ctx, uint32(l.Addr().(*net.TCPAddr).Port))
+	b, err := begin(ctx, "loopback", uint32(l.Addr().(*net.TCPAddr).Port))
 	if err != nil {
 		return err
 	}

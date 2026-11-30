@@ -141,7 +141,7 @@ func saveSession(c *admin.Client) error {
 
 // oidcLogin is `magrathea login -idp` (release 0.21, plan 32 §11.1): the loopback flow (a listener on 127.0.0.1
 // gets the redirect of the browser) or the device grant.
-func oidcLogin(c *admin.Client, idp string, stepUp, device, noBrowser bool, stdout, stderr io.Writer) int {
+func oidcLogin(c *admin.Client, idp string, stepUp, device, web, noBrowser bool, stdout, stderr io.Writer) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	ctx, stop := context.WithTimeout(ctx, 11*time.Minute)
@@ -149,13 +149,16 @@ func oidcLogin(c *admin.Client, idp string, stepUp, device, noBrowser bool, stdo
 	if !stepUp {
 		c.Session = nil
 	}
-	o := admin.OidcOptions{Idp: idp, StepUp: stepUp, Device: device,
+	o := admin.OidcOptions{Idp: idp, StepUp: stepUp, Device: device, Web: web,
 		Open: func(u string) error {
 			fmt.Fprintf(stdout, "Log in at the IdP %s in the browser:\n  %s\n", idp, u)
-			if !noBrowser {
+			if !noBrowser && !web {
 				if err := openBrowser(u); err != nil {
 					fmt.Fprintf(stderr, "magrathea login: open the link in your browser (%v)\n", err)
 				}
+			}
+			if web {
+				fmt.Fprintln(stdout, "Open the link on any device; this command waits until you logged in.")
 			}
 			return nil
 		},
@@ -280,6 +283,7 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 	noBrowser := fs.Bool("no-browser", false, "with -webauthn or -idp: only print the link; do not open the browser")
 	idp := fs.String("idp", "", "log in with this OIDC identity `provider` (magrathea admin idp list; with -step-up: a step-up)")
 	device := fs.Bool("device", false, "with -idp: the device grant (type a code on another device) instead of the browser")
+	web := fs.Bool("web", false, "with -idp: a link for a browser on any device, through the edge (release 0.22)")
 	return func() int {
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea %s: %v\n", cmd, err)
@@ -334,7 +338,7 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 				return webauthnLogin(c, *noBrowser, stdout, stderr)
 			}
 			if *idp != "" {
-				return oidcLogin(c, *idp, *stepUp, *device, *noBrowser, stdout, stderr)
+				return oidcLogin(c, *idp, *stepUp, *device, *web, *noBrowser, stdout, stderr)
 			}
 			password, err := fromFileOr(p, *passFile, "Password")
 			if err != nil {

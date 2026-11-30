@@ -8,8 +8,10 @@ import (
 	"errors"
 	"net/url"
 	"regexp"
+	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 var edgeNetworkPath = regexp.MustCompile(`/n/[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -67,4 +69,110 @@ func (c *changeSet) edgeInverse(ctx context.Context, o *raftv1.SetEdgeAttachment
 		return nil, false, err
 	}
 	return &raftv1.Operation{Op: &raftv1.Operation_SetEdgeAttachment{SetEdgeAttachment: old}}, true, nil
+}
+
+// WebCodeLifetime is the time of a code of the flow web in the state.
+const WebCodeLifetime = 10 * time.Minute
+
+func applyRecordWebCode(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyCredentialSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	r := &raftv1.RecordWebCode{}
+	if err := proto.Unmarshal(a.env.GetPayload(), r); err != nil {
+		return reject("malformed RecordWebCode")
+	}
+	if err := a.fresh(r.GetTimeMs()); err != nil {
+		return err
+	}
+	if len(r.GetStateHash()) != 32 || len(r.GetSealedCode()) == 0 || len(r.GetSealedCode()) > 4096 {
+		return reject("RecordWebCode: the state hash or the code")
+	}
+	var one int
+	if err := a.tx.QueryRowContext(ctx, `SELECT 1 FROM idps WHERE id = ? AND network_id = ?`, r.GetIdpId(), net.id).
+		Scan(&one); err != nil {
+		return reject("RecordWebCode: no IdP %q", r.GetIdpId())
+	}
+	if _, err := a.tx.ExecContext(ctx, `DELETE FROM oidc_web_codes WHERE expires_ms < ?`, r.GetTimeMs()); err != nil {
+		return err
+	}
+	var n int
+	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM oidc_web_codes WHERE state_hash = ?`, r.GetStateHash()).
+		Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return reject("RecordWebCode: the state has a code already")
+	}
+	_, err = a.tx.ExecContext(ctx, `INSERT INTO oidc_web_codes VALUES (?, ?, ?, ?)`, r.GetStateHash(), r.GetIdpId(),
+		r.GetSealedCode(), r.GetTimeMs()+WebCodeLifetime.Milliseconds())
+	return err
+}
+
+func applyRecordLogout(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyCredentialSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	r := &raftv1.RecordLogout{}
+	if err := proto.Unmarshal(a.env.GetPayload(), r); err != nil {
+		return reject("malformed RecordLogout")
+	}
+	now := r.GetTimeMs()
+	if err := a.fresh(now); err != nil {
+		return err
+	}
+	if r.GetJti() == "" || len(r.GetJti()) > 256 || len(r.GetUserIds()) > 100 {
+		return reject("RecordLogout: the jti or the users")
+	}
+	var effect string
+	if err := a.tx.QueryRowContext(ctx, `SELECT logout_effect FROM idps WHERE id = ? AND network_id = ?`, r.GetIdpId(), net.id).
+		Scan(&effect); err != nil {
+		return reject("RecordLogout: no IdP %q", r.GetIdpId())
+	}
+	if _, err := a.tx.ExecContext(ctx, `DELETE FROM logout_tokens WHERE expires_ms < ?`, now); err != nil {
+		return err
+	}
+	if ok, err := existsTx(ctx, a, `SELECT 1 FROM logout_tokens WHERE idp_id = ? AND jti = ?`, r.GetIdpId(), r.GetJti()); err != nil {
+		return err
+	} else if ok {
+		return reject("RecordLogout: the logout token was used already")
+	}
+	// The jti is kept until its end, at most one day.
+	exp := min(max(r.GetExpiresMs(), now), now+24*time.Hour.Milliseconds())
+	if _, err := a.tx.ExecContext(ctx, `INSERT INTO logout_tokens VALUES (?, ?, ?)`, r.GetIdpId(), r.GetJti(), exp); err != nil {
+		return err
+	}
+	for _, u := range r.GetUserIds() {
+		if ok, err := existsTx(ctx, a, `SELECT 1 FROM users WHERE id = ? AND idp_id = ?`, u, r.GetIdpId()); err != nil {
+			return err
+		} else if !ok {
+			continue
+		}
+		if _, err := a.tx.ExecContext(ctx, `UPDATE users SET sessions_after_ms = ? WHERE id = ?`, now, u); err != nil {
+			return err
+		}
+		if effect == "devices" {
+			if err := lapseUser(ctx, a, u, "logout", now); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func existsTx(ctx context.Context, a *apply, q string, args ...any) (bool, error) {
+	var one int
+	err := a.tx.QueryRowContext(ctx, q, args...).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
 }

@@ -1,9 +1,9 @@
 # The edge (the public component)
 
-> Release 0.22, in development. This page describes the parts that exist now (steps a and b of plan 32 §12): the
-> edge process, its configuration, its public pages, and the attachment of a network. The OIDC redirect,
-> back-channel logout, the discovery by domain and the access requests follow in the next steps. Not tested outside
-> the unit tests yet.
+> Release 0.22, in development. This page describes the parts that exist now (steps a to c of plan 32 §12): the
+> edge process, its configuration, its public pages, the attachment of a network, the OIDC redirect through the
+> edge and back-channel logout. The discovery by domain and the access requests follow in the next steps. Not
+> tested outside the unit tests yet.
 
 The edge is the optional public part of the networks of an organization (plan 32 §4, ADR-0054): one small web server,
 `magrathea edge`. It serves the discovery document, the landing page of the join links, and later the HTTPS redirect
@@ -69,6 +69,18 @@ magrathea admin edge detach https://join.acme.org/n/prod
   with an IdP) each minute, and polls the requests. A node logs a failed publish and counts it
   (`magrathea_security_alerts_total{kind="edge_publish"}`).
 - The web GUI: Advanced, "The edge".
+
+## OIDC through the edge
+
+- **The flow `web`**: a login or an enrollment with a link for a browser on any device (`magrathea login -idp corp
+  -web`, `magrathea join -web`). It needs the client `web` of the IdP (`magrathea admin idp put … -web-client <ID>`)
+  with the redirect URI `https://<host>[<prefix>]/n/<network>/oidc/callback` (the first attachment of the network;
+  keep `paths.oidc_callback` at its default). The edge relays the redirect to a credential node, the node keeps the
+  code (sealed, 10 minutes) in the state, and the command on the device completes the login.
+- **Back-channel logout**: register `https://<host>[<prefix>]/n/<network>/oidc/backchannel-logout` at the IdP. The node
+  checks the logout token (the signature of the IdP of its issuer, the audience, the event, the time, the `jti` one
+  time only). The sessions of the user (the admin functions, MCP) end; with the logout effect `devices` (the coupling
+  `session`), the user lapses (`logout`) until a login. A token with only `sid` does nothing in this release.
 
 ## The endpoints
 

@@ -95,11 +95,14 @@ func (s *Server) verifySessionHeader(r *http.Request, d *device) (*signv1.Sessio
 	}
 	var revoked int
 	var state string
+	var after int64
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM session_revocations WHERE session_id = ?),
-		coalesce((SELECT state FROM users WHERE id = ?), '')`, sess.GetSessionId(), sess.GetUserId()).Scan(&revoked, &state); err != nil {
+		coalesce((SELECT state FROM users WHERE id = ?), ''), coalesce((SELECT sessions_after_ms FROM users WHERE id = ?), 0)`,
+		sess.GetSessionId(), sess.GetUserId(), sess.GetUserId()).Scan(&revoked, &state, &after); err != nil {
 		return nil, err
 	}
-	if revoked != 0 || state != "active" {
+	// A back-channel logout of the IdP ends the sessions before it (release 0.22, plan 32 §12.3).
+	if revoked != 0 || state != "active" || sess.GetIssuedMs() < after {
 		return nil, errors.New("the session is revoked or the user is not active")
 	}
 	return sess, nil

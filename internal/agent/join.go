@@ -543,11 +543,8 @@ func (a *Agent) enrollOidc(ctx context.Context, d *signv1.Descriptor, name, plat
 	}
 	var c apiv1connect.EnrollServiceClient
 	var out *apiv1.EnrollResponse
-	begin := func(ctx context.Context, port uint32) (*apiv1.BeginOidcLoginResponse, error) {
-		req := &apiv1.BeginOidcEnrollRequest{Body: body, Flow: "loopback", Port: port, Features: devfeature.Report()}
-		if port == 0 {
-			req.Flow = "device"
-		}
+	begin := func(ctx context.Context, flow string, port uint32) (*apiv1.BeginOidcLoginResponse, error) {
+		req := &apiv1.BeginOidcEnrollRequest{Body: body, Flow: flow, Port: port, Features: devfeature.Report()}
 		var lastErr error
 		for _, ep := range d.GetEndpoints() {
 			cl := apiv1connect.NewEnrollServiceClient(apiclient.New(d.GetPins(), nil, ""), ep)

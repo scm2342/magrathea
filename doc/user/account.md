@@ -37,6 +37,7 @@ magrathea login -idp corp              # opens the browser; the IdP asks for you
 magrathea login -idp corp -no-browser  # only prints the link
 magrathea login -idp corp -device      # a code to type in a browser on another device
 magrathea login -idp corp -step-up     # a step-up: the IdP asks for your credentials again
+magrathea login -idp corp -web         # a link for a browser on any device (with an edge, release 0.22)
 ```
 
 - The browser goes back to `http://127.0.0.1:<port>/oidc/callback`: the CLI listens there for the time of the login.

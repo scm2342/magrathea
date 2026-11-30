@@ -1,9 +1,11 @@
 package fsm
 
 import (
+	"bytes"
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
 )
 
 // TestEdgeAttachment (release 0.22, plan 32 §4.4): the URLs, the pin, the undo, the risk high.
@@ -11,7 +13,9 @@ func TestEdgeAttachment(t *testing.T) {
 	n := newAdminNet(t)
 	n.enableAll()
 	change := func(o ...any) []byte { return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true}) }
-	refused := func(o ...any) []byte { return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true, effects: make([]byte, 32)}) }
+	refused := func(o ...any) []byte {
+		return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true, effects: make([]byte, 32)})
+	}
 	for _, c := range []struct {
 		op   *raftv1.SetEdgeAttachment
 		want string
@@ -35,5 +39,40 @@ func TestEdgeAttachment(t *testing.T) {
 	mustApply(t, n.apply(change(&raftv1.SetEdgeAttachment{PublicUrl: op.PublicUrl, Remove: true})))
 	if c := count(t, n.db, "edge_attachments"); c != 0 {
 		t.Errorf("%d attachments", c)
+	}
+}
+
+// TestWebCodeAndLogout (release 0.22, plan 32 §12.3): a code of the flow web one time for each state; a logout token
+// one time; the sessions end; with the logout effect devices, the user lapses.
+func TestWebCodeAndLogout(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	change := func(o ...any) []byte { return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true}) }
+	idp := newID(t, ids.Idp, n.f.now)
+	mustApply(t, n.apply(change(&raftv1.PutIdp{Id: idp, Name: "corp", Issuer: "https://idp.example.com", KeyClaim: "sub",
+		LoginClaim: "preferred_username", Coupling: "session",
+		Clients: []*raftv1.IdpClient{{Kind: "web", ClientId: "mg", Auth: "none"}}})))
+	code := func(h byte) []byte {
+		return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_WEB_CODE,
+			&raftv1.RecordWebCode{StateHash: bytes.Repeat([]byte{h}, 32), IdpId: idp, SealedCode: []byte("c"), TimeMs: n.now})
+	}
+	mustApply(t, n.apply(code(1)))
+	wantReject(t, n.apply(code(1)), "has a code already")
+	user := newID(t, ids.User, n.f.now)
+	mustApply(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "laptop", func(o *raftv1.EnrollOidcDevice) {
+		o.IdpId, o.IdpKey, o.UserId, o.NewUser, o.Login = idp, "sub-a", user, true, "anna"
+		o.Proof = &raftv1.RecordIdpLogin{UserId: user, IdpId: idp, ClientKind: "web", TimeMs: n.now}
+	}))))
+	logout := func(jti string) []byte {
+		return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_LOGOUT,
+			&raftv1.RecordLogout{IdpId: idp, Jti: jti, ExpiresMs: n.now + 60_000, UserIds: []string{user}, TimeMs: n.now})
+	}
+	mustApply(t, n.apply(logout("j1")))
+	wantReject(t, n.apply(logout("j1")), "used already")
+	var after int64
+	var state string
+	if err := n.db.QueryRow(`SELECT u.sessions_after_ms, d.state FROM users u JOIN devices d ON d.owner_user_id = u.id
+		WHERE u.id = ?`, user).Scan(&after, &state); err != nil || after != n.now || state != "lapsed" {
+		t.Errorf("after the logout (coupling session: devices): %d %s %v", after, state, err)
 	}
 }

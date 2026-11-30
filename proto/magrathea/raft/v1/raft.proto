@@ -67,6 +67,8 @@ enum CommandType {
   COMMAND_TYPE_RECORD_IDP_LOGIN = 41; // release 0.21 (plan 32 §2.2): the IdP proof of a login
   COMMAND_TYPE_RECORD_IDP_REFRESH = 42; // release 0.21 (plan 32 §2.5): the results of the refresher
   COMMAND_TYPE_TAKE_REFRESHER_LEASE = 43; // release 0.21 (plan 32 §2.6): the refresher lease of a credential node
+  COMMAND_TYPE_RECORD_WEB_CODE = 44; // release 0.22 (plan 32 §12.3): the code of the redirect through the edge
+  COMMAND_TYPE_RECORD_LOGOUT = 45; // release 0.22 (plan 32 §12.3): a back-channel logout
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -845,6 +847,25 @@ message EnrollOidcDevice {
   reserved 10; // the groups of a new user: now proof.rules (plan 32 §11.6)
   RecordIdpLogin proof = 11; // release 0.21 (plan 32 §2.2): the IdP proof of this login (user_id as above)
   string profile_id = 12; // the profile of the enroll rule (question 195): the settings and the groups; empty: none
+}
+
+// RecordWebCode (node-signed, a credential node; plan 32 §12.3): the code of the redirect of the flow web, sealed to
+// the credential key, by the SHA-256 of the state; for 10 minutes.
+message RecordWebCode {
+  bytes state_hash = 1;
+  string idp_id = 2;
+  bytes sealed_code = 3;
+  int64 time_ms = 4;
+}
+
+// RecordLogout (node-signed, a credential node; plan 32 §12.3): a checked logout token of the IdP. Its jti is applied
+// one time; the sessions of the users end; with the logout effect devices, the users lapse (logout).
+message RecordLogout {
+  string idp_id = 1;
+  string jti = 2;
+  int64 expires_ms = 3;
+  repeated string user_ids = 4;
+  int64 time_ms = 5;
 }
 
 // TakeRefresherLease (node-signed, a credential node; plan 32 §2.6): the lease until until_ms (at most 5 minutes

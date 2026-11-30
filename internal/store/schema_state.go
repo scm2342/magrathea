@@ -891,6 +891,23 @@ var stateMigrations = []Migration{
 			created_ms INTEGER NOT NULL
 		) STRICT, WITHOUT ROWID`,
 	)},
+	// Release 0.22 (plan 32 §12.3): the codes of the redirect through the edge, the logout tokens against a replay,
+	// and the end of the sessions of a user at a logout.
+	{Version: 45, Name: "web codes and logouts", Up: execAll(
+		`CREATE TABLE oidc_web_codes (
+			state_hash BLOB PRIMARY KEY CHECK (length(state_hash) = 32),
+			idp_id     TEXT NOT NULL REFERENCES idps (id) ON DELETE CASCADE,
+			sealed     BLOB NOT NULL,
+			expires_ms INTEGER NOT NULL
+		) STRICT, WITHOUT ROWID`,
+		`CREATE TABLE logout_tokens (
+			idp_id     TEXT NOT NULL REFERENCES idps (id) ON DELETE CASCADE,
+			jti        TEXT NOT NULL,
+			expires_ms INTEGER NOT NULL,
+			PRIMARY KEY (idp_id, jti)
+		) STRICT, WITHOUT ROWID`,
+		`ALTER TABLE users ADD COLUMN sessions_after_ms INTEGER NOT NULL DEFAULT 0`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

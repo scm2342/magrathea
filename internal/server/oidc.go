@@ -8,6 +8,7 @@ package server
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
@@ -102,6 +103,10 @@ func (s *Server) loadIdp(ctx context.Context, by, value string) (*idpRow, error)
 // client returns the client of the flow: browser for the loopback redirect; device for the device grant, else
 // browser (one public client can have both flows, as at Keycloak).
 func (r *idpRow) client(flow string) (idpClientRow, bool) {
+	if flow == "web" { // the HTTPS redirect URI of the edge (plan 32 §12.3): only the client web
+		c, ok := r.clients["web"]
+		return c, ok
+	}
 	if flow == "device" {
 		if c, ok := r.clients["device"]; ok {
 			return c, true
@@ -228,8 +233,16 @@ func (s *Server) beginOidc(ctx context.Context, ch *signv1.OidcChallenge, idpNam
 		}
 		ch.RedirectUri = fmt.Sprintf("http://127.0.0.1:%d%s", port, OidcCallbackPath)
 	case "device":
+	case "web": // the redirect URI of the edge (plan 32 §12.3)
+		var public string
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT public_url FROM edge_attachments ORDER BY public_url LIMIT 1`).
+			Scan(&public); err != nil {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the flow web needs an edge "+
+				"(magrathea admin edge attach)"))
+		}
+		ch.RedirectUri = public + "/oidc/callback"
 	default:
-		return nil, invalid("flow: loopback or device")
+		return nil, invalid("flow: loopback, device or web")
 	}
 	idp, err := s.loadIdp(ctx, "name", idpName)
 	if err != nil {
@@ -264,8 +277,11 @@ func (s *Server) beginOidc(ctx context.Context, ch *signv1.OidcChallenge, idpNam
 		opts = append(opts, oauth2.SetAuthURLParam("max_age", "0"), oauth2.SetAuthURLParam("prompt", "login"))
 	}
 	resp := &apiv1.BeginOidcLoginResponse{}
-	if flow == "loopback" {
+	if flow == "loopback" || flow == "web" {
 		resp.AuthorizationUrl = cfg.AuthCodeURL(sec.GetState(), append(opts, oidc.Nonce(sec.GetNonce()))...)
+		if flow == "web" {
+			resp.IntervalMs = 2000 // the frontend polls until the edge brought the code (plan 32 §12.3)
+		}
 	} else {
 		if cfg.Endpoint.DeviceAuthURL == "" {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("the IdP %s has no device grant", idp.name))
@@ -472,6 +488,27 @@ func (s *Server) completeOidc(ctx context.Context, ch *signv1.OidcChallenge, sec
 		if tok, err = cfg.Exchange(octx, ans.code, oauth2.VerifierOption(sec.GetCodeVerifier())); err != nil {
 			return refuse("the code exchange: " + oauthError(err))
 		}
+	case "web":
+		h := sha256.Sum256([]byte(sec.GetState()))
+		var sealed []byte
+		err := s.cfg.State.QueryRowContext(ctx, `SELECT sealed FROM oidc_web_codes WHERE state_hash = ? AND expires_ms > ?`,
+			h[:], now.UnixMilli()).Scan(&sealed)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, true, nil // the browser is not back yet
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		code, err := credential.OpenBytes(s.credentialPub(), s.credentialPriv(), sealed)
+		if err != nil {
+			return refuse("the code of the edge can not be read")
+		}
+		if !s.oidcUsed.use(sec.GetState(), ch.GetExpiresMs(), now.UnixMilli()) {
+			return refuse("the login was completed already")
+		}
+		if tok, err = cfg.Exchange(octx, string(code), oauth2.VerifierOption(sec.GetCodeVerifier())); err != nil {
+			return refuse("the code exchange: " + oauthError(err))
+		}
 	case "device":
 		var wait bool
 		tok, wait, err = pollDevice(octx, s.oidcHTTP(), cfg, sec.GetDeviceCode(), sec.GetCodeVerifier())
@@ -499,7 +536,7 @@ func (s *Server) completeOidc(ctx context.Context, ch *signv1.OidcChallenge, sec
 	if err := idt.Claims(&claims); err != nil {
 		return refuse("the claims of the ID token")
 	}
-	if ch.GetFlow() == "loopback" && subtle.ConstantTimeCompare([]byte(idt.Nonce), []byte(sec.GetNonce())) != 1 {
+	if ch.GetFlow() != "device" && subtle.ConstantTimeCompare([]byte(idt.Nonce), []byte(sec.GetNonce())) != 1 {
 		return refuse("the nonce of the ID token")
 	}
 	if azp, _ := claims["azp"].(string); (azp != "" && azp != c.clientID) || (azp == "" && len(idt.Audience) > 1) {

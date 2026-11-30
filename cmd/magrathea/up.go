@@ -152,6 +152,7 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 	idp := fs.String("idp", "", "a join file without a token: log in at this IdP (default: the IdP of the file)")
 	device := fs.Bool("device", false, "without a token: the device grant (a code to type in a browser on another device)")
 	noBrowser := fs.Bool("no-browser", false, "without a token: only print the link of the IdP")
+	web := fs.Bool("web", false, "without a token: a link for a browser on any device, through the edge (release 0.22)")
 	return func() int {
 		if fs.NArg() > 1 {
 			fmt.Fprintln(stderr, "usage: sudo magrathea up [-name <device>] [-yes] [-idp <name>] [-device] [-no-browser] "+
@@ -226,6 +227,9 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 			if *noBrowser {
 				jargs = append(jargs, "-no-browser")
+			}
+			if *web {
+				jargs = append(jargs, "-web")
 			}
 			j := asUser(append(jargs, text)...)
 			j.Stdin, j.Stdout, j.Stderr = stdin, stdout, stderr

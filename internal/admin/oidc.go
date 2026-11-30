@@ -236,6 +236,7 @@ type OidcOptions struct {
 	Open func(url string) error
 	// Show shows the user code of the device grant; Device selects the device grant.
 	Device bool
+	Web    bool // the redirect URI of the edge (release 0.22): Open gets the link for a browser on any device
 	Show   func(userCode, uri, uriComplete string)
 	// OnSuccess runs after the login in the handler of the redirect (the loopback flow), before the answer to the
 	// browser (the web GUI saves the session); Redirect, when set, is the page of the answer (a redirect).
@@ -247,18 +248,15 @@ type OidcOptions struct {
 // or the device grant. It keeps the session in c.Session.
 func (c *Client) LoginOidc(ctx context.Context, o OidcOptions) error {
 	req := &apiv1.BeginOidcLoginRequest{Idp: o.Idp, StepUp: o.StepUp, ChangeSetHash: o.ChangeSetHash}
-	begin := func(ctx context.Context, port uint32) (*apiv1.BeginOidcLoginResponse, error) {
-		req.Flow, req.Port = "loopback", port
-		if port == 0 {
-			req.Flow = "device"
-		}
+	begin := func(ctx context.Context, flow string, port uint32) (*apiv1.BeginOidcLoginResponse, error) {
+		req.Flow, req.Port = flow, port
 		return c.BeginOidc(ctx, req)
 	}
 	complete := func(ctx context.Context, b *apiv1.BeginOidcLoginResponse, state, code, errText string) (bool, error) {
 		return c.CompleteOidc(ctx, &apiv1.CompleteOidcLoginRequest{Challenge: b.GetChallenge(), State: state, Code: code,
 			Error: errText})
 	}
-	return oidcflow.Run(ctx, oidcflow.Options{Device: o.Device, Open: o.Open, Show: o.Show, OnSuccess: o.OnSuccess,
+	return oidcflow.Run(ctx, oidcflow.Options{Device: o.Device, Web: o.Web, Open: o.Open, Show: o.Show, OnSuccess: o.OnSuccess,
 		Redirect: o.Redirect}, begin, complete)
 }
 

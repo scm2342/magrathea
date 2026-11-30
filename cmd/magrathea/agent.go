@@ -74,6 +74,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 	idp := fs.String("idp", "", "a descriptor without a token: log in at this IdP (default: the IdP of the descriptor)")
 	device := fs.Bool("device", false, "without a token: the device grant (type a code in a browser on another device)")
 	noBrowser := fs.Bool("no-browser", false, "without a token: only print the link of the IdP; do not open the browser")
+	web := fs.Bool("web", false, "without a token: a link for a browser on any device, through the edge (release 0.22)")
 	return func() int {
 		if (*joinFD > 2) == (fs.NArg() == 1) {
 			fmt.Fprintln(stderr, "usage: magrathea join [-name <device>] [-yes | -fingerprint <hex>] [-idp <name>] [-device] "+
@@ -142,10 +143,10 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
-		oj := &agent.OidcJoin{Idp: *idp, Flow: oidcflow.Options{Device: *device,
+		oj := &agent.OidcJoin{Idp: *idp, Flow: oidcflow.Options{Device: *device, Web: *web,
 			Open: func(u string) error {
 				fmt.Fprintf(stdout, "Log in at the IdP in the browser:\n  %s\n", u)
-				if !*noBrowser {
+				if !*noBrowser && !*web {
 					if err := openBrowser(u); err != nil {
 						fmt.Fprintf(stderr, "magrathea join: open the link in a browser on this computer (%v)\n", err)
 					}

@@ -226,20 +226,15 @@ func (i *IdP) RefreshToken(sub string) string {
 	return rt
 }
 
-// IDToken signs an ID token for the client.
-func (i *IdP) IDToken(sub, nonce string, authTime time.Time, extra map[string]any) (string, error) {
+// LogoutToken signs a back-channel logout token for the subject (OpenID Connect Back-Channel Logout 1.0).
+func (i *IdP) LogoutToken(sub, jti string) (string, error) {
 	now := time.Now()
-	if authTime.IsZero() {
-		authTime = now
-	}
-	c := map[string]any{"iss": i.Issuer, "aud": i.ClientID, "azp": i.ClientID, "sub": sub, "iat": now.Unix(),
-		"exp": now.Add(5 * time.Minute).Unix(), "auth_time": authTime.Unix()}
-	if nonce != "" {
-		c["nonce"] = nonce
-	}
-	for k, v := range extra {
-		c[k] = v
-	}
+	c := map[string]any{"iss": i.Issuer, "aud": i.ClientID, "sub": sub, "iat": now.Unix(), "exp": now.Add(2 * time.Minute).Unix(),
+		"jti": jti, "events": map[string]any{"http://schemas.openid.net/event/backchannel-logout": map[string]any{}}}
+	return i.sign(c)
+}
+
+func (i *IdP) sign(c map[string]any) (string, error) {
 	payload, err := json.Marshal(c)
 	if err != nil {
 		return "", err
@@ -254,6 +249,23 @@ func (i *IdP) IDToken(sub, nonce string, authTime time.Time, extra map[string]an
 		return "", err
 	}
 	return jws.CompactSerialize()
+}
+
+// IDToken signs an ID token for the client.
+func (i *IdP) IDToken(sub, nonce string, authTime time.Time, extra map[string]any) (string, error) {
+	now := time.Now()
+	if authTime.IsZero() {
+		authTime = now
+	}
+	c := map[string]any{"iss": i.Issuer, "aud": i.ClientID, "azp": i.ClientID, "sub": sub, "iat": now.Unix(),
+		"exp": now.Add(5 * time.Minute).Unix(), "auth_time": authTime.Unix()}
+	if nonce != "" {
+		c["nonce"] = nonce
+	}
+	for k, v := range extra {
+		c[k] = v
+	}
+	return i.sign(c)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

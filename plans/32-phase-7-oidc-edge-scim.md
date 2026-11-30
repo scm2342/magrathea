@@ -1039,3 +1039,22 @@ each one commit (or a few), each new operation and command behind the feature ga
   `edge-bundle` for the node key. A request of a kind without a handler gets 404 (the handlers: steps c and d).
 - **The request IDs in the state** (each one applied one time, §4.3) come with the first request that writes to the
   state (the access request, step d; SCIM, release 0.23).
+
+### 12.3 Step (c): technical defaults (decided by the agent, 2026-11-30)
+
+- **The flow `web`** (the HTTPS redirect URI of §3): `BeginOidcLogin` and `BeginOidcEnroll` with the flow `web` use
+  the client `web` of the IdP and the redirect URI `<public URL of the edge>/oidc/callback` (the first attachment of
+  the network; the edge path `paths.oidc_callback` must be the default). The browser can be on any device. The edge
+  relays the callback to a credential node; the node seals the code to the credential key and writes it with the
+  hash of `state` into the state (node command 44 `RecordWebCode`, at most 10 minutes); the browser gets a page "the
+  login continues on your device". The frontend polls `CompleteOidc…` with the challenge, as for the device grant; a
+  credential node finds the code by the hash of the `state` of the challenge and completes the login as in the
+  loopback flow. `magrathea login -idp <name> -web` prints the link.
+- **Back-channel logout** (§2.3, signal 2b): the edge relays the POST to a credential node; the node checks the logout
+  token (the signature with the keys of the IdP of its `iss`, an `aud` that is a client of the IdP, the event, no
+  `nonce`, `exp`, `jti`), finds the users by `sub` (the account key), and writes node command 45 `RecordLogout`: the
+  `jti` is kept until its end, and a second use is refused (HTTP 400); the sessions of the users issued before the
+  logout end (`users.sessions_after_ms`, checked at each request); with `oidc.logout_effect devices` (the coupling
+  `session`), the users lapse with the reason `logout`. A logout token with only `sid` does nothing in this release
+  (the node does not keep the IdP session ID); the answer is HTTP 200.
+- State migration 45: `oidc_web_codes`, `logout_tokens`, `users.sessions_after_ms`.

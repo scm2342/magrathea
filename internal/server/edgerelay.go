@@ -10,22 +10,30 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"connectrpc.com/connect"
 	"crypto/ed25519"
+	"github.com/coreos/go-oidc/v3/oidc"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	edgev1 "github.com/scm2342/magrathea/gen/magrathea/edge/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/edge"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"github.com/scm2342/magrathea/internal/tlspin"
 	"google.golang.org/protobuf/proto"
 )
@@ -280,10 +288,135 @@ func (s *Server) pollEdge(ctx context.Context, a edgeAttachment) {
 	}
 }
 
-// edgeRequest answers one request of the edge (an untrusted input). The kinds come in the steps (c) and (d).
-func (s *Server) edgeRequest(_ context.Context, a edgeAttachment, r *edgev1.RelayRequest) *edgev1.RelayAnswer {
+// edgeRequest answers one request of the edge (an untrusted input: the node checks it).
+func (s *Server) edgeRequest(ctx context.Context, a edgeAttachment, r *edgev1.RelayRequest) *edgev1.RelayAnswer {
+	switch r.GetKind() {
+	case "oidc-callback":
+		return s.edgeCallback(ctx, r)
+	case "backchannel-logout":
+		return s.edgeLogout(ctx, r)
+	}
 	s.log.Info("edge: a request without a handler", "edge", a.public, "kind", r.GetKind())
 	return &edgev1.RelayAnswer{Status: http.StatusNotFound, ContentType: "text/plain", Body: []byte("not available")}
+}
+
+func page(status int, text string) *edgev1.RelayAnswer {
+	return &edgev1.RelayAnswer{Status: uint32(status), ContentType: "text/html",
+		Body: []byte("<!doctype html><meta charset=\"utf-8\"><title>Magrathea</title><p>" + html.EscapeString(text) + "</p>\n")}
+}
+
+// edgeCallback keeps the code of the redirect of the flow web for the frontend (plan 32 §12.3): sealed to the
+// credential key, by the hash of the state. The frontend completes the login with its challenge.
+func (s *Server) edgeCallback(ctx context.Context, r *edgev1.RelayRequest) *edgev1.RelayAnswer {
+	q, err := url.ParseQuery(r.GetQuery())
+	if err != nil || q.Get("state") == "" || len(q.Get("state")) > 512 {
+		return page(http.StatusBadRequest, "Magrathea: this is not a login of Magrathea.")
+	}
+	if e := q.Get("error"); e != "" {
+		return page(http.StatusOK, "Magrathea: the IdP refused the login ("+textsafe.Clean(truncate(e, 100))+"). Start again on your device.")
+	}
+	code := q.Get("code")
+	if code == "" || len(code) > 2048 {
+		return page(http.StatusBadRequest, "Magrathea: the redirect has no code.")
+	}
+	var idp string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT i.id FROM idps i JOIN idp_clients c ON c.idp_id = i.id
+		WHERE c.kind = 'web' ORDER BY i.name LIMIT 1`).Scan(&idp); err != nil {
+		return page(http.StatusNotFound, "Magrathea: no IdP with a web client.")
+	}
+	sealed, err := credential.SealBytes(s.credentialPub(), []byte(code))
+	if err != nil {
+		return page(http.StatusInternalServerError, "Magrathea: an error of the server node.")
+	}
+	h := sha256.Sum256([]byte(q.Get("state")))
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RECORD_WEB_CODE,
+		&raftv1.RecordWebCode{StateHash: h[:], IdpId: idp, SealedCode: sealed, TimeMs: s.cfg.Now().UnixMilli()})
+	if err == nil {
+		err = s.apply(ctx, entry)
+	}
+	if err != nil {
+		s.log.Info("edge: the code of the redirect is not recorded", "error", err)
+		return page(http.StatusServiceUnavailable, "Magrathea: the network can not take the login now. Start again on your device.")
+	}
+	return page(http.StatusOK, "Magrathea: the login continues on your device. You can close this page.")
+}
+
+// edgeLogout checks a logout token of an IdP (back-channel logout, plan 32 §12.3) and ends the sessions of its users.
+func (s *Server) edgeLogout(ctx context.Context, r *edgev1.RelayRequest) *edgev1.RelayAnswer {
+	bad := func(why string) *edgev1.RelayAnswer {
+		s.log.Info("edge: a logout token is refused", "reason", why)
+		return &edgev1.RelayAnswer{Status: http.StatusBadRequest, ContentType: "application/json",
+			Body: []byte(`{"error":"invalid_request"}`)}
+	}
+	form, err := url.ParseQuery(string(r.GetBody()))
+	raw := form.Get("logout_token")
+	if err != nil || raw == "" {
+		return bad("no logout_token")
+	}
+	// The issuer of the token selects the IdP; then the signature with the keys of that IdP.
+	parts := strings.Split(raw, ".")
+	if len(parts) != 3 {
+		return bad("not a JWT")
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	var head struct {
+		Iss string `json:"iss"`
+	}
+	if err != nil || json.Unmarshal(payload, &head) != nil || head.Iss == "" {
+		return bad("no issuer")
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return bad("network")
+	}
+	var idpID string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT id FROM idps WHERE network_id = ? AND issuer = ?`, n.id, head.Iss).
+		Scan(&idpID); err != nil {
+		return bad("an unknown issuer")
+	}
+	idp, err := s.loadIdp(ctx, "id", idpID)
+	if err != nil || idp == nil {
+		return bad("the IdP")
+	}
+	p, err := s.oidcProvider(ctx, idp.issuer)
+	if err != nil {
+		return &edgev1.RelayAnswer{Status: http.StatusServiceUnavailable, ContentType: "text/plain", Body: []byte("unavailable")}
+	}
+	lt, err := p.Verifier(&oidc.Config{SkipClientIDCheck: true, Now: s.cfg.Now}).VerifyLogout(s.oidcContext(ctx), raw)
+	if err != nil {
+		return bad(err.Error())
+	}
+	ours := false
+	for _, c := range idp.clients {
+		ours = ours || slices.Contains(lt.Audience, c.clientID)
+	}
+	if !ours {
+		return bad("the audience is not a client of the IdP")
+	}
+	var users []string
+	if lt.Subject != "" {
+		users, err = column(ctx, s.cfg.State, `SELECT id FROM users WHERE idp_id = ? AND idp_key = ? AND deleted_ms IS NULL`,
+			idp.id, lt.Subject)
+		if err != nil {
+			return bad("the users")
+		}
+	}
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RECORD_LOGOUT, &raftv1.RecordLogout{
+		IdpId: idp.id, Jti: lt.TokenID, ExpiresMs: lt.Expiry.UnixMilli(), UserIds: users, TimeMs: s.cfg.Now().UnixMilli()})
+	if err == nil {
+		err = s.apply(ctx, entry)
+	}
+	if connect.CodeOf(err) == connect.CodeFailedPrecondition {
+		return bad("a replay")
+	}
+	if err != nil {
+		return &edgev1.RelayAnswer{Status: http.StatusServiceUnavailable, ContentType: "text/plain", Body: []byte("unavailable")}
+	}
+	s.log.Info("back-channel logout", "idp", idp.name, "users", len(users))
+	for _, u := range users {
+		s.audit(ctx, "idp:"+idp.name, auditLogout, u, map[string]any{"backchannel": true, "effect": "sessions"})
+	}
+	return &edgev1.RelayAnswer{Status: http.StatusOK, ContentType: "text/plain"}
 }
 
 // ListEdges returns the attachments of the network (plan 32 §4.4).

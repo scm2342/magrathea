@@ -444,6 +444,14 @@ CREATE TABLE key_rotations (
 			proposed_ms  INTEGER
 		) STRICT;
 
+-- table logout_tokens
+CREATE TABLE logout_tokens (
+			idp_id     TEXT NOT NULL REFERENCES idps (id) ON DELETE CASCADE,
+			jti        TEXT NOT NULL,
+			expires_ms INTEGER NOT NULL,
+			PRIMARY KEY (idp_id, jti)
+		) STRICT, WITHOUT ROWID;
+
 -- table manifest_signatures
 CREATE TABLE manifest_signatures (
 			change_set_id TEXT NOT NULL REFERENCES change_sets (id),
@@ -556,6 +564,14 @@ CREATE TABLE nodes (
 			created_ms    INTEGER NOT NULL, credential_share_pubkey BLOB CHECK (length(credential_share_pubkey) = 32), strict_outbound INTEGER NOT NULL DEFAULT 0 CHECK (strict_outbound IN (0, 1)), relay INTEGER NOT NULL DEFAULT 0 CHECK (relay IN (0, 1)), nebula_pubkey BLOB CHECK (nebula_pubkey IS NULL OR length(nebula_pubkey) = 32),
 			UNIQUE (network_id, name)
 		) STRICT;
+
+-- table oidc_web_codes
+CREATE TABLE oidc_web_codes (
+			state_hash BLOB PRIMARY KEY CHECK (length(state_hash) = 32),
+			idp_id     TEXT NOT NULL REFERENCES idps (id) ON DELETE CASCADE,
+			sealed     BLOB NOT NULL,
+			expires_ms INTEGER NOT NULL
+		) STRICT, WITHOUT ROWID;
 
 -- table passkey_keys
 CREATE TABLE passkey_keys (
@@ -763,7 +779,7 @@ CREATE TABLE users (
 			email        TEXT,
 			kind         TEXT NOT NULL CHECK (kind IN ('local', 'oidc')),
 			state        TEXT NOT NULL CHECK (state IN ('invited', 'active', 'disabled')),
-			created_ms   INTEGER NOT NULL, deleted_ms INTEGER, removed_login TEXT, idp_id TEXT REFERENCES idps (id), idp_key TEXT,
+			created_ms   INTEGER NOT NULL, deleted_ms INTEGER, removed_login TEXT, idp_id TEXT REFERENCES idps (id), idp_key TEXT, sessions_after_ms INTEGER NOT NULL DEFAULT 0,
 			UNIQUE (network_id, login)
 		) STRICT;
 
