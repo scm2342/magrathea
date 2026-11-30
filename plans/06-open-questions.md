@@ -741,3 +741,17 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      device with a user as the owner and a profile, question 195), the groups with `approve` (a proposal for an
      approver), and the IdP-managed groups (`give groups from`, the candidates, adopt). Later: the proposal of the
      brake of mass refusals (in 0.21 an alert; the brake holds until a restart of the node).
+
+### Questions of release 0.23, SCIM and the Android parts (32 §6, §10)
+
+214. ~~SCIM users before the first login~~ (32 §6): **Decision (2026-11-30):** pre-create. `POST /Users` of a person
+     who never logged in makes an OIDC user of that IdP (no devices, no credentials); the first login with the same
+     IdP account binds to it.
+215. ~~The match of a SCIM user to the IdP account~~ (32 §6): **Decision (2026-11-30):** the SCIM `externalId` is the
+     value of the key claim of the IdP (Entra ID: the key claim `oid`; Okta: `sub`); `userName` is the login of a new
+     user. The documentation names the key claim for each IdP.
+216. ~~A SCIM group that Magrathea does not know~~ (32 §6, §7.5): **Decision (2026-11-30):** a candidate, as the
+     values of `give groups from` (release 0.21): an admin adopts it as an IdP-managed group. SCIM answers at once.
+217. ~~The order of release 0.23~~ (32 §10): **Decision (2026-11-30):** one release: SCIM through the edge (with the
+     mass brake) first, then the Android parts (App Links, "Continue in app", the invitation link without a token,
+     passkeys). Also the parts of the Helm chart of §8 that 0.22 lacks (`HTTPRoute`, the NetworkPolicy).
