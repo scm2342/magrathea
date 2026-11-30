@@ -304,6 +304,11 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   `edge` (Pebble, a SCIM client). The exit: a user of the IdP joins with `magrathea join <domain>` and a login at the
   IdP, without a join file. Not tested with a real Entra ID or Okta tenant. Next: Phase 8.
 
+## Release 0.24 – The topology view (before Phase 8)
+- This device (direct or through a relay), the intended topology as a graph in the web GUI with the path
+  explanation, and the live paths (reports of the devices off by default, ADR-0056); the same data in the CLI, the
+  TUI and MCP. Refer to [34-topology.md](34-topology.md) (questions 222 to 225). Android and the desktop app later.
+
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed
   until the purchase.

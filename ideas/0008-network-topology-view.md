@@ -1,6 +1,6 @@
 # IDEA-0008: Network topology view in the TUI and the GUI
 
-- Status: New
+- Status: Promoted to plan 34 (release 0.24; the editor in the graph stays an idea)
 - Date: 2026-11-22
 - Related ADRs: ADR-0021 (makes management in the view possible: each edit is a change set with a review),
   ADR-0025 (the view goes into the local web GUI and the TUI through the client library), ADR-0020 (the MCP

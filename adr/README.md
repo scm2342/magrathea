@@ -59,3 +59,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0053](0053-liveness-of-oidc-users.md) | The liveness of OIDC users: an IdP proof for each user, and a soft lapse | Accepted |
 | [ADR-0054](0054-the-edge-with-least-access.md) | The edge: an optional public component with least access and a pull relay | Accepted |
 | [ADR-0055](0055-identity-rules-with-cel.md) | Identity rules with CEL: attributes become groups at the issue of a certificate | Accepted |
+| [ADR-0056](0056-live-paths-of-the-devices.md) | The live paths between the devices: reports off by default | Proposed |

@@ -1,0 +1,58 @@
+# 34 – The topology view: the paths between the hosts, live (release 0.24)
+
+The user asked for a better view of the network (2026-12-01): the topology, preferably live, in the web GUI, later in
+the Android app and in a desktop app, and the same data in MCP. An example: "does my machine reach another machine
+directly or through a relay?". This plan promotes IDEA-0008 (the network topology view). The desktop app stays
+IDEA-0017; its first content is the view of level 1.
+
+## 1. What the data is, and where it is
+
+| Level | Content | Source | Trust and privacy |
+|-------|---------|--------|-------------------|
+| 1. This device | The tunnels of this device: each peer, direct or through a relay (which one), the underlay address of the peer, the overlay addresses | The hostmap of the own Nebula (`list-hostmap`; the agent reads it already) | Only the own data of the user: no new question |
+| 2. The intended topology | The server nodes (voters, relays, lighthouses), the gateways with their routes, the exit nodes, the groups, the devices by group; "can A reach B, and by which rule" | The state and the compiler (the analyze tools of plan 11) | Admin data: the roles of today |
+| 3. The actual topology, live | The tunnels between the hosts: direct or through which relay, stale | (a) The server nodes: a relay knows the pairs that it carries (`currentRelaysThroughMe`), a lighthouse knows the underlay addresses. (b) The devices: their own hostmap, reported to the cluster | (a) is data that the nodes have today. (b) says who talks to whom: a new decision (§4) |
+
+The hostmap of Nebula (`ControlHostInfo`) has for each tunnel: `currentRemote` (the underlay address of a direct
+path; empty without one), `remoteAddrs` (the known underlay addresses), `currentRelaysToMe` (the relays of this
+tunnel) and `currentRelaysThroughMe` (the peers that use this host as a relay). A tunnel with a `currentRemote` is
+direct; a tunnel without it and with relays goes through a relay. The hostmap has no time of the last handshake and
+no round-trip time: a later step can measure them (§3).
+
+## 2. Frontends
+
+- **Level 1**: `magrathea status` (a table of the peers with direct or "via n1"), the TUI (tab "This device"), the web
+  GUI (page "This device"), the MCP tool `get_connections` (the own device), and later the Android app and the desktop
+  app (IDEA-0017).
+- **Level 2**: a graph in the web GUI (page "Topology"): the server nodes in the center, the gateways and exit nodes,
+  the groups as boxes (open a box to see its devices; a filter by name and group), the routes as edges to the
+  networks. A click on two hosts shows the path explanation ("A reaches B directly; rule 12 permits TCP 5432"). The
+  MCP resource `network_map` and the analyze tool give the same data. The TUI gets the path explanation as text.
+- **Level 3**: the same graph with the live edges (green direct, yellow through a relay, grey stale), updated each
+  10 s by a poll of the local web GUI. The Android app later. MCP: the tool `get_paths`.
+- The graph is a library in the embedded web GUI without a CDN (the CSP of the GUI): a small library (for example
+  Cytoscape.js, about 400 KB), vendored and pinned. No editing in the graph in the first step: IDEA-0008 keeps the
+  editor with change sets for later.
+
+## 3. Steps (technical defaults of level 1 and 2, decided by the agent, 2026-12-01)
+
+- (a) Level 1: `nebulactl.Tunnel` keeps the relay fields; the agent socket gets `ListConnections` (the peers, the path,
+  the names from the certificates and the state); `magrathea status`, the TUI, the web GUI and an MCP tool show them.
+  A device without a running Nebula shows that.
+- (b) Level 2: the admin API `GetTopology` (the server nodes, the routes, the exit nodes, the groups with their
+  devices and nodes, from the state); the page "Topology" with the graph; the path explanation from the analyze tool;
+  the MCP resource. Large networks: the groups stay closed by default, and at most 500 nodes of the graph are open.
+- (c) Level 3 (ADR-0056): the reports of the devices (the agent sends its paths with the status report), the
+  relay data of the server nodes, the setting and the history, the live edges in the graph, the MCP tool.
+- Later: the round-trip time and the time of the last handshake (a test packet of the agent; not in the hostmap), the
+  Android app, the desktop app.
+
+## 4. Decisions (questions 222 to 225, 2026-12-01; ADR-0056)
+
+- The reports of the devices: a network setting, off by default (risk high to turn on; off deletes them). The relay
+  data of the server nodes shows always.
+- Visibility: as presence: `owner`, `admin` and `viewer` see all paths; each user sees the own devices.
+- History: configurable; the default is the current state only; an owner or an admin can set up to 7 days (risk
+  high).
+- Order: all three levels in release 0.24 (web GUI, TUI for the text parts, CLI, MCP); the Android app and the
+  desktop app (IDEA-0017) later. Phase 8 comes after release 0.24.

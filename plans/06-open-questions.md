@@ -771,3 +771,14 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 221. ~~MCP over Streamable HTTP with OAuth 2.1~~ (32 §9; ADR-0020): **Decision (2026-12-01):** not in Phase 7:
      IDEA-0024 (spike S7-2 first). The stdio MCP server stays. Release 0.24 is not planned: Phase 7 ends with release
      0.23.
+
+### Questions of release 0.24, the topology view (34; request of the user, 2026-12-01)
+
+222. ~~The live paths of the devices~~ (34, ADR-0056): **Decision (2026-12-01):** a network setting, off by default;
+     an owner or an admin turns it on (risk high, an audit event). The relay data of the server nodes shows always.
+223. ~~Who sees the live paths~~ (34, ADR-0056): **Decision (2026-12-01):** as presence (question 206): `owner`,
+     `admin` and `viewer` see all paths; each user sees the paths of the own devices.
+224. ~~The history of the live paths~~ (34, ADR-0056): **Decision (2026-12-01):** configurable (the answer of the
+     user). Default by the agent: only the current state; an owner or an admin can set up to 7 days (risk high).
+225. ~~The order~~ (34): **Decision (2026-12-01):** all three levels in release 0.24; Android and the desktop app
+     later; Phase 8 after 0.24.
