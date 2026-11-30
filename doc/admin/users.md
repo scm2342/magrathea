@@ -168,8 +168,8 @@ grant corp if 'claims.email.endsWith("@contractors.acme.org")'  give group:contr
 # grant: the groups directly from a claim (IdP-managed groups; use a filter)
 grant corp give groups from 'claims.groups.filter(g, g.startsWith("vpn-"))'
 
-# enroll: the mode of a new device (the first rule that matches)
-enroll corp if 'claims.department == "finance"'  mode auto-restricted
+# enroll: the mode and the profile of a new device (the first rule that matches)
+enroll corp if 'claims.department == "finance"'  mode auto-restricted profile office
 enroll corp                                      mode approval
 ```
 
@@ -185,7 +185,9 @@ enroll corp                                      mode approval
   `deny` rule above denies each login.
 - Each evaluation has a cost limit (100 000); an expensive expression stops with an error. Each list result is
   sorted and without duplicates. A user gets at most 16 groups from the IdP (`give groups from`).
-- Without an `enroll` rule that matches, the user can not enroll a device with OIDC.
+- Without an `enroll` rule that matches, the user can not enroll a device with OIDC. With `profile`, the device
+  belongs to the user (the liveness, the user groups) and gets the settings and the groups of the profile (the
+  lifetimes, the outage budget, the flags).
 - The identity rules name only IdPs, groups and profiles that exist. An IdP that the rules name can not be removed.
 - A `deny` rule refuses the login and the enrollment with OIDC. The `grant` rules give the groups at each login,
   enrollment and refresh (with the claims of a new ID token): a group that the rules do not give any more goes at

@@ -166,6 +166,12 @@ func (s *Server) completeOidcEnroll(ctx context.Context, req *connect.Request[ap
 		return nil, fail(idp.name, "no enroll rule of the identity rules matches the user")
 	}
 	o.Mode = res.Enroll.Mode
+	if p := res.Enroll.Profile; p != "" { // question 195: the settings and the groups of the profile
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT id FROM profiles WHERE network_id = ? AND name = ?
+			AND deleted_ms IS NULL`, n.id, p).Scan(&o.ProfileId); err != nil {
+			return nil, fail(idp.name, "the profile "+p+" of the enroll rule does not exist")
+		}
+	}
 	if o.Proof, err = s.idpProof(id, o.UserId); err != nil {
 		return nil, err
 	}

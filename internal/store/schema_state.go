@@ -877,6 +877,10 @@ var stateMigrations = []Migration{
 		`ALTER TABLE groups ADD COLUMN idp_value TEXT`,
 		`CREATE UNIQUE INDEX groups_idp_value ON groups (idp_id, idp_value) WHERE idp_id IS NOT NULL AND deleted_ms IS NULL`,
 	)},
+	// Release 0.21 (plan 32 §2.8, question 195): a device of a user can also have a profile (its settings and groups).
+	{Version: 43, Name: "device user and profile", Up: looserCheck("devices",
+		"CHECK ((owner_user_id IS NULL) <> (owner_profile_id IS NULL))",
+		"CHECK (owner_user_id IS NOT NULL OR owner_profile_id IS NOT NULL)")},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

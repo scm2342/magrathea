@@ -114,7 +114,7 @@ func TestIdp(t *testing.T) {
 	mustApply(t, n.apply(change(g)))
 	wantReject(t, n.apply(refused(&raftv1.SetIdentityRules{Text: "enroll other mode auto\n"})), "no IdP other")
 	wantReject(t, n.apply(refused(&raftv1.SetIdentityRules{Text: "grant corp give group:ops\n"})), "no group ops")
-	wantReject(t, n.apply(refused(&raftv1.SetIdentityRules{Text: "enroll corp mode auto profile x\n"})), "not in this release")
+	wantReject(t, n.apply(refused(&raftv1.SetIdentityRules{Text: "enroll corp mode auto profile x\n"})), "no profile x")
 	wantReject(t, n.apply(refused(&raftv1.SetIdentityRules{Text: "allow corp\n"})), "unknown rule")
 	rulesText := "keep corp groups: list(string)\ngrant corp if '\"eng\" in claims.groups' give group:developers\n" +
 		"enroll corp mode approval\n"

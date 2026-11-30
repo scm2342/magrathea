@@ -183,7 +183,7 @@ CREATE TABLE devices (
 			ip6              TEXT NOT NULL,
 			created_ms       INTEGER NOT NULL, suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1)), restricted_until_ms INTEGER, state_since_ms INTEGER NOT NULL DEFAULT 0, debug_until_ms INTEGER NOT NULL DEFAULT 0, debug_scopes TEXT NOT NULL DEFAULT '', debug_mcp INTEGER NOT NULL DEFAULT 0 CHECK (debug_mcp IN (0, 1)), debug_time_ms INTEGER NOT NULL DEFAULT 0, lapsed_with_owner INTEGER NOT NULL DEFAULT 0
 			CHECK (lapsed_with_owner IN (0, 1)),
-			CHECK ((owner_user_id IS NULL) <> (owner_profile_id IS NULL))
+			CHECK (owner_user_id IS NOT NULL OR owner_profile_id IS NOT NULL)
 		) STRICT;
 
 -- index devices_name

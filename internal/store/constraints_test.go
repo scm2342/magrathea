@@ -42,7 +42,8 @@ func key(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
 func TestDeviceConstraints(t *testing.T) {
 	db := fixture(t)
 	must(t, db, insDevice, "dev_1", "laptop", "usr_1", nil, "active", key(10), key(11), 16)
-	fails(t, db, "two owners", insDevice, "dev_2", "pc", "usr_1", "prf_1", "active", key(20), key(21), 17)
+	// A user and a profile (release 0.21, question 195): the user is the owner, the profile gives the settings.
+	must(t, db, insDevice, "dev_3", "office-pc", "usr_1", "prf_1", "active", key(30), key(31), 18)
 	fails(t, db, "no owner", insDevice, "dev_2", "pc", nil, nil, "active", key(20), key(21), 17)
 	fails(t, db, "unknown owner", insDevice, "dev_2", "pc", "usr_x", nil, "active", key(20), key(21), 17)
 	fails(t, db, "unknown state", insDevice, "dev_2", "pc", "usr_1", nil, "deleted", key(20), key(21), 17)

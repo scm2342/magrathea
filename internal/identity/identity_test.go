@@ -41,7 +41,7 @@ enroll lab mode approval
 		{"grant corp give groups from claims.groups", "single quotes"},
 		{"grant corp 'x' give group:a", "wrong place"},
 		{"enroll corp mode fast", "the mode"},
-		{"enroll corp mode auto profile x", "not in this release"},
+		{"enroll corp mode auto profile X", "DNS label"},
 		{"enroll corp", "mode is necessary"},
 		{"group oncall = 'true'", "not in this release"},
 		{"allow corp", "unknown rule"},

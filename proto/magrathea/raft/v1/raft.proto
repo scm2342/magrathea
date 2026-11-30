@@ -833,6 +833,7 @@ message EnrollOidcDevice {
   string mode = 9; // of the enroll rule: auto, auto-restricted, approval or holding
   reserved 10; // the groups of a new user: now proof.rules (plan 32 §11.6)
   RecordIdpLogin proof = 11; // release 0.21 (plan 32 §2.2): the IdP proof of this login (user_id as above)
+  string profile_id = 12; // the profile of the enroll rule (question 195): the settings and the groups; empty: none
 }
 
 // TakeRefresherLease (node-signed, a credential node; plan 32 §2.6): the lease until until_ms (at most 5 minutes

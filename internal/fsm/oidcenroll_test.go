@@ -1,11 +1,13 @@
 package fsm
 
 import (
+	"slices"
 	"testing"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -264,5 +266,35 @@ func TestRuleGroups(t *testing.T) {
 	}
 	if g := groupsOf(); g != "admins,developers" {
 		t.Errorf("after the rejection: %s", g)
+	}
+}
+
+// TestOidcDeviceWithProfile (question 195): a device of an enroll rule with a profile has the user as the owner and
+// the profile: the groups of both, the settings of the profile.
+func TestOidcDeviceWithProfile(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	change := func(o ...any) []byte { return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true}) }
+	idp := newID(t, ids.Idp, n.f.now)
+	office := n.group("office")
+	prf := n.profile("office", office.Id)
+	mustApply(t, n.apply(change(&raftv1.PutIdp{Id: idp, Name: "corp", Issuer: "https://idp.example.com", KeyClaim: "sub",
+		LoginClaim: "preferred_username", Coupling: "account",
+		Clients: []*raftv1.IdpClient{{Kind: "browser", ClientId: "mg", Auth: "none"}}}, office, prf)))
+	user := newID(t, ids.User, n.f.now)
+	wantReject(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "laptop", func(o *raftv1.EnrollOidcDevice) {
+		o.IdpId, o.IdpKey, o.UserId, o.NewUser, o.Login, o.ProfileId = idp, "sub-erin", user, true, "erin", "prf_x"
+	}))), "no profile")
+	mustApply(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "laptop", func(o *raftv1.EnrollOidcDevice) {
+		o.IdpId, o.IdpKey, o.UserId, o.NewUser, o.Login, o.ProfileId = idp, "sub-erin", user, true, "erin", prf.Id
+	}))))
+	var id, owner, profile string
+	if err := n.db.QueryRow(`SELECT id, owner_user_id, owner_profile_id FROM devices WHERE name = 'laptop'`).
+		Scan(&id, &owner, &profile); err != nil || owner != user || profile != prf.Id {
+		t.Fatalf("the owners: %s %s %v", owner, profile, err)
+	}
+	groups, err := statemodel.Groups(ctx, n.db, id, prf.Id, user, "erin")
+	if err != nil || !slices.Contains(groups, "office") {
+		t.Errorf("the groups of the profile: %v %v", groups, err)
 	}
 }

@@ -6904,8 +6904,9 @@ type EnrollOidcDevice struct {
 	Login         string                 `protobuf:"bytes,6,opt,name=login,proto3" json:"login,omitempty"` // a new user: the login from the login claim (the state machine adds a suffix when it is in use)
 	DisplayName   string                 `protobuf:"bytes,7,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	Email         string                 `protobuf:"bytes,8,opt,name=email,proto3" json:"email,omitempty"`
-	Mode          string                 `protobuf:"bytes,9,opt,name=mode,proto3" json:"mode,omitempty"`    // of the enroll rule: auto, auto-restricted, approval or holding
-	Proof         *RecordIdpLogin        `protobuf:"bytes,11,opt,name=proof,proto3" json:"proof,omitempty"` // release 0.21 (plan 32 §2.2): the IdP proof of this login (user_id as above)
+	Mode          string                 `protobuf:"bytes,9,opt,name=mode,proto3" json:"mode,omitempty"`                             // of the enroll rule: auto, auto-restricted, approval or holding
+	Proof         *RecordIdpLogin        `protobuf:"bytes,11,opt,name=proof,proto3" json:"proof,omitempty"`                          // release 0.21 (plan 32 §2.2): the IdP proof of this login (user_id as above)
+	ProfileId     string                 `protobuf:"bytes,12,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"` // the profile of the enroll rule (question 195): the settings and the groups; empty: none
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7008,6 +7009,13 @@ func (x *EnrollOidcDevice) GetProof() *RecordIdpLogin {
 		return x.Proof
 	}
 	return nil
+}
+
+func (x *EnrollOidcDevice) GetProfileId() string {
+	if x != nil {
+		return x.ProfileId
+	}
+	return ""
 }
 
 // TakeRefresherLease (node-signed, a credential node; plan 32 §2.6): the lease until until_ms (at most 5 minutes
@@ -10600,7 +10608,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"enrollBody\x12=\n" +
 	"\vtoken_proof\x18\n" +
 	" \x03(\v2\x1c.magrathea.sign.v1.SignatureR\n" +
-	"tokenProof\"\xd1\x02\n" +
+	"tokenProof\"\xf0\x02\n" +
 	"\x10EnrollOidcDevice\x127\n" +
 	"\x06device\x18\x01 \x01(\v2\x1f.magrathea.raft.v1.EnrollDeviceR\x06device\x12\x15\n" +
 	"\x06idp_id\x18\x02 \x01(\tR\x05idpId\x12\x17\n" +
@@ -10611,7 +10619,9 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\fdisplay_name\x18\a \x01(\tR\vdisplayName\x12\x14\n" +
 	"\x05email\x18\b \x01(\tR\x05email\x12\x12\n" +
 	"\x04mode\x18\t \x01(\tR\x04mode\x127\n" +
-	"\x05proof\x18\v \x01(\v2!.magrathea.raft.v1.RecordIdpLoginR\x05proofJ\x04\b\n" +
+	"\x05proof\x18\v \x01(\v2!.magrathea.raft.v1.RecordIdpLoginR\x05proof\x12\x1d\n" +
+	"\n" +
+	"profile_id\x18\f \x01(\tR\tprofileIdJ\x04\b\n" +
 	"\x10\v\"H\n" +
 	"\x12TakeRefresherLease\x12\x17\n" +
 	"\atime_ms\x18\x01 \x01(\x03R\x06timeMs\x12\x19\n" +

@@ -123,7 +123,15 @@ func applyEnrollOidcDevice(ctx context.Context, a *apply) error {
 		}
 	}
 	user := sql.NullString{String: o.GetUserId(), Valid: true}
-	if err := enrollRows(ctx, a, net, p, "", user, sql.NullString{}, sql.NullString{}, state, restrictedUntil); err != nil {
+	profile := sql.NullString{String: o.GetProfileId(), Valid: o.GetProfileId() != ""}
+	if profile.Valid {
+		var one int
+		if err := a.tx.QueryRowContext(ctx, `SELECT 1 FROM profiles WHERE id = ? AND network_id = ? AND deleted_ms IS NULL`,
+			o.GetProfileId(), net.id).Scan(&one); err != nil {
+			return reject("EnrollOidcDevice: no profile %q", o.GetProfileId())
+		}
+	}
+	if err := enrollRows(ctx, a, net, p, "", user, profile, sql.NullString{}, state, restrictedUntil); err != nil {
 		return err
 	}
 	if pr := o.GetProof(); pr != nil { // release 0.21 (plan 32 §2.2)
