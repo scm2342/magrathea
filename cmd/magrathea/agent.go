@@ -17,6 +17,7 @@ import (
 	"syscall"
 
 	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/oidcflow"
 	"github.com/scm2342/magrathea/internal/telemetry"
 )
 
@@ -70,9 +71,13 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 	yes := fs.Bool("yes", false, "confirm the network without a question (only for automation)")
 	fingerprint := fs.String("fingerprint", "", "join only the network with this `fingerprint` (hex), without a question (a declarative join)")
 	joinFD := fs.Int("join-fd", 0, "read the join text from this open file `descriptor` (the wrapper magrathea-join opens the file as the caller)")
+	idp := fs.String("idp", "", "a descriptor without a token: log in at this IdP (default: the IdP of the descriptor)")
+	device := fs.Bool("device", false, "without a token: the device grant (type a code in a browser on another device)")
+	noBrowser := fs.Bool("no-browser", false, "without a token: only print the link of the IdP; do not open the browser")
 	return func() int {
 		if (*joinFD > 2) == (fs.NArg() == 1) {
-			fmt.Fprintln(stderr, "usage: magrathea join [-name <device>] [-yes | -fingerprint <hex>] <join file | MGJ1 text | join link> | -join-fd <n>")
+			fmt.Fprintln(stderr, "usage: magrathea join [-name <device>] [-yes | -fingerprint <hex>] [-idp <name>] [-device] "+
+				"[-no-browser] <join file | MGJ1 text | join link> | -join-fd <n>")
 			return 2
 		}
 		if *fingerprint != "" {
@@ -113,6 +118,9 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 		in := bufio.NewReader(stdin)
 		confirm := func(c agent.Confirmation) bool {
 			fmt.Fprintf(stdout, "Network:      %s\nFingerprint:  %x\n", c.NetworkName, c.Fingerprint)
+			if c.Idp != "" {
+				fmt.Fprintf(stdout, "Login:        at the IdP %s (the enrollment with your account)\n", c.Idp)
+			}
 			if c.RootKey != nil {
 				fmt.Fprintf(stdout, "Offline root: %x (the root confirmed the node)\n", c.RootKey)
 			} else {
@@ -132,7 +140,26 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			line, _ := in.ReadString('\n')
 			return strings.TrimSpace(strings.ToLower(line)) == "y"
 		}
-		resp, err := a.Join(context.Background(), text, *name, runtime.GOOS, confirm)
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+		oj := &agent.OidcJoin{Idp: *idp, Flow: oidcflow.Options{Device: *device,
+			Open: func(u string) error {
+				fmt.Fprintf(stdout, "Log in at the IdP in the browser:\n  %s\n", u)
+				if !*noBrowser {
+					if err := openBrowser(u); err != nil {
+						fmt.Fprintf(stderr, "magrathea join: open the link in a browser on this computer (%v)\n", err)
+					}
+				}
+				return nil
+			},
+			Show: func(code, uri, complete string) {
+				fmt.Fprintf(stdout, "On a device with a browser, open %s and type the code %s\n", uri, code)
+				if complete != "" {
+					fmt.Fprintf(stdout, "  (or open %s)\n", complete)
+				}
+				fmt.Fprintln(stdout, "Compare the code with the code at the IdP. Waiting...")
+			}}}
+		resp, err := a.JoinWith(ctx, text, *name, runtime.GOOS, confirm, oj)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea join: %v\n", err)
 			return 1

@@ -53,6 +53,25 @@ services.magrathea.agent.users = [ "alice" ];
 
 Then `sudo nixos-rebuild switch` and `sudo magrathea-join -name laptop invite.mgjoin`.
 
+## With the account of your organization (OIDC)
+
+From release 0.21, your admin can give you a join file **without a token** for the identity provider (IdP) of your
+organization (`magrathea admin idp descriptor`). It is not a secret, and it is valid for a long time. You log in at
+the IdP, and the identity rules of the network decide whether the device can join, and in which state (active,
+pending for an approval, or quarantined):
+
+```sh
+sudo magrathea up -name laptop corp.mgjoin              # opens the browser; log in at the IdP
+sudo magrathea up -name laptop -no-browser corp.mgjoin  # only prints the link of the IdP
+sudo magrathea up -name server -device corp.mgjoin      # a code to type in a browser on another device
+```
+
+`magrathea join` (the systemd installation) has the same flags (`-idp`, `-device`, `-no-browser`). The first login
+at the IdP makes your user in the network (the login comes from your account, for example `dave-smith`); a later
+device of the same account belongs to the same user. With `-device`, type the code only at the address that the
+command shows, and only for a join that you started yourself. The join with OIDC needs a cluster with quorum (it
+writes to the state); without quorum it ends with an error: try again later.
+
 ## After the join
 
 The output shows the state:

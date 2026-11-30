@@ -319,6 +319,12 @@ func (a *adminService) MakeJoinDescriptor(ctx context.Context, req *connect.Requ
 		}
 		user = sess.GetUserId()
 	}
+	if req.Msg.GetIdp() != "" { // release 0.21: a descriptor without a token for an IdP (plan 32 §3)
+		if !isAdmin {
+			return nil, err
+		}
+		return s.idpDescriptor(ctx, user, req.Msg)
+	}
 	// A client of 0.14 sends only the hash (F21); an older client the value.
 	h := sha256.Sum256([]byte(req.Msg.GetToken()))
 	if th := req.Msg.GetTokenHash(); len(th) > 0 {

@@ -98,9 +98,16 @@ magrathea admin idp remove corp          # only without users
   Grant"), PKCE S256, the redirect URI `http://127.0.0.1/*`.
 - The web GUI: Advanced, "Identity providers (OIDC)" (the list, add or change, remove), and Users, "Set the IdP
   account". `magrathea admin user list` shows the account of each user.
-- In this step of release 0.21, only a user that exists and that has the account can log in. The first login of a
-  new user (the enrollment with OIDC) follows in the next step. The test with a real Keycloak follows in the VM test
-  of release 0.21; the unit tests use an IdP of the tests.
+- **The enrollment with OIDC**: `magrathea admin idp descriptor corp -out corp.mgjoin` makes a join file without a
+  token (valid 365 days, `-valid` at most 3 years; the web GUI: Advanced, "Join descriptor"). It is not a secret: each
+  user of the IdP can enroll a device with it (refer to [Join a device](../user/join.md)). The identity rules decide
+  (below): without an `enroll` rule that matches, nobody enrolls. The first enrollment of an account makes the user
+  (just-in-time: the kind `oidc`, the login from the login claim, for example `Dave.Smith@acme.org` gives
+  `dave-smith`, with `-2` and so on when the login is in use; the groups of the `grant` rules). A device of an OIDC
+  user belongs to the user. Without quorum, the enrollment ends with an error (in this step of release 0.21).
+- A user that exists and has the account logs in with `magrathea login -idp`; an admin can also link an account to
+  a user that exists (`admin user idp`). The test with a real Keycloak follows in the VM test of release 0.21; the
+  unit tests use an IdP of the tests.
 
 ## Identity rules
 
@@ -128,8 +135,8 @@ grant corp if 'claims.email.endsWith("@contractors.acme.org")'  give group:contr
 # grant: the groups directly from a claim (IdP-managed groups; use a filter)
 grant corp give groups from 'claims.groups.filter(g, g.startsWith("vpn-"))'
 
-# enroll: the mode and the profile of a new device (the first rule that matches)
-enroll corp if 'claims.department == "finance"'  mode auto-restricted profile office
+# enroll: the mode of a new device (the first rule that matches)
+enroll corp if 'claims.department == "finance"'  mode auto-restricted
 enroll corp                                      mode approval
 ```
 
@@ -147,8 +154,11 @@ enroll corp                                      mode approval
   sorted and without duplicates. A user gets at most 16 groups from the IdP (`give groups from`).
 - Without an `enroll` rule that matches, the user can not enroll a device with OIDC.
 - The identity rules name only IdPs, groups and profiles that exist. An IdP that the rules name can not be removed.
-- In this step of release 0.21, a `deny` rule refuses the login with OIDC. The groups and the enrollment follow in
-  the next steps. Not in this release: roles from claims (`give role:`) and dynamic groups (`group … = '…'`).
+- A `deny` rule refuses the login and the enrollment with OIDC. The `grant` rules give the groups to a new user at
+  the first enrollment (a group with `approve`: not yet in this step; the groups at each login and refresh follow
+  with the liveness). `give groups from` is checked and evaluated, but the IdP-managed groups follow in a later
+  step. Not in this release: roles from claims (`give role:`), dynamic groups (`group … = '…'`) and a profile in an
+  `enroll` rule (a device of an OIDC user belongs to the user).
 - The web GUI: Advanced, "Identity rules".
 
 ## Step-up policies

@@ -35,22 +35,7 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 		return reject("malformed EnrollDevice")
 	}
 	now := p.GetTimeMs()
-	if now <= 0 {
-		return reject("time_ms not set")
-	}
-	if err := a.fresh(now); err != nil {
-		return err
-	}
-	if !ids.Valid(ids.Device, p.GetDeviceId()) {
-		return reject("device ID %q invalid", p.GetDeviceId())
-	}
-	if !validName(p.GetName()) {
-		return reject("device name %q is not a DNS label", p.GetName())
-	}
-	if err := checkLen("nebula_pubkey", p.GetNebulaPubkey(), 32); err != nil {
-		return err
-	}
-	if err := checkDeviceKey(ctx, a, p.GetSigningPubkey()); err != nil {
+	if err := checkNewDevice(ctx, a, p); err != nil {
 		return err
 	}
 	if err := checkLen("token hash", p.GetTokenHash(), 32); err != nil {
@@ -84,23 +69,9 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 	case maxUses != 0 && uses >= maxUses:
 		return reject("token %s has no uses left", tokID)
 	}
-	state, ok := deviceStateOf[mode]
-	var restrictedUntil any // NULL: not restricted
-	if mode == "auto-restricted" {
-		// Release 0.17 (plans/29): active with only the group mg:new-device, until the end of the period.
-		if on, err := gateOpen(ctx, a, featureAutoRestricted); err != nil {
-			return err
-		} else if !on {
-			return reject("approval mode auto-restricted: not all server nodes have release 0.17")
-		}
-		l, err := loadLifecycle(ctx, a.tx, net.id)
-		if err != nil {
-			return err
-		}
-		state, ok, restrictedUntil = "active", true, now+l.restrictedMs
-	}
-	if !ok {
-		return reject("approval mode %q is not supported by EnrollDevice version 1", mode)
+	state, restrictedUntil, err := modeState(ctx, a, net.id, mode, now)
+	if err != nil {
+		return err
 	}
 	if err := checkTokenProof(ctx, a, p, proofKey); err != nil {
 		return err
@@ -126,6 +97,56 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 		}
 	}
 
+	return enrollRows(ctx, a, net, p, tokID, userID, profileID, replaces, state, restrictedUntil)
+}
+
+// checkNewDevice checks the time, the ID, the name and the keys of a new device.
+func checkNewDevice(ctx context.Context, a *apply, p *raftv1.EnrollDevice) error {
+	if p.GetTimeMs() <= 0 {
+		return reject("time_ms not set")
+	}
+	if err := a.fresh(p.GetTimeMs()); err != nil {
+		return err
+	}
+	if !ids.Valid(ids.Device, p.GetDeviceId()) {
+		return reject("device ID %q invalid", p.GetDeviceId())
+	}
+	if !validName(p.GetName()) {
+		return reject("device name %q is not a DNS label", p.GetName())
+	}
+	if err := checkLen("nebula_pubkey", p.GetNebulaPubkey(), 32); err != nil {
+		return err
+	}
+	return checkDeviceKey(ctx, a, p.GetSigningPubkey())
+}
+
+// modeState is the state of a new device for the approval mode (plans/03): auto-restricted (release 0.17) is
+// active with only the group mg:new-device until the end of the period (restrictedUntil; NULL: not restricted).
+func modeState(ctx context.Context, a *apply, networkID, mode string, now int64) (string, any, error) {
+	if mode == "auto-restricted" {
+		if on, err := gateOpen(ctx, a, featureAutoRestricted); err != nil {
+			return "", nil, err
+		} else if !on {
+			return "", nil, reject("approval mode auto-restricted: not all server nodes have release 0.17")
+		}
+		l, err := loadLifecycle(ctx, a.tx, networkID)
+		if err != nil {
+			return "", nil, err
+		}
+		return "active", now + l.restrictedMs, nil
+	}
+	state, ok := deviceStateOf[mode]
+	if !ok {
+		return "", nil, reject("approval mode %q is not supported by EnrollDevice version 1", mode)
+	}
+	return state, nil, nil
+}
+
+// enrollRows checks the name, the keys and the address of a new device and writes it (EnrollDevice and
+// EnrollOidcDevice). tokID is the token of the enrollment, or empty (OIDC).
+func enrollRows(ctx context.Context, a *apply, net *network, p *raftv1.EnrollDevice, tokID string,
+	userID, profileID, replaces sql.NullString, state string, restrictedUntil any) error {
+	now := p.GetTimeMs()
 	// Name and keys must be free. The schema checks them again.
 	var n int
 	if err := deviceNameFree(ctx, a, net.id, p.GetName(), ""); err != nil {
@@ -237,6 +258,9 @@ func applyEnrollDevice(ctx context.Context, a *apply) error {
 			SELECT ?, group_id FROM device_groups WHERE device_id = ?`, p.GetDeviceId(), replaces.String); err != nil {
 			return err
 		}
+	}
+	if tokID == "" {
+		return nil
 	}
 	_, err = a.tx.ExecContext(ctx, `UPDATE tokens SET uses = uses + 1 WHERE id = ?`, tokID)
 	return err

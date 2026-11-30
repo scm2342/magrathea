@@ -101,6 +101,10 @@ message MakeJoinDescriptorRequest {
   // SHA-256 of the token (release 0.14, F21 of plan 30): the node signs a descriptor with the hash; the client adds
   // the value (SignedDescriptor.token). The node never sees the value.
   bytes token_hash = 2;
+  // Release 0.21 (plan 32 §3): a descriptor without a token for the enrollment with this IdP (not a secret; all
+  // users can share it); valid_ms its validity (default 365 days).
+  string idp = 3;
+  int64 valid_ms = 4;
 }
 
 message MakeJoinDescriptorResponse {

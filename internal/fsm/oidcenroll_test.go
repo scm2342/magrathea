@@ -1,0 +1,100 @@
+package fsm
+
+import (
+	"testing"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"google.golang.org/protobuf/proto"
+)
+
+// oidcDevice is an EnrollOidcDevice of a new device with its body for the IdP.
+func (n *adminNet) oidcDevice(idp, name string, edit func(*raftv1.EnrollOidcDevice)) *raftv1.EnrollOidcDevice {
+	t := n.t
+	t.Helper()
+	_, ip4, ip6, err := NextDeviceAddrs(ctx, n.db, n.f.payload.GetNetworkId(), n.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &raftv1.EnrollDevice{DeviceId: newID(t, ids.Device, n.f.now), Name: name, NebulaPubkey: randKey(t),
+		SigningPubkey: randKey(t), Ip4: ip4.String(), Ip6: ip6.String(), TimeMs: n.now}
+	body, _ := proto.Marshal(&apiv1.EnrollBody{Version: 1, DeviceName: name, NebulaPubkey: p.NebulaPubkey,
+		SigningPubkey: p.SigningPubkey, Idp: idp})
+	p.EnrollBody = body
+	o := &raftv1.EnrollOidcDevice{Device: p, Mode: "auto"}
+	if edit != nil {
+		edit(o)
+	}
+	return o
+}
+
+func (n *adminNet) enrollOidc(o *raftv1.EnrollOidcDevice) []byte {
+	return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_ENROLL_OIDC_DEVICE, o)
+}
+
+// TestEnrollOidcDevice (release 0.21, plan 32 §5.3): the first login makes the user (kind oidc, the first free
+// login, the groups of the rules); a second device of the account belongs to the same user; the checks of the
+// node, the body, the IdP, the account and the mode.
+func TestEnrollOidcDevice(t *testing.T) {
+	n := newAdminNet(t)
+	n.addUser("carol") // the login of the claim is in use: carol-2
+	n.enableAll()
+	change := func(o ...any) []byte { return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true}) }
+	idp := newID(t, ids.Idp, n.f.now)
+	mustApply(t, n.apply(change(&raftv1.PutIdp{Id: idp, Name: "corp", Issuer: "https://idp.example.com", KeyClaim: "sub",
+		LoginClaim: "preferred_username", Coupling: "account",
+		Clients: []*raftv1.IdpClient{{Kind: "browser", ClientId: "mg", Auth: "none"}}}, n.group("developers"))))
+	user := newID(t, ids.User, n.f.now)
+	first := func(o *raftv1.EnrollOidcDevice) {
+		o.IdpId, o.IdpKey, o.UserId, o.NewUser, o.Login, o.Email = idp, "sub-carol", user, true, "carol", "c@example.com"
+		o.Groups = []string{"developers", "gone"}
+	}
+	wantReject(t, n.apply(n.enrollOidc(n.oidcDevice("other", "laptop", first))), "the body is for the IdP")
+	wantReject(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "laptop", func(o *raftv1.EnrollOidcDevice) {
+		first(o)
+		o.Mode = "fast"
+	}))), "the mode")
+	wantReject(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "laptop", func(o *raftv1.EnrollOidcDevice) {
+		first(o)
+		o.Device.Name = "other-name"
+	}))), "not for this device")
+	mustApply(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "laptop", first))))
+	var login, kind, state, owner, devState string
+	var groups int
+	if err := n.db.QueryRow(`SELECT login, kind, state, (SELECT count(*) FROM user_groups WHERE user_id = u.id) FROM users u
+		WHERE id = ?`, user).Scan(&login, &kind, &state, &groups); err != nil {
+		t.Fatal(err)
+	}
+	if login != "carol-2" || kind != "oidc" || state != "active" || groups != 1 {
+		t.Errorf("the new user: %s %s %s, %d groups", login, kind, state, groups)
+	}
+	if err := n.db.QueryRow(`SELECT owner_user_id, state FROM devices WHERE name = 'laptop'`).Scan(&owner, &devState); err != nil ||
+		owner != user || devState != "active" {
+		t.Errorf("the device: %s %s %v", owner, devState, err)
+	}
+	// The account has a user now: a second new user is refused; a second device of the user is not.
+	wantReject(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "phone", func(o *raftv1.EnrollOidcDevice) {
+		first(o)
+		o.UserId = newID(t, ids.User, n.f.now)
+	}))), "has a user already")
+	mustApply(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "phone", func(o *raftv1.EnrollOidcDevice) {
+		o.IdpId, o.IdpKey, o.UserId, o.Mode = idp, "sub-carol", user, "approval"
+	}))))
+	if err := n.db.QueryRow(`SELECT state FROM devices WHERE name = 'phone'`).Scan(&devState); err != nil || devState != "pending" {
+		t.Errorf("the second device: %s %v", devState, err)
+	}
+	wantReject(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "tablet", func(o *raftv1.EnrollOidcDevice) {
+		o.IdpId, o.IdpKey, o.UserId = idp, "sub-other", user
+	}))), "not the user of the account")
+	// A disabled user enrolls no device.
+	mustApply(t, n.apply(change(&raftv1.SetUserState{UserId: user, State: "disabled"})))
+	wantReject(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "tablet", func(o *raftv1.EnrollOidcDevice) {
+		o.IdpId, o.IdpKey, o.UserId = idp, "sub-carol", user
+	}))), "not active")
+	// Only a credential node.
+	if _, err := n.db.Exec(`UPDATE nodes SET credentials = 0`); err != nil {
+		t.Fatal(err)
+	}
+	wantReject(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "tablet", first))), "credential node")
+}

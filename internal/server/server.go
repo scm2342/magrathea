@@ -211,7 +211,8 @@ func (s *Server) Handler() http.Handler {
 	}
 	path, h := apiv1connect.NewEnrollServiceHandler(&enrollService{s}, opts...)
 	mux.Handle(path, s.authenticate(h, apiv1connect.EnrollServiceEnrollProcedure,
-		apiv1connect.EnrollServiceGetNetworkManifestsProcedure))
+		apiv1connect.EnrollServiceGetNetworkManifestsProcedure, apiv1connect.EnrollServiceBeginOidcEnrollProcedure,
+		apiv1connect.EnrollServiceCompleteOidcEnrollProcedure))
 	path, h = apiv1connect.NewAgentServiceHandler(&agentService{s}, opts...)
 	mux.Handle(path, s.authenticate(h))
 	path, h = apiv1connect.NewAdminServiceHandler(&adminService{s}, opts...)

@@ -489,7 +489,11 @@ type MakeJoinDescriptorRequest struct {
 	Token string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"` // before release 0.14
 	// SHA-256 of the token (release 0.14, F21 of plan 30): the node signs a descriptor with the hash; the client adds
 	// the value (SignedDescriptor.token). The node never sees the value.
-	TokenHash     []byte `protobuf:"bytes,2,opt,name=token_hash,json=tokenHash,proto3" json:"token_hash,omitempty"`
+	TokenHash []byte `protobuf:"bytes,2,opt,name=token_hash,json=tokenHash,proto3" json:"token_hash,omitempty"`
+	// Release 0.21 (plan 32 §3): a descriptor without a token for the enrollment with this IdP (not a secret; all
+	// users can share it); valid_ms its validity (default 365 days).
+	Idp           string `protobuf:"bytes,3,opt,name=idp,proto3" json:"idp,omitempty"`
+	ValidMs       int64  `protobuf:"varint,4,opt,name=valid_ms,json=validMs,proto3" json:"valid_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -536,6 +540,20 @@ func (x *MakeJoinDescriptorRequest) GetTokenHash() []byte {
 		return x.TokenHash
 	}
 	return nil
+}
+
+func (x *MakeJoinDescriptorRequest) GetIdp() string {
+	if x != nil {
+		return x.Idp
+	}
+	return ""
+}
+
+func (x *MakeJoinDescriptorRequest) GetValidMs() int64 {
+	if x != nil {
+		return x.ValidMs
+	}
+	return 0
 }
 
 type MakeJoinDescriptorResponse struct {
@@ -4729,11 +4747,13 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x0fdebug_permitted\x18\t \x01(\bR\x0edebugPermitted\"\x15\n" +
 	"\x13ListProfilesRequest\"M\n" +
 	"\x14ListProfilesResponse\x125\n" +
-	"\bprofiles\x18\x01 \x03(\v2\x19.magrathea.api.v1.ProfileR\bprofiles\"P\n" +
+	"\bprofiles\x18\x01 \x03(\v2\x19.magrathea.api.v1.ProfileR\bprofiles\"}\n" +
 	"\x19MakeJoinDescriptorRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1d\n" +
 	"\n" +
-	"token_hash\x18\x02 \x01(\fR\ttokenHash\"j\n" +
+	"token_hash\x18\x02 \x01(\fR\ttokenHash\x12\x10\n" +
+	"\x03idp\x18\x03 \x01(\tR\x03idp\x12\x19\n" +
+	"\bvalid_ms\x18\x04 \x01(\x03R\avalidMs\"j\n" +
 	"\x1aMakeJoinDescriptorResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
 	"\x04link\x18\x02 \x01(\tR\x04link\x12$\n" +

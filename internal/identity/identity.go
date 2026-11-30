@@ -208,10 +208,8 @@ func (r *Rules) line(line int, s string) error {
 				}
 				e.Mode = rest[1]
 			case "profile":
-				if !nameRE.MatchString(rest[1]) || e.Profile != "" {
-					return fmt.Errorf("enroll: the profile %q is not a DNS label", rest[1])
-				}
-				e.Profile = rest[1]
+				// A device of an OIDC user is a device of the user (an owner user or a profile, not both).
+				return fmt.Errorf("enroll: a profile is not in this release: the device belongs to the user (plan 32 §11.3)")
 			default:
 				return fmt.Errorf("enroll: %q: mode or profile", rest[0])
 			}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
@@ -106,6 +107,32 @@ func idpAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) 
 			}
 			fmt.Fprintf(stdout, "Register the redirect URI %s at the IdP for the client browser (any port).\n",
 				admin.LoopbackRedirect)
+			return nil
+		}
+	}
+}
+
+// idpDescriptor is admin idp descriptor <name>: a join descriptor without a token for the enrollment with the IdP.
+func idpDescriptor(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		valid := fs.Duration("valid", 365*24*time.Hour, "the validity of the descriptor (at most 3 years)")
+		out := fs.String("out", "", "write the descriptor (the join file) to this `file`")
+		return func() error {
+			if fs.NArg() != 1 {
+				return errUsage
+			}
+			text, err := st.c.IdpDescriptor(st.ctx, fs.Arg(0), *valid)
+			if err != nil {
+				return err
+			}
+			if *out != "" {
+				if err := os.WriteFile(*out, []byte(text+"\n"), 0o644); err != nil {
+					return err
+				}
+				fmt.Fprintf(x.stdout, "The join file is %s (not a secret: each user of the IdP can use it).\n", *out)
+				return nil
+			}
+			fmt.Fprintln(x.stdout, text)
 			return nil
 		}
 	}

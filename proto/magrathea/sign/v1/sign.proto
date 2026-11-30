@@ -152,6 +152,7 @@ message OidcChallenge {
   string session_id = 10; // a step-up: the session of the request
   bytes change_set_hash = 11; // a step-up for this change set
   bytes sealed = 12; // OidcSecret, sealed to the credential key: the frontend can not read it
+  bytes enroll_body_hash = 13; // an enrollment (plan 32 §5.3): SHA-256 of the signed EnrollBody; no device yet
 }
 
 // The secret part of an OidcChallenge.

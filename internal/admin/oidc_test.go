@@ -12,6 +12,9 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/oidcflow"
 	"github.com/scm2342/magrathea/internal/oidctest"
 	"google.golang.org/protobuf/proto"
 )
@@ -179,5 +182,84 @@ func TestOidcLogin(t *testing.T) {
 	}
 	if who, err := c.WhoAmI(ctx); err != nil || who.GetLogin() != "alice" {
 		t.Fatalf("WhoAmI after the device grant: %v %v", who, err)
+	}
+}
+
+// TestOidcEnroll (release 0.21, plan 32 §5.3): a descriptor without a token; the enrollment with the loopback flow
+// makes the user at the first login (the login from the claim, the groups of the rules) and an active device; a
+// second device with the device grant belongs to the same user; a denied user and a network without an enroll
+// rule enroll nothing.
+func TestOidcEnroll(t *testing.T) {
+	c := owner(t)
+	ctx := context.Background()
+	setupLogin(t, c, "alice")
+	idp := oidctest.New("mg-native")
+	defer idp.Close()
+	op, err := c.PutIdpOp(ctx, IdpSpec{Name: "corp", Issuer: idp.Issuer, InsecureHTTP: true,
+		Clients: []IdpClientSpec{{Kind: "browser", ClientID: "mg-native"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gid, _ := c.NewID(ids.Group)
+	if _, err := c.Submit(ctx, Op(op), Op(&raftv1.CreateGroup{Id: gid, Name: "developers"})); err != nil {
+		t.Fatal(err)
+	}
+	desc, err := c.IdpDescriptor(ctx, "corp", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	join := func(name string, flow oidcflow.Options) (*apiv1.EnrollResponse, error) {
+		a := agent.New(agent.Options{Dir: t.TempDir(), NebulaSocket: "/nonexistent", Log: quiet})
+		return a.JoinWith(ctx, desc, name, "linux", func(c agent.Confirmation) bool { return c.Idp == "corp" },
+			&agent.OidcJoin{Flow: flow})
+	}
+	idp.Subject, idp.Claims = "sub-dave", map[string]any{"preferred_username": "Dave.Smith@acme.org", "groups": []string{"eng"}}
+	if _, err := join("dave-laptop", oidcflow.Options{Open: browser(t)}); err == nil || !strings.Contains(err.Error(), "no identity rules") {
+		t.Fatalf("without identity rules: %v", err)
+	}
+	if _, err := c.Submit(ctx, Op(&raftv1.SetIdentityRules{Text: "keep corp groups: list(string)\n" +
+		"deny corp if '\"blocked\" in claims.groups'\n" +
+		"grant corp if '\"eng\" in claims.groups' give group:developers\n" +
+		"enroll corp mode auto\n"})); err != nil {
+		t.Fatal(err)
+	}
+	r, err := join("dave-laptop", oidcflow.Options{Open: browser(t)})
+	if err != nil || r.GetState() != apiv1.DeviceState_DEVICE_STATE_ACTIVE || r.GetCerts().GetOperationalCert() == nil {
+		t.Fatalf("the enrollment: %v %v", r, err)
+	}
+	users, err := c.Users(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dave *apiv1.User
+	for _, u := range users {
+		if u.GetLogin() == "dave-smith" {
+			dave = u
+		}
+	}
+	if dave == nil || dave.GetIdp() != "corp" || dave.GetIdpKey() != "sub-dave" || dave.GetState() != "active" {
+		t.Fatalf("the new user: %v", users)
+	}
+	groups, err := c.Groups(ctx)
+	if err != nil || len(groups) == 0 || !strings.Contains(strings.Join(groups[0].GetUsers(), ","), "dave-smith") {
+		t.Errorf("the groups of the rules: %v %v", groups, err)
+	}
+	// A second device of the account, with the device grant: the same user.
+	r, err = join("dave-phone", oidcflow.Options{Device: true, Show: func(code, _, _ string) {
+		go func() {
+			time.Sleep(1500 * time.Millisecond)
+			idp.Approve(code)
+		}()
+	}})
+	if err != nil || r.GetState() != apiv1.DeviceState_DEVICE_STATE_ACTIVE {
+		t.Fatalf("the second device: %v %v", r, err)
+	}
+	if after, _ := c.Users(ctx); len(after) != len(users) {
+		t.Errorf("a second user: %d, want %d", len(after), len(users))
+	}
+	// A denied user.
+	idp.Subject, idp.Claims = "sub-eve", map[string]any{"groups": []string{"blocked"}}
+	if _, err := join("eve-laptop", oidcflow.Options{Open: browser(t)}); err == nil || !strings.Contains(err.Error(), "deny") {
+		t.Fatalf("a denied user: %v", err)
 	}
 }

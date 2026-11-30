@@ -25,6 +25,7 @@ import (
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/manifest"
+	"github.com/scm2342/magrathea/internal/oidcflow"
 	"github.com/scm2342/magrathea/internal/sign"
 	"go.yaml.in/yaml/v3"
 	"google.golang.org/protobuf/proto"
@@ -36,6 +37,13 @@ type Confirmation struct {
 	Fingerprint []byte
 	RootKey     []byte // the offline root that confirmed the node; nil without a root
 	Endpoints   []string
+	Idp         string // release 0.21: the enrollment with this IdP (the user logs in there); empty: a token
+}
+
+// OidcJoin is an enrollment with an IdP instead of a token (release 0.21, plan 32 §5.3).
+type OidcJoin struct {
+	Idp  string // empty: the IdP of the descriptor
+	Flow oidcflow.Options
 }
 
 // ErrNotConfirmed means that the user did not confirm the network.
@@ -43,6 +51,11 @@ var ErrNotConfirmed = errors.New("agent: the enrollment was not confirmed")
 
 // Join verifies the descriptor in text, asks confirm, makes the keys and enrolls the device as name.
 func (a *Agent) Join(ctx context.Context, text, name, platform string, confirm func(Confirmation) bool) (*apiv1.EnrollResponse, error) {
+	return a.JoinWith(ctx, text, name, platform, confirm, nil)
+}
+
+// JoinWith is Join; with oj, a descriptor without a token enrolls with the IdP (the user logs in there).
+func (a *Agent) JoinWith(ctx context.Context, text, name, platform string, confirm func(Confirmation) bool, oj *OidcJoin) (*apiv1.EnrollResponse, error) {
 	if _, err := os.Stat(a.path("agent.json")); err == nil {
 		return nil, errors.New("agent: this device is already enrolled")
 	}
@@ -87,8 +100,24 @@ func (a *Agent) Join(ctx context.Context, text, name, platform string, confirm f
 	if err != nil {
 		return nil, err
 	}
+	// A descriptor with a token: the token; without a token: the IdP (of oj, else of the descriptor).
+	idp := ""
+	switch {
+	case v.Token != "" && oj != nil && oj.Idp != "":
+		return nil, errors.New("agent: the descriptor has a token: join without an IdP")
+	case v.Token != "":
+	case oj == nil:
+		return nil, errors.New("agent: the descriptor has no token: it is for the enrollment with an IdP")
+	default:
+		if idp = oj.Idp; idp == "" {
+			idp = d.GetOidcDisplay()
+		}
+		if idp == "" {
+			return nil, errors.New("agent: the descriptor names no IdP: give the IdP")
+		}
+	}
 	if !confirm(Confirmation{NetworkName: d.GetNetworkName(), Fingerprint: d.GetNetworkFingerprint(), RootKey: v.RootKey,
-		Endpoints: d.GetEndpoints()}) {
+		Endpoints: d.GetEndpoints(), Idp: idp}) {
 		return nil, ErrNotConfirmed
 	}
 
@@ -105,6 +134,13 @@ func (a *Agent) Join(ctx context.Context, text, name, platform string, confirm f
 	pub := signer.Public().Key
 	a.sign = signer
 
+	if idp != "" {
+		r, err := a.enrollOidc(ctx, d, name, platform, idp, nebPub, pub, oj.Flow)
+		if err != nil {
+			return nil, err
+		}
+		return a.joined(r, d, chain, name)
+	}
 	// The token: its value only for the proof (F21); the node gets the hash and the proof, not the value.
 	th := sha256.Sum256([]byte(v.Token))
 	proofKey := joindesc.TokenProofKey(v.Token)
@@ -146,8 +182,11 @@ func (a *Agent) Join(ctx context.Context, text, name, platform string, confirm f
 		case <-time.After(pause):
 		}
 	}
-	r := resp.Msg
+	return a.joined(resp.Msg, d, chain, name)
+}
 
+// joined stores the state of the enrolled device: the chain, the generation with the certificates, agent.json.
+func (a *Agent) joined(r *apiv1.EnrollResponse, d *signv1.Descriptor, chain *manifest.Chain, name string) (*apiv1.EnrollResponse, error) {
 	a.chain = chain
 	a.state = &State{DeviceID: r.GetDeviceId(), DeviceName: name, NetworkName: d.GetNetworkName(),
 		Fingerprint: hex.EncodeToString(d.GetNetworkFingerprint()), NodeID: d.GetIssuerNodeId(), Endpoints: d.GetEndpoints(),
@@ -488,4 +527,56 @@ func retryEnroll(err error) bool {
 	}
 	m := err.Error()
 	return strings.Contains(m, "has no quorum") || strings.Contains(m, "dial tcp")
+}
+
+// enrollOidc enrolls with the IdP (plan 32 §5.3): the signed body names the IdP; the user logs in at the IdP; the node
+// that began the flow completes it (any credential node accepts the challenge).
+func (a *Agent) enrollOidc(ctx context.Context, d *signv1.Descriptor, name, platform, idp string, nebPub, pub []byte,
+	flow oidcflow.Options) (*apiv1.EnrollResponse, error) {
+	body, err := sign.SignMessage(sign.PurposeEnroll, &apiv1.EnrollBody{Version: 1, NetworkFingerprint: d.GetNetworkFingerprint(),
+		DeviceName: name, Platform: platform, NebulaPubkey: nebPub, SigningPubkey: pub, TimeMs: a.opt.Now().UnixMilli(),
+		Idp: idp}, a.sign)
+	if err != nil {
+		return nil, err
+	}
+	var c apiv1connect.EnrollServiceClient
+	var out *apiv1.EnrollResponse
+	begin := func(ctx context.Context, port uint32) (*apiv1.BeginOidcLoginResponse, error) {
+		req := &apiv1.BeginOidcEnrollRequest{Body: body, Flow: "loopback", Port: port, Features: devfeature.Report()}
+		if port == 0 {
+			req.Flow = "device"
+		}
+		var lastErr error
+		for _, ep := range d.GetEndpoints() {
+			cl := apiv1connect.NewEnrollServiceClient(apiclient.New(d.GetPins(), nil, ""), ep)
+			resp, err := cl.BeginOidcEnroll(ctx, connect.NewRequest(req))
+			if err == nil {
+				c = cl
+				return resp.Msg, nil
+			}
+			if lastErr = err; connect.CodeOf(err) != connect.CodeUnavailable {
+				break
+			}
+		}
+		return nil, fmt.Errorf("agent: enrollment with the IdP %s: %w", idp, lastErr)
+	}
+	complete := func(ctx context.Context, b *apiv1.BeginOidcLoginResponse, state, code, errText string) (bool, error) {
+		resp, err := c.CompleteOidcEnroll(ctx, connect.NewRequest(&apiv1.CompleteOidcEnrollRequest{Challenge: b.GetChallenge(),
+			Body: body, State: state, Code: code, Error: errText, Features: devfeature.Report()}))
+		if err != nil {
+			return false, err
+		}
+		if resp.Msg.GetPending() {
+			return true, nil
+		}
+		out = resp.Msg.GetEnrollment()
+		return false, nil
+	}
+	if err := oidcflow.Run(ctx, flow, begin, complete); err != nil {
+		return nil, err
+	}
+	if out == nil {
+		return nil, errors.New("agent: the enrollment with the IdP gave no answer")
+	}
+	return out, nil
 }

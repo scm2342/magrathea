@@ -1,0 +1,304 @@
+package server
+
+// The enrollment with OIDC (release 0.21, plan 32 §5.3): the device proves its keys with the signed body, the user
+// logs in at the IdP, the node checks the ID token, evaluates the identity rules, makes the user at the first login
+// (just-in-time) and enrolls the device. Only a credential node (question 211).
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/identity/rules"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/textsafe"
+	"github.com/scm2342/magrathea/internal/tlspin"
+)
+
+// oidcEnrollBody checks the signed body of an enrollment with OIDC.
+func (s *Server) oidcEnrollBody(ctx context.Context, signed *signv1.Signed) (*apiv1.EnrollBody, error) {
+	if pub, priv := s.credentialKey(); pub == nil || priv == nil {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("this node has no credential key"))
+	}
+	body, err := s.enrollBody(ctx, signed)
+	if err != nil {
+		return nil, err
+	}
+	if body.GetIdp() == "" || len(body.GetTokenHash()) != 0 {
+		return nil, invalid("an enrollment with OIDC: the body has the IdP and no token")
+	}
+	return body, nil
+}
+
+// BeginOidcEnroll begins the enrollment of a device with an IdP (plan 32 §5.3).
+func (e *enrollService) BeginOidcEnroll(ctx context.Context, req *connect.Request[apiv1.BeginOidcEnrollRequest]) (*connect.Response[apiv1.BeginOidcLoginResponse], error) {
+	s := e.s
+	var resp *apiv1.BeginOidcLoginResponse
+	err := s.limitedEnroll(ctx, req.Peer().Addr, func() error {
+		body, err := s.oidcEnrollBody(ctx, req.Msg.GetBody())
+		if err != nil {
+			return err
+		}
+		if err := s.checkDeviceFeatures(ctx, req.Msg.GetFeatures()); err != nil {
+			return err
+		}
+		h := sha256.Sum256(req.Msg.GetBody().GetBody())
+		resp, err = s.beginOidc(ctx, &signv1.OidcChallenge{EnrollBodyHash: h[:]}, body.GetIdp(), req.Msg.GetFlow(),
+			req.Msg.GetPort(), false)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// CompleteOidcEnroll completes the enrollment: the ID token, the rules, the user, the device.
+func (e *enrollService) CompleteOidcEnroll(ctx context.Context, req *connect.Request[apiv1.CompleteOidcEnrollRequest]) (*connect.Response[apiv1.CompleteOidcEnrollResponse], error) {
+	s := e.s
+	var resp *apiv1.CompleteOidcEnrollResponse
+	err := s.limitedEnroll(ctx, req.Peer().Addr, func() (err error) {
+		resp, err = s.completeOidcEnroll(ctx, req)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func (s *Server) completeOidcEnroll(ctx context.Context, req *connect.Request[apiv1.CompleteOidcEnrollRequest]) (*apiv1.CompleteOidcEnrollResponse, error) {
+	signed := req.Msg.GetBody()
+	body, err := s.oidcEnrollBody(ctx, signed)
+	if err != nil {
+		return nil, err
+	}
+	ch, sec, err := s.openOidcChallenge(ctx, req.Msg.GetChallenge())
+	if err != nil {
+		return nil, err
+	}
+	if h := sha256.Sum256(signed.GetBody()); string(ch.GetEnrollBodyHash()) != string(h[:]) || ch.GetDeviceId() != "" {
+		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("the OIDC login is not for this enrollment (start again)"))
+	}
+	actor := ""
+	refuse := func(code connect.Code) func(idp, why string) error {
+		return func(idp, why string) error {
+			if actor == "" {
+				actor = "idp:" + idp
+			}
+			s.log.Info("enrollment with OIDC refused", "idp", idp, "device", body.GetDeviceName(), "reason", why)
+			s.audit(ctx, actor, auditLoginFailed, "", map[string]any{"source": req.Peer().Addr, "idp": idp, "error": why,
+				"enrollment": body.GetDeviceName()})
+			return connect.NewError(code, errors.New("enrollment with OIDC refused: "+why))
+		}
+	}
+	fail := refuse(connect.CodePermissionDenied)
+	id, pending, err := s.completeOidc(ctx, ch, sec, oidcAnswer{state: req.Msg.GetState(), code: req.Msg.GetCode(),
+		err: req.Msg.GetError()}, refuse(connect.CodeUnauthenticated))
+	if pending {
+		return &apiv1.CompleteOidcEnrollResponse{Pending: true}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	idp := id.idp
+	if err := s.checkDeviceFeatures(ctx, req.Msg.GetFeatures()); err != nil {
+		return nil, err
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := s.cfg.Now()
+	o := &raftv1.EnrollOidcDevice{IdpId: idp.id, IdpKey: id.key}
+	var login, kind, state string
+	var deleted sql.NullInt64
+	err = s.cfg.State.QueryRowContext(ctx, `SELECT id, login, kind, state, deleted_ms FROM users WHERE network_id = ?
+		AND idp_id = ? AND idp_key = ?`, n.id, idp.id, id.key).Scan(&o.UserId, &login, &kind, &state, &deleted)
+	switch {
+	case errors.Is(err, sql.ErrNoRows): // the first login: a new user (just-in-time)
+		if o.UserId, err = ids.New(ids.User, now); err != nil {
+			return nil, err
+		}
+		o.NewUser, kind = true, "oidc"
+		claim, _ := id.claims[idp.loginClaim].(string)
+		o.Login = LoginFrom(claim, id.key)
+		if login, err = fsm.FreeLogin(ctx, s.cfg.State, n.id, o.Login); err != nil {
+			return nil, fail(idp.name, err.Error())
+		}
+		if name, _ := id.claims["name"].(string); name != "" {
+			o.DisplayName = truncate(textsafe.Clean(name), 200)
+		}
+		if email, _ := id.claims["email"].(string); len(email) <= 254 {
+			o.Email = email
+		}
+	case err != nil:
+		return nil, err
+	case deleted.Valid || state != "active":
+		actor = o.UserId
+		return nil, fail(idp.name, "the user of the account is not active")
+	default:
+		actor = o.UserId
+	}
+	res, err := s.evaluateRules(ctx, id, rules.User{Login: login, Kind: kind})
+	switch {
+	case err != nil:
+		return nil, fail(idp.name, err.Error())
+	case res == nil:
+		return nil, fail(idp.name, "the network has no identity rules: no enrollment with OIDC (magrathea admin idp rules)")
+	case res.Denied:
+		return nil, fail(idp.name, "the identity rules deny the user")
+	case res.Enroll == nil:
+		return nil, fail(idp.name, "no enroll rule of the identity rules matches the user")
+	}
+	o.Mode = res.Enroll.Mode
+	if o.NewUser {
+		// The groups of the grant rules, without the mark approve (its proposal is a later step of release 0.21).
+		for _, g := range res.Groups {
+			if !contains(res.Approve, g) {
+				o.Groups = append(o.Groups, g)
+			}
+		}
+	}
+
+	s.enrollMu.Lock()
+	devID, err := ids.New(ids.Device, now)
+	if err != nil {
+		s.enrollMu.Unlock()
+		return nil, err
+	}
+	_, ip4, ip6, err := fsm.NextDeviceAddrs(ctx, s.cfg.State, n.id, now.UnixMilli())
+	if err != nil {
+		s.enrollMu.Unlock()
+		if errors.Is(err, fsm.ErrPoolFull) {
+			return nil, connect.NewError(connect.CodeResourceExhausted, err)
+		}
+		return nil, err
+	}
+	o.Device = &raftv1.EnrollDevice{DeviceId: devID, Name: body.GetDeviceName(), NebulaPubkey: body.GetNebulaPubkey(),
+		SigningPubkey: body.GetSigningPubkey(), Ip4: ip4.String(), Ip6: ip6.String(), TimeMs: now.UnixMilli(),
+		EnrollBody: signed.GetBody()}
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_ENROLL_OIDC_DEVICE, o)
+	if err == nil {
+		err = s.apply(ctx, entry)
+	}
+	s.enrollMu.Unlock()
+	if connect.CodeOf(err) == connect.CodeUnavailable {
+		return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("the cluster has no quorum: an enrollment with "+
+			"OIDC needs it; try again later (%w)", err))
+	}
+	if err != nil {
+		s.log.Info("enrollment with OIDC refused", "device", body.GetDeviceName(), "error", err)
+		return nil, err
+	}
+	actor = o.UserId
+	s.audit(ctx, actor, auditDeviceEnrolled, devID, map[string]any{"name": body.GetDeviceName(), "source": req.Peer().Addr,
+		"verification_code": VerificationCode(body.GetNebulaPubkey(), body.GetSigningPubkey()), "idp": idp.name,
+		"new_user": o.NewUser, "mode": o.Mode})
+	r, err := s.enrolled(ctx, n, devID, body)
+	if err != nil {
+		return nil, err
+	}
+	return &apiv1.CompleteOidcEnrollResponse{Enrollment: r.Msg}, nil
+}
+
+func contains(l []string, s string) bool {
+	for _, x := range l {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// LoginFrom makes a login (a DNS label) from the login claim of a new user, else from the key (plan 32 §5.3): the
+// part before "@", in lower case, other characters as "-".
+func LoginFrom(claim, key string) string {
+	v := claim
+	if v == "" {
+		v = "user-" + key
+	}
+	if i := strings.IndexByte(v, '@'); i > 0 {
+		v = v[:i]
+	}
+	var b strings.Builder
+	for _, r := range strings.ToLower(v) {
+		switch {
+		case r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r)):
+			b.WriteRune(r)
+		default:
+			b.WriteByte('-')
+		}
+	}
+	out := strings.Trim(b.String(), "-")
+	for strings.Contains(out, "--") {
+		out = strings.ReplaceAll(out, "--", "-")
+	}
+	if len(out) > 60 {
+		out = strings.TrimRight(out[:60], "-")
+	}
+	if out == "" {
+		out = "user"
+	}
+	return out
+}
+
+// MaxIdpDescriptor is the longest validity of a descriptor for an IdP.
+const MaxIdpDescriptor = 3 * 365 * 24 * time.Hour
+
+// idpDescriptor makes a descriptor without a token for the enrollment with an IdP (plan 32 §3): not a secret; all
+// users of the IdP can share it (a file, a QR code, MDM). An owner or admin makes it.
+func (s *Server) idpDescriptor(ctx context.Context, user string, m *apiv1.MakeJoinDescriptorRequest) (*connect.Response[apiv1.MakeJoinDescriptorResponse], error) {
+	idp, err := s.loadIdp(ctx, "name", m.GetIdp())
+	if err != nil {
+		return nil, err
+	}
+	if idp == nil {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("the network has no IdP %q", m.GetIdp()))
+	}
+	if len(m.GetTokenHash()) != 0 || m.GetToken() != "" {
+		return nil, invalid("a descriptor for an IdP has no token")
+	}
+	valid := 365 * 24 * time.Hour
+	if m.GetValidMs() != 0 {
+		valid = time.Duration(m.GetValidMs()) * time.Millisecond
+	}
+	if valid <= 0 || valid > MaxIdpDescriptor {
+		return nil, invalid("the validity of the descriptor: at most 3 years")
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var fp []byte
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT body_hash FROM manifests WHERE version = 1`).Scan(&fp); err != nil {
+		return nil, err
+	}
+	pin, err := tlspin.Pin(ed25519.PublicKey(s.signer.Public().Key))
+	if err != nil {
+		return nil, err
+	}
+	sd, err := joindesc.Make(joindesc.Params{NetworkName: n.name, Fingerprint: fp, Endpoints: s.apiEndpoints(ctx),
+		Pins: [][]byte{pin}, Expires: s.cfg.Now().Add(valid), IssuerNodeID: s.cfg.NodeID, Idp: idp.name}, s.signer, s.cfg.NodeCert)
+	if err != nil {
+		return nil, err
+	}
+	text, err := joindesc.EncodeText(sd)
+	if err != nil {
+		return nil, err
+	}
+	s.audit(ctx, user, auditJoinDescriptor, idp.id, map[string]any{"idp": idp.name})
+	return connect.NewResponse(&apiv1.MakeJoinDescriptorResponse{Text: text}), nil
+}

@@ -17,7 +17,7 @@ grant corp if '"eng" in claims.groups'                          give group:devel
 grant corp if '"ops" in claims.groups && "mfa" in claims.amr'   give group:ops approve
 grant corp if 'claims.email.endsWith("@contractors.acme.org")'  give group:contractors
 grant corp give groups from 'claims.groups.filter(g, g.startsWith("vpn-"))'
-enroll corp if 'claims.department == "finance"'  mode auto-restricted profile office
+enroll corp if 'claims.department == "finance"'  mode auto-restricted
 enroll corp if '"eng" in claims.groups'          mode auto
 enroll corp                                      mode approval
 `
@@ -54,7 +54,7 @@ func TestRules(t *testing.T) {
 	}
 	res := c.Evaluate("corp", claims, User{Login: "a", Kind: "oidc"}, 0)
 	if res.Denied || strings.Join(res.Groups, ",") != "developers,ops" || strings.Join(res.Approve, ",") != "ops" ||
-		strings.Join(res.IdpGroups, ",") != "vpn-a,vpn-b" || res.Enroll == nil || res.Enroll.Profile != "office" ||
+		strings.Join(res.IdpGroups, ",") != "vpn-a,vpn-b" || res.Enroll == nil ||
 		res.Enroll.Mode != "auto-restricted" || len(res.Errors) != 0 {
 		t.Errorf("result %+v", res)
 	}

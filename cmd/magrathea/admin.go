@@ -104,6 +104,9 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       add or change an IdP (critical); the secrets are sealed to the credential
                                       key; the client flags give all clients (without them, the clients stay)
   idp remove <name>                   only without users (critical)
+  idp descriptor [-valid 8760h] [-out <file>] <name>
+                                      a join descriptor without a token: magrathea join with it enrolls with the
+                                      IdP (not a secret; each user of the IdP can use it)
   idp rules show                      the identity rules (plan 32 §7.4)
   idp rules set <file>                the identity rules in CEL (critical; the node type-checks them first)
   idp rules test -idp <name> -claims <json file> [-login <login>] <file>
@@ -259,6 +262,7 @@ func adminLeaves() []adminLeaf {
 		{path: "idp show", setup: idpAdmin},
 		{path: "idp put", setup: idpAdmin, values: map[string][]string{"coupling": {"account", "session", "login-only"}}},
 		{path: "idp remove", setup: idpAdmin},
+		{path: "idp descriptor", setup: idpDescriptor},
 		{path: "idp rules show", setup: idpRules},
 		{path: "idp rules set", setup: idpRules, args: argFile},
 		{path: "idp rules test", setup: idpRules, args: argFile},

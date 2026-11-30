@@ -41,7 +41,8 @@ var (
 		"setting list": "Settings", "setting set": "Settings", "setting clear": "Settings: Remove",
 		"user idp": "Users: Set the IdP account", "idp list": "Advanced: Identity providers",
 		"idp show": "Advanced: Identity providers (the redirect URI)", "idp put": "Advanced: Add or change an identity provider",
-		"idp remove": "Advanced: Identity providers, Remove",
+		"idp remove":     "Advanced: Identity providers, Remove",
+		"idp descriptor": "Advanced: Identity providers, Join descriptor",
 		"idp rules show": "Advanced: Identity rules", "idp rules set": "Advanced: Identity rules",
 	}
 	cliOnly = map[string]string{

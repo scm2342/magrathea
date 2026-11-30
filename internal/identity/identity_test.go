@@ -14,7 +14,7 @@ deny corp if '"blocked" in claims.groups'
 grant corp if '"eng" in claims.groups' give group:developers
 grant corp if '"ops" in claims.groups' give group:ops approve
 grant corp give groups from 'claims.groups.filter(g, g.startsWith("vpn-"))'
-enroll corp if 'claims.n > 3' mode auto-restricted profile office
+enroll corp if 'claims.n > 3' mode auto-restricted
 enroll lab mode approval
 `)
 	if err != nil {
@@ -22,7 +22,7 @@ enroll lab mode approval
 	}
 	if len(r.Keep["corp"]) != 4 || r.Keep["corp"][1].Type != "list(string)" || len(r.Deny) != 1 || len(r.Grant) != 3 ||
 		!r.Grant[1].Approve || r.Grant[2].From == "" || r.Grant[2].If != "" || len(r.Enroll) != 2 ||
-		r.Enroll[0].Profile != "office" || r.Enroll[1].Idp != "lab" || r.Deny[0].Line != 4 {
+		r.Enroll[0].Mode != "auto-restricted" || r.Enroll[1].Idp != "lab" || r.Deny[0].Line != 4 {
 		t.Fatalf("%+v", r)
 	}
 	if got := strings.Join(r.Idps(), ","); got != "corp,lab" {
@@ -41,7 +41,8 @@ enroll lab mode approval
 		{"grant corp give groups from claims.groups", "single quotes"},
 		{"grant corp 'x' give group:a", "wrong place"},
 		{"enroll corp mode fast", "the mode"},
-		{"enroll corp profile x", "mode is necessary"},
+		{"enroll corp mode auto profile x", "not in this release"},
+		{"enroll corp", "mode is necessary"},
 		{"group oncall = 'true'", "not in this release"},
 		{"allow corp", "unknown rule"},
 	} {

@@ -1058,21 +1058,22 @@ func (x *WebAuthnChallenge) GetSession() []byte {
 // The challenge of an OIDC login (release 0.21, plan 32 §11.1). Signed by the node key of the issuer (purpose
 // "oidc"); each credential node of the cluster accepts it until expires_ms (also after a failover of the frontend).
 type OidcChallenge struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
-	IdpId         string                 `protobuf:"bytes,2,opt,name=idp_id,json=idpId,proto3" json:"idp_id,omitempty"`
-	Flow          string                 `protobuf:"bytes,3,opt,name=flow,proto3" json:"flow,omitempty"`                         // loopback or device
-	DeviceId      string                 `protobuf:"bytes,4,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"` // the device and the operating-system user of the request that began the login
-	OsUser        string                 `protobuf:"bytes,5,opt,name=os_user,json=osUser,proto3" json:"os_user,omitempty"`
-	IssuerNodeId  string                 `protobuf:"bytes,6,opt,name=issuer_node_id,json=issuerNodeId,proto3" json:"issuer_node_id,omitempty"`
-	BegunMs       int64                  `protobuf:"varint,7,opt,name=begun_ms,json=begunMs,proto3" json:"begun_ms,omitempty"`
-	ExpiresMs     int64                  `protobuf:"varint,8,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
-	RedirectUri   string                 `protobuf:"bytes,9,opt,name=redirect_uri,json=redirectUri,proto3" json:"redirect_uri,omitempty"`          // loopback
-	SessionId     string                 `protobuf:"bytes,10,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`               // a step-up: the session of the request
-	ChangeSetHash []byte                 `protobuf:"bytes,11,opt,name=change_set_hash,json=changeSetHash,proto3" json:"change_set_hash,omitempty"` // a step-up for this change set
-	Sealed        []byte                 `protobuf:"bytes,12,opt,name=sealed,proto3" json:"sealed,omitempty"`                                      // OidcSecret, sealed to the credential key: the frontend can not read it
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Version        uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	IdpId          string                 `protobuf:"bytes,2,opt,name=idp_id,json=idpId,proto3" json:"idp_id,omitempty"`
+	Flow           string                 `protobuf:"bytes,3,opt,name=flow,proto3" json:"flow,omitempty"`                         // loopback or device
+	DeviceId       string                 `protobuf:"bytes,4,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"` // the device and the operating-system user of the request that began the login
+	OsUser         string                 `protobuf:"bytes,5,opt,name=os_user,json=osUser,proto3" json:"os_user,omitempty"`
+	IssuerNodeId   string                 `protobuf:"bytes,6,opt,name=issuer_node_id,json=issuerNodeId,proto3" json:"issuer_node_id,omitempty"`
+	BegunMs        int64                  `protobuf:"varint,7,opt,name=begun_ms,json=begunMs,proto3" json:"begun_ms,omitempty"`
+	ExpiresMs      int64                  `protobuf:"varint,8,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
+	RedirectUri    string                 `protobuf:"bytes,9,opt,name=redirect_uri,json=redirectUri,proto3" json:"redirect_uri,omitempty"`             // loopback
+	SessionId      string                 `protobuf:"bytes,10,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`                  // a step-up: the session of the request
+	ChangeSetHash  []byte                 `protobuf:"bytes,11,opt,name=change_set_hash,json=changeSetHash,proto3" json:"change_set_hash,omitempty"`    // a step-up for this change set
+	Sealed         []byte                 `protobuf:"bytes,12,opt,name=sealed,proto3" json:"sealed,omitempty"`                                         // OidcSecret, sealed to the credential key: the frontend can not read it
+	EnrollBodyHash []byte                 `protobuf:"bytes,13,opt,name=enroll_body_hash,json=enrollBodyHash,proto3" json:"enroll_body_hash,omitempty"` // an enrollment (plan 32 §5.3): SHA-256 of the signed EnrollBody; no device yet
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *OidcChallenge) Reset() {
@@ -1185,6 +1186,13 @@ func (x *OidcChallenge) GetChangeSetHash() []byte {
 func (x *OidcChallenge) GetSealed() []byte {
 	if x != nil {
 		return x.Sealed
+	}
+	return nil
+}
+
+func (x *OidcChallenge) GetEnrollBodyHash() []byte {
+	if x != nil {
+		return x.EnrollBodyHash
 	}
 	return nil
 }
@@ -1913,7 +1921,7 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x0eissuer_node_id\x18\a \x01(\tR\fissuerNodeId\x12\x1d\n" +
 	"\n" +
 	"expires_ms\x18\b \x01(\x03R\texpiresMs\x12\x18\n" +
-	"\asession\x18\t \x01(\fR\asession\"\xec\x02\n" +
+	"\asession\x18\t \x01(\fR\asession\"\x96\x03\n" +
 	"\rOidcChallenge\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x15\n" +
 	"\x06idp_id\x18\x02 \x01(\tR\x05idpId\x12\x12\n" +
@@ -1929,7 +1937,8 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"session_id\x18\n" +
 	" \x01(\tR\tsessionId\x12&\n" +
 	"\x0fchange_set_hash\x18\v \x01(\fR\rchangeSetHash\x12\x16\n" +
-	"\x06sealed\x18\f \x01(\fR\x06sealed\"~\n" +
+	"\x06sealed\x18\f \x01(\fR\x06sealed\x12(\n" +
+	"\x10enroll_body_hash\x18\r \x01(\fR\x0eenrollBodyHash\"~\n" +
 	"\n" +
 	"OidcSecret\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x14\n" +

@@ -3,6 +3,7 @@ syntax = "proto3";
 
 package magrathea.api.v1;
 
+import "magrathea/api/v1/auth.proto";
 import "magrathea/sign/v1/sign.proto";
 
 option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
@@ -15,6 +16,34 @@ service EnrollService {
   // The manifest chain from version 1, without a signature: a client verifies a join descriptor with it before
   // it uses the token (version 1 must match the network fingerprint of the descriptor, plans/16).
   rpc GetNetworkManifests(GetNetworkManifestsRequest) returns (GetNetworkManifestsResponse);
+  // The enrollment with OIDC (release 0.21, plan 32 §5.3): only on a credential node. Begin gives the authorization
+  // URL (the loopback redirect of the agent) or the user code of the device grant, and a challenge bound to the
+  // signed body; Complete checks the ID token, evaluates the identity rules, makes the user at the first login, and
+  // enrolls the device.
+  rpc BeginOidcEnroll(BeginOidcEnrollRequest) returns (BeginOidcLoginResponse);
+  rpc CompleteOidcEnroll(CompleteOidcEnrollRequest) returns (CompleteOidcEnrollResponse);
+}
+
+message BeginOidcEnrollRequest {
+  // EnrollBody with idp and without token_hash, signed by the device signing key (purpose "enroll").
+  magrathea.sign.v1.Signed body = 1;
+  string flow = 2; // loopback or device
+  uint32 port = 3; // loopback: the port of the agent on 127.0.0.1
+  repeated string features = 4; // the device features of the agent (as EnrollRequest)
+}
+
+message CompleteOidcEnrollRequest {
+  magrathea.sign.v1.Signed challenge = 1;
+  magrathea.sign.v1.Signed body = 2; // the same signed body as in the begin
+  string state = 3; // loopback: the parameters of the redirect
+  string code = 4;
+  string error = 5;
+  repeated string features = 6;
+}
+
+message CompleteOidcEnrollResponse {
+  bool pending = 1; // device: the user did not confirm yet; call again after interval_ms
+  EnrollResponse enrollment = 2;
 }
 
 message GetNetworkManifestsRequest {}
@@ -56,6 +85,7 @@ message EnrollBody {
   bytes nebula_pubkey = 6;
   bytes signing_pubkey = 7;
   int64 time_ms = 8;
+  string idp = 9; // release 0.21: the enrollment with this IdP (plan 32 §5.3); then token_hash is empty
 }
 
 message EnrollResponse {

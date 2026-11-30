@@ -149,9 +149,13 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 	name := fs.String("name", "", "name of this device at the first join (default: the host name)")
 	yes := fs.Bool("yes", false, "confirm the network without a question (only for automation)")
 	tun := fs.String("tun-dev", "mg0", "TUN device of Nebula")
+	idp := fs.String("idp", "", "a join file without a token: log in at this IdP (default: the IdP of the file)")
+	device := fs.Bool("device", false, "without a token: the device grant (a code to type in a browser on another device)")
+	noBrowser := fs.Bool("no-browser", false, "without a token: only print the link of the IdP")
 	return func() int {
 		if fs.NArg() > 1 {
-			fmt.Fprintln(stderr, "usage: sudo magrathea up [-name <device>] [-yes] [<join file | MGJ1 text>]")
+			fmt.Fprintln(stderr, "usage: sudo magrathea up [-name <device>] [-yes] [-idp <name>] [-device] [-no-browser] "+
+				"[<join file | MGJ1 text>]")
 			return 2
 		}
 		log := slog.New(slog.NewTextHandler(stderr, nil)).With("component", "up")
@@ -213,6 +217,15 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 			if *yes {
 				jargs = append(jargs, "-yes")
+			}
+			if *idp != "" {
+				jargs = append(jargs, "-idp", *idp)
+			}
+			if *device {
+				jargs = append(jargs, "-device")
+			}
+			if *noBrowser {
+				jargs = append(jargs, "-no-browser")
 			}
 			j := asUser(append(jargs, text)...)
 			j.Stdin, j.Stdout, j.Stderr = stdin, stdout, stderr

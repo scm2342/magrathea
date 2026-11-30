@@ -39,23 +39,33 @@ func invalid(msg string) error { return connect.NewError(connect.CodeInvalidArgu
 // proof of possession. The node checks the request, selects the address, and applies EnrollDevice through Raft.
 // Then it issues the certificates and returns the manifests and the configuration.
 func (e *enrollService) Enroll(ctx context.Context, req *connect.Request[apiv1.EnrollRequest]) (*connect.Response[apiv1.EnrollResponse], error) {
-	s := e.s
+	var resp *connect.Response[apiv1.EnrollResponse]
+	err := e.s.limitedEnroll(ctx, req.Peer().Addr, func() (err error) {
+		resp, err = e.enroll(ctx, req)
+		return err
+	})
+	return resp, err
+}
+
+// limitedEnroll runs an enrollment step under the rate limits of plans/02 (the source address), with the alert at
+// many failures.
+func (s *Server) limitedEnroll(ctx context.Context, peer string, f func() error) error {
 	// Rate limits first (plans/02): the signature check and the Raft command cost work.
-	source := sourceKey(req.Peer().Addr)
+	source := sourceKey(peer)
 	if wait := s.limits.enroll.Allow(source, s.cfg.Now()); wait > 0 {
 		s.log.Info("enrollment rate limit", "source", source)
 		s.metrics.limited.WithLabelValues("enroll_source").Inc()
 		s.metrics.enrolls.WithLabelValues("rate_limited").Inc()
-		return nil, tooMany(wait)
+		return tooMany(wait)
 	}
 	at, err := beginAttempt(s.cfg.Now, backoffKey{s.limits.enrollSource, source})
 	if err != nil {
 		s.log.Info("enrollment delayed", "source", source)
 		s.metrics.limited.WithLabelValues("enroll_failures").Inc()
 		s.metrics.enrolls.WithLabelValues("rate_limited").Inc()
-		return nil, err
+		return err
 	}
-	resp, err := e.enroll(ctx, req)
+	err = f()
 	code := connect.CodeOf(err)
 	failure := code == connect.CodeInvalidArgument || code == connect.CodeUnauthenticated ||
 		code == connect.CodeFailedPrecondition
@@ -65,23 +75,15 @@ func (e *enrollService) Enroll(ctx context.Context, req *connect.Request[apiv1.E
 		s.audit(ctx, "source:"+source, auditAlertEnrollments, "", map[string]any{"failures": n, "error": errText(err)})
 	}
 	s.metrics.enrolls.WithLabelValues(result(err)).Inc()
-	return resp, err
+	return err
 }
 
 func (e *enrollService) enroll(ctx context.Context, req *connect.Request[apiv1.EnrollRequest]) (*connect.Response[apiv1.EnrollResponse], error) {
 	s := e.s
 	signed := req.Msg.GetBody()
-	// The key is in the body. The body is parsed once to find the key, and used only after the signature is valid.
-	body := &apiv1.EnrollBody{}
-	if err := proto.Unmarshal(signed.GetBody(), body); err != nil {
-		return nil, invalid("malformed enrollment body")
-	}
-	if sign.CheckDeviceKey(body.GetSigningPubkey()) != nil || len(body.GetNebulaPubkey()) != 32 {
-		return nil, invalid("public keys: need an Ed25519 or P-256 signing key and an X25519 Nebula key")
-	}
-	key := sign.DeviceKey(body.GetSigningPubkey())
-	if err := sign.VerifyAll(sign.PurposeEnroll, signed, key); err != nil {
-		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("proof of possession: invalid signature"))
+	body, err := s.enrollBody(ctx, signed)
+	if err != nil {
+		return nil, err
 	}
 	now := s.cfg.Now()
 	// A client of 0.14 sends the hash and the proof of the token (F21); an older client the value.
@@ -92,26 +94,12 @@ func (e *enrollService) enroll(ctx context.Context, req *connect.Request[apiv1.E
 		}
 		copy(tokenHash[:], th)
 	}
-	switch {
-	case body.GetVersion() != 1:
-		return nil, invalid("unknown body version")
-	case !bytes.Equal(body.GetTokenHash(), tokenHash[:]):
+	if !bytes.Equal(body.GetTokenHash(), tokenHash[:]) || body.GetIdp() != "" {
 		return nil, invalid("the body is not for this token")
-	case !deviceName.MatchString(body.GetDeviceName()):
-		return nil, invalid("the device name is not a DNS label")
-	case now.Sub(time.UnixMilli(body.GetTimeMs())).Abs() > enrollSkew:
-		return nil, invalid("time outside the permitted clock difference")
 	}
 	n, err := s.network(ctx)
 	if err != nil {
 		return nil, err
-	}
-	var fingerprint []byte
-	if err := s.cfg.State.QueryRowContext(ctx, `SELECT body_hash FROM manifests WHERE version = 1`).Scan(&fingerprint); err != nil {
-		return nil, err
-	}
-	if !bytes.Equal(body.GetNetworkFingerprint(), fingerprint) {
-		return nil, invalid("the request is for another network")
 	}
 
 	// An unknown token does not go into the Raft log (the FSM checks all properties of the token). Each token has
@@ -189,6 +177,44 @@ func (e *enrollService) enroll(ctx context.Context, req *connect.Request[apiv1.E
 	s.audit(ctx, tokenID, auditDeviceEnrolled, id, map[string]any{"name": body.GetDeviceName(), "source": req.Peer().Addr,
 		"verification_code": VerificationCode(body.GetNebulaPubkey(), body.GetSigningPubkey()), "queued": queued})
 
+	return s.enrolled(ctx, n, id, body)
+}
+
+// enrollBody checks the signed EnrollBody of a new device: the proof of possession of the signing key, the version,
+// the name, the time and the network. The token or the IdP is the check of the caller.
+func (s *Server) enrollBody(ctx context.Context, signed *signv1.Signed) (*apiv1.EnrollBody, error) {
+	// The key is in the body. The body is parsed once to find the key, and used only after the signature is valid.
+	body := &apiv1.EnrollBody{}
+	if err := proto.Unmarshal(signed.GetBody(), body); err != nil {
+		return nil, invalid("malformed enrollment body")
+	}
+	if sign.CheckDeviceKey(body.GetSigningPubkey()) != nil || len(body.GetNebulaPubkey()) != 32 {
+		return nil, invalid("public keys: need an Ed25519 or P-256 signing key and an X25519 Nebula key")
+	}
+	key := sign.DeviceKey(body.GetSigningPubkey())
+	if err := sign.VerifyAll(sign.PurposeEnroll, signed, key); err != nil {
+		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("proof of possession: invalid signature"))
+	}
+	switch {
+	case body.GetVersion() != 1:
+		return nil, invalid("unknown body version")
+	case !deviceName.MatchString(body.GetDeviceName()):
+		return nil, invalid("the device name is not a DNS label")
+	case s.cfg.Now().Sub(time.UnixMilli(body.GetTimeMs())).Abs() > enrollSkew:
+		return nil, invalid("time outside the permitted clock difference")
+	}
+	var fingerprint []byte
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT body_hash FROM manifests WHERE version = 1`).Scan(&fingerprint); err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(body.GetNetworkFingerprint(), fingerprint) {
+		return nil, invalid("the request is for another network")
+	}
+	return body, nil
+}
+
+// enrolled issues the certificates of the new device id and returns the answer of the enrollment.
+func (s *Server) enrolled(ctx context.Context, n *networkInfo, id string, body *apiv1.EnrollBody) (*connect.Response[apiv1.EnrollResponse], error) {
 	view, err := s.view(ctx)
 	if err != nil {
 		return nil, err

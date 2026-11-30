@@ -4,13 +4,8 @@ package admin
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"html"
-	"net"
-	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -19,10 +14,11 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/oidcflow"
 )
 
 // OidcCallbackPath is the path of the loopback redirect (plan 32 §3).
-const OidcCallbackPath = "/oidc/callback"
+const OidcCallbackPath = oidcflow.CallbackPath
 
 // LoopbackRedirect is the redirect URI to register at the IdP for the client browser: any port (RFC 8252 7.3).
 const LoopbackRedirect = "http://127.0.0.1" + OidcCallbackPath
@@ -177,6 +173,22 @@ func (c *Client) LinkUserIdpOp(ctx context.Context, login, idp, key string) (*ra
 	return op, nil
 }
 
+// IdpDescriptor makes a join descriptor without a token for the enrollment with the IdP (release 0.21, plan 32 §3):
+// not a secret; all users of the IdP can share it. valid 0: 365 days.
+func (c *Client) IdpDescriptor(ctx context.Context, idp string, valid time.Duration) (string, error) {
+	var resp *connect.Response[apiv1.MakeJoinDescriptorResponse]
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		var err error
+		resp, err = s.MakeJoinDescriptor(ctx, connect.NewRequest(&apiv1.MakeJoinDescriptorRequest{Idp: idp,
+			ValidMs: valid.Milliseconds()}))
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return resp.Msg.GetText(), nil
+}
+
 // BeginOidc begins a login (or a step-up) with the IdP.
 func (c *Client) BeginOidc(ctx context.Context, req *apiv1.BeginOidcLoginRequest) (*apiv1.BeginOidcLoginResponse, error) {
 	var resp *connect.Response[apiv1.BeginOidcLoginResponse]
@@ -230,90 +242,19 @@ type OidcOptions struct {
 // or the device grant. It keeps the session in c.Session.
 func (c *Client) LoginOidc(ctx context.Context, o OidcOptions) error {
 	req := &apiv1.BeginOidcLoginRequest{Idp: o.Idp, StepUp: o.StepUp, ChangeSetHash: o.ChangeSetHash}
-	if o.Device {
-		req.Flow = "device"
-		begin, err := c.BeginOidc(ctx, req)
-		if err != nil {
-			return err
+	begin := func(ctx context.Context, port uint32) (*apiv1.BeginOidcLoginResponse, error) {
+		req.Flow, req.Port = "loopback", port
+		if port == 0 {
+			req.Flow = "device"
 		}
-		if o.Show != nil {
-			o.Show(begin.GetUserCode(), begin.GetVerificationUri(), begin.GetVerificationUriComplete())
-		}
-		interval := time.Duration(max(begin.GetIntervalMs(), 1000)) * time.Millisecond
-		for {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(interval):
-			}
-			if time.Now().UnixMilli() > begin.GetExpiresMs() {
-				return errors.New("admin: the user code expired; start again")
-			}
-			pending, err := c.CompleteOidc(ctx, &apiv1.CompleteOidcLoginRequest{Challenge: begin.GetChallenge()})
-			if err != nil || !pending {
-				return err
-			}
-		}
+		return c.BeginOidc(ctx, req)
 	}
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return err
+	complete := func(ctx context.Context, b *apiv1.BeginOidcLoginResponse, state, code, errText string) (bool, error) {
+		return c.CompleteOidc(ctx, &apiv1.CompleteOidcLoginRequest{Challenge: b.GetChallenge(), State: state, Code: code,
+			Error: errText})
 	}
-	defer l.Close()
-	req.Flow, req.Port = "loopback", uint32(l.Addr().(*net.TCPAddr).Port)
-	begin, err := c.BeginOidc(ctx, req)
-	if err != nil {
-		return err
-	}
-	// The handler completes the login and shows the result in the browser; only the first redirect counts.
-	done := make(chan error, 1)
-	var once sync.Once
-	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != OidcCallbackPath {
-			http.NotFound(w, r)
-			return
-		}
-		first := false
-		once.Do(func() { first = true })
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if !first {
-			fmt.Fprint(w, "<p>Magrathea: this login is used already. You can close this page.</p>")
-			return
-		}
-		q := r.URL.Query()
-		_, err := c.CompleteOidc(ctx, &apiv1.CompleteOidcLoginRequest{Challenge: begin.GetChallenge(), State: q.Get("state"),
-			Code: q.Get("code"), Error: q.Get("error")})
-		if err == nil && o.OnSuccess != nil {
-			err = o.OnSuccess()
-		}
-		switch {
-		case err == nil && o.Redirect != "":
-			http.Redirect(w, r, o.Redirect, http.StatusSeeOther)
-		case err == nil:
-			fmt.Fprint(w, "<p>Magrathea: the login is complete. You can close this page.</p>")
-		default:
-			fmt.Fprintf(w, "<p>Magrathea: the login failed: %s</p>", html.EscapeString(err.Error()))
-			if o.Redirect != "" {
-				fmt.Fprintf(w, `<p><a href="%s">Back to Magrathea</a></p>`, html.EscapeString(o.Redirect))
-			}
-		}
-		done <- err
-	})}
-	go func() { _ = srv.Serve(l) }()
-	defer srv.Close()
-	if o.Open != nil {
-		if err := o.Open(begin.GetAuthorizationUrl()); err != nil {
-			return err
-		}
-	}
-	wait, cancel := context.WithDeadline(ctx, time.UnixMilli(begin.GetExpiresMs()))
-	defer cancel()
-	select {
-	case <-wait.Done():
-		return errors.New("admin: no answer of the browser; start again")
-	case err := <-done:
-		return err
-	}
+	return oidcflow.Run(ctx, oidcflow.Options{Device: o.Device, Open: o.Open, Show: o.Show, OnSuccess: o.OnSuccess,
+		Redirect: o.Redirect}, begin, complete)
 }
 
 // IdpText is the text of an IdP: the settings, the clients, the redirect URI to register.

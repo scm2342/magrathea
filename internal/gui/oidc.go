@@ -29,6 +29,7 @@ func (s *Server) oidcRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /advanced/idps", s.idpPut)
 	mux.HandleFunc("POST /advanced/idps/{id}/remove", s.idpRemove)
 	mux.HandleFunc("POST /advanced/identity-rules", s.identityRulesSet)
+	mux.HandleFunc("POST /advanced/idps/{id}/descriptor", s.idpDescriptor)
 }
 
 // oidcBegin begins a login (or a step-up, stepup=1) with the IdP and sends the browser to it. A GET: a form POST
@@ -186,4 +187,31 @@ func (s *Server) identityRulesSet(w http.ResponseWriter, r *http.Request) {
 	s.change(w, r, "/advanced", "The identity rules", "The rules act at each login and on future users too: who is "+
 		"denied, the groups, and the mode and the profile of a new device (critical).",
 		admin.Op(&raftv1.SetIdentityRules{Text: text}))
+}
+
+// idpDescriptor gives a join file without a token for the enrollment with the IdP (as admin idp descriptor).
+func (s *Server) idpDescriptor(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	var list []*apiv1.Idp
+	var text string
+	err := s.do(r, func(ctx context.Context) (err error) {
+		if list, err = s.b.ListIdps(ctx); err != nil {
+			return err
+		}
+		for _, i := range list {
+			if i.GetId() == r.PathValue("id") {
+				text, err = s.b.IdpDescriptor(ctx, i.GetName(), 0)
+				return err
+			}
+		}
+		return fmt.Errorf("no identity provider %s", r.PathValue("id"))
+	})
+	if err != nil {
+		redirect(w, r, back, "Join descriptor: "+err.Error())
+		return
+	}
+	// The join file as a download (as the backup): not a secret; each user of the IdP can enroll a device with it.
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", `attachment; filename="magrathea-oidc.mgjoin"`)
+	_, _ = w.Write([]byte(text + "\n"))
 }

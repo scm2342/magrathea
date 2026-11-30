@@ -879,3 +879,69 @@ user can not enroll), and the users that the first login makes get their groups 
   refuses the login with OIDC; the groups and the enrollment use the rules in step (b).
 - **The frontends**: `magrathea admin idp rules show|set|test` (`test` evaluates a file for the claims of an ID token
   on this device, without the network), the web GUI (Advanced, "Identity rules").
+
+### 11.3 Step (b): the enrollment with OIDC (decided by the agent, 2026-11-30)
+
+- **The descriptor**: a join descriptor without a token (`Descriptor.token_hash` empty, `oidc_display` the name of
+  the IdP), signed by the node as each descriptor; `MakeJoinDescriptor` with `idp` (an owner or admin; valid 365
+  days, at most 3 years). Not a secret. `magrathea admin idp descriptor`, the web GUI (a download).
+- **The client**: `magrathea join` and `magrathea up` with a descriptor without a token enroll with the IdP (`-idp`
+  selects another IdP, `-device` the device grant, `-no-browser`). The body (`EnrollBody.idp`, no token) is signed
+  by the new device key; the challenge is bound to the hash of the signed body (no device yet). The node that began
+  the flow completes it. The package `oidcflow` has the loopback listener and the poll of the device grant for the
+  login and the enrollment.
+- **The RPCs** `BeginOidcEnroll` and `CompleteOidcEnroll` of the enrollment service (without a device signature, with
+  the rate limits of the enrollment), only on a credential node.
+- **The command** 40 `EnrollOidcDevice` (node-signed, only a credential node): the device as `EnrollDevice` (the same
+  checks of the name, the keys and the address), the IdP, the account, and the user: an existing active user of the
+  account, or a new user (kind `oidc`; the state machine gives the first free login from the base: `base`,
+  `base-2`, … `base-99`; the groups of the `grant` rules without `approve`). The server makes the base from the login
+  claim (the part before `@`, lower case, other characters as `-`), else `user-<key>`; the display name from the claim
+  `name`, the email from `email`.
+- **The rules**: without rules, or without a matching `enroll` rule, no enrollment; a `deny` refuses. A profile in an
+  `enroll` rule is refused in this step: today a device belongs to a user or to a profile; the device with both (the
+  user as the owner, the profile for the settings and the groups; question 195, §2.8) is a later step.
+- **Open in release 0.21**: the enrollment without quorum of question 210 (a pending device with the bootstrap
+  certificate until the quorum is back): in this step, the enrollment without quorum ends with an error. The groups
+  with `approve`, the groups at each login, and the IdP-managed groups (`give groups from`) come with the liveness
+  (step d) or later.
+
+### 11.4 Step (d): the liveness (decided by the agent, 2026-11-30)
+
+Step (d) has three parts, each one commit or more.
+
+**(d1) The proof and the refresh tokens.**
+
+- The state (a new state migration): the table `idp_proofs` (for each OIDC user: the IdP, the client kind of the
+  refresh token, the refresh token sealed to the credential key as a `CredentialSecret` with the user ID and the
+  credential ID `idp-refresh`, `account_at`, `seen_at`, `auth_at`, the lapse: its reason and time). The settings of
+  §2.9 are columns of `idps` (each with the default of §2.9); `PutIdp` gets them.
+- The scopes: `offline_access` with the coupling `account` (spike S7-3: the realm role and the client scope at
+  Keycloak); none with `session`; with `login-only` the node does not keep a refresh token.
+- The node command 41 `RecordIdpLogin` (a credential node): after each login, step-up or enrollment with OIDC (the
+  enrollment: in the same entry as the device, `EnrollOidcDevice` gets the proof). It sets the proof (all three times
+  to the time of the login; `auth_at` from `auth_time`) and the new refresh token, and it resumes a lapse whose
+  reason a login resumes (§2.4).
+
+**(d2) The lapse and the device state `lapsed`.**
+
+- The device state `lapsed` (question 182) behind the feature gate: a state migration permits it, with the mark
+  `lapsed_with_owner` (as `suspended_with_owner`). At a lapse, the `active` devices of the user become `lapsed` with
+  the mark; the blocklist has their operational certificates; the entitlement is only the bootstrap one; the device
+  can call the agent service, the enrollment status and the OIDC login (`callerStates`). The resume makes the marked
+  devices `active` again. A disable of the user in Magrathea wins (the devices are `suspended`).
+- The node command 42 `RecordIdpRefresh` (a credential node, the holder of the refresher lease): a batch of results
+  for each user: a new refresh token and `account_at`, or a lapse with its reason (`refused`, `unreachable`,
+  `max-age`, `rules`), or the resume of `unreachable` (with `oidc.unreachable_resume auto`).
+
+**(d3) The refresher.**
+
+- The refresher lease: the node command 43 `TakeRefresherLease` (a credential node; the state machine gives the lease
+  when it is free or expired, for 5 minutes; the holder renews it each minute). Only the holder refreshes. A new
+  holder waits until the end of the old lease.
+- The loop: every minute, the users whose next refresh is due (the interval, with an offset from a hash of the user
+  ID); the result of §2.5 for each answer; the brake of `oidc.mass_refusal`; the faulty state of an IdP (an alert and
+  a metric); the browser check (`seen_at` + `browser_max_age`) and `auth_max_age`. Without quorum, no refresh.
+- The agent: `magrathea status` and the frontends show "a login with the IdP is due in N days" 3 days before the end
+  of `browser_max_age`.
+- Not in step (d): back-channel logout (it needs the edge, release 0.22) and `oidc.max_verdict_age`.

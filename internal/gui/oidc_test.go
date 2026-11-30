@@ -95,6 +95,10 @@ func TestIdpAdminGUI(t *testing.T) {
 	if got := e.f.lastOp().GetSetIdentityRules().GetText(); got != "enroll corp mode auto\nkeep corp a: string\n" {
 		t.Errorf("SetIdentityRules: %q", got)
 	}
+	if w := e.req("POST", "/advanced/idps/idp_1/descriptor", url.Values{}, nil); w.Body.String() != "MGJ1:corp\n" ||
+		!strings.Contains(w.Header().Get("Content-Disposition"), "mgjoin") {
+		t.Errorf("descriptor: %d %q", w.Code, w.Body.String())
+	}
 	e.apply(e.req("POST", "/advanced/idps/idp_1/remove", url.Values{}, nil))
 	if e.f.lastOp().GetRemoveIdp().GetId() != "idp_1" {
 		t.Errorf("RemoveIdp: %v", e.f.lastOp())
