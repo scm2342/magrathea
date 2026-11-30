@@ -23,9 +23,11 @@ security release: the signer only with entitlements that the voters signed, a nu
 ADR-0052); release 0.19 (which devices are connected, the versions and the feature gate in all frontends; plan
 33); release 0.20 (hardening after the maturity review: the root key backup, a security page for users, an SBOM,
 fuzz-long and a chaos test outside check; plan 30); Phase 7: release 0.21 (OIDC without the edge: IdPs, login and
-enrollment, identity rules in CEL, the liveness; plan 32)** (Linux: CLI, TUI, web GUI and MCP; Android: the app in
-`android/` with the Go core in `mobile/`). The exit tests of Phases 1 to 6 run on a real network and on phones.
-Next: Phase 7 (plan 32, releases 0.22 to 0.24): 0.22 the edge.
+enrollment, identity rules in CEL, the liveness; plan 32); release 0.22 (the edge: the discovery by domain, the
+access requests, OIDC through the edge, back-channel logout, the TLS mode acme, the Helm chart; plan 32)** (Linux:
+CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`). The exit tests of Phases 1
+to 6 run on a real network and on phones.
+Next: Phase 7 (plan 32, releases 0.23 and 0.24): 0.23 SCIM.
 
 ## Layout
 
