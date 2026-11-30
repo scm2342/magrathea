@@ -64,6 +64,7 @@ enum CommandType {
   COMMAND_TYPE_SIGN_ENTITLEMENTS = 38; // release 0.18 (ADR-0052): the signatures of a voter on the entitlements
   COMMAND_TYPE_REPORT_PRESENCE = 39; // release 0.19 (plan 33): the devices that a node sees
   COMMAND_TYPE_ENROLL_OIDC_DEVICE = 40; // release 0.21 (plan 32 §5.3): an enrollment with OIDC
+  COMMAND_TYPE_RECORD_IDP_LOGIN = 41; // release 0.21 (plan 32 §2.2): the IdP proof of a login
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -570,6 +571,20 @@ message PutIdp {
   string coupling = 6; // account (default), session or login-only (plan 32 §2.3)
   bool insecure_http = 7; // an issuer over plain HTTP: only for tests (the review warns)
   repeated IdpClient clients = 8; // one for each kind; at least one
+  IdpSettings settings = 9; // release 0.21 (plan 32 §2.9); a field 0 or empty: the default
+}
+
+// The liveness settings of an IdP (plan 32 §2.9). 0 or empty: the default of the field.
+message IdpSettings {
+  int64 refresh_interval_ms = 1; // default 1 h, at least 5 min
+  int64 browser_max_age_ms = 2; // default 30 d; -1: off (the review warns)
+  int64 auth_max_age_ms = 3; // default off (0)
+  int64 unreachable_grace_ms = 4; // default 24 h; -1: unlimited
+  string unreachable_resume = 5; // auto (default) or login
+  uint32 mass_refusal_percent = 6; // default 20
+  uint32 mass_refusal_min = 7; // default 5
+  string logout_effect = 8; // sessions (default) or devices
+  uint32 max_idp_groups = 9; // default 16
 }
 
 // An OIDC client of an IdP. The secret is sealed to the credential key (CredentialSecret with user_id
@@ -798,6 +813,18 @@ message EnrollOidcDevice {
   string email = 8;
   string mode = 9; // of the enroll rule: auto, auto-restricted, approval or holding
   repeated string groups = 10; // a new user: the groups of the grant rules (without the mark approve), sorted
+  RecordIdpLogin proof = 11; // release 0.21 (plan 32 §2.2): the IdP proof of this login (user_id as above)
+}
+
+// RecordIdpLogin (node-signed, a credential node; plan 32 §2.2): a login, step-up or enrollment with OIDC renews the
+// IdP proof of the user: account_at, seen_at and auth_at, and the refresh token. A login resumes a lapse (§2.4).
+message RecordIdpLogin {
+  string user_id = 1;
+  string idp_id = 2;
+  string client_kind = 3; // the client of the refresh token
+  bytes sealed_refresh_token = 4; // CredentialSecret.idp_refresh_token (credential_id "idp-refresh"); empty: none
+  int64 time_ms = 5;
+  int64 auth_at_ms = 6; // the claim auth_time; 0: unknown
 }
 
 message IssuedCert {
@@ -1062,6 +1089,7 @@ message CredentialSecret {
     RecoveryCodes recovery = 6;
     WebAuthnCredential webauthn = 7;
     string idp_client_secret = 8; // release 0.21 (plan 32): the secret of an OIDC client (IdpClient)
+    string idp_refresh_token = 9; // release 0.21 (plan 32 §2.6): the refresh token of a user (RecordIdpLogin)
   }
 }
 

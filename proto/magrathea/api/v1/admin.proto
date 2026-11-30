@@ -4,6 +4,7 @@ syntax = "proto3";
 package magrathea.api.v1;
 
 import "magrathea/api/v1/enroll.proto";
+import "magrathea/raft/v1/raft.proto";
 import "magrathea/sign/v1/sign.proto";
 
 option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
@@ -61,6 +62,7 @@ message Idp {
   bool insecure_http = 7;
   repeated IdpClientInfo clients = 8; // sorted by kind
   uint32 users = 9; // the users with an account of this IdP
+  magrathea.raft.v1.IdpSettings settings = 10; // the liveness settings with the defaults (plan 32 §2.9)
 }
 
 message IdpClientInfo {
@@ -164,6 +166,12 @@ message User {
   int64 removed_ms = 6; // release 0.17 (question 176): a tombstone; login is the old login
   string idp = 7; // release 0.21 (plan 32): the name of the IdP of the account of the user, or empty
   string idp_key = 8; // the value of the key claim of the account
+  // The IdP proof (plan 32 §2.2): the last confirmation of the account and the last login in a browser (0: none), the
+  // reason of a lapse, and whether a refresh token is stored.
+  int64 idp_account_at_ms = 9;
+  int64 idp_seen_at_ms = 10;
+  string idp_lapse = 11;
+  bool idp_refresh = 12;
 }
 
 message ListUsersRequest {

@@ -73,7 +73,8 @@ type IdpClientSpec struct {
 type IdpSpec struct {
 	Name, Issuer, KeyClaim, LoginClaim, Coupling string
 	InsecureHTTP                                 bool
-	Clients                                      []IdpClientSpec // nil: the clients stay (an IdP that exists)
+	Clients                                      []IdpClientSpec     // nil: the clients stay (an IdP that exists)
+	Settings                                     *raftv1.IdpSettings // nil: the settings stay; a field 0: the default
 }
 
 // PutIdpOp makes the operation PutIdp: a new IdP, or the IdP with the name with changes. The secrets are sealed to
@@ -108,6 +109,10 @@ func (c *Client) PutIdpOp(ctx context.Context, spec IdpSpec) (*raftv1.PutIdp, er
 	op.KeyClaim = pick(spec.KeyClaim, old.GetKeyClaim(), "sub")
 	op.LoginClaim = pick(spec.LoginClaim, old.GetLoginClaim(), "preferred_username")
 	op.Coupling = pick(spec.Coupling, old.GetCoupling(), "account")
+	op.Settings = spec.Settings
+	if op.Settings == nil {
+		op.Settings = old.GetSettings()
+	}
 	if spec.Clients == nil {
 		for _, cl := range old.GetClients() {
 			op.Clients = append(op.Clients, &raftv1.IdpClient{Kind: cl.GetKind(), ClientId: cl.GetClientId(), Auth: cl.GetAuth(),
@@ -271,6 +276,22 @@ func IdpText(i *apiv1.Idp) string {
 			secret = " (secret sealed to the credential key)"
 		}
 		fmt.Fprintf(&b, "client %-7s %s, auth %s%s\n", cl.GetKind()+":", cl.GetClientId(), cl.GetAuth(), secret)
+	}
+	if st := i.GetSettings(); st != nil {
+		ms := func(v int64, zero string) string {
+			switch {
+			case v == -1:
+				return zero
+			case v == 0:
+				return "off"
+			}
+			return (time.Duration(v) * time.Millisecond).String()
+		}
+		fmt.Fprintf(&b, "liveness:    refresh every %s, browser login every %s, auth max age %s, unreachable grace %s "+
+			"(resume %s), mass refusal %d%% (at least %d), logout effect %s, at most %d IdP groups\n",
+			ms(st.GetRefreshIntervalMs(), ""), ms(st.GetBrowserMaxAgeMs(), "off"), ms(st.GetAuthMaxAgeMs(), "off"),
+			ms(st.GetUnreachableGraceMs(), "unlimited"), st.GetUnreachableResume(), st.GetMassRefusalPercent(),
+			st.GetMassRefusalMin(), st.GetLogoutEffect(), st.GetMaxIdpGroups())
 	}
 	fmt.Fprintf(&b, "redirect URI of the client browser (any port, RFC 8252): %s\n", LoopbackRedirect)
 	b.WriteString("  (Keycloak: http://127.0.0.1/*; the device grant needs no redirect URI)\n")

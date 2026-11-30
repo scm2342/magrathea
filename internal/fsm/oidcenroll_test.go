@@ -59,7 +59,37 @@ func TestEnrollOidcDevice(t *testing.T) {
 		first(o)
 		o.Device.Name = "other-name"
 	}))), "not for this device")
-	mustApply(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "laptop", first))))
+	withProof := func(o *raftv1.EnrollOidcDevice) {
+		first(o)
+		o.Proof = &raftv1.RecordIdpLogin{UserId: user, IdpId: idp, ClientKind: "browser", SealedRefreshToken: []byte("rt1"),
+			TimeMs: n.now, AuthAtMs: n.now - 1000}
+	}
+	mustApply(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "laptop", withProof))))
+	var rt []byte
+	var authAt int64
+	if err := n.db.QueryRow(`SELECT refresh_token, auth_at_ms FROM idp_proofs WHERE user_id = ?`, user).Scan(&rt, &authAt); err != nil ||
+		string(rt) != "rt1" || authAt != n.now-1000 {
+		t.Errorf("the proof of the enrollment: %q %d %v", rt, authAt, err)
+	}
+	// A login renews the proof and resumes a lapse that a login resumes; scim stays.
+	record := func(token string) []byte {
+		return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_IDP_LOGIN, &raftv1.RecordIdpLogin{
+			UserId: user, IdpId: idp, ClientKind: "browser", SealedRefreshToken: []byte(token), TimeMs: n.now})
+	}
+	n.exec(`UPDATE idp_proofs SET lapse_reason = 'refused', lapse_ms = 1 WHERE user_id = ?`, user)
+	mustApply(t, n.apply(record("rt2")))
+	var reason *string
+	if err := n.db.QueryRow(`SELECT refresh_token, lapse_reason FROM idp_proofs WHERE user_id = ?`, user).Scan(&rt, &reason); err != nil ||
+		string(rt) != "rt2" || reason != nil {
+		t.Errorf("a login after a refusal: %q %v %v", rt, reason, err)
+	}
+	n.exec(`UPDATE idp_proofs SET lapse_reason = 'scim', lapse_ms = 1 WHERE user_id = ?`, user)
+	mustApply(t, n.apply(record("rt3")))
+	if err := n.db.QueryRow(`SELECT lapse_reason FROM idp_proofs WHERE user_id = ?`, user).Scan(&reason); err != nil ||
+		reason == nil || *reason != "scim" {
+		t.Errorf("a login after scim: %v %v", reason, err)
+	}
+	n.exec(`UPDATE idp_proofs SET lapse_reason = NULL, lapse_ms = NULL WHERE user_id = ?`, user)
 	var login, kind, state, owner, devState string
 	var groups int
 	if err := n.db.QueryRow(`SELECT login, kind, state, (SELECT count(*) FROM user_groups WHERE user_id = u.id) FROM users u
@@ -96,5 +126,5 @@ func TestEnrollOidcDevice(t *testing.T) {
 	if _, err := n.db.Exec(`UPDATE nodes SET credentials = 0`); err != nil {
 		t.Fatal(err)
 	}
-	wantReject(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "tablet", first))), "credential node")
+	wantReject(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "tablet", first))), "only a credential node")
 }

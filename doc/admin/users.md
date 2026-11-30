@@ -90,8 +90,17 @@ magrathea admin idp remove corp          # only without users
   plain text in a change set, the review or the audit log. A later `idp put` without the file keeps the secret.
 - **The key claim** (`-key-claim`, default `sub`) identifies the account. Use a claim that does not change: not the
   email address. The issuer of an IdP with users does not change.
-- **The coupling** (`-coupling`, default `account`): the settings for the liveness of release 0.21 (plan 32 §2.3);
-  in this step, Magrathea records it, and the login does not use it yet.
+- **The coupling** (`-coupling`, default `account`; plan 32 §2.3): with `account`, Magrathea asks for an offline
+  token (the scope `offline_access`): a logout at the IdP does not end it, a disable does. With `session`, a logout at
+  the IdP ends the access too. With `login-only`, Magrathea keeps no refresh token. The node keeps the refresh token
+  of each user sealed to the credential key. At Keycloak, `account` needs the realm role `offline_access` for the
+  users and the client scope `offline_access` for the client.
+- **The liveness settings** (plan 32 §2.9): `-refresh-interval` (default `1h`), `-browser-max-age` (`720h`, or
+  `off`), `-auth-max-age` (`off`), `-unreachable-grace` (`24h`, or `unlimited`), `-unreachable-resume` (`auto` or
+  `login`), `-mass-refusal-percent` (`20`) and `-mass-refusal-min` (`5`), `-logout-effect` (`sessions`; the coupling
+  `session` sets `devices`), `-max-idp-groups` (`16`). `idp show` prints them. In this step of release 0.21, the
+  node records the IdP proof of each login (`magrathea admin user list` shows "last login at the IdP"); the
+  refresher and the lapse follow in the next steps.
 - `-insecure-http` permits an issuer over plain HTTP: only for tests. An attacker on the path can then log in as each
   linked user; the review warns.
 - **At Keycloak**: a public client with the standard flow and the device grant ("OAuth 2.0 Device Authorization

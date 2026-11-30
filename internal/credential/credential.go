@@ -207,6 +207,9 @@ func OpenBytes(pub, priv *[32]byte, data []byte) ([]byte, error) {
 	return b, nil
 }
 
+// IdpRefreshID is the credential ID of the sealed refresh token of a user (plan 32 §2.6).
+const IdpRefreshID = "idp-refresh"
+
 // IdpSecretUser is the user ID of the sealed secret of an OIDC client (CredentialSecret; credential_id is the
 // kind of the client).
 func IdpSecretUser(idpID string) string { return "idp:" + idpID }

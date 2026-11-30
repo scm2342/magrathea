@@ -101,8 +101,12 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   idp put -name <name> [-issuer <https URL>] [-key-claim sub] [-login-claim preferred_username]
           [-coupling account|session|login-only] [-browser-client <ID>] [-device-client <ID>] [-web-client <ID>]
           [-browser-secret-file <file>] [-device-secret-file <file>] [-web-secret-file <file>] [-insecure-http]
+          [-refresh-interval 1h] [-browser-max-age 720h|off] [-auth-max-age off] [-unreachable-grace 24h|unlimited]
+          [-unreachable-resume auto|login] [-mass-refusal-percent 20] [-mass-refusal-min 5]
+          [-logout-effect sessions|devices] [-max-idp-groups 16]
                                       add or change an IdP (critical); the secrets are sealed to the credential
-                                      key; the client flags give all clients (without them, the clients stay)
+                                      key; the client flags give all clients (without them, the clients stay);
+                                      the liveness settings of plan 32 §2.9 (without them, they stay)
   idp remove <name>                   only without users (critical)
   idp descriptor [-valid 8760h] [-out <file>] <name>
                                       a join descriptor without a token: magrathea join with it enrolls with the
@@ -626,7 +630,14 @@ func adminUserList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 				}
 				idp := ""
 				if u.GetIdp() != "" {
-					idp = fmt.Sprintf(" (IdP %s: %s)", u.GetIdp(), textsafe.Clean(u.GetIdpKey()))
+					idp = fmt.Sprintf(" (IdP %s: %s", u.GetIdp(), textsafe.Clean(u.GetIdpKey()))
+					if ms := u.GetIdpSeenAtMs(); ms > 0 {
+						idp += ", last login at the IdP " + time.UnixMilli(ms).Local().Format(time.DateTime)
+					}
+					if l := u.GetIdpLapse(); l != "" {
+						idp += ", lapsed: " + l
+					}
+					idp += ")"
 				}
 				fmt.Fprintf(stdout, "%-20s %-10s %-30s %s%s\n", u.GetLogin(), state, roles, u.GetDisplayName(), idp)
 			}

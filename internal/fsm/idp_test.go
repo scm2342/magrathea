@@ -48,6 +48,9 @@ func TestIdp(t *testing.T) {
 		{func(p *raftv1.PutIdp) { p.Clients[0].Auth = "secret" }, "sealed secret"},
 		{func(p *raftv1.PutIdp) { p.Clients[0].ClientId = "a\nb" }, "control characters"},
 		{func(p *raftv1.PutIdp) { p.Id = "idp_x" }, "IdP ID"},
+		{func(p *raftv1.PutIdp) { p.Settings = &raftv1.IdpSettings{RefreshIntervalMs: 60_000} }, "refresh interval"},
+		{func(p *raftv1.PutIdp) { p.Settings = &raftv1.IdpSettings{BrowserMaxAgeMs: -2} }, "browser max age"},
+		{func(p *raftv1.PutIdp) { p.Settings = &raftv1.IdpSettings{LogoutEffect: "all"} }, "logout effect"},
 	} {
 		wantReject(t, n.apply(refused(idp(c.edit))), c.want)
 	}
@@ -69,6 +72,23 @@ func TestIdp(t *testing.T) {
 	}
 	if c := count(t, n.db, "idp_clients"); c != 2 {
 		t.Errorf("%d clients", c)
+	}
+	// The defaults of the settings (plan 32 §2.9); the coupling session sets the logout effect devices.
+	if st, err := LoadIdpSettings(ctx, n.db, id); err != nil || st.GetRefreshIntervalMs() != 3600_000 ||
+		st.GetBrowserMaxAgeMs() != 30*24*3600_000 || st.GetLogoutEffect() != "sessions" || st.GetMaxIdpGroups() != 16 {
+		t.Errorf("the defaults: %v %v", st, err)
+	}
+	mustApply(t, n.apply(change(idp(func(p *raftv1.PutIdp) {
+		p.Issuer, p.InsecureHttp, p.Coupling = "http://idp.test:8080/realms/corp", true, "session"
+		p.Clients = append(p.Clients, &raftv1.IdpClient{Kind: "device", ClientId: "mg-device", Auth: "secret",
+			SealedSecret: []byte("sealed")})
+		p.Settings = &raftv1.IdpSettings{BrowserMaxAgeMs: -1, UnreachableGraceMs: -1}
+	}))))
+	if st, _ := LoadIdpSettings(ctx, n.db, id); st.GetLogoutEffect() != "devices" || st.GetBrowserMaxAgeMs() != -1 {
+		t.Errorf("the settings: %v", st)
+	}
+	if u := n.lastUndo(); u[0].GetPutIdp().GetSettings().GetLogoutEffect() != "sessions" {
+		t.Errorf("the undo has the old settings: %v", u)
 	}
 	other := newID(t, ids.Idp, n.f.now)
 	wantReject(t, n.apply(refused(idp(func(p *raftv1.PutIdp) { p.Id = other }))), "has the name or the issuer")

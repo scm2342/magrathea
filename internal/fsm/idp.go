@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/identity"
@@ -94,6 +95,94 @@ func checkIdp(o *raftv1.PutIdp) error {
 
 func isControl(r rune) bool { return r < 0x20 || r == 0x7f }
 
+// The defaults of the liveness settings (plan 32 §2.9).
+const (
+	DefaultRefreshInterval  = time.Hour
+	DefaultBrowserMaxAge    = 30 * 24 * time.Hour
+	DefaultUnreachableGrace = 24 * time.Hour
+	DefaultMassRefusalPct   = 20
+	DefaultMassRefusalMin   = 5
+	DefaultMaxIdpGroups     = 16
+	minRefreshInterval      = 5 * time.Minute
+	maxIdpSettingDuration   = 365 * 24 * time.Hour
+)
+
+// IdpSettings returns the settings with the defaults for the fields 0 or empty, and checks them. The coupling
+// session sets the logout effect devices (question 181).
+func IdpSettings(s *raftv1.IdpSettings, coupling string) (*raftv1.IdpSettings, error) {
+	out := &raftv1.IdpSettings{RefreshIntervalMs: s.GetRefreshIntervalMs(), BrowserMaxAgeMs: s.GetBrowserMaxAgeMs(),
+		AuthMaxAgeMs: s.GetAuthMaxAgeMs(), UnreachableGraceMs: s.GetUnreachableGraceMs(),
+		UnreachableResume: s.GetUnreachableResume(), MassRefusalPercent: s.GetMassRefusalPercent(),
+		MassRefusalMin: s.GetMassRefusalMin(), LogoutEffect: s.GetLogoutEffect(), MaxIdpGroups: s.GetMaxIdpGroups()}
+	def := func(v *int64, d time.Duration) {
+		if *v == 0 {
+			*v = d.Milliseconds()
+		}
+	}
+	def(&out.RefreshIntervalMs, DefaultRefreshInterval)
+	def(&out.BrowserMaxAgeMs, DefaultBrowserMaxAge)
+	def(&out.UnreachableGraceMs, DefaultUnreachableGrace)
+	if out.UnreachableResume == "" {
+		out.UnreachableResume = "auto"
+	}
+	if out.MassRefusalPercent == 0 {
+		out.MassRefusalPercent = DefaultMassRefusalPct
+	}
+	if out.MassRefusalMin == 0 {
+		out.MassRefusalMin = DefaultMassRefusalMin
+	}
+	if out.LogoutEffect == "" {
+		out.LogoutEffect = "sessions"
+	}
+	if coupling == "session" {
+		out.LogoutEffect = "devices"
+	}
+	if out.MaxIdpGroups == 0 {
+		out.MaxIdpGroups = DefaultMaxIdpGroups
+	}
+	maxMs := maxIdpSettingDuration.Milliseconds()
+	switch {
+	case out.RefreshIntervalMs < minRefreshInterval.Milliseconds() || out.RefreshIntervalMs > 7*24*time.Hour.Milliseconds():
+		return nil, reject("refresh interval: 5 minutes to 7 days")
+	case out.BrowserMaxAgeMs != -1 && (out.BrowserMaxAgeMs < time.Hour.Milliseconds() || out.BrowserMaxAgeMs > maxMs):
+		return nil, reject("browser max age: off, or 1 hour to 365 days")
+	case out.AuthMaxAgeMs < 0 || out.AuthMaxAgeMs > maxMs || (out.AuthMaxAgeMs > 0 && out.AuthMaxAgeMs < time.Minute.Milliseconds()):
+		return nil, reject("auth max age: off, or 1 minute to 365 days")
+	case out.UnreachableGraceMs != -1 && (out.UnreachableGraceMs < time.Hour.Milliseconds() || out.UnreachableGraceMs > maxMs):
+		return nil, reject("unreachable grace: unlimited, or 1 hour to 365 days")
+	case out.UnreachableResume != "auto" && out.UnreachableResume != "login":
+		return nil, reject("unreachable resume: auto or login")
+	case out.MassRefusalPercent > 100 || out.MassRefusalMin > 100000:
+		return nil, reject("mass refusal: a percent of at most 100")
+	case out.LogoutEffect != "sessions" && out.LogoutEffect != "devices":
+		return nil, reject("logout effect: sessions or devices")
+	case out.MaxIdpGroups > 64:
+		return nil, reject("max IdP groups: at most 64")
+	}
+	return out, nil
+}
+
+// idpSettingsCols are the columns of the settings, in the order of setIdpSettings.
+const idpSettingsCols = `refresh_interval_ms, browser_max_age_ms, auth_max_age_ms, unreachable_grace_ms, unreachable_resume,
+	mass_refusal_percent, mass_refusal_min, logout_effect, max_idp_groups`
+
+func (c *changeSet) setIdpSettings(ctx context.Context, id string, s *raftv1.IdpSettings) error {
+	return c.exec(ctx, `UPDATE idps SET refresh_interval_ms = ?, browser_max_age_ms = ?, auth_max_age_ms = ?,
+		unreachable_grace_ms = ?, unreachable_resume = ?, mass_refusal_percent = ?, mass_refusal_min = ?, logout_effect = ?,
+		max_idp_groups = ? WHERE id = ?`, s.GetRefreshIntervalMs(), s.GetBrowserMaxAgeMs(), s.GetAuthMaxAgeMs(),
+		s.GetUnreachableGraceMs(), s.GetUnreachableResume(), s.GetMassRefusalPercent(), s.GetMassRefusalMin(),
+		s.GetLogoutEffect(), s.GetMaxIdpGroups(), id)
+}
+
+// LoadIdpSettings returns the settings of an IdP.
+func LoadIdpSettings(ctx context.Context, q querier, id string) (*raftv1.IdpSettings, error) {
+	s := &raftv1.IdpSettings{}
+	err := q.QueryRowContext(ctx, `SELECT `+idpSettingsCols+` FROM idps WHERE id = ?`, id).Scan(&s.RefreshIntervalMs,
+		&s.BrowserMaxAgeMs, &s.AuthMaxAgeMs, &s.UnreachableGraceMs, &s.UnreachableResume, &s.MassRefusalPercent,
+		&s.MassRefusalMin, &s.LogoutEffect, &s.MaxIdpGroups)
+	return s, err
+}
+
 // putIdp adds an IdP or replaces its settings and clients (operation 59, critical). The issuer of an IdP with
 // users does not change: the keys of the users are values of the old issuer.
 func (c *changeSet) putIdp(ctx context.Context, o *raftv1.PutIdp) error {
@@ -103,11 +192,15 @@ func (c *changeSet) putIdp(ctx context.Context, o *raftv1.PutIdp) error {
 	if err := checkIdp(o); err != nil {
 		return err
 	}
+	settings, err := IdpSettings(o.GetSettings(), o.GetCoupling())
+	if err != nil {
+		return err
+	}
 	if err := c.reservedAny(ctx, "IdP name", o.GetName()); err != nil {
 		return err
 	}
 	var other string
-	err := c.tx.QueryRowContext(ctx, `SELECT name FROM idps WHERE network_id = ? AND id <> ? AND (name = ? OR issuer = ?)`,
+	err = c.tx.QueryRowContext(ctx, `SELECT name FROM idps WHERE network_id = ? AND id <> ? AND (name = ? OR issuer = ?)`,
 		c.net.id, o.GetId(), o.GetName(), o.GetIssuer()).Scan(&other)
 	if err == nil {
 		return reject("the IdP %s has the name or the issuer already", other)
@@ -149,7 +242,7 @@ func (c *changeSet) putIdp(ctx context.Context, o *raftv1.PutIdp) error {
 			return err
 		}
 	}
-	return nil
+	return c.setIdpSettings(ctx, o.GetId(), settings)
 }
 
 func nullBytes(b []byte) any {
@@ -210,6 +303,9 @@ func (c *changeSet) setUserIdp(ctx context.Context, o *raftv1.SetUserIdp) error 
 		if o.GetIdpKey() != "" {
 			return reject("SetUserIdp: a key without an IdP")
 		}
+		if err := c.exec(ctx, `DELETE FROM idp_proofs WHERE user_id = ?`, o.GetUserId()); err != nil {
+			return err
+		}
 		return c.exec(ctx, `UPDATE users SET idp_id = NULL, idp_key = NULL WHERE id = ?`, o.GetUserId())
 	}
 	if withRole, err := c.exists(ctx, `SELECT 1 FROM user_roles WHERE user_id = ?`, o.GetUserId()); err != nil {
@@ -234,6 +330,12 @@ func (c *changeSet) setUserIdp(ctx context.Context, o *raftv1.SetUserIdp) error 
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
+	// Another account: the proof of the old one goes.
+	if err := c.exec(ctx, `DELETE FROM idp_proofs WHERE user_id = ? AND user_id NOT IN
+		(SELECT id FROM users WHERE id = ? AND idp_id = ? AND idp_key = ?)`, o.GetUserId(), o.GetUserId(), o.GetIdpId(),
+		o.GetIdpKey()); err != nil {
+		return err
+	}
 	return c.exec(ctx, `UPDATE users SET idp_id = ?, idp_key = ? WHERE id = ?`, o.GetIdpId(), o.GetIdpKey(), o.GetUserId())
 }
 
@@ -246,6 +348,9 @@ func loadIdp(ctx context.Context, q querier, id string) (*raftv1.PutIdp, error) 
 		return nil, nil
 	}
 	if err != nil {
+		return nil, err
+	}
+	if o.Settings, err = LoadIdpSettings(ctx, q, id); err != nil {
 		return nil, err
 	}
 	rows, err := q.QueryContext(ctx, `SELECT kind, client_id, auth, secret FROM idp_clients WHERE idp_id = ? ORDER BY kind`, id)

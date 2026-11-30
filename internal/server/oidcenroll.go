@@ -164,6 +164,9 @@ func (s *Server) completeOidcEnroll(ctx context.Context, req *connect.Request[ap
 		return nil, fail(idp.name, "no enroll rule of the identity rules matches the user")
 	}
 	o.Mode = res.Enroll.Mode
+	if o.Proof, err = s.idpProof(id, o.UserId); err != nil {
+		return nil, err
+	}
 	if o.NewUser {
 		// The groups of the grant rules, without the mark approve (its proposal is a later step of release 0.21).
 		for _, g := range res.Groups {

@@ -112,6 +112,14 @@ func TestOidcLogin(t *testing.T) {
 	if !strings.HasPrefix(q.Get("redirect_uri"), "http://127.0.0.1:") || q.Get("nonce") == "" || q.Get("max_age") != "" {
 		t.Errorf("the authorization request: %v", q)
 	}
+	// The IdP proof (plan 32 §2.2): the coupling account asks for an offline token; the node keeps it sealed.
+	if !strings.Contains(q.Get("scope"), "offline_access") {
+		t.Errorf("the scopes: %q", q.Get("scope"))
+	}
+	if users, err := c.Users(ctx); err != nil || users[0].GetLogin() != "alice" || !users[0].GetIdpRefresh() ||
+		users[0].GetIdpSeenAtMs() == 0 || users[0].GetIdpLapse() != "" {
+		t.Errorf("the proof of alice: %v %v", users, err)
+	}
 
 	// A wrong state, and a second completion of the same login.
 	begin, err := c.BeginOidc(ctx, &apiv1.BeginOidcLoginRequest{Idp: "corp", Flow: "loopback", Port: 1})

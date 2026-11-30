@@ -188,8 +188,10 @@ func (a *adminService) ListUsers(ctx context.Context, req *connect.Request[apiv1
 	}
 	// A removed user (question 176) is a tombstone: only with include_removed, with its old login.
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT u.id, coalesce(u.removed_login, u.login), u.display_name, u.state,
-		coalesce(u.deleted_ms, 0), coalesce(i.name, ''), coalesce(u.idp_key, '')
-		FROM users u LEFT JOIN idps i ON i.id = u.idp_id WHERE u.deleted_ms IS NULL OR ? ORDER BY 2, u.id`,
+		coalesce(u.deleted_ms, 0), coalesce(i.name, ''), coalesce(u.idp_key, ''), coalesce(p.account_at_ms, 0),
+		coalesce(p.seen_at_ms, 0), coalesce(p.lapse_reason, ''), p.refresh_token IS NOT NULL
+		FROM users u LEFT JOIN idps i ON i.id = u.idp_id LEFT JOIN idp_proofs p ON p.user_id = u.id
+		WHERE u.deleted_ms IS NULL OR ? ORDER BY 2, u.id`,
 		req.Msg.GetIncludeRemoved())
 	if err != nil {
 		return nil, err
@@ -198,7 +200,8 @@ func (a *adminService) ListUsers(ctx context.Context, req *connect.Request[apiv1
 	resp := &apiv1.ListUsersResponse{}
 	for rows.Next() {
 		u := &apiv1.User{}
-		if err := rows.Scan(&u.Id, &u.Login, &u.DisplayName, &u.State, &u.RemovedMs, &u.Idp, &u.IdpKey); err != nil {
+		if err := rows.Scan(&u.Id, &u.Login, &u.DisplayName, &u.State, &u.RemovedMs, &u.Idp, &u.IdpKey,
+			&u.IdpAccountAtMs, &u.IdpSeenAtMs, &u.IdpLapse, &u.IdpRefresh); err != nil {
 			return nil, err
 		}
 		resp.Users = append(resp.Users, u)

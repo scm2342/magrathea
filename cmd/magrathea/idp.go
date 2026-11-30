@@ -3,10 +3,12 @@ package main
 // magrathea admin idp … and admin user idp (release 0.21, plan 32 §11.1).
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/identity"
 	"github.com/scm2342/magrathea/internal/identity/rules"
+	"google.golang.org/protobuf/proto"
 )
 
 // idpAdmin is admin idp list|show|put|remove.
@@ -22,6 +25,7 @@ func idpAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) 
 		var spec admin.IdpSpec
 		clients := map[string]*string{}
 		secrets := map[string]*string{}
+		set := map[string]*string{}
 		if verb == "put" {
 			fs.StringVar(&spec.Name, "name", "", "the name of the IdP (a DNS label; magrathea login -idp <name>)")
 			fs.StringVar(&spec.Issuer, "issuer", "", "the issuer URL (https; a change keeps the value)")
@@ -32,6 +36,9 @@ func idpAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) 
 			for _, k := range []string{"browser", "device", "web"} {
 				clients[k] = fs.String(k+"-client", "", "the client `ID` of the kind "+k+" at the IdP")
 				secrets[k] = fs.String(k+"-secret-file", "", "the secret of the client "+k+" (a confidential client), from this `file`")
+			}
+			for _, f := range idpSettingFlags {
+				set[f.name] = fs.String(f.name, "", f.usage)
 			}
 		}
 		return func() error {
@@ -78,6 +85,7 @@ func idpAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) 
 			if len(args) != 0 || spec.Name == "" {
 				return errUsage
 			}
+			var err error
 			for _, k := range []string{"browser", "device", "web"} {
 				if *clients[k] == "" {
 					if *secrets[k] != "" {
@@ -94,6 +102,9 @@ func idpAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) 
 					cl.Secret = strings.TrimSpace(string(b))
 				}
 				spec.Clients = append(spec.Clients, cl)
+			}
+			if spec.Settings, err = idpSettingsFrom(ctx, c, spec.Name, set); err != nil {
+				return err
 			}
 			op, err := c.PutIdpOp(ctx, spec)
 			if err != nil {
@@ -267,4 +278,82 @@ func dashText(s string) string {
 		return "-"
 	}
 	return s
+}
+
+// idpSettingFlags are the flags of the liveness settings of admin idp put (plan 32 §2.9).
+var idpSettingFlags = []struct{ name, usage string }{
+	{"refresh-interval", "the refresh of the refresh token of each user (default 1h, at least 5m)"},
+	{"browser-max-age", "a browser login of each user at least this often (default 720h; off: none)"},
+	{"auth-max-age", "the maximum age of auth_time (default off)"},
+	{"unreachable-grace", "the users lapse after the IdP did not answer for this time (default 24h; or unlimited)"},
+	{"unreachable-resume", "auto (default: the next refresh resumes) or login"},
+	{"mass-refusal-percent", "more refusals in an hour stop the lapses (default 20)"},
+	{"mass-refusal-min", "the minimum number of refused users for the brake (default 5)"},
+	{"logout-effect", "sessions (default) or devices (the coupling session sets devices)"},
+	{"max-idp-groups", "the groups that a user gets from the IdP (default 16)"},
+}
+
+// idpSettingsFrom returns the settings of the IdP with the given flags (nil: no flag, the settings stay).
+func idpSettingsFrom(ctx context.Context, c *admin.Client, name string, set map[string]*string) (*raftv1.IdpSettings, error) {
+	given := false
+	for _, v := range set {
+		given = given || *v != ""
+	}
+	if !given {
+		return nil, nil
+	}
+	s := &raftv1.IdpSettings{}
+	if old, err := c.Idp(ctx, name); err != nil {
+		return nil, err
+	} else if old != nil {
+		s = proto.Clone(old.GetSettings()).(*raftv1.IdpSettings)
+	}
+	dur := func(flag string, special map[string]int64, to *int64) error {
+		v := *set[flag]
+		if v == "" {
+			return nil
+		}
+		if n, ok := special[v]; ok {
+			*to = n
+			return nil
+		}
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			return fmt.Errorf("-%s %q: a duration", flag, v)
+		}
+		*to = d.Milliseconds()
+		return nil
+	}
+	num := func(flag string, to *uint32) error {
+		v := *set[flag]
+		if v == "" {
+			return nil
+		}
+		n, err := strconv.ParseUint(v, 10, 32)
+		if err != nil {
+			return fmt.Errorf("-%s %q: a number", flag, v)
+		}
+		*to = uint32(n)
+		return nil
+	}
+	for _, err := range []error{
+		dur("refresh-interval", nil, &s.RefreshIntervalMs),
+		dur("browser-max-age", map[string]int64{"off": -1}, &s.BrowserMaxAgeMs),
+		dur("auth-max-age", map[string]int64{"off": 0}, &s.AuthMaxAgeMs),
+		dur("unreachable-grace", map[string]int64{"unlimited": -1}, &s.UnreachableGraceMs),
+		num("mass-refusal-percent", &s.MassRefusalPercent),
+		num("mass-refusal-min", &s.MassRefusalMin),
+		num("max-idp-groups", &s.MaxIdpGroups),
+	} {
+		if err != nil {
+			return nil, err
+		}
+	}
+	if v := *set["unreachable-resume"]; v != "" {
+		s.UnreachableResume = v
+	}
+	if v := *set["logout-effect"]; v != "" {
+		s.LogoutEffect = v
+	}
+	return s, nil
 }

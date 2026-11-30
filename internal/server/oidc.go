@@ -17,6 +17,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -159,7 +160,11 @@ func (s *Server) oidcProvider(ctx context.Context, issuer string) (*oidc.Provide
 // oauthConfig is the OAuth 2.0 configuration of the client; it opens the secret with the credential key.
 func (s *Server) oauthConfig(idp *idpRow, c idpClientRow, p *oidc.Provider, redirect string) (*oauth2.Config, error) {
 	ep := p.Endpoint()
-	cfg := &oauth2.Config{ClientID: c.clientID, Endpoint: ep, RedirectURL: redirect, Scopes: OidcScopes}
+	scopes := OidcScopes
+	if idp.coupling == "account" { // an offline token: a logout at the IdP does not end it (plan 32 §2.3)
+		scopes = append(slices.Clone(OidcScopes), oidc.ScopeOfflineAccess)
+	}
+	cfg := &oauth2.Config{ClientID: c.clientID, Endpoint: ep, RedirectURL: redirect, Scopes: scopes}
 	cfg.Endpoint.AuthStyle = oauth2.AuthStyleInParams
 	if c.auth == "secret" {
 		sec, err := credential.Open(s.credentialPub(), s.credentialPriv(), c.secret, credential.IdpSecretUser(idp.id), c.kind)
@@ -375,9 +380,42 @@ type oidcAnswer struct{ state, code, err string }
 
 // oidcIdentity is the checked ID token of a login or an enrollment.
 type oidcIdentity struct {
-	idp    *idpRow
-	claims map[string]any
-	key    string // the value of the key claim
+	idp     *idpRow
+	claims  map[string]any
+	key     string // the value of the key claim
+	refresh string // the refresh token (empty: none, or the coupling login-only)
+	client  string // the kind of the client of the flow
+}
+
+// idpProof is the IdP proof of the login for the user (plan 32 §2.2): the refresh token sealed to the credential key.
+func (s *Server) idpProof(id *oidcIdentity, userID string) (*raftv1.RecordIdpLogin, error) {
+	r := &raftv1.RecordIdpLogin{UserId: userID, IdpId: id.idp.id, ClientKind: id.client, TimeMs: s.cfg.Now().UnixMilli()}
+	if at, ok := id.claims["auth_time"].(float64); ok && at > 0 {
+		r.AuthAtMs = int64(at) * 1000
+	}
+	if id.refresh != "" && id.idp.coupling != "login-only" {
+		sealed, err := credential.Seal(s.credentialPub(), &raftv1.CredentialSecret{Version: 1, UserId: userID,
+			CredentialId: credential.IdpRefreshID, Secret: &raftv1.CredentialSecret_IdpRefreshToken{IdpRefreshToken: id.refresh}})
+		if err != nil {
+			return nil, err
+		}
+		r.SealedRefreshToken = sealed
+	}
+	return r, nil
+}
+
+// recordLogin writes the IdP proof of a login (a login works also without quorum: then the proof is not renewed).
+func (s *Server) recordLogin(ctx context.Context, id *oidcIdentity, userID string) {
+	r, err := s.idpProof(id, userID)
+	if err == nil {
+		var entry []byte
+		if entry, err = nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RECORD_IDP_LOGIN, r); err == nil {
+			err = s.apply(ctx, entry)
+		}
+	}
+	if err != nil {
+		s.log.Warn("the IdP proof of the login is not recorded", "user", userID, "idp", id.idp.name, "error", err)
+	}
 }
 
 // completeOidc exchanges the code (or polls the device grant), and checks the ID token: the signature, iss, aud,
@@ -460,7 +498,7 @@ func (s *Server) completeOidc(ctx context.Context, ch *signv1.OidcChallenge, sec
 	if key == "" || len(key) > 256 {
 		return refuse("the ID token has no claim " + idp.keyClaim + " (a string of at most 256 bytes)")
 	}
-	return &oidcIdentity{idp: idp, claims: claims, key: key}, false, nil
+	return &oidcIdentity{idp: idp, claims: claims, key: key, refresh: tok.RefreshToken, client: c.kind}, false, nil
 }
 
 // evaluateRules evaluates the identity rules for the account (nil: the network has no rules).
@@ -564,6 +602,7 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 			return nil, err
 		}
 		a.s.audit(ctx, userID, auditStepUp, sess.GetSessionId(), map[string]any{"source": req.Peer().Addr, "idp": idp.name})
+		a.s.recordLogin(ctx, id, userID)
 		return connect.NewResponse(&apiv1.CompleteOidcLoginResponse{Session: signed}), nil
 	}
 	sid, err := ids.New(ids.Session, now)
@@ -577,6 +616,7 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 		return nil, err
 	}
 	a.s.metrics.logins.WithLabelValues("ok").Inc()
+	a.s.recordLogin(ctx, id, userID)
 	a.s.log.Info("login", "user", userID, "device", d.id, "session", sid, "idp", idp.name)
 	a.s.audit(ctx, userID, auditLogin, sid, map[string]any{"device": d.id, "os_user": d.osUser, "source": req.Peer().Addr,
 		"factors": factor})
@@ -694,6 +734,9 @@ func (a *adminService) ListIdps(ctx context.Context, _ *connect.Request[apiv1.Li
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		if i.Settings, err = fsm.LoadIdpSettings(ctx, s.cfg.State, i.GetId()); err != nil {
 			return nil, err
 		}
 	}

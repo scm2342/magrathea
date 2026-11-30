@@ -293,6 +293,19 @@ CREATE TABLE idp_clients (
 			PRIMARY KEY (idp_id, kind)
 		) STRICT, WITHOUT ROWID;
 
+-- table idp_proofs
+CREATE TABLE idp_proofs (
+			user_id        TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+			idp_id         TEXT NOT NULL REFERENCES idps (id),
+			client_kind    TEXT NOT NULL,
+			refresh_token  BLOB,
+			account_at_ms  INTEGER NOT NULL,
+			seen_at_ms     INTEGER NOT NULL,
+			auth_at_ms     INTEGER NOT NULL,
+			lapse_reason   TEXT CHECK (lapse_reason IN ('refused', 'logout', 'max-age', 'rules', 'scim', 'restore', 'unreachable')),
+			lapse_ms       INTEGER
+		) STRICT, WITHOUT ROWID;
+
 -- table idps
 CREATE TABLE idps (
 			id            TEXT PRIMARY KEY,
@@ -303,7 +316,7 @@ CREATE TABLE idps (
 			login_claim   TEXT NOT NULL,
 			coupling      TEXT NOT NULL CHECK (coupling IN ('account', 'session', 'login-only')),
 			insecure_http INTEGER NOT NULL CHECK (insecure_http IN (0, 1)),
-			created_ms    INTEGER NOT NULL,
+			created_ms    INTEGER NOT NULL, refresh_interval_ms INTEGER NOT NULL DEFAULT 3600000, browser_max_age_ms INTEGER NOT NULL DEFAULT 2592000000, auth_max_age_ms INTEGER NOT NULL DEFAULT 0, unreachable_grace_ms INTEGER NOT NULL DEFAULT 86400000, unreachable_resume TEXT NOT NULL DEFAULT 'auto' CHECK (unreachable_resume IN ('auto', 'login')), mass_refusal_percent INTEGER NOT NULL DEFAULT 20, mass_refusal_min INTEGER NOT NULL DEFAULT 5, logout_effect TEXT NOT NULL DEFAULT 'sessions' CHECK (logout_effect IN ('sessions', 'devices')), max_idp_groups INTEGER NOT NULL DEFAULT 16,
 			UNIQUE (network_id, name),
 			UNIQUE (network_id, issuer)
 		) STRICT;

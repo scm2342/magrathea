@@ -52,16 +52,8 @@ func applyEnrollOidcDevice(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
-	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+	if err := verifyCredentialSigner(ctx, a, net.id); err != nil {
 		return err
-	}
-	// Only a credential node talks to the IdP (question 211).
-	var cred bool
-	if err := a.tx.QueryRowContext(ctx, `SELECT credentials FROM nodes WHERE id = ?`, a.env.GetSigner()).Scan(&cred); err != nil {
-		return err
-	}
-	if !cred {
-		return reject("an enrollment with OIDC comes only from a credential node")
 	}
 	o := &raftv1.EnrollOidcDevice{}
 	if err := proto.Unmarshal(a.env.GetPayload(), o); err != nil {
@@ -130,7 +122,16 @@ func applyEnrollOidcDevice(ctx context.Context, a *apply) error {
 		}
 	}
 	user := sql.NullString{String: o.GetUserId(), Valid: true}
-	return enrollRows(ctx, a, net, p, "", user, sql.NullString{}, sql.NullString{}, state, restrictedUntil)
+	if err := enrollRows(ctx, a, net, p, "", user, sql.NullString{}, sql.NullString{}, state, restrictedUntil); err != nil {
+		return err
+	}
+	if pr := o.GetProof(); pr != nil { // release 0.21 (plan 32 §2.2)
+		if pr.GetUserId() != o.GetUserId() || pr.GetIdpId() != o.GetIdpId() {
+			return reject("EnrollOidcDevice: the proof is for another user")
+		}
+		return recordIdpLogin(ctx, a, net.id, pr)
+	}
+	return nil
 }
 
 // makeOidcUser makes the user of the first login (just-in-time): kind oidc, active, the first free login, the
@@ -169,6 +170,94 @@ func (a *apply) makeOidcUser(ctx context.Context, networkID string, o *raftv1.En
 			o.GetUserId(), gid); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// loginResumes are the lapse reasons that a login resumes (plan 32 §2.4); scim needs SCIM first.
+var loginResumes = map[string]bool{"refused": true, "logout": true, "max-age": true, "rules": true, "restore": true,
+	"unreachable": true}
+
+// recordIdpLogin renews the IdP proof of the user (plan 32 §2.2) and resumes a lapse that a login resumes.
+func recordIdpLogin(ctx context.Context, a *apply, networkID string, r *raftv1.RecordIdpLogin) error {
+	if r.GetTimeMs() <= 0 || r.GetAuthAtMs() < 0 {
+		return reject("RecordIdpLogin: the times")
+	}
+	if len(r.GetSealedRefreshToken()) > maxSealedSecret*4 {
+		return reject("RecordIdpLogin: the refresh token is too long")
+	}
+	var idp sql.NullString
+	var state string
+	err := a.tx.QueryRowContext(ctx, `SELECT idp_id, state FROM users WHERE id = ? AND network_id = ? AND deleted_ms IS NULL`,
+		r.GetUserId(), networkID).Scan(&idp, &state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return reject("RecordIdpLogin: no user %q", r.GetUserId())
+	}
+	if err != nil {
+		return err
+	}
+	if idp.String != r.GetIdpId() || state != "active" {
+		return reject("RecordIdpLogin: the user has no active account of this IdP")
+	}
+	if !idpClientKinds[r.GetClientKind()] {
+		return reject("RecordIdpLogin: the client kind %q", r.GetClientKind())
+	}
+	var reason sql.NullString
+	err = a.tx.QueryRowContext(ctx, `SELECT lapse_reason FROM idp_proofs WHERE user_id = ?`, r.GetUserId()).Scan(&reason)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	lapse, lapseMs := any(nil), any(nil)
+	if reason.Valid && !loginResumes[reason.String] {
+		lapse = reason.String // stays: for example scim
+		if err := a.tx.QueryRowContext(ctx, `SELECT lapse_ms FROM idp_proofs WHERE user_id = ?`, r.GetUserId()).
+			Scan(&lapseMs); err != nil {
+			return err
+		}
+	}
+	authAt := r.GetAuthAtMs()
+	if authAt == 0 {
+		authAt = r.GetTimeMs()
+	}
+	_, err = a.tx.ExecContext(ctx, `INSERT INTO idp_proofs (user_id, idp_id, client_kind, refresh_token, account_at_ms,
+		seen_at_ms, auth_at_ms, lapse_reason, lapse_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (user_id) DO UPDATE SET idp_id = excluded.idp_id, client_kind = excluded.client_kind,
+			refresh_token = excluded.refresh_token, account_at_ms = excluded.account_at_ms, seen_at_ms = excluded.seen_at_ms,
+			auth_at_ms = excluded.auth_at_ms, lapse_reason = excluded.lapse_reason, lapse_ms = excluded.lapse_ms`,
+		r.GetUserId(), r.GetIdpId(), r.GetClientKind(), nullBytes(r.GetSealedRefreshToken()), r.GetTimeMs(), r.GetTimeMs(),
+		authAt, lapse, lapseMs)
+	return err
+}
+
+func applyRecordIdpLogin(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyCredentialSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	r := &raftv1.RecordIdpLogin{}
+	if err := proto.Unmarshal(a.env.GetPayload(), r); err != nil {
+		return reject("malformed RecordIdpLogin")
+	}
+	if err := a.fresh(r.GetTimeMs()); err != nil {
+		return err
+	}
+	return recordIdpLogin(ctx, a, net.id, r)
+}
+
+// verifyCredentialSigner checks that a credential node signed the entry: only they talk to the IdP (question 211).
+func verifyCredentialSigner(ctx context.Context, a *apply, networkID string) error {
+	if err := verifyNodeSigner(ctx, a, networkID); err != nil {
+		return err
+	}
+	var cred bool
+	if err := a.tx.QueryRowContext(ctx, `SELECT credentials FROM nodes WHERE id = ?`, a.env.GetSigner()).Scan(&cred); err != nil {
+		return err
+	}
+	if !cred {
+		return reject("only a credential node talks to the IdP")
 	}
 	return nil
 }
