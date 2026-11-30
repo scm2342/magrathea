@@ -351,6 +351,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.21 (plan 32, step e): OIDC with Keycloak: the IdP, the rules, the enrollment, the lapse.
+        oidc = pkgs.testers.runNixOSTest (
+          import ./tests/oidc.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Phase 1 step 10: the end-user mode without systemd units (questions 74-76).
         up-mode = pkgs.testers.runNixOSTest (
           import ./tests/up-mode.nix {

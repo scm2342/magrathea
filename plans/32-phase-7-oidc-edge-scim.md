@@ -950,3 +950,15 @@ Step (d) has three parts, each one commit or more.
   the memory of the refresher node: an alert (log, metric, audit event `alert.idp_faulty`), no proposal yet; after
   the brake, a restart of the node releases it. The notice of the browser check is in `whoami` and in the web GUI
   (Account), not yet in `magrathea status` and the TUI.
+
+### 11.5 Step (e): the VM test and the status (2026-11-30)
+
+- The VM test `oidc` (in `check`): Keycloak (the realm of the spike S7-3), a server node, the device of the owner and
+  the laptop of a user of the IdP. The refresher runs every 10 s in this test (`MAGRATHEA_OIDC_REFRESH_INTERVAL`,
+  only for the VM tests; the setting has at least 5 minutes).
+- Found by the test: a Keycloak client needs the client scopes `profile` and `email` (Magrathea asks for them;
+  Keycloak refuses unknown scopes), and a realm without TLS needs `sslRequired none` for clients that are not
+  local. The documentation for admins says it.
+- Open in release 0.21 (§11.3, §11.4): the enrollment without quorum of question 210, the profile in an `enroll`
+  rule (question 195), the groups with `approve`, the IdP-managed groups, and the proposal of the brake of mass
+  refusals.

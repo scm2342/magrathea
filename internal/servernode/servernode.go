@@ -446,6 +446,10 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	if err != nil {
 		return nil, err
 	}
+	// Only for the VM tests: a short refresh interval of the OIDC refresher (MAGRATHEA_OIDC_REFRESH_INTERVAL).
+	if d, err := time.ParseDuration(os.Getenv("MAGRATHEA_OIDC_REFRESH_INTERVAL")); err == nil && d >= time.Second {
+		rt.srv.SetRefreshInterval(d)
+	}
 	if reg != nil {
 		if err := reg.Register(rt.raft.Collector()); err != nil {
 			return nil, err

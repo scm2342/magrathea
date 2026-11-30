@@ -97,7 +97,7 @@ the cost of one run, and the Android emulator test on the service.
 | 4 | Gateway and exit node tests: reachability through routes, no access to the local networks of the exit node, kill switch, routing loops (VM test `routing`, release 0.7). Client settings (VM test `settings`, release 0.8). Unmanaged Nebula clients: the plain Nebula of nixpkgs with the files of both ways, the policy on the managed side, the renewal, a revocation (VM test `unmanaged`, release 0.9). A server node as a gateway and as an exit node, behind the gate (VM test `node-routing`, release 0.9.5). |
 | 5 | Android core tests and emulator tests. |
 | 6 | Web GUI tests (component tests and browser tests against the local web server). WebAuthn with a virtual authenticator. |
-| 7 | OIDC tests against a local IdP in a VM (for example, Keycloak or Dex): device grant, browser flow, phishing countermeasure. MCP OAuth and DPoP tests. |
+| 7 | OIDC tests against a local IdP in a VM (for example, Keycloak or Dex): device grant, browser flow, phishing countermeasure. MCP OAuth and DPoP tests. Release 0.21: the unit tests with the IdP of the tests (`internal/oidctest`: discovery, ES256 keys, the code flow with PKCE, the device grant, the refresh grant); the VM test `oidc` with Keycloak (the IdP, the identity rules, a join file without a token, the enrollment with the loopback flow and a user of the first login, the lapse after a disable at the IdP through the refresher, the resume with a login). |
 | 8 | Platform tests by tier (09). |
 | 9 | External security review; long fuzz runs. |
 

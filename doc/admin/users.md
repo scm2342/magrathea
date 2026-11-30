@@ -122,7 +122,9 @@ magrathea admin idp remove corp          # only without users
 - `-insecure-http` permits an issuer over plain HTTP: only for tests. An attacker on the path can then log in as each
   linked user; the review warns.
 - **At Keycloak**: a public client with the standard flow and the device grant ("OAuth 2.0 Device Authorization
-  Grant"), PKCE S256, the redirect URI `http://127.0.0.1/*`.
+  Grant"), PKCE S256, the redirect URI `http://127.0.0.1/*`, the client scopes `profile` and `email` (Magrathea asks
+  for `openid profile email`; Keycloak refuses unknown scopes), and a group mapper for the claim `groups` when the
+  identity rules use it.
 - The web GUI: Advanced, "Identity providers (OIDC)" (the list, add or change, remove), and Users, "Set the IdP
   account". `magrathea admin user list` shows the account of each user.
 - **The enrollment with OIDC**: `magrathea admin idp descriptor corp -out corp.mgjoin` makes a join file without a

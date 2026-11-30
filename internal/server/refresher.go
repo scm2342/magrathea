@@ -32,6 +32,7 @@ const (
 // grace of an IdP that does not answer, §2.5), and the refusals of the last hour (the brake).
 type refresherState struct {
 	mu       sync.Mutex
+	interval time.Duration // only for the VM tests: the refresh interval and the pace instead of the settings
 	last     time.Time
 	failing  map[string]time.Time   // IdP ID: the first failure without an answer since the last answer
 	refusals map[string][]time.Time // IdP ID: the refusals of the last hour
@@ -83,6 +84,14 @@ type dueProof struct {
 	lapse                            string
 }
 
+// SetRefreshInterval sets the refresh interval and the pace of the refresher, instead of the settings of the IdPs:
+// only for the VM tests (MAGRATHEA_OIDC_REFRESH_INTERVAL).
+func (s *Server) SetRefreshInterval(d time.Duration) {
+	s.refresher.mu.Lock()
+	s.refresher.interval = d
+	s.refresher.mu.Unlock()
+}
+
 // RefreshStep is one step of the refresher (servernode calls it often; it acts once in refresherEvery). leader:
 // this node is the Raft leader; a credential node that is not the leader takes the lease only when it is free for
 // longer than a lease (the leader is not a credential node, or it does not refresh).
@@ -93,7 +102,11 @@ func (s *Server) RefreshStep(ctx context.Context, leader bool) error {
 	now := s.cfg.Now()
 	st := &s.refresher
 	st.mu.Lock()
-	if now.Sub(st.last) < refresherEvery {
+	every := refresherEvery
+	if st.interval > 0 {
+		every = min(every, st.interval)
+	}
+	if now.Sub(st.last) < every {
 		st.mu.Unlock()
 		return nil
 	}
@@ -195,7 +208,13 @@ func (s *Server) refreshDue(ctx context.Context, networkID string, now time.Time
 			out = append(out, res)
 			continue
 		}
-		if len(d.token) == 0 || idp.coupling == "login-only" || nowMs-d.accountAt < set.GetRefreshIntervalMs() ||
+		interval := set.GetRefreshIntervalMs()
+		s.refresher.mu.Lock()
+		if s.refresher.interval > 0 {
+			interval = s.refresher.interval.Milliseconds()
+		}
+		s.refresher.mu.Unlock()
+		if len(d.token) == 0 || idp.coupling == "login-only" || nowMs-d.accountAt < interval ||
 			refreshed >= maxRefreshesPerStep {
 			continue
 		}
