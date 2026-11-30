@@ -204,6 +204,9 @@
               attr=".#checks.$sys.$test"
               if [ "$(nix eval ".#checks.$sys" --apply "c: c ? \"$test\"")" != true ]; then
                 attr=".#legacyPackages.$sys.slowChecks.$test" # plan 30, M-04: not part of check
+                if [ "$(nix eval ".#legacyPackages.$sys.spikes" --apply "c: c ? \"$test\"")" = true ]; then
+                  attr=".#legacyPackages.$sys.spikes.$test" # plan 32: the spikes of Phase 7
+                fi
               fi
               nix build -L "$attr" "$@"
             '';

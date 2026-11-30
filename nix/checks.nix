@@ -18,6 +18,10 @@
           }
         );
       };
+      # Spikes that are not part of check (plan 32: S7-3, vm-test spike-keycloak).
+      legacyPackages.spikes = {
+        spike-keycloak = pkgs.testers.runNixOSTest ./tests/spike-keycloak.nix;
+      };
       # VM tests need Linux and KVM. The Nix daemon runs them (ADR-0032).
       checks = {
         # All Go unit tests of the main module, with the vendored dependencies of the package build.

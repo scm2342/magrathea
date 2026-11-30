@@ -232,11 +232,12 @@ declared claims (`keep`, §7) and evaluates the identity rules again.
 
 ### 2.10 IdP support (an assumption; the spike S7-3 checks it)
 
-All cells are from memory, not from a test.
+The row of Keycloak is verified (spike S7-3, `plans/spikes/keycloak.md`); the other cells are from memory, not from
+a test.
 
 | IdP | Device grant | Loopback with any port | Refresh fails after a disable | Session-bound refresh | Back-channel logout |
 |-----|--------------|------------------------|-------------------------------|-----------------------|---------------------|
-| Keycloak | yes | verify | yes | yes (without `offline_access`) | yes |
+| Keycloak (verified, S7-3) | yes (PKCE also in the device request) | yes | yes (online and offline) | yes (without `offline_access`) | yes |
 | Microsoft Entra ID | yes (public client flows) | yes for `localhost`; `127.0.0.1` verify | yes | no | no (front-channel only) |
 | Okta | yes | verify | yes | verify | verify |
 | Google Workspace | yes (own client type, limited scopes) | yes ("desktop" client type) | yes | no | no |
