@@ -760,3 +760,14 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      tests on a real phone with a public domain and a Google account. They are IDEA-0022 for a later phase. Release
      0.23 is SCIM and the Helm parts of §8; release 0.24 stays MCP over Streamable HTTP, the web GUI on the server
      nodes and push.
+
+### Questions of release 0.24 (32 §9, §10)
+
+219. ~~Push to the Android app~~ (32 §9; question 36): **Decision (2026-12-01):** not in Phase 7, with the other
+     Android parts in IDEA-0022: it needs tests on a phone, and FCM needs a Firebase project of the operator.
+220. ~~The web GUI on the server nodes~~ (32 §9; ADR-0026): **Decision (2026-12-01):** not in Phase 7: IDEA-0023. The
+     local web GUI, the TUI, the CLI and the Android app stay the admin frontends; a browser without a device key
+     needs a new ADR.
+221. ~~MCP over Streamable HTTP with OAuth 2.1~~ (32 §9; ADR-0020): **Decision (2026-12-01):** not in Phase 7:
+     IDEA-0024 (spike S7-2 first). The stdio MCP server stays. Release 0.24 is not planned: Phase 7 ends with release
+     0.23.

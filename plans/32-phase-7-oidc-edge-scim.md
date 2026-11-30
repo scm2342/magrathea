@@ -1,4 +1,4 @@
-# 32 – Phase 7: OIDC, the edge, SCIM and the identity rules (releases 0.21 to 0.24)
+# 32 – Phase 7: OIDC, the edge, SCIM and the identity rules (releases 0.21 to 0.23)
 
 Phase 7 (refer to 05) has this exit criterion: **an organization with SSO adds users without join files.** This plan
 designs the parts that were not designed: the liveness of OIDC users without SCIM, OIDC without a central component,
@@ -803,7 +803,7 @@ one instance for each organization). A hosted edge by the Magrathea project is n
 | 0.21 | OIDC without the edge: the IdP configuration, the client types, the login for admins (CLI, TUI, local GUI, MCP over stdio), the enrollment (loopback, device grant, Android Custom Tab), just-in-time users, the identity rules with CEL, the liveness (the refresh check, the browser check, the device state `lapsed`, lapse and resume). A VM test with Keycloak. |
 | 0.22 | The edge: `magrathea edge`, the pull relay, the networks and the domains of one organization, `.well-known` with the signed chain, the discovery by domain, request access, the HTTPS redirect URI, back-channel logout, the Helm chart, the NixOS module. |
 | 0.23 | SCIM 2.0 through the edge (with the mass brake); the Helm parts of §8. The Android parts (App Links, "Continue in app", the invitation link without a token, passkeys) are IDEA-0022 (question 218). |
-| 0.24 | MCP through Streamable HTTP with OAuth 2.1; the optional web GUI on the server nodes; push. |
+| 0.24 | Not planned (questions 219 to 221): push is in IDEA-0022, the web GUI on the server nodes is IDEA-0023, MCP through Streamable HTTP is IDEA-0024. Phase 7 ends with release 0.23. |
 | later | More than one replica of the edge, with NATS as the shared queue (§8.1). Not necessary for the exit of Phase 7. |
 
 Each new function gets a feature gate (plan 23), because 0.15 and later run in a network that is in use.

@@ -49,3 +49,4 @@ provider (IdP) is only in the overlay or in an internal network, the new device 
   who do not use a terminal.
 - IDEA-0018 (MCP and the AI and API catalogs on the public web presence): more difficult: a hosted AI tool has no
   device key, so its session is not bound to a device.
+- IDEA-0023 (the web GUI on the server nodes: browser sessions without a device key; question 220).

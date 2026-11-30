@@ -1,4 +1,4 @@
-# IDEA-0022: Android App Links, "Continue in app", the invitation link without a token, and passkeys
+# IDEA-0022: Android App Links, "Continue in app", the invitation link without a token, passkeys and push
 
 - Status: Parked
 - Date: 2026-11-30
@@ -30,3 +30,5 @@ on Android.
 - The field `assetlinks` of the bundle (`magrathea.edge.v1.Bundle`, field 8) and the path of the edge exist since
   release 0.22; the edge serves `[]` until the cluster publishes the file.
 - The edge operator is a trusted party for the passkeys (plan 32 §4.2, question 198).
+- Push (FCM and UnifiedPush; only a signal, never data, ADR-0024; question 36) is here too (question 219,
+  2026-12-01): it needs the same tests on a phone, and FCM needs a Firebase project of the operator.

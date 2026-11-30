@@ -280,8 +280,9 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   browsers do not trust.
 - The design is in [32-phase-7-oidc-edge-scim.md](32-phase-7-oidc-edge-scim.md) (questions 180 to 205, ADR-0053 to
   ADR-0055). Spikes S7-1 to S7-4 first; the releases 0.21 (OIDC without the edge), 0.22 (the edge), 0.23 (SCIM;
-  the Android App Links and passkeys are IDEA-0022, question 218), 0.24 (MCP over Streamable HTTP, the web GUI on
-  the nodes, push). Before Phase 7:
+  the Android App Links and passkeys are IDEA-0022, question 218). Push (IDEA-0022), the web GUI on the nodes
+  (IDEA-0023) and MCP over Streamable HTTP (IDEA-0024) are not in Phase 7 (questions 219 to 221): Phase 7 ends with
+  release 0.23. Before Phase 7:
   release 0.19, which devices are connected (refer to 33, question 206), and release 0.20, the hardening of the
   maturity review (refer to 30, question 207).
 - OIDC: the server is the OIDC client. Login for admins and MCP. Enrollment through the device grant (with the

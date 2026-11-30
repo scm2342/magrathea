@@ -25,7 +25,9 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0019](0019-invitation-through-the-app-store-installation.md) | Keep the invitation through the installation from an app store | New | ADR-0011, ADR-0019, ADR-0024, ADR-0027, ADR-0039, ADR-0054 |
 | [IDEA-0020](0020-kafka-and-redis-as-the-queue-of-the-public-component.md) | Kafka and Redis as the shared queue of the public component | New | ADR-0004, ADR-0010, ADR-0024, ADR-0027, ADR-0054 |
 | [IDEA-0021](0021-voter-signed-oidc-user-entitlements.md) | Voter-signed entitlements of OIDC users for the enrollment without quorum | New | ADR-0014, ADR-0052, ADR-0053, ADR-0055 |
-| [IDEA-0022](0022-android-app-links-continue-in-app-and-passkeys.md) | Android App Links, "Continue in app", the invitation link without a token, and passkeys | Parked | ADR-0024, ADR-0026, ADR-0054 |
+| [IDEA-0022](0022-android-app-links-continue-in-app-and-passkeys.md) | Android App Links, "Continue in app", the invitation link without a token, passkeys and push | Parked | ADR-0024, ADR-0026, ADR-0054 |
+| [IDEA-0023](0023-web-gui-on-the-server-nodes.md) | The web GUI on the server nodes | Parked | ADR-0024, ADR-0026, ADR-0054 |
+| [IDEA-0024](0024-mcp-over-streamable-http.md) | MCP over Streamable HTTP with OAuth 2.1 on the server nodes | Parked | ADR-0020, ADR-0024, ADR-0026, ADR-0027 |
 
 ## Rules (ADR-0031)
 
