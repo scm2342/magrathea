@@ -121,6 +121,11 @@ func applyEnrollOidcDevice(ctx context.Context, a *apply) error {
 		if userState != "active" || deleted.Valid {
 			return reject("EnrollOidcDevice: the user is not active")
 		}
+		if ok, err := ScimActive(ctx, a.tx, existing); err != nil {
+			return err
+		} else if !ok {
+			return reject("EnrollOidcDevice: the IdP deactivated the user through SCIM")
+		}
 	}
 	user := sql.NullString{String: o.GetUserId(), Valid: true}
 	profile := sql.NullString{String: o.GetProfileId(), Valid: o.GetProfileId() != ""}
@@ -201,20 +206,30 @@ func recordIdpLogin(ctx context.Context, a *apply, networkID string, r *raftv1.R
 	if !idpClientKinds[r.GetClientKind()] {
 		return reject("RecordIdpLogin: the client kind %q", r.GetClientKind())
 	}
+	scimActive, err := ScimActive(ctx, a.tx, r.GetUserId())
+	if err != nil {
+		return err
+	}
+	if !scimActive {
+		return reject("RecordIdpLogin: the IdP deactivated the user through SCIM")
+	}
 	var reason sql.NullString
 	err = a.tx.QueryRowContext(ctx, `SELECT lapse_reason FROM idp_proofs WHERE user_id = ?`, r.GetUserId()).Scan(&reason)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	lapse, lapseMs := any(nil), any(nil)
-	if reason.Valid && !loginResumes[reason.String] {
+	resumes := reason.Valid && (loginResumes[reason.String] || reason.String == "scim") // scim: SCIM is active again
+	if reason.Valid && !resumes {
 		lapse = reason.String // stays: for example scim
 		if err := a.tx.QueryRowContext(ctx, `SELECT lapse_ms FROM idp_proofs WHERE user_id = ?`, r.GetUserId()).
 			Scan(&lapseMs); err != nil {
 			return err
 		}
 	}
-	if reason.Valid && loginResumes[reason.String] {
+	// A login without a lapse that stays resumes the marked devices: also of a user without a proof yet (a lapse scim
+	// of a user that SCIM pre-created, or that enrolled without a login).
+	if !reason.Valid || resumes {
 		if err := resumeDevices(ctx, a, r.GetUserId(), r.GetTimeMs()); err != nil {
 			return err
 		}

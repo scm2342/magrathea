@@ -53,8 +53,7 @@ func applyRuleGroups(ctx context.Context, a *apply, networkID, userID, idpID str
 		}
 		want[id] = slices.Contains(r.GetApprove(), name)
 	}
-	idpGroups, err := column(ctx, a.tx, `SELECT g.id FROM groups g JOIN user_idp_values v ON v.value = g.idp_value
-		WHERE v.user_id = ? AND g.idp_id = ? AND g.deleted_ms IS NULL ORDER BY g.id`, userID, idpID)
+	idpGroups, err := column(ctx, a.tx, qIdpGroupsOfUser, idpID, userID, userID)
 	if err != nil {
 		return err
 	}
@@ -207,8 +206,7 @@ func (c *changeSet) setGroupIdp(ctx context.Context, o *raftv1.SetGroupIdp) erro
 		return err
 	}
 	// The memberships apply at once from the stored values (plan 32 §7.5).
-	users, err := column(ctx, c.tx, `SELECT u.id FROM users u JOIN user_idp_values v ON v.user_id = u.id
-		WHERE u.idp_id = ? AND v.value = ? AND u.deleted_ms IS NULL ORDER BY u.id`, o.GetIdpId(), o.GetIdpValue())
+	users, err := column(ctx, c.tx, qUsersOfIdpValue, o.GetIdpId(), o.GetIdpValue(), o.GetIdpValue())
 	if err != nil {
 		return err
 	}
@@ -217,6 +215,60 @@ func (c *changeSet) setGroupIdp(ctx context.Context, o *raftv1.SetGroupIdp) erro
 			return err
 		}
 		if err := c.exec(ctx, `INSERT INTO rule_memberships VALUES (?, ?, 'member', ?)`, u, o.GetGroupId(), c.now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// The IdP values of a user are the values of the claims and the display names of its SCIM groups (release 0.23,
+// plan 32 §13.1): both give the IdP-managed groups.
+const (
+	// qIdpGroupsOfUser: the IdP-managed groups of a user (the IdP, the user two times).
+	qIdpGroupsOfUser = `SELECT g.id FROM groups g WHERE g.idp_id = ?1 AND g.deleted_ms IS NULL AND (
+		g.idp_value IN (SELECT value FROM user_idp_values WHERE user_id = ?2) OR
+		g.idp_value IN (SELECT s.display_name FROM scim_groups s JOIN scim_members m ON m.group_id = s.id
+			WHERE m.user_id = ?3 AND s.idp_id = ?1)) ORDER BY g.id`
+	// qUsersOfIdpValue: the users of an IdP with a value (the IdP, the value two times).
+	qUsersOfIdpValue = `SELECT u.id FROM users u WHERE u.idp_id = ?1 AND u.deleted_ms IS NULL AND (
+		EXISTS (SELECT 1 FROM user_idp_values v WHERE v.user_id = u.id AND v.value = ?2) OR
+		EXISTS (SELECT 1 FROM scim_members m JOIN scim_groups s ON s.id = m.group_id
+			WHERE m.user_id = u.id AND s.idp_id = ?1 AND s.display_name = ?3)) ORDER BY u.id`
+)
+
+// syncIdpGroups sets the memberships of the IdP-managed groups of a user after a change of SCIM (plan 32 §13.1): a
+// group of a value is a membership; a membership of an IdP-managed group of the IdP without a value goes. The other
+// memberships of the rules stay.
+func syncIdpGroups(ctx context.Context, a *apply, userID, idpID string, now int64) error {
+	want, err := column(ctx, a.tx, qIdpGroupsOfUser, idpID, userID, userID)
+	if err != nil {
+		return err
+	}
+	have, err := column(ctx, a.tx, `SELECT r.group_id FROM rule_memberships r JOIN groups g ON g.id = r.group_id
+		WHERE r.user_id = ? AND g.idp_id = ? ORDER BY r.group_id`, userID, idpID)
+	if err != nil {
+		return err
+	}
+	for _, g := range have {
+		if slices.Contains(want, g) {
+			continue
+		}
+		for _, q := range []string{`DELETE FROM user_groups WHERE user_id = ? AND group_id = ?`,
+			`DELETE FROM rule_memberships WHERE user_id = ? AND group_id = ?`} {
+			if _, err := a.tx.ExecContext(ctx, q, userID, g); err != nil {
+				return err
+			}
+		}
+	}
+	for _, g := range want {
+		if slices.Contains(have, g) {
+			continue
+		}
+		if _, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_groups (user_id, group_id) VALUES (?, ?)`,
+			userID, g); err != nil {
+			return err
+		}
+		if _, err := a.tx.ExecContext(ctx, `INSERT INTO rule_memberships VALUES (?, ?, 'member', ?)`, userID, g, now); err != nil {
 			return err
 		}
 	}

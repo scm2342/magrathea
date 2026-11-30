@@ -215,8 +215,25 @@ magrathea admin idp scim-token -remove corp
 - The token is a bearer token for the IdP: give the token and the SCIM URL (`https://<edge>/n/<network>/scim/v2`)
   to the SCIM application of the IdP. The state keeps only its SHA-256; the edge gets the hash and refuses other
   tokens without a relay. A new token replaces the old one at once.
-- Step (a) of release 0.23 has the token and the relay only: the server node answers each SCIM request with HTTP
-  501. The resources (users, groups, the deactivation, the mass brake) follow in the next steps.
+- **The key claim**: the SCIM `externalId` of a user must be the value of the key claim of the IdP (question 215).
+  Entra ID sends the object ID: set `-key-claim oid` (`admin idp put`). Okta sends the user ID: the key claim `sub`.
+  The login of a new user comes from `userName` (the part before `@`, as a DNS label; the first free login).
+- **Users** (question 214): SCIM can create an OIDC user before the first login (no devices, no credentials); the
+  first login with the same account of the IdP binds to it. An OIDC user who logged in before SCIM gets adopted by
+  `POST /Users` with the same `externalId`. SCIM sees and changes only the OIDC users of its IdP, never local users,
+  roles, the policy or the settings.
+- **Deactivation**: `active=false` (PATCH or PUT) and `DELETE` lapse the user (the reason `scim`): the devices go to
+  the state `lapsed`, and a login is refused. After `active=true`, the next login of the user resumes the devices.
+  SCIM does not remove a user: `magrathea admin user remove`.
+- **Groups** (question 216): a SCIM group is a value of the IdP for its members, as a value of `give groups from`:
+  it is a candidate (`magrathea admin idp candidates corp`) until an admin adopts it (`admin group idp <group> corp
+  <displayName>`); then the group gets the members from SCIM at once. Only OIDC users of the IdP are members.
+- The audit log has each change with the actor `scim:<idp>`. The supported part of SCIM: `/Users`, `/Groups` (filters
+  `userName`, `externalId`, `displayName` with `eq`; at most 100 results), PATCH (`add`, `replace`, `remove`; also
+  the form of Entra ID without a path), `/ServiceProviderConfig`, `/ResourceTypes`, `/Schemas`. No bulk, no sort, no
+  ETags.
+- Not yet in this step: the mass brake of deactivations and the mark `approve` of an IdP-managed group (step c).
+  Tested with the unit tests only (no SCIM client of a real IdP yet).
 
 ## Step-up policies
 

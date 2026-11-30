@@ -934,6 +934,37 @@ var stateMigrations = []Migration{
 			created_ms INTEGER NOT NULL
 		) STRICT`,
 	)},
+	// Release 0.23 (plan 32 §13.1): the SCIM users and groups, and the applied SCIM requests.
+	{Version: 48, Name: "scim resources", Up: execAll(
+		`CREATE TABLE scim_users (
+			user_id    TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+			idp_id     TEXT NOT NULL REFERENCES idps (id) ON DELETE CASCADE,
+			user_name  TEXT NOT NULL,
+			active     INTEGER NOT NULL CHECK (active IN (0, 1)),
+			created_ms INTEGER NOT NULL,
+			updated_ms INTEGER NOT NULL
+		) STRICT`,
+		`CREATE INDEX scim_users_name ON scim_users (idp_id, user_name)`,
+		`CREATE TABLE scim_groups (
+			id           TEXT PRIMARY KEY,
+			idp_id       TEXT NOT NULL REFERENCES idps (id) ON DELETE CASCADE,
+			display_name TEXT NOT NULL,
+			external_id  TEXT NOT NULL,
+			created_ms   INTEGER NOT NULL,
+			updated_ms   INTEGER NOT NULL,
+			UNIQUE (idp_id, display_name)
+		) STRICT`,
+		`CREATE TABLE scim_members (
+			group_id TEXT NOT NULL REFERENCES scim_groups (id) ON DELETE CASCADE,
+			user_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+			PRIMARY KEY (group_id, user_id)
+		) STRICT, WITHOUT ROWID`,
+		`CREATE INDEX scim_members_user ON scim_members (user_id)`,
+		`CREATE TABLE scim_requests (
+			id         TEXT PRIMARY KEY,
+			expires_ms INTEGER NOT NULL
+		) STRICT`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

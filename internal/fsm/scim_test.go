@@ -2,6 +2,8 @@ package fsm
 
 import (
 	"bytes"
+	"fmt"
+	"slices"
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -49,5 +51,107 @@ func TestScimToken(t *testing.T) {
 	mustApply(t, n.apply(change(&raftv1.SetScimToken{IdpId: a, Remove: true})))
 	if c := count(t, n.db, "scim_tokens"); c != 0 {
 		t.Errorf("%d tokens after the removal", c)
+	}
+}
+
+// TestApplyScim (release 0.23, plan 32 §13.1, questions 214 to 216): a new user without devices; the adoption of the
+// OIDC user of the same account; a request ID one time; the deactivation lapses the devices; a SCIM group is an IdP
+// value: an adopted IdP-managed group gets its members, a removal and a deletion take them out; a local user is never
+// a member.
+func TestApplyScim(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	change := func(o ...any) []byte { return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true}) }
+	idp := newID(t, ids.Idp, n.f.now)
+	mustApply(t, n.apply(change(&raftv1.PutIdp{Id: idp, Name: "corp", Issuer: "https://idp.example.com", KeyClaim: "oid",
+		LoginClaim: "preferred_username", Coupling: "account",
+		Clients: []*raftv1.IdpClient{{Kind: "browser", ClientId: "mg", Auth: "none"}}})))
+	req := 0
+	scim := func(c any) []byte {
+		req++
+		o := &raftv1.ApplyScim{IdpId: idp, RequestId: fmt.Sprintf("req-%d", req), TimeMs: n.now}
+		switch v := c.(type) {
+		case *raftv1.ScimUserChange:
+			o.Change = &raftv1.ApplyScim_User{User: v}
+		case *raftv1.ScimGroupChange:
+			o.Change = &raftv1.ApplyScim_Group{Group: v}
+		}
+		return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_APPLY_SCIM, o)
+	}
+	// A new user (question 214): the login from the user name, no devices.
+	dana := newID(t, ids.User, n.f.now)
+	mustApply(t, n.apply(scim(&raftv1.ScimUserChange{UserId: dana, Create: true, ExternalId: "oid-dana",
+		UserName: "dana@corp.example", Login: "dana", DisplayName: "Dana", Email: "dana@corp.example"})))
+	var login, kind, key string
+	if err := n.db.QueryRow(`SELECT login, kind, idp_key FROM users WHERE id = ?`, dana).Scan(&login, &kind, &key); err != nil ||
+		login != "dana" || kind != "oidc" || key != "oid-dana" {
+		t.Errorf("the new user: %s %s %s %v", login, kind, key, err)
+	}
+	wantReject(t, n.apply(scim(&raftv1.ScimUserChange{UserId: newID(t, ids.User, n.f.now), Create: true,
+		ExternalId: "oid-dana", UserName: "x"})), "belongs to user")
+	wantReject(t, n.apply(scim(&raftv1.ScimUserChange{UserId: dana, Create: true, ExternalId: "oid-dana",
+		UserName: "dana@corp.example"})), "uniqueness")
+	// The same request ID a second time (req-1 made dana).
+	req = 0
+	wantReject(t, n.apply(scim(&raftv1.ScimUserChange{UserId: dana, SetActive: true, Active: true})), ErrScimDuplicate)
+	req = 10
+	// The OIDC user of a login (just in time): SCIM adopts it by the account.
+	erin := newID(t, ids.User, n.f.now)
+	mustApply(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "erin-pc", func(o *raftv1.EnrollOidcDevice) {
+		o.IdpId, o.IdpKey, o.UserId, o.NewUser, o.Login = idp, "oid-erin", erin, true, "erin"
+	}))))
+	mustApply(t, n.apply(scim(&raftv1.ScimUserChange{UserId: erin, Create: true, ExternalId: "oid-erin", UserName: "erin@corp"})))
+	// SCIM never changes a local user.
+	wantReject(t, n.apply(scim(&raftv1.ScimUserChange{UserId: n.owner.user, SetActive: true})), "no SCIM user")
+
+	// A SCIM group is a candidate value; an adopted IdP-managed group gets its members.
+	grp := newID(t, ids.Group, n.f.now)
+	mustApply(t, n.apply(change(&raftv1.CreateGroup{Id: grp, Name: "eng"},
+		&raftv1.SetGroupIdp{GroupId: grp, IdpId: idp, IdpValue: "Engineering"})))
+	sg := newID(t, ids.ScimGroup, n.f.now)
+	mustApply(t, n.apply(scim(&raftv1.ScimGroupChange{GroupId: sg, Create: true, DisplayName: "Engineering",
+		Members: []string{dana, erin, n.owner.user}})))
+	members := func() []string {
+		t.Helper()
+		l, err := column(ctx, n.db, `SELECT user_id FROM user_groups WHERE group_id = ? ORDER BY user_id`, grp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	if m := members(); len(m) != 2 || slices.Contains(m, n.owner.user) {
+		t.Errorf("the members after the create: %v", m)
+	}
+	mustApply(t, n.apply(scim(&raftv1.ScimGroupChange{GroupId: sg, RemoveMembers: []string{dana}})))
+	if m := members(); len(m) != 1 || m[0] != erin {
+		t.Errorf("the members after the removal: %v", m)
+	}
+	mustApply(t, n.apply(scim(&raftv1.ScimGroupChange{GroupId: sg, DisplayName: "Eng-old"})))
+	if m := members(); len(m) != 0 {
+		t.Errorf("the members after a rename: %v", m)
+	}
+	mustApply(t, n.apply(scim(&raftv1.ScimGroupChange{GroupId: sg, DisplayName: "Engineering", AddMembers: []string{dana}})))
+	if m := members(); len(m) != 2 {
+		t.Errorf("the members after the rename back: %v", m)
+	}
+	mustApply(t, n.apply(scim(&raftv1.ScimGroupChange{GroupId: sg, Delete: true})))
+	if m := members(); len(m) != 0 {
+		t.Errorf("the members after the deletion: %v", m)
+	}
+
+	// The deactivation: the devices lapse; no login; active=true then a login resumes.
+	mustApply(t, n.apply(scim(&raftv1.ScimUserChange{UserId: erin, SetActive: true, Active: false})))
+	var state string
+	if err := n.db.QueryRow(`SELECT state FROM devices WHERE owner_user_id = ?`, erin).Scan(&state); err != nil || state != "lapsed" {
+		t.Errorf("the device after the deactivation: %s %v", state, err)
+	}
+	record := n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_IDP_LOGIN, &raftv1.RecordIdpLogin{
+		UserId: erin, IdpId: idp, ClientKind: "browser", TimeMs: n.now})
+	wantReject(t, n.apply(record), "through SCIM")
+	mustApply(t, n.apply(scim(&raftv1.ScimUserChange{UserId: erin, SetActive: true, Active: true})))
+	mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_IDP_LOGIN,
+		&raftv1.RecordIdpLogin{UserId: erin, IdpId: idp, ClientKind: "browser", TimeMs: n.now + 1})))
+	if err := n.db.QueryRow(`SELECT state FROM devices WHERE owner_user_id = ?`, erin).Scan(&state); err != nil || state != "active" {
+		t.Errorf("the device after active=true and a login: %s %v", state, err)
 	}
 }

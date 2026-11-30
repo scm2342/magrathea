@@ -6,8 +6,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
+	"strings"
+	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"google.golang.org/protobuf/proto"
 )
 
 const qIdp = `SELECT 1 FROM idps WHERE id = ? AND network_id = ?`
@@ -58,4 +63,265 @@ func ScimTokenIdp(ctx context.Context, q querier, hash []byte) (string, error) {
 		return "", nil
 	}
 	return idp, err
+}
+
+// The limits of SCIM (plan 32 §13.1).
+const (
+	ScimRequestLifetime = 24 * time.Hour // a request ID is applied one time in this time
+	maxScimText         = 256
+	maxScimMembers      = 1000
+)
+
+// ErrScimDuplicate is the rejection of a request ID that was applied already (the second node gives the answer from
+// the state).
+const ErrScimDuplicate = "SCIM request applied already"
+
+func applyApplyScim(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyCredentialSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	o := &raftv1.ApplyScim{}
+	if err := proto.Unmarshal(a.env.GetPayload(), o); err != nil {
+		return reject("malformed ApplyScim")
+	}
+	now := o.GetTimeMs()
+	if err := a.fresh(now); err != nil {
+		return err
+	}
+	var one int
+	if err := a.tx.QueryRowContext(ctx, `SELECT 1 FROM idps WHERE id = ? AND network_id = ?`, o.GetIdpId(), net.id).
+		Scan(&one); err != nil {
+		return reject("ApplyScim: no IdP %q", o.GetIdpId())
+	}
+	if id := o.GetRequestId(); id == "" || len(id) > 64 {
+		return reject("ApplyScim: the request ID")
+	}
+	if _, err := a.tx.ExecContext(ctx, `DELETE FROM scim_requests WHERE expires_ms < ?`, now); err != nil {
+		return err
+	}
+	if _, err := a.tx.ExecContext(ctx, `INSERT INTO scim_requests VALUES (?, ?)`, o.GetRequestId(),
+		now+ScimRequestLifetime.Milliseconds()); err != nil {
+		if strings.Contains(err.Error(), "UNIQUE") {
+			return reject(ErrScimDuplicate)
+		}
+		return err
+	}
+	switch c := o.GetChange().(type) {
+	case *raftv1.ApplyScim_User:
+		return scimUser(ctx, a, net.id, o.GetIdpId(), c.User, now)
+	case *raftv1.ApplyScim_Group:
+		return scimGroup(ctx, a, o.GetIdpId(), c.Group, now)
+	}
+	return reject("ApplyScim: no change")
+}
+
+func scimText(what, s string) error {
+	if len(s) > maxScimText || strings.ContainsFunc(s, isControl) {
+		return reject("ApplyScim: the %s is longer than %d bytes or has control characters", what, maxScimText)
+	}
+	return nil
+}
+
+// scimUser creates or changes a user (question 164: only OIDC users of the IdP).
+func scimUser(ctx context.Context, a *apply, networkID, idpID string, u *raftv1.ScimUserChange, now int64) error {
+	for what, s := range map[string]string{"external ID": u.GetExternalId(), "user name": u.GetUserName(),
+		"display name": u.GetDisplayName(), "email": u.GetEmail(), "login": u.GetLogin()} {
+		if err := scimText(what, s); err != nil {
+			return err
+		}
+	}
+	if u.GetCreate() {
+		if u.GetExternalId() == "" || u.GetUserName() == "" {
+			return reject("ApplyScim: a new user needs externalId and userName")
+		}
+		var existing, kind string
+		err := a.tx.QueryRowContext(ctx, `SELECT id, kind FROM users WHERE network_id = ? AND idp_id = ? AND idp_key = ?
+			AND deleted_ms IS NULL`, networkID, idpID, u.GetExternalId()).Scan(&existing, &kind)
+		switch {
+		case err == nil: // the OIDC user of this account: SCIM adopts it (question 215)
+			if kind != "oidc" || existing != u.GetUserId() {
+				return reject("ApplyScim: the account of the IdP belongs to user %s", existing)
+			}
+			var n int
+			if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM scim_users WHERE user_id = ?`, existing).Scan(&n); err != nil {
+				return err
+			}
+			if n > 0 {
+				return reject("ApplyScim: uniqueness: the user exists in SCIM")
+			}
+		case errors.Is(err, sql.ErrNoRows): // question 214: a new OIDC user without devices
+			if !ids.Valid(ids.User, u.GetUserId()) {
+				return reject("ApplyScim: user ID %q invalid", u.GetUserId())
+			}
+			login, err := FreeLogin(ctx, a.tx, networkID, u.GetLogin())
+			if err != nil {
+				return err
+			}
+			name := u.GetDisplayName()
+			if name == "" {
+				name = login
+			}
+			if _, err := a.tx.ExecContext(ctx, `INSERT INTO users (id, network_id, login, display_name, email, kind, state,
+				created_ms, idp_id, idp_key) VALUES (?, ?, ?, ?, ?, 'oidc', 'active', ?, ?, ?)`, u.GetUserId(), networkID,
+				login, name, nullString(u.GetEmail()), now, idpID, u.GetExternalId()); err != nil {
+				return err
+			}
+		default:
+			return err
+		}
+		active := !u.GetSetActive() || u.GetActive()
+		if _, err := a.tx.ExecContext(ctx, `INSERT INTO scim_users VALUES (?, ?, ?, ?, ?, ?)`, u.GetUserId(), idpID,
+			u.GetUserName(), active, now, now); err != nil {
+			return err
+		}
+		if !active {
+			return lapseUser(ctx, a, u.GetUserId(), "scim", now)
+		}
+		return nil
+	}
+	var active bool
+	err := a.tx.QueryRowContext(ctx, `SELECT s.active FROM scim_users s JOIN users u ON u.id = s.user_id
+		WHERE s.user_id = ? AND s.idp_id = ? AND u.kind = 'oidc' AND u.idp_id = s.idp_id AND u.deleted_ms IS NULL`,
+		u.GetUserId(), idpID).Scan(&active)
+	if errors.Is(err, sql.ErrNoRows) {
+		return reject("ApplyScim: no SCIM user %q of this IdP", u.GetUserId())
+	}
+	if err != nil {
+		return err
+	}
+	if u.GetSetProfile() {
+		if u.GetDisplayName() != "" {
+			if _, err := a.tx.ExecContext(ctx, `UPDATE users SET display_name = ? WHERE id = ?`, u.GetDisplayName(),
+				u.GetUserId()); err != nil {
+				return err
+			}
+		}
+		if _, err := a.tx.ExecContext(ctx, `UPDATE users SET email = ? WHERE id = ?`, nullString(u.GetEmail()),
+			u.GetUserId()); err != nil {
+			return err
+		}
+		if u.GetUserName() != "" {
+			if _, err := a.tx.ExecContext(ctx, `UPDATE scim_users SET user_name = ? WHERE user_id = ?`, u.GetUserName(),
+				u.GetUserId()); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := a.tx.ExecContext(ctx, `UPDATE scim_users SET updated_ms = ? WHERE user_id = ?`, now, u.GetUserId()); err != nil {
+		return err
+	}
+	if !u.GetSetActive() || u.GetActive() == active {
+		return nil
+	}
+	if _, err := a.tx.ExecContext(ctx, `UPDATE scim_users SET active = ? WHERE user_id = ?`, u.GetActive(), u.GetUserId()); err != nil {
+		return err
+	}
+	if !u.GetActive() {
+		return lapseUser(ctx, a, u.GetUserId(), "scim", now) // plan 32 §2.4: a login does not resume it
+	}
+	return nil // active again: the next login resumes the lapse scim (recordIdpLogin)
+}
+
+// scimGroup creates, changes or deletes a SCIM group (question 216: a candidate value) and sets the IdP-managed
+// groups of the users whose membership changed.
+func scimGroup(ctx context.Context, a *apply, idpID string, g *raftv1.ScimGroupChange, now int64) error {
+	for what, s := range map[string]string{"display name": g.GetDisplayName(), "external ID": g.GetExternalId()} {
+		if err := scimText(what, s); err != nil {
+			return err
+		}
+	}
+	if len(g.GetMembers())+len(g.GetAddMembers())+len(g.GetRemoveMembers()) > maxScimMembers {
+		return reject("ApplyScim: more than %d members in one change", maxScimMembers)
+	}
+	var oldMembers []string
+	switch {
+	case g.GetCreate():
+		if !ids.Valid(ids.ScimGroup, g.GetGroupId()) || g.GetDisplayName() == "" {
+			return reject("ApplyScim: a new group needs an ID and a displayName")
+		}
+		if _, err := a.tx.ExecContext(ctx, `INSERT INTO scim_groups VALUES (?, ?, ?, ?, ?, ?)`, g.GetGroupId(), idpID,
+			g.GetDisplayName(), g.GetExternalId(), now, now); err != nil {
+			if strings.Contains(err.Error(), "UNIQUE") {
+				return reject("ApplyScim: uniqueness: a group with this displayName exists")
+			}
+			return err
+		}
+	default:
+		var one int
+		if err := a.tx.QueryRowContext(ctx, `SELECT 1 FROM scim_groups WHERE id = ? AND idp_id = ?`, g.GetGroupId(), idpID).
+			Scan(&one); err != nil {
+			return reject("ApplyScim: no SCIM group %q of this IdP", g.GetGroupId())
+		}
+		var err error
+		if oldMembers, err = column(ctx, a.tx, `SELECT user_id FROM scim_members WHERE group_id = ? ORDER BY user_id`,
+			g.GetGroupId()); err != nil {
+			return err
+		}
+	}
+	if g.GetDelete() {
+		if _, err := a.tx.ExecContext(ctx, `DELETE FROM scim_groups WHERE id = ?`, g.GetGroupId()); err != nil {
+			return err
+		}
+		return syncUsers(ctx, a, idpID, oldMembers, now)
+	}
+	if g.GetDisplayName() != "" || g.GetExternalId() != "" {
+		if _, err := a.tx.ExecContext(ctx, `UPDATE scim_groups SET display_name = coalesce(nullif(?, ''), display_name),
+			external_id = coalesce(nullif(?, ''), external_id), updated_ms = ? WHERE id = ?`, g.GetDisplayName(),
+			g.GetExternalId(), now, g.GetGroupId()); err != nil {
+			if strings.Contains(err.Error(), "UNIQUE") {
+				return reject("ApplyScim: uniqueness: a group with this displayName exists")
+			}
+			return err
+		}
+	}
+	if g.GetReplaceMembers() {
+		if _, err := a.tx.ExecContext(ctx, `DELETE FROM scim_members WHERE group_id = ?`, g.GetGroupId()); err != nil {
+			return err
+		}
+	}
+	add := append(slices.Clone(g.GetMembers()), g.GetAddMembers()...)
+	for _, u := range add {
+		// Only OIDC users of this IdP; another ID is ignored (question 164).
+		if _, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO scim_members SELECT ?, id FROM users
+			WHERE id = ? AND kind = 'oidc' AND idp_id = ? AND deleted_ms IS NULL`, g.GetGroupId(), u, idpID); err != nil {
+			return err
+		}
+	}
+	for _, u := range g.GetRemoveMembers() {
+		if _, err := a.tx.ExecContext(ctx, `DELETE FROM scim_members WHERE group_id = ? AND user_id = ?`, g.GetGroupId(),
+			u); err != nil {
+			return err
+		}
+	}
+	newMembers, err := column(ctx, a.tx, `SELECT user_id FROM scim_members WHERE group_id = ? ORDER BY user_id`, g.GetGroupId())
+	if err != nil {
+		return err
+	}
+	// A rename changes the value of all members; else only the members that came or went.
+	affected := append(oldMembers, newMembers...)
+	slices.Sort(affected)
+	return syncUsers(ctx, a, idpID, slices.Compact(affected), now)
+}
+
+func syncUsers(ctx context.Context, a *apply, idpID string, users []string, now int64) error {
+	for _, u := range users {
+		if err := syncIdpGroups(ctx, a, u, idpID, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ScimActive reports whether SCIM permits the user: true without a SCIM record.
+func ScimActive(ctx context.Context, q querier, userID string) (bool, error) {
+	var active bool
+	err := q.QueryRowContext(ctx, `SELECT active FROM scim_users WHERE user_id = ?`, userID).Scan(&active)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	return active, err
 }

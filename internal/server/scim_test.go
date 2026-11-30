@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,4 +67,88 @@ func TestScimTokenNode(t *testing.T) {
 	if a := e.scim(http.MethodGet, "/Users", ""); a.GetStatus() != http.StatusUnauthorized {
 		t.Errorf("another token: %d %s", a.GetStatus(), a.GetBody())
 	}
+}
+
+// scimDo sends a request and decodes the answer.
+func (e *scimEnv) scimDo(t *testing.T, method, path, body string, want int) map[string]any {
+	t.Helper()
+	pathOnly, query, _ := strings.Cut(path, "?")
+	a := e.srv.edgeScim(context.Background(), &edgev1.RelayRequest{Id: mustID(ids.Access), Kind: "scim", Method: method,
+		Path: "/n/home/scim/v2" + pathOnly, Query: query, ContentType: "application/scim+json", Body: []byte(body),
+		Bearer: e.token})
+	if int(a.GetStatus()) != want {
+		t.Fatalf("%s %s: %d, want %d: %s", method, path, a.GetStatus(), want, a.GetBody())
+	}
+	m := map[string]any{}
+	if len(a.GetBody()) > 0 {
+		if err := json.Unmarshal(a.GetBody(), &m); err != nil {
+			t.Fatalf("%s %s: %v: %s", method, path, err, a.GetBody())
+		}
+	}
+	return m
+}
+
+// TestScimResources (release 0.23, plan 32 §13.1): the flow of Entra ID and Okta: the discovery resources, a search
+// without a result, a new user, a PATCH without a path with "False", groups with members, DELETE; local users are
+// not in SCIM.
+func TestScimResources(t *testing.T) {
+	e := newScimEnv(t)
+	if m := e.scimDo(t, http.MethodGet, "/ServiceProviderConfig", "", 200); m["patch"].(map[string]any)["supported"] != true {
+		t.Errorf("ServiceProviderConfig: %v", m)
+	}
+	e.scimDo(t, http.MethodGet, "/ResourceTypes", "", 200)
+	if m := e.scimDo(t, http.MethodGet, `/Users?filter=userName+eq+"alice"`, "", 200); m["totalResults"] != 0.0 {
+		t.Errorf("a local user is in SCIM: %v", m)
+	}
+	u := e.scimDo(t, http.MethodPost, "/Users", `{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],
+		"externalId":"oid-dana","userName":"Dana.Smith@corp.example","active":true,"displayName":"Dana Smith",
+		"emails":[{"primary":true,"type":"work","value":"dana@corp.example"}]}`, 201)
+	id, _ := u["id"].(string)
+	if !strings.HasPrefix(id, "usr_") || u["urn:magrathea:params:scim:login"] != "dana-smith" || u["active"] != true {
+		t.Fatalf("the new user: %v", u)
+	}
+	e.scimDo(t, http.MethodPost, "/Users", `{"externalId":"oid-dana","userName":"x"}`, 409)
+	if m := e.scimDo(t, http.MethodGet, `/Users?filter=externalId+eq+"oid-dana"`, "", 200); m["totalResults"] != 1.0 {
+		t.Errorf("the search by externalId: %v", m)
+	}
+	if m := e.scimDo(t, http.MethodGet, `/Users?filter=userName+eq+"dana.smith@corp.example"`, "", 200); m["totalResults"] != 1.0 {
+		t.Errorf("the search by userName (case-insensitive): %v", m)
+	}
+	// Entra ID: a PATCH without a path, with the boolean as a string.
+	m := e.scimDo(t, http.MethodPatch, "/Users/"+id, `{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+		"Operations":[{"op":"Replace","value":{"active":"False"}},{"op":"replace","path":"displayName","value":"Dana S."}]}`, 200)
+	if m["active"] != false || m["displayName"] != "Dana S." {
+		t.Errorf("after the PATCH: %v", m)
+	}
+	e.scimDo(t, http.MethodPatch, "/Users/"+id, `{"Operations":[{"op":"replace","path":"active","value":true}]}`, 200)
+	e.scimDo(t, http.MethodGet, "/Users/usr_nope", "", 404)
+
+	// Groups (question 216): a SCIM group with a member; excludedAttributes; PATCH of the members.
+	g := e.scimDo(t, http.MethodPost, "/Groups", `{"displayName":"Engineering","externalId":"g-1","members":[{"value":"`+id+`"}]}`, 201)
+	gid, _ := g["id"].(string)
+	if l, _ := g["members"].([]any); len(l) != 1 {
+		t.Errorf("the new group: %v", g)
+	}
+	if c, err := e.srv.idpCandidates(context.Background(), e.idp); err != nil || len(c) != 1 || c[0].GetValue() != "Engineering" ||
+		c[0].GetUsers() != 1 {
+		t.Errorf("the candidates: %v %v", c, err)
+	}
+	l := e.scimDo(t, http.MethodGet, `/Groups?filter=displayName+eq+"Engineering"&excludedAttributes=members`, "", 200)
+	if r, _ := l["Resources"].([]any); len(r) != 1 || r[0].(map[string]any)["members"] != nil {
+		t.Errorf("the list without members: %v", l)
+	}
+	e.scimDo(t, http.MethodPatch, "/Groups/"+gid, `{"Operations":[{"op":"remove","path":"members[value eq \"`+id+`\"]"}]}`, 204)
+	if g := e.scimDo(t, http.MethodGet, "/Groups/"+gid, "", 200); len(g["members"].([]any)) != 0 {
+		t.Errorf("after the removal: %v", g)
+	}
+	e.scimDo(t, http.MethodPatch, "/Groups/"+gid, `{"Operations":[{"op":"add","path":"members","value":[{"value":"`+id+`"}]}]}`, 204)
+	e.scimDo(t, http.MethodDelete, "/Groups/"+gid, "", 204)
+	e.scimDo(t, http.MethodGet, "/Groups/"+gid, "", 404)
+	// DELETE of a user is a deactivation, not a removal.
+	e.scimDo(t, http.MethodDelete, "/Users/"+id, "", 204)
+	if u := e.scimDo(t, http.MethodGet, "/Users/"+id, "", 200); u["active"] != false {
+		t.Errorf("after DELETE: %v", u)
+	}
+	e.scimDo(t, http.MethodPost, "/Users", `{"userName":"no-external-id"}`, 400)
+	e.scimDo(t, http.MethodGet, `/Users?filter=name.givenName+sw+"D"`, "", 400)
 }

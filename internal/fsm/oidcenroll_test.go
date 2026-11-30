@@ -84,12 +84,17 @@ func TestEnrollOidcDevice(t *testing.T) {
 		string(rt) != "rt2" || reason != nil {
 		t.Errorf("a login after a refusal: %q %v %v", rt, reason, err)
 	}
+	// SCIM (release 0.23): no login while SCIM has active=false; after active=true, a login resumes the lapse scim.
 	n.exec(`UPDATE idp_proofs SET lapse_reason = 'scim', lapse_ms = 1 WHERE user_id = ?`, user)
+	n.exec(`INSERT INTO scim_users VALUES (?, ?, 'carol@example.com', 0, 1, 1)`, user, idp)
+	wantReject(t, n.apply(record("rt3")), "deactivated the user through SCIM")
+	n.exec(`UPDATE scim_users SET active = 1 WHERE user_id = ?`, user)
 	mustApply(t, n.apply(record("rt3")))
 	if err := n.db.QueryRow(`SELECT lapse_reason FROM idp_proofs WHERE user_id = ?`, user).Scan(&reason); err != nil ||
-		reason == nil || *reason != "scim" {
-		t.Errorf("a login after scim: %v %v", reason, err)
+		reason != nil {
+		t.Errorf("a login after scim active=true: %v %v", reason, err)
 	}
+	n.exec(`DELETE FROM scim_users WHERE user_id = ?`, user)
 	n.exec(`UPDATE idp_proofs SET lapse_reason = NULL, lapse_ms = NULL WHERE user_id = ?`, user)
 	var login, kind, state, owner, devState string
 	var groups int

@@ -707,12 +707,52 @@ CREATE TABLE rule_memberships (
 			PRIMARY KEY (user_id, group_id)
 		) STRICT, WITHOUT ROWID;
 
+-- table scim_groups
+CREATE TABLE scim_groups (
+			id           TEXT PRIMARY KEY,
+			idp_id       TEXT NOT NULL REFERENCES idps (id) ON DELETE CASCADE,
+			display_name TEXT NOT NULL,
+			external_id  TEXT NOT NULL,
+			created_ms   INTEGER NOT NULL,
+			updated_ms   INTEGER NOT NULL,
+			UNIQUE (idp_id, display_name)
+		) STRICT;
+
+-- table scim_members
+CREATE TABLE scim_members (
+			group_id TEXT NOT NULL REFERENCES scim_groups (id) ON DELETE CASCADE,
+			user_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+			PRIMARY KEY (group_id, user_id)
+		) STRICT, WITHOUT ROWID;
+
+-- index scim_members_user
+CREATE INDEX scim_members_user ON scim_members (user_id);
+
+-- table scim_requests
+CREATE TABLE scim_requests (
+			id         TEXT PRIMARY KEY,
+			expires_ms INTEGER NOT NULL
+		) STRICT;
+
 -- table scim_tokens
 CREATE TABLE scim_tokens (
 			idp_id     TEXT PRIMARY KEY REFERENCES idps (id) ON DELETE CASCADE,
 			token_hash BLOB NOT NULL UNIQUE CHECK (length(token_hash) = 32),
 			created_ms INTEGER NOT NULL
 		) STRICT;
+
+-- table scim_users
+CREATE TABLE scim_users (
+			user_id    TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+			idp_id     TEXT NOT NULL REFERENCES idps (id) ON DELETE CASCADE,
+			user_name  TEXT NOT NULL,
+			active     INTEGER NOT NULL CHECK (active IN (0, 1)),
+			created_ms INTEGER NOT NULL,
+			updated_ms INTEGER NOT NULL
+		) STRICT;
+
+-- index scim_users_name
+CREATE INDEX scim_users_name ON scim_users (idp_id, user_name);
 
 -- table session_revocations
 CREATE TABLE session_revocations (

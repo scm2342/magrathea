@@ -70,6 +70,7 @@ enum CommandType {
   COMMAND_TYPE_RECORD_WEB_CODE = 44; // release 0.22 (plan 32 §12.3): the code of the redirect through the edge
   COMMAND_TYPE_RECORD_LOGOUT = 45; // release 0.22 (plan 32 §12.3): a back-channel logout
   COMMAND_TYPE_RECORD_ACCESS_REQUEST = 46; // release 0.22 (plan 32 §5.2): an access request without a credential
+  COMMAND_TYPE_APPLY_SCIM = 47; // release 0.23 (plan 32 §13.1): a change of SCIM (a credential node)
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -888,6 +889,46 @@ message RecordAccessRequest {
   string claimed_name = 3; // not verified
   string claimed_email = 4; // not verified
   int64 time_ms = 5;
+}
+
+// ApplyScim (node-signed, a credential node; plan 32 §13.1): one change of a SCIM request of an IdP. The state machine
+// checks the authority (only OIDC users of the IdP, only SCIM groups) and applies each request ID one time.
+message ApplyScim {
+  string idp_id = 1;
+  string request_id = 2; // the ID of the relay request
+  int64 time_ms = 3;
+  oneof change {
+    ScimUserChange user = 4;
+    ScimGroupChange group = 5;
+  }
+}
+
+// ScimUserChange creates or changes a SCIM user. create: a new user (question 214) or the adoption of the OIDC user
+// with this external ID (the IdP key, question 215).
+message ScimUserChange {
+  string user_id = 1;
+  bool create = 2;
+  string external_id = 3; // create: the IdP key
+  string user_name = 4; // the SCIM userName (create: the login from it)
+  string login = 5; // create: the base of the login (the first free login from it)
+  string display_name = 6;
+  string email = 7;
+  bool set_active = 8; // active changes
+  bool active = 9;
+  bool set_profile = 10; // display_name, email and user_name change
+}
+
+// ScimGroupChange creates, changes or deletes a SCIM group (a candidate value, question 216).
+message ScimGroupChange {
+  string group_id = 1;
+  bool create = 2;
+  bool delete = 3;
+  string display_name = 4; // empty: unchanged
+  string external_id = 5;
+  bool replace_members = 6; // members replaces all members
+  repeated string members = 7;
+  repeated string add_members = 8;
+  repeated string remove_members = 9;
 }
 
 // RecordWebCode (node-signed, a credential node; plan 32 §12.3): the code of the redirect of the flow web, sealed to

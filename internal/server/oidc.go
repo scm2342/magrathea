@@ -828,23 +828,10 @@ func (a *adminService) ListIdpGroups(ctx context.Context, req *connect.Request[a
 		if idp == nil {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("the network has no IdP %q", name))
 		}
-		rows, err := s.cfg.State.QueryContext(ctx, `SELECT v.value, count(*) FROM user_idp_values v JOIN users u ON u.id = v.user_id
-			WHERE u.idp_id = ? AND u.deleted_ms IS NULL AND NOT EXISTS (SELECT 1 FROM groups g WHERE g.idp_id = ?
-				AND g.idp_value = v.value AND g.deleted_ms IS NULL)
-			GROUP BY v.value ORDER BY count(*) DESC, v.value LIMIT 500`, idp.id, idp.id)
-		if err != nil {
+		if resp.Candidates, err = s.idpCandidates(ctx, idp.id); err != nil {
 			return nil, err
 		}
-		for rows.Next() {
-			c := &apiv1.IdpValue{}
-			if err := rows.Scan(&c.Value, &c.Users); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			resp.Candidates = append(resp.Candidates, c)
-		}
-		rows.Close()
-		rows, err = s.cfg.State.QueryContext(ctx, `SELECT g.name, g.idp_value, (SELECT count(*) FROM user_groups ug
+		rows, err := s.cfg.State.QueryContext(ctx, `SELECT g.name, g.idp_value, (SELECT count(*) FROM user_groups ug
 			WHERE ug.group_id = g.id) FROM groups g WHERE g.idp_id = ? AND g.deleted_ms IS NULL ORDER BY g.name`, idp.id)
 		if err != nil {
 			return nil, err
@@ -874,4 +861,30 @@ func (a *adminService) ListIdpGroups(ctx context.Context, req *connect.Request[a
 		resp.Memberships = append(resp.Memberships, m)
 	}
 	return connect.NewResponse(resp), rows.Err()
+}
+
+// idpCandidates are the values of an IdP without a group: the values of the claims and the SCIM groups (release
+// 0.23, question 216); a user counts one time for a value.
+func (s *Server) idpCandidates(ctx context.Context, idpID string) ([]*apiv1.IdpValue, error) {
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT value, count(DISTINCT user_id) FROM (
+			SELECT v.value, v.user_id FROM user_idp_values v JOIN users u ON u.id = v.user_id
+			WHERE u.idp_id = ?1 AND u.deleted_ms IS NULL
+			UNION ALL
+			SELECT s.display_name, m.user_id FROM scim_groups s LEFT JOIN scim_members m ON m.group_id = s.id
+			WHERE s.idp_id = ?1)
+		WHERE NOT EXISTS (SELECT 1 FROM groups g WHERE g.idp_id = ?1 AND g.idp_value = value AND g.deleted_ms IS NULL)
+		GROUP BY value ORDER BY count(DISTINCT user_id) DESC, value LIMIT 500`, idpID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*apiv1.IdpValue
+	for rows.Next() {
+		c := &apiv1.IdpValue{}
+		if err := rows.Scan(&c.Value, &c.Users); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
