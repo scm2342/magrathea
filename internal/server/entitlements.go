@@ -43,7 +43,7 @@ func (s *Server) SignEntitlements(ctx context.Context) (int, error) {
 	}
 	// The devices, the server nodes with their Nebula key (from their version report), the valid profile tokens and
 	// the IP pool leases (the enrollment without quorum, plan 30 step 3).
-	devices, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE state IN ('active', 'pending', 'quarantined')
+	devices, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE state IN ('active', 'pending', 'quarantined', 'lapsed')
 		UNION ALL SELECT id FROM nodes WHERE state = 'active' AND nebula_pubkey IS NOT NULL
 		UNION ALL SELECT id FROM tokens WHERE kind = 'profile' AND revoked_ms IS NULL AND expires_ms > ?
 			AND host_number IS NULL AND proof_pubkey IS NOT NULL

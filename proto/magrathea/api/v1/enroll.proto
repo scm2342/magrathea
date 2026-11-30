@@ -64,6 +64,7 @@ enum DeviceState {
   DEVICE_STATE_SUSPENDED = 4;
   DEVICE_STATE_REVOKED = 5;
   DEVICE_STATE_REQUESTED = 6; // access request without credential: no IP, no certificate (plans/03)
+  DEVICE_STATE_LAPSED = 7; // release 0.21 (plan 32 §2.4): the OIDC user lapsed; the bootstrap certificate only
 }
 
 message EnrollRequest {

@@ -274,7 +274,7 @@ func deviceFrom(ctx context.Context) *device {
 }
 
 // States in which a device can call the API. Suspended and revoked devices can not (plans/02).
-var callerStates = map[string]bool{"active": true, "pending": true, "quarantined": true}
+var callerStates = map[string]bool{"active": true, "pending": true, "quarantined": true, "lapsed": true}
 
 // inactiveAllowed reports whether a pending or quarantined device (only the bootstrap certificate, group
 // mg:bootstrap) can call the procedure at path: the agent service (renewal of the bootstrap certificate,
@@ -282,6 +282,17 @@ var callerStates = map[string]bool{"active": true, "pending": true, "quarantined
 func inactiveAllowed(path string) bool {
 	return strings.HasPrefix(path, "/"+apiv1connect.AgentServiceName+"/") ||
 		path == apiv1connect.EnrollServiceGetEnrollmentStatusProcedure
+}
+
+// lapsedAllowed reports whether a lapsed device (plan 32 §2.4) can call the procedure at path, in addition to the
+// procedures of inactiveAllowed: the login with OIDC (it resumes the lapse) and WhoAmI.
+func lapsedAllowed(path string) bool {
+	switch path {
+	case apiv1connect.AuthServiceBeginOidcLoginProcedure, apiv1connect.AuthServiceCompleteOidcLoginProcedure,
+		apiv1connect.AuthServiceWhoAmIProcedure:
+		return true
+	}
+	return false
 }
 
 // authenticate checks the signed request (plans/16) and puts the device into the context. Procedures in open can
@@ -305,7 +316,7 @@ func (s *Server) authenticate(next http.Handler, open ...string) http.Handler {
 			http.Error(w, "unauthenticated", http.StatusUnauthorized)
 			return
 		}
-		if d.state != "active" && !inactiveAllowed(r.URL.Path) {
+		if d.state != "active" && !inactiveAllowed(r.URL.Path) && !(d.state == "lapsed" && lapsedAllowed(r.URL.Path)) {
 			s.log.Info("request of an inactive device refused", "path", r.URL.Path, "device", d.id, "state", d.state)
 			http.Error(w, "the device is "+d.state+": only the agent service", http.StatusForbidden)
 			return

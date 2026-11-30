@@ -312,8 +312,16 @@ func (c *changeSet) setUserState(ctx context.Context, o *raftv1.SetUserState) er
 		return c.exec(ctx, `UPDATE devices SET state = 'suspended', suspended_with_owner = 1
 			WHERE owner_user_id = ? AND state = 'active'`, o.GetUserId())
 	}
-	return c.exec(ctx, `UPDATE devices SET state = 'active', suspended_with_owner = 0
-		WHERE owner_user_id = ? AND state = 'suspended' AND suspended_with_owner = 1`, o.GetUserId())
+	// A lapsed OIDC user (plan 32 §2.4): the devices of the disable go back as lapsed; a login resumes them.
+	to := "active"
+	if lapsed, err := c.exists(ctx, `SELECT 1 FROM idp_proofs WHERE user_id = ? AND lapse_reason IS NOT NULL`,
+		o.GetUserId()); err != nil {
+		return err
+	} else if lapsed {
+		to = "lapsed"
+	}
+	return c.exec(ctx, `UPDATE devices SET state = ?, suspended_with_owner = 0, lapsed_with_owner = ?
+		WHERE owner_user_id = ? AND state = 'suspended' AND suspended_with_owner = 1`, to, to == "lapsed", o.GetUserId())
 }
 
 // ownerDisabled reports whether the device belongs to a disabled user (F34).
@@ -757,7 +765,8 @@ func (c *changeSet) setDeviceState(ctx context.Context, o *raftv1.SetDeviceState
 		}
 	}
 	// An explicit change of the admin: the device no longer follows the state of its owner.
-	if err := c.exec(ctx, `UPDATE devices SET state = ?, suspended_with_owner = 0, state_since_ms = ? WHERE id = ?`, to,
+	if err := c.exec(ctx, `UPDATE devices SET state = ?, suspended_with_owner = 0, lapsed_with_owner = 0, state_since_ms = ?
+		WHERE id = ?`, to,
 		c.now, o.GetDeviceId()); err != nil {
 		return err
 	}

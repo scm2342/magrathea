@@ -100,7 +100,15 @@ magrathea admin idp remove corp          # only without users
   `login`), `-mass-refusal-percent` (`20`) and `-mass-refusal-min` (`5`), `-logout-effect` (`sessions`; the coupling
   `session` sets `devices`), `-max-idp-groups` (`16`). `idp show` prints them. In this step of release 0.21, the
   node records the IdP proof of each login (`magrathea admin user list` shows "last login at the IdP"); the
-  refresher and the lapse follow in the next steps.
+  refresher follows in the next step.
+- **The lapse** (plan 32 §2.4): when the IdP refuses the refresh token of a user (or does not answer for the grace,
+  or the browser login is too old), the user lapses: the active devices of the user get the state `lapsed` (only
+  the bootstrap certificate; the operational certificates go on the blocklist at once). A login of the user with
+  OIDC on any device resumes all these devices; no admin is necessary. A lapse `unreachable` also ends with the
+  next refresh that the IdP accepts (`-unreachable-resume auto`). A user that you disable in Magrathea stays
+  disabled; an enable gives the lapsed devices back as `lapsed`.
+- An invited user with a linked account becomes active at the first login with OIDC (as with the first
+  credentials).
 - `-insecure-http` permits an issuer over plain HTTP: only for tests. An attacker on the path can then log in as each
   linked user; the review warns.
 - **At Keycloak**: a public client with the standard flow and the device grant ("OAuth 2.0 Device Authorization

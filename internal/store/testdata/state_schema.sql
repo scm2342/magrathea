@@ -173,7 +173,7 @@ CREATE TABLE devices (
 			owner_user_id    TEXT REFERENCES users (id),
 			owner_profile_id TEXT REFERENCES profiles (id),
 			state            TEXT NOT NULL
-				CHECK (state IN ('pending', 'quarantined', 'active', 'suspended', 'revoked')),
+				CHECK (state IN ('pending', 'quarantined', 'active', 'suspended', 'revoked', 'lapsed')),
 			nebula_pubkey    BLOB NOT NULL UNIQUE CHECK (length(nebula_pubkey) = 32),
 			signing_pubkey   BLOB NOT NULL UNIQUE CHECK (length(signing_pubkey) IN (32, 65)),
 			signing_key_id   BLOB NOT NULL UNIQUE CHECK (length(signing_key_id) = 16), -- sign.KeyID: lookup of signed requests
@@ -181,7 +181,8 @@ CREATE TABLE devices (
 			host_number      INTEGER NOT NULL CHECK (host_number >= 16),
 			ip4              TEXT NOT NULL,
 			ip6              TEXT NOT NULL,
-			created_ms       INTEGER NOT NULL, suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1)), restricted_until_ms INTEGER, state_since_ms INTEGER NOT NULL DEFAULT 0, debug_until_ms INTEGER NOT NULL DEFAULT 0, debug_scopes TEXT NOT NULL DEFAULT '', debug_mcp INTEGER NOT NULL DEFAULT 0 CHECK (debug_mcp IN (0, 1)), debug_time_ms INTEGER NOT NULL DEFAULT 0,
+			created_ms       INTEGER NOT NULL, suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1)), restricted_until_ms INTEGER, state_since_ms INTEGER NOT NULL DEFAULT 0, debug_until_ms INTEGER NOT NULL DEFAULT 0, debug_scopes TEXT NOT NULL DEFAULT '', debug_mcp INTEGER NOT NULL DEFAULT 0 CHECK (debug_mcp IN (0, 1)), debug_time_ms INTEGER NOT NULL DEFAULT 0, lapsed_with_owner INTEGER NOT NULL DEFAULT 0
+			CHECK (lapsed_with_owner IN (0, 1)),
 			CHECK ((owner_user_id IS NULL) <> (owner_profile_id IS NULL))
 		) STRICT;
 

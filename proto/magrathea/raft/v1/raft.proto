@@ -65,6 +65,7 @@ enum CommandType {
   COMMAND_TYPE_REPORT_PRESENCE = 39; // release 0.19 (plan 33): the devices that a node sees
   COMMAND_TYPE_ENROLL_OIDC_DEVICE = 40; // release 0.21 (plan 32 §5.3): an enrollment with OIDC
   COMMAND_TYPE_RECORD_IDP_LOGIN = 41; // release 0.21 (plan 32 §2.2): the IdP proof of a login
+  COMMAND_TYPE_RECORD_IDP_REFRESH = 42; // release 0.21 (plan 32 §2.5): the results of the refresher
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -814,6 +815,24 @@ message EnrollOidcDevice {
   string mode = 9; // of the enroll rule: auto, auto-restricted, approval or holding
   repeated string groups = 10; // a new user: the groups of the grant rules (without the mark approve), sorted
   RecordIdpLogin proof = 11; // release 0.21 (plan 32 §2.2): the IdP proof of this login (user_id as above)
+}
+
+// RecordIdpRefresh (node-signed, a credential node; plan 32 §2.5, §2.6): the results of the refresher, at most
+// MaxRefreshBatch.
+message RecordIdpRefresh {
+  repeated IdpRefreshResult results = 1;
+  int64 time_ms = 2;
+}
+
+// One result: a new refresh token (the account is confirmed), a lapse with its reason, or the resume of the lapse
+// unreachable (oidc.unreachable_resume auto).
+message IdpRefreshResult {
+  string user_id = 1;
+  string idp_id = 2;
+  bytes sealed_refresh_token = 3; // with confirmed: the new token (empty: the IdP gave none; the old one stays)
+  bool confirmed = 4; // the IdP accepted the refresh token: account_at = time_ms
+  string lapse = 5; // refused, unreachable, max-age or rules
+  bool resume = 6; // the end of the lapse unreachable (with confirmed)
 }
 
 // RecordIdpLogin (node-signed, a credential node; plan 32 §2.2): a login, step-up or enrollment with OIDC renews the

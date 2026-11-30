@@ -29,6 +29,7 @@ type enrollService struct{ s *Server }
 
 var stateOf = map[string]apiv1.DeviceState{
 	"pending": apiv1.DeviceState_DEVICE_STATE_PENDING, "quarantined": apiv1.DeviceState_DEVICE_STATE_QUARANTINED,
+	"lapsed": apiv1.DeviceState_DEVICE_STATE_LAPSED,
 	"active": apiv1.DeviceState_DEVICE_STATE_ACTIVE, "suspended": apiv1.DeviceState_DEVICE_STATE_SUSPENDED,
 	"revoked": apiv1.DeviceState_DEVICE_STATE_REVOKED,
 }

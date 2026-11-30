@@ -53,7 +53,7 @@ func Entitlement(ctx context.Context, q Querier, deviceID string) (*raftv1.Entit
 	switch state {
 	case "active":
 		e.Operational = true
-	case "pending", "quarantined":
+	case "pending", "quarantined", "lapsed":
 	default:
 		return nil, nil
 	}

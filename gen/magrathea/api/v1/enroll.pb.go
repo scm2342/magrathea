@@ -34,6 +34,7 @@ const (
 	DeviceState_DEVICE_STATE_SUSPENDED   DeviceState = 4
 	DeviceState_DEVICE_STATE_REVOKED     DeviceState = 5
 	DeviceState_DEVICE_STATE_REQUESTED   DeviceState = 6 // access request without credential: no IP, no certificate (plans/03)
+	DeviceState_DEVICE_STATE_LAPSED      DeviceState = 7 // release 0.21 (plan 32 §2.4): the OIDC user lapsed; the bootstrap certificate only
 )
 
 // Enum value maps for DeviceState.
@@ -46,6 +47,7 @@ var (
 		4: "DEVICE_STATE_SUSPENDED",
 		5: "DEVICE_STATE_REVOKED",
 		6: "DEVICE_STATE_REQUESTED",
+		7: "DEVICE_STATE_LAPSED",
 	}
 	DeviceState_value = map[string]int32{
 		"DEVICE_STATE_UNSPECIFIED": 0,
@@ -55,6 +57,7 @@ var (
 		"DEVICE_STATE_SUSPENDED":   4,
 		"DEVICE_STATE_REVOKED":     5,
 		"DEVICE_STATE_REQUESTED":   6,
+		"DEVICE_STATE_LAPSED":      7,
 	}
 )
 
@@ -1643,7 +1646,7 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x14\n" +
 	"\x05value\x18\x03 \x01(\tR\x05value\x12\x13\n" +
-	"\x05ttl_s\x18\x04 \x01(\rR\x04ttlS*\xce\x01\n" +
+	"\x05ttl_s\x18\x04 \x01(\rR\x04ttlS*\xe7\x01\n" +
 	"\vDeviceState\x12\x1c\n" +
 	"\x18DEVICE_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14DEVICE_STATE_PENDING\x10\x01\x12\x1c\n" +
@@ -1651,7 +1654,8 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\x13DEVICE_STATE_ACTIVE\x10\x03\x12\x1a\n" +
 	"\x16DEVICE_STATE_SUSPENDED\x10\x04\x12\x18\n" +
 	"\x14DEVICE_STATE_REVOKED\x10\x05\x12\x1a\n" +
-	"\x16DEVICE_STATE_REQUESTED\x10\x062\x9d\x04\n" +
+	"\x16DEVICE_STATE_REQUESTED\x10\x06\x12\x17\n" +
+	"\x13DEVICE_STATE_LAPSED\x10\a2\x9d\x04\n" +
 	"\rEnrollService\x12K\n" +
 	"\x06Enroll\x12\x1f.magrathea.api.v1.EnrollRequest\x1a .magrathea.api.v1.EnrollResponse\x12r\n" +
 	"\x13GetEnrollmentStatus\x12,.magrathea.api.v1.GetEnrollmentStatusRequest\x1a-.magrathea.api.v1.GetEnrollmentStatusResponse\x12r\n" +

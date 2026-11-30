@@ -128,3 +128,65 @@ func TestEnrollOidcDevice(t *testing.T) {
 	}
 	wantReject(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "tablet", first))), "only a credential node")
 }
+
+// TestLapse (release 0.21, plan 32 §2.4, §2.5): the results of the refresher lapse a user and make the active
+// devices lapsed; a confirmed refresh resumes only the lapse unreachable (a refused token stays refused); a login
+// resumes; a disable and an enable keep the lapse.
+func TestLapse(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	change := func(o ...any) []byte { return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true}) }
+	idp := newID(t, ids.Idp, n.f.now)
+	mustApply(t, n.apply(change(&raftv1.PutIdp{Id: idp, Name: "corp", Issuer: "https://idp.example.com", KeyClaim: "sub",
+		LoginClaim: "preferred_username", Coupling: "account",
+		Clients: []*raftv1.IdpClient{{Kind: "browser", ClientId: "mg", Auth: "none"}}})))
+	user := newID(t, ids.User, n.f.now)
+	mustApply(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "laptop", func(o *raftv1.EnrollOidcDevice) {
+		o.IdpId, o.IdpKey, o.UserId, o.NewUser, o.Login = idp, "sub-dave", user, true, "dave"
+		o.Proof = &raftv1.RecordIdpLogin{UserId: user, IdpId: idp, ClientKind: "browser", TimeMs: n.now}
+	}))))
+	refresh := func(r *raftv1.IdpRefreshResult) []byte {
+		r.UserId, r.IdpId = user, idp
+		return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_IDP_REFRESH,
+			&raftv1.RecordIdpRefresh{TimeMs: n.now, Results: []*raftv1.IdpRefreshResult{r}})
+	}
+	state := func() (string, string) {
+		var dev string
+		var reason *string
+		if err := n.db.QueryRow(`SELECT d.state, p.lapse_reason FROM devices d JOIN idp_proofs p ON p.user_id = d.owner_user_id
+			WHERE d.name = 'laptop'`).Scan(&dev, &reason); err != nil {
+			t.Fatal(err)
+		}
+		if reason == nil {
+			return dev, ""
+		}
+		return dev, *reason
+	}
+	wantReject(t, n.apply(refresh(&raftv1.IdpRefreshResult{Lapse: "bored"})), "the lapse")
+	wantReject(t, n.apply(refresh(&raftv1.IdpRefreshResult{})), "neither")
+	mustApply(t, n.apply(refresh(&raftv1.IdpRefreshResult{Lapse: "refused"})))
+	if d, r := state(); d != "lapsed" || r != "refused" {
+		t.Fatalf("after a refusal: %s %s", d, r)
+	}
+	mustApply(t, n.apply(refresh(&raftv1.IdpRefreshResult{Confirmed: true, Resume: true})))
+	if d, r := state(); d != "lapsed" || r != "refused" {
+		t.Errorf("a refused token stays refused: %s %s", d, r)
+	}
+	// A disable and an enable keep the lapse.
+	mustApply(t, n.apply(change(&raftv1.SetUserState{UserId: user, State: "disabled"})))
+	mustApply(t, n.apply(change(&raftv1.SetUserState{UserId: user, State: "active"})))
+	if d, _ := state(); d != "lapsed" {
+		t.Errorf("after a disable and an enable: %s", d)
+	}
+	mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_IDP_LOGIN,
+		&raftv1.RecordIdpLogin{UserId: user, IdpId: idp, ClientKind: "browser", TimeMs: n.now})))
+	if d, r := state(); d != "active" || r != "" {
+		t.Errorf("after a login: %s %s", d, r)
+	}
+	// unreachable resumes with a confirmed refresh.
+	mustApply(t, n.apply(refresh(&raftv1.IdpRefreshResult{Lapse: "unreachable"})))
+	mustApply(t, n.apply(refresh(&raftv1.IdpRefreshResult{Confirmed: true, Resume: true, SealedRefreshToken: []byte("new")})))
+	if d, r := state(); d != "active" || r != "" {
+		t.Errorf("after unreachable and a refresh: %s %s", d, r)
+	}
+}

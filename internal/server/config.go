@@ -336,7 +336,7 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 	}
 	devices := map[string]devKey{}
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, state, key_epoch FROM devices
-		WHERE state IN ('revoked', 'suspended') OR key_epoch > 0`)
+		WHERE state IN ('revoked', 'suspended', 'lapsed') OR key_epoch > 0`)
 	if err != nil {
 		return nil, err
 	}
@@ -347,7 +347,8 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 			rows.Close()
 			return nil, err
 		}
-		devices[id] = devKey{revoked: state == "revoked", suspended: state == "suspended", epoch: epoch}
+		// A lapsed device (plan 32 §2.4) as a suspended one: its operational certificates are blocked.
+		devices[id] = devKey{revoked: state == "revoked", suspended: state == "suspended" || state == "lapsed", epoch: epoch}
 	}
 	rows.Close()
 	// The local revocations of this node (plans/07): blocked here before the cluster has them.
@@ -371,7 +372,7 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 		}
 	}
 	rows, err = s.cfg.State.QueryContext(ctx, `SELECT c.fingerprint FROM issued_certs c JOIN devices d ON d.id = c.device_id
-		WHERE (d.state = 'revoked' OR c.key_epoch < d.key_epoch OR (d.state = 'suspended' AND c.kind = 'operational'))
+		WHERE (d.state = 'revoked' OR c.key_epoch < d.key_epoch OR (d.state IN ('suspended', 'lapsed') AND c.kind = 'operational'))
 		AND c.not_after_ms > ?`, now)
 	if err != nil {
 		return nil, err

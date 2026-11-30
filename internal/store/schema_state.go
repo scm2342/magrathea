@@ -841,6 +841,15 @@ var stateMigrations = []Migration{
 			lapse_ms       INTEGER
 		) STRICT, WITHOUT ROWID`,
 	)},
+	// Release 0.21 (plan 32 §2.4, question 182): the device state lapsed, with the mark for the resume.
+	{Version: 40, Name: "lapsed devices", Up: func(ctx context.Context, tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE devices ADD COLUMN lapsed_with_owner INTEGER NOT NULL DEFAULT 0
+			CHECK (lapsed_with_owner IN (0, 1))`); err != nil {
+			return err
+		}
+		return looserCheck("devices", "CHECK (state IN ('pending', 'quarantined', 'active', 'suspended', 'revoked'))",
+			"CHECK (state IN ('pending', 'quarantined', 'active', 'suspended', 'revoked', 'lapsed'))")(ctx, tx)
+	}},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

@@ -193,7 +193,7 @@ func (a *authService) BeginOidcLogin(ctx context.Context, req *connect.Request[a
 		return nil, err
 	}
 	d := deviceFrom(ctx)
-	if d.state != "active" {
+	if d.state != "active" && d.state != "lapsed" { // a lapsed device resumes with the login (plan 32 §2.4)
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("login only from an active device"))
 	}
 	m := req.Msg
@@ -405,7 +405,7 @@ func (s *Server) idpProof(id *oidcIdentity, userID string) (*raftv1.RecordIdpLog
 }
 
 // recordLogin writes the IdP proof of a login (a login works also without quorum: then the proof is not renewed).
-func (s *Server) recordLogin(ctx context.Context, id *oidcIdentity, userID string) {
+func (s *Server) recordLogin(ctx context.Context, id *oidcIdentity, userID string) error {
 	r, err := s.idpProof(id, userID)
 	if err == nil {
 		var entry []byte
@@ -416,6 +416,7 @@ func (s *Server) recordLogin(ctx context.Context, id *oidcIdentity, userID strin
 	if err != nil {
 		s.log.Warn("the IdP proof of the login is not recorded", "user", userID, "idp", id.idp.name, "error", err)
 	}
+	return err
 }
 
 // completeOidc exchanges the code (or polls the device grant), and checks the ID token: the signature, iss, aud,
@@ -526,7 +527,7 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 		return nil, err
 	}
 	d := deviceFrom(ctx)
-	if d.state != "active" {
+	if d.state != "active" && d.state != "lapsed" { // a lapsed device resumes with the login (plan 32 §2.4)
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("login only from an active device"))
 	}
 	ch, sec, err := a.s.openOidcChallenge(ctx, req.Msg.GetChallenge())
@@ -559,9 +560,10 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, err
 	}
-	var userID, login, kind string
-	err = a.s.cfg.State.QueryRowContext(ctx, `SELECT id, login, kind FROM users WHERE network_id = ? AND idp_id = ?
-		AND idp_key = ? AND state = 'active' AND deleted_ms IS NULL`, n.id, idp.id, id.key).Scan(&userID, &login, &kind)
+	var userID, login, kind, userState string
+	err = a.s.cfg.State.QueryRowContext(ctx, `SELECT id, login, kind, state FROM users WHERE network_id = ? AND idp_id = ?
+		AND idp_key = ? AND state IN ('active', 'invited') AND deleted_ms IS NULL`, n.id, idp.id, id.key).Scan(&userID, &login,
+		&kind, &userState)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fail(idp.name, fmt.Sprintf("no active user has the account %q of the IdP %s (the first login is the "+
 			"enrollment of a device: magrathea join; or an admin links it: magrathea admin user idp)",
@@ -580,6 +582,11 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 	}
 	now := a.s.cfg.Now()
 	claims := id.claims
+	if userState == "invited" { // the first login activates the user (RecordIdpLogin): it needs quorum
+		if err := a.s.recordLogin(ctx, id, userID); err != nil {
+			return nil, err
+		}
+	}
 	factor := []string{"oidc:" + idp.name}
 	if ch.GetSessionId() != "" { // a step-up
 		sess, err := requireSession(ctx, false, now)
@@ -602,7 +609,7 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 			return nil, err
 		}
 		a.s.audit(ctx, userID, auditStepUp, sess.GetSessionId(), map[string]any{"source": req.Peer().Addr, "idp": idp.name})
-		a.s.recordLogin(ctx, id, userID)
+		_ = a.s.recordLogin(ctx, id, userID)
 		return connect.NewResponse(&apiv1.CompleteOidcLoginResponse{Session: signed}), nil
 	}
 	sid, err := ids.New(ids.Session, now)
@@ -616,7 +623,9 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 		return nil, err
 	}
 	a.s.metrics.logins.WithLabelValues("ok").Inc()
-	a.s.recordLogin(ctx, id, userID)
+	if userState != "invited" {
+		_ = a.s.recordLogin(ctx, id, userID)
+	}
 	a.s.log.Info("login", "user", userID, "device", d.id, "session", sid, "idp", idp.name)
 	a.s.audit(ctx, userID, auditLogin, sid, map[string]any{"device": d.id, "os_user": d.osUser, "source": req.Peer().Addr,
 		"factors": factor})

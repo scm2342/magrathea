@@ -13,7 +13,7 @@ import (
 )
 
 // rotateStates are the device states that can rotate keys. A suspended or revoked device can not (plans/02).
-var rotateStates = map[string]bool{"active": true, "pending": true, "quarantined": true}
+var rotateStates = map[string]bool{"active": true, "pending": true, "quarantined": true, "lapsed": true}
 
 // applyRotateDeviceKeys replaces the keys of a device (plans/02, plans/16). The old and the new signing key signed
 // the rotation (purpose "rotate"); key_epoch is the next epoch, so a rotation can not be applied twice. The device

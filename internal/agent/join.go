@@ -235,6 +235,8 @@ func stateName(s apiv1.DeviceState) string {
 		return "suspended"
 	case apiv1.DeviceState_DEVICE_STATE_REVOKED:
 		return "revoked"
+	case apiv1.DeviceState_DEVICE_STATE_LAPSED:
+		return "lapsed"
 	}
 	return "unknown"
 }

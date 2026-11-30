@@ -196,8 +196,13 @@ func recordIdpLogin(ctx context.Context, a *apply, networkID string, r *raftv1.R
 	if err != nil {
 		return err
 	}
-	if idp.String != r.GetIdpId() || state != "active" {
+	if idp.String != r.GetIdpId() || (state != "active" && state != "invited") {
 		return reject("RecordIdpLogin: the user has no active account of this IdP")
+	}
+	if state == "invited" { // the first login of an invited user with a linked account: as the first credentials
+		if _, err := a.tx.ExecContext(ctx, `UPDATE users SET state = 'active' WHERE id = ?`, r.GetUserId()); err != nil {
+			return err
+		}
 	}
 	if !idpClientKinds[r.GetClientKind()] {
 		return reject("RecordIdpLogin: the client kind %q", r.GetClientKind())
@@ -212,6 +217,11 @@ func recordIdpLogin(ctx context.Context, a *apply, networkID string, r *raftv1.R
 		lapse = reason.String // stays: for example scim
 		if err := a.tx.QueryRowContext(ctx, `SELECT lapse_ms FROM idp_proofs WHERE user_id = ?`, r.GetUserId()).
 			Scan(&lapseMs); err != nil {
+			return err
+		}
+	}
+	if reason.Valid && loginResumes[reason.String] {
+		if err := resumeDevices(ctx, a, r.GetUserId(), r.GetTimeMs()); err != nil {
 			return err
 		}
 	}
@@ -258,6 +268,95 @@ func verifyCredentialSigner(ctx context.Context, a *apply, networkID string) err
 	}
 	if !cred {
 		return reject("only a credential node talks to the IdP")
+	}
+	return nil
+}
+
+// MaxRefreshBatch is the largest number of results of one RecordIdpRefresh.
+const MaxRefreshBatch = 500
+
+// lapseReasons are the reasons that the refresher writes (plan 32 §2.4).
+var lapseReasons = map[string]bool{"refused": true, "unreachable": true, "max-age": true, "rules": true}
+
+// lapseUser lapses the user (plan 32 §2.4): the reason in the proof, and the active devices become lapsed with the
+// mark (their operational certificates go on the blocklist). A lapse that exists stays (the first reason counts).
+func lapseUser(ctx context.Context, a *apply, userID, reason string, now int64) error {
+	if _, err := a.tx.ExecContext(ctx, `UPDATE idp_proofs SET lapse_reason = ?, lapse_ms = ? WHERE user_id = ?
+		AND lapse_reason IS NULL`, reason, now, userID); err != nil {
+		return err
+	}
+	_, err := a.tx.ExecContext(ctx, `UPDATE devices SET state = 'lapsed', lapsed_with_owner = 1, state_since_ms = ?
+		WHERE owner_user_id = ? AND state = 'active'`, now, userID)
+	return err
+}
+
+// resumeDevices makes the marked lapsed devices of the user active again (the end of a lapse).
+func resumeDevices(ctx context.Context, a *apply, userID string, now int64) error {
+	_, err := a.tx.ExecContext(ctx, `UPDATE devices SET state = 'active', lapsed_with_owner = 0, state_since_ms = ?
+		WHERE owner_user_id = ? AND state = 'lapsed' AND lapsed_with_owner = 1`, now, userID)
+	return err
+}
+
+func applyRecordIdpRefresh(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyCredentialSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	r := &raftv1.RecordIdpRefresh{}
+	if err := proto.Unmarshal(a.env.GetPayload(), r); err != nil {
+		return reject("malformed RecordIdpRefresh")
+	}
+	if n := len(r.GetResults()); n == 0 || n > MaxRefreshBatch {
+		return reject("RecordIdpRefresh: %d results (1 to %d)", n, MaxRefreshBatch)
+	}
+	now := r.GetTimeMs()
+	if err := a.fresh(now); err != nil {
+		return err
+	}
+	for i, x := range r.GetResults() {
+		var idp sql.NullString
+		var reason sql.NullString
+		err := a.tx.QueryRowContext(ctx, `SELECT u.idp_id, p.lapse_reason FROM users u JOIN idp_proofs p ON p.user_id = u.id
+			WHERE u.id = ? AND u.network_id = ? AND u.deleted_ms IS NULL`, x.GetUserId(), net.id).Scan(&idp, &reason)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && idp.String != x.GetIdpId()) {
+			continue // the user, the account or the proof is gone since the refresh: nothing to record
+		}
+		if err != nil {
+			return err
+		}
+		switch {
+		case x.GetLapse() != "":
+			if !lapseReasons[x.GetLapse()] || x.GetConfirmed() || x.GetResume() {
+				return reject("result %d: the lapse %q", i, x.GetLapse())
+			}
+			if err := lapseUser(ctx, a, x.GetUserId(), x.GetLapse(), now); err != nil {
+				return err
+			}
+		case x.GetConfirmed():
+			if len(x.GetSealedRefreshToken()) > maxSealedSecret*4 {
+				return reject("result %d: the refresh token is too long", i)
+			}
+			if _, err := a.tx.ExecContext(ctx, `UPDATE idp_proofs SET account_at_ms = ?,
+				refresh_token = coalesce(?, refresh_token) WHERE user_id = ?`, now, nullBytes(x.GetSealedRefreshToken()),
+				x.GetUserId()); err != nil {
+				return err
+			}
+			// The resume of unreachable without the user (question 197); a refused token stays refused.
+			if x.GetResume() && reason.String == "unreachable" {
+				if _, err := a.tx.ExecContext(ctx, `UPDATE idp_proofs SET lapse_reason = NULL, lapse_ms = NULL
+					WHERE user_id = ?`, x.GetUserId()); err != nil {
+					return err
+				}
+				if err := resumeDevices(ctx, a, x.GetUserId(), now); err != nil {
+					return err
+				}
+			}
+		default:
+			return reject("result %d: neither confirmed nor a lapse", i)
+		}
 	}
 	return nil
 }

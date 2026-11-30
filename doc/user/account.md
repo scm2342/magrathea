@@ -44,6 +44,9 @@ magrathea login -idp corp -step-up     # a step-up: the IdP asks for your creden
 - With `-device`, compare the code that the IdP shows with the code of the CLI. Type the code only at the address
   that the CLI shows, and only for a login that you started yourself.
 - The session is for 12 hours, as with a password. The roles come from Magrathea, not from the IdP.
+- When the IdP does not confirm your account any more (for example your password changed, or you did not log in
+  for a long time), your devices get the state `lapsed`: they are off the network, and nothing is lost. Log in again
+  (`magrathea login -idp corp`, also with `-device` on a device without a browser): all your devices are back.
 - The web GUI: the login page has "Log in with <IdP>", the page Account "Step-up with <IdP>". The IdP sends the
   browser back to `http://127.0.0.1:<port of the GUI>/oidc/callback`, and the GUI then shows the page again.
 - The TUI: `ctrl+o` on the login form (and on the step-up form) starts the device grant with the IdP (`ctrl+n`: the
