@@ -110,6 +110,13 @@ func TestIdpAdminGUI(t *testing.T) {
 	if o := e.f.lastOp().GetSetGroupIdp(); o.GetIdpId() != "idp_1" || o.GetIdpValue() != "vpn-eng" {
 		t.Errorf("adopt: %v", e.f.lastOp())
 	}
+	if !strings.Contains(body, "https://join.acme.org/n/home") {
+		t.Error("the advanced page has no edge")
+	}
+	e.apply(e.req("POST", "/advanced/edges", url.Values{"url": {"https://join.acme.org/n/home"}}, nil))
+	if o := e.f.lastOp().GetSetEdgeAttachment(); o.GetPublicUrl() != "https://join.acme.org/n/home" || o.GetRemove() {
+		t.Errorf("attach: %v", e.f.lastOp())
+	}
 	e.apply(e.req("POST", "/advanced/idps/idp_1/remove", url.Values{}, nil))
 	if e.f.lastOp().GetRemoveIdp().GetId() != "idp_1" {
 		t.Errorf("RemoveIdp: %v", e.f.lastOp())

@@ -1025,3 +1025,17 @@ each one commit (or a few), each new operation and command behind the feature ga
   address (20 requests each second, burst 40); the answer to a request that no node takes in 30 s is HTTP 503.
 - **No disk**: the edge keeps the bundles and the waiting requests only in memory; after a restart, the nodes publish
   again (each minute, and at each change).
+
+### 12.2 Step (b): technical defaults (decided by the agent, 2026-11-30)
+
+- **The attachment**: operation 65 `SetEdgeAttachment` (risk high; owner or admin; state migration 44,
+  `edge_attachments`): the public URL `https://<host>[<prefix>]/n/<network>`, the relay URL `https://<host>[:<port>]`
+  (no path; default: the origin of the public URL), an optional pin of the TLS key of the edge (the SHA-256 of the
+  SPKI; then the nodes check only the pin, else the web PKI). `magrathea admin edge list|attach|detach`, the web GUI
+  (Advanced).
+- **The relay of a node**: each credential node runs, for each attachment, a publisher (the bundle each minute: the
+  manifest chain, a descriptor without a token for 30 days, the methods) and a poller (the long poll, a pause of 10 s
+  after an error). The node key signs the requests and the bundle: the signer permits the purposes `request` and
+  `edge-bundle` for the node key. A request of a kind without a handler gets 404 (the handlers: steps c and d).
+- **The request IDs in the state** (each one applied one time, §4.3) come with the first request that writes to the
+  state (the access request, step d; SCIM, release 0.23).

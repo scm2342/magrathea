@@ -354,3 +354,17 @@ func (c *Client) GroupIdpOp(ctx context.Context, group, idp, value string) (*raf
 	}
 	return op, nil
 }
+
+// Edges returns the attachments of the network to edges (release 0.22).
+func (c *Client) Edges(ctx context.Context) ([]*apiv1.EdgeAttachment, error) {
+	var resp *connect.Response[apiv1.ListEdgesResponse]
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		var err error
+		resp, err = s.ListEdges(ctx, connect.NewRequest(&apiv1.ListEdgesRequest{}))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetEdges(), nil
+}

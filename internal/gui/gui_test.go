@@ -1115,6 +1115,10 @@ func (f *fake) GroupIdpOp(_ context.Context, group, idp, value string) (*raftv1.
 	return &raftv1.SetGroupIdp{GroupId: "grp_" + group, IdpId: idp, IdpValue: value}, nil
 }
 
+func (f *fake) Edges(context.Context) ([]*apiv1.EdgeAttachment, error) {
+	return []*apiv1.EdgeAttachment{{PublicUrl: "https://join.acme.org/n/home"}}, nil
+}
+
 func (f *fake) PutIdpOp(_ context.Context, spec admin.IdpSpec) (*raftv1.PutIdp, error) {
 	op := &raftv1.PutIdp{Id: "idp_1", Name: spec.Name, Issuer: spec.Issuer, Coupling: spec.Coupling, InsecureHttp: spec.InsecureHTTP}
 	for _, c := range spec.Clients {

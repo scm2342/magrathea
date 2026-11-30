@@ -1,4 +1,4 @@
-package edge
+package edge_test
 
 import (
 	"bytes"
@@ -15,6 +15,7 @@ import (
 
 	edgev1 "github.com/scm2342/magrathea/gen/magrathea/edge/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/edge"
 	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
@@ -22,7 +23,7 @@ import (
 
 type fixture struct {
 	t      *testing.T
-	e      *Edge
+	e      *edge.Edge
 	relay  http.Handler
 	public http.Handler
 	net    *server.Network
@@ -36,14 +37,25 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := &Config{TLS: TLSModeConfig{Mode: "proxy"}, Hosts: []HostConfig{{Name: "join.acme.org"}},
-		Networks: []Attachment{{Host: "join.acme.org", Network: "prod", Fingerprint: hex.EncodeToString(n.Fingerprint), Listed: true},
-			{Host: "join.acme.org", Network: "dev", Fingerprint: hex.EncodeToString(make([]byte, 32))}}}
-	if err := cfg.check(); err != nil {
+	cfg, err := edge.ParseConfig([]byte(`
+tls:
+  mode: proxy
+hosts:
+  - name: join.acme.org
+networks:
+  - host: join.acme.org
+    network: prod
+    fingerprint: ` + hex.EncodeToString(n.Fingerprint) + `
+    listed: true
+  - host: join.acme.org
+    network: dev
+    fingerprint: ` + hex.EncodeToString(make([]byte, 32)) + `
+`))
+	if err != nil {
 		t.Fatal(err)
 	}
 	cfg.Limits.AnswerWait = 3 * time.Second
-	e, err := New(cfg, nil)
+	e, err := edge.New(cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +67,7 @@ func newFixture(t *testing.T) *fixture {
 func (f *fixture) call(method, path string, body []byte, signer sign.Signer, network string) *httptest.ResponseRecorder {
 	f.t.Helper()
 	r := httptest.NewRequest(method, path, bytes.NewReader(body))
-	h, err := sign.SignRequest(signer, method, path, RelayNode("join.acme.org", network), "", body, time.Now(), nil)
+	h, err := sign.SignRequest(signer, method, path, edge.RelayNode("join.acme.org", network), "", body, time.Now(), nil)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -92,12 +104,12 @@ func (f *fixture) get(path string) *httptest.ResponseRecorder {
 // lists only the listed networks; an older bundle is refused.
 func TestBundleAndDiscovery(t *testing.T) {
 	f := newFixture(t)
-	const put = RelayPrefix + "join.acme.org/prod/bundle"
+	const put = edge.RelayPrefix + "join.acme.org/prod/bundle"
 	other, _, _ := sign.GenerateEd25519()
 	if w := f.call(http.MethodPut, put, f.bundle(2, nil), other, "prod"); w.Code != http.StatusForbidden {
 		t.Errorf("a key that is not a node: %d", w.Code)
 	}
-	if w := f.call(http.MethodPut, RelayPrefix+"join.acme.org/dev/bundle", f.bundle(2, nil), f.node, "dev"); w.Code != http.StatusBadRequest &&
+	if w := f.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/dev/bundle", f.bundle(2, nil), f.node, "dev"); w.Code != http.StatusBadRequest &&
 		w.Code != http.StatusForbidden {
 		t.Errorf("the bundle of prod for dev: %d", w.Code)
 	}
@@ -108,7 +120,7 @@ func TestBundleAndDiscovery(t *testing.T) {
 		t.Errorf("an older bundle: %d", w.Code)
 	}
 	w := f.get("/.well-known/magrathea")
-	var doc Discovery
+	var doc edge.Discovery
 	if err := json.Unmarshal(w.Body.Bytes(), &doc); err != nil || len(doc.Networks) != 1 || doc.Networks[0].Network != "prod" ||
 		doc.Networks[0].Edge != "https://join.acme.org/n/prod" || len(doc.Networks[0].ManifestChain) != 1 {
 		t.Fatalf("discovery: %s %v", w.Body, err)
@@ -133,14 +145,14 @@ func TestBundleAndDiscovery(t *testing.T) {
 // redirect only to HTTPS.
 func TestRelay(t *testing.T) {
 	f := newFixture(t)
-	if w := f.call(http.MethodPut, RelayPrefix+"join.acme.org/prod/bundle", f.bundle(1, nil), f.node, "prod"); w.Code != http.StatusNoContent {
+	if w := f.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", f.bundle(1, nil), f.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatal(w.Code)
 	}
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() { done <- f.get("/n/prod/oidc/callback?state=s&code=c") }()
 	var req *edgev1.RelayRequest
 	for i := 0; i < 50 && req == nil; i++ {
-		w := f.call(http.MethodPost, RelayPrefix+"join.acme.org/prod/poll", nil, f.node, "prod")
+		w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/poll", nil, f.node, "prod")
 		resp := &edgev1.PollResponse{}
 		if w.Code != http.StatusOK || proto.Unmarshal(w.Body.Bytes(), resp) != nil {
 			t.Fatalf("poll: %d", w.Code)
@@ -153,7 +165,7 @@ func TestRelay(t *testing.T) {
 		t.Fatalf("the polled request: %v", req)
 	}
 	ans, _ := proto.Marshal(&edgev1.RelayAnswer{Status: 200, ContentType: "text/html", Body: []byte("<p>ok</p>")})
-	if w := f.call(http.MethodPost, RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, f.node, "prod"); w.Code != http.StatusNoContent {
+	if w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, f.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatalf("answer: %d", w.Code)
 	}
 	w := <-done
@@ -161,14 +173,14 @@ func TestRelay(t *testing.T) {
 	if w.Code != 200 || string(body) != "<p>ok</p>" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "default-src 'none'") {
 		t.Errorf("the client got %d %q", w.Code, body)
 	}
-	if w := f.call(http.MethodPost, RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, f.node, "prod"); w.Code != http.StatusNotFound {
+	if w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, f.node, "prod"); w.Code != http.StatusNotFound {
 		t.Errorf("a second answer: %d", w.Code)
 	}
 	// A redirect that is not HTTPS.
 	go func() { done <- f.get("/n/prod/oidc/callback?state=t") }()
 	req = nil
 	for i := 0; i < 50 && req == nil; i++ {
-		w := f.call(http.MethodPost, RelayPrefix+"join.acme.org/prod/poll", nil, f.node, "prod")
+		w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/poll", nil, f.node, "prod")
 		resp := &edgev1.PollResponse{}
 		_ = proto.Unmarshal(w.Body.Bytes(), resp)
 		if len(resp.GetRequests()) > 0 {
@@ -176,7 +188,7 @@ func TestRelay(t *testing.T) {
 		}
 	}
 	ans, _ = proto.Marshal(&edgev1.RelayAnswer{Location: "http://evil.example.com/"})
-	f.call(http.MethodPost, RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, f.node, "prod")
+	f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, f.node, "prod")
 	if w := <-done; w.Code != http.StatusBadGateway {
 		t.Errorf("a redirect to HTTP: %d", w.Code)
 	}

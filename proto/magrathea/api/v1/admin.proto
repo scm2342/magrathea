@@ -53,6 +53,8 @@ service AdminService {
   // The groups of the rules (release 0.21, plan 32 §11.6): the values of an IdP without a group (the candidates),
   // the IdP-managed groups, and the memberships of approve (proposed, rejected).
   rpc ListIdpGroups(ListIdpGroupsRequest) returns (ListIdpGroupsResponse);
+  // The attachments of the network to edges (release 0.22, plan 32 §4.4).
+  rpc ListEdges(ListEdgesRequest) returns (ListEdgesResponse);
 }
 
 message Idp {
@@ -104,6 +106,18 @@ message ListIdpGroupsResponse {
   repeated IdpValue candidates = 1; // the most users first
   repeated IdpManagedGroup groups = 2;
   repeated RuleMembership memberships = 3;
+}
+
+message ListEdgesRequest {}
+
+message EdgeAttachment {
+  string public_url = 1;
+  string relay_url = 2; // empty: the origin of public_url
+  bytes spki = 3;
+}
+
+message ListEdgesResponse {
+  repeated EdgeAttachment edges = 1;
 }
 
 message ListIdpsRequest {}

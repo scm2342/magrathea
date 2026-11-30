@@ -147,6 +147,8 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 			return nil, false, err
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetDebugAllowed{SetDebugAllowed: &raftv1.SetDebugAllowed{Allowed: on}}})
+	case *raftv1.Operation_SetEdgeAttachment:
+		return c.edgeInverse(ctx, o.SetEdgeAttachment)
 	case *raftv1.Operation_SetGroupIdp:
 		var idp, value sql.NullString
 		if err := q.QueryRowContext(ctx, `SELECT idp_id, idp_value FROM groups WHERE id = ?`, o.SetGroupIdp.GetGroupId()).

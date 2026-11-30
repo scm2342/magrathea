@@ -6,6 +6,7 @@ package gui
 
 import (
 	"context"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -34,6 +35,8 @@ func (s *Server) oidcRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /advanced/rule-memberships/{user}/{group}/{action}", s.ruleMembership)
 	mux.HandleFunc("POST /advanced/idp-groups/{idp}/adopt", s.idpAdopt)
 	mux.HandleFunc("POST /groups/{id}/idp", s.groupIdp)
+	mux.HandleFunc("POST /advanced/edges", s.edgeAttach)
+	mux.HandleFunc("POST /advanced/edges/detach", s.edgeDetach)
 }
 
 // oidcBegin begins a login (or a step-up, stepup=1) with the IdP and sends the browser to it. A GET: a form POST
@@ -281,4 +284,25 @@ func (s *Server) groupIdp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.change(w, r, back, "The IdP value of the group", "An IdP-managed group gets its users from the IdP (high).", admin.Op(op))
+}
+
+// edgeAttach attaches the network to an edge (as admin edge attach; high).
+func (s *Server) edgeAttach(w http.ResponseWriter, r *http.Request) {
+	op := &raftv1.SetEdgeAttachment{PublicUrl: strings.TrimSpace(r.PostFormValue("url")),
+		RelayUrl: strings.TrimSpace(r.PostFormValue("relay"))}
+	if pin := strings.TrimSpace(r.PostFormValue("spki")); pin != "" {
+		b, err := hex.DecodeString(strings.ReplaceAll(pin, ":", ""))
+		if err != nil || len(b) != 32 {
+			redirect(w, r, "/advanced", "The pin: 32 bytes in hex; nothing changed.")
+			return
+		}
+		op.Spki = b
+	}
+	s.change(w, r, "/advanced", "Attach the network to the edge "+op.GetPublicUrl(), "The credential nodes publish the "+
+		"public bundle to the edge and poll it; the OIDC redirect and SCIM can then go through it (high).", admin.Op(op))
+}
+
+func (s *Server) edgeDetach(w http.ResponseWriter, r *http.Request) {
+	u := r.PostFormValue("url")
+	s.change(w, r, "/advanced", "Detach the network from the edge "+u, "", admin.Op(&raftv1.SetEdgeAttachment{PublicUrl: u, Remove: true}))
 }

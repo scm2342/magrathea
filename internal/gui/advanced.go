@@ -72,6 +72,7 @@ type advancedView struct {
 	IdentityRules             string
 	IdpGroups                 []idpGroupsView // the candidates and the IdP-managed groups of each IdP
 	Memberships               []*apiv1.RuleMembership
+	Edges                     []*apiv1.EdgeAttachment
 }
 
 type idpGroupsView struct {
@@ -114,6 +115,9 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if v.IdentityRules, err = s.b.IdentityRules(ctx); err != nil {
+			return err
+		}
+		if v.Edges, err = s.b.Edges(ctx); err != nil {
 			return err
 		}
 		for _, i := range v.Idps {

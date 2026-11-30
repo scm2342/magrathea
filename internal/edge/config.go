@@ -85,9 +85,18 @@ func LoadConfig(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	c, err := ParseConfig(b)
+	if err != nil {
+		return nil, fmt.Errorf("edge: %s: %w", path, err)
+	}
+	return c, nil
+}
+
+// ParseConfig parses and checks a configuration.
+func ParseConfig(b []byte) (*Config, error) {
 	c := &Config{}
 	if err := yaml.Unmarshal(b, c); err != nil {
-		return nil, fmt.Errorf("edge: %s: %w", path, err)
+		return nil, err
 	}
 	return c, c.check()
 }

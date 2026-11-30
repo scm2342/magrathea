@@ -198,6 +198,7 @@ message Operation {
     SetIdentityRules set_identity_rules = 62; // release 0.21 (plan 32 §7.4): the identity rules (CEL; critical)
     DecideRuleMembership decide_rule_membership = 63; // release 0.21 (plan 32 §11.6): a proposal of approve (high)
     SetGroupIdp set_group_idp = 64; // release 0.21 (plan 32 §7.5): an IdP-managed group (high)
+    SetEdgeAttachment set_edge_attachment = 65; // release 0.22 (plan 32 §4.4): the network on an edge (high)
   }
 }
 
@@ -617,6 +618,16 @@ message SetGroupIdp {
   string group_id = 1;
   string idp_id = 2;
   string idp_value = 3;
+}
+
+// SetEdgeAttachment attaches the network to an edge, or detaches it (plan 32 §4.3, §4.4; risk high). public_url is
+// https://<host>[<prefix>]/n/<network> of the edge; relay_url the base of its relay API (empty: the origin of
+// public_url; https://<host>[:<port>], no path); spki an optional pin of the TLS key of the relay (SHA-256 of the SPKI; else the web PKI).
+message SetEdgeAttachment {
+  string public_url = 1;
+  string relay_url = 2;
+  bytes spki = 3;
+  bool remove = 4;
 }
 
 // SetIdentityRules sets the identity rules of the network (plan 32 §7.4; the text in the line format, empty: none).

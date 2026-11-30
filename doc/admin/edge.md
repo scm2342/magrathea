@@ -1,9 +1,9 @@
 # The edge (the public component)
 
-> Release 0.22, in development. This page describes the parts that exist now (step a of plan 32 §12): the edge
-> process, its configuration and its public pages. The nodes publish to the edge and poll it from step b; the
-> OIDC redirect, back-channel logout, the discovery by domain and the access requests follow in the next steps.
-> Not tested outside the unit tests yet.
+> Release 0.22, in development. This page describes the parts that exist now (steps a and b of plan 32 §12): the
+> edge process, its configuration, its public pages, and the attachment of a network. The OIDC redirect,
+> back-channel logout, the discovery by domain and the access requests follow in the next steps. Not tested outside
+> the unit tests yet.
 
 The edge is the optional public part of the networks of an organization (plan 32 §4, ADR-0054): one small web server,
 `magrathea edge`. It serves the discovery document, the landing page of the join links, and later the HTTPS redirect
@@ -46,6 +46,29 @@ limits:                  # for each network
 ```
 
 SIGHUP reads the configuration again. A changed certificate file is read again at the next connection.
+
+## Attach a network
+
+Both sides must agree: the operator of the edge adds the network to its configuration (`networks`, with the
+fingerprint), and an owner or admin of the network attaches it (high):
+
+```sh
+magrathea admin edge attach https://join.acme.org/n/prod                       # the web PKI checks the TLS key
+magrathea admin edge attach -relay https://10.0.0.5:8443 -spki 5f3a… https://join.acme.org/n/prod
+magrathea admin edge list
+magrathea admin edge detach https://join.acme.org/n/prod
+```
+
+- The public URL is `https://<host>[<prefix>]/n/<network>`; the relay URL (`-relay`) is `https://<host>[:<port>]`
+  of the relay API, for example its separate listener (`relay_listen`) in a private network; default: the host of
+  the public URL.
+- `-spki`: a pin of the TLS key of the edge (the SHA-256 of its SubjectPublicKeyInfo in hex); then the nodes check
+  only the pin, not the web PKI. For example: `openssl x509 -in cert.pem -pubkey -noout | openssl pkey -pubin
+  -outform der | sha256sum`.
+- Each credential node publishes the bundle (the manifest chain, a descriptor without a token, the methods: `oidc`
+  with an IdP) each minute, and polls the requests. A node logs a failed publish and counts it
+  (`magrathea_security_alerts_total{kind="edge_publish"}`).
+- The web GUI: Advanced, "The edge".
 
 ## The endpoints
 

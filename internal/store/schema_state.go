@@ -881,6 +881,16 @@ var stateMigrations = []Migration{
 	{Version: 43, Name: "device user and profile", Up: looserCheck("devices",
 		"CHECK ((owner_user_id IS NULL) <> (owner_profile_id IS NULL))",
 		"CHECK (owner_user_id IS NOT NULL OR owner_profile_id IS NOT NULL)")},
+	// Release 0.22 (plan 32 §4.4): the attachments of the network to edges.
+	{Version: 44, Name: "edge attachments", Up: execAll(
+		`CREATE TABLE edge_attachments (
+			public_url TEXT PRIMARY KEY,
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			relay_url  TEXT NOT NULL,
+			spki       BLOB CHECK (spki IS NULL OR length(spki) = 32),
+			created_ms INTEGER NOT NULL
+		) STRICT, WITHOUT ROWID`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

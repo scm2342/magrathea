@@ -1,0 +1,70 @@
+package fsm
+
+// The attachments of the network to edges (release 0.22, plan 32 §4.3, §4.4).
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/url"
+	"regexp"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+)
+
+var edgeNetworkPath = regexp.MustCompile(`/n/[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// CheckEdgeURLs checks the public URL of an attachment (https://<host>[<prefix>]/n/<network>) and the relay URL
+// (empty, or an HTTPS URL).
+func CheckEdgeURLs(public, relay string) error {
+	u, err := url.Parse(public)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
+		!edgeNetworkPath.MatchString(u.Path) || len(public) > 512 {
+		return reject("edge: the public URL %q is not https://<host>[<prefix>]/n/<network>", public)
+	}
+	if relay == "" {
+		return nil
+	}
+	r, err := url.Parse(relay)
+	if err != nil || r.Scheme != "https" || r.Host == "" || r.User != nil || r.RawQuery != "" || r.Fragment != "" ||
+		r.Path != "" || len(relay) > 512 {
+		return reject("edge: the relay URL %q is not https://<host>[:<port>] (no path)", relay)
+	}
+	return nil
+}
+
+// setEdgeAttachment attaches the network to an edge, or detaches it (operation 65, high).
+func (c *changeSet) setEdgeAttachment(ctx context.Context, o *raftv1.SetEdgeAttachment) error {
+	if err := c.require(rolesAdmin, "SetEdgeAttachment"); err != nil {
+		return err
+	}
+	if o.GetRemove() {
+		if err := c.mustExist(ctx, "edge attachment", o.GetPublicUrl(),
+			`SELECT 1 FROM edge_attachments WHERE public_url = ? AND network_id = ?`); err != nil {
+			return err
+		}
+		return c.exec(ctx, `DELETE FROM edge_attachments WHERE public_url = ?`, o.GetPublicUrl())
+	}
+	if err := CheckEdgeURLs(o.GetPublicUrl(), o.GetRelayUrl()); err != nil {
+		return err
+	}
+	if n := len(o.GetSpki()); n != 0 && n != 32 {
+		return reject("edge: the pin of the TLS key: 32 bytes (SHA-256)")
+	}
+	return c.exec(ctx, `INSERT INTO edge_attachments VALUES (?, ?, ?, ?, ?) ON CONFLICT (public_url) DO UPDATE
+		SET relay_url = excluded.relay_url, spki = excluded.spki`, o.GetPublicUrl(), c.net.id, o.GetRelayUrl(),
+		nullBytes(o.GetSpki()), c.now)
+}
+
+// edgeInverse is the inverse of SetEdgeAttachment.
+func (c *changeSet) edgeInverse(ctx context.Context, o *raftv1.SetEdgeAttachment) (*raftv1.Operation, bool, error) {
+	old := &raftv1.SetEdgeAttachment{PublicUrl: o.GetPublicUrl()}
+	err := c.tx.QueryRowContext(ctx, `SELECT relay_url, spki FROM edge_attachments WHERE public_url = ?`, o.GetPublicUrl()).
+		Scan(&old.RelayUrl, &old.Spki)
+	if errors.Is(err, sql.ErrNoRows) {
+		old.Remove = true
+	} else if err != nil {
+		return nil, false, err
+	}
+	return &raftv1.Operation{Op: &raftv1.Operation_SetEdgeAttachment{SetEdgeAttachment: old}}, true, nil
+}

@@ -157,6 +157,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.decideRuleMembership(ctx, o.DecideRuleMembership)
 	case *raftv1.Operation_SetGroupIdp:
 		return c.setGroupIdp(ctx, o.SetGroupIdp)
+	case *raftv1.Operation_SetEdgeAttachment:
+		return c.setEdgeAttachment(ctx, o.SetEdgeAttachment)
 	case *raftv1.Operation_SetBackupRecipients:
 		return c.setBackupRecipients(ctx, o.SetBackupRecipients)
 	case *raftv1.Operation_RequestNodeKeys:

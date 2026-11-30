@@ -210,6 +210,15 @@ CREATE TABLE dns_records (
 			UNIQUE (network_id, name, type, value)
 		) STRICT;
 
+-- table edge_attachments
+CREATE TABLE edge_attachments (
+			public_url TEXT PRIMARY KEY,
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			relay_url  TEXT NOT NULL,
+			spki       BLOB CHECK (spki IS NULL OR length(spki) = 32),
+			created_ms INTEGER NOT NULL
+		) STRICT, WITHOUT ROWID;
+
 -- table enabled_features
 CREATE TABLE enabled_features (
 			feature TEXT PRIMARY KEY

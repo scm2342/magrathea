@@ -117,6 +117,19 @@ and the profile of a new device (<code>enroll</code>), with CEL (plan 32 §7.4; 
   <button type="submit">Review</button>
 </form>
 
+<h2>The edge</h2>
+<p class="dim">The public component of the organization (release 0.22, plan 32 §4): the credential nodes publish the
+public bundle to it and poll the requests that it holds. The edge needs the network in its configuration too.</p>
+{{range .Edges}}<p>{{.PublicUrl}}{{if .RelayUrl}} (relay {{.RelayUrl}}){{end}}
+<form method="post" action="{{base}}/advanced/edges/detach" class="inline"><input type="hidden" name="url" value="{{.PublicUrl}}"><button type="submit" class="danger">Detach</button></form></p>{{else}}<p class="dim">No edge.</p>{{end}}
+<details class="create"><summary>Attach the network to an edge</summary>
+<form method="post" action="{{base}}/advanced/edges" class="panel">
+  <label>Public URL (https://&lt;host&gt;/n/&lt;network&gt;) <input name="url" required></label>
+  <label>Relay URL (empty: the host of the public URL) <input name="relay"></label>
+  <label>Pin of the TLS key (SHA-256 of the SPKI in hex; empty: the web PKI) <input name="spki"></label>
+  <button type="submit">Review</button>
+</form></details>
+
 <h2>Versions and the feature gate</h2>
 {{range .Versions}}<p>{{.}}</p>{{end}}
 <p class="dim">A new function of the server nodes opens when all active server nodes report it; then it stays open (the

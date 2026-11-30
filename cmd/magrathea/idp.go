@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -422,6 +423,67 @@ func idpGroups(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO)
 				return err
 			}
 			return appliedTo(out)(c.Submit(ctx, admin.Op(op)))
+		}
+	}
+}
+
+// edgeAdmin is admin edge list|attach|detach (release 0.22, plan 32 §4.4).
+func edgeAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		var relay, spki *string
+		if verb == "attach" {
+			relay = fs.String("relay", "", "the relay `URL` https://<host>[:<port>] of the edge for the nodes (default: the host of the public URL)")
+			spki = fs.String("spki", "", "a pin of the TLS key of the edge: the SHA-256 of its SPKI in `hex` (default: the web PKI)")
+		}
+		return func() error {
+			ctx, c, out := st.ctx, st.c, x.stdout
+			args := fs.Args()
+			switch verb {
+			case "list":
+				if len(args) != 0 {
+					return errUsage
+				}
+				l, err := c.Edges(ctx)
+				if err != nil {
+					return err
+				}
+				if len(l) == 0 {
+					fmt.Fprintln(out, "No edge.")
+				}
+				for _, e := range l {
+					line := e.GetPublicUrl()
+					if e.GetRelayUrl() != "" {
+						line += " (relay " + e.GetRelayUrl() + ")"
+					}
+					if len(e.GetSpki()) > 0 {
+						line += " (pin " + hex.EncodeToString(e.GetSpki()) + ")"
+					}
+					fmt.Fprintln(out, line)
+				}
+				return nil
+			case "detach":
+				if len(args) != 1 {
+					return errUsage
+				}
+				return appliedTo(out)(c.Submit(ctx, admin.Op(&raftv1.SetEdgeAttachment{PublicUrl: args[0], Remove: true})))
+			}
+			if len(args) != 1 {
+				return errUsage
+			}
+			op := &raftv1.SetEdgeAttachment{PublicUrl: args[0], RelayUrl: *relay}
+			if *spki != "" {
+				b, err := hex.DecodeString(strings.ReplaceAll(*spki, ":", ""))
+				if err != nil || len(b) != 32 {
+					return fmt.Errorf("-spki: 32 bytes in hex")
+				}
+				op.Spki = b
+			}
+			if err := appliedTo(out)(c.Submit(ctx, admin.Op(op))); err != nil {
+				return err
+			}
+			fmt.Fprintln(out, "The credential nodes publish to the edge and poll it now; the edge needs the network in its "+
+				"configuration (magrathea edge, networks).")
+			return nil
 		}
 	}
 }

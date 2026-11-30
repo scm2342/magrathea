@@ -117,6 +117,10 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   idp memberships                     the proposals of the grant rules with approve, and the rejected ones
   idp membership approve|reject <login> <group>
                                       decide a proposal of approve (high)
+  edge list                           the edges of the network (release 0.22, plan 32 §4)
+  edge attach [-relay <URL>] [-spki <hex>] https://<host>/n/<network>
+                                      attach the network to an edge: the credential nodes publish and poll (high)
+  edge detach <public URL>            (high)
   idp rules show                      the identity rules (plan 32 §7.4)
   idp rules set <file>                the identity rules in CEL (critical; the node type-checks them first)
   idp rules test -idp <name> -claims <json file> [-login <login>] <file>
@@ -278,6 +282,9 @@ func adminLeaves() []adminLeaf {
 		{path: "idp membership approve", setup: idpGroups},
 		{path: "idp membership reject", setup: idpGroups},
 		{path: "group idp", setup: idpGroups},
+		{path: "edge list", setup: edgeAdmin},
+		{path: "edge attach", setup: edgeAdmin},
+		{path: "edge detach", setup: edgeAdmin},
 		{path: "idp rules show", setup: idpRules},
 		{path: "idp rules set", setup: idpRules, args: argFile},
 		{path: "idp rules test", setup: idpRules, args: argFile},
