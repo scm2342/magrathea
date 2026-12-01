@@ -109,7 +109,8 @@ magrathea admin paths reports off                       # off deletes the report
   the own devices.
 - The web GUI shows the live paths on the page "Topology" (updated each 5 seconds) with the setting. From release
   0.27, it draws them as a graph: the server nodes in the center, the hosts on a ring (by group, then by name). A
-  solid line is a direct path, a dashed line goes through its relay, a grey line is stale, and a thin line is only
+  solid line is a direct path, a dashed curve is a path through a relay (from release 0.28 it bends toward its
+  relay, and the relay shows the number of the pairs that it relays), a grey line is stale, and a thin line is only
   the report of a device. Each pair is one line; when a server node and a device report a pair, the line shows the
   report of the node. A click on a host shows only its paths; the filters by host and by group are also in the form
   above the drawing. Above 60 hosts, the page asks for a filter; the list of the paths is below the drawing.

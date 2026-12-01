@@ -31,7 +31,7 @@ are on the page "This device".</p>
 <p class="dim">The tunnels as the server nodes see them (their own tunnels and the pairs that a relay carries), and,
 when the reports are on, as the devices report them (not verified). The server nodes read their tunnels each minute; a
 path without a report for 10 minutes is stale. In the drawing: the server nodes in the center, a solid line is a
-direct path, a dashed line goes through a relay, a grey line is stale, a thin line is only the report of a device.
+direct path, a dashed curve bends toward the relay that carries it ("relays N": the pairs of a relay), a grey line is stale, a thin line is only the report of a device.
 Click a host to see only its paths.</p>
 <form method="get" action="{{base}}/topology#live" class="panel inline">
   <label>Host <input name="focus" value="{{.Focus}}" list="hosts"></label>

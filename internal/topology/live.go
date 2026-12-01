@@ -279,8 +279,9 @@ func (g *LiveGraph) SVG(link func(host string) string) string {
 		a, z := pos[e.From], pos[e.To]
 		var d string
 		if e.Relay != "" {
-			m := pos[e.Relay]
-			d = fmt.Sprintf("M%.1f %.1f L%.1f %.1f L%.1f %.1f", a.x, a.y, m.x, m.y, z.x, z.y)
+			// One curve from host to host that bends toward its relay, not two lines through it: lines through the
+			// relay lie on the direct lines of the hosts to the relay and hide the relayed path.
+			d = relayCurve(a, z, pos[e.Relay])
 		} else if slices.Contains(g.Nodes, e.From) || slices.Contains(g.Nodes, e.To) {
 			d = fmt.Sprintf("M%.1f %.1f L%.1f %.1f", a.x, a.y, z.x, z.y)
 		} else {
@@ -300,8 +301,18 @@ func (g *LiveGraph) SVG(link func(host string) string) string {
 		}
 		b.WriteString(`<a>`)
 	}
+	relays := map[string]int{} // the relayed pairs of each server node
+	for _, e := range g.Edges {
+		if e.Relay != "" {
+			relays[e.Relay]++
+		}
+	}
 	for _, name := range g.Nodes {
 		p := pos[name]
+		if n := relays[name]; n > 0 {
+			fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="middle" class="note">relays %d</text>`, p.x,
+				p.y+liveNodeH/2+14, n)
+		}
 		open(name)
 		fmt.Fprintf(&b, `<g class="node"><title>server node %s</title><rect x="%.1f" y="%.1f" width="%d" height="%d" rx="6"/>`,
 			html.EscapeString(name), p.x-liveNodeW/2, p.y-liveNodeH/2, liveNodeW, liveNodeH)
@@ -325,6 +336,19 @@ func (g *LiveGraph) SVG(link func(host string) string) string {
 	}
 	b.WriteString(`</svg>`)
 	return b.String()
+}
+
+// relayCurve is the path of a relayed pair from a to z: a quadratic curve with its control point between the middle
+// of a and z and the relay m. The curve leaves a and z at an angle to the lines a–m and z–m. When the middle is near
+// the relay (two hosts on opposite sides), the control point moves to the side.
+func relayCurve(a, z, m point) string {
+	mid := point{(a.x + z.x) / 2, (a.y + z.y) / 2}
+	ctl := point{mid.x + (m.x-mid.x)*0.6, mid.y + (m.y-mid.y)*0.6}
+	if dx, dy := m.x-mid.x, m.y-mid.y; math.Hypot(dx, dy) < 30 {
+		l := math.Max(math.Hypot(z.x-a.x, z.y-a.y), 1)
+		ctl = point{mid.x - (z.y-a.y)/l*60, mid.y + (z.x-a.x)/l*60} // perpendicular to a–z
+	}
+	return fmt.Sprintf("M%.1f %.1f Q%.1f %.1f %.1f %.1f", a.x, a.y, ctl.x, ctl.y, z.x, z.y)
 }
 
 // DOT writes the graph for Graphviz (admin paths -dot): the server nodes as boxes, the hosts in a cluster for each

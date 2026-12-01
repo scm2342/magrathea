@@ -361,6 +361,8 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - The confirmation limit: the same confirmation at the latest after a maximum time, also for a device that renews
   all the time (user devices 180 days, service devices off; a warning 14 days before).
 - The check of a device that was offline during a CA rotation or a change of the server nodes (plan 35 §5).
+- The graph of the live paths: a relayed pair is a curve that bends toward its relay, not two lines on the direct
+  lines to the relay (the owner, 2026-12-01).
 
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed

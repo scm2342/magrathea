@@ -1,6 +1,9 @@
 package topology
 
 import (
+	"math"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -68,6 +71,51 @@ func TestLiveGraph(t *testing.T) {
 		`"evil\"<x>"`, `color=grey, penwidth=0.5`} {
 		if !strings.Contains(dot, want) {
 			t.Errorf("DOT without %q:\n%s", want, dot)
+		}
+	}
+}
+
+// TestLiveRelayCurve (release 0.28): a relayed pair is one curve that does not go through its relay, so that it does
+// not lie on the direct lines of the hosts to the relay; the relay shows the number of its pairs.
+func TestLiveRelayCurve(t *testing.T) {
+	now := time.UnixMilli(1_800_000_000_000)
+	ms := now.UnixMilli()
+	paths := []*apiv1.LivePath{
+		{From: "svencc", To: "eddie", Kind: "direct", Source: "node", Reporter: "svencc", SeenMs: ms},
+		{From: "svencc", To: "grumbrecht", Kind: "direct", Source: "node", Reporter: "svencc", SeenMs: ms},
+		{From: "svencc", To: "osborne1", Kind: "direct", Source: "node", Reporter: "svencc", SeenMs: ms},
+		{From: "eddie", To: "osborne1", Kind: "relay", Relay: "svencc", Source: "node", Reporter: "svencc", SeenMs: ms},
+		{From: "grumbrecht", To: "osborne1", Kind: "relay", Relay: "svencc", Source: "node", Reporter: "svencc", SeenMs: ms},
+	}
+	m := &Map{Nodes: []Node{{Name: "svencc", Voter: true, Relay: true}}}
+	svg := Live(paths, m, now).SVG(nil)
+	re := regexp.MustCompile(`<g class="path relay"><title>[^<]*</title><path d="M([0-9.]+) ([0-9.]+) Q([0-9.]+) ([0-9.]+) ([0-9.]+) ([0-9.]+)"/>`)
+	found := re.FindAllStringSubmatch(svg, -1)
+	if len(found) != 2 {
+		t.Fatalf("%d relayed curves:\n%s", len(found), svg)
+	}
+	if !strings.Contains(svg, ">relays 2</text>") {
+		t.Errorf("the relay has no number of its pairs:\n%s", svg)
+	}
+	// The relay is in the center; the control point of a curve is not on the line from a host to the relay.
+	for _, f := range found {
+		var v [6]float64
+		for i := range v {
+			v[i], _ = strconv.ParseFloat(f[i+1], 64)
+		}
+		ax, ay, qx, qy, zx, zy := v[0], v[1], v[2], v[3], v[4], v[5]
+		mx, my := 0.0, 0.0
+		for _, r := range regexp.MustCompile(`<rect x="([0-9.]+)" y="([0-9.]+)" width="(\d+)" height="(\d+)"`).FindAllStringSubmatch(svg, 1) {
+			x, _ := strconv.ParseFloat(r[1], 64)
+			y, _ := strconv.ParseFloat(r[2], 64)
+			mx, my = x+liveNodeW/2, y+liveNodeH/2
+		}
+		for _, end := range [][2]float64{{ax, ay}, {zx, zy}} {
+			// The cross product of (relay - end) and (control - end): 0 means the curve starts on the direct line.
+			cross := (mx-end[0])*(qy-end[1]) - (my-end[1])*(qx-end[0])
+			if math.Abs(cross) < 1000 {
+				t.Errorf("the curve %v starts on the line to the relay (cross %.0f)", f[0], cross)
+			}
 		}
 	}
 }
