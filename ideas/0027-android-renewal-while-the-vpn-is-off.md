@@ -1,6 +1,7 @@
 # IDEA-0027: The renewal of the certificates on Android while the VPN is off
 
-- Status: New
+- Status: Rejected (the owner, 2026-12-01: the app renews when the user connects, as Linux when the agent runs;
+  no renewal in the background. The idle limit of release 0.28 asks the owner again after a long idle time.)
 - Date: 2026-12-01
 - Related ADRs: None
 
