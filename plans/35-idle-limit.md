@@ -115,9 +115,20 @@ is at least as long as the idle limit of the same layer (else the state machine 
 - An admin revoked or removed the device, or removed its user.
 - The device lost its signing key: a new phone, a reset of the app or its data, a new installation of Linux without
   `/var/lib/magrathea`. A key in the Android Keystore can not be copied, so a backup does not restore it.
-- To check in step 1 (§7): a device that was offline for the full overlap of a CA rotation or of a change of the
-  server nodes. If the device can lose its trust in the nodes (the TLS pins, the manifest chain) or in the CA, this
-  release fixes it, or this plan says why it is not possible. (The owner left the decision to the agent.)
+- The node endpoints: the device knows the underlay endpoints of the manifests that it saw. When all of them
+  changed while it was offline (for example all server nodes moved to new addresses), it can not find the network
+  and must join again. Endpoints with DNS names, or one old endpoint that stays during a move, prevent it.
+
+The check of step 1 (2026-12-01; the owner left the decision to the agent): a device that was offline for the full
+overlap of a CA rotation or of a change of the server nodes does not lose its trust. No fix is necessary:
+
+- The CA: a renewal is a request that the device signing key signs, through the underlay API with the TLS pins of
+  the nodes; it does not use the old certificate. Nebula checks only the expiry and the key of the host certificate
+  at the start, not its CA; the next configuration (the long-poll) brings the new CA list.
+- The TLS pins: new keys of the nodes (a key rotation, a restore) come with the manifest chain; when no pin matches,
+  the agent asks the underlay endpoints for the chain without the pin and verifies it (ADR-0046, `rediscover`).
+- The manifest chain: the nodes keep all manifests (`GetManifests` from the known version); the voters of each
+  manifest, or the root, sign the next one, so a complete change of the voters verifies step by step.
 
 ## 6. The commands and the frontends
 
@@ -134,7 +145,8 @@ is at least as long as the idle limit of the same layer (else the state machine 
 
 ## 7. Steps
 
-1. The check of the CA rotation and of the change of the nodes (§5).
+1. The check of the CA rotation and of the change of the nodes (§5). Done (2026-12-01): no fix necessary; the
+   limit of the endpoints is in §5 and in `doc/admin/devices.md`.
 2. The state machine: the values of the layers, the checks of the minimum and the risk classes, the confirmation,
    the gate, the migration. The node: the check at `Renew`, the session of the owner, the metric, the audit log.
 3. The agent: the status "idle" and "confirmation due", the warning; Android: the login at Connect.

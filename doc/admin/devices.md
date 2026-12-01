@@ -149,6 +149,21 @@ it when it is online again, and until then it still accepts the revoked device).
 can not be rolled back; enroll the device again with a new token. Without quorum, refer to
 [Server nodes](server-nodes.md#without-quorum).
 
+## A device that was offline for a long time
+
+A device that was off for a long time renews its certificates when it runs again, without a user action (on
+Android: at "Connect", from release 0.27). The renewal uses the signing key of the device, not its old certificate.
+The device also keeps its trust in the network after a CA rotation, new keys of the server nodes or new voters while
+it was offline: it checks the chain of the manifests from the last one that it saw.
+
+A new join is necessary when:
+
+- an admin revoked the device, or removed it or its user;
+- the device lost its signing key (a new phone, a reset of the app or its data, a new installation without
+  `/var/lib/magrathea`);
+- all server node endpoints that the device knows changed while it was offline (for example all nodes moved to new
+  addresses). Use DNS names in the endpoints, or keep one old endpoint until the devices know the new ones.
+
 ## Which devices are connected
 
 The state `active` does not say that a device is connected. From release 0.19 (plan 33), each server node reports
