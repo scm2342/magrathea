@@ -196,7 +196,9 @@ magrathea admin edge detach https://join.acme.org/n/prod
 - A poll gives a waiting request to one node for 10 s (the lease). Only that node can answer it (release 0.23.1);
   the answer of another node gets HTTP 403. After the lease, the next poll can give the request to another node.
 - An unknown host or network gives HTTP 404. With TLS, the server name of the connection must be the host of the
-  request. The pages have a strict Content-Security-Policy; the answers of a node are text, HTML without scripts or
+  request. With TLS at the edge (the modes `files` and `acme`), each answer has `Strict-Transport-Security:
+  max-age=31536000` (release 0.23.1; in the mode `proxy`, set it at the proxy). The pages have a strict
+  Content-Security-Policy; the answers of a node are text, HTML without scripts or
   JSON, and a redirect only to HTTPS.
 - The edge sees in transit what the clients and the IdP send to these paths (TLS ends at the edge, or at the proxy in
   the mode `proxy`): its operator is a trusted party for them (plan 32 §4.2).

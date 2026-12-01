@@ -472,7 +472,7 @@ points of M-7 (with the user), the pinned vulnerability database of L-6 (accepte
   issue; the supported version is the last release; no promise of a response time), with a link in the README.
   `release sign` also makes the image tarball of the edge, adds it to `SHA256SUMS` and signs it;
   `release/README.md` and `doc/admin/edge.md` describe the verification.
-- [ ] S-15 (L-3, low): the edge sends `Strict-Transport-Security` when it serves TLS. TLS 1.2 stays (IdP clients).
+- [x] S-15 (L-3, low): the edge sends `Strict-Transport-Security` when it serves TLS. TLS 1.2 stays (IdP clients).
 - [ ] S-07 (more documentation): the limit of H-1 (`doc/admin/server-nodes.md`, `doc/admin/users.md`: until S-16,
   owners and admins are local users, and OIDC devices get the mode `approval` or `holding`); the entitlements protect
   from two voters (README, M-4); the admins can force the exit node, the DNS mode and routes

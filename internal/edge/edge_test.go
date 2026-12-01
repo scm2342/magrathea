@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"crypto/tls"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -400,5 +401,25 @@ func TestQueueQuota(t *testing.T) {
 	}
 	if !limited {
 		t.Error("no rate limit before the relay API")
+	}
+}
+
+// TestHSTS (S-15, L-3 of the second assessment of 2026-12-01): with TLS at the edge, the answers have
+// Strict-Transport-Security; without TLS (the mode proxy: the proxy sets it), not.
+func TestHSTS(t *testing.T) {
+	f := newFixture(t)
+	for _, tlsOn := range []bool{true, false} {
+		r := httptest.NewRequest(http.MethodGet, "/j", nil)
+		r.Host = "join.acme.org"
+		if tlsOn {
+			r.TLS = &tls.ConnectionState{ServerName: "join.acme.org"}
+		} else {
+			r.TLS = nil
+		}
+		w := httptest.NewRecorder()
+		f.public.ServeHTTP(w, r)
+		if got := w.Header().Get("Strict-Transport-Security"); (got != "") != tlsOn || tlsOn && !strings.HasPrefix(got, "max-age=") {
+			t.Errorf("TLS %v: %q", tlsOn, got)
+		}
 	}
 }

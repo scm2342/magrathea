@@ -444,6 +444,9 @@ func (e *Edge) PublicHandler() http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cache-Control", "no-store")
+		if r.TLS != nil { // S-15: the edge serves TLS (in the mode proxy, the proxy sets it)
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		host, _, err := net.SplitHostPort(r.Host)
 		if err != nil {
 			host = r.Host
