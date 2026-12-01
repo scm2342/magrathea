@@ -25,15 +25,18 @@ class MagratheaVpnService : VpnService() {
             stopSelf()
             return START_NOT_STICKY
         }
-        return try {
-            startVpn()
-            START_STICKY
-        } catch (e: Exception) {
-            Log.e(KeystorePlatform.TAG, "the VPN did not start", e)
-            lastError = e.message
-            stopSelf()
-            START_NOT_STICKY
-        }
+        // Not on the main thread: the start can renew the certificate first (up to 15 s, the core), and the main
+        // thread must stay free (bug report of 2026-12-01).
+        Thread {
+            try {
+                startVpn()
+            } catch (e: Exception) {
+                Log.e(KeystorePlatform.TAG, "the VPN did not start", e)
+                lastError = e.message
+                stopSelf()
+            }
+        }.start()
+        return START_STICKY
     }
 
     @Synchronized

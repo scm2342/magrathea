@@ -124,6 +124,9 @@ func (c *Core) VPNConfig() (string, error) {
 	return v.json(), nil
 }
 
+// prepareTimeout limits the renewal before the start of Nebula (the app waits for Start).
+const prepareTimeout = 15 * time.Second
+
 // Start runs the control loop of the agent and Nebula with the TUN of the VpnService. The app makes the TUN with
 // VPNConfig before.
 func (c *Core) Start(fd int) error {
@@ -134,6 +137,14 @@ func (c *Core) Start(fd int) error {
 	}
 	a := agent.New(c.options())
 	if err := a.Load(); err != nil {
+		return err
+	}
+	// The control loop runs only while the VPN is on: after a longer time off, renew the certificate (or install the
+	// bootstrap certificate) before Nebula reads it (bug report of 2026-12-01).
+	pctx, pcancel := context.WithTimeout(context.Background(), prepareTimeout)
+	err := a.PrepareStart(pctx)
+	pcancel()
+	if err != nil {
 		return err
 	}
 	if err := c.startNebula(fd); err != nil {

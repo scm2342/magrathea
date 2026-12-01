@@ -78,6 +78,11 @@ and the fingerprint character by character.
   zone itself (also without a tunnel), and sends the other names to the DNS servers of the network of the phone
   (with the full tunnel: through the exit node, when the VPN routes the server into the tunnel).
 - The signing key of the device is in the Android Keystore.
+- The agent of the app runs only while the VPN is on: it renews the certificates then. When the VPN was off for
+  longer than the lifetime of the operational certificate (about 1.4 days with an outage budget of 24 hours),
+  "Connect" first renews it through the endpoints of the server nodes (at most 15 seconds), from release 0.26.1.
+  When no server node answers, the app uses the bootstrap certificate (90 days) until the next renewal. When the
+  bootstrap certificate is expired too, the app says so: connect to the internet and try again, or join again.
 
 ## Tested
 
@@ -85,5 +90,7 @@ The emulator test `android-emulator` covers the join, the tunnel, the operationa
 zone, and the tabs: "Connected" on Home, the peer `n1` with the path "direct" on Network, the Admin tab for the
 owner (its output has a screenshot of each tab). The Go tests cover the key rotation with a P-256 key, and the Keystore keys, the DNS, the settings and the
 account of the core against a server node, the debug mode of the core (on, off, the MCP consent), and the admin
-functions of the core ("add device" with its review, the lists). The scan of a QR code, the renewal, the account,
-the settings, the debug mode, the admin screen and the tabs in the app on a phone are not tested yet.
+functions of the core ("add device" with its review, the lists), and the start with an expired operational
+certificate (the renewal, the bootstrap certificate without a server node, the message when all are expired). The
+scan of a QR code, the renewal, the account, the settings, the debug mode, the admin screen and the tabs in the app
+on a phone are not tested yet.
