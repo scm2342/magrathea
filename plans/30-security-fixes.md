@@ -452,10 +452,12 @@ points of M-7 (with the user), the pinned vulnerability database of L-6 (accepte
 
 ### More fixes in release 0.23.1
 
-- [ ] S-11 (M-1, medium; moved from the backlog): a caller of the edge without authentication causes a replicated
+- [x] S-11 (M-1, medium; moved from the backlog): a caller of the edge without authentication causes a replicated
   write for each callback. The node records the hash of the `state` when the flow web begins, and `RECORD_WEB_CODE`
   is refused for an unknown hash. A limit on the rows of `oidc_web_codes` (default by the agent: 1000) and on the
   begun logins. Tests through the API: a callback without a begun login writes nothing; the limit.
+  Done: `RecordWebCode.begin` (gate `check/fixes-0.23.1`); the begin and the codes share the limit of 1000 rows; the
+  callback takes the IdP from the begun row.
 - [ ] S-14 (M-2, medium): the queue of the edge. (a) A quota for each kind: the open kinds (`oidc-callback`) can not
   use the places of `scim` and `backchannel-logout` (a suppressed logout or deactivation is a security effect).
   (b) Remove the route `access`: the node has no handler for it (plan 32 §12 lists it as optional; the access request

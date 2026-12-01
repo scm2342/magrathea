@@ -56,8 +56,25 @@ func TestWebCodeAndLogout(t *testing.T) {
 		return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_WEB_CODE,
 			&raftv1.RecordWebCode{StateHash: bytes.Repeat([]byte{h}, 32), IdpId: idp, SealedCode: []byte("c"), TimeMs: n.now})
 	}
+	begin := func(h byte) []byte {
+		return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_WEB_CODE,
+			&raftv1.RecordWebCode{StateHash: bytes.Repeat([]byte{h}, 32), IdpId: idp, Begin: true, TimeMs: n.now})
+	}
+	// S-11: a code only for a begun state.
+	wantReject(t, n.apply(code(1)), "no web login began")
+	mustApply(t, n.apply(begin(1)))
+	wantReject(t, n.apply(begin(1)), "begun already")
 	mustApply(t, n.apply(code(1)))
 	wantReject(t, n.apply(code(1)), "has a code already")
+	// The limit of the open web logins.
+	for i := 1; i < MaxWebCodes; i++ { // one row is there
+		h := make([]byte, 32)
+		h[0], h[1], h[31] = byte(i>>8), byte(i), 0xee
+		if _, err := n.db.Exec(`INSERT INTO oidc_web_codes VALUES (?, ?, X'', ?)`, h, idp, n.now+60_000); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantReject(t, n.apply(begin(3)), "the limit")
 	user := newID(t, ids.User, n.f.now)
 	mustApply(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "laptop", func(o *raftv1.EnrollOidcDevice) {
 		o.IdpId, o.IdpKey, o.UserId, o.NewUser, o.Login = idp, "sub-a", user, true, "anna"

@@ -960,8 +960,11 @@ message ScimMemberOp {
 message RecordWebCode {
   bytes state_hash = 1;
   string idp_id = 2;
-  bytes sealed_code = 3;
+  bytes sealed_code = 3; // empty with begin
   int64 time_ms = 4;
+  // S-11 (release 0.23.1; the gate check/fixes-0.23.1): the begin of a web login (the node that begins it records
+  // the hash of its state). Then the code of the redirect is recorded only for a begun state.
+  bool begin = 5;
 }
 
 // RecordLogout (node-signed, a credential node; plan 32 §12.3): a checked logout token of the IdP. Its jti is applied

@@ -71,8 +71,11 @@ func (c *changeSet) edgeInverse(ctx context.Context, o *raftv1.SetEdgeAttachment
 	return &raftv1.Operation{Op: &raftv1.Operation_SetEdgeAttachment{SetEdgeAttachment: old}}, true, nil
 }
 
-// WebCodeLifetime is the time of a code of the flow web in the state.
+// WebCodeLifetime is the time of a code of the flow web in the state (and of a begun web login).
 const WebCodeLifetime = 10 * time.Minute
+
+// MaxWebCodes is the limit of the begun web logins and their codes in the state (S-11).
+const MaxWebCodes = 1000
 
 func applyRecordWebCode(ctx context.Context, a *apply) error {
 	net, err := loadNetwork(ctx, a)
@@ -89,7 +92,14 @@ func applyRecordWebCode(ctx context.Context, a *apply) error {
 	if err := a.fresh(r.GetTimeMs()); err != nil {
 		return err
 	}
-	if len(r.GetStateHash()) != 32 || len(r.GetSealedCode()) == 0 || len(r.GetSealedCode()) > 4096 {
+	fixed, err := fixes0231(ctx, a)
+	if err != nil {
+		return err
+	}
+	if r.GetBegin() && !fixed {
+		return reject("RecordWebCode: the begin of a web login needs release 0.23.1 on all server nodes")
+	}
+	if len(r.GetStateHash()) != 32 || len(r.GetSealedCode()) > 4096 || (len(r.GetSealedCode()) == 0) != r.GetBegin() {
 		return reject("RecordWebCode: the state hash or the code")
 	}
 	var one int
@@ -99,6 +109,9 @@ func applyRecordWebCode(ctx context.Context, a *apply) error {
 	}
 	if _, err := a.tx.ExecContext(ctx, `DELETE FROM oidc_web_codes WHERE expires_ms < ?`, r.GetTimeMs()); err != nil {
 		return err
+	}
+	if fixed {
+		return recordWebCode(ctx, a, r)
 	}
 	var n int
 	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM oidc_web_codes WHERE state_hash = ?`, r.GetStateHash()).
@@ -110,6 +123,45 @@ func applyRecordWebCode(ctx context.Context, a *apply) error {
 	}
 	_, err = a.tx.ExecContext(ctx, `INSERT INTO oidc_web_codes VALUES (?, ?, ?, ?)`, r.GetStateHash(), r.GetIdpId(),
 		r.GetSealedCode(), r.GetTimeMs()+WebCodeLifetime.Milliseconds())
+	return err
+}
+
+// recordWebCode is RecordWebCode from release 0.23.1 (S-11): a begin records the hash of the state (at most
+// MaxWebCodes rows); a code needs the begun state of the same IdP. Thus a callback of the edge without a begun login
+// (no authentication) writes nothing.
+func recordWebCode(ctx context.Context, a *apply, r *raftv1.RecordWebCode) error {
+	var sealed []byte
+	var idp string
+	err := a.tx.QueryRowContext(ctx, `SELECT sealed, idp_id FROM oidc_web_codes WHERE state_hash = ?`, r.GetStateHash()).
+		Scan(&sealed, &idp)
+	found := err == nil
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	expires := r.GetTimeMs() + WebCodeLifetime.Milliseconds()
+	if r.GetBegin() {
+		var n int
+		if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM oidc_web_codes`).Scan(&n); err != nil {
+			return err
+		}
+		switch {
+		case found:
+			return reject("RecordWebCode: the state is begun already")
+		case n >= MaxWebCodes:
+			return reject("RecordWebCode: %d web logins are open (the limit); try again in some minutes", n)
+		}
+		_, err := a.tx.ExecContext(ctx, `INSERT INTO oidc_web_codes VALUES (?, ?, X'', ?)`, r.GetStateHash(), r.GetIdpId(),
+			expires)
+		return err
+	}
+	switch {
+	case !found || idp != r.GetIdpId():
+		return reject("RecordWebCode: no web login began with this state")
+	case len(sealed) > 0:
+		return reject("RecordWebCode: the state has a code already")
+	}
+	_, err = a.tx.ExecContext(ctx, `UPDATE oidc_web_codes SET sealed = ?, expires_ms = ? WHERE state_hash = ?`,
+		r.GetSealedCode(), expires, r.GetStateHash())
 	return err
 }
 

@@ -309,6 +309,11 @@ func (s *Server) beginOidc(ctx context.Context, ch *signv1.OidcChallenge, idpNam
 	if ch.Sealed, err = credential.SealBytes(s.credentialPub(), raw); err != nil {
 		return nil, err
 	}
+	if flow == "web" {
+		if err := s.beginWeb(ctx, ch.GetIdpId(), sec.GetState()); err != nil {
+			return nil, err
+		}
+	}
 	signed, err := sign.SignMessage(sign.PurposeOidc, ch, s.signer)
 	if err != nil {
 		return nil, err
@@ -494,8 +499,8 @@ func (s *Server) completeOidc(ctx context.Context, ch *signv1.OidcChallenge, sec
 	case "web":
 		h := sha256.Sum256([]byte(sec.GetState()))
 		var sealed []byte
-		err := s.cfg.State.QueryRowContext(ctx, `SELECT sealed FROM oidc_web_codes WHERE state_hash = ? AND expires_ms > ?`,
-			h[:], now.UnixMilli()).Scan(&sealed)
+		err := s.cfg.State.QueryRowContext(ctx, `SELECT sealed FROM oidc_web_codes WHERE state_hash = ? AND expires_ms > ?
+			AND length(sealed) > 0`, h[:], now.UnixMilli()).Scan(&sealed)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, true, nil // the browser is not back yet
 		}

@@ -345,8 +345,16 @@ func (s *Server) edgeCallback(ctx context.Context, r *edgev1.RelayRequest) *edge
 	if code == "" || len(code) > 2048 {
 		return page(http.StatusBadRequest, "Magrathea: the redirect has no code.")
 	}
+	h := sha256.Sum256([]byte(q.Get("state")))
 	var idp string
-	if err := s.cfg.State.QueryRowContext(ctx, `SELECT i.id FROM idps i JOIN idp_clients c ON c.idp_id = i.id
+	if on, err := fsm.FeatureOn(ctx, s.cfg.State, fsm.FeatureFixes0231); err == nil && on {
+		// S-11: only the callback of a begun web login (the begin recorded the hash of its state and its IdP); else
+		// nothing is written.
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT idp_id FROM oidc_web_codes WHERE state_hash = ? AND
+			length(sealed) = 0 AND expires_ms > ?`, h[:], s.cfg.Now().UnixMilli()).Scan(&idp); err != nil {
+			return page(http.StatusBadRequest, "Magrathea: no login of Magrathea waits for this answer. Start again on your device.")
+		}
+	} else if err := s.cfg.State.QueryRowContext(ctx, `SELECT i.id FROM idps i JOIN idp_clients c ON c.idp_id = i.id
 		WHERE c.kind = 'web' ORDER BY i.name LIMIT 1`).Scan(&idp); err != nil {
 		return page(http.StatusNotFound, "Magrathea: no IdP with a web client.")
 	}
@@ -354,7 +362,6 @@ func (s *Server) edgeCallback(ctx context.Context, r *edgev1.RelayRequest) *edge
 	if err != nil {
 		return page(http.StatusInternalServerError, "Magrathea: an error of the server node.")
 	}
-	h := sha256.Sum256([]byte(q.Get("state")))
 	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RECORD_WEB_CODE,
 		&raftv1.RecordWebCode{StateHash: h[:], IdpId: idp, SealedCode: sealed, TimeMs: s.cfg.Now().UnixMilli()})
 	if err == nil {
@@ -365,6 +372,21 @@ func (s *Server) edgeCallback(ctx context.Context, r *edgev1.RelayRequest) *edge
 		return page(http.StatusServiceUnavailable, "Magrathea: the network can not take the login now. Start again on your device.")
 	}
 	return page(http.StatusOK, "Magrathea: the login continues on your device. You can close this page.")
+}
+
+// beginWeb records the hash of the state of a web login (S-11) before the browser goes to the IdP: the callback of
+// the edge records a code only for it. Before release 0.23.1 on all nodes: nothing.
+func (s *Server) beginWeb(ctx context.Context, idp, state string) error {
+	if on, err := fsm.FeatureOn(ctx, s.cfg.State, fsm.FeatureFixes0231); err != nil || !on {
+		return err
+	}
+	h := sha256.Sum256([]byte(state))
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RECORD_WEB_CODE,
+		&raftv1.RecordWebCode{StateHash: h[:], IdpId: idp, Begin: true, TimeMs: s.cfg.Now().UnixMilli()})
+	if err != nil {
+		return err
+	}
+	return s.apply(ctx, entry)
 }
 
 // edgeLogout checks a logout token of an IdP (back-channel logout, plan 32 §12.3) and ends the sessions of its users.

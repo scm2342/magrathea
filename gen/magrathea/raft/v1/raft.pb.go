@@ -7952,11 +7952,14 @@ func (x *ScimMemberOp) GetMembers() []string {
 // RecordWebCode (node-signed, a credential node; plan 32 §12.3): the code of the redirect of the flow web, sealed to
 // the credential key, by the SHA-256 of the state; for 10 minutes.
 type RecordWebCode struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	StateHash     []byte                 `protobuf:"bytes,1,opt,name=state_hash,json=stateHash,proto3" json:"state_hash,omitempty"`
-	IdpId         string                 `protobuf:"bytes,2,opt,name=idp_id,json=idpId,proto3" json:"idp_id,omitempty"`
-	SealedCode    []byte                 `protobuf:"bytes,3,opt,name=sealed_code,json=sealedCode,proto3" json:"sealed_code,omitempty"`
-	TimeMs        int64                  `protobuf:"varint,4,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	StateHash  []byte                 `protobuf:"bytes,1,opt,name=state_hash,json=stateHash,proto3" json:"state_hash,omitempty"`
+	IdpId      string                 `protobuf:"bytes,2,opt,name=idp_id,json=idpId,proto3" json:"idp_id,omitempty"`
+	SealedCode []byte                 `protobuf:"bytes,3,opt,name=sealed_code,json=sealedCode,proto3" json:"sealed_code,omitempty"` // empty with begin
+	TimeMs     int64                  `protobuf:"varint,4,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
+	// S-11 (release 0.23.1; the gate check/fixes-0.23.1): the begin of a web login (the node that begins it records
+	// the hash of its state). Then the code of the redirect is recorded only for a begun state.
+	Begin         bool `protobuf:"varint,5,opt,name=begin,proto3" json:"begin,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8017,6 +8020,13 @@ func (x *RecordWebCode) GetTimeMs() int64 {
 		return x.TimeMs
 	}
 	return 0
+}
+
+func (x *RecordWebCode) GetBegin() bool {
+	if x != nil {
+		return x.Begin
+	}
+	return false
 }
 
 // RecordLogout (node-signed, a credential node; plan 32 §12.3): a checked logout token of the IdP. Its jti is applied
@@ -11796,14 +11806,15 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	" \x03(\v2\x1f.magrathea.raft.v1.ScimMemberOpR\tmemberOps\"8\n" +
 	"\fScimMemberOp\x12\x0e\n" +
 	"\x02op\x18\x01 \x01(\tR\x02op\x12\x18\n" +
-	"\amembers\x18\x02 \x03(\tR\amembers\"\x7f\n" +
+	"\amembers\x18\x02 \x03(\tR\amembers\"\x95\x01\n" +
 	"\rRecordWebCode\x12\x1d\n" +
 	"\n" +
 	"state_hash\x18\x01 \x01(\fR\tstateHash\x12\x15\n" +
 	"\x06idp_id\x18\x02 \x01(\tR\x05idpId\x12\x1f\n" +
 	"\vsealed_code\x18\x03 \x01(\fR\n" +
 	"sealedCode\x12\x17\n" +
-	"\atime_ms\x18\x04 \x01(\x03R\x06timeMs\"\x8a\x01\n" +
+	"\atime_ms\x18\x04 \x01(\x03R\x06timeMs\x12\x14\n" +
+	"\x05begin\x18\x05 \x01(\bR\x05begin\"\x8a\x01\n" +
 	"\fRecordLogout\x12\x15\n" +
 	"\x06idp_id\x18\x01 \x01(\tR\x05idpId\x12\x10\n" +
 	"\x03jti\x18\x02 \x01(\tR\x03jti\x12\x1d\n" +

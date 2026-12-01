@@ -162,7 +162,9 @@ magrathea admin edge detach https://join.acme.org/n/prod
   -web`, `magrathea join -web`). It needs the client `web` of the IdP (`magrathea admin idp put … -web-client <ID>`)
   with the redirect URI `https://<host>[<prefix>]/n/<network>/oidc/callback` (the first attachment of the network;
   keep `paths.oidc_callback` at its default). The edge relays the redirect to a credential node, the node keeps the
-  code (sealed, 10 minutes) in the state, and the command on the device completes the login.
+  code (sealed, 10 minutes) in the state, and the command on the device completes the login. From release 0.23.1,
+  the node that begins a web login records the hash of its state first, and a callback without a begun login
+  writes nothing (HTTP 400); at most 1000 web logins are open at one time.
 - **Back-channel logout**: register `https://<host>[<prefix>]/n/<network>/oidc/backchannel-logout` at the IdP. The node
   checks the logout token (the signature of the IdP of its issuer, the audience, the event, the time, the `jti` one
   time only). The sessions of the user (the admin functions, MCP) end; with the logout effect `devices` (the coupling
