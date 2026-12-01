@@ -354,8 +354,12 @@ func (q *scimReq) users(id string) *edgev1.RelayAnswer {
 		if bad != nil {
 			return bad
 		}
+		active, set, bad := in.active()
+		if bad != nil {
+			return bad
+		}
 		c.SetProfile, c.DisplayName, c.Email, c.UserName = true, in.displayName(), in.email(), in.UserName
-		c.SetActive, c.Active = true, in.active()
+		c.SetActive, c.Active = set, active // an omitted active is unchanged
 	case http.MethodPatch:
 		if bad := q.patchUser(u, c); bad != nil {
 			return bad
@@ -411,11 +415,17 @@ func (u *userIn) email() string {
 	return ""
 }
 
-func (u *userIn) active() bool {
-	if b, ok := scimBool(u.Active); ok {
-		return b
+// active reads the attribute active (S-04): set false when the body omits it; a value that is not a boolean (or
+// the string form of Entra ID) is HTTP 400.
+func (u *userIn) active() (value, set bool, bad *edgev1.RelayAnswer) {
+	if u.Active == nil {
+		return false, false, nil
 	}
-	return true
+	b, ok := scimBool(u.Active)
+	if !ok {
+		return false, false, scimError(http.StatusBadRequest, "invalidValue", "active is a boolean")
+	}
+	return b, true, nil
 }
 
 // scimBool reads a boolean of SCIM: Entra ID sends "True" and "False" as strings.
@@ -465,6 +475,13 @@ func (q *scimReq) createUser() *edgev1.RelayAnswer {
 	if in.ExternalID == "" || in.UserName == "" {
 		return scimError(http.StatusBadRequest, "invalidValue", "externalId (the IdP key) and userName are necessary")
 	}
+	active, set, bad := in.active()
+	if bad != nil {
+		return bad
+	}
+	if !set {
+		active = true // a new user without active is active (RFC 7643 §4.1.1 has no default; Okta omits it)
+	}
 	// The OIDC user of the account (a login before SCIM) is adopted; else a new user.
 	var id string
 	err := q.s.cfg.State.QueryRowContext(q.ctx, `SELECT id FROM users WHERE idp_id = ? AND idp_key = ? AND deleted_ms IS NULL`,
@@ -476,7 +493,7 @@ func (q *scimReq) createUser() *edgev1.RelayAnswer {
 		return scimError(http.StatusInternalServerError, "", "the user ID")
 	}
 	c := &raftv1.ScimUserChange{UserId: id, Create: true, ExternalId: in.ExternalID, UserName: in.UserName,
-		Login: loginBase(in.UserName), DisplayName: in.displayName(), Email: in.email(), SetActive: true, Active: in.active()}
+		Login: loginBase(in.UserName), DisplayName: in.displayName(), Email: in.email(), SetActive: true, Active: active}
 	if err := q.apply(&raftv1.ApplyScim{Change: &raftv1.ApplyScim_User{User: c}}); err != nil {
 		return applyError(err)
 	}

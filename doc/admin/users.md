@@ -222,6 +222,8 @@ magrathea admin idp scim-token -remove corp
   first login with the same account of the IdP binds to it. An OIDC user who logged in before SCIM gets adopted by
   `POST /Users` with the same `externalId`. SCIM sees and changes only the OIDC users of its IdP, never local users,
   roles, the policy or the settings.
+- **The attribute `active`**: a boolean, or the strings `"True"` and `"False"` of Entra ID. Another value is HTTP 400
+  and changes nothing (release 0.23.1). A PUT without `active` does not change it; a new user without it is active.
 - **Deactivation**: `active=false` (PATCH or PUT) and `DELETE` lapse the user (the reason `scim`): the devices go to
   the state `lapsed`, a login and a step-up are refused, and the sessions of the user end (release 0.23.1; before,
   a session and a login on another device were still possible). After `active=true`, the next login of the user

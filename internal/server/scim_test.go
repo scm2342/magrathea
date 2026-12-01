@@ -204,3 +204,28 @@ func TestScimPatchOrder(t *testing.T) {
 	}
 }
 
+// TestScimActiveValue (S-04, finding 10 of the assessment of 2026-12-01): a malformed active is HTTP 400 and
+// changes nothing; an omitted active is unchanged (on a create: true); the strings of Entra ID stay.
+func TestScimActiveValue(t *testing.T) {
+	e := newScimEnv(t)
+	e.scimDo(t, http.MethodPost, "/Users", `{"externalId":"oid-x","userName":"x@corp.example","active":"maybe"}`, 400)
+	if m := e.scimDo(t, http.MethodGet, `/Users?filter=externalId+eq+"oid-x"`, "", 200); m["totalResults"] != 0.0 {
+		t.Errorf("a malformed create made a user: %v", m)
+	}
+	u := e.scimDo(t, http.MethodPost, "/Users", `{"externalId":"oid-e","userName":"erin@corp.example"}`, 201)
+	id := u["id"].(string)
+	if u["active"] != true {
+		t.Errorf("a create without active: %v", u)
+	}
+	e.scimDo(t, http.MethodPut, "/Users/"+id, `{"externalId":"oid-e","userName":"erin@corp.example","active":"False"}`, 200)
+	e.scimDo(t, http.MethodPut, "/Users/"+id, `{"externalId":"oid-e","userName":"erin@corp.example","active":1}`, 400)
+	if u := e.scimDo(t, http.MethodPut, "/Users/"+id, `{"externalId":"oid-e","userName":"erin@corp.example",
+		"displayName":"Erin"}`, 200); u["active"] != false || u["displayName"] != "Erin" {
+		t.Errorf("a PUT without active: %v", u)
+	}
+	e.scimDo(t, http.MethodPatch, "/Users/"+id, `{"Operations":[{"op":"replace","value":{"active":"yes"}}]}`, 400)
+	e.scimDo(t, http.MethodPatch, "/Users/"+id, `{"Operations":[{"op":"replace","value":{"active":"True"}}]}`, 200)
+	if u := e.scimDo(t, http.MethodGet, "/Users/"+id, "", 200); u["active"] != true {
+		t.Errorf("after True: %v", u)
+	}
+}

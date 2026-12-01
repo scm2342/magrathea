@@ -394,7 +394,7 @@ On the branch `release-0.23` from `v0.23.0`, and on `main` (`release/README.md`,
   the SCIM members and the members of the Magrathea group.
   Done: `ScimGroupChange.member_ops` (the server sends it when the gate `check/fixes-0.23.1` is open, else the old
   fields); an unknown member operation is HTTP 400.
-- [ ] S-04 (finding 10, medium): a malformed `active` is HTTP 400 and changes nothing; an omitted `active` is
+- [x] S-04 (finding 10, medium): a malformed `active` is HTTP 400 and changes nothing; an omitted `active` is
   unchanged (on a create: true); the boolean strings of Entra ID stay.
 - [ ] S-05 (finding 4, high where logout matters): back-channel logout finds the user. The node keeps the `sub` of
   each IdP account (from the login, next to the configured key claim) and finds the user of a logout token by it; an
