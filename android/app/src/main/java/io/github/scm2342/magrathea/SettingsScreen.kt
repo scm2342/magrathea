@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -66,14 +69,21 @@ fun SettingsScreen(app: MagratheaApp, onBack: () -> Unit) {
         )
     }
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Settings", style = MaterialTheme.typography.headlineSmall)
-        OutlinedButton(onClick = onBack) { Text("Back") }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        ScreenHeader("Network settings", onBack)
+        error?.let { ErrorText(it) }
         val s = settings ?: return@Column
         val advanced = s.optBoolean("advanced")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Advanced mode", Modifier.weight(1f))
-            Switch(checked = advanced, onCheckedChange = { on -> if (on) confirm = true else run { app.core.setAdvanced(false, false) } })
+        // The whole row is one switch (48dp or more; TalkBack: "Advanced mode, switch").
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = advanced, role = Role.Switch,
+                onValueChange = { on -> if (on) confirm = true else run { app.core.setAdvanced(false, false) } }),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Advanced mode")
+                Text("More settings. They can break the connection.", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = advanced, onCheckedChange = null)
         }
         val list = s.optJSONArray("settings") ?: JSONArray()
         for (i in 0 until list.length()) {

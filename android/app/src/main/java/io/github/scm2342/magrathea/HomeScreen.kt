@@ -1,0 +1,172 @@
+package io.github.scm2342.magrathea
+
+import android.content.Intent
+import android.net.VpnService
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import io.github.scm2342.magrathea.mobile.Mobile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/**
+ * The Home tab: the status hero (connected, the peers direct or through a relay, the exit node) with the connection
+ * switch, the hints (update necessary, kill switch) and the selection of the exit node.
+ */
+@Composable
+fun HomeTab(app: MagratheaApp, model: AppModel) {
+    val context = LocalContext.current
+    fun start() = context.startService(Intent(context, MagratheaVpnService::class.java))
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == android.app.Activity.RESULT_OK) start()
+        model.refresh()
+    }
+    fun connect(on: Boolean) {
+        if (on) {
+            val i = VpnService.prepare(context)
+            if (i != null) consent.launch(i) else start()
+        } else {
+            context.startService(Intent(context, MagratheaVpnService::class.java).setAction(MagratheaVpnService.ACTION_STOP))
+        }
+        model.refresh()
+    }
+    val s = model.status
+    val v = model.vpn
+    val running = model.running
+    val conn = connState(running, s)
+    Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(s?.optString("networkName")?.ifEmpty { null } ?: "Magrathea", style = MaterialTheme.typography.headlineSmall)
+        StatusCard(
+            conn,
+            title = s?.optString("deviceName") ?: "",
+            detail = (v?.list("addresses") ?: emptyList()).joinToString(" · "),
+            onToggle = ::connect,
+        ) {
+            s?.let { TunnelSummary(it, conn) }
+        }
+        s?.optString("deviceState")?.takeIf { it.isNotEmpty() && it != "active" }?.let {
+            StatusLine(Icons.Info, "State of this device: $it")
+        }
+        model.error?.let { ErrorText(it) }
+        // The device features that this app lacks (question 174): the user must update the app.
+        s?.let { Mobile.updateNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
+            WarningCard("Update necessary") { notices.lines().forEach { Text(it) } }
+        }
+        if (v?.optBoolean("kill_switch") == true && running) {
+            WarningCard("Turn on the kill switch") {
+                Text("This network wants all traffic through the exit node. Turn on \"Always-on VPN\" and " +
+                    "\"Block connections without VPN\" for Magrathea in the settings of Android.")
+                OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }) {
+                    Text("VPN settings")
+                }
+            }
+        }
+        s?.optJSONObject("exit")?.let { e -> ExitSection(app, e, running) { model.refresh() } }
+        // A second, clear text target next to the switch of the card.
+        if (running) {
+            OutlinedButton(onClick = { connect(false) }, Modifier.fillMaxWidth()) { Text("Disconnect") }
+        } else {
+            Button(onClick = { connect(true) }, Modifier.fillMaxWidth()) { Text("Connect") }
+        }
+    }
+}
+
+/** The summary of the tunnels in the status card: the peers direct and through a relay, and the exit node. */
+@Composable
+fun TunnelSummary(st: JSONObject, conn: Conn) {
+    if (conn != Conn.CONNECTED) return
+    val tunnels = st.tunnels()
+    val direct = tunnels.count { it.optString("path") == "direct" }
+    val relayed = tunnels.filter { it.optString("path") == "relay" }
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        StatusLine(Icons.Direct, "$direct direct")
+        if (relayed.isNotEmpty()) {
+            val via = relayed.flatMap { it.list("relays") }.distinct().joinToString(", ").ifEmpty { "a relay" }
+            StatusLine(Icons.Relay, "via $via: ${relayed.size}")
+        }
+    }
+    st.optJSONObject("exit")?.let { e ->
+        val active = e.optString("active")
+        when {
+            active.isNotEmpty() -> StatusLine(Icons.Exit, "Exit node: $active")
+            e.list("exitNodes").isNotEmpty() -> StatusLine(Icons.Exit, "No exit node: only the overlay")
+        }
+    }
+}
+
+/** The tunnels of a status. */
+fun JSONObject.tunnels(): List<JSONObject> {
+    val t = optJSONArray("tunnels") ?: return emptyList()
+    return List(t.length()) { t.getJSONObject(it) }
+}
+
+@Composable
+fun ExitSection(app: MagratheaApp, e: JSONObject, running: Boolean, onChange: () -> Unit) {
+    val nodes = e.list("exitNodes")
+    if (nodes.isEmpty() || e.optString("mode") == "off") return
+    val scope = rememberCoroutineScope()
+    var error by remember { mutableStateOf<String?>(null) }
+    SectionCard("Exit node", Icons.Exit) {
+        Text("Mode ${e.optString("mode")}. In use: ${e.optString("active").ifEmpty { "none" }}")
+        e.optString("reason").takeIf { it.isNotEmpty() && e.optString("active").isEmpty() }?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall)
+        }
+        val options = listOf("" to "Default of the network") + nodes.map { it to it } +
+            (if (e.optString("mode") != "required") listOf("off" to "Off: only the overlay") else emptyList())
+        Column(Modifier.selectableGroup()) {
+            options.forEach { (value, label) ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .selectable(selected = e.optString("selection") == value, enabled = running, role = Role.RadioButton, onClick = {
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { app.core.setExit(value) }
+                                    error = null
+                                } catch (x: Exception) {
+                                    error = x.message
+                                }
+                                onChange()
+                            }
+                        }),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = e.optString("selection") == value, onClick = null, enabled = running)
+                    Text(label, Modifier.padding(start = 8.dp))
+                }
+            }
+        }
+        if (e.optBoolean("blockLocalNetwork")) {
+            Text("The local network is blocked.", style = MaterialTheme.typography.bodySmall)
+        }
+        if (!running) Text("Connect to change the exit node.", style = MaterialTheme.typography.bodySmall)
+        error?.let { ErrorText(it) }
+    }
+}

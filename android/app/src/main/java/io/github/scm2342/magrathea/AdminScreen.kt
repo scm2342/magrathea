@@ -12,7 +12,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -44,10 +50,11 @@ import org.json.JSONObject
  * The admin functions of the app (release 0.17, plan 29, question 134): the devices that wait for an approval, the
  * proposed change sets, and "add device". Each change shows the review of the server node first; the confirmation
  * needs the password and the TOTP code when the risk class needs a step-up. The policy stays in the web GUI, the
- * TUI and the CLI.
+ * TUI and the CLI. The Admin tab shows it for the roles owner, admin and approver; addOnly: only "add a device"
+ * (Settings, for the other users).
  */
 @Composable
-fun AdminScreen(app: MagratheaApp, onBack: () -> Unit) {
+fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     var devices by remember { mutableStateOf<JSONObject?>(null) }
     var proposals by remember { mutableStateOf<JSONObject?>(null) }
@@ -58,7 +65,18 @@ fun AdminScreen(app: MagratheaApp, onBack: () -> Unit) {
     var reload by remember { mutableStateOf(0) }
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
+    var part by rememberSaveable { mutableStateOf("devices") }
+    BackHandler(enabled = review != null || result != null) {
+        review = null
+        password = ""
+        code = ""
+        if (result != null) {
+            result = null
+            reload++
+        }
+    }
     LaunchedEffect(reload) {
+        if (addOnly) return@LaunchedEffect
         withContext(Dispatchers.IO) {
             try {
                 devices = JSONObject(app.core.devices())
@@ -83,9 +101,8 @@ fun AdminScreen(app: MagratheaApp, onBack: () -> Unit) {
         }
     }
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Administration", style = MaterialTheme.typography.headlineSmall)
-        OutlinedButton(onClick = onBack) { Text("Back") }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        ScreenHeader(if (addOnly) "Add a device" else "Admin", onBack)
+        error?.let { ErrorText(it) }
         result?.let { r ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -104,17 +121,18 @@ fun AdminScreen(app: MagratheaApp, onBack: () -> Unit) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(rv.optString("title"), style = MaterialTheme.typography.titleMedium)
-                    Text("Risk ${rv.optString("risk")}")
+                    RiskTag(rv.optString("risk"))
+                    Text("The review of the server node:", style = MaterialTheme.typography.labelMedium)
                     rv.optString("note").takeIf { it.isNotEmpty() }?.let { Text(it) }
                     rv.list("lines").forEach { Text(it.trim(), style = MaterialTheme.typography.bodySmall) }
                     val stepUp = rv.optBoolean("step_up")
                     if (stepUp) {
-                        Text("A step-up: your password and the TOTP code.")
+                        StatusLine(Icons.Person, "A step-up: confirm it is you with your password and the TOTP code.")
                         OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") },
                             visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                         OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("TOTP code") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = !busy && (!stepUp || (password.isNotEmpty() && code.isNotEmpty())), onClick = {
@@ -123,7 +141,10 @@ fun AdminScreen(app: MagratheaApp, onBack: () -> Unit) {
                             password = ""
                             code = ""
                             run({ app.core.confirm(if (stepUp) p else "", if (stepUp) c else "") }) { result = it; review = null }
-                        }) { Text("Confirm") }
+                        }, colors = if (rv.optString("risk") in listOf("high", "critical")) {
+                            ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError)
+                        } else ButtonDefaults.buttonColors()) { Text("Confirm") }
                         OutlinedButton(onClick = { review = null; password = ""; code = "" }) { Text("Cancel") }
                     }
                 }
@@ -134,7 +155,22 @@ fun AdminScreen(app: MagratheaApp, onBack: () -> Unit) {
             Text("A single-use token for one new device of yours, valid 24 hours, as a QR code.")
             Button(enabled = !busy, onClick = { run({ app.core.reviewAddDevice() }) { review = it } }) { Text("Add a device …") }
         }
-        Section("Devices that wait") {
+        if (addOnly) return@Column
+        val waiting = devices?.optJSONArray("devices")?.let { a ->
+            List(a.length()) { a.getJSONObject(it) }.count { d ->
+                d.optString("state") == "pending" || d.optString("state") == "quarantined" || d.optBoolean("restricted")
+            }
+        } ?: 0
+        val open = proposals?.optJSONArray("proposals")?.let { a -> List(a.length()) { a.getJSONObject(it) }.count { it.optBoolean("waits") } } ?: 0
+        // The two lists of the tab: a segmented button with the number of the items that wait.
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf("devices" to "Devices $waiting", "changes" to "Changes $open").forEachIndexed { i, (k, label) ->
+                SegmentedButton(selected = part == k, onClick = { part = k }, shape = SegmentedButtonDefaults.itemShape(i, 2)) {
+                    Text(label)
+                }
+            }
+        }
+        if (part == "devices") Section("Devices that wait") {
             val list = devices?.optJSONArray("devices")
             var shown = 0
             for (i in 0 until (list?.length() ?: 0)) {
@@ -147,7 +183,9 @@ fun AdminScreen(app: MagratheaApp, onBack: () -> Unit) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("${d.optString("name")} (${if (restricted) "auto-restricted" else state}), owner ${d.optString("owner")}")
                         d.optString("verification_code").takeIf { it.isNotEmpty() }?.let {
-                            Text("Verification code: $it", fontFamily = FontFamily.Monospace)
+                            CodeText("Verification code", it)
+                            Text("Compare it with the code on the new device. Approve only if they are the same.",
+                                style = MaterialTheme.typography.bodySmall)
                         }
                         d.optString("presence").takeIf { it.isNotEmpty() }?.let { Text(it) } // release 0.19
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -165,7 +203,7 @@ fun AdminScreen(app: MagratheaApp, onBack: () -> Unit) {
             }
             if (shown == 0) Text("No device waits for an approval.")
         }
-        Section("Proposed change sets") {
+        if (part == "changes") Section("Proposed change sets") {
             val list = proposals?.optJSONArray("proposals")
             if ((list?.length() ?: 0) == 0) Text("No change set waits.")
             for (i in 0 until (list?.length() ?: 0)) {
@@ -173,7 +211,8 @@ fun AdminScreen(app: MagratheaApp, onBack: () -> Unit) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("${p.optString("id")} by ${p.optString("author")}" +
-                            p.optString("origin").let { if (it.isEmpty()) "" else " ($it)" } + ", risk ${p.optString("risk")}")
+                            p.optString("origin").let { if (it.isEmpty()) "" else " ($it)" })
+                        RiskTag(p.optString("risk"))
                         p.list("operations").forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                         p.list("lines").forEach { Text(it.trim(), style = MaterialTheme.typography.bodySmall) }
                         if (p.optBoolean("waits")) {

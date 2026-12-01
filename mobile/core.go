@@ -202,13 +202,18 @@ func (c *Core) Stop() {
 	c.neb.stop()
 }
 
-// Status returns the status of the device (JSON of magrathea.local.v1.GetStatusResponse), and the VPN.
+// Status returns the status of the device (JSON of magrathea.local.v1.GetStatusResponse), and the VPN. The app
+// reads the tunnels with their path (direct, relay or none) and the names of the relays (plan 34): the Network tab.
 func (c *Core) Status() (string, error) {
 	a, err := c.agent()
 	if err != nil {
 		return "", err
 	}
-	b, err := protojson.Marshal(a.Status())
+	return statusJSON(a.Status())
+}
+
+func statusJSON(st *localv1.GetStatusResponse) (string, error) {
+	b, err := protojson.Marshal(st)
 	return string(b), err
 }
 

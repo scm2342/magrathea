@@ -17,33 +17,57 @@ Android 13 (API 33) or later, and all server nodes on release 0.10 or later.
 
 1. Get an invitation: on another device of yours, in the TUI ("This device", key `a`) or the GUI ("Add a
    device"); or from your admin (`magrathea admin token create -user alice -out phone.mgjoin`).
-2. In the app: "Scan QR code", "Open join file" (for example from a share of the file), or paste the `MGJ1:` text.
-   Compare the network fingerprint with the one of the administrator, then "Join". The app shows the verification
-   code; with the approval mode `approval`, an admin compares it and approves.
-3. "Connect": Android asks for the VPN permission once. The phone then has the overlay addresses, the routes of
-   its policy and the names of the zone.
+2. In the app (three steps): "Scan QR code", "Open join file" (for example from a share of the file), or paste
+   the `MGJ1:` text. Compare the network fingerprint with the one of the administrator (the checkbox is a reminder,
+   not a lock), then "Join". The app shows the verification code; with the approval mode `approval`, an admin
+   compares it and approves.
+3. "Continue", then "Connect" on the tab "Home": Android asks for the VPN permission once. The phone then has the
+   overlay addresses, the routes of its policy and the names of the zone.
+
+## The screens
+
+The app has a bar with tabs at the bottom (release 0.26):
+
+- **Home**: the status card with the connection switch: "Connected", "Connecting" or "Not connected", the number
+  of peers with a direct path and through a relay ("3 direct", "via n1: 1"), and the exit node in use. Below it:
+  the hints (update necessary, kill switch), the exit node, and the buttons "Connect" or "Disconnect".
+- **Network**: the peers of this device (the tunnels), each with its path: "direct", "via n1" (through the relay
+  `n1`) or "no path yet". The filters "All", "Direct" and "Relay". A tap on a peer shows its path card (for
+  example `pixel → n1 → nas`). Below: the addresses of this device, the DNS and the certificates.
+- **Admin**: only for a user with the role `owner`, `admin` or `approver` (the server nodes check the roles of each
+  change; the tab is not a control). Refer to "Admin" below.
+- **Settings**: the account, the debug mode, "Add a device" (for a user without the Admin tab), the network
+  settings, and the versions of the app and the core.
+
+The app uses the colors of the wallpaper (Android 12 and later; else a teal scheme), light or dark as the system.
+Each status has an icon and a text, not only a color. Each control has a touch area of 48dp or more; TalkBack reads
+the status card as one switch ("VPN", "Connected"), each peer as one item with its path, and the verification code
+and the fingerprint character by character.
 
 ## Use
 
 - **Always-on VPN and kill switch**: in the settings of Android, "VPN", Magrathea: "Always-on VPN" starts the app
   after a reboot; "Block connections without VPN" is the kill switch. The app can not turn them on itself; when
-  the network needs a kill switch, "This device" shows a hint.
-- **Exit node**: "This device" lists the exit nodes of the offer; the choice is the same as `magrathea exit`.
+  the network needs a kill switch, the tab "Home" shows a hint.
+- **Exit node**: the tab "Home" lists the exit nodes of the offer; the choice is the same as `magrathea exit`.
   With the full tunnel, the local network stays local unless the setting `exit.local_network` is `block`.
-- **Settings**: the same settings as `magrathea settings` (simple, and advanced after a warning).
-- **Debug mode** (release 0.17): "This device", "Debug mode": turn it on for 1, 4 or 24 hours with the scopes (and
-  the queries of MCP sessions, if you want), or off. It needs the connection. The section shows the newest queries.
+- **Network settings** (the tab "Settings"): the same settings as `magrathea settings` (simple, and advanced
+  after a warning).
+- **Debug mode** (release 0.17): the tab "Settings", "Debug mode": turn it on for 1, 4 or 24 hours with the scopes
+  (and the queries of MCP sessions, if you want), or off. It needs the connection. The screen shows the newest
+  queries.
   The same as `magrathea debug` (refer to [The debug mode](../admin/debug.md)).
-- **Update necessary**: when the app is too old for the network, "This device" shows a card with the date. Install
+- **Update necessary**: when the app is too old for the network, the tab "Home" shows a card with the date. Install
   the new release of the app before that date, else the phone gets no new certificate after it (refer to
   [Daily use](daily-use.md#the-status-of-your-device)).
-- **Account**: the first credentials of the user (password and TOTP, and the recovery codes), the login, the
-  logout. The phone needs a login for the credentials and the admin functions.
-- **Admin** (release 0.17): "Add a device" makes a token for one new device of yours, valid 24 hours, and shows its
-  QR code; "Devices that wait" approves (or promotes an auto-restricted device) or rejects a device, with its
-  verification code; "Proposed change sets" approves or rejects a proposal. Each change shows the review of the
-  server node first; risk medium and higher needs your password and the TOTP code (a step-up). The other admin
-  functions (for example the policy) are in the web GUI, the TUI and the CLI.
+- **Account** (the tab "Settings"): the first credentials of the user (password and TOTP, and the recovery
+  codes), the login, the logout. The phone needs a login for the credentials and the admin functions.
+- **Admin** (release 0.17; the tab "Admin"): "Add a device" makes a token for one new device of yours, valid 24
+  hours, and shows its QR code (a user without the Admin tab finds it in the tab "Settings"). "Devices" lists the
+  devices that wait: approve (or promote an auto-restricted device) or reject a device, with its verification code.
+  "Changes" lists the proposed change sets with their risk: approve or reject a proposal. Each change shows the
+  review of the server node first; risk medium and higher needs your password and the TOTP code (a step-up). The
+  other admin functions (for example the policy) are in the web GUI, the TUI and the CLI.
 
 ## How it works
 
@@ -57,8 +81,9 @@ Android 13 (API 33) or later, and all server nodes on release 0.10 or later.
 
 ## Tested
 
-The emulator test `android-emulator` covers the join, the tunnel, the operational certificate and a name of the
-zone. The Go tests cover the key rotation with a P-256 key, and the Keystore keys, the DNS, the settings and the
+The emulator test `android-emulator` covers the join, the tunnel, the operational certificate, a name of the
+zone, and the tabs: "Connected" on Home, the peer `n1` with the path "direct" on Network, the Admin tab for the
+owner (its output has a screenshot of each tab). The Go tests cover the key rotation with a P-256 key, and the Keystore keys, the DNS, the settings and the
 account of the core against a server node, the debug mode of the core (on, off, the MCP consent), and the admin
 functions of the core ("add device" with its review, the lists). The scan of a QR code, the renewal, the account,
-the settings, the debug mode and the admin screen in the app on a phone are not tested yet.
+the settings, the debug mode, the admin screen and the tabs in the app on a phone are not tested yet.

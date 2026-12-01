@@ -40,7 +40,7 @@ import java.util.Date
 
 /** The user of this device (plans/13): the first credentials, the login (password and TOTP), the logout. */
 @Composable
-fun AccountScreen(app: MagratheaApp, onBack: () -> Unit) {
+fun AccountScreen(app: MagratheaApp, onChange: () -> Unit = {}, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var who by remember { mutableStateOf<JSONObject?>(null) }
@@ -65,6 +65,7 @@ fun AccountScreen(app: MagratheaApp, onBack: () -> Unit) {
             }
             busy = false
             reload++
+            onChange()
         }
     }
     LaunchedEffect(reload) {
@@ -75,9 +76,8 @@ fun AccountScreen(app: MagratheaApp, onBack: () -> Unit) {
         }
     }
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Account", style = MaterialTheme.typography.headlineSmall)
-        OutlinedButton(onClick = onBack) { Text("Back") }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        ScreenHeader("Account", onBack)
+        error?.let { ErrorText(it) }
         if (codes.isNotEmpty()) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
