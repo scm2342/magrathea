@@ -325,6 +325,13 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   Topology as SVG of the server, `admin topology`, `admin path`, MCP `get_topology`) and level 3 (the live paths of
   the nodes and, with the setting, of the devices; `admin paths`, MCP `get_paths`; ADR-0056 accepted).
 
+## Releases 0.25.1 and 0.25.2 – Security fixes (patch releases on the branch `release-0.25`)
+- 0.25.1: the security review of the live paths (known hosts, a limit of the rows, the switch of the reports in the
+  configuration of the devices; the gate `check/fixes-0.25.1`).
+- 0.25.2: the backlog of plan 30 (S-10, S-12, S-13, S-19 to S-21; ADR-0058: the credential nodes in the manifest, the
+  gate `op/73`), and two bug reports of 2026-12-01: a change set on a device of another owner fails at the review
+  with the reason; the upgrade test is from v0.25.1, and its rotation is a step of the release.
+
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed
   until the purchase.

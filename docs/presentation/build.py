@@ -1522,6 +1522,23 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'VM test relay (via n1, the reports)',
 ], size=13)
 
+s = new_slide('Security fixes: releases 0.25.1 and 0.25.2', 'plan 30, ADR-0058')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Releases 0.25.1 and 0.25.2'], [
+    ['0.25.1 paths', 'known hosts; a row limit; the switch in the config'],
+    ['0.25.2 edge', 'only the credential nodes in the manifest (S-10)'],
+    ['0.25.2 join', 'the join text from stdin, not in ps (S-19)'],
+    ['0.25.2 OIDC', 'HTTPS endpoints; -oidc-public-only (S-20)'],
+    ['0.25.2 more', 'SCIM pages in SQL; Android 64 KiB; gosec in lint'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!After the update',
+    'magrathea admin node credential-roles (one time)',
+    '!Also',
+    'A change from a foreign device fails at once, with the reason',
+    '!Tested',
+    'check; the upgrade test from v0.25.1',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1548,7 +1565,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24 ✓. 0.15 ✓ migration; 0.19 ✓ presence; 0.25 ✓ topology.",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.25.2 ✓. 0.19 ✓ presence; 0.25 ✓ topology.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -1612,6 +1629,7 @@ rows = [
     ["0055", "Identity rules with CEL", "Accepted"],
     ["0056", "Live paths: reports off by default", "Accepted"],
     ["0057", "Signer without legacy mode; OIDC roles wait", "Accepted"],
+    ["0058", "The credential nodes in the manifest", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1635,7 +1653,7 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Ideas",
     "26 ideas in ideas/ (ADR-0031)",
     "!Phases 5 to 7, security, topology",
-    "All answered (124–129, 131–233); ADR-0043 to 0057: plans 28–34.",
+    "All answered (124–129, 131–233); ADR-0043 to 0058: plans 28–34.",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
@@ -1654,7 +1672,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, security fixes", "releases 0.2 to 0.25"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, security fixes", "releases 0.2 to 0.25.2"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1663,14 +1681,14 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.10: the Android app; 0.11, 0.12, 0.16, 0.17: the web GUI, passkeys, all admin functions, debug mode",
     "0.13, 0.14, 0.17.1, 0.18, 0.20: security fixes and hardening; 0.14: backup; 0.15: migration",
     "0.19: presence; 0.21–0.23: OIDC, the edge, SCIM; 0.23.1, 0.24: the fixes of two assessments",
-    "0.25: the topology view (the paths of a device, the page Topology, the live paths)",
+    "0.25: the topology view; 0.25.1, 0.25.2: security fixes (the backlog of plan 30 is done)",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=12)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
     "Phase 8: other platforms (macOS first; then Windows, FreeBSD, OpenBSD, NetBSD).",
     "Exit tests of the phases on real networks and phones; records in plan 14.",
-    "Backlog of plan 30: S-10, S-12, S-13, S-19 to S-21.",
+    "0.26: the new designs of the web GUI, the TUI and the app (branch design-0.26).",
     "!Limits now",
     "Linux and Android only; no independent security audit",
     "No public upload of releases before the move to GitHub",
