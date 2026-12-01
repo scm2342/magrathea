@@ -141,7 +141,9 @@ func (m *metrics) instrument(next http.Handler) http.Handler {
 type stateCollector struct{ s *Server }
 
 var (
-	devicesDesc   = prometheus.NewDesc("magrathea_devices", "Devices by state.", []string{"state"}, nil)
+	devicesDesc = prometheus.NewDesc("magrathea_devices", "Devices by state.", []string{"state"}, nil)
+	idleDesc    = prometheus.NewDesc("magrathea_device_idle", "Active devices that get no certificate until a "+
+		"confirmation (release 0.28: idle, or the confirmation is due), by kind (user or service).", []string{"kind"}, nil)
 	revisionDesc  = prometheus.NewDesc("magrathea_revision", "Number of the newest revision.", nil, nil)
 	caExpiryDesc  = prometheus.NewDesc("magrathea_ca_expiry_seconds", "Seconds until the newest CA of this node expires (ADR-0047: the next CA during a rotation).", nil, nil)
 	caWaitingDesc = prometheus.NewDesc("magrathea_ca_rotations_waiting",
@@ -170,6 +172,7 @@ var (
 
 func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- devicesDesc
+	ch <- idleDesc
 	ch <- revisionDesc
 	ch <- caExpiryDesc
 	ch <- caWaitingDesc
@@ -203,6 +206,7 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 		ch <- prometheus.MustNewConstMetric(localRevDesc, prometheus.GaugeValue, float64(len(open)))
 	}
 	s.collectFleet(ctx, ch)
+	s.collectIdle(ctx, ch)
 	s.collectDeviceFeatures(ctx, ch)
 	var anomalies float64
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM issue_anomalies WHERE resolved_index IS NULL`).Scan(&anomalies); err == nil {

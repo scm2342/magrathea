@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/statemodel"
@@ -74,4 +76,29 @@ func (s *Server) deviceIdle(ctx context.Context, dev *apiv1.Device) error {
 		dev.OwnConfirmMs = confirm.Int64
 	}
 	return nil
+}
+
+// collectIdle is the metric magrathea_device_idle (release 0.28, plan 35): the active devices whose renewal the node
+// refuses now, by kind; an alert for the idle service devices.
+func (s *Server) collectIdle(ctx context.Context, ch chan<- prometheus.Metric) {
+	ids, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE state = 'active'`)
+	if err != nil {
+		return
+	}
+	n := map[string]float64{"user": 0, "service": 0}
+	now := s.cfg.Now()
+	for _, id := range ids {
+		d, err := statemodel.DeviceIdle(ctx, s.cfg.State, id)
+		if err != nil || d.Refusal(now) == "" {
+			continue
+		}
+		if d.UserDevice {
+			n["user"]++
+		} else {
+			n["service"]++
+		}
+	}
+	for kind, v := range n {
+		ch <- prometheus.MustNewConstMetric(idleDesc, prometheus.GaugeValue, v, kind)
+	}
 }

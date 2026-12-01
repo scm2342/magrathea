@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/telemetry"
 )
 
 // TestIdleRenewal (release 0.28, plan 35, ADR-0059): after the gate, the renewal gives the times of the limits; after
@@ -44,6 +45,10 @@ func TestIdleRenewal(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "idle: no renewal") ||
 		!strings.Contains(err.Error(), "the owner must log in on this device") {
 		t.Fatalf("the renewal of an idle device: %v", err)
+	}
+	// The metric of the idle devices (release 0.28).
+	if text, err := telemetry.Text(e.reg); err != nil || !strings.Contains(text, `magrathea_device_idle{kind="user"} 1`) {
+		t.Errorf("the metric of the idle devices: %v\n%s", err, text)
 	}
 	// The audit log goes to the state in batches; the local log of the node has the refusal at once.
 	var n int
