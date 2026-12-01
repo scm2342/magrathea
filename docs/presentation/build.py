@@ -1565,7 +1565,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1 ✓; 0.26 the backlog. 0.19 ✓ presence; 0.25 ✓ topology.",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26 ✓. 0.19 ✓ presence; 0.25 ✓ topology.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -1672,7 +1672,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, security fixes", "releases 0.2 to 0.25.1"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, security fixes", "releases 0.2 to 0.26"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1681,14 +1681,13 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.10: the Android app; 0.11, 0.12, 0.16, 0.17: the web GUI, passkeys, all admin functions, debug mode",
     "0.13, 0.14, 0.17.1, 0.18, 0.20: security fixes and hardening; 0.14: backup; 0.15: migration",
     "0.19: presence; 0.21–0.23: OIDC, the edge, SCIM; 0.23.1, 0.24: the fixes of two assessments",
-    "0.25: the topology view; 0.25.1: security fixes; 0.26 (main): the backlog of plan 30",
+    "0.25: the topology view; 0.25.1: security fixes; 0.26: the backlog of plan 30, new designs",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=12)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
     "Phase 8: other platforms (macOS first; then Windows, FreeBSD, OpenBSD, NetBSD).",
     "Exit tests of the phases on real networks and phones; records in plan 14.",
-    "Release 0.26: the new designs of the web GUI, the TUI and the app.",
     "!Limits now",
     "Linux and Android only; no independent security audit",
     "No public upload of releases before the move to GitHub",

@@ -28,8 +28,8 @@ access requests, OIDC through the edge, back-channel logout, the TLS mode acme, 
 0.23 (SCIM 2.0 through the edge with the mass brake; plan 32; the end of Phase 7); the security releases 0.23.1
 (the patch release on the branch `release-0.23`) and 0.24 (the signer without a legacy mode, ADR-0057), the fixes of
 the assessments of 2026-12-01 (plan 30); release 0.25 (the topology view: the paths of a device, the intended
-topology and the live paths; plan 34, ADR-0056); the security release 0.25.1; on `main` for 0.26: the backlog of plan 30
-(ADR-0058) and the new designs of the frontends** (Linux: CLI, TUI, web GUI and
+topology and the live paths; plan 34, ADR-0056); the security release 0.25.1; release 0.26 (the backlog of plan 30,
+ADR-0058, and the new designs of the frontends)** (Linux: CLI, TUI, web GUI and
 MCP; Android: the app in `android/` with the Go core in `mobile/`). The exit tests of Phases 1 to 6 run on a real
 network and on phones.
 Next: Phase 8 (other platforms). The parts of Phase 7 that moved out are IDEA-0022 to

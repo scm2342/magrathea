@@ -338,6 +338,7 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   for the web GUI, the TUI and the Android app. The recommended options are implemented: the web GUI option B on the
   visual system of option A, the TUI option A, the Android option B on the theme of option A. The owner accepted
   them (2026-12-01); the branch `design-0.26` is merged into `main`.
+- Done (2026-12-01): released v0.26.0 (27426ad). The upgrade test is from v0.26.0; `VERSION` is 0.27.0.
 
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed

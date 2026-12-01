@@ -56,15 +56,13 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Next release.** Release 0.26 (on `main`) has the last security backlog of
+- **Release.** The current release is 0.26.0. It has the last security backlog of
   [plan 30](plans/30-security-fixes.md) (the edge trusts only the credential nodes that the voters signed, ADR-0058;
-  after the update of all nodes, run `magrathea admin node credential-roles` one time) and new designs of the
-  frontends: the web GUI with a
-  grouped navigation, a header with the waiting work and a dashboard; the TUI with a header bar, counters, one table
-  style and a review in sections; the Android app with a Material 3 theme and the tabs Home, Network, Admin and
-  Settings (refer to `designs/` on the branch `design-proposals` for the options).
-- **Release.** The current release is 0.25.1 (the fixes of a security review of the live paths). Release 0.25
-  is the topology view ([plan 34](plans/34-topology.md)). `magrathea status
+  after the update of all nodes from 0.25, run `magrathea admin node credential-roles` one time) and new designs
+  of the frontends: the web GUI with a grouped navigation, a header with the waiting work and a dashboard; the TUI
+  with a header bar, counters, one table style and a review in sections; the Android app with a Material 3 theme
+  and the tabs Home, Network, Admin and Settings. Release 0.25.1 has the fixes of a security review of the live
+  paths. Release 0.25 is the topology view ([plan 34](plans/34-topology.md)). `magrathea status
   -peers` shows for each tunnel of a device whether it is direct or goes through a relay; the web GUI has the page
   "Topology" (the server nodes, the groups, the gateways and the exit nodes, the path between two hosts by the
   policy, and the live paths); the CLI has `admin topology`, `admin path` and `admin paths`, and MCP the tools
