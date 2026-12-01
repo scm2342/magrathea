@@ -55,3 +55,24 @@ func TestSignerStateAndOneVoter(t *testing.T) {
 		t.Errorf("a warning after the repair: %q", w)
 	}
 }
+
+// TestLongVerificationCode (S-17): after the gate of release 0.24, the verification code has 8 digits; before it, 6.
+func TestLongVerificationCode(t *testing.T) {
+	e := newEnv(t, 300*time.Millisecond)
+	owner := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, owner.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	short := e.enroll(e.makeUserToken(owner, user, "approval"), "phone")
+	if c := short.resp.GetVerificationCode(); len(c) != 7 {
+		t.Errorf("before the gate: %q", c)
+	}
+	if err := e.srv.ReportVersion(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	long := e.enroll(e.makeUserToken(owner, user, "approval"), "tablet")
+	if c := long.resp.GetVerificationCode(); len(c) != 9 || c[4] != '-' {
+		t.Errorf("after the gate: %q", c)
+	}
+}

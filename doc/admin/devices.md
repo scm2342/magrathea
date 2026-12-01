@@ -68,6 +68,10 @@ magrathea admin device approve db
   unmanaged devices.
 - Compare the verification code with the code that the device showed. Then `device approve db`: `db` becomes
   `active` and gets its certificate with its groups.
+- The verification code has 8 characters (`XXXX-XXXX`, 40 bits) when all server nodes have release 0.24, before 6
+  (`XXX-XXX`). An attacker can search keys for a code that is equal to the code of another waiting device: the review
+  of an approval warns when two waiting devices or access requests have the same code (release 0.24). Then compare
+  the name and the time of the request too.
 - A pending or quarantined device that nobody approves is revoked after the pending expiry (default 30 days;
   `device settings -pending-expiry`, from release 0.17).
 

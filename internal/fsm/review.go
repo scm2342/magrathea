@@ -98,6 +98,10 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 	if err != nil {
 		return nil, nil, false, err
 	}
+	codes, err := c.codeWarnings(ctx, ops) // S-17: before the operations
+	if err != nil {
+		return nil, nil, false, err
+	}
 	// The undo operations (rollback, plans/11): the inverse of each operation from the state before it.
 	var undo []*raftv1.Operation
 	reversible := true
@@ -139,6 +143,7 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 		return nil, nil, false, err
 	}
 	warnings = append(warnings, sw...)
+	warnings = append(warnings, codes...)
 	warnings = append(warnings, unmanagedWarnings(ops)...)
 	lost, err := unmanagedGroupLoss(ctx, c.tx, before.model, after.model)
 	if err != nil {

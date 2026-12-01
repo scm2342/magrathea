@@ -498,7 +498,7 @@ points of M-7 (with the user), the pinned vulnerability database of L-6 (accepte
   from a fingerprint that the admin gives (as at `server join`); the status shows a signer that refuses.
 - [x] S-09 (M-3, more): `TLSLeaf` accepts only a window that starts near the time of the signer and has the
   lifetime of a TLS leaf.
-- [ ] S-17 (M-6, medium; in the view of the agent low): the verification code has 30 bits, and a search of keys
+- [x] S-17 (M-6, medium; in the view of the agent low): the verification code has 30 bits, and a search of keys
   finds an equal code. Fix: 8 digits (40 bits, `XXXX-XXXX`; default by the agent) behind the feature gate, in all
   frontends; a warning when two waiting devices or requests have the same code.
 - [x] S-18 (M-4): `magrathea status` and `admin node list` show when the entitlements have no effect (one voter).

@@ -216,7 +216,7 @@ func (s *Server) completeOidcEnroll(ctx context.Context, req *connect.Request[ap
 	}
 	actor = o.UserId
 	s.audit(ctx, actor, auditDeviceEnrolled, devID, map[string]any{"name": body.GetDeviceName(), "source": req.Peer().Addr,
-		"verification_code": VerificationCode(body.GetNebulaPubkey(), body.GetSigningPubkey()), "idp": idp.name,
+		"verification_code": s.verificationCode(ctx, body.GetNebulaPubkey(), body.GetSigningPubkey()), "idp": idp.name,
 		"new_user": o.NewUser, "mode": o.Mode, "queued": queued})
 	r, err := s.enrolled(ctx, n, devID, body)
 	if err != nil {

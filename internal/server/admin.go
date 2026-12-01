@@ -104,7 +104,7 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 			return nil, err
 		}
 		dev := &apiv1.Device{Id: d.id, Name: d.name, Owner: owner, State: st, Ip4: d.ip4.String(), Ip6: d.ip6.String(),
-			VerificationCode: VerificationCode(d.nebulaPub, signing)}
+			VerificationCode: a.s.verificationCode(ctx, d.nebulaPub, signing)}
 		if d.state == "active" {
 			dev.Groups = d.groups
 		}

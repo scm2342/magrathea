@@ -58,7 +58,7 @@ func (e *enrollService) RequestAccess(ctx context.Context, req *connect.Request[
 			s.log.Info("access request refused", "device", body.GetDeviceName(), "error", err)
 			return err
 		}
-		code := VerificationCode(body.GetNebulaPubkey(), body.GetSigningPubkey())
+		code := e.s.verificationCode(ctx, body.GetNebulaPubkey(), body.GetSigningPubkey())
 		s.audit(ctx, "source:"+sourceKey(req.Peer().Addr), auditAccessRequested, id, map[string]any{
 			"name": body.GetDeviceName(), "claimed_name": req.Msg.GetClaimedName(), "claimed_email": req.Msg.GetClaimedEmail(),
 			"verification_code": code})
@@ -159,7 +159,7 @@ func (a *adminService) ListAccessRequests(ctx context.Context, _ *connect.Reques
 			&r.ExpiresMs, &denied, &device); err != nil {
 			return nil, err
 		}
-		r.VerificationCode = VerificationCode(nebula, signing)
+		r.VerificationCode = a.s.verificationCode(ctx, nebula, signing)
 		b := &apiv1.EnrollBody{}
 		if proto.Unmarshal(body, b) == nil {
 			r.Platform = b.GetPlatform()

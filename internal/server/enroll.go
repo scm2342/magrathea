@@ -15,6 +15,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
@@ -176,7 +177,7 @@ func (e *enrollService) enroll(ctx context.Context, req *connect.Request[apiv1.E
 		return nil, err
 	}
 	s.audit(ctx, tokenID, auditDeviceEnrolled, id, map[string]any{"name": body.GetDeviceName(), "source": req.Peer().Addr,
-		"verification_code": VerificationCode(body.GetNebulaPubkey(), body.GetSigningPubkey()), "queued": queued})
+		"verification_code": e.s.verificationCode(ctx, body.GetNebulaPubkey(), body.GetSigningPubkey()), "queued": queued})
 
 	return s.enrolled(ctx, n, id, body)
 }
@@ -238,7 +239,7 @@ func (s *Server) enrolled(ctx context.Context, n *networkInfo, id string, body *
 	}
 	s.log.Info("device enrolled", "device", id, "name", d.name, "state", d.state)
 	return connect.NewResponse(&apiv1.EnrollResponse{
-		DeviceId: id, State: stateOf[d.state], VerificationCode: VerificationCode(body.GetNebulaPubkey(), body.GetSigningPubkey()),
+		DeviceId: id, State: stateOf[d.state], VerificationCode: s.verificationCode(ctx, body.GetNebulaPubkey(), body.GetSigningPubkey()),
 		Certs: certs, Manifests: manifests, Config: snap.bundles[id],
 	}), nil
 }
@@ -267,7 +268,7 @@ func (e *enrollService) GetEnrollmentStatus(ctx context.Context, req *connect.Re
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT signing_pubkey FROM devices WHERE id = ?`, d.id).Scan(&signing); err != nil {
 		return nil, err
 	}
-	resp.VerificationCode = VerificationCode(d.nebulaPub, signing)
+	resp.VerificationCode = e.s.verificationCode(ctx, d.nebulaPub, signing)
 	if d.state == "active" {
 		if resp.Certs, err = s.issue(ctx, n, d, false, true); err != nil {
 			return nil, err
@@ -290,22 +291,16 @@ func (e *enrollService) GetNetworkManifests(ctx context.Context, req *connect.Re
 	return connect.NewResponse(&apiv1.GetNetworkManifestsResponse{Manifests: m}), nil
 }
 
-// VerificationCode is the code that the device and the approver compare (plans/03): 6 Crockford base32 digits of
-// SHA-256(nebula key || signing key), as XXX-XXX.
+// VerificationCode is the short code (6 digits) that the device and the approver compare (plans/03); refer to
+// statemodel.VerificationCode.
 func VerificationCode(nebulaPub, signingPub []byte) string {
-	const digits = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-	sum := sha256.Sum256(append(append([]byte{}, nebulaPub...), signingPub...))
-	v := uint32(sum[0])<<22 | uint32(sum[1])<<14 | uint32(sum[2])<<6 | uint32(sum[3])>>2 // 30 bits
-	var out [7]byte
-	for i := 6; i >= 0; i-- {
-		if i == 3 {
-			out[i] = '-'
-			continue
-		}
-		out[i] = digits[v&31]
-		v >>= 5
-	}
-	return string(out[:])
+	return statemodel.VerificationCode(nebulaPub, signingPub, false)
+}
+
+// verificationCode is the code of the network: 8 digits after the gate of release 0.24 (S-17), else 6.
+func (s *Server) verificationCode(ctx context.Context, nebulaPub, signingPub []byte) string {
+	on, err := fsm.FeatureOn(ctx, s.cfg.State, fsm.FeatureFixes024)
+	return statemodel.VerificationCode(nebulaPub, signingPub, err == nil && on)
 }
 
 // manifests returns the signed manifests after version since.
