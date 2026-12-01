@@ -339,6 +339,11 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   visual system of option A, the TUI option A, the Android option B on the theme of option A. The owner accepted
   them (2026-12-01); the branch `design-0.26` is merged into `main`.
 
+## Release 0.26.1 – A fix of the Android app (a patch release on the branch `release-0.26`)
+- The app connects again after the operational certificate expired while the VPN was off: the core renews it (or
+  installs the bootstrap certificate) before Nebula starts (bug report of 2026-12-01; IDEA-0027 for the renewal in
+  the background).
+
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed
   until the purchase.
