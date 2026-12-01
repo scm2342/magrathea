@@ -56,7 +56,8 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Release.** The current release is 0.25: the topology view ([plan 34](plans/34-topology.md)). `magrathea status
+- **Release.** The current release is 0.25.1 (the fixes of a security review of the live paths: the limits of
+  the state, the switch of the reports in the configuration of the devices) and 0.25: the topology view ([plan 34](plans/34-topology.md)). `magrathea status
   -peers` shows for each tunnel of a device whether it is direct or goes through a relay; the web GUI has the page
   "Topology" (the server nodes, the groups, the gateways and the exit nodes, the path between two hosts by the
   policy, and the live paths); the CLI has `admin topology`, `admin path` and `admin paths`, and MCP the tools
