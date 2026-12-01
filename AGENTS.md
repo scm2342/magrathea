@@ -25,11 +25,12 @@ ADR-0052); release 0.19 (which devices are connected, the versions and the featu
 fuzz-long and a chaos test outside check; plan 30); Phase 7: release 0.21 (OIDC without the edge: IdPs, login and
 enrollment, identity rules in CEL, the liveness; plan 32); release 0.22 (the edge: the discovery by domain, the
 access requests, OIDC through the edge, back-channel logout, the TLS mode acme, the Helm chart; plan 32); release
-0.23 (SCIM 2.0 through the edge with the mass brake; plan 32; the end of Phase 7)** (Linux: CLI, TUI, web GUI and
+0.23 (SCIM 2.0 through the edge with the mass brake; plan 32; the end of Phase 7); the security releases 0.23.1
+(the patch release on the branch `release-0.23`) and 0.24 (the signer without a legacy mode, ADR-0057), the fixes of
+the assessments of 2026-12-01 (plan 30)** (Linux: CLI, TUI, web GUI and
 MCP; Android: the app in `android/` with the Go core in `mobile/`). The exit tests of Phases 1 to 6 run on a real
 network and on phones.
-Next: the fixes of the security assessment of 2026-12-01 (plan 30): the patch release 0.23.1, then the signer in
-0.24; release 0.25 the topology view (plan 34); then Phase 8. The parts of Phase 7 that moved out are IDEA-0022 to
+Next: release 0.25 the topology view (plan 34); then Phase 8. The parts of Phase 7 that moved out are IDEA-0022 to
 IDEA-0024.
 
 ## Layout

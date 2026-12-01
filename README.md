@@ -56,7 +56,13 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Release.** The current release is 0.23: SCIM 2.0 through the edge ([users](doc/admin/users.md#scim-release-023)):
+- **Release.** The current release is 0.24, with the patch release 0.23.1: the fixes of two security assessments of
+  2026-12-01 ([plan 30](plans/30-security-fixes.md)). 0.23.1 corrects the debug consent, SCIM (no session after a
+  deactivation, the order of a PATCH), back-channel logout with a key claim such as `oid`, the SCIM token in the relay
+  of the edge (update the edge first, [the edge](doc/admin/edge.md#the-update-to-release-0231)) and the queue of the
+  edge. 0.24 removes the legacy mode of the signer, gives the signer its own clock and the lifetimes that the voters
+  sign, makes the roles of a user wait on a new OIDC device until an approver confirms it (ADR-0057), and has a longer
+  verification code. Release 0.23 added SCIM 2.0 through the edge ([users](doc/admin/users.md#scim-release-023)):
   the IdP creates and deactivates the OIDC users and sends its groups; a brake holds mass deactivations for a human.
   Releases 0.21 and 0.22 added OIDC (identity providers, identity rules in CEL, the liveness) and the edge, the
   optional public component ([the edge](doc/admin/edge.md)): the discovery by domain (`magrathea join acme.org`),
@@ -91,6 +97,9 @@ Read these facts before you decide:
   lets the signer of a node issue only what a majority of the voters signed, and numbers its issue log, so that the
   cluster finds a certificate that is not in the log (refer to
   [Server nodes](doc/admin/server-nodes.md#entitlements-one-compromised-node-can-not-mint-certificates-release-018)).
+  The entitlements protect only with two or more voters: with one voter, that node is the majority (`admin node
+  list` warns from release 0.24). Two external AI-made assessments (2026-12-01, not an independent audit) found
+  more points; releases 0.23.1 and 0.24 fix the urgent ones, and plan 30 lists the rest.
   An attacker with root on a node still has the key of its CA. Report a vulnerability by email, not in a public
   issue: refer to [SECURITY.md](SECURITY.md).
 - **Nebula.** Magrathea embeds Nebula 1.12 with one patch (a firewall reload that removes a rule must also stop

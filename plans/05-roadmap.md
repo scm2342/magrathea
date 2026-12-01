@@ -313,6 +313,9 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - The second assessment (question 228): 0.23.1 also has the callback and the queue of the edge and HSTS (S-11, S-14,
   S-15); 0.24 also has the approval for an OIDC device of a user with a role (S-16), a longer verification code
   (S-17) and the status of the entitlements (S-18).
+- Done (2026-12-01): 0.23.1 (S-01 to S-07, S-11, S-14, S-15, S-22; the gate `check/fixes-0.23.1`) and 0.24 (S-08,
+  S-09, S-16 to S-18, ADR-0057; the gate `check/fixes-0.24`). Both are released together. The order of the update:
+  the edge first, then the server nodes (question 230). S-10, S-12, S-13 and S-19 to S-21 stay in the backlog.
 
 ## Release 0.25 – The topology view (before Phase 8)
 - This device (direct or through a relay), the intended topology as a graph in the web GUI with the path
