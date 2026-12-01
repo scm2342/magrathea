@@ -86,6 +86,25 @@ func verifySession(ctx context.Context, a *apply, s *signv1.Signed, userID, devi
 	if n != 0 {
 		return reject("the session is revoked")
 	}
+	// S-05 and S-02: a back-channel logout and a SCIM deactivation end the sessions before them, also in the state
+	// machine (as at the HTTP check of the node).
+	if fixed, err := fixes0231(ctx, a); err != nil {
+		return err
+	} else if fixed {
+		var after int64
+		if err := a.tx.QueryRowContext(ctx, `SELECT coalesce((SELECT sessions_after_ms FROM users WHERE id = ?), 0)`,
+			sess.GetUserId()).Scan(&after); err != nil {
+			return err
+		}
+		if sess.GetIssuedMs() < after {
+			return reject("the session is older than the last logout of the user at the IdP")
+		}
+		if ok, err := ScimActive(ctx, a.tx, sess.GetUserId()); err != nil {
+			return err
+		} else if !ok {
+			return reject("the IdP deactivated the user (SCIM)")
+		}
+	}
 	return nil
 }
 

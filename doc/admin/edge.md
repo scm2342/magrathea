@@ -159,6 +159,11 @@ magrathea admin edge detach https://join.acme.org/n/prod
   checks the logout token (the signature of the IdP of its issuer, the audience, the event, the time, the `jti` one
   time only). The sessions of the user (the admin functions, MCP) end; with the logout effect `devices` (the coupling
   `session`), the user lapses (`logout`) until a login. A token with only `sid` does nothing in this release.
+  The node finds the user by the claim `sub` of the logout token: by the key claim when the key claim is `sub`, else
+  by the `sub` that the node records at each login (release 0.23.1; before, a key claim such as `oid` found no user).
+  A user who did not log in after the update to 0.23.1 has no recorded `sub` yet. A token that names no user is
+  the audit event `logout.unmatched` (with a warning in the log). The state machine also refuses a session from
+  before the logout (release 0.23.1: for example in an approval or a debug query).
 
 ## The endpoints
 

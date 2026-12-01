@@ -28,7 +28,11 @@ type oidcEnv struct {
 	auth apiv1connect.AuthServiceClient
 }
 
-func newOidcEnv(t *testing.T) *oidcEnv {
+func newOidcEnv(t *testing.T) *oidcEnv { t.Helper(); return newOidcEnvKey(t, "sub") }
+
+// newOidcEnvKey is newOidcEnv with another key claim (the fake IdP sends it with the value oid-dana) and two
+// clients (browser mg, web mg-web).
+func newOidcEnvKey(t *testing.T, keyClaim string) *oidcEnv {
 	t.Helper()
 	e := newEnv(t, 300*time.Millisecond)
 	owner := e.enroll(e.net.OwnerToken, "laptop")
@@ -48,9 +52,12 @@ func newOidcEnv(t *testing.T) *oidcEnv {
 	idp := mustID(ids.Idp)
 	token := "mgscim_test-token"
 	sum := sha256.Sum256([]byte(token))
-	if res := e.changeSet(owner, op(&raftv1.PutIdp{Id: idp, Name: "corp", Issuer: ip.Issuer, InsecureHttp: true, KeyClaim: "sub",
+	if keyClaim != "sub" {
+		ip.Claims = map[string]any{keyClaim: "oid-dana"}
+	}
+	if res := e.changeSet(owner, op(&raftv1.PutIdp{Id: idp, Name: "corp", Issuer: ip.Issuer, InsecureHttp: true, KeyClaim: keyClaim,
 		LoginClaim: "preferred_username", Coupling: "account", Clients: []*raftv1.IdpClient{{Kind: "browser",
-			ClientId: "mg", Auth: "none"}}}), op(&raftv1.SetIdentityRules{Text: "enroll corp mode auto\n"}),
+			ClientId: "mg", Auth: "none"}, {Kind: "web", ClientId: "mg-web", Auth: "none"}}}), op(&raftv1.SetIdentityRules{Text: "enroll corp mode auto\n"}),
 		op(&raftv1.SetScimToken{IdpId: idp, TokenHash: sum[:]})); res.Rejected() {
 		t.Fatal(res.Reason)
 	}

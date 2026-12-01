@@ -396,11 +396,14 @@ On the branch `release-0.23` from `v0.23.0`, and on `main` (`release/README.md`,
   fields); an unknown member operation is HTTP 400.
 - [x] S-04 (finding 10, medium): a malformed `active` is HTTP 400 and changes nothing; an omitted `active` is
   unchanged (on a create: true); the boolean strings of Entra ID stay.
-- [ ] S-05 (finding 4, high where logout matters): back-channel logout finds the user. The node keeps the `sub` of
+- [x] S-05 (finding 4, high where logout matters): back-channel logout finds the user. The node keeps the `sub` of
   each IdP account (from the login, next to the configured key claim) and finds the user of a logout token by it; an
   unmatched logout token is an audit event. The state machine checks `sessions_after_ms` for each session that it
   checks (approvals, credentials, debug queries), as the HTTP check does. Tests: a key claim `oid` with a different
   `sub`, two clients, a replay, the effects `sessions` and `devices`.
+  Done: `RecordIdpLogin.subject`, the column `idp_proofs.subject` (state migration 50, behind the gate
+  `check/fixes-0.23.1`); `verifySession` of the state machine checks `sessions_after_ms` and SCIM; the audit event
+  `logout.unmatched`; the audit event of a logout has the effect of the IdP.
 - [ ] S-06 (finding 5, high with SCIM): the SCIM token does not cross the relay. The edge sends only the SHA-256 of
   the bearer token (field `bearer_hash`; the field `bearer` is no longer set); the node compares the hash. The edge
   accepts an answer only from the node that holds the lease of the request. Tests: a relay request has no token; an

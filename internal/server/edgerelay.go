@@ -419,10 +419,12 @@ func (s *Server) edgeLogout(ctx context.Context, r *edgev1.RelayRequest) *edgev1
 	if !ours {
 		return bad("the audience is not a client of the IdP")
 	}
+	// The users of the account: by the claim sub of their logins (S-05), or by the key claim when it is sub.
 	var users []string
 	if lt.Subject != "" {
-		users, err = column(ctx, s.cfg.State, `SELECT id FROM users WHERE idp_id = ? AND idp_key = ? AND deleted_ms IS NULL`,
-			idp.id, lt.Subject)
+		users, err = column(ctx, s.cfg.State, `SELECT id FROM users WHERE idp_id = ?1 AND deleted_ms IS NULL AND (
+				(?2 = 'sub' AND idp_key = ?3) OR id IN (SELECT user_id FROM idp_proofs WHERE idp_id = ?1 AND subject = ?3))
+			ORDER BY id`, idp.id, idp.keyClaim, lt.Subject)
 		if err != nil {
 			return bad("the users")
 		}
@@ -439,8 +441,18 @@ func (s *Server) edgeLogout(ctx context.Context, r *edgev1.RelayRequest) *edgev1
 		return &edgev1.RelayAnswer{Status: http.StatusServiceUnavailable, ContentType: "text/plain", Body: []byte("unavailable")}
 	}
 	s.log.Info("back-channel logout", "idp", idp.name, "users", len(users))
+	effect := "sessions"
+	if set, err := fsm.LoadIdpSettings(ctx, s.cfg.State, idp.id); err == nil && set.GetLogoutEffect() != "" {
+		effect = set.GetLogoutEffect()
+	}
 	for _, u := range users {
-		s.audit(ctx, "idp:"+idp.name, auditLogout, u, map[string]any{"backchannel": true, "effect": "sessions"})
+		s.audit(ctx, "idp:"+idp.name, auditLogout, u, map[string]any{"backchannel": true, "effect": effect})
+	}
+	if len(users) == 0 { // S-05: a logout token without a user of the network is visible
+		s.log.Warn("edge: a logout token names no user", "idp", idp.name, "sub", truncate(textsafe.Clean(lt.Subject), 100),
+			"sid", lt.SessionID != "")
+		s.audit(ctx, "idp:"+idp.name, auditLogoutUnmatched, idp.id, map[string]any{"backchannel": true,
+			"sub": truncate(textsafe.Clean(lt.Subject), 100)})
 	}
 	return &edgev1.RelayAnswer{Status: http.StatusOK, ContentType: "text/plain"}
 }

@@ -243,13 +243,26 @@ func recordIdpLogin(ctx context.Context, a *apply, networkID string, r *raftv1.R
 	if authAt == 0 {
 		authAt = r.GetTimeMs()
 	}
+	// S-05: the claim sub of the account (back-channel logout), from release 0.23.1.
+	var subject any
+	if r.GetSubject() != "" {
+		if fixed, err := fixes0231(ctx, a); err != nil {
+			return err
+		} else if fixed {
+			if len(r.GetSubject()) > 256 {
+				return reject("RecordIdpLogin: the subject is too long")
+			}
+			subject = r.GetSubject()
+		}
+	}
 	_, err = a.tx.ExecContext(ctx, `INSERT INTO idp_proofs (user_id, idp_id, client_kind, refresh_token, account_at_ms,
-		seen_at_ms, auth_at_ms, lapse_reason, lapse_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		seen_at_ms, auth_at_ms, lapse_reason, lapse_ms, subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (user_id) DO UPDATE SET idp_id = excluded.idp_id, client_kind = excluded.client_kind,
 			refresh_token = excluded.refresh_token, account_at_ms = excluded.account_at_ms, seen_at_ms = excluded.seen_at_ms,
-			auth_at_ms = excluded.auth_at_ms, lapse_reason = excluded.lapse_reason, lapse_ms = excluded.lapse_ms`,
+			auth_at_ms = excluded.auth_at_ms, lapse_reason = excluded.lapse_reason, lapse_ms = excluded.lapse_ms,
+			subject = coalesce(excluded.subject, CASE WHEN idp_id = excluded.idp_id THEN subject END)`,
 		r.GetUserId(), r.GetIdpId(), r.GetClientKind(), nullBytes(r.GetSealedRefreshToken()), r.GetTimeMs(), r.GetTimeMs(),
-		authAt, lapse, lapseMs)
+		authAt, lapse, lapseMs, subject)
 	return err
 }
 

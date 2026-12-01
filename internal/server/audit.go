@@ -25,6 +25,7 @@ const (
 	auditStepUp           = "step_up"
 	auditStepUpFailed     = "step_up.failed"
 	auditLogout           = "logout"
+	auditLogoutUnmatched  = "logout.unmatched" // S-05: a back-channel logout token without a user
 	auditCredentialSet    = "credential.set"
 	auditChangeApplied    = "change_set.applied"
 	auditChangeRejected   = "change_set.rejected"

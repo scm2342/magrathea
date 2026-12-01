@@ -419,6 +419,9 @@ func (s *Server) idpProof(id *oidcIdentity, userID string) (*raftv1.RecordIdpLog
 	if at, ok := id.claims["auth_time"].(float64); ok && at > 0 {
 		r.AuthAtMs = int64(at) * 1000
 	}
+	if sub, ok := id.claims["sub"].(string); ok && len(sub) <= 256 {
+		r.Subject = sub // S-05: back-channel logout
+	}
 	if id.refresh != "" && id.idp.coupling != "login-only" {
 		sealed, err := credential.Seal(s.credentialPub(), &raftv1.CredentialSecret{Version: 1, UserId: userID,
 			CredentialId: credential.IdpRefreshID, Secret: &raftv1.CredentialSecret_IdpRefreshToken{IdpRefreshToken: id.refresh}})

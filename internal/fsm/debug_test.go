@@ -73,6 +73,14 @@ func TestDebugMode(t *testing.T) {
 	wantReject(t, n.apply(n.debugQuery("dbq_bad", dev, "logs", "", sess)), "ID")
 	forged := n.session(nil, other)
 	wantReject(t, n.apply(n.debugQuery(q1, dev, "logs", "", forged)), "session signature")
+	// S-05: a session before the last logout of the user at the IdP (back-channel logout) is refused.
+	if _, err := n.db.Exec(`UPDATE users SET sessions_after_ms = ? WHERE id = ?`, n.now+1, n.owner.user); err != nil {
+		t.Fatal(err)
+	}
+	wantReject(t, n.apply(n.debugQuery(q1, dev, "logs", "", sess)), "last logout")
+	if _, err := n.db.Exec(`UPDATE users SET sessions_after_ms = 0 WHERE id = ?`, n.owner.user); err != nil {
+		t.Fatal(err)
+	}
 	mustApply(t, n.apply(n.debugQuery(q1, dev, "logs", "", sess)))
 
 	// The answer: only the device key, once, at most 256 KiB.

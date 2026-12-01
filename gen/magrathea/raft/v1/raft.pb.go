@@ -8310,8 +8310,11 @@ type RecordIdpLogin struct {
 	TimeMs             int64                  `protobuf:"varint,5,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
 	AuthAtMs           int64                  `protobuf:"varint,6,opt,name=auth_at_ms,json=authAtMs,proto3" json:"auth_at_ms,omitempty"` // the claim auth_time; 0: unknown
 	Rules              *RuleGroups            `protobuf:"bytes,7,opt,name=rules,proto3" json:"rules,omitempty"`                          // release 0.21 (plan 32 §11.6): the result of the grant rules; unset: no change
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The claim sub of the ID token (S-05, release 0.23.1; the gate check/fixes-0.23.1): a back-channel logout token
+	// names the account by sub, also when the key claim of the IdP is another claim (for example oid).
+	Subject       string `protobuf:"bytes,8,opt,name=subject,proto3" json:"subject,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RecordIdpLogin) Reset() {
@@ -8391,6 +8394,13 @@ func (x *RecordIdpLogin) GetRules() *RuleGroups {
 		return x.Rules
 	}
 	return nil
+}
+
+func (x *RecordIdpLogin) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
 }
 
 // RuleGroups is the result of the grant rules for a user (plan 32 §2.7, §11.6), each list sorted.
@@ -11814,7 +11824,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\tconfirmed\x18\x04 \x01(\bR\tconfirmed\x12\x14\n" +
 	"\x05lapse\x18\x05 \x01(\tR\x05lapse\x12\x16\n" +
 	"\x06resume\x18\x06 \x01(\bR\x06resume\x123\n" +
-	"\x05rules\x18\a \x01(\v2\x1d.magrathea.raft.v1.RuleGroupsR\x05rules\"\xff\x01\n" +
+	"\x05rules\x18\a \x01(\v2\x1d.magrathea.raft.v1.RuleGroupsR\x05rules\"\x99\x02\n" +
 	"\x0eRecordIdpLogin\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x15\n" +
 	"\x06idp_id\x18\x02 \x01(\tR\x05idpId\x12\x1f\n" +
@@ -11824,7 +11834,8 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\atime_ms\x18\x05 \x01(\x03R\x06timeMs\x12\x1c\n" +
 	"\n" +
 	"auth_at_ms\x18\x06 \x01(\x03R\bauthAtMs\x123\n" +
-	"\x05rules\x18\a \x01(\v2\x1d.magrathea.raft.v1.RuleGroupsR\x05rules\"]\n" +
+	"\x05rules\x18\a \x01(\v2\x1d.magrathea.raft.v1.RuleGroupsR\x05rules\x12\x18\n" +
+	"\asubject\x18\b \x01(\tR\asubject\"]\n" +
 	"\n" +
 	"RuleGroups\x12\x16\n" +
 	"\x06groups\x18\x01 \x03(\tR\x06groups\x12\x18\n" +

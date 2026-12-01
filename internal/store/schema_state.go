@@ -983,6 +983,11 @@ var stateMigrations = []Migration{
 			held_ms INTEGER NOT NULL
 		) STRICT`,
 	)},
+	// Release 0.23.1 (S-05): the claim sub of the account of the IdP (back-channel logout).
+	{Version: 50, Name: "idp subject", Up: execAll(
+		`ALTER TABLE idp_proofs ADD COLUMN subject TEXT`,
+		`CREATE INDEX idp_proofs_subject ON idp_proofs (idp_id, subject) WHERE subject IS NOT NULL`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

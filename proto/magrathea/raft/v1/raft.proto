@@ -1010,6 +1010,9 @@ message RecordIdpLogin {
   int64 time_ms = 5;
   int64 auth_at_ms = 6; // the claim auth_time; 0: unknown
   RuleGroups rules = 7; // release 0.21 (plan 32 §11.6): the result of the grant rules; unset: no change
+  // The claim sub of the ID token (S-05, release 0.23.1; the gate check/fixes-0.23.1): a back-channel logout token
+  // names the account by sub, also when the key claim of the IdP is another claim (for example oid).
+  string subject = 8;
 }
 
 // RuleGroups is the result of the grant rules for a user (plan 32 §2.7, §11.6), each list sorted.

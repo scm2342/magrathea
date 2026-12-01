@@ -333,7 +333,10 @@ CREATE TABLE idp_proofs (
 			auth_at_ms     INTEGER NOT NULL,
 			lapse_reason   TEXT CHECK (lapse_reason IN ('refused', 'logout', 'max-age', 'rules', 'scim', 'restore', 'unreachable')),
 			lapse_ms       INTEGER
-		) STRICT, WITHOUT ROWID;
+		, subject TEXT) STRICT, WITHOUT ROWID;
+
+-- index idp_proofs_subject
+CREATE INDEX idp_proofs_subject ON idp_proofs (idp_id, subject) WHERE subject IS NOT NULL;
 
 -- table idps
 CREATE TABLE idps (
