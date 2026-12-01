@@ -8,13 +8,22 @@
 <script src="{{base}}/static/gui.js" defer></script>
 </head>
 <body>
-<header>
-  <span class="brand">Magrathea</span>
-  {{with .Who}}<span class="who">{{.NetworkName}} · {{.Login}}{{if .Roles}} ({{join .Roles ", "}}){{end}}</span>{{end}}
-  {{if .Badge}}<a class="badge" href="{{base}}/devices">{{.Badge}}</a>{{end}}
-  <span class="session">{{if .LoggedIn}}{{.Session}}{{else if .Who}}{{if .Who.HasCredentials}}<a href="{{base}}/login">Log in</a>{{else}}no credentials yet: <code>magrathea credential setup</code>{{end}}{{end}}</span>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="app{{if not .Nav}} bare{{end}}">
+{{if .Nav}}<nav class="side" aria-label="Pages">
+  <a class="brand" href="{{base}}/">Magrathea</a>
+  {{range $i, $g := .Nav}}<div class="navgroup"><h2 class="group" id="nav-{{$i}}">{{.Name}}</h2><ul aria-labelledby="nav-{{$i}}">{{range .Tabs}}<li><a href="{{base}}{{.Path}}"{{if .Active}} aria-current="page"{{end}}>{{.Name}}</a></li>{{end}}</ul></div>
+  {{end}}
+</nav>{{end}}
+<header class="head">
+  {{if not .Nav}}<span class="brand">Magrathea</span>{{end}}
+  {{with .Who}}<span class="net">Network <strong>{{.NetworkName}}</strong></span>{{end}}
+  <span class="grow"></span>
+  {{if .Badge}}<a class="badge work" href="{{base}}/dashboard#work">{{.Badge}}</a>{{end}}
+  {{with .Who}}<span class="chip who" title="the user and the roles"><strong>{{.Login}}</strong>{{if .Roles}} {{join .Roles ", "}}{{end}}</span>{{end}}
+  {{if .LoggedIn}}<span class="chip">{{.Session}}</span><span class="chip{{if eq .StepUp "no step-up"}} dim{{end}}">{{.StepUp}}</span>{{else if .Who}}<span class="chip">{{if .Who.HasCredentials}}<a href="{{base}}/login">Log in</a>{{else}}no credentials yet: <code>magrathea credential setup</code>{{end}}</span>{{end}}
 </header>
-{{if .Tabs}}<nav>{{range .Tabs}}<a href="{{base}}{{.Path}}"{{if .Active}} class="active" aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
-<main id="main"{{if .Refresh}} data-refresh="5"{{end}}>{{template "main" .}}</main>
+<main id="main" tabindex="-1"{{if .Refresh}} data-refresh="5"{{end}}>{{template "main" .}}</main>
+</div>
 </body>
 </html>

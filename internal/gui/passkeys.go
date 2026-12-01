@@ -246,6 +246,7 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 			time.UnixMilli(due).Local().Format(time.DateTime) + "."
 	}
 	d.Page = v
+	s.withBadge(r, d)
 	s.pages.renderStatus(w, r, "account", d, http.StatusOK)
 }
 

@@ -21,16 +21,18 @@ import (
 // auditSpan is the time span of the audit page (as the TUI).
 const auditSpan = 24 * time.Hour
 
-// adminTabs are the pages for the roles that can read the network, in the order of the TUI (plans/20).
+// adminTabs are the pages for the roles that can read the network (plans/20).
+// The navigation shows them in groups (design option B): the order in a group is the order of this list.
 var adminTabs = []tabLink{
-	{Name: "Devices", Path: "/devices"}, {Name: "Users", Path: "/users"}, {Name: "Groups", Path: "/groups"},
-	{Name: "Policy", Path: "/policy"}, {Name: "DNS", Path: "/dns"}, {Name: "Routes", Path: "/routes"},
-	{Name: "Exit nodes", Path: "/exits"}, {Name: "Topology", Path: "/topology"}, {Name: "Profiles and tokens", Path: "/profiles"},
-	{Name: "Settings", Path: "/settings"},
-	{Name: "Advanced", Path: "/advanced"},
-	{Name: "Certificates", Path: "/certificates"},
-	{Name: "Audit", Path: "/audit"},
-	{Name: "Changes", Path: "/changes"},
+	{Name: "Dashboard", Path: "/dashboard", Group: "Network"},
+	{Name: "Devices", Path: "/devices", Group: "Network"}, {Name: "Topology", Path: "/topology", Group: "Network"},
+	{Name: "Policy", Path: "/policy", Group: "Network"}, {Name: "DNS", Path: "/dns", Group: "Network"},
+	{Name: "Routes", Path: "/routes", Group: "Network"}, {Name: "Exit nodes", Path: "/exits", Group: "Network"},
+	{Name: "Users", Path: "/users", Group: "People"}, {Name: "Groups", Path: "/groups", Group: "People"},
+	{Name: "Profiles and tokens", Path: "/profiles", Group: "People"},
+	{Name: "Changes", Path: "/changes", Group: "Security"}, {Name: "Certificates", Path: "/certificates", Group: "Security"},
+	{Name: "Audit", Path: "/audit", Group: "Security"},
+	{Name: "Settings", Path: "/settings", Group: "Advanced"}, {Name: "Advanced", Path: "/advanced", Group: "Advanced"},
 }
 
 func (s *Server) adminRoutes(mux *http.ServeMux) {
@@ -108,6 +110,11 @@ func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
 			note("users", err)
 			l.profiles, err = s.b.Profiles(ctx)
 			note("profiles", err)
+		case "dashboard":
+			l.users, err = s.b.Users(ctx)
+			note("users", err)
+			l.nodes, err = s.b.Nodes(ctx)
+			note("server nodes", err)
 		case "audit":
 			l.audit, err = s.b.AuditEvents(ctx, s.o.Now().Add(-auditSpan))
 			note("audit", err)

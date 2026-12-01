@@ -4,18 +4,18 @@
 <h1>Changes</h1>
 <p class="dim">The proposals: changes that wait for the approval of a second owner or admin (four-eyes).</p>
 {{if .Rows}}
-<table class="list">
-<thead><tr><th>ID</th><th>Risk</th><th>Author</th><th>Origin</th><th>Operations</th><th>Expires</th><th></th><th></th></tr></thead>
+<div class="tablewrap"><table class="list">
+<thead><tr><th scope="col">ID</th><th scope="col">Risk</th><th scope="col">Author</th><th scope="col">Origin</th><th scope="col">Operations</th><th scope="col">Expires</th><th scope="col"><span class="sr">Waits</span></th><th scope="col"><span class="sr">Review</span></th></tr></thead>
 <tbody>
 {{range .Rows}}
-<tr class="risk-row-{{.Risk}}">
-  <td><code>{{.ID}}</code></td><td class="risk-{{.Risk}}">{{.Risk}}</td><td>{{.Author}}</td><td>{{or .Origin "-"}}</td>
-  <td>{{.Operations}}</td><td>{{.Expires}}</td><td>{{if .Waits}}<strong>waits for you</strong>{{end}}</td>
+<tr>
+  <td><code>{{.ID}}</code></td><td><span class="badge risk-{{.Risk}}">{{.Risk}}</span></td><td>{{.Author}}</td><td>{{or .Origin "-"}}</td>
+  <td>{{.Operations}}</td><td>{{.Expires}}</td><td>{{if .Waits}}<span class="badge b-warn">waits for you</span>{{end}}</td>
   <td class="actions">
   <details><summary>Review</summary>
   <div class="panel">
     {{if .Origin}}<p class="warn">From "{{.Origin}}" (set by the client, not verified).</p>{{end}}
-    <section class="review risk-{{.Risk}}"><p class="risk">Review: risk {{.Risk}}</p>
+    <section class="review review-{{.Risk}}"><p class="risk">Review: risk {{.Risk}}</p>
     {{if .Lines}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{end}}</section>
     <p><strong>Operations</strong></p><pre class="details">{{range .Ops}}{{.}}
 {{end}}</pre>
@@ -30,16 +30,16 @@
 </tr>
 {{end}}
 </tbody>
-</table>
+</table></div>
 {{else}}<p class="dim">No proposals.</p>{{end}}
 {{if .Conflicts}}
 <h2>Your change sets in conflict</h2>
 <p class="dim">Another change came first: propose them again at the current revision, then approve them.</p>
-<table class="list"><thead><tr><th>ID</th><th>Risk</th><th>Operations</th><th></th></tr></thead><tbody>
-{{range .Conflicts}}<tr><td><code>{{.ID}}</code></td><td class="risk-{{.Risk}}">{{.Risk}}</td><td>{{.Operations}}</td>
+<div class="tablewrap"><table class="list"><thead><tr><th scope="col">ID</th><th scope="col">Risk</th><th scope="col">Operations</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
+{{range .Conflicts}}<tr><td><code>{{.ID}}</code></td><td><span class="badge risk-{{.Risk}}">{{.Risk}}</span></td><td>{{.Operations}}</td>
 <td class="actions"><details><summary>Actions</summary><div class="panel"><pre class="details">{{range .Ops}}{{.}}
 {{end}}</pre><form method="post" action="{{base}}/changes/{{.ID}}/rebase"><button type="submit">Rebase</button></form></div></details></td></tr>{{end}}
-</tbody></table>
+</tbody></table></div>
 {{end}}
 {{with .Rollout}}{{if .StartIndex}}
 <h2>Staged rollout</h2>
@@ -50,7 +50,7 @@
 <h2>Revisions</h2>
 {{if .Revisions}}
 <p class="dim">The newest 20. {{if .ChainOK}}The hash chain is complete.{{else}}<strong class="warn">The hash chain does not link: tell the owners.</strong>{{end}}</p>
-<table class="list"><thead><tr><th>Revision</th><th>Author</th><th>Applied</th><th>Change set</th><th></th></tr></thead><tbody>
+<div class="tablewrap"><table class="list"><thead><tr><th scope="col">Revision</th><th scope="col">Author</th><th scope="col">Applied</th><th scope="col">Change set</th><th scope="col"><span class="sr">Details</span></th></tr></thead><tbody>
 {{range .Revisions}}<tr><td>{{.Number}}</td><td>{{.Author}}</td><td>{{.Applied}}</td><td><code>{{.Change}}</code></td>
 <td class="actions"><details><summary>Details</summary><div class="panel">
 <p><strong>Operations</strong></p><pre class="details">{{range .Ops}}{{.}}
@@ -60,7 +60,7 @@
 <form method="post" action="{{base}}/revisions/{{.Number}}/rollback"><button type="submit" class="secondary">Roll back …</button></form>
 {{else}}<p class="dim">Not reversible.</p>{{end}}
 </div></details></td></tr>{{end}}
-</tbody></table>
+</tbody></table></div>
 {{else}}<p class="dim">No revisions.</p>{{end}}
 {{end}}
 {{end}}

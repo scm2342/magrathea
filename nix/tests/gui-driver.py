@@ -182,6 +182,23 @@ try:
 
     step("the badge and the tabs of an owner")
     text_present("1 pending device")
+    step("the start page of an owner is the dashboard: the work that waits, the navigation in groups")
+    d.get(base)
+    wait.until(ec.url_matches(r"/s/[^/?]+/dashboard$"))
+    text_present("Pending work")
+    text_present("tablet")
+    cur = d.find_element(By.CSS_SELECTOR, "nav.side a[aria-current='page']")
+    assert cur.text == "Dashboard", cur.text
+    groups = [g.text.lower() for g in d.find_elements(By.CSS_SELECTOR, "nav.side h2.group")]
+    assert groups == ["my device", "network", "people", "security", "advanced"], groups
+    step("the layout: the navigation on the left; on a narrow window above the page (CSS only)")
+    d.set_window_size(1280, 900)
+    nav, main = d.find_element(By.CSS_SELECTOR, "nav.side"), d.find_element(By.ID, "main")
+    assert main.rect["x"] >= nav.rect["x"] + nav.rect["width"], (nav.rect, main.rect)
+    d.set_window_size(600, 900)
+    nav, main = d.find_element(By.CSS_SELECTOR, "nav.side"), d.find_element(By.ID, "main")
+    assert main.rect["y"] >= nav.rect["y"] + nav.rect["height"], (nav.rect, main.rect)
+    d.set_window_size(1280, 900)
     d.find_element(By.LINK_TEXT, "Devices").click()
     wait.until(ec.url_matches(r"/devices$"))
     text_present("tablet")

@@ -124,5 +124,6 @@ func (s *Server) topologyPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.Page = v
+	s.withBadge(r, d)
 	s.pages.renderStatus(w, r, "topology", d, http.StatusOK)
 }

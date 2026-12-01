@@ -1,0 +1,50 @@
+package gui
+
+import (
+	"strings"
+	"testing"
+)
+
+// TestStartAndDashboard (design option B): the start page is the dashboard for the roles that can read the network,
+// else "This device"; the dashboard shows the waiting work, the warnings of the server nodes and the counts; the
+// navigation has the groups with the current page marked.
+func TestStartAndDashboard(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	if w := e.req("GET", "/", nil, nil); w.Header().Get("Location") != "/device" {
+		t.Fatalf("without a session: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	e.f.session, e.f.roles = true, []string{}
+	if w := e.req("GET", "/", nil, nil); w.Header().Get("Location") != "/device" {
+		t.Fatalf("without a role: %s", w.Header().Get("Location"))
+	}
+	if w := e.req("GET", "/dashboard", nil, nil); w.Code != 303 || !strings.HasPrefix(w.Header().Get("Location"), "/device") {
+		t.Fatalf("the dashboard without a role: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	e.f.roles = []string{"viewer"}
+	if w := e.req("GET", "/start", nil, nil); w.Header().Get("Location") != "/dashboard" {
+		t.Fatalf("a viewer after the start: %s", w.Header().Get("Location"))
+	}
+	if w := e.req("GET", "/", nil, nil); w.Header().Get("Location") != "/dashboard" {
+		t.Fatalf("a viewer: %s", w.Header().Get("Location"))
+	}
+	b := e.req("GET", "/dashboard", nil, nil).Body.String()
+	for _, want := range []string{"Pending work", "Device <strong>phone</strong>", "verification code 4711",
+		"Proposal <strong>chg_1</strong>", `class="badge risk-high"`, "claude, not verified", "2 voters: no fault tolerance",
+		"1 pending device", "1 proposal waits for you", `href="/dashboard" aria-current="page"`, ">People</h2>",
+		">Security</h2>", `<a class="skip" href="#main">`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the dashboard has no %q", want)
+		}
+	}
+	// The header: the count of the work also on a page without the lists, the session and the step-up.
+	b = e.req("GET", "/topology", nil, nil).Body.String()
+	for _, want := range []string{"1 pending device", "session until", "no step-up", `href="/topology" aria-current="page"`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the topology has no %q", want)
+		}
+	}
+	if strings.Contains(b, " style=") || strings.Contains(b, "<script>") {
+		t.Error("an inline style or script")
+	}
+}

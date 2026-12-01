@@ -2,52 +2,65 @@
 {{template "flash" .}}
 {{with .Page}}{{with .Status}}
 <h1>This device</h1>
+<section class="card" aria-label="State">
 <dl class="facts">
   <dt>Device</dt><dd>{{.DeviceName}} <span class="dim">({{.DeviceId}})</span></dd>
   <dt>Network</dt><dd>{{.NetworkName}}</dd>
-  <dt>State</dt><dd>{{.DeviceState}}</dd>
+  <dt>State</dt><dd><span class="badge {{stateClass .DeviceState}}">{{.DeviceState}}</span></dd>
   <dt>Settings</dt><dd>{{if .CustomSettings}}custom (the advanced mode or your values; <code>magrathea settings</code>){{else}}as the admin set them{{end}}</dd>
 </dl>
+</section>
 {{end}}
 {{range .Updates}}<p class="warn">{{.}}</p>{{end}}
-<h2>Certificates</h2>
+<div class="cards">
+<section class="card" aria-labelledby="h-certs">
+<h2 id="h-certs">Certificates</h2>
 {{if .Certs}}
-<table>
-<thead><tr><th>Kind</th><th>Addresses</th><th>Valid until</th><th></th></tr></thead>
-<tbody>{{range .Certs}}<tr><td>{{.Kind}}</td><td>{{.Addresses}}</td><td>{{.Until}} ({{.Left}})</td><td>{{if .InUse}}in use{{end}}</td></tr>{{end}}</tbody>
-</table>
+<div class="tablewrap"><table>
+<thead><tr><th scope="col">Kind</th><th scope="col">Addresses</th><th scope="col">Valid until</th><th scope="col"><span class="sr">In use</span></th></tr></thead>
+<tbody>{{range .Certs}}<tr><td>{{.Kind}}</td><td>{{.Addresses}}</td><td>{{.Until}} ({{.Left}})</td><td>{{if .InUse}}<span class="badge b-ok">in use</span>{{end}}</td></tr>{{end}}</tbody>
+</table></div>
 {{else}}<p class="dim">none</p>{{end}}
+</section>
 {{with .Status}}{{with .Dns}}
-<h2>DNS</h2>
+<section class="card" aria-labelledby="h-dns">
+<h2 id="h-dns">DNS</h2>
 {{if eq .Mode "off"}}<p>off: {{.Reason}}</p>{{else}}
 <p>{{.Mode}}, zone {{.Zone}}, {{plural (int .Names) "name" "names"}}{{if .Listen}}; stub resolver on {{join .Listen " "}}{{end}}</p>
 {{if .Reason}}<p>{{.Reason}}</p>{{end}}
 {{if .Error}}<p class="warn">stub resolver: {{.Error}}</p>{{end}}
 {{if .Resolved}}<p>{{.ResolvedDetail}}</p>{{else}}<p class="warn">not used: {{.ResolvedDetail}}</p>{{end}}
 {{end}}
+</section>
 {{end}}{{end}}
 {{with .Exit}}
-<h2>Exit node</h2>
+<section class="card" aria-labelledby="h-exit">
+<h2 id="h-exit">Exit node</h2>
 <p>In use: {{.InUse}}<br>Offered: {{join .Offered ", "}} <span class="dim">(mode {{.Mode}}, selection {{.Selection}})</span></p>
 {{if .KillSwitch}}<p>Kill switch on: no traffic outside the tunnel.</p>{{end}}
 <form method="post" action="{{base}}/exit" class="inline">
   <label>Selection <select name="selection">{{$sel := .Selection}}{{range .Choices}}<option value="{{.}}"{{if eq . $sel}} selected{{end}}>{{.}}</option>{{end}}</select></label>
   <button type="submit">Select</button>
 </form>
+</section>
 {{end}}
-<h2>Nebula</h2>
+</div>
+<section class="card" aria-labelledby="h-nebula">
+<h2 id="h-nebula">Nebula</h2>
 {{with .Status}}
 {{if not .NebulaRunning}}<p class="error">not reachable: {{.NebulaError}}</p>{{else}}
 <p>running, {{plural (len .Tunnels) "tunnel" "tunnels"}}</p>
 {{if .Tunnels}}
-<table>
-<thead><tr><th>Peer</th><th>Overlay</th><th>Underlay</th><th>Path</th></tr></thead>
+<div class="tablewrap"><table>
+<thead><tr><th scope="col">Peer</th><th scope="col">Overlay</th><th scope="col">Underlay</th><th scope="col">Path</th></tr></thead>
 <tbody>{{range .Tunnels}}<tr><td>{{or .Name "-"}}</td><td>{{join .OverlayAddresses " "}}</td><td>{{or .UnderlayAddress "-"}}</td><td>{{or (pathText .) "-"}}</td></tr>{{end}}</tbody>
-</table>
+</table></div>
 {{end}}{{end}}
 {{end}}
+</section>
 {{with .Debug}}
-<h2>Debug mode</h2>
+<section class="card" aria-labelledby="h-debug">
+<h2 id="h-debug">Debug mode</h2>
 <p class="dim">A user with the role debugger reads the data of the scopes until the end: never keys, tokens or traffic;
 no commands. Each query is in the audit log.</p>
 {{if .On}}<p>On until {{.Until}}, scopes {{.Scopes}}{{if .MCP}}, also MCP sessions{{end}}.</p>
@@ -61,11 +74,14 @@ no commands. Each query is in the audit log.</p>
 </form>{{end}}
 <form method="post" action="{{base}}/device/debug" class="inline"><input type="hidden" name="action" value="mcp-always"><input type="hidden" name="on" value="{{if .MCPAlways}}off{{else}}on{{end}}">
   <p>MCP sessions always permitted on this device: {{if .MCPAlways}}yes{{else}}no{{end}}.</p><button type="submit" class="secondary">{{if .MCPAlways}}Do not permit{{else}}Always permit{{end}}</button></form>
-{{if .Queries}}<table><thead><tr><th>Time</th><th>Scope</th><th>Debugger</th><th>Result</th></tr></thead>
-<tbody>{{range .Queries}}<tr><td>{{.Time}}</td><td>{{.Scope}}</td><td>{{.Who}}</td><td>{{.Result}}</td></tr>{{end}}</tbody></table>{{end}}
+{{if .Queries}}<div class="tablewrap"><table><thead><tr><th scope="col">Time</th><th scope="col">Scope</th><th scope="col">Debugger</th><th scope="col">Result</th></tr></thead>
+<tbody>{{range .Queries}}<tr><td>{{.Time}}</td><td>{{.Scope}}</td><td>{{.Who}}</td><td>{{.Result}}</td></tr>{{end}}</tbody></table></div>{{end}}
+</section>
 {{end}}
-<h2>Add a device</h2>
+<section class="card" aria-labelledby="h-add">
+<h2 id="h-add">Add a device</h2>
 <p>A single-use token for one new device of your user, valid 24 hours: the QR code for the phone, or the join file.</p>
 <form method="post" action="{{base}}/add-device" class="inline"><button type="submit">Add a device …</button></form>
+</section>
 {{end}}
 {{end}}

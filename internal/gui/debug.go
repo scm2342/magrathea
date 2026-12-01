@@ -145,6 +145,7 @@ func (s *Server) debugPage(w http.ResponseWriter, r *http.Request) {
 			Until: time.UnixMilli(x.GetUntilMs()).Local().Format(time.DateTime), Scopes: strings.Join(x.GetScopes(), ", ")})
 	}
 	d.Page = v
+	s.withBadge(r, d)
 	s.pages.renderStatus(w, r, "debug", d, http.StatusOK)
 }
 

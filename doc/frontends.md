@@ -76,7 +76,24 @@ magrathea gui
 ```
 
 `magrathea gui` starts a local web server on `localhost` (127.0.0.1 and ::1, a random port) and opens the browser.
-It has the views and the actions of the TUI:
+It has the views and the actions of the TUI.
+
+The layout (release 0.26): a navigation on the left with the groups "My device" (This device, Account), "Network"
+(Dashboard, Devices, Topology, Policy, DNS, Routes, Exit nodes), "People" (Users, Groups, Profiles and tokens),
+"Security" (Changes, Certificates, Audit) and "Advanced" (Settings, Advanced, Debug). The navigation shows only the
+pages of your roles. On a screen narrower than approximately 800 pixels, the navigation is a list above the page. The
+header shows the network, your login and roles, the end of the session and of the step-up ("no step-up" when there
+is none), and the badge with the work that waits: the pending devices and the proposals that wait for you. The
+colors follow the light or dark mode of the system. A state and a risk class show as a word and as a color. Each
+page has the link "Skip to the content" for the keyboard.
+
+The start page is the **Dashboard** for a user with the role `owner`, `admin`, `approver` or `viewer` and a session,
+else **This device**. The dashboard shows the counts (the proposals that wait for you, the pending devices, the
+server nodes, the certificates that end in the next 24 hours), the table "Pending work" with a link to the page of
+each item, the server nodes with their warnings, and the counts of the devices and users. It updates every 5
+seconds. It has no actions: the actions are on the other pages.
+
+The pages:
 
 - **This device**: the device, its certificates, DNS, the exit node (with the selection), the debug mode (on with
   the duration, the scopes and MCP; off; the queries; release 0.17) and the Nebula tunnels with their path (direct
@@ -85,6 +102,9 @@ It has the views and the actions of the TUI:
 - **Log in** with the password and the TOTP code, a recovery code, or a passkey.
 - **Add a device**: the review, then the token as a QR code, as a join file to download, and as `MGJ1:` text (as in
   the TUI). A change that needs a step-up asks for the password and the TOTP code on the review page.
+- **The review page** of each change: on the left the risk class, the effects and the warnings; on the right the
+  panel "Your decision" with the step-up (when the change needs one) and the buttons "Apply" and "Cancel". On a
+  narrow screen, the panel is below the effects.
 - With the role `owner`, `admin`, `approver` or `viewer` and a session: the pages **Devices** (approve or reject a
   pending device with its verification code, revoke, rename; from release 0.16.1 also suspend, activate and the
   groups of a device; the groups and the strict outbound rules of a server node; from release 0.17 "Promote" of an
@@ -93,7 +113,7 @@ It has the views and the actions of the TUI:
   **Groups** (the users of a group; from release 0.16.1 "Add a group"), **Policy**, **Certificates** (the earliest
   end first), **Audit** (24 hours; from release 0.16.1 the retention) and **Changes** (the proposals; from release
   0.16.1 a halted staged rollout and "Continue to all hosts"). Each list has a filter; the actions of a row are
-  under "Actions". The header shows the badge: the pending devices and the proposals that wait for you.
+  under "Actions".
 - **Policy**: "Edit" opens the policy in a text area; "Review the change" shows the review. When the node does not
   accept the text, the page shows the error with your text, so that you can correct it.
 - **Changes**: "Review" shows the effects, the operations and the approvals of a proposal; "Approve" and "Reject"
@@ -169,7 +189,8 @@ frames or scripts of other origins. `-no-browser` only prints the link. The GUI 
 request (`-idle-stop`), or with `ctrl+c`. A new browser session needs a new start of `magrathea gui`.
 
 Tested: the unit tests of the GUI, and the VM test `gui` with headless Chromium (the start with the link, the
-login, "add device", the updates, the badge, the approval and the rename of a pending device, the policy edit, the
+login, "add device", the updates, the badge, the dashboard as the start page, the navigation on a wide and on a
+narrow window, the approval and the rename of a pending device, the policy edit, the
 admin pages, from release 0.16 a change on each daily admin page and a join token for a profile, a passkey with the
 virtual authenticator of Chromium, a used link). Not tested: other browsers; a real
 security key.

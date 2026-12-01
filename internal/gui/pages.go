@@ -23,16 +23,39 @@ import (
 type pageSet struct{ t map[string]*template.Template }
 
 var funcs = template.FuncMap{
-	"join":     strings.Join,
-	"pathText": admin.PathText, // plan 34
-	"int":      func(v uint32) int { return int(v) },
-	"time":     func(ms int64) string { return time.UnixMilli(ms).Local().Format(time.DateTime) },
+	"join":       strings.Join,
+	"pathText":   admin.PathText, // plan 34
+	"int":        func(v uint32) int { return int(v) },
+	"time":       func(ms int64) string { return time.UnixMilli(ms).Local().Format(time.DateTime) },
+	"stateClass": stateClass,
+	// at is the element i of a list, or "" (the column of a cell).
+	"at": func(l []string, i int) string {
+		if i < len(l) {
+			return l[i]
+		}
+		return ""
+	},
 	"plural": func(n int, one, many string) string {
 		if n == 1 {
 			return "1 " + one
 		}
 		return fmt.Sprintf("%d %s", n, many)
 	},
+}
+
+// stateClass is the class of the badge of a state (the first word of the text): the word stays, the color helps.
+func stateClass(state string) string {
+	word, _, _ := strings.Cut(strings.TrimSpace(state), ",")
+	word, _, _ = strings.Cut(word, " ")
+	switch word {
+	case "active", "enabled", "online", "running", "on":
+		return "b-ok"
+	case "pending", "quarantined", "suspended", "holding", "halted", "restricted":
+		return "b-warn"
+	case "revoked", "expired", "offline", "failed":
+		return "b-err"
+	}
+	return "b-dim"
 }
 
 // parsePages parses the pages; {{base}} is the path of the pages without the last slash (F40).
@@ -98,8 +121,10 @@ type pageData struct {
 	Tabs     []tabLink
 	Who      *apiv1.WhoAmIResponse
 	LoggedIn bool
-	Session  string // the end of the session and of the step-up, for the header
-	Badge    string // pending devices, proposals that wait for this user
+	Session  string     // the end of the session, for the header
+	StepUp   string     // the end of the step-up, or "no step-up"
+	Badge    string     // pending devices, proposals that wait for this user
+	Nav      []navGroup // the left navigation: the tabs in groups (design option B)
 	Notice   string
 	Error    string
 	Refresh  bool // gui.js updates the main part every 5 s
@@ -108,7 +133,34 @@ type pageData struct {
 
 type tabLink struct {
 	Name, Path string
+	Group      string // the group of the navigation
 	Active     bool
+}
+
+// navGroup is a group of the navigation with its tabs; a group without tabs is not shown.
+type navGroup struct {
+	Name string
+	Tabs []tabLink
+}
+
+// navGroups are the groups of the navigation, in their order.
+var navGroups = []string{"My device", "Network", "People", "Security", "Advanced"}
+
+// group puts the tabs into the groups of the navigation, in the order of navGroups and of the tabs.
+func group(tabs []tabLink) []navGroup {
+	var out []navGroup
+	for _, g := range navGroups {
+		ng := navGroup{Name: g}
+		for _, t := range tabs {
+			if t.Group == g {
+				ng.Tabs = append(ng.Tabs, t)
+			}
+		}
+		if len(ng.Tabs) > 0 {
+			out = append(out, ng)
+		}
+	}
+	return out
 }
 
 // readRoles are the roles that can read the network (the server checks the same list).
@@ -121,9 +173,9 @@ func canRead(roles []string) bool {
 // routes are the pages behind the cookie.
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/device", http.StatusSeeOther)
-	})
+	mux.HandleFunc("GET /{$}", s.startPage)
+	mux.HandleFunc("GET /start", s.startPage) // after the start of gui.js: a URL other than the start page
+	mux.HandleFunc("GET /dashboard", s.dashboardPage)
 	mux.HandleFunc("GET /device", s.devicePage)
 	mux.HandleFunc("GET /login", s.loginPage)
 	mux.HandleFunc("POST /login", s.loginPost)
@@ -165,19 +217,20 @@ func (s *Server) base(r *http.Request, tab, title string) *pageData {
 	if se := who.GetSession(); se != nil && time.UnixMilli(se.GetExpiresMs()).After(now) {
 		d.LoggedIn = true
 		d.Session = "session until " + time.UnixMilli(se.GetExpiresMs()).Local().Format("15:04")
+		d.StepUp = "no step-up"
 		if until := time.UnixMilli(se.GetStepUpUntilMs()); until.After(now) {
-			d.Session += ", step-up until " + until.Local().Format("15:04")
+			d.StepUp = "step-up until " + until.Local().Format("15:04")
 		}
 	}
-	d.Tabs = []tabLink{{Name: "This device", Path: "/device"}}
+	d.Tabs = []tabLink{{Name: "This device", Path: "/device", Group: "My device"}}
+	if d.LoggedIn {
+		d.Tabs = append(d.Tabs, tabLink{Name: "Account", Path: "/account", Group: "My device"})
+	}
 	if d.LoggedIn && canRead(who.GetRoles()) {
 		d.Tabs = append(d.Tabs, adminTabs...)
 	}
 	if d.LoggedIn && (canRead(who.GetRoles()) || slices.Contains(who.GetRoles(), "debugger")) {
-		d.Tabs = append(d.Tabs, tabLink{Name: "Debug", Path: "/debug"})
-	}
-	if d.LoggedIn {
-		d.Tabs = append(d.Tabs, tabLink{Name: "Account", Path: "/account"})
+		d.Tabs = append(d.Tabs, tabLink{Name: "Debug", Path: "/debug", Group: "Advanced"})
 	}
 	if s.o.LoginOnly {
 		d.Tabs = nil
@@ -185,7 +238,30 @@ func (s *Server) base(r *http.Request, tab, title string) *pageData {
 	for i := range d.Tabs {
 		d.Tabs[i].Active = d.Tabs[i].Path == "/"+tab
 	}
+	d.Nav = group(d.Tabs)
 	return d
+}
+
+// withBadge fills the count of the waiting work in the header (pages that do not get the lists anyway).
+func (s *Server) withBadge(r *http.Request, d *pageData) {
+	if d.LoggedIn && canRead(d.Who.GetRoles()) && !s.o.LoginOnly {
+		if l, err := s.fetch(r, "badge"); err == nil {
+			d.Badge = badge(l, d.Who.GetUserId())
+		}
+	}
+}
+
+// startPage is the start: the dashboard for the roles that can read the network, else "This device".
+func (s *Server) startPage(w http.ResponseWriter, r *http.Request) {
+	path := "/device"
+	if !s.o.LoginOnly {
+		var who *apiv1.WhoAmIResponse
+		_ = s.do(r, func(ctx context.Context) (err error) { who, err = s.b.WhoAmI(ctx); return err })
+		if se := who.GetSession(); se != nil && time.UnixMilli(se.GetExpiresMs()).After(s.o.Now()) && canRead(who.GetRoles()) {
+			path = "/dashboard"
+		}
+	}
+	http.Redirect(w, r, path, http.StatusSeeOther)
 }
 
 // redirect goes back to a page with a notice (POST, redirect, GET).
@@ -258,11 +334,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 	} else {
 		p.Debug = dbg
 	}
-	if d.LoggedIn && canRead(d.Who.GetRoles()) {
-		if l, err := s.fetch(r, "device"); err == nil {
-			d.Badge = badge(l, d.Who.GetUserId())
-		}
-	}
+	s.withBadge(r, d)
 	d.Page = p
 	s.pages.renderStatus(w, r, "device", d, http.StatusOK)
 }

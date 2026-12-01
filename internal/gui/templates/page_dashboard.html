@@ -1,0 +1,51 @@
+{{define "main"}}
+{{template "flash" .}}
+{{with .Page}}
+<h1>Dashboard</h1>
+<p class="dim">The work that waits, the warnings of the server nodes and the counts of the network. The actions are
+on the pages of the navigation.</p>
+<div class="tiles">
+  <a class="tile{{if .Waiting}} attn{{end}}" href="{{base}}/changes"><span class="k">Proposals</span><span class="v">{{.Waiting}}</span>
+    <span class="small">{{if .Waiting}}wait for you{{else}}none waits for you{{end}} ({{.Proposals}} open)</span></a>
+  <a class="tile{{if .Pending}} attn{{end}}" href="{{base}}/devices"><span class="k">Pending devices</span><span class="v">{{.Pending}}</span>
+    <span class="small">{{.Active}} of {{.Devices}} devices active</span></a>
+  <a class="tile{{if .Warnings}} bad{{end}}" href="{{base}}/advanced"><span class="k">Server nodes</span><span class="v">{{.Nodes}}</span>
+    <span class="small">{{if .Warnings}}{{plural (len .Warnings) "warning" "warnings"}}{{else}}no warnings{{end}}</span></a>
+  <a class="tile{{if .CertsSoon}} attn{{end}}" href="{{base}}/certificates"><span class="k">Certificates</span><span class="v">{{.CertsSoon}}</span>
+    <span class="small">end in 24 hours{{if .CertsFirst}}; first: {{.CertsFirst}}{{end}}</span></a>
+</div>
+<section class="card" id="work" aria-labelledby="h-work">
+<h2 id="h-work">Pending work</h2>
+{{if .Work}}
+<div class="tablewrap"><table>
+<thead><tr><th scope="col">What</th><th scope="col">Risk</th><th scope="col">From</th><th scope="col"><span class="sr">Action</span></th></tr></thead>
+<tbody>{{range .Work}}<tr><td>{{.Kind}} <strong>{{.What}}</strong><br><span class="small dim">{{.Detail}}</span></td>
+<td>{{if .Risk}}<span class="badge risk-{{.Risk}}">{{.Risk}}</span>{{else}}<span class="badge b-warn">waits</span>{{end}}</td>
+<td>{{.From}}</td><td class="actions"><a class="button" href="{{base}}{{.Path}}">{{.Action}}</a></td></tr>{{end}}</tbody>
+</table></div>
+{{else}}<p class="dim">Nothing waits for you.</p>{{end}}
+</section>
+<div class="cards">
+<section class="card" aria-labelledby="h-nodes">
+<h2 id="h-nodes">Server nodes</h2>
+{{range .Warnings}}<p class="warn">{{.}}</p>{{end}}
+{{if .NodeRows}}
+<div class="tablewrap"><table>
+<thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Version</th><th scope="col">Seen</th></tr></thead>
+<tbody>{{range .NodeRows}}<tr><td>{{.Name}}</td><td>{{.Role}}</td><td>{{.Version}}</td><td>{{.Presence}}</td></tr>{{end}}</tbody>
+</table></div>
+{{else}}<p class="dim">No server nodes.</p>{{end}}
+<p><a href="{{base}}/topology">Topology</a> · <a href="{{base}}/advanced">Server nodes and cluster</a></p>
+</section>
+<section class="card" aria-labelledby="h-counts">
+<h2 id="h-counts">Counts</h2>
+<dl class="facts">
+  <dt>Devices</dt><dd>{{.Devices}} ({{.Active}} active, {{.Pending}} pending)</dd>
+  <dt>Server nodes</dt><dd>{{.Nodes}}</dd>
+  <dt>Users</dt><dd>{{.Users}}</dd>
+  <dt>Proposals</dt><dd>{{.Proposals}} ({{.Waiting}} wait for you)</dd>
+</dl>
+</section>
+</div>
+{{end}}
+{{end}}

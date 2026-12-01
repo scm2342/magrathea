@@ -689,7 +689,7 @@ func TestAdminPagesNeedLoginAndRole(t *testing.T) {
 	if !strings.Contains(b, ">phone<") || strings.Contains(b, ">laptop<") {
 		t.Error("the filter")
 	}
-	if b := e.req("GET", "/devices", nil, map[string]string{"X-Magrathea-Part": "main"}).Body.String(); strings.Contains(b, "<nav>") || !strings.Contains(b, "phone") {
+	if b := e.req("GET", "/devices", nil, map[string]string{"X-Magrathea-Part": "main"}).Body.String(); strings.Contains(b, "<nav") || !strings.Contains(b, "phone") {
 		t.Error("the main part of a list")
 	}
 }
@@ -1013,7 +1013,7 @@ func TestLoginOnly(t *testing.T) {
 	if w := e.req("GET", "/device", nil, nil); !strings.HasPrefix(w.Header().Get("Location"), "/login?next=/done") {
 		t.Fatalf("login only: %s", w.Header().Get("Location"))
 	}
-	if b := e.req("GET", "/login?next=/done", nil, nil).Body.String(); strings.Contains(b, "<nav>") || !strings.Contains(b, `data-passkey="login"`) {
+	if b := e.req("GET", "/login?next=/done", nil, nil).Body.String(); strings.Contains(b, "<nav") || !strings.Contains(b, `data-passkey="login"`) {
 		t.Fatal("the login page of login -webauthn")
 	}
 	if _, w := e.ceremony("login", ""); !strings.Contains(w.Body.String(), `"next":"/done"`) {

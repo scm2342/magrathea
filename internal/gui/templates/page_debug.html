@@ -7,14 +7,14 @@ limited time. A user with the role debugger reads the data. The data comes from 
 it for diagnosis only. Each query is in the audit log.</p>
 <h2>Open debug sessions</h2>
 {{if .Sessions}}
-<table class="list"><thead><tr><th>Device</th><th>Until</th><th>Scopes</th><th>MCP</th><th></th></tr></thead><tbody>
+<div class="tablewrap"><table class="list"><thead><tr><th scope="col">Device</th><th scope="col">Until</th><th scope="col">Scopes</th><th scope="col">MCP</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{$dbg := .Debugger}}
 {{range .Sessions}}<tr><td>{{.Device}}</td><td>{{.Until}}</td><td>{{.Scopes}}</td><td>{{if .MCP}}permitted{{else}}no{{end}}</td>
 <td class="actions">{{if $dbg}}<form method="post" action="{{base}}/debug" class="inline"><input type="hidden" name="device" value="{{.Device}}">
   <select name="scope">{{range .ScopeList}}<option>{{.}}</option>{{end}}</select>
   <select name="level" aria-label="the level of the logs"><option>debug</option><option selected>info</option><option>warn</option><option>error</option></select>
   <button type="submit">Query</button></form>{{end}}</td></tr>{{end}}
-</tbody></table>
+</tbody></table></div>
 {{if not .Debugger}}<p class="dim">The queries need the role debugger (only an owner gives it).</p>{{end}}
 {{else}}<p class="dim">No device has an open debug session. The user of a device turns it on: <code>magrathea debug on</code>, or "This device".</p>{{end}}
 {{if .AnswerErr}}<p class="error">{{.AnswerErr}}</p>{{end}}
