@@ -249,7 +249,9 @@ func verifyUserSignature(ctx context.Context, a *apply, networkID, userID string
 		return reject("user %s has no active device", userID)
 	}
 	if err := sign.VerifyThreshold(p, s, keys, 1); err != nil {
-		return reject("signature of user %s: %v", userID, err)
+		// The reason first (a bug report of 2026-12-01): a session on a device of another owner signs with that device.
+		return reject("no active device of user %s signed (a change needs a device of the user; a login on "+
+			"another device can only read): %v", userID, err)
 	}
 	return nil
 }

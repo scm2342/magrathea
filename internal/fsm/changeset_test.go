@@ -369,11 +369,11 @@ func TestChangeSetRejections(t *testing.T) {
 			want:  "rebase",
 		},
 		"future base":          {edit: func(n *adminNet, b *csBuild) { b.cs.BaseRevision = 5 }, want: "rebase"},
-		"author key unknown":   {edit: func(n *adminNet, b *csBuild) { b.author.key = stranger }, want: "signature of user"},
-		"author signs request": {edit: func(n *adminNet, b *csBuild) { b.purpose = sign.PurposeRequest }, want: "signature of user"},
+		"author key unknown":   {edit: func(n *adminNet, b *csBuild) { b.author.key = stranger }, want: "no active device of user"},
+		"author signs request": {edit: func(n *adminNet, b *csBuild) { b.purpose = sign.PurposeRequest }, want: "no active device of user"},
 		"envelope signer":      {edit: func(n *adminNet, b *csBuild) { b.signer = "usr_x" }, want: "not the author"},
 		// A node signature never authorizes a change set (ADR-0027 item 1).
-		"signed by the node key": {edit: func(n *adminNet, b *csBuild) { b.author.key = n.f.node }, want: "signature of user"},
+		"signed by the node key": {edit: func(n *adminNet, b *csBuild) { b.author.key = n.f.node }, want: "no active device of user"},
 		"node as author": {
 			edit: func(n *adminNet, b *csBuild) {
 				node := n.f.manifest.GetNodes()[0].GetId()
