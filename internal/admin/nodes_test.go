@@ -127,7 +127,7 @@ func TestAddServerNode(t *testing.T) {
 	}
 	// n2 loses the setting (step 0.6d6): n1 makes a new credential key, n2 forgets the old one, and each record
 	// opens with the new key of n1.
-	if _, err := alice.SetNodeCredentials(ctx, "n2", false); err != nil {
+	if _, err := alice.SetNodeCredentials(ctx, "n2", false, rootSigner(root)); err != nil {
 		t.Fatalf("credentials off: %v", err)
 	}
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(200 * time.Millisecond) {

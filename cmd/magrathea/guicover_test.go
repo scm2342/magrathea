@@ -32,7 +32,7 @@ var (
 		"node rotate-ca": "Advanced: the CLI command (only with the offline root)", "node rotate-keys": "Advanced: New keys",
 		"node groups": "Devices: Set the groups", "node strict-outbound": "Devices: Strict outbound",
 		"node relay": "Advanced: Relay", "node routing": "Advanced: Cluster", "node config-agreement": "Advanced: Cluster", "node entitlements": "Advanced: Cluster",
-		"node credentials": "Advanced: Credential node", "node settings": "Advanced: Cluster",
+		"node credentials": "Advanced: Credential node", "node credential-roles": "Advanced: Cluster, Credential nodes in the manifest", "node settings": "Advanced: Cluster",
 		"node recommendation": "Advanced: Cluster", "dns record list": "DNS", "dns record add": "DNS: Add a record",
 		"dns record remove": "DNS: Remove", "route list": "Routes", "route put": "Routes", "route remove": "Routes",
 		"exit list": "Exit nodes", "exit put": "Exit nodes", "exit remove": "Exit nodes", "exit offer": "Exit nodes",

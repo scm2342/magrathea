@@ -44,6 +44,16 @@ The join runs as the user `magrathea`. From release 0.16.1, `magrathea-join` ope
 caller, so a file in your home directory (mode 0600) operates; with release 0.16.0, put it into `/run` (owner
 `magrathea`, mode 0600) or give the `MGJ1:` text.
 
+### The `MGJ1:` text without the command line
+
+An argument of a command is visible to all users of the host (for example with `ps`), and the `MGJ1:` text has the
+token. From release 0.25.2, give it on stdin: `magrathea join` and `magrathea-join` without the invitation read it
+from stdin (one line; on a terminal they ask for it), and `sudo magrathea up -name laptop -` does the same. The
+confirmation reads the next line. A join file is not visible: its name is the argument, not its content.
+
+`-yes` confirms each network without a check, and `magrathea join` gives a warning for it. For automation, use
+`-fingerprint <hex>`: the join then confirms only the network with this fingerprint.
+
 ## With NixOS
 
 ```nix

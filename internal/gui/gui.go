@@ -102,6 +102,8 @@ type Backend interface {
 	RemoveNodeOp(ctx context.Context, name string, root sign.Signer) (proto.Message, error)
 	SetConfigAgreementOp(ctx context.Context, enabled bool, root sign.Signer) (proto.Message, error)
 	SetEntitlementsOp(ctx context.Context, required bool, root sign.Signer) (proto.Message, error)
+	SetNodeCredentialsOp(ctx context.Context, name string, on bool, root sign.Signer) (proto.Message, error)
+	CredentialRolesOp(ctx context.Context, root sign.Signer) (proto.Message, []string, error)
 	Features(ctx context.Context) (*apiv1.ListFeaturesResponse, error)
 	IssueUnmanaged(ctx context.Context, device string) (*apiv1.IssueUnmanagedCertificateResponse, error)
 	// The rest of the admin functions (release 0.16.1): the staged rollout, the backup.

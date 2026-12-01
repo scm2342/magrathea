@@ -96,7 +96,9 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 	if err := c.nextManifest(ctx, o.GetManifest(), "the current manifest with the new node", func(m *signv1.Manifest) {
 		m.Nodes = append(m.Nodes, &signv1.ManifestNode{Id: req.GetNodeId(), Name: req.GetName(), Role: role,
 			ApiPubkey: req.GetApiPubkey(), TlsSpkiHash: req.GetTlsSpkiHash(), CaCertificate: req.GetCaCertificate(),
-			Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints(), VotePubkey: req.GetVotePubkey()})
+			Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints(), VotePubkey: req.GetVotePubkey(),
+			// S-10: a voter is a credential node (below); the manifest says it when it has the credential nodes.
+			Credential: role == signv1.ManifestNode_ROLE_VOTER && m.GetCredentialRoles()})
 	}); err != nil {
 		return err
 	}
@@ -183,11 +185,14 @@ func (c *changeSet) nextManifest(ctx context.Context, op *signv1.Signed, what st
 	edit(want)
 	// Each field of the content: a manifest operation changes only what its edit changes (also the switch of the
 	// agreement, ADR-0043, and of the entitlements, ADR-0052: behind its gate, an older node does not compare it).
-	content := func(m *signv1.Manifest, entitlements bool) *signv1.Manifest {
+	content := func(m *signv1.Manifest, entitlements, credentialRoles bool) *signv1.Manifest {
 		c := &signv1.Manifest{RootPubkey: m.GetRootPubkey(), Nodes: m.GetNodes(),
 			RemovedCaFingerprints: m.GetRemovedCaFingerprints(), ConfigAgreementOff: m.GetConfigAgreementOff()}
 		if entitlements {
 			c.EntitlementsRequired = m.GetEntitlementsRequired()
+		}
+		if credentialRoles { // S-10: behind the gate of SetCredentialNodes
+			c.CredentialRoles = m.GetCredentialRoles()
 		}
 		return c
 	}
@@ -195,7 +200,11 @@ func (c *changeSet) nextManifest(ctx context.Context, op *signv1.Signed, what st
 	if err != nil {
 		return err
 	}
-	if !proto.Equal(content(next, withEntitlements), content(want, withEntitlements)) {
+	withRoles, err := credentialRolesGate(ctx, c.apply)
+	if err != nil {
+		return err
+	}
+	if !proto.Equal(content(next, withEntitlements, withRoles), content(want, withEntitlements, withRoles)) {
 		return reject("the manifest is not %s", what)
 	}
 	signed := &signv1.Signed{Body: op.GetBody(), Signatures: append([]*signv1.Signature{}, op.GetSignatures()...)}
@@ -280,6 +289,8 @@ func ManifestOf(op *raftv1.Operation) *signv1.Signed {
 		return o.SetConfigAgreement.GetManifest()
 	case *raftv1.Operation_SetEntitlements:
 		return o.SetEntitlements.GetManifest()
+	case *raftv1.Operation_SetCredentialNodes:
+		return o.SetCredentialNodes.GetManifest()
 	case *raftv1.Operation_SetRoot:
 		return o.SetRoot.GetManifest()
 	case *raftv1.Operation_SetNodeEndpoints:
@@ -656,6 +667,13 @@ func (c *changeSet) setNodeCredentials(ctx context.Context, o *raftv1.SetNodeCre
 	if err != nil {
 		return err
 	}
+	chain, err := loadChain(ctx, c.apply, c.net.id)
+	if err != nil {
+		return err
+	}
+	if chain.Current().GetCredentialRoles() { // only after SetCredentialNodes: all nodes know it (S-10)
+		return reject("the manifest has the credential nodes: change them with SetCredentialNodes (ADR-0058)")
+	}
 	var creds int
 	var shareKey []byte
 	if err := c.tx.QueryRowContext(ctx, `SELECT credentials, credential_share_pubkey FROM nodes WHERE id = ?`,
@@ -995,6 +1013,96 @@ func (c *changeSet) setNodeEndpoints(ctx context.Context, o *raftv1.SetNodeEndpo
 		if err := c.exec(ctx, `INSERT INTO node_endpoints (node_id, endpoint, retired_until_ms) VALUES (?, ?, NULL)
 			ON CONFLICT (node_id, endpoint) DO UPDATE SET retired_until_ms = NULL`, o.GetNodeId(), e); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// credentialRolesGate reports whether the checks of the credential nodes in the manifest apply (S-10, ADR-0058):
+// when all nodes know SetCredentialNodes.
+func credentialRolesGate(ctx context.Context, a *apply) (bool, error) {
+	return gateOpen(ctx, a, featureOp(73))
+}
+
+// setCredentialNodes sets the credential nodes in the state and in the manifest (S-10, release 0.25.2, ADR-0058):
+// the voters (or the offline root) sign which nodes are credential nodes, and the edge trusts only these. The list
+// is complete: a node that is not in it loses the setting (its share goes, and the credential key is due for a new
+// key); a new one needs a share key.
+func (c *changeSet) setCredentialNodes(ctx context.Context, o *raftv1.SetCredentialNodes) error {
+	if err := c.require(rolesAdmin, "SetCredentialNodes"); err != nil {
+		return err
+	}
+	chain, err := loadChain(ctx, c.apply, c.net.id)
+	if err != nil {
+		return err
+	}
+	want := map[string]bool{}
+	for _, id := range o.GetNodeIds() {
+		if want[id] {
+			return reject("SetCredentialNodes: node %s twice", id)
+		}
+		if _, _, err := c.activeNode(ctx, id); err != nil {
+			return err
+		}
+		want[id] = true
+	}
+	if len(want) == 0 {
+		return reject("SetCredentialNodes: at least one credential node")
+	}
+	rows, err := c.tx.QueryContext(ctx, `SELECT id, name, credentials, length(coalesce(credential_share_pubkey, ''))
+		FROM nodes WHERE network_id = ? AND state = 'active' ORDER BY id`, c.net.id)
+	if err != nil {
+		return err
+	}
+	type node struct {
+		id, name    string
+		creds, keyN int
+	}
+	var nodes []node
+	for rows.Next() {
+		var n node
+		if err := rows.Scan(&n.id, &n.name, &n.creds, &n.keyN); err != nil {
+			rows.Close()
+			return err
+		}
+		nodes = append(nodes, n)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	prev := chain.Current()
+	same := prev.GetCredentialRoles()
+	for _, n := range nodes {
+		same = same && want[n.id] == (n.creds == 1)
+	}
+	if same {
+		return reject("SetCredentialNodes: the manifest has these credential nodes already")
+	}
+	if err := c.nextManifest(ctx, o.GetManifest(), "the current manifest with the credential nodes", func(m *signv1.Manifest) {
+		m.CredentialRoles = true
+		for _, n := range m.GetNodes() {
+			n.Credential = want[n.GetId()]
+		}
+	}); err != nil {
+		return err
+	}
+	// First the new ones, then the drop: the last credential node never goes (dropCredentials).
+	for _, n := range nodes {
+		if want[n.id] && n.creds != 1 {
+			if n.keyN != 32 {
+				return reject("node %s has no share key yet (a node reports it after its start)", n.name)
+			}
+			if err := c.exec(ctx, `UPDATE nodes SET credentials = 1 WHERE id = ?`, n.id); err != nil {
+				return err
+			}
+		}
+	}
+	for _, n := range nodes {
+		if !want[n.id] && n.creds == 1 {
+			if err := c.dropCredentials(ctx, n.id); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

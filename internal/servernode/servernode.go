@@ -327,6 +327,7 @@ type network struct {
 	caOverlap       time.Duration      // RunOptions.CAOverlap
 	limits          *server.Limits     // RunOptions.Limits
 	guarded         bool               // the keys are in the signer process (its guard checks the entitlements)
+	oidcPublicOnly  bool               // RunOptions.OidcPublicOnly
 	keys            signer.Keys        // the keys of the node, opened by RunWith
 }
 
@@ -435,8 +436,9 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	rt.srv, err = server.New(server.Config{NodeID: cfg.NodeID, NodeSigner: rt.keys.Node(), VoteSigner: rt.keys.Vote(), NebulaPub: rt.nebPub, CA: ca, State: state, Local: local,
 		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert, CAOverlap: nw.overlap(),
 		CredentialPub: credPub, CredentialPriv: credPriv, Registry: reg, Limits: nw.testLimits(), Guarded: nw != nil && nw.guarded,
-		SignerState: signerState(rt.keys),
-		Fresh:       func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
+		OidcPublicOnly: nw != nil && nw.oidcPublicOnly,
+		SignerState:    signerState(rt.keys),
+		Fresh:          func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
 		Recheck: func() bool {
 			if !rt.raft.CheckFresh() {
 				return false
@@ -603,6 +605,9 @@ type RunOptions struct {
 	// AuditSyslog: the syslog target of the audit events of this node (internal/auditexport: tls://host:port, or
 	// tcp://, udp:// to the loopback, unix://path); empty: none.
 	AuditSyslog string
+	// OidcPublicOnly: the node connects to an IdP only at a public address (S-20): not to the loopback, a private,
+	// link-local, shared (100.64.0.0/10) or unspecified address, and not through a proxy.
+	OidcPublicOnly bool
 	// CheckpointEvery and RaftTune are for tests only: the distance of the checkpoints of the state (ADR-0042; all
 	// nodes of a cluster need the same value; 0: 1024) and a change of the Raft configuration.
 	CheckpointEvery uint64
@@ -690,7 +695,7 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	dialer := &cluster.Dialer{Cert: cert, Peers: peers}
 	trans := raft.NewNetworkTransportWithConfig(&raft.NetworkTransportConfig{Stream: mux.StreamLayer(dialer), MaxPool: 3,
 		Timeout: 10 * time.Second, ServerAddressProvider: cluster.IDProvider{}})
-	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, keys: keys, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune, segmentSize: o.RaftSegmentSize, caOverlap: o.CAOverlap, limits: o.Limits, guarded: o.SignerSocket != "",
+	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, keys: keys, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune, segmentSize: o.RaftSegmentSize, caOverlap: o.CAOverlap, limits: o.Limits, guarded: o.SignerSocket != "", oidcPublicOnly: o.OidcPublicOnly,
 		forward: func(ctx context.Context, leader string, entry []byte) (fsm.Result, error) {
 			r, err := dialer.Forward(ctx, leader, entry)
 			if err == nil && r.Error != "" {

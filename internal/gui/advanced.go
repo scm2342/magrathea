@@ -291,15 +291,22 @@ func (s *Server) nodeAction(w http.ResponseWriter, r *http.Request) {
 			func(ctx context.Context) (proto.Message, error) {
 				return s.b.SetNodeRoleOp(ctx, n.GetName(), role, nil)
 			})
-	case "relay", "credentials":
+	case "relay":
 		on := r.PostFormValue("on") == "on"
-		var op *raftv1.Operation
-		if action == "relay" {
-			op = admin.Op(&raftv1.SetNodeRelay{NodeId: n.GetId(), Relay: on})
-		} else {
-			op = admin.Op(&raftv1.SetNodeCredentials{NodeId: n.GetId(), Credentials: on})
-		}
-		s.change(w, r, back, fmt.Sprintf("The server node %s: %s %s", n.GetName(), action, onOff(on)), "", op)
+		s.change(w, r, back, fmt.Sprintf("The server node %s: relay %s", n.GetName(), onOff(on)), "",
+			admin.Op(&raftv1.SetNodeRelay{NodeId: n.GetId(), Relay: on}))
+	case "credentials":
+		// With the credential nodes in the manifest (S-10, ADR-0058), a change of the manifest: the voters sign it;
+		// with an offline root, the CLI.
+		on := r.PostFormValue("on") == "on"
+		s.manifestChange(w, r, fmt.Sprintf("The server node %s: credentials %s", n.GetName(), onOff(on)), "",
+			func(ctx context.Context) (proto.Message, error) {
+				op, err := s.b.SetNodeCredentialsOp(ctx, n.GetName(), on, nil)
+				if err != nil && nodes.GetOfflineRoot() {
+					err = errors.New(rootCommand("node credentials " + n.GetName() + " " + onOff(on)))
+				}
+				return op, err
+			})
 	case "keys":
 		note := "The node makes new keys; the voters sign them."
 		if nodes.GetOfflineRoot() {
@@ -399,6 +406,22 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 		s.manifestChange(w, r, "The requirement of the entitlements in the signers: "+onOff(on),
 			"Off: one compromised server node can mint a certificate for each device, address and group (critical).",
 			func(ctx context.Context) (proto.Message, error) { return s.b.SetEntitlementsOp(ctx, on, nil) })
+	case "credential-roles": // S-10, release 0.25.2, ADR-0058
+		nodes, err := s.nodes(r)
+		if err != nil {
+			redirect(w, r, back, err.Error())
+			return
+		}
+		if nodes.GetOfflineRoot() {
+			redirect(w, r, back, rootCommand("node credential-roles"))
+			return
+		}
+		s.manifestChange(w, r, "The credential nodes in the manifest",
+			"After it, the edge accepts the relay requests only of the credential nodes (critical).",
+			func(ctx context.Context) (proto.Message, error) {
+				op, _, err := s.b.CredentialRolesOp(ctx, nil)
+				return op, err
+			})
 	case "agreement", "recommendation":
 		nodes, err := s.nodes(r)
 		if err != nil {

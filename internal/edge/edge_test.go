@@ -423,3 +423,51 @@ func TestHSTS(t *testing.T) {
 		}
 	}
 }
+
+// TestCredentialNodesOnly (S-10, release 0.25.2, ADR-0058): when the manifest has the credential nodes, the edge
+// accepts the bundle, the poll and the answer only of a credential node; a manifest without them accepts each node.
+func TestCredentialNodesOnly(t *testing.T) {
+	for _, roles := range []bool{false, true} {
+		f := newFixture(t)
+		other := f.secondNode()
+		chain, err := manifest.New(f.manifests[0], f.net.Fingerprint)
+		if err == nil {
+			err = chain.Append(f.manifests[1])
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := proto.Clone(chain.Current()).(*signv1.Manifest)
+		m.CredentialRoles = roles
+		for _, n := range m.Nodes {
+			n.Credential = roles && n.GetId() == f.net.NodeID
+		}
+		body, err := chain.Next(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := sign.Sign(sign.PurposeManifest, body, sign.NewEd25519Signer(f.net.VoteKey))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.manifests = append(f.manifests, s)
+		if w := f.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", f.bundle(1, nil), f.node, "prod"); w.Code != http.StatusNoContent {
+			t.Fatalf("roles %v: the bundle of the credential node: %d %s", roles, w.Code, w.Body)
+		}
+		// The second node: an answer to an unknown request (404 when accepted; 403 when the node is refused).
+		want := map[bool]int{false: http.StatusNotFound, true: http.StatusForbidden}[roles]
+		ans, _ := proto.Marshal(&edgev1.RelayAnswer{Status: 200})
+		if w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/nope", ans, other, "prod"); w.Code != want {
+			t.Errorf("roles %v: an answer of a node that is not a credential node: %d, want %d", roles, w.Code, want)
+		}
+		if roles {
+			if w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/poll", nil, other, "prod"); w.Code != http.StatusForbidden {
+				t.Errorf("a poll of a node that is not a credential node: %d", w.Code)
+			}
+			b := f.bundle(2, func(b *edgev1.Bundle) { b.IssuerNodeId = "nod_other" })
+			if w := f.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", b, other, "prod"); w.Code != http.StatusForbidden {
+				t.Errorf("a bundle of a node that is not a credential node: %d", w.Code)
+			}
+		}
+	}
+}

@@ -1,7 +1,9 @@
 package io.github.scm2342.magrathea
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -29,6 +31,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 class MainActivity : ComponentActivity() {
     private var shared by mutableStateOf("")
+    private var sharedUri by mutableStateOf<Uri?>(null) // a join file from "open with": read off the UI thread (S-12)
     private val model: AppModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,6 +40,14 @@ class MainActivity : ComponentActivity() {
         shared = sharedText(intent)
         val app = application as MagratheaApp
         setContent {
+            LaunchedEffect(sharedUri) {
+                sharedUri?.let { u ->
+                    readJoinFile(contentResolver, u)
+                        .onSuccess { shared = it }
+                        .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
+                    sharedUri = null
+                }
+            }
             MagratheaTheme {
                 if (!model.enrolled) {
                     Surface(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
@@ -57,9 +68,10 @@ class MainActivity : ComponentActivity() {
     /** A join text from "share" (an MGJ1: text) or from "open with" (a join file). */
     private fun sharedText(i: Intent?): String = when (i?.action) {
         Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT) ?: ""
-        Intent.ACTION_VIEW -> i.data?.let { u ->
-            contentResolver.openInputStream(u)?.use { it.readBytes().decodeToString() }
-        } ?: ""
+        Intent.ACTION_VIEW -> {
+            sharedUri = i.data
+            ""
+        }
         else -> ""
     }
 }

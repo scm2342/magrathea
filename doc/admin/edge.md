@@ -164,6 +164,9 @@ magrathea admin edge detach https://join.acme.org/n/prod
 - Each credential node publishes the bundle (the manifest chain, a descriptor without a token, the methods: `oidc`
   with an IdP, `request` when the network accepts access requests) each minute, and polls the requests. A node logs
   a failed publish and counts it (`magrathea_security_alerts_total{kind="edge_publish"}`).
+- The edge accepts the bundle, the poll and the answer only of a credential node, when the manifest has the
+  credential nodes (release 0.25.2, ADR-0058; `magrathea admin node credential-roles` after the update, refer to
+  [Server nodes](server-nodes.md#credential-nodes)). With an older manifest, it accepts each server node.
 - The web GUI: Advanced, "The edge".
 
 ## OIDC through the edge

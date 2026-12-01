@@ -3,11 +3,28 @@
 version: "2"
 linters:
   default: standard
+  # gosec (S-21, release 0.25.2): only the rules without noise in this code. The full set found 417 points on
+  # 2026-12-01, nearly all of them false (G104 and G115; G402 for the pinned TLS; G202 for table names of the code).
+  enable:
+    - gosec
   settings:
+    gosec:
+      includes:
+        - G110 # decompression bomb
+        - G112 # an http.Server without ReadHeaderTimeout
+        - G114 # http.ListenAndServe without timeouts
+        - G122 # a file operation in a WalkDir callback (symbolic link race)
+        - G123 # VerifyPeerCertificate with session resumption
+        - G401 # weak hash for a signature or a key
+        - G403 # RSA key shorter than 2048 bits
+        - G601 # implicit memory aliasing in a loop
     staticcheck:
       # The defaults of golangci-lint, without the quick fixes (QF: suggestions of style, for example De Morgan).
       checks: ["all", "-ST1000", "-ST1003", "-ST1016", "-ST1020", "-ST1021", "-ST1022", "-QF*"]
   exclusions:
+    rules:
+      - path: _test\.go
+        linters: [gosec]
     presets:
       - std-error-handling
       - common-false-positives

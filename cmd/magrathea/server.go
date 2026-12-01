@@ -191,6 +191,8 @@ func serverRun(fs *flag.FlagSet, x cmdIO) func() int {
 	tokenFile := fs.String("metrics-token-file", "", "`file` with a bearer token that /metrics needs")
 	dns := fs.Bool("dns", true, "the overlay DNS on this host: the stub resolver and dns.json for systemd-resolved (plan 26)")
 	dnsPort := fs.Int("dns-port", 53, "port of the stub resolver on the overlay addresses")
+	oidcPublic := fs.Bool("oidc-public-only", false, "connect to an IdP only at a public address: not to the loopback, "+
+		"private, link-local or shared addresses, and not through a proxy")
 	return func() int {
 		log, err := logFlags.logger(stderr)
 		if err != nil {
@@ -206,7 +208,7 @@ func serverRun(fs *flag.FlagSet, x cmdIO) func() int {
 		defer stop()
 		server.Version = Version
 		o := servernode.RunOptions{Logger: log, MetricsListen: *metrics, AuditSyslog: *auditSyslog, SignerSocket: *signerSocket,
-			MetricsToken: token, NoDNS: !*dns, DNSPort: *dnsPort}
+			MetricsToken: token, NoDNS: !*dns, DNSPort: *dnsPort, OidcPublicOnly: *oidcPublic}
 		if err := testCAOptions(&o); err != nil {
 			log.Error("test options", "error", err)
 			return 2

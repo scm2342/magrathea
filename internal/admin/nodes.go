@@ -74,7 +74,8 @@ func (c *Client) AddNodeOp(ctx context.Context, requestText, role string, root s
 	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
 		next.Nodes = append(next.Nodes, &signv1.ManifestNode{Id: req.GetNodeId(), Name: req.GetName(), Role: r,
 			ApiPubkey: req.GetApiPubkey(), TlsSpkiHash: req.GetTlsSpkiHash(), CaCertificate: req.GetCaCertificate(),
-			Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints(), VotePubkey: req.GetVotePubkey()})
+			Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints(), VotePubkey: req.GetVotePubkey(),
+			Credential: r == signv1.ManifestNode_ROLE_VOTER && next.GetCredentialRoles()}) // S-10: as the state machine
 		return nil
 	})
 	if err != nil {
@@ -312,19 +313,87 @@ func (c *Client) RemoveNode(ctx context.Context, name string, root sign.Signer) 
 	return c.submitNodeOp(ctx, op)
 }
 
-// SetNodeCredentials sets the setting "credentials" of the server node name (plans/07; critical). When a node
-// loses it, a credential node makes a new credential key.
-func (c *Client) SetNodeCredentials(ctx context.Context, name string, on bool) (uint64, error) {
+// SetNodeCredentialsOp makes the operation that sets the setting "credentials" of the server node name (plans/07;
+// critical): SetNodeCredentials, or SetCredentialNodes with the next manifest when the manifest has the credential
+// nodes (S-10, ADR-0058; the voters sign it, and with an offline root also root). When a node loses the setting, a
+// credential node makes a new credential key.
+func (c *Client) SetNodeCredentialsOp(ctx context.Context, name string, on bool, root sign.Signer) (proto.Message, error) {
 	nodes, err := c.Nodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(nodes.GetNodes(), func(n *apiv1.ServerNode) bool { return n.GetName() == name })
+	if i < 0 {
+		return nil, fmt.Errorf("admin: no server node %q", name)
+	}
+	id := nodes.GetNodes()[i].GetId()
+	chain, err := c.manifestChain(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !chain.Current().GetCredentialRoles() {
+		return &raftv1.SetNodeCredentials{NodeId: id, Credentials: on}, nil
+	}
+	var ids []string
+	for _, n := range chain.Current().GetNodes() {
+		if n.GetCredential() && n.GetId() != id {
+			ids = append(ids, n.GetId())
+		}
+	}
+	if on {
+		ids = append(ids, id)
+	}
+	return c.credentialNodesOp(ctx, ids, root)
+}
+
+// SetNodeCredentials is SetNodeCredentialsOp, submitted (with a manifest, it waits up to one minute for the
+// signatures of the voters).
+func (c *Client) SetNodeCredentials(ctx context.Context, name string, on bool, root sign.Signer) (uint64, error) {
+	op, err := c.SetNodeCredentialsOp(ctx, name, on, root)
 	if err != nil {
 		return 0, err
 	}
+	return c.submitNodeOp(ctx, op)
+}
+
+// CredentialRolesOp makes the operation that writes the credential nodes of the state into the manifest (S-10,
+// release 0.25.2, ADR-0058): after it, the edge accepts only these nodes. One time after the update of all nodes.
+func (c *Client) CredentialRolesOp(ctx context.Context, root sign.Signer) (proto.Message, []string, error) {
+	nodes, err := c.Nodes(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	var ids, names []string
 	for _, n := range nodes.GetNodes() {
-		if n.GetName() == name {
-			return c.Submit(ctx, Op(&raftv1.SetNodeCredentials{NodeId: n.GetId(), Credentials: on}))
+		if n.GetCredentials() {
+			ids, names = append(ids, n.GetId()), append(names, n.GetName())
 		}
 	}
-	return 0, fmt.Errorf("admin: no server node %q", name)
+	op, err := c.credentialNodesOp(ctx, ids, root)
+	return op, names, err
+}
+
+func (c *Client) credentialNodesOp(ctx context.Context, ids []string, root sign.Signer) (proto.Message, error) {
+	want := map[string]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
+		same := next.GetCredentialRoles()
+		for _, n := range next.GetNodes() {
+			same = same && n.GetCredential() == want[n.GetId()]
+			n.Credential = want[n.GetId()]
+		}
+		if same {
+			return errors.New("admin: the manifest has these credential nodes already")
+		}
+		next.CredentialRoles = true
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &raftv1.SetCredentialNodes{NodeIds: ids, Manifest: m}, nil
 }
 
 // SetVoterSettings sets the voter management (questions 96, 98): management manual or automatic, target 3 or 5.
@@ -548,6 +617,11 @@ func (c *Client) nextBody(ctx context.Context, edit func(*signv1.Manifest) error
 	}
 	body, err := chain.Next(next)
 	return chain, body, err
+}
+
+// SubmitNodeOp is submitNodeOp for an operation that the caller made (for example CredentialRolesOp).
+func (c *Client) SubmitNodeOp(ctx context.Context, op proto.Message) (uint64, error) {
+	return c.submitNodeOp(ctx, op)
 }
 
 // submitNodeOp submits a change set with one node operation, and waits up to one minute for the signatures of the

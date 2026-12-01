@@ -17,11 +17,16 @@ import (
 )
 
 // sameContent reports whether two manifests have the same content (each field but the version and the chain).
-func sameContent(a, b *signv1.Manifest) bool {
-	return proto.Equal(&signv1.Manifest{RootPubkey: a.GetRootPubkey(), Nodes: a.GetNodes(),
-		RemovedCaFingerprints: a.GetRemovedCaFingerprints(), ConfigAgreementOff: a.GetConfigAgreementOff()},
-		&signv1.Manifest{RootPubkey: b.GetRootPubkey(), Nodes: b.GetNodes(),
-			RemovedCaFingerprints: b.GetRemovedCaFingerprints(), ConfigAgreementOff: b.GetConfigAgreementOff()})
+func sameContent(a, b *signv1.Manifest, credentialRoles bool) bool {
+	content := func(m *signv1.Manifest) *signv1.Manifest {
+		c := &signv1.Manifest{RootPubkey: m.GetRootPubkey(), Nodes: m.GetNodes(),
+			RemovedCaFingerprints: m.GetRemovedCaFingerprints(), ConfigAgreementOff: m.GetConfigAgreementOff()}
+		if credentialRoles { // S-10: a rotation can not turn the credential nodes off (behind the gate)
+			c.CredentialRoles = m.GetCredentialRoles()
+		}
+		return c
+	}
+	return proto.Equal(content(a), content(b))
 }
 
 // rotationTime is the time of a rotation entry: the seal of the entry, not before the newest time of the state. A
@@ -143,7 +148,11 @@ func applyProposeCARotation(ctx context.Context, a *apply) error {
 	}
 	want := proto.Clone(chain.Current()).(*signv1.Manifest)
 	manifest.RotationEdit(node, p.GetNextCaCertificate())(want)
-	if !sameContent(next, want) {
+	roles, err := credentialRolesGate(ctx, a)
+	if err != nil {
+		return err
+	}
+	if !sameContent(next, want, roles) {
 		return reject("the manifest is not the rotation of the CA of node %s", node)
 	}
 	signed := &signv1.Signed{Body: p.GetManifest().GetBody(), Signatures: p.GetManifest().GetSignatures()}

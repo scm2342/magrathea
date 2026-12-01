@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -407,6 +408,9 @@ func (c *changeService) PreviewChangeSet(ctx context.Context, req *connect.Reque
 		}
 		return connect.NewResponse(&apiv1.PreviewChangeSetResponse{BaseRevision: rev, Effects: &apiv1.Effects{}}), nil
 	}
+	if err := s.changeDevice(ctx, user); err != nil {
+		return nil, err
+	}
 	rv, err := s.preview(ctx, user, req.Msg.GetOperations(), s.cfg.Now().UnixMilli())
 	var pe *fsm.PreviewError
 	if errors.As(err, &pe) {
@@ -456,6 +460,9 @@ func (c *changeService) SubmitChangeSet(ctx context.Context, req *connect.Reques
 	}
 	if cs.GetAuthorUserId() != user {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the author is not the user of this device"))
+	}
+	if err := s.changeDevice(ctx, user); err != nil {
+		return nil, err
 	}
 	if err := checkIdentityRules(cs.GetOperations()); err != nil {
 		return nil, err
@@ -565,6 +572,9 @@ func (c *changeService) ApproveChangeSet(ctx context.Context, req *connect.Reque
 	}
 	if ap.GetUserId() != user {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the approval is not of the user of this device"))
+	}
+	if err := s.changeDevice(ctx, user); err != nil {
+		return nil, err
 	}
 	var id string
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT id FROM change_sets WHERE hash = ?`, ap.GetChangeSetHash()).Scan(&id); err != nil {
@@ -823,6 +833,43 @@ func (s *Server) ownerOfCaller(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return sess.GetUserId(), nil
+}
+
+// changeDevice checks that the device of the request can sign a change set or an approval of the user: an active
+// device of the user (the state machine accepts only such a signature; plans/16). A session on another device can
+// only read. Before the review, so that the user does not do the review and the step-up for nothing (a bug report of
+// 2026-12-01).
+func (s *Server) changeDevice(ctx context.Context, user string) error {
+	d := deviceFrom(ctx)
+	if d == nil {
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New("a change needs a device of the user"))
+	}
+	var owner, state, login string
+	err := s.cfg.State.QueryRowContext(ctx, `SELECT coalesce(d.owner_user_id, ''), d.state,
+		coalesce((SELECT login FROM users WHERE id = ?2), ?2) FROM devices d WHERE d.id = ?1`, d.id, user).Scan(&owner, &state, &login)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("this host is not a device of %s: a change "+
+			"needs an active device of %s; a login here can only read", user, user))
+	case err != nil:
+		return err
+	case owner != user:
+		who := "another user"
+		if owner == "" {
+			who = "a profile, not a user"
+		} else {
+			var o string
+			if s.cfg.State.QueryRowContext(ctx, `SELECT login FROM users WHERE id = ?`, owner).Scan(&o) == nil {
+				who = o
+			}
+		}
+		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("this device belongs to %s: a change of %s "+
+			"needs an active device of %s (a login on another device can only read)", who, login, login))
+	case state != "active":
+		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("this device is %s: a change of %s needs an "+
+			"active device", state, login))
+	}
+	return nil
 }
 
 // maxPreviews is the number of parallel previews of change sets (F01): a preview holds the write lock of the state

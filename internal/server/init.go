@@ -122,10 +122,13 @@ func NewNetwork(p NetworkParams) (*Network, error) {
 		VersionFormat: 1, NetworkId: n.NetworkID, CreatedMs: p.Now.UnixMilli(),
 		// Release 0.18 (question 179): a new network requires the entitlements in the signers from the start.
 		EntitlementsRequired: true,
+		// Release 0.25.2 (S-10, ADR-0058): the manifest has the credential nodes from the start; the first node is one.
+		CredentialRoles: true,
 		Nodes: []*signv1.ManifestNode{{
 			Id: n.NodeID, Name: p.NodeName, Role: signv1.ManifestNode_ROLE_VOTER,
 			ApiPubkey: n.NodeKey.Public().(ed25519.PublicKey), TlsSpkiHash: n.TLSPin, CaCertificate: caPEM,
 			Endpoints: p.Endpoints, ApiEndpoints: p.APIEndpoints, VotePubkey: n.VoteKey.Public().(ed25519.PublicKey),
+			Credential: true,
 		}},
 	}
 	nodeSigner := signer.NodeSigner(n.NodeKey)

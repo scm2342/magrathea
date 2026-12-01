@@ -264,12 +264,30 @@ type scimUser struct {
 	created, updated                                    int64
 }
 
-const scimUserCols = `SELECT u.id, coalesce(u.idp_key, ''), s.user_name, u.login, u.display_name, coalesce(u.email, ''),
-	s.active, s.created_ms, s.updated_ms FROM scim_users s JOIN users u ON u.id = s.user_id
-	WHERE s.idp_id = ? AND u.deleted_ms IS NULL`
+const (
+	scimUserCols = `SELECT u.id, coalesce(u.idp_key, ''), s.user_name, u.login, u.display_name, coalesce(u.email, ''),
+	s.active, s.created_ms, s.updated_ms`
+	scimUserFrom = ` FROM scim_users s JOIN users u ON u.id = s.user_id WHERE s.idp_id = ? AND u.deleted_ms IS NULL`
+)
+
+// scimPage is the SQL of a page of a list (S-13, release 0.25.2): start is 1-based; count 0 is an empty page.
+func scimPage(start, count int) string {
+	return fmt.Sprintf(` LIMIT %d OFFSET %d`, count, start-1)
+}
+
+// scimCount counts the rows of a list in SQL (S-13).
+func (q *scimReq) scimCount(from, where string, args ...any) (int, error) {
+	var n int
+	err := q.s.cfg.State.QueryRowContext(q.ctx, `SELECT count(*)`+from+where, append([]any{q.idp}, args...)...).Scan(&n)
+	return n, err
+}
 
 func (q *scimReq) loadUsers(where string, args ...any) ([]scimUser, error) {
-	rows, err := q.s.cfg.State.QueryContext(q.ctx, scimUserCols+where+` ORDER BY s.created_ms, u.id`,
+	return q.loadUsersPage(where, "", args...)
+}
+
+func (q *scimReq) loadUsersPage(where, page string, args ...any) ([]scimUser, error) {
+	rows, err := q.s.cfg.State.QueryContext(q.ctx, scimUserCols+scimUserFrom+where+` ORDER BY s.created_ms, u.id`+page,
 		append([]any{q.idp}, args...)...)
 	if err != nil {
 		return nil, err
@@ -326,15 +344,19 @@ func (q *scimReq) users(id string) *edgev1.RelayAnswer {
 		default:
 			return scimError(http.StatusBadRequest, "invalidFilter", "the filter attribute "+attr)
 		}
-		l, err := q.loadUsers(where, args...)
+		total, err := q.scimCount(scimUserFrom, where, args...)
+		if err != nil {
+			return scimError(http.StatusInternalServerError, "", "the users")
+		}
+		l, err := q.loadUsersPage(where, scimPage(start, count), args...)
 		if err != nil {
 			return scimError(http.StatusInternalServerError, "", "the users")
 		}
 		var page []any
-		for i := start - 1; i < len(l) && len(page) < count; i++ {
-			page = append(page, q.userJSON(l[i]))
+		for _, u := range l {
+			page = append(page, q.userJSON(u))
 		}
-		return scimList(page, len(l), start)
+		return scimList(page, total, start)
 	case id == "" && m == http.MethodPost:
 		return q.createUser()
 	case id == "":
@@ -606,9 +628,16 @@ type scimGroup struct {
 	members                     [][2]string // the user ID and the login
 }
 
+const scimGroupFrom = ` FROM scim_groups WHERE idp_id = ?`
+
 func (q *scimReq) loadGroups(where string, args ...any) ([]scimGroup, error) {
-	rows, err := q.s.cfg.State.QueryContext(q.ctx, `SELECT id, display_name, external_id, created_ms, updated_ms
-		FROM scim_groups WHERE idp_id = ?`+where+` ORDER BY created_ms, id`, append([]any{q.idp}, args...)...)
+	return q.loadGroupsPage(where, "", true, args...)
+}
+
+// loadGroupsPage reads the groups of a page; the members only when members is true (S-13).
+func (q *scimReq) loadGroupsPage(where, page string, members bool, args ...any) ([]scimGroup, error) {
+	rows, err := q.s.cfg.State.QueryContext(q.ctx, `SELECT id, display_name, external_id, created_ms, updated_ms`+
+		scimGroupFrom+where+` ORDER BY created_ms, id`+page, append([]any{q.idp}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -626,6 +655,9 @@ func (q *scimReq) loadGroups(where string, args ...any) ([]scimGroup, error) {
 		return nil, err
 	}
 	for i := range out {
+		if !members {
+			break
+		}
 		mr, err := q.s.cfg.State.QueryContext(q.ctx, `SELECT u.id, u.display_name FROM scim_members m JOIN users u
 			ON u.id = m.user_id WHERE m.group_id = ? ORDER BY u.id`, out[i].id)
 		if err != nil {
@@ -705,17 +737,21 @@ func (q *scimReq) groups(id string) *edgev1.RelayAnswer {
 		default:
 			return scimError(http.StatusBadRequest, "invalidFilter", "the filter attribute "+attr)
 		}
-		l, err := q.loadGroups(where, args...)
+		v, _ := url.ParseQuery(q.r.GetQuery())
+		members := !strings.Contains(strings.ToLower(v.Get("excludedAttributes")), "members")
+		total, err := q.scimCount(scimGroupFrom, where, args...)
 		if err != nil {
 			return scimError(http.StatusInternalServerError, "", "the groups")
 		}
-		v, _ := url.ParseQuery(q.r.GetQuery())
-		members := !strings.Contains(strings.ToLower(v.Get("excludedAttributes")), "members")
-		var page []any
-		for i := start - 1; i < len(l) && len(page) < count; i++ {
-			page = append(page, q.groupJSON(l[i], members))
+		l, err := q.loadGroupsPage(where, scimPage(start, count), members, args...)
+		if err != nil {
+			return scimError(http.StatusInternalServerError, "", "the groups")
 		}
-		return scimList(page, len(l), start)
+		var page []any
+		for _, g := range l {
+			page = append(page, q.groupJSON(g, members))
+		}
+		return scimList(page, total, start)
 	case id == "" && m == http.MethodPost:
 		in := &groupIn{}
 		if err := json.Unmarshal(q.r.GetBody(), in); err != nil || in.DisplayName == "" {

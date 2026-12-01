@@ -9,7 +9,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -76,16 +75,12 @@ func parseAttachment(public, relay string, spki []byte) (edgeAttachment, error) 
 func edgeClient(spki []byte) *http.Client {
 	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
 	if len(spki) == 32 {
-		cfg.InsecureSkipVerify = true // the pin below replaces the web PKI
-		cfg.VerifyPeerCertificate = func(raw [][]byte, _ [][]*x509.Certificate) error {
-			if len(raw) == 0 {
+		cfg.InsecureSkipVerify = true                               // the pin below replaces the web PKI
+		cfg.VerifyConnection = func(cs tls.ConnectionState) error { // also for a resumed session (S-21)
+			if len(cs.PeerCertificates) == 0 {
 				return errors.New("edge: no certificate")
 			}
-			c, err := x509.ParseCertificate(raw[0])
-			if err != nil {
-				return err
-			}
-			h := sha256.Sum256(c.RawSubjectPublicKeyInfo)
+			h := sha256.Sum256(cs.PeerCertificates[0].RawSubjectPublicKeyInfo)
 			if !bytes.Equal(h[:], spki) {
 				return errors.New("edge: the TLS key is not the pinned key")
 			}
@@ -454,7 +449,7 @@ func (s *Server) edgeLogout(ctx context.Context, r *edgev1.RelayRequest) *edgev1
 	if err != nil || idp == nil {
 		return bad("the IdP")
 	}
-	p, err := s.oidcProvider(ctx, idp.issuer)
+	p, err := s.oidcProvider(ctx, idp)
 	if err != nil {
 		return &edgev1.RelayAnswer{Status: http.StatusServiceUnavailable, ContentType: "text/plain", Body: []byte("unavailable")}
 	}

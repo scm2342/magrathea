@@ -236,6 +236,11 @@ in
         example = "tls://siem.example.org:6514";
         description = "Syslog target of the audit events of this node (RFC 5424): tls://host:port[?ca=<file>], or tcp://, udp:// to the loopback, or unix:///dev/log; empty: none.";
       };
+      oidcPublicOnly = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "The node connects to an IdP only at a public address: not to the loopback, private, link-local or shared addresses, and not through a proxy (S-20).";
+      };
     };
     # The edge (release 0.22, plan 32 §4 and §12.5): the public component of the networks of an organization.
     edge = {
@@ -474,7 +479,9 @@ in
             (magratheaUnit "Magrathea server node"
               "${bin} server run -dir ${cfg.server.dataDir} -metrics-listen '${cfg.server.metricsListen}' -signer-socket ${signerSocket}${
                 lib.optionalString (!cfg.server.dns) " -dns=false"
-              }${lib.optionalString (cfg.server.auditSyslog != "") " -audit-syslog '${cfg.server.auditSyslog}'"}"
+              }${lib.optionalString (cfg.server.auditSyslog != "") " -audit-syslog '${cfg.server.auditSyslog}'"}${
+                lib.optionalString cfg.server.oidcPublicOnly " -oidc-public-only"
+              }"
               null
               cfg.server.dataDir
             )

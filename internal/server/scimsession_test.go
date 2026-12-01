@@ -26,7 +26,10 @@ type oidcEnv struct {
 	ip   *oidctest.IdP
 	user string
 	auth apiv1connect.AuthServiceClient
+	hc   *http.Client // the client of the device of dana
 }
+
+func (e *oidcEnv) danaClient() *http.Client { return e.hc }
 
 func newOidcEnv(t *testing.T) *oidcEnv { t.Helper(); return newOidcEnvKey(t, "sub") }
 
@@ -82,7 +85,7 @@ func newOidcEnvKey(t *testing.T, keyClaim string) *oidcEnv {
 	}
 	hc := apiclient.New([][]byte{e.net.TLSPin}, signer, e.net.NodeID)
 	return &oidcEnv{scimEnv: &scimEnv{env: e, owner: owner, idp: idp, token: token}, ip: ip, user: user,
-		auth: apiv1connect.NewAuthServiceClient(hc, e.url)}
+		auth: apiv1connect.NewAuthServiceClient(hc, e.url), hc: hc}
 }
 
 // login is an OIDC login with the device grant through the API; with a session: a step-up of it.
@@ -211,5 +214,51 @@ func TestOidcRoleDeviceSession(t *testing.T) {
 	}
 	if !e.sessionValid(s) {
 		t.Error("after the confirmation: the session is not valid")
+	}
+}
+
+// TestChangeFromForeignDevice (a bug report of 2026-12-01): a session of a user on a device of another owner can
+// read, but the preview, the submit and the approval of a change set fail at once with the reason, not only at the
+// apply in the state machine.
+func TestChangeFromForeignDevice(t *testing.T) {
+	e := newOidcEnv(t)
+	ctx := context.Background()
+	// dana logs in on the laptop of the owner.
+	hc := apiclient.New([][]byte{e.net.TLSPin}, e.owner.signer, e.net.NodeID)
+	auth := apiv1connect.NewAuthServiceClient(hc, e.url)
+	begin, err := auth.BeginOidcLogin(ctx, connect.NewRequest(&apiv1.BeginOidcLoginRequest{Idp: "corp", Flow: "device"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.ip.Approve(begin.Msg.GetUserCode())
+	done, err := auth.CompleteOidcLogin(ctx, connect.NewRequest(&apiv1.CompleteOidcLoginRequest{Challenge: begin.Msg.GetChallenge()}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign := done.Msg.GetSession()
+	preview := func(c *http.Client, s *signv1.Signed) error {
+		req := connect.NewRequest(&apiv1.PreviewChangeSetRequest{Operations: []*raftv1.Operation{
+			{Op: &raftv1.Operation_CreateGroup{CreateGroup: &raftv1.CreateGroup{Id: mustID(ids.Group), Name: "g"}}}}})
+		e.withSession(req.Header(), s)
+		_, err := apiv1connect.NewChangeServiceClient(c, e.url).PreviewChangeSet(ctx, req)
+		return err
+	}
+	if err := preview(hc, foreign); connect.CodeOf(err) != connect.CodeFailedPrecondition ||
+		!strings.Contains(err.Error(), "this device belongs to alice") || !strings.Contains(err.Error(), "can only read") {
+		t.Errorf("a preview on the device of the owner: %v", err)
+	}
+	// The session can read.
+	req := connect.NewRequest(&apiv1.WhoAmIRequest{})
+	e.withSession(req.Header(), foreign)
+	if resp, err := auth.WhoAmI(ctx, req); err != nil || resp.Msg.GetSession() == nil {
+		t.Errorf("the session on the device of the owner: %v", err)
+	}
+	// On the own device: no such refusal (the state machine checks the roles).
+	own, err := e.login(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := preview(e.danaClient(), own); err != nil && strings.Contains(err.Error(), "belongs to") {
+		t.Errorf("a preview on the own device: %v", err)
 	}
 }

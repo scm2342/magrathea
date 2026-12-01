@@ -73,7 +73,9 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
     var compared by remember(text) { mutableStateOf(false) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { u ->
-            text = context.contentResolver.openInputStream(u)?.use { it.readBytes().decodeToString() } ?: ""
+            scope.launch {
+                readJoinFile(context.contentResolver, u).onSuccess { text = it }.onFailure { error = it.message }
+            }
         }
     }
     LaunchedEffect(text) {

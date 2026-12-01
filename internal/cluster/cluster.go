@@ -191,8 +191,8 @@ func (d *Dialer) Dial(ctx context.Context, nodeID, proto string) (*tls.Conn, err
 	cfg := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{d.Cert},
 		NextProtos:         []string{proto, tlspin.ChainALPN}, // the server selects proto; ChainALPN: ADR-0048
 		InsecureSkipVerify: true,                              // the pin is the check
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			if err := tlspin.VerifyChain(raw, [][]byte{pin}, time.Now()); err != nil {
+		VerifyConnection: func(cs tls.ConnectionState) error { // also for a resumed session (S-21)
+			if err := tlspin.VerifyChain(tlspin.RawChain(cs), [][]byte{pin}, time.Now()); err != nil {
 				return fmt.Errorf("cluster: the key of %s does not match its pin: %w", nodeID, err)
 			}
 			return nil

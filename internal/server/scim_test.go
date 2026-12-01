@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -236,5 +237,42 @@ func TestScimActiveValue(t *testing.T) {
 	e.scimDo(t, http.MethodPatch, "/Users/"+id, `{"Operations":[{"op":"replace","value":{"active":"True"}}]}`, 200)
 	if u := e.scimDo(t, http.MethodGet, "/Users/"+id, "", 200); u["active"] != true {
 		t.Errorf("after True: %v", u)
+	}
+}
+
+// TestScimPaging (S-13, release 0.25.2): SQL counts and pages the lists; startIndex and count; the members only for
+// the groups of the page.
+func TestScimPaging(t *testing.T) {
+	e := newScimEnv(t)
+	for i := range 5 {
+		e.scimDo(t, http.MethodPost, "/Users", fmt.Sprintf(`{"externalId":"oid-%d","userName":"u%d@corp.example","active":true}`, i, i), 201)
+		e.scimDo(t, http.MethodPost, "/Groups", fmt.Sprintf(`{"displayName":"g%d"}`, i), 201)
+	}
+	for _, c := range []struct {
+		query       string
+		total, page int
+		first       string
+	}{
+		{"", 5, 5, "u0@corp.example"},
+		{"?startIndex=2&count=2", 5, 2, "u1@corp.example"},
+		{"?startIndex=5&count=10", 5, 1, "u4@corp.example"},
+		{"?startIndex=9", 5, 0, ""},
+		{"?count=0", 5, 0, ""},
+		{`?filter=userName+eq+"u3@corp.example"&startIndex=1&count=1`, 1, 1, "u3@corp.example"},
+	} {
+		m := e.scimDo(t, http.MethodGet, "/Users"+c.query, "", 200)
+		r, _ := m["Resources"].([]any)
+		if m["totalResults"] != float64(c.total) || len(r) != c.page || m["itemsPerPage"] != float64(c.page) {
+			t.Errorf("/Users%s: %v", c.query, m)
+			continue
+		}
+		if c.page > 0 && r[0].(map[string]any)["userName"] != c.first {
+			t.Errorf("/Users%s: the first is %v", c.query, r[0])
+		}
+	}
+	m := e.scimDo(t, http.MethodGet, "/Groups?startIndex=4&count=5", "", 200)
+	if r, _ := m["Resources"].([]any); m["totalResults"] != 5.0 || len(r) != 2 || r[0].(map[string]any)["displayName"] != "g3" ||
+		r[0].(map[string]any)["members"] == nil {
+		t.Errorf("/Groups page: %v", m)
 	}
 }

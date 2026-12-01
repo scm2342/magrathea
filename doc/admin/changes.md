@@ -4,6 +4,11 @@ Each change of the network is a **change set**: a list of operations that the de
 is applied, it becomes a **revision**; the revisions form a hash chain. The design is in
 [plan 19](../../plans/19-governance.md).
 
+A change set and an approval need an active device of the author: the state machine accepts only the signature of
+such a device. A login on a device of another user, of a profile or of a server node can only read. From release
+0.25.2, the node refuses the review on such a device at once ("this device belongs to …"); make the change on a
+device of your own (for example your laptop or the Android app).
+
 ## The review
 
 Before a change applies, each frontend shows the review: the risk class, the effects (for example
