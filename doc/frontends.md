@@ -17,23 +17,38 @@ arguments of its command. Shell completion: refer to [Installation](installation
 magrathea tui
 ```
 
-`magrathea tui` is a terminal frontend; it needs a terminal.
+`magrathea tui` is a terminal frontend; it needs a terminal. It operates in a terminal with 80 columns: then the
+inactive tabs show only their numbers, and the tables cut the last columns. Without colors (for example with
+`NO_COLOR`), each risk class and each state also has a text and a sign.
+
+- The header bar shows the network, your login and roles, the remaining time of the session and of the step-up
+  (`step-up none`: there is no valid step-up), and on the right the work that waits (for example
+  `● 1 pending device · 1 proposal`, else `nothing waits`). The tabs Devices and Changes show a counter (`●1`) of
+  the pending devices and of the proposals that wait for you. The footer shows the result of the last action, the
+  time of the data, and the keys of the current screen.
 
 - **This device** (each user who can use the agent socket, also without a role): the device, its certificates,
-  Nebula and the tunnels with the name of each peer and the path (direct or through a relay; release 0.25).
+  Nebula and the tunnels with the name of each peer and the path (direct or through a relay; release 0.25). The
+  recommendations for owners and admins are in a box at the end of the view.
 - With the role `owner`, `admin`, `approver` or `viewer`: the views Devices (pending first), Users, Groups,
   Policy, Certificates (the earliest end first), Audit (24 hours), Changes (the proposals) and Features (the
   versions of the server nodes and of the agents, and the feature gate; release 0.19). The header shows a badge
   with the number of pending devices and of the proposals that wait for you. Devices has the column SEEN (which
   devices are connected, release 0.19).
 - Without a session, the TUI asks for the password and the TOTP code (`ctrl+r`: a recovery code).
-- Keys: `1` … `9` or `tab` select a view, `j`/`k` move, `enter` shows the details, `/` filters, `r` refreshes (else
-  every 5 seconds), `?` shows the help, `q` stops.
+- Keys: `1` … `9` or `tab` select a view, `j`/`k` move, `/` filters, `r` refreshes (else every 5 seconds), `?`
+  shows the help, `q` stops.
+- Below each list, a box shows the most important fields of the selected row (for a pending device: the
+  verification code; for a proposal: the risk class, the effects and the approvals). `enter` shows all fields; in
+  Changes, it shows the full review with the operations.
 - Actions: in Devices, `a` approves a pending or quarantined device (compare the verification code), `x` rejects
   it, `R` revokes a device and `n` renames it; on a server node, `m` sets its groups and `o` its strict outbound
   rules. In Groups, `u` sets the users of a group. In Users, `d` disables, `e` enables and `R` removes a user
-  (release 0.17). Each action shows the review first (risk class and effects); `y` applies it, `n` cancels. When
-  the change needs a step-up, the TUI asks for the password and the TOTP code. A change that needs a second admin
+  (release 0.17). Each action shows the review first: the risk class (`· LOW`, `● MEDIUM`, `▲ HIGH`,
+  `◆ CRITICAL`) and what the approval needs, then the sections EFFECTS, NEW CONFIGURATION, NEW CERTIFICATES and
+  WARNINGS; for a proposal also OPERATIONS and APPROVALS. A long review scrolls with `j`/`k`; the question stays
+  at the bottom. `y` applies it, `n` cancels. When the change needs a step-up, the TUI asks for the password and
+  the TOTP code in a box below the review; it sends nothing before the step-up. A change that needs a second admin
   becomes a proposal.
 - In Changes, `a` approves and `x` rejects a proposal of another user, after its review. A rejection of a proposal
   of risk medium or higher needs a step-up too.
@@ -44,10 +59,10 @@ magrathea tui
   0600, in the current directory). Owners and admins get the mode `auto`. A user without a role gets the mode
   `approval`: the new device waits until an admin approves it. The QR code needs a terminal with about 44 lines
   and 73 columns, and a dark background.
-- In This device, the section "Exit node" shows the offer and the exit node in use. `x` selects the next one: the
+- In This device, the section EXIT NODE shows the offer and the exit node in use. `x` selects the next one: the
   default of the mode, each offered exit node, and off (not for the mode `required`). This is the same as
   `magrathea exit use` and needs the right to change the settings of the host.
-- In This device, the section "Debug mode" (release 0.17) shows the debug session and the queries of the debuggers.
+- In This device, the section DEBUG MODE (release 0.17) shows the debug session and the queries of the debuggers.
   `D` turns it on (4 hours, all scopes, without MCP) or off; `magrathea debug on` has the other options (refer to
   [The debug mode](admin/debug.md)). It needs the same right as `x`.
 

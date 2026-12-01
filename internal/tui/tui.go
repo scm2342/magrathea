@@ -374,30 +374,6 @@ func (m *model) isList() bool {
 // bodyHeight is the number of lines between the header (3 lines) and the footer (2 lines).
 func (m *model) bodyHeight() int { return max(m.h-5, 3) }
 
-// Styles. The risk classes use the colors of the slides and also the name, so that they are clear without colors.
-var (
-	colTeal  = lipgloss.AdaptiveColor{Light: "#0F766E", Dark: "#5EEAD4"}
-	colSand  = lipgloss.AdaptiveColor{Light: "#A16207", Dark: "#FDE68A"}
-	colCoral = lipgloss.AdaptiveColor{Light: "#B91C1C", Dark: "#FCA5A5"}
-	colDim   = lipgloss.AdaptiveColor{Light: "#6B7280", Dark: "#9CA3AF"}
-
-	stTitle   = lipgloss.NewStyle().Bold(true)
-	stTab     = lipgloss.NewStyle().Padding(0, 1)
-	stTabOn   = stTab.Bold(true).Underline(true).Foreground(colTeal)
-	stDim     = lipgloss.NewStyle().Foreground(colDim)
-	stErr     = lipgloss.NewStyle().Foreground(colCoral)
-	stBadge   = lipgloss.NewStyle().Bold(true).Foreground(colSand)
-	stHeader  = lipgloss.NewStyle().Bold(true)
-	stCursor  = lipgloss.NewStyle().Reverse(true)
-	stWarn    = lipgloss.NewStyle().Foreground(colSand)
-	riskStyle = map[string]lipgloss.Style{
-		"low":      lipgloss.NewStyle().Foreground(colTeal),
-		"medium":   lipgloss.NewStyle().Foreground(colTeal),
-		"high":     lipgloss.NewStyle().Foreground(colSand).Bold(true),
-		"critical": lipgloss.NewStyle().Foreground(colCoral).Bold(true),
-	}
-)
-
 func (m *model) View() string {
 	if m.add != nil {
 		return m.addedView()
@@ -431,68 +407,118 @@ func (m *model) View() string {
 	return b.String()
 }
 
-// header: network, user and roles, the session, and the badge (question 80); then the tabs.
+// header is the header bar (the network, the user and the roles, the session and the step-up, and the badge of the
+// waiting work; question 80), the tab bar with the counters, and a line.
 func (m *model) header() string {
 	w := m.data.who
-	left := stTitle.Render("Magrathea")
+	network := ""
 	if st := m.data.status; st != nil {
-		left += " · network " + st.GetNetworkName()
+		network = st.GetNetworkName()
 	}
+	var who string
 	if w != nil {
 		roles := strings.Join(w.GetRoles(), ",")
 		if roles == "" {
 			roles = "no role"
 		}
-		left += fmt.Sprintf(" · %s (%s)", w.GetLogin(), roles)
+		who = fmt.Sprintf("%s (%s)", w.GetLogin(), roles)
 		now := m.o.Now()
 		switch s := w.GetSession(); {
 		case s != nil && !m.noAuth:
-			left += " · session " + short(time.UnixMilli(s.GetExpiresMs()).Sub(now))
+			step := "none"
 			if until := time.UnixMilli(s.GetStepUpUntilMs()); until.After(now) {
-				left += ", step-up " + short(until.Sub(now))
+				step = short(until.Sub(now))
 			}
+			who += "  │  session " + short(time.UnixMilli(s.GetExpiresMs()).Sub(now)) + " · step-up " + step
 		case !w.GetHasCredentials():
-			left += " · no credentials (magrathea credential setup)"
+			who += "  │  no credentials (magrathea credential setup)"
 		default:
-			left += " · not logged in (L)"
+			who += "  │  not logged in (L)"
 		}
 	}
-	right := m.badge()
-	pad := m.w - lipgloss.Width(left) - lipgloss.Width(right)
-	line := left
-	if right != "" {
-		line += strings.Repeat(" ", max(pad, 1)) + right
+	right, warn := m.badge()
+	rightSt := stDim.Inherit(stBar)
+	if warn {
+		rightSt = stBadge.Inherit(stBar)
 	}
-	var tabs []string
-	for _, t := range m.tabs() {
-		name := fmt.Sprintf("%d %s", int(t)+1, tabNames[t])
-		if t == m.active {
-			tabs = append(tabs, stTabOn.Render(name))
-		} else {
-			tabs = append(tabs, stTab.Render(name))
+	left := " ◆ MAGRATHEA"
+	if network != "" {
+		left += "  network " + network
+	}
+	if who != "" {
+		left += "  │  " + who
+	}
+	if lipgloss.Width(left)+lipgloss.Width(right)+3 > m.w { // a narrow terminal: the short form
+		left = " ◆ " + network
+		if who != "" {
+			left += " │ " + strings.ReplaceAll(who, "  │  ", " │ ")
 		}
 	}
-	return truncate(line, m.w) + "\n" + truncate(strings.Join(tabs, ""), m.w) + "\n" +
-		stDim.Render(strings.Repeat("─", m.w))
+	// The session and the step-up come first; the badge gets the rest of the line (the tab bar has the counters).
+	left = cut(left, m.w-1)
+	right = cut(right, max(m.w-lipgloss.Width(left)-3, 0))
+	pad := max(m.w-lipgloss.Width(left)-lipgloss.Width(right)-1, 0)
+	bar := stHeader.Inherit(stBar).Render(left) + stBar.Render(strings.Repeat(" ", pad)) +
+		rightSt.Render(right) + stBar.Render(" ")
+	return truncate(bar, m.w) + "\n" + m.tabBar() + "\n" + stDim.Render(strings.Repeat("─", m.w))
 }
 
-// badge is the number of pending devices and of the proposals that wait for this user (question 80).
-func (m *model) badge() string {
-	if !m.loggedIn() || !canRead(m.data.who.GetRoles()) {
-		return ""
+// tabBar is the line of the tabs: the number and the name of each tab, and a counter (●1) on Devices (the pending
+// devices) and Changes (the proposals that wait for you). When the line is too long, the inactive tabs show only
+// their number.
+func (m *model) tabBar() string {
+	pending, waiting := m.counts()
+	render := func(compact bool) string {
+		var b strings.Builder
+		b.WriteString(" ")
+		for _, t := range m.tabs() {
+			name := fmt.Sprintf("%d %s", int(t)+1, tabNames[t])
+			if compact && t != m.active {
+				name = fmt.Sprint(int(t) + 1)
+			}
+			st := stTab
+			if t == m.active {
+				st = stTabOn
+			}
+			if n := map[tab]int{tabDevices: pending, tabChanges: waiting}[t]; n > 0 {
+				b.WriteString(st.PaddingRight(0).Render(name) + stBadge.PaddingRight(1).Render(fmt.Sprintf(" ●%d", n)))
+			} else {
+				b.WriteString(st.Render(name))
+			}
+		}
+		return b.String()
 	}
-	pending := 0
+	line := render(false)
+	if lipgloss.Width(line) > m.w {
+		line = render(true)
+	}
+	return truncate(line, m.w)
+}
+
+// counts are the number of pending devices and of the proposals that wait for this user (question 80).
+func (m *model) counts() (pending, waiting int) {
+	if !m.loggedIn() || !canRead(m.data.who.GetRoles()) {
+		return 0, 0
+	}
 	for _, d := range m.data.devices {
 		if d.GetState() == apiv1.DeviceState_DEVICE_STATE_PENDING {
 			pending++
 		}
 	}
-	waiting := 0
 	for _, c := range m.data.changes {
 		if c.WaitsFor(m.data.who.GetUserId()) {
 			waiting++
 		}
 	}
+	return pending, waiting
+}
+
+// badge is the text of the waiting work (question 80), and whether something waits.
+func (m *model) badge() (string, bool) {
+	if !m.loggedIn() || !canRead(m.data.who.GetRoles()) {
+		return "", false
+	}
+	pending, waiting := m.counts()
 	rec := m.data.nodes.GetRecommendation()
 	var refusing []string // S-08: a signer that refuses certificates
 	for _, n := range m.data.nodes.GetNodes() {
@@ -501,7 +527,7 @@ func (m *model) badge() string {
 		}
 	}
 	if pending == 0 && waiting == 0 && rec == nil && len(refusing) == 0 {
-		return stDim.Render("nothing waits")
+		return "nothing waits", false
 	}
 	var parts []string
 	if len(refusing) > 0 {
@@ -516,7 +542,7 @@ func (m *model) badge() string {
 	if waiting > 0 {
 		parts = append(parts, plural(waiting, "proposal", "proposals"))
 	}
-	return stBadge.Render("● " + strings.Join(parts, " · "))
+	return "● " + strings.Join(parts, " · "), true
 }
 
 func plural(n int, one, more string) string {
@@ -526,52 +552,87 @@ func plural(n int, one, more string) string {
 	return fmt.Sprintf("%d %s", n, more)
 }
 
+// footer is the status line (the result of the last action or an error on the left, the time of the data on the
+// right) and the key chips of the current screen.
 func (m *model) footer() string {
 	var status string
 	switch {
 	case m.errLine != "":
-		status = stErr.Render("error: " + m.errLine)
+		status = stErr.Render("✗ error: " + m.errLine)
 		if !m.data.at.IsZero() {
 			status += stDim.Render(fmt.Sprintf(" (data of %s ago)", short(m.o.Now().Sub(m.data.at))))
 		}
 	case m.notice != "":
 		status = m.notice
+	case m.rev != nil && m.rev.stepUp != nil:
+		status = stWarn.Render("● step-up needed for this change · nothing is sent before the step-up")
 	case m.loading:
 		status = stDim.Render("loading …")
-	case !m.data.at.IsZero():
-		status = stDim.Render("updated " + m.data.at.Format("15:04:05"))
 	}
 	if m.filterOn || m.filter.Value() != "" {
 		status = m.filter.View() + "  " + status
 	}
-	keys := "q quit · ? help · r refresh · tab next view"
-	switch {
-	case m.login != nil:
-		keys = "enter log in · tab next field · ctrl+r recovery code · esc cancel"
-	case m.rev != nil && m.rev.stepUp != nil:
-		keys = "enter step-up · tab next field · esc back"
-	case m.rev != nil:
-		keys = "y apply · n cancel"
-	case m.prm != nil:
-		keys = "enter review · esc cancel"
-	case m.pol != nil && m.pol.err != "":
-		keys = "e edit again · esc cancel"
-	case m.details:
-		keys = "esc back · j/k scroll"
-	case m.active == tabDevice:
-		keys = "a add device (QR code) · D debug mode on/off · " + keys
-		if e := m.data.status.GetExit(); e != nil && len(e.GetExitNodes()) > 0 {
-			keys = "x next exit node · " + keys
-		}
-	case m.active == tabPolicy && m.loggedIn():
-		keys = "e edit in $EDITOR · j/k scroll · " + keys
-	case m.isList():
-		keys = "j/k move · enter details · / filter · " + keys
-		if a := actionKeys[m.active]; a != "" && m.loggedIn() {
-			keys = a + " · " + keys
+	right := ""
+	if !m.data.at.IsZero() {
+		right = "updated " + m.data.at.Format("15:04:05")
+		if m.o.Interval > 0 {
+			right += " · every " + short(m.o.Interval)
 		}
 	}
-	return truncate(status, m.w) + "\n" + truncate(stDim.Render(keys), m.w)
+	status = " " + status
+	if gap := m.w - lipgloss.Width(status) - lipgloss.Width(right) - 1; right != "" && gap >= 2 {
+		status += strings.Repeat(" ", gap) + stDim.Render(right)
+	}
+	return truncate(status, m.w) + "\n" + " " + chips(m.keyChips(), m.w-1)
+}
+
+// common are the keys of each view.
+var common = []chip{{"?", "help"}, {"q", "quit"}, {"1-9", "view"}, {"tab", "next view"}, {"r", "refresh"}}
+
+// keyChips are the keys of the current screen, the most important first.
+func (m *model) keyChips() []chip {
+	switch {
+	case m.login != nil:
+		return []chip{{"enter", "log in"}, {"tab", "next field"}, {"ctrl+r", "recovery code"}, {"esc", "cancel"}}
+	case m.rev != nil && m.rev.stepUp != nil:
+		return []chip{{"enter", "step-up and apply"}, {"tab", "next field"}, {"esc", "back to the review, no change"}}
+	case m.rev != nil:
+		return []chip{{"y", "apply"}, {"n", "cancel, no change"}, {"j/k", "scroll the review"}}
+	case m.prm != nil:
+		return []chip{{"enter", "review"}, {"esc", "cancel"}}
+	case m.pol != nil && m.pol.err != "":
+		return []chip{{"e", "edit again"}, {"esc", "cancel"}}
+	case m.help:
+		return []chip{{"any key", "close the help"}}
+	case m.details:
+		return []chip{{"esc", "back"}, {"j/k", "scroll"}}
+	}
+	var cs []chip
+	switch {
+	case m.active == tabDevice:
+		if e := m.data.status.GetExit(); e != nil && len(e.GetExitNodes()) > 0 {
+			cs = append(cs, chip{"x", "next exit node"})
+		}
+		cs = append(cs, chip{"a", "add device (QR code)"}, chip{"D", "debug mode on/off"}, chip{"j/k", "scroll"})
+	case m.active == tabPolicy && m.loggedIn():
+		cs = append(cs, chip{"e", "edit in $EDITOR"}, chip{"j/k", "scroll"})
+	case m.isList():
+		switch {
+		case !m.loggedIn():
+		case m.active == tabDevices && m.selectedDevice().GetServerNode():
+			cs = append(cs, nodeKeys...)
+		default:
+			cs = append(cs, actionKeys[m.active]...)
+		}
+		enter := "details"
+		if m.active == tabChanges {
+			enter = "the full review"
+		}
+		cs = append(cs, chip{"enter", enter}, chip{"/", "filter"}, chip{"j/k", "move"})
+	default:
+		cs = append(cs, chip{"j/k", "scroll"})
+	}
+	return append(cs, common...)
 }
 
 var helpLines = []string{
@@ -590,7 +651,7 @@ var helpLines = []string{
 	"  This device: a add device (a token for one new device of yours, as a QR code)",
 	"  This device: D debug mode on (4 hours, all scopes) or off: a debugger reads the state and the logs",
 	"  Policy: e edit in $VISUAL or $EDITOR (default vi), then the review",
-	"  Each change shows the review first; y applies it, n cancels.",
+	"  Each change shows the review first (j/k scroll it); y applies it, n cancels.",
 	"  q, ctrl+c               stop",
 	"",
 	"The rare setup tasks (new users, roles, tokens for other users, rollback, break-glass) are in the CLI:",
