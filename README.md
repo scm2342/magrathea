@@ -56,7 +56,11 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Release.** The current release is 0.23: SCIM 2.0 through the edge ([users](doc/admin/users.md#scim-release-023)):
+- **Release.** The current release is 0.23.1, a patch release with the fixes of two security assessments of
+  2026-12-01 ([plan 30](plans/30-security-fixes.md)): the debug consent, SCIM (no session after a deactivation, the
+  order of a PATCH), back-channel logout with a key claim such as `oid`, the SCIM token in the relay of the edge
+  (update the edge first, [the edge](doc/admin/edge.md#the-update-to-release-0231)) and the queue of the edge.
+  Release 0.23 added SCIM 2.0 through the edge ([users](doc/admin/users.md#scim-release-023)):
   the IdP creates and deactivates the OIDC users and sends its groups; a brake holds mass deactivations for a human.
   Releases 0.21 and 0.22 added OIDC (identity providers, identity rules in CEL, the liveness) and the edge, the
   optional public component ([the edge](doc/admin/edge.md)): the discovery by domain (`magrathea join acme.org`),
