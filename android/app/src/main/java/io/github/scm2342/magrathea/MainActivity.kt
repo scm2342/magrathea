@@ -1,10 +1,12 @@
 package io.github.scm2342.magrathea
 
 import android.content.Intent
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -50,12 +52,21 @@ import java.util.Date
 
 class MainActivity : ComponentActivity() {
     private var shared by mutableStateOf("")
+    private var sharedUri by mutableStateOf<Uri?>(null) // a join file from "open with": read off the UI thread (S-12)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         shared = sharedText(intent)
         val app = application as MagratheaApp
         setContent {
+            LaunchedEffect(sharedUri) {
+                sharedUri?.let { u ->
+                    readJoinFile(contentResolver, u)
+                        .onSuccess { shared = it }
+                        .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
+                    sharedUri = null
+                }
+            }
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
                     var enrolled by remember { mutableStateOf(app.core.enrolled()) }
@@ -80,9 +91,10 @@ class MainActivity : ComponentActivity() {
     /** A join text from "share" (an MGJ1: text) or from "open with" (a join file). */
     private fun sharedText(i: Intent?): String = when (i?.action) {
         Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT) ?: ""
-        Intent.ACTION_VIEW -> i.data?.let { u ->
-            contentResolver.openInputStream(u)?.use { it.readBytes().decodeToString() }
-        } ?: ""
+        Intent.ACTION_VIEW -> {
+            sharedUri = i.data
+            ""
+        }
         else -> ""
     }
 }
@@ -103,7 +115,9 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
     var scanning by remember { mutableStateOf(false) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { u ->
-            text = context.contentResolver.openInputStream(u)?.use { it.readBytes().decodeToString() } ?: ""
+            scope.launch {
+                readJoinFile(context.contentResolver, u).onSuccess { text = it }.onFailure { error = it.message }
+            }
         }
     }
     LaunchedEffect(text) {
