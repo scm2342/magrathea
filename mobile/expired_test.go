@@ -41,8 +41,12 @@ func expire(t *testing.T, dir, from string, files ...string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		caPub = elliptic.Marshal(elliptic.P256(), k.X, k.Y) //nolint:staticcheck // the raw point for Nebula
-		caKey = k.D.FillBytes(make([]byte, 32))
+		if caPub, err = k.PublicKey.Bytes(); err != nil { // the uncompressed point, as Nebula
+			t.Fatal(err)
+		}
+		if caKey, err = k.Bytes(); err != nil { // the raw scalar for ecdsa.ParseRawPrivateKey
+			t.Fatal(err)
+		}
 	default:
 		pub, priv, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
