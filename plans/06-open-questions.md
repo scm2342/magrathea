@@ -811,3 +811,11 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 233. ~~The channel for security reports~~ (30): **Decision (2026-12-01):** `SECURITY.md` with the address
      `magrathea@sven.cc` (the answer of the user). Defaults by the agent: a report by email, not in a public issue;
      the supported version is the last release; no promise of a response time (one maintainer).
+234. ~~The live paths as a graph~~ (34): **Decision (2026-12-01):** a second drawing on the page Topology, drawn by
+     the server as SVG: the server nodes in the center, the hosts on a ring around them (a fixed order: by group, then
+     by name). Direct paths are solid lines, a relayed path goes through its relay node, stale paths are grey, the
+     reports of the devices are thin lines. Filters by host and by group; the list stays below the drawing.
+235. ~~The live paths in the other frontends~~ (34): **Decision (2026-12-01):** `admin paths -dot` (Graphviz), a
+     view of all live paths as a table in the TUI, MCP `get_paths` as now (the same data). The Android app later.
+236. ~~A faster hostmap read for the live paths~~ (34): **Decision (2026-12-01):** no. The server nodes read the
+     hostmap each minute as now; the page shows the age of the data.

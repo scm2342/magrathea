@@ -61,6 +61,16 @@ no round-trip time: a later step can measure them (§3).
   (no new row each resend); at most 200000 rows; the switch of the reports is in the bundle (the agreement covers
   it); the node drops the reports of the devices while the setting is off and keeps their time; ListPaths reads the
   names at once and filters before its limit. Accepted: a compromised node can report false paths (only a picture).
+- (d) Level 4 (release 0.27, questions 234 to 236): the live paths as a graph. The package `internal/topology` draws
+  the live paths as SVG: the server nodes in the center, the hosts on a ring (a fixed order: by group, then by
+  name, so that the update each 5 s does not move them). A direct path is a solid line between the two hosts; a
+  relayed path is a dashed line through its relay node; a stale path is grey; a path that only a device reported
+  (not verified) is a thin line. A pair that a server node and a device report is one line (the report of the node
+  has priority). Each line and each host has a title (the details). The filters `focus=<host>` (only the paths of
+  the host) and `group=<name>` (only the paths of hosts in the group); above a limit of hosts, the page asks for a
+  filter. The list stays below the drawing. `admin paths -dot` writes the same graph for Graphviz, with the same
+  filters (`-host`, `-group`); the TUI gets a view of all live paths as a table; MCP `get_paths` is not changed (the
+  same data). The hostmap read of the nodes stays at each minute (question 236).
 - Later: the round-trip time and the time of the last handshake (a test packet of the agent; not in the hostmap), the
   Android app, the desktop app.
 
