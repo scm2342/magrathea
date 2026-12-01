@@ -151,8 +151,19 @@ func (n *inproc) Hostmap() ([]nebulactl.Tunnel, error) {
 	if ctrl == nil {
 		return nil, errNotRunning
 	}
+	return hostmapTunnels(ctrl.ListHostmapHosts(false)), nil
+}
+
+// hostmapTunnels converts the hosts of the hostmap. Nebula lists a host once for each of its overlay addresses (a
+// dual-stack peer comes twice): one tunnel for each local index, as nebulactl does for the control socket.
+func hostmapTunnels(hosts []nebula.ControlHostInfo) []nebulactl.Tunnel {
 	var out []nebulactl.Tunnel
-	for _, h := range ctrl.ListHostmapHosts(false) {
+	seen := map[uint32]bool{}
+	for _, h := range hosts {
+		if seen[h.LocalIndex] {
+			continue
+		}
+		seen[h.LocalIndex] = true
 		t := nebulactl.Tunnel{LocalIndex: h.LocalIndex}
 		for _, a := range h.VpnAddrs {
 			t.VpnAddrs = append(t.VpnAddrs, a.String())
@@ -177,7 +188,7 @@ func (n *inproc) Hostmap() ([]nebulactl.Tunnel, error) {
 		}
 		out = append(out, t)
 	}
-	return out, nil
+	return out
 }
 
 // logHandler writes the log to logcat with the priority of the level (gomobile writes stderr with the priority E).
