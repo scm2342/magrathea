@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -1510,6 +1511,9 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 			}
 		} else if (*profile == "") == (*user == "") {
 			return errUsage
+		}
+		if *uses > math.MaxUint32 { // S-21: uint32(*uses) would wrap, for example to 0 (no limit)
+			return fmt.Errorf("-uses %d: at most %d", *uses, uint32(math.MaxUint32))
 		}
 		value, err := joindesc.NewToken(rand.Reader)
 		if err != nil {

@@ -81,12 +81,22 @@ func ClientConfig(pins [][]byte) *tls.Config {
 		// The HTTP/2 transport adds h2; http/1.1 keeps the HTTP/1.1 clients working (a server without ChainALPN
 		// needs a protocol of the list).
 		NextProtos: []string{"http/1.1", ChainALPN},
-		// The chain is not checked against a CA: the pin is the check (VerifyPeerCertificate).
+		// The chain is not checked against a CA: the pin is the check (VerifyConnection: also for a resumed
+		// session, unlike VerifyPeerCertificate; S-21).
 		InsecureSkipVerify: true,
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			return VerifyChain(raw, pins, time.Now())
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			return VerifyChain(RawChain(cs), pins, time.Now())
 		},
 	}
+}
+
+// RawChain returns the certificates of the peer of a connection (the leaf first) in DER.
+func RawChain(cs tls.ConnectionState) [][]byte {
+	raw := make([][]byte, 0, len(cs.PeerCertificates))
+	for _, c := range cs.PeerCertificates {
+		raw = append(raw, c.Raw)
+	}
+	return raw
 }
 
 // VerifyChain checks the certificates of a server (the leaf first): a certificate has one of the pins, and each

@@ -232,7 +232,7 @@ func (s *Server) offerSet(w http.ResponseWriter, r *http.Request) {
 	if kill == "" {
 		kill = "default"
 	}
-	priority, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("priority")))
+	priority, err := atoi32(strings.TrimSpace(r.PostFormValue("priority")))
 	if strings.TrimSpace(r.PostFormValue("priority")) == "" {
 		priority, err = 0, nil
 	}
@@ -583,7 +583,7 @@ func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 	valid, err := parseDuration(r.PostFormValue("valid"), 24*time.Hour)
 	uses := 1
 	if u := strings.TrimSpace(r.PostFormValue("uses")); u != "" {
-		if uses, err = strconv.Atoi(u); err != nil || uses < 0 {
+		if uses, err = atoi32(u); err != nil || uses < 0 {
 			redirect(w, r, back, "The number of uses is 0 (no limit) or more; nothing changed.")
 			return
 		}
@@ -776,7 +776,7 @@ func (s *Server) settingSet(w http.ResponseWriter, r *http.Request) {
 	priority := 0
 	var err error
 	if p := strings.TrimSpace(r.PostFormValue("priority")); p != "" {
-		priority, err = strconv.Atoi(p)
+		priority, err = atoi32(p)
 	}
 	switch {
 	case def == nil:
@@ -847,4 +847,10 @@ func (s *Server) settingSet(w http.ResponseWriter, r *http.Request) {
 		title = fmt.Sprintf("Remove the setting %s of the %s", key, where)
 	}
 	s.change(w, r, back, title, "", admin.Op(op))
+}
+
+// atoi32 parses a decimal number that fits into an int32 (S-21: no wrap in a conversion to int32 or uint32).
+func atoi32(s string) (int, error) {
+	n, err := strconv.ParseInt(s, 10, 32)
+	return int(n), err
 }
