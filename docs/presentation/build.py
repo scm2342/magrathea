@@ -1672,7 +1672,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, security fixes", "releases 0.2 to 0.26"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, security fixes", "releases 0.2 to 0.27"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1681,7 +1681,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.10: the Android app; 0.11, 0.12, 0.16, 0.17: the web GUI, passkeys, all admin functions, debug mode",
     "0.13, 0.14, 0.17.1, 0.18, 0.20: security fixes and hardening; 0.14: backup; 0.15: migration",
     "0.19: presence; 0.21–0.23: OIDC, the edge, SCIM; 0.23.1, 0.24: the fixes of two assessments",
-    "0.25: the topology view; 0.25.1: security fixes; 0.26: the backlog of plan 30, new designs",
+    "0.25: the topology view; 0.25.1: security fixes; 0.26: the backlog of plan 30, new designs; 0.27: the graph of the live paths",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=12)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [

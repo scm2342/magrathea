@@ -340,16 +340,18 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   them (2026-12-01); the branch `design-0.26` is merged into `main`.
 - Done (2026-12-01): released v0.26.0 (27426ad). The upgrade test is from v0.26.0; `VERSION` is 0.27.0.
 
-## Release 0.26.1 – A fix of the Android app (a patch release on the branch `release-0.26`)
-- The app connects again after the operational certificate expired while the VPN was off: the core renews it (or
-  installs the bootstrap certificate) before Nebula starts (bug report of 2026-12-01; IDEA-0027 for the renewal in
-  the background).
+## Release 0.26.1 – Not released (its fix is in release 0.27)
+- The patch release 0.26.1 (the branch `release-0.26`) is not released; release 0.27 has its fix (the owner,
+  2026-12-01): the Android app connects again after the operational certificate expired while the VPN was off (the
+  core renews it, or installs the bootstrap certificate, before Nebula starts; bug report of 2026-12-01).
 
 ## Release 0.27 – The live paths as a graph (before Phase 8)
 - The live paths as a graph on the page Topology, `admin paths -dot`, a view of the live paths in the TUI (plan 34,
   level 4; questions 234 to 236).
 - The read-only admin pages for a login on a device of another owner (bug report of 2026-12-01, part 2).
 - The state filter of the device tables: the revoked devices are hidden by default (question 237).
+- The fix of the Android app of the patch release 0.26.1 (not released).
+- Done (2026-12-01): all parts.
 
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed
