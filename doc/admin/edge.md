@@ -44,14 +44,17 @@ proxy:
 paths:                   # optional, with {network}
   oidc_callback: /n/{network}/oidc/callback
   backchannel_logout: /n/{network}/oidc/backchannel-logout
-  access: /n/{network}/access
   scim: /n/{network}/scim/v2   # the base: the edge relays all paths below it (release 0.23)
 limits:                  # for each network
-  waiting: 100           # waiting requests
+  waiting: 100           # waiting requests; the OIDC callbacks get at most 3/4 of them (release 0.23.1)
   body: 65536            # bytes
-  rate: 20               # requests each second for each client address (burst 40)
+  rate: 20               # requests each second for each client address (burst 40); also before the relay API
+                         # when relay_listen is empty (release 0.23.1)
   answer_wait: 30s       # the longest wait for a server node
 ```
+
+Release 0.23.1 removed the path `access` (a server node had no handler for it; an access request goes to the API
+of the server nodes): the edge ignores the key `paths.access`, and the path gets HTTP 404.
 
 SIGHUP reads the configuration again. A changed certificate file is read again at the next connection.
 
@@ -185,7 +188,6 @@ magrathea admin edge detach https://join.acme.org/n/prod
 | `/.well-known/assetlinks.json` | Digital Asset Links of the Android app (from release 0.23; `[]` before) |
 | `/n/<network>/oidc/callback`, `…/oidc/backchannel-logout` | held until a server node of the network answers (the relay); HTTP 503 without an answer in 30 s |
 | `/n/<network>/scim/v2/…` | SCIM 2.0 (release 0.23): relayed only with a bearer token whose SHA-256 is in the bundle; else HTTP 401 at the edge ([SCIM](users.md#scim-release-023)). From release 0.23.1, the relay request has only the SHA-256 of the token |
-| `/n/<network>/access` | reserved for a later release: in release 0.22 the access request (`join -request`) goes to the API of the server nodes of the descriptor, and the node answers this path with HTTP 404 |
 | `/edge/v1/<host>/<network>/bundle`, `…/poll`, `…/answer/<id>` | the relay API for the server nodes: each request signed with a node key (plans/16) |
 
 - The edge keeps the bundle of a network only when its manifest chain starts at the configured fingerprint and a

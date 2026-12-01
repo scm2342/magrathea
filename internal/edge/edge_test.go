@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -35,7 +36,10 @@ type fixture struct {
 	manifests []*signv1.Signed
 }
 
-func newFixture(t *testing.T) *fixture {
+func newFixture(t *testing.T) *fixture { t.Helper(); return newFixtureWith(t, nil) }
+
+// newFixtureWith is newFixture with a change of the configuration.
+func newFixtureWith(t *testing.T, edit func(*edge.Config)) *fixture {
 	t.Helper()
 	n, err := server.NewNetwork(server.NetworkParams{Name: "prod", NodeName: "n1", Endpoints: []string{"192.0.2.1:4242"},
 		Cidr4: netip.MustParsePrefix("10.87.0.0/16"), OwnerLogin: "alice"})
@@ -60,6 +64,9 @@ networks:
 		t.Fatal(err)
 	}
 	cfg.Limits.AnswerWait = 3 * time.Second
+	if edit != nil {
+		edit(cfg)
+	}
 	e, err := edge.New(cfg, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -239,7 +246,7 @@ func TestRelay(t *testing.T) {
 	// Without an answer: 503 after the wait.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/n/prod/access", strings.NewReader("{}"))
+	r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/n/prod/oidc/callback?state=late&code=c", nil)
 	r.Host = "join.acme.org"
 	rec := httptest.NewRecorder()
 	f.public.ServeHTTP(rec, r)
@@ -315,5 +322,83 @@ func TestScimRelay(t *testing.T) {
 	f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, f.node, "prod")
 	if w := <-done; w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/scim+json") {
 		t.Errorf("the answer: %d %s", w.Code, w.Header().Get("Content-Type"))
+	}
+}
+
+// TestQueueQuota (S-14, M-2 of the second assessment of 2026-12-01): the callbacks (no authentication) can not use the
+// places of SCIM and back-channel logout; the path access has no route; the rate limit is also before the relay API
+// on the public listener.
+func TestQueueQuota(t *testing.T) {
+	f := newFixtureWith(t, func(c *edge.Config) { c.Limits.Waiting, c.Limits.Rate, c.Limits.Burst = 4, 1000, 1000 })
+	sum := sha256.Sum256([]byte("mgscim_good"))
+	if w := f.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", f.bundle(1, func(b *edgev1.Bundle) {
+		b.ScimTokenHashes = [][]byte{sum[:]}
+	}), f.node, "prod"); w.Code != http.StatusNoContent {
+		t.Fatal(w.Code)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	get := func(ctx context.Context, method, path, token string) chan int {
+		out := make(chan int, 1)
+		go func() {
+			r := httptest.NewRequestWithContext(ctx, method, path, strings.NewReader("{}"))
+			r.Host = "join.acme.org"
+			if token != "" {
+				r.Header.Set("Authorization", "Bearer "+token)
+			}
+			w := httptest.NewRecorder()
+			f.public.ServeHTTP(w, r)
+			out <- w.Code
+		}()
+		return out
+	}
+	// The callbacks fill their places: 3 of 4 (one place is for SCIM and logout).
+	for i := range 3 {
+		get(ctx, http.MethodGet, fmt.Sprintf("/n/prod/oidc/callback?state=s%d&code=c", i), "")
+	}
+	time.Sleep(200 * time.Millisecond)
+	if code := <-get(ctx, http.MethodGet, "/n/prod/oidc/callback?state=x&code=c", ""); code != http.StatusServiceUnavailable {
+		t.Errorf("a callback above its quota: %d", code)
+	}
+	scim := get(ctx, http.MethodGet, "/n/prod/scim/v2/Users", "mgscim_good")
+	var req *edgev1.RelayRequest
+	for i := 0; i < 50 && req == nil; i++ {
+		w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/poll", nil, f.node, "prod")
+		resp := &edgev1.PollResponse{}
+		_ = proto.Unmarshal(w.Body.Bytes(), resp)
+		for _, r := range resp.GetRequests() {
+			if r.GetKind() == "scim" {
+				req = r
+			}
+		}
+	}
+	if req == nil {
+		t.Fatal("the SCIM request did not get a place")
+	}
+	ans, _ := proto.Marshal(&edgev1.RelayAnswer{Status: 200, ContentType: "application/scim+json", Body: []byte(`{}`)})
+	f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, f.node, "prod")
+	if code := <-scim; code != http.StatusOK {
+		t.Errorf("the SCIM request: %d", code)
+	}
+	cancel()
+
+	// No route access.
+	if code := <-get(context.Background(), http.MethodPost, "/n/prod/access", ""); code != http.StatusNotFound {
+		t.Errorf("the path access: %d", code)
+	}
+
+	// The rate limit before the relay API on the public listener.
+	g := newFixtureWith(t, func(c *edge.Config) { c.Limits.Rate, c.Limits.Burst = 1, 3 })
+	h := g.e.Handler()
+	limited := false
+	for range 10 {
+		r := httptest.NewRequest(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/poll", nil)
+		r.Host = "join.acme.org"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		limited = limited || w.Code == http.StatusTooManyRequests
+	}
+	if !limited {
+		t.Error("no rate limit before the relay API")
 	}
 }

@@ -458,12 +458,13 @@ points of M-7 (with the user), the pinned vulnerability database of L-6 (accepte
   begun logins. Tests through the API: a callback without a begun login writes nothing; the limit.
   Done: `RecordWebCode.begin` (gate `check/fixes-0.23.1`); the begin and the codes share the limit of 1000 rows; the
   callback takes the IdP from the begun row.
-- [ ] S-14 (M-2, medium): the queue of the edge. (a) A quota for each kind: the open kinds (`oidc-callback`) can not
+- [x] S-14 (M-2, medium): the queue of the edge. (a) A quota for each kind: the open kinds (`oidc-callback`) can not
   use the places of `scim` and `backchannel-logout` (a suppressed logout or deactivation is a security effect).
   (b) Remove the route `access`: the node has no handler for it (plan 32 §12 lists it as optional; the access request
   of a device goes to the API of a node). (c) The rate limit for each client address also before the relay API
   (`/edge/v1/…`), which is on the public listener when `relay_listen` is empty. Tests: a full queue of callbacks
-  and a SCIM request; the limit on the relay API.
+  and a SCIM request; the limit on the relay API. Default by the agent: the callbacks get at most 3/4 of `limits.waiting`; the rate
+  limit before the relay API only on the public listener (a separate `relay_listen` has no limit).
 - [x] S-06 (more, question 230): no compatibility between 0.23.0 and 0.23.1 on the relay. A 0.23.1 node refuses a
   relay request with the clear token. `doc/admin/edge.md` gives the order of the update: the edge first, then the
   nodes; SCIM waits between the two steps. Done: HTTP 502 for a request with the clear token.

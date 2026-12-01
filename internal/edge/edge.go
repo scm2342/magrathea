@@ -337,7 +337,7 @@ func (e *Edge) relayWith(w http.ResponseWriter, r *http.Request, n *network, kin
 		Query: r.URL.RawQuery, ContentType: r.Header.Get("Content-Type"), Body: body,
 		ClientAddr: e.clientAddr(r).String(), ReceivedMs: e.now().UnixMilli(), BearerHash: bearerHash}}
 	e.mu.Lock()
-	if n.chain == nil || len(n.waiting) >= e.cfg.Limits.Waiting {
+	if n.chain == nil || !e.place(n, kind) {
 		e.mu.Unlock()
 		http.Error(w, "the network can not take the request now", http.StatusServiceUnavailable)
 		return
@@ -366,6 +366,25 @@ func (e *Edge) relayWith(w http.ResponseWriter, r *http.Request, n *network, kin
 		http.Error(w, "no server node of the network answered", http.StatusServiceUnavailable)
 	case <-r.Context().Done():
 	}
+}
+
+// place reports whether a request of the kind gets a place in the queue of n (e.mu held). S-14: the callbacks of
+// the OIDC redirect (no authentication) can not use the last quarter of the places: they are for SCIM and
+// back-channel logout (a suppressed deactivation or logout is a security effect).
+func (e *Edge) place(n *network, kind string) bool {
+	if len(n.waiting) >= e.cfg.Limits.Waiting {
+		return false
+	}
+	if kind != "oidc-callback" {
+		return true
+	}
+	open := 0
+	for _, p := range n.waiting {
+		if p.req.GetKind() == "oidc-callback" {
+			open++
+		}
+	}
+	return open < e.cfg.Limits.Waiting-max(1, e.cfg.Limits.Waiting/4)
 }
 
 // writeAnswer sends the answer of a node: only some content types, a redirect only to HTTPS.
@@ -479,7 +498,6 @@ func (e *Edge) PublicHandler() http.Handler {
 		for _, rt := range []struct{ pattern, kind, method string }{
 			{e.cfg.Paths.OidcCallback, "oidc-callback", http.MethodGet},
 			{e.cfg.Paths.BackchannelLogout, "backchannel-logout", http.MethodPost},
-			{e.cfg.Paths.Access, "access", http.MethodPost},
 			{"/n/{network}/.well-known/magrathea", "discovery", http.MethodGet},
 			{"/n/{network}/j", "landing", http.MethodGet},
 		} {
@@ -645,20 +663,31 @@ func landing(w http.ResponseWriter, network string) {
 
 // ---- The listeners
 
-// Run serves until ctx ends.
-func (e *Edge) Run(ctx context.Context) error {
-	public := http.Handler(e.PublicHandler())
-	if e.cfg.RelayListen == "" {
-		relay := e.RelayHandler()
-		pub := public
-		public = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, RelayPrefix) {
-				relay.ServeHTTP(w, r)
+// Handler is the handler of the public listener: the public endpoints, and the relay API when relay_listen is
+// empty. S-14: the rate limit of each client address is also before the relay API on this listener.
+func (e *Edge) Handler() http.Handler {
+	pub := e.PublicHandler()
+	if e.cfg.RelayListen != "" {
+		return pub
+	}
+	relay := e.RelayHandler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, RelayPrefix) {
+			if wait := e.limit.Allow(ratelimit.SourceKey(e.clientAddr(r)), e.now()); wait > 0 {
+				w.Header().Set("Retry-After", fmt.Sprint(int(wait.Seconds())+1))
+				http.Error(w, "too many requests", http.StatusTooManyRequests)
 				return
 			}
-			pub.ServeHTTP(w, r)
-		})
-	}
+			relay.ServeHTTP(w, r)
+			return
+		}
+		pub.ServeHTTP(w, r)
+	})
+}
+
+// Run serves until ctx ends.
+func (e *Edge) Run(ctx context.Context) error {
+	public := e.Handler()
 	errs := make(chan error, 3)
 	var servers []*http.Server
 	getCert, protos := e.certificate, []string(nil)
