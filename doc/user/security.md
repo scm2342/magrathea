@@ -34,13 +34,32 @@ confirm, and the keys never leave the device.
 
 - The data in the tunnels between two devices. Nebula encrypts it from device to device; a server node that relays a
   tunnel forwards encrypted packets only.
-- Your password and your passkeys. The server keeps a hash of the password (Argon2id); a passkey stays on your
-  device or your security key.
+- Your passkeys: a passkey stays on your device or your security key.
+- Your password, in the state: the server nodes keep only a hash of it (Argon2id). But at each login, your device
+  sends the password through TLS to one server node (a credential node), and that node checks it. A compromised
+  credential node can thus see the password of a login. Use a passkey when you can.
 - The keys of your device. A server node never gets them.
 - What you do on your device outside the network.
 
 Magrathea does not record your traffic. The admins decide what a server node logs; ask them for the rules of your
 organization.
+
+## What the admins of the network can change on your device
+
+The admins set the client settings of the network (refer to [Daily use](daily-use.md#settings)). With the rule
+`locked`, the agent does not take your value of a setting (L-2 of the assessment of 2026-12-01). Settings that
+change where your traffic goes:
+
+- the exit node (`exit.selection`, `exit.mode`): the admins can select an exit node, so that your internet traffic
+  goes through that host;
+- the DNS mode (`dns.mode full`): the DNS servers of the network get all names that your device looks up;
+- the routes (`routes.additional`, `routes.forced`): more networks go into the tunnel, also a network with the
+  prefix of your local network.
+
+A lock is not a control against you: with root rights on your device, you control the agent.
+
+`magrathea status` shows the exit node and the DNS settings in use. When you do not trust the admins of a network
+with your internet traffic, do not join it on a device that you use for other things.
 
 ## What you can do
 

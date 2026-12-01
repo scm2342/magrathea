@@ -166,6 +166,7 @@ an offline root: `node recommendation -root-key <file> apply`).
 ## Credential nodes
 
 Each voter is a credential node: it gets the credential key from another credential node and can check logins.
+A credential node sees the password of each login that it checks (refer to [Users](users.md#authentication-methods)).
 A login needs one reachable credential node; the clients go to the next node when a node can not check logins. To
 change the setting of a node (critical change set):
 
@@ -243,6 +244,13 @@ wrapping key in a systemd credential (`wrapping-key.cred`, sealed with the TPM w
 the directory gives nothing on another host. At its start, the signer moves the key files of the node
 (`/var/lib/magrathea-server/keys/`: from `server init`, `server join` or an older installation) into itself. Back
 up nothing of the signer: a lost node is replaced (refer to [recovery](#recovery)).
+
+The state of a node is not encrypted at rest (I-1 of the assessment of 2026-12-01): `/var/lib/magrathea-server`
+has the replicated state (the users, the devices, the policy, the audit log) in plain SQLite files; the secrets in
+it (the credentials of the users, the refresh tokens of the IdPs) are sealed to the credential key. Use a disk
+encryption of the host for the rest. The memory of the replays of signed requests (the nonces) is only in memory
+(I-2): after a restart of the node, a captured request can be sent again within its time window of some minutes;
+the requests that change the state have a time and a seal that the state machine checks again.
 
 Rotate the keys of a node after a suspected compromise, or when `node list` warns that they are older than 2 years
 (risk high):

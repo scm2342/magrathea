@@ -134,7 +134,9 @@ magrathea admin device activate db1
 magrathea admin device revoke db1
 ```
 
-A revoked device loses all its tunnels at once: its certificates go on the blocklist of all hosts. A revocation
+A revoked device loses its tunnels when each host has the new blocklist: its certificates go on the blocklist, and
+each host gets it with its next configuration (in some seconds when the host is online; a host that is offline gets
+it when it is online again, and until then it still accepts the revoked device). A revocation
 can not be rolled back; enroll the device again with a new token. Without quorum, refer to
 [Server nodes](server-nodes.md#without-quorum).
 

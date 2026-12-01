@@ -73,7 +73,9 @@ Read these facts before you decide:
   20, for example the cluster, routing, DNS, the GUI with a headless browser, and the tutorial of this
   documentation). The Android app is tested in the
   emulator. Other Linux distributions than NixOS, real phones and real security keys are mostly not tested; the
-  documentation marks the parts that are not tested.
+  documentation marks the parts that are not tested. A test on real hardware or with a real IdP gets a row with the
+  device, the date and the tag in [plan 14](plans/14-testing.md#tests-outside-check-release-0231) (from release
+  0.23.1; there is no such record for the earlier exit tests on phones).
 - **Security.** The design puts security first (ADR-0002, ADR-0014): the server nodes check the signatures of all
   changes, and no control depends on the client. An internal security review of release 0.11 (not an independent
   audit) found 46 points. Releases 0.13 and 0.14 fix them; [plan 30](plans/30-security-fixes.md) has each point

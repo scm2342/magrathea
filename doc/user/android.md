@@ -1,6 +1,7 @@
 # Android
 
-The app is a client only: it joins a network, but it does not run a server node or the admin functions. It needs
+The app is a client: it joins a network, but it does not run a server node. It has some admin functions (refer to
+"Admin" below; the other admin functions are in the web GUI, the TUI and the CLI). It needs
 Android 13 (API 33) or later, and all server nodes on release 0.10 or later.
 
 ## Get the app

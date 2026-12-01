@@ -207,4 +207,12 @@ magrathea admin edge detach https://join.acme.org/n/prod
   Content-Security-Policy; the answers of a node are text, HTML without scripts or
   JSON, and a redirect only to HTTPS.
 - The edge sees in transit what the clients and the IdP send to these paths (TLS ends at the edge, or at the proxy in
-  the mode `proxy`): its operator is a trusted party for them (plan 32 §4.2).
+  the mode `proxy`): its operator is a trusted party for them (plan 32 §4.2). This includes the SCIM requests (the
+  users, their e-mail addresses, the groups) and the codes of the OIDC redirect; the SCIM token itself does not
+  go to the nodes (release 0.23.1), but the edge and the TLS terminator see it.
+- The mode `acme` keeps the ACME account key and the certificates on disk in `tls.acme.state_dir`: protect the
+  directory (the unit gives it only to the user `magrathea-edge`).
+- The waiting requests are only in memory: a restart of the edge loses them (the IdP and the browser try again).
+- Put `relay_listen` on an address that only the server nodes reach (for example a private network or a
+  firewall rule). On the public listener, the relay API has the rate limit of each client address (release
+  0.23.1), and each request needs the signature of a node of the manifest.

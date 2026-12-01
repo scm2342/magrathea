@@ -268,6 +268,16 @@ their tests in that phase.
 | 14 Secrets | credential: `TestSeal`; fsm: `TestSetOwnCredentialNeedsStepUp`. |
 | 15 Recovery | fsm and admin: `TestRecoverCluster` (only with the offline root key); VM: `cluster` (2 of 3 voters lost, `server recover`). |
 
+## Tests outside check (release 0.23.1, S-07)
+
+A test on real hardware or with a real external service (a phone, an OS that is not NixOS, an IdP such as Entra ID
+or Okta, a security key) goes into this table, with the date and the tag. The documentation says "tested" for such
+a function only with a row here. The exit tests of Phases 1 to 6 ran on a real network and on phones, but before
+this table there is no record of the phones, the OS versions and the IdPs.
+
+| Date | Tag | Function | Device, OS or service | Result |
+|------|-----|----------|-----------------------|--------|
+
 ## Records
 
 - The commit message says which tests ran for the change (line `Tested: …`).

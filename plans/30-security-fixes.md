@@ -408,7 +408,7 @@ On the branch `release-0.23` from `v0.23.0`, and on `main` (`release/README.md`,
   the bearer token (field `bearer_hash`; the field `bearer` is no longer set); the node compares the hash. The edge
   accepts an answer only from the node that holds the lease of the request. Tests: a relay request has no token; an
   answer of another node is refused.
-- [ ] S-07 (documentation): the password (the server keeps an Argon2id verifier; a credential node checks the
+- [x] S-07 (documentation): the password (the server keeps an Argon2id verifier; a credential node checks the
   password at a login), the debug consent (personal and service devices, until S-01), the edge (the TLS terminator
   sees the requests and the SCIM requests; the ACME state is on disk; the queue is in memory), SCIM (until S-02, and
   the held deactivations), the revocation of a device (after each peer has the blocklist), the Android page (the
@@ -473,7 +473,7 @@ points of M-7 (with the user), the pinned vulnerability database of L-6 (accepte
   `release sign` also makes the image tarball of the edge, adds it to `SHA256SUMS` and signs it;
   `release/README.md` and `doc/admin/edge.md` describe the verification.
 - [x] S-15 (L-3, low): the edge sends `Strict-Transport-Security` when it serves TLS. TLS 1.2 stays (IdP clients).
-- [ ] S-07 (more documentation): the limit of H-1 (`doc/admin/server-nodes.md`, `doc/admin/users.md`: until S-16,
+- [x] S-07 (more documentation): the limit of H-1 (`doc/admin/server-nodes.md`, `doc/admin/users.md`: until S-16,
   owners and admins are local users, and OIDC devices get the mode `approval` or `holding`); the entitlements protect
   from two voters (README, M-4); the admins can force the exit node, the DNS mode and routes
   (`doc/user/security.md`, L-2); `release/README.md` names a self-update that is not built (L-7); the state of a

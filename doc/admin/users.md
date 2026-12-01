@@ -59,6 +59,11 @@ magrathea admin auth methods password totp recovery webauthn      # critical
   loses the credentials of all users.
 - A network of an older release turns passkeys on with the command above. A passkey works in the web GUI on the
   address `http://localhost:<port>` (the RP ID is `localhost`).
+- The password: when a user sets it, the client sends only an Argon2id verifier (sealed to the credential key), and
+  the state keeps it. At each login and step-up, the client sends the password through TLS to a credential node,
+  and that node checks it with the verifier. Thus a credential node sees the passwords of the logins that it serves:
+  a compromised credential node can collect them. Passkeys do not have this limit (the recommended method for users
+  with a role).
 - The minimum length of a password (12 characters) is a check of the client: the client sends only the Argon2id
   hash, so the server can not check the length. A user with a changed client can set a shorter password for the own
   account; the second factor (TOTP) is still necessary. For admins, passkeys are the recommended method.
@@ -68,6 +73,11 @@ magrathea admin auth methods password totp recovery webauthn      # critical
 From release 0.21, a user can log in with an account of an OIDC identity provider (IdP) of your organization, for
 example Keycloak (plan 32). Only the credential nodes talk to the IdP; the state keeps the IdP, its clients and, for
 each user, the account at the IdP. The roles come only from Magrathea, never from the IdP.
+
+A limit (H-1 of the assessment of 2026-12-01): the state machine trusts one credential node for the check of the ID
+token at an OIDC enrollment. One compromised server process can thus enroll a device for an OIDC user and get a
+session for it. Until release 0.24 (S-16, plan 30), keep the owners and the admins as local users (password and
+TOTP, or passkeys), and give OIDC devices the mode `approval` or `holding` in the identity rules.
 
 ```sh
 magrathea admin idp put -name corp -issuer https://idp.example.com/realms/corp -browser-client magrathea   # critical
