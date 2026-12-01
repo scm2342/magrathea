@@ -474,7 +474,8 @@ func profileRows(l *lists, v *listView) {
 			Details: details(p), Kind: "profile",
 			Fields: map[string]string{"name": p.GetName(), "budget": duration(p.GetOutageBudgetMs()),
 				"boot": duration(p.GetBootstrapLifetimeMs()), "mode": p.GetApprovalMode(), "groups": strings.Join(p.GetGroups(), ","),
-				"rotation": map[bool]string{true: duration(p.GetKeyRotationMs()), false: ""}[p.GetKeyRotationMs() > 0]},
+				"rotation": map[bool]string{true: duration(p.GetKeyRotationMs()), false: ""}[p.GetKeyRotationMs() > 0],
+				"ownidle":  limitField(p.GetIdleMs()), "ownconfirm": limitField(p.GetConfirmMs())},
 			Checks: map[string]bool{"strict": p.GetStrictOutbound(), "debug": p.GetDebugPermitted()}})
 	}
 	for _, u := range l.users {

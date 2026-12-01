@@ -55,7 +55,10 @@ var (
 		"idp role-device": "Advanced: A new OIDC device of a user with a role",
 		"topology":        "Topology", "path": "Topology: The path between two hosts",
 		"paths": "Topology: Live paths", "paths reports": "Topology: Live paths, Review",
-		"device confirm-oidc":   "Devices: Confirm the OIDC device",
+		"device confirm-oidc":  "Devices: Confirm the OIDC device",
+		"device idle-defaults": "Advanced: Idle devices", "device idle": "Devices: Set the limits",
+		"device confirm-idle": "Devices: Confirm the idle device", "user idle": "Users: Set the limits",
+		"profile idle":          "Profiles and tokens: Set the limits",
 		"idp scim-hold approve": "Advanced: Groups of the IdP, Apply them", "idp scim-hold reject": "Advanced: Groups of the IdP, Keep the users active",
 	}
 	cliOnly = map[string]string{

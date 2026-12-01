@@ -252,6 +252,18 @@ func TestCLIFlow(t *testing.T) {
 	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "list", "-state", "gone"); !strings.Contains(errOut, `unknown state "gone"`) {
 		t.Errorf("device list -state gone: %s", errOut)
 	}
+	// Release 0.28 (plan 35): the network defaults of the limits and the limits of a user.
+	if out := adm("device", "idle-defaults"); !strings.Contains(out, "user devices: idle 30 days, confirmation 180 days; "+
+		"service devices: idle off, confirmation off") {
+		t.Errorf("device idle-defaults:\n%s", out)
+	}
+	if out := adm("user", "idle", "alice"); !strings.Contains(out, "user alice: idle inherit, confirmation inherit") {
+		t.Errorf("user idle:\n%s", out)
+	}
+	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "idle-defaults", "-user-devices", "inherit"); !strings.Contains(errOut, "inherit: only") &&
+		!strings.Contains(errOut, "a duration") {
+		t.Errorf("idle-defaults inherit: %s", errOut)
+	}
 	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "revoke", "db"); !strings.Contains(errOut, `no device "db"`) {
 		t.Errorf("second revoke: %s", errOut)
 	}

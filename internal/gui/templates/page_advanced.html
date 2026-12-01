@@ -191,6 +191,20 @@ ratchet), also when an older node joins later (plan 23).</p>
 </form>
 {{if .Recipients}}<form method="post" action="{{base}}/advanced/backup"><p>A backup needs the role owner and a step-up.</p><button type="submit">Download a backup</button></form>{{end}}
 
+<h2>Idle devices</h2>
+<p class="dim">A device that did not renew for longer than its idle limit, or had no confirmation for longer than its
+confirmation limit, gets no certificate until its owner logs in on it (a service device: until an admin confirms it
+on the page Devices). A limit is at least 7 days. A user, a profile or a device can have its own values (their
+actions). Longer values or off are critical.{{if not .IdleStarted}} The limits start when all server nodes have
+release 0.28.{{end}}</p>
+<form method="post" action="{{base}}/advanced/idle" class="panel">
+  <label>Idle limit of the user devices <input name="idleuser" value="{{.IdleUser}}"></label>
+  <label>Confirmation limit of the user devices <input name="confirmuser" value="{{.ConfirmUser}}"></label>
+  <label>Idle limit of the service devices <input name="idleservice" value="{{.IdleService}}"></label>
+  <label>Confirmation limit of the service devices <input name="confirmservice" value="{{.ConfirmService}}"></label>
+  <button type="submit">Review</button>
+</form>
+
 <h2>New devices</h2>
 <p class="dim">The mode auto-restricted: a new device is active at once, but only with the group mg:new-device (the
 API, the overlay DNS and the rules for group:mg:new-device) until an approver promotes it; after the period, it is

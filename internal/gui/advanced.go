@@ -67,16 +67,19 @@ type advancedView struct {
 	Users                     []string
 	Recipients                string // the age recipients of the backups, one per line
 	Restricted, PendingExpiry string // the lifecycle of new devices (release 0.17)
-	RestrictedForUsers        bool
-	Unmanaged                 []unmanagedRow
-	UnmanagedMax              string       // the gate: off, or the maximum lifetime (30d)
-	Idps                      []*apiv1.Idp // the identity providers (release 0.21, plan 32)
-	Redirect                  string       // the redirect URI of the client browser
-	IdentityRules             string
-	OidcRoleDevice            string          // S-16: oidc.role_device
-	IdpGroups                 []idpGroupsView // the candidates and the IdP-managed groups of each IdP
-	Memberships               []*apiv1.RuleMembership
-	Edges                     []*apiv1.EdgeAttachment
+	// The network defaults of the limits (release 0.28, plan 35), and whether they started (the gate).
+	IdleUser, IdleService, ConfirmUser, ConfirmService string
+	IdleStarted                                        bool
+	RestrictedForUsers                                 bool
+	Unmanaged                                          []unmanagedRow
+	UnmanagedMax                                       string       // the gate: off, or the maximum lifetime (30d)
+	Idps                                               []*apiv1.Idp // the identity providers (release 0.21, plan 32)
+	Redirect                                           string       // the redirect URI of the client browser
+	IdentityRules                                      string
+	OidcRoleDevice                                     string          // S-16: oidc.role_device
+	IdpGroups                                          []idpGroupsView // the candidates and the IdP-managed groups of each IdP
+	Memberships                                        []*apiv1.RuleMembership
+	Edges                                              []*apiv1.EdgeAttachment
 }
 
 type idpGroupsView struct {
@@ -215,6 +218,9 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 	v.Recipients = strings.Join(nodes.GetBackupRecipients(), "\n")
 	v.Restricted, v.PendingExpiry = duration(nodes.GetRestrictedMs()), duration(nodes.GetPendingExpiryMs())
 	v.RestrictedForUsers = nodes.GetRestrictedForUsers()
+	v.IdleUser, v.IdleService = admin.LimitText(nodes.GetIdleUserMs()), admin.LimitText(nodes.GetIdleServiceMs())
+	v.ConfirmUser, v.ConfirmService = admin.LimitText(nodes.GetConfirmUserMs()), admin.LimitText(nodes.GetConfirmServiceMs())
+	v.IdleStarted = nodes.GetIdleStarted()
 	if ms := nodes.GetUnmanagedMaxLifetimeMs(); ms > 0 {
 		v.UnmanagedMax = duration(ms)
 	} else {

@@ -41,9 +41,10 @@ func MatchDeviceState(d *apiv1.Device, filter string) bool {
 		return st != apiv1.DeviceState_DEVICE_STATE_REVOKED
 	case "all":
 		return true
-	case "waiting": // an approval, a promotion or the confirmation of an OIDC device (S-16)
+	case "waiting": // an approval, a promotion, the confirmation of an OIDC device (S-16), or of an idle device (0.28)
 		return st == apiv1.DeviceState_DEVICE_STATE_PENDING || st == apiv1.DeviceState_DEVICE_STATE_QUARANTINED ||
-			st == apiv1.DeviceState_DEVICE_STATE_REQUESTED || d.GetRestrictedUntilMs() > 0 || d.GetOidcUnconfirmed()
+			st == apiv1.DeviceState_DEVICE_STATE_REQUESTED || d.GetRestrictedUntilMs() > 0 || d.GetOidcUnconfirmed() ||
+			d.GetIdleReason() != ""
 	}
 	if !slices.Contains(DeviceStateFilters, filter) {
 		return true

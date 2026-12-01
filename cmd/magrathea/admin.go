@@ -157,6 +157,16 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   device confirm-oidc <name>          an OIDC device: the roles of its user count on it (high; release 0.24, S-16)
   device groups <name> [<group> …]
   device rename <name> <new name>
+  device idle-defaults [-user-devices 30d|off] [-service-devices off] [-confirm-user-devices 180d|off]
+                      [-confirm-service-devices off]
+                                      the network defaults of the idle limit and the confirmation limit (release
+                                      0.28; longer or off: critical; without flags: show them)
+  device idle <name> [-idle 60d|off|inherit] [-confirm 365d|off|inherit]
+  user idle <login> [-idle …] [-confirm …]
+  profile idle <name> [-idle …] [-confirm …]
+                                      the limits of a device, a user or a profile (longer than the layer above:
+                                      high; without flags: show them)
+  device confirm-idle <name>          an admin confirms an idle service device, or one with a confirmation due
   device settings [-restricted 7d] [-pending-expiry 30d] [-restricted-for-users on|off]
                                       auto-restricted and the expiry of pending devices (high; without flags:
                                       the current values; release 0.17)
@@ -339,6 +349,11 @@ func adminLeaves() []adminLeaf {
 		{path: "device revoke", setup: adminDeviceRevoke},
 		{path: "device rename", setup: adminDeviceRename},
 		{path: "device settings", setup: adminDeviceSettings},
+		{path: "device idle-defaults", setup: adminIdleDefaults},
+		{path: "device idle", setup: adminIdleLimit},
+		{path: "device confirm-idle", setup: adminConfirmIdle},
+		{path: "user idle", setup: adminIdleLimit},
+		{path: "profile idle", setup: adminIdleLimit},
 		{path: "policy set", setup: adminPolicySet, args: argFile},
 		{path: "policy show", setup: adminPolicyShow},
 		{path: "rollout status", setup: adminRolloutStatus},
@@ -799,6 +814,7 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 				if d.GetOidcUnconfirmed() { // S-16 (release 0.24)
 					custom += "  (OIDC device: the roles wait for device confirm-oidc)"
 				}
+				custom += idleText(d, time.Now()) // release 0.28 (plan 35)
 				fmt.Fprintf(stdout, "%-20s %-12s %-15s %-8s %-20s %s%s\n", d.GetName(),
 					strings.ToLower(strings.TrimPrefix(d.GetState().String(), "DEVICE_STATE_")), d.GetIp4(),
 					d.GetVerificationCode(), d.GetOwner(), strings.Join(d.GetGroups(), ","), custom)

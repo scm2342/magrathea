@@ -27,12 +27,15 @@
     <form method="post" action="{{base}}/devices/{{.ID}}/reject"><button type="submit" class="secondary">Reject</button></form>
     {{end}}
     {{if .Restricted}}<form method="post" action="{{base}}/devices/{{.ID}}/approve"><button type="submit">Promote (end the restriction)</button></form>{{end}}
+    {{with index .Fields "idle"}}<p class="warn">{{.}}</p>{{end}}
+    {{if index .Checks "confirmidle"}}<form method="post" action="{{base}}/devices/{{.ID}}/confirm-idle"><button type="submit">Confirm the idle device</button></form>{{end}}
     {{if .Unconfirmed}}<p>An OIDC device: the roles of its user wait for a confirmation (S-16).</p><form method="post" action="{{base}}/devices/{{.ID}}/confirm-oidc"><button type="submit">Confirm the OIDC device</button></form>{{end}}
     {{if ne .State "revoked"}}<form method="post" action="{{base}}/devices/{{.ID}}/revoke"><button type="submit" class="danger">Revoke</button></form>{{end}}
     {{if eq .State "active"}}<form method="post" action="{{base}}/devices/{{.ID}}/suspend"><button type="submit" class="secondary">Suspend</button></form>{{end}}
     {{if eq .State "suspended"}}<form method="post" action="{{base}}/devices/{{.ID}}/activate"><button type="submit">Activate</button></form>{{end}}
     <form method="post" action="{{base}}/devices/{{.ID}}/groups" class="inline"><label>Groups of the device (separated by spaces; the groups of its owner or profile come too) <input name="groups" value="{{index .Fields "groups"}}" list="groups"></label><button type="submit">Set the groups</button></form>
     <form method="post" action="{{base}}/devices/{{.ID}}/rename" class="inline"><label>New name <input name="name" value="{{.Value}}" required></label><button type="submit">Rename</button></form>
+    {{template "idle-form" .}}
   {{else if eq .Kind "node"}}
     <form method="post" action="{{base}}/devices/{{.ID}}/groups" class="inline"><label>Groups (separated by spaces) <input name="groups" value="{{.Value}}" list="groups"></label><button type="submit">Set the groups</button></form>
     <form method="post" action="{{base}}/devices/{{.ID}}/outbound" class="inline"><label>Strict outbound <select name="strict"><option>on</option><option>off</option></select></label><button type="submit">Set</button></form>
@@ -41,6 +44,7 @@
     {{else}}<form method="post" action="{{base}}/users/{{.ID}}/disable"><button type="submit" class="danger">Disable</button></form>{{end}}
     <form method="post" action="{{base}}/users/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
     <form method="post" action="{{base}}/users/{{.ID}}/roles" class="panel">{{template "role-fields" .}}<button type="submit">Set the roles</button></form>
+    {{template "idle-form" .}}
     <form method="post" action="{{base}}/users/{{.ID}}/idp" class="inline"><label>IdP <input name="idp" value="{{index .Fields "idp"}}"></label><label>Account (the value of the key claim; both empty: none) <input name="key" value="{{index .Fields "idpkey"}}"></label><button type="submit">Set the IdP account</button></form>
   {{else if eq .Kind "route"}}
     <form method="post" action="{{base}}/routes" class="panel">
@@ -75,6 +79,7 @@
       {{template "profile-fields" .}}
       <button type="submit">Change</button>
     </form>
+    {{template "idle-form" .}}
   {{else if eq .Kind "setting"}}
     <form method="post" action="{{base}}/settings" class="panel">
       <input type="hidden" name="layer" value="{{index .Fields "layer"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">

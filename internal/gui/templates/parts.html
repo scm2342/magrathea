@@ -1,1 +1,8 @@
 {{define "flash"}}{{if and .LoggedIn .Who}}{{with .Who.ReadOnlyReason}}<p class="warn readonly-note" role="status"><strong>Read only.</strong> {{.}}</p>{{end}}{{end}}{{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}{{end}}
+
+{{/* The limits of a user, a profile or a device (release 0.28, plan 35): empty is inherit. */}}
+{{define "idle-form"}}<form method="post" action="{{base}}/limits/{{.ID}}" class="inline"><input type="hidden" name="name" value="{{if index .Fields "name"}}{{index .Fields "name"}}{{else}}{{.Value}}{{end}}">
+  <label>Idle limit (for example 60d, off; empty: inherit) <input name="idle" value="{{index .Fields "ownidle"}}" size="8"></label>
+  <label>Confirmation limit <input name="confirm" value="{{index .Fields "ownconfirm"}}" size="8"></label>
+  <button type="submit">Set the limits</button>{{with index .Fields "limits"}} <span class="dim">Effective: {{.}}</span>{{end}}
+</form>{{end}}

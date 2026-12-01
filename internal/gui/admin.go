@@ -269,10 +269,19 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			if ms := d.GetRestrictedUntilMs(); ms > 0 {
 				state += ", restricted until " + time.UnixMilli(ms).Local().Format(time.DateTime)
 			}
+			idle := admin.IdleText(d, now) // release 0.28 (plan 35)
+			if idle != "" {
+				state += ", " + strings.SplitN(idle, ";", 2)[0]
+			}
 			row := listRow{ID: d.GetId(), Cells: []string{d.GetName(), state, d.GetIp4(), dash(d.GetVerificationCode()),
 				d.GetOwner(), dash(strings.Join(d.GetGroups(), ", ")), dash(admin.PresenceText(d, now))}, Details: details(d), Kind: "device",
 				State: stateName(d.GetState()), Value: d.GetName(), Code: d.GetVerificationCode(),
-				Fields: map[string]string{"groups": strings.Join(d.GetDeviceGroups(), " ")}, Unconfirmed: d.GetOidcUnconfirmed()}
+				Fields: map[string]string{"groups": strings.Join(d.GetDeviceGroups(), " "), "idle": idle,
+					"ownidle": limitField(d.GetOwnIdleMs()), "ownconfirm": limitField(d.GetOwnConfirmMs()),
+					"limits": "idle " + admin.LimitText(d.GetIdleLimitMs()) + " (" + d.GetIdleLayer() + "), confirmation " +
+						admin.LimitText(d.GetConfirmLimitMs()) + " (" + d.GetConfirmLayer() + ")"},
+				Checks:      map[string]bool{"confirmidle": idle != "" && strings.HasPrefix(d.GetOwner(), "profile:")},
+				Unconfirmed: d.GetOidcUnconfirmed()}
 			switch d.GetState() {
 			case apiv1.DeviceState_DEVICE_STATE_PENDING, apiv1.DeviceState_DEVICE_STATE_QUARANTINED:
 				row.Class, row.Waiting = "warn", true
@@ -299,7 +308,8 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			}
 			v.Rows = append(v.Rows, listRow{ID: u.GetId(), Cells: []string{u.GetLogin(), u.GetState(),
 				dash(strings.Join(u.GetRoles(), ", ")), u.GetDisplayName()}, Details: details(u), Kind: "user", State: u.GetState(),
-				Checks: checks, Fields: map[string]string{"idp": u.GetIdp(), "idpkey": u.GetIdpKey()}})
+				Checks: checks, Fields: map[string]string{"idp": u.GetIdp(), "idpkey": u.GetIdpKey(), "name": u.GetLogin(),
+					"ownidle": limitField(u.GetIdleMs()), "ownconfirm": limitField(u.GetConfirmMs())}})
 		}
 	case "groups":
 		v.Columns, v.Empty = []string{"Name", "Members", "Description"}, "No groups."
@@ -500,6 +510,12 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 			note = "Compare the verification code with the code on the device: " + c
 		}
 		s.change(w, r, back, "Approve device "+name, note, admin.Op(&raftv1.ApproveDevice{DeviceId: id}))
+	case "confirm-idle": // release 0.28 (plan 35): a service device
+		if !strings.HasPrefix(d.GetOwner(), "profile:") {
+			redirect(w, r, back, name+" is a user device: a login of its owner on the device confirms it.")
+			return
+		}
+		s.confirmIdle(w, r, d)
 	case "confirm-oidc": // S-16
 		s.change(w, r, back, "Confirm the OIDC device "+name, "The roles of its user count on this device. Confirm only "+
 			"a device that its user enrolled (ask the user; compare the time of the enrollment).",

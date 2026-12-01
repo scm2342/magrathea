@@ -190,6 +190,7 @@ func (s *Server) routes() http.Handler {
 	s.adminRoutes(mux)
 	s.debugRoutes(mux)
 	s.topologyRoutes(mux)
+	s.idleRoutes(mux) // release 0.28 (plan 35)
 	s.passkeyRoutes(mux)
 	return mux
 }
