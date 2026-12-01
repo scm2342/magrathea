@@ -1,0 +1,246 @@
+package io.github.scm2342.magrathea
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONObject
+
+// The components of the app (the Android design, option A): the status card with the connection switch, the status
+// texts, the peer rows with their path, the risk. A status is never only a color: each has an icon and a text.
+
+/** The state of the connection, from the VpnService and the status of the core. */
+enum class Conn(val text: String) {
+    OFF("Not connected"),
+    CONNECTING("Connecting"),
+    CONNECTED("Connected"),
+}
+
+fun connState(running: Boolean, status: JSONObject?): Conn = when {
+    !running -> Conn.OFF
+    status?.optBoolean("nebulaRunning") == true -> Conn.CONNECTED
+    else -> Conn.CONNECTING
+}
+
+/**
+ * The status card: the whole card is one switch for TalkBack ("VPN, connected") with a large switch. on is the
+ * request of the user (the VpnService runs), the text is the state.
+ */
+@Composable
+fun StatusCard(conn: Conn, title: String, detail: String, onToggle: (Boolean) -> Unit, extra: @Composable () -> Unit = {}) {
+    val on = conn != Conn.OFF
+    val colors = when (conn) {
+        Conn.CONNECTED -> CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
+        Conn.CONNECTING -> CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
+        Conn.OFF -> CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface)
+    }
+    Card(Modifier.fillMaxWidth(), colors = colors, shape = MaterialTheme.shapes.extraLarge) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                    .toggleable(value = on, role = Role.Switch, onValueChange = onToggle)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "VPN"
+                        stateDescription = conn.text
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(conn.icon(), contentDescription = null, Modifier.size(40.dp))
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title.uppercase(), style = MaterialTheme.typography.labelMedium)
+                    Text(conn.text, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                    if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium)
+                }
+                // The large switch: 1.4 times the default size, in the touch area of the row.
+                Switch(checked = on, onCheckedChange = null, Modifier.padding(start = 8.dp).size(72.dp, 44.dp))
+            }
+            extra()
+        }
+    }
+}
+
+fun Conn.icon(): ImageVector = when (this) {
+    Conn.CONNECTED -> Icons.Connected
+    Conn.CONNECTING -> Icons.Sync
+    Conn.OFF -> Icons.Off
+}
+
+/** An icon and a text: one TalkBack node with the text. */
+@Composable
+fun StatusLine(icon: ImageVector, text: String, tint: Color = LocalContentColor.current, modifier: Modifier = Modifier) {
+    Row(modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, Modifier.size(18.dp), tint = tint)
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = tint)
+    }
+}
+
+/** The path of a tunnel as a text with an icon: "direct", "via n1", or "no path yet". */
+fun pathText(t: JSONObject): String = when (t.optString("path")) {
+    "direct" -> "direct"
+    "relay" -> "via " + t.list("relays").joinToString(", ").ifEmpty { "a relay" }
+    else -> "no path yet"
+}
+
+@Composable
+fun PathTag(t: JSONObject) {
+    val (icon, tint) = when (t.optString("path")) {
+        "direct" -> Icons.Direct to MaterialTheme.colorScheme.primary
+        "relay" -> Icons.Relay to MaterialTheme.colorScheme.tertiary
+        else -> Icons.Warning to LocalWarning.current.warning
+    }
+    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        StatusLine(icon, pathText(t), tint, Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+    }
+}
+
+/** A peer of this device (a tunnel of the status): one TalkBack node with the name, the addresses and the path. */
+@Composable
+fun PeerRow(t: JSONObject, note: String = "", onClick: (() -> Unit)? = null) {
+    val name = t.optString("name")
+    val overlay = t.list("overlayAddresses").joinToString(" ")
+    val underlay = t.optString("underlayAddress")
+    val label = listOf(name, note, overlay, pathText(t)).filter { it.isNotEmpty() }.joinToString(", ")
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = "Show the path", onClick = onClick) else Modifier)
+            .clearAndSetSemantics { contentDescription = label }
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(Modifier.size(40.dp), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.secondaryContainer) {
+            Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Text(name.take(1).uppercase(), style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(if (note.isEmpty()) name else "$name · $note", style = MaterialTheme.typography.titleSmall)
+            Text(overlay, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+            if (underlay.isNotEmpty()) {
+                Text(underlay, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        PathTag(t)
+    }
+}
+
+/** The risk class of a change: an icon and "Risk high"; high and critical in the error color, medium as a warning. */
+@Composable
+fun RiskTag(risk: String) {
+    val tint = when (risk) {
+        "high", "critical" -> MaterialTheme.colorScheme.error
+        "medium" -> LocalWarning.current.warning
+        else -> MaterialTheme.colorScheme.primary
+    }
+    StatusLine(if (risk == "low" || risk.isEmpty()) Icons.Info else Icons.Warning, "Risk ${risk.ifEmpty { "unknown" }}", tint)
+}
+
+/** A verification code or a fingerprint: large and monospace; TalkBack reads it character by character. */
+@Composable
+fun CodeText(label: String, code: String) {
+    Column(Modifier.semantics(mergeDescendants = true) {
+        contentDescription = "$label: " + code.filter { it.isLetterOrDigit() }.toList().joinToString(" ")
+    }) {
+        Text(label, style = MaterialTheme.typography.labelMedium)
+        Text(code, fontFamily = FontFamily.Monospace, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** A section with a title (a heading for TalkBack) in a card. */
+@Composable
+fun SectionCard(title: String, icon: ImageVector? = null, content: @Composable () -> Unit) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.semantics { heading() }, verticalAlignment = Alignment.CenterVertically) {
+                icon?.let {
+                    Icon(it, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(title, style = MaterialTheme.typography.titleMedium)
+            }
+            content()
+        }
+    }
+}
+
+/** A hint in the warning container (the kill switch): an icon and a text, not the error color. */
+@Composable
+fun WarningCard(title: String, content: @Composable () -> Unit) {
+    val w = LocalWarning.current
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = w.container, contentColor = w.onContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Warning, contentDescription = "Warning", Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(title, style = MaterialTheme.typography.titleMedium)
+            }
+            content()
+        }
+    }
+}
+
+/** An error: an icon and the text in the error color. */
+@Composable
+fun ErrorText(text: String) {
+    Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.Top) {
+        Icon(Icons.Warning, contentDescription = "Error", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+        Spacer(Modifier.width(6.dp))
+        Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** A row that opens a screen: 56dp high, one TalkBack node. */
+@Composable
+fun NavRow(icon: ImageVector, title: String, subtitle: String = "", onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {}.padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle.isNotEmpty()) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Icon(Icons.Chevron, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

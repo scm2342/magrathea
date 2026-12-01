@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -52,12 +54,13 @@ class MainActivity : ComponentActivity() {
     private var shared by mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         shared = sharedText(intent)
         val app = application as MagratheaApp
         setContent {
-            MaterialTheme {
-                Surface(Modifier.fillMaxSize()) {
+            MagratheaTheme {
+                Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
                     var enrolled by remember { mutableStateOf(app.core.enrolled()) }
                     var screen by remember { mutableStateOf("device") }
                     when {
@@ -121,8 +124,7 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
         Text("Join a network", style = MaterialTheme.typography.headlineSmall)
         result?.let { r ->
             Text("Joined. State: ${r.optString("state")}.")
-            Text("Verification code:")
-            Text(r.optString("verification_code"), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleLarge)
+            CodeText("Verification code", r.optString("verification_code"))
             Text("Compare the code with the administrator if they ask for it.")
             Button(onClick = onJoined) { Text("Continue") }
             return@Column
@@ -141,9 +143,8 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
                     Text("Network: ${p.optString("network")}", style = MaterialTheme.typography.titleMedium)
-                    Text("Fingerprint:")
-                    Text(groups(p.optString("fingerprint")), fontFamily = FontFamily.Monospace)
-                    Text("Compare the fingerprint with your administrator before you join.")
+                    CodeText("Fingerprint", groups(p.optString("fingerprint")))
+                    StatusLine(Icons.Info, "Compare the fingerprint with your administrator before you join.")
                 }
             }
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name of this device") })
@@ -161,7 +162,7 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
                 }
             }) { Text(if (busy) "Joining…" else "Join ${p.optString("network")}") }
         }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        error?.let { ErrorText(it) }
     }
 }
 
@@ -195,49 +196,46 @@ fun DeviceScreen(app: MagratheaApp, open: (String) -> Unit) {
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("This device", style = MaterialTheme.typography.headlineSmall)
         val s = status
-        if (s != null) {
-            Text("${s.optString("deviceName")} in ${s.optString("networkName")} (${s.optString("deviceState")})")
+        val conn = connState(running, s)
+        StatusCard(
+            conn,
+            title = s?.let { "${it.optString("networkName")} · ${it.optString("deviceName")}" } ?: "",
+            detail = (vpn?.list("addresses") ?: emptyList()).joinToString(" · "),
+            onToggle = { on ->
+                if (on) {
+                    val i = VpnService.prepare(context)
+                    if (i != null) consent.launch(i) else start()
+                } else {
+                    context.startService(Intent(context, MagratheaVpnService::class.java).setAction(MagratheaVpnService.ACTION_STOP))
+                }
+                tick++
+            },
+        ) {
+            s?.let { st -> TunnelSummary(st, conn) }
+        }
+        s?.optString("deviceState")?.takeIf { it.isNotEmpty() && it != "active" }?.let {
+            StatusLine(Icons.Info, "State of this device: $it")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { open("settings") }) { Text("Settings") }
             OutlinedButton(onClick = { open("account") }) { Text("Account") }
             OutlinedButton(onClick = { open("admin") }) { Text("Admin") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!running) {
-                Button(onClick = {
-                    val i = VpnService.prepare(context)
-                    if (i != null) consent.launch(i) else start()
-                    tick++
-                }) { Text("Connect") }
-            } else {
-                OutlinedButton(onClick = {
-                    context.startService(Intent(context, MagratheaVpnService::class.java).setAction(MagratheaVpnService.ACTION_STOP))
-                    tick++
-                }) { Text("Disconnect") }
-            }
-        }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        error?.let { ErrorText(it) }
         // The device features that this app lacks (question 174): the user must update the app.
         s?.let { st -> Mobile.updateNotices(st.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    Text("Update necessary", style = MaterialTheme.typography.titleMedium)
-                    notices.lines().forEach { Text(it, color = MaterialTheme.colorScheme.error) }
-                }
+            WarningCard("Update necessary") {
+                notices.lines().forEach { Text(it) }
             }
         }
         vpn?.let { v ->
             Section("Addresses") { v.list("addresses").forEach { Text(it, fontFamily = FontFamily.Monospace) } }
             if (v.optBoolean("kill_switch") && running) {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("Kill switch", style = MaterialTheme.typography.titleMedium)
-                        Text("This network wants all traffic through the exit node. Turn on \"Always-on VPN\" and " +
-                            "\"Block connections without VPN\" for Magrathea in the settings of Android.")
-                        OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }) {
-                            Text("VPN settings")
-                        }
+                WarningCard("Kill switch") {
+                    Text("This network wants all traffic through the exit node. Turn on \"Always-on VPN\" and " +
+                        "\"Block connections without VPN\" for Magrathea in the settings of Android.")
+                    OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }) {
+                        Text("VPN settings")
                     }
                 }
             }
@@ -248,11 +246,7 @@ fun DeviceScreen(app: MagratheaApp, open: (String) -> Unit) {
             Section("Tunnels") {
                 val t = st.optJSONArray("tunnels")
                 if (t == null || t.length() == 0) Text(if (running) "No tunnel yet" else "Not connected")
-                for (i in 0 until (t?.length() ?: 0)) {
-                    val o = t!!.getJSONObject(i)
-                    Text("${o.optString("name")}  ${o.list("overlayAddresses").joinToString(" ")}  ${o.optString("underlayAddress")}",
-                        fontFamily = FontFamily.Monospace)
-                }
+                for (i in 0 until (t?.length() ?: 0)) PeerRow(t!!.getJSONObject(i))
             }
             st.optJSONObject("dns")?.let { d ->
                 Section("DNS") {
@@ -270,6 +264,26 @@ fun DeviceScreen(app: MagratheaApp, open: (String) -> Unit) {
             }
         }
         Text("Core ${Mobile.getVersion()}", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** The summary of the tunnels in the status card: the peers direct and through a relay, and the exit node. */
+@Composable
+fun TunnelSummary(st: JSONObject, conn: Conn) {
+    if (conn != Conn.CONNECTED) return
+    val t = st.optJSONArray("tunnels")
+    val tunnels = List(t?.length() ?: 0) { t!!.getJSONObject(it) }
+    val direct = tunnels.count { it.optString("path") == "direct" }
+    val relayed = tunnels.filter { it.optString("path") == "relay" }
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        StatusLine(Icons.Direct, "$direct direct")
+        if (relayed.isNotEmpty()) {
+            val via = relayed.flatMap { it.list("relays") }.distinct().joinToString(", ").ifEmpty { "a relay" }
+            StatusLine(Icons.Relay, "via $via: ${relayed.size}")
+        }
+    }
+    st.optJSONObject("exit")?.optString("active")?.takeIf { it.isNotEmpty() }?.let {
+        StatusLine(Icons.Exit, "Exit node: $it")
     }
 }
 
@@ -300,7 +314,7 @@ fun ExitSection(app: MagratheaApp, e: JSONObject, running: Boolean, onChange: ()
             }
         }
         if (!running) Text("Connect to change the exit node.", style = MaterialTheme.typography.bodySmall)
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        error?.let { ErrorText(it) }
     }
 }
 
@@ -377,7 +391,7 @@ fun DebugSection(app: MagratheaApp, running: Boolean, tick: Int, onChange: () ->
                 style = MaterialTheme.typography.bodySmall)
         }
         if (!running) Text("Connect to change the debug mode.", style = MaterialTheme.typography.bodySmall)
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        error?.let { ErrorText(it) }
     }
 }
 

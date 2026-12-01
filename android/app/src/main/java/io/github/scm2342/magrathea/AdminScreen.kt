@@ -85,7 +85,7 @@ fun AdminScreen(app: MagratheaApp, onBack: () -> Unit) {
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Administration", style = MaterialTheme.typography.headlineSmall)
         OutlinedButton(onClick = onBack) { Text("Back") }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        error?.let { ErrorText(it) }
         result?.let { r ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -104,7 +104,7 @@ fun AdminScreen(app: MagratheaApp, onBack: () -> Unit) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(rv.optString("title"), style = MaterialTheme.typography.titleMedium)
-                    Text("Risk ${rv.optString("risk")}")
+                    RiskTag(rv.optString("risk"))
                     rv.optString("note").takeIf { it.isNotEmpty() }?.let { Text(it) }
                     rv.list("lines").forEach { Text(it.trim(), style = MaterialTheme.typography.bodySmall) }
                     val stepUp = rv.optBoolean("step_up")
@@ -147,7 +147,9 @@ fun AdminScreen(app: MagratheaApp, onBack: () -> Unit) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("${d.optString("name")} (${if (restricted) "auto-restricted" else state}), owner ${d.optString("owner")}")
                         d.optString("verification_code").takeIf { it.isNotEmpty() }?.let {
-                            Text("Verification code: $it", fontFamily = FontFamily.Monospace)
+                            CodeText("Verification code", it)
+                            Text("Compare it with the code on the new device. Approve only if they are the same.",
+                                style = MaterialTheme.typography.bodySmall)
                         }
                         d.optString("presence").takeIf { it.isNotEmpty() }?.let { Text(it) } // release 0.19
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -173,7 +175,8 @@ fun AdminScreen(app: MagratheaApp, onBack: () -> Unit) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("${p.optString("id")} by ${p.optString("author")}" +
-                            p.optString("origin").let { if (it.isEmpty()) "" else " ($it)" } + ", risk ${p.optString("risk")}")
+                            p.optString("origin").let { if (it.isEmpty()) "" else " ($it)" })
+                        RiskTag(p.optString("risk"))
                         p.list("operations").forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                         p.list("lines").forEach { Text(it.trim(), style = MaterialTheme.typography.bodySmall) }
                         if (p.optBoolean("waits")) {

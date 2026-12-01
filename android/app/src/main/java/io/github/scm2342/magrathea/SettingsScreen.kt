@@ -68,7 +68,7 @@ fun SettingsScreen(app: MagratheaApp, onBack: () -> Unit) {
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineSmall)
         OutlinedButton(onClick = onBack) { Text("Back") }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        error?.let { ErrorText(it) }
         val s = settings ?: return@Column
         val advanced = s.optBoolean("advanced")
         Row(verticalAlignment = Alignment.CenterVertically) {
