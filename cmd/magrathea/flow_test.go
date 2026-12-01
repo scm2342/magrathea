@@ -260,6 +260,9 @@ func TestCLIFlow(t *testing.T) {
 	if out := adm("user", "idle", "alice"); !strings.Contains(out, "user alice: idle inherit, confirmation inherit") {
 		t.Errorf("user idle:\n%s", out)
 	}
+	if errOut := cliFails(t, "admin", "-dir", laptop, "user", "idle", "alice", "-idle", "1d"); !strings.Contains(errOut, "minimum") {
+		t.Errorf("user idle -idle 1d (the flag after the name): %s", errOut)
+	}
 	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "idle-defaults", "-user-devices", "inherit"); !strings.Contains(errOut, "inherit: only") &&
 		!strings.Contains(errOut, "a duration") {
 		t.Errorf("idle-defaults inherit: %s", errOut)

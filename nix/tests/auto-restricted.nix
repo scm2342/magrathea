@@ -128,6 +128,22 @@ in
             kiosk.wait_until_succeeds(f"curl -sf --max-time 5 http://{laptop_ip}:8080/ | grep -q 'hello from the laptop'",
                                       timeout=120)
             assert "restricted" not in laptop.succeed(as_alice("magrathea admin device list"))
+
+        with subtest("release 0.28 (plan 35): the limits start with the gate; a login confirms the laptop; a profile limit; confirm-idle"):
+            out = laptop.succeed(as_alice("magrathea admin device idle-defaults"))
+            show("idle-defaults", out)
+            assert "user devices: idle 30 days, confirmation 180 days" in out and "; started" in out, out
+            # The login of the owner on the laptop (setup) confirmed it: the audit log of the cluster has it.
+            laptop.wait_until_succeeds(as_alice("magrathea admin audit list") + " | grep -q device.confirmed", timeout=120)
+            laptop.succeed(as_alice("magrathea admin -yes profile idle kiosk -idle 14d"))  # shorter than off: low
+            out = laptop.succeed(as_alice("magrathea admin device idle kiosk"))
+            show("device idle kiosk", out)
+            assert "effective: idle 14 days (profile)" in out, out
+            laptop.succeed(as_alice("magrathea admin -yes device confirm-idle kiosk"))
+            laptop.fail(as_alice("magrathea admin -yes device confirm-idle laptop"))  # a user device: a login confirms it
+            # The kiosk renews as before; the status of the laptop has no warning (the confirmation is in 180 days).
+            kiosk.succeed("magrathea status")
+            assert "Confirm:" not in laptop.succeed("magrathea status")
     except Exception:
         diagnose()
         raise

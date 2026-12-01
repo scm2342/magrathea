@@ -67,10 +67,15 @@ func adminIdleLimit(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 		idle := fs.String("idle", "", "the idle limit: a duration (for example 60d), off, or inherit")
 		confirm := fs.String("confirm", "", "the confirmation limit: a duration (for example 365d), off, or inherit")
 		return func() error {
-			if fs.NArg() != 1 {
+			if fs.NArg() < 1 {
 				return errUsage
 			}
 			name := fs.Arg(0)
+			if fs.NArg() > 1 { // the flags after the name (as the usage shows them)
+				if err := fs.Parse(fs.Args()[1:]); err != nil || fs.NArg() != 0 {
+					return errUsage
+				}
+			}
 			op := &raftv1.SetIdleLimit{}
 			show := ""
 			switch noun {
