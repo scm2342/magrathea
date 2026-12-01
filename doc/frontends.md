@@ -20,7 +20,7 @@ magrathea tui
 `magrathea tui` is a terminal frontend; it needs a terminal.
 
 - **This device** (each user who can use the agent socket, also without a role): the device, its certificates,
-  Nebula and the tunnels with the name of each peer.
+  Nebula and the tunnels with the name of each peer and the path (direct or through a relay; release 0.25).
 - With the role `owner`, `admin`, `approver` or `viewer`: the views Devices (pending first), Users, Groups,
   Policy, Certificates (the earliest end first), Audit (24 hours), Changes (the proposals) and Features (the
   versions of the server nodes and of the agents, and the feature gate; release 0.19). The header shows a badge
@@ -64,7 +64,8 @@ magrathea gui
 It has the views and the actions of the TUI:
 
 - **This device**: the device, its certificates, DNS, the exit node (with the selection), the debug mode (on with
-  the duration, the scopes and MCP; off; the queries; release 0.17) and the Nebula tunnels. The page updates every 5
+  the duration, the scopes and MCP; off; the queries; release 0.17) and the Nebula tunnels with their path (direct
+  or through a relay; release 0.25). The page updates every 5
   seconds.
 - **Log in** with the password and the TOTP code, a recovery code, or a passkey.
 - **Add a device**: the review, then the token as a QR code, as a join file to download, and as `MGJ1:` text (as in

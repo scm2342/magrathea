@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/scm2342/magrathea/internal/admin"
 	"html/template"
 	"io/fs"
 	"net/http"
@@ -22,9 +23,10 @@ import (
 type pageSet struct{ t map[string]*template.Template }
 
 var funcs = template.FuncMap{
-	"join": strings.Join,
-	"int":  func(v uint32) int { return int(v) },
-	"time": func(ms int64) string { return time.UnixMilli(ms).Local().Format(time.DateTime) },
+	"join":     strings.Join,
+	"pathText": admin.PathText, // plan 34
+	"int":      func(v uint32) int { return int(v) },
+	"time":     func(ms int64) string { return time.UnixMilli(ms).Local().Format(time.DateTime) },
 	"plural": func(n int, one, many string) string {
 		if n == 1 {
 			return "1 " + one

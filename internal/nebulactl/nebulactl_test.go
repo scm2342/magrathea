@@ -50,3 +50,23 @@ func TestParseHostmap(t *testing.T) {
 		t.Error("object accepted")
 	}
 }
+
+// TestHostmapPaths (plan 34): the path of a tunnel: direct with a current remote, through a relay without one, none
+// without both; the relays through this host.
+func TestHostmapPaths(t *testing.T) {
+	h, err := parseHostmap(json.RawMessage(`[` +
+		`{"vpnAddrs":["10.87.0.5"],"localIndex":1,"currentRemote":"192.0.2.5:4242","currentRelaysToMe":[],"currentRelaysThroughMe":["10.87.0.9"]},` +
+		`{"vpnAddrs":["10.87.0.6"],"localIndex":2,"currentRemote":"invalid AddrPort","currentRelaysToMe":["10.87.0.1"]},` +
+		`{"vpnAddrs":["10.87.0.7"],"localIndex":3,"currentRemote":""}]`))
+	if err != nil || len(h) != 3 {
+		t.Fatalf("%+v %v", h, err)
+	}
+	for i, want := range []string{PathDirect, PathRelay, PathNone} {
+		if got := h[i].Path(); got != want {
+			t.Errorf("tunnel %d: %s, want %s", i, got, want)
+		}
+	}
+	if len(h[0].RelaysThroughMe) != 1 || h[1].RelaysToMe[0] != "10.87.0.1" {
+		t.Errorf("the relays: %+v", h)
+	}
+}

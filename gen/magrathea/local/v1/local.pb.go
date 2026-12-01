@@ -1051,11 +1051,15 @@ func (x *LocalCertificate) GetInUse() bool {
 
 type LocalTunnel struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
-	Name             string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"` // the name in the certificate of the peer
+	Name             string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"` // the name in the certificate of the peer; a server node: its name (release 0.25)
 	OverlayAddresses []string               `protobuf:"bytes,2,rep,name=overlay_addresses,json=overlayAddresses,proto3" json:"overlay_addresses,omitempty"`
 	UnderlayAddress  string                 `protobuf:"bytes,3,opt,name=underlay_address,json=underlayAddress,proto3" json:"underlay_address,omitempty"` // address and port; empty without one
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The path (release 0.25, plan 34): direct, relay (through the relays), or none (no path yet).
+	Path          string   `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
+	Relays        []string `protobuf:"bytes,5,rep,name=relays,proto3" json:"relays,omitempty"`                                  // the names of the relays (else their overlay addresses)
+	RelayedPeers  uint32   `protobuf:"varint,6,opt,name=relayed_peers,json=relayedPeers,proto3" json:"relayed_peers,omitempty"` // the number of peers that use this host as a relay to this peer
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LocalTunnel) Reset() {
@@ -1107,6 +1111,27 @@ func (x *LocalTunnel) GetUnderlayAddress() string {
 		return x.UnderlayAddress
 	}
 	return ""
+}
+
+func (x *LocalTunnel) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *LocalTunnel) GetRelays() []string {
+	if x != nil {
+		return x.Relays
+	}
+	return nil
+}
+
+func (x *LocalTunnel) GetRelayedPeers() uint32 {
+	if x != nil {
+		return x.RelayedPeers
+	}
+	return 0
 }
 
 type GetStatusResponse struct {
@@ -1914,11 +1939,14 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\taddresses\x18\x02 \x03(\tR\taddresses\x12 \n" +
 	"\fnot_after_ms\x18\x03 \x01(\x03R\n" +
 	"notAfterMs\x12\x15\n" +
-	"\x06in_use\x18\x04 \x01(\bR\x05inUse\"y\n" +
+	"\x06in_use\x18\x04 \x01(\bR\x05inUse\"\xca\x01\n" +
 	"\vLocalTunnel\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12+\n" +
 	"\x11overlay_addresses\x18\x02 \x03(\tR\x10overlayAddresses\x12)\n" +
-	"\x10underlay_address\x18\x03 \x01(\tR\x0funderlayAddress\"\x88\x05\n" +
+	"\x10underlay_address\x18\x03 \x01(\tR\x0funderlayAddress\x12\x12\n" +
+	"\x04path\x18\x04 \x01(\tR\x04path\x12\x16\n" +
+	"\x06relays\x18\x05 \x03(\tR\x06relays\x12#\n" +
+	"\rrelayed_peers\x18\x06 \x01(\rR\frelayedPeers\"\x88\x05\n" +
 	"\x11GetStatusResponse\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +

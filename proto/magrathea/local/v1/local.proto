@@ -135,9 +135,13 @@ message LocalCertificate {
 }
 
 message LocalTunnel {
-  string name = 1; // the name in the certificate of the peer
+  string name = 1; // the name in the certificate of the peer; a server node: its name (release 0.25)
   repeated string overlay_addresses = 2;
   string underlay_address = 3; // address and port; empty without one
+  // The path (release 0.25, plan 34): direct, relay (through the relays), or none (no path yet).
+  string path = 4;
+  repeated string relays = 5; // the names of the relays (else their overlay addresses)
+  uint32 relayed_peers = 6; // the number of peers that use this host as a relay to this peer
 }
 
 message GetStatusResponse {

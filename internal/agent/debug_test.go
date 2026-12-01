@@ -7,6 +7,7 @@ import (
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/nebulactl"
 )
 
 // TestLogRing (release 0.17): the ring keeps the newest lines; tail filters the level and limits the size.
@@ -81,4 +82,19 @@ func TestDebugConsent(t *testing.T) {
 	refused("a service device, MCP", q("state", "claude"))
 	a.state.Debug.MCPAlways = true
 	answered("a service device, MCP always", q("state", "claude"))
+}
+
+// TestLocalTunnels (plan 34, level 1): the path of each tunnel, the relay by the name of its server node.
+func TestLocalTunnels(t *testing.T) {
+	node := nebulactl.Tunnel{VpnAddrs: []string{"10.87.0.1"}, CurrentRemote: "192.0.2.1:4242", RelaysThroughMe: []string{"10.87.0.9"},
+		Cert: &nebulactl.TunnelCert{}}
+	node.Cert.Details.Name = "nod_1"
+	nas := nebulactl.Tunnel{VpnAddrs: []string{"10.87.0.9"}, RelaysToMe: []string{"10.87.0.1"}}
+	out := LocalTunnels([]nebulactl.Tunnel{node, nas}, map[string]string{"nod_1": "n1"})
+	if out[0].GetName() != "n1" || out[0].GetPath() != "direct" || out[0].GetUnderlayAddress() != "192.0.2.1:4242" || out[0].GetRelayedPeers() != 1 {
+		t.Errorf("the node: %v", out[0])
+	}
+	if out[1].GetPath() != "relay" || len(out[1].GetRelays()) != 1 || out[1].GetRelays()[0] != "n1" || out[1].GetUnderlayAddress() != "" {
+		t.Errorf("the device through the relay: %v", out[1])
+	}
 }

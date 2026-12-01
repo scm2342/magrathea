@@ -202,10 +202,14 @@ func (m *model) deviceView() []string {
 			if under == "" {
 				under = "-"
 			}
-			rows = append(rows, row{cells: []string{name, strings.Join(t.GetOverlayAddresses(), " "), under}})
+			path := admin.PathText(t) // plan 34: direct or through a relay
+			if path == "" {
+				path = "-"
+			}
+			rows = append(rows, row{cells: []string{name, strings.Join(t.GetOverlayAddresses(), " "), under, path}})
 		}
 		slices.SortFunc(rows, func(a, b row) int { return strings.Compare(a.cells[0], b.cells[0]) })
-		for _, l := range m.plainTable([]string{"PEER", "OVERLAY", "UNDERLAY"}, rows) {
+		for _, l := range m.plainTable([]string{"PEER", "OVERLAY", "UNDERLAY", "PATH"}, rows) {
 			out = append(out, "  "+l)
 		}
 	}

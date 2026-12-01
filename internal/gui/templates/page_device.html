@@ -41,8 +41,8 @@
 <p>running, {{plural (len .Tunnels) "tunnel" "tunnels"}}</p>
 {{if .Tunnels}}
 <table>
-<thead><tr><th>Peer</th><th>Overlay</th><th>Underlay</th></tr></thead>
-<tbody>{{range .Tunnels}}<tr><td>{{or .Name "-"}}</td><td>{{join .OverlayAddresses " "}}</td><td>{{or .UnderlayAddress "-"}}</td></tr>{{end}}</tbody>
+<thead><tr><th>Peer</th><th>Overlay</th><th>Underlay</th><th>Path</th></tr></thead>
+<tbody>{{range .Tunnels}}<tr><td>{{or .Name "-"}}</td><td>{{join .OverlayAddresses " "}}</td><td>{{or .UnderlayAddress "-"}}</td><td>{{or (pathText .) "-"}}</td></tr>{{end}}</tbody>
 </table>
 {{end}}{{end}}
 {{end}}

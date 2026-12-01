@@ -160,6 +160,12 @@ func (n *inproc) Hostmap() ([]nebulactl.Tunnel, error) {
 		if h.CurrentRemote.IsValid() {
 			t.CurrentRemote = h.CurrentRemote.String()
 		}
+		for _, a := range h.CurrentRelaysToMe { // plan 34: direct or through a relay
+			t.RelaysToMe = append(t.RelaysToMe, a.String())
+		}
+		for _, a := range h.CurrentRelaysThroughMe {
+			t.RelaysThroughMe = append(t.RelaysThroughMe, a.String())
+		}
 		if h.Cert != nil {
 			t.Cert = &nebulactl.TunnelCert{}
 			t.Cert.Details.Name = h.Cert.Name()

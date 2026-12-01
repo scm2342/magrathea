@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/devfeature"
+	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/scm2342/magrathea/internal/resolved"
 	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula/cert"
@@ -71,13 +72,15 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 		return out
 	}
 	out.NebulaRunning = true
-	for _, t := range tunnels {
-		lt := &localv1.LocalTunnel{Name: t.Name(), OverlayAddresses: t.VpnAddrs}
-		if ap, err := netip.ParseAddrPort(t.CurrentRemote); err == nil && ap.Addr().IsValid() && !ap.Addr().IsUnspecified() {
-			lt.UnderlayAddress = ap.String()
+	nodes := map[string]string{} // the names of the server nodes (their certificates have the node ID)
+	a.mu.RLock()
+	if a.chain != nil {
+		for _, n := range a.chain.Current().GetNodes() {
+			nodes[n.GetId()] = n.GetName()
 		}
-		out.Tunnels = append(out.Tunnels, lt)
 	}
+	a.mu.RUnlock()
+	out.Tunnels = LocalTunnels(tunnels, nodes)
 	return out
 }
 
@@ -115,4 +118,43 @@ func (a *Agent) noteUpdate(err error) {
 	if err := a.saveState(); err != nil {
 		a.log.Warn("agent state", "error", err)
 	}
+}
+
+// LocalTunnels are the tunnels for the frontends (plan 34, level 1): the peer, its addresses, and the path: direct,
+// through a relay (the names of the relays from their own tunnels), or none yet. nodes maps the ID of a server node
+// (the name in its certificate) to its name.
+func LocalTunnels(tunnels []nebulactl.Tunnel, nodes map[string]string) []*localv1.LocalTunnel {
+	names := map[string]string{}
+	for _, t := range tunnels {
+		n := t.Name()
+		if nodes[n] != "" {
+			n = nodes[n]
+		}
+		for _, a := range t.VpnAddrs {
+			if n != "" {
+				names[a] = n
+			}
+		}
+	}
+	var out []*localv1.LocalTunnel
+	for _, t := range tunnels {
+		name := t.Name()
+		if nodes[name] != "" {
+			name = nodes[name] // a server node: its name, not its ID
+		}
+		lt := &localv1.LocalTunnel{Name: name, OverlayAddresses: t.VpnAddrs, Path: t.Path(),
+			RelayedPeers: uint32(len(t.RelaysThroughMe))}
+		if t.Direct() {
+			ap, _ := netip.ParseAddrPort(t.CurrentRemote)
+			lt.UnderlayAddress = ap.String()
+		}
+		for _, r := range t.RelaysToMe {
+			if n := names[r]; n != "" {
+				r = n
+			}
+			lt.Relays = append(lt.Relays, r)
+		}
+		out = append(out, lt)
+	}
+	return out
 }

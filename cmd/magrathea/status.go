@@ -6,6 +6,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/agent"
+	"io"
 	"maps"
 	"net"
 	"net/netip"
@@ -80,6 +84,7 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stdout := x.stdout
 	stderr := x.stderr
 	dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent")
+	peers := fs.Bool("peers", false, "a table of the tunnels: each peer, direct or through a relay (release 0.25)")
 	return func() int {
 		b, err := os.ReadFile(filepath.Join(*dir, "agent.json"))
 		if errors.Is(err, os.ErrPermission) {
@@ -149,7 +154,13 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err == nil {
 			if _, err = ctl.Version(); err == nil {
 				tunnels, _ := ctl.Hostmap()
-				fmt.Fprintf(stdout, "Nebula:      running, %d tunnels\n", len(tunnels))
+				local := agent.LocalTunnels(tunnels, nodeNames(*dir, st.ManifestVersion))
+				direct, relay, none := admin.PathCounts(local)
+				fmt.Fprintf(stdout, "Nebula:      running, %d tunnels (%d direct, %d through a relay, %d without a path yet)\n",
+					len(tunnels), direct, relay, none)
+				if *peers {
+					peerTable(stdout, local)
+				}
 			}
 		}
 		if err != nil {
@@ -336,4 +347,41 @@ func entitlementsLine(dir string, version uint64) string {
 	}
 	return "the entitlements have no effect: the network has 1 voter (a compromised server node can issue each " +
 		"certificate; refer to Server nodes)"
+}
+
+// nodeNames maps the ID of each server node (the name in its certificate) to its name, from the manifest of the
+// device.
+func nodeNames(dir string, version uint64) map[string]string {
+	out := map[string]string{}
+	raw, err := os.ReadFile(filepath.Join(dir, "trust", "manifests", fmt.Sprintf("%d.pb", version)))
+	if err != nil {
+		return out
+	}
+	s, m := &signv1.Signed{}, &signv1.Manifest{}
+	if proto.Unmarshal(raw, s) != nil || proto.Unmarshal(s.GetBody(), m) != nil {
+		return out
+	}
+	for _, n := range m.GetNodes() {
+		out[n.GetId()] = n.GetName()
+	}
+	return out
+}
+
+// peerTable prints the tunnels (status -peers, plan 34): the peer, the overlay addresses, the path.
+func peerTable(out io.Writer, ts []*localv1.LocalTunnel) {
+	slices.SortFunc(ts, func(a, b *localv1.LocalTunnel) int { return strings.Compare(a.GetName(), b.GetName()) })
+	for _, t := range ts {
+		path := admin.PathText(t)
+		if t.GetUnderlayAddress() != "" {
+			path += " (" + t.GetUnderlayAddress() + ")"
+		}
+		if n := t.GetRelayedPeers(); n > 0 {
+			path += fmt.Sprintf(", relay for %d peers", n)
+		}
+		name := t.GetName()
+		if name == "" {
+			name = "-"
+		}
+		fmt.Fprintf(out, "  %-32s %-28s %s\n", name, strings.Join(t.GetOverlayAddresses(), " "), path)
+	}
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/netip"
 	"time"
 
 	"github.com/slackhq/nebula/config"
@@ -94,6 +95,34 @@ type Tunnel struct {
 	LocalIndex    uint32      `json:"localIndex"`    // unique for each tunnel
 	CurrentRemote string      `json:"currentRemote"` // underlay address and port; empty or invalid without one
 	Cert          *TunnelCert `json:"cert"`
+	// The relays of the tunnel (overlay addresses; plan 34): a tunnel without a direct path goes through them.
+	RelaysToMe []string `json:"currentRelaysToMe"`
+	// The peers that use this host as a relay to this peer (a relay: a server node).
+	RelaysThroughMe []string `json:"currentRelaysThroughMe"`
+}
+
+// Paths of a tunnel (plan 34).
+const (
+	PathDirect = "direct"
+	PathRelay  = "relay"
+	PathNone   = "none" // no direct path and no relay yet (a handshake in progress)
+)
+
+// Direct reports whether the tunnel has a direct path (a valid underlay address).
+func (t Tunnel) Direct() bool {
+	ap, err := netip.ParseAddrPort(t.CurrentRemote)
+	return err == nil && ap.Addr().IsValid() && !ap.Addr().IsUnspecified()
+}
+
+// Path is the path of the tunnel: direct, relay, or none.
+func (t Tunnel) Path() string {
+	switch {
+	case t.Direct():
+		return PathDirect
+	case len(t.RelaysToMe) > 0:
+		return PathRelay
+	}
+	return PathNone
 }
 
 // TunnelCert is the certificate of the peer of a tunnel.

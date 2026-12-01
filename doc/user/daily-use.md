@@ -8,7 +8,10 @@ sudo magrathea status    # with the systemd installation or NixOS
 ```
 
 `status` shows the device, its overlay addresses, its certificates (and which one is in use), the tunnels of Nebula
-and the state of the overlay DNS. The line `Manifest:` shows when the voters last confirmed the list of server
+(from release 0.25: how many are direct and how many go through a relay) and the state of the overlay DNS.
+`magrathea status -peers` also lists each tunnel: the peer, its overlay addresses, and the path: `direct` (with the
+underlay address of the peer), `via n1` (through the relay of the server node n1, for example when both devices are
+behind NAT), or `no path yet`. The TUI, the web GUI ("This device") and MCP (`device_status`) show the path too. The line `Manifest:` shows when the voters last confirmed the list of server
 nodes of your device; a warning after 7 days means: tell your admin. A line `Update:` means that your version of
 Magrathea is too old for the network: install the new release before the date that it shows, else the device
 gets no new certificate after that date ("NECESSARY NOW": at once). The TUI and the GUI show the device, its

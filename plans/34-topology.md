@@ -38,7 +38,9 @@ no round-trip time: a later step can measure them (§3).
 
 - (a) Level 1: `nebulactl.Tunnel` keeps the relay fields; the agent socket gets `ListConnections` (the peers, the path,
   the names from the certificates and the state); `magrathea status`, the TUI, the web GUI and an MCP tool show them.
-  A device without a running Nebula shows that.
+  A device without a running Nebula shows that. Done (2026-12-01; default by the agent: no new RPC, the tunnels of
+  `GetStatus` get `path`, `relays` (by the names of the server nodes) and `relayed_peers`; `magrathea status -peers`;
+  MCP `device_status` instead of a new tool `get_connections`).
 - (b) Level 2: the admin API `GetTopology` (the server nodes, the routes, the exit nodes, the groups with their
   devices and nodes, from the state); the page "Topology" with the graph; the path explanation from the analyze tool;
   the MCP resource. Large networks: the groups stay closed by default, and at most 500 nodes of the graph are open.

@@ -228,6 +228,9 @@ type LocalTunnel struct {
 	Peer     string   `json:"peer"`
 	Overlay  []string `json:"overlay_addresses"`
 	Underlay string   `json:"underlay_address,omitempty"`
+	// The path (release 0.25, plan 34): direct, relay (through the relays: server nodes) or none (no path yet).
+	Path   string   `json:"path,omitempty"`
+	Relays []string `json:"relays,omitempty"`
 }
 
 func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) {
@@ -246,7 +249,7 @@ func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) 
 	}
 	for _, tn := range st.GetTunnels() {
 		out.Tunnels = append(out.Tunnels, LocalTunnel{Peer: tn.GetName(), Overlay: tn.GetOverlayAddresses(),
-			Underlay: tn.GetUnderlayAddress()})
+			Underlay: tn.GetUnderlayAddress(), Path: tn.GetPath(), Relays: tn.GetRelays()})
 	}
 	switch d := st.GetDns(); {
 	case d == nil || d.GetMode() != "split":

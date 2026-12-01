@@ -155,6 +155,10 @@ in
             # Still no direct path: the routers dropped the hole punching.
             for rtr in (routera, routerb):
                 show(f"{rtr.name} forward", rtr.succeed("iptables -L FORWARD -v -n"))
+            # Release 0.25 (plan 34): magrathea status shows the path of each tunnel: client b through the relay n1.
+            out = clienta.succeed("magrathea status -peers")
+            show("status -peers", out)
+            assert "through a relay" in out and "via n1" in out, out
 
         with subtest("relay.use off on client b: its configuration does not use the relays"):
             login()
