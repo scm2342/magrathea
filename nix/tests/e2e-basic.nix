@@ -233,7 +233,9 @@ in
             step_up()
             laptop.succeed(as_alice("magrathea admin policy set /tmp/policy.mgpolicy"))
             db.wait_until_succeeds("! grep -q failed_config_hash /var/lib/magrathea/agent.json", timeout=150)
-            db.succeed("grep -q 443 /var/lib/magrathea/current/nebula.yml")
+            # Another configuration can pass the check first (a renewal): wait for the one with tcp/443 (a race of the
+            # check of 2026-12-01).
+            db.wait_until_succeeds("grep -q 443 /var/lib/magrathea/current/nebula.yml", timeout=150)
 
         with subtest("revoke: the tunnel closes"):
             before = blocked()
