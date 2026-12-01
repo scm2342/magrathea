@@ -148,9 +148,10 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   idp rules set <file>                the identity rules in CEL (critical; the node type-checks them first)
   idp rules test -idp <name> -claims <json file> [-login <login>] <file>
                                       evaluate the rules of a file for the claims of an ID token, on this device
-  device list                         pending and quarantined devices first; the server nodes last; "online via
+  device list [-state <state>]        pending and quarantined devices first; the server nodes last; "online via
                                       <node>" or "seen 3h ago" (release 0.19; a user without a role: the own
-                                      devices)
+                                      devices); without the revoked devices (-state all, revoked, waiting, active,
+                                      …; release 0.27)
   device presence on|off              the view of the connected devices (high; on by default)
   device approve <name>
   device confirm-oidc <name>          an OIDC device: the roles of its user count on it (high; release 0.24, S-16)
@@ -743,7 +744,13 @@ func adminUserRoles(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 // adminDeviceList is admin device list.
 func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		stateFlag := fs.String("state", "current", "only the devices in this state: "+
+			strings.Join(admin.DeviceStateFilters, ", ")+" (current: all but the revoked devices)")
 		return func() error {
+			state, err := admin.ParseDeviceStateFilter(*stateFlag)
+			if err != nil {
+				return err
+			}
 			ctx := st.ctx
 			c := st.c
 			stdout := x.stdout
@@ -751,7 +758,17 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 			if err != nil {
 				return err
 			}
+			hidden := 0
+			defer func() {
+				if hidden > 0 && state == "current" {
+					fmt.Fprintf(x.stderr, "(%d revoked devices not shown: -state all)\n", hidden)
+				}
+			}()
 			for _, d := range devices {
+				if !admin.MatchDeviceState(d, state) {
+					hidden++
+					continue
+				}
 				custom := ""
 				if d.GetServerNode() { // plan 26: a host of the kind node
 					custom = "  (server node"

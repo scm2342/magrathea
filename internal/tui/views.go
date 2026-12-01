@@ -328,13 +328,31 @@ func (m *model) columns() []string {
 	return nil
 }
 
+// stateCycle are the values of the state filter of Devices and Certificates (the key s; release 0.27). The first is
+// the default: all but the revoked devices.
+var stateCycle = []string{"current", "waiting", "revoked", "all"}
+
+// devices are the devices of the state filter.
+func (m *model) devices() []*apiv1.Device {
+	var out []*apiv1.Device
+	for _, d := range m.data.devices {
+		if admin.MatchDeviceState(d, stateCycle[m.state]) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// hiddenDevices is the number of devices that the state filter hides.
+func (m *model) hiddenDevices() int { return len(m.data.devices) - len(m.devices()) }
+
 // rows are the rows of the active list, after the filter.
 func (m *model) rows() []row {
 	var rows []row
 	now := m.o.Now()
 	switch m.active {
 	case tabDevices:
-		for _, d := range m.data.devices {
+		for _, d := range m.devices() {
 			state := stateName(d.GetState())
 			if d.GetCustomSettings() {
 				state += ", custom settings" // the posture report (plans/24)
@@ -371,7 +389,7 @@ func (m *model) rows() []row {
 				details: protoDetails(g), preview: groupPreview(g)})
 		}
 	case tabCerts:
-		devs := slices.Clone(m.data.devices)
+		devs := m.devices()
 		slices.SortStableFunc(devs, func(a, b *apiv1.Device) int {
 			return cmpNotAfter(a.GetOperationalNotAfterMs(), b.GetOperationalNotAfterMs())
 		})

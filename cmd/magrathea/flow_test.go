@@ -242,8 +242,15 @@ func TestCLIFlow(t *testing.T) {
 	if errOut := cliFails(t, "change", "-dir", laptop, "rollback", top()); !strings.Contains(errOut, "can not be reverted") {
 		t.Errorf("rollback of a revocation: %s", errOut)
 	}
-	if list := adm("device", "list"); !strings.Contains(list, "revoked") {
-		t.Errorf("device list after revoke:\n%s", list)
+	// Release 0.27: the list hides the revoked devices by default; -state revoked shows them.
+	if list := adm("device", "list"); strings.Contains(list, "revoked") {
+		t.Errorf("device list after revoke shows the revoked device:\n%s", list)
+	}
+	if list := adm("device", "list", "-state", "revoked"); !regexp.MustCompile(`(?m)^db\s.*revoked`).MatchString(list) {
+		t.Errorf("device list -state revoked:\n%s", list)
+	}
+	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "list", "-state", "gone"); !strings.Contains(errOut, `unknown state "gone"`) {
+		t.Errorf("device list -state gone: %s", errOut)
 	}
 	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "revoke", "db"); !strings.Contains(errOut, `no device "db"`) {
 		t.Errorf("second revoke: %s", errOut)

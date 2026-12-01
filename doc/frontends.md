@@ -37,8 +37,10 @@ inactive tabs show only their numbers, and the tables cut the last columns. With
   with the number of pending devices and of the proposals that wait for you. Devices has the column SEEN (which
   devices are connected, release 0.19).
 - Without a session, the TUI asks for the password and the TOTP code (`ctrl+r`: a recovery code).
-- Keys: `1` … `9` or `tab` select a view, `j`/`k` move, `/` filters, `r` refreshes (else every 5 seconds), `?`
-  shows the help, `q` stops.
+- Keys: `1` … `9`, `0` or `tab` select a view, `j`/`k` move, `/` filters, `r` refreshes (else every 5 seconds),
+  `?` shows the help, `q` stops. In Devices and Certificates, `s` changes the state filter: `current` (the default:
+  without the revoked devices), `waiting`, `revoked` and `all` (release 0.27). The footer shows the number of the
+  hidden devices.
 - Below each list, a box shows the most important fields of the selected row (for a pending device: the
   verification code; for a proposal: the risk class, the effects and the approvals). `enter` shows all fields; in
   Changes, it shows the full review with the operations.
@@ -114,7 +116,8 @@ The pages:
   **Groups** (the users of a group; from release 0.16.1 "Add a group"), **Policy**, **Certificates** (the earliest
   end first), **Audit** (24 hours; from release 0.16.1 the retention) and **Changes** (the proposals; from release
   0.16.1 a halted staged rollout and "Continue to all hosts"). Each list has a filter; the actions of a row are
-  under "Actions".
+  under "Actions". Devices and Certificates also have a state filter (release 0.27): by default without the revoked
+  devices ("Show all" shows them), or only one state, or the devices that wait.
 - **Policy**: "Edit" opens the policy in a text area; "Review the change" shows the review. When the node does not
   accept the text, the page shows the error with your text, so that you can correct it.
 - **Changes**: "Review" shows the effects, the operations and the approvals of a proposal; "Approve" and "Reject"

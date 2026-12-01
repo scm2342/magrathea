@@ -395,6 +395,7 @@ func adminFake(t *testing.T) *fake {
 				OperationalNotAfterMs: now.Add(30 * time.Hour).UnixMilli(), LastSeenMs: now.UnixMilli(), SeenVia: []string{"n1"}},
 			{Name: "server", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Owner: "bob", Ip4: "10.87.0.1",
 				OperationalNotAfterMs: now.Add(5 * time.Hour).UnixMilli()},
+			{Name: "old-tablet", State: apiv1.DeviceState_DEVICE_STATE_REVOKED, Owner: "bob"},
 		},
 		changes: []*apiv1.GetChangeSetResponse{
 			proposal(t, "chg_A", "usr_alice", apiv1.RiskClass_RISK_CLASS_HIGH, "usr_alice"),
@@ -458,6 +459,19 @@ func TestLoginAndBadge(t *testing.T) {
 	dontWantScreen(t, m, "new-phone")
 	keys(t, m, "esc")
 	wantScreen(t, m, "new-phone")
+	// Release 0.27: the state filter; the revoked devices are hidden by default.
+	wantScreen(t, m, "1 revoked hidden (s: next state)", "state: current")
+	dontWantScreen(t, m, "old-tablet")
+	keys(t, m, "s")
+	wantScreen(t, m, "new-phone", "3 hidden by state waiting")
+	dontWantScreen(t, m, "laptop")
+	keys(t, m, "s")
+	wantScreen(t, m, "old-tablet")
+	dontWantScreen(t, m, "new-phone")
+	keys(t, m, "s")
+	wantScreen(t, m, "old-tablet", "new-phone", "laptop")
+	keys(t, m, "s")
+	dontWantScreen(t, m, "old-tablet")
 
 	// Certificates: the earliest end first.
 	keys(t, m, "6")

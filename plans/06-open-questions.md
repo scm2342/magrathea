@@ -819,3 +819,9 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      view of all live paths as a table in the TUI, MCP `get_paths` as now (the same data). The Android app later.
 236. ~~A faster hostmap read for the live paths~~ (34): **Decision (2026-12-01):** no. The server nodes read the
      hostmap each minute as now; the page shows the age of the data.
+237. ~~A state filter for the tables~~ (29): **Decision (2026-12-01):** the owner asked for a filter by state, at
+     least for the devices; revoked devices are not interesting. Defaults by the agent: the device lists (web GUI
+     Devices and Certificates, the TUI, `admin device list`) hide the revoked devices by default and show their
+     number, as `admin user list` hides the removed users; the filter `current`, `waiting`, each state, and `all`
+     (the TUI: the key `s` with `current`, `waiting`, `revoked`, `all`). MCP `list_devices` is not changed (all
+     devices, with the state). The other tables keep the text filter.

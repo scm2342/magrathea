@@ -51,6 +51,7 @@ type fake struct {
 	offlineRoot   bool // the network has an offline root (Advanced)
 	unmanaged     bool // Hosts has the unmanaged device router
 	restricted    bool // the laptop is auto-restricted
+	revoked       bool // Hosts has the revoked device old-tablet (release 0.27: the state filter)
 	halted        bool // a staged rollout is halted
 	noCredentials bool // WhoAmI: the user has no credentials yet
 	creds         []admin.Credentials
@@ -505,6 +506,10 @@ func (f *fake) Hosts(context.Context) ([]*apiv1.Device, error) {
 	}
 	if f.restricted {
 		hosts[0].RestrictedUntilMs = f.now().Add(72 * time.Hour).UnixMilli()
+	}
+	if f.revoked {
+		hosts = append(hosts, &apiv1.Device{Id: "dev_tablet", Name: "old-tablet", Owner: "bob",
+			State: apiv1.DeviceState_DEVICE_STATE_REVOKED})
 	}
 	if f.unmanaged {
 		hosts = append(hosts, &apiv1.Device{Id: "dev_router", Name: "router", Owner: "alice",

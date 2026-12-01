@@ -163,6 +163,9 @@ func plural(n int, one, many string) string {
 type listView struct {
 	Page      string
 	Query     string
+	State     string   // the state filter of the devices (release 0.27): current, waiting, a state, all
+	States    []string // its values; empty: the page has no state filter
+	Hidden    int      // the devices that the state filter hides
 	Columns   []string
 	Rows      []listRow
 	Empty     string
@@ -212,13 +215,31 @@ func (s *Server) listPage(page, title string) http.HandlerFunc {
 				d.Error = joinErr(d.Error, "settings of "+l.device+": "+err.Error())
 			}
 		}
-		v := s.rows(page, l, r.URL.Query().Get("q"))
+		v := s.rows(page, l, r.URL.Query().Get("q"), r.URL.Query().Get("state"))
 		d.Page = v
 		s.pages.renderStatus(w, r, "list", d, http.StatusOK)
 	}
 }
 
-func (s *Server) rows(page string, l *lists, query string) *listView {
+// deviceFilter applies the state filter of the devices (release 0.27; default: all but the revoked devices).
+func (v *listView) deviceFilter(all []*apiv1.Device, state string) []*apiv1.Device {
+	state, err := admin.ParseDeviceStateFilter(state)
+	if err != nil {
+		state = "current"
+	}
+	v.State, v.States = state, admin.DeviceStateFilters
+	var out []*apiv1.Device
+	for _, d := range all {
+		if admin.MatchDeviceState(d, state) {
+			out = append(out, d)
+		} else {
+			v.Hidden++
+		}
+	}
+	return out
+}
+
+func (s *Server) rows(page string, l *lists, query, state string) *listView {
 	v := &listView{Page: page, Query: query}
 	now := s.o.Now()
 	switch page {
@@ -234,7 +255,7 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 		for _, p := range l.profiles {
 			v.Profiles = append(v.Profiles, p.GetName())
 		}
-		for _, d := range l.devices {
+		for _, d := range v.deviceFilter(l.devices, state) {
 			state := stateName(d.GetState())
 			if d.GetCustomSettings() {
 				state += ", custom settings"
@@ -290,7 +311,7 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 		}
 	case "certificates":
 		v.Columns, v.Empty = []string{"Device", "State", "Valid until", "Remaining"}, "No devices."
-		devs := slices.Clone(l.devices)
+		devs := v.deviceFilter(l.devices, state)
 		slices.SortStableFunc(devs, func(a, b *apiv1.Device) int {
 			return cmpNotAfter(a.GetOperationalNotAfterMs(), b.GetOperationalNotAfterMs())
 		})

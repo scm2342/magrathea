@@ -49,6 +49,7 @@ type model struct {
 	help     bool
 	filter   textinput.Model
 	filterOn bool
+	state    int // the state filter of Devices and Certificates (release 0.27): an index of stateCycle
 	login    *loginForm
 	skipped  bool    // the user closed the login form: no automatic login form again
 	rev      *review // the review screen of a change
@@ -308,6 +309,12 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		if m.isList() && !m.details && m.loggedIn() {
 			return m, m.action(key)
+		}
+	case "s": // the state filter of the devices (release 0.27)
+		if (m.active == tabDevices || m.active == tabCerts) && !m.details {
+			m.state = (m.state + 1) % len(stateCycle)
+			m.cursor[tabDevices], m.cursor[tabCerts] = 0, 0
+			return m, nil
 		}
 	case "D":
 		if m.active == tabDevice {
@@ -579,6 +586,13 @@ func (m *model) footer() string {
 	if m.filterOn || m.filter.Value() != "" {
 		status = m.filter.View() + "  " + status
 	}
+	if n := m.hiddenDevices(); n > 0 && (m.active == tabDevices || m.active == tabCerts) && !m.details {
+		what := fmt.Sprintf("%d hidden by state %s (s: next state)", n, stateCycle[m.state])
+		if stateCycle[m.state] == "current" {
+			what = fmt.Sprintf("%d revoked hidden (s: next state)", n)
+		}
+		status = stDim.Render(what) + "  " + status
+	}
 	right := ""
 	if !m.data.at.IsZero() {
 		right = "updated " + m.data.at.Format("15:04:05")
@@ -635,7 +649,11 @@ func (m *model) keyChips() []chip {
 		if m.active == tabChanges {
 			enter = "the full review"
 		}
-		cs = append(cs, chip{"enter", enter}, chip{"/", "filter"}, chip{"j/k", "move"})
+		cs = append(cs, chip{"enter", enter}, chip{"/", "filter"})
+		if m.active == tabDevices || m.active == tabCerts {
+			cs = append(cs, chip{"s", "state: " + stateCycle[m.state]})
+		}
+		cs = append(cs, chip{"j/k", "move"})
 	default:
 		cs = append(cs, chip{"j/k", "scroll"})
 	}
@@ -650,6 +668,8 @@ var helpLines = []string{
 	"  g/G, pgup/pgdown        first/last row, page",
 	"  enter / esc             details / back",
 	"  /                       filter the rows (esc clears)",
+	"  s                       Devices, Certificates: the state filter (current: without the revoked",
+	"                          devices; waiting; revoked; all)",
 	"  r                       refresh now (else every 5 seconds)",
 	"  L                       log in",
 	"  Devices: a approve, x reject (pending), R revoke, n rename",

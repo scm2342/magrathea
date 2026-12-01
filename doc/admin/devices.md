@@ -65,7 +65,11 @@ magrathea admin device approve db
 
 - `device list`: the devices with their state, overlay address, verification code, owner and groups; the pending
   and quarantined devices first, the server nodes last. It also marks the devices with custom settings and the
-  unmanaged devices.
+  unmanaged devices. From release 0.27, it does not show the revoked devices (a note on stderr gives their number);
+  `-state all` shows all devices, `-state revoked` only the revoked ones, `-state waiting` the devices that wait for
+  a person (pending, quarantined, an access request, auto-restricted, an OIDC device without a confirmation), and
+  `-state active` (or another state) the devices in that state. The web GUI (the pages Devices and Certificates)
+  and the TUI (the key `s`) have the same filter.
 - Compare the verification code with the code that the device showed. Then `device approve db`: `db` becomes
   `active` and gets its certificate with its groups.
 - The verification code has 8 characters (`XXXX-XXXX`, 40 bits) when all server nodes have release 0.24, before 6

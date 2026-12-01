@@ -1,0 +1,52 @@
+package admin
+
+// The state filter of the device lists (release 0.27): the web GUI, the TUI and admin device list hide the revoked
+// devices by default, as admin user list hides the removed users.
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+)
+
+// DeviceStateFilters are the values of the state filter: "current" (all but the revoked devices; the default),
+// "waiting" (the devices that wait for a person), each state, and "all".
+var DeviceStateFilters = []string{"current", "waiting", "active", "pending", "quarantined", "suspended", "requested",
+	"lapsed", "revoked", "all"}
+
+// DeviceStateName is the state of a device in lower case ("active", "revoked", ...).
+func DeviceStateName(s apiv1.DeviceState) string {
+	return strings.ToLower(strings.TrimPrefix(s.String(), "DEVICE_STATE_"))
+}
+
+// ParseDeviceStateFilter checks a value of the state filter; "" is "current".
+func ParseDeviceStateFilter(s string) (string, error) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" {
+		return "current", nil
+	}
+	if !slices.Contains(DeviceStateFilters, s) {
+		return "", fmt.Errorf("unknown state %q (one of %s)", s, strings.Join(DeviceStateFilters, ", "))
+	}
+	return s, nil
+}
+
+// MatchDeviceState is true when the filter selects the device. An unknown filter selects all.
+func MatchDeviceState(d *apiv1.Device, filter string) bool {
+	st := d.GetState()
+	switch filter {
+	case "", "current":
+		return st != apiv1.DeviceState_DEVICE_STATE_REVOKED
+	case "all":
+		return true
+	case "waiting": // an approval, a promotion or the confirmation of an OIDC device (S-16)
+		return st == apiv1.DeviceState_DEVICE_STATE_PENDING || st == apiv1.DeviceState_DEVICE_STATE_QUARANTINED ||
+			st == apiv1.DeviceState_DEVICE_STATE_REQUESTED || d.GetRestrictedUntilMs() > 0 || d.GetOidcUnconfirmed()
+	}
+	if !slices.Contains(DeviceStateFilters, filter) {
+		return true
+	}
+	return DeviceStateName(st) == filter
+}

@@ -344,6 +344,7 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - The live paths as a graph on the page Topology, `admin paths -dot`, a view of the live paths in the TUI (plan 34,
   level 4; questions 234 to 236).
 - The read-only admin pages for a login on a device of another owner (bug report of 2026-12-01, part 2).
+- The state filter of the device tables: the revoked devices are hidden by default (question 237).
 
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed

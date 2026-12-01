@@ -6,8 +6,10 @@
 {{template "create" .}}
 <form method="get" action="{{base}}/{{.Page}}" class="inline filter">
   <label>Filter <input type="search" name="q" value="{{.Query}}"></label>
+  {{if .States}}{{$st := .State}}<label>State <select name="state">{{range .States}}<option{{if eq . $st}} selected{{end}}>{{.}}</option>{{end}}</select></label>{{end}}
   <button type="submit" class="secondary">Filter</button>
 </form>
+{{if .Hidden}}<p class="dim">{{if eq .State "current"}}{{.Hidden}} revoked devices are not shown.{{else}}The state filter "{{.State}}" hides {{.Hidden}} devices.{{end}} <a href="{{base}}/{{.Page}}?state=all{{if .Query}}&amp;q={{.Query | urlquery}}{{end}}">Show all</a></p>{{end}}
 {{if .Rows}}
 <div class="tablewrap"><table class="list">
 <thead><tr>{{range .Columns}}<th scope="col">{{.}}</th>{{end}}<th scope="col"><span class="sr">Actions</span></th></tr></thead>
