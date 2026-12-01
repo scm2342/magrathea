@@ -56,7 +56,8 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Release.** The current release is 0.26.0. It has the last security backlog of
+- **Release.** The current release is 0.26.1: the Android app connects again after the operational certificate
+  expired while the VPN was off (it renews the certificate first). Release 0.26.0 has the last security backlog of
   [plan 30](plans/30-security-fixes.md) (the edge trusts only the credential nodes that the voters signed, ADR-0058;
   after the update of all nodes from 0.25, run `magrathea admin node credential-roles` one time) and new designs
   of the frontends: the web GUI with a grouped navigation, a header with the waiting work and a dashboard; the TUI

@@ -340,6 +340,11 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   them (2026-12-01); the branch `design-0.26` is merged into `main`.
 - Done (2026-12-01): released v0.26.0 (27426ad). The upgrade test is from v0.26.0; `VERSION` is 0.27.0.
 
+## Release 0.26.1 – A fix of the Android app (a patch release on the branch `release-0.26`)
+- The app connects again after the operational certificate expired while the VPN was off: the core renews it (or
+  installs the bootstrap certificate) before Nebula starts (bug report of 2026-12-01; IDEA-0027 for the renewal in
+  the background).
+
 ## Release 0.27 – The live paths as a graph (before Phase 8)
 - The live paths as a graph on the page Topology, `admin paths -dot`, a view of the live paths in the TUI (plan 34,
   level 4; questions 234 to 236).
