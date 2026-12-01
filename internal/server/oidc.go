@@ -16,11 +16,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"connectrpc.com/connect"
@@ -128,10 +131,45 @@ type oidcProvider struct {
 	fetched time.Time
 }
 
-// oidcHTTP is the HTTP client to the IdPs: no redirects (a token endpoint does not redirect).
+// oidcHTTP is the HTTP client to the IdPs: no redirects (a token endpoint does not redirect). With
+// Config.OidcPublicOnly, it connects only to public addresses, without a proxy (S-20).
 func (s *Server) oidcHTTP() *http.Client {
-	return &http.Client{Timeout: oidcHTTPTimeout,
+	c := &http.Client{Timeout: oidcHTTPTimeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if s.cfg.OidcPublicOnly {
+		t := http.DefaultTransport.(*http.Transport).Clone()
+		t.Proxy = nil
+		t.DialContext = (&net.Dialer{Timeout: oidcHTTPTimeout, Control: publicOnly}).DialContext
+		c.Transport = t
+	}
+	return c
+}
+
+// publicOnly refuses a connection to an address that is not public (the Control of a net.Dialer; S-20).
+func publicOnly(_, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	a, err := netip.ParseAddr(host)
+	if err != nil {
+		return err
+	}
+	if !PublicAddr(a) {
+		return fmt.Errorf("the address %s of the IdP is not public (-oidc-public-only)", a)
+	}
+	return nil
+}
+
+// sharedSpace is the shared address space of carrier-grade NAT (RFC 6598).
+var sharedSpace = netip.MustParsePrefix("100.64.0.0/10")
+
+// PublicAddr reports whether a is a public unicast address: not the loopback, a private, link-local, shared,
+// multicast or unspecified address.
+func PublicAddr(a netip.Addr) bool {
+	a = a.Unmap()
+	return a.IsValid() && a.IsGlobalUnicast() && !a.IsPrivate() && !sharedSpace.Contains(a) &&
+		!(a.Is4() && a.As4()[0] == 0)
 }
 
 // oidcContext is ctx with the HTTP client to the IdPs, for go-oidc and oauth2.
@@ -140,7 +178,10 @@ func (s *Server) oidcContext(ctx context.Context) context.Context {
 	return context.WithValue(oidc.ClientContext(ctx, h), oauth2.HTTPClient, h)
 }
 
-func (s *Server) oidcProvider(ctx context.Context, issuer string) (*oidc.Provider, error) {
+// oidcProvider returns the discovery document and the keys of the IdP. Each endpoint of the document must be HTTPS
+// (plain HTTP only when the IdP has insecure_http; S-20).
+func (s *Server) oidcProvider(ctx context.Context, idp *idpRow) (*oidc.Provider, error) {
+	issuer := idp.issuer
 	now := s.cfg.Now()
 	s.oidcCache.mu.Lock()
 	if p, ok := s.oidcCache.m[issuer]; ok && now.Sub(p.fetched) < oidcProviderMaxAge {
@@ -149,6 +190,9 @@ func (s *Server) oidcProvider(ctx context.Context, issuer string) (*oidc.Provide
 	}
 	s.oidcCache.mu.Unlock()
 	p, err := oidc.NewProvider(s.oidcContext(ctx), issuer)
+	if err == nil {
+		err = checkEndpoints(p, idp.insecure)
+	}
 	if err != nil {
 		s.log.Warn("the discovery of the IdP failed", "issuer", issuer, "error", err)
 		return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("the IdP %s is not available: %w", issuer, err))
@@ -160,6 +204,29 @@ func (s *Server) oidcProvider(ctx context.Context, issuer string) (*oidc.Provide
 	s.oidcCache.m[issuer] = oidcProvider{p: p, fetched: now}
 	s.oidcCache.mu.Unlock()
 	return p, nil
+}
+
+// checkEndpoints checks the URLs of the discovery document (jwks_uri and each *_endpoint): an absolute URL with a
+// host, HTTPS (or HTTP when insecure).
+func checkEndpoints(p *oidc.Provider, insecure bool) error {
+	var doc map[string]any
+	if err := p.Claims(&doc); err != nil {
+		return err
+	}
+	for k, v := range doc {
+		if k != "jwks_uri" && !strings.HasSuffix(k, "_endpoint") {
+			continue
+		}
+		raw, ok := v.(string)
+		if !ok {
+			return fmt.Errorf("the discovery document: %s is not a URL", k)
+		}
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" || u.User != nil || !(u.Scheme == "https" || insecure && u.Scheme == "http") {
+			return fmt.Errorf("the discovery document: %s %q is not an HTTPS URL", k, raw)
+		}
+	}
+	return nil
 }
 
 // oauthConfig is the OAuth 2.0 configuration of the client; it opens the secret with the credential key.
@@ -257,7 +324,7 @@ func (s *Server) beginOidc(ctx context.Context, ch *signv1.OidcChallenge, idpNam
 			"(magrathea admin idp put)", idp.name, flow))
 	}
 	ch.IdpId = idp.id
-	p, err := s.oidcProvider(ctx, idp.issuer)
+	p, err := s.oidcProvider(ctx, idp)
 	if err != nil {
 		return nil, err
 	}
@@ -471,7 +538,7 @@ func (s *Server) completeOidc(ctx context.Context, ch *signv1.OidcChallenge, sec
 		return nil, false, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("the IdP %s has no client for "+
 			"the flow %s", idp.name, ch.GetFlow()))
 	}
-	p, err := s.oidcProvider(ctx, idp.issuer)
+	p, err := s.oidcProvider(ctx, idp)
 	if err != nil {
 		return nil, false, err
 	}

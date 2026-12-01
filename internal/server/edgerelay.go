@@ -454,7 +454,7 @@ func (s *Server) edgeLogout(ctx context.Context, r *edgev1.RelayRequest) *edgev1
 	if err != nil || idp == nil {
 		return bad("the IdP")
 	}
-	p, err := s.oidcProvider(ctx, idp.issuer)
+	p, err := s.oidcProvider(ctx, idp)
 	if err != nil {
 		return &edgev1.RelayAnswer{Status: http.StatusServiceUnavailable, ContentType: "text/plain", Body: []byte("unavailable")}
 	}

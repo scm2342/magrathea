@@ -91,6 +91,9 @@ type Config struct {
 	// The credential key (plans/07): only credential nodes have it. Without it, the node can not check logins.
 	CredentialPub, CredentialPriv *[32]byte
 
+	// OidcPublicOnly: the connections to the IdPs go only to public addresses (S-20, release 0.25.2).
+	OidcPublicOnly bool
+
 	Limits   *Limits               // rate limits; nil: DefaultLimits
 	Registry prometheus.Registerer // metrics (plans/12); nil: a private registry
 }

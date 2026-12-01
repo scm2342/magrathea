@@ -148,6 +148,13 @@ magrathea admin idp remove corp          # only without users
   credentials).
 - `-insecure-http` permits an issuer over plain HTTP: only for tests. An attacker on the path can then log in as each
   linked user; the review warns.
+- Each endpoint of the discovery document of the IdP must be HTTPS (plain HTTP only with `-insecure-http`); else the
+  login fails with "the IdP is not available", and the log of the node tells the endpoint (release 0.25.2).
+- `magrathea server run -oidc-public-only` (NixOS: `services.magrathea.server.oidcPublicOnly`): the node connects to
+  an IdP only at a public address, not to the loopback, a private, link-local or shared address (100.64.0.0/10),
+  and not through a proxy. Use it when the IdP is on the internet: a changed discovery document can then not send
+  the node to an internal service. Off by default, because many IdPs (for example a Keycloak in the LAN) have a
+  private address.
 - **At Keycloak**: a public client with the standard flow and the device grant ("OAuth 2.0 Device Authorization
   Grant"), PKCE S256, the redirect URI `http://127.0.0.1/*`, the client scopes `profile` and `email` (Magrathea asks
   for `openid profile email`; Keycloak refuses unknown scopes), and a group mapper for the claim `groups` when the

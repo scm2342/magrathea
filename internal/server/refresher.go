@@ -313,7 +313,7 @@ func (s *Server) refreshOne(ctx context.Context, idp *idpRow, d dueProof) (refre
 	if !ok {
 		return refreshFaulty, nil, nil, errors.New("the client of the token is gone")
 	}
-	p, err := s.oidcProvider(ctx, idp.issuer)
+	p, err := s.oidcProvider(ctx, idp)
 	if err != nil {
 		return refreshUnreachable, nil, nil, err
 	}
