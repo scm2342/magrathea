@@ -365,13 +365,41 @@ func (s *Server) edgeCallback(ctx context.Context, r *edgev1.RelayRequest) *edge
 	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RECORD_WEB_CODE,
 		&raftv1.RecordWebCode{StateHash: h[:], IdpId: idp, SealedCode: sealed, TimeMs: s.cfg.Now().UnixMilli()})
 	if err == nil {
-		err = s.apply(ctx, entry)
+		err = s.applyRetry(ctx, entry)
+	}
+	if err != nil && s.webCodeRecorded(ctx, h[:]) { // a retry after a write that went through
+		err = nil
 	}
 	if err != nil {
 		s.log.Info("edge: the code of the redirect is not recorded", "error", err)
 		return page(http.StatusServiceUnavailable, "Magrathea: the network can not take the login now. Start again on your device.")
 	}
 	return page(http.StatusOK, "Magrathea: the login continues on your device. You can close this page.")
+}
+
+// applyRetry applies an entry; it tries again some times when the cluster can not take it now (a change of the leader:
+// some hundred milliseconds), so that a browser at the edge does not get an error for a short election.
+func (s *Server) applyRetry(ctx context.Context, entry []byte) error {
+	var err error
+	for i := range 4 {
+		if err = s.apply(ctx, entry); connect.CodeOf(err) != connect.CodeUnavailable {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(time.Duration(i+1) * 250 * time.Millisecond):
+		}
+	}
+	return err
+}
+
+// webCodeRecorded reports whether the state has the code of the web login with the hash of the state.
+func (s *Server) webCodeRecorded(ctx context.Context, h []byte) bool {
+	var n int
+	err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM oidc_web_codes WHERE state_hash = ? AND length(sealed) > 0`,
+		h).Scan(&n)
+	return err == nil && n > 0
 }
 
 // beginWeb records the hash of the state of a web login (S-11) before the browser goes to the IdP: the callback of
