@@ -363,6 +363,9 @@ func (m *model) rows() []row {
 			if d.GetServerNode() {
 				state += ", server node" // plan 26
 			}
+			if t := admin.IdleText(d, now); t != "" { // release 0.28 (plan 35): "idle" or "confirmation due"; the details
+				state += ", " + strings.TrimSpace(strings.SplitN(strings.SplitN(t, ":", 2)[0], " on ", 2)[0])
+			}
 			seen := admin.PresenceText(d, now)
 			var seenSt, codeSt *lipgloss.Style
 			if len(d.GetSeenVia()) > 0 {
@@ -517,6 +520,12 @@ func (m *model) devicePreview(d *apiv1.Device) func() []string {
 			seen = "not seen"
 		}
 		out = append(out, field("Seen", seen))
+		if t := admin.IdleText(d, now); t != "" { // release 0.28 (plan 35)
+			if strings.HasPrefix(d.GetOwner(), "profile:") {
+				t += " (c: confirm)"
+			}
+			out = append(out, field("Limits", t))
+		}
 		if ms := d.GetOperationalNotAfterMs(); ms > 0 {
 			t := time.UnixMilli(ms)
 			out = append(out, field("Cert", "valid until "+t.Local().Format(time.DateTime)+" ("+short(t.Sub(now))+")"))

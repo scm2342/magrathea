@@ -21,8 +21,8 @@ Example configuration of an MCP client:
 - Analyze tools: `explain_reachability` ("can laptop reach db on tcp/22?": the Nebula rules and the policy lines
   that permit it, or the reason why not) and `preview_policy` (the effects and the risk class of a policy draft;
   nothing changes).
-- Propose tools: `propose_policy`, `propose_device_groups`, `propose_device_approve`, `propose_device_revoke`,
-  `propose_device_rename`, `propose_dns_record_add`, `propose_dns_record_remove`, `propose_route`,
+- Propose tools: `propose_policy`, `propose_device_groups`, `propose_device_approve`, `propose_device_confirm`
+  (release 0.28: an idle service device), `propose_device_revoke`, `propose_device_rename`, `propose_dns_record_add`, `propose_dns_record_remove`, `propose_route`,
   `propose_route_remove`, `propose_exit_node`, `propose_exit_offer`, `propose_setting`, `propose_group_users`,
   `propose_node_groups`, `propose_node_strict_outbound`, and `propose_join_token`.
 - Debug tools (release 0.17, refer to [The debug mode](debug.md)): `debug_list_clients`, `debug_get_state`,

@@ -1011,3 +1011,23 @@ func TestReadOnlyDevice(t *testing.T) {
 		t.Fatalf("operations on a read-only device: %v", f.prepared)
 	}
 }
+
+// TestIdleServiceDevice (release 0.28, plan 35): an idle service device shows in the state, the badge counts it, and
+// the key c confirms it with a review; c on a user device explains the login of the owner.
+func TestIdleServiceDevice(t *testing.T) {
+	f := adminFake(t)
+	f.devices = append(f.devices, &apiv1.Device{Id: "dev_srv", Name: "srv-1", Owner: "profile:servers",
+		State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, IdleReason: "idle: no renewal for longer than 7 days; an admin must " +
+			"confirm this device"})
+	m := loggedIn(t, f)
+	wantScreen(t, m, "1 idle service device")
+	keys(t, m, "2", "/", "srv", "enter")
+	wantScreen(t, m, "active, idle", "Limits    idle: no renewal for longer than 7 days", "(c: confirm)", "c confirm idle")
+	keys(t, m, "c")
+	wantScreen(t, m, "Confirm the device srv-1")
+	if op := f.prepared[len(f.prepared)-1].GetConfirmDevice(); op.GetDeviceId() != "dev_srv" {
+		t.Fatalf("operations %v", f.prepared)
+	}
+	keys(t, m, "n", "esc", "/", "laptop", "enter", "c")
+	wantScreen(t, m, "laptop is a user device: a login of its owner on the device confirms it.")
+}

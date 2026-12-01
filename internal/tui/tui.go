@@ -543,7 +543,13 @@ func (m *model) badge() (string, bool) {
 			refusing = append(refusing, n.GetName())
 		}
 	}
-	if pending == 0 && waiting == 0 && rec == nil && len(refusing) == 0 {
+	idle := 0 // release 0.28 (plan 35): the service devices that wait for the confirmation of an admin
+	for _, d := range m.data.devices {
+		if d.GetIdleReason() != "" && strings.HasPrefix(d.GetOwner(), "profile:") {
+			idle++
+		}
+	}
+	if pending == 0 && waiting == 0 && idle == 0 && rec == nil && len(refusing) == 0 {
 		return "nothing waits", false
 	}
 	var parts []string
@@ -558,6 +564,9 @@ func (m *model) badge() (string, bool) {
 	}
 	if waiting > 0 {
 		parts = append(parts, plural(waiting, "proposal", "proposals"))
+	}
+	if idle > 0 {
+		parts = append(parts, plural(idle, "idle service device", "idle service devices"))
 	}
 	return "● " + strings.Join(parts, " · "), true
 }

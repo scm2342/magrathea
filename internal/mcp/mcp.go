@@ -154,6 +154,9 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addPropose(s, t, "propose_device_revoke", "Propose the revocation of a device (it can not be rolled back)."+proposeNote,
 		true, t.proposeRevoke)
 	addPropose(s, t, "propose_device_rename", "Propose a new name for a device."+proposeNote, false, t.proposeRename)
+	addPropose(s, t, "propose_device_confirm", "Propose the confirmation of an idle service device, or of one with a"+
+		" confirmation due (release 0.28; a user device needs a login of its owner on it instead)."+proposeNote, false,
+		t.proposeConfirm)
 	f := false
 	mcp.AddTool(s, &mcp.Tool{Name: "propose_join_token", Description: "Propose a join token for a new device (of a user," +
 		" default the own user, or of a profile). The value of the token never comes to you: after the approval, the" +
@@ -316,6 +319,12 @@ type Device struct {
 	OnlineVia []string `json:"online_via,omitempty"`
 	// An OIDC device that no approver confirmed (S-16, release 0.24): the roles of its user have no effect on it.
 	OidcUnconfirmed bool `json:"oidc_unconfirmed,omitempty"`
+	// Release 0.28 (plan 35): the limits of the device: the effective values (0 or empty: off), the refusal of the
+	// renewal now (idle or a confirmation due), and when the confirmation is due.
+	IdleLimit    string `json:"idle_limit,omitempty"`
+	ConfirmLimit string `json:"confirm_limit,omitempty"`
+	IdleReason   string `json:"idle_reason,omitempty"`
+	ConfirmDue   string `json:"confirm_due,omitempty"`
 }
 
 type DeviceList struct {
@@ -333,7 +342,9 @@ func (t *tools) listDevices(ctx context.Context, _ none) (DeviceList, error) {
 			Owner: d.GetOwner(), IPv4: d.GetIp4(), IPv6: d.GetIp6(), Groups: nonNil(d.GetGroups()),
 			CertValidUntil: timeText(d.GetOperationalNotAfterMs()), VerificationCode: d.GetVerificationCode(),
 			CustomSettings: d.GetCustomSettings(), Unmanaged: d.GetUnmanagedLifetimeMs() > 0, ServerNode: d.GetServerNode(),
-			LastSeen: timeText(d.GetLastSeenMs()), OnlineVia: d.GetSeenVia(), OidcUnconfirmed: d.GetOidcUnconfirmed()})
+			LastSeen: timeText(d.GetLastSeenMs()), OnlineVia: d.GetSeenVia(), OidcUnconfirmed: d.GetOidcUnconfirmed(),
+			IdleLimit: limitText(d.GetIdleLimitMs()), ConfirmLimit: limitText(d.GetConfirmLimitMs()),
+			IdleReason: d.GetIdleReason(), ConfirmDue: timeText(d.GetConfirmDueMs())})
 	}
 	return out, nil
 }
@@ -832,6 +843,26 @@ func (t *tools) proposeApprove(ctx context.Context, in DeviceName) ([]*raftv1.Op
 		return nil, err
 	}
 	return []*raftv1.Operation{admin.Op(&raftv1.ApproveDevice{DeviceId: d.GetId()})}, nil
+}
+
+// proposeConfirm proposes ConfirmDevice (release 0.28, plan 35): only a service device.
+func (t *tools) proposeConfirm(ctx context.Context, in DeviceName) ([]*raftv1.Operation, error) {
+	d, err := t.b.Device(ctx, in.Device)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.HasPrefix(d.GetOwner(), "profile:") {
+		return nil, fmt.Errorf("%s is a user device: a login of its owner on the device confirms it", d.GetName())
+	}
+	return []*raftv1.Operation{admin.Op(&raftv1.ConfirmDevice{DeviceId: d.GetId()})}, nil
+}
+
+// limitText is a limit for list_devices: empty for off.
+func limitText(ms int64) string {
+	if ms <= 0 {
+		return ""
+	}
+	return admin.LimitText(ms)
 }
 
 func (t *tools) proposeRevoke(ctx context.Context, in DeviceName) ([]*raftv1.Operation, error) {

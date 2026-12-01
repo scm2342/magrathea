@@ -346,6 +346,13 @@ func (m *model) action(key string) tea.Cmd {
 			}
 			return m.change("Revoke device "+name, "A revocation can not be rolled back; the device must join again.",
 				admin.Op(&raftv1.SetDeviceState{DeviceId: id, State: "revoked"}))
+		case "c": // release 0.28 (plan 35): an idle service device, or one with a confirmation due
+			if !strings.HasPrefix(d.GetOwner(), "profile:") {
+				m.notice = name + " is a user device: a login of its owner on the device confirms it."
+				return nil
+			}
+			return m.change("Confirm the device "+name, "The idle time and the confirmation time start again. Confirm "+
+				"only a device that is still in use and in its place.", admin.Op(&raftv1.ConfirmDevice{DeviceId: id}))
 		case "n":
 			return m.openPrompt("New name of "+name, name, func(v string) string { return "Rename device " + name + " to " + v },
 				func(v string) []*raftv1.Operation {
@@ -418,7 +425,7 @@ func (m *model) action(key string) tea.Cmd {
 
 // actionKeys are the keys of the row actions of each tab, for the footer.
 var actionKeys = map[tab][]chip{
-	tabDevices: {{"a", "approve"}, {"x", "reject"}, {"R", "revoke"}, {"n", "rename"}},
+	tabDevices: {{"a", "approve"}, {"x", "reject"}, {"R", "revoke"}, {"n", "rename"}, {"c", "confirm idle"}},
 	tabUsers:   {{"d", "disable"}, {"e", "enable"}, {"R", "remove"}},
 	tabGroups:  {{"u", "users"}},
 	tabChanges: {{"a", "approve"}, {"x", "reject"}},

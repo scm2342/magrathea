@@ -268,7 +268,7 @@ func TestReadTools(t *testing.T) {
 	want := []string{"debug_compare_with_expected", "debug_get_logs", "debug_get_metrics", "debug_get_network",
 		"debug_get_state", "debug_list_clients", "device_status", "explain_reachability", "get_features", "get_metrics", "get_paths", "get_policy", "get_topology", "get_traces", "list_audit_events", "list_certificate_expiry",
 		"list_devices", "list_dns_records", "list_exit_nodes", "list_groups", "list_proposals", "list_revisions", "list_routes",
-		"list_server_nodes", "list_settings", "list_users", "preview_policy", "propose_device_approve", "propose_device_groups", "propose_device_rename",
+		"list_server_nodes", "list_settings", "list_users", "preview_policy", "propose_device_approve", "propose_device_confirm", "propose_device_groups", "propose_device_rename",
 		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_exit_node", "propose_exit_offer",
 		"propose_group_users", "propose_join_token", "propose_node_groups", "propose_node_strict_outbound", "propose_policy", "propose_route", "propose_route_remove", "propose_setting", "read_documentation", "tail_logs", "whoami"}
 	if got := toolNames(t, cs); !slices.Equal(got, want) {

@@ -166,7 +166,8 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
         if (addOnly) return@Column
         val waiting = devices?.optJSONArray("devices")?.let { a ->
             List(a.length()) { a.getJSONObject(it) }.count { d ->
-                d.optString("state") == "pending" || d.optString("state") == "quarantined" || d.optBoolean("restricted")
+                d.optString("state") == "pending" || d.optString("state") == "quarantined" || d.optBoolean("restricted") ||
+                    d.optBoolean("confirm_idle")
             }
         } ?: 0
         val open = proposals?.optJSONArray("proposals")?.let { a -> List(a.length()) { a.getJSONObject(it) }.count { it.optBoolean("waits") } } ?: 0
@@ -185,18 +186,24 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
                 val d = list!!.getJSONObject(i)
                 val state = d.optString("state")
                 val restricted = d.optBoolean("restricted")
-                if (state != "pending" && state != "quarantined" && !restricted) continue
+                val confirmIdle = d.optBoolean("confirm_idle") // release 0.28: an idle service device
+                if (state != "pending" && state != "quarantined" && !restricted && !confirmIdle) continue
                 shown++
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("${d.optString("name")} (${if (restricted) "auto-restricted" else state}), owner ${d.optString("owner")}")
+                        d.optString("idle").takeIf { it.isNotEmpty() }?.let { Text(it) }
                         d.optString("verification_code").takeIf { it.isNotEmpty() }?.let {
                             CodeText("Verification code", it)
                             Text("Compare it with the code on the new device. Approve only if they are the same.",
                                 style = MaterialTheme.typography.bodySmall)
                         }
                         d.optString("presence").takeIf { it.isNotEmpty() }?.let { Text(it) } // release 0.19
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (confirmIdle && state == "active" && !restricted) Row {
+                            Button(enabled = !busy && readOnly.isEmpty(), onClick = {
+                                run({ app.core.reviewConfirmDevice(d.optString("id"), d.optString("name")) }) { review = it }
+                            }) { Text("Confirm …") }
+                        } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(enabled = !busy && readOnly.isEmpty(), onClick = {
                                 run({ app.core.reviewDevice(d.optString("id"), d.optString("name"), true, d.optString("verification_code")) }) { review = it }
                             }) { Text(if (restricted) "Promote …" else "Approve …") }
@@ -209,7 +216,7 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
                     }
                 }
             }
-            if (shown == 0) Text("No device waits for an approval.")
+            if (shown == 0) Text("No device waits for an approval or a confirmation.")
         }
         if (part == "changes") Section("Proposed change sets") {
             val list = proposals?.optJSONArray("proposals")

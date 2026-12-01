@@ -62,6 +62,10 @@ type adminDevice struct {
 	VerificationCode string `json:"verification_code,omitempty"`
 	Restricted       bool   `json:"restricted,omitempty"` // auto-restricted: the approval promotes it
 	Presence         string `json:"presence,omitempty"`   // "online via n1", "seen 3h ago" (release 0.19, plan 33)
+	// Release 0.28 (plan 35): the state of the limits ("idle: …", "confirmation due on …"; empty: nothing to do), and
+	// whether an admin confirms it (a service device).
+	Idle        string `json:"idle,omitempty"`
+	ConfirmIdle bool   `json:"confirm_idle,omitempty"`
 }
 
 // proposalJSON is a proposed change set in the list of the app.
@@ -109,7 +113,8 @@ func (c *Core) Devices() (string, error) {
 		for _, d := range ds {
 			out.Devices = append(out.Devices, adminDevice{ID: d.GetId(), Name: d.GetName(), Owner: d.GetOwner(),
 				State: stateName(d.GetState()), VerificationCode: d.GetVerificationCode(), Restricted: d.GetRestrictedUntilMs() > 0,
-				Presence: admin.PresenceText(d, time.Now())})
+				Presence: admin.PresenceText(d, time.Now()), Idle: admin.IdleText(d, time.Now()),
+				ConfirmIdle: admin.IdleText(d, time.Now()) != "" && strings.HasPrefix(d.GetOwner(), "profile:")})
 		}
 		return nil
 	})
@@ -187,6 +192,13 @@ func (c *Core) ReviewDevice(id, name string, approve bool, verificationCode stri
 	}
 	return c.review("Reject device "+name, "A rejection revokes the device; it can not be rolled back.",
 		admin.Op(&raftv1.SetDeviceState{DeviceId: id, State: "revoked"}))
+}
+
+// ReviewConfirmDevice is the review of the confirmation of an idle service device (release 0.28, plan 35; as admin
+// device confirm-idle).
+func (c *Core) ReviewConfirmDevice(id, name string) (string, error) {
+	return c.review("Confirm the device "+name, "The idle time and the confirmation time start again. Confirm only a "+
+		"device that is still in use and in its place.", admin.Op(&raftv1.ConfirmDevice{DeviceId: id}))
 }
 
 // ReviewAddDevice is the review of a single-use token for one new device of the own user, valid for 24 hours.
