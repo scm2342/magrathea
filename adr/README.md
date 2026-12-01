@@ -61,3 +61,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0055](0055-identity-rules-with-cel.md) | Identity rules with CEL: attributes become groups at the issue of a certificate | Accepted |
 | [ADR-0056](0056-live-paths-of-the-devices.md) | The live paths between the devices: reports off by default | Accepted |
 | [ADR-0057](0057-the-signer-without-a-legacy-mode.md) | The signer without a legacy mode, its own clock, the lifetimes of the voters, and the roles of a new OIDC device | Accepted |
+| [ADR-0058](0058-the-credential-nodes-in-the-manifest.md) | The credential nodes in the manifest | Accepted |

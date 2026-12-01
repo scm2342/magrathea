@@ -179,6 +179,19 @@ magrathea admin node credentials n2 off
 The last credential node can not lose the setting. When a credential node loses the setting or is removed,
 Magrathea makes a new credential key; the old node has only the old key.
 
+From release 0.25.2, the cluster manifest has the credential nodes (ADR-0058): the voters sign the list, and the edge
+accepts only these nodes (refer to [The edge](edge.md)). A change of the setting is then a manifest change: the
+voters sign it, and with an offline root, give the root key (`-root-key <file>` or `-root-detached`). After the
+update of all nodes to release 0.25.2, write the credential nodes into the manifest one time (critical; with an
+offline root, also `-root-key`):
+
+```sh
+magrathea admin node credential-roles
+```
+
+Until then, `magrathea admin node list` warns ("the manifest has no credential nodes"). A new network has them
+from the start. The web GUI: Advanced, Cluster, "Credential nodes in the manifest".
+
 ## Without quorum
 
 The nodes renew device certificates from their copy of the state. A node whose copy was not confirmed for longer

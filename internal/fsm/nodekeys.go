@@ -96,7 +96,11 @@ func applyProposeNodeKeys(ctx context.Context, a *apply) error {
 	}
 	want := proto.Clone(chain.Current()).(*signv1.Manifest)
 	manifest.KeysEdit(node, k.GetApiPubkey(), k.GetTlsSpkiHash(), k.GetVotePubkey())(want)
-	if !sameContent(next, want) {
+	roles, err := credentialRolesGate(ctx, a)
+	if err != nil {
+		return err
+	}
+	if !sameContent(next, want, roles) {
 		return reject("the manifest is not the new keys of node %s", node)
 	}
 	keysRaw, err := proto.MarshalOptions{Deterministic: true}.Marshal(p.GetKeys())

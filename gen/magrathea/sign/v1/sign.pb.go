@@ -507,8 +507,11 @@ type Manifest struct {
 	// The signers issue only with an entitlement that a majority of the voters signed (ADR-0052, question 179). In
 	// the signed manifest: the signer trusts only it, not its server process.
 	EntitlementsRequired bool `protobuf:"varint,10,opt,name=entitlements_required,json=entitlementsRequired,proto3" json:"entitlements_required,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// The field credential of the nodes is set (S-10, release 0.25.2, ADR-0058): the edge accepts the relay requests
+	// only of the credential nodes. Without it (a manifest from before), the edge accepts each node of the manifest.
+	CredentialRoles bool `protobuf:"varint,11,opt,name=credential_roles,json=credentialRoles,proto3" json:"credential_roles,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Manifest) Reset() {
@@ -611,6 +614,13 @@ func (x *Manifest) GetEntitlementsRequired() bool {
 	return false
 }
 
+func (x *Manifest) GetCredentialRoles() bool {
+	if x != nil {
+		return x.CredentialRoles
+	}
+	return false
+}
+
 type ManifestNode struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -626,7 +636,9 @@ type ManifestNode struct {
 	NextCaCertificate []byte `protobuf:"bytes,9,opt,name=next_ca_certificate,json=nextCaCertificate,proto3" json:"next_ca_certificate,omitempty"`
 	// The vote key (ADR-0048): only it signs manifests for the node. Empty: the api_pubkey votes (a node from before
 	// release 0.14, until a rotation of its keys).
-	VotePubkey    []byte `protobuf:"bytes,10,opt,name=vote_pubkey,json=votePubkey,proto3" json:"vote_pubkey,omitempty"`
+	VotePubkey []byte `protobuf:"bytes,10,opt,name=vote_pubkey,json=votePubkey,proto3" json:"vote_pubkey,omitempty"`
+	// The node is a credential node (plans/07; S-10, ADR-0058): only with credential_roles of the manifest.
+	Credential    bool `protobuf:"varint,11,opt,name=credential,proto3" json:"credential,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -729,6 +741,13 @@ func (x *ManifestNode) GetVotePubkey() []byte {
 		return x.VotePubkey
 	}
 	return nil
+}
+
+func (x *ManifestNode) GetCredential() bool {
+	if x != nil {
+		return x.Credential
+	}
+	return false
 }
 
 // The new keys of a server node (F11c, ADR-0048), signed by the new node key and the new vote key (purpose
@@ -1850,7 +1869,7 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"nodePubkey\x12/\n" +
 	"\x13network_fingerprint\x18\x04 \x01(\fR\x12networkFingerprint\x12 \n" +
 	"\fnot_after_ms\x18\x05 \x01(\x03R\n" +
-	"notAfterMs\"\x9d\x03\n" +
+	"notAfterMs\"\xc8\x03\n" +
 	"\bManifest\x12%\n" +
 	"\x0eversion_format\x18\x01 \x01(\rR\rversionFormat\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x04R\aversion\x12\x1d\n" +
@@ -1865,7 +1884,8 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x17removed_ca_fingerprints\x18\b \x03(\fR\x15removedCaFingerprints\x120\n" +
 	"\x14config_agreement_off\x18\t \x01(\bR\x12configAgreementOff\x123\n" +
 	"\x15entitlements_required\x18\n" +
-	" \x01(\bR\x14entitlementsRequired\"\xab\x03\n" +
+	" \x01(\bR\x14entitlementsRequired\x12)\n" +
+	"\x10credential_roles\x18\v \x01(\bR\x0fcredentialRoles\"\xcb\x03\n" +
 	"\fManifestNode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x128\n" +
@@ -1879,7 +1899,10 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x13next_ca_certificate\x18\t \x01(\fR\x11nextCaCertificate\x12\x1f\n" +
 	"\vvote_pubkey\x18\n" +
 	" \x01(\fR\n" +
-	"votePubkey\"?\n" +
+	"votePubkey\x12\x1e\n" +
+	"\n" +
+	"credential\x18\v \x01(\bR\n" +
+	"credential\"?\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +

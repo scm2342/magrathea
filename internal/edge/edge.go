@@ -108,10 +108,19 @@ func (e *Edge) RelayHandler() http.Handler {
 	return mux
 }
 
-// nodeKeys are the API keys of the nodes of a manifest.
+// relayNode reports whether the node of the manifest m can use the relay API: a credential node when the manifest
+// has the credential nodes (S-10, release 0.25.2, ADR-0058), else each node (a manifest from before).
+func relayNode(m *signv1.Manifest, n *signv1.ManifestNode) bool {
+	return !m.GetCredentialRoles() || n.GetCredential()
+}
+
+// nodeKeys are the API keys of the nodes of a manifest that can use the relay API.
 func nodeKeys(m *signv1.Manifest) map[sign.KeyID]sign.PublicKey {
 	out := map[sign.KeyID]sign.PublicKey{}
 	for _, n := range m.GetNodes() {
+		if !relayNode(m, n) {
+			continue
+		}
 		k := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: n.GetApiPubkey()}
 		out[k.ID()] = k
 	}
@@ -189,7 +198,7 @@ func (e *Edge) putBundle(w http.ResponseWriter, r *http.Request) {
 	}
 	var signer sign.PublicKey
 	for _, nd := range chain.Current().GetNodes() {
-		if nd.GetId() == b.GetIssuerNodeId() {
+		if nd.GetId() == b.GetIssuerNodeId() && relayNode(chain.Current(), nd) {
 			signer = sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: nd.GetApiPubkey()}
 		}
 	}

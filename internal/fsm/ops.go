@@ -167,6 +167,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.confirmOidcDevice(ctx, o.ConfirmOidcDevice)
 	case *raftv1.Operation_SetPathReports:
 		return c.setPathReports(ctx, o.SetPathReports)
+	case *raftv1.Operation_SetCredentialNodes:
+		return c.setCredentialNodes(ctx, o.SetCredentialNodes)
 	case *raftv1.Operation_DecideAccessRequest:
 		return c.decideAccessRequest(ctx, o.DecideAccessRequest)
 	case *raftv1.Operation_SetScimToken:

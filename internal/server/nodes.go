@@ -205,6 +205,10 @@ func (s *Server) voterInfo(ctx context.Context, resp *apiv1.ListNodesResponse) e
 		}
 		resp.Warnings = append(resp.Warnings, caRotationWarnings(waiting, len(m.GetRootPubkey()) > 0)...)
 		resp.Warnings = append(resp.Warnings, keysWarnings(resp.GetNodes(), len(m.GetRootPubkey()) > 0, s.cfg.Now())...)
+		if !m.GetCredentialRoles() { // S-10, release 0.25.2 (ADR-0058)
+			resp.Warnings = append(resp.Warnings, "the manifest has no credential nodes: the edge accepts the relay "+
+				"requests of each server node; after the update of all nodes, run: magrathea admin node credential-roles")
+		}
 	}
 	var promote, reason string
 	err = s.cfg.State.QueryRowContext(ctx, `SELECT n.name, r.reason FROM voter_recommendations r

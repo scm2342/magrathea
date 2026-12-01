@@ -46,6 +46,14 @@ func (f *fake) SetEntitlementsOp(_ context.Context, on bool, root sign.Signer) (
 	return &raftv1.SetEntitlements{Required: on}, nil
 }
 
+func (f *fake) SetNodeCredentialsOp(_ context.Context, name string, on bool, _ sign.Signer) (proto.Message, error) {
+	return &raftv1.SetNodeCredentials{NodeId: name, Credentials: on}, nil
+}
+
+func (f *fake) CredentialRolesOp(context.Context, sign.Signer) (proto.Message, []string, error) {
+	return &raftv1.SetCredentialNodes{NodeIds: []string{"nod_1"}}, []string{"n1"}, nil
+}
+
 func (f *fake) Features(context.Context) (*apiv1.ListFeaturesResponse, error) {
 	return &apiv1.ListFeaturesResponse{QuotaPercent: 90, GraceMs: 864000000, ActiveDevices: 4,
 		NodeFeatures:  []*apiv1.NodeFeature{{Name: "op/60", LackingNodes: []string{"n2 (0.15.0)"}}, {Name: "cmd/39/1", Enabled: true}},

@@ -258,6 +258,8 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetEntitlements{SetEntitlements: v}}
 		case *raftv1.SetRoot:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetRoot{SetRoot: v}}
+		case *raftv1.SetCredentialNodes:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetCredentialNodes{SetCredentialNodes: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

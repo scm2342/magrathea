@@ -76,7 +76,11 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       root to sign the proposed keys
                                       sign the new CA of a node with the offline root (ADR-0047; high)
                                       make a node a voter or a non-voter, or remove it (critical)
-  node credentials <name> on|off      a credential node checks logins (critical; off: a new credential key)
+  node credentials [-root-key <file> | -root-detached] <name> on|off
+                                      a credential node checks logins (critical; off: a new credential key)
+  node credential-roles [-root-key <file> | -root-detached]
+                                      write the credential nodes into the manifest: the edge then accepts only
+                                      them (release 0.25.2, ADR-0058; critical; one time after the update)
   node settings [-management manual|automatic] [-target 3|5] [-max-staleness budget|off|<duration>] [-otlp <url>|off]
                                       the voter management, max_replica_staleness, the OTLP export (high)
   node recommendation [-root-key <file> | -root-detached] apply
@@ -366,6 +370,7 @@ func adminLeaves() []adminLeaf {
 		{path: "node entitlements", setup: adminNodeEntitlements, words: onOff},
 		{path: "root set", setup: adminRootSet},
 		{path: "node credentials", setup: adminNodeCredentials},
+		{path: "node credential-roles", setup: adminNodeCredentialRoles},
 		{path: "node settings", setup: adminNodeSettings,
 			values: map[string][]string{"management": {"manual", "automatic"}, "target": {"3", "5"},
 				"max-staleness": {"budget", "off"}, "otlp": {"off"}}},
@@ -1417,19 +1422,42 @@ func adminNodeSettings(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, 
 	}
 }
 
-// adminNodeCredentials is admin node credentials.
+// adminNodeCredentials is admin node credentials [-root-key <file>] <name> on|off.
 func adminNodeCredentials(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		rf := addRootFlags(fs)
 		return func() error {
-			ctx := st.ctx
-			c := st.c
-			stdout := x.stdout
-			applied := appliedTo(stdout)
 			args := fs.Args()
 			if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
 				return errUsage
 			}
-			return applied(c.SetNodeCredentials(ctx, args[0], args[1] == "on"))
+			root, rerr := rf.signer(st.ctx, st.c, x)
+			if rerr != nil {
+				return rerr
+			}
+			return appliedTo(x.stdout)(st.c.SetNodeCredentials(st.ctx, args[0], args[1] == "on", root))
+		}
+	}
+}
+
+// adminNodeCredentialRoles is admin node credential-roles [-root-key <file>] (S-10, release 0.25.2, ADR-0058).
+func adminNodeCredentialRoles(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		rf := addRootFlags(fs)
+		return func() error {
+			if fs.NArg() != 0 {
+				return errUsage
+			}
+			root, rerr := rf.signer(st.ctx, st.c, x)
+			if rerr != nil {
+				return rerr
+			}
+			op, names, err := st.c.CredentialRolesOp(st.ctx, root)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(x.stdout, "The credential nodes in the manifest: %s\n", strings.Join(names, " "))
+			return appliedTo(x.stdout)(st.c.SubmitNodeOp(st.ctx, op))
 		}
 	}
 }

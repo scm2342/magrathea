@@ -78,7 +78,11 @@ func applyRestoreCluster(ctx context.Context, a *apply) error {
 		return err
 	}
 	want := RestoreManifest(prev, req, taken)
-	if !sameContent(next, want) {
+	roles, err := credentialRolesGate(ctx, a)
+	if err != nil {
+		return err
+	}
+	if !sameContent(next, want, roles) {
 		return reject("the manifest is not the current manifest with the new node as the only voter")
 	}
 	if err := chain.Append(p.GetManifest()); err != nil {
@@ -148,6 +152,7 @@ func RestoreManifest(prev *signv1.Manifest, req *signv1.NodeJoinRequest, taken m
 	lost := lostName(taken, req.GetName())
 	for _, n := range next.GetNodes() {
 		n.Role = signv1.ManifestNode_ROLE_NONVOTER
+		n.Credential = false // S-10: the new node is the only credential node (applyRestoreCluster)
 		if n.GetName() == req.GetName() {
 			n.Name = lost
 		}
@@ -155,7 +160,7 @@ func RestoreManifest(prev *signv1.Manifest, req *signv1.NodeJoinRequest, taken m
 	next.Nodes = append(next.Nodes, &signv1.ManifestNode{Id: req.GetNodeId(), Name: req.GetName(),
 		Role: signv1.ManifestNode_ROLE_VOTER, ApiPubkey: req.GetApiPubkey(), TlsSpkiHash: req.GetTlsSpkiHash(),
 		CaCertificate: req.GetCaCertificate(), Endpoints: req.GetEndpoints(), ApiEndpoints: req.GetApiEndpoints(),
-		VotePubkey: req.GetVotePubkey()})
+		VotePubkey: req.GetVotePubkey(), Credential: prev.GetCredentialRoles()})
 	return next
 }
 
