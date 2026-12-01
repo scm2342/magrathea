@@ -77,8 +77,14 @@ On a device, the user selects the exit node (refer to [Daily use](../user/daily-
   not see them. The client setting `exit.dns` (`default`, `servers` or `keep`; rule `advanced`) changes it:
   `default` is `servers` when `dns.servers` has a server; `keep` leaves the DNS of the device. Without
   `dns.servers`, the other names go to the resolver of the local network, and `magrathea status` says so. A
-  policy rule must let the devices reach the servers. Android uses the same configuration (not tested on a phone);
-  the VM test `dns` tests the mode `full` itself, the change with the exit node has unit tests.
+  policy rule must let the devices reach the servers. Android uses the same configuration; the VM test `dns` tests
+  the mode `full` itself, the change with the exit node has unit tests.
+- Set `dns.servers` for each device that gets an exit offer, for example public resolvers for the group of the
+  offer: `magrathea admin setting set -group home dns.servers 1.1.1.1,9.9.9.9` (risk high). With
+  `exit:<name>`, they are public addresses, so the rule of the exit also lets the devices reach them. In the mode
+  `split`, `dns.servers` has an effect only while an exit node is in use. Tested on an Android phone (release 0.27,
+  2026-12-02): without `dns.servers`, the exit node operated (`http://1.1.1.1` answered), but the names did not
+  resolve while the exit node was in use; with `dns.servers`, they did.
 
 ## A server node as a gateway or an exit node
 

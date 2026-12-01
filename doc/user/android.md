@@ -75,8 +75,10 @@ and the fingerprint character by character.
   Nebula sends its packets past the tunnel. Thus, the phone needs the endpoints of the join descriptor or of the
   API of a node on the underlay.
 - DNS: the DNS servers of the VPN are the overlay addresses of the lighthouses; the app answers the names of the
-  zone itself (also without a tunnel), and sends the other names to the DNS servers of the network of the phone
-  (with the full tunnel: through the exit node, when the VPN routes the server into the tunnel).
+  zone itself (also without a tunnel), and sends the other names to the DNS servers of the network of the phone.
+  While an exit node is in use and the setting `dns.servers` has servers, the other names go to these servers
+  through the exit node. Without `dns.servers`, the names can fail while an exit node is in use (tested on a phone,
+  release 0.27): ask the admin to set `dns.servers` (refer to [Routing](../admin/routing.md#exit-nodes)).
 - The signing key of the device is in the Android Keystore.
 - The agent of the app runs only while the VPN is on: it renews the certificates then. When the VPN was off for
   longer than the lifetime of the operational certificate (about 1.4 days with an outage budget of 24 hours),
