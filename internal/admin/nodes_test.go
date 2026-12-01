@@ -24,6 +24,7 @@ import (
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/servernode"
 	"github.com/scm2342/magrathea/internal/sign"
 	"golang.org/x/crypto/curve25519"
@@ -326,7 +327,8 @@ func TestVoterRecommendation(t *testing.T) {
 	setupLogin(t, alice, "alice")
 	_, _ = startNode(t, first, "n2", "nonvoter", nil)
 	nodes, err := alice.Nodes(ctx)
-	if err != nil || nodes.GetVoterManagement() != "manual" || nodes.GetVoterTarget() != 3 || len(nodes.GetWarnings()) != 1 {
+	if err != nil || nodes.GetVoterManagement() != "manual" || nodes.GetVoterTarget() != 3 || len(nodes.GetWarnings()) != 2 ||
+		nodes.GetWarnings()[1] != server.OneVoterWarning { // S-18: one voter
 		t.Fatalf("manual: %v %v", nodes, err)
 	}
 	// The certificates of the real issue (owner device, node) are not anomalies (question 99).
