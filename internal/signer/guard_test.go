@@ -178,8 +178,8 @@ func TestGuardNoLegacy(t *testing.T) {
 	if err := g.check(req); err == nil {
 		t.Fatal("the first start without a chain: issued")
 	}
-	if st := g.status(); st == "" {
-		t.Error("the status of a signer without a verified manifest is ok")
+	if st := g.status(); st != "" {
+		t.Errorf("the status of a new signer (the next request brings the chain): %q", st)
 	}
 	// A good chain: the kept manifest and the mark.
 	req.Manifests = required
@@ -199,6 +199,9 @@ func TestGuardNoLegacy(t *testing.T) {
 	req.Manifests = required[:1]
 	if err := g.check(req); err == nil {
 		t.Error("an unreadable kept manifest: issued")
+	}
+	if st := g.status(); st == "" {
+		t.Error("the status of a signer with an unreadable kept manifest is ok")
 	}
 	// A lost kept manifest: the mark requires the entitlements also with the chain without the requirement.
 	if err := os.Remove(filepath.Join(dir, manifestFile)); err != nil {

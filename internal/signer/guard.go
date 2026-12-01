@@ -145,20 +145,17 @@ func (g *guard) pin() ([]byte, error) {
 }
 
 // status is the state of the guard for the status of the node (S-08): empty when it can issue, else the reason of
-// the refusals.
+// the refusals. A signer without a kept manifest yet is not a refusal: the next request brings the chain.
 func (g *guard) status() string {
 	fp, err := g.pin()
 	if err != nil {
 		return err.Error()
 	}
 	g.mu.Lock()
-	m, err := g.kept(fp)
+	_, err = g.kept(fp)
 	g.mu.Unlock()
-	switch {
-	case err != nil:
+	if err != nil {
 		return err.Error()
-	case m == nil:
-		return "signer: no verified manifest yet (the next certificate brings the chain)"
 	}
 	return ""
 }
