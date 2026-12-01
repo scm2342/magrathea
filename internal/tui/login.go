@@ -49,14 +49,22 @@ func (f *loginForm) codeLabel() string {
 	return "TOTP code"
 }
 
-func (f *loginForm) view() []string {
-	title := "Log in as " + f.login
+// title is the first line of the form.
+func (f *loginForm) title() string {
 	if f.stepUp {
-		title = "Step-up for " + f.login + ": this change needs a login in the last 10 minutes"
+		return "Step-up for " + f.login + ": this change needs a login in the last 10 minutes"
 	}
+	return "Log in as " + f.login
+}
+
+func (f *loginForm) view() []string {
+	out := append([]string{stTitle.Render(f.title()), ""}, f.fieldLines()...)
+	return append(out, "", stDim.Render("  Without a login, only the view \"This device\" has data."))
+}
+
+// fieldLines are the fields, the IdP and the state of the form (also in the step-up box of the review).
+func (f *loginForm) fieldLines() []string {
 	out := []string{
-		stTitle.Render(title),
-		"",
 		"  Password:      " + f.fields[0].View(),
 		"  " + pad(f.codeLabel()+":", 15) + f.fields[1].View(),
 		"",
@@ -77,10 +85,10 @@ func (f *loginForm) view() []string {
 	case f.err != "":
 		out = append(out, stErr.Render("  "+f.err))
 	}
-	if f.stepUp {
-		return append(out, "", stDim.Render("  enter: step-up and apply · esc: back to the review"))
+	if !f.stepUp && !f.recovery {
+		out = append(out, stDim.Render("  ctrl+r: a recovery code instead of the TOTP code"))
 	}
-	return append(out, "", stDim.Render("  Without a login, only the view \"This device\" has data."))
+	return out
 }
 
 func pad(s string, n int) string {

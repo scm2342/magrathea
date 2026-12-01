@@ -429,7 +429,7 @@ func TestLoginAndBadge(t *testing.T) {
 	if f.logins != 1 {
 		t.Fatalf("%d logins", f.logins)
 	}
-	wantScreen(t, m, "bob (admin)", "session 12h0m, step-up 10m", "● 1 pending device · 1 proposal", "8 Changes", "9 Features")
+	wantScreen(t, m, "bob (admin)", "session 12h0m · step-up 10m", "● 1 pending device · 1 proposal", "8 Changes", "9 Features")
 	// Release 0.19 (plan 33): the versions and the feature gate.
 	keys(t, m, "9")
 	wantScreen(t, m, "server nodes: 0.19.0 ×1, 0.18.0 ×1", "agents: 0.19.0 ×2", "enabled  cmd/39/1",
@@ -453,9 +453,9 @@ func TestLoginAndBadge(t *testing.T) {
 
 	// Changes: the proposal of Alice waits for Bob, his own does not; the details show the review.
 	keys(t, m, "8")
-	wantScreen(t, m, "› chg_A  high      alice   -", "waits for you", "chg_B  critical  bob")
+	wantScreen(t, m, "› chg_A  ▲ HIGH      alice   -", "waits for you", "chg_B  ◆ CRITICAL  bob")
 	keys(t, m, "enter")
-	wantScreen(t, m, "Change set chg_A", "author alice", "Review: risk high", "- laptop.carol -> server port 22",
+	wantScreen(t, m, "Change set chg_A", "By alice; 1 operation", "Review: risk high", "- laptop.carol -> server port 22",
 		`"setUserState"`, `"usr_carol"`, "alice approve") // protojson varies the spaces on purpose
 	keys(t, m, "esc", "5")
 	wantScreen(t, m, "# revision 7", "allow group:eng")
@@ -528,11 +528,11 @@ func TestDeviceActions(t *testing.T) {
 	f := adminFake(t)
 	m := loggedIn(t, f)
 	keys(t, m, "2")
-	wantScreen(t, m, "a approve · x reject · R revoke · n rename")
+	wantScreen(t, m, "a approve   x reject   R revoke   n rename")
 
 	// Approve new-phone (the first row): the review, then y; the step-up of the login is valid.
 	keys(t, m, "a")
-	wantScreen(t, m, "Approve device new-phone", "Review: risk medium", "New configuration: new-phone.carol",
+	wantScreen(t, m, "Approve device new-phone", "Review: risk medium", "NEW CONFIGURATION  1 host", "new-phone.carol",
 		"verification code with the code on the device: 4711", "Apply this change? y yes · n no")
 	if op := f.prepared[0].GetApproveDevice(); op == nil {
 		t.Fatalf("operations %v", f.prepared)
@@ -591,7 +591,7 @@ func TestUserActionProposed(t *testing.T) {
 	f.risk, f.propose = apiv1.RiskClass_RISK_CLASS_HIGH, "chg_X"
 	m := loggedIn(t, f)
 	keys(t, m, "3")
-	wantScreen(t, m, "d disable · e enable · R remove", "alice")
+	wantScreen(t, m, "d disable   e enable   R remove", "alice")
 	keys(t, m, "d")
 	wantScreen(t, m, "Disable user alice", "Review: risk high")
 	keys(t, m, "y")
@@ -622,7 +622,7 @@ func TestDecideProposals(t *testing.T) {
 	f := adminFake(t)
 	m := loggedIn(t, f)
 	keys(t, m, "8")
-	wantScreen(t, m, "a approve · x reject")
+	wantScreen(t, m, "a approve   x reject")
 	keys(t, m, "a")
 	wantScreen(t, m, "Approve change set chg_A", "By alice; 1 operation", "Review: risk high",
 		"- laptop.carol -> server port 22", "Approve this change set? y yes · n no")
@@ -814,8 +814,8 @@ func TestRecommendEachChange(t *testing.T) {
 	f := adminFake(t)
 	f.who.RecommendEachChange = true
 	m := loggedIn(t, f)
-	keys(t, m, "1")
-	wantScreen(t, m, "Two or more owners and admins")
+	keys(t, m, "1", "pgdown") // the recommendations are in a box at the end of the view
+	wantScreen(t, m, "Recommendation", "Two or more owners and admins")
 }
 
 // TestExitNode (plans/24, question 104): the view This device shows the exit node; x selects the next one: the
@@ -824,7 +824,7 @@ func TestExitNode(t *testing.T) {
 	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}, exit: &localv1.LocalExit{Mode: "default-on",
 		ExitNodes: []string{"eu-1", "us-1"}, Active: "eu-1"}}
 	m := start(t, f)
-	wantScreen(t, m, "Exit node", "in use:   eu-1", "offered:  eu-1, us-1 (mode default-on, selection default)",
+	wantScreen(t, m, "EXIT NODE", "in use:   eu-1", "offered:  eu-1, us-1 (mode default-on, selection default)",
 		"x next exit node")
 	for _, want := range []string{"eu-1", "us-1", "off", "default"} {
 		keys(t, m, "x")
@@ -847,7 +847,7 @@ func TestExitNode(t *testing.T) {
 func TestDebugMode(t *testing.T) {
 	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}}
 	m := start(t, f)
-	wantScreen(t, m, "Debug mode", "off (D: on for 4 hours", "D debug mode on/off")
+	wantScreen(t, m, "DEBUG MODE", "off (D: on for 4 hours", "D debug mode on/off")
 	keys(t, m, "D")
 	wantScreen(t, m, "Debug mode: on for 4 hours, all scopes", "scopes logs, metrics, network, state", "carol")
 	keys(t, m, "D")

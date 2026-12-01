@@ -35,6 +35,8 @@ type review struct {
 	own     bool                                  // an own change set (not the decision on a proposal)
 	ask     string                                // the question; default "Apply this change?"
 	stepUp  *loginForm                            // password and TOTP code, when the step-up is necessary and not valid
+	cs      *admin.Decoded                        // a proposal: the review shows its operations and approvals
+	scroll  int                                   // the first line of the review on the screen (j/k)
 	busy    bool
 	err     string
 }
@@ -131,6 +133,14 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch k.String() {
+	case "j", "down":
+		r.scroll = min(r.scroll+1, m.reviewMaxScroll())
+	case "k", "up":
+		r.scroll = max(r.scroll-1, 0)
+	case "pgdown", "ctrl+d", " ":
+		r.scroll = min(r.scroll+m.bodyHeight()/2, m.reviewMaxScroll())
+	case "pgup", "ctrl+u":
+		r.scroll = max(r.scroll-m.bodyHeight()/2, 0)
 	case "n", "esc", "q":
 		m.rev = nil
 		m.notice = "Cancelled; nothing changed."
@@ -235,41 +245,6 @@ func (m *model) stepUpDone(msg stepUpDoneMsg) (tea.Model, tea.Cmd) {
 	}
 	r.stepUp = nil
 	return m, m.submit()
-}
-
-func (m *model) reviewView() []string {
-	r := m.rev
-	out := []string{stTitle.Render(r.title), ""}
-	for i, l := range admin.ReviewLines(r.effects) {
-		if i == 0 {
-			l = riskStyle[admin.RiskName(r.effects)].Render(l)
-		}
-		out = append(out, l)
-	}
-	if r.note != "" {
-		out = append(out, "", stWarn.Render(r.note))
-	}
-	out = append(out, "")
-	switch {
-	case r.stepUp != nil:
-		out = append(out, r.stepUp.view()...)
-	case r.busy:
-		out = append(out, stDim.Render("signing and submitting …"))
-	default:
-		if r.err != "" {
-			out = append(out, stErr.Render("error: "+r.err), "")
-		}
-		ask := r.ask
-		if ask == "" {
-			ask = "Apply this change?"
-		}
-		q := ask + " y yes · n no"
-		if r.forCS != nil || !r.noStep && m.needsStepUp(r.effects) {
-			q = ask + " y yes (asks for the step-up: password and TOTP code) · n no"
-		}
-		out = append(out, stHeader.Render(q))
-	}
-	return out
 }
 
 // openPrompt asks for one line, then prepares the operations of done.
@@ -425,12 +400,15 @@ func (m *model) action(key string) tea.Cmd {
 }
 
 // actionKeys are the keys of the row actions of each tab, for the footer.
-var actionKeys = map[tab]string{
-	tabDevices: "a approve · x reject · R revoke · n rename · server node: m groups · o strict outbound",
-	tabUsers:   "d disable · e enable · R remove",
-	tabGroups:  "u users",
-	tabChanges: "a approve · x reject",
+var actionKeys = map[tab][]chip{
+	tabDevices: {{"a", "approve"}, {"x", "reject"}, {"R", "revoke"}, {"n", "rename"}},
+	tabUsers:   {{"d", "disable"}, {"e", "enable"}, {"R", "remove"}},
+	tabGroups:  {{"u", "users"}},
+	tabChanges: {{"a", "approve"}, {"x", "reject"}},
 }
+
+// nodeKeys are the keys of a server node in the tab Devices (plan 26).
+var nodeKeys = []chip{{"m", "groups"}, {"o", "strict outbound"}}
 
 // decide shows the review of a proposal, then signs the decision (plans/19). A rejection ends the proposal; the
 // rejection of a proposal of another user needs a step-up for the risk medium and higher (F17), without a passkey.
@@ -442,8 +420,7 @@ func (m *model) decide(d *admin.Decoded, approve bool) tea.Cmd {
 	}
 	m.rev = &review{title: title, ask: ask, noStep: !approve && d.CS.GetAuthorUserId() == m.data.who.GetUserId(),
 		reject: !approve, effects: d.GetEffects(), forCS: changeSetFor(d, approve, m.data.who.GetStepUpEachChange()),
-		note: fmt.Sprintf("By %s; %s.", m.loginOf(d.CS.GetAuthorUserId()),
-			plural(len(d.CS.GetOperations()), "operation", "operations")+" (enter on the list shows them)"),
+		cs: d,
 		run: func(ctx context.Context) (result, error) {
 			resp, err := b.Decide(ctx, id, approve)
 			if err != nil {

@@ -2,8 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"github.com/scm2342/magrathea/internal/devfeature"
-	"github.com/scm2342/magrathea/internal/textsafe"
 	"slices"
 	"strings"
 	"time"
@@ -11,15 +9,20 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/devfeature"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
-// row is one line of a list: its cells, the text of its details, and an optional style.
+// row is one line of a list: its cells, the styles of the cells, the text of its details, the preview box below the
+// list, and an optional style of the row.
 type row struct {
 	item    any // the object of the row, for the actions
 	cells   []string
+	styles  []*lipgloss.Style // the style of each cell (nil: none); for example the color of the state
 	details func() []string
+	preview func() []string // the most important fields of the row, below the list
 	style   *lipgloss.Style
 }
 
@@ -56,7 +59,7 @@ func (m *model) body() []string {
 		}
 		return []string{stDim.Render(emptyText[m.active])}
 	}
-	return m.table(m.columns(), rows)
+	return m.listView(m.columns(), rows)
 }
 
 var emptyText = map[tab]string{
@@ -77,6 +80,12 @@ func scrolled(lines []string, off int) []string {
 	return lines[off:]
 }
 
+// field is a line "Label    value" of a view or a preview box. The value is text of other parties: no control
+// characters (F32 of the review).
+func field(label, value string) string {
+	return stDim.Render(pad(label, 10)) + textsafe.Clean(value)
+}
+
 // deviceView is the client view (plans/20): this device, its certificates and the Nebula tunnels.
 func (m *model) deviceView() []string {
 	st := m.data.status
@@ -85,7 +94,7 @@ func (m *model) deviceView() []string {
 	}
 	now := m.o.Now()
 	out := []string{
-		stHeader.Render("This device"),
+		section("THIS DEVICE"),
 		fmt.Sprintf("  Device:   %s (%s)", st.GetDeviceName(), st.GetDeviceId()),
 		fmt.Sprintf("  Network:  %s", st.GetNetworkName()),
 		fmt.Sprintf("  State:    %s", st.GetDeviceState()),
@@ -95,7 +104,7 @@ func (m *model) deviceView() []string {
 	for _, l := range devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()) {
 		out = append(out, stWarn.Render("  "+l))
 	}
-	out = append(out, "", stHeader.Render("Certificates"))
+	out = append(out, "", section("CERTIFICATES"))
 	if len(st.GetCertificates()) == 0 {
 		out = append(out, "  none")
 	}
@@ -104,12 +113,12 @@ func (m *model) deviceView() []string {
 		line := fmt.Sprintf("  %-12s %-28s valid until %s (%s)", c.GetKind(), strings.Join(c.GetAddresses(), " "),
 			until.Local().Format(time.DateTime), short(until.Sub(now)))
 		if c.GetInUse() {
-			line += "  in use"
+			line += "  " + stOK.Render("in use")
 		}
 		out = append(out, line)
 	}
 	if d := st.GetDns(); d != nil {
-		out = append(out, "", stHeader.Render("DNS"))
+		out = append(out, "", section("DNS"))
 		if d.GetMode() == "off" {
 			out = append(out, "  off: "+d.GetReason())
 		} else {
@@ -124,14 +133,14 @@ func (m *model) deviceView() []string {
 				out = append(out, stWarn.Render("  stub resolver: "+d.GetError()))
 			}
 			if d.GetResolved() {
-				out = append(out, "  "+d.GetResolvedDetail())
+				out = append(out, "  "+stOK.Render("✓")+" "+d.GetResolvedDetail())
 			} else {
 				out = append(out, stWarn.Render("  not used: "+d.GetResolvedDetail()))
 			}
 		}
 	}
 	if e := st.GetExit(); e != nil && (e.GetMode() != "off" || len(e.GetExitNodes()) > 0) {
-		out = append(out, "", stHeader.Render("Exit node"))
+		out = append(out, "", section("EXIT NODE"))
 		active := e.GetActive()
 		if active == "" {
 			active = "none: " + e.GetReason()
@@ -147,7 +156,7 @@ func (m *model) deviceView() []string {
 		}
 	}
 	if dbg := m.data.debug; dbg != nil {
-		out = append(out, "", stHeader.Render("Debug mode"))
+		out = append(out, "", section("DEBUG MODE"))
 		switch {
 		case dbg.GetUntilMs() > 0:
 			until := time.UnixMilli(dbg.GetUntilMs())
@@ -174,24 +183,25 @@ func (m *model) deviceView() []string {
 			out = append(out, fmt.Sprintf("  %s  %-8s %s", time.UnixMilli(q.GetTimeMs()).Local().Format(time.DateTime), q.GetScope(), who))
 		}
 	}
-	if w := m.data.who; w.GetRecommendPasskeyStepUp() && slices.ContainsFunc(w.GetRoles(), func(r string) bool {
-		return r == "owner" || r == "admin"
-	}) {
-		out = append(out, "", stWarn.Render("Each owner and admin has a passkey: critical changes can need a step-up with a passkey: "+
-			"magrathea admin auth step-up-critical webauthn (question 133)"))
-	}
-	if w := m.data.who; w.GetRecommendEachChange() && slices.ContainsFunc(w.GetRoles(), func(r string) bool {
-		return r == "owner" || r == "admin"
-	}) {
-		out = append(out, "", stWarn.Render("Two or more owners and admins: the recommended setup is a step-up for each change set: "+
-			"magrathea admin auth step-up-each-change on (S-03)"))
-	}
-	out = append(out, "", stHeader.Render("Nebula"))
+	out = append(out, "")
 	if !st.GetNebulaRunning() {
-		return append(out, stErr.Render("  not reachable: "+st.GetNebulaError()))
+		out = append(out, section("NEBULA", stErr.Render("✗ not reachable: "+st.GetNebulaError())))
+	} else {
+		summary := "running, " + plural(len(st.GetTunnels()), "tunnel", "tunnels")
+		if len(st.GetTunnels()) > 0 {
+			direct, relay, none := admin.PathCounts(st.GetTunnels())
+			for _, c := range []struct {
+				n    int
+				text string
+			}{{direct, "direct"}, {relay, "via a relay"}, {none, "no path yet"}} {
+				if c.n > 0 {
+					summary += fmt.Sprintf(" · %d %s", c.n, c.text)
+				}
+			}
+		}
+		out = append(out, section("NEBULA", stOK.Render("●")+" "+summary))
 	}
-	out = append(out, fmt.Sprintf("  running, %s", plural(len(st.GetTunnels()), "tunnel", "tunnels")))
-	if len(st.GetTunnels()) > 0 {
+	if st.GetNebulaRunning() && len(st.GetTunnels()) > 0 {
 		var rows []row
 		for _, t := range st.GetTunnels() {
 			name := t.GetName()
@@ -203,17 +213,59 @@ func (m *model) deviceView() []string {
 				under = "-"
 			}
 			path := admin.PathText(t) // plan 34: direct or through a relay
-			if path == "" {
+			var pst *lipgloss.Style
+			switch t.GetPath() {
+			case "direct":
+				path, pst = "━━ "+path, &stOK
+			case "relay":
+				path, pst = "╌╌ "+path, &stWarn
+			case "none":
+				path, pst = "·· "+path, &stDim
+			default:
 				path = "-"
 			}
-			rows = append(rows, row{cells: []string{name, strings.Join(t.GetOverlayAddresses(), " "), under, path}})
+			rows = append(rows, row{cells: []string{name, strings.Join(t.GetOverlayAddresses(), " "), under, path},
+				styles: []*lipgloss.Style{nil, nil, nil, pst}})
 		}
 		slices.SortFunc(rows, func(a, b row) int { return strings.Compare(a.cells[0], b.cells[0]) })
-		for _, l := range m.plainTable([]string{"PEER", "OVERLAY", "UNDERLAY", "PATH"}, rows) {
+		out = append(out, "")
+		for _, l := range tableLines([]string{"PEER", "OVERLAY", "UNDERLAY", "PATH"}, rows, -1, 0, len(rows)) {
+			out = append(out, "  "+l)
+		}
+		if direct, relay, none := admin.PathCounts(st.GetTunnels()); direct+relay+none > 0 {
+			out = append(out, "", stDim.Render("  ━━ direct   ╌╌ through a relay   ·· no path yet"))
+		}
+	}
+	// The recommendations are in one box at the end, not between the sections.
+	var recs []string
+	if w := m.data.who; w.GetRecommendPasskeyStepUp() && isAdmin(w.GetRoles()) {
+		recs = append(recs, "Each owner and admin has a passkey: critical changes can need a step-up with a passkey: "+
+			"magrathea admin auth step-up-critical webauthn (question 133)")
+	}
+	if w := m.data.who; w.GetRecommendEachChange() && isAdmin(w.GetRoles()) {
+		recs = append(recs, "Two or more owners and admins: the recommended setup is a step-up for each change set: "+
+			"magrathea admin auth step-up-each-change on (S-03)")
+	}
+	if len(recs) > 0 {
+		var lines []string
+		for i, r := range recs {
+			if i > 0 {
+				lines = append(lines, "")
+			}
+			for _, l := range wrap(r, max(m.w-8, 20)) {
+				lines = append(lines, stWarn.Render(l))
+			}
+		}
+		out = append(out, "")
+		for _, l := range box("Recommendation", lines, m.w-4) {
 			out = append(out, "  "+l)
 		}
 	}
 	return out
+}
+
+func isAdmin(roles []string) bool {
+	return slices.ContainsFunc(roles, func(r string) bool { return r == "owner" || r == "admin" })
 }
 
 func (m *model) policyView() []string {
@@ -233,19 +285,19 @@ func (m *model) featuresView() []string {
 	if f == nil {
 		return []string{stDim.Render("loading …")}
 	}
-	out := []string{stTitle.Render("Versions"), "  " + admin.VersionsText("server nodes", f.GetNodeVersions()),
+	out := []string{section("VERSIONS"), "  " + admin.VersionsText("server nodes", f.GetNodeVersions()),
 		"  " + admin.VersionsText("agents", f.GetAgentVersions()), "",
-		stTitle.Render("Node features after the base of release 0.15.0"),
+		section("NODE FEATURES", stDim.Render("after the base of release 0.15.0")),
 		stDim.Render("  A feature opens when all active server nodes report it; then it stays open (the ratchet).")}
 	for _, n := range f.GetNodeFeatures() {
 		if n.GetEnabled() {
-			out = append(out, "  enabled  "+n.GetName())
+			out = append(out, "  "+stOK.Render("enabled")+"  "+n.GetName())
 		} else {
 			out = append(out, stWarn.Render("  waits    "+n.GetName()+" (lacking: "+strings.Join(n.GetLackingNodes(), ", ")+")"))
 		}
 	}
-	out = append(out, "", stTitle.Render(fmt.Sprintf("Device features (quota %d %% of %d active devices)",
-		f.GetQuotaPercent(), f.GetActiveDevices())))
+	out = append(out, "", section("DEVICE FEATURES", stDim.Render(fmt.Sprintf("quota %d %% of %d active devices",
+		f.GetQuotaPercent(), f.GetActiveDevices()))))
 	if len(f.GetDeviceFeatures()) == 0 {
 		out = append(out, "  none in this release")
 	}
@@ -268,7 +320,7 @@ func (m *model) columns() []string {
 	case tabAudit:
 		return []string{"TIME", "ACTION", "ACTOR", "TARGET"}
 	case tabChanges:
-		return []string{"ID", "RISK", "AUTHOR", "ORIGIN", "OPERATIONS", "EXPIRES", ""}
+		return []string{"ID", "RISK", "AUTHOR", "ORIGIN", "OPS", "EXPIRES", "STATE"}
 	}
 	return nil
 }
@@ -290,23 +342,30 @@ func (m *model) rows() []row {
 			if d.GetServerNode() {
 				state += ", server node" // plan 26
 			}
-			r := row{item: d, cells: []string{d.GetName(), state, d.GetIp4(), dash(d.GetVerificationCode()),
-				d.GetOwner(), dash(strings.Join(d.GetGroups(), ",")), dash(admin.PresenceText(d, now))}, details: protoDetails(d)}
-			switch d.GetState() {
-			case apiv1.DeviceState_DEVICE_STATE_PENDING, apiv1.DeviceState_DEVICE_STATE_QUARANTINED:
-				r.style = &stWarn
+			seen := admin.PresenceText(d, now)
+			var seenSt, codeSt *lipgloss.Style
+			if len(d.GetSeenVia()) > 0 {
+				seenSt = &stOK
 			}
+			if d.GetVerificationCode() != "" {
+				codeSt = &stBadge
+			}
+			r := row{item: d, cells: []string{d.GetName(), state, d.GetIp4(), dash(d.GetVerificationCode()),
+				d.GetOwner(), dash(strings.Join(d.GetGroups(), ",")), dash(seen)},
+				styles:  []*lipgloss.Style{nil, stateStyle(state), nil, codeSt, nil, nil, seenSt},
+				details: protoDetails(d), preview: m.devicePreview(d)}
 			rows = append(rows, r)
 		}
 	case tabUsers:
 		for _, u := range m.data.users {
 			rows = append(rows, row{item: u, cells: []string{u.GetLogin(), u.GetState(), dash(strings.Join(u.GetRoles(), ",")),
-				u.GetDisplayName()}, details: protoDetails(u)})
+				u.GetDisplayName()}, styles: []*lipgloss.Style{nil, stateStyle(u.GetState())},
+				details: protoDetails(u), preview: userPreview(u)})
 		}
 	case tabGroups:
 		for _, g := range m.data.groups {
 			rows = append(rows, row{item: g, cells: []string{g.GetName(), fmt.Sprint(g.GetMemberCount()), g.GetDescription()},
-				details: protoDetails(g)})
+				details: protoDetails(g), preview: groupPreview(g)})
 		}
 	case tabCerts:
 		devs := slices.Clone(m.data.devices)
@@ -323,15 +382,17 @@ func (m *model) rows() []row {
 					style = &stWarn
 				}
 			}
-			rows = append(rows, row{cells: []string{d.GetName(), stateName(d.GetState()), until, rest},
-				details: protoDetails(d), style: style})
+			state := stateName(d.GetState())
+			rows = append(rows, row{cells: []string{d.GetName(), state, until, rest},
+				styles:  []*lipgloss.Style{nil, stateStyle(state), nil, style},
+				details: protoDetails(d), preview: m.devicePreview(d)})
 		}
 	case tabAudit:
 		events := slices.Clone(m.data.audit)
 		slices.SortStableFunc(events, func(a, b *apiv1.AuditEvent) int { return int(b.GetTimeMs() - a.GetTimeMs()) })
 		for _, e := range events {
 			r := row{cells: []string{time.UnixMilli(e.GetTimeMs()).Local().Format(time.DateTime), e.GetAction(),
-				e.GetActor(), e.GetTarget()}, details: protoDetails(e)}
+				e.GetActor(), e.GetTarget()}, details: protoDetails(e), preview: m.auditPreview(e)}
 			if strings.HasPrefix(e.GetAction(), "alert.") {
 				r.style = &stErr
 			}
@@ -340,17 +401,23 @@ func (m *model) rows() []row {
 	case tabChanges:
 		me := m.data.who.GetUserId()
 		for _, d := range m.decoded() {
-			mark := ""
-			if d.WaitsFor(me) {
-				mark = "waits for you"
+			mark, markSt := "you decided", &stDim
+			switch {
+			case d.WaitsFor(me):
+				mark, markSt = "waits for you", &stBadge
+			case d.CS.GetAuthorUserId() == me:
+				mark = "your proposal"
 			}
 			risk := admin.RiskName(d.GetEffects())
-			r := row{item: d, cells: []string{d.CS.GetId(), risk, m.loginOf(d.CS.GetAuthorUserId()), dash(d.CS.GetOrigin()),
-				fmt.Sprint(len(d.CS.GetOperations())),
-				short(time.UnixMilli(d.CS.GetExpiresMs()).Sub(now)), mark}, details: changeDetails(d, m.loginOf)}
+			var riskSt *lipgloss.Style
 			if st, ok := riskStyle[risk]; ok {
-				r.style = &st
+				riskSt = &st
 			}
+			r := row{item: d, cells: []string{d.CS.GetId(), riskText(risk), m.loginOf(d.CS.GetAuthorUserId()),
+				dash(d.CS.GetOrigin()), fmt.Sprint(len(d.CS.GetOperations())),
+				short(time.UnixMilli(d.CS.GetExpiresMs()).Sub(now)), mark},
+				styles:  []*lipgloss.Style{nil, riskSt, nil, nil, nil, nil, markSt},
+				details: m.changeDetails(d), preview: m.changePreview(d)}
 			rows = append(rows, r)
 		}
 	}
@@ -366,6 +433,152 @@ func (m *model) rows() []row {
 		})
 	}
 	return rows
+}
+
+// devicePreview shows the most important fields of a device (or a server node), the verification code of a pending
+// device, and the keys of the actions.
+func (m *model) devicePreview(d *apiv1.Device) func() []string {
+	return func() []string {
+		now := m.o.Now()
+		state := stateName(d.GetState())
+		if d.GetServerNode() {
+			state += " · server node"
+		}
+		if d.GetCustomSettings() {
+			state += " · custom settings"
+		}
+		if ms := d.GetUnmanagedLifetimeMs(); ms > 0 {
+			state += " · unmanaged (no agent; certificates for " + short(time.Duration(ms)*time.Millisecond) + ")"
+		}
+		if ms := d.GetRestrictedUntilMs(); ms > 0 {
+			state += " · auto-restricted until " + time.UnixMilli(ms).Local().Format(time.DateTime) + " (a: promote)"
+		}
+		if d.GetOidcUnconfirmed() {
+			state += " · OIDC device, not confirmed: the roles of its user have no effect"
+		}
+		out := []string{field("State", state)}
+		if d.GetOwner() != "" {
+			out = append(out, field("Owner", d.GetOwner()))
+		}
+		addr := strings.TrimSpace(d.GetIp4() + "  " + d.GetIp6())
+		if addr != "" {
+			out = append(out, field("Address", addr))
+		}
+		groups := dash(strings.Join(d.GetGroups(), ", "))
+		if len(d.GetDeviceGroups()) > 0 {
+			groups += " (of the device itself: " + strings.Join(d.GetDeviceGroups(), ", ") + ")"
+		}
+		out = append(out, field("Groups", groups))
+		if v := d.GetAgentVersion(); v != "" {
+			out = append(out, field("Agent", v))
+		}
+		seen := admin.PresenceText(d, now)
+		if seen == "" {
+			seen = "not seen"
+		}
+		out = append(out, field("Seen", seen))
+		if ms := d.GetOperationalNotAfterMs(); ms > 0 {
+			t := time.UnixMilli(ms)
+			out = append(out, field("Cert", "valid until "+t.Local().Format(time.DateTime)+" ("+short(t.Sub(now))+")"))
+		}
+		var keys []chip
+		switch st := d.GetState(); {
+		case d.GetServerNode():
+			keys = []chip{{"m", "groups"}, {"o", "strict outbound"}}
+		case st == apiv1.DeviceState_DEVICE_STATE_PENDING || st == apiv1.DeviceState_DEVICE_STATE_QUARANTINED:
+			if c := d.GetVerificationCode(); c != "" {
+				out = append(out, "", "Compare the verification code with the code on the device:   "+
+					stBadge.Render(textsafe.Clean(c)))
+				for _, l := range wrap("Ask the owner for the code on the screen (magrathea status). Approve only when the "+
+					"two codes are equal.", max(m.w-8, 20)) {
+					out = append(out, stDim.Render(l))
+				}
+			}
+			keys = []chip{{"a", "approve (review, then step-up)"}, {"x", "reject (revokes; no rollback)"}}
+		case st != apiv1.DeviceState_DEVICE_STATE_REVOKED:
+			keys = []chip{{"R", "revoke"}, {"n", "rename"}}
+		}
+		if m.active == tabDevices && len(keys) > 0 {
+			out = append(out, "", chipText(keys))
+		}
+		return out
+	}
+}
+
+func userPreview(u *apiv1.User) func() []string {
+	return func() []string {
+		out := []string{field("Login", u.GetLogin()), field("Name", dash(u.GetDisplayName())),
+			field("State", u.GetState()), field("Roles", dash(strings.Join(u.GetRoles(), ", ")))}
+		if u.GetIdp() != "" {
+			idp := u.GetIdp() + " (" + u.GetIdpKey() + ")"
+			if u.GetIdpLapse() != "" {
+				idp += " · lapse: " + u.GetIdpLapse()
+			}
+			out = append(out, field("IdP", idp))
+		}
+		return append(out, "", chipText([]chip{{"d", "disable"}, {"e", "enable"}, {"R", "remove"}}))
+	}
+}
+
+func groupPreview(g *apiv1.Group) func() []string {
+	return func() []string {
+		out := []string{field("Name", g.GetName()), field("About", dash(g.GetDescription())),
+			field("Users", dash(strings.Join(g.GetUsers(), ", "))), field("Devices", dash(strings.Join(g.GetDevices(), ", ")))}
+		if len(g.GetNodes()) > 0 {
+			out = append(out, field("Nodes", strings.Join(g.GetNodes(), ", ")))
+		}
+		if g.GetIdp() != "" {
+			idp := g.GetIdp() + " = " + g.GetIdpValue()
+			if g.GetIdpApprove() {
+				idp += " · each membership is a proposal"
+			}
+			out = append(out, field("IdP", idp))
+		}
+		return append(out, "", chipText([]chip{{"u", "users"}}))
+	}
+}
+
+func (m *model) auditPreview(e *apiv1.AuditEvent) func() []string {
+	return func() []string {
+		out := []string{field("Time", time.UnixMilli(e.GetTimeMs()).Local().Format(time.DateTime)),
+			field("Action", e.GetAction()), field("Actor", e.GetActor()), field("Target", dash(e.GetTarget())),
+			field("Node", dash(e.GetNodeId()))}
+		if d := e.GetDetailsJson(); d != "" {
+			for i, l := range wrap(textsafe.Clean(d), max(m.w-20, 20)) {
+				label := ""
+				if i == 0 {
+					label = "Details"
+				}
+				out = append(out, field(label, l))
+			}
+		}
+		return out
+	}
+}
+
+// changePreview is the short review of a proposal: the risk, the effects, the new configuration, the warnings and the
+// approvals. Enter shows the full review.
+func (m *model) changePreview(d *admin.Decoded) func() []string {
+	return func() []string {
+		out := append(riskLines(d.GetEffects(), m.w-8), "")
+		out = append(out, effectSections(d.GetEffects(), m.w-10)...)
+		return append(out, "", section("APPROVALS", approvalsShort(d, m.loginOf)))
+	}
+}
+
+// changeDetails is the full review of a proposal (as `change show`): the effects, the operations and the approvals.
+func (m *model) changeDetails(d *admin.Decoded) func() []string {
+	return func() []string {
+		out := []string{stTitle.Render("Change set " + d.CS.GetId())}
+		out = append(out, riskLines(d.GetEffects(), m.w-2)...)
+		out = append(out, changeMeta(d, m.loginOf, m.o.Now())...)
+		out = append(out, stDim.Render(strings.Repeat("─", max(m.w-2, 10))))
+		out = append(out, effectSections(d.GetEffects(), m.w-4)...)
+		out = append(out, "")
+		out = append(out, operationLines(d, m.w-4)...)
+		out = append(out, "")
+		return append(out, approvalLines(d, m.loginOf)...)
+	}
 }
 
 // cmpNotAfter sorts the earliest end first; devices without a certificate last.
@@ -397,66 +610,55 @@ func protoDetails(msg proto.Message) func() []string {
 		if err != nil {
 			return []string{err.Error()}
 		}
-		return strings.Split(textsafe.Clean(string(b)), "\n")
+		// Clean each line: Clean escapes a line break too (the details were one line before 0.26).
+		lines := strings.Split(string(b), "\n")
+		for i, l := range lines {
+			lines[i] = textsafe.Clean(l)
+		}
+		return lines
 	}
 }
 
-// changeDetails is the review of a proposal: the effects, the operations and the approvals (as `change show`).
-func changeDetails(d *admin.Decoded, login func(string) string) func() []string {
-	return func() []string {
-		out := []string{stHeader.Render("Change set " + d.CS.GetId()),
-			fmt.Sprintf("  author %s, base revision %d, expires %s", login(d.CS.GetAuthorUserId()), d.CS.GetBaseRevision(),
-				time.UnixMilli(d.CS.GetExpiresMs()).Local().Format(time.DateTime)),
-			""}
-		if o := d.CS.GetOrigin(); o != "" {
-			out = append(out[:2], append([]string{stWarn.Render(fmt.Sprintf("  from %q (set by the client, not verified)", o))}, out[2:]...)...)
-		}
-		for i, l := range admin.ReviewLines(d.GetEffects()) {
-			if i == 0 {
-				l = riskStyle[admin.RiskName(d.GetEffects())].Render(l)
+// listView is a list with the preview box of the selected row below it. The box gets the lines that the list does
+// not need, and at most so many that 5 rows of the list stay visible; a small terminal shows no box.
+func (m *model) listView(header []string, rows []row) []string {
+	h := m.bodyHeight()
+	c := min(m.cursor[m.active], len(rows)-1)
+	var pv []string
+	if c >= 0 && rows[c].preview != nil {
+		lines := rows[c].preview()
+		room := h - min(len(rows)+1, 6) - 3 // the table, a blank line and the frame
+		if room >= 3 {
+			if len(lines) > room {
+				lines = append(lines[:room-1], stDim.Render("… enter: more"))
 			}
-			out = append(out, l)
+			hint := "details (enter: all fields)"
+			if m.active == tabChanges {
+				hint = "preview (enter: the full review)"
+			}
+			pv = []string{""}
+			for _, l := range box(rows[c].cells[0]+" · "+hint, lines, m.w-4) {
+				pv = append(pv, "  "+l)
+			}
 		}
-		out = append(out, "", stHeader.Render("Operations"))
-		for _, op := range d.CS.GetOperations() {
-			b, _ := protojson.Marshal(op)
-			out = append(out, "  "+string(b))
-		}
-		out = append(out, "", stHeader.Render("Approvals"))
-		for _, ap := range d.Approvals {
-			out = append(out, fmt.Sprintf("  %s %s at %s", login(ap.GetUserId()),
-				strings.ToLower(strings.TrimPrefix(ap.GetDecision().String(), "DECISION_")),
-				time.UnixMilli(ap.GetTimeMs()).Local().Format(time.DateTime)))
-		}
-		return out
 	}
+	return append(m.table(header, rows, h-len(pv)), pv...)
 }
 
-// table renders a list with a header and the cursor; it scrolls so that the cursor is visible.
-func (m *model) table(header []string, rows []row) []string {
-	lines := m.plainTable(header, rows)
-	h := m.bodyHeight() - 1
+// table renders a list with a header and the cursor in h lines; it scrolls so that the cursor is visible.
+func (m *model) table(header []string, rows []row, h int) []string {
+	n := max(h-1, 1)
 	c := m.cursor[m.active]
 	off := 0
-	if c >= h {
-		off = c - h + 1
+	if c >= n {
+		off = c - n + 1
 	}
-	out := []string{stHeader.Render("  " + lines[0])}
-	for i := off; i < len(rows) && i-off < h; i++ {
-		l := "  " + lines[i+1]
-		switch {
-		case i == c:
-			l = stCursor.Render("› " + lines[i+1])
-		case rows[i].style != nil:
-			l = rows[i].style.Render(l)
-		}
-		out = append(out, l)
-	}
-	return out
+	return tableLines(header, rows, c, off, n)
 }
 
-// plainTable aligns the cells in columns (without styles).
-func (m *model) plainTable(header []string, rows []row) []string {
+// tableLines is the one table style of the TUI: a dim header row, a cursor row with "›" and a background, and the
+// styles of the cells. It aligns the cells in columns (at most 40 characters each) and shows n rows from off.
+func tableLines(header []string, rows []row, cursor, off, n int) []string {
 	width := make([]int, len(header))
 	for i, h := range header {
 		width[i] = lipgloss.Width(h)
@@ -466,22 +668,43 @@ func (m *model) plainTable(header []string, rows []row) []string {
 			width[i] = max(width[i], min(lipgloss.Width(c), 40))
 		}
 	}
-	format := func(cells []string) string {
+	format := func(prefix string, cells []string, styles []*lipgloss.Style, base *lipgloss.Style, fill bool) string {
+		render := func(s string, st *lipgloss.Style) string {
+			if st == nil {
+				return s
+			}
+			return st.Render(s)
+		}
 		var b strings.Builder
+		b.WriteString(render(prefix, base))
 		for i, c := range cells {
 			if lipgloss.Width(c) > 40 {
 				c = string([]rune(c)[:39]) + "…"
 			}
-			b.WriteString(c)
-			if i < len(cells)-1 {
-				b.WriteString(strings.Repeat(" ", width[i]-lipgloss.Width(c)+2))
+			st := base
+			if i < len(styles) && styles[i] != nil {
+				s := *styles[i]
+				if base != nil {
+					s = s.Inherit(*base)
+				}
+				st = &s
+			}
+			b.WriteString(render(c, st))
+			if i < len(cells)-1 || fill {
+				sp := max(width[i]-lipgloss.Width(c)+2, 0)
+				b.WriteString(render(strings.Repeat(" ", sp), base))
 			}
 		}
-		return strings.TrimRight(b.String(), " ")
+		return b.String()
 	}
-	out := []string{format(header)}
-	for _, r := range rows {
-		out = append(out, format(r.cells))
+	out := []string{format("  ", header, nil, &stDim, false)}
+	for i := off; i < len(rows) && i-off < n; i++ {
+		r := rows[i]
+		if i == cursor {
+			out = append(out, format("› ", r.cells, r.styles, &stCursor, true))
+			continue
+		}
+		out = append(out, format("  ", r.cells, r.styles, r.style, false))
 	}
 	return out
 }
