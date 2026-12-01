@@ -89,7 +89,8 @@ Read these facts before you decide:
   lets the signer of a node issue only what a majority of the voters signed, and numbers its issue log, so that the
   cluster finds a certificate that is not in the log (refer to
   [Server nodes](doc/admin/server-nodes.md#entitlements-one-compromised-node-can-not-mint-certificates-release-018)).
-  An attacker with root on a node still has the key of its CA.
+  An attacker with root on a node still has the key of its CA. Report a vulnerability by email, not in a public
+  issue: refer to [SECURITY.md](SECURITY.md).
 - **Nebula.** Magrathea embeds Nebula 1.12 with one patch (a firewall reload that removes a rule must also stop
   the running flows of that rule; refer to [`third_party/`](third_party/README.md)). The patch is not reported to
   the Nebula project yet.

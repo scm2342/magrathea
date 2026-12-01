@@ -468,7 +468,7 @@ points of M-7 (with the user), the pinned vulnerability database of L-6 (accepte
 - [x] S-06 (more, question 230): no compatibility between 0.23.0 and 0.23.1 on the relay. A 0.23.1 node refuses a
   relay request with the clear token. `doc/admin/edge.md` gives the order of the update: the edge first, then the
   nodes; SCIM waits between the two steps. Done: HTTP 502 for a request with the clear token.
-- [ ] S-22 (M-7, L-7; questions 232 and 233): `SECURITY.md` (reports to `magrathea@sven.cc` by email, not in a public
+- [x] S-22 (M-7, L-7; questions 232 and 233): `SECURITY.md` (reports to `magrathea@sven.cc` by email, not in a public
   issue; the supported version is the last release; no promise of a response time), with a link in the README.
   `release sign` also makes the image tarball of the edge, adds it to `SHA256SUMS` and signs it;
   `release/README.md` and `doc/admin/edge.md` describe the verification.

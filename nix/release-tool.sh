@@ -11,8 +11,8 @@ usage:
   release apk-key <keystore>
       make the APK signing key (EC P-256, alias magrathea) in a new keystore; keep it offline, as the minisign key
   release sign <minisign secret key> <APK keystore> [tag, default v<VERSION>]
-      build the release of the tag (Linux tarballs and the Android APK), sign the APK with the APK key, sign all
-      files with minisign (one password prompt), and verify all: dist/<tag>/
+      build the release of the tag (Linux tarballs, the image of the edge and the Android APK), sign the APK with
+      the APK key, sign all files with minisign (one password prompt), and verify all: dist/<tag>/
 EOF
   exit 2
 }
@@ -75,6 +75,8 @@ cmd_sign() {
   echo "release: build $tag from the tree of the tag (not the working tree)"
   rel=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#release")
   apk=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#android-release")
+  # The image of the edge (question 232, from release 0.23.1): signed as the other files.
+  img=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#edge-image")
   bt="$(nix build --no-link --print-out-paths "$PRJ_ROOT#android-sdk")/libexec/android-sdk/build-tools/37.0.0"
 
   out="dist/$tag"
@@ -86,9 +88,12 @@ cmd_sign() {
   rm -f "$out/magrathea-$v.apk.idsig"
   "$bt/apksigner" verify --print-certs "$out/magrathea-$v.apk" | grep -E 'SHA-256|DN'
   (cd "$out" && sha256sum "magrathea-$v.apk" >>SHA256SUMS)
+  cp "$img" "$out/magrathea-edge-image-$v.tar.gz" && chmod u+w "$out/magrathea-edge-image-$v.tar.gz"
+  (cd "$out" && sha256sum "magrathea-edge-image-$v.tar.gz" >>SHA256SUMS)
 
   echo "release: sign all files with minisign (the password of the minisign key)"
   minisign -S -s "$key" -m "$out"/*.tar.gz "$out"/*.cdx.json "$out/magrathea-$v.apk" "$out/SHA256SUMS"
+  # (*.tar.gz includes the image of the edge)
 
   echo "release: verify"
   for f in "$out"/*.tar.gz "$out"/*.cdx.json "$out/magrathea-$v.apk" "$out/SHA256SUMS"; do

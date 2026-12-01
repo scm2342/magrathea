@@ -107,8 +107,14 @@ binary when no device or server node is on the host); `-purge` also removes the 
 configuration file stays. The VM test `plain-systemd` tests `install -edge` and `uninstall -edge -purge`.
 
 Kubernetes: the Helm chart `contrib/helm/magrathea-edge` (in the source and in the release tarballs). There is no
-public image: build it with `nix build .#edge-image`, load it (`docker load < result`), and push it to your
-registry. The chart runs one replica (the edge keeps the waiting requests in memory: a second replica loses
+public registry. From release 0.23.1, the release has the image, signed with the release key (question 232):
+
+```sh
+minisign -Vm magrathea-edge-image-0.23.1.tar.gz -p minisign.pub   # the key: release/minisign.pub
+docker load < magrathea-edge-image-0.23.1.tar.gz                  # then push it to your registry
+```
+
+Or build it from the source with `nix build .#edge-image` and load it (`docker load < result`). The chart runs one replica (the edge keeps the waiting requests in memory: a second replica loses
 requests), in the mode `proxy` on port 8080, behind your Ingress:
 
 ```sh

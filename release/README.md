@@ -1,8 +1,9 @@
 # Release key
 
 `minisign.pub` is the public key of the release signatures (question 72). The owner makes the key pair offline
-with `minisign -G` and a passphrase, keeps the secret key offline, and commits only `minisign.pub`. The agent
-binary contains this public key for the self-update (question 18).
+with `minisign -G` and a passphrase, keeps the secret key offline, and commits only `minisign.pub`. A self-update
+of the agent with this key (question 18) is not built: the binaries do not contain the key, and an update is a
+manual step of the admin (verify the signature first).
 
 Release procedure (Phase 1, questions 71 and 73; no upload before the move to GitHub):
 
@@ -22,17 +23,19 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
 3. `release sign <minisign secret key> <APK keystore> [tag]` (default `v<VERSION>`):
    - It checks first: the two key files (a swapped or wrong file stops with a message, before a build or a
      password prompt), the tag, `VERSION` of the tag, and `release/minisign.pub` of the tag.
-   - It builds the Linux tarballs and the release APK from the tree of the tag (not the working tree).
+   - It builds the Linux tarballs, the image of the edge (from release 0.23.1, question 232) and the release APK
+     from the tree of the tag (not the working tree).
    - It signs the APK with the APK key (the password of the keystore), and adds it to `SHA256SUMS`.
    - It signs all files with minisign in one call (one password prompt; the default trusted comment has the time
      and the file name), and verifies each signature with `minisign.pub` of the tag and all checksums.
-   - The result is in `dist/<tag>/`: the tarballs, `magrathea-<VERSION>.apk`, `SHA256SUMS`, and a `.minisig` for
-     each file.
+   - It adds the image of the edge as `magrathea-edge-image-<VERSION>.tar.gz` to `SHA256SUMS`.
+   - The result is in `dist/<tag>/`: the tarballs, the image of the edge, `magrathea-<VERSION>.apk`, `SHA256SUMS`,
+     and a `.minisig` for each file.
 4. Push `main` and the tag. Set `VERSION` to the next version on `main` (the next minor version: `main` gets new
    functions).
-5. Optional, from release 0.22: the image of the edge for the Helm chart (`doc/admin/edge.md`). It is not signed
-   and not in `dist/`: build it from the tag (`nix build .#edge-image` in a checkout of the tag), then
-   `docker load < result` and push it to the registry of the organization.
+5. The image of the edge for the Helm chart (`doc/admin/edge.md`): from release 0.23.1 it is in `dist/<tag>/`,
+   signed. Verify it (`minisign -Vm magrathea-edge-image-<VERSION>.tar.gz -p minisign.pub`), then
+   `docker load < magrathea-edge-image-<VERSION>.tar.gz` and push it to the registry of the organization.
 
 Patch releases (for example, fixes from the exit test of a phase): make the branch `release-<major>.<minor>` from
 the last tag of that version when the first fix is necessary (`git switch -c release-0.1 v0.1.1`). Each fix goes
