@@ -38,7 +38,7 @@ tasks). Refer to [the admin guide](admin/README.md).
 | [AI tools (MCP)](admin/mcp.md) | `magrathea mcp`: an AI tool reads the network and proposes changes. |
 | [The debug mode](admin/debug.md) | A debugger reads the state and the logs of a device, with the consent of its user. |
 | [From a plain Nebula network](admin/migration.md) | Move a network that you made by hand with Nebula to Magrathea. |
-| [The edge](admin/edge.md) | The public component of an organization (release 0.22, in development). |
+| [The edge](admin/edge.md) | The public component of an organization (release 0.22): discovery, access requests, OIDC through the edge, SCIM. |
 
 ## Guide for users
 

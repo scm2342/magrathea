@@ -89,8 +89,9 @@ into a policy line:
   network keeps its local route (from release 0.15).
 - A full tunnel (`0.0.0.0/0` through a host): an exit node (refer to [Routing](routing.md#exit-nodes)): `magrathea
   admin exit put`, `magrathea admin exit offer` and a policy line `allow from group:remote to exit:home any`. One
-  host can be a gateway and an exit node at the same time (VM test `gateway-exit`). With an exit node in use, the
-  devices send all names to `dns.servers` (refer to [Routing](routing.md#exit-nodes)).
+  host can be a gateway and an exit node at the same time (VM test `gateway-exit`). With an exit node in use and
+  the setting `dns.servers`, the devices send all names to these servers (refer to
+  [Routing](routing.md#exit-nodes)).
 - The lighthouse DNS (`lighthouse.serve_dns`): the overlay DNS of Magrathea has a name for each host in the zone
   of the network (refer to [Overlay DNS](dns.md)); add your own names with `magrathea admin dns record add`.
 

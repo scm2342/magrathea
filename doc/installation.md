@@ -27,9 +27,9 @@ the installation, refer to [Getting started](getting-started.md) or [Server node
 | **`magrathea up`** | one user on a laptop, a test; no installation, no systemd | no | `sudo magrathea up` |
 
 All three run the same two processes: Nebula and the Magrathea process (refer to [Concepts](concepts.md)). No
-process runs as root: Nebula has only `CAP_NET_ADMIN`, the agent has only `CAP_NET_BIND_SERVICE` (the overlay DNS on
-port 53), and the node has no privileges. Use one way for each host. `magrathea up` refuses to start when the systemd
-units run.
+process runs as root: Nebula has only `CAP_NET_ADMIN`, the agent and the node have only `CAP_NET_BIND_SERVICE` (the
+overlay DNS on port 53), and the signer of a node has no privileges. Use one way for each host. `magrathea up`
+refuses to start when the systemd units run.
 
 ## Get the release
 
@@ -39,8 +39,8 @@ before you use the binary:
 ```sh
 minisign -Vm SHA256SUMS -P RWTKfJh+BtQAflNta1hU8IbuOMJnuGvONiFbWCAJ+yUZm9lJAkMUpGHu
 sha256sum -c --ignore-missing SHA256SUMS
-tar xzf magrathea-0.1.0-linux-amd64.tar.gz
-cd magrathea-0.1.0-linux-amd64
+tar xzf magrathea-0.25.0-linux-amd64.tar.gz
+cd magrathea-0.25.0-linux-amd64
 ```
 
 - `minisign -Vm …` checks that the release key signed the list of checksums. The public key is also in
@@ -98,7 +98,7 @@ sudo usermod -a -G magrathea-users alice
 
 ```nix
 {
-  inputs.magrathea.url = "git+https://<repository URL>?ref=refs/tags/v0.1.0";
+  inputs.magrathea.url = "git+https://<repository URL>?ref=refs/tags/v0.25.0";
 
   outputs = { nixpkgs, magrathea, ... }: {
     nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {

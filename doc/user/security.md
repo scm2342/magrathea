@@ -1,7 +1,7 @@
 # Security and privacy for users
 
 This page tells you what Magrathea protects on your device, what the admins of a network can see, and what they can
-not see. It is true from release 0.20.
+not see. It is true from release 0.25.
 
 ## The join: compare the fingerprint
 

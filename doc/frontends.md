@@ -72,7 +72,9 @@ It has the views and the actions of the TUI:
   the TUI). A change that needs a step-up asks for the password and the TOTP code on the review page.
 - With the role `owner`, `admin`, `approver` or `viewer` and a session: the pages **Devices** (approve or reject a
   pending device with its verification code, revoke, rename; from release 0.16.1 also suspend, activate and the
-  groups of a device; the groups and the strict outbound rules of a server node), **Users** (disable, enable, remove),
+  groups of a device; the groups and the strict outbound rules of a server node; from release 0.17 "Promote" of an
+  auto-restricted device; from release 0.22 the access requests; from release 0.24 "Confirm the OIDC device"),
+  **Users** (disable, enable, remove),
   **Groups** (the users of a group; from release 0.16.1 "Add a group"), **Policy**, **Certificates** (the earliest
   end first), **Audit** (24 hours; from release 0.16.1 the retention) and **Changes** (the proposals; from release
   0.16.1 a halted staged rollout and "Continue to all hosts"). Each list has a filter; the actions of a row are
@@ -101,7 +103,8 @@ It has the views and the actions of the TUI:
     (mode, exit nodes, kill switch, the local network, priority), and under "Actions" change or remove, as
     `magrathea admin exit` (refer to [Routing](admin/routing.md#exit-nodes)).
   - **Topology** (release 0.25): a drawing of the server nodes, the groups, the gateways and the exit nodes, the hosts
-    of each group, and the path between two hosts (as `magrathea admin topology` and `admin path`; refer to
+    of each group, the path between two hosts (as `magrathea admin topology` and `admin path`), and the live paths
+    with the switch of the reports of the devices (as `admin paths` and `admin paths reports`; refer to
     [Policy](admin/policy.md#the-topology-and-the-path-between-two-hosts-release-025)).
   - **Profiles and tokens**: the profiles; "Add a profile" and, under "Actions", change one (outage budget,
     bootstrap lifetime, mode, groups, key rotation, strict outbound; the fields of the form are all fields, as
@@ -132,10 +135,13 @@ It has the views and the actions of the TUI:
   `host.crt`, `ca.crt` and `nebula.yml` to download; refer to [Unmanaged clients](admin/unmanaged-clients.md)), and
   from release 0.16.1 the backup (the recipients, and "Download a backup": an owner with a step-up) and a new CA of a
   node that waits for the offline root (the CLI command), and from release 0.21 the identity providers (OIDC; refer
-  to [Users](admin/users.md#identity-providers-oidc)). It is
-  only ease of use: the server nodes check each change, as from the CLI. A change that needs the signature of the
-  offline root (for example a new node in a network with an offline root) shows the command of the CLI with `-root-key`;
-  the key file stays offline. Not in the GUI: the commands on a server node itself (`server init`, `prepare-join`,
+  to [Users](admin/users.md#identity-providers-oidc)), with the SCIM token and the mass brake of an IdP (release
+  0.23) and the setting `oidc.role_device` (release 0.24). Advanced also has the mode `auto-restricted` and the
+  pending expiry (section "New devices"), the edge (attach and detach; release 0.22, refer to
+  [The edge](admin/edge.md)), and the versions and the feature gate (release 0.19). It is only ease of use: the
+  server nodes check each change, as from the CLI. A change that needs the signature of the offline root (for
+  example a new node in a network with an offline root) shows the command of the CLI with `-root-key`; the key file
+  stays offline. Not in the GUI: the commands on a server node itself (`server init`, `prepare-join`,
   `join`, `recover`), the offline root key, `node endpoints`, `root set` and `monitor serve`.
 
 Protections: the link that `magrathea gui` prints (and gives to the browser) contains a secret that is valid once

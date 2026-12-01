@@ -125,8 +125,8 @@ magrathea admin idp remove corp          # only without users
 - **The liveness settings** (plan 32 §2.9): `-refresh-interval` (default `1h`), `-browser-max-age` (`720h`, or
   `off`), `-auth-max-age` (`off`), `-unreachable-grace` (`24h`, or `unlimited`), `-unreachable-resume` (`auto` or
   `login`), `-mass-refusal-percent` (`20`) and `-mass-refusal-min` (`5`), `-logout-effect` (`sessions`; the coupling
-  `session` sets `devices`), `-max-idp-groups` (`16`). `idp show` prints them. In this step of release 0.21, the
-  node records the IdP proof of each login (`magrathea admin user list` shows "last login at the IdP").
+  `session` sets `devices`), `-max-idp-groups` (`16`). `idp show` prints them. The node records the IdP proof of
+  each login (`magrathea admin user list` shows "last login at the IdP").
 - **The refresher** (plan 32 §2.6): one credential node at a time (a lease in the state, 5 minutes; the leader
   first) refreshes the token of each user after the refresh interval, at most 100 users each minute, and reads the
   claims of the new ID token again (a `deny` of the identity rules is a lapse `rules`). The IdP refuses the token
@@ -166,8 +166,8 @@ magrathea admin idp remove corp          # only without users
   only with the entitlement of its token, and an enrollment with OIDC has none. The first login of a user, and a
   lapsed user, need quorum.
 - A user that exists and has the account logs in with `magrathea login -idp`; an admin can also link an account to
-  a user that exists (`admin user idp`). The test with a real Keycloak follows in the VM test of release 0.21; the
-  unit tests use an IdP of the tests.
+  a user that exists (`admin user idp`). The VM test `oidc` tests the enrollment, the lapse and the resume with a
+  real Keycloak; the unit tests use an IdP of the tests.
 
 ## Identity rules
 
@@ -261,8 +261,8 @@ magrathea admin idp scim-token -remove corp
   <displayName>`); then the group gets the members from SCIM at once. Only OIDC users of the IdP are members.
 - The audit log has each change with the actor `scim:<idp>`. The supported part of SCIM: `/Users`, `/Groups` (filters
   `userName`, `externalId`, `displayName` with `eq`; at most 100 results), PATCH (`add`, `replace`, `remove`, in the
-  order of the request from release 0.23.1; also the form of Entra ID without a path), `/ServiceProviderConfig`, `/ResourceTypes`, `/Schemas`. No bulk, no sort, no
-  ETags.
+  order of the request from release 0.23.1; also the form of Entra ID without a path), `/ServiceProviderConfig`,
+  `/ResourceTypes`, `/Schemas`. No bulk, no sort, no ETags.
 - **The mass brake** (question 192): when SCIM deactivates more users in the window than the larger of
   `-scim-mass-percent` (default 10) of the OIDC users of the IdP and `-scim-mass-min` (default 20), in
   `-scim-mass-window` (default 1h; the settings of `admin idp put`), the next deactivations are held: the users stay

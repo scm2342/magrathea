@@ -15,7 +15,7 @@ Example configuration of an MCP client:
 
 - Read tools: `whoami`, `device_status`, `list_devices`, `list_users`, `list_groups`, `get_policy`,
   `list_certificate_expiry`, `list_audit_events`, `list_revisions`, `list_proposals`, `list_dns_records`,
-  `list_server_nodes`, `list_routes`, `list_exit_nodes`, `get_topology` (release 0.25), `list_settings`,
+  `list_server_nodes`, `list_routes`, `list_exit_nodes`, `get_topology` and `get_paths` (release 0.25), `list_settings`,
   `get_features` (the versions and the feature gate, release 0.19), and the telemetry of a server node:
   `get_metrics`, `tail_logs`, `get_traces`.
 - Analyze tools: `explain_reachability` ("can laptop reach db on tcp/22?": the Nebula rules and the policy lines

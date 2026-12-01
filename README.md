@@ -85,7 +85,7 @@ Read these facts before you decide:
   documentation). The Android app is tested in the
   emulator. Other Linux distributions than NixOS, real phones and real security keys are mostly not tested; the
   documentation marks the parts that are not tested. A test on real hardware or with a real IdP gets a row with the
-  device, the date and the tag in [plan 14](plans/14-testing.md#tests-outside-check-release-0231) (from release
+  device, the date and the tag in [plan 14](plans/14-testing.md#tests-outside-check-release-0231-s-07) (from release
   0.23.1; there is no such record for the earlier exit tests on phones).
 - **Security.** The design puts security first (ADR-0002, ADR-0014): the server nodes check the signatures of all
   changes, and no control depends on the client. An internal security review of release 0.11 (not an independent

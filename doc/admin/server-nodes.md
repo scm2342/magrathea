@@ -165,7 +165,8 @@ an offline root: `node recommendation -root-key <file> apply`).
 
 ## Credential nodes
 
-Each voter is a credential node: it gets the credential key from another credential node and can check logins.
+A new voter is a credential node; a non-voter is one only when an admin turns the setting on (below). A credential
+node gets the credential key from another credential node and can check logins.
 A credential node sees the password of each login that it checks (refer to [Users](users.md#authentication-methods)).
 A login needs one reachable credential node; the clients go to the next node when a node can not check logins. To
 change the setting of a node (critical change set):
@@ -451,7 +452,8 @@ magrathea admin features hold device/<name> on            # stop the phases of a
 magrathea admin features enable device/<name>             # at once, without the quota and the grace (critical)
 ```
 
-Release 0.16 has no device feature yet: it has the mechanism, and `features list` shows "none in this release".
+The releases 0.16 to 0.25 have no device feature yet: they have the mechanism, and `features list` shows "none in
+this release".
 
 ## Server nodes as participants
 
