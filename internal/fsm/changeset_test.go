@@ -404,7 +404,7 @@ func TestChangeSetRejections(t *testing.T) {
 		},
 		"approval by stranger key": {
 			edit: func(n *adminNet, b *csBuild) { b.approvers = []party{{n.owner.user, stranger, ""}} },
-			want: "approval 0: signature",
+			want: "approval 0: no active device",
 		},
 		"author device suspended": {
 			setup: func(n *adminNet) { n.exec(`UPDATE devices SET state = 'suspended'`) },
