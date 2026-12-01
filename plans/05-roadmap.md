@@ -351,7 +351,7 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - The read-only admin pages for a login on a device of another owner (bug report of 2026-12-01, part 2).
 - The state filter of the device tables: the revoked devices are hidden by default (question 237).
 - The fix of the Android app of the patch release 0.26.1 (not released).
-- Done (2026-12-01): all parts.
+- Done (2026-12-01): all parts; released v0.27.0 (964d9e8). The upgrade test is from v0.27.0; `VERSION` is 0.28.0.
 
 ## Release 0.28 – The idle limit and the confirmation limit of devices (before Phase 8)
 - A device that did not renew for longer than its idle limit needs a confirmation: a login of its owner on the
