@@ -211,6 +211,7 @@ func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageDat
 		p.Done = dv
 	}
 	d.Page = p
+	s.withBadge(r, d)
 	s.pages.renderStatus(w, r, "review", d, status)
 }
 

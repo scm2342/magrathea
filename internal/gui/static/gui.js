@@ -20,7 +20,7 @@ async function start(el) {
     credentials: "same-origin",
   });
   if (r.ok) {
-    location.replace(base + "device");
+    location.replace(base + "start"); // the start page: the dashboard or "This device"
     return;
   }
   el.textContent = await r.text();
@@ -32,7 +32,7 @@ async function start(el) {
 function refresh(main) {
   const seconds = Number(main.dataset.refresh);
   setInterval(async () => {
-    if (document.hidden || main.contains(document.activeElement) && document.activeElement !== document.body) {
+    if (document.hidden || main.contains(document.activeElement) && document.activeElement !== main) {
       return;
     }
     try {

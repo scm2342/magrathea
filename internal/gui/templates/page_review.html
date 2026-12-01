@@ -17,12 +17,18 @@
 {{end}}
 <p><a href="{{base}}{{.Back}}">Back</a></p>
 {{end}}{{else}}
+<div class="review-grid">
+<div class="effects">
 <article class="review review-{{.Risk}}" aria-label="Review">
 <p class="risk">Review: risk {{.Risk}}</p>
 {{if .Lines}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{end}}
 </article>
 {{if .Note}}<p class="warn">{{.Note}}</p>{{end}}
-<form method="post" action="{{base}}/review/{{.ID}}" class="form decision">
+</div>
+<aside class="decision" aria-labelledby="h-decision">
+<h2 id="h-decision">Your decision</h2>
+<p class="small dim">Read the effects and the warnings first. The server checks the change again.</p>
+<form method="post" action="{{base}}/review/{{.ID}}" class="form">
   {{if .PasskeyApprove}}
   <fieldset class="stepup"><legend>Approval with a passkey</legend>
   <p>This change needs a passkey in the approval (the policy of the network).</p>
@@ -49,6 +55,8 @@
     <button type="submit" name="action" value="cancel" formnovalidate class="secondary">Cancel</button>
   </div>
 </form>
+</aside>
+</div>
 {{end}}
 {{end}}
 {{end}}

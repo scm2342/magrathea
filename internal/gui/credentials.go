@@ -64,6 +64,7 @@ func (s *Server) credentialsView(r *http.Request) (*pageData, *credentialsView) 
 func (s *Server) credentialsPage(w http.ResponseWriter, r *http.Request) {
 	d, v := s.credentialsView(r)
 	d.Page = v
+	s.withBadge(r, d)
 	s.pages.renderStatus(w, r, "credentials", d, http.StatusOK)
 }
 
