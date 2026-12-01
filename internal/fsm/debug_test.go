@@ -135,4 +135,14 @@ func TestDebugMode(t *testing.T) {
 	if rows, _ := DebugSessions(t.Context(), n.db, n.now); len(rows) != 1 || rows[0].Device != "kiosk-1" {
 		t.Fatalf("the session of the kiosk: %+v", rows)
 	}
+
+	// S-01: a device with a user and a profile (question 195: an OIDC device gets the profile of the rules) is a
+	// device of a user: only the user turns on its debug session, also when the profile permits it.
+	if _, err := n.db.Exec(`UPDATE devices SET owner_profile_id = ? WHERE id = ?`, prf.Id, dev); err != nil {
+		t.Fatal(err)
+	}
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDebugSession{DeviceId: dev, UntilMs: n.now + 3600_000,
+		Scopes: []string{"state"}}), nil)), "only the user")
+	// Off is also only by the user.
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDebugSession{DeviceId: dev}), nil)), "only the user")
 }

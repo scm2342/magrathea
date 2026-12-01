@@ -16,7 +16,7 @@ import (
 )
 
 const debugUsage = `usage: magrathea debug [-socket <agent socket>] [on [-for 4h] [-scope state,network,logs,metrics] [-mcp] | off |
-       status | mcp-always on|off]
+       status | mcp-always on|off | service on|off]
 
 The debug mode of this device (release 0.17): a user with the role debugger can read the data of the scopes until
 the end of the session. Never keys, tokens or traffic; no commands. Each query is in the audit log.
@@ -28,6 +28,9 @@ the end of the session. Never keys, tokens or traffic; no commands. Each query i
   status      the session and the queries of the debuggers (also without a command)
   mcp-always on|off
               the permanent consent for the queries of MCP sessions on this device
+  service on|off
+              the local consent for the debug sessions that an admin turns on (a service device of a profile
+              that permits debug sessions); without it, this device answers only in a session of its user
 `
 
 // debugMain runs `magrathea debug` through the agent socket.
@@ -54,6 +57,8 @@ func debugMain(fs *flag.FlagSet, x cmdIO) func() int {
 		case len(args) == 1 && args[0] == "off":
 		case len(args) == 2 && args[0] == "mcp-always" && (args[1] == "on" || args[1] == "off"):
 			req.McpAlways = args[1]
+		case len(args) == 2 && args[0] == "service" && (args[1] == "on" || args[1] == "off"):
+			req.Service = args[1]
 		default:
 			fmt.Fprint(x.stderr, debugUsage)
 			return 2
@@ -101,6 +106,11 @@ func debugText(out io.Writer, st *localv1.GetDebugResponse, now time.Time) {
 	if st.GetMcpAlways() {
 		fmt.Fprintln(out, "MCP sessions: always permitted on this device (mcp-always on)")
 	}
+	if st.GetService() {
+		fmt.Fprintln(out, "Sessions of an admin: permitted on this device (service on)")
+	} else if st.GetServerUntilMs() > now.UnixMilli() && st.GetUntilMs() == 0 {
+		fmt.Fprintln(out, "Sessions of an admin: not permitted on this device; it answers no query (magrathea debug service on)")
+	}
 	if len(st.GetQueries()) == 0 {
 		return
 	}
@@ -124,6 +134,7 @@ func debugText(out io.Writer, st *localv1.GetDebugResponse, now time.Time) {
 func debugCommand() *command {
 	return &command{name: "debug", setup: debugMain, usage: debugUsage, subs: []*command{
 		group("on"), group("off"), group("status"), group("mcp-always", group("on"), group("off")),
+		group("service", group("on"), group("off")),
 	}}
 }
 

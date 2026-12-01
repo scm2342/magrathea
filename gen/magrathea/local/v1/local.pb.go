@@ -27,12 +27,15 @@ const (
 )
 
 type SetDebugRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	On            bool                   `protobuf:"varint,1,opt,name=on,proto3" json:"on,omitempty"`                               // false: off
-	ForMs         int64                  `protobuf:"varint,2,opt,name=for_ms,json=forMs,proto3" json:"for_ms,omitempty"`            // the duration (at most 7 days); 0: 4 hours
-	Scopes        []string               `protobuf:"bytes,3,rep,name=scopes,proto3" json:"scopes,omitempty"`                        // state, network, logs, metrics; empty: all
-	Mcp           bool                   `protobuf:"varint,4,opt,name=mcp,proto3" json:"mcp,omitempty"`                             // the queries of MCP sessions too (question 144)
-	McpAlways     string                 `protobuf:"bytes,5,opt,name=mcp_always,json=mcpAlways,proto3" json:"mcp_always,omitempty"` // "on" or "off": the permanent consent for MCP on this device; empty: no change
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	On        bool                   `protobuf:"varint,1,opt,name=on,proto3" json:"on,omitempty"`                               // false: off
+	ForMs     int64                  `protobuf:"varint,2,opt,name=for_ms,json=forMs,proto3" json:"for_ms,omitempty"`            // the duration (at most 7 days); 0: 4 hours
+	Scopes    []string               `protobuf:"bytes,3,rep,name=scopes,proto3" json:"scopes,omitempty"`                        // state, network, logs, metrics; empty: all
+	Mcp       bool                   `protobuf:"varint,4,opt,name=mcp,proto3" json:"mcp,omitempty"`                             // the queries of MCP sessions too (question 144)
+	McpAlways string                 `protobuf:"bytes,5,opt,name=mcp_always,json=mcpAlways,proto3" json:"mcp_always,omitempty"` // "on" or "off": the permanent consent for MCP on this device; empty: no change
+	// "on" or "off": the local consent for the debug sessions that an admin turns on (a service device of a profile
+	// with debug_permitted; S-01, release 0.23.1); empty: no change.
+	Service       string `protobuf:"bytes,6,opt,name=service,proto3" json:"service,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -98,6 +101,13 @@ func (x *SetDebugRequest) GetMcp() bool {
 func (x *SetDebugRequest) GetMcpAlways() string {
 	if x != nil {
 		return x.McpAlways
+	}
+	return ""
+}
+
+func (x *SetDebugRequest) GetService() string {
+	if x != nil {
+		return x.Service
 	}
 	return ""
 }
@@ -190,6 +200,7 @@ type GetDebugResponse struct {
 	McpAlways     bool                   `protobuf:"varint,4,opt,name=mcp_always,json=mcpAlways,proto3" json:"mcp_always,omitempty"`
 	Queries       []*LocalDebugQuery     `protobuf:"bytes,5,rep,name=queries,proto3" json:"queries,omitempty"`                                     // the newest first
 	ServerUntilMs int64                  `protobuf:"varint,6,opt,name=server_until_ms,json=serverUntilMs,proto3" json:"server_until_ms,omitempty"` // the session in the state (from the last long-poll)
+	Service       bool                   `protobuf:"varint,7,opt,name=service,proto3" json:"service,omitempty"`                                    // the local consent for the sessions of an admin (S-01)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -264,6 +275,13 @@ func (x *GetDebugResponse) GetServerUntilMs() int64 {
 		return x.ServerUntilMs
 	}
 	return 0
+}
+
+func (x *GetDebugResponse) GetService() bool {
+	if x != nil {
+		return x.Service
+	}
+	return false
 }
 
 type LocalDebugQuery struct {
@@ -1822,17 +1840,18 @@ var File_magrathea_local_v1_local_proto protoreflect.FileDescriptor
 
 const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\n" +
-	"\x1emagrathea/local/v1/local.proto\x12\x12magrathea.local.v1\x1a\x1cmagrathea/sign/v1/sign.proto\"\x81\x01\n" +
+	"\x1emagrathea/local/v1/local.proto\x12\x12magrathea.local.v1\x1a\x1cmagrathea/sign/v1/sign.proto\"\x9b\x01\n" +
 	"\x0fSetDebugRequest\x12\x0e\n" +
 	"\x02on\x18\x01 \x01(\bR\x02on\x12\x15\n" +
 	"\x06for_ms\x18\x02 \x01(\x03R\x05forMs\x12\x16\n" +
 	"\x06scopes\x18\x03 \x03(\tR\x06scopes\x12\x10\n" +
 	"\x03mcp\x18\x04 \x01(\bR\x03mcp\x12\x1d\n" +
 	"\n" +
-	"mcp_always\x18\x05 \x01(\tR\tmcpAlways\"N\n" +
+	"mcp_always\x18\x05 \x01(\tR\tmcpAlways\x12\x18\n" +
+	"\aservice\x18\x06 \x01(\tR\aservice\"N\n" +
 	"\x10SetDebugResponse\x12:\n" +
 	"\x05debug\x18\x01 \x01(\v2$.magrathea.local.v1.GetDebugResponseR\x05debug\"\x11\n" +
-	"\x0fGetDebugRequest\"\xdd\x01\n" +
+	"\x0fGetDebugRequest\"\xf7\x01\n" +
 	"\x10GetDebugResponse\x12\x19\n" +
 	"\buntil_ms\x18\x01 \x01(\x03R\auntilMs\x12\x16\n" +
 	"\x06scopes\x18\x02 \x03(\tR\x06scopes\x12\x10\n" +
@@ -1840,7 +1859,8 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\n" +
 	"mcp_always\x18\x04 \x01(\bR\tmcpAlways\x12=\n" +
 	"\aqueries\x18\x05 \x03(\v2#.magrathea.local.v1.LocalDebugQueryR\aqueries\x12&\n" +
-	"\x0fserver_until_ms\x18\x06 \x01(\x03R\rserverUntilMs\"\xd1\x01\n" +
+	"\x0fserver_until_ms\x18\x06 \x01(\x03R\rserverUntilMs\x12\x18\n" +
+	"\aservice\x18\a \x01(\bR\aservice\"\xd1\x01\n" +
 	"\x0fLocalDebugQuery\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05scope\x18\x02 \x01(\tR\x05scope\x12\x14\n" +

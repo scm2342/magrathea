@@ -138,23 +138,27 @@ func applyDeviceDebugSession(ctx context.Context, a *apply) error {
 }
 
 // setDebugSession turns on (or off) the debug session of a device of a profile that permits it (operation 54,
-// medium; question 146). A device of a user: only the user, on the device.
+// medium; question 146). A device of a user (also with a profile, S-01): only the user, on the device.
 func (c *changeSet) setDebugSession(ctx context.Context, o *raftv1.SetDebugSession) error {
 	if err := c.require(rolesAdmin, "SetDebugSession"); err != nil {
 		return err
 	}
 	var permitted sql.NullBool
 	var state string
-	err := c.tx.QueryRowContext(ctx, `SELECT d.state, p.debug_permitted FROM devices d LEFT JOIN profiles p
-		ON p.id = d.owner_profile_id WHERE d.id = ? AND d.network_id = ?`, o.GetDeviceId(), c.net.id).Scan(&state, &permitted)
+	var user sql.NullString
+	err := c.tx.QueryRowContext(ctx, `SELECT d.state, d.owner_user_id, p.debug_permitted FROM devices d LEFT JOIN profiles p
+		ON p.id = d.owner_profile_id WHERE d.id = ? AND d.network_id = ?`, o.GetDeviceId(), c.net.id).Scan(&state, &user,
+		&permitted)
 	if errors.Is(err, sql.ErrNoRows) {
 		return reject("SetDebugSession: unknown device %s", o.GetDeviceId())
 	}
 	if err != nil {
 		return err
 	}
+	// S-01: a device with a user is a device of the user, also with a profile (question 195: an OIDC device gets the
+	// profile of the rules).
 	switch {
-	case !permitted.Valid:
+	case user.Valid || !permitted.Valid:
 		return reject("SetDebugSession: device %s has a user; only the user turns on its debug session", o.GetDeviceId())
 	case !permitted.Bool:
 		return reject("SetDebugSession: the profile of device %s does not permit debug sessions", o.GetDeviceId())

@@ -18,12 +18,16 @@ magrathea debug on -mcp                             # the queries of an AI tool 
 magrathea debug status                              # the session and the queries of the debuggers
 magrathea debug off
 magrathea debug mcp-always on|off                   # the permanent consent for MCP on this device
+magrathea debug service on|off                      # a service device: the sessions of an admin (release 0.23.1)
 ```
 
 - The agent signs the session with the key of the device. The server nodes record it; the debuggers see it.
 - A change needs the same rights as a change of the settings: root (`sudo`), the group `magrathea-settings`, or the
   user of `magrathea up` (refer to [Daily use](../user/daily-use.md#settings)).
 - `debug status` shows each query: the time, the scope, the debugger and the result.
+- The agent also checks each query itself (release 0.23.1): it answers only in a session that its user turned on,
+  only for the scopes of that session, and the query of an MCP session only with the consent for MCP. Thus a server
+  node that is not honest does not get the data without the consent on the device.
 
 ## The scopes
 
@@ -68,7 +72,18 @@ magrathea admin debug session -for 2h -scope state,logs kiosk-1 on    # medium
 magrathea admin debug session kiosk-1 off
 ```
 
-A device of a user: only the user turns on its session. The network permits debug sessions by default;
+The agent of the service device answers only when the local admin of the device gives the consent one time
+(release 0.23.1; before, the session of the admin was sufficient):
+
+```sh
+sudo magrathea debug service on      # on the service device; off: the device answers no query of an admin session
+```
+
+With this consent, the device answers the queries of each scope that the session of the admin gives; the queries of
+an MCP session also need `magrathea debug mcp-always on`.
+
+A device of a user: only the user turns on its session, also when the device has a profile too (an OIDC device gets
+the profile of the identity rules; release 0.23.1 corrects this check). The network permits debug sessions by default;
 `magrathea admin debug allowed off` forbids them and ends all sessions (`on` again: high).
 
 All server nodes must have release 0.17 for the debug mode (the feature gate, refer to

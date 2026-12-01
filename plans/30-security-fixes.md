@@ -376,10 +376,12 @@ as the code).
 
 On the branch `release-0.23` from `v0.23.0`, and on `main` (`release/README.md`, patch releases). Only fixes:
 
-- [ ] S-01 (finding 1, high): the debug consent. `SetDebugSession` refuses a device with a user owner, also with a
+- [x] S-01 (finding 1, high): the debug consent. `SetDebugSession` refuses a device with a user owner, also with a
   profile (question 195 made both possible in 0.21; the check took "no profile" as "a user"). The agent collects and
   sends debug data only with a current local grant of its user for the scope and the time (and for MCP), also when
   the node is not honest. Tests: a device with only a user, only a profile, both; an expired grant.
+  Default by the agent: a service device (no user) answers the queries of a session of an admin only with the local
+  consent `magrathea debug service on` (root or the settings group on the device; MCP also needs `mcp-always on`).
 - [ ] S-02 (finding 8, high): a user that SCIM deactivated gets no session. `CompleteOidcLogin` checks `ScimActive`
   and the lapse before it signs a session or a step-up; a refusal of the state machine is a refusal, and only "no
   quorum" is an exception. Tests through the API: a login, a step-up, an existing session, a shared active device,

@@ -47,6 +47,9 @@ type DebugState struct {
 	MCP       bool     `json:"mcp,omitempty"`
 	TimeMs    int64    `json:"time_ms,omitempty"` // the time of the last signed session: each new one is newer
 	MCPAlways bool     `json:"mcp_always,omitempty"`
+	// Service is the local consent for the sessions that an admin turns on (a service device; S-01, release 0.23.1).
+	// Without it, the agent answers only in a session that its user turned on.
+	Service bool `json:"service,omitempty"`
 }
 
 // debugRun is the state of the debug mode in memory: the open and answered queries, the session in the state.
@@ -151,6 +154,20 @@ func (a *Agent) SetDebug(ctx context.Context, m *localv1.SetDebugRequest) error 
 	a.mu.RLock()
 	st := a.state.Debug
 	a.mu.RUnlock()
+	switch m.GetService() {
+	case "":
+	case "on", "off":
+		if m.GetOn() || m.GetMcpAlways() != "" {
+			return errors.New("service on|off is a separate change")
+		}
+		a.mu.Lock()
+		a.state.Debug.Service = m.GetService() == "on"
+		a.mu.Unlock()
+		a.log.Info("debug: the local consent for the sessions of an admin (a service device)", "on", m.GetService() == "on")
+		return a.saveState()
+	default:
+		return fmt.Errorf("service %q (on or off)", m.GetService())
+	}
 	switch m.GetMcpAlways() {
 	case "":
 	case "on", "off":
@@ -214,7 +231,7 @@ func (a *Agent) DebugStatus() *localv1.GetDebugResponse {
 	a.mu.RLock()
 	st := a.state.Debug
 	a.mu.RUnlock()
-	out := &localv1.GetDebugResponse{McpAlways: st.MCPAlways}
+	out := &localv1.GetDebugResponse{McpAlways: st.MCPAlways, Service: st.Service}
 	if st.UntilMs > a.opt.Now().UnixMilli() {
 		out.UntilMs, out.Scopes, out.Mcp = st.UntilMs, st.Scopes, st.MCP
 	}
@@ -302,10 +319,8 @@ func (a *Agent) debugData(_ context.Context, q *apiv1.DebugQueryInfo) ([]byte, e
 	a.mu.RLock()
 	st := a.state.Debug
 	a.mu.RUnlock()
-	// A session that the user turned on: only its scopes. A service device (the admin turned it on, question 146):
-	// the state machine checked the scope.
-	if st.UntilMs > a.opt.Now().UnixMilli() && !slices.Contains(st.Scopes, q.GetScope()) {
-		return nil, fmt.Errorf("the debug session of this device does not give the scope %s", q.GetScope())
+	if err := debugConsent(st, a.opt.Now().UnixMilli(), q); err != nil {
+		return nil, err
 	}
 	pj := protojson.MarshalOptions{UseProtoNames: true}
 	switch q.GetScope() {
@@ -365,6 +380,29 @@ func (a *Agent) debugData(_ context.Context, q *apiv1.DebugQueryInfo) ([]byte, e
 		return buf.Bytes(), nil
 	}
 	return nil, fmt.Errorf("scope %q", q.GetScope())
+}
+
+// debugConsent is the local check of a query (S-01): the node can be not honest, so the agent answers only with a
+// current consent on this device. A session that the user turned on: its time, its scopes, and MCP only with its
+// consent. A service device (the admin turned the session on, question 146): only with the local consent `magrathea
+// debug service on`; the state machine checked the scope; MCP only with mcp-always.
+func debugConsent(st DebugState, now int64, q *apiv1.DebugQueryInfo) error {
+	switch {
+	case st.UntilMs > now:
+		if !slices.Contains(st.Scopes, q.GetScope()) {
+			return fmt.Errorf("the debug session of this device does not give the scope %s", q.GetScope())
+		}
+		if q.GetOrigin() != "" && !st.MCP {
+			return fmt.Errorf("the user of this device did not permit the queries of MCP sessions")
+		}
+		return nil
+	case st.Service:
+		if q.GetOrigin() != "" && !st.MCPAlways {
+			return fmt.Errorf("this device does not permit the queries of MCP sessions (mcp-always off)")
+		}
+		return nil
+	}
+	return errors.New("no debug session on this device (the user did not turn it on; for a service device: magrathea debug service on)")
 }
 
 func limitJSON(m map[string]any) ([]byte, error) {

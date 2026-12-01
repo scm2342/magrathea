@@ -4,6 +4,9 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 )
 
 // TestLogRing (release 0.17): the ring keeps the newest lines; tail filters the level and limits the size.
@@ -35,4 +38,47 @@ func TestLogRing(t *testing.T) {
 	if got := string(r.tail(slog.LevelInfo, 100)); !strings.Contains(got, "component=dns") {
 		t.Errorf("with: %q", got)
 	}
+}
+
+// TestDebugConsent (S-01): the agent answers a query only with a current local consent: a session of its user for
+// the scope and the time (and MCP for a query of an MCP session), or the consent for the sessions of an admin (a
+// service device). A node that is not honest can not get data without it.
+func TestDebugConsent(t *testing.T) {
+	now := time.UnixMilli(1_800_000_000_000)
+	a := newAgent(t.TempDir(), func() time.Time { return now })
+	a.state = &State{DeviceID: "dev_1"}
+	q := func(scope, origin string) *apiv1.DebugQueryInfo {
+		return &apiv1.DebugQueryInfo{Id: "dq_1", Scope: scope, Origin: origin}
+	}
+	refused := func(name string, info *apiv1.DebugQueryInfo) {
+		t.Helper()
+		if _, err := a.debugData(t.Context(), info); err == nil {
+			t.Errorf("%s: answered", name)
+		}
+	}
+	answered := func(name string, info *apiv1.DebugQueryInfo) {
+		t.Helper()
+		if _, err := a.debugData(t.Context(), info); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// No session: no answer (the node says that a session is open).
+	a.debug.serverUntil = now.Add(time.Hour).UnixMilli()
+	refused("no local session", q("state", ""))
+	// A session of the user: its scopes, its time; MCP only with the consent.
+	a.state.Debug = DebugState{UntilMs: now.Add(time.Hour).UnixMilli(), Scopes: []string{"state"}}
+	answered("the scope of the session", q("state", ""))
+	refused("another scope", q("logs", ""))
+	refused("an MCP session", q("state", "claude"))
+	a.state.Debug.MCP = true
+	answered("an MCP session with the consent", q("state", "claude"))
+	// An expired session.
+	a.state.Debug.UntilMs = now.Add(-time.Second).UnixMilli()
+	refused("an expired session", q("state", ""))
+	// The consent for the sessions of an admin (a service device): all scopes; MCP only with mcp-always.
+	a.state.Debug = DebugState{Service: true}
+	answered("a service device", q("logs", ""))
+	refused("a service device, MCP", q("state", "claude"))
+	a.state.Debug.MCPAlways = true
+	answered("a service device, MCP always", q("state", "claude"))
 }
