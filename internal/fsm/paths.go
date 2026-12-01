@@ -1,0 +1,110 @@
+package fsm
+
+// The live paths between the hosts (release 0.25, plan 34, ADR-0056; questions 222 to 224): each server node reports
+// the paths of its own tunnels and the pairs that it relays (always); the devices report the paths of their tunnels
+// through their node only when the network setting is on (default off; risk high). Without a history, the state keeps
+// the current path of each pair (a path without a report for PathStale is gone); with a history, the older ones too.
+
+import (
+	"context"
+	"time"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"google.golang.org/protobuf/proto"
+)
+
+// The limits of the live paths.
+const (
+	MaxPathsBatch  = 2000
+	MaxPathHistory = 7 * 24 * time.Hour
+	PathStale      = 10 * time.Minute // a path without a report for this time is stale (and gone without a history)
+)
+
+// PathSettings returns the setting of the reports of the devices and the history.
+func PathSettings(ctx context.Context, q querier, networkID string) (reports bool, history time.Duration, err error) {
+	var ms int64
+	err = q.QueryRowContext(ctx, `SELECT path_reports, path_history_ms FROM networks WHERE id = ?`, networkID).Scan(&reports, &ms)
+	return reports, time.Duration(ms) * time.Millisecond, err
+}
+
+func applyReportPaths(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.ReportPaths{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed ReportPaths")
+	}
+	if n := len(p.GetPaths()); n == 0 || n > MaxPathsBatch {
+		return reject("%d paths in the batch (1 to %d)", n, MaxPathsBatch)
+	}
+	reports, history, err := PathSettings(ctx, a.tx, net.id)
+	if err != nil {
+		return err
+	}
+	node := a.env.GetSigner()
+	newest := int64(0)
+	for i, h := range p.GetPaths() {
+		switch {
+		case h.GetKind() != "direct" && h.GetKind() != "relay":
+			return reject("path %d: the kind %q", i, h.GetKind())
+		case h.GetSeenMs() <= 0 || (a.env.GetSubmittedMs() > 0 && h.GetSeenMs() > a.env.GetSubmittedMs()+timeToleranceMs):
+			return reject("path %d: the time %d", i, h.GetSeenMs())
+		case h.GetFromId() == "" || h.GetToId() == "" || h.GetFromId() == h.GetToId() || len(h.GetFromId()) > 64 ||
+			len(h.GetToId()) > 64 || len(h.GetRelayId()) > 64:
+			return reject("path %d: the hosts", i)
+		case (h.GetKind() == "relay") != (h.GetRelayId() != ""):
+			return reject("path %d: a relay path names its relay, a direct path not", i)
+		}
+		switch h.GetSource() {
+		case "node": // the hostmap of the node: its own tunnels, or the pairs that it relays
+			if h.GetFromId() != node && h.GetToId() != node && h.GetRelayId() != node {
+				return reject("path %d: not a path of the hostmap of this node", i)
+			}
+		case "device":
+			if !reports {
+				return reject("path %d: the reports of the devices are off in this network", i)
+			}
+		default:
+			return reject("path %d: the source %q", i, h.GetSource())
+		}
+		if history == 0 { // only the current path of the pair
+			if _, err := a.tx.ExecContext(ctx, `DELETE FROM host_paths WHERE from_id = ? AND to_id = ? AND source = ?`,
+				h.GetFromId(), h.GetToId(), h.GetSource()); err != nil {
+				return err
+			}
+		}
+		if _, err := a.tx.ExecContext(ctx, `INSERT OR REPLACE INTO host_paths (from_id, to_id, source, seen_ms, kind, relay_id,
+			reporter) VALUES (?, ?, ?, ?, ?, ?, ?)`, h.GetFromId(), h.GetToId(), h.GetSource(), h.GetSeenMs(), h.GetKind(),
+			h.GetRelayId(), node); err != nil {
+			return err
+		}
+		newest = max(newest, h.GetSeenMs())
+	}
+	keep := max(history, PathStale)
+	_, err = a.tx.ExecContext(ctx, `DELETE FROM host_paths WHERE seen_ms < ?`, newest-keep.Milliseconds())
+	return err
+}
+
+// setPathReports sets the reports of the devices and the history (operation 72; high when on or with a history).
+// Off deletes the reports of the devices; a shorter history deletes the older paths at the next report.
+func (c *changeSet) setPathReports(ctx context.Context, o *raftv1.SetPathReports) error {
+	if err := c.require(rolesAdmin, "SetPathReports"); err != nil {
+		return err
+	}
+	if o.GetHistoryMs() < 0 || o.GetHistoryMs() > MaxPathHistory.Milliseconds() {
+		return reject("SetPathReports: the history %d ms (0 to %s)", o.GetHistoryMs(), MaxPathHistory)
+	}
+	if err := c.exec(ctx, `UPDATE networks SET path_reports = ?, path_history_ms = ? WHERE id = ?`, o.GetOn(),
+		o.GetHistoryMs(), c.net.id); err != nil {
+		return err
+	}
+	if !o.GetOn() {
+		return c.exec(ctx, `DELETE FROM host_paths WHERE source = 'device'`)
+	}
+	return nil
+}

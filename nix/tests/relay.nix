@@ -166,6 +166,15 @@ in
             path = clienta.succeed(as_alice("magrathea admin path clienta clientb"))
             show("admin path", path)
             assert "clienta clientb: permitted" in path, path
+            # Level 3: the live paths. n1 reports the pair that it relays (each minute); the reports of the devices are
+            # off by default, then on (high).
+            clienta.wait_until_succeeds(as_alice("magrathea admin paths") + " | grep -q 'clienta -> clientb: via n1 (server node n1'",
+                                        timeout=180)
+            show("admin paths", clienta.succeed(as_alice("magrathea admin paths")))
+            login(step_up=True)
+            clienta.succeed(as_alice("magrathea admin -yes paths reports on"))
+            clienta.wait_until_succeeds(as_alice("magrathea admin paths") + " | grep -q 'report of the device'", timeout=300)
+            show("admin paths with the reports", clienta.succeed(as_alice("magrathea admin paths")))
 
         with subtest("relay.use off on client b: its configuration does not use the relays"):
             login()

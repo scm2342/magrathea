@@ -230,6 +230,8 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetOidcRoleDevice{SetOidcRoleDevice: v}}
 		case *raftv1.ConfirmOidcDevice:
 			op = &raftv1.Operation{Op: &raftv1.Operation_ConfirmOidcDevice{ConfirmOidcDevice: v}}
+		case *raftv1.SetPathReports:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetPathReports{SetPathReports: v}}
 		case *raftv1.DecideAccessRequest:
 			op = &raftv1.Operation{Op: &raftv1.Operation_DecideAccessRequest{DecideAccessRequest: v}}
 		case *raftv1.EnableDeviceFeature:

@@ -312,6 +312,21 @@ CREATE UNIQUE INDEX groups_idp_value ON groups (idp_id, idp_value) WHERE idp_id 
 -- index groups_name
 CREATE UNIQUE INDEX groups_name ON groups (network_id, name) WHERE deleted_ms IS NULL;
 
+-- table host_paths
+CREATE TABLE host_paths (
+			from_id  TEXT NOT NULL,
+			to_id    TEXT NOT NULL,
+			source   TEXT NOT NULL CHECK (source IN ('node', 'device')),
+			seen_ms  INTEGER NOT NULL,
+			kind     TEXT NOT NULL CHECK (kind IN ('direct', 'relay')),
+			relay_id TEXT NOT NULL DEFAULT '',
+			reporter TEXT NOT NULL,
+			PRIMARY KEY (from_id, to_id, source, seen_ms)
+		) STRICT, WITHOUT ROWID;
+
+-- index host_paths_seen
+CREATE INDEX host_paths_seen ON host_paths (seen_ms);
+
 -- table idp_clients
 CREATE TABLE idp_clients (
 			idp_id    TEXT NOT NULL REFERENCES idps (id) ON DELETE CASCADE,
@@ -516,7 +531,7 @@ CREATE TABLE networks (
 			CHECK (restricted_ms BETWEEN 3600000 AND 7776000000), pending_expiry_ms INTEGER NOT NULL DEFAULT 2592000000
 			CHECK (pending_expiry_ms >= 86400000), restricted_for_users INTEGER NOT NULL DEFAULT 0
 			CHECK (restricted_for_users IN (0, 1)), device_expiry_step_ms INTEGER NOT NULL DEFAULT 0, debug_allowed INTEGER NOT NULL DEFAULT 1 CHECK (debug_allowed IN (0, 1)), presence INTEGER NOT NULL DEFAULT 1 CHECK (presence IN (0, 1)), identity_rules TEXT NOT NULL DEFAULT '', request_access INTEGER NOT NULL DEFAULT 0 CHECK (request_access IN (0, 1)), oidc_role_device TEXT NOT NULL DEFAULT 'role-waits'
-			CHECK (oidc_role_device IN ('role-waits', 'device-waits', 'none'))) STRICT;
+			CHECK (oidc_role_device IN ('role-waits', 'device-waits', 'none')), path_reports INTEGER NOT NULL DEFAULT 0 CHECK (path_reports IN (0, 1)), path_history_ms INTEGER NOT NULL DEFAULT 0 CHECK (path_history_ms >= 0)) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (

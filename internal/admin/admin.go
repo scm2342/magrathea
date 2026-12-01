@@ -766,6 +766,8 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetOidcRoleDevice{SetOidcRoleDevice: v}}
 	case *raftv1.ConfirmOidcDevice:
 		return &raftv1.Operation{Op: &raftv1.Operation_ConfirmOidcDevice{ConfirmOidcDevice: v}}
+	case *raftv1.SetPathReports:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetPathReports{SetPathReports: v}}
 	case *raftv1.DecideAccessRequest:
 		return &raftv1.Operation{Op: &raftv1.Operation_DecideAccessRequest{DecideAccessRequest: v}}
 	case *raftv1.EnableDeviceFeature:

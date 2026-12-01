@@ -59,6 +59,27 @@ service AdminService {
   rpc ListAccessRequests(ListAccessRequestsRequest) returns (ListAccessRequestsResponse);
   // The SCIM state of an IdP (release 0.23, plan 32 §13.1): the token, the deactivations that the mass brake holds.
   rpc GetScimState(GetScimStateRequest) returns (GetScimStateResponse);
+  // The live paths between the hosts (release 0.25, plan 34, ADR-0056), and the setting of the reports.
+  rpc ListPaths(ListPathsRequest) returns (ListPathsResponse);
+}
+
+message ListPathsRequest {}
+
+message ListPathsResponse {
+  repeated LivePath paths = 1;
+  bool reports = 2; // the devices report their paths
+  int64 history_ms = 3; // 0: only the current paths
+}
+
+message LivePath {
+  string from = 1; // the names of the hosts
+  string to = 2;
+  string kind = 3; // direct or relay
+  string relay = 4; // relay: the name of the server node
+  int64 seen_ms = 5;
+  string source = 6; // node (the hostmap of a server node) or device (a report of the device: not verified)
+  string reporter = 7; // the server node that submitted it
+  bool stale = 8; // no report for 10 minutes
 }
 
 message GetScimStateRequest {

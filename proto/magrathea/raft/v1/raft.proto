@@ -71,6 +71,7 @@ enum CommandType {
   COMMAND_TYPE_RECORD_LOGOUT = 45; // release 0.22 (plan 32 §12.3): a back-channel logout
   COMMAND_TYPE_RECORD_ACCESS_REQUEST = 46; // release 0.22 (plan 32 §5.2): an access request without a credential
   COMMAND_TYPE_APPLY_SCIM = 47; // release 0.23 (plan 32 §13.1): a change of SCIM (a credential node)
+  COMMAND_TYPE_REPORT_PATHS = 48; // release 0.25 (plan 34, ADR-0056): the live paths between the hosts
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -209,6 +210,7 @@ message Operation {
     DecideScimHold decide_scim_hold = 69; // release 0.23 (plan 32 §13.1): the held deactivations of SCIM (high)
     SetOidcRoleDevice set_oidc_role_device = 70; // release 0.24 (S-16, ADR-0057): oidc.role_device (critical)
     ConfirmOidcDevice confirm_oidc_device = 71; // release 0.24 (S-16, ADR-0057): the roles count on the device (high)
+    SetPathReports set_path_reports = 72; // release 0.25 (plan 34, ADR-0056): the reports of the devices (high when on)
   }
 }
 
@@ -217,6 +219,13 @@ message Operation {
 // device-waits (the device waits in the mode approval) or none (no limit).
 message SetOidcRoleDevice {
   string mode = 1;
+}
+
+// SetPathReports sets the live paths of the topology (plan 34, ADR-0056; questions 222 and 224): the reports of the
+// devices (default off; off deletes them) and the history (0: only the current paths; at most 7 days).
+message SetPathReports {
+  bool on = 1;
+  int64 history_ms = 2;
 }
 
 // ConfirmOidcDevice confirms an OIDC device (S-16): the roles of its user count on it.
@@ -779,6 +788,22 @@ message SignEntitlements {
 // agent), at most MaxPresenceBatch.
 message ReportPresence {
   repeated Presence seen = 1;
+}
+
+// ReportPaths (node-signed, plan 34, ADR-0056): the live paths of the tunnels. source node: the hostmap of the node
+// that submits (its own tunnels, and the pairs that it relays); source device: the report of the device from_id
+// (not verified, ADR-0014; only when the reports are on).
+message ReportPaths {
+  repeated HostPath paths = 1;
+}
+
+message HostPath {
+  string from_id = 1; // a device or a server node
+  string to_id = 2;
+  string kind = 3; // direct or relay
+  string relay_id = 4; // relay: the server node
+  int64 seen_ms = 5;
+  string source = 6; // node or device
 }
 
 message Presence {

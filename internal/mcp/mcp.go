@@ -45,6 +45,7 @@ type Backend interface {
 	NodeLogs(ctx context.Context, id string, req *apiv1.StreamLogsRequest, fn func(*apiv1.LogEntry)) error
 	NodeSpans(ctx context.Context, id string, req *apiv1.StreamSpansRequest, fn func(*apiv1.SpanEntry)) error
 	Explain(ctx context.Context, from, to, proto string, port uint32) (*apiv1.ExplainReachabilityResponse, error)
+	Paths(ctx context.Context) (*apiv1.ListPathsResponse, error)
 	Preview(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, error)
 	ProposeOps(ctx context.Context, origin string, ops ...*raftv1.Operation) (string, *apiv1.Effects, error)
 	Device(ctx context.Context, name string) (*apiv1.Device, error)
@@ -130,6 +131,10 @@ func NewServer(b Backend, o Options) *mcp.Server {
 		" leader), the groups with their devices and server nodes, the devices without a group, the gateways with the"+
 		" networks of their routes, and the exit nodes. explain_reachability gives the path between two hosts."+
 		untrusted, t.getTopology)
+	addRead(s, "get_paths", "The live paths between the hosts (release 0.25): direct or through a relay (a server"+
+		" node), from the server nodes (their own tunnels and the pairs that a relay carries) and, when the network"+
+		" turned the reports on, from the devices (source device: not verified); stale after 10 minutes."+untrusted,
+		t.getPaths)
 	addRead(s, "explain_reachability", "Analyze: can the device (or server node) `from` reach `to` with the protocol"+
 		" and port? Gives the Nebula rules and the policy lines that permit it, or the reason why not. Magrathea"+
 		" compiles the current policy for it.", t.explain)
@@ -1155,4 +1160,35 @@ func (t *tools) getTopology(ctx context.Context, _ none) (*topology.Map, error) 
 		return nil, err
 	}
 	return topology.Build(nodes, hosts, groups, routes, exits), nil
+}
+
+// LivePaths is the answer of get_paths.
+type LivePaths struct {
+	Reports   bool       `json:"device_reports"`
+	HistoryMs int64      `json:"history_ms"`
+	Paths     []LivePath `json:"paths"`
+}
+
+type LivePath struct {
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Kind     string `json:"kind"`
+	Relay    string `json:"relay,omitempty"`
+	Seen     string `json:"seen"`
+	Source   string `json:"source"`
+	Reporter string `json:"reporter"`
+	Stale    bool   `json:"stale,omitempty"`
+}
+
+func (t *tools) getPaths(ctx context.Context, _ none) (LivePaths, error) {
+	r, err := t.b.Paths(ctx)
+	if err != nil {
+		return LivePaths{}, err
+	}
+	out := LivePaths{Reports: r.GetReports(), HistoryMs: r.GetHistoryMs(), Paths: []LivePath{}}
+	for _, p := range r.GetPaths() {
+		out.Paths = append(out.Paths, LivePath{From: p.GetFrom(), To: p.GetTo(), Kind: p.GetKind(), Relay: p.GetRelay(),
+			Seen: timeText(p.GetSeenMs()), Source: p.GetSource(), Reporter: p.GetReporter(), Stale: p.GetStale()})
+	}
+	return out, nil
 }

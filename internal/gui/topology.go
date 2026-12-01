@@ -9,8 +9,11 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/topology"
 )
 
@@ -24,10 +27,32 @@ type topologyView struct {
 	Port    string
 	Explain *apiv1.ExplainReachabilityResponse
 	ExplErr string
+	Paths   []string // the live paths (level 3)
+	Reports bool
+	History string
+	Admin   bool
 }
 
 func (s *Server) topologyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /topology", s.topologyPage)
+	mux.HandleFunc("POST /topology/paths", s.pathSettings)
+}
+
+// pathSettings sets the reports of the devices and the history (as admin paths reports; high when on, ADR-0056).
+func (s *Server) pathSettings(w http.ResponseWriter, r *http.Request) {
+	on := r.PostFormValue("on") == "on"
+	var history time.Duration
+	if h := strings.TrimSpace(r.PostFormValue("history")); h != "" && h != "0" {
+		d, err := time.ParseDuration(h)
+		if err != nil {
+			redirect(w, r, "/topology", "The history: "+h+" (for example 24h; at most 168h)")
+			return
+		}
+		history = d
+	}
+	s.change(w, r, "/topology", "The live paths: the reports of the devices "+onOff(on)+", history "+history.String(),
+		"On: each device reports the paths of its tunnels (who talks to whom; not verified). Off deletes the reports.",
+		admin.Op(&raftv1.SetPathReports{On: on, HistoryMs: history.Milliseconds()}))
 }
 
 func (s *Server) topologyPage(w http.ResponseWriter, r *http.Request) {
@@ -73,6 +98,17 @@ func (s *Server) topologyPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	var paths *apiv1.ListPathsResponse
+	if err := s.do(r, func(ctx context.Context) (err error) { paths, err = s.b.Paths(ctx); return err }); err != nil {
+		d.Error = joinErr(d.Error, "live paths: "+err.Error())
+	}
+	now := s.o.Now()
+	for _, p := range paths.GetPaths() {
+		v.Paths = append(v.Paths, admin.LivePathText(p, now))
+	}
+	v.Reports, v.History = paths.GetReports(), (time.Duration(paths.GetHistoryMs()) * time.Millisecond).String()
+	v.Admin = hasAny(d.Who.GetRoles(), "owner", "admin")
+	d.Refresh = true // the live paths: the page again each 5 s (not while the user works in a form)
 	q := r.URL.Query()
 	v.From, v.To, v.Proto, v.Port = q.Get("from"), q.Get("to"), q.Get("proto"), q.Get("port")
 	if v.Proto == "" {

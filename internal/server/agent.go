@@ -28,6 +28,10 @@ func (a *agentService) WatchConfig(ctx context.Context, req *connect.Request[api
 	defer timer.Stop()
 	newer, done := s.polls.begin(id) // S-04: at most maxPollsPerDevice long-polls of a device
 	defer done()
+	reports := s.pathReportsOn(ctx) // release 0.25 (plan 34, ADR-0056): the paths of the device, when the setting is on
+	if reports {
+		s.keepDevicePaths(id, req.Msg.GetPaths())
+	}
 	for {
 		changed := s.cfg.Raft.Changed() // before the read: no change is lost
 		snap, err := s.config(ctx)
@@ -38,7 +42,8 @@ func (a *agentService) WatchConfig(ctx context.Context, req *connect.Request[api
 		if b == nil {
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the device has no configuration"))
 		}
-		resp := &apiv1.WatchConfigResponse{LatestManifestVersion: snap.manifestVersion, ServerTimeMs: s.cfg.Now().UnixMilli()}
+		resp := &apiv1.WatchConfigResponse{LatestManifestVersion: snap.manifestVersion, ServerTimeMs: s.cfg.Now().UnixMilli(),
+			PathReports: reports}
 		// The debug mode (release 0.17): the open queries of the device, and the end of its session.
 		if resp.DebugQueries, err = s.debugQueries(ctx, id); err != nil {
 			return nil, err

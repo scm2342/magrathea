@@ -1,0 +1,253 @@
+package server
+
+// The live paths between the hosts (release 0.25, plan 34, ADR-0056): the node reports the paths of its own tunnels
+// and the pairs that it relays (from its hostmap), and the paths that its devices report with their long-poll (only
+// when the network setting is on). The state keeps them; ListPaths gives them to the frontends.
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/netip"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/nebulactl"
+)
+
+// featurePaths is the gate of ReportPaths.
+const featurePaths = "cmd/48/1"
+
+// pathResend is the time after which a node reports an unchanged path again (less than fsm.PathStale).
+const pathResend = 4 * time.Minute
+
+// pathBuffer keeps the newest report of each device until the next report of the node, and the paths that the node
+// reported last.
+type pathBuffer struct {
+	mu      sync.Mutex
+	devices map[string][]*apiv1.LocalPath // device ID -> its paths
+	sent    map[string]sentPath           // from|to|source -> the last report
+}
+
+type sentPath struct {
+	kind, relay string
+	at          time.Time
+}
+
+// keepDevicePaths keeps the paths that a device reported with its long-poll (at most 500).
+func (s *Server) keepDevicePaths(device string, paths []*apiv1.LocalPath) {
+	if len(paths) == 0 {
+		return
+	}
+	if len(paths) > 500 {
+		paths = paths[:500]
+	}
+	s.paths.mu.Lock()
+	defer s.paths.mu.Unlock()
+	if s.paths.devices == nil {
+		s.paths.devices = map[string][]*apiv1.LocalPath{}
+	}
+	s.paths.devices[device] = paths
+}
+
+// pathReportsOn reports whether the devices report their paths.
+func (s *Server) pathReportsOn(ctx context.Context) bool {
+	if on, err := fsm.FeatureOn(ctx, s.cfg.State, featurePaths); err != nil || !on {
+		return false
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return false
+	}
+	on, _, err := fsm.PathSettings(ctx, s.cfg.State, n.id)
+	return err == nil && on
+}
+
+// hostID returns the device or the server node with the overlay address (empty: none).
+func (s *Server) hostID(ctx context.Context, addr string) string {
+	a, err := netip.ParseAddr(addr)
+	if err != nil {
+		return ""
+	}
+	var id string
+	err = s.cfg.State.QueryRowContext(ctx, `SELECT id FROM devices WHERE (ip4 = ?1 OR ip6 = ?2) AND state <> 'revoked'
+		UNION ALL SELECT id FROM nodes WHERE (ip4 = ?1 OR ip6 = ?2) AND state = 'active' LIMIT 1`,
+		a.Unmap().String(), a.String()).Scan(&id)
+	if err != nil {
+		return ""
+	}
+	return id
+}
+
+// firstID returns the host of the first address of the list that has one.
+func (s *Server) firstID(ctx context.Context, addrs []string) string {
+	for _, a := range addrs {
+		if id := s.hostID(ctx, a); id != "" {
+			return id
+		}
+	}
+	return ""
+}
+
+// ReportPaths submits the live paths: of the hostmap of this node, and of the reports of its devices. Only new or
+// changed paths, and the others after pathResend.
+func (s *Server) ReportPaths(ctx context.Context, tunnels []nebulactl.Tunnel) (int, error) {
+	if on, err := fsm.FeatureOn(ctx, s.cfg.State, featurePaths); err != nil || !on {
+		return 0, err
+	}
+	now := s.cfg.Now()
+	self := s.cfg.NodeID
+	var all []*raftv1.HostPath
+	add := func(from, to, kind, relay, source string) {
+		if from == "" || to == "" || from == to || (kind == "relay" && relay == "") {
+			return
+		}
+		all = append(all, &raftv1.HostPath{FromId: from, ToId: to, Kind: kind, RelayId: relay, SeenMs: now.UnixMilli(),
+			Source: source})
+	}
+	for _, t := range tunnels {
+		peer := s.firstID(ctx, t.VpnAddrs)
+		switch t.Path() {
+		case nebulactl.PathDirect:
+			add(self, peer, "direct", "", "node")
+		case nebulactl.PathRelay:
+			add(self, peer, "relay", s.firstID(ctx, t.RelaysToMe), "node")
+		}
+		for _, other := range t.RelaysThroughMe { // the peer reaches the other host through this node
+			add(peer, s.hostID(ctx, other), "relay", self, "node")
+		}
+	}
+	if s.pathReportsOn(ctx) {
+		s.paths.mu.Lock()
+		devices := s.paths.devices
+		s.paths.devices = nil
+		s.paths.mu.Unlock()
+		for dev, ps := range devices {
+			for _, p := range ps {
+				kind := p.GetKind()
+				if kind != "direct" && kind != "relay" {
+					continue
+				}
+				add(dev, s.hostID(ctx, p.GetPeer()), kind, s.firstID(ctx, p.GetRelays()), "device")
+			}
+		}
+	}
+	// Only new or changed paths, and the unchanged ones after pathResend.
+	s.paths.mu.Lock()
+	if s.paths.sent == nil {
+		s.paths.sent = map[string]sentPath{}
+	}
+	var batch []*raftv1.HostPath
+	for _, p := range all {
+		k := p.GetFromId() + "|" + p.GetToId() + "|" + p.GetSource()
+		last, ok := s.paths.sent[k]
+		if ok && last.kind == p.GetKind() && last.relay == p.GetRelayId() && now.Sub(last.at) < pathResend {
+			continue
+		}
+		batch = append(batch, p)
+	}
+	s.paths.mu.Unlock()
+	sent := 0
+	for len(batch) > 0 {
+		part := batch[:min(len(batch), fsm.MaxPathsBatch)]
+		batch = batch[len(part):]
+		if err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_REPORT_PATHS, &raftv1.ReportPaths{Paths: part}); err != nil {
+			return sent, err
+		}
+		s.paths.mu.Lock()
+		for _, p := range part {
+			s.paths.sent[p.GetFromId()+"|"+p.GetToId()+"|"+p.GetSource()] = sentPath{p.GetKind(), p.GetRelayId(), now}
+		}
+		s.paths.mu.Unlock()
+		sent += len(part)
+	}
+	return sent, nil
+}
+
+// ListPaths gives the live paths (plan 34, level 3): to the roles owner, admin, approver and viewer all; to a user
+// without them, the paths of the own devices (question 223: as presence).
+func (a *adminService) ListPaths(ctx context.Context, _ *connect.Request[apiv1.ListPathsRequest]) (*connect.Response[apiv1.ListPathsResponse], error) {
+	s := a.s
+	sess, err := requireSession(ctx, false, s.cfg.Now())
+	if err != nil {
+		return nil, err
+	}
+	roles, err := column(ctx, s.cfg.State, `SELECT role FROM user_roles WHERE user_id = ?`, sess.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	full := slices.ContainsFunc(roles, func(r string) bool { return slices.Contains(readRoles, r) })
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	resp := &apiv1.ListPathsResponse{}
+	var history time.Duration
+	if resp.Reports, history, err = fsm.PathSettings(ctx, s.cfg.State, n.id); err != nil {
+		return nil, err
+	}
+	resp.HistoryMs = history.Milliseconds()
+	own := map[string]bool{}
+	if !full {
+		ids, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE owner_user_id = ?`, sess.GetUserId())
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			own[id] = true
+		}
+	}
+	name := func(id string) string {
+		var nm string
+		err := s.cfg.State.QueryRowContext(ctx, `SELECT name FROM devices WHERE id = ?1 UNION ALL
+			SELECT name FROM nodes WHERE id = ?1 LIMIT 1`, id).Scan(&nm)
+		if errors.Is(err, sql.ErrNoRows) || err != nil {
+			return id
+		}
+		return nm
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT from_id, to_id, source, seen_ms, kind, relay_id, reporter
+		FROM host_paths ORDER BY seen_ms DESC LIMIT 5000`)
+	if err != nil {
+		return nil, err
+	}
+	type row struct {
+		from, to, source, kind, relay, reporter string
+		seen                                    int64
+	}
+	var list []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.from, &r.to, &r.source, &r.seen, &r.kind, &r.relay, &r.reporter); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		list = append(list, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	now := s.cfg.Now().UnixMilli()
+	for _, r := range list {
+		if !full && !own[r.from] && !own[r.to] {
+			continue
+		}
+		p := &apiv1.LivePath{From: name(r.from), To: name(r.to), Kind: r.kind, SeenMs: r.seen, Source: r.source,
+			Reporter: name(r.reporter), Stale: now-r.seen > fsm.PathStale.Milliseconds()}
+		if r.relay != "" {
+			p.Relay = name(r.relay)
+		}
+		resp.Paths = append(resp.Paths, p)
+	}
+	slices.SortStableFunc(resp.Paths, func(a, b *apiv1.LivePath) int {
+		return strings.Compare(a.GetFrom()+"\x00"+a.GetTo(), b.GetFrom()+"\x00"+b.GetTo())
+	})
+	return connect.NewResponse(resp), nil
+}

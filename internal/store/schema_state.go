@@ -999,6 +999,22 @@ var stateMigrations = []Migration{
 			CHECK (oidc_role_device IN ('role-waits', 'device-waits', 'none'))`,
 		`ALTER TABLE devices ADD COLUMN oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1))`,
 	)},
+	// Release 0.25 (plan 34, ADR-0056): the live paths between the hosts, the reports of the devices and the history.
+	{Version: 53, Name: "host paths", Up: execAll(
+		`ALTER TABLE networks ADD COLUMN path_reports INTEGER NOT NULL DEFAULT 0 CHECK (path_reports IN (0, 1))`,
+		`ALTER TABLE networks ADD COLUMN path_history_ms INTEGER NOT NULL DEFAULT 0 CHECK (path_history_ms >= 0)`,
+		`CREATE TABLE host_paths (
+			from_id  TEXT NOT NULL,
+			to_id    TEXT NOT NULL,
+			source   TEXT NOT NULL CHECK (source IN ('node', 'device')),
+			seen_ms  INTEGER NOT NULL,
+			kind     TEXT NOT NULL CHECK (kind IN ('direct', 'relay')),
+			relay_id TEXT NOT NULL DEFAULT '',
+			reporter TEXT NOT NULL,
+			PRIMARY KEY (from_id, to_id, source, seen_ms)
+		) STRICT, WITHOUT ROWID`,
+		`CREATE INDEX host_paths_seen ON host_paths (seen_ms)`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

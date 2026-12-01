@@ -809,6 +809,8 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	wg.Go(func() { rt.watchUnlogged(bctx) })
 	// Which devices are connected (release 0.19, plan 33).
 	wg.Go(func() { rt.watchPresence(bctx) })
+	// The live paths (release 0.25, plan 34).
+	wg.Go(func() { rt.watchPaths(bctx) })
 	// The relay to the attached edges (release 0.22, plan 32 §4.3): only a credential node publishes and polls.
 	wg.Go(func() { rt.srv.RunEdges(bctx) })
 	// The freshness of the state (plans/08 G3): max_replica_staleness.

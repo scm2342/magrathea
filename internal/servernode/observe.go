@@ -154,6 +154,31 @@ func (rt *runtime) watchPresence(ctx context.Context) {
 	}
 }
 
+// watchPaths reports the live paths each minute (release 0.25, plan 34, ADR-0056): of the hostmap of this node and
+// of the reports of its devices. Unchanged paths only every few minutes (server.ReportPaths).
+func (rt *runtime) watchPaths(ctx context.Context) {
+	interval := time.Minute
+	if d, err := time.ParseDuration(os.Getenv("MAGRATHEA_PRESENCE_INTERVAL")); err == nil && d >= time.Second {
+		interval = d // only for the VM tests
+	}
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		tunnels, err := nebulactl.New(rt.cfg.NebulaSocket, 5*time.Second).Hostmap()
+		if err != nil {
+			continue
+		}
+		if _, err := rt.srv.ReportPaths(ctx, tunnels); err != nil && ctx.Err() == nil {
+			rt.log.Warn("paths report", "error", err)
+		}
+	}
+}
+
 // RevokeLocal revokes a device on the node of dir without quorum and without an admin session (plans/07: root
 // access on the node): `magrathea server revoke-local`. The running node blocks the device at its next
 // configuration; without a signed statement, the cluster does not get the revocation: an admin must revoke the

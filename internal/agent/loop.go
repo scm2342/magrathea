@@ -112,6 +112,9 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	if a.pending != nil {
 		req.KnownHash = a.pending.GetConfigHash() // the node waits until it has another one
 	}
+	if a.pathReports.Load() { // release 0.25 (ADR-0056): only when the network turned the reports on
+		req.Paths = a.localPaths()
+	}
 	var resp *connect.Response[apiv1.WatchConfigResponse]
 	err := c.agentCall(wctx, func(wctx context.Context, s apiv1connect.AgentServiceClient) error {
 		var err error
@@ -125,6 +128,7 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 		return err
 	}
 	a.checkClock(resp.Msg.GetServerTimeMs())
+	a.pathReports.Store(resp.Msg.GetPathReports())
 	a.answerDebug(ctx, c, resp.Msg)
 	if resp.Msg.GetLatestManifestVersion() > a.state.ManifestVersion {
 		var mr *connect.Response[apiv1.GetManifestsResponse]

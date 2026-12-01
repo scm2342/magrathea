@@ -51,6 +51,11 @@ no round-trip time: a later step can measure them (§3).
   tool `get_topology` (a tool, not a resource: the client calls it as the other read tools).
 - (c) Level 3 (ADR-0056): the reports of the devices (the agent sends its paths with the status report), the
   relay data of the server nodes, the setting and the history, the live edges in the graph, the MCP tool.
+  Done (2026-12-01; defaults by the agent): the command ReportPaths (node-signed; the node submits its own paths
+  and the reports of its devices each minute, an unchanged path every 4 minutes), operation 72 SetPathReports, state
+  migration 53 (`host_paths`); the agent sends its paths with the long-poll when the answer asks for them; the live
+  paths are a list on the page Topology (updated each 5 s), not coloured edges in the drawing (the groups are
+  boxes); `admin paths`, `admin paths reports`; MCP `get_paths`.
 - Later: the round-trip time and the time of the last handshake (a test packet of the agent; not in the hostmap), the
   Android app, the desktop app.
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/nebulactl"
@@ -155,6 +156,22 @@ func LocalTunnels(tunnels []nebulactl.Tunnel, nodes map[string]string) []*localv
 			lt.Relays = append(lt.Relays, r)
 		}
 		out = append(out, lt)
+	}
+	return out
+}
+
+// localPaths are the paths of the tunnels for the report to the node (release 0.25, plan 34, ADR-0056): the peer and
+// the relays by their overlay addresses; no underlay addresses, no counters.
+func (a *Agent) localPaths() []*apiv1.LocalPath {
+	tunnels, err := a.nebula.Hostmap()
+	if err != nil {
+		return nil
+	}
+	var out []*apiv1.LocalPath
+	for _, t := range tunnels {
+		if p := t.Path(); p != nebulactl.PathNone && len(t.VpnAddrs) > 0 {
+			out = append(out, &apiv1.LocalPath{Peer: t.VpnAddrs[0], Kind: p, Relays: t.RelaysToMe})
+		}
 	}
 	return out
 }

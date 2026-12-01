@@ -107,6 +107,8 @@ const (
 	// AdminServiceGetScimStateProcedure is the fully-qualified name of the AdminService's GetScimState
 	// RPC.
 	AdminServiceGetScimStateProcedure = "/magrathea.api.v1.AdminService/GetScimState"
+	// AdminServiceListPathsProcedure is the fully-qualified name of the AdminService's ListPaths RPC.
+	AdminServiceListPathsProcedure = "/magrathea.api.v1.AdminService/ListPaths"
 )
 
 // AdminServiceClient is a client for the magrathea.api.v1.AdminService service.
@@ -160,6 +162,8 @@ type AdminServiceClient interface {
 	ListAccessRequests(context.Context, *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error)
 	// The SCIM state of an IdP (release 0.23, plan 32 §13.1): the token, the deactivations that the mass brake holds.
 	GetScimState(context.Context, *connect.Request[v1.GetScimStateRequest]) (*connect.Response[v1.GetScimStateResponse], error)
+	// The live paths between the hosts (release 0.25, plan 34, ADR-0056), and the setting of the reports.
+	ListPaths(context.Context, *connect.Request[v1.ListPathsRequest]) (*connect.Response[v1.ListPathsResponse], error)
 }
 
 // NewAdminServiceClient constructs a client for the magrathea.api.v1.AdminService service. By
@@ -335,6 +339,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("GetScimState")),
 			connect.WithClientOptions(opts...),
 		),
+		listPaths: connect.NewClient[v1.ListPathsRequest, v1.ListPathsResponse](
+			httpClient,
+			baseURL+AdminServiceListPathsProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListPaths")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -367,6 +377,7 @@ type adminServiceClient struct {
 	listEdges                 *connect.Client[v1.ListEdgesRequest, v1.ListEdgesResponse]
 	listAccessRequests        *connect.Client[v1.ListAccessRequestsRequest, v1.ListAccessRequestsResponse]
 	getScimState              *connect.Client[v1.GetScimStateRequest, v1.GetScimStateResponse]
+	listPaths                 *connect.Client[v1.ListPathsRequest, v1.ListPathsResponse]
 }
 
 // ListDevices calls magrathea.api.v1.AdminService.ListDevices.
@@ -504,6 +515,11 @@ func (c *adminServiceClient) GetScimState(ctx context.Context, req *connect.Requ
 	return c.getScimState.CallUnary(ctx, req)
 }
 
+// ListPaths calls magrathea.api.v1.AdminService.ListPaths.
+func (c *adminServiceClient) ListPaths(ctx context.Context, req *connect.Request[v1.ListPathsRequest]) (*connect.Response[v1.ListPathsResponse], error) {
+	return c.listPaths.CallUnary(ctx, req)
+}
+
 // AdminServiceHandler is an implementation of the magrathea.api.v1.AdminService service.
 type AdminServiceHandler interface {
 	ListDevices(context.Context, *connect.Request[v1.ListDevicesRequest]) (*connect.Response[v1.ListDevicesResponse], error)
@@ -555,6 +571,8 @@ type AdminServiceHandler interface {
 	ListAccessRequests(context.Context, *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error)
 	// The SCIM state of an IdP (release 0.23, plan 32 §13.1): the token, the deactivations that the mass brake holds.
 	GetScimState(context.Context, *connect.Request[v1.GetScimStateRequest]) (*connect.Response[v1.GetScimStateResponse], error)
+	// The live paths between the hosts (release 0.25, plan 34, ADR-0056), and the setting of the reports.
+	ListPaths(context.Context, *connect.Request[v1.ListPathsRequest]) (*connect.Response[v1.ListPathsResponse], error)
 }
 
 // NewAdminServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -726,6 +744,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("GetScimState")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceListPathsHandler := connect.NewUnaryHandler(
+		AdminServiceListPathsProcedure,
+		svc.ListPaths,
+		connect.WithSchema(adminServiceMethods.ByName("ListPaths")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.AdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AdminServiceListDevicesProcedure:
@@ -782,6 +806,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListAccessRequestsHandler.ServeHTTP(w, r)
 		case AdminServiceGetScimStateProcedure:
 			adminServiceGetScimStateHandler.ServeHTTP(w, r)
+		case AdminServiceListPathsProcedure:
+			adminServiceListPathsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -897,4 +923,8 @@ func (UnimplementedAdminServiceHandler) ListAccessRequests(context.Context, *con
 
 func (UnimplementedAdminServiceHandler) GetScimState(context.Context, *connect.Request[v1.GetScimStateRequest]) (*connect.Response[v1.GetScimStateResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.GetScimState is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListPaths(context.Context, *connect.Request[v1.ListPathsRequest]) (*connect.Response[v1.ListPathsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListPaths is not implemented"))
 }

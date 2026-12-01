@@ -172,6 +172,9 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       nodes (release 0.25)
   path <from> <to> [tcp|udp/<port>|icmp]
                                       can the host from reach to, and by which lines of the policy (release 0.25)
+  paths                               the live paths between the hosts: direct or through a relay (release 0.25)
+  paths reports [-history 24h] on|off the devices report their paths (high when on; off deletes the reports); the
+                                      history: 0 (only the current paths) to 168h
   route list                          the routes to site networks and their gateways
   route put -name <name> -cidr <cidr>[,…] [-gateway <device or node>[:<weight>],…] [-routed] [-site-connections]
                                       add or change a route (high; critical with a server node, plan 27);
@@ -371,6 +374,8 @@ func adminLeaves() []adminLeaf {
 		{path: "dns record remove", setup: dnsRecord, values: map[string][]string{"type": {"A", "AAAA", "CNAME"}}},
 		{path: "topology", setup: adminTopology},
 		{path: "path", setup: adminPath},
+		{path: "paths", setup: adminPaths},
+		{path: "paths reports", setup: adminPathReports, words: []string{"on", "off"}},
 		{path: "route list", setup: route},
 		{path: "route put", setup: route},
 		{path: "route remove", setup: route},

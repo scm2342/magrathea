@@ -1,6 +1,6 @@
 # ADR-0056: The live paths between the devices: reports off by default
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-01
 
 ## Context

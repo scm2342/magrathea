@@ -27,6 +27,17 @@ are on the page "This device".</p>
 {{end}}</pre>{{end}}
 {{end}}
 
+<h2>Live paths</h2>
+<p class="dim">The tunnels as the server nodes see them (their own tunnels and the pairs that a relay carries), and,
+when the reports are on, as the devices report them (not verified). A path without a report for 10 minutes is stale.</p>
+{{if .Paths}}<ul>{{range .Paths}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="dim">No live paths yet.</p>{{end}}
+<p>The reports of the devices: <strong>{{if .Reports}}on{{else}}off{{end}}</strong>; history: {{if eq .History "0s"}}only the current paths{{else}}{{.History}}{{end}}.</p>
+{{if .Admin}}<form method="post" action="{{base}}/topology/paths" class="panel inline">
+  <label><input type="checkbox" name="on" value="on"{{if .Reports}} checked{{end}}> The devices report their paths (who talks to whom; high)</label>
+  <label>History <input name="history" value="{{if ne .History "0s"}}{{.History}}{{end}}" size="6" placeholder="0"></label>
+  <button type="submit">Review</button>
+</form>{{end}}
+
 {{with .Map}}
 <h2>The hosts of the groups</h2>
 {{range .Groups}}<h3 id="group-{{.Name}}">{{.Name}}</h3>

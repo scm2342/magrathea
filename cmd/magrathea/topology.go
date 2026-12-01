@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/topology"
 )
 
@@ -116,6 +119,47 @@ func adminPath(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO)
 				fmt.Fprintf(out, "  inbound rule of %s: %s\n", args[1], l)
 			}
 			return nil
+		}
+	}
+}
+
+// adminPaths lists the live paths (plan 34, level 3).
+func adminPaths(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			if fs.NArg() != 0 {
+				return errUsage
+			}
+			r, err := st.c.Paths(st.ctx)
+			if err != nil {
+				return err
+			}
+			out := x.stdout
+			history := "only the current paths"
+			if r.GetHistoryMs() > 0 {
+				history = (time.Duration(r.GetHistoryMs()) * time.Millisecond).String()
+			}
+			fmt.Fprintf(out, "The reports of the devices: %s; history: %s\n", map[bool]string{true: "on", false: "off"}[r.GetReports()],
+				history)
+			now := time.Now()
+			for _, p := range r.GetPaths() {
+				fmt.Fprintln(out, "  "+admin.LivePathText(p, now))
+			}
+			return nil
+		}
+	}
+}
+
+// adminPathReports sets the reports of the devices and the history (ADR-0056).
+func adminPathReports(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		history := fs.Duration("history", 0, "keep the paths for this time (0: only the current paths; at most 168h)")
+		return func() error {
+			if fs.NArg() != 1 || (fs.Arg(0) != "on" && fs.Arg(0) != "off") {
+				return errUsage
+			}
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(&raftv1.SetPathReports{On: fs.Arg(0) == "on",
+				HistoryMs: history.Milliseconds()})))
 		}
 	}
 }

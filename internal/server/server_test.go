@@ -779,6 +779,8 @@ func op(m proto.Message) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_ConfirmOidcDevice{ConfirmOidcDevice: v}}
 	case *raftv1.SetUserRoles:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetUserRoles{SetUserRoles: v}}
+	case *raftv1.SetPathReports:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetPathReports{SetPathReports: v}}
 	}
 	panic("operation")
 }

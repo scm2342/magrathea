@@ -8,6 +8,11 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 )
 
+func (f *fake) Paths(context.Context) (*apiv1.ListPathsResponse, error) {
+	return &apiv1.ListPathsResponse{Paths: []*apiv1.LivePath{{From: "laptop", To: "nas", Kind: "relay", Relay: "n1",
+		Source: "node", Reporter: "n1", SeenMs: 1}}}, nil
+}
+
 func (f *fake) Explain(_ context.Context, from, to, proto string, port uint32) (*apiv1.ExplainReachabilityResponse, error) {
 	return &apiv1.ExplainReachabilityResponse{Allowed: true, Reason: "from " + from + " to " + to + " " + proto,
 		PolicyLines: []*apiv1.PolicyLine{{Line: 12, Text: "allow group:dev -> laptop tcp/5432"}}, Revision: 7}, nil
@@ -24,6 +29,9 @@ func TestTopologyPage(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page has no %q", want)
 		}
+	}
+	if !strings.Contains(body, "laptop -&gt; nas: via n1 (server node n1") {
+		t.Error("no live path")
 	}
 	if strings.Contains(body, "<script>") {
 		t.Error("an inline script")

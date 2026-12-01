@@ -151,6 +151,13 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 		return c.edgeInverse(ctx, o.SetEdgeAttachment)
 	case *raftv1.Operation_SetScimToken:
 		return c.scimTokenInverse(ctx, o.SetScimToken)
+	case *raftv1.Operation_SetPathReports:
+		on, history, err := PathSettings(ctx, q, c.net.id)
+		if err != nil || (on && !o.SetPathReports.GetOn()) {
+			return nil, false, err // off deletes the reports of the devices
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetPathReports{SetPathReports: &raftv1.SetPathReports{On: on,
+			HistoryMs: history.Milliseconds()}}})
 	case *raftv1.Operation_SetOidcRoleDevice:
 		mode, err := OidcRoleDevice(ctx, q, c.net.id)
 		if err != nil {

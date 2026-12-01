@@ -25,6 +25,14 @@ message WatchConfigRequest {
   bytes known_hash = 3; // config_hash of the configuration that the agent has; empty: none
   // The open debug queries that the agent has (release 0.17): the long-poll returns at once for another one.
   repeated string known_debug_queries = 4;
+  // The paths of the tunnels of the device (release 0.25, plan 34, ADR-0056): only when the bundle asks for them.
+  repeated LocalPath paths = 5;
+}
+
+message LocalPath {
+  string peer = 1; // an overlay address of the peer
+  string kind = 2; // direct or relay
+  repeated string relays = 3; // relay: the overlay addresses of the relays
 }
 
 message WatchConfigResponse {
@@ -35,6 +43,8 @@ message WatchConfigResponse {
   repeated DebugQueryInfo debug_queries = 4;
   // The debug session of the device in the state (0: none).
   int64 debug_until_ms = 5;
+  // The device reports the paths of its tunnels with its next long-poll (release 0.25, plan 34, ADR-0056).
+  bool path_reports = 6;
 }
 
 message DebugQueryInfo {

@@ -145,6 +145,8 @@ type Agent struct {
 	// The debug mode (release 0.17): the newest log lines, and the queries.
 	logs  *logRing
 	debug debugRun
+	// pathReports: the node asked for the paths of the tunnels (release 0.25, plan 34, ADR-0056; the network setting).
+	pathReports atomic.Bool
 }
 
 // New returns the agent of the directory. Load reads an existing enrollment.

@@ -83,4 +83,24 @@ magrathea admin path laptop nas tcp/5432       # permitted or not, with the line
 - The path of the policy says whether a packet is permitted, not how it travels. The live path of a tunnel (direct, or
   through a relay) is on the device: `magrathea status -peers` and "This device" (refer to
   [Daily use](../user/daily-use.md#the-status-of-your-device)).
-- Tested: the unit tests and the VM test `relay` (`admin topology`, `admin path`, `status -peers`).
+
+### The live paths
+
+```sh
+magrathea admin paths                                   # each pair: direct or via a relay, the source, the age
+magrathea admin paths reports on                        # the devices report their paths too (high)
+magrathea admin paths reports -history 24h on           # keep the paths for 24 hours (at most 168h; high)
+magrathea admin paths reports off                       # off deletes the reports of the devices
+```
+
+- The server nodes report the paths of their own tunnels and the pairs that a relay carries, each minute (always:
+  the nodes have these data). The reports of the devices are off by default (ADR-0056): they say who talks to whom.
+  When they are on, each agent sends the paths of its tunnels with its long-poll (the peer and the relays; no
+  underlay addresses, no traffic counters). The data of a device is not verified: no decision of the cluster uses it.
+- Without a history, the state keeps only the current path of each pair; a path without a report for 10 minutes is
+  stale, then gone. The roles `owner`, `admin`, `approver` and `viewer` see all paths; each user sees the paths of
+  the own devices.
+- The web GUI shows the live paths on the page "Topology" (updated each 5 seconds) with the setting; MCP has the tool
+  `get_paths`.
+- Tested: the unit tests and the VM test `relay` (`admin topology`, `admin path`, `status -peers`, the paths of the
+  relay, the reports of the devices).
