@@ -33,6 +33,9 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
      `magrathea-<VERSION>.apk`, `SHA256SUMS`, and a `.minisig` for each file.
 4. Push `main` and the tag. Set `VERSION` to the next version on `main` (the next minor version: `main` gets new
    functions).
+   Rotate the upgrade test to the new tag (plans/14): the flake input `magrathea-v<x>_<y>_<z>` with the URL of the
+   remote, the file `nix/tests/upgrade-v<x>.<y>.<z>.nix` and the check in `nix/checks.nix`; the old input, file and
+   check go. Then `nix flake lock` (the user; the sandbox has no SSH key: refer to plans/14).
 5. The image of the edge for the Helm chart (`doc/admin/edge.md`): from release 0.23.1 it is in `dist/<tag>/`,
    signed. Verify it (`minisign -Vm magrathea-edge-image-<VERSION>.tar.gz -p minisign.pub`), then
    `docker load < magrathea-edge-image-<VERSION>.tar.gz` and push it to the registry of the organization.
