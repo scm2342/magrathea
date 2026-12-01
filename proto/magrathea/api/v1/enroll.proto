@@ -182,6 +182,9 @@ message ConfigBundle {
   // The device features in the phases notice and enabled (plans/23, question 174): an agent that lacks one tells
   // its user to update before the deadline.
   repeated DeviceFeature device_features = 15;
+  // The device reports the paths of its tunnels (release 0.25.1, plan 34, ADR-0056): in the bundle, so that the
+  // configuration agreement of a second node covers it (one node can not turn the reports on alone).
+  bool path_reports = 16;
 }
 
 message DeviceFeature {

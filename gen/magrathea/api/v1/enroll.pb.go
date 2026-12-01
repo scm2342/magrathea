@@ -1157,8 +1157,11 @@ type ConfigBundle struct {
 	// The device features in the phases notice and enabled (plans/23, question 174): an agent that lacks one tells
 	// its user to update before the deadline.
 	DeviceFeatures []*DeviceFeature `protobuf:"bytes,15,rep,name=device_features,json=deviceFeatures,proto3" json:"device_features,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The device reports the paths of its tunnels (release 0.25.1, plan 34, ADR-0056): in the bundle, so that the
+	// configuration agreement of a second node covers it (one node can not turn the reports on alone).
+	PathReports   bool `protobuf:"varint,16,opt,name=path_reports,json=pathReports,proto3" json:"path_reports,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ConfigBundle) Reset() {
@@ -1294,6 +1297,13 @@ func (x *ConfigBundle) GetDeviceFeatures() []*DeviceFeature {
 		return x.DeviceFeatures
 	}
 	return nil
+}
+
+func (x *ConfigBundle) GetPathReports() bool {
+	if x != nil {
+		return x.PathReports
+	}
+	return false
 }
 
 type DeviceFeature struct {
@@ -1888,7 +1898,7 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\n" +
 	"CertBundle\x12%\n" +
 	"\x0ebootstrap_cert\x18\x01 \x01(\fR\rbootstrapCert\x12)\n" +
-	"\x10operational_cert\x18\x02 \x01(\fR\x0foperationalCert\"\xce\x05\n" +
+	"\x10operational_cert\x18\x02 \x01(\fR\x0foperationalCert\"\xf1\x05\n" +
 	"\fConfigBundle\x12%\n" +
 	"\x0econfig_version\x18\x01 \x01(\x04R\rconfigVersion\x12\x1f\n" +
 	"\vconfig_hash\x18\x02 \x01(\fR\n" +
@@ -1908,7 +1918,8 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"certGroups\x125\n" +
 	"\bsettings\x18\r \x03(\v2\x19.magrathea.api.v1.SettingR\bsettings\x126\n" +
 	"\x06routes\x18\x0e \x03(\v2\x1e.magrathea.api.v1.GatewayRouteR\x06routes\x12H\n" +
-	"\x0fdevice_features\x18\x0f \x03(\v2\x1f.magrathea.api.v1.DeviceFeatureR\x0edeviceFeatures\"Z\n" +
+	"\x0fdevice_features\x18\x0f \x03(\v2\x1f.magrathea.api.v1.DeviceFeatureR\x0edeviceFeatures\x12!\n" +
+	"\fpath_reports\x18\x10 \x01(\bR\vpathReports\"Z\n" +
 	"\rDeviceFeature\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05phase\x18\x02 \x01(\tR\x05phase\x12\x1f\n" +
