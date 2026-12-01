@@ -7,6 +7,7 @@ import (
 	"context"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -27,7 +28,13 @@ type topologyView struct {
 	Port    string
 	Explain *apiv1.ExplainReachabilityResponse
 	ExplErr string
-	Paths   []string // the live paths (level 3)
+	Paths   []string      // the live paths (level 3), with the filter
+	LiveSVG template.HTML // the graph of the live paths (level 4)
+	TooMany bool          // the graph has too many hosts: a filter is necessary
+	Focus   string        // the filter: the paths of this host
+	Group   string        // the filter: the paths of the hosts of this group
+	Groups  []string      // the names for the filter
+	Filter  bool          // a filter is set
 	Reports bool
 	History string
 	Admin   bool
@@ -103,13 +110,33 @@ func (s *Server) topologyPage(w http.ResponseWriter, r *http.Request) {
 		d.Error = joinErr(d.Error, "live paths: "+err.Error())
 	}
 	now := s.o.Now()
-	for _, p := range paths.GetPaths() {
+	q := r.URL.Query()
+	f := topology.Filter{Host: strings.TrimSpace(q.Get("focus")), Group: strings.TrimSpace(q.Get("group"))}
+	v.Focus, v.Group, v.Filter = f.Host, f.Group, !f.Empty()
+	if v.Map != nil {
+		for _, g := range v.Map.Groups {
+			v.Groups = append(v.Groups, g.Name)
+		}
+		if len(v.Map.Ungrouped) > 0 {
+			v.Groups = append(v.Groups, "(no group)")
+		}
+	}
+	live := topology.FilterPaths(paths.GetPaths(), v.Map, f)
+	for _, p := range live {
 		v.Paths = append(v.Paths, admin.LivePathText(p, now))
 	}
+	g := topology.Live(live, v.Map, now)
+	v.TooMany = g.TooMany
+	v.LiveSVG = template.HTML(g.SVG(func(host string) string { // the names are escaped in the SVG
+		l := url.Values{"focus": {host}}
+		if f.Group != "" {
+			l.Set("group", f.Group)
+		}
+		return "?" + l.Encode() + "#live"
+	}))
 	v.Reports, v.History = paths.GetReports(), (time.Duration(paths.GetHistoryMs()) * time.Millisecond).String()
 	v.Admin = hasAny(d.Who.GetRoles(), "owner", "admin")
 	d.Refresh = true // the live paths: the page again each 5 s (not while the user works in a form)
-	q := r.URL.Query()
 	v.From, v.To, v.Proto, v.Port = q.Get("from"), q.Get("to"), q.Get("proto"), q.Get("port")
 	if v.Proto == "" {
 		v.Proto = "tcp"

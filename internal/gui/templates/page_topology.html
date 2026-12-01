@@ -27,10 +27,20 @@ are on the page "This device".</p>
 {{end}}</pre>{{end}}
 {{end}}
 
-<h2>Live paths</h2>
+<h2 id="live">Live paths</h2>
 <p class="dim">The tunnels as the server nodes see them (their own tunnels and the pairs that a relay carries), and,
-when the reports are on, as the devices report them (not verified). A path without a report for 10 minutes is stale.</p>
-{{if .Paths}}<ul>{{range .Paths}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="dim">No live paths yet.</p>{{end}}
+when the reports are on, as the devices report them (not verified). The server nodes read their tunnels each minute; a
+path without a report for 10 minutes is stale. In the drawing: the server nodes in the center, a solid line is a
+direct path, a dashed line goes through a relay, a grey line is stale, a thin line is only the report of a device.
+Click a host to see only its paths.</p>
+<form method="get" action="{{base}}/topology#live" class="panel inline">
+  <label>Host <input name="focus" value="{{.Focus}}" list="hosts"></label>
+  <label>Group <select name="group"><option value="">all</option>{{$g := .Group}}{{range .Groups}}<option{{if eq . $g}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <button type="submit">Filter</button>{{if .Filter}} <a href="{{base}}/topology#live">All paths</a>{{end}}
+</form>
+{{if .TooMany}}<p class="warn">Too many hosts for the drawing (more than {{maxLiveHosts}}): select a host or a group.</p>{{end}}
+{{if .LiveSVG}}<div class="topology">{{.LiveSVG}}</div>{{end}}
+{{if .Paths}}<details{{if not .LiveSVG}} open{{end}}><summary>The paths as a list ({{len .Paths}})</summary><ul>{{range .Paths}}<li>{{.}}</li>{{end}}</ul></details>{{else}}<p class="dim">No live paths{{if .Filter}} for this filter{{end}} yet.</p>{{end}}
 <p>The reports of the devices: <strong>{{if .Reports}}on{{else}}off{{end}}</strong>; history: {{if eq .History "0s"}}only the current paths{{else}}{{.History}}{{end}}.</p>
 {{if .Admin}}<form method="post" action="{{base}}/topology/paths" class="panel inline">
   <label><input type="checkbox" name="on" value="on"{{if .Reports}} checked{{end}}> The devices report their paths (who talks to whom; high)</label>

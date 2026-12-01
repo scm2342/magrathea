@@ -17,6 +17,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/devfeature"
+	"github.com/scm2342/magrathea/internal/topology"
 )
 
 // pageSet has one template for each page: the layout with the "main" of the page.
@@ -61,15 +62,16 @@ func stateClass(state string) string {
 // parsePages parses the pages; {{base}} is the path of the pages without the last slash (F40).
 func parsePages(base string) (*pageSet, error) {
 	fm := template.FuncMap{"base": func() string { return strings.TrimSuffix(base, "/") },
-		"modes":       func() []string { return []string{"off", "optional", "default-on", "required"} },
-		"kills":       func() []string { return []string{"default", "on", "off"} },
-		"approvals":   func() []string { return []string{"auto", "auto-restricted", "holding", "approval"} },
-		"roles":       func() []string { return userRoles },
-		"rules":       func() []string { return []string{"simple", "advanced", "locked"} },
-		"managements": func() []string { return []string{"manual", "automatic"} },
-		"methods":     func() []string { return []string{"password", "totp", "recovery", "webauthn"} },
-		"stepups":     func() []string { return []string{"any", "webauthn", "webauthn-high"} },
-		"debugScopes": func() []string { return debugScopes }}
+		"maxLiveHosts": func() int { return topology.MaxLiveHosts },
+		"modes":        func() []string { return []string{"off", "optional", "default-on", "required"} },
+		"kills":        func() []string { return []string{"default", "on", "off"} },
+		"approvals":    func() []string { return []string{"auto", "auto-restricted", "holding", "approval"} },
+		"roles":        func() []string { return userRoles },
+		"rules":        func() []string { return []string{"simple", "advanced", "locked"} },
+		"managements":  func() []string { return []string{"manual", "automatic"} },
+		"methods":      func() []string { return []string{"password", "totp", "recovery", "webauthn"} },
+		"stepups":      func() []string { return []string{"any", "webauthn", "webauthn-high"} },
+		"debugScopes":  func() []string { return debugScopes }}
 	for k, v := range funcs {
 		fm[k] = v
 	}

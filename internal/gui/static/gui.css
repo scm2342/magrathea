@@ -198,6 +198,14 @@ svg.topology .title { font-weight: 600; }
 svg.topology .note { fill: var(--dim); font-size: 11px; }
 svg.topology a:hover rect, svg.topology a:focus rect { stroke: var(--focus); stroke-width: 3; }
 svg.topology a:focus { outline: none; }
+/* The live paths (release 0.27, plan 34, level 4): solid direct, dashed through a relay, grey stale, thin a report. */
+svg.live .path path { fill: none; stroke: var(--ok); stroke-width: 2.5; }
+svg.live .path.relay path { stroke: var(--warn); stroke-dasharray: 7 5; }
+svg.live .path.stale path { stroke: var(--dim); opacity: 0.6; }
+svg.live .path.unverified path { stroke-width: 1; }
+svg.live .path:hover path { stroke-width: 4; }
+svg.live .host circle { fill: var(--surface-2); stroke: var(--fg); stroke-width: 1.5; }
+svg.live a:hover circle, svg.live a:focus circle { stroke: var(--focus); stroke-width: 3; }
 
 /* ---- The dashboard: tiles with the counts (a word and a number; the edge marks the work). */
 .tiles { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); margin: 0 0 var(--s4); }

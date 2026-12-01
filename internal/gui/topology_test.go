@@ -10,7 +10,8 @@ import (
 
 func (f *fake) Paths(context.Context) (*apiv1.ListPathsResponse, error) {
 	return &apiv1.ListPathsResponse{Paths: []*apiv1.LivePath{{From: "laptop", To: "nas", Kind: "relay", Relay: "n1",
-		Source: "node", Reporter: "n1", SeenMs: 1}}}, nil
+		Source: "node", Reporter: "n1", SeenMs: 1}, {From: "phone", To: "web", Kind: "direct", Source: "device",
+		Reporter: "n1", SeenMs: 1}}}, nil
 }
 
 func (f *fake) Explain(_ context.Context, from, to, proto string, port uint32) (*apiv1.ExplainReachabilityResponse, error) {
@@ -35,6 +36,22 @@ func TestTopologyPage(t *testing.T) {
 	}
 	if strings.Contains(body, "<script>") {
 		t.Error("an inline script")
+	}
+	// Level 4 (release 0.27): the graph of the live paths, a link for each host, and the filter.
+	for _, want := range []string{`class="topology live"`, `class="path relay"`, `class="path direct unverified"`,
+		`href="?focus=laptop#live"`, "The paths as a list (2)"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page has no %q", want)
+		}
+	}
+	body = e.req("GET", "/topology?focus=phone", nil, nil).Body.String()
+	if !strings.Contains(body, "phone -&gt; web") || strings.Contains(body, "laptop -&gt; nas") ||
+		!strings.Contains(body, "The paths as a list (1)") || !strings.Contains(body, "All paths</a>") {
+		t.Errorf("the filter by host: %s", body)
+	}
+	body = e.req("GET", "/topology?focus=nobody", nil, nil).Body.String()
+	if !strings.Contains(body, "No live paths for this filter yet.") {
+		t.Errorf("an empty filter: %s", body)
 	}
 	body = e.req("GET", "/topology?from=phone&to=laptop&proto=tcp&port=5432", nil, nil).Body.String()
 	if !strings.Contains(body, "Permitted") || !strings.Contains(body, "12: allow group:dev") {
