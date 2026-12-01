@@ -2,10 +2,10 @@ package edge_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"crypto/tls"
-	"context"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"

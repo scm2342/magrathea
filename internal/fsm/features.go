@@ -130,7 +130,9 @@ const (
 const FeatureFixes0231 = "check/fixes-0.23.1"
 
 // fixes0231 reports whether the checks of release 0.23.1 apply (all server nodes have the release).
-func fixes0231(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx, a, featureFixes0231) }
+func fixes0231(ctx context.Context, a *apply) (bool, error) {
+	return gateOpen(ctx, a, featureFixes0231)
+}
 
 // gateOpen reports whether the feature f is enabled (the node gate).
 func gateOpen(ctx context.Context, a *apply, f string) (bool, error) {
