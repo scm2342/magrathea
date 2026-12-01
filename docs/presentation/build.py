@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-11-29"
+DATE = "2026-12-01"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -1398,6 +1398,130 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'VM tests debug-mode, auto-restricted; the Go core of the app',
 ], size=13)
 
+s = new_slide('Signer with voter-signed entitlements: release 0.18', 'plan 30, ADR-0052')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.18'], [
+    ['Entitlements', 'the voters sign what each device may get'],
+    ['Signer guard', 'issues only with a majority of the voters'],
+    ['Issue log', 'numbered lines, signed by the node key'],
+    ['Anomalies', 'the cluster finds a certificate that is not in a log'],
+    ['Switch', 'in the manifest: admin node entitlements on'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Threat',
+    'One compromised server process can not mint certificates',
+    '!Limit',
+    'Needs two or more voters; root on a node still has its CA key',
+    '!Tested',
+    'VM tests e2e-basic, upgrade-v0.17.0',
+], size=13)
+
+s = new_slide('Which devices are connected: release 0.19', 'plan 33')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.19'], [
+    ['Presence', '"online via n1" or "seen 3h ago"'],
+    ['Source', 'the tunnels and the long-polls that the nodes see'],
+    ['Versions', 'the agent and node versions, the feature gate'],
+    ['Frontends', 'CLI, TUI, web GUI, MCP, Android'],
+    ['Privacy', 'only the newest time; the admins can turn it off'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Question 206',
+    'Visible as the device list: read roles see all, users their own',
+    '!Tested',
+    'VM test presence',
+], size=13)
+
+s = new_slide('Hardening after the maturity review: release 0.20', 'plan 30, question 207')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.20'], [
+    ['Root key', 'a backup of the offline root key'],
+    ['Users', 'a security page for users'],
+    ['SBOM', 'CycloneDX for each release'],
+    ['fuzz-long', 'each fuzz target for a long time (outside check)'],
+    ['Chaos', 'a chaos VM test (outside check)'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Long tests',
+    'The owner runs fuzz-long and vm-test chaos every few releases',
+    '!Tested',
+    'check; the long tests by hand',
+], size=13)
+
+s = new_slide('OIDC: release 0.21', 'Phase 7, plan 32, ADR-0053, ADR-0055')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.21'], [
+    ['IdPs', 'the credential nodes are the OIDC client'],
+    ['Login', 'loopback, device grant; step-up with auth_time'],
+    ['Enrollment', 'join with the IdP; the first login makes the user'],
+    ['Identity rules', 'CEL: deny, groups, the mode and profile of a device'],
+    ['Liveness', 'a refresher; a lapse suspends the devices'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Roles',
+    'Roles come only from Magrathea, never from the IdP',
+    '!Tested',
+    'VM test oidc with Keycloak',
+], size=13)
+
+s = new_slide('The edge: release 0.22', 'Phase 7, plan 32, ADR-0054')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.22'], [
+    ['Edge', 'an optional public component, least access'],
+    ['Relay', 'the nodes poll it (pull); signed by node keys'],
+    ['Discovery', 'magrathea join acme.org; .well-known'],
+    ['OIDC', 'the web flow and back-channel logout through it'],
+    ['TLS', 'files, proxy or ACME; a Helm chart'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Trust',
+    'The edge sees the requests in transit; it holds no keys of the network',
+    '!Tested',
+    'VM test edge with Pebble',
+], size=13)
+
+s = new_slide('SCIM 2.0: release 0.23', 'Phase 7 ends, plan 32')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.23'], [
+    ['Users', 'the IdP creates and deactivates OIDC users'],
+    ['Groups', 'SCIM groups are candidates until an admin adopts them'],
+    ['Brake', 'mass deactivations wait for a human'],
+    ['Critical groups', 'each membership is a proposal'],
+    ['Edge', 'SCIM only through the edge, with a token'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Never',
+    'SCIM never gives a role or changes the policy',
+    '!Tested',
+    'VM test edge with a SCIM client',
+], size=13)
+
+s = new_slide('Security fixes: releases 0.23.1 and 0.24', 'plan 30, ADR-0057')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Releases 0.23.1 and 0.24'], [
+    ['0.23.1', 'debug consent, SCIM sessions and PATCH order, logout by sub'],
+    ['0.23.1 edge', 'no SCIM token over the relay; queue quota; HSTS'],
+    ['0.24 signer', 'no legacy mode; own clock; lifetimes of the voters'],
+    ['0.24 OIDC', 'the roles wait on a new OIDC device (role-waits)'],
+    ['0.24 codes', '8-digit verification code; one-voter warning'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Source',
+    'Two AI-made assessments of 2026-12-01 (not an independent audit)',
+    '!Update',
+    'The edge first, then the nodes',
+    '!Tested',
+    'check; unit tests with each fix',
+], size=13)
+
+s = new_slide('The topology view: release 0.25', 'plan 34, ADR-0056')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.25'], [
+    ['This device', 'each tunnel: direct or via a relay (status -peers)'],
+    ['Topology', 'a drawing: nodes, groups, gateways, exit nodes'],
+    ['Path', 'permitted or not, with the lines of the policy'],
+    ['Live paths', 'the nodes report theirs; devices only when on'],
+    ['Frontends', 'CLI, TUI, web GUI, MCP'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Privacy',
+    'The reports of the devices are off by default; off deletes them',
+    '!Tested',
+    'VM test relay (via n1, the reports)',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1407,8 +1531,8 @@ phases = [
     ("3", "More nodes", "0.6 Raft cluster, CA per node, no-quorum mode"),
     ("4", "Routing", "0.7 gateways, exit nodes; 0.8 settings; 0.9–0.9.5 unmanaged, nodes"),
     ("5", "Android", "0.10 the Android client"),
-    ("6", "Frontends", "0.11 web GUI ✓, 0.12 passkeys ✓, 0.16 GUI admin ✓, 0.17 app, debug ✓"),
-    ("7", "Public + OIDC", "join link, .well-known, MCP HTTP"),
+    ("6", "Frontends", "0.11 web GUI, 0.12 passkeys, 0.16 GUI admin, 0.17 app, debug"),
+    ("7", "Public + OIDC", "0.21 OIDC, 0.22 the edge, 0.23 SCIM"),
     ("8", "Other platforms", "macOS, Windows, FreeBSD, Open/NetBSD"),
     ("9", "Hardening", "TPM/HSM, external review"),
 ]
@@ -1419,12 +1543,12 @@ for i, (n, name, desc) in enumerate(phases):
     r, c = divmod(i, cols)
     x = MARGIN + c * (bw + gx)
     yy = BODY_TOP + Inches(0.1) + r * (bh + Inches(0.4))
-    done = n in ("0", "1", "2", "3", "4", "5")
-    fill, line = (GREY_LIGHT, GREY) if done else ((CORAL_LIGHT, CORAL) if n == "6" else (TEAL_LIGHT, TEAL))
-    box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – in part" if n == "6" else "")), name, desc],
+    done = n in ("0", "1", "2", "3", "4", "5", "6", "7")
+    fill, line = (GREY_LIGHT, GREY) if done else ((CORAL_LIGHT, CORAL) if n == "8" else (TEAL_LIGHT, TEAL))
+    box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security fixes (plan 30): 0.13 groups A, B ✓; 0.14 groups C, D, E ✓. 0.15 ✓: migration of a plain Nebula network.",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24 ✓. 0.15 ✓ migration; 0.19 ✓ presence; 0.25 ✓ topology.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -1509,11 +1633,9 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "Which package hosting service (17)",
     "Report the Nebula flaw upstream (130)",
     "!Ideas",
-    "22 ideas in ideas/ (ADR-0031)",
-    "!Phases 5 and 6, security fixes (plans 28–30)",
-    "All answered (124–129, 131–218); ADR-0043 to 0055. Phase 7 design (180–205, plan 32); 0.19 presence (206); 0.20 hardening (207); 0.21 OIDC (208–213: CEL, without quorum, the IdP secrets, the guard, the scope); 0.23 SCIM (214–218: pre-created users, externalId, groups as candidates, Android later); 0.25 topology (222–225); security assessments 2026-12-01 (226–233: 0.23.1, 0.24, ADR-0057). 0.15 ✓: migration of plain Nebula (166–173, plan 31). "
-    "0.16 ✓: device features (174), a token address in a lease (175), the GUI admin functions. "
-    "0.17 ✓: Android admin (134), auto-restricted (136, 145), the debug mode (135, 143, 144, 146), the removal of a user (176).",
+    "26 ideas in ideas/ (ADR-0031)",
+    "!Phases 5 to 7, security, topology",
+    "All answered (124–129, 131–233); ADR-0043 to 0057: plans 28–34.",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
@@ -1532,37 +1654,25 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 6, security fixes", "releases 0.2 to 0.17"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, security fixes", "releases 0.2 to 0.25"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
-    "0.1: CA, Raft + SQLite, compiler, enrollment, renewal, revocation, rotation, rollback, audit",
-    "0.2: users, roles, review, step-up, four-eyes; 0.3: TUI; 0.4: overlay DNS; 0.5: MCP server",
-    "0.6: more server nodes, operation without quorum, recovery, staged rollout, monitoring",
-    "0.7: subnet gateways and exit nodes; 0.8: client settings, DNS mode full, posture report",
-    "0.9: unmanaged Nebula clients behind a gate; 0.9.2–0.9.5: server nodes as participants (node:, groups, DNS,"
-    " views, gateway and exit node behind a gate); groups of users",
-    "0.10: the Android app: Go core (gomobile), Keystore key, VPN, DNS in the core, QR join, settings, account",
-    "0.11: the web GUI (magrathea gui); 0.12: passkeys; 0.13, 0.14: the fixes of the security review; 0.14: backup",
-    "0.15: relays, stable addresses, local routes, port forwards, exit DNS, declarative join, node endpoints",
-    "0.16: all admin functions in the web GUI; device features (quota, notice, grace); token address in a lease",
-    "0.17: Android admin functions; the debug mode (role debugger, consent, MCP tools); auto-restricted",
-    "VM tests (e2e, resilience, cluster, …), an Android emulator, a browser",
-    "Release: 11 Linux tarballs, minisign, the Android APK; NixOS module; magrathea install / up",
+    "0.1–0.5: CA, Raft + SQLite, compiler, enrollment; governance, TUI, overlay DNS, MCP",
+    "0.6–0.9.5: more server nodes, gateways and exit nodes, client settings, unmanaged clients",
+    "0.10: the Android app; 0.11, 0.12, 0.16, 0.17: the web GUI, passkeys, all admin functions, debug mode",
+    "0.13, 0.14, 0.17.1, 0.18, 0.20: security fixes and hardening; 0.14: backup; 0.15: migration",
+    "0.19: presence; 0.21–0.23: OIDC, the edge, SCIM; 0.23.1, 0.24: the fixes of two assessments",
+    "0.25: the topology view (the paths of a device, the page Topology, the live paths)",
+    "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=12)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "Phase 1 exit test: about 10 hosts for 2 weeks on v0.1.2 (in parallel).",
-    "Phase 2 exit test: a small team operates one network with reviews.",
-    "Phase 3 exit test: a cluster of 3 nodes on a real network.",
-    "Phase 4 exit test: an office LAN and an exit node on a real network.",
-    "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
-    "Phase 6 exit test: an admin does all tasks without the CLI (0.17).",
-    "Security review 2026-11-29 (177): 0.17.1, 0.17.2 (login timing, API limits); 0.18 (178, 179, ADR-0052): the signer only with entitlements that the voters signed; a numbered issue log.",
-    "0.19: which devices are connected (plan 33); 0.20: hardening (question 207). Phase 7 (plan 32): 0.21 OIDC (IdPs, login, enrollment, identity rules in CEL, liveness; VM test with Keycloak); 0.22 the edge (discovery by domain, access requests, OIDC through the edge, back-channel logout, ACME; VM test with Pebble); 0.23 SCIM (users, groups as candidates, mass brake; Helm HTTPRoute). 0.23.1 and 0.24: the fixes of two security assessments (plan 30, ADR-0057). 0.25: the topology view (plan 34: the paths of a device, the page Topology, the live paths). Next: Phase 8.",
+    "Phase 8: other platforms (macOS first; then Windows, FreeBSD, OpenBSD, NetBSD).",
+    "Exit tests of the phases on real networks and phones; records in plan 14.",
+    "Backlog of plan 30: S-10, S-12, S-13, S-19 to S-21.",
     "!Limits now",
-    "No trace context from the agents; 5 nodes and upgrade tests later",
-    "Linux and Android (client and admin functions); CLI, TUI, web GUI and MCP",
+    "Linux and Android only; no independent security audit",
     "No public upload of releases before the move to GitHub",
 ], size=14)
 
