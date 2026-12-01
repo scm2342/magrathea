@@ -2,6 +2,7 @@ package edge_test
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"context"
 	"encoding/hex"
@@ -17,6 +18,7 @@ import (
 	edgev1 "github.com/scm2342/magrathea/gen/magrathea/edge/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/edge"
+	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
@@ -29,6 +31,8 @@ type fixture struct {
 	public http.Handler
 	net    *server.Network
 	node   sign.Signer
+	// manifests are the manifests of the bundles (default: version 1 of the network).
+	manifests []*signv1.Signed
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -80,7 +84,11 @@ func (f *fixture) call(method, path string, body []byte, signer sign.Signer, net
 
 func (f *fixture) bundle(rev uint64, edit func(*edgev1.Bundle)) []byte {
 	f.t.Helper()
-	b := &edgev1.Bundle{Version: 1, Network: "prod", Revision: rev, Manifests: []*signv1.Signed{f.net.Manifest},
+	ms := f.manifests
+	if ms == nil {
+		ms = []*signv1.Signed{f.net.Manifest}
+	}
+	b := &edgev1.Bundle{Version: 1, Network: "prod", Revision: rev, Manifests: ms,
 		JoinDescriptor: "MGJ1:x", Methods: []string{"oidc"}, Display: "ACME", IssuerNodeId: f.net.NodeID}
 	if edit != nil {
 		edit(b)
@@ -91,6 +99,36 @@ func (f *fixture) bundle(rev uint64, edit func(*edgev1.Bundle)) []byte {
 	}
 	out, _ := proto.Marshal(s)
 	return out
+}
+
+// secondNode adds a second node to the manifests of the bundles (manifest version 2) and returns its key.
+func (f *fixture) secondNode() sign.Signer {
+	f.t.Helper()
+	_, priv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	other := sign.NewEd25519Signer(priv)
+	chain, err := manifest.New(f.net.Manifest, f.net.Fingerprint)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	m := proto.Clone(chain.Current()).(*signv1.Manifest)
+	m.Nodes = append(m.Nodes, &signv1.ManifestNode{Id: "nod_other", Name: "n2", Role: signv1.ManifestNode_ROLE_NONVOTER,
+		ApiPubkey: other.Public().Key})
+	body, err := chain.Next(m)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	s, err := sign.Sign(sign.PurposeManifest, body, sign.NewEd25519Signer(f.net.VoteKey))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if err := chain.Append(s); err != nil {
+		f.t.Fatal(err)
+	}
+	f.manifests = []*signv1.Signed{f.net.Manifest, s}
+	return other
 }
 
 func (f *fixture) get(path string) *httptest.ResponseRecorder {
@@ -146,6 +184,7 @@ func TestBundleAndDiscovery(t *testing.T) {
 // redirect only to HTTPS.
 func TestRelay(t *testing.T) {
 	f := newFixture(t)
+	other := f.secondNode()
 	if w := f.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", f.bundle(1, nil), f.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatal(w.Code)
 	}
@@ -166,6 +205,10 @@ func TestRelay(t *testing.T) {
 		t.Fatalf("the polled request: %v", req)
 	}
 	ans, _ := proto.Marshal(&edgev1.RelayAnswer{Status: 200, ContentType: "text/html", Body: []byte("<p>ok</p>")})
+	// S-06: only the node that holds the lease of the request answers; the key of another node is refused.
+	if w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, other, "prod"); w.Code != http.StatusForbidden {
+		t.Errorf("an answer with another key: %d", w.Code)
+	}
 	if w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, f.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatalf("answer: %d", w.Code)
 	}
@@ -263,8 +306,9 @@ func TestScimRelay(t *testing.T) {
 			req = resp.GetRequests()[0]
 		}
 	}
-	if req == nil || req.GetKind() != "scim" || req.GetMethod() != http.MethodPatch || req.GetBearer() != "mgscim_good" ||
-		req.GetPath() != "/n/prod/scim/v2/Users/usr_1" {
+	// S-06: the token does not cross the relay; the node gets its SHA-256.
+	if req == nil || req.GetKind() != "scim" || req.GetMethod() != http.MethodPatch || req.GetBearer() != "" ||
+		!bytes.Equal(req.GetBearerHash(), sum[:]) || req.GetPath() != "/n/prod/scim/v2/Users/usr_1" {
 		t.Fatalf("the polled request: %v", req)
 	}
 	ans, _ := proto.Marshal(&edgev1.RelayAnswer{Status: 200, ContentType: "application/scim+json", Body: []byte(`{}`)})

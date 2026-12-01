@@ -404,7 +404,7 @@ On the branch `release-0.23` from `v0.23.0`, and on `main` (`release/README.md`,
   Done: `RecordIdpLogin.subject`, the column `idp_proofs.subject` (state migration 50, behind the gate
   `check/fixes-0.23.1`); `verifySession` of the state machine checks `sessions_after_ms` and SCIM; the audit event
   `logout.unmatched`; the audit event of a logout has the effect of the IdP.
-- [ ] S-06 (finding 5, high with SCIM): the SCIM token does not cross the relay. The edge sends only the SHA-256 of
+- [x] S-06 (finding 5, high with SCIM): the SCIM token does not cross the relay. The edge sends only the SHA-256 of
   the bearer token (field `bearer_hash`; the field `bearer` is no longer set); the node compares the hash. The edge
   accepts an answer only from the node that holds the lease of the request. Tests: a relay request has no token; an
   answer of another node is refused.
@@ -462,9 +462,9 @@ points of M-7 (with the user), the pinned vulnerability database of L-6 (accepte
   of a device goes to the API of a node). (c) The rate limit for each client address also before the relay API
   (`/edge/v1/…`), which is on the public listener when `relay_listen` is empty. Tests: a full queue of callbacks
   and a SCIM request; the limit on the relay API.
-- [ ] S-06 (more, question 230): no compatibility between 0.23.0 and 0.23.1 on the relay. A 0.23.1 node refuses a
+- [x] S-06 (more, question 230): no compatibility between 0.23.0 and 0.23.1 on the relay. A 0.23.1 node refuses a
   relay request with the clear token. `doc/admin/edge.md` gives the order of the update: the edge first, then the
-  nodes; SCIM waits between the two steps.
+  nodes; SCIM waits between the two steps. Done: HTTP 502 for a request with the clear token.
 - [ ] S-22 (M-7, L-7; questions 232 and 233): `SECURITY.md` (reports to `magrathea@sven.cc` by email, not in a public
   issue; the supported version is the last release; no promise of a response time), with a link in the README.
   `release sign` also makes the image tarball of the edge, adds it to `SHA256SUMS` and signs it;

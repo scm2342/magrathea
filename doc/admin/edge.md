@@ -125,6 +125,14 @@ helm install edge contrib/helm/magrathea-edge \
 The chart is checked with `helm lint` and `helm template` (the check `helm-lint`); a deployment in a cluster is not
 tested.
 
+### The update to release 0.23.1
+
+Release 0.23.1 changes the relay (S-06): the edge sends only the SHA-256 of a SCIM bearer token to the nodes, not the
+token. A node of 0.23.1 refuses a SCIM request with the token itself (HTTP 502 to the IdP), and an edge of 0.23.1
+sends no token to a node of 0.23.0 (HTTP 401 to the IdP). There is no compatibility between the two releases
+(question 230). Update in this order: first the edge, then the server nodes. Between the two steps, SCIM requests
+fail; the IdP sends them again later. The OIDC redirect and back-channel logout work in each order.
+
 ## Attach a network
 
 Both sides must agree: the operator of the edge adds the network to its configuration (`networks`, with the
@@ -174,13 +182,15 @@ magrathea admin edge detach https://join.acme.org/n/prod
 | `/j`, `/n/<network>/j` | the static landing page of a join link (no script; the token stays in the fragment) |
 | `/.well-known/assetlinks.json` | Digital Asset Links of the Android app (from release 0.23; `[]` before) |
 | `/n/<network>/oidc/callback`, `…/oidc/backchannel-logout` | held until a server node of the network answers (the relay); HTTP 503 without an answer in 30 s |
-| `/n/<network>/scim/v2/…` | SCIM 2.0 (release 0.23): relayed only with a bearer token whose SHA-256 is in the bundle; else HTTP 401 at the edge ([SCIM](users.md#scim-release-023)) |
+| `/n/<network>/scim/v2/…` | SCIM 2.0 (release 0.23): relayed only with a bearer token whose SHA-256 is in the bundle; else HTTP 401 at the edge ([SCIM](users.md#scim-release-023)). From release 0.23.1, the relay request has only the SHA-256 of the token |
 | `/n/<network>/access` | reserved for a later release: in release 0.22 the access request (`join -request`) goes to the API of the server nodes of the descriptor, and the node answers this path with HTTP 404 |
 | `/edge/v1/<host>/<network>/bundle`, `…/poll`, `…/answer/<id>` | the relay API for the server nodes: each request signed with a node key (plans/16) |
 
 - The edge keeps the bundle of a network only when its manifest chain starts at the configured fingerprint and a
   node of its current manifest signed it; it keeps the newest one. A node that is not in the current manifest gets
   HTTP 403 at the relay API.
+- A poll gives a waiting request to one node for 10 s (the lease). Only that node can answer it (release 0.23.1);
+  the answer of another node gets HTTP 403. After the lease, the next poll can give the request to another node.
 - An unknown host or network gives HTTP 404. With TLS, the server name of the connection must be the host of the
   request. The pages have a strict Content-Security-Policy; the answers of a node are text, HTML without scripts or
   JSON, and a redirect only to HTTPS.

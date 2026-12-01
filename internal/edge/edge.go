@@ -68,7 +68,8 @@ type network struct {
 
 type pending struct {
 	req    *edgev1.RelayRequest
-	leased time.Time // until: another node can take it after this time
+	leased time.Time   // until: another node can take it after this time
+	holder sign.KeyID  // the node of the lease: only it answers (S-06)
 	answer chan *edgev1.RelayAnswer
 }
 
@@ -119,19 +120,25 @@ func nodeKeys(m *signv1.Manifest) map[sign.KeyID]sign.PublicKey {
 
 // readSigned reads the body and checks the signed request of a node of the chain.
 func (e *Edge) readSigned(w http.ResponseWriter, r *http.Request, n *network, chain *manifest.Chain, body []byte) bool {
+	_, ok := e.readSignedBy(w, r, n, chain, body)
+	return ok
+}
+
+// readSignedBy is readSigned; it returns the key of the node.
+func (e *Edge) readSignedBy(w http.ResponseWriter, r *http.Request, n *network, chain *manifest.Chain, body []byte) (sign.KeyID, bool) {
 	if chain == nil {
 		http.Error(w, "no bundle of the network yet", http.StatusForbidden)
-		return false
+		return sign.KeyID{}, false
 	}
 	keys := nodeKeys(chain.Current())
-	_, err := n.verifier.Verify(r.Header.Get(sign.RequestHeaderName), r.Method, r.URL.Path, body,
+	h, err := n.verifier.Verify(r.Header.Get(sign.RequestHeaderName), r.Method, r.URL.Path, body,
 		func(id sign.KeyID) (sign.PublicKey, bool) { k, ok := keys[id]; return k, ok })
 	if err != nil {
 		e.log.Info("relay request refused", "network", n.att.Network, "path", r.URL.Path, "error", err)
 		http.Error(w, "not a node of the network", http.StatusForbidden)
-		return false
+		return sign.KeyID{}, false
 	}
-	return true
+	return h.KeyID, true
 }
 
 func readBody(r *http.Request, limit int) ([]byte, error) {
@@ -220,7 +227,8 @@ func (e *Edge) poll(w http.ResponseWriter, r *http.Request) {
 	e.mu.Lock()
 	chain := n.chain
 	e.mu.Unlock()
-	if !e.readSigned(w, r, n, chain, body) {
+	node, ok := e.readSignedBy(w, r, n, chain, body)
+	if !ok {
 		return
 	}
 	deadline := time.NewTimer(maxPoll)
@@ -232,7 +240,7 @@ func (e *Edge) poll(w http.ResponseWriter, r *http.Request) {
 		for _, id := range n.order {
 			p := n.waiting[id]
 			if p != nil && now.After(p.leased) {
-				p.leased = now.Add(requestLease)
+				p.leased, p.holder = now.Add(requestLease), node
 				resp.Requests = append(resp.Requests, p.req)
 			}
 		}
@@ -279,7 +287,8 @@ func (e *Edge) answer(w http.ResponseWriter, r *http.Request) {
 	e.mu.Lock()
 	chain := n.chain
 	e.mu.Unlock()
-	if !e.readSigned(w, r, n, chain, body) {
+	node, ok := e.readSignedBy(w, r, n, chain, body)
+	if !ok {
 		return
 	}
 	a := &edgev1.RelayAnswer{}
@@ -289,12 +298,19 @@ func (e *Edge) answer(w http.ResponseWriter, r *http.Request) {
 	}
 	e.mu.Lock()
 	p := n.waiting[r.PathValue("id")]
-	if p != nil {
+	// S-06: only the node of the lease answers (the last poll gave it the request).
+	other := p != nil && p.holder != node
+	if p != nil && !other {
 		delete(n.waiting, r.PathValue("id"))
 	}
 	e.mu.Unlock()
 	if p == nil {
 		http.NotFound(w, r)
+		return
+	}
+	if other {
+		e.log.Warn("an answer of a node without the lease of the request", "network", n.att.Network)
+		http.Error(w, "this node does not hold the request", http.StatusForbidden)
 		return
 	}
 	p.answer <- a
@@ -303,11 +319,12 @@ func (e *Edge) answer(w http.ResponseWriter, r *http.Request) {
 
 // relay holds a request of a client until a node answers (at most AnswerWait).
 func (e *Edge) relay(w http.ResponseWriter, r *http.Request, n *network, kind string) {
-	e.relayWith(w, r, n, kind, "")
+	e.relayWith(w, r, n, kind, nil)
 }
 
-// relayWith is relay with the bearer token of a SCIM request.
-func (e *Edge) relayWith(w http.ResponseWriter, r *http.Request, n *network, kind, bearer string) {
+// relayWith is relay with the SHA-256 of the bearer token of a SCIM request (S-06: the token does not cross the
+// relay).
+func (e *Edge) relayWith(w http.ResponseWriter, r *http.Request, n *network, kind string, bearerHash []byte) {
 	body, err := readBody(r, e.cfg.Limits.Body)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
@@ -318,7 +335,7 @@ func (e *Edge) relayWith(w http.ResponseWriter, r *http.Request, n *network, kin
 	p := &pending{answer: make(chan *edgev1.RelayAnswer, 1), req: &edgev1.RelayRequest{
 		Id: base64.RawURLEncoding.EncodeToString(idb[:]), Kind: kind, Method: r.Method, Path: r.URL.Path,
 		Query: r.URL.RawQuery, ContentType: r.Header.Get("Content-Type"), Body: body,
-		ClientAddr: e.clientAddr(r).String(), ReceivedMs: e.now().UnixMilli(), Bearer: bearer}}
+		ClientAddr: e.clientAddr(r).String(), ReceivedMs: e.now().UnixMilli(), BearerHash: bearerHash}}
 	e.mu.Lock()
 	if n.chain == nil || len(n.waiting) >= e.cfg.Limits.Waiting {
 		e.mu.Unlock()
@@ -523,7 +540,7 @@ func (e *Edge) scim(w http.ResponseWriter, r *http.Request, n *network) {
 		_, _ = w.Write([]byte(`{"schemas":["urn:ietf:params:scim:api:messages:2.0:Error"],"status":"401"}`))
 		return
 	}
-	e.relayWith(w, r, n, "scim", token)
+	e.relayWith(w, r, n, "scim", sum[:])
 }
 
 // matchNetwork matches a path with a pattern with {network}.

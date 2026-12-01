@@ -40,7 +40,10 @@ message RelayRequest {
   bytes body = 7;
   string client_addr = 8;
   int64 received_ms = 9;
-  string bearer = 10; // the kind scim (release 0.23): the bearer token of the request
+  // The kind scim in release 0.23.0: the bearer token of the request. Not set from release 0.23.1 (S-06): a node of
+  // 0.23.1 refuses a request with it (question 230).
+  string bearer = 10;
+  bytes bearer_hash = 11; // the kind scim (release 0.23.1, S-06): the SHA-256 of the bearer token
 }
 
 message PollResponse {

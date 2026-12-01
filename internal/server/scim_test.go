@@ -43,10 +43,13 @@ func newScimEnv(t *testing.T) *scimEnv {
 	return &scimEnv{env: e, owner: owner, idp: idp, token: token}
 }
 
+// tokenHash is the SHA-256 of the token: the edge sends it, not the token (S-06).
+func (e *scimEnv) tokenHash() []byte { sum := sha256.Sum256([]byte(e.token)); return sum[:] }
+
 // scim sends a SCIM request as the edge relays it.
 func (e *scimEnv) scim(method, path, body string) *edgev1.RelayAnswer {
 	return e.srv.edgeScim(context.Background(), &edgev1.RelayRequest{Id: mustID(ids.Access), Kind: "scim", Method: method,
-		Path: "/n/home/scim/v2" + path, ContentType: "application/scim+json", Body: []byte(body), Bearer: e.token})
+		Path: "/n/home/scim/v2" + path, ContentType: "application/scim+json", Body: []byte(body), BearerHash: e.tokenHash()})
 }
 
 // TestScimToken (release 0.23, plan 32 §13.1): the bundle has the hash of the token; the node refuses another token.
@@ -68,6 +71,12 @@ func TestScimTokenNode(t *testing.T) {
 	if a := e.scim(http.MethodGet, "/Users", ""); a.GetStatus() != http.StatusUnauthorized {
 		t.Errorf("another token: %d %s", a.GetStatus(), a.GetBody())
 	}
+	// S-06 (question 230): a relay request with the token itself (an edge of 0.23.0) is refused, also with the hash.
+	a := e.srv.edgeScim(context.Background(), &edgev1.RelayRequest{Id: mustID(ids.Access), Kind: "scim", Method: http.MethodGet,
+		Path: "/n/home/scim/v2/Users", Bearer: "mgscim_test-token", BearerHash: sum[:]})
+	if a.GetStatus() != http.StatusBadGateway {
+		t.Errorf("a request with the token itself: %d %s", a.GetStatus(), a.GetBody())
+	}
 }
 
 // scimDo sends a request and decodes the answer.
@@ -76,7 +85,7 @@ func (e *scimEnv) scimDo(t *testing.T, method, path, body string, want int) map[
 	pathOnly, query, _ := strings.Cut(path, "?")
 	a := e.srv.edgeScim(context.Background(), &edgev1.RelayRequest{Id: mustID(ids.Access), Kind: "scim", Method: method,
 		Path: "/n/home/scim/v2" + pathOnly, Query: query, ContentType: "application/scim+json", Body: []byte(body),
-		Bearer: e.token})
+		BearerHash: e.tokenHash()})
 	if int(a.GetStatus()) != want {
 		t.Fatalf("%s %s: %d, want %d: %s", method, path, a.GetStatus(), want, a.GetBody())
 	}

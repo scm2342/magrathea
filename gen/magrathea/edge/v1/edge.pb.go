@@ -151,17 +151,20 @@ func (x *Bundle) GetScimTokenHashes() [][]byte {
 
 // RelayRequest is a request of a client to the edge that waits for an answer of a node.
 type RelayRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"` // oidc-callback, backchannel-logout, access (release 0.22); scim (0.23)
-	Method        string                 `protobuf:"bytes,3,opt,name=method,proto3" json:"method,omitempty"`
-	Path          string                 `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
-	Query         string                 `protobuf:"bytes,5,opt,name=query,proto3" json:"query,omitempty"`
-	ContentType   string                 `protobuf:"bytes,6,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
-	Body          []byte                 `protobuf:"bytes,7,opt,name=body,proto3" json:"body,omitempty"`
-	ClientAddr    string                 `protobuf:"bytes,8,opt,name=client_addr,json=clientAddr,proto3" json:"client_addr,omitempty"`
-	ReceivedMs    int64                  `protobuf:"varint,9,opt,name=received_ms,json=receivedMs,proto3" json:"received_ms,omitempty"`
-	Bearer        string                 `protobuf:"bytes,10,opt,name=bearer,proto3" json:"bearer,omitempty"` // the kind scim (release 0.23): the bearer token of the request
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Id          string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Kind        string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"` // oidc-callback, backchannel-logout, access (release 0.22); scim (0.23)
+	Method      string                 `protobuf:"bytes,3,opt,name=method,proto3" json:"method,omitempty"`
+	Path        string                 `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
+	Query       string                 `protobuf:"bytes,5,opt,name=query,proto3" json:"query,omitempty"`
+	ContentType string                 `protobuf:"bytes,6,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	Body        []byte                 `protobuf:"bytes,7,opt,name=body,proto3" json:"body,omitempty"`
+	ClientAddr  string                 `protobuf:"bytes,8,opt,name=client_addr,json=clientAddr,proto3" json:"client_addr,omitempty"`
+	ReceivedMs  int64                  `protobuf:"varint,9,opt,name=received_ms,json=receivedMs,proto3" json:"received_ms,omitempty"`
+	// The kind scim in release 0.23.0: the bearer token of the request. Not set from release 0.23.1 (S-06): a node of
+	// 0.23.1 refuses a request with it (question 230).
+	Bearer        string `protobuf:"bytes,10,opt,name=bearer,proto3" json:"bearer,omitempty"`
+	BearerHash    []byte `protobuf:"bytes,11,opt,name=bearer_hash,json=bearerHash,proto3" json:"bearer_hash,omitempty"` // the kind scim (release 0.23.1, S-06): the SHA-256 of the bearer token
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -264,6 +267,13 @@ func (x *RelayRequest) GetBearer() string {
 		return x.Bearer
 	}
 	return ""
+}
+
+func (x *RelayRequest) GetBearerHash() []byte {
+	if x != nil {
+		return x.BearerHash
+	}
+	return nil
 }
 
 type PollResponse struct {
@@ -397,7 +407,7 @@ const file_magrathea_edge_v1_edge_proto_rawDesc = "" +
 	"assetlinks\x12$\n" +
 	"\x0eissuer_node_id\x18\t \x01(\tR\fissuerNodeId\x12*\n" +
 	"\x11scim_token_hashes\x18\n" +
-	" \x03(\fR\x0fscimTokenHashes\"\x85\x02\n" +
+	" \x03(\fR\x0fscimTokenHashes\"\xa6\x02\n" +
 	"\fRelayRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x16\n" +
@@ -411,7 +421,9 @@ const file_magrathea_edge_v1_edge_proto_rawDesc = "" +
 	"\vreceived_ms\x18\t \x01(\x03R\n" +
 	"receivedMs\x12\x16\n" +
 	"\x06bearer\x18\n" +
-	" \x01(\tR\x06bearer\"K\n" +
+	" \x01(\tR\x06bearer\x12\x1f\n" +
+	"\vbearer_hash\x18\v \x01(\fR\n" +
+	"bearerHash\"K\n" +
 	"\fPollResponse\x12;\n" +
 	"\brequests\x18\x01 \x03(\v2\x1f.magrathea.edge.v1.RelayRequestR\brequests\"x\n" +
 	"\vRelayAnswer\x12\x16\n" +

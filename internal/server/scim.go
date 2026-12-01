@@ -71,13 +71,21 @@ type scimReq struct {
 
 // edgeScim answers a SCIM request of the edge: the node checks the token again and finds its IdP.
 func (s *Server) edgeScim(ctx context.Context, r *edgev1.RelayRequest) *edgev1.RelayAnswer {
-	sum := sha256.Sum256([]byte(r.GetBearer()))
-	idp, err := fsm.ScimTokenIdp(ctx, s.cfg.State, sum[:])
+	// S-06: the edge sends only the SHA-256 of the token; a request with the token itself (an edge of 0.23.0) is
+	// refused (question 230: update the edge first).
+	if r.GetBearer() != "" {
+		s.log.Warn("scim: the edge sent the token itself (an edge before release 0.23.1): update the edge")
+		return scimError(http.StatusBadGateway, "", "the edge is older than the node (update the edge)")
+	}
+	if len(r.GetBearerHash()) != sha256.Size {
+		return scimError(http.StatusUnauthorized, "", "unknown token")
+	}
+	idp, err := fsm.ScimTokenIdp(ctx, s.cfg.State, r.GetBearerHash())
 	if err != nil {
 		s.log.Warn("scim: the token", "error", err)
 		return scimError(http.StatusInternalServerError, "", "the node can not check the token")
 	}
-	if r.GetBearer() == "" || idp == "" {
+	if idp == "" {
 		return scimError(http.StatusUnauthorized, "", "unknown token")
 	}
 	q := &scimReq{s: s, ctx: ctx, r: r, idp: idp}
