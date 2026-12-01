@@ -194,8 +194,8 @@ magrathea admin policy set home.mgpolicy
 ```
 
 The review shows the risk class (`medium`) and the effect (`host:laptop.alice.home.internal gets tcp/8080 on 1
-host`). Confirm it. The server
-node compiles a Nebula firewall for each host, and the agents apply it in some seconds. Then:
+host`). Confirm it. The server node compiles a Nebula firewall for each host, and the agents apply it in some
+seconds. Then:
 
 ```sh
 curl http://10.87.0.17:8080/
@@ -211,8 +211,9 @@ The rule has one direction: `nas` can not open connections to the laptop. To all
 
 The VM test `getting-started` (`nix/tests/getting-started.nix`) runs these steps with three NixOS VMs and the
 systemd installation. Differences: `install -runtime` (NixOS has a read-only `/etc/systemd/system`), `-yes`
-instead of the comparison of the fingerprint, files for the passphrases, a FIFO for the path of the signature
-file, and the overlay address instead of the name. Other distributions are not tested.
+instead of the comparison of the fingerprint, files for the passphrase and the password, `oathtool` instead of the
+authenticator app, a FIFO for the path of the signature file, and the overlay address instead of the name. Other
+distributions are not tested.
 
 ## Next steps
 

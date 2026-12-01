@@ -41,12 +41,12 @@ magrathea admin token create -user alice -out phone.mgjoin                   # a
   While the token is valid, no other device gets the address; the IPv6 address has the same host number. A join
   with this token needs the quorum of the cluster.
   Each server node leases the highest free addresses of the network for the joins without quorum (its IP pool: at
-  most 1/8 of the free addresses, at most 64). From release 0.16 (question 175), `-ip4` also takes an address of a
-  lease: the command tells you which node has it, and that node gives it back some seconds later (when it is
-  reachable). A join before that is refused ("it waits for the release by that node"); try again. If the node
-  gave the address to a join without quorum, it refuses, and the token is revoked: make a token for another
-  address. Release 0.15 refused these addresses; the workaround was a network of the next size from the same start
-  (for example `-cidr4 10.23.42.0/23` for `10.23.42.0/24`).
+  most 1/8 of the free addresses, at most 64 by default; `ip_lease_size` in `node.json`, up to 256). From release 0.16
+  (question 175), `-ip4` also takes an address of a lease: the command tells you which node has it, and that node gives
+  it back some seconds later (when it is reachable). A join before that is refused ("it waits for the release by that
+  node"); try again. If the node gave the address to a join without quorum, it refuses, and the token is revoked: make a
+  token for another address. Release 0.15 refused these addresses; the workaround was a network of the next size from
+  the same start (for example `-cidr4 10.23.42.0/23` for `10.23.42.0/24`).
 - `-replace <device>` (from release 0.15; risk high): a token for a new device that replaces `<device>` (a name or
   an ID), for example a host that you installed again. The new device gets the name, the owner (user or profile),
   the groups and the address of the old one. When the old device is not revoked, the same change set revokes it:
@@ -84,7 +84,7 @@ From release 0.22, a network can accept requests of devices without a token and 
 magrathea admin access on                      # high; `access off` deletes the open requests
 magrathea admin access list
 # Access requests: on
-# open     acr_01M8… phone                code 7KQ-M2P  claims "Dana Smith" <dana@example.com>  android  until …
+# open     acr_01M8… phone                code 7KQM-M2PX  claims "Dana Smith" <dana@example.com>  android  until …
 magrathea admin access approve -new-user dana -display-name "Dana Smith" phone
 magrathea admin access approve -user carol -mode approval acr_01M8…
 magrathea admin access approve -profile kiosk phone
@@ -92,8 +92,9 @@ magrathea admin access deny phone
 ```
 
 - The user sends the request with `magrathea join -request` or `magrathea up -request`
-  ([Join a device](../user/join.md)). The request has the keys of the device, its name and a claimed name and e-mail address. **The claims are not
-  verified.** Compare the verification code with the person through another channel before the approval.
+  ([Join a device](../user/join.md)). The request has the keys of the device, its name and a claimed name and
+  e-mail address. **The claims are not verified.** Compare the verification code with the person through another
+  channel before the approval.
 - `access approve` needs one owner: an existing user (`-user`), a new local user (`-new-user`, with
   `-display-name` and `-roles`; the user sets the credentials on the device, as after an invitation), or a profile
   (`-profile`). `-mode` is the approval mode of the device (default `auto`). The state machine gives the device the

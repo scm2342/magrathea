@@ -114,8 +114,9 @@ minisign -Vm magrathea-edge-image-0.23.1.tar.gz -p minisign.pub   # the key: rel
 docker load < magrathea-edge-image-0.23.1.tar.gz                  # then push it to your registry
 ```
 
-Or build it from the source with `nix build .#edge-image` and load it (`docker load < result`). The chart runs one replica (the edge keeps the waiting requests in memory: a second replica loses
-requests), in the mode `proxy` on port 8080, behind your Ingress:
+Or build it from the source with `nix build .#edge-image` and load it (`docker load < result`). The chart runs one
+replica (the edge keeps the waiting requests in memory: a second replica loses requests), in the mode `proxy` on
+port 8080, behind your Ingress:
 
 ```sh
 helm install edge contrib/helm/magrathea-edge \

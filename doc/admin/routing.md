@@ -59,7 +59,8 @@ On a device, the user selects the exit node (refer to [Daily use](../user/daily-
 
 - Modes: `off`; `optional` (the user selects an exit node, default none); `default-on` (the first offered exit node,
   the user can turn it off); `required` (the user can not turn it off; a compliance setting, not a security
-  control). The strongest offer of the profile and the groups of a device decides. `exit offer -clear` removes an
+  control). Of the offers of the profile and the groups of a device, the highest `-priority` wins, then the
+  profile, then the first group name (as the [client settings](client-settings.md)). `exit offer -clear` removes an
   offer.
 - `exit:<name>` gives access to the public address ranges only, never to the private networks of the exit node
   (its LAN, link-local, the metadata service of a cloud). The exit node also blocks them. From release 0.14, it
