@@ -19,6 +19,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/sign"
 	"golang.org/x/crypto/curve25519"
@@ -94,7 +95,7 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 		api[n.GetId()], cas[n.GetId()] = n.GetApiEndpoints(), n
 	}
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT n.id, n.name, n.role, n.ip4, coalesce(v.binary_version, ''), n.credentials = 1,
-			n.strict_outbound = 1, n.relay = 1
+			n.strict_outbound = 1, n.relay = 1, coalesce(v.signer_state, '')
 		FROM nodes n LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.state = 'active' ORDER BY n.name`)
 	if err != nil {
 		return nil, err
@@ -103,7 +104,7 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 	for rows.Next() {
 		n := &apiv1.ServerNode{}
 		if err := rows.Scan(&n.Id, &n.Name, &n.Role, &n.Ip4, &n.Version, &n.Credentials, &n.StrictOutbound,
-			&n.Relay); err != nil {
+			&n.Relay, &n.SignerState); err != nil {
 			return nil, err
 		}
 		switch voter, ok := servers[n.GetId()]; {
@@ -189,6 +190,7 @@ func (s *Server) voterInfo(ctx context.Context, resp *apiv1.ListNodesResponse) e
 		}
 	}
 	resp.Warnings = VoterWarnings(voters, nonvoters, int(resp.GetVoterTarget()))
+	resp.Warnings = append(resp.Warnings, signerWarnings(resp.GetNodes(), voters)...)
 	if n := len(resp.GetIssueAnomalies()); n > 0 {
 		resp.Warnings = append(resp.Warnings, fmt.Sprintf("%d certificates differ from the issue logs or the state "+
 			"(question 99): examine the issuing node", n))
@@ -231,6 +233,27 @@ func VoterWarnings(voters, nonvoters, target int) []string {
 	}
 	return out
 }
+
+// signerWarnings are the warnings of the signers (S-08) and of one voter (S-18, ADR-0057).
+func signerWarnings(nodes []*apiv1.ServerNode, voters int) []string {
+	var out []string
+	// S-18: with one voter, that node is the majority: the entitlements (ADR-0052) do not protect.
+	if voters == 1 {
+		out = append(out, OneVoterWarning)
+	}
+	// S-08: a signer that refuses certificates (its guard has no pin or no verified manifest).
+	for _, n := range nodes {
+		if n.GetSignerState() != "" {
+			out = append(out, fmt.Sprintf("the signer of %s refuses certificates: %s (refer to the repair of the "+
+				"signer in the documentation of the server nodes)", n.GetName(), n.GetSignerState()))
+		}
+	}
+	return out
+}
+
+// OneVoterWarning is the warning of a network with one voter (S-18).
+const OneVoterWarning = "1 voter: the entitlements have no effect (that node is the majority of the voters; a " +
+	"compromised node can issue each certificate): add two voters"
 
 // Recommend stores the recommendation of the automatic voter management (question 98) when it differs from the
 // state: rec nil (or an empty promote_node_id) clears it. Only the leader calls it.
@@ -282,18 +305,32 @@ func (s *Server) ReportVersion(ctx context.Context, sharePub []byte) error {
 // reportVersion is one step of ReportVersion. done: the state has the report (nothing was sent).
 func (s *Server) reportVersion(ctx context.Context, sharePub []byte) (bool, error) {
 	features := fsm.Features()
-	var version, stored string
+	var version, stored, storedSigner string
 	var storedShare, storedNebula []byte
 	err := s.cfg.State.QueryRowContext(ctx, `SELECT coalesce(v.binary_version, ''), coalesce(v.features, ''),
-		n.credential_share_pubkey, n.nebula_pubkey FROM nodes n LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.id = ?`,
-		s.cfg.NodeID).Scan(&version, &stored, &storedShare, &storedNebula)
+		n.credential_share_pubkey, n.nebula_pubkey, coalesce(v.signer_state, '') FROM nodes n
+		LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.id = ?`,
+		s.cfg.NodeID).Scan(&version, &stored, &storedShare, &storedNebula, &storedSigner)
+	// S-08: the state of the guard of the signer (after the gate of release 0.24).
+	signerState := ""
+	if s.cfg.SignerState != nil {
+		if st, serr := s.cfg.SignerState(ctx); serr != nil {
+			signerState = "the signer does not answer: " + serr.Error()
+		} else {
+			signerState = st
+		}
+		signerState = clip(textsafe.Clean(signerState))
+	}
+	if on, ferr := fsm.FeatureOn(ctx, s.cfg.State, fsm.FeatureFixes024); ferr != nil || !on {
+		storedSigner, signerState = "", ""
+	}
 	// The Nebula key goes into the state after the gate (ADR-0052): until the state has it, the report comes again.
 	nebulaDone := len(s.cfg.NebulaPub) == 0 || bytes.Equal(storedNebula, s.cfg.NebulaPub)
 	if on, ferr := fsm.FeatureOn(ctx, s.cfg.State, "check/entitlements"); ferr != nil || !on {
 		nebulaDone = true
 	}
 	if err == nil && version == Version && stored == strings.Join(features, "\n") &&
-		(sharePub == nil || bytes.Equal(storedShare, sharePub)) && nebulaDone {
+		(sharePub == nil || bytes.Equal(storedShare, sharePub)) && nebulaDone && storedSigner == signerState {
 		return true, nil
 	}
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -301,7 +338,7 @@ func (s *Server) reportVersion(ctx context.Context, sharePub []byte) (bool, erro
 	}
 	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_REPORT_NODE_VERSION,
 		&raftv1.ReportNodeVersion{NodeId: s.cfg.NodeID, BinaryVersion: Version, Features: features,
-			CredentialSharePubkey: sharePub, NebulaPubkey: s.cfg.NebulaPub})
+			CredentialSharePubkey: sharePub, NebulaPubkey: s.cfg.NebulaPub, SignerState: signerState})
 	if err != nil {
 		return false, err
 	}

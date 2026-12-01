@@ -494,10 +494,19 @@ func (m *model) badge() string {
 		}
 	}
 	rec := m.data.nodes.GetRecommendation()
-	if pending == 0 && waiting == 0 && rec == nil {
+	var refusing []string // S-08: a signer that refuses certificates
+	for _, n := range m.data.nodes.GetNodes() {
+		if n.GetSignerState() != "" {
+			refusing = append(refusing, n.GetName())
+		}
+	}
+	if pending == 0 && waiting == 0 && rec == nil && len(refusing) == 0 {
 		return stDim.Render("nothing waits")
 	}
 	var parts []string
+	if len(refusing) > 0 {
+		parts = append(parts, "the signer of "+strings.Join(refusing, ", ")+" refuses (admin node list)")
+	}
 	if rec != nil { // question 98: magrathea admin node recommendation apply
 		parts = append(parts, "promote node "+rec.GetPromote())
 	}

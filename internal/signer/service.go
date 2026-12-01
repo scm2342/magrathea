@@ -71,7 +71,11 @@ func Serve(ctx context.Context, path string, l *Local, logFile string, ready fun
 func invalid(err error) error { return connect.NewError(connect.CodeInvalidArgument, err) }
 
 func (s *service) Info(context.Context, *connect.Request[signerv1.InfoRequest]) (*connect.Response[signerv1.InfoResponse], error) {
-	return connect.NewResponse(&signerv1.InfoResponse{NodePubkey: s.l.NodePublic(), VotePubkey: s.l.VotePublic()}), nil
+	r := &signerv1.InfoResponse{NodePubkey: s.l.NodePublic(), VotePubkey: s.l.VotePublic()}
+	if s.guard != nil {
+		r.Guard = s.guard.status()
+	}
+	return connect.NewResponse(r), nil
 }
 
 func (s *service) signer(k signerv1.Key) (sign.Signer, error) {
@@ -128,6 +132,12 @@ func (s *service) TLSSelf(_ context.Context, r *connect.Request[signerv1.TLSSelf
 func (s *service) TLSLeaf(_ context.Context, r *connect.Request[signerv1.TLSLeafRequest]) (*connect.Response[signerv1.TLSLeafResponse], error) {
 	if len(r.Msg.GetTlsPubkey()) != ed25519.PublicKeySize {
 		return nil, invalid(errors.New("signer: the TLS key is not Ed25519"))
+	}
+	// S-09: a window that starts near the time of the signer (the server starts it one hour before), with at most
+	// the lifetime of a TLS key (tlspin).
+	if nb, now := time.UnixMilli(r.Msg.GetNotBeforeMs()), s.guard.now(); nb.Before(now.Add(-2*time.Hour)) ||
+		nb.After(now.Add(5*time.Minute)) {
+		return nil, invalid(fmt.Errorf("signer: a TLS certificate from %s: not near the time of the signer", nb.UTC()))
 	}
 	der, err := s.l.CertKeys().Leaf(r.Msg.GetTlsPubkey(), r.Msg.GetName(), time.UnixMilli(r.Msg.GetNotBeforeMs()),
 		time.UnixMilli(r.Msg.GetNotAfterMs()))
@@ -245,15 +255,20 @@ func (s *service) Issue(_ context.Context, r *connect.Request[signerv1.IssueRequ
 		return nil, invalid(err)
 	}
 	if err := s.guard.check(r.Msg); err != nil {
-		if errors.Is(err, errNoEntitlement) {
+		switch {
+		case errors.Is(err, errNoEntitlement):
 			return nil, connect.NewError(connect.CodePermissionDenied, err)
+		case errors.Is(err, errGuard):
+			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 		}
 		return nil, err
 	}
-	now := time.UnixMilli(r.Msg.GetNowMs())
+	// S-09 (ADR-0057): the time of the certificate and of the issue log is the clock of the signer, not of the
+	// request; a certificate does not outlive its CA.
+	now := s.guard.now()
+	lifetime := min(time.Duration(r.Msg.GetLifetimeMs())*time.Millisecond, ca.Certificate().NotAfter().Sub(now)-time.Minute)
 	c, err := ca.Issue(pki.HostCertRequest{Name: r.Msg.GetName(), Networks: nets, UnsafeNetworks: unsafe,
-		Groups: r.Msg.GetGroups(), PublicKey: r.Msg.GetPublicKey(),
-		Lifetime: time.Duration(r.Msg.GetLifetimeMs()) * time.Millisecond}, now)
+		Groups: r.Msg.GetGroups(), PublicKey: r.Msg.GetPublicKey(), Lifetime: lifetime}, now)
 	if err != nil {
 		return nil, invalid(err)
 	}

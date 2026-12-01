@@ -34,12 +34,22 @@ func signerMain(fs *flag.FlagSet, x cmdIO) func() int {
 	owner := fs.String("owner", "", "after the import, give the data directory to this `user` (and its group)")
 	fingerprint := fs.String("fingerprint", "", "the network `fingerprint` (hex) for the check of the manifests "+
 		"(ADR-0052); default: from node.json of the server node at the import, when the signer has none")
+	repair := fs.String("repair-fingerprint", "", "set the network `fingerprint` (hex) of the signer again, then end "+
+		"(as root, with the signer stopped; S-08, ADR-0057): the repair after a lost pin; there is no legacy mode")
 	makeKey := fs.Bool("make-wrapping-key", false, "make the credential of the wrapping key (dir/wrapping-key.cred, with "+
 		"systemd-creds: the TPM when the host has one), when there is none, then end (as root)")
 	return func() int {
 		if fs.NArg() != 0 {
 			fs.Usage()
 			return 2
+		}
+		if *repair != "" {
+			if err := signer.RepairFingerprint(*dir, *repair); err != nil {
+				fmt.Fprintf(x.stderr, "magrathea signer: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(x.stdout, "magrathea signer: the network fingerprint of %s is %s; start the signer again\n", *dir, *repair)
+			return 0
 		}
 		if *makeKey {
 			if err := makeWrappingKey(*dir); err != nil {

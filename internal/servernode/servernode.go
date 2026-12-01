@@ -435,6 +435,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	rt.srv, err = server.New(server.Config{NodeID: cfg.NodeID, NodeSigner: rt.keys.Node(), VoteSigner: rt.keys.Vote(), NebulaPub: rt.nebPub, CA: ca, State: state, Local: local,
 		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert, CAOverlap: nw.overlap(),
 		CredentialPub: credPub, CredentialPriv: credPriv, Registry: reg, Limits: nw.testLimits(), Guarded: nw != nil && nw.guarded,
+		SignerState: signerState(rt.keys),
 		Fresh: func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
 		Recheck: func() bool {
 			if !rt.raft.CheckFresh() {
@@ -814,21 +815,29 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	wg.Go(func() { rt.trackFreshness(bctx) })
 	// The automatic voter management (questions 96, 98): the leader watches the voters.
 	wg.Go(func() { rt.watchVoters(bctx) })
-	// The version report for the feature gate (plans/23): after the start, until the cluster accepts it.
+	// The version report for the feature gate (plans/23): after the start, until the cluster accepts it; then each
+	// 5 minutes, for a change of the state of the signer (S-08; nothing is sent without a change).
 	wg.Go(func() {
+		done := false
 		for {
 			rctx, cancel := context.WithTimeout(bctx, 30*time.Second)
 			err := rt.srv.ReportVersion(rctx, rt.sharePub[:])
 			cancel()
-			if err == nil {
+			wait := 10 * time.Second
+			switch {
+			case err == nil && !done:
 				close(reported)
-				return
+				done = true
+				wait = 5 * time.Minute
+			case err == nil:
+				wait = 5 * time.Minute
+			default:
+				log.Warn("version report", "error", err)
 			}
-			log.Warn("version report", "error", err)
 			select {
 			case <-bctx.Done():
 				return
-			case <-time.After(10 * time.Second):
+			case <-time.After(wait):
 			}
 		}
 	})
@@ -1390,4 +1399,12 @@ func sortedCopy(l []string) []string {
 	out := slices.Clone(l)
 	slices.Sort(out)
 	return out
+}
+
+// signerState returns the state of the guard of the signer process (S-08, ADR-0057); nil without one.
+func signerState(k signer.Keys) func(context.Context) (string, error) {
+	if c, ok := k.(*signer.Client); ok {
+		return c.GuardStatus
+	}
+	return nil
 }

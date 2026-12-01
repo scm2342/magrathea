@@ -45,6 +45,8 @@ message InfoRequest {}
 message InfoResponse {
   bytes node_pubkey = 1;
   bytes vote_pubkey = 2; // empty: none
+  // The state of the guard (S-08, ADR-0057): empty when the signer can issue, else the reason of its refusals.
+  string guard = 3;
 }
 
 message SignRequest {

@@ -98,6 +98,12 @@ func TestSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// S-09: a window that does not start near the time of the signer.
+	for _, nb := range []time.Duration{-3 * time.Hour, time.Hour} {
+		if _, err := c.CertKeys().Leaf(pub, "nod_1", now.Add(nb), now.Add(nb+24*time.Hour)); err == nil {
+			t.Errorf("a TLS leaf from now%+v", nb)
+		}
+	}
 	self, _ := c.CertKeys().Self("nod_1", now)
 	if err := tlspin.VerifyChain([][]byte{leaf, self.Certificate[0]}, [][]byte{pin}, now); err != nil {
 		t.Errorf("remote chain: %v", err)
@@ -114,8 +120,19 @@ func TestSocket(t *testing.T) {
 	}
 	x := make([]byte, 32)
 	_, _ = rand.Read(x)
-	issued, err := cur.Issue(pki.HostCertRequest{Name: "laptop.home", Networks: []netip.Prefix{netip.MustParsePrefix("10.87.0.5/16")},
-		Groups: []string{"mg:member"}, PublicKey: x, Lifetime: time.Hour}, now)
+	first := pki.HostCertRequest{Name: "laptop.home", Networks: []netip.Prefix{netip.MustParsePrefix("10.87.0.5/16")},
+		Groups: []string{"mg:member"}, PublicKey: x, Lifetime: time.Hour}
+	// S-08: without the network fingerprint, the signer refuses (no legacy mode).
+	if _, err := cur.Issue(first, now); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("without a fingerprint: %v", err)
+	}
+	s0, _, _ := sign.GenerateEd25519()
+	plain, fp0 := chain(t, false, voter{"nod_1", s0})
+	if err := os.WriteFile(filepath.Join(dir, FingerprintFile), []byte(hex.EncodeToString(fp0)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	first.Proof = &pki.Proof{Kind: "operational", SubjectID: "dev_1", Manifests: plain}
+	issued, err := cur.Issue(first, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,6 +187,8 @@ func TestSocket(t *testing.T) {
 	if n := seq(); n != 1 {
 		t.Errorf("the line of the same certificate: %d", n)
 	}
+	// Another certificate (another lifetime; S-09: the time is the clock of the signer, not of the request).
+	req.Lifetime = 2 * time.Hour
 	if _, err := cur.Issue(req, now.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}

@@ -6097,17 +6097,22 @@ type Entitlement struct {
 	// Step 3 (plan 30): the enrollment without quorum. kind "token" (subject: the token ID): a valid profile token;
 	// groups are the groups of a new device of it (empty: only the bootstrap certificate). kind "lease" (subject:
 	// "lease:<node ID>"): the IP pool lease of a node. Empty: a device or a server node.
-	Kind          string   `protobuf:"bytes,13,opt,name=kind,proto3" json:"kind,omitempty"`
-	TokenHash     []byte   `protobuf:"bytes,14,opt,name=token_hash,json=tokenHash,proto3" json:"token_hash,omitempty"`
-	ProofPubkey   []byte   `protobuf:"bytes,15,opt,name=proof_pubkey,json=proofPubkey,proto3" json:"proof_pubkey,omitempty"`
-	ApprovalMode  string   `protobuf:"bytes,16,opt,name=approval_mode,json=approvalMode,proto3" json:"approval_mode,omitempty"`
-	ExpiresMs     int64    `protobuf:"varint,17,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
-	Zone          string   `protobuf:"bytes,18,opt,name=zone,proto3" json:"zone,omitempty"`
-	Hosts         []uint32 `protobuf:"varint,19,rep,packed,name=hosts,proto3" json:"hosts,omitempty"` // the host numbers of the lease, sorted
-	Cidr4         string   `protobuf:"bytes,20,opt,name=cidr4,proto3" json:"cidr4,omitempty"`         // the networks of the lease
-	Cidr6         string   `protobuf:"bytes,21,opt,name=cidr6,proto3" json:"cidr6,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Kind         string   `protobuf:"bytes,13,opt,name=kind,proto3" json:"kind,omitempty"`
+	TokenHash    []byte   `protobuf:"bytes,14,opt,name=token_hash,json=tokenHash,proto3" json:"token_hash,omitempty"`
+	ProofPubkey  []byte   `protobuf:"bytes,15,opt,name=proof_pubkey,json=proofPubkey,proto3" json:"proof_pubkey,omitempty"`
+	ApprovalMode string   `protobuf:"bytes,16,opt,name=approval_mode,json=approvalMode,proto3" json:"approval_mode,omitempty"`
+	ExpiresMs    int64    `protobuf:"varint,17,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
+	Zone         string   `protobuf:"bytes,18,opt,name=zone,proto3" json:"zone,omitempty"`
+	Hosts        []uint32 `protobuf:"varint,19,rep,packed,name=hosts,proto3" json:"hosts,omitempty"` // the host numbers of the lease, sorted
+	Cidr4        string   `protobuf:"bytes,20,opt,name=cidr4,proto3" json:"cidr4,omitempty"`         // the networks of the lease
+	Cidr6        string   `protobuf:"bytes,21,opt,name=cidr6,proto3" json:"cidr6,omitempty"`
+	// S-09 (release 0.24, ADR-0057; after the gate check/fixes-0.24): the longest lifetime that the voters authorize:
+	// the operational certificate of a device (or of a server node, or of an unmanaged device), and the bootstrap
+	// certificate. 0: no limit (before the gate).
+	MaxLifetimeMs       int64 `protobuf:"varint,22,opt,name=max_lifetime_ms,json=maxLifetimeMs,proto3" json:"max_lifetime_ms,omitempty"`
+	BootstrapLifetimeMs int64 `protobuf:"varint,23,opt,name=bootstrap_lifetime_ms,json=bootstrapLifetimeMs,proto3" json:"bootstrap_lifetime_ms,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *Entitlement) Reset() {
@@ -6285,6 +6290,20 @@ func (x *Entitlement) GetCidr6() string {
 		return x.Cidr6
 	}
 	return ""
+}
+
+func (x *Entitlement) GetMaxLifetimeMs() int64 {
+	if x != nil {
+		return x.MaxLifetimeMs
+	}
+	return 0
+}
+
+func (x *Entitlement) GetBootstrapLifetimeMs() int64 {
+	if x != nil {
+		return x.BootstrapLifetimeMs
+	}
+	return 0
 }
 
 // SignEntitlements (node-signed, ADR-0052): the signatures of one voter on current entitlements.
@@ -9720,7 +9739,10 @@ type ReportNodeVersion struct {
 	CredentialSharePubkey []byte `protobuf:"bytes,4,opt,name=credential_share_pubkey,json=credentialSharePubkey,proto3" json:"credential_share_pubkey,omitempty"`
 	// The Nebula key of the node (X25519, release 0.18, ADR-0052): the content of the entitlement of its certificate.
 	// The state machine keeps it behind the gate check/entitlements.
-	NebulaPubkey  []byte `protobuf:"bytes,5,opt,name=nebula_pubkey,json=nebulaPubkey,proto3" json:"nebula_pubkey,omitempty"`
+	NebulaPubkey []byte `protobuf:"bytes,5,opt,name=nebula_pubkey,json=nebulaPubkey,proto3" json:"nebula_pubkey,omitempty"`
+	// The state of the guard of the signer of the node (S-08, release 0.24; the gate check/fixes-0.24): empty when it
+	// can issue, else the reason of its refusals.
+	SignerState   string `protobuf:"bytes,6,opt,name=signer_state,json=signerState,proto3" json:"signer_state,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9788,6 +9810,13 @@ func (x *ReportNodeVersion) GetNebulaPubkey() []byte {
 		return x.NebulaPubkey
 	}
 	return nil
+}
+
+func (x *ReportNodeVersion) GetSignerState() string {
+	if x != nil {
+		return x.SignerState
+	}
+	return ""
 }
 
 // A new credential key (plans/07): after a credential node was removed or lost the setting. A credential node
@@ -11638,7 +11667,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x12\n" +
 	"\x04data\x18\x03 \x01(\fR\x04data\x12\x14\n" +
 	"\x05error\x18\x04 \x01(\tR\x05error\x12\x17\n" +
-	"\atime_ms\x18\x05 \x01(\x03R\x06timeMs\"\xe7\x04\n" +
+	"\atime_ms\x18\x05 \x01(\x03R\x06timeMs\"\xc3\x05\n" +
 	"\vEntitlement\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +
@@ -11665,7 +11694,9 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x04zone\x18\x12 \x01(\tR\x04zone\x12\x14\n" +
 	"\x05hosts\x18\x13 \x03(\rR\x05hosts\x12\x14\n" +
 	"\x05cidr4\x18\x14 \x01(\tR\x05cidr4\x12\x14\n" +
-	"\x05cidr6\x18\x15 \x01(\tR\x05cidr6\"Q\n" +
+	"\x05cidr6\x18\x15 \x01(\tR\x05cidr6\x12&\n" +
+	"\x0fmax_lifetime_ms\x18\x16 \x01(\x03R\rmaxLifetimeMs\x122\n" +
+	"\x15bootstrap_lifetime_ms\x18\x17 \x01(\x03R\x13bootstrapLifetimeMs\"Q\n" +
 	"\x10SignEntitlements\x12=\n" +
 	"\fentitlements\x18\x01 \x03(\v2\x19.magrathea.sign.v1.SignedR\fentitlements\"A\n" +
 	"\x0eReportPresence\x12/\n" +
@@ -11941,13 +11972,14 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12+\n" +
 	"\x11credential_pubkey\x18\x02 \x01(\fR\x10credentialPubkey\x12\x1d\n" +
 	"\n" +
-	"sealed_key\x18\x03 \x01(\fR\tsealedKey\"\xcc\x01\n" +
+	"sealed_key\x18\x03 \x01(\fR\tsealedKey\"\xef\x01\n" +
 	"\x11ReportNodeVersion\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12%\n" +
 	"\x0ebinary_version\x18\x02 \x01(\tR\rbinaryVersion\x12\x1a\n" +
 	"\bfeatures\x18\x03 \x03(\tR\bfeatures\x126\n" +
 	"\x17credential_share_pubkey\x18\x04 \x01(\fR\x15credentialSharePubkey\x12#\n" +
-	"\rnebula_pubkey\x18\x05 \x01(\fR\fnebulaPubkey\"\xd1\x01\n" +
+	"\rnebula_pubkey\x18\x05 \x01(\fR\fnebulaPubkey\x12!\n" +
+	"\fsigner_state\x18\x06 \x01(\tR\vsignerState\"\xd1\x01\n" +
 	"\x13RotateCredentialKey\x12\x1d\n" +
 	"\n" +
 	"old_pubkey\x18\x01 \x01(\fR\toldPubkey\x12\x1d\n" +

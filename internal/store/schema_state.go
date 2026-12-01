@@ -988,6 +988,10 @@ var stateMigrations = []Migration{
 		`ALTER TABLE idp_proofs ADD COLUMN subject TEXT`,
 		`CREATE INDEX idp_proofs_subject ON idp_proofs (idp_id, subject) WHERE subject IS NOT NULL`,
 	)},
+	// Release 0.24 (S-08, ADR-0057): the state of the guard of the signer of each node.
+	{Version: 51, Name: "signer state", Up: execAll(
+		`ALTER TABLE node_versions ADD COLUMN signer_state TEXT NOT NULL DEFAULT ''`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

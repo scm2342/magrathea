@@ -58,3 +58,13 @@ func PinFingerprint(dir, explicit, nodeJSON string) (warning string, err error) 
 	}
 	return fmt.Sprintf("signer: %s has the network fingerprint %s; the signer keeps its own %s", from, want, cur), nil
 }
+
+// RepairFingerprint sets the pin of the signer again (S-08, question 231): as root, with the fingerprint that the
+// admin gives (as at server join). The mark of the requirement stays: there is no way back to the legacy mode.
+func RepairFingerprint(dir, fingerprint string) error {
+	b, err := hex.DecodeString(strings.TrimSpace(fingerprint))
+	if err != nil || len(b) != 32 {
+		return fmt.Errorf("signer: the fingerprint %q is not 64 hex digits", fingerprint)
+	}
+	return generation.WriteFileAtomic(filepath.Join(dir, FingerprintFile), []byte(hex.EncodeToString(b)+"\n"), 0o644)
+}

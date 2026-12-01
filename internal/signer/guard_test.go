@@ -99,8 +99,9 @@ func TestGuard(t *testing.T) {
 	plain, fp := chain(t, false, vs...)
 	r := req()
 	r.Manifests = plain
-	if err := g.check(r); err != nil {
-		t.Fatalf("without a fingerprint: %v", err)
+	// S-08: no legacy mode: without a pin, the signer refuses.
+	if err := g.check(r); err == nil {
+		t.Fatal("without a fingerprint: issued")
 	}
 	if err := os.WriteFile(filepath.Join(dir, FingerprintFile), []byte(hex.EncodeToString(fp)+"\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -154,5 +155,119 @@ func TestGuard(t *testing.T) {
 	r.Manifests = required[:1]
 	if err := g.check(r); !errors.Is(err, errNoEntitlement) {
 		t.Errorf("an older chain: %v", err)
+	}
+}
+
+// TestGuardNoLegacy (S-08, ADR-0057): with a pin, the signer issues only with a verified manifest; a kept manifest
+// that it can not read is a refusal; the mark of the requirement stays when the kept manifest is lost; the repair
+// sets the pin again and keeps the mark.
+func TestGuardNoLegacy(t *testing.T) {
+	s, _, err := sign.GenerateEd25519()
+	if err != nil {
+		t.Fatal(err)
+	}
+	vs := []voter{{"nod_1", s}}
+	dir := t.TempDir()
+	g := newGuard(dir, nil)
+	required, fp := chain(t, true, vs...)
+	if err := os.WriteFile(filepath.Join(dir, FingerprintFile), []byte(hex.EncodeToString(fp)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	req := &signerv1.IssueRequest{Name: "x", Kind: "operational", SubjectId: "dev_1", PublicKey: make([]byte, 32)}
+	// The first start: no kept manifest, and the server sends no chain.
+	if err := g.check(req); err == nil {
+		t.Fatal("the first start without a chain: issued")
+	}
+	if st := g.status(); st == "" {
+		t.Error("the status of a signer without a verified manifest is ok")
+	}
+	// A good chain: the kept manifest and the mark.
+	req.Manifests = required
+	if err := g.check(req); !errors.Is(err, errNoEntitlement) {
+		t.Fatalf("required: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, requiredFile)); err != nil {
+		t.Fatalf("the mark: %v", err)
+	}
+	if st := g.status(); st != "" {
+		t.Errorf("the status of a good signer: %q", st)
+	}
+	// A kept manifest that the signer can not read: a refusal, also with a chain of version 1 without the requirement.
+	if err := os.WriteFile(filepath.Join(dir, manifestFile), []byte("garbage"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	req.Manifests = required[:1]
+	if err := g.check(req); err == nil {
+		t.Error("an unreadable kept manifest: issued")
+	}
+	// A lost kept manifest: the mark requires the entitlements also with the chain without the requirement.
+	if err := os.Remove(filepath.Join(dir, manifestFile)); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.check(req); !errors.Is(err, errNoEntitlement) {
+		t.Errorf("a lost kept manifest and an old chain: %v", err)
+	}
+	// A lost pin: a refusal; the repair sets it again and keeps the mark.
+	if err := os.Remove(filepath.Join(dir, FingerprintFile)); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.check(req); err == nil {
+		t.Error("a lost pin: issued")
+	}
+	if err := RepairFingerprint(dir, "zz"); err == nil {
+		t.Error("a repair with a fingerprint that is not hex")
+	}
+	if err := RepairFingerprint(dir, hex.EncodeToString(fp)); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.check(req); !errors.Is(err, errNoEntitlement) {
+		t.Errorf("after the repair: %v", err)
+	}
+}
+
+// TestGuardLifetime (S-09, ADR-0057): with the lifetimes in the entitlement, the signer refuses a longer certificate.
+func TestGuardLifetime(t *testing.T) {
+	s, _, err := sign.GenerateEd25519()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := voter{"nod_1", s}
+	dir := t.TempDir()
+	g := newGuard(dir, nil)
+	now := time.Now()
+	g.now = func() time.Time { return now }
+	required, fp := chain(t, true, v)
+	if err := os.WriteFile(filepath.Join(dir, FingerprintFile), []byte(hex.EncodeToString(fp)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pub := make([]byte, 32)
+	e := &raftv1.Entitlement{Version: 1, NetworkId: "net_1", SubjectId: "dev_1", Name: "pc.home", Networks: []string{"10.87.0.16/16"},
+		Groups: []string{"mg:member"}, NebulaPubkey: pub, Operational: true, VoterId: "nod_1", TimeMs: now.UnixMilli(),
+		ValidUntilMs: now.Add(time.Hour).UnixMilli(), MaxLifetimeMs: (32 * time.Hour).Milliseconds(),
+		BootstrapLifetimeMs: (90 * 24 * time.Hour).Milliseconds()}
+	signed, err := sign.SignMessage(sign.PurposeEntitlement, e, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := func(kind string, lifetime time.Duration) *signerv1.IssueRequest {
+		r := &signerv1.IssueRequest{Name: "pc.home", Networks: []string{"10.87.0.16/16"}, Groups: []string{"mg:member"},
+			PublicKey: pub, Kind: kind, SubjectId: "dev_1", Manifests: required, Entitlements: []*signv1.Signed{signed},
+			LifetimeMs: lifetime.Milliseconds()}
+		if kind == "bootstrap" {
+			r.Name, r.Groups = "dev_1", []string{"mg:bootstrap"}
+		}
+		return r
+	}
+	if err := g.check(req("operational", 32*time.Hour)); err != nil {
+		t.Errorf("the lifetime of the entitlement: %v", err)
+	}
+	if err := g.check(req("operational", 33*time.Hour)); !errors.Is(err, errNoEntitlement) {
+		t.Errorf("a longer operational certificate: %v", err)
+	}
+	if err := g.check(req("bootstrap", 90*24*time.Hour)); err != nil {
+		t.Errorf("the bootstrap lifetime: %v", err)
+	}
+	if err := g.check(req("bootstrap", 91*24*time.Hour)); !errors.Is(err, errNoEntitlement) {
+		t.Errorf("a longer bootstrap certificate: %v", err)
 	}
 }

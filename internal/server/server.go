@@ -67,6 +67,9 @@ type Config struct {
 	// Guarded: the CA is in the signer process, whose guard checks the entitlements (ADR-0052); a certificate waits
 	// for them. Without it (the key files of a lab, the tests), there is no guard and no wait.
 	Guarded bool
+	// SignerState returns the state of the guard of the signer process (S-08, ADR-0057): empty when it can issue;
+	// nil without a signer process.
+	SignerState func(context.Context) (string, error)
 	// CAOverlap, when set, is L of the CA rotation (ADR-0047) instead of the largest lifetime: for tests only.
 	CAOverlap time.Duration
 	Logger    *slog.Logger  // default slog.Default

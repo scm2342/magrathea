@@ -16,6 +16,7 @@ import (
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/freshness"
 	"github.com/scm2342/magrathea/internal/resolved"
@@ -109,6 +110,9 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 			st.DeviceState)
 		fmt.Fprintf(stdout, "State:       %s\n", *dir)
 		fmt.Fprintf(stdout, "Manifest:    %s\n", manifestLine(st.ManifestVersion, st.ManifestConfirmedV, st.ManifestConfirmedMs, time.Now()))
+		if l := entitlementsLine(*dir, st.ManifestVersion); l != "" {
+			fmt.Fprintf(stdout, "Signer:      %s\n", l)
+		}
 		now := time.Now()
 		bundle := &apiv1.ConfigBundle{}
 		if raw, err := os.ReadFile(filepath.Join(*dir, "current", "bundle.pb")); err == nil {
@@ -308,4 +312,28 @@ func localNetworks(tunDev string) map[string][]netip.Prefix {
 		}
 	}
 	return out
+}
+
+// entitlementsLine is a warning when the entitlements of the network (ADR-0052) have no effect: the current manifest
+// has one voter (S-18). Empty: no warning.
+func entitlementsLine(dir string, version uint64) string {
+	raw, err := os.ReadFile(filepath.Join(dir, "trust", "manifests", fmt.Sprintf("%d.pb", version)))
+	if err != nil {
+		return ""
+	}
+	s, m := &signv1.Signed{}, &signv1.Manifest{}
+	if proto.Unmarshal(raw, s) != nil || proto.Unmarshal(s.GetBody(), m) != nil {
+		return ""
+	}
+	voters := 0
+	for _, n := range m.GetNodes() {
+		if n.GetRole() == signv1.ManifestNode_ROLE_VOTER {
+			voters++
+		}
+	}
+	if voters != 1 {
+		return ""
+	}
+	return "the entitlements have no effect: the network has 1 voter (a compromised server node can issue each " +
+		"certificate; refer to Server nodes)"
 }

@@ -417,12 +417,13 @@ On the branch `release-0.23` from `v0.23.0`, and on `main` (`release/README.md`,
 
 ### Release 0.24: the signer (question 227)
 
-A new ADR (it changes what the voters authorize, ADR-0052):
+A new ADR (it changes what the voters authorize, ADR-0052): ADR-0057. The checks of the state machine of release
+0.24 are behind the gate `check/fixes-0.24`.
 
-- [ ] S-08 (finding 2): when the network uses entitlements, the signer serves an issue only with a trusted pin and a
+- [x] S-08 (finding 2): when the network uses entitlements, the signer serves an issue only with a trusted pin and a
   verified manifest; a missing or unreadable state is a refusal, never the legacy mode. Tests: the first start, an
   upgrade, a lost kept manifest, a refusal after a good installation.
-- [ ] S-09 (finding 3): the signer takes the time from its own clock (the issue and the issue log), and the voters
+- [x] S-09 (finding 3): the signer takes the time from its own clock (the issue and the issue log), and the voters
   authorize a maximum lifetime for each kind of certificate (operational, bootstrap, unmanaged, the renewal without
   quorum); the signer refuses a longer one.
 
@@ -493,14 +494,14 @@ points of M-7 (with the user), the pinned vulnerability database of L-6 (accepte
   role (change sets, approvals, sessions with a step-up). The new ADR of
   S-08 and S-09 contains the decision. The full fix (a majority of the credential nodes checks the ID token) is
   IDEA-0025. Tests: a forged entry of one node for an admin; a user without a role stays `auto`.
-- [ ] S-08 (more, question 231): no way back to the legacy mode. A repair command on the node sets the pin again
+- [x] S-08 (more, question 231): no way back to the legacy mode. A repair command on the node sets the pin again
   from a fingerprint that the admin gives (as at `server join`); the status shows a signer that refuses.
-- [ ] S-09 (M-3, more): `TLSLeaf` accepts only a window that starts near the time of the signer and has the
+- [x] S-09 (M-3, more): `TLSLeaf` accepts only a window that starts near the time of the signer and has the
   lifetime of a TLS leaf.
 - [ ] S-17 (M-6, medium; in the view of the agent low): the verification code has 30 bits, and a search of keys
   finds an equal code. Fix: 8 digits (40 bits, `XXXX-XXXX`; default by the agent) behind the feature gate, in all
   frontends; a warning when two waiting devices or requests have the same code.
-- [ ] S-18 (M-4): `magrathea status` and `admin node list` show when the entitlements have no effect (one voter).
+- [x] S-18 (M-4): `magrathea status` and `admin node list` show when the entitlements have no effect (one voter).
 
 ### Later (a backlog)
 

@@ -119,9 +119,11 @@ func (*InfoRequest) Descriptor() ([]byte, []int) {
 }
 
 type InfoResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NodePubkey    []byte                 `protobuf:"bytes,1,opt,name=node_pubkey,json=nodePubkey,proto3" json:"node_pubkey,omitempty"`
-	VotePubkey    []byte                 `protobuf:"bytes,2,opt,name=vote_pubkey,json=votePubkey,proto3" json:"vote_pubkey,omitempty"` // empty: none
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	NodePubkey []byte                 `protobuf:"bytes,1,opt,name=node_pubkey,json=nodePubkey,proto3" json:"node_pubkey,omitempty"`
+	VotePubkey []byte                 `protobuf:"bytes,2,opt,name=vote_pubkey,json=votePubkey,proto3" json:"vote_pubkey,omitempty"` // empty: none
+	// The state of the guard (S-08, ADR-0057): empty when the signer can issue, else the reason of its refusals.
+	Guard         string `protobuf:"bytes,3,opt,name=guard,proto3" json:"guard,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -168,6 +170,13 @@ func (x *InfoResponse) GetVotePubkey() []byte {
 		return x.VotePubkey
 	}
 	return nil
+}
+
+func (x *InfoResponse) GetGuard() string {
+	if x != nil {
+		return x.Guard
+	}
+	return ""
 }
 
 type SignRequest struct {
@@ -1380,12 +1389,13 @@ var File_magrathea_signer_v1_signer_proto protoreflect.FileDescriptor
 const file_magrathea_signer_v1_signer_proto_rawDesc = "" +
 	"\n" +
 	" magrathea/signer/v1/signer.proto\x12\x13magrathea.signer.v1\x1a\x1cmagrathea/raft/v1/raft.proto\x1a\x1cmagrathea/sign/v1/sign.proto\"\r\n" +
-	"\vInfoRequest\"P\n" +
+	"\vInfoRequest\"f\n" +
 	"\fInfoResponse\x12\x1f\n" +
 	"\vnode_pubkey\x18\x01 \x01(\fR\n" +
 	"nodePubkey\x12\x1f\n" +
 	"\vvote_pubkey\x18\x02 \x01(\fR\n" +
-	"votePubkey\"S\n" +
+	"votePubkey\x12\x14\n" +
+	"\x05guard\x18\x03 \x01(\tR\x05guard\"S\n" +
 	"\vSignRequest\x12*\n" +
 	"\x03key\x18\x01 \x01(\x0e2\x18.magrathea.signer.v1.KeyR\x03key\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\fR\amessage\",\n" +

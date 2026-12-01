@@ -498,6 +498,9 @@ message ServerNode {
   bool keys_requested = 16;
   magrathea.sign.v1.Signed proposed_keys = 17;
   bool relay = 18; // a Nebula relay (ADR-0051)
+  // The state of the guard of the signer (S-08, release 0.24): empty when it can issue, else the reason of its
+  // refusals.
+  string signer_state = 19;
 }
 
 message BackupRequest {}

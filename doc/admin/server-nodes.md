@@ -290,13 +290,38 @@ ask for what the state already gives.
   the node, only when it has none. Safer: give it explicitly, so that a server that is already compromised at the
   upgrade can not give another one: `magrathea signer -fingerprint <hex>`, or in NixOS
   `services.magrathea.server.networkFingerprint`.
-- Limits: the protection needs two or more voters (with one voter, that node is the majority). It does not stop an
-  attacker with root on a node (then the key of its CA is open). Without the signer (the key files of a lab), there
-  is no check.
+- Limits: the protection needs two or more voters (with one voter, that node is the majority; from release 0.24,
+  `admin node list` and `magrathea status` warn). It does not stop an attacker with root on a node (then the key of
+  its CA is open). Without the signer (the key files of a lab), there is no check.
+- No legacy mode (release 0.24, ADR-0057): the signer issues a certificate only with its network fingerprint and a
+  verified manifest (the kept one, or the chain of the request). Without them, or with a kept manifest that it can
+  not read, it refuses. When a verified manifest required the entitlements, the signer keeps a mark
+  (`/var/lib/magrathea-signer/entitlements-required`) and requires them also after the loss of the kept manifest.
+- The time and the lifetimes (release 0.24): the signer takes the time of a certificate and of its issue log from its
+  own clock. After all server nodes have release 0.24, the entitlements have the longest lifetime of the
+  certificates (from the profile, or the defaults; 30 days for a server node; the authorization of an unmanaged
+  device), and the signer refuses a longer certificate.
 
 Tested in the VM tests `e2e-basic` (a new network) and `upgrade-v0.17.0` (the switch on a network of 0.17.0 after
 the upgrade): the pinned fingerprint, the renewals with entitlements, and the refusal of a request of the server
-process without an entitlement.
+process without an entitlement. The refusals of release 0.24 (no pin, no verified manifest, the mark, the
+lifetimes, the repair) are tested in the unit tests of the signer.
+
+#### A signer that refuses (release 0.24)
+
+`admin node list` (and the web GUI and MCP) shows "the signer of n2 refuses certificates: …" with the reason;
+the TUI shows it in its status line. Each
+node reports the state of its signer at the start and each 5 minutes. When the signer lost its network fingerprint,
+set it again as root, from the fingerprint of `admin node list` (as at `server join`):
+
+```sh
+sudo systemctl stop magrathea-signer
+sudo magrathea signer -repair-fingerprint 033bc0c0…   # the network fingerprint (64 hex digits)
+sudo systemctl start magrathea-signer
+```
+
+There is no way back to the legacy mode (question 231). A kept manifest that the signer can not read: remove
+`/var/lib/magrathea-signer/manifest.pb`; the next certificate brings the chain again (the mark stays).
 
 ## Certificate checks
 

@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/devfeature"
@@ -67,7 +69,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureTokenProof, featurePasskeyApproval,
 	featureRiskGroups, featureAuditChain, featureVoteKey, featureTokenAddress,
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
-	featureIssueLog, featureFixes0231}
+	featureIssueLog, featureFixes0231, featureFixes024}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
@@ -128,6 +130,16 @@ const (
 
 // FeatureFixes0231 is the gate of the checks of release 0.23.1 (the server uses it too).
 const FeatureFixes0231 = "check/fixes-0.23.1"
+
+// FeatureFixes024 is the gate of the checks of release 0.24 (plan 30: S-08, S-09, S-16, S-17; ADR-0057): the
+// state of the signer in the version report, the lifetimes in the entitlements, the roles of a new OIDC device, the
+// longer verification code.
+const FeatureFixes024 = "check/fixes-0.24"
+
+const featureFixes024 = FeatureFixes024
+
+// fixes024 reports whether the checks of release 0.24 apply (all server nodes have the release).
+func fixes024(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx, a, featureFixes024) }
 
 // fixes0231 reports whether the checks of release 0.23.1 apply (all server nodes have the release).
 func fixes0231(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx, a, featureFixes0231) }
@@ -380,11 +392,24 @@ func applyReportNodeVersion(ctx context.Context, a *apply) error {
 			}
 		}
 	}
-	_, err = a.tx.ExecContext(ctx, `INSERT INTO node_versions VALUES (?, ?, ?, ?) ON CONFLICT (node_id) DO UPDATE SET
+	_, err = a.tx.ExecContext(ctx, `INSERT INTO node_versions (node_id, binary_version, features, reported_index)
+		VALUES (?, ?, ?, ?) ON CONFLICT (node_id) DO UPDATE SET
 		binary_version = excluded.binary_version, features = excluded.features, reported_index = excluded.reported_index`,
 		p.GetNodeId(), p.GetBinaryVersion(), strings.Join(p.GetFeatures(), "\n"), a.index)
 	if err != nil {
 		return err
+	}
+	// S-08 (release 0.24): the state of the guard of the signer of the node (empty: it can issue).
+	if on, err := gateOpen(ctx, a, featureFixes024); err != nil {
+		return err
+	} else if on {
+		if st := p.GetSignerState(); len(st) > 256 || !utf8.ValidString(st) || strings.ContainsFunc(st, unicode.IsControl) {
+			return reject("the signer state: at most 256 bytes of text")
+		}
+		if _, err := a.tx.ExecContext(ctx, `UPDATE node_versions SET signer_state = ? WHERE node_id = ?`,
+			p.GetSignerState(), p.GetNodeId()); err != nil {
+			return err
+		}
 	}
 	return recordEnabled(ctx, a)
 }

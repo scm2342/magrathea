@@ -749,6 +749,11 @@ message Entitlement {
   repeated uint32 hosts = 19; // the host numbers of the lease, sorted
   string cidr4 = 20; // the networks of the lease
   string cidr6 = 21;
+  // S-09 (release 0.24, ADR-0057; after the gate check/fixes-0.24): the longest lifetime that the voters authorize:
+  // the operational certificate of a device (or of a server node, or of an unmanaged device), and the bootstrap
+  // certificate. 0: no limit (before the gate).
+  int64 max_lifetime_ms = 22;
+  int64 bootstrap_lifetime_ms = 23;
 }
 
 // SignEntitlements (node-signed, ADR-0052): the signatures of one voter on current entitlements.
@@ -1191,6 +1196,9 @@ message ReportNodeVersion {
   // The Nebula key of the node (X25519, release 0.18, ADR-0052): the content of the entitlement of its certificate.
   // The state machine keeps it behind the gate check/entitlements.
   bytes nebula_pubkey = 5;
+  // The state of the guard of the signer of the node (S-08, release 0.24; the gate check/fixes-0.24): empty when it
+  // can issue, else the reason of its refusals.
+  string signer_state = 6;
 }
 
 // A new credential key (plans/07): after a credential node was removed or lost the setting. A credential node

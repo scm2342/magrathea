@@ -213,7 +213,7 @@ func (s *Server) recordIssued(ctx context.Context, deviceID string, keyEpoch uin
 
 // NodeCertLifetime is the lifetime of the certificate of a node (plans/08 G4: 30 days; the node renews it after
 // 1/4 of the lifetime with its own CA).
-const NodeCertLifetime = 30 * 24 * time.Hour
+const NodeCertLifetime = statemodel.NodeCertLifetime
 
 // NodeGroups returns the groups that the certificate of this node must have (plan 26): its groups and mg:member.
 func (s *Server) NodeGroups(ctx context.Context) ([]string, error) {

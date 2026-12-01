@@ -35,10 +35,16 @@ import (
 const (
 	FingerprintFile = "network-fingerprint" // hex; root writes it (server init/join, magrathea install)
 	manifestFile    = "manifest.pb"         // the newest verified manifest (signed)
+	// requiredFile is the mark (S-08, ADR-0057): a verified manifest required the entitlements. It stays, also when
+	// the kept manifest is lost.
+	requiredFile = "entitlements-required"
 )
 
 // errNoEntitlement is the refusal of a certificate without an entitlement.
 var errNoEntitlement = errors.New("signer: no entitlement of a majority of the voters for this certificate (ADR-0052)")
+
+// errGuard is a refusal of the guard because of its own state (S-08, ADR-0057): no legacy mode.
+var errGuard = errors.New("signer: refused")
 
 type guard struct {
 	dir     string
@@ -67,13 +73,8 @@ func (g *guard) fingerprint() ([]byte, error) {
 func (g *guard) newest(fp []byte, chain []*signv1.Signed) (*signv1.Manifest, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	var kept *signv1.Manifest
-	if raw, err := os.ReadFile(filepath.Join(g.dir, manifestFile)); err == nil {
-		s, m := &signv1.Signed{}, &signv1.Manifest{}
-		if proto.Unmarshal(raw, s) == nil && proto.Unmarshal(s.GetBody(), m) == nil {
-			kept = m
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
+	kept, err := g.kept(fp)
+	if err != nil {
 		return nil, err
 	}
 	if len(chain) == 0 {
@@ -103,18 +104,92 @@ func (g *guard) newest(fp []byte, chain []*signv1.Signed) (*signv1.Manifest, err
 	return c.Current(), nil
 }
 
-// check refuses the request when the newest verified manifest requires the entitlements and the request has no
-// majority of the voters on the same content.
-func (g *guard) check(r *signerv1.IssueRequest) error {
+// kept returns the kept manifest (nil: none). S-08: a kept manifest that the signer can not read, or that does not
+// verify from the pin, is an error (a refusal), not "none".
+func (g *guard) kept(fp []byte) (*signv1.Manifest, error) {
+	raw, err := os.ReadFile(filepath.Join(g.dir, manifestFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: the kept manifest: %v", errGuard, err)
+	}
+	s, m := &signv1.Signed{}, &signv1.Manifest{}
+	if proto.Unmarshal(raw, s) != nil || proto.Unmarshal(s.GetBody(), m) != nil {
+		return nil, fmt.Errorf("%w: the kept manifest can not be read (remove %s; the server sends the chain again)",
+			errGuard, manifestFile)
+	}
+	return m, nil
+}
+
+// required reports whether the mark of the requirement is there.
+func (g *guard) required() (bool, error) {
+	_, err := os.Stat(filepath.Join(g.dir, requiredFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// pin returns the pin, or a refusal without one (S-08: no legacy mode).
+func (g *guard) pin() ([]byte, error) {
 	fp, err := g.fingerprint()
-	if err != nil || fp == nil {
-		return err // no fingerprint yet: the install step did not run; nothing is required
+	if err != nil {
+		return nil, fmt.Errorf("%w: the network fingerprint: %v", errGuard, err)
+	}
+	if len(fp) == 0 {
+		return nil, fmt.Errorf("%w: the signer has no network fingerprint (magrathea signer -repair-fingerprint <hex>)",
+			errGuard)
+	}
+	return fp, nil
+}
+
+// status is the state of the guard for the status of the node (S-08): empty when it can issue, else the reason of
+// the refusals.
+func (g *guard) status() string {
+	fp, err := g.pin()
+	if err != nil {
+		return err.Error()
+	}
+	g.mu.Lock()
+	m, err := g.kept(fp)
+	g.mu.Unlock()
+	switch {
+	case err != nil:
+		return err.Error()
+	case m == nil:
+		return "signer: no verified manifest yet (the next certificate brings the chain)"
+	}
+	return ""
+}
+
+// check refuses the request when the signer has no pin or no verified manifest (S-08), or when the newest verified
+// manifest (or the mark) requires the entitlements and the request has no majority of the voters on the same
+// content.
+func (g *guard) check(r *signerv1.IssueRequest) error {
+	fp, err := g.pin()
+	if err != nil {
+		return err
 	}
 	m, err := g.newest(fp, r.GetManifests())
 	if err != nil {
 		return err
 	}
-	if m == nil || !m.GetEntitlementsRequired() {
+	if m == nil {
+		return fmt.Errorf("%w: no verified manifest (the request has no manifest chain from the network fingerprint)",
+			errGuard)
+	}
+	marked, err := g.required()
+	if err != nil {
+		return fmt.Errorf("%w: the mark of the requirement: %v", errGuard, err)
+	}
+	if m.GetEntitlementsRequired() && !marked {
+		if err := generation.WriteFileAtomic(filepath.Join(g.dir, requiredFile), []byte("1\n"), 0o600); err != nil {
+			return err
+		}
+		marked = true
+	}
+	if !marked {
 		return nil
 	}
 	keys := map[string][]byte{}
@@ -151,7 +226,7 @@ func (g *guard) check(r *signerv1.IssueRequest) error {
 // matches reports whether the request is a certificate that the entitlement gives.
 func matches(r *signerv1.IssueRequest, e *raftv1.Entitlement) bool {
 	if r.GetSubjectId() == "" || r.GetSubjectId() != e.GetSubjectId() || !bytes.Equal(r.GetPublicKey(), e.GetNebulaPubkey()) ||
-		!samePrefixes(r.GetNetworks(), e.GetNetworks()) {
+		!samePrefixes(r.GetNetworks(), e.GetNetworks()) || !withinLifetime(r, e) {
 		return false
 	}
 	switch r.GetKind() {
@@ -163,6 +238,16 @@ func matches(r *signerv1.IssueRequest, e *raftv1.Entitlement) bool {
 			samePrefixes(r.GetUnsafeNetworks(), e.GetUnsafeNetworks())
 	}
 	return false
+}
+
+// withinLifetime reports whether the lifetime of the request is at most the one of the entitlement (S-09, ADR-0057;
+// 0: no limit, an entitlement before the gate).
+func withinLifetime(r *signerv1.IssueRequest, e *raftv1.Entitlement) bool {
+	most := e.GetMaxLifetimeMs()
+	if r.GetKind() == "bootstrap" {
+		most = e.GetBootstrapLifetimeMs()
+	}
+	return most == 0 || r.GetLifetimeMs() <= most
 }
 
 func sorted(s []string) []string {
@@ -269,6 +354,9 @@ func (g *guard) checkQueued(r *signerv1.IssueRequest, q *raftv1.EnrollDevice, m 
 		return refuse("the token was expired")
 	case r.GetSubjectId() != q.GetDeviceId():
 		return refuse("another device")
+	}
+	if !withinLifetime(r, tok) {
+		return refuse("a lifetime longer than the voters authorize")
 	}
 	// The addresses: a host number of the lease, in both networks.
 	ok := false

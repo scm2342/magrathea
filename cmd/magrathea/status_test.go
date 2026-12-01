@@ -1,10 +1,16 @@
 package main
 
 import (
+	"fmt"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 // TestManifestLine: the line of the freshness statement in magrathea status (ADR-0043).
@@ -62,5 +68,32 @@ func TestRouteLines(t *testing.T) {
 	}
 	if strings.Contains(got, "0.0.0.0/0") {
 		t.Errorf("the route of the exit node (not installed):\n%s", got)
+	}
+}
+
+// TestEntitlementsLine (S-18): status warns when the current manifest has one voter.
+func TestEntitlementsLine(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "trust", "manifests"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(v int, voters int) {
+		m := &signv1.Manifest{Version: uint64(v)}
+		for i := range voters {
+			m.Nodes = append(m.Nodes, &signv1.ManifestNode{Id: fmt.Sprint("nod_", i), Role: signv1.ManifestNode_ROLE_VOTER})
+		}
+		body, _ := proto.Marshal(m)
+		raw, _ := proto.Marshal(&signv1.Signed{Body: body})
+		if err := os.WriteFile(filepath.Join(dir, "trust", "manifests", fmt.Sprintf("%d.pb", v)), raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(1, 1)
+	write(2, 3)
+	if l := entitlementsLine(dir, 1); !strings.Contains(l, "no effect") {
+		t.Errorf("one voter: %q", l)
+	}
+	if l := entitlementsLine(dir, 2); l != "" {
+		t.Errorf("three voters: %q", l)
 	}
 }

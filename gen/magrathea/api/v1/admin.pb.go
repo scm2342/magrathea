@@ -4029,6 +4029,9 @@ type ServerNode struct {
 	KeysRequested bool        `protobuf:"varint,16,opt,name=keys_requested,json=keysRequested,proto3" json:"keys_requested,omitempty"`
 	ProposedKeys  *v11.Signed `protobuf:"bytes,17,opt,name=proposed_keys,json=proposedKeys,proto3" json:"proposed_keys,omitempty"`
 	Relay         bool        `protobuf:"varint,18,opt,name=relay,proto3" json:"relay,omitempty"` // a Nebula relay (ADR-0051)
+	// The state of the guard of the signer (S-08, release 0.24): empty when it can issue, else the reason of its
+	// refusals.
+	SignerState   string `protobuf:"bytes,19,opt,name=signer_state,json=signerState,proto3" json:"signer_state,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4187,6 +4190,13 @@ func (x *ServerNode) GetRelay() bool {
 		return x.Relay
 	}
 	return false
+}
+
+func (x *ServerNode) GetSignerState() string {
+	if x != nil {
+		return x.SignerState
+	}
+	return ""
 }
 
 type BackupRequest struct {
@@ -5928,7 +5938,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\rinbound_rules\x18\x03 \x03(\tR\finboundRules\x12%\n" +
 	"\x0eoutbound_rules\x18\x04 \x03(\tR\routboundRules\x12?\n" +
 	"\fpolicy_lines\x18\x05 \x03(\v2\x1c.magrathea.api.v1.PolicyLineR\vpolicyLines\x12\x1a\n" +
-	"\brevision\x18\x06 \x01(\x04R\brevision\"\xbd\x04\n" +
+	"\brevision\x18\x06 \x01(\x04R\brevision\"\xe0\x04\n" +
 	"\n" +
 	"ServerNode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -5950,7 +5960,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\rkeys_since_ms\x18\x0f \x01(\x03R\vkeysSinceMs\x12%\n" +
 	"\x0ekeys_requested\x18\x10 \x01(\bR\rkeysRequested\x12>\n" +
 	"\rproposed_keys\x18\x11 \x01(\v2\x19.magrathea.sign.v1.SignedR\fproposedKeys\x12\x14\n" +
-	"\x05relay\x18\x12 \x01(\bR\x05relay\"\x0f\n" +
+	"\x05relay\x18\x12 \x01(\bR\x05relay\x12!\n" +
+	"\fsigner_state\x18\x13 \x01(\tR\vsignerState\"\x0f\n" +
 	"\rBackupRequest\"\x8b\x01\n" +
 	"\x0eBackupResponse\x12\x16\n" +
 	"\x06backup\x18\x01 \x01(\fR\x06backup\x12)\n" +

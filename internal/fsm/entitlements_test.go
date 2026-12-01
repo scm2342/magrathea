@@ -47,6 +47,11 @@ func TestSignEntitlements(t *testing.T) {
 	}
 	wantReject(t, n.apply(n.entitlements(n.f.node, signed(nil))), "")
 	n.enableAll()
+	// After the gate of release 0.24, the content has the lifetimes (S-09).
+	if content, err = statemodel.Entitlement(ctx, n.db, dev); err != nil || content.GetMaxLifetimeMs() == 0 ||
+		content.GetBootstrapLifetimeMs() == 0 {
+		t.Fatalf("the content after the gates: %v %v", content, err)
+	}
 	wantReject(t, n.apply(n.entitlements(n.f.node, signed(func(e *raftv1.Entitlement) { e.Groups = append(e.Groups, "admins") }))),
 		"not the content of the state")
 	wantReject(t, n.apply(n.entitlements(n.f.node, signed(func(e *raftv1.Entitlement) { e.ValidUntilMs = n.now + 37*3600_000 }))), // more than 1.5 × 24 h

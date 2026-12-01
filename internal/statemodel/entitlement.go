@@ -20,6 +20,37 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// NodeCertLifetime is the lifetime of the certificate of a server node (plans/08 G4: 30 days).
+const NodeCertLifetime = 30 * 24 * time.Hour
+
+// FeatureFixes024 is the gate of release 0.24 (the same as fsm.FeatureFixes024): after it, the entitlements have the
+// lifetimes (S-09, ADR-0057). The state machine and the server read the ratchet (enabled_features), so that both
+// compute the same content.
+const FeatureFixes024 = "check/fixes-0.24"
+
+// lifetimesOn reports whether the entitlements have the lifetimes (the gate of release 0.24 is in the ratchet).
+func lifetimesOn(ctx context.Context, q Querier) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM enabled_features WHERE feature = ?`, FeatureFixes024).Scan(&n)
+	return n > 0, err
+}
+
+// deviceLifetimes returns the lifetimes of the certificates of a device of the profile (empty: the defaults): the
+// operational certificate (pki.OperationalLifetime of the outage budget) and the bootstrap certificate.
+func deviceLifetimes(ctx context.Context, q Querier, profile string) (operational, bootstrap time.Duration, err error) {
+	budget, boot := pki.DefaultOutageBudget, pki.DefaultBootstrapLifetime
+	if profile != "" {
+		var b, l int64
+		if err := q.QueryRowContext(ctx, `SELECT outage_budget_ms, bootstrap_lifetime_ms FROM profiles WHERE id = ?`,
+			profile).Scan(&b, &l); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return 0, 0, err
+		} else if err == nil {
+			budget, boot = time.Duration(b)*time.Millisecond, time.Duration(l)*time.Millisecond
+		}
+	}
+	return pki.OperationalLifetime(budget), boot, nil
+}
+
 // EntitlementLimit is the longest validity of a signature on an entitlement (ADR-0052), also when
 // max_replica_staleness is off.
 const EntitlementLimit = 30 * 24 * time.Hour
@@ -67,6 +98,26 @@ func Entitlement(ctx context.Context, q Querier, deviceID string) (*raftv1.Entit
 			return nil, err
 		}
 		e.Networks = append(e.Networks, netip.PrefixFrom(a, c.Bits()).String())
+	}
+	// S-09: the lifetimes that the voters authorize (after the gate of release 0.24).
+	if on, err := lifetimesOn(ctx, q); err != nil {
+		return nil, err
+	} else if on {
+		op, boot, err := deviceLifetimes(ctx, q, profile.String)
+		if err != nil {
+			return nil, err
+		}
+		e.MaxLifetimeMs, e.BootstrapLifetimeMs = op.Milliseconds(), boot.Milliseconds()
+		// An unmanaged device (plans/25): the lifetime of the authorization, at most the limit of the network.
+		var most, authorized int64
+		err = q.QueryRowContext(ctx, `SELECT n.unmanaged_max_lifetime_ms, u.issue_lifetime_ms FROM unmanaged_devices u
+			JOIN devices d ON d.id = u.device_id JOIN networks n ON n.id = d.network_id WHERE u.device_id = ?`, deviceID).
+			Scan(&most, &authorized)
+		if err == nil {
+			e.MaxLifetimeMs = min(most, authorized)
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
 	}
 	if !e.Operational {
 		return e, nil // the bootstrap certificate: the device ID, only mg:bootstrap
@@ -136,6 +187,16 @@ func tokenEntitlement(ctx context.Context, q Querier, tokenID string) (*raftv1.E
 	}
 	e := &raftv1.Entitlement{Version: 1, Kind: "token", NetworkId: netID, SubjectId: tokenID, TokenHash: hash,
 		ProofPubkey: proof, ApprovalMode: mode, ExpiresMs: expires, Zone: zone}
+	// S-09: a device of the local queue: the bootstrap certificate at most as long as an operational one.
+	if on, err := lifetimesOn(ctx, q); err != nil {
+		return nil, err
+	} else if on {
+		op, boot, err := deviceLifetimes(ctx, q, profile.String)
+		if err != nil {
+			return nil, err
+		}
+		e.MaxLifetimeMs, e.BootstrapLifetimeMs = op.Milliseconds(), min(boot, op).Milliseconds()
+	}
 	switch mode {
 	case "auto":
 		if e.Groups, err = Groups(ctx, q, "", profile.String, "", ""); err != nil {
@@ -194,6 +255,11 @@ func nodeEntitlement(ctx context.Context, q Querier, nodeID string) (*raftv1.Ent
 		return nil, err
 	}
 	e := &raftv1.Entitlement{Version: 1, NetworkId: netID, SubjectId: nodeID, Name: nodeID, NebulaPubkey: pub, Operational: true}
+	if on, err := lifetimesOn(ctx, q); err != nil { // S-09
+		return nil, err
+	} else if on {
+		e.MaxLifetimeMs = NodeCertLifetime.Milliseconds()
+	}
 	for _, p := range [][2]string{{ip4, cidr4}, {ip6, cidr6}} {
 		a, err := netip.ParseAddr(p[0])
 		if err != nil {

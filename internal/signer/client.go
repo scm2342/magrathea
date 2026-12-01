@@ -251,3 +251,13 @@ func (c *Client) SyncKeys(api, vote []byte, now time.Time) (bool, error) {
 	}
 	return res.Msg.GetSwitched(), nil
 }
+
+// GuardStatus returns the state of the guard of the signer (S-08, ADR-0057): empty when it can issue, else the reason
+// of its refusals.
+func (c *Client) GuardStatus(ctx context.Context) (string, error) {
+	r, err := c.c.Info(ctx, connect.NewRequest(&signerv1.InfoRequest{}))
+	if err != nil {
+		return "", err
+	}
+	return r.Msg.GetGuard(), nil
+}
