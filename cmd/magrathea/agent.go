@@ -20,6 +20,7 @@ import (
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/oidcflow"
 	"github.com/scm2342/magrathea/internal/telemetry"
+	"golang.org/x/term"
 )
 
 // logFlags are the log options of the long-running commands (plans/12).
@@ -80,10 +81,10 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 	claimName := fs.String("claim-name", "", "-request: your name for the approver (not verified)")
 	claimEmail := fs.String("claim-email", "", "-request: your e-mail address for the approver (not verified)")
 	return func() int {
-		if (*joinFD > 2) == (fs.NArg() == 1) || (*request && (*idp != "" || *device || *web)) {
+		if fs.NArg() > 1 || (*joinFD > 2 && fs.NArg() == 1) || (*request && (*idp != "" || *device || *web)) {
 			fmt.Fprintln(stderr, "usage: magrathea join [-name <device>] [-yes | -fingerprint <hex>] [-idp <name>] [-device] "+
 				"[-web] [-no-browser] [-request [-claim-name <text>] [-claim-email <text>]] "+
-				"<join file | MGJ1 text | join link | domain[/network]> | -join-fd <n>")
+				"[<join file | MGJ1 text | join link | domain[/network]> | -join-fd <n>] (no argument: read the join text from stdin)")
 			return 2
 		}
 		if *fingerprint != "" {
@@ -92,7 +93,25 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 				return 2
 			}
 		}
+		if *yes && *fingerprint == "" {
+			fmt.Fprintln(stderr, "magrathea join: warning: -yes accepts each network without a check; "+
+				"use -fingerprint <hex> (magrathea admin node list shows it)")
+		}
+		in := bufio.NewReader(stdin)
 		text := fs.Arg(0)
+		if *joinFD <= 2 && fs.NArg() == 0 {
+			// S-19 (release 0.25.2): the join text from stdin, not as an argument that other users of the host see in
+			// the list of the processes. The first line; the confirmation reads the next line.
+			if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+				fmt.Fprint(stderr, "Join text (MGJ1 text, join link, join file or domain): ")
+			}
+			line, err := readJoinLine(in)
+			if err != nil {
+				fmt.Fprintf(stderr, "magrathea join: the join text from stdin: %v\n", err)
+				return 1
+			}
+			text = line
+		}
 		if *joinFD > 2 {
 			// The wrapper magrathea-join (a bug of release 0.16): it runs the join as the user magrathea, which can
 			// not read a file in the home directory of the admin; the wrapper opens the file and gives the descriptor.
@@ -102,7 +121,8 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 				return 1
 			}
 			text = strings.TrimSpace(string(b))
-		} else if _, ferr := os.Stat(text); ferr != nil && agent.IsDomain(text) {
+		}
+		if _, ferr := os.Stat(text); (*joinFD > 2 || ferr != nil) && agent.IsDomain(text) {
 			// The discovery by domain (release 0.22, plan 32 §5.1): acme.org or acme.org/<network>.
 			en, err := agent.Discover(context.Background(), nil, text)
 			if err != nil {
@@ -112,7 +132,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintf(stdout, "Network %s (%s) of %s: methods %s\n", en.Network, en.Display, text,
 				strings.Join(en.Methods, ", "))
 			text = en.Descriptor
-		} else if !strings.HasPrefix(text, "MGJ1:") && !strings.HasPrefix(text, "https://") {
+		} else if *joinFD <= 2 && !strings.HasPrefix(text, "MGJ1:") && !strings.HasPrefix(text, "https://") {
 			b, err := os.ReadFile(text)
 			if errors.Is(err, os.ErrPermission) {
 				fmt.Fprintf(stderr, "magrathea join: %v (the join runs as the user %s: it can not read this file; use "+
@@ -131,7 +151,6 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		a := agent.New(agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaGroup: *group, TunDev: *tun, NoDNS: !*dns,
 			Log: slog.New(slog.NewTextHandler(stderr, nil))})
-		in := bufio.NewReader(stdin)
 		confirm := func(c agent.Confirmation) bool {
 			fmt.Fprintf(stdout, "Network:      %s\nFingerprint:  %x\n", c.NetworkName, c.Fingerprint)
 			if c.Idp != "" {
@@ -195,6 +214,32 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			strings.ToLower(strings.TrimPrefix(resp.GetState().String(), "DEVICE_STATE_")), resp.GetVerificationCode())
 		return 0
 	}
+}
+
+// maxJoinText is the largest join text (the same limit as a join file).
+const maxJoinText = 64 << 10
+
+// readJoinLine reads one line of at most maxJoinText bytes, without the line end and the spaces around it.
+func readJoinLine(in io.ByteReader) (string, error) {
+	var b []byte
+	for {
+		c, err := in.ReadByte()
+		if err == io.EOF || c == '\n' && err == nil {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+		if len(b) == maxJoinText {
+			return "", fmt.Errorf("longer than %d bytes", maxJoinText)
+		}
+		b = append(b, c)
+	}
+	text := strings.TrimSpace(string(b))
+	if text == "" {
+		return "", errors.New("empty (give the join file, the MGJ1 text, the join link or the domain)")
+	}
+	return text, nil
 }
 
 // normalHex is a fingerprint without colons and spaces, in lower case.

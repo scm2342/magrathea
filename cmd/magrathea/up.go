@@ -160,7 +160,7 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 	return func() int {
 		if fs.NArg() > 1 {
 			fmt.Fprintln(stderr, "usage: sudo magrathea up [-name <device>] [-yes] [-idp <name>] [-device] [-web] [-no-browser] "+
-				"[-request [-claim-name <text>] [-claim-email <text>]] [<join file | MGJ1 text | domain[/network]>]")
+				"[-request [-claim-name <text>] [-claim-email <text>]] [<join file | MGJ1 text | domain[/network]> | - (stdin)]")
 			return 2
 		}
 		log := slog.New(slog.NewTextHandler(stderr, nil)).With("component", "up")
@@ -211,6 +211,11 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 			// Root reads the join file (it can be a file of root); the join runs as the user. The user gets only a valid
 			// join text, never other content of a file (F25: a symbolic link of the user to a secret file of root).
 			text := fs.Arg(0)
+			if text == "-" { // S-19: the join text from stdin, not in the list of the processes
+				if text, err = readJoinLine(oneByte{stdin}); err != nil {
+					return fail(fmt.Errorf("the join text from stdin: %w", err))
+				}
+			}
 			if _, ferr := os.Stat(text); !strings.HasPrefix(text, "MGJ1:") && !strings.HasPrefix(text, "https://") &&
 				!(ferr != nil && agent.IsDomain(text)) { // a domain: the join of the user discovers it (plan 32 §5.1)
 				if text, err = readJoinFile(text); err != nil {
@@ -239,9 +244,23 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 			if *request {
 				jargs = append(jargs, "-request", "-claim-name", *claimName, "-claim-email", *claimEmail)
 			}
-			j := asUser(append(jargs, text)...)
+			// The text goes to the join through a pipe (descriptor 3), not as an argument (S-19).
+			r, w, err := os.Pipe()
+			if err != nil {
+				return fail(err)
+			}
+			j := asUser(append(jargs, "-join-fd", "3")...)
 			j.Stdin, j.Stdout, j.Stderr = stdin, stdout, stderr
-			if err := j.Run(); err != nil {
+			j.ExtraFiles = []*os.File{r}
+			if err := j.Start(); err != nil {
+				r.Close()
+				w.Close()
+				return fail(fmt.Errorf("join: %w", err))
+			}
+			r.Close()
+			_, _ = io.WriteString(w, text)
+			w.Close()
+			if err := j.Wait(); err != nil {
 				return fail(fmt.Errorf("join: %w", err))
 			}
 		} else if enrolled != nil {
@@ -534,4 +553,15 @@ func downMain(fs *flag.FlagSet, x cmdIO) func() int {
 		fmt.Fprintf(stdout, "Deleted %s. An admin revokes the device in the network: magrathea admin device revoke <name>\n", p.dir)
 		return 0
 	}
+}
+
+// oneByte reads one byte at a time, without a buffer: the rest of stdin stays for the confirmation of the join.
+type oneByte struct{ r io.Reader }
+
+func (o oneByte) ReadByte() (byte, error) {
+	var b [1]byte
+	if _, err := io.ReadFull(o.r, b[:]); err != nil {
+		return 0, err
+	}
+	return b[0], nil
 }
