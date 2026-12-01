@@ -1486,7 +1486,7 @@ rows = [
     ["0053", "Liveness of OIDC users, soft lapse", "Accepted"],
     ["0054", "The edge: least access, pull relay", "Accepted"],
     ["0055", "Identity rules with CEL", "Accepted"],
-    ["0056", "Live paths: reports off by default", "Proposed"],
+    ["0056", "Live paths: reports off by default", "Accepted"],
     ["0057", "Signer without legacy mode; OIDC roles wait", "Accepted"],
 ]
 ncol = 3
@@ -1559,7 +1559,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
     "Phase 6 exit test: an admin does all tasks without the CLI (0.17).",
     "Security review 2026-11-29 (177): 0.17.1, 0.17.2 (login timing, API limits); 0.18 (178, 179, ADR-0052): the signer only with entitlements that the voters signed; a numbered issue log.",
-    "0.19: which devices are connected (plan 33); 0.20: hardening (question 207). Phase 7 (plan 32): 0.21 OIDC (IdPs, login, enrollment, identity rules in CEL, liveness; VM test with Keycloak); 0.22 the edge (discovery by domain, access requests, OIDC through the edge, back-channel logout, ACME; VM test with Pebble); 0.23 SCIM (users, groups as candidates, mass brake; Helm HTTPRoute). 0.23.1 and 0.24: the fixes of two security assessments (plan 30, ADR-0057). Next: 0.25 the topology view (plan 34), then Phase 8.",
+    "0.19: which devices are connected (plan 33); 0.20: hardening (question 207). Phase 7 (plan 32): 0.21 OIDC (IdPs, login, enrollment, identity rules in CEL, liveness; VM test with Keycloak); 0.22 the edge (discovery by domain, access requests, OIDC through the edge, back-channel logout, ACME; VM test with Pebble); 0.23 SCIM (users, groups as candidates, mass brake; Helm HTTPRoute). 0.23.1 and 0.24: the fixes of two security assessments (plan 30, ADR-0057). 0.25: the topology view (plan 34: the paths of a device, the page Topology, the live paths). Next: Phase 8.",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
     "Linux and Android (client and admin functions); CLI, TUI, web GUI and MCP",

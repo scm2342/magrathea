@@ -321,6 +321,9 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - This device (direct or through a relay), the intended topology as a graph in the web GUI with the path
   explanation, and the live paths (reports of the devices off by default, ADR-0056); the same data in the CLI, the
   TUI and MCP. Refer to [34-topology.md](34-topology.md) (questions 222 to 225). Android and the desktop app later.
+- Done (2026-12-01): level 1 (`status -peers`, the TUI, the web GUI, MCP `device_status`), level 2 (the page
+  Topology as SVG of the server, `admin topology`, `admin path`, MCP `get_topology`) and level 3 (the live paths of
+  the nodes and, with the setting, of the devices; `admin paths`, MCP `get_paths`; ADR-0056 accepted).
 
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed

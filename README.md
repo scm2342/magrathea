@@ -56,7 +56,12 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Release.** The current release is 0.24, with the patch release 0.23.1: the fixes of two security assessments of
+- **Release.** The current release is 0.25: the topology view ([plan 34](plans/34-topology.md)). `magrathea status
+  -peers` shows for each tunnel of a device whether it is direct or goes through a relay; the web GUI has the page
+  "Topology" (the server nodes, the groups, the gateways and the exit nodes, the path between two hosts by the
+  policy, and the live paths); the CLI has `admin topology`, `admin path` and `admin paths`, and MCP the tools
+  `get_topology` and `get_paths`. The reports of the devices are off by default (ADR-0056). Release 0.24, with the
+  patch release 0.23.1: the fixes of two security assessments of
   2026-12-01 ([plan 30](plans/30-security-fixes.md)). 0.23.1 corrects the debug consent, SCIM (no session after a
   deactivation, the order of a PATCH), back-channel logout with a key claim such as `oid`, the SCIM token in the relay
   of the edge (update the edge first, [the edge](doc/admin/edge.md#the-update-to-release-0231)) and the queue of the
