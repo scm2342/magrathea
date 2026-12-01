@@ -63,3 +63,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0057](0057-the-signer-without-a-legacy-mode.md) | The signer without a legacy mode, its own clock, the lifetimes of the voters, and the roles of a new OIDC device | Accepted |
 | [ADR-0058](0058-the-credential-nodes-in-the-manifest.md) | The credential nodes in the manifest | Accepted |
 | [ADR-0059](0059-the-idle-limit-of-devices.md) | The idle limit and the confirmation limit of devices | Accepted |
+| [ADR-0060](0060-direct-paths-first.md) | Direct paths first: hole punching on for the managed devices | Accepted |

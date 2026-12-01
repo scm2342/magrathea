@@ -847,3 +847,15 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      are not included.
 243. ~~The defaults of the confirmation limit~~ (35, ADR-0059): **Decision (2026-12-01):** user devices 180 days,
      service devices `off`.
+244. ~~The delay of the relay~~ (36): **Decision (2026-12-02):** not in this release: no patch of Nebula now;
+     IDEA-0028.
+245. ~~The change of a relayed tunnel to direct~~ (36): **Decision (2026-12-02):** not in this release: IDEA-0028.
+246. ~~Hole punching on by default for managed devices~~ (36, ADR-0060): **Decision (2026-12-02):** yes: `punch` and
+     `respond` on, `target_all_remotes` off, the client setting `punchy` (advanced) to turn it off.
+247. ~~The NixOS module: a fixed port and the firewall~~ (36): **Decision (2026-12-02):** yes, `nebulaPort` and
+     `openFirewall` with source networks, default off.
+248. ~~The hint "should be direct"~~ (36): **Decision (2026-12-02):** yes, in this release; the design of the graph
+     later.
+249. ~~Upstream~~ (36): **Decision (2026-12-02):** report the behavior and offer the patches of IDEA-0028 after they
+     operate here.
+250. ~~The release~~ (36): **Decision (2026-12-02):** release 0.28, together with the idle limit (0.28 waits).

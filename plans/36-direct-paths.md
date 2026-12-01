@@ -1,0 +1,66 @@
+# 36 – Direct paths first, relays only as the fallback (release 0.28)
+
+The owner wants: the traffic between two hosts goes directly when this is possible; a relay is only the fallback.
+ADR-0060 has the decision; questions 244 to 250. The draft of 2026-12-02 (the branch `plan-direct-paths`) had the
+analysis.
+
+## 1. The problem
+
+On the network "neuwerk" (2026-12-01), osborne1, eddie and grumbrecht are in the same home LAN (192.168.178.0/24),
+and the LAN operates (a ping between them: 2 ms). But each tunnel between them goes through the relay svencc (the
+live paths, plan 34). The tunnels to svencc are direct.
+
+## 2. The cause
+
+From the source of Nebula 1.12.0 with the Magrathea patches, the configuration that Magrathea makes
+(`internal/generation`), and the NixOS configurations of the hosts:
+
+1. **The direct handshake does not get through.** A device listens on a random UDP port (`listen.port` default
+   `0`, plan 31). The NixOS firewall of each host drops a handshake that comes in without an earlier packet out (a
+   stateful firewall; the NixOS module opens no UDP port for the agent, only for a server node). Magrathea does not
+   set `punchy` for the devices (only the export for unmanaged clients, plan 25, sets `punch` and `respond`), so the
+   other host does not send a packet back that opens its firewall.
+2. **The relay wins the race.** Nebula sends each handshake attempt to all known underlay addresses and, in the same
+   step, asks the relays (`handshake_manager.go`: `StartRelays` in each attempt, also in the first one).
+3. **A relayed tunnel stays relayed.** It changes to direct only when an authenticated data packet comes directly
+   (`handleHostRoaming`), and the peer sends all packets through the relay.
+
+The work-around of the owner (2026-12-02): the client setting `listen.port 4242` and UDP 4242 from the home LAN in
+the NixOS firewall of the three hosts.
+
+## 3. Release 0.28 (questions 244 to 250)
+
+- **Hole punching on by default (question 246).** The configuration of each managed device (Linux and Android) gets
+  `punchy.punch: true` and `punchy.respond: true` (the values of the export for unmanaged clients). The peer of a
+  host that starts a handshake sends a packet back through its own firewall or NAT, so a direct path is possible
+  without an open port. `punchy.target_all_remotes` stays off. The client setting `punchy` (advanced: `on`, `off`)
+  turns it off for a network that does not permit it. Not for the server nodes (they have an open port).
+- **The NixOS module (question 247).** `services.magrathea.agent.nebulaPort` (default `null`: the client setting
+  decides; else the local value of `listen.port`) and `services.magrathea.agent.openFirewall` (default `[]`; a list
+  of source networks, for example the home LAN, for the UDP port). `contrib/` has no firewall: nothing to keep
+  equal.
+- **The hint "should be direct" (question 248).** The live paths mark a relayed path between two hosts with the same
+  underlay network (the same public address, or both in the same private prefix of their underlay addresses) as
+  "should be direct": the list, the graph (a red curve), `admin paths`, the TUI and MCP. The server nodes know the
+  underlay addresses from the lighthouse. The other designs of the graph are a separate decision.
+- **Not in this release (question 244, 245; the owner, 2026-12-02):** the patches of Nebula (a relay that starts
+  after a delay, and the change of a relayed tunnel to direct) are IDEA-0028. Without them, a tunnel that started
+  through a relay stays on the relay until a new handshake (for example a restart of Nebula); hole punching makes the
+  direct handshake succeed first in most cases.
+- **Upstream (question 249):** report the behavior of §2 (items 2 and 3) to Nebula with IDEA-0028.
+
+## 4. Steps
+
+1. A VM test that shows the problem first (it fails today): two devices behind the default NixOS firewall in one
+   LAN, with random ports, and a relay node; the test expects a direct path between the two devices.
+2. Hole punching in the configuration and the client setting.
+3. The NixOS options.
+4. The hint in the live paths and the frontends.
+5. The documentation (`doc/admin/routing.md`, `doc/admin/client-settings.md`, `doc/installation.md`).
+
+## 5. Related
+
+- ADR-0051 (relays on the server nodes that the admin selects): not changed; the relays stay the fallback.
+- Plan 31 (`listen.port`, `listen.advertise`): not changed; a fixed port stays possible.
+- Plan 34 (the live paths) and the design proposals of 2026-12-01.
+- IDEA-0028: the two patches of Nebula.

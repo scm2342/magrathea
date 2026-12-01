@@ -31,6 +31,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0025](0025-idp-proof-checked-by-a-majority-of-the-credential-nodes.md) | The IdP proof checked by a majority of the credential nodes | New | ADR-0014, ADR-0052, ADR-0053, ADR-0055 |
 | [IDEA-0026](0026-device-keys-in-a-tpm-on-linux.md) | The keys of a Linux device in a TPM or a systemd credential | New | ADR-0014, ADR-0049 |
 | [IDEA-0027](0027-android-renewal-while-the-vpn-is-off.md) | The renewal of the certificates on Android while the VPN is off | Rejected | ADR-0059 |
+| [IDEA-0028](0028-nebula-patches-for-direct-paths.md) | Nebula patches for direct paths: a later relay, and a relayed tunnel that becomes direct | New | ADR-0060, ADR-0040 |
 
 ## Rules (ADR-0031)
 

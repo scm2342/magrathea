@@ -364,6 +364,9 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - The graph of the live paths: a relayed pair is a curve that bends toward its relay, not two lines on the direct
   lines to the relay (the owner, 2026-12-01).
 - Done (2026-12-02): the limits (plan 35 §7a, ADR-0059 accepted) and the graph fix.
+- Direct paths first (plan 36, ADR-0060, questions 244 to 250): hole punching on for the managed devices (a client
+  setting to turn it off), the NixOS options for a fixed Nebula port and its firewall, the hint "should be direct"
+  in the live paths. The Nebula patches are IDEA-0028 (the owner, 2026-12-02).
 
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed
