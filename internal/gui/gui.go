@@ -124,6 +124,7 @@ type Backend interface {
 	CompleteOidc(ctx context.Context, req *apiv1.CompleteOidcLoginRequest) (bool, error)
 	ListIdps(ctx context.Context) ([]*apiv1.Idp, error)
 	IdentityRules(ctx context.Context) (string, error)
+	ListIdpsFull(ctx context.Context) (*apiv1.ListIdpsResponse, error) // the setting oidc.role_device (S-16)
 	IdpDescriptor(ctx context.Context, idp string, valid time.Duration) (string, error)
 	IdpGroups(ctx context.Context, idp string) (*apiv1.ListIdpGroupsResponse, error)
 	Edges(ctx context.Context) ([]*apiv1.EdgeAttachment, error)

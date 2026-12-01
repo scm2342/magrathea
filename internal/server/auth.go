@@ -106,6 +106,20 @@ func (s *Server) verifySessionHeader(r *http.Request, d *device) (*signv1.Sessio
 	if revoked != 0 || state != "active" || sess.GetIssuedMs() < after {
 		return nil, errors.New("the session is revoked or the user is not active")
 	}
+	// S-16: the roles of a user have no effect on an OIDC device that no approver confirmed (release 0.24).
+	if on, err := fsm.FeatureOn(ctx, s.cfg.State, fsm.FeatureFixes024); err != nil {
+		return nil, err
+	} else if on {
+		var held bool
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM devices WHERE id = ? AND oidc_unconfirmed = 1)
+			AND EXISTS (SELECT 1 FROM user_roles WHERE user_id = ?)`, d.id, sess.GetUserId()).Scan(&held); err != nil {
+			return nil, err
+		}
+		if held {
+			return nil, errors.New("this OIDC device waits for the confirmation of an approver: the roles of the user " +
+				"have no effect on it (magrathea admin device confirm-oidc)")
+		}
+	}
 	// S-02: a user that SCIM deactivated has no session (a held deactivation is not applied yet).
 	if ok, err := fsm.ScimActive(ctx, s.cfg.State, sess.GetUserId()); err != nil {
 		return nil, err

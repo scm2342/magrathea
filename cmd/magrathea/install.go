@@ -365,7 +365,7 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 				removeFile(stdout, filepath.Join(d, "join.env"))
 			}
 		}
-		other := installed(!*server) // the other role on the same host keeps the shared files
+		other := installed(!*server)    // the other role on the same host keeps the shared files
 		if !other && !edgeInstalled() { // the edge uses the binary and the users file too
 			for _, f := range []string{"magrathea-join", "magrathea-server-init", "magrathea-server-join", "magrathea"} {
 				removeFile(stdout, filepath.Join(*binDir, f))

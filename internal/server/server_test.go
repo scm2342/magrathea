@@ -775,6 +775,10 @@ func op(m proto.Message) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetDeviceState{SetDeviceState: v}}
 	case *raftv1.PutDNSRecord:
 		return &raftv1.Operation{Op: &raftv1.Operation_PutDnsRecord{PutDnsRecord: v}}
+	case *raftv1.ConfirmOidcDevice:
+		return &raftv1.Operation{Op: &raftv1.Operation_ConfirmOidcDevice{ConfirmOidcDevice: v}}
+	case *raftv1.SetUserRoles:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetUserRoles{SetUserRoles: v}}
 	}
 	panic("operation")
 }

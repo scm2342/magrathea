@@ -31,6 +31,11 @@ func (c *Client) ListIdps(ctx context.Context) ([]*apiv1.Idp, error) {
 	return resp.GetIdps(), err
 }
 
+// ListIdpsFull returns the IdPs, the identity rules and the setting oidc.role_device (S-16).
+func (c *Client) ListIdpsFull(ctx context.Context) (*apiv1.ListIdpsResponse, error) {
+	return c.idps(ctx)
+}
+
 func (c *Client) idps(ctx context.Context) (*apiv1.ListIdpsResponse, error) {
 	var resp *connect.Response[apiv1.ListIdpsResponse]
 	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {

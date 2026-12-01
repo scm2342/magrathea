@@ -436,7 +436,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert, CAOverlap: nw.overlap(),
 		CredentialPub: credPub, CredentialPriv: credPriv, Registry: reg, Limits: nw.testLimits(), Guarded: nw != nil && nw.guarded,
 		SignerState: signerState(rt.keys),
-		Fresh: func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
+		Fresh:       func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
 		Recheck: func() bool {
 			if !rt.raft.CheckFresh() {
 				return false

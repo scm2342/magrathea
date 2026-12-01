@@ -301,6 +301,8 @@ type Device struct {
 	// that saw the device in the last 10 minutes (online). Empty: never seen, the view is off, or no right.
 	LastSeen  string   `json:"last_seen,omitempty"`
 	OnlineVia []string `json:"online_via,omitempty"`
+	// An OIDC device that no approver confirmed (S-16, release 0.24): the roles of its user have no effect on it.
+	OidcUnconfirmed bool `json:"oidc_unconfirmed,omitempty"`
 }
 
 type DeviceList struct {
@@ -318,7 +320,7 @@ func (t *tools) listDevices(ctx context.Context, _ none) (DeviceList, error) {
 			Owner: d.GetOwner(), IPv4: d.GetIp4(), IPv6: d.GetIp6(), Groups: nonNil(d.GetGroups()),
 			CertValidUntil: timeText(d.GetOperationalNotAfterMs()), VerificationCode: d.GetVerificationCode(),
 			CustomSettings: d.GetCustomSettings(), Unmanaged: d.GetUnmanagedLifetimeMs() > 0, ServerNode: d.GetServerNode(),
-			LastSeen: timeText(d.GetLastSeenMs()), OnlineVia: d.GetSeenVia()})
+			LastSeen: timeText(d.GetLastSeenMs()), OnlineVia: d.GetSeenVia(), OidcUnconfirmed: d.GetOidcUnconfirmed()})
 	}
 	return out, nil
 }

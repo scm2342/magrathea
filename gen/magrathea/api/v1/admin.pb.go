@@ -1078,11 +1078,12 @@ func (*ListIdpsRequest) Descriptor() ([]byte, []int) {
 }
 
 type ListIdpsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Idps          []*Idp                 `protobuf:"bytes,1,rep,name=idps,proto3" json:"idps,omitempty"`
-	IdentityRules string                 `protobuf:"bytes,2,opt,name=identity_rules,json=identityRules,proto3" json:"identity_rules,omitempty"` // the text of the identity rules (plan 32 §7.4)
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Idps           []*Idp                 `protobuf:"bytes,1,rep,name=idps,proto3" json:"idps,omitempty"`
+	IdentityRules  string                 `protobuf:"bytes,2,opt,name=identity_rules,json=identityRules,proto3" json:"identity_rules,omitempty"`      // the text of the identity rules (plan 32 §7.4)
+	OidcRoleDevice string                 `protobuf:"bytes,3,opt,name=oidc_role_device,json=oidcRoleDevice,proto3" json:"oidc_role_device,omitempty"` // the setting oidc.role_device (S-16, release 0.24): role-waits, device-waits or none
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ListIdpsResponse) Reset() {
@@ -1125,6 +1126,13 @@ func (x *ListIdpsResponse) GetIdps() []*Idp {
 func (x *ListIdpsResponse) GetIdentityRules() string {
 	if x != nil {
 		return x.IdentityRules
+	}
+	return ""
+}
+
+func (x *ListIdpsResponse) GetOidcRoleDevice() string {
+	if x != nil {
+		return x.OidcRoleDevice
 	}
 	return ""
 }
@@ -1474,11 +1482,13 @@ type Device struct {
 	DeviceGroups      []string `protobuf:"bytes,15,rep,name=device_groups,json=deviceGroups,proto3" json:"device_groups,omitempty"`                   // the groups of the device itself (not of its owner or profile), sorted
 	// Which devices are connected (release 0.19, plan 33): the newest time that a server node saw the device (0: never,
 	// or the view is off), and the names of the nodes that saw it in the last 10 minutes (online).
-	LastSeenMs    int64    `protobuf:"varint,16,opt,name=last_seen_ms,json=lastSeenMs,proto3" json:"last_seen_ms,omitempty"`
-	SeenVia       []string `protobuf:"bytes,17,rep,name=seen_via,json=seenVia,proto3" json:"seen_via,omitempty"`
-	AgentVersion  string   `protobuf:"bytes,18,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"` // the version of the agent in the last posture report (release 0.19); empty: no report
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	LastSeenMs   int64    `protobuf:"varint,16,opt,name=last_seen_ms,json=lastSeenMs,proto3" json:"last_seen_ms,omitempty"`
+	SeenVia      []string `protobuf:"bytes,17,rep,name=seen_via,json=seenVia,proto3" json:"seen_via,omitempty"`
+	AgentVersion string   `protobuf:"bytes,18,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"` // the version of the agent in the last posture report (release 0.19); empty: no report
+	// An OIDC device that no approver confirmed (S-16, release 0.24): the roles of its user have no effect on it.
+	OidcUnconfirmed bool `protobuf:"varint,19,opt,name=oidc_unconfirmed,json=oidcUnconfirmed,proto3" json:"oidc_unconfirmed,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Device) Reset() {
@@ -1635,6 +1645,13 @@ func (x *Device) GetAgentVersion() string {
 		return x.AgentVersion
 	}
 	return ""
+}
+
+func (x *Device) GetOidcUnconfirmed() bool {
+	if x != nil {
+		return x.OidcUnconfirmed
+	}
+	return false
 }
 
 type ListDevicesRequest struct {
@@ -5694,10 +5711,11 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x04spki\x18\x03 \x01(\fR\x04spki\"K\n" +
 	"\x11ListEdgesResponse\x126\n" +
 	"\x05edges\x18\x01 \x03(\v2 .magrathea.api.v1.EdgeAttachmentR\x05edges\"\x11\n" +
-	"\x0fListIdpsRequest\"d\n" +
+	"\x0fListIdpsRequest\"\x8e\x01\n" +
 	"\x10ListIdpsResponse\x12)\n" +
 	"\x04idps\x18\x01 \x03(\v2\x15.magrathea.api.v1.IdpR\x04idps\x12%\n" +
-	"\x0eidentity_rules\x18\x02 \x01(\tR\ridentityRules\"\xc2\x02\n" +
+	"\x0eidentity_rules\x18\x02 \x01(\tR\ridentityRules\x12(\n" +
+	"\x10oidc_role_device\x18\x03 \x01(\tR\x0eoidcRoleDevice\"\xc2\x02\n" +
 	"\aProfile\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12(\n" +
@@ -5720,7 +5738,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x1aMakeJoinDescriptorResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
 	"\x04link\x18\x02 \x01(\tR\x04link\x12$\n" +
-	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xfe\x04\n" +
+	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xa9\x05\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -5742,7 +5760,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\flast_seen_ms\x18\x10 \x01(\x03R\n" +
 	"lastSeenMs\x12\x19\n" +
 	"\bseen_via\x18\x11 \x03(\tR\aseenVia\x12#\n" +
-	"\ragent_version\x18\x12 \x01(\tR\fagentVersion\"\xc0\x01\n" +
+	"\ragent_version\x18\x12 \x01(\tR\fagentVersion\x12)\n" +
+	"\x10oidc_unconfirmed\x18\x13 \x01(\bR\x0foidcUnconfirmed\"\xc0\x01\n" +
 	"\x12ListDevicesRequest\x123\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1d.magrathea.api.v1.DeviceStateR\x05state\x12\x14\n" +
 	"\x05owner\x18\x02 \x01(\tR\x05owner\x12\x1d\n" +

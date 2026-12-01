@@ -183,3 +183,33 @@ func TestScimDeactivatedNoSession(t *testing.T) {
 		t.Error("a session with a held deactivation is not valid")
 	}
 }
+
+// TestOidcRoleDeviceSession (S-16, ADR-0057): a session of an OIDC device that no approver confirmed does not count
+// for a user with a role; the confirmation makes it count.
+func TestOidcRoleDeviceSession(t *testing.T) {
+	e := newOidcEnv(t)
+	var device string
+	if err := e.state.QueryRow(`SELECT id FROM devices WHERE owner_user_id = ? AND oidc_unconfirmed = 1`, e.user).
+		Scan(&device); err != nil {
+		t.Fatalf("the mark of the OIDC device: %v", err)
+	}
+	s, err := e.login(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !e.sessionValid(s) {
+		t.Fatal("a user without a role: the session is not valid")
+	}
+	if res := e.changeSet(e.owner, op(&raftv1.SetUserRoles{UserId: e.user, Roles: []string{"viewer"}})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if e.sessionValid(s) {
+		t.Error("a user with a role on an OIDC device that no approver confirmed: the session is valid")
+	}
+	if res := e.changeSet(e.owner, op(&raftv1.ConfirmOidcDevice{DeviceId: device})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if !e.sessionValid(s) {
+		t.Error("after the confirmation: the session is not valid")
+	}
+}

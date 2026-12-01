@@ -57,12 +57,13 @@ server process.
 - The network setting `oidc.role_device` limits a new OIDC device of a user with a role (owner, admin, approver,
   debugger, viewer), and of a new user whose identity rules give a group with critical access:
   - `role-waits` (default): the device is active with the mode of the rules, but the roles of the user have no effect
-    on this device until an approver approves the device (`admin device approve-roles`), or a break-glass with the
-    root key. The state machine checks the mark where it checks a role: change sets, approvals, decisions, sessions
+    on this device until an approver confirms the device (`admin device confirm-oidc`, risk high), or a break-glass
+    with the root key. Each OIDC device that a node enrolls after the gate gets the mark; it acts only while the user
+    has a role (also a role that comes later). The state machine checks the mark where it checks a role: change sets, approvals, decisions, sessions
     with a step-up, the debug queries.
   - `device-waits`: the device waits in the mode `approval`.
   - `none`: no limit; the review warns (risk critical).
-- A change of the setting is critical. The full fix (a majority of the credential nodes checks the ID token) is
+- A change of the setting is critical (`admin idp role-device`). The full fix (a majority of the credential nodes checks the ID token) is
   IDEA-0025.
 
 ### One voter (S-18)

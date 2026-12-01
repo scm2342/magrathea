@@ -1109,6 +1109,10 @@ func (f *fake) ListIdps(context.Context) ([]*apiv1.Idp, error) {
 	return f.idps, f.older("/magrathea.api.v1.AdminService/ListIdps")
 }
 
+func (f *fake) ListIdpsFull(context.Context) (*apiv1.ListIdpsResponse, error) {
+	return &apiv1.ListIdpsResponse{OidcRoleDevice: "role-waits"}, nil
+}
+
 func (f *fake) IdentityRules(context.Context) (string, error) {
 	if err := f.older("/magrathea.api.v1.AdminService/GetIdentityRules"); err != nil {
 		return "", err

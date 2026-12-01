@@ -815,6 +815,9 @@ func (a *adminService) ListIdps(ctx context.Context, _ *connect.Request[apiv1.Li
 			return nil, err
 		}
 	}
+	if resp.OidcRoleDevice, err = fsm.OidcRoleDevice(ctx, s.cfg.State, n.id); err != nil { // S-16
+		return nil, err
+	}
 	if resp.IdentityRules, err = fsm.IdentityRules(ctx, s.cfg.State, n.id); err != nil {
 		return nil, err
 	}

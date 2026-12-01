@@ -992,6 +992,13 @@ var stateMigrations = []Migration{
 	{Version: 51, Name: "signer state", Up: execAll(
 		`ALTER TABLE node_versions ADD COLUMN signer_state TEXT NOT NULL DEFAULT ''`,
 	)},
+	// Release 0.24 (S-16, ADR-0057): the limit for a new OIDC device of a user with a role, and the mark of an OIDC
+	// device that no approver confirmed.
+	{Version: 52, Name: "oidc role device", Up: execAll(
+		`ALTER TABLE networks ADD COLUMN oidc_role_device TEXT NOT NULL DEFAULT 'role-waits'
+			CHECK (oidc_role_device IN ('role-waits', 'device-waits', 'none'))`,
+		`ALTER TABLE devices ADD COLUMN oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1))`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

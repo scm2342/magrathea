@@ -207,7 +207,21 @@ message Operation {
     DecideAccessRequest decide_access_request = 67; // release 0.22 (plan 32 §5.2): approve or deny a request
     SetScimToken set_scim_token = 68; // release 0.23 (plan 32 §13.1): the SCIM token of an IdP (critical)
     DecideScimHold decide_scim_hold = 69; // release 0.23 (plan 32 §13.1): the held deactivations of SCIM (high)
+    SetOidcRoleDevice set_oidc_role_device = 70; // release 0.24 (S-16, ADR-0057): oidc.role_device (critical)
+    ConfirmOidcDevice confirm_oidc_device = 71; // release 0.24 (S-16, ADR-0057): the roles count on the device (high)
   }
+}
+
+// SetOidcRoleDevice sets the limit for a new OIDC device of a user with a role (S-16, question 229, ADR-0057):
+// role-waits (default: the roles of the user have no effect on the device until an approver confirms it),
+// device-waits (the device waits in the mode approval) or none (no limit).
+message SetOidcRoleDevice {
+  string mode = 1;
+}
+
+// ConfirmOidcDevice confirms an OIDC device (S-16): the roles of its user count on it.
+message ConfirmOidcDevice {
+  string device_id = 1;
 }
 
 message CreateUser {

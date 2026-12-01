@@ -161,6 +161,10 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setEdgeAttachment(ctx, o.SetEdgeAttachment)
 	case *raftv1.Operation_SetRequestAccess:
 		return c.setRequestAccess(ctx, o.SetRequestAccess)
+	case *raftv1.Operation_SetOidcRoleDevice:
+		return c.setOidcRoleDevice(ctx, o.SetOidcRoleDevice)
+	case *raftv1.Operation_ConfirmOidcDevice:
+		return c.confirmOidcDevice(ctx, o.ConfirmOidcDevice)
 	case *raftv1.Operation_DecideAccessRequest:
 		return c.decideAccessRequest(ctx, o.DecideAccessRequest)
 	case *raftv1.Operation_SetScimToken:

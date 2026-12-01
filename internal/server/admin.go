@@ -100,11 +100,13 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 			owner = "profile:" + d.profile
 		}
 		var signing []byte
-		if err := s.cfg.State.QueryRowContext(ctx, `SELECT signing_pubkey FROM devices WHERE id = ?`, id).Scan(&signing); err != nil {
+		var unconfirmed bool
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT signing_pubkey, oidc_unconfirmed FROM devices WHERE id = ?`, id).
+			Scan(&signing, &unconfirmed); err != nil {
 			return nil, err
 		}
 		dev := &apiv1.Device{Id: d.id, Name: d.name, Owner: owner, State: st, Ip4: d.ip4.String(), Ip6: d.ip6.String(),
-			VerificationCode: a.s.verificationCode(ctx, d.nebulaPub, signing)}
+			VerificationCode: a.s.verificationCode(ctx, d.nebulaPub, signing), OidcUnconfirmed: unconfirmed}
 		if d.state == "active" {
 			dev.Groups = d.groups
 		}

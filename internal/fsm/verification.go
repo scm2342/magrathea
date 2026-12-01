@@ -66,5 +66,16 @@ func (c *changeSet) codeWarnings(ctx context.Context, ops []*raftv1.Operation) (
 	return out, nil
 }
 
+// roleDeviceWarnings (S-16): oidc.role_device none has no limit for a new OIDC device of a user with a role.
+func roleDeviceWarnings(ops []*raftv1.Operation) []string {
+	for _, op := range ops {
+		if o := op.GetSetOidcRoleDevice(); o != nil && o.GetMode() == RoleDeviceNone {
+			return []string{"oidc.role_device none: one compromised server node can enroll an OIDC device for an owner " +
+				"or an admin and use the roles (S-16, ADR-0057); keep role-waits"}
+		}
+	}
+	return nil
+}
+
 // verificationCode is statemodel.VerificationCode (a variable for the test of the warning).
 var verificationCode = statemodel.VerificationCode

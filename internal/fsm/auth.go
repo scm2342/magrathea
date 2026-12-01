@@ -105,7 +105,8 @@ func verifySession(ctx context.Context, a *apply, s *signv1.Signed, userID, devi
 			return reject("the IdP deactivated the user (SCIM)")
 		}
 	}
-	return nil
+	// S-16: a session of an OIDC device that no approver confirmed does not count for a user with a role.
+	return checkRoleDevice(ctx, a, sess.GetUserId(), sess.GetDeviceId())
 }
 
 // applySetOwnCredential sets credentials of the own user (plans/13, plans/15). The records are encrypted; the

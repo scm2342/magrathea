@@ -57,7 +57,7 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 	38: true, 39: true, 40: true, 41: true, 42: true, 43: true, 44: true, 45: true, 46: true, 47: true, 48: true, 49: true,
 	50: true, 51: true, 52: true, 53: true, 54: true, 55: true, 56: true, 57: true, 58: true,
 	59: true, 60: true, 61: true, 62: true, 63: true, 64: true,
-	65: true, 66: true, 67: true, 68: true, 69: true}
+	65: true, 66: true, 67: true, 68: true, 69: true, 70: true, 71: true}
 
 // otherFeatures are the features after release 0.6 that are not an operation or a command: parts of the policy
 // language, and new checks of the FSM. A node of an older release has a different result for them; thus they apply
@@ -142,7 +142,9 @@ const featureFixes024 = FeatureFixes024
 func fixes024(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx, a, featureFixes024) }
 
 // fixes0231 reports whether the checks of release 0.23.1 apply (all server nodes have the release).
-func fixes0231(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx, a, featureFixes0231) }
+func fixes0231(ctx context.Context, a *apply) (bool, error) {
+	return gateOpen(ctx, a, featureFixes0231)
+}
 
 // gateOpen reports whether the feature f is enabled (the node gate).
 func gateOpen(ctx context.Context, a *apply, f string) (bool, error) {

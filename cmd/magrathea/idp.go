@@ -649,3 +649,24 @@ func idpScimHeld(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdI
 		}
 	}
 }
+
+// idpRoleDevice is admin idp role-device [mode] (S-16, release 0.24, ADR-0057): without a mode, the setting.
+func idpRoleDevice(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			ctx, c, out := st.ctx, st.c, x.stdout
+			switch fs.NArg() {
+			case 0:
+				l, err := c.ListIdpsFull(ctx)
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(out, "oidc.role_device: %s\n", l.GetOidcRoleDevice())
+				return nil
+			case 1:
+				return appliedTo(out)(c.Submit(ctx, admin.Op(&raftv1.SetOidcRoleDevice{Mode: fs.Arg(0)})))
+			}
+			return errUsage
+		}
+	}
+}

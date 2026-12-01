@@ -177,18 +177,19 @@ type listView struct {
 }
 
 type listRow struct {
-	ID         string
-	Cells      []string
-	Class      string // warn or error
-	Details    string // all fields (JSON)
-	Kind       string // device, node, user, group: the actions of the row
-	State      string
-	Value      string            // the current value of the forms (a name, the logins, the groups)
-	Waiting    bool              // the device waits for an approval
-	Code       string            // the verification code
-	Restricted bool              // an auto-restricted device: approve promotes it
-	Fields     map[string]string // the current values of an edit form (routes, exit nodes)
-	Checks     map[string]bool   // the current check boxes of an edit form
+	ID          string
+	Cells       []string
+	Class       string // warn or error
+	Details     string // all fields (JSON)
+	Kind        string // device, node, user, group: the actions of the row
+	State       string
+	Value       string            // the current value of the forms (a name, the logins, the groups)
+	Waiting     bool              // the device waits for an approval
+	Code        string            // the verification code
+	Restricted  bool              // an auto-restricted device: approve promotes it
+	Unconfirmed bool              // an OIDC device that no approver confirmed (S-16)
+	Fields      map[string]string // the current values of an edit form (routes, exit nodes)
+	Checks      map[string]bool   // the current check boxes of an edit form
 }
 
 func (s *Server) listPage(page, title string) http.HandlerFunc {
@@ -243,7 +244,7 @@ func (s *Server) rows(page string, l *lists, query string) *listView {
 			row := listRow{ID: d.GetId(), Cells: []string{d.GetName(), state, d.GetIp4(), dash(d.GetVerificationCode()),
 				d.GetOwner(), dash(strings.Join(d.GetGroups(), ", ")), dash(admin.PresenceText(d, now))}, Details: details(d), Kind: "device",
 				State: stateName(d.GetState()), Value: d.GetName(), Code: d.GetVerificationCode(),
-				Fields: map[string]string{"groups": strings.Join(d.GetDeviceGroups(), " ")}}
+				Fields: map[string]string{"groups": strings.Join(d.GetDeviceGroups(), " ")}, Unconfirmed: d.GetOidcUnconfirmed()}
 			switch d.GetState() {
 			case apiv1.DeviceState_DEVICE_STATE_PENDING, apiv1.DeviceState_DEVICE_STATE_QUARANTINED:
 				row.Class, row.Waiting = "warn", true
@@ -468,6 +469,10 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 			note = "Compare the verification code with the code on the device: " + c
 		}
 		s.change(w, r, back, "Approve device "+name, note, admin.Op(&raftv1.ApproveDevice{DeviceId: id}))
+	case "confirm-oidc": // S-16
+		s.change(w, r, back, "Confirm the OIDC device "+name, "The roles of its user count on this device. Confirm only "+
+			"a device that its user enrolled (ask the user; compare the time of the enrollment).",
+			admin.Op(&raftv1.ConfirmOidcDevice{DeviceId: id}))
 	case "reject":
 		if !waiting {
 			redirect(w, r, back, name+" does not wait for an approval (to remove it: revoke).")

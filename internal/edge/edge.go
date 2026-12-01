@@ -68,8 +68,8 @@ type network struct {
 
 type pending struct {
 	req    *edgev1.RelayRequest
-	leased time.Time   // until: another node can take it after this time
-	holder sign.KeyID  // the node of the lease: only it answers (S-06)
+	leased time.Time  // until: another node can take it after this time
+	holder sign.KeyID // the node of the lease: only it answers (S-06)
 	answer chan *edgev1.RelayAnswer
 }
 

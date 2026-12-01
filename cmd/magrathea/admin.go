@@ -120,6 +120,9 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       SCIM URL is <edge>/scim/v2 (release 0.23)
   idp scim-held <name>                the SCIM state: the token, the users and groups, the held deactivations
   idp scim-hold approve|reject <name> apply the deactivations that the mass brake held, or keep the users (high)
+  idp role-device [role-waits|device-waits|none]
+                                      a new OIDC device of a user with a role (critical; release 0.24, S-16): the
+                                      roles wait for an approver (default), the device waits, or no limit
   idp candidates <idp>                the values of give groups from without a group, the most users first
   idp memberships                     the proposals of the grant rules with approve, and the rejected ones
   idp membership approve|reject <login> <group>
@@ -145,6 +148,7 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       devices)
   device presence on|off              the view of the connected devices (high; on by default)
   device approve <name>
+  device confirm-oidc <name>          an OIDC device: the roles of its user count on it (high; release 0.24, S-16)
   device groups <name> [<group> …]
   device rename <name> <new name>
   device settings [-restricted 7d] [-pending-expiry 30d] [-restricted-for-users on|off]
@@ -296,6 +300,7 @@ func adminLeaves() []adminLeaf {
 		{path: "idp scim-held", setup: idpScimHeld},
 		{path: "idp scim-hold approve", setup: idpScimHeld},
 		{path: "idp scim-hold reject", setup: idpScimHeld},
+		{path: "idp role-device", setup: idpRoleDevice},
 		{path: "idp candidates", setup: idpGroups},
 		{path: "idp memberships", setup: idpGroups},
 		{path: "idp membership approve", setup: idpGroups},
@@ -314,6 +319,7 @@ func adminLeaves() []adminLeaf {
 		{path: "idp rules test", setup: idpRules, args: argFile},
 		{path: "device list", setup: adminDeviceList},
 		{path: "device approve", setup: adminDeviceApprove},
+		{path: "device confirm-oidc", setup: adminDeviceApprove},
 		{path: "device suspend", setup: adminDeviceApprove},
 		{path: "device activate", setup: adminDeviceApprove},
 		{path: "device groups", setup: adminDeviceApprove},
@@ -756,6 +762,9 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 				if v := d.GetAgentVersion(); v != "" {
 					custom += "  (agent " + v + ")"
 				}
+				if d.GetOidcUnconfirmed() { // S-16 (release 0.24)
+					custom += "  (OIDC device: the roles wait for device confirm-oidc)"
+				}
 				fmt.Fprintf(stdout, "%-20s %-12s %-15s %-8s %-20s %s%s\n", d.GetName(),
 					strings.ToLower(strings.TrimPrefix(d.GetState().String(), "DEVICE_STATE_")), d.GetIp4(),
 					d.GetVerificationCode(), d.GetOwner(), strings.Join(d.GetGroups(), ","), custom)
@@ -784,6 +793,8 @@ func adminDeviceApprove(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 			switch verb {
 			case "approve":
 				return applied(c.Submit(ctx, admin.Op(&raftv1.ApproveDevice{DeviceId: d.GetId()})))
+			case "confirm-oidc": // S-16
+				return applied(c.Submit(ctx, admin.Op(&raftv1.ConfirmOidcDevice{DeviceId: d.GetId()})))
 			case "groups":
 				var gids []string
 				for _, g := range args[1:] {

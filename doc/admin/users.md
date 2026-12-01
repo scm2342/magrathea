@@ -76,8 +76,25 @@ each user, the account at the IdP. The roles come only from Magrathea, never fro
 
 A limit (H-1 of the assessment of 2026-12-01): the state machine trusts one credential node for the check of the ID
 token at an OIDC enrollment. One compromised server process can thus enroll a device for an OIDC user and get a
-session for it. Until release 0.24 (S-16, plan 30), keep the owners and the admins as local users (password and
-TOTP, or passkeys), and give OIDC devices the mode `approval` or `holding` in the identity rules.
+session for it. From release 0.24 (S-16, ADR-0057), the setting `oidc.role_device` limits it, when all server nodes
+have release 0.24:
+
+```sh
+magrathea admin idp role-device                  # the setting
+magrathea admin idp role-device device-waits     # critical
+magrathea admin device confirm-oidc laptop-anna  # high: the roles of the user count on this OIDC device
+```
+
+- `role-waits` (the default): a new OIDC device is active with the mode of the identity rules, but while its user
+  has a role (owner, admin, approver, debugger, viewer), the sessions of this device do not count: no change sets,
+  approvals, admin reads or debug queries from it, until an approver confirms the device (`device list` marks it;
+  the web GUI: Devices, "Confirm the OIDC device"). Confirm only a device that the user enrolled.
+- `device-waits`: a new OIDC device of a user with a role (or of a new user whose rules give a group with critical
+  access) waits in the mode `approval`.
+- `none`: no limit; the review warns (critical).
+
+The full fix (a majority of the credential nodes checks the ID token) is IDEA-0025. In release 0.23 and before, keep
+the owners and the admins as local users, and give OIDC devices the mode `approval` or `holding`.
 
 ```sh
 magrathea admin idp put -name corp -issuer https://idp.example.com/realms/corp -browser-client magrathea   # critical

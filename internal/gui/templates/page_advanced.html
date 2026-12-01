@@ -117,6 +117,15 @@ The SCIM URL is &lt;the edge&gt;/scim/v2; SCIM needs an edge.</p>
 {{if .Memberships}}<table class="list"><thead><tr><th>User</th><th>Group</th><th>State</th><th></th></tr></thead><tbody>
 {{range .Memberships}}<tr><td>{{.Login}}</td><td>{{.Group}}</td><td>{{.State}}</td><td>{{if eq .State "proposed"}}<form method="post" action="{{base}}/advanced/rule-memberships/{{.UserId}}/{{.GroupId}}/approve" class="inline"><button type="submit">Approve</button></form> <form method="post" action="{{base}}/advanced/rule-memberships/{{.UserId}}/{{.GroupId}}/reject" class="inline"><button type="submit" class="secondary">Reject</button></form>{{end}}</td></tr>{{end}}
 </tbody></table>{{end}}
+<h3>A new OIDC device of a user with a role</h3>
+<p class="dim">One server node checks the ID token of an OIDC enrollment (S-16, release 0.24). With <code>role-waits</code>
+(the default), the roles of the user have no effect on a new OIDC device until an approver confirms it (Devices,
+"Confirm the OIDC device"); <code>device-waits</code> makes the device wait for an approval; <code>none</code> has no
+limit.</p>
+<form method="post" action="{{base}}/advanced/oidc-role-device" class="panel inline">
+  <label>oidc.role_device <select name="mode"><option{{if eq .OidcRoleDevice "role-waits"}} selected{{end}}>role-waits</option><option{{if eq .OidcRoleDevice "device-waits"}} selected{{end}}>device-waits</option><option{{if eq .OidcRoleDevice "none"}} selected{{end}}>none</option></select></label>
+  <button type="submit">Review</button>
+</form>
 <h3>Identity rules</h3>
 <p class="dim">Which claims Magrathea keeps (<code>keep</code>), who is denied, the groups (<code>grant</code>) and the mode
 and the profile of a new device (<code>enroll</code>), with CEL (plan 32 §7.4; the guide for admins, "Users"). Without an

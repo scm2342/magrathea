@@ -91,7 +91,16 @@ func applyEnrollOidcDevice(ctx context.Context, a *apply) error {
 	if !slices.Contains(identity.Modes, o.GetMode()) {
 		return reject("EnrollOidcDevice: the mode %q", o.GetMode())
 	}
-	state, restrictedUntil, err := modeState(ctx, a, net.id, o.GetMode(), p.GetTimeMs())
+	// S-16: the limit for a new OIDC device of a user with a role (release 0.24).
+	roleSetting, err := roleDevice(ctx, a, net.id)
+	if err != nil {
+		return err
+	}
+	mode, err := roleDeviceMode(ctx, a, roleSetting, o)
+	if err != nil {
+		return err
+	}
+	state, restrictedUntil, err := modeState(ctx, a, net.id, mode, p.GetTimeMs())
 	if err != nil {
 		return err
 	}
@@ -138,6 +147,11 @@ func applyEnrollOidcDevice(ctx context.Context, a *apply) error {
 	}
 	if err := enrollRows(ctx, a, net, p, "", user, profile, sql.NullString{}, state, restrictedUntil); err != nil {
 		return err
+	}
+	if roleSetting != "" && roleSetting != RoleDeviceNone { // S-16: no approver confirmed the device yet
+		if _, err := a.tx.ExecContext(ctx, `UPDATE devices SET oidc_unconfirmed = 1 WHERE id = ?`, p.GetDeviceId()); err != nil {
+			return err
+		}
 	}
 	if pr := o.GetProof(); pr != nil { // release 0.21 (plan 32 §2.2)
 		if pr.GetUserId() != o.GetUserId() || pr.GetIdpId() != o.GetIdpId() {

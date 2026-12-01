@@ -144,6 +144,7 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 	}
 	warnings = append(warnings, sw...)
 	warnings = append(warnings, codes...)
+	warnings = append(warnings, roleDeviceWarnings(ops)...)
 	warnings = append(warnings, unmanagedWarnings(ops)...)
 	lost, err := unmanagedGroupLoss(ctx, c.tx, before.model, after.model)
 	if err != nil {
@@ -301,6 +302,10 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 					r = RiskCritical
 				}
 			}
+		case *raftv1.Operation_SetOidcRoleDevice:
+			r = RiskCritical // S-16: the limit of a new OIDC device of a user with a role (ADR-0057)
+		case *raftv1.Operation_ConfirmOidcDevice:
+			r = RiskHigh // S-16: the roles of the user count on the OIDC device
 		case *raftv1.Operation_SetEdgeAttachment:
 			r = RiskHigh // the public pages, the OIDC redirect and SCIM of the network go through the edge (plan 32 §4.4)
 		case *raftv1.Operation_DecideRuleMembership, *raftv1.Operation_SetGroupIdp, *raftv1.Operation_DecideScimHold:

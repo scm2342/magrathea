@@ -32,6 +32,7 @@ func (s *Server) oidcRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /advanced/idps", s.idpPut)
 	mux.HandleFunc("POST /advanced/idps/{id}/remove", s.idpRemove)
 	mux.HandleFunc("POST /advanced/identity-rules", s.identityRulesSet)
+	mux.HandleFunc("POST /advanced/oidc-role-device", s.oidcRoleDeviceSet)
 	mux.HandleFunc("POST /advanced/idps/{id}/descriptor", s.idpDescriptor)
 	mux.HandleFunc("POST /advanced/rule-memberships/{user}/{group}/{action}", s.ruleMembership)
 	mux.HandleFunc("POST /advanced/idp-groups/{idp}/adopt", s.idpAdopt)
@@ -200,6 +201,14 @@ func (s *Server) identityRulesSet(w http.ResponseWriter, r *http.Request) {
 	s.change(w, r, "/advanced", "The identity rules", "The rules act at each login and on future users too: who is "+
 		"denied, the groups, and the mode and the profile of a new device (critical).",
 		admin.Op(&raftv1.SetIdentityRules{Text: text}))
+}
+
+// oidcRoleDeviceSet sets oidc.role_device (as admin idp role-device; critical; S-16, release 0.24).
+func (s *Server) oidcRoleDeviceSet(w http.ResponseWriter, r *http.Request) {
+	mode := r.PostFormValue("mode")
+	s.change(w, r, "/advanced", "A new OIDC device of a user with a role: "+mode, "role-waits: the roles of the user "+
+		"wait on the new device for an approver; device-waits: the device waits; none: no limit (critical; one "+
+		"compromised server node can then use the roles of an owner).", admin.Op(&raftv1.SetOidcRoleDevice{Mode: mode}))
 }
 
 // idpDescriptor gives a join file without a token for the enrollment with the IdP (as admin idp descriptor).

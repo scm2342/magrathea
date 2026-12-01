@@ -167,6 +167,7 @@ message ListIdpsRequest {}
 message ListIdpsResponse {
   repeated Idp idps = 1;
   string identity_rules = 2; // the text of the identity rules (plan 32 §7.4)
+  string oidc_role_device = 3; // the setting oidc.role_device (S-16, release 0.24): role-waits, device-waits or none
 }
 
 message Profile {
@@ -231,6 +232,8 @@ message Device {
   int64 last_seen_ms = 16;
   repeated string seen_via = 17;
   string agent_version = 18; // the version of the agent in the last posture report (release 0.19); empty: no report
+  // An OIDC device that no approver confirmed (S-16, release 0.24): the roles of its user have no effect on it.
+  bool oidc_unconfirmed = 19;
 }
 
 message ListDevicesRequest {

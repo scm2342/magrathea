@@ -483,7 +483,7 @@ points of M-7 (with the user), the pinned vulnerability database of L-6 (accepte
 
 ### More fixes in release 0.24
 
-- [ ] S-16 (H-1, high): an OIDC enrollment trusts one credential node. `ENROLL_OIDC_DEVICE` has the signature of one
+- [x] S-16 (H-1, high): an OIDC enrollment trusts one credential node. `ENROLL_OIDC_DEVICE` has the signature of one
   node, and the account key, the mode, the profile and the new user come from that node. One compromised server
   process then enrolls a device for each OIDC user and signs a session for it: a way around ADR-0052. Fix: the state
   machine applies the setting `oidc.role_device` (question 229) to an OIDC device of a user with a role, and to a
@@ -494,6 +494,10 @@ points of M-7 (with the user), the pinned vulnerability database of L-6 (accepte
   role (change sets, approvals, sessions with a step-up). The new ADR of
   S-08 and S-09 contains the decision. The full fix (a majority of the credential nodes checks the ID token) is
   IDEA-0025. Tests: a forged entry of one node for an admin; a user without a role stays `auto`.
+  Done (defaults by the agent): each OIDC device of an enrollment after the gate `check/fixes-0.24` gets the mark
+  `oidc_unconfirmed` (state migration 52); the state machine (`verifySession`) and the node refuse a session of a
+  marked device while its user has a role; operations 70 `SetOidcRoleDevice` (critical) and 71 `ConfirmOidcDevice`
+  (high, an approver); `admin idp role-device`, `admin device confirm-oidc`, the web GUI, `device list` and MCP.
 - [x] S-08 (more, question 231): no way back to the legacy mode. A repair command on the node sets the pin again
   from a fingerprint that the admin gives (as at `server join`); the status shows a signer that refuses.
 - [x] S-09 (M-3, more): `TLSLeaf` accepts only a window that starts near the time of the signer and has the
