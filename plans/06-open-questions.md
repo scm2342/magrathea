@@ -825,3 +825,25 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      number, as `admin user list` hides the removed users; the filter `current`, `waiting`, each state, and `all`
      (the TUI: the key `s` with `current`, `waiting`, `revoked`, `all`). MCP `list_devices` is not changed (all
      devices, with the state). The other tables keep the text filter.
+238. ~~The idle limit of devices~~ (35, ADR-0059): **Decision (2026-12-01):** yes, for user devices and service
+     devices. A device that did not renew for longer than its limit needs a login of its owner on the device (a user
+     device) or the confirmation of an admin (a service device), then it continues without a new join. The value has
+     layers: the network default, then the user or the profile, then the device; the most specific value applies.
+     Defaults by the agent: the node measures the idle time from the last issued certificate, not before the feature
+     gate switched on; `confirm-idle` is risk medium (admin or approver) and is good for one renewal in 7 days.
+239. ~~The risk class of a longer idle limit~~ (35, ADR-0059): **Decision (2026-12-01):** a value that is longer than
+     the layer above, or `off` under a duration, is risk high (the network default: critical); a shorter value is risk
+     low (the network default: medium). The review warns about the longer values.
+240. ~~The minimum idle limit~~ (35): **Decision (2026-12-01):** at least 2 × the operational lifetime of the device,
+     and at least 7 days.
+241. ~~The defaults of the idle limit~~ (35, ADR-0059): **Decision (2026-12-01):** two network defaults instead of
+     one: user devices 30 days, service devices `off`.
+242. ~~A device that stays on and renews all the time~~ (35, ADR-0059): **Decision (2026-12-01):** a second limit,
+     the confirmation limit: a maximum time since the last confirmation, also for an active device, with the same
+     layers (network, user or profile, device), risk classes and minimum. Defaults by the agent: one confirmation
+     counts for both limits; a warning 14 days before the end; a login of the owner on the device confirms it (the
+     node writes the confirmation into the state; the agent needs no session); a user device is a device with an
+     owner user (also with a profile); the server nodes, the unmanaged devices and the devices that are not active
+     are not included.
+243. ~~The defaults of the confirmation limit~~ (35, ADR-0059): **Decision (2026-12-01):** user devices 180 days,
+     service devices `off`.

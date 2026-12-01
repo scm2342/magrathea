@@ -39,6 +39,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [32-phase-7-oidc-edge-scim.md](32-phase-7-oidc-edge-scim.md) | Phase 7: OIDC (the liveness of the users, the identity rules in CEL), the edge (a public component with a pull relay), SCIM, the onboarding through a domain: releases 0.21 to 0.23 |
 | [33-presence.md](33-presence.md) | Which devices are connected: the observations of the server nodes, release 0.19 |
 | [34-topology.md](34-topology.md) | The topology view: this device, the intended topology, the live paths (direct or through a relay), release 0.25 |
+| [35-idle-limit.md](35-idle-limit.md) | The idle limit and the confirmation limit of devices: a login of the owner or the confirmation of an admin after a long idle time or a maximum time, release 0.28 |
 | [29-frontends-on-more-devices.md](29-frontends-on-more-devices.md) | Frontends on more devices (Phase 6, releases 0.11 and later): the local web GUI, passkeys, Android admin functions, debug mode |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).

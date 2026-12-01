@@ -353,6 +353,15 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - The fix of the Android app of the patch release 0.26.1 (not released).
 - Done (2026-12-01): all parts.
 
+## Release 0.28 – The idle limit and the confirmation limit of devices (before Phase 8)
+- A device that did not renew for longer than its idle limit needs a confirmation: a login of its owner on the
+  device, or for a service device the confirmation of an admin. Then it continues without a new join. Two network
+  defaults (user devices 30 days, service devices off), overrides for each user, profile and device (plan 35,
+  ADR-0059, questions 238 to 243).
+- The confirmation limit: the same confirmation at the latest after a maximum time, also for a device that renews
+  all the time (user devices 180 days, service devices off; a warning 14 days before).
+- The check of a device that was offline during a CA rotation or a change of the server nodes (plan 35 §5).
+
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed
   until the purchase.

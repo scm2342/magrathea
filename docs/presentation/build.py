@@ -1630,6 +1630,7 @@ rows = [
     ["0056", "Live paths: reports off by default", "Accepted"],
     ["0057", "Signer without legacy mode; OIDC roles wait", "Accepted"],
     ["0058", "The credential nodes in the manifest", "Accepted"],
+    ["0059", "The idle limit and the confirmation limit of devices", "Proposed"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1653,7 +1654,7 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Ideas",
     "26 ideas in ideas/ (ADR-0031)",
     "!Phases 5 to 7, security, topology",
-    "All answered (124–129, 131–233); ADR-0043 to 0058: plans 28–34.",
+    "All answered (124–129, 131–243); ADR-0043 to 0059: plans 28–35.",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
@@ -1686,6 +1687,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
 ], size=12)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
+    "Release 0.28: the idle limit and the confirmation limit of devices (plan 35, ADR-0059).",
     "Phase 8: other platforms (macOS first; then Windows, FreeBSD, OpenBSD, NetBSD).",
     "Exit tests of the phases on real networks and phones; records in plan 14.",
     "!Limits now",
