@@ -296,8 +296,27 @@ func scimGroup(ctx context.Context, a *apply, idpID string, g *raftv1.ScimGroupC
 			return err
 		}
 	}
-	if len(g.GetMembers())+len(g.GetAddMembers())+len(g.GetRemoveMembers()) > maxScimMembers {
+	count := len(g.GetMembers()) + len(g.GetAddMembers()) + len(g.GetRemoveMembers())
+	for _, o := range g.GetMemberOps() {
+		count += len(o.GetMembers())
+	}
+	if count > maxScimMembers {
 		return reject("ApplyScim: more than %d members in one change", maxScimMembers)
+	}
+	if len(g.GetMemberOps()) > 0 {
+		if on, err := fixes0231(ctx, a); err != nil {
+			return err
+		} else if !on {
+			return reject("ApplyScim: the member operations in order need release 0.23.1 on all server nodes")
+		}
+		if g.GetReplaceMembers() || len(g.GetMembers())+len(g.GetAddMembers())+len(g.GetRemoveMembers()) > 0 {
+			return reject("ApplyScim: the member operations and the member lists in one change")
+		}
+		for _, o := range g.GetMemberOps() {
+			if o.GetOp() != "add" && o.GetOp() != "remove" && o.GetOp() != "replace" {
+				return reject("ApplyScim: the member operation %q", o.GetOp())
+			}
+		}
 	}
 	var oldMembers []string
 	switch {
@@ -340,23 +359,34 @@ func scimGroup(ctx context.Context, a *apply, idpID string, g *raftv1.ScimGroupC
 			return err
 		}
 	}
-	if g.GetReplaceMembers() {
-		if _, err := a.tx.ExecContext(ctx, `DELETE FROM scim_members WHERE group_id = ?`, g.GetGroupId()); err != nil {
-			return err
+	ops := g.GetMemberOps()
+	if len(ops) == 0 { // the form before release 0.23.1: replace, add, remove
+		if g.GetReplaceMembers() {
+			ops = append(ops, &raftv1.ScimMemberOp{Op: "replace", Members: g.GetMembers()})
+		} else if len(g.GetMembers()) > 0 {
+			ops = append(ops, &raftv1.ScimMemberOp{Op: "add", Members: g.GetMembers()})
 		}
+		ops = append(ops, &raftv1.ScimMemberOp{Op: "add", Members: g.GetAddMembers()},
+			&raftv1.ScimMemberOp{Op: "remove", Members: g.GetRemoveMembers()})
 	}
-	add := append(slices.Clone(g.GetMembers()), g.GetAddMembers()...)
-	for _, u := range add {
-		// Only OIDC users of this IdP; another ID is ignored (question 164).
-		if _, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO scim_members SELECT ?, id FROM users
-			WHERE id = ? AND kind = 'oidc' AND idp_id = ? AND deleted_ms IS NULL`, g.GetGroupId(), u, idpID); err != nil {
-			return err
+	for _, o := range ops {
+		if o.GetOp() == "replace" {
+			if _, err := a.tx.ExecContext(ctx, `DELETE FROM scim_members WHERE group_id = ?`, g.GetGroupId()); err != nil {
+				return err
+			}
 		}
-	}
-	for _, u := range g.GetRemoveMembers() {
-		if _, err := a.tx.ExecContext(ctx, `DELETE FROM scim_members WHERE group_id = ? AND user_id = ?`, g.GetGroupId(),
-			u); err != nil {
-			return err
+		for _, u := range o.GetMembers() {
+			var err error
+			if o.GetOp() == "remove" {
+				_, err = a.tx.ExecContext(ctx, `DELETE FROM scim_members WHERE group_id = ? AND user_id = ?`, g.GetGroupId(), u)
+			} else {
+				// Only OIDC users of this IdP; another ID is ignored (question 164).
+				_, err = a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO scim_members SELECT ?, id FROM users
+					WHERE id = ? AND kind = 'oidc' AND idp_id = ? AND deleted_ms IS NULL`, g.GetGroupId(), u, idpID)
+			}
+			if err != nil {
+				return err
+			}
 		}
 	}
 	newMembers, err := column(ctx, a.tx, `SELECT user_id FROM scim_members WHERE group_id = ? ORDER BY user_id`, g.GetGroupId())

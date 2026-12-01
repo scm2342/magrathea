@@ -782,6 +782,9 @@ func (q *scimReq) patchGroup(c *raftv1.ScimGroupChange) *edgev1.RelayAnswer {
 		}
 		return out, nil
 	}
+	// The member operations in their order (S-03); the old fields for a cluster before release 0.23.1.
+	var ordered []*raftv1.ScimMemberOp
+	member := func(o string, l []string) { ordered = append(ordered, &raftv1.ScimMemberOp{Op: o, Members: l}) }
 	for _, op := range ops {
 		path := strings.TrimSpace(op.Path)
 		switch {
@@ -800,6 +803,7 @@ func (q *scimReq) patchGroup(c *raftv1.ScimGroupChange) *edgev1.RelayAnswer {
 				if err != nil {
 					return scimError(http.StatusBadRequest, "invalidValue", "the members")
 				}
+				member(op.Op, l)
 				if op.Op == "replace" {
 					c.ReplaceMembers, c.Members = true, l
 				} else {
@@ -824,20 +828,32 @@ func (q *scimReq) patchGroup(c *raftv1.ScimGroupChange) *edgev1.RelayAnswer {
 			}
 			switch op.Op {
 			case "add":
+				member("add", l)
 				c.AddMembers = append(c.AddMembers, l...)
 			case "remove":
 				if len(op.Value) == 0 { // remove all members
+					member("replace", nil)
 					c.ReplaceMembers, c.Members = true, nil
+				} else {
+					member("remove", l)
 				}
 				c.RemoveMembers = append(c.RemoveMembers, l...)
 			case "replace":
+				member("replace", l)
 				c.ReplaceMembers, c.Members = true, l
+			default:
+				return scimError(http.StatusBadRequest, "invalidValue", fmt.Sprintf("the op %s of the members", op.Op))
 			}
 		case op.Op == "remove" && memberFilter.MatchString(path):
-			c.RemoveMembers = append(c.RemoveMembers, memberFilter.FindStringSubmatch(path)[1])
+			u := memberFilter.FindStringSubmatch(path)[1]
+			member("remove", []string{u})
+			c.RemoveMembers = append(c.RemoveMembers, u)
 		default:
 			return scimError(http.StatusBadRequest, "invalidPath", fmt.Sprintf("the op %s of the path %q", op.Op, op.Path))
 		}
+	}
+	if on, err := fsm.FeatureOn(q.ctx, q.s.cfg.State, fsm.FeatureFixes0231); err == nil && on && len(ordered) > 0 {
+		c.ReplaceMembers, c.Members, c.AddMembers, c.RemoveMembers, c.MemberOps = false, nil, nil, nil, ordered
 	}
 	return nil
 }

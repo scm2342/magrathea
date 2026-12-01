@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -152,3 +153,54 @@ func TestScimResources(t *testing.T) {
 	e.scimDo(t, http.MethodPost, "/Users", `{"userName":"no-external-id"}`, 400)
 	e.scimDo(t, http.MethodGet, `/Users?filter=name.givenName+sw+"D"`, "", 400)
 }
+
+// TestScimPatchOrder (S-03, finding 9 of the assessment of 2026-12-01): the member operations of a PATCH apply in
+// the order of the request, in the SCIM group and in the adopted Magrathea group.
+func TestScimPatchOrder(t *testing.T) {
+	e := newScimEnv(t)
+	user := func(ext string) string {
+		u := e.scimDo(t, http.MethodPost, "/Users", `{"externalId":"`+ext+`","userName":"`+ext+`@corp.example","active":true}`, 201)
+		return u["id"].(string)
+	}
+	a, b := user("oid-a"), user("oid-b")
+	g := e.scimDo(t, http.MethodPost, "/Groups", `{"displayName":"Ops","externalId":"g-ops"}`, 201)
+	gid := g["id"].(string)
+	grp := mustID(ids.Group)
+	if res := e.changeSet(e.owner, op(&raftv1.CreateGroup{Id: grp, Name: "ops"}),
+		op(&raftv1.SetGroupIdp{GroupId: grp, IdpId: e.idp, IdpValue: "Ops"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	members := func() (scim, magrathea string) {
+		t.Helper()
+		var l []string
+		for _, m := range e.scimDo(t, http.MethodGet, "/Groups/"+gid, "", 200)["members"].([]any) {
+			l = append(l, m.(map[string]any)["value"].(string))
+		}
+		slices.Sort(l)
+		rows, err := column(context.Background(), e.state, `SELECT user_id FROM user_groups WHERE group_id = ? ORDER BY user_id`, grp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(l, ","), strings.Join(rows, ",")
+	}
+	ref := func(u string) string { return `[{"value":"` + u + `"}]` }
+	// add b, then replace with a: only a.
+	e.scimDo(t, http.MethodPatch, "/Groups/"+gid, `{"Operations":[{"op":"add","path":"members","value":`+ref(b)+`},
+		{"op":"replace","path":"members","value":`+ref(a)+`}]}`, 204)
+	if s, m := members(); s != a || m != a {
+		t.Errorf("add, replace: SCIM %q, group %q; want %q", s, m, a)
+	}
+	// remove a, then add a: a.
+	e.scimDo(t, http.MethodPatch, "/Groups/"+gid, `{"Operations":[{"op":"remove","path":"members[value eq \"`+a+`\"]"},
+		{"op":"add","path":"members","value":`+ref(a)+`}]}`, 204)
+	if s, m := members(); s != a || m != a {
+		t.Errorf("remove, add: SCIM %q, group %q; want %q", s, m, a)
+	}
+	// add b, remove all, add b: b.
+	e.scimDo(t, http.MethodPatch, "/Groups/"+gid, `{"Operations":[{"op":"add","path":"members","value":`+ref(b)+`},
+		{"op":"remove","path":"members"},{"op":"add","path":"members","value":`+ref(b)+`}]}`, 204)
+	if s, m := members(); s != b || m != b {
+		t.Errorf("add, remove all, add: SCIM %q, group %q; want %q", s, m, b)
+	}
+}
+

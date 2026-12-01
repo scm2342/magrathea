@@ -944,6 +944,15 @@ message ScimGroupChange {
   repeated string members = 7;
   repeated string add_members = 8;
   repeated string remove_members = 9;
+  // The member operations of a PATCH in the order of the request (S-03, release 0.23.1; the gate
+  // check/fixes-0.23.1). With them, replace_members, members, add_members and remove_members are empty.
+  repeated ScimMemberOp member_ops = 10;
+}
+
+// ScimMemberOp is one member operation of a SCIM PATCH: add, remove or replace (empty members: remove all).
+message ScimMemberOp {
+  string op = 1;
+  repeated string members = 2;
 }
 
 // RecordWebCode (node-signed, a credential node; plan 32 §12.3): the code of the redirect of the flow web, sealed to

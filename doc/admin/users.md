@@ -231,8 +231,8 @@ magrathea admin idp scim-token -remove corp
   it is a candidate (`magrathea admin idp candidates corp`) until an admin adopts it (`admin group idp <group> corp
   <displayName>`); then the group gets the members from SCIM at once. Only OIDC users of the IdP are members.
 - The audit log has each change with the actor `scim:<idp>`. The supported part of SCIM: `/Users`, `/Groups` (filters
-  `userName`, `externalId`, `displayName` with `eq`; at most 100 results), PATCH (`add`, `replace`, `remove`; also
-  the form of Entra ID without a path), `/ServiceProviderConfig`, `/ResourceTypes`, `/Schemas`. No bulk, no sort, no
+  `userName`, `externalId`, `displayName` with `eq`; at most 100 results), PATCH (`add`, `replace`, `remove`, in the
+  order of the request from release 0.23.1; also the form of Entra ID without a path), `/ServiceProviderConfig`, `/ResourceTypes`, `/Schemas`. No bulk, no sort, no
   ETags.
 - **The mass brake** (question 192): when SCIM deactivates more users in the window than the larger of
   `-scim-mass-percent` (default 10) of the OIDC users of the IdP and `-scim-mass-min` (default 20), in

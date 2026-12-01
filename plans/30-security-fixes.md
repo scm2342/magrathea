@@ -389,9 +389,11 @@ On the branch `release-0.23` from `v0.23.0`, and on `main` (`release/README.md`,
   Done: the node checks SCIM at the login, the step-up and each session; RecordIdpLogin comes before the session; a
   SCIM lapse sets `sessions_after_ms` (the sessions before it stay invalid after a reactivation). The checks of the
   state machine of 0.23.1 are behind one gate, `check/fixes-0.23.1` (a node of 0.23.0 has a different result).
-- [ ] S-03 (finding 9, high for adopted groups): the order of a SCIM PATCH. The server sends the member operations in
+- [x] S-03 (finding 9, high for adopted groups): the order of a SCIM PATCH. The server sends the member operations in
   their order (a list), and the state machine applies them in that order. Test: add, replace, remove in one request;
   the SCIM members and the members of the Magrathea group.
+  Done: `ScimGroupChange.member_ops` (the server sends it when the gate `check/fixes-0.23.1` is open, else the old
+  fields); an unknown member operation is HTTP 400.
 - [ ] S-04 (finding 10, medium): a malformed `active` is HTTP 400 and changes nothing; an omitted `active` is
   unchanged (on a create: true); the boolean strings of Entra ID stay.
 - [ ] S-05 (finding 4, high where logout matters): back-channel logout finds the user. The node keeps the `sub` of
