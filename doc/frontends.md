@@ -31,8 +31,9 @@ inactive tabs show only their numbers, and the tables cut the last columns. With
   Nebula and the tunnels with the name of each peer and the path (direct or through a relay; release 0.25). The
   recommendations for owners and admins are in a box at the end of the view.
 - With the role `owner`, `admin`, `approver` or `viewer`: the views Devices (pending first), Users, Groups,
-  Policy, Certificates (the earliest end first), Audit (24 hours), Changes (the proposals) and Features (the
-  versions of the server nodes and of the agents, and the feature gate; release 0.19). The header shows a badge
+  Policy, Certificates (the earliest end first), Audit (24 hours), Changes (the proposals), Features (the
+  versions of the server nodes and of the agents, and the feature gate; release 0.19) and Paths (the key `0`: the
+  live paths as a table, as `magrathea admin paths`; a stale path is dim; release 0.27). The header shows a badge
   with the number of pending devices and of the proposals that wait for you. Devices has the column SEEN (which
   devices are connected, release 0.19).
 - Without a session, the TUI asks for the password and the TOTP code (`ctrl+r`: a recovery code).
@@ -139,7 +140,8 @@ The pages:
     `magrathea admin exit` (refer to [Routing](admin/routing.md#exit-nodes)).
   - **Topology** (release 0.25): a drawing of the server nodes, the groups, the gateways and the exit nodes, the hosts
     of each group, the path between two hosts (as `magrathea admin topology` and `admin path`), and the live paths
-    with the switch of the reports of the devices (as `admin paths` and `admin paths reports`; refer to
+    as a graph with the filters by host and group (release 0.27) and the switch of the reports of the devices (as
+    `admin paths` and `admin paths reports`; refer to
     [Policy](admin/policy.md#the-topology-and-the-path-between-two-hosts-release-025)).
   - **Profiles and tokens**: the profiles; "Add a profile" and, under "Actions", change one (outage budget,
     bootstrap lifetime, mode, groups, key rotation, strict outbound; the fields of the form are all fields, as

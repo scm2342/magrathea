@@ -88,6 +88,9 @@ magrathea admin path laptop nas tcp/5432       # permitted or not, with the line
 
 ```sh
 magrathea admin paths                                   # each pair: direct or via a relay, the source, the age
+magrathea admin paths -host laptop                      # only the paths of laptop (at one end, or as the relay)
+magrathea admin paths -group servers                    # only the paths of the hosts of the group servers
+magrathea admin paths -dot | dot -Tsvg > paths.svg      # the graph for Graphviz (release 0.27)
 magrathea admin paths reports on                        # the devices report their paths too (high)
 magrathea admin paths reports -history 24h on           # keep the paths for 24 hours (at most 168h; high)
 magrathea admin paths reports off                       # off deletes the reports of the devices
@@ -104,7 +107,15 @@ magrathea admin paths reports off                       # off deletes the report
 - Without a history, the state keeps only the current path of each pair; a path without a report for 10 minutes is
   stale, then gone. The roles `owner`, `admin`, `approver` and `viewer` see all paths; each user sees the paths of
   the own devices.
-- The web GUI shows the live paths on the page "Topology" (updated each 5 seconds) with the setting; MCP has the tool
-  `get_paths`.
+- The web GUI shows the live paths on the page "Topology" (updated each 5 seconds) with the setting. From release
+  0.27, it draws them as a graph: the server nodes in the center, the hosts on a ring (by group, then by name). A
+  solid line is a direct path, a dashed line goes through its relay, a grey line is stale, and a thin line is only
+  the report of a device. Each pair is one line; when a server node and a device report a pair, the line shows the
+  report of the node. A click on a host shows only its paths; the filters by host and by group are also in the form
+  above the drawing. Above 60 hosts, the page asks for a filter; the list of the paths is below the drawing.
+- `admin paths -dot` writes the same graph for Graphviz (no limit of hosts; a cluster for each group). The TUI shows
+  the live paths as a table (the view "Paths"). MCP has the tool `get_paths` (the same data, as JSON).
+- The data is about one minute old at most: the server nodes read their tunnels each minute. The update of the page
+  each 5 seconds shows new data when it comes.
 - Tested: the unit tests and the VM test `relay` (`admin topology`, `admin path`, `status -peers`, the paths of the
-  relay, the reports of the devices).
+  relay, the reports of the devices, `admin paths -dot` and `-host`).

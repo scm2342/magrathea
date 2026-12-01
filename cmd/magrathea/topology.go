@@ -3,8 +3,10 @@ package main
 // admin topology and admin path (release 0.25, plan 34, level 2).
 
 import (
+	"context"
 	"flag"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -21,28 +23,11 @@ func adminTopology(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 			if fs.NArg() != 0 {
 				return errUsage
 			}
-			ctx, c, out := st.ctx, st.c, x.stdout
-			nodes, err := c.Nodes(ctx)
+			out := x.stdout
+			m, err := topologyMap(st.ctx, st.c)
 			if err != nil {
 				return err
 			}
-			hosts, err := c.Hosts(ctx)
-			if err != nil {
-				return err
-			}
-			groups, err := c.Groups(ctx)
-			if err != nil {
-				return err
-			}
-			routes, err := c.Routes(ctx)
-			if err != nil {
-				return err
-			}
-			exits, err := c.ExitNodes(ctx)
-			if err != nil {
-				return err
-			}
-			m := topology.Build(nodes, hosts, groups, routes, exits)
 			fmt.Fprintln(out, "Server nodes:")
 			for _, n := range m.Nodes {
 				role := "non-voter"
@@ -123,9 +108,37 @@ func adminPath(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO)
 	}
 }
 
-// adminPaths lists the live paths (plan 34, level 3).
+// topologyMap reads the intended topology (the read APIs of the admin roles, as the web GUI).
+func topologyMap(ctx context.Context, c *admin.Client) (*topology.Map, error) {
+	nodes, err := c.Nodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	hosts, err := c.Hosts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	groups, err := c.Groups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	routes, err := c.Routes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	exits, err := c.ExitNodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return topology.Build(nodes, hosts, groups, routes, exits), nil
+}
+
+// adminPaths lists the live paths (plan 34, level 3), or writes them as a graph for Graphviz (level 4).
 func adminPaths(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		dot := fs.Bool("dot", false, "write the graph for Graphviz (for example: | dot -Tsvg > paths.svg)")
+		host := fs.String("host", "", "only the paths of this host (at one end, or as the relay)")
+		group := fs.String("group", "", `only the paths of the hosts of this group ("(no group)": the devices without a group)`)
 		return func() error {
 			if fs.NArg() != 0 {
 				return errUsage
@@ -134,15 +147,26 @@ func adminPaths(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO
 			if err != nil {
 				return err
 			}
+			var m *topology.Map
+			if *dot || *group != "" { // the server nodes and the groups
+				if m, err = topologyMap(st.ctx, st.c); err != nil {
+					return err
+				}
+			}
+			now := time.Now()
+			paths := topology.FilterPaths(r.GetPaths(), m, topology.Filter{Host: *host, Group: *group})
 			out := x.stdout
+			if *dot {
+				_, err := io.WriteString(out, topology.Live(paths, m, now).DOT())
+				return err
+			}
 			history := "only the current paths"
 			if r.GetHistoryMs() > 0 {
 				history = (time.Duration(r.GetHistoryMs()) * time.Millisecond).String()
 			}
 			fmt.Fprintf(out, "The reports of the devices: %s; history: %s\n", map[bool]string{true: "on", false: "off"}[r.GetReports()],
 				history)
-			now := time.Now()
-			for _, p := range r.GetPaths() {
+			for _, p := range paths {
 				fmt.Fprintln(out, "  "+admin.LivePathText(p, now))
 			}
 			return nil

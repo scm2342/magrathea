@@ -64,12 +64,13 @@ func (m *model) body() []string {
 
 var emptyText = map[tab]string{
 	tabDevices: "No devices.", tabUsers: "No users.", tabGroups: "No groups.", tabCerts: "No devices.",
-	tabAudit: "No events in the last 24 hours.", tabChanges: "No proposals.",
+	tabAudit: "No events in the last 24 hours.", tabChanges: "No proposals.", tabPaths: "No live paths yet.",
 }
 
 func (m *model) fetchedFor(t tab) bool {
 	name := map[tab]string{tabDevices: "devices", tabCerts: "devices", tabUsers: "users", tabGroups: "groups",
-		tabPolicy: "policy", tabAudit: "audit", tabChanges: "change sets", tabFeatures: "features"}[t]
+		tabPolicy: "policy", tabAudit: "audit", tabChanges: "change sets", tabFeatures: "features",
+		tabPaths: "paths"}[t]
 	return m.data.fetched[name]
 }
 
@@ -321,6 +322,8 @@ func (m *model) columns() []string {
 		return []string{"TIME", "ACTION", "ACTOR", "TARGET"}
 	case tabChanges:
 		return []string{"ID", "RISK", "AUTHOR", "ORIGIN", "OPS", "EXPIRES", "STATE"}
+	case tabPaths:
+		return []string{"FROM", "TO", "PATH", "SOURCE", "AGE"}
 	}
 	return nil
 }
@@ -418,6 +421,25 @@ func (m *model) rows() []row {
 				short(time.UnixMilli(d.CS.GetExpiresMs()).Sub(now)), mark},
 				styles:  []*lipgloss.Style{nil, riskSt, nil, nil, nil, nil, markSt},
 				details: m.changeDetails(d), preview: m.changePreview(d)}
+			rows = append(rows, r)
+		}
+	case tabPaths: // the same rows as admin paths; the stale paths dim, the reports of the devices marked
+		for _, p := range m.data.paths.GetPaths() {
+			path, pathSt := "direct", &stOK
+			if p.GetKind() == "relay" {
+				path, pathSt = "via "+p.GetRelay(), &stWarn
+			}
+			src := "node " + p.GetReporter()
+			if p.GetSource() == "device" {
+				src = "device, not verified"
+			}
+			age := short(max(now.Sub(time.UnixMilli(p.GetSeenMs())), 0))
+			r := row{item: p, cells: []string{p.GetFrom(), p.GetTo(), path, src, age},
+				styles: []*lipgloss.Style{nil, nil, pathSt}, details: protoDetails(p)}
+			if p.GetStale() {
+				r.cells[4] += ", stale"
+				r.style, r.styles = &stDim, nil
+			}
 			rows = append(rows, r)
 		}
 	}

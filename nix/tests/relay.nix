@@ -171,6 +171,17 @@ in
             clienta.wait_until_succeeds(as_alice("magrathea admin paths") + " | grep -q 'clienta -> clientb: via n1 (server node n1'",
                                         timeout=180)
             show("admin paths", clienta.succeed(as_alice("magrathea admin paths")))
+            # Level 4 (release 0.27): the graph for Graphviz, and the filter by host.
+            dot = clienta.succeed(as_alice("magrathea admin paths -dot"))
+            show("admin paths -dot", dot)
+            assert dot.startswith("graph live_paths {") and '"clienta" -- "n1" -- "clientb" [style=dashed' in dot, dot
+            assert '"n1" [shape=box' in dot, dot
+            out = clienta.succeed(as_alice("magrathea admin paths -host clientb"))
+            show("admin paths -host clientb", out)
+            assert "clienta -> clientb" in out, out
+            assert all("clientb" in l for l in out.splitlines()[1:]), out
+            out = clienta.succeed(as_alice("magrathea admin paths -host nobody"))
+            assert "->" not in out, out
             login(step_up=True)
             clienta.succeed(as_alice("magrathea admin -yes paths reports on"))
             clienta.wait_until_succeeds(as_alice("magrathea admin paths") + " | grep -q 'report of the device'", timeout=300)

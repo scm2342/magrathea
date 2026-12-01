@@ -141,6 +141,8 @@ func (m *model) merge(s *snapshot) {
 			d.policy = s.policy
 		case "features":
 			d.feats = s.feats
+		case "paths":
+			d.paths = s.paths
 		case "audit":
 			d.audit = s.audit
 		}
@@ -262,8 +264,12 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			i = (i + 1) % len(tabs)
 		}
 		return m.switchTab(tabs[i])
-	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
-		if t := tab(key[0] - '1'); slices.Contains(tabs, t) {
+	case "1", "2", "3", "4", "5", "6", "7", "8", "9", "0":
+		t := tab(key[0] - '1')
+		if key == "0" {
+			t = tabPaths
+		}
+		if slices.Contains(tabs, t) {
 			return m.switchTab(t)
 		}
 	case "down", "j":
@@ -472,9 +478,10 @@ func (m *model) tabBar() string {
 		var b strings.Builder
 		b.WriteString(" ")
 		for _, t := range m.tabs() {
-			name := fmt.Sprintf("%d %s", int(t)+1, tabNames[t])
+			key := (int(t) + 1) % 10 // the key of the tab: 1 … 9, then 0
+			name := fmt.Sprintf("%d %s", key, tabNames[t])
 			if compact && t != m.active {
-				name = fmt.Sprint(int(t) + 1)
+				name = fmt.Sprint(key)
 			}
 			st := stTab
 			if t == m.active {
@@ -587,7 +594,7 @@ func (m *model) footer() string {
 }
 
 // common are the keys of each view.
-var common = []chip{{"?", "help"}, {"q", "quit"}, {"1-9", "view"}, {"tab", "next view"}, {"r", "refresh"}}
+var common = []chip{{"?", "help"}, {"q", "quit"}, {"0-9", "view"}, {"tab", "next view"}, {"r", "refresh"}}
 
 // keyChips are the keys of the current screen, the most important first.
 func (m *model) keyChips() []chip {
@@ -638,7 +645,7 @@ func (m *model) keyChips() []chip {
 var helpLines = []string{
 	"Keys",
 	"",
-	"  1 … 9, tab, shift+tab   select a view",
+	"  1 … 9, 0, tab, shift+tab select a view (0: Paths)",
 	"  j/k, up/down            move the cursor or scroll",
 	"  g/G, pgup/pgdown        first/last row, page",
 	"  enter / esc             details / back",

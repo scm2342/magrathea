@@ -264,6 +264,14 @@ func (f *fake) Features(context.Context) (*apiv1.ListFeaturesResponse, error) {
 		AgentVersions: []*apiv1.VersionCount{{Version: "0.19.0", Count: 2}}}, f.auth("features")
 }
 
+func (f *fake) Paths(context.Context) (*apiv1.ListPathsResponse, error) {
+	ms := now.UnixMilli()
+	return &apiv1.ListPathsResponse{Paths: []*apiv1.LivePath{
+		{From: "laptop", To: "nas", Kind: "relay", Relay: "n1", Source: "node", Reporter: "n1", SeenMs: ms - 40_000},
+		{From: "phone", To: "web", Kind: "direct", Source: "device", Reporter: "n1", SeenMs: ms - 15*60_000, Stale: true},
+	}}, f.auth("paths")
+}
+
 func (f *fake) Nodes(context.Context) (*apiv1.ListNodesResponse, error) {
 	if f.nodes == nil {
 		return &apiv1.ListNodesResponse{}, f.auth("nodes")
@@ -434,6 +442,13 @@ func TestLoginAndBadge(t *testing.T) {
 	keys(t, m, "9")
 	wantScreen(t, m, "server nodes: 0.19.0 ×1, 0.18.0 ×1", "agents: 0.19.0 ×2", "enabled  cmd/39/1",
 		"waits    op/60 (lacking: n2 (0.18.0))", "none in this release")
+	// Release 0.27 (plan 34, level 4): the live paths, the key 0.
+	wantScreen(t, m, "0 Paths")
+	keys(t, m, "0")
+	wantScreen(t, m, "FROM", "SOURCE", "via n1", "node n1", "device, not verified", "40s", "15m, stale")
+	keys(t, m, "/", "phone", "enter")
+	dontWantScreen(t, m, "via n1")
+	keys(t, m, "esc")
 	keys(t, m, "1")
 
 	keys(t, m, "2")

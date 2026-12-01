@@ -35,6 +35,8 @@ type Backend interface {
 	Nodes(ctx context.Context) (*apiv1.ListNodesResponse, error)
 	// Features returns the feature gate, the device features and the versions (release 0.19, plan 33).
 	Features(ctx context.Context) (*apiv1.ListFeaturesResponse, error)
+	// Paths returns the live paths between the hosts (release 0.27, plan 34, level 4).
+	Paths(ctx context.Context) (*apiv1.ListPathsResponse, error)
 	// Prepare asks the node for the review of the operations (PreviewChangeSet).
 	Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, Pending, error)
 	StepUp(ctx context.Context, password, totpCode string) error
@@ -66,11 +68,12 @@ const (
 	tabAudit
 	tabChanges
 	tabFeatures // release 0.19 (plan 33): the versions and the feature gate
+	tabPaths    // release 0.27 (plan 34, level 4): the live paths (the key 0)
 	numTabs
 )
 
 var tabNames = [numTabs]string{"This device", "Devices", "Users", "Groups", "Policy", "Certificates", "Audit",
-	"Changes", "Features"}
+	"Changes", "Features", "Paths"}
 
 // readRoles are the roles that can read the network (the server checks the same list).
 var readRoles = []string{"owner", "admin", "approver", "viewer"}
@@ -97,6 +100,7 @@ type snapshot struct {
 	groups  []*apiv1.Group
 	policy  *apiv1.GetPolicyResponse
 	feats   *apiv1.ListFeaturesResponse
+	paths   *apiv1.ListPathsResponse
 	audit   []*apiv1.AuditEvent
 	fetched map[string]bool // the names of the fetched lists (an empty list is also fetched)
 	err     error           // the first error
@@ -163,6 +167,9 @@ func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
 	case tabFeatures:
 		s.feats, err = b.Features(ctx)
 		note("features", err)
+	case tabPaths:
+		s.paths, err = b.Paths(ctx)
+		note("paths", err)
 	}
 	return s
 }
