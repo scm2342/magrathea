@@ -362,6 +362,9 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 		return err
 	}
 	a.checkClock(resp.Msg.GetServerTimeMs())
+	a.mu.Lock() // release 0.28: the confirmation limit for the warning of the status (saved with the state below)
+	a.state.ConfirmDueMs, a.state.UserDevice = resp.Msg.GetConfirmDueMs(), resp.Msg.GetUserDevice()
+	a.mu.Unlock()
 	next := cur
 	if b := resp.Msg.GetCerts().GetBootstrapCert(); len(b) > 0 {
 		next.bootstrap = b

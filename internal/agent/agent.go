@@ -69,6 +69,11 @@ type State struct {
 	// UpdateRefused: the server nodes refused the last renewal, because this agent lacks an enabled device feature
 	// (question 174): their message. Empty after a renewal.
 	UpdateRefused string `json:"update_refused,omitempty"`
+	// RenewalRefused: the server nodes refused the last renewal because the device is idle or its confirmation is
+	// due (release 0.28, plan 35): their reason. ConfirmDueMs and UserDevice are from the last renewal.
+	RenewalRefused string `json:"renewal_refused,omitempty"`
+	ConfirmDueMs   int64  `json:"confirm_due_ms,omitempty"`
+	UserDevice     bool   `json:"user_device,omitempty"`
 	// Debug is the debug session that this agent signed last (release 0.17), and the permanent MCP consent.
 	Debug DebugState `json:"debug,omitzero"`
 }

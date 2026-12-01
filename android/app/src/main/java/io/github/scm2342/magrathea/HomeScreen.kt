@@ -80,6 +80,13 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
         s?.let { Mobile.updateNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
             WarningCard("Update necessary") { notices.lines().forEach { Text(it) } }
         }
+        // Release 0.28: the idle limit and the confirmation limit (a login of the owner on this device).
+        s?.let { Mobile.idleNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
+            WarningCard("Confirm this device") {
+                notices.lines().forEach { Text(it) }
+                Text("Log in: the tab Settings, Account.")
+            }
+        }
         if (v?.optBoolean("kill_switch") == true && running) {
             WarningCard("Turn on the kill switch") {
                 Text("This network wants all traffic through the exit node. Turn on \"Always-on VPN\" and " +

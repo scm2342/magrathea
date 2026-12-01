@@ -15,6 +15,7 @@ import (
 	"time"
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/joindesc"
@@ -236,6 +237,16 @@ func UpdateNotices(statusJSON string) string {
 		return ""
 	}
 	return strings.Join(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()), "\n")
+}
+
+// IdleNotices returns the texts about the idle limit and the confirmation limit (release 0.28, plan 35) for a status
+// (the JSON of Status): the refusal of the server nodes, or the warning before the confirmation is due; empty: none.
+func IdleNotices(statusJSON string) string {
+	st := &localv1.GetStatusResponse{}
+	if protojson.Unmarshal([]byte(statusJSON), st) != nil {
+		return ""
+	}
+	return strings.Join(admin.IdleNotices(st, time.Now()), "\n")
 }
 
 // SetExit selects the exit node: a name, "off", or "" (the default of the offer). The result is JSON of

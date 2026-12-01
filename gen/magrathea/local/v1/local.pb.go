@@ -1154,8 +1154,14 @@ type GetStatusResponse struct {
 	Updates []*LocalUpdate `protobuf:"bytes,13,rep,name=updates,proto3" json:"updates,omitempty"`
 	// Not empty: the server nodes refused a certificate, because this agent lacks an enabled device feature.
 	UpdateRefused string `protobuf:"bytes,14,opt,name=update_refused,json=updateRefused,proto3" json:"update_refused,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Release 0.28 (plan 35, ADR-0059): not empty: the server nodes refused the renewal because the device is idle or its
+	// confirmation is due (the reason). The time when the confirmation is due (0: off), and whether this is a user
+	// device (its owner confirms it with a login on the device).
+	RenewalRefused string `protobuf:"bytes,15,opt,name=renewal_refused,json=renewalRefused,proto3" json:"renewal_refused,omitempty"`
+	ConfirmDueMs   int64  `protobuf:"varint,16,opt,name=confirm_due_ms,json=confirmDueMs,proto3" json:"confirm_due_ms,omitempty"`
+	UserDevice     bool   `protobuf:"varint,17,opt,name=user_device,json=userDevice,proto3" json:"user_device,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetStatusResponse) Reset() {
@@ -1284,6 +1290,27 @@ func (x *GetStatusResponse) GetUpdateRefused() string {
 		return x.UpdateRefused
 	}
 	return ""
+}
+
+func (x *GetStatusResponse) GetRenewalRefused() string {
+	if x != nil {
+		return x.RenewalRefused
+	}
+	return ""
+}
+
+func (x *GetStatusResponse) GetConfirmDueMs() int64 {
+	if x != nil {
+		return x.ConfirmDueMs
+	}
+	return 0
+}
+
+func (x *GetStatusResponse) GetUserDevice() bool {
+	if x != nil {
+		return x.UserDevice
+	}
+	return false
 }
 
 type LocalUpdate struct {
@@ -1946,7 +1973,7 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x10underlay_address\x18\x03 \x01(\tR\x0funderlayAddress\x12\x12\n" +
 	"\x04path\x18\x04 \x01(\tR\x04path\x12\x16\n" +
 	"\x06relays\x18\x05 \x03(\tR\x06relays\x12#\n" +
-	"\rrelayed_peers\x18\x06 \x01(\rR\frelayedPeers\"\x88\x05\n" +
+	"\rrelayed_peers\x18\x06 \x01(\rR\frelayedPeers\"\xf8\x05\n" +
 	"\x11GetStatusResponse\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
@@ -1963,7 +1990,11 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x0fcustom_settings\x18\v \x01(\bR\x0ecustomSettings\x122\n" +
 	"\x15manifest_confirmed_ms\x18\f \x01(\x03R\x13manifestConfirmedMs\x129\n" +
 	"\aupdates\x18\r \x03(\v2\x1f.magrathea.local.v1.LocalUpdateR\aupdates\x12%\n" +
-	"\x0eupdate_refused\x18\x0e \x01(\tR\rupdateRefused\"^\n" +
+	"\x0eupdate_refused\x18\x0e \x01(\tR\rupdateRefused\x12'\n" +
+	"\x0frenewal_refused\x18\x0f \x01(\tR\x0erenewalRefused\x12$\n" +
+	"\x0econfirm_due_ms\x18\x10 \x01(\x03R\fconfirmDueMs\x12\x1f\n" +
+	"\vuser_device\x18\x11 \x01(\bR\n" +
+	"userDevice\"^\n" +
 	"\vLocalUpdate\x12\x18\n" +
 	"\afeature\x18\x01 \x01(\tR\afeature\x12\x14\n" +
 	"\x05phase\x18\x02 \x01(\tR\x05phase\x12\x1f\n" +

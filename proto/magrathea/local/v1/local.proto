@@ -163,6 +163,12 @@ message GetStatusResponse {
   repeated LocalUpdate updates = 13;
   // Not empty: the server nodes refused a certificate, because this agent lacks an enabled device feature.
   string update_refused = 14;
+  // Release 0.28 (plan 35, ADR-0059): not empty: the server nodes refused the renewal because the device is idle or its
+  // confirmation is due (the reason). The time when the confirmation is due (0: off), and whether this is a user
+  // device (its owner confirms it with a login on the device).
+  string renewal_refused = 15;
+  int64 confirm_due_ms = 16;
+  bool user_device = 17;
 }
 
 message LocalUpdate {

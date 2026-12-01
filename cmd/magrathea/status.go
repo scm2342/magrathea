@@ -106,6 +106,9 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 			ManifestConfirmedMs int64  `json:"manifest_confirmed_ms"`
 			ManifestConfirmedV  uint64 `json:"manifest_confirmed_version"`
 			UpdateRefused       string `json:"update_refused"`
+			RenewalRefused      string `json:"renewal_refused"` // release 0.28 (plan 35)
+			ConfirmDueMs        int64  `json:"confirm_due_ms"`
+			UserDevice          bool   `json:"user_device"`
 		}
 		if err := json.Unmarshal(b, &st); err != nil {
 			fmt.Fprintf(stderr, "magrathea status: %v\n", err)
@@ -125,6 +128,10 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		for _, l := range devfeature.Notices(devfeature.Lacking(bundle), st.UpdateRefused) {
 			fmt.Fprintf(stdout, "Update:      %s\n", strings.TrimPrefix(l, "Update "))
+		}
+		for _, l := range admin.IdleNotices(&localv1.GetStatusResponse{RenewalRefused: st.RenewalRefused,
+			ConfirmDueMs: st.ConfirmDueMs, UserDevice: st.UserDevice}, now) {
+			fmt.Fprintf(stdout, "Confirm:     %s\n", l)
 		}
 		for _, kind := range []string{"operational", "bootstrap"} {
 			pemBytes, err := os.ReadFile(filepath.Join(*dir, "current", kind+".crt"))

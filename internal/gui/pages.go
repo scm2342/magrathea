@@ -309,7 +309,8 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 	if err := s.do(r, func(ctx context.Context) (err error) { st, err = s.b.LocalStatus(ctx); return err }); err != nil {
 		d.Error = joinErr(d.Error, "status: "+err.Error())
 	}
-	p := &devicePage{Status: st, Updates: devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused())}
+	p := &devicePage{Status: st, Updates: append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()),
+		admin.IdleNotices(st, s.o.Now())...)} // release 0.28: the idle limit and the confirmation limit
 	now := s.o.Now()
 	for _, c := range st.GetCertificates() {
 		until := time.UnixMilli(c.GetNotAfterMs())

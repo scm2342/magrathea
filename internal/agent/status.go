@@ -49,6 +49,7 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 	out.Updates = devfeature.Lacking(b)
 	a.mu.RLock()
 	out.UpdateRefused = a.state.UpdateRefused
+	out.RenewalRefused, out.ConfirmDueMs, out.UserDevice = a.state.RenewalRefused, a.state.ConfirmDueMs, a.state.UserDevice
 	a.mu.RUnlock()
 	host, _ := os.ReadFile(a.path("current", "host.crt"))
 	for _, kind := range []string{"operational", "bootstrap"} {
@@ -95,6 +96,7 @@ func (l *localService) GetStatus(ctx context.Context, _ *connect.Request[localv1
 // noteUpdate records whether the server nodes refused a renewal because this agent lacks an enabled device feature
 // (FailedPrecondition, "update necessary"), and clears it after a renewal.
 func (a *Agent) noteUpdate(err error) {
+	a.noteIdle(err)
 	msg := ""
 	switch {
 	case err == nil:
@@ -174,4 +176,34 @@ func (a *Agent) localPaths() []*apiv1.LocalPath {
 		}
 	}
 	return out
+}
+
+// noteIdle keeps the refusal of the idle limit or the confirmation limit (release 0.28, plan 35): the status shows it
+// until a renewal works (after a login of the owner on the device, or the confirmation of an admin).
+func (a *Agent) noteIdle(err error) {
+	msg := ""
+	switch {
+	case err == nil:
+	case connect.CodeOf(err) == connect.CodeFailedPrecondition &&
+		(strings.Contains(err.Error(), "idle: ") || strings.Contains(err.Error(), "confirmation due: ")):
+		msg = err.Error()
+		if ce := new(connect.Error); errors.As(err, &ce) {
+			msg = ce.Message()
+		}
+	default:
+		return
+	}
+	a.mu.Lock()
+	changed := a.state.RenewalRefused != msg
+	a.state.RenewalRefused = msg
+	a.mu.Unlock()
+	if !changed {
+		return
+	}
+	if msg != "" {
+		a.log.Warn("the server nodes refuse the renewal", "reason", msg)
+	}
+	if err := a.saveState(); err != nil {
+		a.log.Warn("agent state", "error", err)
+	}
 }

@@ -102,7 +102,7 @@ func (m *model) deviceView() []string {
 		"  Settings: " + map[bool]string{true: "custom (the advanced mode or your values; magrathea settings)",
 			false: "as the admin set them"}[st.GetCustomSettings()],
 	}
-	for _, l := range devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()) {
+	for _, l := range append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()), admin.IdleNotices(st, m.o.Now())...) {
 		out = append(out, stWarn.Render("  "+l))
 	}
 	out = append(out, "", section("CERTIFICATES"))
