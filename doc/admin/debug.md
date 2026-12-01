@@ -2,8 +2,8 @@
 
 The design is in [plan 29](../../plans/29-frontends-on-more-devices.md) (release 0.17: the debug mode). The
 device side is in the CLI, the TUI ("This device", key `D`) and the web GUI ("This device"); the debugger side is in
-the CLI, the web GUI (the page "Debug") and MCP. The Android app has the device side too ("This device", "Debug
-mode"; refer to [Android](../user/android.md)).
+the CLI, the web GUI (the page "Debug") and MCP. The Android app has the device side too (the tab "Settings",
+"Debug mode"; refer to [Android](../user/android.md)).
 
 With the debug mode, a user with the role `debugger` can read diagnostic data of one device: its state, its
 network, its logs and its metrics. The user of the device turns it on, for a limited time and for some scopes. The

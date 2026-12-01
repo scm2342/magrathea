@@ -425,8 +425,54 @@
               test --es mode vpn
               sleep 1
               adb logcat -d -s Magrathea | grep "test: vpn" | tail -n 1
+
+              # The screens of the app (the tabs, release 0.26): the texts of the UI (uiautomator), and a screenshot of
+              # each tab in $out (light; Home also dark). The VPN of the join runs in the process of the app.
+              mkdir -p $out
+              # The dump of the UI in a file: no pipe that a reader closes early (pipefail).
+              ui() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml > ui.xml || true; }
+              has() { ui; grep -q "$1" ui.xml; }
+              # The center of the node with the text (or content-desc) $1 in the dump: the tap position.
+              tap() {
+                ui
+                b=$(tr '>' '\n' < ui.xml | grep "\(text\|content-desc\)=\"$1\"" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' | sed -n 1p || true)
+                [ -n "$b" ] || fail "no element \"$1\" on the screen"
+                set -- $b
+                adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+                sleep 2
+              }
+              shot() { adb exec-out screencap -p > $out/$1.png; }
+              adb shell am start -W -n io.github.scm2342.magrathea/.MainActivity > /dev/null
+              for i in $(seq 30); do
+                has 'Connected' && break
+                sleep 2
+              done
+              has 'Connected' || { tr '>' '\n' < ui.xml | grep -o 'text="[^"]*"' | sed -n 1,40p || true; fail "the Home tab: not \"Connected\""; }
+              shot home
+              echo "the Home tab: Connected"
+              tap Network
+              ui
+              tr '>' '\n' < ui.xml | grep -o 'content-desc="[^"]*"' | sed -n 1,20p || true
+              grep -q 'content-desc="n1, [^"]*direct"' ui.xml || fail "the Network tab: no peer n1 with the path direct"
+              shot network
+              echo "the Network tab: n1, direct"
+              # The owner has the Admin tab (whoAmI through the underlay API of the node).
+              for i in $(seq 30); do
+                has 'text="Admin"' && break
+                sleep 2
+              done
+              has 'text="Admin"' || fail "no Admin tab for the owner"
+              tap Admin
+              shot admin
+              tap Settings
+              shot settings
+              adb shell cmd uimode night yes
+              tap Home
+              sleep 2
+              shot home-dark
+              echo "the Admin and Settings tabs; the screenshots in $out"
               adb emu kill || true
-              echo "join, tunnel, operational certificate and DNS of the app in the emulator" | tee $out
+              echo "join, tunnel, operational certificate and DNS of the app in the emulator; the tabs" | tee $out/result
             '';
       in
       {

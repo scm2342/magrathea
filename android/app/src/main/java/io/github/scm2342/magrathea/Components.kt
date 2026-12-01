@@ -14,6 +14,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -22,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -78,16 +80,16 @@ fun StatusCard(conn: Conn, title: String, detail: String, onToggle: (Boolean) ->
                     },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(conn.icon(), contentDescription = null, Modifier.size(40.dp))
-                Spacer(Modifier.width(16.dp))
+                Icon(conn.icon(), contentDescription = null, Modifier.size(32.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(title.uppercase(), style = MaterialTheme.typography.labelMedium)
-                    Text(conn.text, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-                    if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium)
+                    Text(conn.text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 }
-                // The large switch: 1.4 times the default size, in the touch area of the row.
-                Switch(checked = on, onCheckedChange = null, Modifier.padding(start = 8.dp).size(72.dp, 44.dp))
+                // The large switch: 1.3 times the default size, in the touch area of the row.
+                Switch(checked = on, onCheckedChange = null, Modifier.padding(start = 12.dp, end = 8.dp).scale(1.3f))
             }
+            if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
             extra()
         }
     }
@@ -243,4 +245,24 @@ fun NavRow(icon: ImageVector, title: String, subtitle: String = "", onClick: () 
         }
         Icon(Icons.Chevron, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** The title of a screen; with onBack, a back button before it (TalkBack: "Back"). */
+@Composable
+fun ScreenHeader(title: String, onBack: (() -> Unit)? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        onBack?.let {
+            IconButton(onClick = it) { Icon(Icons.Back, contentDescription = "Back") }
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+    }
+}
+
+@Composable
+fun Section(title: String, content: @Composable () -> Unit) = SectionCard(title, null, content)
+
+fun JSONObject.list(name: String): List<String> {
+    val a = optJSONArray(name) ?: return emptyList()
+    return List(a.length()) { a.getString(it) }
 }

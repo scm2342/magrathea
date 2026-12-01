@@ -1,0 +1,106 @@
+package io.github.scm2342.magrathea
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/**
+ * The state of the tabs (Home, Network, Admin, Settings): the status of the core and the VPN configuration every 2
+ * seconds, the user and the roles every minute. The tabs share it; it stays when the screen rotates.
+ */
+class AppModel(application: Application) : AndroidViewModel(application) {
+    private val app get() = getApplication<MagratheaApp>()
+
+    var enrolled by mutableStateOf(app.core.enrolled())
+    var status by mutableStateOf<JSONObject?>(null)
+        private set
+    var vpn by mutableStateOf<JSONObject?>(null)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    var running by mutableStateOf(false)
+        private set
+
+    /** The user of this device (whoAmI), or null when the server nodes do not answer. */
+    var who by mutableStateOf<JSONObject?>(null)
+        private set
+
+    /** A change of the user (the login, the logout): the tabs read the roles again. */
+    var tick by mutableIntStateOf(0)
+        private set
+
+    init {
+        viewModelScope.launch {
+            while (true) {
+                load()
+                delay(2000)
+            }
+        }
+        viewModelScope.launch {
+            var n = 0
+            while (true) {
+                if (enrolled && (who == null || n % 30 == 0)) loadWho()
+                n++
+                delay(2000)
+            }
+        }
+    }
+
+    /** Read the status now (after Connect, Disconnect or a change). */
+    fun refresh() {
+        viewModelScope.launch { load() }
+    }
+
+    /** Read the user again (after the login or the logout). */
+    fun refreshWho() {
+        tick++
+        viewModelScope.launch { loadWho() }
+    }
+
+    private suspend fun load() {
+        running = app.vpn != null
+        if (!enrolled) return
+        withContext(Dispatchers.IO) {
+            try {
+                status = JSONObject(app.core.status())
+                vpn = JSONObject(app.core.vpnConfig())
+                error = MagratheaVpnService.lastError
+            } catch (e: Exception) {
+                error = e.message
+            }
+        }
+        running = app.vpn != null
+    }
+
+    private suspend fun loadWho() {
+        withContext(Dispatchers.IO) {
+            try {
+                who = JSONObject(app.core.whoAmI())
+            } catch (_: Exception) {
+                // No answer (no network, or not connected yet): the last value stays.
+            }
+        }
+    }
+
+    /** The roles of the user. */
+    val roles: List<String> get() = who?.list("roles") ?: emptyList()
+
+    /**
+     * The Admin tab shows for the roles owner, admin and approver (they decide the devices and the change sets).
+     * Ease of use, not a control: the server nodes check the roles, the risk and the step-up of each change.
+     */
+    val admin: Boolean get() = roles.any { it in ADMIN_ROLES }
+
+    companion object {
+        val ADMIN_ROLES = setOf("owner", "admin", "approver")
+    }
+}
