@@ -796,3 +796,18 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      the edge), S-15 (HSTS) and more documentation in S-07. Release 0.24 also gets S-16 (an OIDC device of a user
      with a role needs an approval: the finding H-1), S-17 (a longer verification code) and S-18. S-19 to S-21 are
      the backlog.
+229. ~~S-16: the limit for a new OIDC device of a user with a role~~ (30, ADR-0052; IDEA-0025): **Decision
+     (2026-12-01):** a network setting with a strict default. Defaults by the agent: the setting `oidc.role_device`
+     with the values `role-waits` (default: the device is active with the mode of the rules; the roles of the user
+     have no effect on this device until an approver approves the device, or break-glass), `device-waits` (the
+     device waits in the mode `approval`) and `none` (no limit; the review warns, risk critical).
+230. ~~0.23.1: old and new versions of the edge and the nodes~~ (30, 32): **Decision (2026-12-01):** no
+     compatibility. A 0.23.1 node refuses a relay request with the clear SCIM token. The documentation gives the
+     order: the edge first, then the nodes.
+231. ~~S-08: a way back to the legacy mode of the signer~~ (30, ADR-0052): **Decision (2026-12-01):** no. A repair
+     command on the node sets the pin again from a fingerprint that the admin gives.
+232. ~~The signature of the image of the edge~~ (30, 09): **Decision (2026-12-01):** from 0.23.1, `release sign`
+     also makes the image tarball of the tag, adds it to `SHA256SUMS` and signs it with the minisign key.
+233. ~~The channel for security reports~~ (30): **Decision (2026-12-01):** `SECURITY.md` with the address
+     `magrathea@sven.cc` (the answer of the user). Defaults by the agent: a report by email, not in a public issue;
+     the supported version is the last release; no promise of a response time (one maintainer).

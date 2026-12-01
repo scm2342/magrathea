@@ -452,6 +452,13 @@ points of M-7 (with the user), the pinned vulnerability database of L-6 (accepte
   of a device goes to the API of a node). (c) The rate limit for each client address also before the relay API
   (`/edge/v1/…`), which is on the public listener when `relay_listen` is empty. Tests: a full queue of callbacks
   and a SCIM request; the limit on the relay API.
+- [ ] S-06 (more, question 230): no compatibility between 0.23.0 and 0.23.1 on the relay. A 0.23.1 node refuses a
+  relay request with the clear token. `doc/admin/edge.md` gives the order of the update: the edge first, then the
+  nodes; SCIM waits between the two steps.
+- [ ] S-22 (M-7, L-7; questions 232 and 233): `SECURITY.md` (reports to `magrathea@sven.cc` by email, not in a public
+  issue; the supported version is the last release; no promise of a response time), with a link in the README.
+  `release sign` also makes the image tarball of the edge, adds it to `SHA256SUMS` and signs it;
+  `release/README.md` and `doc/admin/edge.md` describe the verification.
 - [ ] S-15 (L-3, low): the edge sends `Strict-Transport-Security` when it serves TLS. TLS 1.2 stays (IdP clients).
 - [ ] S-07 (more documentation): the limit of H-1 (`doc/admin/server-nodes.md`, `doc/admin/users.md`: until S-16,
   owners and admins are local users, and OIDC devices get the mode `approval` or `holding`); the entitlements protect
@@ -465,10 +472,16 @@ points of M-7 (with the user), the pinned vulnerability database of L-6 (accepte
 - [ ] S-16 (H-1, high): an OIDC enrollment trusts one credential node. `ENROLL_OIDC_DEVICE` has the signature of one
   node, and the account key, the mode, the profile and the new user come from that node. One compromised server
   process then enrolls a device for each OIDC user and signs a session for it: a way around ADR-0052. Fix: the state
-  machine refuses the modes `auto` and `auto-restricted` for an OIDC device of a user with a role (the device waits
-  for an approver), and for a new user whose rules give a role or a group with critical access. The new ADR of
+  machine applies the setting `oidc.role_device` (question 229) to an OIDC device of a user with a role, and to a
+  new user whose rules give a role or a group with critical access: `role-waits` (default: the device is active
+  with the mode of the rules, but the roles of the user have no effect on this device until an approver approves
+  the device, or break-glass with the root key), `device-waits` (the device waits in the mode `approval`), `none`
+  (no limit; the review warns, risk critical). The state machine checks the mark of the device where it checks a
+  role (change sets, approvals, sessions with a step-up). The new ADR of
   S-08 and S-09 contains the decision. The full fix (a majority of the credential nodes checks the ID token) is
   IDEA-0025. Tests: a forged entry of one node for an admin; a user without a role stays `auto`.
+- [ ] S-08 (more, question 231): no way back to the legacy mode. A repair command on the node sets the pin again
+  from a fingerprint that the admin gives (as at `server join`); the status shows a signer that refuses.
 - [ ] S-09 (M-3, more): `TLSLeaf` accepts only a window that starts near the time of the signer and has the
   lifetime of a TLS leaf.
 - [ ] S-17 (M-6, medium; in the view of the agent low): the verification code has 30 bits, and a search of keys
@@ -485,5 +498,5 @@ points of M-7 (with the user), the pinned vulnerability database of L-6 (accepte
 - [ ] S-21 (L-6, low): run `gosec` one time; add it to the lint set if the noise is small.
 - Ideas: IDEA-0025 (H-1, the full fix), IDEA-0026 (L-1, the keys of a Linux device in a TPM).
 - Accepted (no change): a password protocol without the password on the server (OPAQUE, M-5): passkeys are the
-  answer for users with a role. The process points of M-7 (`SECURITY.md` needs a contact of the user, an independent
+  answer for users with a role. The other process points of M-7 (an independent
   review, the Nebula patch upstream: question 130) stay with the user.
