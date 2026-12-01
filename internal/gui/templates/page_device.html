@@ -38,7 +38,7 @@
 <h2 id="h-exit">Exit node</h2>
 <p>In use: {{.InUse}}<br>Offered: {{join .Offered ", "}} <span class="dim">(mode {{.Mode}}, selection {{.Selection}})</span></p>
 {{if .KillSwitch}}<p>Kill switch on: no traffic outside the tunnel.</p>{{end}}
-<form method="post" action="{{base}}/exit" class="inline">
+<form method="post" action="{{base}}/exit" class="inline local">
   <label>Selection <select name="selection">{{$sel := .Selection}}{{range .Choices}}<option value="{{.}}"{{if eq . $sel}} selected{{end}}>{{.}}</option>{{end}}</select></label>
   <button type="submit">Select</button>
 </form>
@@ -64,15 +64,15 @@
 <p class="dim">A user with the role debugger reads the data of the scopes until the end: never keys, tokens or traffic;
 no commands. Each query is in the audit log.</p>
 {{if .On}}<p>On until {{.Until}}, scopes {{.Scopes}}{{if .MCP}}, also MCP sessions{{end}}.</p>
-<form method="post" action="{{base}}/device/debug" class="inline"><input type="hidden" name="action" value="off"><button type="submit" class="secondary">Turn off</button></form>
+<form method="post" action="{{base}}/device/debug" class="inline local"><input type="hidden" name="action" value="off"><button type="submit" class="secondary">Turn off</button></form>
 {{else}}{{if .Service}}<p>On until {{.Service}}: an admin turned it on (a service device).</p>{{else}}<p>Off.</p>{{end}}
-<form method="post" action="{{base}}/device/debug" class="panel"><input type="hidden" name="action" value="on">
+<form method="post" action="{{base}}/device/debug" class="panel local"><input type="hidden" name="action" value="on">
   <label>For <select name="for"><option>30m</option><option>1h</option><option selected>4h</option><option>24h</option><option>168h</option></select></label>
   <fieldset><legend>Scopes</legend>{{range $sc := debugScopes}}<label><input type="checkbox" name="scope-{{$sc}}" value="on" checked> {{$sc}}</label>{{end}}</fieldset>
   <label><input type="checkbox" name="mcp" value="on"{{if .MCPAlways}} checked{{end}}> Also the queries of MCP sessions (an AI tool of the debugger)</label>
   <button type="submit">Turn on</button>
 </form>{{end}}
-<form method="post" action="{{base}}/device/debug" class="inline"><input type="hidden" name="action" value="mcp-always"><input type="hidden" name="on" value="{{if .MCPAlways}}off{{else}}on{{end}}">
+<form method="post" action="{{base}}/device/debug" class="inline local"><input type="hidden" name="action" value="mcp-always"><input type="hidden" name="on" value="{{if .MCPAlways}}off{{else}}on{{end}}">
   <p>MCP sessions always permitted on this device: {{if .MCPAlways}}yes{{else}}no{{end}}.</p><button type="submit" class="secondary">{{if .MCPAlways}}Do not permit{{else}}Always permit{{end}}</button></form>
 {{if .Queries}}<div class="tablewrap"><table><thead><tr><th scope="col">Time</th><th scope="col">Scope</th><th scope="col">Debugger</th><th scope="col">Result</th></tr></thead>
 <tbody>{{range .Queries}}<tr><td>{{.Time}}</td><td>{{.Scope}}</td><td>{{.Who}}</td><td>{{.Result}}</td></tr>{{end}}</tbody></table></div>{{end}}

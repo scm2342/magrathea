@@ -72,7 +72,21 @@ type submittedMsg struct {
 type stepUpDoneMsg struct{ err error }
 
 // change asks the node for the review of the operations, then shows the review screen.
+// readOnly is true when the node says that the user can not change the network from this device (release 0.27:
+// a login on a device of another user); it sets the notice with the reason. The node refuses each change anyway.
+func (m *model) readOnly() bool {
+	r := m.data.who.GetReadOnlyReason()
+	if r == "" || !m.loggedIn() {
+		return false
+	}
+	m.notice = "Read only: " + r
+	return true
+}
+
 func (m *model) change(title, note string, ops ...*raftv1.Operation) tea.Cmd {
+	if m.readOnly() {
+		return nil
+	}
 	b, ctx, timeout := m.b, m.ctx, m.o.Timeout
 	m.notice, m.errLine = "", ""
 	m.loading = true
@@ -289,6 +303,9 @@ func (m *model) promptView() []string {
 
 // action runs the key of a row action (plans/20, question 83). The server and the FSM check each change.
 func (m *model) action(key string) tea.Cmd {
+	if m.readOnly() {
+		return nil
+	}
 	switch m.active {
 	case tabDevices:
 		d := m.selectedDevice()

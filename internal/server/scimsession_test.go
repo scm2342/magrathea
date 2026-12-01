@@ -252,6 +252,8 @@ func TestChangeFromForeignDevice(t *testing.T) {
 	e.withSession(req.Header(), foreign)
 	if resp, err := auth.WhoAmI(ctx, req); err != nil || resp.Msg.GetSession() == nil {
 		t.Errorf("the session on the device of the owner: %v", err)
+	} else if r := resp.Msg.GetReadOnlyReason(); !strings.Contains(r, "this device belongs to alice") {
+		t.Errorf("WhoAmI on the device of the owner: the reason %q (release 0.27: the frontends are read-only)", r)
 	}
 	// On the own device: no such refusal (the state machine checks the roles).
 	own, err := e.login(nil)
@@ -260,5 +262,11 @@ func TestChangeFromForeignDevice(t *testing.T) {
 	}
 	if err := preview(e.danaClient(), own); err != nil && strings.Contains(err.Error(), "belongs to") {
 		t.Errorf("a preview on the own device: %v", err)
+	}
+	req = connect.NewRequest(&apiv1.WhoAmIRequest{})
+	e.withSession(req.Header(), own)
+	if resp, err := apiv1connect.NewAuthServiceClient(e.danaClient(), e.url).WhoAmI(ctx, req); err != nil ||
+		resp.Msg.GetReadOnlyReason() != "" {
+		t.Errorf("WhoAmI on the own device: %q %v", resp.Msg.GetReadOnlyReason(), err)
 	}
 }

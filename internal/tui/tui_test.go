@@ -993,3 +993,21 @@ func TestOidcDeviceLogin(t *testing.T) {
 	}
 	wantScreen(t, m, "bob (admin)")
 }
+
+// TestReadOnlyDevice (release 0.27, bug report of 2026-12-01): a login on a device of another user can only read.
+// The header says so, and each action gives the reason instead of a review.
+func TestReadOnlyDevice(t *testing.T) {
+	f := adminFake(t)
+	f.who.ReadOnlyReason = "this device belongs to dana: a change of bob needs an active device of bob"
+	m := loggedIn(t, f)
+	wantScreen(t, m, "· read only")
+	keys(t, m, "2", "a")
+	wantScreen(t, m, "Read only: this device belongs to dana")
+	keys(t, m, "4", "e")
+	wantScreen(t, m, "Read only: this device belongs to dana")
+	keys(t, m, "1", "a")
+	wantScreen(t, m, "Read only: this device belongs to dana")
+	if len(f.prepared) != 0 {
+		t.Fatalf("operations on a read-only device: %v", f.prepared)
+	}
+}

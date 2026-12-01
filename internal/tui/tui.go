@@ -443,6 +443,9 @@ func (m *model) header() string {
 				step = short(until.Sub(now))
 			}
 			who += "  │  session " + short(time.UnixMilli(s.GetExpiresMs()).Sub(now)) + " · step-up " + step
+			if w.GetReadOnlyReason() != "" { // release 0.27: a device of another user
+				who += " · read only"
+			}
 		case !w.GetHasCredentials():
 			who += "  │  no credentials (magrathea credential setup)"
 		default:

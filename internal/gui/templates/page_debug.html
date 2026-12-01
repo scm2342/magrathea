@@ -10,7 +10,7 @@ it for diagnosis only. Each query is in the audit log.</p>
 <div class="tablewrap"><table class="list"><thead><tr><th scope="col">Device</th><th scope="col">Until</th><th scope="col">Scopes</th><th scope="col">MCP</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{$dbg := .Debugger}}
 {{range .Sessions}}<tr><td>{{.Device}}</td><td>{{.Until}}</td><td>{{.Scopes}}</td><td>{{if .MCP}}permitted{{else}}no{{end}}</td>
-<td class="actions">{{if $dbg}}<form method="post" action="{{base}}/debug" class="inline"><input type="hidden" name="device" value="{{.Device}}">
+<td class="actions">{{if $dbg}}<form method="post" action="{{base}}/debug" class="inline local"><input type="hidden" name="device" value="{{.Device}}">
   <select name="scope">{{range .ScopeList}}<option>{{.}}</option>{{end}}</select>
   <select name="level" aria-label="the level of the logs"><option>debug</option><option selected>info</option><option>warn</option><option>error</option></select>
   <button type="submit">Query</button></form>{{end}}</td></tr>{{end}}

@@ -1179,8 +1179,12 @@ type WhoAmIResponse struct {
 	Idp           string `protobuf:"bytes,16,opt,name=idp,proto3" json:"idp,omitempty"`
 	IdpLoginDueMs int64  `protobuf:"varint,17,opt,name=idp_login_due_ms,json=idpLoginDueMs,proto3" json:"idp_login_due_ms,omitempty"`
 	IdpLapse      string `protobuf:"bytes,18,opt,name=idp_lapse,json=idpLapse,proto3" json:"idp_lapse,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Release 0.27 (bug report of 2026-12-01): not empty when the user of the session can not change the network from
+	// this device (it belongs to another user, or it is not active): the reason. The frontends show the admin pages
+	// read-only; the server checks each change anyway.
+	ReadOnlyReason string `protobuf:"bytes,19,opt,name=read_only_reason,json=readOnlyReason,proto3" json:"read_only_reason,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *WhoAmIResponse) Reset() {
@@ -1339,6 +1343,13 @@ func (x *WhoAmIResponse) GetIdpLapse() string {
 	return ""
 }
 
+func (x *WhoAmIResponse) GetReadOnlyReason() string {
+	if x != nil {
+		return x.ReadOnlyReason
+	}
+	return ""
+}
+
 var File_magrathea_api_v1_auth_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_auth_proto_rawDesc = "" +
@@ -1416,7 +1427,7 @@ const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	"\x16totp_confirmation_code\x18\x02 \x01(\tR\x14totpConfirmationCode\x12U\n" +
 	"\x15webauthn_registration\x18\x03 \x01(\v2 .magrathea.api.v1.WebAuthnResultR\x14webauthnRegistration\"\x1a\n" +
 	"\x18SetOwnCredentialResponse\"\x0f\n" +
-	"\rWhoAmIRequest\"\x96\x05\n" +
+	"\rWhoAmIRequest\"\xc0\x05\n" +
 	"\x0eWhoAmIResponse\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12\x14\n" +
@@ -1436,7 +1447,8 @@ const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	"\x04idps\x18\x0f \x03(\tR\x04idps\x12\x10\n" +
 	"\x03idp\x18\x10 \x01(\tR\x03idp\x12'\n" +
 	"\x10idp_login_due_ms\x18\x11 \x01(\x03R\ridpLoginDueMs\x12\x1b\n" +
-	"\tidp_lapse\x18\x12 \x01(\tR\bidpLapse2\xba\a\n" +
+	"\tidp_lapse\x18\x12 \x01(\tR\bidpLapse\x12(\n" +
+	"\x10read_only_reason\x18\x13 \x01(\tR\x0ereadOnlyReason2\xba\a\n" +
 	"\vAuthService\x12i\n" +
 	"\x10GetCredentialKey\x12).magrathea.api.v1.GetCredentialKeyRequest\x1a*.magrathea.api.v1.GetCredentialKeyResponse\x12H\n" +
 	"\x05Login\x12\x1e.magrathea.api.v1.LoginRequest\x1a\x1f.magrathea.api.v1.LoginResponse\x12K\n" +

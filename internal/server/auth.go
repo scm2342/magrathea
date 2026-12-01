@@ -602,6 +602,15 @@ func (a *authService) WhoAmI(ctx context.Context, _ *connect.Request[apiv1.WhoAm
 			return nil, err
 		}
 		resp.Roles = roles
+		if resp.Session != nil { // also a user without a role: "add device" is a change too
+			if err := a.s.changeDevice(ctx, user); err != nil {
+				var ce *connect.Error
+				if !errors.As(err, &ce) || ce.Code() != connect.CodeFailedPrecondition {
+					return nil, err
+				}
+				resp.ReadOnlyReason = ce.Message()
+			}
+		}
 	}
 	return connect.NewResponse(resp), nil
 }

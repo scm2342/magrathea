@@ -1,1 +1,1 @@
-{{define "flash"}}{{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}{{end}}
+{{define "flash"}}{{if and .LoggedIn .Who}}{{with .Who.ReadOnlyReason}}<p class="warn readonly-note" role="status"><strong>Read only.</strong> {{.}}</p>{{end}}{{end}}{{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}{{end}}

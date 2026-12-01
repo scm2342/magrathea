@@ -6,7 +6,7 @@
 <p id="passkey-status" role="status"></p>
 {{$next := .Next}}{{range .Idps}}<p><a class="button" href="{{base}}/login/oidc?idp={{.}}&amp;next={{$next}}">Log in with {{.}}</a></p>{{end}}
 <p class="dim">Or with the password and a TOTP code:</p>
-<form method="post" action="{{base}}/login" class="form">
+<form method="post" action="{{base}}/login" class="form local">
   <input type="hidden" name="next" value="{{.Next}}">
   <label>Password <input type="password" name="password" autocomplete="current-password" required autofocus></label>
   {{if .Recovery}}

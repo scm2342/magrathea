@@ -185,6 +185,10 @@ details.create > .panel, details.create > form.panel { max-width: 36rem; }
 .stepup { border: 2px solid var(--line-strong); border-radius: var(--r); padding: var(--s3) var(--s5) var(--s4);
   background: var(--surface); gap: var(--s3); }
 
+/* A login on a device of another user (release 0.27): the forms that make a change set are hidden; the forms of the
+   session and of this device (class local) stay. The server refuses each change anyway. */
+main.readonly form[method="post"]:not(.local) { display: none; }
+
 /* ---- The topology (release 0.25, plan 34): an SVG of the server. */
 div.topology { overflow-x: auto; margin: var(--s4) 0; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--r); padding: var(--s3); }

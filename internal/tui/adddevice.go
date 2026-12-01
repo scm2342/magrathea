@@ -40,6 +40,9 @@ func (m *model) addDevice() tea.Cmd {
 		}
 		return nil
 	}
+	if m.readOnly() {
+		return nil
+	}
 	b, ctx, timeout := m.b, m.ctx, m.o.Timeout
 	m.notice, m.errLine, m.loading = "", "", true
 	login := m.data.who.GetLogin()

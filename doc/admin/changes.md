@@ -7,7 +7,11 @@ is applied, it becomes a **revision**; the revisions form a hash chain. The desi
 A change set and an approval need an active device of the author: the state machine accepts only the signature of
 such a device. A login on a device of another user, of a profile or of a server node can only read. From release
 0.26, the node refuses the review on such a device at once ("this device belongs to …"); make the change on a
-device of your own (for example your laptop or the Android app).
+device of your own (for example your laptop or the Android app). From release 0.27, the frontends show this before
+you try: the web GUI shows "Read only." with the reason on each page and hides the forms that make a change (the
+login, the step-up, your own credentials, the debug mode and the exit node of this device stay), the TUI shows
+"read only" in the header and gives the reason for each action key, and the Admin tab of the Android app shows
+the reason and disables its buttons. The node checks each change anyway.
 
 ## The review
 

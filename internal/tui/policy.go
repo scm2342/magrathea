@@ -41,6 +41,9 @@ func runEditor(path string) tea.Cmd {
 
 // startPolicyEdit writes the current policy to a new temporary file and starts the editor.
 func (m *model) startPolicyEdit() tea.Cmd {
+	if m.readOnly() {
+		return nil
+	}
 	p := m.data.policy
 	if p == nil {
 		return nil

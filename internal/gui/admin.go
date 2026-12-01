@@ -363,6 +363,9 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request, back, title, not
 		if who, err = s.b.WhoAmI(ctx); err != nil {
 			return err
 		}
+		if reason := who.GetReadOnlyReason(); reason != "" { // the node refuses it too (release 0.27)
+			return errors.New(reason)
+		}
 		effects, p, err = s.b.Prepare(ctx, ops...)
 		return err
 	})

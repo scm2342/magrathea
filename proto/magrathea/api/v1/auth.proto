@@ -164,4 +164,8 @@ message WhoAmIResponse {
   string idp = 16;
   int64 idp_login_due_ms = 17;
   string idp_lapse = 18;
+  // Release 0.27 (bug report of 2026-12-01): not empty when the user of the session can not change the network from
+  // this device (it belongs to another user, or it is not active): the reason. The frontends show the admin pages
+  // read-only; the server checks each change anyway.
+  string read_only_reason = 19;
 }

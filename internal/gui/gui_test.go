@@ -48,12 +48,13 @@ type fake struct {
 	stepUpAuth    []string // the factors of the last step-up
 	methods       []string // auth.methods (default with webauthn)
 	recommend     bool
-	offlineRoot   bool // the network has an offline root (Advanced)
-	unmanaged     bool // Hosts has the unmanaged device router
-	restricted    bool // the laptop is auto-restricted
-	revoked       bool // Hosts has the revoked device old-tablet (release 0.27: the state filter)
-	halted        bool // a staged rollout is halted
-	noCredentials bool // WhoAmI: the user has no credentials yet
+	offlineRoot   bool   // the network has an offline root (Advanced)
+	unmanaged     bool   // Hosts has the unmanaged device router
+	restricted    bool   // the laptop is auto-restricted
+	revoked       bool   // Hosts has the revoked device old-tablet (release 0.27: the state filter)
+	readOnly      string // WhoAmI: the read-only reason (release 0.27: a login on a device of another user)
+	halted        bool   // a staged rollout is halted
+	noCredentials bool   // WhoAmI: the user has no credentials yet
 	creds         []admin.Credentials
 	idps          []*apiv1.Idp // release 0.21
 	olderServer   bool         // the server node is release 0.20: no OIDC, edge and access calls
@@ -91,7 +92,7 @@ func (f *fake) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
 	}
 	w := &apiv1.WhoAmIResponse{UserId: "usr_alice", Login: "alice", Roles: roles, HasCredentials: !f.noCredentials, NetworkName: "home",
 		AuthMethods: f.methods, StepUpCritical: f.stepUpPolicy, RecommendPasskeyStepUp: f.recommend,
-		StepUpEachChange: f.eachChange, RecommendEachChange: f.eachHint}
+		StepUpEachChange: f.eachChange, RecommendEachChange: f.eachHint, ReadOnlyReason: f.readOnly}
 	for _, i := range f.idps {
 		w.Idps = append(w.Idps, i.GetName())
 	}

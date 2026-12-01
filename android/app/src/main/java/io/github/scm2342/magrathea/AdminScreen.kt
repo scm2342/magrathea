@@ -66,6 +66,8 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var part by rememberSaveable { mutableStateOf("devices") }
+    // Release 0.27: a login on a device of another user can only read (the node says why; it refuses the changes).
+    var readOnly by remember { mutableStateOf("") }
     BackHandler(enabled = review != null || result != null) {
         review = null
         password = ""
@@ -76,6 +78,9 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
         }
     }
     LaunchedEffect(reload) {
+        withContext(Dispatchers.IO) {
+            readOnly = try { JSONObject(app.core.whoAmI()).optString("readOnlyReason") } catch (_: Exception) { "" }
+        }
         if (addOnly) return@LaunchedEffect
         withContext(Dispatchers.IO) {
             try {
@@ -151,9 +156,12 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
             }
             return@Column
         }
+        if (readOnly.isNotEmpty()) Card(Modifier.fillMaxWidth()) {
+            Text("Read only. $readOnly", Modifier.padding(12.dp))
+        }
         Section("Add a device") {
             Text("A single-use token for one new device of yours, valid 24 hours, as a QR code.")
-            Button(enabled = !busy, onClick = { run({ app.core.reviewAddDevice() }) { review = it } }) { Text("Add a device …") }
+            Button(enabled = !busy && readOnly.isEmpty(), onClick = { run({ app.core.reviewAddDevice() }) { review = it } }) { Text("Add a device …") }
         }
         if (addOnly) return@Column
         val waiting = devices?.optJSONArray("devices")?.let { a ->
@@ -189,11 +197,11 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
                         }
                         d.optString("presence").takeIf { it.isNotEmpty() }?.let { Text(it) } // release 0.19
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(enabled = !busy, onClick = {
+                            Button(enabled = !busy && readOnly.isEmpty(), onClick = {
                                 run({ app.core.reviewDevice(d.optString("id"), d.optString("name"), true, d.optString("verification_code")) }) { review = it }
                             }) { Text(if (restricted) "Promote …" else "Approve …") }
                             if (!restricted) {
-                                OutlinedButton(enabled = !busy, onClick = {
+                                OutlinedButton(enabled = !busy && readOnly.isEmpty(), onClick = {
                                     run({ app.core.reviewDevice(d.optString("id"), d.optString("name"), false, "") }) { review = it }
                                 }) { Text("Reject …") }
                             }
@@ -217,10 +225,10 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
                         p.list("lines").forEach { Text(it.trim(), style = MaterialTheme.typography.bodySmall) }
                         if (p.optBoolean("waits")) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(enabled = !busy, onClick = { run({ app.core.reviewDecision(p.optString("id"), true) }) { review = it } }) {
+                                Button(enabled = !busy && readOnly.isEmpty(), onClick = { run({ app.core.reviewDecision(p.optString("id"), true) }) { review = it } }) {
                                     Text("Approve …")
                                 }
-                                OutlinedButton(enabled = !busy, onClick = { run({ app.core.reviewDecision(p.optString("id"), false) }) { review = it } }) {
+                                OutlinedButton(enabled = !busy && readOnly.isEmpty(), onClick = { run({ app.core.reviewDecision(p.optString("id"), false) }) { review = it } }) {
                                     Text("Reject …")
                                 }
                             }
