@@ -124,6 +124,9 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 			return nil, err
 		}
 		dev.RestrictedUntilMs = until.Int64
+		if err := a.s.deviceIdle(ctx, dev); err != nil { // release 0.28 (plan 35)
+			return nil, err
+		}
 		if dev.DeviceGroups, err = column(ctx, s.cfg.State, `SELECT g.name FROM device_groups dg JOIN groups g ON g.id = dg.group_id
 			WHERE dg.device_id = ? AND g.deleted_ms IS NULL ORDER BY g.name`, id); err != nil {
 			return nil, err
@@ -192,7 +195,8 @@ func (a *adminService) ListUsers(ctx context.Context, req *connect.Request[apiv1
 	// A removed user (question 176) is a tombstone: only with include_removed, with its old login.
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT u.id, coalesce(u.removed_login, u.login), u.display_name, u.state,
 		coalesce(u.deleted_ms, 0), coalesce(i.name, ''), coalesce(u.idp_key, ''), coalesce(p.account_at_ms, 0),
-		coalesce(p.seen_at_ms, 0), coalesce(p.lapse_reason, ''), p.refresh_token IS NOT NULL
+		coalesce(p.seen_at_ms, 0), coalesce(p.lapse_reason, ''), p.refresh_token IS NOT NULL,
+		coalesce(u.idle_ms, -1), coalesce(u.confirm_ms, -1)
 		FROM users u LEFT JOIN idps i ON i.id = u.idp_id LEFT JOIN idp_proofs p ON p.user_id = u.id
 		WHERE u.deleted_ms IS NULL OR ? ORDER BY 2, u.id`,
 		req.Msg.GetIncludeRemoved())
@@ -204,7 +208,7 @@ func (a *adminService) ListUsers(ctx context.Context, req *connect.Request[apiv1
 	for rows.Next() {
 		u := &apiv1.User{}
 		if err := rows.Scan(&u.Id, &u.Login, &u.DisplayName, &u.State, &u.RemovedMs, &u.Idp, &u.IdpKey,
-			&u.IdpAccountAtMs, &u.IdpSeenAtMs, &u.IdpLapse, &u.IdpRefresh); err != nil {
+			&u.IdpAccountAtMs, &u.IdpSeenAtMs, &u.IdpLapse, &u.IdpRefresh, &u.IdleMs, &u.ConfirmMs); err != nil {
 			return nil, err
 		}
 		resp.Users = append(resp.Users, u)
@@ -270,7 +274,8 @@ func (a *adminService) ListProfiles(ctx context.Context, _ *connect.Request[apiv
 		return nil, err
 	}
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT p.id, p.name, p.outage_budget_ms, p.bootstrap_lifetime_ms,
-			p.approval_mode, p.strict_outbound, p.key_rotation_ms, p.debug_permitted, coalesce((SELECT group_concat(name, char(10)) FROM
+			p.approval_mode, p.strict_outbound, p.key_rotation_ms, p.debug_permitted, coalesce(p.idle_ms, -1),
+			coalesce(p.confirm_ms, -1), coalesce((SELECT group_concat(name, char(10)) FROM
 				(SELECT g.name FROM profile_groups pg JOIN groups g ON g.id = pg.group_id WHERE pg.profile_id = p.id
 				ORDER BY g.name)), '')
 		FROM profiles p WHERE p.deleted_ms IS NULL ORDER BY p.name`)
@@ -283,7 +288,7 @@ func (a *adminService) ListProfiles(ctx context.Context, _ *connect.Request[apiv
 		p := &apiv1.Profile{}
 		var groups string
 		if err := rows.Scan(&p.Id, &p.Name, &p.OutageBudgetMs, &p.BootstrapLifetimeMs, &p.ApprovalMode, &p.StrictOutbound,
-			&p.KeyRotationMs, &p.DebugPermitted, &groups); err != nil {
+			&p.KeyRotationMs, &p.DebugPermitted, &p.IdleMs, &p.ConfirmMs, &groups); err != nil {
 			return nil, err
 		}
 		if groups != "" {

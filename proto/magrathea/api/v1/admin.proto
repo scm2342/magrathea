@@ -201,6 +201,8 @@ message Profile {
   bool strict_outbound = 7; // release 0.16: for the edit form of the web GUI
   int64 key_rotation_ms = 8; // 0: 12 months
   bool debug_permitted = 9; // release 0.17: an admin can turn on the debug session of its devices (question 146)
+  int64 idle_ms = 10; // release 0.28: the idle limit of the profile (-1: inherit, 0: off)
+  int64 confirm_ms = 11; // release 0.28: the confirmation limit of the profile (-1: inherit, 0: off)
 }
 
 message ListProfilesRequest {}
@@ -255,6 +257,18 @@ message Device {
   string agent_version = 18; // the version of the agent in the last posture report (release 0.19); empty: no report
   // An OIDC device that no approver confirmed (S-16, release 0.24): the roles of its user have no effect on it.
   bool oidc_unconfirmed = 19;
+  // The limits of release 0.28 (plan 35, ADR-0059): the effective values (0: off) and their layers (network, user,
+  // profile, device), the value of the device itself (-1: inherit), the times (0: off or not started), and the
+  // reason when the node refuses the renewal now (idle, or the confirmation is due).
+  int64 idle_limit_ms = 20;
+  string idle_layer = 21;
+  int64 confirm_limit_ms = 22;
+  string confirm_layer = 23;
+  int64 own_idle_ms = 24;
+  int64 own_confirm_ms = 25;
+  int64 idle_at_ms = 26;
+  int64 confirm_due_ms = 27;
+  string idle_reason = 28;
 }
 
 message ListDevicesRequest {
@@ -285,6 +299,8 @@ message User {
   int64 idp_seen_at_ms = 10;
   string idp_lapse = 11;
   bool idp_refresh = 12;
+  int64 idle_ms = 13; // release 0.28: the idle limit of the user (-1: inherit, 0: off)
+  int64 confirm_ms = 14; // release 0.28: the confirmation limit of the user (-1: inherit, 0: off)
 }
 
 message ListUsersRequest {
@@ -588,6 +604,12 @@ message ListNodesResponse {
   repeated string backup_recipients = 18; // the age recipients of the backups (ADR-0046); empty: no backup
   int64 audit_retention_ms = 19; // the retention of the audit log (F22)
   bool presence = 20; // the view of the connected devices (release 0.19, plan 33)
+  // The network defaults of the limits (release 0.28, plan 35; 0: off), and whether they started (the gate).
+  int64 idle_user_ms = 21;
+  int64 idle_service_ms = 22;
+  int64 confirm_user_ms = 23;
+  int64 confirm_service_ms = 24;
+  bool idle_started = 25;
 }
 
 message VoterRecommendation {

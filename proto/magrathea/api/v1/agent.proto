@@ -75,6 +75,11 @@ message RenewResponse {
   CertBundle certs = 1;
   DeviceState state = 2;
   int64 server_time_ms = 3;
+  // Release 0.28 (plan 35, ADR-0059): when the device becomes idle without a renewal, and when its confirmation is
+  // due (0: off). The device warns 14 days before the confirmation (a login of the owner on the device).
+  int64 idle_at_ms = 4;
+  int64 confirm_due_ms = 5;
+  bool user_device = 6;
 }
 
 message GetManifestsRequest {

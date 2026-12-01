@@ -1,0 +1,77 @@
+package server
+
+// The idle limit and the confirmation limit of devices on the node (release 0.28, plan 35, ADR-0059): the audit of a
+// refused renewal, and the confirmation of a device by a login of its owner on it.
+
+import (
+	"context"
+	"database/sql"
+	"time"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/statemodel"
+)
+
+// confirmEvery: a login confirms its device at most once in this time (a command in the log for each login is
+// not necessary; the limits are days).
+const confirmEvery = time.Hour
+
+// idleRefused writes a refused renewal into the audit log, once a day for each device.
+func (s *Server) idleRefused(ctx context.Context, deviceID, why string) {
+	now := s.cfg.Now()
+	if last, ok := s.idleSeen.Load(deviceID); ok && now.Sub(last.(time.Time)) < 24*time.Hour {
+		return
+	}
+	s.idleSeen.Store(deviceID, now)
+	s.log.Info("renewal refused", "device", deviceID, "reason", why)
+	s.audit(ctx, deviceID, auditDeviceIdle, deviceID, map[string]any{"reason": why})
+}
+
+// confirmLogin records that the owner of the device logged in on it (command 49): the idle time and the confirmation
+// time start again. Only after the gate (the limits started), only for the owner, at most once in confirmEvery. An
+// error does not stop the login: the next login tries again.
+func (s *Server) confirmLogin(ctx context.Context, userID, deviceID string) {
+	var owner sql.NullString
+	var confirmed, start int64
+	err := s.cfg.State.QueryRowContext(ctx, `SELECT d.owner_user_id, d.confirmed_ms, n.idle_start_ms FROM devices d
+		JOIN networks n ON n.id = d.network_id WHERE d.id = ? AND d.state = 'active'`, deviceID).Scan(&owner, &confirmed, &start)
+	now := s.cfg.Now()
+	if err != nil || start == 0 || !owner.Valid || owner.String != userID || now.Sub(time.UnixMilli(confirmed)) < confirmEvery {
+		return
+	}
+	if err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_CONFIRM_DEVICE_LOGIN, &raftv1.ConfirmDeviceLogin{
+		DeviceId: deviceID, UserId: userID, TimeMs: now.UnixMilli()}); err != nil {
+		s.log.Warn("the confirmation of the device by the login", "device", deviceID, "error", err)
+		return
+	}
+	s.idleSeen.Delete(deviceID)
+	s.audit(ctx, userID, auditDeviceConfirmed, deviceID, map[string]any{"by": "login"})
+}
+
+// deviceIdle fills the limits of a device in the admin list (release 0.28).
+func (s *Server) deviceIdle(ctx context.Context, dev *apiv1.Device) error {
+	d, err := statemodel.DeviceIdle(ctx, s.cfg.State, dev.GetId())
+	if err != nil || d == nil {
+		return err
+	}
+	dev.IdleLimitMs, dev.IdleLayer = d.Idle.Milliseconds(), d.IdleLayer
+	dev.ConfirmLimitMs, dev.ConfirmLayer = d.Confirm.Milliseconds(), d.ConfirmLayer
+	dev.IdleAtMs, dev.ConfirmDueMs = d.IdleAtMs, d.ConfirmDueMs
+	if dev.GetState() == apiv1.DeviceState_DEVICE_STATE_ACTIVE {
+		dev.IdleReason = d.Refusal(s.cfg.Now())
+	}
+	var idle, confirm sql.NullInt64
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT idle_ms, confirm_ms FROM devices WHERE id = ?`, dev.GetId()).
+		Scan(&idle, &confirm); err != nil {
+		return err
+	}
+	dev.OwnIdleMs, dev.OwnConfirmMs = -1, -1
+	if idle.Valid {
+		dev.OwnIdleMs = idle.Int64
+	}
+	if confirm.Valid {
+		dev.OwnConfirmMs = confirm.Int64
+	}
+	return nil
+}

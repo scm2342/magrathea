@@ -100,6 +100,8 @@ type Config struct {
 
 // Server implements EnrollService and AgentService.
 type Server struct {
+	// idleSeen: the devices whose refused renewal (release 0.28) is in the audit log, and when (once a day).
+	idleSeen sync.Map
 	cfg      Config
 	signer   sign.Signer
 	verifier *sign.RequestVerifier

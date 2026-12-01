@@ -760,6 +760,7 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 	}
 	a.s.metrics.logins.WithLabelValues("ok").Inc()
 	a.s.log.Info("login", "user", userID, "device", d.id, "session", sid, "idp", idp.name)
+	a.s.confirmLogin(ctx, userID, d.id) // release 0.28 (plan 35)
 	a.s.audit(ctx, userID, auditLogin, sid, map[string]any{"device": d.id, "os_user": d.osUser, "source": req.Peer().Addr,
 		"factors": factor})
 	return connect.NewResponse(&apiv1.CompleteOidcLoginResponse{Session: signed}), nil

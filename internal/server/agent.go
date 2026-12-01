@@ -14,6 +14,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -114,11 +115,27 @@ func (a *agentService) renew(ctx context.Context, req *connect.Request[apiv1.Ren
 	if err := s.checkDeviceFeatures(ctx, req.Msg.GetFeatures()); err != nil {
 		return nil, err
 	}
+	// Release 0.28 (plan 35, ADR-0059): an idle device, or a device with a confirmation due, gets no certificate until
+	// its owner logs in on it (a user device) or an admin confirms it (a service device).
+	idle, err := statemodel.DeviceIdle(ctx, view, d.id)
+	if err != nil {
+		return nil, err
+	}
+	if d.state == "active" {
+		if why := idle.Refusal(s.cfg.Now()); why != "" {
+			s.idleRefused(ctx, d.id, why)
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(why))
+		}
+	}
 	certs, err := s.issue(ctx, n, d, req.Msg.GetBootstrap(), req.Msg.GetOperational())
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&apiv1.RenewResponse{Certs: certs, State: stateOf[d.state], ServerTimeMs: s.cfg.Now().UnixMilli()}), nil
+	resp := &apiv1.RenewResponse{Certs: certs, State: stateOf[d.state], ServerTimeMs: s.cfg.Now().UnixMilli()}
+	if idle != nil {
+		resp.IdleAtMs, resp.ConfirmDueMs, resp.UserDevice = idle.IdleAtMs, idle.ConfirmDueMs, idle.UserDevice
+	}
+	return connect.NewResponse(resp), nil
 }
 
 func (a *agentService) GetManifests(ctx context.Context, req *connect.Request[apiv1.GetManifestsRequest]) (*connect.Response[apiv1.GetManifestsResponse], error) {

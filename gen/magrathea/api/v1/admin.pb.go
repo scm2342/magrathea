@@ -1344,6 +1344,8 @@ type Profile struct {
 	StrictOutbound      bool                   `protobuf:"varint,7,opt,name=strict_outbound,json=strictOutbound,proto3" json:"strict_outbound,omitempty"` // release 0.16: for the edit form of the web GUI
 	KeyRotationMs       int64                  `protobuf:"varint,8,opt,name=key_rotation_ms,json=keyRotationMs,proto3" json:"key_rotation_ms,omitempty"`  // 0: 12 months
 	DebugPermitted      bool                   `protobuf:"varint,9,opt,name=debug_permitted,json=debugPermitted,proto3" json:"debug_permitted,omitempty"` // release 0.17: an admin can turn on the debug session of its devices (question 146)
+	IdleMs              int64                  `protobuf:"varint,10,opt,name=idle_ms,json=idleMs,proto3" json:"idle_ms,omitempty"`                        // release 0.28: the idle limit of the profile (-1: inherit, 0: off)
+	ConfirmMs           int64                  `protobuf:"varint,11,opt,name=confirm_ms,json=confirmMs,proto3" json:"confirm_ms,omitempty"`               // release 0.28: the confirmation limit of the profile (-1: inherit, 0: off)
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -1439,6 +1441,20 @@ func (x *Profile) GetDebugPermitted() bool {
 		return x.DebugPermitted
 	}
 	return false
+}
+
+func (x *Profile) GetIdleMs() int64 {
+	if x != nil {
+		return x.IdleMs
+	}
+	return 0
+}
+
+func (x *Profile) GetConfirmMs() int64 {
+	if x != nil {
+		return x.ConfirmMs
+	}
+	return 0
 }
 
 type ListProfilesRequest struct {
@@ -1683,8 +1699,20 @@ type Device struct {
 	AgentVersion string   `protobuf:"bytes,18,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"` // the version of the agent in the last posture report (release 0.19); empty: no report
 	// An OIDC device that no approver confirmed (S-16, release 0.24): the roles of its user have no effect on it.
 	OidcUnconfirmed bool `protobuf:"varint,19,opt,name=oidc_unconfirmed,json=oidcUnconfirmed,proto3" json:"oidc_unconfirmed,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The limits of release 0.28 (plan 35, ADR-0059): the effective values (0: off) and their layers (network, user,
+	// profile, device), the value of the device itself (-1: inherit), the times (0: off or not started), and the
+	// reason when the node refuses the renewal now (idle, or the confirmation is due).
+	IdleLimitMs    int64  `protobuf:"varint,20,opt,name=idle_limit_ms,json=idleLimitMs,proto3" json:"idle_limit_ms,omitempty"`
+	IdleLayer      string `protobuf:"bytes,21,opt,name=idle_layer,json=idleLayer,proto3" json:"idle_layer,omitempty"`
+	ConfirmLimitMs int64  `protobuf:"varint,22,opt,name=confirm_limit_ms,json=confirmLimitMs,proto3" json:"confirm_limit_ms,omitempty"`
+	ConfirmLayer   string `protobuf:"bytes,23,opt,name=confirm_layer,json=confirmLayer,proto3" json:"confirm_layer,omitempty"`
+	OwnIdleMs      int64  `protobuf:"varint,24,opt,name=own_idle_ms,json=ownIdleMs,proto3" json:"own_idle_ms,omitempty"`
+	OwnConfirmMs   int64  `protobuf:"varint,25,opt,name=own_confirm_ms,json=ownConfirmMs,proto3" json:"own_confirm_ms,omitempty"`
+	IdleAtMs       int64  `protobuf:"varint,26,opt,name=idle_at_ms,json=idleAtMs,proto3" json:"idle_at_ms,omitempty"`
+	ConfirmDueMs   int64  `protobuf:"varint,27,opt,name=confirm_due_ms,json=confirmDueMs,proto3" json:"confirm_due_ms,omitempty"`
+	IdleReason     string `protobuf:"bytes,28,opt,name=idle_reason,json=idleReason,proto3" json:"idle_reason,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Device) Reset() {
@@ -1850,6 +1878,69 @@ func (x *Device) GetOidcUnconfirmed() bool {
 	return false
 }
 
+func (x *Device) GetIdleLimitMs() int64 {
+	if x != nil {
+		return x.IdleLimitMs
+	}
+	return 0
+}
+
+func (x *Device) GetIdleLayer() string {
+	if x != nil {
+		return x.IdleLayer
+	}
+	return ""
+}
+
+func (x *Device) GetConfirmLimitMs() int64 {
+	if x != nil {
+		return x.ConfirmLimitMs
+	}
+	return 0
+}
+
+func (x *Device) GetConfirmLayer() string {
+	if x != nil {
+		return x.ConfirmLayer
+	}
+	return ""
+}
+
+func (x *Device) GetOwnIdleMs() int64 {
+	if x != nil {
+		return x.OwnIdleMs
+	}
+	return 0
+}
+
+func (x *Device) GetOwnConfirmMs() int64 {
+	if x != nil {
+		return x.OwnConfirmMs
+	}
+	return 0
+}
+
+func (x *Device) GetIdleAtMs() int64 {
+	if x != nil {
+		return x.IdleAtMs
+	}
+	return 0
+}
+
+func (x *Device) GetConfirmDueMs() int64 {
+	if x != nil {
+		return x.ConfirmDueMs
+	}
+	return 0
+}
+
+func (x *Device) GetIdleReason() string {
+	if x != nil {
+		return x.IdleReason
+	}
+	return ""
+}
+
 type ListDevicesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	State         DeviceState            `protobuf:"varint,1,opt,name=state,proto3,enum=magrathea.api.v1.DeviceState" json:"state,omitempty"` // optional filter
@@ -1994,6 +2085,8 @@ type User struct {
 	IdpSeenAtMs    int64  `protobuf:"varint,10,opt,name=idp_seen_at_ms,json=idpSeenAtMs,proto3" json:"idp_seen_at_ms,omitempty"`
 	IdpLapse       string `protobuf:"bytes,11,opt,name=idp_lapse,json=idpLapse,proto3" json:"idp_lapse,omitempty"`
 	IdpRefresh     bool   `protobuf:"varint,12,opt,name=idp_refresh,json=idpRefresh,proto3" json:"idp_refresh,omitempty"`
+	IdleMs         int64  `protobuf:"varint,13,opt,name=idle_ms,json=idleMs,proto3" json:"idle_ms,omitempty"`          // release 0.28: the idle limit of the user (-1: inherit, 0: off)
+	ConfirmMs      int64  `protobuf:"varint,14,opt,name=confirm_ms,json=confirmMs,proto3" json:"confirm_ms,omitempty"` // release 0.28: the confirmation limit of the user (-1: inherit, 0: off)
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -2110,6 +2203,20 @@ func (x *User) GetIdpRefresh() bool {
 		return x.IdpRefresh
 	}
 	return false
+}
+
+func (x *User) GetIdleMs() int64 {
+	if x != nil {
+		return x.IdleMs
+	}
+	return 0
+}
+
+func (x *User) GetConfirmMs() int64 {
+	if x != nil {
+		return x.ConfirmMs
+	}
+	return 0
 }
 
 type ListUsersRequest struct {
@@ -4846,8 +4953,14 @@ type ListNodesResponse struct {
 	BackupRecipients   []string `protobuf:"bytes,18,rep,name=backup_recipients,json=backupRecipients,proto3" json:"backup_recipients,omitempty"`    // the age recipients of the backups (ADR-0046); empty: no backup
 	AuditRetentionMs   int64    `protobuf:"varint,19,opt,name=audit_retention_ms,json=auditRetentionMs,proto3" json:"audit_retention_ms,omitempty"` // the retention of the audit log (F22)
 	Presence           bool     `protobuf:"varint,20,opt,name=presence,proto3" json:"presence,omitempty"`                                           // the view of the connected devices (release 0.19, plan 33)
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The network defaults of the limits (release 0.28, plan 35; 0: off), and whether they started (the gate).
+	IdleUserMs       int64 `protobuf:"varint,21,opt,name=idle_user_ms,json=idleUserMs,proto3" json:"idle_user_ms,omitempty"`
+	IdleServiceMs    int64 `protobuf:"varint,22,opt,name=idle_service_ms,json=idleServiceMs,proto3" json:"idle_service_ms,omitempty"`
+	ConfirmUserMs    int64 `protobuf:"varint,23,opt,name=confirm_user_ms,json=confirmUserMs,proto3" json:"confirm_user_ms,omitempty"`
+	ConfirmServiceMs int64 `protobuf:"varint,24,opt,name=confirm_service_ms,json=confirmServiceMs,proto3" json:"confirm_service_ms,omitempty"`
+	IdleStarted      bool  `protobuf:"varint,25,opt,name=idle_started,json=idleStarted,proto3" json:"idle_started,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ListNodesResponse) Reset() {
@@ -5016,6 +5129,41 @@ func (x *ListNodesResponse) GetAuditRetentionMs() int64 {
 func (x *ListNodesResponse) GetPresence() bool {
 	if x != nil {
 		return x.Presence
+	}
+	return false
+}
+
+func (x *ListNodesResponse) GetIdleUserMs() int64 {
+	if x != nil {
+		return x.IdleUserMs
+	}
+	return 0
+}
+
+func (x *ListNodesResponse) GetIdleServiceMs() int64 {
+	if x != nil {
+		return x.IdleServiceMs
+	}
+	return 0
+}
+
+func (x *ListNodesResponse) GetConfirmUserMs() int64 {
+	if x != nil {
+		return x.ConfirmUserMs
+	}
+	return 0
+}
+
+func (x *ListNodesResponse) GetConfirmServiceMs() int64 {
+	if x != nil {
+		return x.ConfirmServiceMs
+	}
+	return 0
+}
+
+func (x *ListNodesResponse) GetIdleStarted() bool {
+	if x != nil {
+		return x.IdleStarted
 	}
 	return false
 }
@@ -5926,7 +6074,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x10ListIdpsResponse\x12)\n" +
 	"\x04idps\x18\x01 \x03(\v2\x15.magrathea.api.v1.IdpR\x04idps\x12%\n" +
 	"\x0eidentity_rules\x18\x02 \x01(\tR\ridentityRules\x12(\n" +
-	"\x10oidc_role_device\x18\x03 \x01(\tR\x0eoidcRoleDevice\"\xc2\x02\n" +
+	"\x10oidc_role_device\x18\x03 \x01(\tR\x0eoidcRoleDevice\"\xfa\x02\n" +
 	"\aProfile\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12(\n" +
@@ -5936,7 +6084,11 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x06groups\x18\x06 \x03(\tR\x06groups\x12'\n" +
 	"\x0fstrict_outbound\x18\a \x01(\bR\x0estrictOutbound\x12&\n" +
 	"\x0fkey_rotation_ms\x18\b \x01(\x03R\rkeyRotationMs\x12'\n" +
-	"\x0fdebug_permitted\x18\t \x01(\bR\x0edebugPermitted\"\x15\n" +
+	"\x0fdebug_permitted\x18\t \x01(\bR\x0edebugPermitted\x12\x17\n" +
+	"\aidle_ms\x18\n" +
+	" \x01(\x03R\x06idleMs\x12\x1d\n" +
+	"\n" +
+	"confirm_ms\x18\v \x01(\x03R\tconfirmMs\"\x15\n" +
 	"\x13ListProfilesRequest\"M\n" +
 	"\x14ListProfilesResponse\x125\n" +
 	"\bprofiles\x18\x01 \x03(\v2\x19.magrathea.api.v1.ProfileR\bprofiles\"}\n" +
@@ -5949,7 +6101,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x1aMakeJoinDescriptorResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
 	"\x04link\x18\x02 \x01(\tR\x04link\x12$\n" +
-	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xa9\x05\n" +
+	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xe6\a\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -5972,7 +6124,19 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"lastSeenMs\x12\x19\n" +
 	"\bseen_via\x18\x11 \x03(\tR\aseenVia\x12#\n" +
 	"\ragent_version\x18\x12 \x01(\tR\fagentVersion\x12)\n" +
-	"\x10oidc_unconfirmed\x18\x13 \x01(\bR\x0foidcUnconfirmed\"\xc0\x01\n" +
+	"\x10oidc_unconfirmed\x18\x13 \x01(\bR\x0foidcUnconfirmed\x12\"\n" +
+	"\ridle_limit_ms\x18\x14 \x01(\x03R\vidleLimitMs\x12\x1d\n" +
+	"\n" +
+	"idle_layer\x18\x15 \x01(\tR\tidleLayer\x12(\n" +
+	"\x10confirm_limit_ms\x18\x16 \x01(\x03R\x0econfirmLimitMs\x12#\n" +
+	"\rconfirm_layer\x18\x17 \x01(\tR\fconfirmLayer\x12\x1e\n" +
+	"\vown_idle_ms\x18\x18 \x01(\x03R\townIdleMs\x12$\n" +
+	"\x0eown_confirm_ms\x18\x19 \x01(\x03R\fownConfirmMs\x12\x1c\n" +
+	"\n" +
+	"idle_at_ms\x18\x1a \x01(\x03R\bidleAtMs\x12$\n" +
+	"\x0econfirm_due_ms\x18\x1b \x01(\x03R\fconfirmDueMs\x12\x1f\n" +
+	"\vidle_reason\x18\x1c \x01(\tR\n" +
+	"idleReason\"\xc0\x01\n" +
 	"\x12ListDevicesRequest\x123\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1d.magrathea.api.v1.DeviceStateR\x05state\x12\x14\n" +
 	"\x05owner\x18\x02 \x01(\tR\x05owner\x12\x1d\n" +
@@ -5982,7 +6146,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\rinclude_nodes\x18\x05 \x01(\bR\fincludeNodes\"q\n" +
 	"\x13ListDevicesResponse\x122\n" +
 	"\adevices\x18\x01 \x03(\v2\x18.magrathea.api.v1.DeviceR\adevices\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xd3\x02\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x8b\x03\n" +
 	"\x04User\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12!\n" +
@@ -5998,7 +6162,10 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	" \x01(\x03R\vidpSeenAtMs\x12\x1b\n" +
 	"\tidp_lapse\x18\v \x01(\tR\bidpLapse\x12\x1f\n" +
 	"\vidp_refresh\x18\f \x01(\bR\n" +
-	"idpRefresh\"w\n" +
+	"idpRefresh\x12\x17\n" +
+	"\aidle_ms\x18\r \x01(\x03R\x06idleMs\x12\x1d\n" +
+	"\n" +
+	"confirm_ms\x18\x0e \x01(\x03R\tconfirmMs\"w\n" +
 	"\x10ListUsersRequest\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\x01 \x01(\tR\tpageToken\x12\x1b\n" +
@@ -6219,7 +6386,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x06Canary\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\"\x12\n" +
-	"\x10ListNodesRequest\"\xee\x06\n" +
+	"\x10ListNodesRequest\"\xb1\b\n" +
 	"\x11ListNodesResponse\x122\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x1c.magrathea.api.v1.ServerNodeR\x05nodes\x12)\n" +
 	"\x10manifest_version\x18\x02 \x01(\x04R\x0fmanifestVersion\x12!\n" +
@@ -6242,7 +6409,13 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x14restricted_for_users\x18\x11 \x01(\bR\x12restrictedForUsers\x12+\n" +
 	"\x11backup_recipients\x18\x12 \x03(\tR\x10backupRecipients\x12,\n" +
 	"\x12audit_retention_ms\x18\x13 \x01(\x03R\x10auditRetentionMs\x12\x1a\n" +
-	"\bpresence\x18\x14 \x01(\bR\bpresence\"G\n" +
+	"\bpresence\x18\x14 \x01(\bR\bpresence\x12 \n" +
+	"\fidle_user_ms\x18\x15 \x01(\x03R\n" +
+	"idleUserMs\x12&\n" +
+	"\x0fidle_service_ms\x18\x16 \x01(\x03R\ridleServiceMs\x12&\n" +
+	"\x0fconfirm_user_ms\x18\x17 \x01(\x03R\rconfirmUserMs\x12,\n" +
+	"\x12confirm_service_ms\x18\x18 \x01(\x03R\x10confirmServiceMs\x12!\n" +
+	"\fidle_started\x18\x19 \x01(\bR\vidleStarted\"G\n" +
 	"\x13VoterRecommendation\x12\x18\n" +
 	"\apromote\x18\x01 \x01(\tR\apromote\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x15\n" +

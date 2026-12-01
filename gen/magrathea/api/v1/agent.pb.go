@@ -484,10 +484,15 @@ func (x *RenewRequest) GetFeatures() []string {
 }
 
 type RenewResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Certs         *CertBundle            `protobuf:"bytes,1,opt,name=certs,proto3" json:"certs,omitempty"`
-	State         DeviceState            `protobuf:"varint,2,opt,name=state,proto3,enum=magrathea.api.v1.DeviceState" json:"state,omitempty"`
-	ServerTimeMs  int64                  `protobuf:"varint,3,opt,name=server_time_ms,json=serverTimeMs,proto3" json:"server_time_ms,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Certs        *CertBundle            `protobuf:"bytes,1,opt,name=certs,proto3" json:"certs,omitempty"`
+	State        DeviceState            `protobuf:"varint,2,opt,name=state,proto3,enum=magrathea.api.v1.DeviceState" json:"state,omitempty"`
+	ServerTimeMs int64                  `protobuf:"varint,3,opt,name=server_time_ms,json=serverTimeMs,proto3" json:"server_time_ms,omitempty"`
+	// Release 0.28 (plan 35, ADR-0059): when the device becomes idle without a renewal, and when its confirmation is
+	// due (0: off). The device warns 14 days before the confirmation (a login of the owner on the device).
+	IdleAtMs      int64 `protobuf:"varint,4,opt,name=idle_at_ms,json=idleAtMs,proto3" json:"idle_at_ms,omitempty"`
+	ConfirmDueMs  int64 `protobuf:"varint,5,opt,name=confirm_due_ms,json=confirmDueMs,proto3" json:"confirm_due_ms,omitempty"`
+	UserDevice    bool  `protobuf:"varint,6,opt,name=user_device,json=userDevice,proto3" json:"user_device,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -541,6 +546,27 @@ func (x *RenewResponse) GetServerTimeMs() int64 {
 		return x.ServerTimeMs
 	}
 	return 0
+}
+
+func (x *RenewResponse) GetIdleAtMs() int64 {
+	if x != nil {
+		return x.IdleAtMs
+	}
+	return 0
+}
+
+func (x *RenewResponse) GetConfirmDueMs() int64 {
+	if x != nil {
+		return x.ConfirmDueMs
+	}
+	return 0
+}
+
+func (x *RenewResponse) GetUserDevice() bool {
+	if x != nil {
+		return x.UserDevice
+	}
+	return false
 }
 
 type GetManifestsRequest struct {
@@ -990,11 +1016,16 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\fRenewRequest\x12 \n" +
 	"\voperational\x18\x01 \x01(\bR\voperational\x12\x1c\n" +
 	"\tbootstrap\x18\x02 \x01(\bR\tbootstrap\x12\x1a\n" +
-	"\bfeatures\x18\x03 \x03(\tR\bfeatures\"\x9e\x01\n" +
+	"\bfeatures\x18\x03 \x03(\tR\bfeatures\"\x83\x02\n" +
 	"\rRenewResponse\x122\n" +
 	"\x05certs\x18\x01 \x01(\v2\x1c.magrathea.api.v1.CertBundleR\x05certs\x123\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1d.magrathea.api.v1.DeviceStateR\x05state\x12$\n" +
-	"\x0eserver_time_ms\x18\x03 \x01(\x03R\fserverTimeMs\":\n" +
+	"\x0eserver_time_ms\x18\x03 \x01(\x03R\fserverTimeMs\x12\x1c\n" +
+	"\n" +
+	"idle_at_ms\x18\x04 \x01(\x03R\bidleAtMs\x12$\n" +
+	"\x0econfirm_due_ms\x18\x05 \x01(\x03R\fconfirmDueMs\x12\x1f\n" +
+	"\vuser_device\x18\x06 \x01(\bR\n" +
+	"userDevice\":\n" +
 	"\x13GetManifestsRequest\x12#\n" +
 	"\rsince_version\x18\x01 \x01(\x04R\fsinceVersion\"\x88\x01\n" +
 	"\x14GetManifestsResponse\x127\n" +
