@@ -159,6 +159,13 @@ in
             out = clienta.succeed("magrathea status -peers")
             show("status -peers", out)
             assert "through a relay" in out and "via n1" in out, out
+            # Level 2: the intended topology and the path between the two clients.
+            topo = clienta.succeed(as_alice("magrathea admin topology"))
+            show("admin topology", topo)
+            assert "relay" in topo and "n1" in topo, topo
+            path = clienta.succeed(as_alice("magrathea admin path clienta clientb"))
+            show("admin path", path)
+            assert "clienta clientb: permitted" in path, path
 
         with subtest("relay.use off on client b: its configuration does not use the relays"):
             login()

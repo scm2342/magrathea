@@ -44,6 +44,11 @@ no round-trip time: a later step can measure them (§3).
 - (b) Level 2: the admin API `GetTopology` (the server nodes, the routes, the exit nodes, the groups with their
   devices and nodes, from the state); the page "Topology" with the graph; the path explanation from the analyze tool;
   the MCP resource. Large networks: the groups stay closed by default, and at most 500 nodes of the graph are open.
+  Done (2026-12-01; defaults by the agent): no new API: the package `internal/topology` builds the map from the read
+  APIs (ListNodes, ListDevices, ListGroups, ListRoutes, ListExitNodes); the server draws it as SVG (no script library:
+  the CSP of the GUI, nothing to vendor); a group is a box with its numbers and a link to its hosts below the drawing;
+  the CLI `admin topology` and `admin path` (the TUI has no form: the CLI and the GUI have the explanation); the MCP
+  tool `get_topology` (a tool, not a resource: the client calls it as the other read tools).
 - (c) Level 3 (ADR-0056): the reports of the devices (the agent sends its paths with the status report), the
   relay data of the server nodes, the setting and the history, the live edges in the graph, the MCP tool.
 - Later: the round-trip time and the time of the last handshake (a test packet of the agent; not in the hostmap), the

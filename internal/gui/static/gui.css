@@ -75,3 +75,15 @@ td.risk-low { color: var(--low); } td.risk-medium { color: var(--medium); }
 td.risk-high { color: var(--high); } td.risk-critical { color: var(--critical); font-weight: 700; }
 .passkey-form { margin: .6rem 0; }
 #passkey-status:empty { display: none; }
+
+/* The topology (release 0.25, plan 34): an SVG of the server. */
+div.topology { overflow-x: auto; margin: 1em 0; }
+svg.topology { max-width: 100%; height: auto; font: 12px system-ui, sans-serif; }
+svg.topology .edge { stroke: var(--line); stroke-width: 1.5; }
+svg.topology rect { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; }
+svg.topology .node rect { fill: var(--ok-bg); stroke: var(--accent); }
+svg.topology .gateway rect, svg.topology .exit rect { fill: var(--warn-bg); stroke: var(--warn); }
+svg.topology text { fill: var(--fg); }
+svg.topology .title { font-weight: 600; }
+svg.topology .note { fill: var(--dim); font-size: 11px; }
+svg.topology a:hover rect { stroke: var(--accent); stroke-width: 2.5; }

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/scm2342/magrathea/internal/textsafe"
+	"github.com/scm2342/magrathea/internal/topology"
 	"slices"
 	"strings"
 	"time"
@@ -125,6 +126,10 @@ func NewServer(b Backend, o Options) *mcp.Server {
 		" enrollments, staleness, anomalies. Optional filter: a metric name prefix.", t.getMetrics)
 	addRead(s, "tail_logs", "The newest log records of a server node (its ring buffer)."+untrusted, t.tailLogs)
 	addRead(s, "get_traces", "The newest sampled spans of a server node (API calls, Raft apply, compile).", t.getTraces)
+	addRead(s, "get_topology", "The intended topology of the network (release 0.25): the server nodes (voter, relay,"+
+		" leader), the groups with their devices and server nodes, the devices without a group, the gateways with the"+
+		" networks of their routes, and the exit nodes. explain_reachability gives the path between two hosts."+
+		untrusted, t.getTopology)
 	addRead(s, "explain_reachability", "Analyze: can the device (or server node) `from` reach `to` with the protocol"+
 		" and port? Gives the Nebula rules and the policy lines that permit it, or the reason why not. Magrathea"+
 		" compiles the current policy for it.", t.explain)
@@ -1125,4 +1130,29 @@ func (t *tools) getFeatures(ctx context.Context, _ none) (Features, error) {
 			DevicesWith: d.GetDevicesWith(), Deadline: timeText(d.GetDeadlineMs())})
 	}
 	return out, nil
+}
+
+// getTopology is the intended topology (plan 34, level 2).
+func (t *tools) getTopology(ctx context.Context, _ none) (*topology.Map, error) {
+	nodes, err := t.b.Nodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	hosts, err := t.b.Hosts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	groups, err := t.b.Groups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	routes, err := t.b.Routes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	exits, err := t.b.ExitNodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return topology.Build(nodes, hosts, groups, routes, exits), nil
 }

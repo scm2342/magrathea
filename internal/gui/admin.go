@@ -25,7 +25,7 @@ const auditSpan = 24 * time.Hour
 var adminTabs = []tabLink{
 	{Name: "Devices", Path: "/devices"}, {Name: "Users", Path: "/users"}, {Name: "Groups", Path: "/groups"},
 	{Name: "Policy", Path: "/policy"}, {Name: "DNS", Path: "/dns"}, {Name: "Routes", Path: "/routes"},
-	{Name: "Exit nodes", Path: "/exits"}, {Name: "Profiles and tokens", Path: "/profiles"},
+	{Name: "Exit nodes", Path: "/exits"}, {Name: "Topology", Path: "/topology"}, {Name: "Profiles and tokens", Path: "/profiles"},
 	{Name: "Settings", Path: "/settings"},
 	{Name: "Advanced", Path: "/advanced"},
 	{Name: "Certificates", Path: "/certificates"},

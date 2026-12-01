@@ -1,0 +1,40 @@
+{{define "main"}}
+{{template "flash" .}}
+{{with .Page}}
+<h1>Topology</h1>
+<p class="dim">The intended topology (release 0.25): the server nodes (the lighthouses; a relay carries the traffic
+of hosts without a direct path), the groups with their hosts, the gateways with their networks and the exit nodes.
+A host can reach another one only when the policy permits it: ask for the path below. The live paths of this device
+are on the page "This device".</p>
+{{with .Map}}{{range .Warnings}}<p class="warn">{{.}}</p>{{end}}{{end}}
+{{if .SVG}}<div class="topology">{{.SVG}}</div>{{end}}
+
+<h2>The path between two hosts</h2>
+<form method="get" action="{{base}}/topology" class="panel inline">
+  <label>From <input name="from" value="{{.From}}" list="hosts" required></label>
+  <label>To <input name="to" value="{{.To}}" list="hosts" required></label>
+  <label>Protocol <select name="proto"><option{{if eq .Proto "tcp"}} selected{{end}}>tcp</option><option{{if eq .Proto "udp"}} selected{{end}}>udp</option><option{{if eq .Proto "icmp"}} selected{{end}}>icmp</option></select></label>
+  <label>Port <input name="port" value="{{.Port}}" size="6" inputmode="numeric"></label>
+  <button type="submit">Explain</button>
+</form>
+<datalist id="hosts">{{range .Hosts}}<option value="{{.}}">{{end}}</datalist>
+{{if .ExplErr}}<p class="error">{{.ExplErr}}</p>{{end}}
+{{with .Explain}}
+<p class="{{if .Allowed}}ok{{else}}warn{{end}}"><strong>{{if .Allowed}}Permitted{{else}}Not permitted{{end}}</strong>: {{.Reason}} (policy revision {{.Revision}})</p>
+{{if .PolicyLines}}<p>The lines of the policy:</p><pre>{{range .PolicyLines}}{{.Line}}: {{.Text}}
+{{end}}</pre>{{end}}
+{{if .InboundRules}}<p>The Nebula rules of the target:</p><pre>{{range .InboundRules}}{{.}}
+{{end}}</pre>{{end}}
+{{end}}
+
+{{with .Map}}
+<h2>The hosts of the groups</h2>
+{{range .Groups}}<h3 id="group-{{.Name}}">{{.Name}}</h3>
+<p>{{if .Devices}}{{join .Devices ", "}}{{else}}<span class="dim">no devices</span>{{end}}{{if .Nodes}}; server nodes: {{join .Nodes ", "}}{{end}}</p>
+{{end}}
+{{if .Ungrouped}}<h3 id="group-">Without a group</h3><p>{{join .Ungrouped ", "}}</p>{{end}}
+{{if .Gateways}}<h2>Gateways</h2><table class="list"><thead><tr><th>Route</th><th>Gateway</th><th>Networks</th></tr></thead><tbody>
+{{range .Gateways}}<tr><td>{{.Route}}</td><td>{{.Host}}</td><td>{{join .Networks " "}}</td></tr>{{end}}</tbody></table>{{end}}
+{{end}}
+{{end}}
+{{end}}

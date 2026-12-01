@@ -168,6 +168,10 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   dns record add -name <name> -type A|AAAA|CNAME -value <value> [-ttl 300]
                                       <name> is relative to the zone (gitlab → gitlab.<zone>)
   dns record remove <name> [-type T] [-value V]
+  topology                            the server nodes, the groups with their hosts, the gateways and the exit
+                                      nodes (release 0.25)
+  path <from> <to> [tcp|udp/<port>|icmp]
+                                      can the host from reach to, and by which lines of the policy (release 0.25)
   route list                          the routes to site networks and their gateways
   route put -name <name> -cidr <cidr>[,…] [-gateway <device or node>[:<weight>],…] [-routed] [-site-connections]
                                       add or change a route (high; critical with a server node, plan 27);
@@ -223,7 +227,7 @@ func adminCommand() *command {
 			socket := fs.String("socket", "", "agent socket `file` `file` (default "+defaultSocket+"; the key in -dir if this user can read it)")
 			yes := fs.Bool("yes", false, "apply change sets without a question (the review is still shown)")
 			return func() int {
-				if fs.NArg() < 2 {
+				if fs.NArg() < 1 { // a command of one word (admin topology, release 0.25) or more
 					fmt.Fprint(x.stderr, adminUsage)
 					return 2
 				}
@@ -365,6 +369,8 @@ func adminLeaves() []adminLeaf {
 		{path: "dns record list", setup: dnsRecord},
 		{path: "dns record add", setup: dnsRecord, values: map[string][]string{"type": {"A", "AAAA", "CNAME"}}},
 		{path: "dns record remove", setup: dnsRecord, values: map[string][]string{"type": {"A", "AAAA", "CNAME"}}},
+		{path: "topology", setup: adminTopology},
+		{path: "path", setup: adminPath},
 		{path: "route list", setup: route},
 		{path: "route put", setup: route},
 		{path: "route remove", setup: route},

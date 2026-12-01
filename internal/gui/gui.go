@@ -80,6 +80,7 @@ type Backend interface {
 	NewID(prefix string) (string, error)
 	DNSRecords(ctx context.Context) (string, []*apiv1.DNSRecord, error)
 	Routes(ctx context.Context) ([]*apiv1.Route, error)
+	Explain(ctx context.Context, from, to, proto string, port uint32) (*apiv1.ExplainReachabilityResponse, error)
 	ExitNodes(ctx context.Context) (*apiv1.ListExitNodesResponse, error)
 	Profiles(ctx context.Context) ([]*apiv1.Profile, error)
 	// NewJoinToken fills the ID, the hash, the proof key and the expiry of a token, keeps its value on this device,

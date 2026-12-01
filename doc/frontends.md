@@ -100,6 +100,9 @@ It has the views and the actions of the TUI:
   - **Exit nodes**: the exit nodes and the offers of the profiles and groups; "Add an exit node", "Set an offer"
     (mode, exit nodes, kill switch, the local network, priority), and under "Actions" change or remove, as
     `magrathea admin exit` (refer to [Routing](admin/routing.md#exit-nodes)).
+  - **Topology** (release 0.25): a drawing of the server nodes, the groups, the gateways and the exit nodes, the hosts
+    of each group, and the path between two hosts (as `magrathea admin topology` and `admin path`; refer to
+    [Policy](admin/policy.md#the-topology-and-the-path-between-two-hosts-release-025)).
   - **Profiles and tokens**: the profiles; "Add a profile" and, under "Actions", change one (outage budget,
     bootstrap lifetime, mode, groups, key rotation, strict outbound; the fields of the form are all fields, as
     `magrathea admin profile put`). "Make a join token" has the options of `magrathea admin token create`: for a

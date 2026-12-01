@@ -261,7 +261,7 @@ func TestReadTools(t *testing.T) {
 	f := &fake{}
 	cs := connect2(t, f, Options{})
 	want := []string{"debug_compare_with_expected", "debug_get_logs", "debug_get_metrics", "debug_get_network",
-		"debug_get_state", "debug_list_clients", "device_status", "explain_reachability", "get_features", "get_metrics", "get_policy", "get_traces", "list_audit_events", "list_certificate_expiry",
+		"debug_get_state", "debug_list_clients", "device_status", "explain_reachability", "get_features", "get_metrics", "get_policy", "get_topology", "get_traces", "list_audit_events", "list_certificate_expiry",
 		"list_devices", "list_dns_records", "list_exit_nodes", "list_groups", "list_proposals", "list_revisions", "list_routes",
 		"list_server_nodes", "list_settings", "list_users", "preview_policy", "propose_device_approve", "propose_device_groups", "propose_device_rename",
 		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_exit_node", "propose_exit_offer",
@@ -271,6 +271,7 @@ func TestReadTools(t *testing.T) {
 	}
 	for name, parts := range map[string][]string{
 		"whoami":                  {`"login":"alice"`, `"roles":["owner"]`},
+		"get_topology":            {`"server_nodes":`, `"groups":`},
 		"list_routes":             {`"name":"office"`, `"device":"db"`, `"cidrs":["192.168.10.0/24"]`},
 		"list_settings":           {`"layer":"group:remote"`, `"key":"dns.mode"`, `"rule":"locked"`},
 		"list_exit_nodes":         {`"name":"eu-1"`, `"target":"group:remote"`, `"mode":"optional"`},

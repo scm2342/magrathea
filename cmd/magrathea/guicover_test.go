@@ -52,7 +52,8 @@ var (
 		"idp membership reject":  "Advanced: Groups of the IdP, Reject", "group idp": "Groups: The IdP value",
 		"idp rules show": "Advanced: Identity rules", "idp rules set": "Advanced: Identity rules",
 		"idp scim-token": "Advanced: Groups of the IdP, New SCIM token", "idp scim-held": "Advanced: Groups of the IdP (SCIM)",
-		"idp role-device":       "Advanced: A new OIDC device of a user with a role",
+		"idp role-device": "Advanced: A new OIDC device of a user with a role",
+		"topology":        "Topology", "path": "Topology: The path between two hosts",
 		"device confirm-oidc":   "Devices: Confirm the OIDC device",
 		"idp scim-hold approve": "Advanced: Groups of the IdP, Apply them", "idp scim-hold reject": "Advanced: Groups of the IdP, Keep the users active",
 	}

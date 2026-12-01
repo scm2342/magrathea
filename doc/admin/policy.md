@@ -65,3 +65,22 @@ canaries: `magrathea admin policy set -now home.mgpolicy`.
 When a new configuration breaks the connection of a device to the server nodes, the agent goes back to the last
 good configuration (a dead-man check) and reports it. The policy stays; correct it with a new `policy set`, or
 roll the revision back (refer to [Changes and audit](changes.md)).
+
+## The topology and the path between two hosts (release 0.25)
+
+The intended topology shows the server nodes (voters, the leader, the relays), the groups with their hosts, the
+gateways with the networks of their routes, and the exit nodes (plan 34). The roles `owner`, `admin`, `approver` and
+`viewer` can read it.
+
+```sh
+magrathea admin topology                       # the server nodes, the groups with their hosts, gateways, exit nodes
+magrathea admin path laptop nas tcp/5432       # permitted or not, with the lines of the policy (default: icmp)
+```
+
+- The web GUI has the page "Topology": a drawing of the topology (the server makes it as SVG; no script library) with
+  the hosts of each group below it, and the form "The path between two hosts". MCP has the tool `get_topology`, and
+  `explain_reachability` for the path.
+- The path of the policy says whether a packet is permitted, not how it travels. The live path of a tunnel (direct, or
+  through a relay) is on the device: `magrathea status -peers` and "This device" (refer to
+  [Daily use](../user/daily-use.md#the-status-of-your-device)).
+- Tested: the unit tests and the VM test `relay` (`admin topology`, `admin path`, `status -peers`).

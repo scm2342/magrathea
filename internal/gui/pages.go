@@ -135,6 +135,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /review/{id}/file/{name}", s.resultFileDownload)
 	s.adminRoutes(mux)
 	s.debugRoutes(mux)
+	s.topologyRoutes(mux)
 	s.passkeyRoutes(mux)
 	return mux
 }
