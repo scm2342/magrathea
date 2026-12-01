@@ -21,6 +21,12 @@ certificates and the same update notice on the page "This device".
 The device continues to operate when no server node is reachable: the agent renews the certificates when a node
 is reachable again. If the device was offline for a long time, it uses its bootstrap certificate to get a new one.
 
+From release 0.28, a line `Confirm:` (the TUI and the web GUI: the same text; the Android app: the card "Confirm
+this device") means that the network wants you to log in on this device: after a long time without use (the idle
+limit, by default 30 days), or at the latest every 180 days (the confirmation limit). Log in on the device
+(`magrathea login`, or the login of the TUI, the web GUI or the app); the device continues at once, without a new
+join. Before the login, the device gets no new certificate, and its tunnels end when its certificate expires.
+
 ## Your devices
 
 `magrathea admin device list` (after `magrathea login`) shows your devices, also without a role: the state, the

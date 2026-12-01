@@ -164,6 +164,53 @@ A new join is necessary when:
 - all server node endpoints that the device knows changed while it was offline (for example all nodes moved to new
   addresses). Use DNS names in the endpoints, or keep one old endpoint until the devices know the new ones.
 
+## The idle limit and the confirmation limit (release 0.28)
+
+A lost or stolen device that nobody revoked keeps its access while it renews its certificates. Two limits ask a
+person again (ADR-0059):
+
+- **The idle limit:** a device that did not renew for longer than this time.
+- **The confirmation limit:** a device without a confirmation for longer than this time, also when it renews all
+  the time (a device that stays on).
+
+When a limit is reached, the server nodes refuse new certificates for the device; its state stays `active`, and
+its tunnels end when its operational certificate expires (at most about 1.4 days with the default outage budget).
+Then it continues without a new join:
+
+- **A user device** (a device with an owner user): its owner logs in on the device (`magrathea login`, the TUI, the
+  web GUI, or the Android app). The login confirms the device; the agent renews within a minute.
+- **A service device** (a device of a profile, without a user): an admin or an approver confirms it.
+
+```sh
+magrathea admin device idle-defaults                             # show the network defaults
+magrathea admin device idle-defaults -user-devices 30d -confirm-user-devices 180d
+magrathea admin user idle bob -idle 60d                          # longer than the network: high
+magrathea admin profile idle servers -idle 14d -confirm 90d      # a limit for the servers of a profile
+magrathea admin device idle laptop -confirm inherit              # without flags: the values and the effective ones
+magrathea admin device confirm-idle web1                         # an idle service device (medium)
+```
+
+- The defaults: user devices idle 30 days and confirmation 180 days; service devices off (a server must not stop
+  without a person; set a value for a profile when a person can confirm its devices).
+- The layers: the network default, then the user (a user device) or the profile (a service device), then the
+  device. The most specific value applies; `inherit` takes the value of the layer above. A device with an owner user
+  and a profile is a user device.
+- A value is at least 7 days and two operational lifetimes of the device; a confirmation limit is not shorter than
+  the idle limit of the same layer. A longer value than the layer above, or `off` under a duration, is high (the
+  network default: critical), with a warning in the review; a shorter value is low (the network default: medium).
+- The limits start when all server nodes have release 0.28 (the gate): no device is idle at the update.
+- `device list` marks `idle: …`, `confirmation due: …` and a confirmation that is due in 14 days; `-state waiting`
+  includes the idle devices. The device itself shows a warning 14 days before its confirmation is due
+  (`magrathea status`, the TUI, the web GUI, the Android app). The web GUI has the defaults on the page "Advanced"
+  and the forms "Set the limits" and "Confirm the idle device" in the actions; the TUI has the key `c`; MCP has
+  `propose_device_confirm`. The metric `magrathea_device_idle{kind}` counts the refused devices.
+- Not included: the server nodes, the unmanaged devices, and the devices that are not active.
+- The check is on the server node that renews (as the state of the device). A compromised server node can renew an
+  idle device; that helps only an attacker who also has the signing key of the device.
+- Tested: the unit tests (the state machine, the node, the agent) and the VM test `auto-restricted` (the start, the
+  confirmation by a login, a profile limit, `confirm-idle`). The refusal after the idle time is tested in the unit
+  tests of the node only (a VM test can not wait 7 days).
+
 ## Which devices are connected
 
 The state `active` does not say that a device is connected. From release 0.19 (plan 33), each server node reports

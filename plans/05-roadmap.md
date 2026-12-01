@@ -363,6 +363,7 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - The check of a device that was offline during a CA rotation or a change of the server nodes (plan 35 §5).
 - The graph of the live paths: a relayed pair is a curve that bends toward its relay, not two lines on the direct
   lines to the relay (the owner, 2026-12-01).
+- Done (2026-12-02): the limits (plan 35 §7a, ADR-0059 accepted) and the graph fix.
 
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed

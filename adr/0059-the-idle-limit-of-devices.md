@@ -1,6 +1,6 @@
 # ADR-0059: The idle limit and the confirmation limit of devices
 
-- Status: Proposed
+- Status: Accepted (implemented in release 0.28)
 - Date: 2026-12-01
 
 ## Context
@@ -47,7 +47,10 @@ ADR-0002: security first, ease of use very close. ADR-0014: the control is on th
 - An admin must confirm an idle service device of a profile with a limit: the work count and a metric show it.
 - The state gets the values of the layers and the confirmations (a migration and a feature gate, plan 23).
 - A renewal in the background (IDEA-0027) must not count for the idle time.
-- Follow-up: the check of a device that was offline during a CA rotation (plan 35 §5).
+- The node that renews checks the limits, as the state of the device; the entitlements of the voters (ADR-0052) do
+  not depend on the time. A compromised node can renew an idle device; this helps only an attacker who also has the
+  signing key of the device.
+- The check of a device that was offline during a CA rotation (plan 35 §5): it keeps its trust; no fix necessary.
 
 ## Related ideas
 

@@ -56,6 +56,11 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
+- **Next release.** Release 0.28 (on `main`): a device that was not used for a long time (the idle limit, by default
+  30 days), and each user device at the latest every 180 days (the confirmation limit), needs a login of its owner
+  on the device, or for a service device the confirmation of an admin; then it continues without a new join
+  (ADR-0059, [Devices](doc/admin/devices.md#the-idle-limit-and-the-confirmation-limit-release-028)). Also: a clearer
+  graph of the relayed live paths.
 - **Release.** The current release is 0.27.0: the live paths as a graph on the web GUI page "Topology" (with
   filters by host and group), `magrathea admin paths -dot` for Graphviz and the TUI view "Paths"; the device tables
   hide the revoked devices by default (a state filter); a login on a device of another user shows the admin pages

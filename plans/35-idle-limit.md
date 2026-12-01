@@ -102,8 +102,10 @@ is at least as long as the idle limit of the same layer (else the state machine 
     continues. (Until then the app has its bootstrap certificate: it reaches only the server nodes.)
   - OIDC: the login with the IdP counts. The state `lapsed` (ADR-0053) stays separate and has priority.
 - **A service device:** `magrathea admin device confirm-idle <device>` (role admin or approver; risk medium); the web
-  GUI (Devices: "Confirm the idle device"), the TUI, the Android admin functions, and an MCP proposal. The
-  confirmation is good for one renewal in the next 7 days. The agent tries again with its backoff and continues.
+  GUI (Devices: "Confirm the idle device"), the TUI, the Android admin functions, and an MCP proposal. A
+  confirmation starts the idle time and the confirmation time again (a default by the agent, simpler than "one
+  renewal in 7 days": the device renews at once, then the idle time counts from that renewal). The agent tries
+  again with its backoff and continues.
 - **The work count** of the admins includes the idle service devices and the service devices with a confirmation
   due in 14 days. A service device becomes idle without a
   notice to the device; `magrathea_device_idle` in the metrics of the nodes gives the number for an alert.
@@ -157,6 +159,23 @@ overlap of a CA rotation or of a change of the server nodes does not lose its tr
    the login of its owner; a service device that waits for the confirmation; a device that continues after it; a
    device that renews all the time and reaches its confirmation limit); the emulator test (Connect of an idle device
    shows the login).
+
+## 7a. Done (2026-12-02; defaults by the agent)
+
+- Operations 74 `SetNetworkIdle`, 75 `SetIdleLimit` (-1 inherit, 0 off), 76 `ConfirmDevice`; command 49
+  `ConfirmDeviceLogin` (a credential node; at most once an hour per device); state migration 54; the gate `op/74`
+  sets `networks.idle_start_ms`. `statemodel.DeviceIdle` computes the effective limits and the times.
+- The check is in the renew handler of the node, as the check of the state of the device: the entitlements of the
+  voters (ADR-0052) do not depend on the time, so a compromised node can renew an idle device (it helps only an
+  attacker who also has the signing key of the device; ADR-0059).
+- The minimum is checked when the value is set (7 days) and applied when the limit is computed (two operational
+  lifetimes, which depend on the profile).
+- The commands: `admin device idle-defaults` (no `network` noun exists), `admin user|profile|device idle <name>
+  [-idle …] [-confirm …]`, `admin device confirm-idle`. The web GUI: the page Advanced and the actions; the TUI:
+  the key `c` and the badge; Android: the Admin tab and the Home card; MCP: `list_devices` and
+  `propose_device_confirm`; the metric `magrathea_device_idle{kind}`.
+- Tests: the unit tests of the state machine, the node, the agent, the CLI, the TUI and the web GUI; the VM test
+  `auto-restricted` (the refusal itself only in the unit tests: a VM test can not wait the minimum of 7 days).
 
 ## 8. Related
 

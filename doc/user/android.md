@@ -83,6 +83,8 @@ and the fingerprint character by character.
   "Connect" first renews it through the endpoints of the server nodes (at most 15 seconds), from release 0.26.1.
   When no server node answers, the app uses the bootstrap certificate (90 days) until the next renewal. When the
   bootstrap certificate is expired too, the app says so: connect to the internet and try again, or join again.
+- From release 0.28, the card "Confirm this device" on Home asks you to log in (the tab Settings, Account) after a
+  long time without use or at the latest every 180 days (refer to [Daily use](daily-use.md#the-status-of-your-device)).
 
 ## Tested
 

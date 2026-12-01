@@ -1630,7 +1630,7 @@ rows = [
     ["0056", "Live paths: reports off by default", "Accepted"],
     ["0057", "Signer without legacy mode; OIDC roles wait", "Accepted"],
     ["0058", "The credential nodes in the manifest", "Accepted"],
-    ["0059", "The idle limit and the confirmation limit of devices", "Proposed"],
+    ["0059", "The idle limit and the confirmation limit of devices", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
