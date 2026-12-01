@@ -770,6 +770,12 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_ConfirmOidcDevice{ConfirmOidcDevice: v}}
 	case *raftv1.SetPathReports:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetPathReports{SetPathReports: v}}
+	case *raftv1.SetNetworkIdle:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetNetworkIdle{SetNetworkIdle: v}}
+	case *raftv1.SetIdleLimit:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetIdleLimit{SetIdleLimit: v}}
+	case *raftv1.ConfirmDevice:
+		return &raftv1.Operation{Op: &raftv1.Operation_ConfirmDevice{ConfirmDevice: v}}
 	case *raftv1.DecideAccessRequest:
 		return &raftv1.Operation{Op: &raftv1.Operation_DecideAccessRequest{DecideAccessRequest: v}}
 	case *raftv1.EnableDeviceFeature:

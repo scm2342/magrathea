@@ -57,7 +57,8 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 	38: true, 39: true, 40: true, 41: true, 42: true, 43: true, 44: true, 45: true, 46: true, 47: true, 48: true, 49: true,
 	50: true, 51: true, 52: true, 53: true, 54: true, 55: true, 56: true, 57: true, 58: true,
 	59: true, 60: true, 61: true, 62: true, 63: true, 64: true,
-	65: true, 66: true, 67: true, 68: true, 69: true, 70: true, 71: true, 72: true, 73: true}
+	65: true, 66: true, 67: true, 68: true, 69: true, 70: true, 71: true, 72: true, 73: true, 74: true, 75: true,
+	76: true}
 
 // otherFeatures are the features after release 0.6 that are not an operation or a command: parts of the policy
 // language, and new checks of the FSM. A node of an older release has a different result for them; thus they apply
@@ -239,8 +240,16 @@ func recordEnabled(ctx context.Context, a *apply) error {
 		if baseFeatures[f] {
 			continue
 		}
-		if _, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO enabled_features VALUES (?)`, f); err != nil {
+		res, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO enabled_features VALUES (?)`, f)
+		if err != nil {
 			return err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 1 && f == featureIdle {
+			if err := startIdle(ctx, a); err != nil { // release 0.28: the limits start with the gate
+				return err
+			}
 		}
 	}
 	return nil

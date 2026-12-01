@@ -72,6 +72,7 @@ enum CommandType {
   COMMAND_TYPE_RECORD_ACCESS_REQUEST = 46; // release 0.22 (plan 32 §5.2): an access request without a credential
   COMMAND_TYPE_APPLY_SCIM = 47; // release 0.23 (plan 32 §13.1): a change of SCIM (a credential node)
   COMMAND_TYPE_REPORT_PATHS = 48; // release 0.25 (plan 34, ADR-0056): the live paths between the hosts
+  COMMAND_TYPE_CONFIRM_DEVICE_LOGIN = 49; // release 0.28 (plan 35, ADR-0059): a login of the owner confirms the device
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -212,7 +213,42 @@ message Operation {
     ConfirmOidcDevice confirm_oidc_device = 71; // release 0.24 (S-16, ADR-0057): the roles count on the device (high)
     SetPathReports set_path_reports = 72; // release 0.25 (plan 34, ADR-0056): the reports of the devices (high when on)
     SetCredentialNodes set_credential_nodes = 73; // release 0.26 (S-10, ADR-0058): the credential nodes in the manifest (critical)
+    SetNetworkIdle set_network_idle = 74; // release 0.28 (plan 35, ADR-0059): the network defaults of the limits
+    SetIdleLimit set_idle_limit = 75; // release 0.28 (plan 35, ADR-0059): the limits of a user, a profile or a device
+    ConfirmDevice confirm_device = 76; // release 0.28 (plan 35, ADR-0059): an admin confirms a service device
   }
+}
+
+// SetNetworkIdle sets the network defaults of the idle limit and the confirmation limit (plan 35, ADR-0059;
+// questions 238 to 243). 0 is off; else at least 7 days. A longer value or off is critical, a shorter one medium.
+message SetNetworkIdle {
+  int64 idle_user_ms = 1; // the idle limit of the user devices (default 30 days)
+  int64 idle_service_ms = 2; // the idle limit of the service devices (default off)
+  int64 confirm_user_ms = 3; // the confirmation limit of the user devices (default 180 days)
+  int64 confirm_service_ms = 4; // the confirmation limit of the service devices (default off)
+}
+
+// SetIdleLimit sets the limits of a user (usr_), a profile (prf_) or a device (dev_): -1 inherit (the layer above),
+// 0 off, else a duration of at least 7 days. A value that is longer than the layer above, or off under a duration, is
+// high; else low.
+message SetIdleLimit {
+  string subject_id = 1;
+  int64 idle_ms = 2;
+  int64 confirm_ms = 3;
+}
+
+// ConfirmDevice: an admin or an approver confirms a service device (a device without an owner user); the idle time
+// and the confirmation time start again. A user device is confirmed by a login of its owner on it.
+message ConfirmDevice {
+  string device_id = 1;
+}
+
+// ConfirmDeviceLogin (signed by a credential node, plan 35): the owner of the device logged in on it; the idle time
+// and the confirmation time start again.
+message ConfirmDeviceLogin {
+  string device_id = 1;
+  string user_id = 2;
+  int64 time_ms = 3;
 }
 
 // SetOidcRoleDevice sets the limit for a new OIDC device of a user with a role (S-16, question 229, ADR-0057):

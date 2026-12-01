@@ -156,7 +156,8 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 			warnings = append(warnings, "policy "+w)
 		}
 	}
-	risk := max(c.operationsRisk(ops), effectsRisk(eff, len(after.model.Hosts)))
+	risk := max(c.operationsRisk(ops), effectsRisk(eff, len(after.model.Hosts)), c.idleRisk)
+	warnings = append(warnings, c.idleWarnings...)
 	// F18 (question 151): a membership with a source group of the policy (before or after) and a join token for
 	// another user are high.
 	sources, err := sourceGroups(ctx, c.tx, c.net.id)
@@ -306,6 +307,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			r = RiskCritical // S-16: the limit of a new OIDC device of a user with a role (ADR-0057)
 		case *raftv1.Operation_ConfirmOidcDevice:
 			r = RiskHigh // S-16: the roles of the user count on the OIDC device
+		case *raftv1.Operation_SetIdleLimit:
+			r = RiskLow // shorter or inherit; a longer value than the layer above: c.idleRisk (plan 35)
 		case *raftv1.Operation_SetPathReports:
 			r = RiskLow // off, without a history: less data about the users
 			if v.SetPathReports.GetOn() || v.SetPathReports.GetHistoryMs() > 0 {

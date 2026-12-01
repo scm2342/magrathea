@@ -1015,6 +1015,23 @@ var stateMigrations = []Migration{
 		) STRICT, WITHOUT ROWID`,
 		`CREATE INDEX host_paths_seen ON host_paths (seen_ms)`,
 	)},
+	// Release 0.28 (plan 35, ADR-0059): the idle limit and the confirmation limit. The network defaults (0: off), the
+	// values of the users, the profiles and the devices (NULL: inherit, 0: off), the last confirmation of a device,
+	// and the start of the limits (the time when the gate switched on; 0: not yet).
+	{Version: 54, Name: "idle limits", Up: execAll(
+		`ALTER TABLE networks ADD COLUMN idle_user_ms INTEGER NOT NULL DEFAULT 2592000000 CHECK (idle_user_ms >= 0)`,
+		`ALTER TABLE networks ADD COLUMN idle_service_ms INTEGER NOT NULL DEFAULT 0 CHECK (idle_service_ms >= 0)`,
+		`ALTER TABLE networks ADD COLUMN confirm_user_ms INTEGER NOT NULL DEFAULT 15552000000 CHECK (confirm_user_ms >= 0)`,
+		`ALTER TABLE networks ADD COLUMN confirm_service_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirm_service_ms >= 0)`,
+		`ALTER TABLE networks ADD COLUMN idle_start_ms INTEGER NOT NULL DEFAULT 0 CHECK (idle_start_ms >= 0)`,
+		`ALTER TABLE users ADD COLUMN idle_ms INTEGER CHECK (idle_ms >= 0)`,
+		`ALTER TABLE users ADD COLUMN confirm_ms INTEGER CHECK (confirm_ms >= 0)`,
+		`ALTER TABLE profiles ADD COLUMN idle_ms INTEGER CHECK (idle_ms >= 0)`,
+		`ALTER TABLE profiles ADD COLUMN confirm_ms INTEGER CHECK (confirm_ms >= 0)`,
+		`ALTER TABLE devices ADD COLUMN idle_ms INTEGER CHECK (idle_ms >= 0)`,
+		`ALTER TABLE devices ADD COLUMN confirm_ms INTEGER CHECK (confirm_ms >= 0)`,
+		`ALTER TABLE devices ADD COLUMN confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0)`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

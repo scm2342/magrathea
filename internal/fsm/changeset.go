@@ -36,6 +36,9 @@ type changeSet struct {
 	policyChanged bool // SetPolicy was applied: check the policy after all operations
 	manifestOps   int  // operations that change the cluster manifest (at most one, plans/23)
 	signing       bool // the manifest waits for the signatures of the voters (settle: state "approved")
+	// The limits of release 0.28 (plan 35): the risk of a longer value than the layer above, and its warnings.
+	idleRisk     Risk
+	idleWarnings []string
 }
 
 // applyChangeSet applies an approved change set as one revision (plans/11, plans/16). Version 1 checks:

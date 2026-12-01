@@ -198,7 +198,7 @@ CREATE TABLE devices (
 			ip4              TEXT NOT NULL,
 			ip6              TEXT NOT NULL,
 			created_ms       INTEGER NOT NULL, suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1)), restricted_until_ms INTEGER, state_since_ms INTEGER NOT NULL DEFAULT 0, debug_until_ms INTEGER NOT NULL DEFAULT 0, debug_scopes TEXT NOT NULL DEFAULT '', debug_mcp INTEGER NOT NULL DEFAULT 0 CHECK (debug_mcp IN (0, 1)), debug_time_ms INTEGER NOT NULL DEFAULT 0, lapsed_with_owner INTEGER NOT NULL DEFAULT 0
-			CHECK (lapsed_with_owner IN (0, 1)), oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1)),
+			CHECK (lapsed_with_owner IN (0, 1)), oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1)), idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0), confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0),
 			CHECK (owner_user_id IS NOT NULL OR owner_profile_id IS NOT NULL)
 		) STRICT;
 
@@ -531,7 +531,7 @@ CREATE TABLE networks (
 			CHECK (restricted_ms BETWEEN 3600000 AND 7776000000), pending_expiry_ms INTEGER NOT NULL DEFAULT 2592000000
 			CHECK (pending_expiry_ms >= 86400000), restricted_for_users INTEGER NOT NULL DEFAULT 0
 			CHECK (restricted_for_users IN (0, 1)), device_expiry_step_ms INTEGER NOT NULL DEFAULT 0, debug_allowed INTEGER NOT NULL DEFAULT 1 CHECK (debug_allowed IN (0, 1)), presence INTEGER NOT NULL DEFAULT 1 CHECK (presence IN (0, 1)), identity_rules TEXT NOT NULL DEFAULT '', request_access INTEGER NOT NULL DEFAULT 0 CHECK (request_access IN (0, 1)), oidc_role_device TEXT NOT NULL DEFAULT 'role-waits'
-			CHECK (oidc_role_device IN ('role-waits', 'device-waits', 'none')), path_reports INTEGER NOT NULL DEFAULT 0 CHECK (path_reports IN (0, 1)), path_history_ms INTEGER NOT NULL DEFAULT 0 CHECK (path_history_ms >= 0)) STRICT;
+			CHECK (oidc_role_device IN ('role-waits', 'device-waits', 'none')), path_reports INTEGER NOT NULL DEFAULT 0 CHECK (path_reports IN (0, 1)), path_history_ms INTEGER NOT NULL DEFAULT 0 CHECK (path_history_ms >= 0), idle_user_ms INTEGER NOT NULL DEFAULT 2592000000 CHECK (idle_user_ms >= 0), idle_service_ms INTEGER NOT NULL DEFAULT 0 CHECK (idle_service_ms >= 0), confirm_user_ms INTEGER NOT NULL DEFAULT 15552000000 CHECK (confirm_user_ms >= 0), confirm_service_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirm_service_ms >= 0), idle_start_ms INTEGER NOT NULL DEFAULT 0 CHECK (idle_start_ms >= 0)) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (
@@ -648,7 +648,7 @@ CREATE TABLE profiles (
 			enroll_without_quorum    INTEGER NOT NULL CHECK (enroll_without_quorum IN (0, 1)),
 			created_ms               INTEGER NOT NULL,
 			deleted_ms               INTEGER
-		, debug_permitted INTEGER NOT NULL DEFAULT 0 CHECK (debug_permitted IN (0, 1))) STRICT;
+		, debug_permitted INTEGER NOT NULL DEFAULT 0 CHECK (debug_permitted IN (0, 1)), idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0)) STRICT;
 
 -- index profiles_name
 CREATE UNIQUE INDEX profiles_name ON profiles (network_id, name) WHERE deleted_ms IS NULL;
@@ -878,7 +878,7 @@ CREATE TABLE users (
 			email        TEXT,
 			kind         TEXT NOT NULL CHECK (kind IN ('local', 'oidc')),
 			state        TEXT NOT NULL CHECK (state IN ('invited', 'active', 'disabled')),
-			created_ms   INTEGER NOT NULL, deleted_ms INTEGER, removed_login TEXT, idp_id TEXT REFERENCES idps (id), idp_key TEXT, sessions_after_ms INTEGER NOT NULL DEFAULT 0,
+			created_ms   INTEGER NOT NULL, deleted_ms INTEGER, removed_login TEXT, idp_id TEXT REFERENCES idps (id), idp_key TEXT, sessions_after_ms INTEGER NOT NULL DEFAULT 0, idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0),
 			UNIQUE (network_id, login)
 		) STRICT;
 

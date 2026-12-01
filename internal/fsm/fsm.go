@@ -147,6 +147,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_RECORD_LOGOUT:         {1: applyRecordLogout},
 	raftv1.CommandType_COMMAND_TYPE_RECORD_ACCESS_REQUEST: {1: applyRecordAccessRequest},
 	raftv1.CommandType_COMMAND_TYPE_APPLY_SCIM:            {1: applyApplyScim},
+	raftv1.CommandType_COMMAND_TYPE_CONFIRM_DEVICE_LOGIN:  {1: applyConfirmDeviceLogin},
 }
 
 // AppliedIndex returns the index and term of the last applied entry.

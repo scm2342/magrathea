@@ -260,6 +260,12 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetRoot{SetRoot: v}}
 		case *raftv1.SetCredentialNodes:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetCredentialNodes{SetCredentialNodes: v}}
+		case *raftv1.SetNetworkIdle:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetNetworkIdle{SetNetworkIdle: v}}
+		case *raftv1.SetIdleLimit:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetIdleLimit{SetIdleLimit: v}}
+		case *raftv1.ConfirmDevice:
+			op = &raftv1.Operation{Op: &raftv1.Operation_ConfirmDevice{ConfirmDevice: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

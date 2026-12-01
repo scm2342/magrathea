@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
+	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 )
@@ -151,6 +152,33 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 		return c.edgeInverse(ctx, o.SetEdgeAttachment)
 	case *raftv1.Operation_SetScimToken:
 		return c.scimTokenInverse(ctx, o.SetScimToken)
+	case *raftv1.Operation_SetNetworkIdle: // release 0.28 (plan 35)
+		old := &raftv1.SetNetworkIdle{}
+		if err := q.QueryRowContext(ctx, `SELECT idle_user_ms, idle_service_ms, confirm_user_ms, confirm_service_ms
+			FROM networks WHERE id = ?`, c.net.id).Scan(&old.IdleUserMs, &old.IdleServiceMs, &old.ConfirmUserMs,
+			&old.ConfirmServiceMs); err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetNetworkIdle{SetNetworkIdle: old}})
+	case *raftv1.Operation_SetIdleLimit:
+		id := o.SetIdleLimit.GetSubjectId()
+		table := map[string]string{"usr_": "users", "prf_": "profiles", "dev_": "devices"}[strings.SplitN(id, "_", 2)[0]+"_"]
+		if table == "" {
+			return nil, false, nil // the operation rejects it
+		}
+		var idle, confirm sql.NullInt64
+		if err := q.QueryRowContext(ctx, `SELECT idle_ms, confirm_ms FROM `+table+` WHERE id = ?`, id).Scan(&idle,
+			&confirm); err != nil {
+			return nil, false, nil // no such subject: the operation rejects it
+		}
+		v := func(n sql.NullInt64) int64 {
+			if !n.Valid {
+				return -1
+			}
+			return n.Int64
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetIdleLimit{SetIdleLimit: &raftv1.SetIdleLimit{SubjectId: id,
+			IdleMs: v(idle), ConfirmMs: v(confirm)}}})
 	case *raftv1.Operation_SetPathReports:
 		on, history, err := PathSettings(ctx, q, c.net.id)
 		if err != nil || (on && !o.SetPathReports.GetOn()) {
