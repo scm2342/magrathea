@@ -1486,6 +1486,8 @@ rows = [
     ["0053", "Liveness of OIDC users, soft lapse", "Accepted"],
     ["0054", "The edge: least access, pull relay", "Accepted"],
     ["0055", "Identity rules with CEL", "Accepted"],
+    ["0056", "Live paths: reports off by default", "Proposed"],
+    ["0057", "Signer without legacy mode; OIDC roles wait", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1509,7 +1511,7 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Ideas",
     "22 ideas in ideas/ (ADR-0031)",
     "!Phases 5 and 6, security fixes (plans 28–30)",
-    "All answered (124–129, 131–218); ADR-0043 to 0055. Phase 7 design (180–205, plan 32); 0.19 presence (206); 0.20 hardening (207); 0.21 OIDC (208–213: CEL, without quorum, the IdP secrets, the guard, the scope); 0.23 SCIM (214–218: pre-created users, externalId, groups as candidates, Android later). 0.15 ✓: migration of plain Nebula (166–173, plan 31). "
+    "All answered (124–129, 131–218); ADR-0043 to 0055. Phase 7 design (180–205, plan 32); 0.19 presence (206); 0.20 hardening (207); 0.21 OIDC (208–213: CEL, without quorum, the IdP secrets, the guard, the scope); 0.23 SCIM (214–218: pre-created users, externalId, groups as candidates, Android later); 0.25 topology (222–225); security assessments 2026-12-01 (226–233: 0.23.1, 0.24, ADR-0057). 0.15 ✓: migration of plain Nebula (166–173, plan 31). "
     "0.16 ✓: device features (174), a token address in a lease (175), the GUI admin functions. "
     "0.17 ✓: Android admin (134), auto-restricted (136, 145), the debug mode (135, 143, 144, 146), the removal of a user (176).",
 ], size=15)
@@ -1557,7 +1559,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Phase 5 exit test: Android phones in the scenarios of the Linux clients (0.10).",
     "Phase 6 exit test: an admin does all tasks without the CLI (0.17).",
     "Security review 2026-11-29 (177): 0.17.1, 0.17.2 (login timing, API limits); 0.18 (178, 179, ADR-0052): the signer only with entitlements that the voters signed; a numbered issue log.",
-    "0.19: which devices are connected (plan 33); 0.20: hardening (question 207). Phase 7 (plan 32): 0.21 OIDC (IdPs, login, enrollment, identity rules in CEL, liveness; VM test with Keycloak); 0.22 the edge (discovery by domain, access requests, OIDC through the edge, back-channel logout, ACME; VM test with Pebble); 0.23 SCIM (users, groups as candidates, mass brake; Helm HTTPRoute); 0.24 MCP over HTTP. Android App Links and passkeys: IDEA-0022.",
+    "0.19: which devices are connected (plan 33); 0.20: hardening (question 207). Phase 7 (plan 32): 0.21 OIDC (IdPs, login, enrollment, identity rules in CEL, liveness; VM test with Keycloak); 0.22 the edge (discovery by domain, access requests, OIDC through the edge, back-channel logout, ACME; VM test with Pebble); 0.23 SCIM (users, groups as candidates, mass brake; Helm HTTPRoute). 0.23.1 and 0.24: the fixes of two security assessments (plan 30, ADR-0057). Next: 0.25 the topology view (plan 34), then Phase 8.",
     "!Limits now",
     "No trace context from the agents; 5 nodes and upgrade tests later",
     "Linux and Android (client and admin functions); CLI, TUI, web GUI and MCP",
