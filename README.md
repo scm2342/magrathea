@@ -56,7 +56,7 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Next release.** Release 0.26 (the branch `design-0.26`) has new designs of the frontends: the web GUI with a
+- **Next release.** Release 0.26 (on `main`) has new designs of the frontends: the web GUI with a
   grouped navigation, a header with the waiting work and a dashboard; the TUI with a header bar, counters, one table
   style and a review in sections; the Android app with a Material 3 theme and the tabs Home, Network, Admin and
   Settings (refer to `designs/` on the branch `design-proposals` for the options).
