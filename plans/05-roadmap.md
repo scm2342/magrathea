@@ -325,18 +325,19 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   Topology as SVG of the server, `admin topology`, `admin path`, MCP `get_topology`) and level 3 (the live paths of
   the nodes and, with the setting, of the devices; `admin paths`, MCP `get_paths`; ADR-0056 accepted).
 
-## Releases 0.25.1 and 0.25.2 – Security fixes (patch releases on the branch `release-0.25`)
+## Release 0.25.1 – Security fixes (a patch release on the branch `release-0.25`)
 - 0.25.1: the security review of the live paths (known hosts, a limit of the rows, the switch of the reports in the
   configuration of the devices; the gate `check/fixes-0.25.1`).
-- 0.25.2: the backlog of plan 30 (S-10, S-12, S-13, S-19 to S-21; ADR-0058: the credential nodes in the manifest, the
+
+## Release 0.26 – The backlog of plan 30 and new designs of the frontends (before Phase 8)
+- The planned patch release 0.25.2 is not released; its content is in 0.26 (the owner, 2026-12-01).
+- Security: the backlog of plan 30 (S-10, S-12, S-13, S-19 to S-21; ADR-0058: the credential nodes in the manifest, the
   gate `op/73`), and two bug reports of 2026-12-01: a change set on a device of another owner fails at the review
   with the reason; the upgrade test is from v0.25.1, and its rotation is a step of the release.
-
-## Release 0.26 – New designs of the frontends (before Phase 8)
-- The design proposals of 2026-12-01 (the branch `design-proposals`, `designs/index.html`): three options for the web
-  GUI, the TUI and the Android app. The recommended options are implemented: the web GUI
-  option B on the visual system of option A, the TUI option A, the Android option B on the theme of option A. The
-  owner accepted the recommended options (2026-12-01); the branch is merged into `main`.
+- Designs: the design proposals of 2026-12-01 (the branch `design-proposals`, `designs/index.html`): three options
+  for the web GUI, the TUI and the Android app. The recommended options are implemented: the web GUI option B on the
+  visual system of option A, the TUI option A, the Android option B on the theme of option A. The owner accepted
+  them (2026-12-01); the branch `design-0.26` is merged into `main`.
 
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed

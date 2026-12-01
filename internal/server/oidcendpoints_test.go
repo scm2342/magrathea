@@ -12,7 +12,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 )
 
-// TestOidcEndpointsHTTPS (S-20, release 0.25.2): each endpoint of the discovery document must be HTTPS; plain HTTP
+// TestOidcEndpointsHTTPS (S-20, release 0.26): each endpoint of the discovery document must be HTTPS; plain HTTP
 // only for an IdP with insecure_http.
 func TestOidcEndpointsHTTPS(t *testing.T) {
 	var token string

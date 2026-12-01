@@ -1024,7 +1024,7 @@ func credentialRolesGate(ctx context.Context, a *apply) (bool, error) {
 	return gateOpen(ctx, a, featureOp(73))
 }
 
-// setCredentialNodes sets the credential nodes in the state and in the manifest (S-10, release 0.25.2, ADR-0058):
+// setCredentialNodes sets the credential nodes in the state and in the manifest (S-10, release 0.26, ADR-0058):
 // the voters (or the offline root) sign which nodes are credential nodes, and the edge trusts only these. The list
 // is complete: a node that is not in it loses the setting (its share goes, and the credential key is due for a new
 // key); a new one needs a share key.

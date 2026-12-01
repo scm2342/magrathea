@@ -22,13 +22,13 @@ ADR-0002: security first. ADR-0052 and ADR-0057: a decision about the trust of a
 - The cluster manifest has the credential nodes: `ManifestNode.credential`, and `Manifest.credential_roles` (the
   manifest has the marks). The voters sign it (or the offline root), as each manifest.
 - The edge accepts the bundle, the poll and the answer only of a node with the mark, when the current manifest has
-  `credential_roles`. A manifest without it (from before release 0.25.2) keeps the old rule: each node.
+  `credential_roles`. A manifest without it (from before release 0.26) keeps the old rule: each node.
 - The new operation 73 `SetCredentialNodes` (critical) has the complete list of the credential nodes and the next
   manifest. The first one turns `credential_roles` on; after it, it replaces `SetNodeCredentials` (operation 20),
   which the state machine refuses. `magrathea admin node credentials` makes the right operation; with an offline
   root, it needs the root key.
 - `magrathea admin node credential-roles` (and the web GUI: Advanced, Cluster) writes the credential nodes of the
-  state into the manifest: one time, after the update of all nodes to release 0.25.2. `admin node list` and all
+  state into the manifest: one time, after the update of all nodes to release 0.26. `admin node list` and all
   frontends warn until then. A new network has the marks from the start.
 - The state machine keeps the marks equal to the state: a new voter (a credential node by default) has the mark in
   the manifest of `AddNode`; a restore (ADR-0046) marks only the new node. A rotation of a CA or of keys can not

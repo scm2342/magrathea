@@ -424,7 +424,7 @@ func TestHSTS(t *testing.T) {
 	}
 }
 
-// TestCredentialNodesOnly (S-10, release 0.25.2, ADR-0058): when the manifest has the credential nodes, the edge
+// TestCredentialNodesOnly (S-10, release 0.26, ADR-0058): when the manifest has the credential nodes, the edge
 // accepts the bundle, the poll and the answer only of a credential node; a manifest without them accepts each node.
 func TestCredentialNodesOnly(t *testing.T) {
 	for _, roles := range []bool{false, true} {

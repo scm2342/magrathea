@@ -6,7 +6,7 @@ is applied, it becomes a **revision**; the revisions form a hash chain. The desi
 
 A change set and an approval need an active device of the author: the state machine accepts only the signature of
 such a device. A login on a device of another user, of a profile or of a server node can only read. From release
-0.25.2, the node refuses the review on such a device at once ("this device belongs to …"); make the change on a
+0.26, the node refuses the review on such a device at once ("this device belongs to …"); make the change on a
 device of your own (for example your laptop or the Android app).
 
 ## The review

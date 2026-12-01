@@ -151,7 +151,7 @@ func chownTree(dir, name string) error {
 	if err != nil {
 		return err
 	}
-	// Inside an os.Root (S-21, release 0.25.2): root changes the owner, and the owner of the tree before can swap a
+	// Inside an os.Root (S-21, release 0.26): root changes the owner, and the owner of the tree before can swap a
 	// directory for a symbolic link during the walk; the root keeps each path inside dir.
 	r, err := os.OpenRoot(dir)
 	if err != nil {

@@ -100,7 +100,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 		in := bufio.NewReader(stdin)
 		text := fs.Arg(0)
 		if *joinFD <= 2 && fs.NArg() == 0 {
-			// S-19 (release 0.25.2): the join text from stdin, not as an argument that other users of the host see in
+			// S-19 (release 0.26): the join text from stdin, not as an argument that other users of the host see in
 			// the list of the processes. The first line; the confirmation reads the next line.
 			if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
 				fmt.Fprint(stderr, "Join text (MGJ1 text, join link, join file or domain): ")

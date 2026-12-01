@@ -240,7 +240,7 @@ func TestScimActiveValue(t *testing.T) {
 	}
 }
 
-// TestScimPaging (S-13, release 0.25.2): SQL counts and pages the lists; startIndex and count; the members only for
+// TestScimPaging (S-13, release 0.26): SQL counts and pages the lists; startIndex and count; the members only for
 // the groups of the page.
 func TestScimPaging(t *testing.T) {
 	e := newScimEnv(t)

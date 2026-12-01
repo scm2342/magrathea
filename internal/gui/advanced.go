@@ -406,7 +406,7 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 		s.manifestChange(w, r, "The requirement of the entitlements in the signers: "+onOff(on),
 			"Off: one compromised server node can mint a certificate for each device, address and group (critical).",
 			func(ctx context.Context) (proto.Message, error) { return s.b.SetEntitlementsOp(ctx, on, nil) })
-	case "credential-roles": // S-10, release 0.25.2, ADR-0058
+	case "credential-roles": // S-10, release 0.26, ADR-0058
 		nodes, err := s.nodes(r)
 		if err != nil {
 			redirect(w, r, back, err.Error())

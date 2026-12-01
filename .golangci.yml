@@ -3,7 +3,7 @@
 version: "2"
 linters:
   default: standard
-  # gosec (S-21, release 0.25.2): only the rules without noise in this code. The full set found 417 points on
+  # gosec (S-21, release 0.26): only the rules without noise in this code. The full set found 417 points on
   # 2026-12-01, nearly all of them false (G104 and G115; G402 for the pinned TLS; G202 for table names of the code).
   enable:
     - gosec

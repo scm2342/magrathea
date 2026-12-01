@@ -7,7 +7,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.io.InputStream
 
-/** The largest join file: the same limit as the CLI (S-12, release 0.25.2). */
+/** The largest join file: the same limit as the CLI (S-12, release 0.26). */
 const val MAX_JOIN_FILE = 64 * 1024
 
 /** Reads a join file on the IO dispatcher, not on the UI thread: at most MAX_JOIN_FILE bytes (S-12). */

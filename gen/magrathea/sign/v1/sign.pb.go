@@ -507,7 +507,7 @@ type Manifest struct {
 	// The signers issue only with an entitlement that a majority of the voters signed (ADR-0052, question 179). In
 	// the signed manifest: the signer trusts only it, not its server process.
 	EntitlementsRequired bool `protobuf:"varint,10,opt,name=entitlements_required,json=entitlementsRequired,proto3" json:"entitlements_required,omitempty"`
-	// The field credential of the nodes is set (S-10, release 0.25.2, ADR-0058): the edge accepts the relay requests
+	// The field credential of the nodes is set (S-10, release 0.26, ADR-0058): the edge accepts the relay requests
 	// only of the credential nodes. Without it (a manifest from before), the edge accepts each node of the manifest.
 	CredentialRoles bool `protobuf:"varint,11,opt,name=credential_roles,json=credentialRoles,proto3" json:"credential_roles,omitempty"`
 	unknownFields   protoimpl.UnknownFields

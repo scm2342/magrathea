@@ -55,7 +55,7 @@ func TestPins(t *testing.T) {
 	}
 }
 
-// TestPinResumedSession (S-21, release 0.25.2): the pin is also checked for a resumed TLS session. With
+// TestPinResumedSession (S-21, release 0.26): the pin is also checked for a resumed TLS session. With
 // VerifyPeerCertificate, a client with a session cache resumed without the check.
 func TestPinResumedSession(t *testing.T) {
 	_, key, _ := ed25519.GenerateKey(rand.Reader)

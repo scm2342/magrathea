@@ -357,7 +357,7 @@ func (c *Client) SetNodeCredentials(ctx context.Context, name string, on bool, r
 }
 
 // CredentialRolesOp makes the operation that writes the credential nodes of the state into the manifest (S-10,
-// release 0.25.2, ADR-0058): after it, the edge accepts only these nodes. One time after the update of all nodes.
+// release 0.26, ADR-0058): after it, the edge accepts only these nodes. One time after the update of all nodes.
 func (c *Client) CredentialRolesOp(ctx context.Context, root sign.Signer) (proto.Message, []string, error) {
 	nodes, err := c.Nodes(ctx)
 	if err != nil {

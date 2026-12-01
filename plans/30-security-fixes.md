@@ -431,14 +431,14 @@ A new ADR (it changes what the voters authorize, ADR-0052): ADR-0057. The checks
 
 - [x] S-10 (finding 5, the rest): the role "credential node" in the manifest that the voters sign; the edge accepts
   the bundle, the poll and the answer only from these nodes.
-  Done (release 0.25.2, ADR-0058): `ManifestNode.credential` and `Manifest.credential_roles`; operation 73
+  Done (release 0.26, ADR-0058): `ManifestNode.credential` and `Manifest.credential_roles`; operation 73
   `SetCredentialNodes` (the first one turns the marks on; after it, `SetNodeCredentials` is refused); `admin node
   credential-roles` one time after the update; the gate is `op/73`; a new network has the marks.
 - S-11 (finding 6): moved to release 0.23.1 (question 228; refer to the second assessment).
 - [x] S-12 (finding 7, low): the Android app reads a join file of at most 64 KiB, not on the UI thread.
-  Done (release 0.25.2): `readJoinFile` on the IO dispatcher, for "open with" and the file picker.
+  Done (release 0.26): `readJoinFile` on the IO dispatcher, for "open with" and the file picker.
 - [x] S-13 (finding 11, low): SCIM counts and pages in SQL, and reads the members only for the page.
-  Done (release 0.25.2): `count(*)`, `LIMIT` and `OFFSET`; the members only for the groups of the page and only
+  Done (release 0.26): `count(*)`, `LIMIT` and `OFFSET`; the members only for the groups of the page and only
   without `excludedAttributes=members`.
 - The process points of the assessment (an independent build of the release, a signed image of the edge, a public
   channel for security reports, an independent review before production) stay with the user; the README keeps the
@@ -517,14 +517,14 @@ points of M-7 (with the user), the pinned vulnerability database of L-6 (accepte
 
 - [x] S-19 (L-4, low): `magrathea join` reads the join text from stdin when no argument is given; `-yes` without
   `-fingerprint` gives a warning.
-  Done (release 0.25.2): one line of at most 64 KiB; `magrathea up -` too; `up` gives the text to the join through
+  Done (release 0.26): one line of at most 64 KiB; `magrathea up -` too; `up` gives the text to the join through
   a pipe (`-join-fd 3`), not as an argument.
 - [x] S-20 (L-5, low): the endpoints of the discovery document of an IdP must be HTTPS; an option to refuse internal
   addresses.
-  Done (release 0.25.2): `jwks_uri` and each `*_endpoint` (plain HTTP only with `insecure_http`);
+  Done (release 0.26): `jwks_uri` and each `*_endpoint` (plain HTTP only with `insecure_http`);
   `server run -oidc-public-only` (NixOS: `services.magrathea.server.oidcPublicOnly`; off by default).
 - [x] S-21 (L-6, low): run `gosec` one time; add it to the lint set if the noise is small.
-  Done (release 0.25.2): 417 points, nearly all false (G104, G115, G402 of the pinned TLS, G202 of the table names).
+  Done (release 0.26): 417 points, nearly all false (G104, G115, G402 of the pinned TLS, G202 of the table names).
   Fixed: `chownTree` of `magrathea signer -owner` in an `os.Root` (G122: root could change the owner of a file
   outside the directory when the signer user swaps a directory for a link); `-uses` of `token create` and the
   numbers of the web GUI without a wrap to 32 bits (G115: `-uses 4294967296` was 0, no limit); the pins of the TLS

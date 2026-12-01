@@ -149,7 +149,7 @@ magrathea admin idp remove corp          # only without users
 - `-insecure-http` permits an issuer over plain HTTP: only for tests. An attacker on the path can then log in as each
   linked user; the review warns.
 - Each endpoint of the discovery document of the IdP must be HTTPS (plain HTTP only with `-insecure-http`); else the
-  login fails with "the IdP is not available", and the log of the node tells the endpoint (release 0.25.2).
+  login fails with "the IdP is not available", and the log of the node tells the endpoint (release 0.26).
 - `magrathea server run -oidc-public-only` (NixOS: `services.magrathea.server.oidcPublicOnly`): the node connects to
   an IdP only at a public address, not to the loopback, a private, link-local or shared address (100.64.0.0/10),
   and not through a proxy. Use it when the IdP is on the internet: a changed discovery document can then not send

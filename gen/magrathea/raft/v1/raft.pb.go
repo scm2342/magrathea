@@ -1852,7 +1852,7 @@ type Operation_SetPathReports struct {
 }
 
 type Operation_SetCredentialNodes struct {
-	SetCredentialNodes *SetCredentialNodes `protobuf:"bytes,73,opt,name=set_credential_nodes,json=setCredentialNodes,proto3,oneof"` // release 0.25.2 (S-10, ADR-0058): the credential nodes in the manifest (critical)
+	SetCredentialNodes *SetCredentialNodes `protobuf:"bytes,73,opt,name=set_credential_nodes,json=setCredentialNodes,proto3,oneof"` // release 0.26 (S-10, ADR-0058): the credential nodes in the manifest (critical)
 }
 
 func (*Operation_CreateUser) isOperation_Op() {}
@@ -3457,7 +3457,7 @@ func (x *SetNodeCredentials) GetCredentials() bool {
 	return false
 }
 
-// The credential nodes of the network in the cluster manifest (S-10, release 0.25.2, ADR-0058): node_ids are all
+// The credential nodes of the network in the cluster manifest (S-10, release 0.26, ADR-0058): node_ids are all
 // credential nodes after the operation; the manifest is the current one with credential_roles and the field
 // credential of each node. The first one turns credential_roles on; after it, it replaces SetNodeCredentials.
 type SetCredentialNodes struct {

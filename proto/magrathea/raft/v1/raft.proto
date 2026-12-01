@@ -211,7 +211,7 @@ message Operation {
     SetOidcRoleDevice set_oidc_role_device = 70; // release 0.24 (S-16, ADR-0057): oidc.role_device (critical)
     ConfirmOidcDevice confirm_oidc_device = 71; // release 0.24 (S-16, ADR-0057): the roles count on the device (high)
     SetPathReports set_path_reports = 72; // release 0.25 (plan 34, ADR-0056): the reports of the devices (high when on)
-    SetCredentialNodes set_credential_nodes = 73; // release 0.25.2 (S-10, ADR-0058): the credential nodes in the manifest (critical)
+    SetCredentialNodes set_credential_nodes = 73; // release 0.26 (S-10, ADR-0058): the credential nodes in the manifest (critical)
   }
 }
 
@@ -382,7 +382,7 @@ message SetNodeCredentials {
   bool credentials = 2;
 }
 
-// The credential nodes of the network in the cluster manifest (S-10, release 0.25.2, ADR-0058): node_ids are all
+// The credential nodes of the network in the cluster manifest (S-10, release 0.26, ADR-0058): node_ids are all
 // credential nodes after the operation; the manifest is the current one with credential_roles and the field
 // credential of each node. The first one turns credential_roles on; after it, it replaces SetNodeCredentials.
 message SetCredentialNodes {

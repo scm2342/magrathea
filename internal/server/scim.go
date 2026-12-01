@@ -270,7 +270,7 @@ const (
 	scimUserFrom = ` FROM scim_users s JOIN users u ON u.id = s.user_id WHERE s.idp_id = ? AND u.deleted_ms IS NULL`
 )
 
-// scimPage is the SQL of a page of a list (S-13, release 0.25.2): start is 1-based; count 0 is an empty page.
+// scimPage is the SQL of a page of a list (S-13, release 0.26): start is 1-based; count 0 is an empty page.
 func scimPage(start, count int) string {
 	return fmt.Sprintf(` LIMIT %d OFFSET %d`, count, start-1)
 }

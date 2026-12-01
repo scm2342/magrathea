@@ -80,7 +80,7 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       a credential node checks logins (critical; off: a new credential key)
   node credential-roles [-root-key <file> | -root-detached]
                                       write the credential nodes into the manifest: the edge then accepts only
-                                      them (release 0.25.2, ADR-0058; critical; one time after the update)
+                                      them (release 0.26, ADR-0058; critical; one time after the update)
   node settings [-management manual|automatic] [-target 3|5] [-max-staleness budget|off|<duration>] [-otlp <url>|off]
                                       the voter management, max_replica_staleness, the OTLP export (high)
   node recommendation [-root-key <file> | -root-detached] apply
@@ -1440,7 +1440,7 @@ func adminNodeCredentials(noun, verb string) func(fs *flag.FlagSet, st *clientCt
 	}
 }
 
-// adminNodeCredentialRoles is admin node credential-roles [-root-key <file>] (S-10, release 0.25.2, ADR-0058).
+// adminNodeCredentialRoles is admin node credential-roles [-root-key <file>] (S-10, release 0.26, ADR-0058).
 func adminNodeCredentialRoles(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		rf := addRootFlags(fs)

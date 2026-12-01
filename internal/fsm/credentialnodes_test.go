@@ -7,7 +7,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 )
 
-// TestCredentialNodes (S-10, release 0.25.2, ADR-0058): SetCredentialNodes writes the credential nodes into the
+// TestCredentialNodes (S-10, release 0.26, ADR-0058): SetCredentialNodes writes the credential nodes into the
 // manifest, behind its gate; another manifest operation can not turn credential_roles on; after it, a new voter is a
 // credential node in the manifest, SetNodeCredentials is refused, and the list changes the state.
 func TestCredentialNodes(t *testing.T) {

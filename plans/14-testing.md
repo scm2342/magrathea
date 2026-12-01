@@ -183,7 +183,7 @@ file is removed. `q` stops the TUI. Go tests: the models of `internal/tui` with 
   release (a specialisation that replaces the module and the package, as `nixos-rebuild switch`). The order of
   plan 23: the server node first. Then the old agent of `web` renews with the new node, and a change of the old CLI
   reaches it. Then the devices switch: the new agent continues with the state of v0.25.1, and a policy change of
-  the new CLI reaches `web`. Then the steps of the new release on the old network (0.25.2: `admin node
+  the new CLI reaches `web`. Then the steps of the new release on the old network (0.26: `admin node
   credential-roles`, ADR-0058). Thus the test covers the data formats (`internal/store`, `proto/`, the FSM) and the
   feature gate between two releases.
 - The flake input is the tag on the remote of the project (`git+ssh://…?ref=refs/tags/v0.25.1`); the `narHash` of
