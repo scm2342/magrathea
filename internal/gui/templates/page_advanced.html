@@ -10,8 +10,8 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
 {{range .Warnings}}<p class="warn">{{.}}</p>{{end}}
 
 <h2>Server nodes</h2>
-<table class="list">
-<thead><tr><th>Name</th><th>Role</th><th>Raft</th><th>Version</th><th>Credentials</th><th>Relay</th><th>Groups</th><th></th></tr></thead>
+<div class="tablewrap"><table class="list">
+<thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Raft</th><th scope="col">Version</th><th scope="col">Credentials</th><th scope="col">Relay</th><th scope="col">Groups</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
 <tbody>
 {{range .Nodes}}
 <tr>
@@ -30,7 +30,7 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
 </tr>
 {{end}}
 </tbody>
-</table>
+</table></div>
 <details class="create"><summary>Add a server node</summary>
 <form method="post" action="{{base}}/advanced/nodes" class="panel">
   <label>The request of the new node (MGN1:…, from <code>magrathea server prepare-join</code>) <textarea name="request" rows="4" required></textarea></label>
@@ -72,14 +72,14 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
 Register the redirect URI <code>{{.Redirect}}</code> with any port (Keycloak: <code>http://127.0.0.1/*</code>) for the
 client browser. This device seals the secrets to the credential key. Users: "Set the IdP account".</p>
 {{if .Idps}}
-<table class="list"><thead><tr><th>Name</th><th>Issuer</th><th>Clients</th><th>Coupling</th><th>Users</th><th></th></tr></thead><tbody>
+<div class="tablewrap"><table class="list"><thead><tr><th scope="col">Name</th><th scope="col">Issuer</th><th scope="col">Clients</th><th scope="col">Coupling</th><th scope="col">Users</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Idps}}<tr><td>{{.Name}}</td><td>{{.Issuer}}{{if .InsecureHttp}} <span class="warn">(plain HTTP: only for tests)</span>{{end}}</td>
 <td>{{range .Clients}}{{.Kind}}: {{.ClientId}} ({{.Auth}}) {{end}}</td><td>{{.Coupling}}</td><td>{{.Users}}</td>
 <td class="actions"><details><summary>Actions</summary><div class="panel">
 <form method="post" action="{{base}}/advanced/idps/{{.Id}}/descriptor"><button type="submit">Join descriptor (a file without a token, for 365 days)</button></form>
 <form method="post" action="{{base}}/advanced/idps/{{.Id}}/remove"><button type="submit" class="danger">Remove (only without users)</button></form>
 </div></details></td></tr>{{end}}
-</tbody></table>
+</tbody></table></div>
 {{else}}<p class="dim">No identity provider.</p>{{end}}
 <details class="create"><summary>Add or change an identity provider</summary>
 <form method="post" action="{{base}}/advanced/idps" class="panel">
@@ -111,12 +111,12 @@ The SCIM URL is &lt;the edge&gt;/scim/v2; SCIM needs an edge.</p>
 <form method="post" action="{{base}}/advanced/idps/{{$idp}}/scim-hold/reject" class="inline"><button type="submit" class="secondary">Keep the users active</button></form>{{end}}
 </div>{{end}}
 {{range .List.Groups}}<p>group {{.Group}}: {{.Value}} ({{.Users}} users)</p>{{end}}
-{{if .List.Candidates}}<table class="list"><thead><tr><th>Value</th><th>Users</th><th></th></tr></thead><tbody>
+{{if .List.Candidates}}<div class="tablewrap"><table class="list"><thead><tr><th scope="col">Value</th><th scope="col">Users</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .List.Candidates}}<tr><td>{{.Value}}</td><td>{{.Users}}</td><td><form method="post" action="{{base}}/advanced/idp-groups/{{$idp}}/adopt" class="inline"><input type="hidden" name="value" value="{{.Value}}"><label>Name <input name="name" required></label><button type="submit">Adopt</button></form></td></tr>{{end}}
-</tbody></table>{{else}}<p class="dim">No candidates.</p>{{end}}{{end}}
-{{if .Memberships}}<table class="list"><thead><tr><th>User</th><th>Group</th><th>State</th><th></th></tr></thead><tbody>
+</tbody></table></div>{{else}}<p class="dim">No candidates.</p>{{end}}{{end}}
+{{if .Memberships}}<div class="tablewrap"><table class="list"><thead><tr><th scope="col">User</th><th scope="col">Group</th><th scope="col">State</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Memberships}}<tr><td>{{.Login}}</td><td>{{.Group}}</td><td>{{.State}}</td><td>{{if eq .State "proposed"}}<form method="post" action="{{base}}/advanced/rule-memberships/{{.UserId}}/{{.GroupId}}/approve" class="inline"><button type="submit">Approve</button></form> <form method="post" action="{{base}}/advanced/rule-memberships/{{.UserId}}/{{.GroupId}}/reject" class="inline"><button type="submit" class="secondary">Reject</button></form>{{end}}</td></tr>{{end}}
-</tbody></table>{{end}}
+</tbody></table></div>{{end}}
 <h3>A new OIDC device of a user with a role</h3>
 <p class="dim">One server node checks the ID token of an OIDC enrollment (S-16, release 0.24). With <code>role-waits</code>
 (the default), the roles of the user have no effect on a new OIDC device until an approver confirms it (Devices,
@@ -164,7 +164,7 @@ ratchet), also when an older node joins later (plan 23).</p>
 {{.Grace}} (question 174). The old devices tell their users to update.</p>
 {{range .NodeFeatures}}<p class="warn">Waits for server nodes: {{.}}</p>{{end}}
 {{if .FeatureRows}}
-<table class="list"><thead><tr><th>Feature</th><th>Phase</th><th>Devices</th><th>Deadline</th><th></th></tr></thead><tbody>
+<div class="tablewrap"><table class="list"><thead><tr><th scope="col">Feature</th><th scope="col">Phase</th><th scope="col">Devices</th><th scope="col">Deadline</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .FeatureRows}}<tr><td>{{.Name}}</td><td>{{.Phase}}{{if .Held}}, held{{end}}</td><td>{{.With}} of {{.Active}}</td><td>{{or .Deadline "-"}}</td>
 <td class="actions"><details><summary>Actions</summary><div class="panel">
 {{if .Lacking}}<p>Lacking: {{.Lacking}}</p>{{end}}
@@ -173,7 +173,7 @@ ratchet), also when an older node joins later (plan 23).</p>
 <form method="post" action="{{base}}/advanced/features/enable"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" class="danger">Enable at once …</button></form>
 {{end}}
 </div></details></td></tr>{{end}}
-</tbody></table>
+</tbody></table></div>
 {{else}}<p class="dim">No device feature in this release.</p>{{end}}
 <form method="post" action="{{base}}/advanced/features" class="inline">
   <label>Quota (%) <input name="quota" value="{{.Quota}}" inputmode="numeric"></label>
@@ -207,13 +207,13 @@ the device (plans/25). The admin renews them.</p>
   <label>Maximum lifetime (off, or for example 30d) <input name="max" value="{{.UnmanagedMax}}"></label><button type="submit">Review</button>
 </form>
 {{if .Unmanaged}}
-<table class="list"><thead><tr><th>Name</th><th>Owner</th><th>State</th><th>Lifetime</th><th></th></tr></thead><tbody>
+<div class="tablewrap"><table class="list"><thead><tr><th scope="col">Name</th><th scope="col">Owner</th><th scope="col">State</th><th scope="col">Lifetime</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Unmanaged}}<tr><td>{{.Name}}</td><td>{{.Owner}}</td><td>{{.State}}</td><td>{{.Lifetime}}</td>
 <td class="actions"><details><summary>Actions</summary><div class="panel">
 <form method="post" action="{{base}}/advanced/unmanaged/{{.ID}}/renew" class="inline"><label>Lifetime <input name="lifetime" value="{{.Lifetime}}"></label><button type="submit">Renew …</button></form>
 <form method="post" action="{{base}}/advanced/unmanaged/{{.ID}}/issue"><button type="submit" class="secondary">Issue (after an approval)</button></form>
 </div></details></td></tr>{{end}}
-</tbody></table>
+</tbody></table></div>
 {{end}}
 {{if ne .UnmanagedMax "off"}}
 <details class="create"><summary>Add an unmanaged device</summary>

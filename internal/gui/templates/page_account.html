@@ -16,11 +16,11 @@ admin. Refer to the guide for admins, "Users and authentication".</p>{{end}}
 <p class="dim">A passkey (a security key, or the passkey of a password manager) with a PIN or a fingerprint is a
 login alone, and a step-up. The password and TOTP stay as the fallback.</p>
 {{if .Passkeys}}
-<table>
-<thead><tr><th>Name</th><th>Registered</th><th></th></tr></thead>
+<div class="tablewrap"><table>
+<thead><tr><th scope="col">Name</th><th scope="col">Registered</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
 <tbody>{{range .Passkeys}}<tr><td>{{.Name}}</td><td>{{time .CreatedMs}}</td>
 <td><form method="post" action="{{base}}/account/passkeys/{{.Id}}/remove"><button type="submit" class="secondary">Remove</button></form></td></tr>{{end}}</tbody>
-</table>
+</table></div>
 {{else}}<p>No passkey yet.</p>{{end}}
 {{if .StepUp}}
   {{if .CanAdd}}
@@ -42,10 +42,10 @@ login alone, and a step-up. The password and TOTP stay as the fallback.</p>
 {{end}}
 <p id="passkey-status" role="status"></p>
 <h2>Other credentials</h2>
-<table>
-<thead><tr><th>Type</th><th>Set</th></tr></thead>
+<div class="tablewrap"><table>
+<thead><tr><th scope="col">Type</th><th scope="col">Set</th></tr></thead>
 <tbody>{{range .Others}}<tr><td>{{.Type}}</td><td>{{time .CreatedMs}}</td></tr>{{end}}</tbody>
-</table>
+</table></div>
 <p class="dim">Change them on the page <a href="{{base}}/credentials">Credentials</a> (or with <code>magrathea
 credential password</code>, <code>totp</code> or <code>recovery</code>).</p>
 {{end}}

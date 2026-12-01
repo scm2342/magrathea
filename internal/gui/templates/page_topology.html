@@ -44,8 +44,8 @@ when the reports are on, as the devices report them (not verified). A path witho
 <p>{{if .Devices}}{{join .Devices ", "}}{{else}}<span class="dim">no devices</span>{{end}}{{if .Nodes}}; server nodes: {{join .Nodes ", "}}{{end}}</p>
 {{end}}
 {{if .Ungrouped}}<h3 id="group-">Without a group</h3><p>{{join .Ungrouped ", "}}</p>{{end}}
-{{if .Gateways}}<h2>Gateways</h2><table class="list"><thead><tr><th>Route</th><th>Gateway</th><th>Networks</th></tr></thead><tbody>
-{{range .Gateways}}<tr><td>{{.Route}}</td><td>{{.Host}}</td><td>{{join .Networks " "}}</td></tr>{{end}}</tbody></table>{{end}}
+{{if .Gateways}}<h2>Gateways</h2><div class="tablewrap"><table class="list"><thead><tr><th scope="col">Route</th><th scope="col">Gateway</th><th scope="col">Networks</th></tr></thead><tbody>
+{{range .Gateways}}<tr><td>{{.Route}}</td><td>{{.Host}}</td><td>{{join .Networks " "}}</td></tr>{{end}}</tbody></table></div>{{end}}
 {{end}}
 {{end}}
 {{end}}

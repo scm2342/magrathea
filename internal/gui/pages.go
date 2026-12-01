@@ -27,12 +27,35 @@ var funcs = template.FuncMap{
 	"pathText": admin.PathText, // plan 34
 	"int":      func(v uint32) int { return int(v) },
 	"time":     func(ms int64) string { return time.UnixMilli(ms).Local().Format(time.DateTime) },
+	"stateClass": stateClass,
+	// at is the element i of a list, or "" (the column of a cell).
+	"at": func(l []string, i int) string {
+		if i < len(l) {
+			return l[i]
+		}
+		return ""
+	},
 	"plural": func(n int, one, many string) string {
 		if n == 1 {
 			return "1 " + one
 		}
 		return fmt.Sprintf("%d %s", n, many)
 	},
+}
+
+// stateClass is the class of the badge of a state (the first word of the text): the word stays, the color helps.
+func stateClass(state string) string {
+	word, _, _ := strings.Cut(strings.TrimSpace(state), ",")
+	word, _, _ = strings.Cut(word, " ")
+	switch word {
+	case "active", "enabled", "online", "running", "on":
+		return "b-ok"
+	case "pending", "quarantined", "suspended", "holding", "halted", "restricted":
+		return "b-warn"
+	case "revoked", "expired", "offline", "failed":
+		return "b-err"
+	}
+	return "b-dim"
 }
 
 // parsePages parses the pages; {{base}} is the path of the pages without the last slash (F40).

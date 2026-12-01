@@ -1,6 +1,6 @@
 {{define "main"}}
 {{template "flash" .}}
-{{with .Page}}
+{{with .Page}}{{$cols := .Columns}}
 <h1>{{$.Title}}</h1>
 {{if .Intro}}<p>{{.Intro}}</p>{{end}}
 {{template "create" .}}
@@ -9,12 +9,12 @@
   <button type="submit" class="secondary">Filter</button>
 </form>
 {{if .Rows}}
-<table class="list">
-<thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}<th></th></tr></thead>
+<div class="tablewrap"><table class="list">
+<thead><tr>{{range .Columns}}<th scope="col">{{.}}</th>{{end}}<th scope="col"><span class="sr">Actions</span></th></tr></thead>
 <tbody>
 {{range .Rows}}
 <tr{{if .Class}} class="{{.Class}}"{{end}}>
-  {{range .Cells}}<td>{{.}}</td>{{end}}
+  {{range $i, $c := .Cells}}<td>{{if eq (at $cols $i) "State"}}<span class="badge {{stateClass $c}}">{{$c}}</span>{{else}}{{$c}}{{end}}</td>{{end}}
   <td class="actions">
   <details><summary>{{if .Kind}}Actions{{else}}Details{{end}}</summary>
   <div class="panel">
@@ -99,7 +99,7 @@
 </tr>
 {{end}}
 </tbody>
-</table>
+</table></div>
 {{else}}<p class="dim">{{if .Query}}No rows match the filter.{{else}}{{.Empty}}{{end}}</p>{{end}}
 {{if eq .Page "settings"}}
 <h2>The effective settings of a device</h2>
