@@ -29,6 +29,13 @@ var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 // startNode starts a server node of a new network and returns the join text of the owner.
 func startNode(t *testing.T) string {
 	t.Helper()
+	text, _ := startNodeStop(t)
+	return text
+}
+
+// startNodeStop is startNode with a function that stops the node (it can be called again).
+func startNodeStop(t *testing.T) (string, func()) {
+	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -57,11 +64,15 @@ func startNode(t *testing.T) string {
 	case <-time.After(60 * time.Second):
 		t.Fatal("the server node did not become the leader")
 	}
-	t.Cleanup(func() {
-		cancel()
-		<-done
-	})
-	return res.JoinText
+	var once sync.Once
+	stop := func() {
+		once.Do(func() {
+			cancel()
+			<-done
+		})
+	}
+	t.Cleanup(stop)
+	return res.JoinText, stop
 }
 
 // fakeDevice is a TUN without the kernel: Read blocks until Close.

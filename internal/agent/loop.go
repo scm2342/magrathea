@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"errors"
 	"maps"
 	"math/rand/v2"
 	"net/netip"
@@ -271,6 +272,35 @@ func spread(c cert.Certificate) float64 {
 		return 0
 	}
 	return float64(n) / (1 << 52)
+}
+
+// ErrCertificatesExpired: no certificate of this device is valid, and no server node answered. The device was
+// offline for longer than its bootstrap certificate is valid: it must join again.
+var ErrCertificatesExpired = errors.New("the certificates of this device are expired and no server node answered " +
+	"(the device was offline for longer than its bootstrap certificate is valid): connect to the internet and try " +
+	"again, or join again")
+
+// PrepareStart makes the host certificate of the current generation usable before Nebula starts (bug report of
+// 2026-12-01: on Android the control loop runs only while the VPN is on, so the operational certificate can expire
+// while the VPN is off, and Nebula then refuses to start). When the operational certificate is not usable, it does
+// one renewal through the API (with the device signing key, not the certificate); when the renewal fails, the
+// fallback of renew installs the bootstrap certificate. The caller limits the time with ctx.
+func (a *Agent) PrepareStart(ctx context.Context) error {
+	if a.state == nil {
+		if err := a.Load(); err != nil {
+			return err
+		}
+	}
+	if usable(a.currentCerts().operational, a.opt.Now(), bootstrapMargin) {
+		return nil
+	}
+	if err := a.renew(ctx, a.newClient()); err != nil {
+		a.log.Warn("renewal before the start of Nebula", "error", err)
+	}
+	if host, _ := a.gens.Read("host.crt"); usable(host, a.opt.Now(), 0) {
+		return nil
+	}
+	return ErrCertificatesExpired
 }
 
 // renew renews the operational certificate after 1/4 of its lifetime and the bootstrap certificate after 1/2
