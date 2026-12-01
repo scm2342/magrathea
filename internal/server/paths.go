@@ -6,8 +6,6 @@ package server
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"net/netip"
 	"slices"
 	"strings"
@@ -31,8 +29,14 @@ const pathResend = 4 * time.Minute
 // reported last.
 type pathBuffer struct {
 	mu      sync.Mutex
-	devices map[string][]*apiv1.LocalPath // device ID -> its paths
-	sent    map[string]sentPath           // from|to|source -> the last report
+	devices map[string]deviceReport // device ID -> its newest report
+	sent    map[string]sentPath     // from|to|source -> the last report
+}
+
+// deviceReport is the report of a device with its time (release 0.25.1: the time of the report, not of the submit).
+type deviceReport struct {
+	paths []*apiv1.LocalPath
+	at    time.Time
 }
 
 type sentPath struct {
@@ -51,9 +55,9 @@ func (s *Server) keepDevicePaths(device string, paths []*apiv1.LocalPath) {
 	s.paths.mu.Lock()
 	defer s.paths.mu.Unlock()
 	if s.paths.devices == nil {
-		s.paths.devices = map[string][]*apiv1.LocalPath{}
+		s.paths.devices = map[string]deviceReport{}
 	}
-	s.paths.devices[device] = paths
+	s.paths.devices[device] = deviceReport{paths: paths, at: s.cfg.Now()}
 }
 
 // pathReportsOn reports whether the devices report their paths.
@@ -104,37 +108,42 @@ func (s *Server) ReportPaths(ctx context.Context, tunnels []nebulactl.Tunnel) (i
 	now := s.cfg.Now()
 	self := s.cfg.NodeID
 	var all []*raftv1.HostPath
-	add := func(from, to, kind, relay, source string) {
+	add := func(from, to, kind, relay, source string, at time.Time) {
 		if from == "" || to == "" || from == to || (kind == "relay" && relay == "") {
 			return
 		}
-		all = append(all, &raftv1.HostPath{FromId: from, ToId: to, Kind: kind, RelayId: relay, SeenMs: now.UnixMilli(),
+		all = append(all, &raftv1.HostPath{FromId: from, ToId: to, Kind: kind, RelayId: relay, SeenMs: at.UnixMilli(),
 			Source: source})
 	}
 	for _, t := range tunnels {
 		peer := s.firstID(ctx, t.VpnAddrs)
 		switch t.Path() {
 		case nebulactl.PathDirect:
-			add(self, peer, "direct", "", "node")
+			add(self, peer, "direct", "", "node", now)
 		case nebulactl.PathRelay:
-			add(self, peer, "relay", s.firstID(ctx, t.RelaysToMe), "node")
+			add(self, peer, "relay", s.firstID(ctx, t.RelaysToMe), "node", now)
 		}
 		for _, other := range t.RelaysThroughMe { // the peer reaches the other host through this node
-			add(peer, s.hostID(ctx, other), "relay", self, "node")
+			add(peer, s.hostID(ctx, other), "relay", self, "node", now)
 		}
 	}
+	// The reports of the devices: taken in each run, also when the setting is off (release 0.25.1: an old report does
+	// not come back after off and on); a report older than fsm.PathStale is dropped.
+	s.paths.mu.Lock()
+	devices := s.paths.devices
+	s.paths.devices = nil
+	s.paths.mu.Unlock()
 	if s.pathReportsOn(ctx) {
-		s.paths.mu.Lock()
-		devices := s.paths.devices
-		s.paths.devices = nil
-		s.paths.mu.Unlock()
-		for dev, ps := range devices {
-			for _, p := range ps {
+		for dev, r := range devices {
+			if now.Sub(r.at) > fsm.PathStale {
+				continue
+			}
+			for _, p := range r.paths {
 				kind := p.GetKind()
 				if kind != "direct" && kind != "relay" {
 					continue
 				}
-				add(dev, s.hostID(ctx, p.GetPeer()), kind, s.firstID(ctx, p.GetRelays()), "device")
+				add(dev, s.hostID(ctx, p.GetPeer()), kind, s.firstID(ctx, p.GetRelays()), "device", r.at)
 			}
 		}
 	}
@@ -142,6 +151,11 @@ func (s *Server) ReportPaths(ctx context.Context, tunnels []nebulactl.Tunnel) (i
 	s.paths.mu.Lock()
 	if s.paths.sent == nil {
 		s.paths.sent = map[string]sentPath{}
+	}
+	for k, v := range s.paths.sent { // release 0.25.1: the memory of the node does not grow with churn
+		if now.Sub(v.at) > fsm.PathStale {
+			delete(s.paths.sent, k)
+		}
 	}
 	var batch []*raftv1.HostPath
 	for _, p := range all {
@@ -193,27 +207,40 @@ func (a *adminService) ListPaths(ctx context.Context, _ *connect.Request[apiv1.L
 		return nil, err
 	}
 	resp.HistoryMs = history.Milliseconds()
-	own := map[string]bool{}
-	if !full {
-		ids, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE owner_user_id = ?`, sess.GetUserId())
-		if err != nil {
+	// The names of all hosts at once (release 0.25.1: no lookup for each row).
+	names := map[string]string{}
+	nrows, err := s.cfg.State.QueryContext(ctx, `SELECT id, name FROM devices WHERE network_id = ?1
+		UNION ALL SELECT id, name FROM nodes WHERE network_id = ?1`, n.id)
+	if err != nil {
+		return nil, err
+	}
+	for nrows.Next() {
+		var id, nm string
+		if err := nrows.Scan(&id, &nm); err != nil {
+			nrows.Close()
 			return nil, err
 		}
-		for _, id := range ids {
-			own[id] = true
-		}
+		names[id] = nm
+	}
+	nrows.Close()
+	if err := nrows.Err(); err != nil {
+		return nil, err
 	}
 	name := func(id string) string {
-		var nm string
-		err := s.cfg.State.QueryRowContext(ctx, `SELECT name FROM devices WHERE id = ?1 UNION ALL
-			SELECT name FROM nodes WHERE id = ?1 LIMIT 1`, id).Scan(&nm)
-		if errors.Is(err, sql.ErrNoRows) || err != nil {
-			return id
+		if nm := names[id]; nm != "" {
+			return nm
 		}
-		return nm
+		return id
 	}
-	rows, err := s.cfg.State.QueryContext(ctx, `SELECT from_id, to_id, source, seen_ms, kind, relay_id, reporter
-		FROM host_paths ORDER BY seen_ms DESC LIMIT 5000`)
+	query, args := `SELECT from_id, to_id, source, seen_ms, kind, relay_id, reporter FROM host_paths
+		ORDER BY seen_ms DESC LIMIT 5000`, []any{}
+	if !full { // the own devices, before the limit
+		query = `SELECT p.from_id, p.to_id, p.source, p.seen_ms, p.kind, p.relay_id, p.reporter FROM host_paths p
+			WHERE EXISTS (SELECT 1 FROM devices d WHERE d.owner_user_id = ? AND d.id IN (p.from_id, p.to_id))
+			ORDER BY p.seen_ms DESC LIMIT 5000`
+		args = []any{sess.GetUserId()}
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -236,9 +263,6 @@ func (a *adminService) ListPaths(ctx context.Context, _ *connect.Request[apiv1.L
 	}
 	now := s.cfg.Now().UnixMilli()
 	for _, r := range list {
-		if !full && !own[r.from] && !own[r.to] {
-			continue
-		}
 		p := &apiv1.LivePath{From: name(r.from), To: name(r.to), Kind: r.kind, SeenMs: r.seen, Source: r.source,
 			Reporter: name(r.reporter), Stale: now-r.seen > fsm.PathStale.Milliseconds()}
 		if r.relay != "" {

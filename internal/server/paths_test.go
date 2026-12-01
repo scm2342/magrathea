@@ -55,3 +55,49 @@ func TestReportPathsNode(t *testing.T) {
 		t.Errorf("the path of the device: %s %v", source, err)
 	}
 }
+
+// TestPathReportsReview (the security review of 0.25): the switch of the reports is in the bundle of the device (the
+// configuration agreement covers it); a report kept while the setting is off does not come back after on.
+func TestPathReportsReview(t *testing.T) {
+	e := newEnv(t, 300*time.Millisecond)
+	owner := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	var nodeIP string
+	if err := e.state.QueryRow(`SELECT ip4 FROM nodes WHERE id = ?`, e.net.NodeID).Scan(&nodeIP); err != nil {
+		t.Fatal(err)
+	}
+	bundle := func() *apiv1.ConfigBundle {
+		t.Helper()
+		snap, err := e.srv.config(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.srv.bundleFor(snap, owner.id)
+	}
+	if bundle().GetPathReports() {
+		t.Fatal("the bundle asks for the paths while the setting is off")
+	}
+	if res := e.changeSet(owner, op(&raftv1.SetPathReports{On: true})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if !bundle().GetPathReports() {
+		t.Error("the bundle does not ask for the paths")
+	}
+	// Off: a report that comes now is dropped at the next run, and does not come back after on.
+	if res := e.changeSet(owner, op(&raftv1.SetPathReports{})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	e.srv.keepDevicePaths(owner.id, []*apiv1.LocalPath{{Peer: nodeIP, Kind: "direct"}})
+	if n, err := e.srv.ReportPaths(ctx, nil); err != nil || n != 0 {
+		t.Fatalf("off: %d %v", n, err)
+	}
+	if res := e.changeSet(owner, op(&raftv1.SetPathReports{On: true})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if n, err := e.srv.ReportPaths(ctx, nil); err != nil || n != 0 {
+		t.Errorf("an old report came back after on: %d %v", n, err)
+	}
+}

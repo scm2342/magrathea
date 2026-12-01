@@ -56,6 +56,11 @@ no round-trip time: a later step can measure them (§3).
   migration 53 (`host_paths`); the agent sends its paths with the long-poll when the answer asks for them; the live
   paths are a list on the page Topology (updated each 5 s), not coloured edges in the drawing (the groups are
   boxes); `admin paths`, `admin paths reports`; MCP `get_paths`.
+- The security review of 0.25 (2026-12-01, release 0.25.1, gate `check/fixes-0.25.1`): the state machine accepts
+  only known hosts and no time long before the entry; with a history, an unchanged path moves the time of its row
+  (no new row each resend); at most 200000 rows; the switch of the reports is in the bundle (the agreement covers
+  it); the node drops the reports of the devices while the setting is off and keeps their time; ListPaths reads the
+  names at once and filters before its limit. Accepted: a compromised node can report false paths (only a picture).
 - Later: the round-trip time and the time of the last handshake (a test packet of the agent; not in the hostmap), the
   Android app, the desktop app.
 

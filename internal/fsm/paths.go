@@ -16,6 +16,7 @@ import (
 // The limits of the live paths.
 const (
 	MaxPathsBatch  = 2000
+	MaxHostPaths   = 200000 // the rows of host_paths (release 0.25.1): the oldest go
 	MaxPathHistory = 7 * 24 * time.Hour
 	PathStale      = 10 * time.Minute // a path without a report for this time is stale (and gone without a history)
 )
@@ -48,6 +49,19 @@ func applyReportPaths(ctx context.Context, a *apply) error {
 	}
 	node := a.env.GetSigner()
 	newest := int64(0)
+	fixed, err := fixes0251(ctx, a)
+	if err != nil {
+		return err
+	}
+	known := func(id string, nodeOnly bool) (bool, error) {
+		if !nodeOnly {
+			if ok, err := existsTx(ctx, a, `SELECT 1 FROM devices WHERE id = ? AND network_id = ? AND state <> 'revoked'`, id,
+				net.id); err != nil || ok {
+				return ok, err
+			}
+		}
+		return existsTx(ctx, a, `SELECT 1 FROM nodes WHERE id = ? AND network_id = ? AND state = 'active'`, id, net.id)
+	}
 	for i, h := range p.GetPaths() {
 		switch {
 		case h.GetKind() != "direct" && h.GetKind() != "relay":
@@ -72,6 +86,39 @@ func applyReportPaths(ctx context.Context, a *apply) error {
 		default:
 			return reject("path %d: the source %q", i, h.GetSource())
 		}
+		if fixed { // release 0.25.1: known hosts; not far before the entry
+			if sub := a.env.GetSubmittedMs(); sub > 0 && h.GetSeenMs() < sub-PathStale.Milliseconds() {
+				return reject("path %d: the time %d is long before the entry", i, h.GetSeenMs())
+			}
+			for _, x := range []struct {
+				id       string
+				nodeOnly bool
+			}{{h.GetFromId(), false}, {h.GetToId(), false}, {h.GetRelayId(), true}} {
+				if x.id == "" {
+					continue
+				}
+				if ok, err := known(x.id, x.nodeOnly); err != nil {
+					return err
+				} else if !ok {
+					return reject("path %d: unknown host %q", i, x.id)
+				}
+			}
+		}
+		if fixed && history > 0 { // release 0.25.1: an unchanged path moves the time of its newest row
+			res, err := a.tx.ExecContext(ctx, `UPDATE host_paths SET seen_ms = ?1, reporter = ?2 WHERE from_id = ?3 AND
+				to_id = ?4 AND source = ?5 AND kind = ?6 AND relay_id = ?7 AND seen_ms = (SELECT max(seen_ms) FROM host_paths
+				WHERE from_id = ?3 AND to_id = ?4 AND source = ?5) AND seen_ms < ?1`, h.GetSeenMs(), node, h.GetFromId(),
+				h.GetToId(), h.GetSource(), h.GetKind(), h.GetRelayId())
+			if err != nil {
+				return err
+			}
+			if n, err := res.RowsAffected(); err != nil {
+				return err
+			} else if n > 0 {
+				newest = max(newest, h.GetSeenMs())
+				continue
+			}
+		}
 		if history == 0 { // only the current path of the pair
 			if _, err := a.tx.ExecContext(ctx, `DELETE FROM host_paths WHERE from_id = ? AND to_id = ? AND source = ?`,
 				h.GetFromId(), h.GetToId(), h.GetSource()); err != nil {
@@ -86,7 +133,15 @@ func applyReportPaths(ctx context.Context, a *apply) error {
 		newest = max(newest, h.GetSeenMs())
 	}
 	keep := max(history, PathStale)
-	_, err = a.tx.ExecContext(ctx, `DELETE FROM host_paths WHERE seen_ms < ?`, newest-keep.Milliseconds())
+	if _, err := a.tx.ExecContext(ctx, `DELETE FROM host_paths WHERE seen_ms < ?`, newest-keep.Milliseconds()); err != nil {
+		return err
+	}
+	if !fixed {
+		return nil
+	}
+	// The limit of the rows (release 0.25.1): the oldest go.
+	_, err = a.tx.ExecContext(ctx, `DELETE FROM host_paths WHERE seen_ms < (SELECT seen_ms FROM host_paths
+		ORDER BY seen_ms DESC LIMIT 1 OFFSET ?)`, MaxHostPaths)
 	return err
 }
 

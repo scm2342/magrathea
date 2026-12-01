@@ -69,7 +69,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureTokenProof, featurePasskeyApproval,
 	featureRiskGroups, featureAuditChain, featureVoteKey, featureTokenAddress,
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
-	featureIssueLog, featureFixes0231, featureFixes024}
+	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
@@ -140,6 +140,18 @@ const featureFixes024 = FeatureFixes024
 
 // fixes024 reports whether the checks of release 0.24 apply (all server nodes have the release).
 func fixes024(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx, a, featureFixes024) }
+
+// featureFixes0251: the checks of the security review of release 0.25 (the live paths: known hosts, a lower bound of
+// the time, one row for an unchanged path with a history, a limit of the rows).
+const featureFixes0251 = FeatureFixes0251
+
+// FeatureFixes0251 is the gate of release 0.25.1 (the server uses it too).
+const FeatureFixes0251 = "check/fixes-0.25.1"
+
+// fixes0251 reports whether the checks of release 0.25.1 apply.
+func fixes0251(ctx context.Context, a *apply) (bool, error) {
+	return gateOpen(ctx, a, featureFixes0251)
+}
 
 // fixes0231 reports whether the checks of release 0.23.1 apply (all server nodes have the release).
 func fixes0231(ctx context.Context, a *apply) (bool, error) {

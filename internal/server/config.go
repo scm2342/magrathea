@@ -201,6 +201,18 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	if err != nil {
 		return nil, err
 	}
+	// Release 0.25.1: the reports of the devices in the bundle (the agreement covers it); only after the gate, so that
+	// the nodes of 0.25.0 and 0.25.1 have the same bundles.
+	pathReports, _, err := fsm.PathSettings(ctx, q, n.id)
+	if err != nil {
+		return nil, err
+	}
+	var gated int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM enabled_features WHERE feature = ?`, fsm.FeatureFixes0251).
+		Scan(&gated); err != nil {
+		return nil, err
+	}
+	pathReports = pathReports && gated > 0
 
 	for _, h := range model.Hosts {
 		c := &nebulaConfig{StaticHostMap: map[string][]string{}}
@@ -246,6 +258,7 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 			KeyRotationMs: rotation[h.ID].Milliseconds(), Dns: zone.view(model, out, h)}
 		if h.Device != "" {
 			b.DeviceFeatures = devFeatures // question 174: the notice and the enabled features for each agent
+			b.PathReports = pathReports
 		}
 		if h.Operational {
 			b.GatewayRoutes = gateways[h.ID]

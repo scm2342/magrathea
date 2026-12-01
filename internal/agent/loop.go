@@ -112,7 +112,9 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	if a.pending != nil {
 		req.KnownHash = a.pending.GetConfigHash() // the node waits until it has another one
 	}
-	if a.pathReports.Load() { // release 0.25 (ADR-0056): only when the network turned the reports on
+	// Release 0.25.1 (ADR-0056): only when the applied bundle says so (the configuration agreement covers it), and the
+	// node asks for them (an older node: the answer).
+	if b := a.currentBundle(); b != nil && b.GetPathReports() && a.pathReports.Load() {
 		req.Paths = a.localPaths()
 	}
 	var resp *connect.Response[apiv1.WatchConfigResponse]

@@ -97,6 +97,10 @@ magrathea admin paths reports off                       # off deletes the report
   the nodes have these data). The reports of the devices are off by default (ADR-0056): they say who talks to whom.
   When they are on, each agent sends the paths of its tunnels with its long-poll (the peer and the relays; no
   underlay addresses, no traffic counters). The data of a device is not verified: no decision of the cluster uses it.
+  From release 0.25.1, the switch is in the configuration of each device (the configuration agreement of a second
+  node covers it), so that one server node can not turn the reports on alone.
+- A compromised server node can report false paths (for example a pair that it says it relays). The paths only change
+  a picture; no decision uses them (the security review of 0.25).
 - Without a history, the state keeps only the current path of each pair; a path without a report for 10 minutes is
   stale, then gone. The roles `owner`, `admin`, `approver` and `viewer` see all paths; each user sees the paths of
   the own devices.
