@@ -223,7 +223,9 @@ magrathea admin idp scim-token -remove corp
   `POST /Users` with the same `externalId`. SCIM sees and changes only the OIDC users of its IdP, never local users,
   roles, the policy or the settings.
 - **Deactivation**: `active=false` (PATCH or PUT) and `DELETE` lapse the user (the reason `scim`): the devices go to
-  the state `lapsed`, and a login is refused. After `active=true`, the next login of the user resumes the devices.
+  the state `lapsed`, a login and a step-up are refused, and the sessions of the user end (release 0.23.1; before,
+  a session and a login on another device were still possible). After `active=true`, the next login of the user
+  resumes the devices; the sessions from before the deactivation stay invalid.
   SCIM does not remove a user: `magrathea admin user remove`.
 - **Groups** (question 216): a SCIM group is a value of the IdP for its members, as a value of `give groups from`:
   it is a candidate (`magrathea admin idp candidates corp`) until an admin adopts it (`admin group idp <group> corp

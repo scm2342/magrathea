@@ -626,6 +626,12 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 		return nil, err
 	}
 	actor = userID
+	// S-02: a user that SCIM deactivated gets no session and no step-up.
+	if ok, err := fsm.ScimActive(ctx, a.s.cfg.State, userID); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, fail(idp.name, "the IdP deactivated the user (SCIM)")
+	}
 	res, err := a.s.evaluateRules(ctx, id, rules.User{Login: login, Kind: kind})
 	if err != nil {
 		return nil, fail(idp.name, err.Error())
@@ -635,10 +641,13 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 	}
 	now := a.s.cfg.Now()
 	claims := id.claims
-	if userState == "invited" { // the first login activates the user (RecordIdpLogin): it needs quorum
-		if err := a.s.recordLogin(ctx, id, userID); err != nil {
-			return nil, err
-		}
+	// The IdP proof of the login (RecordIdpLogin) before the session (S-02): a refusal of the state machine is a
+	// refusal of the login; without quorum, only an active user gets a session (the first login activates the user:
+	// it needs quorum).
+	if err := a.s.recordLogin(ctx, id, userID); connect.CodeOf(err) == connect.CodeFailedPrecondition {
+		return nil, fail(idp.name, err.Error())
+	} else if err != nil && (userState == "invited" || connect.CodeOf(err) != connect.CodeUnavailable) {
+		return nil, err
 	}
 	factor := []string{"oidc:" + idp.name}
 	if ch.GetSessionId() != "" { // a step-up
@@ -662,7 +671,6 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 			return nil, err
 		}
 		a.s.audit(ctx, userID, auditStepUp, sess.GetSessionId(), map[string]any{"source": req.Peer().Addr, "idp": idp.name})
-		_ = a.s.recordLogin(ctx, id, userID)
 		return connect.NewResponse(&apiv1.CompleteOidcLoginResponse{Session: signed}), nil
 	}
 	sid, err := ids.New(ids.Session, now)
@@ -676,9 +684,6 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 		return nil, err
 	}
 	a.s.metrics.logins.WithLabelValues("ok").Inc()
-	if userState != "invited" {
-		_ = a.s.recordLogin(ctx, id, userID)
-	}
 	a.s.log.Info("login", "user", userID, "device", d.id, "session", sid, "idp", idp.name)
 	a.s.audit(ctx, userID, auditLogin, sid, map[string]any{"device": d.id, "os_user": d.osUser, "source": req.Peer().Addr,
 		"factors": factor})

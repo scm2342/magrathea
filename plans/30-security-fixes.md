@@ -382,10 +382,13 @@ On the branch `release-0.23` from `v0.23.0`, and on `main` (`release/README.md`,
   the node is not honest. Tests: a device with only a user, only a profile, both; an expired grant.
   Default by the agent: a service device (no user) answers the queries of a session of an admin only with the local
   consent `magrathea debug service on` (root or the settings group on the device; MCP also needs `mcp-always on`).
-- [ ] S-02 (finding 8, high): a user that SCIM deactivated gets no session. `CompleteOidcLogin` checks `ScimActive`
+- [x] S-02 (finding 8, high): a user that SCIM deactivated gets no session. `CompleteOidcLogin` checks `ScimActive`
   and the lapse before it signs a session or a step-up; a refusal of the state machine is a refusal, and only "no
   quorum" is an exception. Tests through the API: a login, a step-up, an existing session, a shared active device,
   the brake, a reactivation.
+  Done: the node checks SCIM at the login, the step-up and each session; RecordIdpLogin comes before the session; a
+  SCIM lapse sets `sessions_after_ms` (the sessions before it stay invalid after a reactivation). The checks of the
+  state machine of 0.23.1 are behind one gate, `check/fixes-0.23.1` (a node of 0.23.0 has a different result).
 - [ ] S-03 (finding 9, high for adopted groups): the order of a SCIM PATCH. The server sends the member operations in
   their order (a list), and the state machine applies them in that order. Test: add, replace, remove in one request;
   the SCIM members and the members of the Magrathea group.

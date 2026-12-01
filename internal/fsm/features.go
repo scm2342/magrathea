@@ -67,7 +67,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureTokenProof, featurePasskeyApproval,
 	featureRiskGroups, featureAuditChain, featureVoteKey, featureTokenAddress,
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
-	featureIssueLog}
+	featureIssueLog, featureFixes0231}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
@@ -120,7 +120,17 @@ const (
 	// featureLeaseSize: the IP pool lease of a node is at most 1/8 of the free device addresses (release 0.16,
 	// question 175).
 	featureLeaseSize = "check/lease-size"
+	// featureFixes0231: the checks of the security fixes of release 0.23.1 (plan 30, S-01 to S-11): the debug
+	// session of a device with a user and a profile, the sessions after a SCIM deactivation, the order of a SCIM
+	// PATCH, the sessions after a back-channel logout in the state machine, the begun web logins.
+	featureFixes0231 = FeatureFixes0231
 )
+
+// FeatureFixes0231 is the gate of the checks of release 0.23.1 (the server uses it too).
+const FeatureFixes0231 = "check/fixes-0.23.1"
+
+// fixes0231 reports whether the checks of release 0.23.1 apply (all server nodes have the release).
+func fixes0231(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx, a, featureFixes0231) }
 
 // gateOpen reports whether the feature f is enabled (the node gate).
 func gateOpen(ctx context.Context, a *apply, f string) (bool, error) {

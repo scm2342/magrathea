@@ -299,6 +299,17 @@ func lapseUser(ctx context.Context, a *apply, userID, reason string, now int64) 
 		AND lapse_reason IS NULL`, reason, now, userID); err != nil {
 		return err
 	}
+	if reason == "scim" {
+		// S-02: a SCIM deactivation ends the sessions of the user (also after a reactivation: a new login).
+		if fixed, err := fixes0231(ctx, a); err != nil {
+			return err
+		} else if fixed {
+			if _, err := a.tx.ExecContext(ctx, `UPDATE users SET sessions_after_ms = max(sessions_after_ms, ?) WHERE id = ?`,
+				now, userID); err != nil {
+				return err
+			}
+		}
+	}
 	_, err := a.tx.ExecContext(ctx, `UPDATE devices SET state = 'lapsed', lapsed_with_owner = 1, state_since_ms = ?
 		WHERE owner_user_id = ? AND state = 'active'`, now, userID)
 	return err

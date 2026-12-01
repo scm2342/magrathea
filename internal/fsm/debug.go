@@ -157,8 +157,12 @@ func (c *changeSet) setDebugSession(ctx context.Context, o *raftv1.SetDebugSessi
 	}
 	// S-01: a device with a user is a device of the user, also with a profile (question 195: an OIDC device gets the
 	// profile of the rules).
+	fixed, err := fixes0231(ctx, c.apply)
+	if err != nil {
+		return err
+	}
 	switch {
-	case user.Valid || !permitted.Valid:
+	case user.Valid && fixed || !permitted.Valid:
 		return reject("SetDebugSession: device %s has a user; only the user turns on its debug session", o.GetDeviceId())
 	case !permitted.Bool:
 		return reject("SetDebugSession: the profile of device %s does not permit debug sessions", o.GetDeviceId())

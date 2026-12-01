@@ -21,6 +21,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/credential"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
@@ -104,6 +105,12 @@ func (s *Server) verifySessionHeader(r *http.Request, d *device) (*signv1.Sessio
 	// A back-channel logout of the IdP ends the sessions before it (release 0.22, plan 32 §12.3).
 	if revoked != 0 || state != "active" || sess.GetIssuedMs() < after {
 		return nil, errors.New("the session is revoked or the user is not active")
+	}
+	// S-02: a user that SCIM deactivated has no session (a held deactivation is not applied yet).
+	if ok, err := fsm.ScimActive(ctx, s.cfg.State, sess.GetUserId()); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, errors.New("the IdP deactivated the user (SCIM)")
 	}
 	return sess, nil
 }

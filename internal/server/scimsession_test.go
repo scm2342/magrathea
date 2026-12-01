@@ -1,0 +1,178 @@
+package server
+
+import (
+	"context"
+	"crypto/sha256"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/credential"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/oidctest"
+)
+
+// oidcEnv is a network with an IdP (a fake IdP), a SCIM token, and the OIDC user dana (account sub-dana) with an
+// active device.
+type oidcEnv struct {
+	*scimEnv
+	ip   *oidctest.IdP
+	user string
+	auth apiv1connect.AuthServiceClient
+}
+
+func newOidcEnv(t *testing.T) *oidcEnv {
+	t.Helper()
+	e := newEnv(t, 300*time.Millisecond)
+	owner := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	pub, priv, err := credential.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.srv.credMu.Lock()
+	e.srv.cfg.CredentialPub, e.srv.cfg.CredentialPriv = pub, priv
+	e.srv.credMu.Unlock()
+	ip := oidctest.New("mg")
+	t.Cleanup(ip.Close)
+	idp := mustID(ids.Idp)
+	token := "mgscim_test-token"
+	sum := sha256.Sum256([]byte(token))
+	if res := e.changeSet(owner, op(&raftv1.PutIdp{Id: idp, Name: "corp", Issuer: ip.Issuer, InsecureHttp: true, KeyClaim: "sub",
+		LoginClaim: "preferred_username", Coupling: "account", Clients: []*raftv1.IdpClient{{Kind: "browser",
+			ClientId: "mg", Auth: "none"}}}), op(&raftv1.SetIdentityRules{Text: "enroll corp mode auto\n"}),
+		op(&raftv1.SetScimToken{IdpId: idp, TokenHash: sum[:]})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	// The OIDC user dana enrolls a device (the first login makes the user).
+	ip.Subject = "sub-dana"
+	req, signer, _ := e.enrollRequest("", "dana-pc", func(b *apiv1.EnrollBody) { b.TokenHash, b.Idp = nil, "corp" })
+	ec := e.enrollClient()
+	begin, err := ec.BeginOidcEnroll(ctx, connect.NewRequest(&apiv1.BeginOidcEnrollRequest{Body: req.GetBody(), Flow: "device"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip.Approve(begin.Msg.GetBegin().GetUserCode())
+	en, err := ec.CompleteOidcEnroll(ctx, connect.NewRequest(&apiv1.CompleteOidcEnrollRequest{
+		Challenge: begin.Msg.GetBegin().GetChallenge(), Body: req.GetBody()}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, en.Msg.GetEnrollment().GetDeviceId()).
+		Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	hc := apiclient.New([][]byte{e.net.TLSPin}, signer, e.net.NodeID)
+	return &oidcEnv{scimEnv: &scimEnv{env: e, owner: owner, idp: idp, token: token}, ip: ip, user: user,
+		auth: apiv1connect.NewAuthServiceClient(hc, e.url)}
+}
+
+// login is an OIDC login with the device grant through the API; with a session: a step-up of it.
+func (e *oidcEnv) login(session *signv1.Signed) (*signv1.Signed, error) {
+	ctx := context.Background()
+	breq := connect.NewRequest(&apiv1.BeginOidcLoginRequest{Idp: "corp", Flow: "device", StepUp: session != nil})
+	e.withSession(breq.Header(), session)
+	begin, err := e.auth.BeginOidcLogin(ctx, breq)
+	if err != nil {
+		return nil, err
+	}
+	e.ip.Approve(begin.Msg.GetUserCode())
+	creq := connect.NewRequest(&apiv1.CompleteOidcLoginRequest{Challenge: begin.Msg.GetChallenge()})
+	e.withSession(creq.Header(), session)
+	resp, err := e.auth.CompleteOidcLogin(ctx, creq)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetSession(), nil
+}
+
+func (e *oidcEnv) withSession(h http.Header, s *signv1.Signed) {
+	if s == nil {
+		return
+	}
+	v, err := EncodeSession(s)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	h.Set(SessionHeader, v)
+}
+
+// whoAmI reports whether the node accepts the session.
+func (e *oidcEnv) sessionValid(s *signv1.Signed) bool {
+	e.t.Helper()
+	req := connect.NewRequest(&apiv1.WhoAmIRequest{})
+	e.withSession(req.Header(), s)
+	resp, err := e.auth.WhoAmI(context.Background(), req)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return resp.Msg.GetSession() != nil
+}
+
+// TestScimDeactivatedNoSession (S-02, finding 8 of the assessment of 2026-12-01): a user that SCIM deactivated gets
+// no session and no step-up, and the sessions before the deactivation end; a held deactivation (the mass brake) is
+// not applied; SCIM active again permits the login. Through the API: the SCIM requests of the edge and the OIDC
+// login of the device.
+func TestScimDeactivatedNoSession(t *testing.T) {
+	e := newOidcEnv(t)
+	u := e.scimDo(t, http.MethodPost, "/Users", `{"externalId":"sub-dana","userName":"dana@corp.example","active":true}`, 201)
+	if u["id"] != e.user {
+		t.Fatalf("SCIM did not adopt the owner: %v", u)
+	}
+	before, err := e.login(nil)
+	if err != nil {
+		t.Fatalf("the login of an active user: %v", err)
+	}
+	if !e.sessionValid(before) {
+		t.Fatal("the session is not valid")
+	}
+
+	e.scimDo(t, http.MethodPatch, "/Users/"+e.user, `{"Operations":[{"op":"replace","path":"active","value":false}]}`, 200)
+	if _, err := e.login(nil); connect.CodeOf(err) != connect.CodeUnauthenticated || !strings.Contains(err.Error(), "SCIM") {
+		t.Errorf("the login of a deactivated user: %v", err)
+	}
+	if e.sessionValid(before) {
+		t.Error("a session from before the deactivation is valid")
+	}
+	if _, err := e.login(before); err == nil {
+		t.Error("a step-up of a deactivated user")
+	}
+
+	// Active again: the login resumes the lapse scim.
+	e.scimDo(t, http.MethodPatch, "/Users/"+e.user, `{"Operations":[{"op":"replace","path":"active","value":true}]}`, 200)
+	again, err := e.login(nil)
+	if err != nil {
+		t.Fatalf("the login after the reactivation: %v", err)
+	}
+	if _, err := e.login(again); err != nil {
+		t.Errorf("a step-up after the reactivation: %v", err)
+	}
+	if e.sessionValid(before) {
+		t.Error("a session from before the deactivation is valid after the reactivation")
+	}
+
+	// A held deactivation (the mass brake): not applied, the user stays active.
+	if _, err := e.state.Exec(`INSERT INTO scim_held VALUES (?, ?, ?)`, e.user, e.idp, time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.state.Exec(`UPDATE scim_users SET active = 0 WHERE user_id = ?`, e.user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.login(nil); err != nil {
+		t.Errorf("the login with a held deactivation: %v", err)
+	}
+	if !e.sessionValid(again) {
+		t.Error("a session with a held deactivation is not valid")
+	}
+}
