@@ -381,6 +381,16 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - Done (2026-12-02): all parts (plan 37 §7a); ADR-0061 accepted. Released v0.29.0 (0c79084). The upgrade test is from
   v0.29.0; `VERSION` is 0.30.0.
 
+## Release 0.29.1 – A patch release (the branch `release-0.29`)
+- Two reports of the owner (2026-12-02): under the passkey policy the CLI proposes a change and the web GUI approves it;
+  the review names the credential nodes. The high findings of the security round SR-2026-12-02 (plan 30): S-23 (the
+  idle limit on all paths that issue a certificate) and S-24 (the signer imports key files only when it has none);
+  the documentation findings S-31, S-42 and S-43.
+
+## Release 0.30 – The security round SR-2026-12-02 (before Phase 8)
+- The medium and low findings of the round (plan 30, questions 259 to 261), with the gate `check/fixes-0.30` (S-25,
+  S-33). The backlog: S-35 and the code part of S-37.
+
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed
   until the purchase.
