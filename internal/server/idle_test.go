@@ -2,12 +2,19 @@ package server
 
 import (
 	"context"
+	"crypto/ecdh"
+	"crypto/rand"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/telemetry"
 )
 
@@ -61,5 +68,39 @@ func TestIdleRenewal(t *testing.T) {
 	e.srv.confirmLogin(ctx, user, owner.id)
 	if _, err := owner.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true})); err != nil {
 		t.Fatalf("the renewal after the login of the owner: %v", err)
+	}
+}
+
+// TestIdleOtherPaths (S-23, SR-2026-12-02): an idle device gets no operational certificate from the other paths that
+// issue one: GetEnrollmentStatus and RotateKeys (before: only Renew had the check of ADR-0059).
+func TestIdleOtherPaths(t *testing.T) {
+	e := newEnv(t, 300*time.Millisecond)
+	owner := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil { // the gate of operation 74 starts the limits
+		t.Fatal(err)
+	}
+	later := time.Now().Add(31 * 24 * time.Hour)
+	e.srv.cfg.Now = func() time.Time { return later }
+	ec := apiv1connect.NewEnrollServiceClient(apiclient.New([][]byte{e.net.TLSPin}, owner.signer, e.net.NodeID), e.url)
+	st, err := ec.GetEnrollmentStatus(ctx, connect.NewRequest(&apiv1.GetEnrollmentStatusRequest{}))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(fmt.Sprint(err), "idle") {
+		t.Errorf("GetEnrollmentStatus of an idle device: %v %v", st.Msg.GetCerts(), err)
+	}
+	newSigner, _, _ := sign.GenerateEd25519()
+	nk, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	rot, err := sign.SignMessage(sign.PurposeRotate, &signv1.RotateDeviceKeys{Version: 1, DeviceId: owner.id, KeyEpoch: 1,
+		NewNebulaPubkey: nk.PublicKey().Bytes(), NewSigningPubkey: newSigner.Public().Key, TimeMs: time.Now().UnixMilli()},
+		owner.signer, newSigner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := owner.client.RotateKeys(ctx, connect.NewRequest(&apiv1.RotateKeysRequest{Rotation: rot}))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(fmt.Sprint(err), "idle") {
+		t.Errorf("RotateKeys of an idle device: %v %v", r.Msg.GetCerts(), err)
+	}
+	var epoch int
+	if err := e.state.QueryRow(`SELECT key_epoch FROM devices WHERE id = ?`, owner.id).Scan(&epoch); err != nil || epoch != 0 {
+		t.Errorf("the refused rotation changed the state: epoch %d %v", epoch, err)
 	}
 }

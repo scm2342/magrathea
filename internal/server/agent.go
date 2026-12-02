@@ -14,7 +14,6 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
-	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -117,15 +116,9 @@ func (a *agentService) renew(ctx context.Context, req *connect.Request[apiv1.Ren
 	}
 	// Release 0.28 (plan 35, ADR-0059): an idle device, or a device with a confirmation due, gets no certificate until
 	// its owner logs in on it (a user device) or an admin confirms it (a service device).
-	idle, err := statemodel.DeviceIdle(ctx, view, d.id)
+	idle, err := s.checkIdle(ctx, view, d)
 	if err != nil {
 		return nil, err
-	}
-	if d.state == "active" {
-		if why := idle.Refusal(s.cfg.Now()); why != "" {
-			s.idleRefused(ctx, d.id, why)
-			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(why))
-		}
 	}
 	certs, err := s.issue(ctx, n, d, req.Msg.GetBootstrap(), req.Msg.GetOperational())
 	if err != nil {
@@ -164,6 +157,12 @@ func (a *agentService) RotateKeys(ctx context.Context, req *connect.Request[apiv
 		return nil, invalid("the rotation is not for this device")
 	}
 	if err := s.checkDeviceFeatures(ctx, req.Msg.GetFeatures()); err != nil {
+		return nil, err
+	}
+	// S-23: an idle device gets no certificate here either (before the rotation changes the state).
+	if before, err := loadDevice(ctx, s.cfg.State, dev.id); err != nil {
+		return nil, err
+	} else if _, err := s.checkIdle(ctx, s.cfg.State, before); err != nil {
 		return nil, err
 	}
 	payload, err := proto.Marshal(&raftv1.RotateDeviceKeys{Rotation: req.Msg.GetRotation(), TimeMs: s.cfg.Now().UnixMilli()})
