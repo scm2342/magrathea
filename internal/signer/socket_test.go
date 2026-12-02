@@ -48,6 +48,11 @@ func newKeysDir(t *testing.T, dir string) *pki.CA {
 // TestSocket (F12 of plan 30, ADR-0049): the client of the socket does what Local does; the signer refuses
 // other purposes, and it writes each certificate into its issue log.
 func TestSocket(t *testing.T) {
+	// A fixed clock of the signer: the test issues "the same certificate" twice and expects the same line; with the
+	// real clock, a new second between the two gave another certificate (a flaky test, 2026-12-01 and 2026-12-02).
+	fixed := time.Now()
+	clock = func() time.Time { return fixed }
+	t.Cleanup(func() { clock = time.Now })
 	dir := t.TempDir()
 	keysDir := filepath.Join(dir, "keys")
 	_ = os.MkdirAll(keysDir, 0o700)
