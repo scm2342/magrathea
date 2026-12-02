@@ -84,6 +84,12 @@ func guiMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if fs.NArg() != 0 {
 			return 2
 		}
+		// Plan 40 step e: a device that did not join: the page "Join a network" first, then the GUI of the device.
+		if ob := admin.DialOnboard(frontendSocket(*socket)); notJoined(ob) {
+			if code, joined := guiJoin(ob, stdout, stderr, *noBrowser); !joined {
+				return code
+			}
+		}
 		c, err := openClient(*dir, *socket)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea gui: %v\n", err)
@@ -204,4 +210,49 @@ func webauthnLogin(c *admin.Client, noBrowser bool, stdout, stderr io.Writer) in
 	}
 	fmt.Fprintln(stdout, "Logged in.")
 	return 0
+}
+
+// notJoined reports whether the agent of the socket is in the mode "not joined" (plan 40).
+func notJoined(ob *admin.OnboardSocket) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	nj, err := ob.NotJoined(ctx)
+	return err == nil && nj
+}
+
+// guiJoin serves the page "Join a network" until the device joined, then waits for the agent of the joined device.
+func guiJoin(ob *admin.OnboardSocket, stdout, stderr io.Writer, noBrowser bool) (int, bool) {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	joined := false
+	s, err := gui.New(nil, gui.Options{Onboard: ob, Joined: func() { joined = true; cancel() },
+		Log: slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))})
+	if err != nil {
+		fmt.Fprintf(stderr, "magrathea gui: %v\n", err)
+		return 1, false
+	}
+	ls, err := s.Listen()
+	if err != nil {
+		fmt.Fprintf(stderr, "magrathea gui: %v\n", err)
+		return 1, false
+	}
+	u := s.URL()
+	fmt.Fprintf(stdout, "This device did not join a network. Join it in the browser: %s\n", u)
+	if !noBrowser {
+		if err := openBrowser(u); err != nil {
+			fmt.Fprintf(stderr, "magrathea gui: open the link in your browser (%v)\n", err)
+		}
+	}
+	if err := s.Serve(ctx, ls); err != nil {
+		fmt.Fprintf(stderr, "magrathea gui: %v\n", err)
+		return 1, false
+	}
+	if !joined {
+		return 0, false
+	}
+	fmt.Fprintln(stdout, "The device joined. The GUI of the device starts...")
+	for i := 0; i < 60 && notJoined(ob); i++ {
+		time.Sleep(time.Second)
+	}
+	return 0, true
 }

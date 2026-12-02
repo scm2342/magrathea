@@ -38,7 +38,8 @@ For an access request, it shows the verification code: tell it to your admin thr
 With the systemd or NixOS installation and a member of `magrathea-users` (release 0.31), `magrathea tui` on a host
 that did not join asks the same questions, without `sudo`: the agent runs before the join (the mode "not joined") and
 makes the keys; the TUI sends your answers and reads a join file of your user. Only the user who started a join can
-answer or cancel it, and one join runs at a time. A user outside the group can not use the agent socket.
+answer or cancel it, and one join runs at a time. A user outside the group can not use the agent socket. From release
+0.32, `magrathea gui` and the tray ("Join a network…") ask the same questions in the browser.
 
 With `sudo magrathea-join`, the join runs as the user `magrathea`: it can not read a join file in your home
 directory. Give the file as the argument (`sudo magrathea-join invite.mgjoin`, the next sections), or its `MGJ1:`

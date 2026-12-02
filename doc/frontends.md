@@ -19,10 +19,11 @@ magrathea tui
 ```
 
 `magrathea tui` is a terminal frontend; it needs a terminal. On a host that did not join yet (release 0.31), it starts
-with the guided onboarding: the questions of [Join a device](user/join.md#the-guided-way-release-031), answered in
-the TUI (a join file of your user is read by the TUI); then it continues with the joined device. The key `i` shows the invitation without a token of the network (release 0.31,
-[Invitations](admin/devices.md#invitations-without-a-token-release-031)). It operates in a terminal with 80 columns: then the
-inactive tabs show only their numbers, and the tables cut the last columns. Without colors (for example with
+with the guided onboarding: the questions of [Join a device](user/join.md#the-guided-way-release-031), answered in the
+TUI (a join file of your user is read by the TUI); then it continues with the joined device. The key `i` shows the
+invitation without a token of the network (release 0.31,
+[Invitations](admin/devices.md#invitations-without-a-token-release-031)). It operates in a terminal with 80 columns:
+then the inactive tabs show only their numbers, and the tables cut the last columns. Without colors (for example with
 `NO_COLOR`), each risk class and each state also has a text and a sign.
 
 - The header bar shows the network, your login and roles, the remaining time of the session and of the step-up
@@ -86,6 +87,10 @@ magrathea gui
 ```
 
 `magrathea gui` starts a local web server on `localhost` (127.0.0.1 and ::1, a random port) and opens the browser.
+On a host that did not join yet (release 0.32, with the systemd or NixOS installation and a member of
+`magrathea-users`), it shows only the page "Join a network": the questions of the guided way
+([Join a device](user/join.md#the-guided-way-release-031)), a join file as an upload; after the join it opens the GUI
+of the device with a new link.
 It has the views and the actions of the TUI.
 
 The layout (release 0.26): a navigation on the left with the groups "My device" (This device, Account), "Network"
@@ -213,6 +218,10 @@ security key.
 magrathea tray                       # in the desktop session of your user (not as root)
 magrathea tray -install-autostart    # start it with each desktop session (~/.config/autostart)
 ```
+
+On a host that did not join yet (release 0.32), the menu has only "Join a network…" (the page "Join a network" of the
+web GUI) and "Quit the tray"; after the join, "Open Magrathea" opens the GUI of the device. "Add a device…" opens the
+page "This device" with "Add a device" (a QR code for a new device of yours).
 
 `-install-autostart` keeps the other flags of the same command line in the entry, and it uses `magrathea` of the
 `PATH` when that is the same program (a Nix profile: the entry stays valid after an update; release 0.30, S-40).

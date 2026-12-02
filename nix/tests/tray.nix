@@ -42,6 +42,7 @@ in
   testScript = ''
     import json
     import re
+    import shlex
 
     start_all()
     for m in (n1, laptop):
@@ -79,10 +80,9 @@ in
             n1.wait_for_unit("magrathea-server.service")
             n1.wait_for_open_port(4242)
             data = n1.succeed("base64 -w0 /var/lib/magrathea-server/owner.mgjoin").strip()
-            laptop.succeed(f"echo {data} | base64 -d > /tmp/owner.mgjoin")
-            laptop.succeed("magrathea-join -yes -name laptop /tmp/owner.mgjoin")
+            laptop.succeed(f"echo {data} | base64 -d > /tmp/owner.mgjoin && chmod 0644 /tmp/owner.mgjoin")
+            # Plan 40 step e: the agent runs before the join (the mode "not joined"); the tray starts before the join.
             laptop.wait_for_file("/run/magrathea-agent/agent.sock")
-            laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=120)
             laptop.succeed(f"systemd-run {env} --unit tray-bus dbus-daemon --session --address=unix:path=/tmp/bus --nofork")
             laptop.wait_for_file("/tmp/bus")
             laptop.succeed(f"systemd-run {env} --unit tray-desktop python3 /etc/tray-desktop.py")
@@ -97,6 +97,43 @@ in
             laptop.succeed(f"{user} start magrathea-tray.service")
             show("the user unit", laptop.succeed(f"{user} status magrathea-tray.service --no-pager || true"))
             laptop.wait_until_succeeds("grep -q StatusNotifierItem /tmp/tray.json", timeout=60)
+
+        with subtest("before the join: the tray offers Join a network; the web GUI joins the device (plan 40 step e)"):
+            laptop.wait_until_succeeds("runuser -u alice -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/bus "
+                                       "python3 /etc/tray-query.py menu | grep -q 'Join a network'", timeout=120)
+            show("menu before the join", query("menu"))
+            laptop.succeed("runuser -u alice -- setsid magrathea gui -no-browser > /tmp/gui.out 2>&1 < /dev/null &")
+            laptop.wait_until_succeeds("grep -q 'http://localhost' /tmp/gui.out", timeout=60)
+            link = re.search(r"(http://localhost:(\d+)(/s/[^#\s]+)#(\S+))", laptop.succeed("cat /tmp/gui.out"))
+            assert link is not None, laptop.succeed("cat /tmp/gui.out")
+            origin, prefix, secret = f"http://localhost:{link.group(2)}", link.group(3), link.group(4)
+            curl = f"curl -s -b /tmp/jar -c /tmp/jar -H 'Origin: {origin}' "
+            laptop.succeed(curl + f"-o /dev/null -w '%{{http_code}}' -d secret={secret} {origin}{prefix}auth | grep -q 204")
+            mgj = laptop.succeed("cat /tmp/owner.mgjoin").strip()
+            done = False
+            for _ in range(12):
+                page = laptop.succeed(curl + f"{origin}{prefix}join")
+                if "Done." in page:
+                    done = True
+                    break
+                q = re.search(r'name="question" value="(\d+)"', page)
+                if q is None:
+                    laptop.sleep(2)
+                    continue
+                if "Scan the QR code" in page:
+                    answer = mgj
+                elif "The name of this device" in page:
+                    answer = "laptop"
+                elif "Join this network?" in page:
+                    assert "Fingerprint:" in page and "from your invitation" in page, page
+                    answer = "yes"
+                else:
+                    raise Exception("an unexpected question:\n" + page)
+                laptop.succeed(curl + f"-o /dev/null --data-urlencode question={q.group(1)} "
+                               f"--data-urlencode answer={shlex.quote(answer)} {origin}{prefix}join")
+            assert done, page
+            show("the result", page)
+            laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=120)
 
         with subtest("the icon: connected, the state in words, the pixmaps, the menu"):
             laptop.wait_until_succeeds("runuser -u alice -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/bus "

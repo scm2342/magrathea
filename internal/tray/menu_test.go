@@ -2,6 +2,9 @@ package tray
 
 import (
 	"testing"
+	"time"
+
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 )
 
 // TestMenu (release 0.29, plan 37 §3.6): the state in words first, the items that need attention with their page,
@@ -68,5 +71,22 @@ func TestPixmaps(t *testing.T) {
 		if p.Data[mid] < 150 { // the grey icons have the opacity 0.75
 			t.Errorf("%s: the alpha in the middle is %d", name, p.Data[mid])
 		}
+	}
+}
+
+// TestMenuNotJoined (plan 40 step e): a device that did not join: the menu has only "Join a network…" and "Quit";
+// a joined device has "Add a device…".
+func TestMenuNotJoined(t *testing.T) {
+	var tr Tracker
+	v, notes := tr.Step(Snapshot{Status: &localv1.GetStatusResponse{NotJoined: true}}, Prefs{}, time.Now())
+	if !v.NotJoined || len(notes) != 0 || v.Title != "Not joined to a network" {
+		t.Fatalf("the view: %+v %v", v, notes)
+	}
+	m := Menu(v, false)
+	if len(m.Children) != 3 || m.Children[1].Action != (Action{"open", "join"}) || m.Children[2].Action.Kind != "quit" {
+		t.Errorf("the menu: %+v", m.Children)
+	}
+	if add, ok := Menu(View{Title: "Connected"}, false).Find(23); !ok || add.Action != (Action{"open", "device"}) {
+		t.Errorf("Add a device: %+v", add)
 	}
 }

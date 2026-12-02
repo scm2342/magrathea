@@ -1,0 +1,32 @@
+{{define "main"}}
+{{template "flash" .}}
+<h1>Join a network</h1>
+<p class="dim">This device did not join a network yet (release 0.31). Answer the questions; the agent of this device
+makes its keys, and the network decides.</p>
+{{with .Page}}
+{{range .Notices}}<div class="panel">
+<p>{{.Text}}</p>
+{{if .Url}}{{if .Code}}<p><a href="{{.Url}}" target="_blank" rel="noopener noreferrer">{{.Url}}</a></p>{{else}}<p><a class="button" href="{{.Url}}" target="_blank" rel="noopener noreferrer">Open the login page</a></p>{{end}}{{end}}
+{{if .Code}}<p class="code">{{.Code}}</p>{{end}}
+</div>
+{{end}}
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+{{if .Result}}<section class="panel">
+{{if .Result.Error}}<p class="error">The join stopped: {{.Result.Error}}</p>
+<form method="post" action="{{base}}/join/cancel"><button type="submit">Start again</button></form>
+{{else}}<p><strong>Done.</strong> The device {{.Result.Name}} joined (state {{.Result.State}}). The web GUI of the device
+opens in a new window (<code>magrathea gui</code>), or open it again from the tray ("Open Magrathea").</p>{{end}}
+</section>
+{{else if .Question}}{{with .Question}}<form method="post" action="{{base}}/join" enctype="multipart/form-data" class="panel">
+<input type="hidden" name="question" value="{{.Id}}">
+{{range .Detail}}<p><code>{{.}}</code></p>{{end}}
+<p><strong>{{.Text}}</strong></p>
+{{if .Choices}}{{$def := .Default}}{{range .Choices}}<label><input type="radio" name="answer" value="{{.Value}}"{{if eq .Value $def}} checked{{end}}> {{.Label}}</label>
+{{end}}{{else}}<p><input type="text" name="answer" class="wide" placeholder="{{.Default}}" autofocus></p>
+{{if eq .Step "input"}}<p><label>Or a join file: <input type="file" name="file"></label></p>{{end}}{{end}}
+<button type="submit">Continue</button>
+</form>
+<form method="post" action="{{base}}/join/cancel"><button type="submit" class="secondary">Cancel</button></form>
+{{end}}{{else}}<p class="dim">…</p>{{end}}
+{{end}}
+{{end}}

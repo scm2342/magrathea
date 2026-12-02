@@ -35,6 +35,11 @@ func Menu(v View, admin bool) MenuItem {
 	root := MenuItem{ID: 0}
 	add := func(m MenuItem) { root.Children = append(root.Children, m) }
 	add(MenuItem{ID: 1, Label: v.Title, Enabled: false})
+	if v.NotJoined { // plan 40 step e: only the join
+		add(MenuItem{ID: 20, Label: "Join a network…", Enabled: true, Action: Action{"open", "join"}})
+		add(MenuItem{ID: 99, Label: "Quit the tray", Enabled: true, Action: Action{"quit", ""}})
+		return root
+	}
 	for i, c := range append(slices.Clone(v.Attention), v.Info...) {
 		if i >= 8 {
 			break
@@ -44,6 +49,7 @@ func Menu(v View, admin bool) MenuItem {
 	add(MenuItem{ID: 20, Sep: true})
 	add(MenuItem{ID: 21, Label: "Open Magrathea", Enabled: true, Action: Action{"open", "start"}})
 	add(MenuItem{ID: 22, Label: "Notifications…", Enabled: true, Action: Action{"open", "desktop"}})
+	add(MenuItem{ID: 23, Label: "Add a device…", Enabled: true, Action: Action{"open", "device"}}) // plan 40 step e
 	if len(v.ExitNodes) > 0 {
 		exit := MenuItem{ID: 30, Label: "Exit node", Enabled: true}
 		choices := append([]string{"", "off"}, v.ExitNodes...)

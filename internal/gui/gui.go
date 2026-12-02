@@ -179,6 +179,10 @@ type Options struct {
 	// Desktop: the GUI runs inside magrathea tray (release 0.29, plan 37): the page "Desktop" with the switches of
 	// the notifications. nil: no such page.
 	Desktop *Desktop
+	// Onboard: the device did not join (plan 40 step e): the GUI serves only the page "Join a network"; Joined is
+	// called after a successful join (the caller starts the GUI of the joined device).
+	Onboard Onboard
+	Joined  func()
 }
 
 // Desktop is the link to the preferences of the tray.
@@ -207,6 +211,7 @@ type Server struct {
 	o Options
 
 	call sync.Mutex // one call of the backend at a time: the client library keeps one session
+	join joinState  // plan 40 step e: the guided onboarding (Options.Onboard)
 
 	mu           sync.Mutex
 	hosts        map[string]bool // the permitted Host headers: localhost, 127.0.0.1 and [::1] with the port

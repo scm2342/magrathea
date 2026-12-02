@@ -176,6 +176,7 @@ type Notification struct {
 
 // View is the state for the icon, the tooltip and the menu.
 type View struct {
+	NotJoined  bool // plan 40 step e: the device did not join a network: the menu offers the join
 	Connected  bool
 	Attention  []Condition // the items with the warning sign
 	Info       []Condition // the other items (a line in the menu)
@@ -209,6 +210,9 @@ type Tracker struct {
 func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notification) {
 	if t.active == nil {
 		t.active, t.notified = map[string]Condition{}, map[string]time.Time{}
+	}
+	if s.Status.GetNotJoined() {
+		return View{NotJoined: true, Title: "Not joined to a network"}, nil
 	}
 	conds := conditions(s, now)
 	v := View{Connected: Connected(s.Status)}

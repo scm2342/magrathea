@@ -133,6 +133,9 @@ func (t *trayApp) dial(ctx context.Context) (*admin.Socket, error) {
 func (t *trayApp) Watch(ctx context.Context, known string, wait time.Duration) (*localv1.GetStatusResponse, string, error) {
 	s, err := t.dial(ctx)
 	if err != nil {
+		if st, ok := t.notJoined(ctx, wait); ok {
+			return st, "not-joined", nil
+		}
 		return nil, "", err
 	}
 	ctx, cancel := context.WithTimeout(ctx, wait+15*time.Second)
@@ -147,6 +150,9 @@ func (t *trayApp) Watch(ctx context.Context, known string, wait time.Duration) (
 func (t *trayApp) Status(ctx context.Context) (*localv1.GetStatusResponse, error) {
 	s, err := t.dial(ctx)
 	if err != nil {
+		if st, ok := t.notJoined(ctx, 0); ok {
+			return st, nil
+		}
 		return nil, err
 	}
 	return s.Status(ctx)
@@ -236,12 +242,27 @@ func (t *trayApp) guiServer() (*gui.Server, error) {
 	if t.gui != nil {
 		return t.gui, nil
 	}
-	c, err := openClient(t.dir, t.socket)
-	if err != nil {
-		return nil, err
+	var s *gui.Server
+	var err error
+	if ob := admin.DialOnboard(t.socket); notJoined(ob) {
+		// Plan 40 step e: the page "Join a network"; after the join this GUI stops, and the next "Open" is the GUI of
+		// the joined device.
+		s, err = gui.New(nil, gui.Options{Onboard: ob, IdleStop: 30 * time.Minute, Log: t.log, Joined: func() {
+			t.mu.Lock()
+			stop := t.guiStop
+			t.mu.Unlock()
+			if stop != nil {
+				stop()
+			}
+		}})
+	} else {
+		c, cerr := openClient(t.dir, t.socket)
+		if cerr != nil {
+			return nil, cerr
+		}
+		s, err = gui.New(guiBackend{c}, gui.Options{OnLogin: func() error { return saveSession(c) }, IdleStop: 30 * time.Minute,
+			Log: t.log, Desktop: &gui.Desktop{Get: t.desktopEvents, Set: t.setDesktop}})
 	}
-	s, err := gui.New(guiBackend{c}, gui.Options{OnLogin: func() error { return saveSession(c) }, IdleStop: 30 * time.Minute,
-		Log: t.log, Desktop: &gui.Desktop{Get: t.desktopEvents, Set: t.setDesktop}})
 	if err != nil {
 		return nil, err
 	}
@@ -374,4 +395,18 @@ func desktopQuote(a string) string {
 	}
 	b.WriteByte('"')
 	return strings.ReplaceAll(b.String(), "\\", "\\\\")
+}
+
+// notJoined is the status of an agent in the mode "not joined" (plan 40 step e); a Watch waits (no busy loop).
+func (t *trayApp) notJoined(ctx context.Context, wait time.Duration) (*localv1.GetStatusResponse, bool) {
+	if !notJoined(admin.DialOnboard(t.socket)) {
+		return nil, false
+	}
+	if wait > 0 {
+		select {
+		case <-ctx.Done():
+		case <-time.After(min(wait, 10*time.Second)):
+		}
+	}
+	return &localv1.GetStatusResponse{NotJoined: true}, true
 }
