@@ -733,9 +733,10 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   Done (0.31, 0.32): `credsSupported` (`systemd-creds` and `systemctl --version` 250 or later); else the device units
   without `LoadCredentialEncrypted` and without `magrathea-agent-key`, and a warning; the docs name the version. Test:
   TestWithoutKeyProtection (the path on an old systemd is not tested in a VM).
-- [ ] S-57 (medium, P-DOC; D-03): the docs of the right to join do not say that the member of `magrathea-users`
+- [x] S-57 (medium, P-DOC; D-03): the docs of the right to join do not say that the member of `magrathea-users`
   selects the network (its DNS, routes and exit node apply to the host). Fix: the text in `doc/admin/devices.md` and
   `doc/installation.md`; plan 39 A4.
+  Done (0.31, 0.32): the text in both pages and in plan 39 A4.
 - [x] S-58 (low, P-I; A-05, plausible): the divergence check permits a conflict that starts at the first index of the
   log. Fix: compare the term of the entry with the term of the snapshot. Test: a conflict at the first index.
   Done (0.31, 0.32; with S-45): the guard permits the removal of all entries only after the restore of a snapshot of

@@ -80,8 +80,9 @@ of plan 30, or the limits of the documentation).
 - **Entry points:** the API with a session; the agent socket of its own device.
 - **Controls:** the roles are checked by the state machine; a user sees only its own devices (question 223); the
   guided onboarding: one join at a time, only the user who started it controls it (ADR-0065).
-- **Stays:** a member of `magrathea-users` can join the host to a network without root (ADR-0065: the admin of the
-  host gives the group only to users who may do this).
+- **Stays:** a member of `magrathea-users` can join the host to a network without root, also to a network of its own,
+  whose policy then sets the DNS, the routes and an exit node of the host (ADR-0065, S-57: the admin of the host gives
+  the group only to users who may do this).
 
 ### A5 – A user with a role (insider)
 
