@@ -111,3 +111,24 @@ func TestNotJoined(t *testing.T) {
 		t.Errorf("no state after the join: %v", err)
 	}
 }
+
+// TestOnboardRunAbandoned (S-50): a run without a watch for 2 minutes, or with a question open for 15 minutes, is
+// abandoned; a watched run is not; an ended run is not.
+func TestOnboardRunAbandoned(t *testing.T) {
+	now := time.Now()
+	r := &onboardRun{watched: now, ended: make(chan struct{})}
+	if r.abandoned(now.Add(time.Minute)) {
+		t.Error("watched a minute ago: abandoned")
+	}
+	if !r.abandoned(now.Add(3 * time.Minute)) {
+		t.Error("no watch for 3 minutes: not abandoned")
+	}
+	r.watched, r.asked, r.question = now.Add(16*time.Minute), now, &localv1.OnboardQuestion{Id: 1}
+	if !r.abandoned(now.Add(16 * time.Minute)) {
+		t.Error("a question open for 16 minutes: not abandoned")
+	}
+	r.done = true
+	if r.abandoned(now.Add(time.Hour)) {
+		t.Error("an ended run is abandoned")
+	}
+}

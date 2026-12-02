@@ -50,6 +50,26 @@ type onboardRun struct {
 	result   onboard.Result
 	changed  chan struct{} // closed at each change
 	cancel   context.CancelFunc
+	ended    chan struct{} // closed when the engine returned
+	watched  time.Time     // the last WatchOnboard (S-50)
+	asked    time.Time     // the time of the open question
+}
+
+// Limits of an abandoned session (S-50): no watch for watchIdle (a frontend watches each 30 s), or an open question
+// for questionIdle.
+const (
+	watchIdle    = 2 * time.Minute
+	questionIdle = 15 * time.Minute
+)
+
+// abandoned reports whether no frontend watched the run for watchIdle, or its question is open for questionIdle.
+func (r *onboardRun) abandoned(now time.Time) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.done {
+		return false
+	}
+	return now.Sub(r.watched) > watchIdle || (r.question != nil && now.Sub(r.asked) > questionIdle)
 }
 
 type answer struct {
@@ -74,6 +94,7 @@ func (r *onboardRun) Ask(ctx context.Context, q onboard.Question) (string, error
 		pq.Choices = append(pq.Choices, &localv1.OnboardChoice{Value: c.Value, Label: c.Label})
 	}
 	r.question = pq
+	r.asked = time.Now()
 	close(r.changed)
 	r.changed = make(chan struct{})
 	r.mu.Unlock()
@@ -233,15 +254,30 @@ func (s *notJoinedService) StartOnboard(ctx context.Context, req *connect.Reques
 		r.mu.Lock()
 		busy := !r.done
 		r.mu.Unlock()
-		if busy {
+		// S-50: a run that no frontend watches (a closed tab, a stopped TUI) or that waits for an answer too long
+		// ends at the next start.
+		if busy && !r.abandoned(time.Now()) {
 			return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("a join of this device is in progress"))
+		}
+		if busy {
+			nj.a.log.Info("guided onboarding: an abandoned session ends", "same_user", r.uid == uid)
+			r.cancel()
+			select {
+			case <-r.ended:
+			case <-time.After(10 * time.Second):
+				return nil, connect.NewError(connect.CodeAlreadyExists,
+					errors.New("a join of this device is in progress (it ends now; try again)"))
+			}
+			if _, err := os.Stat(nj.a.path("agent.json")); err == nil {
+				return nil, errJoined
+			}
 		}
 	}
 	var b [12]byte
 	_, _ = rand.Read(b[:])
 	rctx, cancel := context.WithCancel(context.Background())
 	r := &onboardRun{id: hex.EncodeToString(b[:]), uid: uid, answers: make(chan answer, 1), changed: make(chan struct{}),
-		cancel: cancel}
+		cancel: cancel, ended: make(chan struct{}), watched: time.Now()}
 	nj.run = r
 	name := req.Msg.GetName()
 	if name == "" {
@@ -256,6 +292,7 @@ func (s *notJoinedService) StartOnboard(ctx context.Context, req *connect.Reques
 	env := nj.a.OnboardEnv(runtime.GOOS, nil, nil)
 	nj.a.log.Info("guided onboarding started", "caller", ctx.Value(peerKey{}))
 	go func() {
+		defer close(r.ended)
 		res, err := onboard.Run(rctx, r, env, o)
 		r.mu.Lock()
 		r.done, r.result, r.question = true, res, nil
@@ -299,6 +336,7 @@ func (s *notJoinedService) WatchOnboard(ctx context.Context, req *connect.Reques
 		return nil, err
 	}
 	r.mu.Lock()
+	r.watched = time.Now()
 	if r.seq <= req.Msg.GetAfter() && !r.done {
 		ch := r.changed
 		r.mu.Unlock()
@@ -310,6 +348,7 @@ func (s *notJoinedService) WatchOnboard(ctx context.Context, req *connect.Reques
 		r.mu.Lock()
 	}
 	defer r.mu.Unlock()
+	r.watched = time.Now()
 	out := &localv1.WatchOnboardResponse{Seq: r.seq, Question: r.question, Done: r.done, Error: r.err,
 		DeviceId: r.result.DeviceID, Name: r.result.Name, State: r.result.State,
 		VerificationCode: r.result.VerificationCode}

@@ -81,6 +81,10 @@ guided onboarding in `magrathea tui`, [Join a device](../user/join.md#the-guided
 needs an invitation, an account at the IdP, or an approved access request. Give the group only to users who may join
 the host; remove a user from the group to take this right away.
 
+One join runs at a time, and only the user who started it can answer or cancel it. A join that no frontend watched for
+2 minutes (a closed browser tab, a stopped TUI), or whose question waits for 15 minutes, ends when a user starts
+another join.
+
 ## The keys of a device (release 0.31)
 
 On Linux with systemd (the systemd installation and the NixOS module), the signing key and the Nebula key of a device
