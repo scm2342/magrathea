@@ -1,11 +1,11 @@
 # 38 – The hardening release 0.31 (before Phase 8)
 
-The owner decided the scope of this plan on 2026-12-02 (questions 262 to 266). Release 0.31 is a hardening release:
-the backlog of the security round SR-2026-12-02 (plan 30), the info items of that round, and three ideas: IDEA-0026
-(the device keys in a systemd credential, ADR-0062), IDEA-0011 (a guard against old voters after a recovery,
-ADR-0063) and IDEA-0005 (the rest of the Kubernetes hosting of the edge), and more replicas of the edge (ADR-0064,
-question 267). IDEA-0010 (`run-cluster`) is not in the
-release (the owner, 2026-12-02). Phase 8 starts after this release.
+The owner decided the scope of this plan on 2026-12-02 (questions 262 to 266). Release 0.31 is a hardening release: the
+backlog of the security round SR-2026-12-02 (plan 30), the info items of that round, and three ideas: IDEA-0026 (the
+device keys in a systemd credential, ADR-0062), IDEA-0011 (a guard against old voters after a recovery, ADR-0063) and
+IDEA-0005 (the rest of the Kubernetes hosting of the edge), and more replicas of the edge (ADR-0064, question 267).
+IDEA-0010 (`run-cluster`) is not in the release (the owner, 2026-12-02). Release 0.31 also has the guided onboarding on
+Linux (plan 40 steps a to c); release 0.32 has the rest of plan 40; Phase 8 starts after it.
 
 ## 1. Goals
 

@@ -68,3 +68,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0062](0062-device-keys-in-a-systemd-credential.md) | The keys of a Linux device, encrypted with wrapping keys in systemd credentials | Accepted |
 | [ADR-0063](0063-guard-against-old-voters-after-a-recovery.md) | A guard against old voters after a recovery | Accepted |
 | [ADR-0064](0064-edge-replicas-share-requests-between-them.md) | More replicas of the edge share the requests between them, without an external queue | Accepted |
+| [ADR-0065](0065-one-guided-onboarding-engine.md) | One guided onboarding engine for all frontends; the agent in the mode "not joined"; the right to join | Accepted |

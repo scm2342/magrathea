@@ -2,8 +2,17 @@
 
 - Status: Parked
 - Date: 2026-11-30
-- Related ADRs: ADR-0024 (no custom URL scheme: App Links need the edge), ADR-0026 (a passkey assertion alone gives
-  no session), ADR-0054 (the edge serves `assetlinks.json` and the landing page)
+- Related ADRs: ADR-0065 (the guided onboarding: the OIDC login on Android without App Links; the invitation link
+  without a token moves into plan 40), ADR-0024 (no custom URL scheme: App Links need the edge), ADR-0026 (a passkey
+  assertion alone gives no session), ADR-0054 (the edge serves `assetlinks.json` and the landing page)
+
+## Note (2026-12-02, plan 40, question 274)
+
+The OIDC login on Android operates without App Links: the app opens the login in a Custom Tab, and the Go core asks
+the node until the login is complete (plan 40 §3.3, release 0.32). The invitation link without a token
+(`/n/<network>/j`) and its QR code are in plan 40 §3.5. App Links and "Continue in app" stay in this idea, for a later
+time (they need a real phone and a public domain for the test); only `assetlinks.json` in the bundle comes with step d
+of plan 40.
 
 ## Idea
 

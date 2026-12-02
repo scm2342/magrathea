@@ -906,3 +906,19 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      the "plain files" of question 263); plain files only without systemd or with `keyProtection = "off"`.
 269. ~~The guard of ADR-0063 while the node runs~~ (38, ADR-0063): **Decision (2026-12-02):** yes; each 5 minutes,
      and the node stops its Raft when a newer manifest of the root demotes it.
+270. ~~The place of the guided onboarding in the roadmap~~ (40, O-1): **Decision (2026-12-02):** before Phase 8:
+     release 0.31 (Linux: steps a to c) and 0.32 (Android, the web GUI, the tray: steps d and e); the onboarding of
+     each new platform uses the engine.
+271. ~~Who can start a join on a Linux host from the TUI, the GUI or the tray~~ (40, O-2, ADR-0065): **Decision
+     (2026-12-02):** the members of `magrathea-users` with the installation; with `magrathea up`, the user who called
+     `sudo` (the agent runs as this user, its socket has mode 0700; plan 40 §3.2). Not polkit, not only root.
+272. ~~The OIDC flow of Android~~ (40, O-3): **Decision (2026-12-02):** web through the edge first, loopback without an
+     edge, the device grant on request (plan 40 §3.3).
+273. ~~The content of the QR codes~~ (40, O-4): **Decision (2026-12-02):** links when the network has an edge, else
+     `MGJ1:` (plan 40 §3.5).
+274. ~~App Links and "Continue in app"~~ (40, O-5, IDEA-0022): **Decision (2026-12-02):** later, in IDEA-0022; only
+     `assetlinks.json` in the bundle with step d.
+275. ~~The command of the guided onboarding~~ (40, O-6): **Decision (2026-12-02):** `magrathea join` and `magrathea up`
+     without an argument; no new command; the flags stay.
+276. ~~A pending access request on Android when the app stops~~ (40, O-7): **Decision (2026-12-02):** it continues when
+     the app opens again (the request lives 7 days); no new request.

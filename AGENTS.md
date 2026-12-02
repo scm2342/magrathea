@@ -36,8 +36,9 @@ paths first and closing a tunnel (plan 36, ADR-0060); release 0.29: the desktop 
 (plan 37, ADR-0061)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`). The exit tests
 of Phases 1 to 6 run on a real network and on phones.
-Next: Phase 8 (other platforms). The parts of Phase 7 that moved out are IDEA-0022 to
-IDEA-0024.
+Next: release 0.31 (hardening, plan 38; the guided onboarding on Linux, plan 40) and release 0.32 (the guided
+onboarding on Android, in the web GUI and in the tray, plan 40), then Phase 8 (other platforms). The parts of Phase 7
+that moved out are IDEA-0022 to IDEA-0024.
 
 ## Layout
 
