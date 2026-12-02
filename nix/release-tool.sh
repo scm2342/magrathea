@@ -90,6 +90,22 @@ long_tests_rule() {
   done
 }
 
+# vulndb_recent: the pinned vulnerability database (nix/vulndb.nix of the tag, the line "# modified: <time>") is at
+# most 30 days older than the tagged commit (E-03 of SR-2026-12-02b).
+vulndb_recent() {
+  git show "$1:nix/vulndb.nix" | vulndb_rule "$(git show -s --format=%cI "$1^{commit}")" "nix/vulndb.nix in $1"
+}
+
+# vulndb_rule: the rule on nix/vulndb.nix from stdin; $1 the time of the commit (ISO 8601), $2 the name for the message.
+vulndb_rule() {
+  local m age
+  m=$(sed -n 's/^# modified: //p' | head -n 1)
+  [ -n "$m" ] || die "$2 has no line '# modified:' (run update-vulndb: release/README.md step 1)"
+  age=$((($(date -d "$1" +%s) - $(date -d "$m" +%s)) / 86400))
+  [ "$age" -le 30 ] ||
+    die "$2: the vulnerability database of $m is $age days older than the commit (run update-vulndb: release/README.md step 1)"
+}
+
 cmd_apk_key() {
   [ $# -eq 1 ] || usage
   ks=$1
@@ -114,6 +130,7 @@ cmd_sign() {
   git rev-parse -q --verify "refs/tags/$tag" >/dev/null || die "no tag $tag (git tag -s $tag <commit>)"
   verify_tag "$tag"
   long_tests_recorded "$tag" "$v"
+  vulndb_recent "$tag"
   [ "$(git show "$tag:VERSION")" = "$v" ] || die "VERSION in $tag is not $v"
   pub=$(mktemp)
   trap 'rm -f "$pub"' EXIT
@@ -157,6 +174,12 @@ shift
 case "$sub" in
 apk-key) cmd_apk_key "$@" ;;
 # The rule of the long tests on a file (the check release-tool-rules): check-long-tests <file> <version>.
+# The rule of the vulnerability database on a file (the check release-tool-rules): check-vulndb <file> <commit time>.
+check-vulndb)
+  [ $# -eq 2 ] || usage
+  file=$1
+  vulndb_rule "$2" "the file $file" <"$file"
+  ;;
 check-long-tests)
   [ $# -eq 2 ] || usage
   file=$1

@@ -788,3 +788,6 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   docs), D-11, E-03 (the pin of the vulnerability database has no date), E-04 (plan 39 has no entry for the backup,
   DNS, gateways, relays and the migration), E-05, E-06 (Kotlin tests: the owner action of the Gradle lock), E-07 (a
   corpus of fuzz inputs).
+- [x] E-03 (info, release 0.33, plan 41 §2.6): `update-vulndb` writes the date of the database (`modified` of
+  `index/db.json`) into `nix/vulndb.nix`; the check `govulncheck` prints it; `release sign` refuses a pin that is more
+  than 30 days older than the tagged commit. Test: the check `release-tool-rules`.

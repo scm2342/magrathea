@@ -179,10 +179,12 @@
             help = "pin the current Go vulnerability database for the check govulncheck (nix/vulndb.nix)";
             command = ''
               f="$PRJ_ROOT/nix/vulndb.nix"
-              h=$(nix-prefetch-url --type sha256 https://vuln.go.dev/vulndb.zip 2>/dev/null | tail -1)
-              h=$(nix hash convert --hash-algo sha256 --to sri "$h")
-              sed -i "s|  hash = \"sha256-[^\"]*\";|  hash = \"$h\";|" "$f"
-              echo "vulndb hash = $h"
+              out=$(nix-prefetch-url --print-path --type sha256 https://vuln.go.dev/vulndb.zip 2>/dev/null | tail -2)
+              h=$(nix hash convert --hash-algo sha256 --to sri "$(echo "$out" | head -1)")
+              # E-03: the date of the database (index/db.json), for release sign.
+              m=$(${pkgs.unzip}/bin/unzip -p "$(echo "$out" | tail -1)" index/db.json | ${pkgs.jq}/bin/jq -r .modified)
+              sed -i "s|  hash = \"sha256-[^\"]*\";|  hash = \"$h\";|; s|^# modified: .*|# modified: $m|" "$f"
+              echo "vulndb hash = $h, modified = $m"
             '';
           }
           {

@@ -16,8 +16,9 @@ The devshell command `release` does steps 2 and 3. There are two offline keys, i
 
 A lost APK key means a new app for the users (plan 09). Keep both keys offline, with a backup.
 
-1. `update-vulndb` (a new pinned copy of the Go vulnerability database; commit `nix/vulndb.nix`: the condition of the
-   accepted pin, plan 30, S-43), then a full `check` passes on the release commit (`AGENTS.md`). Every few
+1. `update-vulndb` (a new pinned copy of the Go vulnerability database and its date; commit `nix/vulndb.nix`: the
+   condition of the accepted pin, plan 30, S-43; `release sign` refuses a database that is more than 30 days older than
+   the tagged commit, E-03), then a full `check` passes on the release commit (`AGENTS.md`). Every few
    releases, and before a release that changes the state machine, the enrollment or the signer, also the long tests
    that are not in `check` (plan 30, M-03 and M-04): `fuzz-long` (about 8 hours with the default of 1h for each
    target) and `vm-test chaos`. Add a row for each run to the table "Runs of the long tests" of

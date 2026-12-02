@@ -165,6 +165,7 @@
           checkPhase = ''
             runHook preCheck
             mkdir -p $TMPDIR/vulndb && unzip -q ${pkgs.callPackage ./vulndb.nix { }} -d $TMPDIR/vulndb
+            echo "the vulnerability database of: $(cat $TMPDIR/vulndb/index/db.json)" # E-03
             export HOME=$TMPDIR
             govulncheck -db file://$TMPDIR/vulndb ./...
             runHook postCheck
@@ -320,7 +321,7 @@
           touch $out
         '';
         # S-65 (SR-2026-12-02b): the rule of the long tests of `release sign` (both tests, only "passed", the last two
-        # minor releases).
+        # minor releases); E-03: the date of the vulnerability database.
         release-tool-rules =
           let
             tool = pkgs.writeShellApplication {
@@ -351,6 +352,12 @@
             no '| 2026-12-03 | v0.31.0 | abc1234 | fuzz-long | 2 s | failed: FuzzParse |' "$c"
             no '| 2026-11-30 | v0.28.0 | abc1234 | fuzz-long | 1h | passed |' "$c"
             no
+            # E-03: the date of the vulnerability database, at most 30 days before the commit.
+            printf '# modified: 2026-11-24T15:56:00Z\n' > v.nix
+            ${tool}/bin/release check-vulndb v.nix 2026-12-20T10:00:00+01:00 || { echo "refused a recent database"; exit 1; }
+            if ${tool}/bin/release check-vulndb v.nix 2027-01-10T10:00:00+01:00 2>/dev/null; then echo "accepted an old database"; exit 1; fi
+            printf '{ fetchurl }: fetchurl { }\n' > none.nix
+            if ${tool}/bin/release check-vulndb none.nix 2026-12-20T10:00:00+01:00 2>/dev/null; then echo "accepted no date"; exit 1; fi
             touch $out
           '';
         buf-lint = pkgs.runCommand "buf-lint" { nativeBuildInputs = [ pkgs.buf ]; } ''
