@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/zone"
@@ -293,5 +295,39 @@ func TestJoinWritesStateLast(t *testing.T) {
 		if state.ModTime().Before(fi.ModTime()) {
 			t.Errorf("agent.json (%v) is older than current/%s (%v)", state.ModTime(), f, fi.ModTime())
 		}
+	}
+}
+
+// TestStepAfterRefusedRenewal (S-26, SR-2026-12-02): a refused renewal (idle, confirmation, update) does not stop the
+// long-poll of the configuration and the manifests; Step returns the refusal after it.
+func TestStepAfterRefusedRenewal(t *testing.T) {
+	n := startNode(t)
+	dir := t.TempDir()
+	ctx := context.Background()
+	if _, err := newAgent(dir, nil).Join(ctx, n.joinText, "laptop", "linux", func(Confirmation) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	a := newAgent(dir, nil)
+	if err := a.Load(); err != nil {
+		t.Fatal(err)
+	}
+	a.renewFn = func(context.Context, *client) error {
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New("idle: no renewal for 31 days"))
+	}
+	start := time.Now()
+	err := a.Step(ctx, a.newClient(), 700*time.Millisecond)
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("the step: %v, want the refusal", err)
+	}
+	if d := time.Since(start); d < 600*time.Millisecond {
+		t.Errorf("the step ended after %s: no long-poll of the configuration after the refusal", d)
+	}
+	a.renewFn = func(context.Context, *client) error {
+		return connect.NewError(connect.CodeUnavailable, errors.New("down"))
+	}
+	start = time.Now()
+	if err := a.Step(ctx, a.newClient(), 700*time.Millisecond); connect.CodeOf(err) != connect.CodeUnavailable ||
+		time.Since(start) > 500*time.Millisecond {
+		t.Errorf("another error of the renewal ends the step at once: %v", err)
 	}
 }

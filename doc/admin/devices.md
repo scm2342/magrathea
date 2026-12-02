@@ -175,6 +175,7 @@ person again (ADR-0059):
 
 When a limit is reached, the server nodes refuse new certificates for the device; its state stays `active`, and
 its tunnels end when its operational certificate expires (at most about 1.4 days with the default outage budget).
+Until then, the agent still applies a new configuration, the manifests and the blocklist (from release 0.30, S-26).
 Then it continues without a new join:
 
 - **A user device** (a device with an owner user): its owner logs in on the device (`magrathea login`, the TUI, the

@@ -84,9 +84,25 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	if err := a.rotateKeys(ctx, c); err != nil {
 		a.log.Warn("key rotation", "error", err)
 	}
-	if err := a.renew(ctx, c); err != nil {
+	renew := a.renew
+	if a.renewFn != nil {
+		renew = a.renewFn
+	}
+	// S-26 (SR-2026-12-02): a refusal of the nodes (idle, a confirmation due, an update necessary) does not stop the
+	// rest of the step: the configuration, the manifests and the blocklist still change. The step returns the refusal.
+	refused := renew(ctx, c)
+	if refused != nil && connect.CodeOf(refused) != connect.CodeFailedPrecondition {
+		return refused
+	}
+	if err := a.configStep(ctx, c, wait); err != nil {
 		return err
 	}
+	return refused
+}
+
+// configStep is the part of Step after the renewal: the posture report, the pending configuration, the manifests, and
+// one long-poll of the configuration.
+func (a *Agent) configStep(ctx context.Context, c *client, wait time.Duration) error {
 	// The posture report also each hour (plans/24): a change of the overrides between two configurations.
 	if b := a.currentBundle(); b != nil && a.opt.Now().Sub(time.UnixMilli(a.lastReport.Load())) >= postureInterval {
 		a.report(ctx, c, b.GetConfigVersion(), "")

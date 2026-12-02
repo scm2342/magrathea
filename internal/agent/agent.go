@@ -126,7 +126,9 @@ type Agent struct {
 	log    *slog.Logger
 	m      *metrics
 	probe  func(context.Context, *client) error // dead-man probe (tests); nil: overlayProbe
-	stub   *zone.Stub                           // the stub resolver of the overlay zone (plans/21)
+	// renewFn is the renewal of Step (tests: a refusal, S-26); nil: renew.
+	renewFn func(context.Context, *client) error
+	stub    *zone.Stub // the stub resolver of the overlay zone (plans/21)
 	// reloadPending: the last reload of Nebula failed (Nebula was starting); keepReloaded tries again.
 	reloadPending atomic.Bool
 	lastReport    atomic.Int64            // the last status report with the posture (unix ms; plans/24)

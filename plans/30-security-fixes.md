@@ -574,8 +574,9 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
 
 - [ ] S-25 (medium, P-AUTHZ; A-02): the end of an OIDC lapse sets `state_since_ms`, and the idle computation counts it
   as a confirmation: a login on another device confirms a lost device. Fix: the end of a lapse does not count.
-- [ ] S-26 (medium, P-I; B-02): after a refused renewal (idle, confirmation, update) the agent stops reading the
+- [x] S-26 (medium, P-I; B-02): after a refused renewal (idle, confirmation, update) the agent stops reading the
   configuration, the manifests and the blocklist. Fix: `Step` continues with the long-poll after a refusal.
+  Done (0.30): `Step` runs `configStep` after a refusal (FailedPrecondition) and returns the refusal after it.
 - [x] S-27 (medium, P-AUTHZ; B-03): `magrathea debug off` keeps the local consent when the report to the node fails.
   Fix: "off" is saved first; the report follows.
   Done (0.30): the end is saved on the device before the report; an error says that the session is off on the device.
