@@ -155,9 +155,14 @@
               echo "vendorHash = $h"
               # The Go modules of the Android core (gomobile, nix/android.nix): a fixed-output derivation too.
               a="$PRJ_ROOT/nix/android.nix"
+              old=$(grep -o 'outputHash = "sha256-[^"]*"; # mobile-gomodcache' "$a")
               sed -i 's|outputHash = "sha256-[^"]*"; # mobile-gomodcache|outputHash = lib.fakeHash; # mobile-gomodcache|' "$a"
               h=$({ nix build "$PRJ_ROOT#android-aar" --no-link 2>&1 || true; } | grep -oE 'got: +sha256-[A-Za-z0-9+/=]+' | head -1 | awk '{print $2}' || true)
-              if [ -z "$h" ]; then echo "no new hash of the Android Go modules found"; exit 1; fi
+              if [ -z "$h" ]; then
+                sed -i "s|outputHash = lib.fakeHash; # mobile-gomodcache|$old|" "$a" # the old hash again
+                echo "no new hash of the Android Go modules found (nix build .#android-aar shows why; are new files in git?)"
+                exit 1
+              fi
               sed -i "s|outputHash = lib.fakeHash; # mobile-gomodcache|outputHash = \"$h\"; # mobile-gomodcache|" "$a"
               echo "mobile-gomodcache = $h"
               # The Go modules of the check go-mod-tidy (nix/checks.nix).
