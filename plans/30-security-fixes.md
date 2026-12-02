@@ -679,8 +679,9 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   answer of `WatchConfig`, kept before the other calls. Test: the proof of the reviewer (X refuses `GetManifests`).
   Done (0.30.1, 0.31, 0.32): `configStep` keeps the node of the answer of `WatchConfig` before the other calls; the
   rule of ADR-0063 uses it too. Test: TestAgreementOriginOfBundle.
-- [ ] S-48 (medium, P-RES; A-03): `server recover` keeps the marker `stale-voter`; the recovered node does not start
+- [x] S-48 (medium, P-RES; A-03): `server recover` keeps the marker `stale-voter`; the recovered node does not start
   and the message says "rejoin". Fix: recover removes the marker. Test: recover on a node with the marker.
+  Done (0.31, 0.32): `Recover` removes the marker after the recovery of Raft. Test: TestRecoverRemovesMarker.
 - [ ] S-49 (medium, P-DOC; A-04): `doc/admin/server-nodes.md` says that old voters follow the recovered cluster as
   non-voters; they stop (marker, 78). Fix: the text.
 - [ ] S-50 (medium, P-A; B-02, C-03): a guided onboarding session of the agent has no end and no takeover: a closed

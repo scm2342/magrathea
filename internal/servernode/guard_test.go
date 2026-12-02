@@ -5,8 +5,12 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +22,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/manifest"
+	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/tlspin"
 	"google.golang.org/protobuf/proto"
@@ -172,6 +177,30 @@ func TestStaleMarker(t *testing.T) {
 	}
 	if staleMarker(dir) != "the reason" {
 		t.Errorf("the marker: %q", staleMarker(dir))
+	}
+}
+
+// TestRecoverRemovesMarker (S-48): `server recover` removes the marker of an old voter: the recovered node is the
+// new cluster and starts.
+func TestRecoverRemovesMarker(t *testing.T) {
+	dir := t.TempDir()
+	addr := freePort(t)
+	ctx := context.Background()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if _, err := Init(ctx, InitOptions{Dir: dir, Logger: log,
+		Network: server.NetworkParams{Name: "home", NodeName: "n1", OwnerLogin: "alice", Endpoints: []string{"192.0.2.1:4242"},
+			Cidr4: netip.MustParsePrefix("10.87.0.0/16")},
+		NodeConfig: NodeConfig{Listen: addr, APIEndpoints: []string{"https://" + addr}, NebulaSocket: filepath.Join(dir, "neb.sock")}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := markStale(dir, "the reason"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Recover(ctx, dir, nil); err != nil {
+		t.Fatal(err)
+	}
+	if r := staleMarker(dir); r != "" {
+		t.Errorf("the marker after the recovery: %q", r)
 	}
 }
 
