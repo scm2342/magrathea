@@ -560,12 +560,15 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
   Tests: `Import` into a signer with keys changes nothing.
   Done (0.29.1): `Import` returns the ignored files; `magrathea signer` logs them as a warning;
   `doc/admin/server-nodes.md`.
-- [ ] S-31 (medium, P-DOC; D-03): the update of a systemd installation does not restart `magrathea-signer` (and
+- [x] S-31 (medium, P-DOC; D-03): the update of a systemd installation does not restart `magrathea-signer` (and
   `magrathea-edge`): after a release of the signer the old signer runs. Fix: `doc/installation.md`.
-- [ ] S-42 (low, P-DOC; C-08, D-05, E-02): the status of the README names 0.27.0 as the current release.
-- [ ] S-43 (low, P-SUPPLY; D-06, E-01): the pinned vulnerability database is of release 0.17, and
+  Done (0.29.1): the restart of `magrathea-signer` and `magrathea-edge` in `doc/installation.md`.
+- [x] S-42 (low, P-DOC; C-08, D-05, E-02): the status of the README names 0.27.0 as the current release.
+  Done (0.29.1): the status section names 0.29.1, and 0.30 as the next release.
+- [x] S-43 (low, P-SUPPLY; D-06, E-01): the pinned vulnerability database is of release 0.17, and
   `release/README.md` does not have the step `update-vulndb` (the condition of the accepted pin, S-07 of
   2026-11-29). Fix: `update-vulndb`, and the step in the release procedure.
+  Done (0.29.1): a new pin (2026-12-02; govulncheck: no called vulnerability), and step 1 of `release/README.md`.
 
 ### Release 0.30 (question 260)
 
