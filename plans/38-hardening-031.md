@@ -162,6 +162,8 @@ Linux (plan 40 steps a to c); release 0.32 has the rest of plan 40; Phase 8 star
 - Done (2026-12-02, §2.5): the build hygiene, the fuzz targets, the threat model (plan 39). The Kotlin tests wait: the
   update of the Gradle lock (`nix build .#android-apk.mitmCache.updateScript`, then the script) needs `bwrap`, which
   the sandbox of the agent refuses; the owner runs it (the patch is ready).
+- **A note (SR-2026-12-02b, C-07):** ADR-0064 names a list `magrathea edge -peers`; the list is the field
+  `peers.addresses` of the configuration (a DNS name or addresses), not a flag.
 
 ## 3. Order
 
