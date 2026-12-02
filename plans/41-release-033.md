@@ -1,10 +1,11 @@
 # 41 – Release 0.33: the switch, "Forget network", webhooks, runbooks and a minimal agent (before Phase 8)
 
 The owner decided the scope and the details of this plan on 2026-12-02 (questions 281 to 289); the owner added
-polkit for the agent socket on the same day (questions 290 and 291 are open). Release 0.33 has:
+polkit for the agent socket on the same day (questions 290 and 291), and reviewed the ADRs (question 292). Release
+0.33 has:
 
-- the user switch "connected / disconnected" in the CLI, the TUI, the web GUI and the tray (Android has it), with an
-  admin setting that keeps a device always on (ADR-0066);
+- the user switch "connected / disconnected" in the CLI, the TUI, the web GUI and the tray (Android has it), silent
+  (no contact with the nodes while disconnected), with an admin setting that keeps a device always on (ADR-0066);
 - "Forget network" in all frontends and in the Android app: the device revokes itself, else the user can delete the
   network locally (ADR-0066);
 - webhook notifications (IDEA-0009, ADR-0068);
@@ -27,33 +28,38 @@ Phase 8 starts after this release.
 
 ## 2. The parts
 
-### 2.1 The switch "connected / disconnected" (ADR-0066, questions 282 and 283)
+### 2.1 The switch "connected / disconnected" (ADR-0066, questions 282, 283 and 292)
 
-- **The meaning.** "Disconnect" stops Nebula of the device: no tunnels, no overlay DNS, no routes, no exit node. The
-  agent keeps running: the renewals, the configuration and the presence report go on (through the underlay, as
-  before the start of Nebula). The state stays after a restart and a reboot, until the user connects again. The agent
+- **The meaning.** "Disconnect" stops Nebula of the device: no tunnels, no overlay DNS, no routes, no exit node. It
+  is silent (question 292): the agent sends one last report "disconnected by the user", then it does not contact the
+  server nodes (no renewal, no configuration, no presence) until the user connects again. The agent process keeps
+  running for the socket. The state stays after a restart and a reboot, until the user connects again. The agent
   writes the state into its data directory (`disconnected`, with the time and the user).
+- **The connect.** The agent renews first (the certificates can be expired), gets the configuration, then starts
+  Nebula. After the idle limit (ADR-0059), the owner must log in on the device, as for each idle device.
 - **Linux, the systemd installation and the NixOS module.** The agent (the user `magrathea`) starts and stops the
   unit `magrathea-nebula` through systemd: a polkit rule permits only these two actions on this one unit for the user
   `magrathea` (as the rule of `magrathea-nebula` for resolved, plans/21). The unit has
   `ConditionPathExists=!<dir>/disconnected`, so that its path unit does not start it again.
 - **`magrathea up`.** The agent runs Nebula itself: it stops and starts it.
-- **Android.** The app has "Connect" and "Disconnect" (plan 28). It reports the state as the Linux agent does, and it
+- **Android.** The app has "Connect" and "Disconnect" (plan 28). It reports and stops as the Linux agent does, and it
   obeys the admin setting (below).
 - **The frontends.** `magrathea connect` and `magrathea disconnect` (CLI); a key in the TUI; a switch on the page of
   the device in the web GUI; a check item "Connected" in the tray menu. Each frontend shows the state.
-- **Who may switch (question 283).** The members of `magrathea-users` and root, through the agent socket (as the
-  join, ADR-0065). The local web GUI and the tray use the same socket call.
+- **Who may switch (question 283).** Polkit (ADR-0069, §2.7): the user of the active local session, the members of
+  `magrathea-users`, and root, through the agent socket.
 - **The admin setting "always on".** A new setting of the catalogue (plan 24): `connection.user_disconnect`, the
   values `allow` (the default) and `deny`, the rule `Simple`. An admin can lock it to `deny` for a network, a group or
-  a profile. The agent then refuses "disconnect" and connects again when the state says "disconnected". This is not a
-  security control (ADR-0014): root on the device can always stop Nebula. The documentation says so.
-- **The report.** The posture report has the state (`connected`, `disconnected` with the time); the admin sees
-  "disconnected by the user" in the device list, the TUI and the web GUI, and the presence counts such a device as
-  "disconnected", not as "offline". A disconnected device is not idle (ADR-0059): it renews and reports (question 289).
-- **Tests.** Unit tests of the agent (the state, the setting `deny`, the restart); a VM test: disconnect from the CLI
-  of a member of `magrathea-users`, a reboot, the device stays disconnected, connect; the admin locks `deny`, and the
-  agent connects again.
+  a profile. The agent then refuses "disconnect" and connects again when the state says "disconnected". The agent
+  knows the setting from its last configuration: a lock that comes while the device is disconnected applies at the
+  next connect. This is not a security control (ADR-0014): root on the device can always stop Nebula. The
+  documentation says so.
+- **The report.** The last report has the state "disconnected by the user" with the time; the admin sees it in the
+  device list, the TUI and the web GUI, and the presence shows it, not "offline". A disconnected device can get idle
+  (ADR-0059), because it does not renew (question 292; this changes the decision of question 289).
+- **Tests.** Unit tests of the agent (the state, no call to a node while disconnected, the setting `deny`, the
+  restart); a VM test: disconnect from the CLI of a user, a reboot, the device stays disconnected and sends nothing
+  to the nodes, connect (the renewal); the admin locks `deny`, and the agent connects again at its next connect.
 
 ### 2.2 "Forget network" (ADR-0066, question 284)
 
@@ -88,9 +94,12 @@ Phase 8 starts after this release.
 - **The events.** A device waits for an approval; a change set waits for a second admin; an access request waits; the
   SCIM brake holds a mass deactivation; security alerts (a certificate that is not in an issue log; a server node that
   refuses a log that differs, S-45; an old voter; a device that reports a rollback).
-- **The sender.** The leader sends each event after the commit of the entry (at least once: a new leader sends the
+- **The sender.** An alert that only one node sees (a log that differs, an old voter, a signer that refuses) is sent
+  by that node. The leader sends each other event after the commit of the entry (at least once: a new leader sends the
   events of the last 15 minutes that have no record of their delivery; each event has an ID, so that a receiver can
   remove duplicates). Retries with a backoff for 1 hour, then a log entry and a metric.
+- **The receiver address (question 292).** The nodes refuse a loopback or link-local address (also after DNS: the
+  check is on the address of the connection); private ranges are permitted.
 - **The body.** A JSON object with the event, the ID, the time, the network, the objects (IDs and names, question 285)
   and a field `text` with one line for a chat (question 286).
 - **Tests.** The state (the setting, the risk class); the sender (the signature, the retry, one sender, the
@@ -172,4 +181,4 @@ Phase 8 starts after this release.
 
 ## 5. Open questions
 
-Questions 290 and 291 (plan 06).
+None (questions 281 to 292 are decided).

@@ -1,6 +1,6 @@
 # ADR-0068: Webhook notifications
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-02
 
 ## Context
@@ -13,12 +13,17 @@ no Prometheus does not learn of them. IDEA-0009 proposes webhooks.
 
 - An owner sets a webhook for the network: an HTTPS URL, the events, and a secret. The setting is a change set of
   the risk class high: the receiver gets metadata (ADR-0002).
-- The leader sends each event after the commit, at least once; each event has an ID. A new leader sends the events of
-  the last 15 minutes that have no record of their delivery. Retries with a backoff for 1 hour.
+- The leader sends each event of the state after the commit, at least once; each event has an ID. A new leader sends
+  the events of the last 15 minutes that have no record of their delivery. Retries with a backoff for 1 hour.
+- An alert that only one node sees (a log that differs, S-45; an old voter; a signer that refuses) is sent by that
+  node itself, with its node ID in the body.
 - Each body has an HMAC-SHA-256 of the secret in a header. The body is one JSON format: the event, its ID, the time,
   the network, the objects with their IDs and names (question 285), and a field `text` with one line for a chat
   (question 286; other chat products through a relay of the admin).
 - The webhook is an outgoing connection of the server nodes only; it adds no listener.
+- The nodes refuse a loopback or link-local address of the receiver (for example 127.0.0.1 or the metadata service of
+  a cloud, 169.254.169.254); the check is on the address of the connection, after DNS. Private ranges are permitted
+  (question 292).
 
 ## Consequences
 

@@ -949,10 +949,14 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 288. ~~"Forget network" on a gateway or an exit node~~ (41, ADR-0066): **Decision (2026-12-02, the owner):** permitted,
      with a warning in the confirmation; the revocation removes the role.
 289. ~~The switch and the idle limit~~ (41, ADR-0066): **Decision (2026-12-02, the owner):** a disconnected device is
-     not idle (it renews and reports); the presence shows "disconnected by the user".
-290. Polkit and the groups (41, ADR-0069): do the groups `magrathea-users` and `magrathea-settings` stay as a second
-     way (a shipped polkit rule gives their members the actions in each session), or does polkit replace them?
-     Recommendation: they stay: servers and headless hosts have no active local session, and the update of an
-     existing host changes nothing for its users.
-291. Polkit for a remote or inactive session (41, ADR-0069): the password of an admin, or no? Recommendation: the
-     password of an admin (as NetworkManager); a member of `magrathea-users` needs none (question 290).
+     not idle (it renews and reports); the presence shows "disconnected by the user". **Changed by question 292:** the
+     disconnect is silent, so a disconnected device can get idle.
+290. ~~Polkit and the groups~~ (41, ADR-0069): **Decision (2026-12-02, the owner):** the groups `magrathea-users` and
+     `magrathea-settings` stay as a second way (a shipped polkit rule).
+291. ~~Polkit for a remote or inactive session~~ (41, ADR-0069): **Decision (2026-12-02, the owner):** the password of
+     an admin; a member of `magrathea-users` needs none.
+292. ~~The review of ADR-0066 to ADR-0069~~ (41): **Decision (2026-12-02, the owner):** all four accepted, with two
+     changes: the disconnect is silent (the agent sends one last report, then no contact with the nodes until the
+     connect; the device can get idle; this changes question 289), and the webhook receiver must not be a loopback
+     or link-local address (private ranges are permitted). ADR-0068 also says that a node sends the alerts that only
+     it sees.

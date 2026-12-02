@@ -418,10 +418,10 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   `VERSION` is 0.33.0.
 
 ## Release 0.33 – The switch, "Forget network", webhooks, runbooks, a minimal agent (before Phase 8)
-- Plan 41, questions 281 to 291, ADR-0066 to ADR-0069: the user switch "connected / disconnected" with the admin
+- Plan 41, questions 281 to 292, ADR-0066 to ADR-0069: the user switch "connected / disconnected" with the admin
   setting "always on"; "Forget network" with the self-revocation of a device; webhook notifications (IDEA-0009);
   runbooks and the incident procedure; a minimal build of the agent (IDEA-0029); the backlog of SR-2026-12-02b (S-64,
-  E-03, E-04, E-07); polkit for the agent socket (ADR-0069, questions 290 and 291); a security round before the
+  E-03, E-04, E-07); polkit for the agent socket (ADR-0069); a security round before the
   release.
 
 ## Phase 8 – Other platforms (stage 3)

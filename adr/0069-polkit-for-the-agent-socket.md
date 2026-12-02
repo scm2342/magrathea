@@ -1,6 +1,6 @@
 # ADR-0069: Polkit decides the calls of the agent socket
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-02
 
 ## Context
