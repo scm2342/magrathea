@@ -12,5 +12,9 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- $c := deepCopy .Values.config -}}
 {{- $_ := set $c "listen" ":8080" -}}
 {{- $_ := set $c "tls" (dict "mode" "proxy") -}}
+{{- if gt (int .Values.replicaCount) 1 -}}
+{{- $addr := printf "%s-peers.%s.svc.cluster.local" (include "magrathea-edge.name" .) .Release.Namespace -}}
+{{- $_ := set $c "peers" (dict "addresses" $addr "port" (int .Values.peers.port) "key_file" "/etc/magrathea-peer/key") -}}
+{{- end -}}
 {{- toYaml $c -}}
 {{- end -}}

@@ -28,6 +28,7 @@ type Config struct {
 	Paths       PathConfig    `yaml:"paths"`
 	Limits      LimitConfig   `yaml:"limits"`
 	TLS         TLSModeConfig `yaml:"tls"`
+	Peers       PeerConfig    `yaml:"peers"` // more replicas (ADR-0064); empty: one replica
 }
 
 // TLSModeConfig is the TLS mode of the edge (plan 32 §8.1): files, proxy or acme.

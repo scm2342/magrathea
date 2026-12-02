@@ -21,6 +21,15 @@ config:
     trusted: []
   #   - 10.0.0.0/8
 
+# The number of replicas (ADR-0064, release 0.31). The default is one: then the chart makes no peers. With 2 or more,
+# the replicas share the requests between them: the chart adds a headless Service of the peers, a Secret with the
+# shared peer key (made one time; kept at an upgrade), the peer rules of the NetworkPolicy, a PodDisruptionBudget and
+# a preferred anti-affinity across the nodes.
+replicaCount: 1
+
+peers:
+  port: 8444
+
 service:
   type: ClusterIP
   port: 80
@@ -37,6 +46,12 @@ ingress:
   tls: []
   #  - secretName: join-acme-org-tls
   #    hosts: [join.acme.org]
+
+# cert-manager (release 0.31): the annotation of the issuer on the Ingress (cert-manager makes the TLS secret of
+# ingress.tls). With the Gateway API, TLS is on the Gateway of the cluster: set it there.
+certManager:
+  issuer: ""            # for example letsencrypt
+  kind: ClusterIssuer   # or Issuer
 
 # The HTTPRoute of the Gateway API (instead of the Ingress): it attaches to a Gateway that exists; the chart never
 # owns the Gateway.

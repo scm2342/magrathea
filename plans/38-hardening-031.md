@@ -121,9 +121,10 @@ Linux (plan 40 steps a to c); release 0.32 has the rest of plan 40; Phase 8 star
 
 - **The default stays one replica.** With one replica, nothing changes: no peers, no headless Service, no shared key,
   and the NetworkPolicy is as today. The chart makes these parts only when `replicas` is 2 or more.
-- **The peers.** `magrathea edge -peers <name>` (a DNS name with the addresses of all replicas, or a list) and
-  `-peer-listen` (the peer port, default 8444); in the configuration file: `peers`. A replica refreshes the addresses
-  every 10 seconds and ignores its own address.
+- **The peers.** The section `peers` of the configuration of the edge (the chart writes it): `addresses` (a DNS name
+  with the addresses of all replicas, or a list of host:port), `port` (default 8444), `listen`, `key_file`. A replica
+  resolves the addresses at its start and every 10 seconds, and ignores its own addresses. (The draft named the flags
+  `-peers`; the edge reads its settings from its configuration file.)
 - **The replica of the request.** The request ID has the ID of the replica where the client waits (a random ID at
   the start). The request, its lease and its time limit stay in that replica.
 - **The flow.** When a replica gets a request and no poll of a node waits in it, it sends a notice (the request ID,

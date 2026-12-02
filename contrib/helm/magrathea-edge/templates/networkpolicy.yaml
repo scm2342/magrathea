@@ -21,5 +21,34 @@ spec:
       from:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+    {{- if gt (int .Values.replicaCount) 1 }}
+    # ADR-0064: the peers, only from the replicas of this release.
+    - ports:
+        - port: {{ .Values.peers.port }}
+          protocol: TCP
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: magrathea-edge
+              app.kubernetes.io/instance: {{ .Release.Name }}
+    {{- end }}
+  {{- if gt (int .Values.replicaCount) 1 }}
+  # ADR-0064: only to the peers of this release, and DNS for the headless Service of the peers.
+  egress:
+    - ports:
+        - port: {{ .Values.peers.port }}
+          protocol: TCP
+      to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: magrathea-edge
+              app.kubernetes.io/instance: {{ .Release.Name }}
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+  {{- else }}
   egress: []
+  {{- end }}
 {{- end }}

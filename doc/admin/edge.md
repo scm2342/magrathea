@@ -52,6 +52,10 @@ limits:                  # for each network
   rate: 20               # requests each second for each client address (burst 40); also before the relay API
                          # when relay_listen is empty: there only the calls without a valid signature (0.30)
   answer_wait: 30s       # the longest wait for a server node
+peers:                   # release 0.31 (ADR-0064): more replicas; empty addresses: one replica (the default)
+  addresses: edge-peers.edge.svc.cluster.local   # a DNS name with the addresses of all replicas, or host:port,host:port
+  port: 8444             # the peer port (default 8444); listen: the peer listener (default :<port>)
+  key_file: /etc/magrathea-peer/key   # the shared key of the replicas (32 bytes or more; the same on all)
 ```
 
 Release 0.23.1 removed the path `access` (a server node had no handler for it; an access request goes to the API
@@ -116,8 +120,7 @@ docker load < magrathea-edge-image-0.23.1.tar.gz                  # then push it
 ```
 
 Or build it from the source with `nix build .#edge-image` and load it (`docker load < result`). The chart runs one
-replica (the edge keeps the waiting requests in memory: a second replica loses requests), in the mode `proxy` on
-port 8080, behind your Ingress:
+replica by default (`replicaCount`; more replicas: see below), in the mode `proxy` on port 8080, behind your Ingress:
 
 ```sh
 helm install edge contrib/helm/magrathea-edge \
@@ -132,6 +135,37 @@ helm install edge contrib/helm/magrathea-edge \
   (`networkPolicy.ingressFrom` can limit it to the proxy), and no egress: the edge connects to nothing.
 - The chart needs only the rights of its namespace: no CRD (the `HTTPRoute` needs the Gateway API in the cluster), no
   cluster role.
+- `certManager.issuer` (release 0.31; `certManager.kind`: `ClusterIssuer` or `Issuer`): the annotation of
+  cert-manager on the Ingress; cert-manager then makes the TLS secret of `ingress.tls`. With the Gateway API, TLS is on
+  your Gateway: set cert-manager there.
+
+### More replicas (release 0.31)
+
+The edge keeps the waiting requests in memory, in the replica where the client waits, and a server node polls one
+replica through the Ingress. From release 0.31 (ADR-0064), more replicas share the requests between them, without an
+external queue: a replica with a waiting request and no poll of a node tells the other replicas (its peers); a
+replica with a waiting poll takes a lease of the request from it and gives it to its node; the answer goes back the
+same way. A bundle that a node publishes to one replica goes to all replicas.
+
+```sh
+helm upgrade edge contrib/helm/magrathea-edge --reuse-values --set replicaCount=2
+```
+
+With `replicaCount` 2 or more, the chart adds a headless Service of the peers (`<release>-peers`), a Secret with the
+shared peer key (made one time and kept at an upgrade), a PodDisruptionBudget (`minAvailable: 1`), a preferred
+anti-affinity across the nodes, and the peer rules of the NetworkPolicy: ingress and egress on the peer port only
+between the replicas of the release, and egress to DNS (port 53) for the headless Service. With one replica, the chart
+has none of them, and the NetworkPolicy has no egress.
+
+- The peers use TLS with a key that all replicas derive from the shared key (each replica pins it), and each call has
+  a value from the shared key. A replica of another key gets nothing. A peer is not more trusted than its replica: the
+  cluster checks each request and each answer as before.
+- The rate limits and the quotas (`limits`) apply in each replica: with N replicas, a client gets N times the limit.
+  The limits of the server nodes and the mass brake of SCIM do not change.
+- The loss of a replica loses only the requests that wait in it; the clients try again (a login again; the IdP sends
+  SCIM again).
+- Outside Kubernetes: the section `peers` of the configuration, with a list of the other replicas and a key file
+  (mode 0600) on each host.
 
 The chart is checked with `helm lint` and `helm template` (the check `helm-lint`); a deployment in a cluster is not
 tested.

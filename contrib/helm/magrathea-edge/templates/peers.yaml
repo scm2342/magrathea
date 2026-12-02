@@ -1,0 +1,50 @@
+{{- if gt (int .Values.replicaCount) 1 }}
+# ADR-0064 (release 0.31): the peers of more replicas. The headless Service gives the addresses of all replicas
+# (also the replicas that are not ready: a replica that starts gets the requests of the others).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "magrathea-edge.name" . }}-peers
+  labels:
+    {{- include "magrathea-edge.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: magrathea-edge
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: peers
+      port: {{ .Values.peers.port }}
+      targetPort: peers
+---
+# The shared key of the peers: made one time, kept at an upgrade (lookup).
+{{- $name := printf "%s-peer" (include "magrathea-edge.name" .) }}
+{{- $old := lookup "v1" "Secret" .Release.Namespace $name }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "magrathea-edge.labels" . | nindent 4 }}
+type: Opaque
+data:
+  {{- if and $old $old.data }}
+  key: {{ index $old.data "key" }}
+  {{- else }}
+  key: {{ randAlphaNum 48 | b64enc }}
+  {{- end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "magrathea-edge.name" . }}
+  labels:
+    {{- include "magrathea-edge.labels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: magrathea-edge
+      app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}

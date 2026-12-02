@@ -297,6 +297,21 @@
           helm lint --strict -f values.yaml --set ingress.enabled=false --set httpRoute.enabled=true \
             --set 'httpRoute.parentRefs[0].name=public' chart
           if helm template test chart > /dev/null 2>&1; then echo "the chart renders without an image"; exit 1; fi
+          # ADR-0064 (release 0.31): one replica has no peers; two replicas have the headless Service, the Secret,
+          # the peer rules of the NetworkPolicy, the PDB, the peers of the configuration.
+          for k in 'kind: Secret' 'clusterIP: None' 'kind: PodDisruptionBudget' 'peers:' 'podAntiAffinity'; do
+            if grep -q "$k" out.yaml; then echo "one replica with $k"; exit 1; fi
+          done
+          helm lint --strict -f values.yaml --set replicaCount=2 chart
+          helm template test -f values.yaml --set replicaCount=2 chart > two.yaml
+          for k in 'replicas: 2' 'kind: Secret' 'clusterIP: None' 'kind: PodDisruptionBudget' 'key_file: /etc/magrathea-peer/key' \
+            'addresses: test-peers.default.svc.cluster.local' 'port: 8444' 'podAntiAffinity' 'type: RollingUpdate'; do
+            grep -q "$k" two.yaml || { echo "two replicas without $k"; exit 1; }
+          done
+          if grep -q 'egress: \[\]' two.yaml; then echo "two replicas without egress to the peers"; exit 1; fi
+          # cert-manager (release 0.31): the annotation of the issuer on the Ingress.
+          helm template test -f values.yaml --set certManager.issuer=letsencrypt chart | grep -q 'cert-manager.io/cluster-issuer: "letsencrypt"'
+          helm template test -f values.yaml --set certManager.issuer=le --set certManager.kind=Issuer chart | grep -q 'cert-manager.io/issuer: "le"'
           touch $out
         '';
         buf-lint = pkgs.runCommand "buf-lint" { nativeBuildInputs = [ pkgs.buf ]; } ''

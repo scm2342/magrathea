@@ -56,6 +56,7 @@ type Edge struct {
 	mu      sync.Mutex
 	nets    map[string]*network // host/network
 	certs   map[string]cachedCert
+	peers   *peers // more replicas (ADR-0064); nil: one replica
 }
 
 type network struct {
@@ -67,6 +68,7 @@ type network struct {
 	waiting  map[string]*pending
 	order    []string
 	wake     chan struct{}
+	polls    int // the polls of nodes that wait in this replica (ADR-0064)
 }
 
 type pending struct {
@@ -74,6 +76,11 @@ type pending struct {
 	leased time.Time  // until: another node can take it after this time
 	holder sign.KeyID // the node of the lease: only it answers (S-06)
 	answer chan *edgev1.RelayAnswer
+	// ADR-0064: origin is the peer address of the replica of a request of a peer ("": a request of this replica), and
+	// until the end of the lease there; peer is the replica that holds the lease of a request of this replica.
+	origin string
+	until  time.Time
+	peer   string
 }
 
 // New makes the edge from its configuration.
@@ -92,6 +99,14 @@ func New(cfg *Config, log *slog.Logger) (*Edge, error) {
 		}
 		e.nets[a.Host+"/"+a.Network] = &network{att: a, verifier: v, waiting: map[string]*pending{}, wake: make(chan struct{})}
 	}
+	p, err := newPeers(cfg.Peers)
+	if err != nil {
+		return nil, err
+	}
+	if p != nil {
+		p.refresh(cfg.Peers) // the first addresses at once; ServePeers refreshes them
+	}
+	e.peers = p
 	return e, nil
 }
 
@@ -167,7 +182,10 @@ func readBody(r *http.Request, limit int) ([]byte, error) {
 
 // putBundle keeps a newer bundle: its chain starts at the fingerprint of the attachment, a node of its current
 // manifest signed it and the request.
-func (e *Edge) putBundle(w http.ResponseWriter, r *http.Request) {
+func (e *Edge) putBundle(w http.ResponseWriter, r *http.Request) { e.storeBundle(w, r, true) }
+
+// storeBundle checks and keeps a bundle; share: also to the peers (a PUT of a node, not a bundle of a peer).
+func (e *Edge) storeBundle(w http.ResponseWriter, r *http.Request, share bool) {
 	n := e.network(r.PathValue("host"), r.PathValue("network"))
 	if n == nil {
 		http.NotFound(w, r)
@@ -223,6 +241,9 @@ func (e *Edge) putBundle(w http.ResponseWriter, r *http.Request) {
 	}
 	n.bundle, n.signed, n.chain = b, signed, chain
 	w.WriteHeader(http.StatusNoContent)
+	if share {
+		e.shareBundle(n, r, body)
+	}
 }
 
 // poll gives the waiting requests that no node holds, with a lease (a long poll of at most maxPoll).
@@ -246,14 +267,26 @@ func (e *Edge) poll(w http.ResponseWriter, r *http.Request) {
 	}
 	deadline := time.NewTimer(maxPoll)
 	defer deadline.Stop()
+	e.mu.Lock()
+	n.polls++
+	e.mu.Unlock()
+	defer func() {
+		e.mu.Lock()
+		n.polls--
+		e.mu.Unlock()
+	}()
 	for {
 		e.mu.Lock()
 		now := e.now()
 		resp := &edgev1.PollResponse{}
 		for _, id := range n.order {
 			p := n.waiting[id]
+			if p != nil && p.origin != "" && now.After(p.until) {
+				delete(n.waiting, id) // the lease of a peer request ended at its replica
+				continue
+			}
 			if p != nil && now.After(p.leased) {
-				p.leased, p.holder = now.Add(requestLease), node
+				p.leased, p.holder, p.peer = now.Add(requestLease), node, ""
 				resp.Requests = append(resp.Requests, p.req)
 			}
 		}
@@ -326,6 +359,15 @@ func (e *Edge) answer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this node does not hold the request", http.StatusForbidden)
 		return
 	}
+	if p.origin != "" { // ADR-0064: a request of a peer: the answer goes to the replica of the request
+		if err := e.forwardAnswer(n, p, a); err != nil {
+			e.log.Warn("edge: the answer to the replica of the request", "error", err)
+			http.Error(w, "the replica of the request did not take the answer", http.StatusBadGateway)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	p.answer <- a
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -345,8 +387,12 @@ func (e *Edge) relayWith(w http.ResponseWriter, r *http.Request, n *network, kin
 	}
 	var idb [12]byte
 	_, _ = rand.Read(idb[:])
+	id := base64.RawURLEncoding.EncodeToString(idb[:])
+	if e.peers != nil {
+		id = e.peers.id + "." + id // the replica of the request
+	}
 	p := &pending{answer: make(chan *edgev1.RelayAnswer, 1), req: &edgev1.RelayRequest{
-		Id: base64.RawURLEncoding.EncodeToString(idb[:]), Kind: kind, Method: r.Method, Path: r.URL.Path,
+		Id: id, Kind: kind, Method: r.Method, Path: r.URL.Path,
 		Query: r.URL.RawQuery, ContentType: r.Header.Get("Content-Type"), Body: body,
 		ClientAddr: e.clientAddr(r).String(), ReceivedMs: e.now().UnixMilli(), BearerHash: bearerHash}}
 	e.mu.Lock()
@@ -359,7 +405,18 @@ func (e *Edge) relayWith(w http.ResponseWriter, r *http.Request, n *network, kin
 	n.order = append(n.order, p.req.Id)
 	close(n.wake)
 	n.wake = make(chan struct{})
+	polls := n.polls
 	e.mu.Unlock()
+	// ADR-0064: no poll of a node waits here: the peers (again after a lease that ended without an answer).
+	var again <-chan time.Time
+	if e.peers != nil {
+		if polls == 0 {
+			e.notify(n, p.req.Id)
+		}
+		t := time.NewTicker(requestLease)
+		defer t.Stop()
+		again = t.C
+	}
 	defer func() {
 		e.mu.Lock()
 		delete(n.waiting, p.req.Id)
@@ -372,12 +429,25 @@ func (e *Edge) relayWith(w http.ResponseWriter, r *http.Request, n *network, kin
 		n.order = kept
 		e.mu.Unlock()
 	}()
-	select {
-	case a := <-p.answer:
-		writeAnswer(w, r, a)
-	case <-time.After(e.cfg.Limits.AnswerWait):
-		http.Error(w, "no server node of the network answered", http.StatusServiceUnavailable)
-	case <-r.Context().Done():
+	timeout := time.After(e.cfg.Limits.AnswerWait)
+	for {
+		select {
+		case a := <-p.answer:
+			writeAnswer(w, r, a)
+			return
+		case <-timeout:
+			http.Error(w, "no server node of the network answered", http.StatusServiceUnavailable)
+			return
+		case <-r.Context().Done():
+			return
+		case <-again:
+			e.mu.Lock()
+			open, polls := e.now().After(p.leased), n.polls
+			e.mu.Unlock()
+			if open && polls == 0 {
+				e.notify(n, p.req.Id)
+			}
+		}
 	}
 }
 
@@ -821,6 +891,14 @@ func (e *Edge) Run(ctx context.Context) error {
 		if err := start(e.cfg.RelayListen, e.RelayHandler(), tlsOn); err != nil {
 			return err
 		}
+	}
+	// ADR-0064: the peer listener (TLS with the key of the peers) when the edge has peers.
+	if e.peers != nil {
+		l, err := net.Listen("tcp", e.peerListen())
+		if err != nil {
+			return err
+		}
+		go func() { errs <- e.ServePeers(ctx, l) }()
 	}
 	select {
 	case <-ctx.Done():

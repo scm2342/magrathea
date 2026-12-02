@@ -11,11 +11,14 @@ metadata:
   labels:
     {{- include "magrathea-edge.labels" . | nindent 4 }}
 spec:
-  # One replica only: the edge keeps the waiting requests in memory, and a server node polls one replica. More
-  # replicas lose requests (plan 32 §12.5).
-  replicas: 1
+  # One replica by default. With 2 or more, the replicas share the waiting requests through their peers (ADR-0064).
+  replicas: {{ .Values.replicaCount }}
   strategy:
+    {{- if gt (int .Values.replicaCount) 1 }}
+    type: RollingUpdate
+    {{- else }}
     type: Recreate
+    {{- end }}
   selector:
     matchLabels:
       app.kubernetes.io/name: magrathea-edge
@@ -42,6 +45,10 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            {{- if gt (int .Values.replicaCount) 1 }}
+            - name: peers
+              containerPort: {{ .Values.peers.port }}
+            {{- end }}
           readinessProbe:
             tcpSocket:
               port: http
@@ -58,12 +65,23 @@ spec:
             - name: config
               mountPath: /etc/magrathea
               readOnly: true
+            {{- if gt (int .Values.replicaCount) 1 }}
+            - name: peer-key
+              mountPath: /etc/magrathea-peer
+              readOnly: true
+            {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
       volumes:
         - name: config
           configMap:
             name: {{ include "magrathea-edge.name" . }}
+        {{- if gt (int .Values.replicaCount) 1 }}
+        - name: peer-key
+          secret:
+            secretName: {{ include "magrathea-edge.name" . }}-peer
+            defaultMode: 0444
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -72,7 +90,18 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.affinity }}
+      {{- if .Values.affinity }}
       affinity:
-        {{- toYaml . | nindent 8 }}
+        {{- toYaml .Values.affinity | nindent 8 }}
+      {{- else if gt (int .Values.replicaCount) 1 }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: magrathea-edge
+                    app.kubernetes.io/instance: {{ .Release.Name }}
       {{- end }}
