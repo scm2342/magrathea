@@ -1,0 +1,43 @@
+# ADR-0066: The user switch "connected / disconnected" and "Forget network"
+
+- Status: Proposed
+- Date: 2026-12-02
+
+## Context
+
+The tray shows whether a device is connected, but a user of Linux can not turn the overlay off without root, and no
+frontend can remove a device from a network. Android has "Connect" and "Disconnect". A user who leaves an
+organization, sells a device or tries a network needs to remove the device; today only an admin can revoke it, and
+the local state stays.
+
+## Decision
+
+- **The switch.** "Disconnect" stops Nebula of the device and keeps it stopped after a restart and a reboot, until
+  the user connects again. The agent keeps running (renewals, configuration, presence). The members of
+  `magrathea-users` and root can switch through the agent socket (as the join, ADR-0065). On Linux, the agent starts
+  and stops the unit `magrathea-nebula` through a polkit rule for this unit only.
+- **"Always on".** The setting `connection.user_disconnect` (`allow` by default, or `deny`) of the catalogue (plan
+  24) lets an admin keep devices connected. It is not a security control (ADR-0014): root on the device can always
+  stop Nebula.
+- **"Forget network".** The user types the network name. The device revokes itself with a request signed by its
+  own key (a new operation of the state machine, with the reason "left by the device" in the audit log), then deletes
+  its local state and goes into the mode "not joined". When the revocation fails, a second confirmation deletes the
+  local state only. Android also asks for the lock of the phone. No step-up of the user: "forget" must work without
+  the network. Not for server nodes.
+- The admin sees "disconnected by the user" and "left by the device".
+
+## Consequences
+
+- A user can stop the overlay without root; for an admin who needs devices always on, the setting `deny` covers the
+  normal case; the documentation states that root can still stop Nebula.
+- A device can revoke itself, also a stolen device by its thief: the device is lost in that case anyway.
+- A local "forget" without a revocation leaves a device in the network until an admin revokes it, or until the idle
+  limit (ADR-0059) stops its renewals; the frontend says so.
+- Attackers of plan 39: A4 (a user without a role) can disconnect its own host and remove it from the network; A7a
+  (another OS user) needs the group `magrathea-users`.
+- A new operation of the state machine: a feature gate (plan 23).
+
+## Related ideas
+
+- IDEA-0027 (Android renewal while the VPN is off, rejected): not changed; a disconnected Android device renews when
+  the app runs, as before.

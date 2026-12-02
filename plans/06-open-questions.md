@@ -931,3 +931,26 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      all of S-45 to S-68 on `main` (release 0.32).
 280. ~~The info items of SR-2026-12-02b~~ (30): **Decision by the agent (auto mode, SR-2026-12-02b):** remarks in plan
      30; the text of C-07 and D-10 is corrected in the round; E-04 goes into plan 39 with the next round.
+281. ~~The scope of release 0.33~~ (41): **Decision (2026-12-02, the owner):** the user switch and "Forget network",
+     the backlog S-64, E-03, E-04 and E-07, runbooks, webhooks (IDEA-0009) and a minimal agent (IDEA-0029); not the
+     upgrade test of more steps.
+282. ~~What "disconnect" does~~ (41, ADR-0066): **Decision (2026-12-02, the owner):** Nebula stops and stays off after
+     a reboot until the user connects again; the agent keeps running; the admin sees "disconnected by the user".
+283. ~~Who may switch, and "always on"~~ (41, ADR-0066): **Decision (2026-12-02, the owner):** the members of
+     `magrathea-users` and root; the setting `connection.user_disconnect` (default `allow`) lets an admin forbid it.
+284. ~~The guard of "Forget network"~~ (41, ADR-0066): **Decision (2026-12-02, the owner):** the user types the network
+     name; Android also asks for the lock of the phone; no step-up of the user.
+285. The names in a webhook body (41, ADR-0068): IDs only, or IDs and names (devices, users, groups)?
+     Recommendation: IDs and names: a message in a chat with IDs only is not useful; the setting has the risk class
+     high, and the documentation lists the fields.
+286. The format of a webhook body (41, ADR-0068): one JSON format with a field `text`, or special formats for each
+     chat product (Slack, Teams, Matrix)? Recommendation: one JSON format with `text` (Slack and Mattermost show
+     `text` of an incoming webhook); other products through a small relay of the admin.
+287. The minimal agent (41, ADR-0067): only a minimal client, the name `magrathea-agent`, the tarballs in the release
+     and an option of the NixOS module? Recommendation: yes; no minimal server node now.
+288. "Forget network" on a device that is a gateway or an exit node of the network (41, ADR-0066): permit it, or
+     refuse it until an admin moves the role? Recommendation: permit it with a warning in the confirmation (the
+     routes of the other devices then stop); the state machine removes the role with the revocation.
+289. The switch and the presence (41, ADR-0066): does a disconnected device count as "online" for the idle limit
+     (ADR-0059)? Recommendation: yes for the idle limit (the agent still renews and reports), and the presence shows
+     "disconnected by the user".

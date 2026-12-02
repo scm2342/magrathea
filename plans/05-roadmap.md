@@ -407,11 +407,21 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   landing page of the edge, the page "Invitations").
 - Done (2026-12-02): S-35, S-37, the build hygiene, the fuzz targets, ADR-0063 (the guard and the agent rule), plan 40
   steps a to c.
+- Done (2026-12-02): the security round SR-2026-12-02b (S-45 to S-68, plan 30; no patch release 0.30.1, question
+  277); released v0.31.0 (540b109) on the branch `release-0.31`.
 
 ## Release 0.32 – The guided onboarding on Android, in the web GUI and in the tray (before Phase 8)
 - Plan 40 steps d and e, ADR-0065, questions 270 to 276: on Android the domain, OIDC (web through the edge, loopback,
   device grant) and the access request with the guided screens and the scanner of all QR contents; the wizard of the
   web GUI; "Join a network…" and "Add a device…" in the tray.
+- Done (2026-12-02): released v0.32.0 (16a2acd) with the fixes of SR-2026-12-02b. The upgrade test is from v0.32.0;
+  `VERSION` is 0.33.0.
+
+## Release 0.33 – The switch, "Forget network", webhooks, runbooks, a minimal agent (before Phase 8)
+- Plan 41, questions 281 to 289, ADR-0066 to ADR-0068: the user switch "connected / disconnected" with the admin
+  setting "always on"; "Forget network" with the self-revocation of a device; webhook notifications (IDEA-0009);
+  runbooks and the incident procedure; a minimal build of the agent (IDEA-0029); the backlog of SR-2026-12-02b (S-64,
+  E-03, E-04, E-07); a security round before the release.
 
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed

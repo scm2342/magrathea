@@ -1,6 +1,6 @@
 # IDEA-0029: Minimal builds: a small binary without the frontends, for servers and small devices
 
-- Status: New
+- Status: Promoted to ADR-0067 / plan 41 (release 0.33; the minimal client only)
 - Date: 2026-12-02
 - Related ADRs: ADR-0004 (one binary, no cgo: the minimal agent is a second build of the same module, with build
   tags; the release builds are in plans/09), ADR-0025 (the frontends are in the binary: this variant leaves them out
