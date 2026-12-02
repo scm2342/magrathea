@@ -152,6 +152,9 @@ func LocalTunnels(tunnels []nebulactl.Tunnel, nodes map[string]string) []*localv
 			lt.UnderlayAddress = ap.String()
 		}
 		for _, r := range t.RelaysToMe {
+			if t.Path() != nebulactl.PathRelay {
+				break // a direct tunnel keeps its old relay in Nebula: not "via" (bug report of 2026-12-02)
+			}
 			if n := names[r]; n != "" {
 				r = n
 			}
@@ -172,7 +175,11 @@ func (a *Agent) localPaths() []*apiv1.LocalPath {
 	var out []*apiv1.LocalPath
 	for _, t := range tunnels {
 		if p := t.Path(); p != nebulactl.PathNone && len(t.VpnAddrs) > 0 {
-			out = append(out, &apiv1.LocalPath{Peer: t.VpnAddrs[0], Kind: p, Relays: t.RelaysToMe})
+			lp := &apiv1.LocalPath{Peer: t.VpnAddrs[0], Kind: p}
+			if p == nebulactl.PathRelay {
+				lp.Relays = t.RelaysToMe // a direct tunnel can keep its old relay in Nebula: not reported
+			}
+			out = append(out, lp)
 		}
 	}
 	return out

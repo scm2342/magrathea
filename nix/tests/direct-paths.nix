@@ -1,0 +1,131 @@
+# Release 0.28 (plan 36, ADR-0060): direct paths first. Two clients in one LAN, each behind the default NixOS firewall
+# (stateful: it drops a handshake that comes without an earlier packet out), with a random Nebula port, and the relay
+# n1. Before release 0.28 the tunnel between them went through the relay (the bug report of the owner, 2026-12-01).
+# With hole punching on, the tunnel between them is direct. The fallback through the relay is in the VM test relay.
+{ magratheaModule, magrathea }:
+let
+  common = {
+    imports = [ magratheaModule ];
+    services.magrathea.package = magrathea;
+  };
+in
+{
+  name = "direct-paths";
+
+  nodes = {
+    n1 = {
+      imports = [ common ];
+      services.magrathea.server.enable = true;
+    };
+    clienta =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.agent.enable = true;
+        services.magrathea.agent.users = [ "alice" ];
+        users.users.alice.isNormalUser = true;
+        environment.systemPackages = [ pkgs.oath-toolkit ];
+        networking.firewall.enable = true; # the default of NixOS, explicit: the point of the test
+      };
+    clientb =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.agent.enable = true;
+        networking.firewall.enable = true;
+        environment.systemPackages = [ pkgs.nebula ];
+      };
+  };
+
+  testScript = ''
+    import re
+    import shlex
+
+    start_all()
+    for m in (n1, clienta, clientb):
+        m.wait_for_unit("multi-user.target")
+
+    def show(title, text):
+        print(f"===== {title} =====\n{text}\n=====")
+
+    def diagnose():
+        for m in (n1, clienta, clientb):
+            for unit in ("magrathea-agent", "magrathea-nebula", "magrathea-server", "magrathea-server-nebula"):
+                _, out = m.execute(f"journalctl -u {unit} --no-pager | tail -n 40")
+                show(f"{m.name} {unit}", out)
+        for m in (clienta, clientb):
+            _, out = m.execute("grep -A4 '^punchy' /var/lib/magrathea/current/nebula.yml; grep -A3 '^listen' /var/lib/magrathea/current/nebula.yml")
+            show(f"{m.name} punchy and listen", out)
+
+    def as_alice(cmd):
+        return "su - alice -c " + shlex.quote(cmd)
+
+    def copy(src, path, dst, dpath):
+        data = src.succeed(f"base64 -w0 {path}").strip()
+        dst.succeed(f"echo {data} | base64 -d > {dpath} && chmod 0644 {dpath}")
+
+    found = re.search(r"inet (\S+)/", n1.succeed("ip -4 -o addr show dev eth1"))
+    assert found is not None
+    n1_ip = found.group(1)
+    used_codes = []
+
+    try:
+        with subtest("setup: n1 as the relay, client a (the owner), client b; both behind their firewall"):
+            n1.succeed("magrathea-server-init -network home -owner alice -node-name n1 "
+                       f"-endpoint {n1_ip} -cidr4 10.87.0.0/16 -no-offline-root")
+            n1.wait_for_unit("magrathea-server.service")
+            n1.wait_for_open_port(4242)
+            copy(n1, "/var/lib/magrathea-server/owner.mgjoin", clienta, "/tmp/owner.mgjoin")
+            clienta.succeed("magrathea-join -yes -name clienta /tmp/owner.mgjoin")
+            clienta.wait_for_file("/run/magrathea-agent/agent.sock")
+            clienta.succeed("echo 'correct horse battery staple' > /tmp/pass && chmod 0644 /tmp/pass")
+            secret = "/home/alice/totp.secret"
+            clienta.succeed(
+                "mkfifo /tmp/code && chmod 0666 /tmp/code && "
+                "(" + as_alice("magrathea credential -password-file /tmp/pass -totp-secret-out " + secret + " setup")
+                + " 0<>/tmp/code > /tmp/setup.out 2>&1; echo $? > /tmp/setup.rc) & "
+                "for i in $(seq 600); do test -s " + secret + " && break; sleep 0.1; done; "
+                "oathtool --totp -b $(cat " + secret + ") > /tmp/code; "
+                "for i in $(seq 600); do test -s /tmp/setup.rc && break; sleep 0.1; done"
+            )
+            assert clienta.succeed("cat /tmp/setup.rc").strip() == "0", clienta.succeed("cat /tmp/setup.out")
+            used_codes.append(clienta.succeed(f"oathtool --totp -b $(cat {secret})").strip())  # the setup used it
+
+            def login(step_up=False):
+                code = clienta.succeed(f"oathtool --totp -b $(cat {secret})").strip()
+                while code in used_codes:
+                    clienta.sleep(5)
+                    code = clienta.succeed(f"oathtool --totp -b $(cat {secret})").strip()
+                used_codes.append(code)
+                flag = "-step-up " if step_up else ""
+                clienta.succeed(f"echo {code} | " + as_alice(f"magrathea login {flag}-password-file /tmp/pass"))
+
+            login()
+            login(step_up=True)
+            clienta.succeed(as_alice("magrathea admin -yes node relay n1 on"))
+            clienta.succeed(as_alice("magrathea admin profile put -name devices"))
+            clienta.succeed(as_alice("magrathea admin token create -profile devices -mode auto -out /tmp/b.mgjoin"))
+            copy(clienta, "/tmp/b.mgjoin", clientb, "/tmp/join.mgjoin")
+            clientb.succeed("magrathea-join -yes -name clientb /tmp/join.mgjoin")
+            clientb.wait_for_file("/var/lib/magrathea/current/operational.crt")
+            out = clientb.succeed("nebula-cert print -json -path /var/lib/magrathea/current/operational.crt")
+            found = re.search(r'"(10\.87\.[0-9.]+)/16"', out)
+            assert found is not None, out
+            b_ip = found.group(1)
+            clienta.succeed("echo 'allow from user:alice to device:clientb icmp' > /tmp/policy.mgpolicy")
+            clienta.succeed(as_alice("magrathea admin -yes policy set /tmp/policy.mgpolicy"))
+            for m in (clienta, clientb):
+                m.wait_until_succeeds("grep -q 'use_relays: true' /var/lib/magrathea/current/nebula.yml", timeout=120)
+                m.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=120)
+
+        with subtest("the tunnel between the two clients is direct, not through the relay"):
+            clienta.wait_until_succeeds(f"ping -c 1 -W 2 {b_ip}", timeout=180)
+            out = clienta.succeed("magrathea status -peers")
+            show("status -peers", out)
+            line = next((l for l in out.splitlines() if "clientb" in l), "")
+            assert "direct" in line and "via n1" not in line, out
+    except Exception:
+        diagnose()
+        raise
+  '';
+}

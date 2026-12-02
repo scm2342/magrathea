@@ -101,3 +101,45 @@ func TestPathReportsReview(t *testing.T) {
 		t.Errorf("an old report came back after on: %d %v", n, err)
 	}
 }
+
+// TestReportPathsDirectWithRelay (the bug report of 2026-12-02): a tunnel that started through a relay and became
+// direct keeps the relay in Nebula (RelaysToMe). The report of a device with such a tunnel must not stop the paths:
+// the direct path is written without the relay, and the paths of the node in the same batch too.
+func TestReportPathsDirectWithRelay(t *testing.T) {
+	e := newEnv(t, 300*time.Millisecond)
+	owner := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, owner.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	phone := e.enroll(e.makeUserToken(owner, user, "auto"), "phone")
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	var laptopIP, phoneIP, nodeIP string
+	for _, q := range []struct {
+		sql string
+		id  string
+		dst *string
+	}{{`SELECT ip4 FROM devices WHERE id = ?`, owner.id, &laptopIP}, {`SELECT ip4 FROM devices WHERE id = ?`, phone.id, &phoneIP},
+		{`SELECT ip4 FROM nodes WHERE id = ?`, e.net.NodeID, &nodeIP}} {
+		if err := e.state.QueryRow(q.sql, q.id).Scan(q.dst); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if res := e.changeSet(owner, op(&raftv1.SetPathReports{On: true})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	// The laptop reports its tunnel to the phone: direct, but Nebula still names the relay n1.
+	e.srv.keepDevicePaths(owner.id, []*apiv1.LocalPath{{Peer: phoneIP, Kind: "direct", Relays: []string{nodeIP}}})
+	tunnels := []nebulactl.Tunnel{{VpnAddrs: []string{laptopIP}, LocalIndex: 1, CurrentRemote: "192.0.2.9:4242"}}
+	if n, err := e.srv.ReportPaths(ctx, tunnels); err != nil || n != 2 {
+		t.Fatalf("the report with a direct path that names a relay: %d %v", n, err)
+	}
+	var kind, relay string
+	if err := e.state.QueryRow(`SELECT kind, relay_id FROM host_paths WHERE from_id = ? AND to_id = ?`, owner.id, phone.id).
+		Scan(&kind, &relay); err != nil || kind != "direct" || relay != "" {
+		t.Errorf("the direct path of the device: %q %q %v", kind, relay, err)
+	}
+}

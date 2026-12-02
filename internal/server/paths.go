@@ -112,6 +112,9 @@ func (s *Server) ReportPaths(ctx context.Context, tunnels []nebulactl.Tunnel) (i
 		if from == "" || to == "" || from == to || (kind == "relay" && relay == "") {
 			return
 		}
+		if kind != "relay" {
+			relay = "" // a tunnel that became direct keeps its relay in Nebula (bug report of 2026-12-02)
+		}
 		all = append(all, &raftv1.HostPath{FromId: from, ToId: to, Kind: kind, RelayId: relay, SeenMs: at.UnixMilli(),
 			Source: source})
 	}
@@ -172,7 +175,25 @@ func (s *Server) ReportPaths(ctx context.Context, tunnels []nebulactl.Tunnel) (i
 		part := batch[:min(len(batch), fsm.MaxPathsBatch)]
 		batch = batch[len(part):]
 		if err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_REPORT_PATHS, &raftv1.ReportPaths{Paths: part}); err != nil {
-			return sent, err
+			if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+				return sent, err
+			}
+			// One refused path must not stop the paths of all hosts (bug report of 2026-12-02): each path alone; a
+			// refused one is dropped (and sent again only after pathResend).
+			s.log.Warn("paths report refused: each path alone", "error", err)
+			var kept []*raftv1.HostPath
+			for _, p := range part {
+				if err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_REPORT_PATHS,
+					&raftv1.ReportPaths{Paths: []*raftv1.HostPath{p}}); err != nil {
+					if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+						return sent, err
+					}
+					s.log.Warn("path dropped", "from", p.GetFromId(), "to", p.GetToId(), "error", err)
+				} else {
+					kept = append(kept, p)
+				}
+			}
+			sent -= len(part) - len(kept)
 		}
 		s.paths.mu.Lock()
 		for _, p := range part {
