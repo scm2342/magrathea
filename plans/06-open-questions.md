@@ -886,3 +886,12 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      documentation in the round (classification.md §6: medium in the next minor; low when small and safe).
 261. ~~The backlog of SR-2026-12-02~~ (30): **Decision by the agent (auto mode, SR-2026-12-02):** S-35 and the code part
      of S-37 go to the backlog of plan 30 (they need a design; low).
+262. ~~The scope of IDEA-0005 in release 0.31~~ (38): **Decision (2026-12-02):** finish the chart of the edge
+     (cert-manager, the VM test `edge-k3s`); server nodes in Kubernetes and an operator stay in IDEA-0005.
+263. ~~The default of the device keys in a systemd credential~~ (38, ADR-0062): **Decision (2026-12-02):** on when the
+     device has a TPM2, else plain files; the posture report shows it; not a condition for admins.
+264. ~~The info items of SR-2026-12-02 in release 0.31~~ (38): **Decision (2026-12-02):** all: the build hygiene, the
+     threat model (plan 39), the fuzz targets of the join texts, and the tests of the Kotlin code.
+265. ~~IDEA-0010 (`run-cluster`) in release 0.31~~ (38): **Decision (2026-12-02):** no; the idea stays open.
+266. ~~The default scope of `debug service on`~~ (38, S-37): **Decision by the agent (2026-12-02, a small technical
+     default):** the scope `state` without `-scopes`; `-scopes all` for all; an existing consent stays.

@@ -631,6 +631,7 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
 - [ ] S-35 (low, P-A; B-05, plausible): a device path report with a device as the relay makes the node submit each
   path as one entry. Fix: check the device paths before the batch, and limit them.
 - [ ] S-37 (the code part): scopes and a time for `debug service on`; refused on a user device.
+- Both items go into release 0.31 (plan 38 §2.1, question 264).
 - Info (no ID): A-04 (the confirmation by an OIDC login without `prompt=login`), B-07 (a limit of `WatchStatus`),
   D-07/E-06 (`go.mod` not tidy; a check), D-08 (the SBOM scope, `git verify-tag` in `release sign`, the tray unit in the
   VM test), E-04 (fuzz targets of the join texts; a record of `fuzz-long`), E-05 (a threat model document), E-07

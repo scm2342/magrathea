@@ -1,6 +1,7 @@
 # IDEA-0005: Kubernetes hosting of the public parts
 
-- Status: New
+- Status: New (the chart of the edge and its test: plan 38, release 0.31; server nodes in Kubernetes and an
+  operator stay here)
 - Date: 2026-11-22
 - Related ADRs: ADR-0024 (makes it easier: each public part is separate and optional), ADR-0019 (makes it easier:
   the landing page is static, and the admin can put it on a different web server), ADR-0027 (adds rules: the

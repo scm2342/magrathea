@@ -2,7 +2,7 @@
 
 - Status: New
 - Date: 2026-11-22
-- Related ADRs: ADR-0006 (node CA key sealed to the PCRs), ADR-0024 (the public parts need signed content, not
+- Related ADRs: ADR-0062 (the device keys in a systemd credential: a later step can bind them to PCR values), ADR-0006 (node CA key sealed to the PCRs), ADR-0024 (the public parts need signed content, not
   attestation), ADR-0014 (an exception to "client data is only informational": a TPM quote is evidence that the
   server can verify, so it can be a control on the server), ADR-0007 (attestation can be a condition for the
   renewal of the operational certificate; the outage budget then also covers the verifier), ADR-0002 (a conflict

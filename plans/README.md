@@ -42,6 +42,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [35-idle-limit.md](35-idle-limit.md) | The idle limit and the confirmation limit of devices: a login of the owner or the confirmation of an admin after a long idle time or a maximum time, release 0.28 |
 | [36-direct-paths.md](36-direct-paths.md) | Direct paths first, relays only as the fallback: hole punching, the NixOS options, the hint "should be direct", release 0.28 |
 | [37-desktop-app.md](37-desktop-app.md) | The desktop app: a tray icon in pure Go, notifications, and the local web GUI as its window, release 0.29 |
+| [38-hardening-031.md](38-hardening-031.md) | The hardening release 0.31: the backlog of SR-2026-12-02, the device keys in a systemd credential, the guard against old voters, the edge on Kubernetes |
 | [29-frontends-on-more-devices.md](29-frontends-on-more-devices.md) | Frontends on more devices (Phase 6, releases 0.11 and later): the local web GUI, passkeys, Android admin functions, debug mode |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).

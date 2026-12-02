@@ -1,8 +1,9 @@
 # IDEA-0011: Guard against old voters after a recovery
 
-- Status: New
+- Status: Promoted to ADR-0063 / plan 38 (release 0.31)
 - Date: 2026-11-24
-- Related ADRs: ADR-0027 (the recovery publishes a new manifest; this idea uses it to stop the old voters)
+- Related ADRs: ADR-0063 (promotes this idea),
+  ADR-0027 (the recovery publishes a new manifest; this idea uses it to stop the old voters)
 
 ## Idea
 

@@ -1,8 +1,9 @@
 # IDEA-0026: The keys of a Linux device in a TPM or a systemd credential
 
-- Status: New
+- Status: Promoted to ADR-0062 / plan 38 (release 0.31)
 - Date: 2026-12-01
-- Related ADRs: ADR-0049 (the signer of a server node has encrypted keys with a TPM-sealed credential: the same
+- Related ADRs: ADR-0062 (promotes this idea),
+  ADR-0049 (the signer of a server node has encrypted keys with a TPM-sealed credential: the same
   method for a device), ADR-0014 (security does not depend on the client: this is defense on the device only)
 
 ## Idea
