@@ -53,6 +53,9 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
    signed. Verify it (`minisign -Vm magrathea-edge-image-<VERSION>.tar.gz -p minisign.pub`), then
    `docker load < magrathea-edge-image-<VERSION>.tar.gz` and push it to the registry of the organization.
 
+A reported vulnerability: the steps of `SECURITY.md` ("How a report is handled"); its fix follows the rules of the
+classification of the security rounds (a patch release for a critical or high finding).
+
 Patch releases (for example, fixes from the exit test of a phase): make the branch `release-<major>.<minor>` from
 the last tag of that version when the first fix is necessary (`git switch -c release-0.1 v0.1.1`). Each fix goes
 to `main` and to the branch (`git cherry-pick`). On the branch, set `VERSION` to the patch version (`0.1.2`),

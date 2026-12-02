@@ -249,6 +249,21 @@ in
             show("revisions", laptop.succeed(as_alice("magrathea change list")))
             show("server journal", server.succeed("journalctl -u magrathea-server --no-pager | tail -n 40"))
 
+        with subtest("runbook \"A device revoked by mistake\" (doc/admin/runbooks.md): a token that replaces it"):
+            step_up()
+            laptop.succeed(as_alice("magrathea admin -yes token create -replace db -mode auto -out /tmp/db2.mgjoin"))
+            copy_join(laptop.succeed("cat /tmp/db2.mgjoin"), db, "/tmp/db2.mgjoin")
+            # The host joins again: its old state goes (the wrapping keys stay), the agent waits in the mode "not joined".
+            db.succeed("systemctl stop magrathea-agent.path magrathea-nebula.path magrathea-agent magrathea-nebula")
+            db.succeed("find /var/lib/magrathea -mindepth 1 -maxdepth 1 ! -name '*.cred' ! -name key-protection "
+                       "-exec rm -rf {} +")
+            db.succeed("systemctl start magrathea-agent")
+            out = db.succeed("magrathea-join -yes -name db /tmp/db2.mgjoin 2>&1")
+            show("db joins again", out)
+            laptop.wait_until_succeeds(as_alice("magrathea admin device list") + " | grep -E '^db +active +10.87.0.17 '",
+                                       timeout=120)
+            show("device list after the replacement", laptop.succeed(as_alice("magrathea admin device list -state all")))
+
         with subtest("the signer has the keys (F12, ADR-0049): encrypted, its own user, no network"):
             server.fail("test -e /var/lib/magrathea-server/keys/node.key")
             server.fail("test -e /var/lib/magrathea-server/keys/ca.key")

@@ -314,6 +314,26 @@ in
             assert re.search(r"^n1 +voter", out, re.M) and re.search(r"^n2 +nonvoter", out, re.M) and \
                 re.search(r"^n3 +nonvoter", out, re.M), out
             laptop.wait_until_succeeds(as_alice("magrathea admin group create after-old-voters-stopped"), timeout=120)
+
+        with subtest("runbook \"An old voter\" (doc/admin/runbooks.md): rejoin, then the start of the units"):
+            n2.succeed(f"sudo -u magrathea magrathea server rejoin https://{ips['n1']}:4242")
+            n2.succeed("test ! -e /var/lib/magrathea-server/stale-voter")
+            n2.succeed("systemctl reset-failed magrathea-server")
+            n2.succeed("systemctl restart magrathea-server.path magrathea-server")
+            n2.wait_for_open_port(4242)
+            rev = n1.succeed("curl -sf http://127.0.0.1:9464/metrics | sed -n 's/^magrathea_revision //p'").strip()
+            n2.wait_until_succeeds(f"curl -sf http://127.0.0.1:9464/metrics | grep -q '^magrathea_revision {rev}$'",
+                                   timeout=180)
+            assert re.search(r"^n2 +nonvoter", node_list(), re.M)
+
+        with subtest("runbook \"A compromised server node\": stop it, then node remove"):
+            stop_node(n3)
+            login(step_up=True)
+            laptop.succeed(as_alice("magrathea admin -yes node remove -root-key /tmp/root.key "
+                                    "-root-passphrase-file /tmp/rootpass n3"))
+            out = node_list()
+            assert not re.search(r"^n3 ", out, re.M), out
+            laptop.wait_until_succeeds(as_alice("magrathea admin group create after-node-remove"), timeout=120)
     except Exception:
         diagnose()
         raise

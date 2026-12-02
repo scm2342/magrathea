@@ -43,6 +43,7 @@ tests:
           - exp_labels: {severity: warning, issuer: nod_a}
             exp_annotations:
               summary: "nod_a sent no line of its issue log for 1d 2h 10m 0s, while other nodes issue certificates: examine the node (its devices may only use other nodes)."
+              runbook_url: "doc/admin/runbooks.md#a-compromised-server-node"
       # F11 of plan 30: a warning six months before the end of a CA (plan 08 rotates it then), critical in the last
       # month.
       - eval_time: 1m
@@ -51,12 +52,14 @@ tests:
           - exp_labels: {severity: warning, node: n1}
             exp_annotations:
               summary: "The CA of n1 ends in 100 days and the automatic rotation did not happen: examine the log of the node (magrathea admin node list)."
+              runbook_url: "doc/admin/runbooks.md#the-expiry-of-a-ca"
       - eval_time: 1m
         alertname: MagratheaCAExpiresVerySoon
         exp_alerts:
           - exp_labels: {severity: critical, node: n2}
             exp_annotations:
               summary: "The CA of n2 ends in 10 days: after it, the node issues no certificates; replace it now."
+              runbook_url: "doc/admin/runbooks.md#the-expiry-of-a-ca"
       # ADR-0047: a rotation waits for a day (one alert, not one for each node).
       - eval_time: 23h
         alertname: MagratheaCARotationWaiting
@@ -66,6 +69,7 @@ tests:
           - exp_labels: {severity: warning}
             exp_annotations:
               summary: "A new CA of a server node waits for signatures for a day; with an offline root, sign it (magrathea admin node list, magrathea admin node rotate-ca)."
+              runbook_url: "doc/admin/runbooks.md#the-expiry-of-a-ca"
       # F22: the export fails for 15 minutes without a successful send (the last one at 20m).
       - eval_time: 40m
         alertname: MagratheaAuditExportFailing
@@ -75,18 +79,21 @@ tests:
           - exp_labels: {severity: warning, node: n1, sink: "syslog tls://siem:6514", result: error}
             exp_annotations:
               summary: "The export of the audit events of n1 to syslog tls://siem:6514 fails (F22): the events stay on the node and go when the target is back."
+              runbook_url: "doc/admin/runbooks.md#the-alerts"
       - eval_time: 4m
         alertname: MagratheaNoQuorum
         exp_alerts:
           - exp_labels: {severity: critical}
             exp_annotations:
               summary: "No node knows a Raft leader: admin changes are not possible (renewals continue, plans/08 G3)."
+              runbook_url: "doc/admin/runbooks.md#the-loss-of-the-quorum"
       - eval_time: 3m
         alertname: MagratheaIssueAnomaly
         exp_alerts:
           - exp_labels: {severity: critical, node: n1}
             exp_annotations:
               summary: "2 certificates differ from the issue logs or the state (magrathea admin node list): examine the issuing node."
+              runbook_url: "doc/admin/runbooks.md#a-compromised-server-node"
       - eval_time: 20m
         alertname: MagratheaFleetValidityLow
         exp_alerts: []
@@ -96,12 +103,14 @@ tests:
           - exp_labels: {severity: warning, node: n1}
             exp_annotations:
               summary: "A device has less than 50 % of its outage budget of certificate validity left (ratio 0.4)."
+              runbook_url: "doc/admin/runbooks.md#the-renewals-fail"
       - eval_time: 6m
         alertname: MagratheaNodeDown
         exp_alerts:
           - exp_labels: {severity: warning, node: n3}
             exp_annotations:
               summary: "A server node does not answer: n3."
+              runbook_url: "doc/admin/runbooks.md#a-full-disk"
   # Question 174: the deadline of a device feature in less than 3 days, with lacking devices (one alert, not one
   # for each node); without lacking devices, no alert.
   - interval: 1m
@@ -123,5 +132,6 @@ tests:
           - exp_labels: {severity: warning, feature: device/test}
             exp_annotations:
               summary: "The device feature device/test is enabled in 2d 7h 33m 20s: the active devices without it get no new certificate after that (magrathea admin features list shows them; update them, or hold the feature)."
+              runbook_url: "doc/admin/runbooks.md#the-alerts"
       - eval_time: 2m
         alertname: MagratheaDeviceFeatureDeadline

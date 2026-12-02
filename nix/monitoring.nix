@@ -39,6 +39,13 @@
             cp ${../contrib/monitoring/prometheus/alerts_test.yml} alerts_test.yml
             promtool check rules alerts.yml
             promtool test rules alerts_test.yml
+            # Plan 41 §2.4: each alert has a runbook_url, and its anchor is a heading of doc/admin/runbooks.md.
+            sed -n 's/^#\{1,6\} //p' ${../doc/admin/runbooks.md} | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9 -]//g; s/ /-/g' > anchors
+            [ "$(grep -c '^ *- alert:' alerts.yml)" = "$(grep -c 'runbook_url:' alerts.yml)" ] ||
+              { echo "an alert without runbook_url"; exit 1; }
+            for a in $(sed -n 's/.*runbook_url: "doc\/admin\/runbooks.md#\([^"]*\)".*/\1/p' alerts.yml); do
+              grep -qx "$a" anchors || { echo "runbook_url: no section #$a in doc/admin/runbooks.md"; exit 1; }
+            done
             echo token > token
             cat > prometheus.yml <<EOF
             ${promConfig "token" "http://127.0.0.1:9466/sd"}

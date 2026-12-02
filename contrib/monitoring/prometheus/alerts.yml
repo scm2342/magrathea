@@ -10,80 +10,94 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "No node knows a Raft leader: admin changes are not possible (renewals continue, plans/08 G3)."
+          runbook_url: "doc/admin/runbooks.md#the-loss-of-the-quorum"
       - alert: MagratheaNodeDown
         expr: magrathea_monitor_node_up == 0 or up{job=~"magrathea.*"} == 0
         for: 5m
         labels: {severity: warning}
         annotations:
           summary: "A server node does not answer: {{ $labels.node }}{{ $labels.instance }}."
+          runbook_url: "doc/admin/runbooks.md#a-full-disk"
       - alert: MagratheaFSMStopped
         expr: magrathea_fsm_stopped == 1
         labels: {severity: critical}
         annotations:
           summary: "The state machine of {{ $labels.node }}{{ $labels.instance }} stopped (an unknown command: upgrade the node)."
+          runbook_url: "doc/admin/runbooks.md#the-state-machine-stopped"
       - alert: MagratheaReplicaStale
         expr: magrathea_replica_staleness_seconds > 3600
         for: 5m
         labels: {severity: warning}
         annotations:
           summary: "The state of {{ $labels.node }}{{ $labels.instance }} was not confirmed for {{ $value | humanizeDuration }}; at max_replica_staleness it stops the renewals."
+          runbook_url: "doc/admin/runbooks.md#the-renewals-fail"
       # F11 of plan 30, ADR-0047: the node rotates its CA six months before the end; 150 days: it did not happen.
       - alert: MagratheaCAExpiresSoon
         expr: magrathea_ca_expiry_seconds / 86400 < 150 and magrathea_ca_expiry_seconds / 86400 >= 30
         labels: {severity: warning}
         annotations:
           summary: "The CA of {{ $labels.node }}{{ $labels.instance }} ends in {{ printf \"%.0f\" $value }} days and the automatic rotation did not happen: examine the log of the node (magrathea admin node list)."
+          runbook_url: "doc/admin/runbooks.md#the-expiry-of-a-ca"
       - alert: MagratheaCARotationWaiting
         expr: max without (node, instance) (magrathea_ca_rotations_waiting) > 0
         for: 1d
         labels: {severity: warning}
         annotations:
           summary: "A new CA of a server node waits for signatures for a day; with an offline root, sign it (magrathea admin node list, magrathea admin node rotate-ca)."
+          runbook_url: "doc/admin/runbooks.md#the-expiry-of-a-ca"
       - alert: MagratheaCAExpiresVerySoon
         expr: magrathea_ca_expiry_seconds / 86400 < 30
         labels: {severity: critical}
         annotations:
           summary: "The CA of {{ $labels.node }}{{ $labels.instance }} ends in {{ printf \"%.0f\" $value }} days: after it, the node issues no certificates; replace it now."
+          runbook_url: "doc/admin/runbooks.md#the-expiry-of-a-ca"
       # Question 174: a device feature is enabled in less than 3 days, and active devices lack it: they drop out.
       - alert: MagratheaDeviceFeatureDeadline
         expr: max without (node, instance) (magrathea_device_feature_deadline_seconds) < 3 * 86400 and max without (node, instance) (magrathea_device_feature_lacking) > 0
         labels: {severity: warning}
         annotations:
           summary: "The device feature {{ $labels.feature }} is enabled in {{ $value | humanizeDuration }}: the active devices without it get no new certificate after that (magrathea admin features list shows them; update them, or hold the feature)."
+          runbook_url: "doc/admin/runbooks.md#the-alerts"
       - alert: MagratheaAuditExportFailing
         expr: rate(magrathea_audit_exported_total{result="error"}[15m]) > 0 unless ignoring (result) rate(magrathea_audit_exported_total{result="ok"}[15m]) > 0
         for: 15m
         labels: {severity: warning}
         annotations:
           summary: "The export of the audit events of {{ $labels.node }}{{ $labels.instance }} to {{ $labels.sink }} fails (F22): the events stay on the node and go when the target is back."
+          runbook_url: "doc/admin/runbooks.md#the-alerts"
       - alert: MagratheaFleetValidityLow
         expr: magrathea_fleet_min_validity_budget_ratio < 0.5
         for: 15m
         labels: {severity: warning}
         annotations:
           summary: "A device has less than 50 % of its outage budget of certificate validity left (ratio {{ $value }})."
+          runbook_url: "doc/admin/runbooks.md#the-renewals-fail"
       - alert: MagratheaRenewalFailures
         expr: sum without (result) (rate(magrathea_renewals_total{result!~"ok|rate_limited"}[15m])) > 0.05
         for: 15m
         labels: {severity: warning}
         annotations:
           summary: "Renewals fail on {{ $labels.node }}{{ $labels.instance }} ({{ $value }} each second)."
+          runbook_url: "doc/admin/runbooks.md#the-renewals-fail"
       - alert: MagratheaIPLeaseLow
         expr: magrathea_ip_lease_free < 8
         for: 30m
         labels: {severity: warning}
         annotations:
           summary: "The IP pool lease of {{ $labels.node }}{{ $labels.instance }} has {{ $value }} addresses; without quorum it can enroll only these."
+          runbook_url: "doc/admin/runbooks.md#the-alerts"
       - alert: MagratheaOldProposal
         expr: magrathea_change_set_oldest_proposal_seconds > 24 * 3600
         labels: {severity: info}
         annotations:
           summary: "A change set waits for an approval or for signatures since {{ $value | humanizeDuration }}."
+          runbook_url: "doc/admin/runbooks.md#the-alerts"
       - alert: MagratheaIssueAnomaly
         expr: magrathea_issue_anomalies > 0
         labels: {severity: critical}
         annotations:
           summary: "{{ $value }} certificates differ from the issue logs or the state (magrathea admin node list): examine the issuing node."
+          runbook_url: "doc/admin/runbooks.md#a-compromised-server-node"
       # S-01a (release 0.18): a node does not send its numbered issue log for a day, while another node issued in the
       # last hour. The tail of a log can not be proven: a compromised node can issue and keep the lines back.
       - alert: MagratheaIssueLogSilent
@@ -94,19 +108,23 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "{{ $labels.issuer }} sent no line of its issue log for {{ $value | humanizeDuration }}, while other nodes issue certificates: examine the node (its devices may only use other nodes)."
+          runbook_url: "doc/admin/runbooks.md#a-compromised-server-node"
       - alert: MagratheaLocalRevocationOpen
         expr: magrathea_local_revocations_open > 0
         for: 1h
         labels: {severity: warning}
         annotations:
           summary: "{{ $labels.node }}{{ $labels.instance }} blocks a device that the cluster has not revoked: revoke it in the cluster."
+          runbook_url: "doc/admin/runbooks.md#the-alerts"
       - alert: MagratheaRolloutHalted
         expr: increase(magrathea_security_alerts_total{kind="rollout_halted"}[1h]) > 0
         labels: {severity: warning}
         annotations:
           summary: "A staged rollout stopped: magrathea admin rollout status."
+          runbook_url: "doc/admin/runbooks.md#the-alerts"
       - alert: MagratheaSecurityAlert
         expr: increase(magrathea_security_alerts_total{kind!="rollout_halted"}[15m]) > 0
         labels: {severity: warning}
         annotations:
           summary: "Security alert {{ $labels.kind }} on {{ $labels.node }}{{ $labels.instance }}: read the logs (magrathea monitor logs -level warn)."
+          runbook_url: "doc/admin/runbooks.md#a-compromised-server-node"

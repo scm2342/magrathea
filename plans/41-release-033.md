@@ -79,7 +79,7 @@ Phase 8 starts after this release.
   user (question 284): "forget" must also work when the network is not reachable.
 - **A gateway or an exit node (question 288).** "Forget" is permitted; the confirmation warns that the routes of the
   other devices through this device stop. The revocation removes the role.
-- **Not for server nodes.** A server node uses `magrathea install -uninstall` (it has the checks of the last node).
+- **Not for server nodes.** A server node uses `magrathea uninstall -server` (it has the checks of the last node).
 - **The self-revocation of a stolen device.** The request needs the key of the device: a thief who has the device
   can revoke it, which is not a risk (the device is lost). The revocation does not need a user session.
 - **Tests.** The state machine (a device revokes itself; it can not revoke another device; the gate); the agent (the
@@ -121,7 +121,12 @@ Phase 8 starts after this release.
 ### 2.5 A minimal build of the agent (IDEA-0029, ADR-0067, question 287; amended: 2.8)
 
 - First, measure the size of the binary with and without each part (the server, the frontends, the edge, MCP) and
-  write the result into this plan.
+  write the result into this plan. **The result (2026-12-02, linux/amd64, `-trimpath -ldflags="-s -w"`, release
+  0.33.0-dev):** the full binary 59.6 MB; a probe with only the agent, Nebula (`nebularun`) and the onboarding engine
+  17.4 MB (about 71 % less). Its internal packages: the agent, `nebularun`, `nebulactl`, `onboard`, `oidcflow`,
+  `joindesc`, `manifest`, `sign`, `tlspin`, `pki`, `keystore`, `generation`, `apiclient`, `policy`, `settings`,
+  `zone`, `gateway`, `resolved`, `nebulacfg`, `freshness`, `devfeature`, `syscmd`, `textsafe`; not the server, the
+  state machine, SQLite, the admin client, the GUI, the TUI or MCP. The commands of the device add little to it.
 - Then a build `magrathea-agent` with build tags: the agent, Nebula in-process or separate, `magrathea status`, the
   local commands (`exit`, `tunnel close`, `settings`, `connect`, `disconnect`, `forget`, `join`). No web GUI, no TUI,
   no tray, no MCP, no admin commands, no server, no edge.

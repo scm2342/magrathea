@@ -438,7 +438,7 @@ agent does not use a node that is a non-voter in the newest manifest of the agen
 (ADR-0063); the changes that the old cluster accepted in this time are lost.
 
 After `magrathea server rejoin` on a node that stopped as an old voter, start it again (systemd does not start a unit
-again after the exit code 78; not tested):
+again after the exit code 78; tested in the VM test `cluster`):
 
 ```sh
 sudo systemctl reset-failed magrathea-server

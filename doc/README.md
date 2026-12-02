@@ -35,6 +35,7 @@ tasks). Refer to [the admin guide](admin/README.md).
 | [Client settings](admin/client-settings.md) | Settings in layers, override rules, the posture report. |
 | [Unmanaged clients](admin/unmanaged-clients.md) | Devices with a plain Nebula, for example Mobile Nebula. |
 | [Monitoring](admin/monitoring.md) | Metrics, health, logs, `magrathea monitor`, OpenTelemetry. |
+| [Runbooks](admin/runbooks.md) | The steps for an incident: a lost or compromised device or node, the quorum, an old voter, the root key, the CA, the edge, the IdP, a full disk; the section of each alert. |
 | [AI tools (MCP)](admin/mcp.md) | `magrathea mcp`: an AI tool reads the network and proposes changes. |
 | [The debug mode](admin/debug.md) | A debugger reads the state and the logs of a device, with the consent of its user. |
 | [From a plain Nebula network](admin/migration.md) | Move a network that you made by hand with Nebula to Magrathea. |
