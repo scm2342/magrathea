@@ -472,7 +472,7 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.lastAccess.Store(s.o.Now().UnixMilli())
-		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: c, Path: s.prefix, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: c, Path: s.prefix, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	w.WriteHeader(http.StatusNoContent)
 }
 
