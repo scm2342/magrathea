@@ -24,10 +24,11 @@ Files of this skill:
 
 ## Step 0: preparation
 
-1. Read `AGENTS.md`, `plans/30-security-fixes.md` (the earlier findings, the accepted risks, the last round and its
-   baseline commit), the last question number of `plans/06-open-questions.md`, `VERSION`, `git tag --sort=-creatordate`,
-   and `git status`. Another session may work on `main`: never commit files that you did not change, and commit with
-   explicit paths.
+1. Read `AGENTS.md`, `plans/39-threat-model.md` (the threat model: the base of the review; the round updates it),
+   `plans/30-security-fixes.md` (the earlier findings, the accepted risks, the last round and its baseline commit),
+   the last question number of `plans/06-open-questions.md`, `VERSION`, `git tag --sort=-creatordate`, and `git
+   status`. Another session may work on `main`: never commit files that you did not change, and commit with explicit
+   paths.
 2. Round ID: `SR-<YYYY-MM-DD>`. Workspace: `.cache/security-round/<round ID>/` (git-ignored). The next finding ID is
    the next free `S-<n>` of plan 30 (the IDs continue across rounds; never reuse one).
 3. Baseline: the commit of the last round (plan 30) or, for the first round, the whole tree. The review covers the

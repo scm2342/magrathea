@@ -1,0 +1,158 @@
+# 39 – The threat model (release 0.31)
+
+This document is the threat model of Magrathea (E-05 of the security round SR-2026-12-02; plan 38 §2.5). It uses the
+attackers A1 to A10 and the properties of the classification of the security rounds
+(`.claude/skills/security-round/classification.md`). Each security round uses it as its base, and changes it when a
+release changes a control. It describes release 0.31.
+
+## 1. The system and its trust boundaries
+
+| Part | Runs where | Trusts | Holds |
+|------|------------|--------|-------|
+| Server node (`magrathea server`) | hosts of the admin, the lighthouses | the manifest chain from the network fingerprint; a majority of the voters (Raft, ADR-0042) | the replicated state, the API, Nebula of the node |
+| Signer (`magrathea signer`) | the same host, its own user | only the entitlements that the voters signed (ADR-0052) | the CA keys, the node key, the vote key, encrypted with a wrapping key in a systemd credential (ADR-0049) |
+| Offline root | the machine of the admin (optional) | – | the root key; it confirms the manifests and the break-glass (ADR-0035, ADR-0044) |
+| Agent (`magrathea agent`) and Nebula | each device | the manifest chain and the agreement of a second node (ADR-0043) | the keys of the device (ADR-0062: encrypted with the TPM or the host key), the configuration |
+| Frontends (CLI, TUI, web GUI, tray, MCP) | the device of a user | the agent socket (`magrathea-users`) | the session of the user (short-lived, bound to the device key) |
+| Android app | a phone | the same as the agent | the keys in the Android Keystore (ADR-0039) |
+| Edge (`magrathea edge`) | an optional public host, one or more replicas (ADR-0054, ADR-0064) | the bundle signed by the network | no secret of a network; it sees the SCIM bearer tokens and data in transit |
+| IdP, SCIM client | the organization | – | the identities of the users (ADR-0053, ADR-0055) |
+
+The boundaries:
+
+1. **The network and the cluster.** A device and a server node trust each other only through the certificates of the
+   network and the manifest chain. Security does not depend on the client (ADR-0014): each control is on a server
+   node, and each change is checked by the state machine on each node.
+2. **One server node and the others.** One compromised node is contained (ADR-0042): checkpoints that a majority
+   attests, entitlements of the voters for the signer, the agreement of a second node for the agents.
+3. **The process of the API and the keys.** The keys are in the signer (ADR-0045, ADR-0049); the process of the API
+   can ask for a signature only with an entitlement of the voters.
+4. **The device and its users.** The agent socket is the boundary: the group `magrathea-users` can use it (the
+   sessions, the guided onboarding, ADR-0065); the settings of the host need root or `magrathea-settings`.
+5. **The edge and the cluster.** The nodes poll the edge (the pull relay); each message from the edge is untrusted
+   input (ADR-0054).
+
+## 2. The assets
+
+| Asset | Property | Where |
+|-------|----------|-------|
+| The CA keys, the node key, the vote key | P-C, P-I | the signer of each node |
+| The root key | P-C | the machine of the admin |
+| The keys of a device | P-C | the device (encrypted from 0.31 on Linux with systemd; the Keystore on Android) |
+| The state (policy, users, devices, groups, roles, the audit log) | P-I, P-ACC | the replica of each node |
+| The sessions, the join tokens, the TOTP secrets, the passkeys | P-C, P-AUTHN | the state (hashes), the devices |
+| The traffic of the overlay | P-C, P-I | Nebula (end to end between the hosts) |
+| The availability of the overlay | P-A, P-RES | Nebula runs without Magrathea for the outage budget (ADR-0007) |
+| The personal data (names, e-mail addresses, presence, paths) | P-PRIV | the state; the edge in transit |
+
+## 3. The attackers
+
+For each attacker: what it can do, the entry points, the main controls, and the risks that stay (the accepted risks
+of plan 30, or the limits of the documentation).
+
+### A1 – Internet, unauthenticated
+
+- **Entry points:** the API of the nodes (enroll, the discovery, the login), Nebula UDP, the edge.
+- **Controls:** each API call is signed by a device key or a session bound to it; a join needs a token (its hash
+  only, the proof with its key, F21), an IdP login or an approved access request; rate limits and handshake limits
+  (S-04); the edge keeps no secret and makes no decision; fuzz targets of the parsers of untrusted text (the join
+  text, the node request, the root request, the policy, the manifests, the signatures; E-04).
+- **Stays:** the availability of a public endpoint under a flood (rate limits only); the web PKI is the only proof of
+  a domain without a fingerprint from the admin (question 63; the confirmation says "not verified").
+
+### A2 – Underlay network attacker
+
+- **Entry points:** the packets between the hosts.
+- **Controls:** Nebula (Noise, the certificates); TLS with pins between the agents and the nodes and between the
+  nodes (ADR-0048, short-lived TLS keys); TLS 1.3 with a pinned key between the replicas of the edge (ADR-0064).
+- **Stays:** the metadata of the underlay (which hosts talk); a block of the traffic.
+
+### A3 – A malicious device of the network
+
+- **Entry points:** the API with a valid device key, its own Nebula, its reports (posture, paths, debug answers).
+- **Controls:** the policy of the network is enforced by Nebula on the peers (the certificate groups), not by the
+  device; the reports are bounded and checked (S-35: the path reports before the batch; the posture size); the idle
+  and confirmation limits (ADR-0059); revocation and the blocklist.
+- **Stays:** a device can lie in its own reports (posture, paths) about itself; the admin sees them as reports.
+
+### A4 – A user without a role
+
+- **Entry points:** the API with a session; the agent socket of its own device.
+- **Controls:** the roles are checked by the state machine; a user sees only its own devices (question 223); the
+  guided onboarding: one join at a time, only the user who started it controls it (ADR-0065).
+- **Stays:** a member of `magrathea-users` can join the host to a network without root (ADR-0065: the admin of the
+  host gives the group only to users who may do this).
+
+### A5 – A user with a role (insider)
+
+- **Entry points:** the change sets of the API.
+- **Controls:** the risk classes, the step-up, four-eyes for high and critical changes, the human approval of MCP
+  proposals (F31), the audit log with a hash chain (F22), the break-glass only with the offline root (ADR-0035).
+- **Stays:** one owner on a network without a second owner can do high changes alone after a step-up (the
+  documentation recommends two owners).
+
+### A6 – One compromised server node
+
+- **Entry points:** its keys, its replica, its process, its answers to the agents and to the edge.
+- **Controls:** ADR-0042 (attested checkpoints), ADR-0043 (an agent applies a configuration only with the agreement
+  of a second node), ADR-0052 (the signer issues only with the entitlements of the voters), ADR-0057; the debug mode
+  answers only with a local consent on the device (S-01; S-37: scopes and an end for the consent of a service device);
+  the guard against old voters after a recovery and the agent rule (ADR-0063).
+- **Stays:** one node can delay or refuse its own answers; a network with one voter has no containment (the
+  documentation says it).
+
+### A7 – A local attacker on a device
+
+- **A7a (another OS user):** the socket has mode 0660 and the group; the files of the agent are 0640/0600; the web
+  GUI needs a cookie from a one-time link (S-39); the tray notifications have no names of peers (S-38).
+- **A7b (malware in the account of the user):** it can use the agent socket as the user, but a change of a role needs
+  the step-up of the user (password and TOTP or a passkey) and, for high changes, four-eyes.
+- **Controls of the keys at rest:** ADR-0062: the keys of a Linux device are encrypted with wrapping keys in systemd
+  credentials (the TPM when there is one); Nebula has only its own wrapping key.
+- **Stays:** root on the device gets the keys (the protection is for the keys at rest); A7b with the session of the
+  user can do what the user can do without a step-up.
+
+### A8 – The operator of the edge or of a proxy
+
+- **Entry points:** what passes the edge.
+- **Controls:** the edge has no secret of a network and makes no decision; the token of a join link stays in the
+  fragment (ADR-0019); the SCIM authority and the mass brake (question 164); the cluster checks each request.
+- **Stays:** the operator sees the SCIM bearer tokens and the data in transit, and is the origin of the Android
+  passkeys (ADR-0054, three stated limits); with more replicas, the rate limits apply in each replica (ADR-0064).
+
+### A9 – An IdP or a SCIM client
+
+- **Entry points:** ID tokens, claims, SCIM requests.
+- **Controls:** the identity rules in CEL decide the groups at the issue of a certificate (ADR-0055); the soft lapse
+  and the IdP proof (ADR-0053); the mass brake of SCIM.
+- **Stays:** the IdP decides who a user is; a compromised IdP can enroll devices within the identity rules (the
+  rules can require an approval).
+
+### A10 – The supply chain
+
+- **Entry points:** the Go modules, Nebula, the Nix inputs, the Gradle dependencies, the release artifacts.
+- **Controls:** pinned hashes at each level (`go.sum`, `vendorHash`, `flake.lock`, the Gradle lock); `govulncheck` with
+  a pinned database (`update-vulndb` before a release, S-43); the check `go-mod-tidy`; the Nebula patches with a
+  check that they are still necessary (F46); signed releases (minisign), `release sign` verifies the signature of the
+  tag (D-08) and requires a recent run of the long tests (E-04); an SBOM.
+- **Stays:** one maintainer; no independent rebuild; the review of a new dependency is a manual step.
+
+## 4. The accepted risks (plan 30)
+
+- S-02 (the limit of unmanaged clients upstream, question 130), S-07 (the pinned vulnerability database), P-01 to
+  P-03 (process risks).
+- M-5: no password protocol without the password on the server (OPAQUE); passkeys are the answer for users with a role.
+- C-09 of SR-2026-12-02: the D-Bus menu of the tray is open to the programs of the user (ADR-0061; the menu has only
+  actions of the CLI without a step-up).
+- The changes that an old cluster accepted during a partition after a recovery are lost (ADR-0063).
+
+## 5. Tests of the controls
+
+The negative tests of ADR-0027 (plan 14), the VM tests of each control (`cluster`, `device-keys`, `edge`, `edge-k3s`,
+`tui`, `debug-mode`, `oidc`, `restore`), the fuzz targets (`check` runs them shortly, `fuzz-long` long), and the
+long test `vm-test chaos`. The table "Runs of the long tests" of plan 14 records the long runs.
+
+## 6. Maintenance
+
+- A security round (the skill `security-round`) checks this document against the code and changes it.
+- A new ADR that changes a control names the attackers of this document that it changes.

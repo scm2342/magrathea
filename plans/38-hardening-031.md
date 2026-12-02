@@ -150,6 +150,10 @@ Linux (plan 40 steps a to c); release 0.32 has the rest of plan 40; Phase 8 star
   existing VM test `edge` (one replica) stays without changes.
 - **Documentation:** `doc/admin/edge.md` (more replicas, the peer settings, the limits in each replica).
 
+- Done (2026-12-02, §2.5): the build hygiene, the fuzz targets, the threat model (plan 39). The Kotlin tests wait: the
+  update of the Gradle lock (`nix build .#android-apk.mitmCache.updateScript`, then the script) needs `bwrap`, which
+  the sandbox of the agent refuses; the owner runs it (the patch is ready).
+
 ## 3. Order
 
 1. S-35, S-37 (small, in the server and the agent).
