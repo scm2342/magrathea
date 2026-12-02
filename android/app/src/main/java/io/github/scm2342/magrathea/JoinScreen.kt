@@ -2,6 +2,7 @@ package io.github.scm2342.magrathea
 
 import android.content.Intent
 import android.net.VpnService
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -34,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,18 +61,24 @@ import org.json.JSONObject
 /** The fingerprint in groups of 4 hex digits: the user compares it with the administrator. */
 fun groups(hex: String) = hex.chunked(4).joinToString(" ")
 
+/**
+ * The guided onboarding (plan 40 step d, ADR-0065): the invitation (a QR code, a join file, a pasted text, a link or
+ * the domain of the organization) goes to the engine of the Go core, which asks the questions (the network of a
+ * domain, the way to join, the name, the confirmation with the fingerprint) and gives the notices (the login at the
+ * IdP in the browser, the verification code of an access request). An access request of an earlier start continues.
+ */
 @Composable
 fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var text by remember(shared) { mutableStateOf(shared) }
-    var name by remember { mutableStateOf(Build.MODEL.lowercase().replace(Regex("[^a-z0-9-]+"), "-").trim('-').take(63)) }
-    var peek by remember { mutableStateOf<JSONObject?>(null) }
+    val defaultName = remember { Build.MODEL.lowercase().replace(Regex("[^a-z0-9-]+"), "-").trim('-').take(63) }
+    var started by remember { mutableStateOf(false) }
+    var question by remember { mutableStateOf<JSONObject?>(null) }
+    val notices = remember { mutableStateListOf<JSONObject>() }
     var result by remember { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
-    var compared by remember(text) { mutableStateOf(false) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { u ->
             scope.launch {
@@ -78,79 +86,142 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
             }
         }
     }
-    LaunchedEffect(text) {
-        peek = null
+    fun start(input: String) {
         error = null
-        if (text.isNotBlank()) {
-            try {
-                peek = JSONObject(app.core.peek(text))
+        notices.clear()
+        question = null
+        result = null
+        try {
+            app.core.onboardStart(input, defaultName)
+            started = true
+        } catch (e: Exception) {
+            error = e.message
+        }
+    }
+    // Question 276: an access request of an earlier start continues at once.
+    LaunchedEffect(Unit) {
+        if (shared.isBlank() && withContext(Dispatchers.IO) { app.core.onboardPending() }) start("")
+    }
+    LaunchedEffect(started) {
+        var seq = 0L
+        while (started) {
+            val st = try {
+                JSONObject(withContext(Dispatchers.IO) { app.core.onboardWait(seq, 25000) })
             } catch (e: Exception) {
                 error = e.message
+                started = false
+                break
+            }
+            seq = st.optLong("seq")
+            st.optJSONArray("notices")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val n = a.getJSONObject(i)
+                    notices.add(n)
+                    // The login at the IdP: the browser (the core asks the node until the login is complete).
+                    if (n.optString("url").isNotEmpty() && n.optString("code").isEmpty()) {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(n.optString("url")))) }
+                    }
+                }
+            }
+            question = st.optJSONObject("question")
+            if (st.optBoolean("done")) {
+                if (st.optString("error").isNotEmpty()) error = st.optString("error") else result = st.optJSONObject("result")
+                started = false
             }
         }
     }
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Join a network", style = MaterialTheme.typography.headlineSmall)
-        // A flow of three steps (the Android design, option B): the invitation, the network, the verification code.
-        val step = when {
-            result != null -> "Step 3 of 3: the verification code"
-            peek != null -> "Step 2 of 3: check the network"
-            else -> "Step 1 of 3: get the invitation"
+        for (n in notices) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(n.optString("text"))
+                    val url = n.optString("url")
+                    if (url.isNotEmpty()) {
+                        OutlinedButton(onClick = {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                        }) { Text(if (n.optString("code").isEmpty()) "Open the login page" else "Open $url") }
+                    }
+                    if (n.optString("code").isNotEmpty()) CodeText("Code", n.optString("code"))
+                }
+            }
         }
-        Text(step, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary)
         result?.let { r ->
             StatusLine(Icons.Connected, "Joined. State: ${r.optString("state")}.")
-            CodeText("Verification code", r.optString("verification_code"))
-            Text("Compare the code with the administrator if they ask for it.")
+            if (r.optString("verificationCode").isNotEmpty()) CodeText("Verification code", r.optString("verificationCode"))
             Text("Next: \"Connect\" on the Home tab. Android asks for the VPN permission once.",
                 style = MaterialTheme.typography.bodySmall)
             Button(onClick = onJoined) { Text("Continue") }
             return@Column
         }
-        Text("Scan the QR code of your administrator, open the join file, or paste the MGJ1: text.")
+        error?.let { ErrorText(it) }
+        val q = question
+        if (started && q != null) {
+            GuidedQuestion(q) { answer ->
+                question = null
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { app.core.onboardAnswer(q.getLong("id"), answer) }
+                    } catch (e: Exception) {
+                        error = e.message
+                    }
+                }
+            }
+            OutlinedButton(onClick = { app.core.onboardCancel(); started = false }) { Text("Cancel") }
+            return@Column
+        }
+        if (started) {
+            Text("…", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { app.core.onboardCancel(); started = false }) { Text("Cancel") }
+            return@Column
+        }
+        Text("Scan the QR code of your administrator, open the join file, or enter the invitation or the domain of " +
+            "your organization.")
         if (scanning) {
-            QrScanner(onResult = { text = it; scanning = false }, onCancel = { scanning = false })
+            QrScanner(onResult = { text = it; scanning = false; start(it) }, onCancel = { scanning = false })
             return@Column
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { scanning = true }) { Text("Scan QR code") }
             OutlinedButton(onClick = { open.launch(arrayOf("*/*")) }) { Text("Open join file") }
         }
-        OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Join text") }, minLines = 3)
-        peek?.let { p ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    Text("Network: ${p.optString("network")}", style = MaterialTheme.typography.titleMedium)
-                    CodeText("Fingerprint", groups(p.optString("fingerprint")))
-                    StatusLine(Icons.Info, "Compare the fingerprint with your administrator before you join.")
-                }
-            }
-            // A reminder, not a lock: "Join" stays enabled (the design); the core checks the fingerprint of the text.
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .toggleable(value = compared, role = Role.Checkbox, onValueChange = { compared = it }),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(checked = compared, onCheckedChange = null)
-                Text("The fingerprint is the same as the one of my administrator", Modifier.padding(start = 8.dp))
-            }
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name of this device") })
-            Button(enabled = !busy && name.isNotBlank(), onClick = {
-                busy = true
-                error = null
-                scope.launch {
-                    try {
-                        val r = withContext(Dispatchers.IO) { app.core.join(text, name, p.optString("fingerprint")) }
-                        result = JSONObject(r)
-                    } catch (e: Exception) {
-                        error = e.message
-                    }
-                    busy = false
-                }
-            }) { Text(if (busy) "Joining…" else "Join ${p.optString("network")}") }
-        }
-        error?.let { ErrorText(it) }
+        OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Invitation or domain") }, minLines = 2)
+        Button(enabled = text.isNotBlank(), onClick = { start(text.trim()) }) { Text("Continue") }
     }
 }
 
+/** A question of the engine: the details (the fingerprint), the choices or a text field. */
+@Composable
+fun GuidedQuestion(q: JSONObject, onAnswer: (String) -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            q.optJSONArray("detail")?.let { d ->
+                for (i in 0 until d.length()) Text(d.getString(i), fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            Text(q.optString("text"), style = MaterialTheme.typography.titleMedium)
+            val choices = q.optJSONArray("choices")
+            if (choices != null && choices.length() > 0) {
+                var selected by remember(q.optLong("id")) { mutableStateOf(q.optString("default")) }
+                for (i in 0 until choices.length()) {
+                    val c = choices.getJSONObject(i)
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .selectable(selected == c.optString("value"), role = Role.RadioButton,
+                                onClick = { selected = c.optString("value") }),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected == c.optString("value"), onClick = null)
+                        Text(c.optString("label"), Modifier.padding(start = 8.dp))
+                    }
+                }
+                Button(onClick = { onAnswer(selected) }) { Text("Continue") }
+            } else {
+                var value by remember(q.optLong("id")) { mutableStateOf("") }
+                OutlinedTextField(value, { value = it }, Modifier.fillMaxWidth(),
+                    placeholder = { Text(q.optString("default")) })
+                Button(onClick = { onAnswer(value) }) { Text("Continue") }
+            }
+        }
+    }
+}

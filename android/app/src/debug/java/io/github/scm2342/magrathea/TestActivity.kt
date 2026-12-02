@@ -22,9 +22,28 @@ class TestActivity : Activity() {
             try {
                 when (mode) {
                     "join" -> {
+                        // Plan 40 step d: the guided onboarding of the core (the engine of internal/onboard), with
+                        // the answers of the test: the name (the default), the confirmation.
                         val text = String(Base64.decode(intent.getStringExtra("join"), Base64.DEFAULT))
-                        val fp = JSONObject(app.core.peek(text)).getString("fingerprint")
-                        val r = app.core.join(text, intent.getStringExtra("name") ?: "phone", fp)
+                        app.core.onboardStart(text, intent.getStringExtra("name") ?: "phone")
+                        var seq = 0L
+                        var r: JSONObject? = null
+                        while (r == null) {
+                            val st = JSONObject(app.core.onboardWait(seq, 20000))
+                            seq = st.optLong("seq")
+                            if (st.optBoolean("done")) {
+                                if (st.optString("error").isNotEmpty()) throw Exception(st.optString("error"))
+                                r = st.getJSONObject("result")
+                                break
+                            }
+                            val q = st.optJSONObject("question") ?: continue
+                            val answer = when (q.getString("step")) {
+                                "name" -> ""
+                                "confirm" -> "yes"
+                                else -> throw Exception("an unexpected question: $q")
+                            }
+                            app.core.onboardAnswer(q.getLong("id"), answer)
+                        }
                         Log.i(KeystorePlatform.TAG, "test: joined $r")
                         // The consent (appops in the test) and the app as the VPN app; as the Connect button does.
                         check(VpnService.prepare(this) == null) { "the VPN is not allowed" }

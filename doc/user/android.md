@@ -17,10 +17,19 @@ Android 13 (API 33) or later, and all server nodes on release 0.10 or later.
 
 1. Get an invitation: on another device of yours, in the TUI ("This device", key `a`) or the GUI ("Add a
    device"); or from your admin (`magrathea admin token create -user alice -out phone.mgjoin`).
-2. In the app (three steps): "Scan QR code", "Open join file" (for example from a share of the file), or paste
-   the `MGJ1:` text. Compare the network fingerprint with the one of the administrator (the checkbox is a reminder,
-   not a lock), then "Join". The app shows the verification code; with the approval mode `approval`, an admin
-   compares it and approves.
+2. In the app: "Scan QR code", "Open join file" (for example from a share of the file), or enter the `MGJ1:` text,
+   a join link, or the domain of your organization (`acme.org`, or `acme.org/prod`; release 0.32), then
+   "Continue". The app asks the questions of the guided way ([Join a device](join.md#the-guided-way-release-031)): the
+   network of a domain, the way to join (the login at the identity provider of your organization, or an access
+   request), the name of the device, and the confirmation with the network fingerprint and whether it is verified
+   (compare it with your admin; "not verified" when it came from the web site of a domain). The app shows the
+   verification code; with the approval mode `approval`, or for an access request, an admin compares it and
+   approves.
+   - The login at the IdP (release 0.32): through the edge of your organization when it has one, else with a link
+     back to the app on the phone (the IdP must accept it), else with a code for another device. The app opens the
+     login page in the browser of the phone; after the login, go back to the app: it continues by itself.
+   - An access request continues when the app opens again (it lives 7 days): the app shows the code again and waits
+     for the decision; it does not make a second request.
 3. "Continue", then "Connect" on the tab "Home": Android asks for the VPN permission once. The phone then has the
    overlay addresses, the routes of its policy and the names of the zone.
 
@@ -93,11 +102,13 @@ and the fingerprint character by character.
 
 ## Tested
 
-The emulator test `android-emulator` covers the join, the tunnel, the operational certificate, a name of the
-zone, and the tabs: "Connected" on Home, the peer `n1` with the path "direct" on Network, the Admin tab for the
-owner (its output has a screenshot of each tab). The Go tests cover the key rotation with a P-256 key, and the Keystore keys, the DNS, the settings and the
-account of the core against a server node, the debug mode of the core (on, off, the MCP consent), and the admin
-functions of the core ("add device" with its review, the lists), and the start with an expired operational
-certificate (the renewal, the bootstrap certificate without a server node, the message when all are expired). The
-scan of a QR code, the renewal, the account, the settings, the debug mode, the admin screen and the tabs in the app
-on a phone are not tested yet.
+The emulator test `android-emulator` covers the join (from release 0.32 through the guided onboarding of the core), the
+tunnel, the operational certificate, a name of the zone, and the tabs: "Connected" on Home, the peer `n1` with the path
+"direct" on Network, the Admin tab for the owner (its output has a screenshot of each tab). The Go tests cover the key
+rotation with a P-256 key, and the Keystore keys, the DNS, the settings and the account of the core against a server
+node, the debug mode of the core (on, off, the MCP consent), and the admin functions of the core ("add device" with its
+review, the lists), and the start with an expired operational certificate (the renewal, the bootstrap certificate
+without a server node, the message when all are expired). The Go tests of the core cover the guided onboarding (the
+questions, the answers, the result). The login at an IdP, an access request and the domain in the app on a phone are not
+tested yet (a row in plan 14 is necessary); the scan of a QR code, the renewal, the account, the settings, the debug
+mode, the admin screen and the tabs in the app on a phone are not tested yet.

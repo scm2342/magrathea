@@ -21,6 +21,7 @@ import (
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/nebulactl"
+	"github.com/scm2342/magrathea/internal/onboard"
 	"github.com/slackhq/nebula/config"
 	"github.com/slackhq/nebula/overlay"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -42,6 +43,8 @@ type Core struct {
 	a      *agent.Agent
 	cancel context.CancelFunc
 	done   chan struct{}
+	// onboard is the guided onboarding (plan 40 step d); nil: none.
+	onboard *onboard.Session
 
 	vpnMu    sync.Mutex // refresh runs also under mu (Start, Restart)
 	lastVPN  string

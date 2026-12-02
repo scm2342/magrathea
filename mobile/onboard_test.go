@@ -1,0 +1,63 @@
+package mobile
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+// TestOnboard (plan 40 step d): the guided onboarding through the API of the core, as the app uses it: the JSON of
+// the questions (the name, the confirmation with the fingerprint), the answers, the result; the device joined.
+func TestOnboard(t *testing.T) {
+	joinText := startNode(t)
+	c := NewCore(t.TempDir(), newFakePlatform(t))
+	if c.OnboardPending() {
+		t.Fatal("a pending request on a new device")
+	}
+	if err := c.OnboardStart(joinText, "phone"); err != nil {
+		t.Fatal(err)
+	}
+	var seq int64
+	var st onboardJSON
+	answered := map[string]bool{}
+	for i := 0; i < 100 && !st.Done; i++ {
+		s, err := c.OnboardWait(seq, 500)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st = onboardJSON{}
+		if err := json.Unmarshal([]byte(s), &st); err != nil {
+			t.Fatal(err)
+		}
+		seq = int64(st.Seq)
+		q := st.Question
+		if q == nil || answered[q.Step] {
+			continue
+		}
+		answered[q.Step] = true
+		switch q.Step {
+		case "name":
+			if err := c.OnboardAnswer(int64(q.ID), ""); err != nil {
+				t.Fatal(err)
+			}
+		case "confirm":
+			if !strings.Contains(strings.Join(q.Detail, "\n"), "Fingerprint:") || q.Default != "no" {
+				t.Errorf("the confirmation: %+v", q)
+			}
+			if err := c.OnboardAnswer(int64(q.ID)+7, "yes"); err == nil {
+				t.Error("an answer to another question")
+			}
+			if err := c.OnboardAnswer(int64(q.ID), "yes"); err != nil {
+				t.Fatal(err)
+			}
+		default:
+			t.Fatalf("an unexpected question: %+v", q)
+		}
+	}
+	if !st.Done || st.Error != "" || st.Result.State != "active" || st.Result.Name != "phone" || !c.Enrolled() {
+		t.Fatalf("the result: %+v (enrolled %v)", st, c.Enrolled())
+	}
+	if err := c.OnboardStart("", "x"); err == nil {
+		t.Error("a second onboarding after the join")
+	}
+}
