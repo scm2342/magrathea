@@ -5,11 +5,13 @@ package oidcflow
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"html"
 	"net"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -83,12 +85,21 @@ func Run(ctx context.Context, o Options, begin Begin, complete Complete) error {
 	if err != nil {
 		return err
 	}
-	// The handler completes the login and shows the result in the browser; only the first redirect counts.
+	// The handler completes the login and shows the result in the browser; only the first redirect with the state of
+	// this login counts (S-60: a local process that sends a request first does not use the login up).
+	want := ""
+	if u, err := url.Parse(b.GetAuthorizationUrl()); err == nil {
+		want = u.Query().Get("state")
+	}
 	done := make(chan error, 1)
 	var once sync.Once
 	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != CallbackPath {
 			http.NotFound(w, r)
+			return
+		}
+		if want != "" && subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(want)) != 1 {
+			http.Error(w, "Magrathea: this is not the redirect of this login", http.StatusBadRequest)
 			return
 		}
 		first := false
