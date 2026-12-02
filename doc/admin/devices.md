@@ -77,9 +77,11 @@ The new device joins with the token (refer to [Join a device](../user/join.md)).
 On a host with the systemd or NixOS installation, the agent runs before the join (the mode "not joined"). The members
 of the group `magrathea-users` of the host can then join it to a network through the agent socket, without root (the
 guided onboarding in `magrathea tui`, [Join a device](../user/join.md#the-guided-way-release-031); ADR-0065). With
-`magrathea up` (no installation), the `sudo` of the user is the right to join. The network still decides: the join
-needs an invitation, an account at the IdP, or an approved access request. Give the group only to users who may join
-the host; remove a user from the group to take this right away.
+`magrathea up` (no installation), the `sudo` of the user is the right to join. The member selects the network: also a
+network of its own, whose policy then sets the DNS, the routes and an exit node of the host (more than the group
+`magrathea-settings` gives). The network decides only whether it accepts the device: the join needs an invitation, an
+account at the IdP, or an approved access request. Give the group only to users who may join the host to any network;
+remove a user from the group to take this right away.
 
 One join runs at a time, and only the user who started it can answer or cancel it. A join that no frontend watched for
 2 minutes (a closed browser tab, a stopped TUI), or whose question waits for 15 minutes, ends when a user starts
