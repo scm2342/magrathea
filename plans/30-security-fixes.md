@@ -547,15 +547,19 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
 
 ### Patch release 0.29.1 and release 0.30 (question 259)
 
-- [ ] S-23 (high, P-AUTHZ; A-01, B-01): the idle limit and the confirmation limit (ADR-0059) are only in `Renew`.
+- [x] S-23 (high, P-AUTHZ; A-01, B-01): the idle limit and the confirmation limit (ADR-0059) are only in `Renew`.
   `GetEnrollmentStatus` and `RotateKeys` give an operational certificate to an idle device (the key of a lost device).
   Fix: the check of `Renew` for each path that issues an operational certificate (in `issue`); also the staleness
   and the device features in `GetEnrollmentStatus`. Tests: through the API, the three paths of an idle device.
-- [ ] S-24 (high, P-AUTHZ; D-01; the reviewer: medium): the signer unit imports the key files of the server
+  Done (0.29.1): `checkIdle` in `Renew`, `GetEnrollmentStatus` (also the staleness) and `RotateKeys` (before the
+  rotation changes the state); the request of `GetEnrollmentStatus` has no features.
+- [x] S-24 (high, P-AUTHZ; D-01; the reviewer: medium): the signer unit imports the key files of the server
   directory at each start, and `signer.Import` overwrites the keys of the signer. A compromised server process plants
   `node-next.key` or `vote-next.key`; the next rotation (the recovery after a compromise) gives it the new keys.
   Fix: the import only into a signer without keys (the migration, a new node); later files stay, with a warning.
   Tests: `Import` into a signer with keys changes nothing.
+  Done (0.29.1): `Import` returns the ignored files; `magrathea signer` logs them as a warning;
+  `doc/admin/server-nodes.md`.
 - [ ] S-31 (medium, P-DOC; D-03): the update of a systemd installation does not restart `magrathea-signer` (and
   `magrathea-edge`): after a release of the signer the old signer runs. Fix: `doc/installation.md`.
 - [ ] S-42 (low, P-DOC; C-08, D-05, E-02): the status of the README names 0.27.0 as the current release.

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"syscall"
+	"strings"
 	"time"
 
 	"github.com/scm2342/magrathea/internal/keystore"
@@ -64,13 +65,17 @@ func signerMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return 1
 		}
 		if *importFrom != "" {
-			n, err := signer.Import(*importFrom, files)
+			n, ignored, err := signer.Import(*importFrom, files)
 			if err != nil {
 				fmt.Fprintf(x.stderr, "magrathea signer: import from %s: %v\n", *importFrom, err)
 				return 1
 			}
 			if n > 0 {
 				fmt.Fprintf(x.stderr, "magrathea signer: %d key files of %s moved into the signer\n", n, *importFrom)
+			}
+			if len(ignored) > 0 { // S-24: the signer has keys; key files in the directory of the server are not expected
+				fmt.Fprintf(x.stderr, "magrathea signer: warning: the signer has keys; not imported from %s: %s (the server "+
+					"process does not write key files: check the node, then remove them)\n", *importFrom, strings.Join(ignored, " "))
 			}
 		}
 		// The trust anchor of the guard (question 179): as root, before the start; only when the signer has none.
