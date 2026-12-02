@@ -220,14 +220,25 @@ in
             found = re.search(r"Code: (\S+)", jlog)
             assert found is not None, jlog
             code = found.group(1)
+            # Plan 40 §3.4 (question 276): the join stops while it waits; the request continues at the next join.
+            phone.succeed("pkill -INT -f 'magrathea join' || true")
+            phone.wait_until_succeeds("test -s /tmp/join.rc", timeout=30)
+            phone.succeed("test -s /var/lib/magrathea/access-request.json")
             requests = owner.succeed(as_user("alice", "magrathea admin access list"))
             show("access requests", requests)
             assert re.search(r"^open .* phone .*code " + re.escape(code) + r".*Dana Smith", requests, re.M), requests
             owner.succeed(as_user("alice", "magrathea admin -yes access approve -new-user dana -display-name 'Dana Smith' phone"))
-            phone.wait_until_succeeds("test -s /tmp/join.rc", timeout=60)
+            phone.succeed("rm /tmp/join.rc && mkfifo /tmp/answers2")
+            phone.succeed("SSL_CERT_FILE=/tmp/bundle.pem setsid sh -c " + shlex.quote(
+                "sleep 600 > /tmp/answers2 & "
+                "script -qfec 'magrathea join' /tmp/join.jlog < /tmp/answers2 > /dev/null 2>&1; echo $? > /tmp/join.rc")
+                + " < /dev/null > /dev/null 2>&1 &")
+            phone.wait_until_succeeds("test -s /tmp/join.rc", timeout=90)
             jlog = phone.succeed("cat /tmp/join.jlog")
-            show("join", jlog)
+            show("join (resumed)", jlog)
             assert phone.succeed("cat /tmp/join.rc").strip() == "0", jlog
+            assert "still waits" in jlog and code in jlog, jlog
+            phone.fail("test -e /var/lib/magrathea/access-request.json")
             assert "The device phone joined the network." in jlog, jlog
             devices = owner.succeed(as_user("alice", "magrathea admin device list"))
             show("devices", devices)

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/scm2342/magrathea/internal/oidcflow"
 	"github.com/scm2342/magrathea/internal/onboard"
@@ -53,6 +54,19 @@ func (a *Agent) OnboardEnv(platform string, readFile func(string) ([]byte, error
 				return onboard.Result{}, err
 			}
 			return onboard.Result{DeviceID: resp.GetDeviceId(), Name: e.Name, State: stateName(resp.GetState()),
+				VerificationCode: resp.GetVerificationCode()}, nil
+		},
+		Pending: func() (string, time.Time, bool) {
+			p, ok := a.Pending()
+			return p.Code, time.UnixMilli(p.ExpiresMs), ok
+		},
+		Resume: func(ctx context.Context) (onboard.Result, error) {
+			p, _ := a.Pending()
+			resp, err := a.ResumeAccess(ctx, 0)
+			if err != nil {
+				return onboard.Result{}, err
+			}
+			return onboard.Result{DeviceID: resp.GetDeviceId(), Name: p.Name, State: stateName(resp.GetState()),
 				VerificationCode: resp.GetVerificationCode()}, nil
 		},
 	}

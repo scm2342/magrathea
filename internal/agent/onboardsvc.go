@@ -35,73 +35,12 @@ var errJoined = connect.NewError(connect.CodeFailedPrecondition, errors.New("thi
 // watchWait is the longest wait of WatchOnboard and of WatchStatus in the mode "not joined".
 const watchWait = 30 * time.Second
 
-// onboardRun is one guided onboarding: the engine runs in its own goroutine; the UI of the engine waits for the answers
-// of the socket.
+// onboardRun is one guided onboarding of the socket: the session of the engine (internal/onboard) and the user who
+// started it.
 type onboardRun struct {
-	mu       sync.Mutex
-	id       string
-	uid      uint32
-	seq      uint64
-	question *localv1.OnboardQuestion
-	answers  chan answer
-	notices  []*localv1.OnboardNotice
-	done     bool
-	err      string
-	result   onboard.Result
-	changed  chan struct{} // closed at each change
-	cancel   context.CancelFunc
-}
-
-type answer struct {
-	question uint64
-	text     string
-}
-
-// bump marks a change (the caller holds mu).
-func (r *onboardRun) bump() {
-	r.seq++
-	close(r.changed)
-	r.changed = make(chan struct{})
-}
-
-func (r *onboardRun) Ask(ctx context.Context, q onboard.Question) (string, error) {
-	r.mu.Lock()
-	r.seq++
-	id := r.seq
-	pq := &localv1.OnboardQuestion{Id: id, Step: string(q.Step), Text: q.Text, Default: q.Default, Detail: q.Detail,
-		Optional: q.Optional}
-	for _, c := range q.Choices {
-		pq.Choices = append(pq.Choices, &localv1.OnboardChoice{Value: c.Value, Label: c.Label})
-	}
-	r.question = pq
-	close(r.changed)
-	r.changed = make(chan struct{})
-	r.mu.Unlock()
-	for {
-		select {
-		case <-ctx.Done():
-			return "", ctx.Err()
-		case a := <-r.answers:
-			if a.question != id {
-				continue // an answer to an older question
-			}
-			r.mu.Lock()
-			r.question = nil
-			r.bump()
-			r.mu.Unlock()
-			return a.text, nil
-		}
-	}
-}
-
-func (r *onboardRun) Tell(n onboard.Notice) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.seq++
-	r.notices = append(r.notices, &localv1.OnboardNotice{Seq: r.seq, Step: string(n.Step), Text: n.Text, Url: n.URL,
-		Code: n.Code})
-	close(r.changed)
-	r.changed = make(chan struct{})
+	id  string
+	uid uint32
+	s   *onboard.Session
 }
 
 // notJoined is the state of the mode "not joined".
@@ -230,19 +169,12 @@ func (s *notJoinedService) StartOnboard(ctx context.Context, req *connect.Reques
 	nj.mu.Lock()
 	defer nj.mu.Unlock()
 	if r := nj.run; r != nil {
-		r.mu.Lock()
-		busy := !r.done
-		r.mu.Unlock()
-		if busy {
+		if !r.s.Done() {
 			return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("a join of this device is in progress"))
 		}
 	}
 	var b [12]byte
 	_, _ = rand.Read(b[:])
-	rctx, cancel := context.WithCancel(context.Background())
-	r := &onboardRun{id: hex.EncodeToString(b[:]), uid: uid, answers: make(chan answer, 1), changed: make(chan struct{}),
-		cancel: cancel}
-	nj.run = r
 	name := req.Msg.GetName()
 	if name == "" {
 		h, _ := os.Hostname()
@@ -253,25 +185,17 @@ func (s *notJoinedService) StartOnboard(ctx context.Context, req *connect.Reques
 	if len(o.Fingerprint) == 0 {
 		o.Fingerprint = nil
 	}
-	env := nj.a.OnboardEnv(runtime.GOOS, nil, nil)
 	nj.a.log.Info("guided onboarding started", "caller", ctx.Value(peerKey{}))
-	go func() {
-		res, err := onboard.Run(rctx, r, env, o)
-		r.mu.Lock()
-		r.done, r.result, r.question = true, res, nil
+	r := &onboardRun{id: hex.EncodeToString(b[:]), uid: uid}
+	r.s = onboard.Start(nj.a.OnboardEnv(runtime.GOOS, nil, nil), o, func(res onboard.Result, err error) {
 		if err != nil {
-			r.err = err.Error()
-		}
-		r.bump()
-		r.mu.Unlock()
-		cancel()
-		if err == nil {
-			nj.a.log.Info("guided onboarding: joined", "device", res.DeviceID, "state", res.State)
-			nj.once.Do(func() { close(nj.joined) })
-		} else {
 			nj.a.log.Info("guided onboarding ended", "error", err)
+			return
 		}
-	}()
+		nj.a.log.Info("guided onboarding: joined", "device", res.DeviceID, "state", res.State)
+		nj.once.Do(func() { close(nj.joined) })
+	})
+	nj.run = r
 	return connect.NewResponse(&localv1.StartOnboardResponse{Session: r.id}), nil
 }
 
@@ -298,25 +222,19 @@ func (s *notJoinedService) WatchOnboard(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, err
 	}
-	r.mu.Lock()
-	if r.seq <= req.Msg.GetAfter() && !r.done {
-		ch := r.changed
-		r.mu.Unlock()
-		select {
-		case <-ctx.Done():
-		case <-ch:
-		case <-time.After(watchWait):
+	snap := r.s.Watch(ctx, req.Msg.GetAfter(), watchWait)
+	out := &localv1.WatchOnboardResponse{Seq: snap.Seq, Done: snap.Done, Error: snap.Err, DeviceId: snap.Result.DeviceID,
+		Name: snap.Result.Name, State: snap.Result.State, VerificationCode: snap.Result.VerificationCode}
+	if q := snap.Question; q != nil {
+		out.Question = &localv1.OnboardQuestion{Id: q.ID, Step: string(q.Step), Text: q.Text, Default: q.Default,
+			Detail: q.Detail, Optional: q.Optional}
+		for _, c := range q.Choices {
+			out.Question.Choices = append(out.Question.Choices, &localv1.OnboardChoice{Value: c.Value, Label: c.Label})
 		}
-		r.mu.Lock()
 	}
-	defer r.mu.Unlock()
-	out := &localv1.WatchOnboardResponse{Seq: r.seq, Question: r.question, Done: r.done, Error: r.err,
-		DeviceId: r.result.DeviceID, Name: r.result.Name, State: r.result.State,
-		VerificationCode: r.result.VerificationCode}
-	for _, n := range r.notices {
-		if n.GetSeq() > req.Msg.GetAfter() {
-			out.Notices = append(out.Notices, n)
-		}
+	for _, n := range snap.Notices {
+		out.Notices = append(out.Notices, &localv1.OnboardNotice{Seq: n.Seq, Step: string(n.Step), Text: n.Text, Url: n.URL,
+			Code: n.Code})
 	}
 	return connect.NewResponse(out), nil
 }
@@ -326,16 +244,8 @@ func (s *notJoinedService) AnswerOnboard(ctx context.Context, req *connect.Reque
 	if err != nil {
 		return nil, err
 	}
-	r.mu.Lock()
-	open := r.question != nil && r.question.GetId() == req.Msg.GetQuestion()
-	r.mu.Unlock()
-	if !open {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this question is not open"))
-	}
-	select {
-	case r.answers <- answer{question: req.Msg.GetQuestion(), text: req.Msg.GetAnswer()}:
-	default:
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("an answer is already waiting"))
+	if err := r.s.Answer(req.Msg.GetQuestion(), req.Msg.GetAnswer()); err != nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 	return connect.NewResponse(&localv1.AnswerOnboardResponse{}), nil
 }
@@ -345,7 +255,7 @@ func (s *notJoinedService) CancelOnboard(ctx context.Context, req *connect.Reque
 	if err != nil {
 		return nil, err
 	}
-	r.cancel()
+	r.s.Cancel()
 	return connect.NewResponse(&localv1.CancelOnboardResponse{}), nil
 }
 

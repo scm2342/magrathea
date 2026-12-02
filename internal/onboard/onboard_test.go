@@ -235,3 +235,89 @@ func TestClassify(t *testing.T) {
 		}
 	}
 }
+
+// TestSession: the engine in its own goroutine: the question waits for Answer (a wrong ID is refused), the notices and
+// the result go to Watch; Cancel stops it.
+func TestSession(t *testing.T) {
+	env, _ := fakeEnv(nil, nil)
+	done := make(chan Result, 1)
+	s := Start(env, Options{Input: descText(t, "tok", ""), Name: "pc"}, func(r Result, err error) {
+		if err == nil {
+			done <- r
+		}
+	})
+	ctx := context.Background()
+	var seq uint64
+	answer := func(step Step, text string) {
+		t.Helper()
+		var snap Snapshot
+		for i := 0; i < 50; i++ {
+			snap = s.Watch(ctx, seq, 100*time.Millisecond)
+			seq = snap.Seq
+			if snap.Question != nil && snap.Question.Step == step {
+				break
+			}
+		}
+		if snap.Question == nil || snap.Question.Step != step {
+			t.Fatalf("no question %s: %+v", step, snap)
+		}
+		if err := s.Answer(snap.Question.ID+1, text); err == nil {
+			t.Error("an answer to another question")
+		}
+		if err := s.Answer(snap.Question.ID, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	answer(StepName, "")
+	answer(StepConfirm, "yes")
+	select {
+	case r := <-done:
+		if r.Name != "pc" || r.State != "active" {
+			t.Errorf("the result: %+v", r)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no result")
+	}
+	if snap := s.Watch(ctx, 0, 0); !snap.Done || snap.Err != "" || len(snap.Notices) == 0 {
+		t.Errorf("the end: %+v", snap)
+	}
+	// A cancel of a session that waits for an answer.
+	s2 := Start(env, Options{Name: "pc"}, nil)
+	for i := 0; i < 50 && s2.Watch(ctx, 0, 100*time.Millisecond).Question == nil; i++ {
+	}
+	s2.Cancel()
+	for i := 0; i < 50 && !s2.Done(); i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if snap := s2.Watch(ctx, 0, 0); !snap.Done || snap.Err == "" {
+		t.Errorf("after the cancel: %+v", snap)
+	}
+}
+
+// TestResume (question 276): an access request of an earlier run continues: the code again, the result, no question;
+// an ended request: a notice, then the normal questions.
+func TestResume(t *testing.T) {
+	env, _ := fakeEnv(nil, nil)
+	resumed := 0
+	env.Pending = func() (string, time.Time, bool) { return "4711", time.Now().Add(time.Hour), true }
+	env.Resume = func(context.Context) (Result, error) {
+		resumed++
+		return Result{Name: "phone", State: "active"}, nil
+	}
+	ui := &script{answers: map[Step][]string{}}
+	r, err := Run(context.Background(), ui, env, Options{})
+	if err != nil || r.State != "active" || resumed != 1 || len(ui.questions) != 0 {
+		t.Fatalf("the resume: %+v %v %d %v", r, err, resumed, ui.questions)
+	}
+	if !strings.Contains(ui.notices[0].Text, "still waits") || ui.notices[0].Code != "4711" {
+		t.Errorf("the notice: %+v", ui.notices[0])
+	}
+	env.Resume = func(context.Context) (Result, error) { return Result{}, errors.New("denied") }
+	ui = &script{answers: map[Step][]string{StepInput: {descText(t, "tok", "")}, StepName: {"pc"}, StepConfirm: {"yes"}}}
+	if _, err := Run(context.Background(), ui, env, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(ui.notices, func(n Notice) bool { return strings.Contains(n.Text, "ended (denied)") }) {
+		t.Errorf("no notice of the ended request: %+v", ui.notices)
+	}
+}

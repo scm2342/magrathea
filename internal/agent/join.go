@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -82,34 +83,9 @@ func (a *Agent) JoinWith(ctx context.Context, text, name, platform string, confi
 	if err != nil {
 		return nil, err
 	}
-	// The manifest chain from an endpoint of the descriptor (TLS with its pins). Version 1 must match the
-	// fingerprint; then the descriptor is verified against the chain (plans/16).
-	var chain *manifest.Chain
-	var lastErr error
-	for _, ep := range d.GetEndpoints() {
-		c := apiv1connect.NewEnrollServiceClient(apiclient.New(d.GetPins(), nil, ""), ep)
-		resp, err := c.GetNetworkManifests(ctx, connect.NewRequest(&apiv1.GetNetworkManifestsRequest{}))
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		ms := resp.Msg.GetManifests()
-		if len(ms) == 0 {
-			lastErr = errors.New("no manifest")
-			continue
-		}
-		if chain, err = manifest.New(ms[0], d.GetNetworkFingerprint()); err != nil {
-			return nil, err
-		}
-		for _, m := range ms[1:] {
-			if err := chain.Append(m); err != nil {
-				return nil, err
-			}
-		}
-		break
-	}
-	if chain == nil {
-		return nil, fmt.Errorf("agent: no endpoint of the descriptor answered: %v", lastErr)
+	chain, err := fetchChain(ctx, d)
+	if err != nil {
+		return nil, err
 	}
 	v, err := joindesc.Verify(sd, chain, a.opt.Now())
 	if err != nil {
@@ -157,7 +133,7 @@ func (a *Agent) JoinWith(ctx context.Context, text, name, platform string, confi
 	a.sign = signer
 
 	if v.Token == "" && oj.Request != nil {
-		r, err := a.requestAccess(ctx, d, name, platform, nebPub, pub, oj.Request)
+		r, err := a.requestAccess(ctx, text, d, name, platform, nebPub, pub, oj.Request)
 		if err != nil {
 			return nil, err
 		}
@@ -212,6 +188,36 @@ func (a *Agent) JoinWith(ctx context.Context, text, name, platform string, confi
 		}
 	}
 	return a.joined(resp.Msg, d, chain, name)
+}
+
+// fetchChain gets the manifest chain from an endpoint of the descriptor (TLS with its pins). Version 1 must match the
+// fingerprint; then the caller verifies the descriptor against the chain (plans/16).
+func fetchChain(ctx context.Context, d *signv1.Descriptor) (*manifest.Chain, error) {
+	var lastErr error
+	for _, ep := range d.GetEndpoints() {
+		c := apiv1connect.NewEnrollServiceClient(apiclient.New(d.GetPins(), nil, ""), ep)
+		resp, err := c.GetNetworkManifests(ctx, connect.NewRequest(&apiv1.GetNetworkManifestsRequest{}))
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		ms := resp.Msg.GetManifests()
+		if len(ms) == 0 {
+			lastErr = errors.New("no manifest")
+			continue
+		}
+		chain, err := manifest.New(ms[0], d.GetNetworkFingerprint())
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range ms[1:] {
+			if err := chain.Append(m); err != nil {
+				return nil, err
+			}
+		}
+		return chain, nil
+	}
+	return nil, fmt.Errorf("agent: no endpoint of the descriptor answered: %v", lastErr)
 }
 
 // joined stores the state of the enrolled device: the chain, the generation with the certificates, agent.json.
@@ -642,8 +648,8 @@ func (a *Agent) enrollOidc(ctx context.Context, d *signv1.Descriptor, name, plat
 }
 
 // requestAccess sends an access request (plan 32 §5.2) and polls it until an approver decided.
-func (a *Agent) requestAccess(ctx context.Context, d *signv1.Descriptor, name, platform string, nebPub, pub []byte,
-	o *AccessJoin) (*apiv1.EnrollResponse, error) {
+func (a *Agent) requestAccess(ctx context.Context, text string, d *signv1.Descriptor, name, platform string, nebPub,
+	pub []byte, o *AccessJoin) (*apiv1.EnrollResponse, error) {
 	body, err := sign.SignMessage(sign.PurposeEnroll, &apiv1.EnrollBody{Version: 1, NetworkFingerprint: d.GetNetworkFingerprint(),
 		DeviceName: name, Platform: platform, NebulaPubkey: nebPub, SigningPubkey: pub, TimeMs: a.opt.Now().UnixMilli()}, a.sign)
 	if err != nil {
@@ -663,10 +669,24 @@ func (a *Agent) requestAccess(ctx context.Context, d *signv1.Descriptor, name, p
 		return nil, fmt.Errorf("agent: access request: %w", lastErr)
 	}
 	id := resp.Msg.GetRequestId()
+	// Plan 40 §3.4 (question 276): the request continues after a stop of the process (the Android app): its file.
+	pending := PendingAccess{RequestID: id, Descriptor: text, Name: name, Code: resp.Msg.GetVerificationCode(),
+		ExpiresMs: resp.Msg.GetExpiresMs()}
+	if err := a.savePendingAccess(pending); err != nil {
+		return nil, err
+	}
 	if o.Show != nil {
 		o.Show(resp.Msg.GetVerificationCode(), id, time.UnixMilli(resp.Msg.GetExpiresMs()))
 	}
-	interval := o.Interval
+	r, err := a.pollAccess(ctx, d, id, o.Interval)
+	if err == nil || !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		_ = os.Remove(a.path(pendingAccessFile)) // decided (or refused): the file goes; a stop keeps it
+	}
+	return r, err
+}
+
+// pollAccess asks the node until an approver decided the access request id.
+func (a *Agent) pollAccess(ctx context.Context, d *signv1.Descriptor, id string, interval time.Duration) (*apiv1.EnrollResponse, error) {
 	if interval <= 0 {
 		interval = 10 * time.Second
 	}
@@ -699,4 +719,76 @@ func (a *Agent) requestAccess(ctx context.Context, d *signv1.Descriptor, name, p
 			return r.Msg.GetEnrollment(), nil
 		}
 	}
+}
+
+// pendingAccessFile is the access request that waits for an approver (plan 40 §3.4).
+const pendingAccessFile = "access-request.json"
+
+// PendingAccess is an access request that waits for an approver: the app continues it after a stop (question 276).
+type PendingAccess struct {
+	RequestID  string `json:"request_id"`
+	Descriptor string `json:"descriptor"` // the MGJ1 text or join link (no token: not a secret)
+	Name       string `json:"name"`
+	Code       string `json:"code"`
+	ExpiresMs  int64  `json:"expires_ms"`
+}
+
+func (a *Agent) savePendingAccess(p PendingAccess) error {
+	b, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return generation.WriteFileAtomic(a.path(pendingAccessFile), b, 0o600)
+}
+
+// Pending returns the access request that waits (ok false: none, or it ended).
+func (a *Agent) Pending() (PendingAccess, bool) {
+	var p PendingAccess
+	b, err := os.ReadFile(a.path(pendingAccessFile))
+	if err != nil || json.Unmarshal(b, &p) != nil || p.RequestID == "" {
+		return p, false
+	}
+	if p.ExpiresMs > 0 && a.opt.Now().UnixMilli() > p.ExpiresMs {
+		_ = os.Remove(a.path(pendingAccessFile))
+		return p, false
+	}
+	return p, true
+}
+
+// ResumeAccess continues the access request that waits (plan 40 §3.4): the chain of its descriptor again, the signing
+// key of the device, the polls until an approver decided; after the approval, the state of the device.
+func (a *Agent) ResumeAccess(ctx context.Context, interval time.Duration) (*apiv1.EnrollResponse, error) {
+	p, ok := a.Pending()
+	if !ok {
+		return nil, errors.New("agent: no access request waits")
+	}
+	sd, err := joindesc.Parse(p.Descriptor)
+	if err != nil {
+		return nil, err
+	}
+	d, err := joindesc.Peek(sd)
+	if err != nil {
+		return nil, err
+	}
+	chain, err := fetchChain(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := joindesc.Verify(sd, chain, a.opt.Now()); err != nil {
+		return nil, err
+	}
+	signer, err := a.keys.Signer(SlotCurrent)
+	if err != nil {
+		return nil, err
+	}
+	a.sign = signer
+	r, err := a.pollAccess(ctx, d, p.RequestID, interval)
+	if err != nil {
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			_ = os.Remove(a.path(pendingAccessFile))
+		}
+		return nil, err
+	}
+	_ = os.Remove(a.path(pendingAccessFile))
+	return a.joined(r, d, chain, p.Name)
 }

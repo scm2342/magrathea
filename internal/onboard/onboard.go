@@ -130,13 +130,20 @@ type Env struct {
 	Discover func(ctx context.Context, arg string) ([]Network, error)
 	// Enroll verifies the descriptor against the manifest chain, calls Confirm, makes the keys and enrolls.
 	Enroll func(ctx context.Context, e Enrollment, cb Callbacks) (Result, error)
+	// Pending reports an access request that waits from an earlier run (question 276; nil: none); Resume continues it
+	// until an approver decided.
+	Pending func() (code string, expires time.Time, ok bool)
+	Resume  func(ctx context.Context) (Result, error)
 }
 
 // Options are the settings of a run.
 type Options struct {
-	Input       string // the invitation or the domain; empty: ask
-	Name        string // the default name of the device
-	Browser     bool   // the frontend can open a browser on this device (OIDC loopback)
+	Input   string // the invitation or the domain; empty: ask
+	Name    string // the default name of the device
+	Browser bool   // the frontend can open a browser on this device (OIDC loopback)
+	// PreferWeb: with an edge, the login through the edge first, also when the frontend can open a browser (Android,
+	// question 272: the redirect URI of the edge; no local listener).
+	PreferWeb   bool
 	Fingerprint []byte // the expected fingerprint (from the admin); then the confirmation says "verified"
 }
 
@@ -197,6 +204,23 @@ type offer struct {
 
 // Run runs the guided onboarding to the end.
 func Run(ctx context.Context, ui UI, env Env, o Options) (Result, error) {
+	// Question 276: an access request of an earlier run continues (the app stopped while it waited).
+	if env.Pending != nil && env.Resume != nil && o.Input == "" {
+		if code, expires, ok := env.Pending(); ok {
+			ui.Tell(Notice{Step: StepWait, Text: TextResume + " " + fmt.Sprintf(TextRequestCode,
+				expires.Local().Format("2006-01-02 15:04")), Code: code})
+			r, err := env.Resume(ctx)
+			switch {
+			case err == nil:
+				ui.Tell(Notice{Step: StepResult, Text: ResultText(r), Code: r.VerificationCode})
+				return r, nil
+			case ctx.Err() != nil:
+				return Result{}, err
+			default:
+				ui.Tell(Notice{Step: StepResolve, Text: fmt.Sprintf(TextResumeEnded, err)})
+			}
+		}
+	}
 	var of *offer
 	input := o.Input
 	for of == nil {
@@ -247,6 +271,8 @@ func Run(ctx context.Context, ui UI, env Env, o Options) (Result, error) {
 		// The login (plan 40 §3.3): the browser of this device; else through the edge, a link for any browser; else
 		// the device grant.
 		switch {
+		case o.PreferWeb && of.edge != "":
+			e.Web = true
 		case o.Browser:
 		case of.edge != "":
 			e.Web = true
@@ -528,6 +554,8 @@ const (
 	TextClaimEmail  = "Your e-mail address, for the administrator (not verified; can be empty)"
 	TextChain       = "Checking the network..."
 	TextConfirm     = "Join this network?"
+	TextResume      = "Your access request of an earlier join still waits."
+	TextResumeEnded = "The access request of an earlier join ended (%v). Start again."
 	TextLogin       = "Log in at the IdP in the browser."
 	TextDeviceCode  = "On a device with a browser, open %s and type the code. Compare the code with the code at the IdP."
 	TextRequestCode = "Your access request is sent. Tell an administrator this verification code through another channel " +
