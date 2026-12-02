@@ -849,6 +849,9 @@ message HostPath {
   string relay_id = 4; // relay: the server node
   int64 seen_ms = 5;
   string source = 6; // node or device
+  // Release 0.28 (plan 36): a relayed pair of two hosts in the same underlay network (the same public address, or
+  // one private /24 or /64): it should be direct. The node sets it only after the gate op/74.
+  bool same_lan = 7;
 }
 
 message Presence {

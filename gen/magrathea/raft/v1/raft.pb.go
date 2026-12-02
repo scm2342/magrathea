@@ -7005,13 +7005,16 @@ func (x *ReportPaths) GetPaths() []*HostPath {
 }
 
 type HostPath struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	FromId        string                 `protobuf:"bytes,1,opt,name=from_id,json=fromId,proto3" json:"from_id,omitempty"` // a device or a server node
-	ToId          string                 `protobuf:"bytes,2,opt,name=to_id,json=toId,proto3" json:"to_id,omitempty"`
-	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`                      // direct or relay
-	RelayId       string                 `protobuf:"bytes,4,opt,name=relay_id,json=relayId,proto3" json:"relay_id,omitempty"` // relay: the server node
-	SeenMs        int64                  `protobuf:"varint,5,opt,name=seen_ms,json=seenMs,proto3" json:"seen_ms,omitempty"`
-	Source        string                 `protobuf:"bytes,6,opt,name=source,proto3" json:"source,omitempty"` // node or device
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	FromId  string                 `protobuf:"bytes,1,opt,name=from_id,json=fromId,proto3" json:"from_id,omitempty"` // a device or a server node
+	ToId    string                 `protobuf:"bytes,2,opt,name=to_id,json=toId,proto3" json:"to_id,omitempty"`
+	Kind    string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`                      // direct or relay
+	RelayId string                 `protobuf:"bytes,4,opt,name=relay_id,json=relayId,proto3" json:"relay_id,omitempty"` // relay: the server node
+	SeenMs  int64                  `protobuf:"varint,5,opt,name=seen_ms,json=seenMs,proto3" json:"seen_ms,omitempty"`
+	Source  string                 `protobuf:"bytes,6,opt,name=source,proto3" json:"source,omitempty"` // node or device
+	// Release 0.28 (plan 36): a relayed pair of two hosts in the same underlay network (the same public address, or
+	// one private /24 or /64): it should be direct. The node sets it only after the gate op/74.
+	SameLan       bool `protobuf:"varint,7,opt,name=same_lan,json=sameLan,proto3" json:"same_lan,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7086,6 +7089,13 @@ func (x *HostPath) GetSource() string {
 		return x.Source
 	}
 	return ""
+}
+
+func (x *HostPath) GetSameLan() bool {
+	if x != nil {
+		return x.SameLan
+	}
+	return false
 }
 
 type Presence struct {
@@ -12429,14 +12439,15 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x0eReportPresence\x12/\n" +
 	"\x04seen\x18\x01 \x03(\v2\x1b.magrathea.raft.v1.PresenceR\x04seen\"@\n" +
 	"\vReportPaths\x121\n" +
-	"\x05paths\x18\x01 \x03(\v2\x1b.magrathea.raft.v1.HostPathR\x05paths\"\x98\x01\n" +
+	"\x05paths\x18\x01 \x03(\v2\x1b.magrathea.raft.v1.HostPathR\x05paths\"\xb3\x01\n" +
 	"\bHostPath\x12\x17\n" +
 	"\afrom_id\x18\x01 \x01(\tR\x06fromId\x12\x13\n" +
 	"\x05to_id\x18\x02 \x01(\tR\x04toId\x12\x12\n" +
 	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x19\n" +
 	"\brelay_id\x18\x04 \x01(\tR\arelayId\x12\x17\n" +
 	"\aseen_ms\x18\x05 \x01(\x03R\x06seenMs\x12\x16\n" +
-	"\x06source\x18\x06 \x01(\tR\x06source\"R\n" +
+	"\x06source\x18\x06 \x01(\tR\x06source\x12\x19\n" +
+	"\bsame_lan\x18\a \x01(\bR\asameLan\"R\n" +
 	"\bPresence\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x17\n" +
 	"\aseen_ms\x18\x02 \x01(\x03R\x06seenMs\x12\x10\n" +

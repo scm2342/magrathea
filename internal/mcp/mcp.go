@@ -1209,6 +1209,8 @@ type LivePath struct {
 	Source   string `json:"source"`
 	Reporter string `json:"reporter"`
 	Stale    bool   `json:"stale,omitempty"`
+	// Release 0.28 (plan 36): a relayed pair of two hosts in one underlay network: a direct tunnel should be possible.
+	ShouldBeDirect bool `json:"should_be_direct,omitempty"`
 }
 
 func (t *tools) getPaths(ctx context.Context, _ none) (LivePaths, error) {
@@ -1219,7 +1221,8 @@ func (t *tools) getPaths(ctx context.Context, _ none) (LivePaths, error) {
 	out := LivePaths{Reports: r.GetReports(), HistoryMs: r.GetHistoryMs(), Paths: []LivePath{}}
 	for _, p := range r.GetPaths() {
 		out.Paths = append(out.Paths, LivePath{From: p.GetFrom(), To: p.GetTo(), Kind: p.GetKind(), Relay: p.GetRelay(),
-			Seen: timeText(p.GetSeenMs()), Source: p.GetSource(), Reporter: p.GetReporter(), Stale: p.GetStale()})
+			Seen: timeText(p.GetSeenMs()), Source: p.GetSource(), Reporter: p.GetReporter(), Stale: p.GetStale(),
+			ShouldBeDirect: p.GetShouldBeDirect()})
 	}
 	return out, nil
 }

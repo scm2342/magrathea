@@ -80,6 +80,7 @@ message LivePath {
   string source = 6; // node (the hostmap of a server node) or device (a report of the device: not verified)
   string reporter = 7; // the server node that submitted it
   bool stale = 8; // no report for 10 minutes
+  bool should_be_direct = 9; // release 0.28 (plan 36): a relayed pair of two hosts in the same underlay network
 }
 
 message GetScimStateRequest {

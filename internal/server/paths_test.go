@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -141,5 +142,58 @@ func TestReportPathsDirectWithRelay(t *testing.T) {
 	if err := e.state.QueryRow(`SELECT kind, relay_id FROM host_paths WHERE from_id = ? AND to_id = ?`, owner.id, phone.id).
 		Scan(&kind, &relay); err != nil || kind != "direct" || relay != "" {
 		t.Errorf("the direct path of the device: %q %q %v", kind, relay, err)
+	}
+}
+
+// TestSameLAN (release 0.28, plan 36): the same public address, or both private in one /24 or /64.
+func TestSameLAN(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{{"192.168.178.20", "192.168.178.37", true}, {"203.0.113.5", "203.0.113.5", true}, {"203.0.113.5", "203.0.113.6", false},
+		{"192.168.178.20", "192.168.1.3", false}, {"10.0.0.1", "203.0.113.5", false}, {"fd00:1::1", "fd00:1::2", true},
+		{"fd00:1::1", "fd00:2::1", false}, {"192.168.1.1", "fd00:1::1", false}} {
+		if got := SameLAN(netip.MustParseAddr(c.a), netip.MustParseAddr(c.b)); got != c.want {
+			t.Errorf("SameLAN(%s, %s) = %v", c.a, c.b, got)
+		}
+	}
+	if SameLAN(netip.Addr{}, netip.MustParseAddr("192.168.1.1")) {
+		t.Error("an unknown address")
+	}
+}
+
+// TestReportPathsSameLAN (release 0.28, plan 36): a pair that this node relays, with both hosts in one LAN, is marked
+// "should be direct".
+func TestReportPathsSameLAN(t *testing.T) {
+	e := newEnv(t, 300*time.Millisecond)
+	owner := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, owner.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	phone := e.enroll(e.makeUserToken(owner, user, "auto"), "phone")
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	var laptopIP, phoneIP string
+	if err := e.state.QueryRow(`SELECT ip4 FROM devices WHERE id = ?`, owner.id).Scan(&laptopIP); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.state.QueryRow(`SELECT ip4 FROM devices WHERE id = ?`, phone.id).Scan(&phoneIP); err != nil {
+		t.Fatal(err)
+	}
+	tunnels := []nebulactl.Tunnel{
+		{VpnAddrs: []string{laptopIP}, LocalIndex: 1, CurrentRemote: "192.168.178.20:4242", RelaysThroughMe: []string{phoneIP}},
+		{VpnAddrs: []string{phoneIP}, LocalIndex: 2, CurrentRemote: "192.168.178.37:51820"},
+	}
+	if _, err := e.srv.ReportPaths(ctx, tunnels); err != nil {
+		t.Fatal(err)
+	}
+	var kind string
+	var sameLAN bool
+	if err := e.state.QueryRow(`SELECT kind, same_lan FROM host_paths WHERE from_id = ? AND to_id = ?`, owner.id, phone.id).
+		Scan(&kind, &sameLAN); err != nil || kind != "relay" || !sameLAN {
+		t.Errorf("the relayed pair in one LAN: %s %v %v", kind, sameLAN, err)
 	}
 }

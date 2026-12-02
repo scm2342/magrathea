@@ -1032,6 +1032,10 @@ var stateMigrations = []Migration{
 		`ALTER TABLE devices ADD COLUMN confirm_ms INTEGER CHECK (confirm_ms >= 0)`,
 		`ALTER TABLE devices ADD COLUMN confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0)`,
 	)},
+	// Release 0.28 (plan 36): a relayed path of two hosts in the same underlay network (the hint "should be direct").
+	{Version: 55, Name: "same lan", Up: execAll(
+		`ALTER TABLE host_paths ADD COLUMN same_lan INTEGER NOT NULL DEFAULT 0 CHECK (same_lan IN (0, 1))`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

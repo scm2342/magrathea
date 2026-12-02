@@ -69,5 +69,8 @@ func LivePathText(p *apiv1.LivePath, now time.Time) string {
 	if p.GetStale() {
 		out += ", stale"
 	}
+	if p.GetShouldBeDirect() { // release 0.28 (plan 36)
+		out += ", should be direct: the hosts are in one network"
+	}
 	return out + ")"
 }

@@ -122,17 +122,18 @@ func (x *ListPathsResponse) GetHistoryMs() int64 {
 }
 
 type LivePath struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	From          string                 `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"` // the names of the hosts
-	To            string                 `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`
-	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`   // direct or relay
-	Relay         string                 `protobuf:"bytes,4,opt,name=relay,proto3" json:"relay,omitempty"` // relay: the name of the server node
-	SeenMs        int64                  `protobuf:"varint,5,opt,name=seen_ms,json=seenMs,proto3" json:"seen_ms,omitempty"`
-	Source        string                 `protobuf:"bytes,6,opt,name=source,proto3" json:"source,omitempty"`     // node (the hostmap of a server node) or device (a report of the device: not verified)
-	Reporter      string                 `protobuf:"bytes,7,opt,name=reporter,proto3" json:"reporter,omitempty"` // the server node that submitted it
-	Stale         bool                   `protobuf:"varint,8,opt,name=stale,proto3" json:"stale,omitempty"`      // no report for 10 minutes
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	From           string                 `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"` // the names of the hosts
+	To             string                 `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`
+	Kind           string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`   // direct or relay
+	Relay          string                 `protobuf:"bytes,4,opt,name=relay,proto3" json:"relay,omitempty"` // relay: the name of the server node
+	SeenMs         int64                  `protobuf:"varint,5,opt,name=seen_ms,json=seenMs,proto3" json:"seen_ms,omitempty"`
+	Source         string                 `protobuf:"bytes,6,opt,name=source,proto3" json:"source,omitempty"`                                          // node (the hostmap of a server node) or device (a report of the device: not verified)
+	Reporter       string                 `protobuf:"bytes,7,opt,name=reporter,proto3" json:"reporter,omitempty"`                                      // the server node that submitted it
+	Stale          bool                   `protobuf:"varint,8,opt,name=stale,proto3" json:"stale,omitempty"`                                           // no report for 10 minutes
+	ShouldBeDirect bool                   `protobuf:"varint,9,opt,name=should_be_direct,json=shouldBeDirect,proto3" json:"should_be_direct,omitempty"` // release 0.28 (plan 36): a relayed pair of two hosts in the same underlay network
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *LivePath) Reset() {
@@ -217,6 +218,13 @@ func (x *LivePath) GetReporter() string {
 func (x *LivePath) GetStale() bool {
 	if x != nil {
 		return x.Stale
+	}
+	return false
+}
+
+func (x *LivePath) GetShouldBeDirect() bool {
+	if x != nil {
+		return x.ShouldBeDirect
 	}
 	return false
 }
@@ -5980,7 +5988,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x05paths\x18\x01 \x03(\v2\x1a.magrathea.api.v1.LivePathR\x05paths\x12\x18\n" +
 	"\areports\x18\x02 \x01(\bR\areports\x12\x1d\n" +
 	"\n" +
-	"history_ms\x18\x03 \x01(\x03R\thistoryMs\"\xbb\x01\n" +
+	"history_ms\x18\x03 \x01(\x03R\thistoryMs\"\xe5\x01\n" +
 	"\bLivePath\x12\x12\n" +
 	"\x04from\x18\x01 \x01(\tR\x04from\x12\x0e\n" +
 	"\x02to\x18\x02 \x01(\tR\x02to\x12\x12\n" +
@@ -5989,7 +5997,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\aseen_ms\x18\x05 \x01(\x03R\x06seenMs\x12\x16\n" +
 	"\x06source\x18\x06 \x01(\tR\x06source\x12\x1a\n" +
 	"\breporter\x18\a \x01(\tR\breporter\x12\x14\n" +
-	"\x05stale\x18\b \x01(\bR\x05stale\"'\n" +
+	"\x05stale\x18\b \x01(\bR\x05stale\x12(\n" +
+	"\x10should_be_direct\x18\t \x01(\bR\x0eshouldBeDirect\"'\n" +
 	"\x13GetScimStateRequest\x12\x10\n" +
 	"\x03idp\x18\x01 \x01(\tR\x03idp\"V\n" +
 	"\fScimHeldUser\x12\x17\n" +

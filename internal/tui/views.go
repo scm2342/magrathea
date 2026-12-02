@@ -449,6 +449,9 @@ func (m *model) rows() []row {
 			path, pathSt := "direct", &stOK
 			if p.GetKind() == "relay" {
 				path, pathSt = "via "+p.GetRelay(), &stWarn
+				if p.GetShouldBeDirect() { // release 0.28 (plan 36)
+					path, pathSt = "via "+p.GetRelay()+" (should be direct)", &stErr
+				}
 			}
 			src := "node " + p.GetReporter()
 			if p.GetSource() == "device" {

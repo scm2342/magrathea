@@ -118,6 +118,15 @@ func (s *Server) ReportPaths(ctx context.Context, tunnels []nebulactl.Tunnel) (i
 		all = append(all, &raftv1.HostPath{FromId: from, ToId: to, Kind: kind, RelayId: relay, SeenMs: at.UnixMilli(),
 			Source: source})
 	}
+	// Release 0.28 (plan 36): the underlay address of each host with a direct tunnel to this node, for the hint
+	// "should be direct" of the pairs that this node relays; only after the gate (the field is new in the state).
+	lanHint, _ := fsm.FeatureOn(ctx, s.cfg.State, "op/74")
+	underlay := map[string]netip.Addr{}
+	for _, t := range tunnels {
+		if ap, err := netip.ParseAddrPort(t.CurrentRemote); err == nil && t.Direct() {
+			underlay[s.firstID(ctx, t.VpnAddrs)] = ap.Addr().Unmap()
+		}
+	}
 	for _, t := range tunnels {
 		peer := s.firstID(ctx, t.VpnAddrs)
 		switch t.Path() {
@@ -127,7 +136,12 @@ func (s *Server) ReportPaths(ctx context.Context, tunnels []nebulactl.Tunnel) (i
 			add(self, peer, "relay", s.firstID(ctx, t.RelaysToMe), "node", now)
 		}
 		for _, other := range t.RelaysThroughMe { // the peer reaches the other host through this node
-			add(peer, s.hostID(ctx, other), "relay", self, "node", now)
+			before := len(all)
+			oid := s.hostID(ctx, other)
+			add(peer, oid, "relay", self, "node", now)
+			if lanHint && len(all) > before {
+				all[len(all)-1].SameLan = SameLAN(underlay[peer], underlay[oid])
+			}
 		}
 	}
 	// The reports of the devices: taken in each run, also when the setting is off (release 0.25.1: an old report does
@@ -253,10 +267,10 @@ func (a *adminService) ListPaths(ctx context.Context, _ *connect.Request[apiv1.L
 		}
 		return id
 	}
-	query, args := `SELECT from_id, to_id, source, seen_ms, kind, relay_id, reporter FROM host_paths
+	query, args := `SELECT from_id, to_id, source, seen_ms, kind, relay_id, reporter, same_lan FROM host_paths
 		ORDER BY seen_ms DESC LIMIT 5000`, []any{}
 	if !full { // the own devices, before the limit
-		query = `SELECT p.from_id, p.to_id, p.source, p.seen_ms, p.kind, p.relay_id, p.reporter FROM host_paths p
+		query = `SELECT p.from_id, p.to_id, p.source, p.seen_ms, p.kind, p.relay_id, p.reporter, p.same_lan FROM host_paths p
 			WHERE EXISTS (SELECT 1 FROM devices d WHERE d.owner_user_id = ? AND d.id IN (p.from_id, p.to_id))
 			ORDER BY p.seen_ms DESC LIMIT 5000`
 		args = []any{sess.GetUserId()}
@@ -268,11 +282,12 @@ func (a *adminService) ListPaths(ctx context.Context, _ *connect.Request[apiv1.L
 	type row struct {
 		from, to, source, kind, relay, reporter string
 		seen                                    int64
+		sameLAN                                 bool
 	}
 	var list []row
 	for rows.Next() {
 		var r row
-		if err := rows.Scan(&r.from, &r.to, &r.source, &r.seen, &r.kind, &r.relay, &r.reporter); err != nil {
+		if err := rows.Scan(&r.from, &r.to, &r.source, &r.seen, &r.kind, &r.relay, &r.reporter, &r.sameLAN); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -285,7 +300,7 @@ func (a *adminService) ListPaths(ctx context.Context, _ *connect.Request[apiv1.L
 	now := s.cfg.Now().UnixMilli()
 	for _, r := range list {
 		p := &apiv1.LivePath{From: name(r.from), To: name(r.to), Kind: r.kind, SeenMs: r.seen, Source: r.source,
-			Reporter: name(r.reporter), Stale: now-r.seen > fsm.PathStale.Milliseconds()}
+			Reporter: name(r.reporter), Stale: now-r.seen > fsm.PathStale.Milliseconds(), ShouldBeDirect: r.sameLAN}
 		if r.relay != "" {
 			p.Relay = name(r.relay)
 		}
@@ -295,4 +310,25 @@ func (a *adminService) ListPaths(ctx context.Context, _ *connect.Request[apiv1.L
 		return strings.Compare(a.GetFrom()+"\x00"+a.GetTo(), b.GetFrom()+"\x00"+b.GetTo())
 	})
 	return connect.NewResponse(resp), nil
+}
+
+// SameLAN reports whether two underlay addresses are in the same network (release 0.28, plan 36): the same address
+// (one public address of a NAT), or both private in one /24 (IPv4) or one /64 (IPv6). Then a direct tunnel should be
+// possible.
+func SameLAN(a, b netip.Addr) bool {
+	if !a.IsValid() || !b.IsValid() || a.Is4() != b.Is4() {
+		return false
+	}
+	if a == b {
+		return true
+	}
+	if !(a.IsPrivate() || a.IsLinkLocalUnicast()) || !(b.IsPrivate() || b.IsLinkLocalUnicast()) {
+		return false
+	}
+	bits := 64
+	if a.Is4() {
+		bits = 24
+	}
+	pa, _ := a.Prefix(bits)
+	return pa.Contains(b)
 }

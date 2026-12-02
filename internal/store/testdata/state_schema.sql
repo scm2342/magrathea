@@ -320,7 +320,7 @@ CREATE TABLE host_paths (
 			seen_ms  INTEGER NOT NULL,
 			kind     TEXT NOT NULL CHECK (kind IN ('direct', 'relay')),
 			relay_id TEXT NOT NULL DEFAULT '',
-			reporter TEXT NOT NULL,
+			reporter TEXT NOT NULL, same_lan INTEGER NOT NULL DEFAULT 0 CHECK (same_lan IN (0, 1)),
 			PRIMARY KEY (from_id, to_id, source, seen_ms)
 		) STRICT, WITHOUT ROWID;
 

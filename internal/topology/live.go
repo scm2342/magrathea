@@ -103,6 +103,7 @@ type LiveEdge struct {
 	Stale    bool
 	Age      time.Duration
 	Reporter string
+	SameLAN  bool // release 0.28 (plan 36): a relayed pair of two hosts in one underlay network: should be direct
 }
 
 // Text is the edge for a title or a tooltip.
@@ -118,6 +119,9 @@ func (e LiveEdge) Text() string {
 	s := e.From + " – " + e.To + ": " + path + " (" + src + "; " + e.Age.Round(time.Second).String() + " ago"
 	if e.Stale {
 		s += ", stale"
+	}
+	if e.SameLAN {
+		s += ", should be direct: the hosts are in one network"
 	}
 	return s + ")"
 }
@@ -177,6 +181,7 @@ func Live(paths []*apiv1.LivePath, m *Map, now time.Time) *LiveGraph {
 			Age: max(now.Sub(time.UnixMilli(p.GetSeenMs())), 0)}
 		if p.GetKind() == "relay" {
 			e.Relay = p.GetRelay()
+			e.SameLAN = p.GetShouldBeDirect()
 		}
 		g.Edges = append(g.Edges, e)
 		for _, h := range []string{k.a, k.b, e.Relay} {
@@ -275,6 +280,9 @@ func (g *LiveGraph) SVG(link func(host string) string) string {
 		}
 		if !e.Verified {
 			cls += " unverified"
+		}
+		if e.SameLAN {
+			cls += " lan" // release 0.28: should be direct
 		}
 		a, z := pos[e.From], pos[e.To]
 		var d string
@@ -394,6 +402,9 @@ func (g *LiveGraph) DOT() string {
 		}
 		if !e.Verified {
 			attrs = append(attrs, "penwidth=0.5")
+		}
+		if e.SameLAN {
+			attrs = append(attrs, "color=red") // release 0.28: should be direct
 		}
 		attrs = append(attrs, "tooltip="+q(e.Text()))
 		a := strings.Join(attrs, ", ")

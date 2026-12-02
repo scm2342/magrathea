@@ -126,8 +126,8 @@ func applyReportPaths(ctx context.Context, a *apply) error {
 			}
 		}
 		if _, err := a.tx.ExecContext(ctx, `INSERT OR REPLACE INTO host_paths (from_id, to_id, source, seen_ms, kind, relay_id,
-			reporter) VALUES (?, ?, ?, ?, ?, ?, ?)`, h.GetFromId(), h.GetToId(), h.GetSource(), h.GetSeenMs(), h.GetKind(),
-			h.GetRelayId(), node); err != nil {
+			reporter, same_lan) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, h.GetFromId(), h.GetToId(), h.GetSource(), h.GetSeenMs(),
+			h.GetKind(), h.GetRelayId(), node, h.GetSameLan() && h.GetKind() == "relay"); err != nil {
 			return err
 		}
 		newest = max(newest, h.GetSeenMs())

@@ -116,6 +116,11 @@ magrathea admin paths reports off                       # off deletes the report
   above the drawing. Above 60 hosts, the page asks for a filter; the list of the paths is below the drawing.
 - `admin paths -dot` writes the same graph for Graphviz (no limit of hosts; a cluster for each group). The TUI shows
   the live paths as a table (the view "Paths"). MCP has the tool `get_paths` (the same data, as JSON).
+- From release 0.28, a relayed pair of two hosts in one underlay network (the same public address, or both private
+  in one /24 or /64; the relay knows the addresses) is marked "should be direct" (plan 36): a red curve in the
+  graph, red in `-dot`, the text in the list and in `admin paths`, the TUI and MCP (`should_be_direct`). Check the
+  firewalls of the hosts and the client setting `punchy` (refer to
+  [Server nodes](server-nodes.md#direct-paths-first-release-028)).
 - The data is about one minute old at most: the server nodes read their tunnels each minute. The update of the page
   each 5 seconds shows new data when it comes.
 - Tested: the unit tests and the VM test `relay` (`admin topology`, `admin path`, `status -peers`, the paths of the
