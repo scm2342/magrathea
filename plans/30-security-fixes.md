@@ -689,9 +689,10 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   tab of the web GUI, a stopped TUI or a member who does not answer blocks each later join of the host until root
   restarts the agent. Fix: a session without a watch for 2 minutes, or an open question for 15 minutes, ends; the
   user who started it can start again (the old session ends). Test: the session ends without a watch.
-  Done (0.31, 0.32): `Session.Abandoned` (no watch for 2 minutes, or a question open for 15 minutes); `StartOnboard`
-  of the agent ends an abandoned session and waits for its end; a session that is watched stays (also for its own
-  user: a second start is refused, as before). Tests: TestSessionAbandoned, TestNotJoined.
+  Done (0.31: `onboardRun.abandoned` of the agent, TestOnboardRunAbandoned; 0.32: `Session.Abandoned`,
+  TestSessionAbandoned): no watch for 2 minutes, or a question open for 15 minutes; `StartOnboard` of the agent ends an
+  abandoned session and waits for its end; a session that is watched stays (also for its own user: a second start is
+  refused, as before). Tests: also TestNotJoined.
 - [x] S-51 (medium, P-OPS; B-03): the confirmation says "Verified: from your invitation (the network signed it)" for
   each `MGJ1:` text and each join link, also a public one without a token, and drops the line "compare the
   fingerprint" (plan 40 §3.1). Fix: the three cases of plan 40: a given fingerprint, a descriptor with a token, and
