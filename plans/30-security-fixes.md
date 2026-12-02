@@ -727,9 +727,11 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   log. Fix: compare the term of the entry with the term of the snapshot. Test: a conflict at the first index.
   Done (0.31, 0.32; with S-45): the guard permits the removal of all entries only after the restore of a snapshot of
   the leader, and no more the condition "after the first index". Test: TestDivergeGuard.
-- [ ] S-59 (low, P-AUTHN; B-05, plausible): the login link of a node opens without a check of the scheme (Android
+- [x] S-59 (low, P-AUTHN; B-05, plausible): the login link of a node opens without a check of the scheme (Android
   opens it by itself). Fix: only `https` (and `http` to the loopback) in the engine. Test: a `javascript:` and an
   `intent:` link.
+  Done (0.31, 0.32): `cleanUI.Tell` gives a link only when it is https or http to the loopback (no user part); else
+  the notice says that the link is not shown. Test: TestSafeLink.
 - [ ] S-60 (low, P-AUTHN; B-08): the first request to the loopback callback of the OIDC login uses the login up before
   `state` is checked. Fix: check `state` first. Test: a request with a wrong state, then the right one.
 - [ ] S-61 (low, P-A; C-04): each view of the page "Invitations" makes a signed descriptor for one year and an audit

@@ -327,6 +327,24 @@ func TestCleanTexts(t *testing.T) {
 	}
 }
 
+// TestSafeLink (S-59): a frontend gets only https links and http links to the loopback.
+func TestSafeLink(t *testing.T) {
+	for link, want := range map[string]bool{
+		"https://idp.example.org/auth?x=1": true, "http://127.0.0.1:4711/cb": true, "http://localhost/cb": true,
+		"http://[::1]:80/": true, "http://idp.example.org/": false, "javascript:alert(1)": false,
+		"intent://x#Intent;scheme=http;end": false, "file:///etc/passwd": false, "https://user@idp/": false, "": false,
+	} {
+		if safeLink(link) != want {
+			t.Errorf("%q: %v", link, !want)
+		}
+	}
+	sc := &script{}
+	cleanUI{sc}.Tell(Notice{Step: StepWait, Text: "Log in", URL: "javascript:alert(1)"})
+	if len(sc.notices) != 1 || sc.notices[0].URL != "" {
+		t.Errorf("an unsafe link reached the frontend: %+v", sc.notices)
+	}
+}
+
 // TestSessionAbandoned (S-50): a session without a Watch for 2 minutes, or with a question open for 15 minutes, is
 // abandoned; a watched session with a recent question is not; Ended is closed after a cancel.
 func TestSessionAbandoned(t *testing.T) {
