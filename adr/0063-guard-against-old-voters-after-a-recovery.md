@@ -1,6 +1,6 @@
 # ADR-0063: A guard against old voters after a recovery
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-02
 
 ## Context

@@ -65,6 +65,6 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0059](0059-the-idle-limit-of-devices.md) | The idle limit and the confirmation limit of devices | Accepted |
 | [ADR-0060](0060-direct-paths-first.md) | Direct paths first: hole punching on for the managed devices | Accepted |
 | [ADR-0061](0061-the-desktop-app-a-tray-in-pure-go.md) | The desktop app: a tray in pure Go, the local web GUI as its window | Accepted |
-| [ADR-0062](0062-device-keys-in-a-systemd-credential.md) | The keys of a Linux device, encrypted with wrapping keys in systemd credentials | Proposed |
-| [ADR-0063](0063-guard-against-old-voters-after-a-recovery.md) | A guard against old voters after a recovery | Proposed |
+| [ADR-0062](0062-device-keys-in-a-systemd-credential.md) | The keys of a Linux device, encrypted with wrapping keys in systemd credentials | Accepted |
+| [ADR-0063](0063-guard-against-old-voters-after-a-recovery.md) | A guard against old voters after a recovery | Accepted |
 | [ADR-0064](0064-edge-replicas-share-requests-between-them.md) | More replicas of the edge share the requests between them, without an external queue | Accepted |

@@ -1,6 +1,6 @@
 # ADR-0062: The keys of a Linux device, encrypted with wrapping keys in systemd credentials
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-02
 
 ## Context
