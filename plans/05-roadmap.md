@@ -418,10 +418,11 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   `VERSION` is 0.33.0.
 
 ## Release 0.33 – The switch, "Forget network", webhooks, runbooks, a minimal agent (before Phase 8)
-- Plan 41, questions 281 to 289, ADR-0066 to ADR-0068: the user switch "connected / disconnected" with the admin
+- Plan 41, questions 281 to 291, ADR-0066 to ADR-0069: the user switch "connected / disconnected" with the admin
   setting "always on"; "Forget network" with the self-revocation of a device; webhook notifications (IDEA-0009);
   runbooks and the incident procedure; a minimal build of the agent (IDEA-0029); the backlog of SR-2026-12-02b (S-64,
-  E-03, E-04, E-07); a security round before the release.
+  E-03, E-04, E-07); polkit for the agent socket (ADR-0069, questions 290 and 291); a security round before the
+  release.
 
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed
@@ -430,6 +431,11 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - External mode for Nebula from distribution packages.
 - Channels from [09-build-and-distribution.md](09-build-and-distribution.md): Homebrew tap, Scoop, FreeBSD
   ports. Hosted package repositories (deb/rpm/apk) and AUR.
+- Linux packages for end users (2026-12-02, the owner): the packages (deb, rpm, AUR, the Nix package) do the steps of
+  `magrathea install` (the units, the users, the polkit rules), so that a user installs Magrathea through the package
+  manager or the software center, without a terminal and without `sudo magrathea up`.
+- A NetworkManager VPN plugin (2026-12-02, the owner): the network in the network menu of GNOME and KDE (connect,
+  disconnect), through the agent socket.
 
 ## Phase 9 – Hardening
 - Keep the device signing keys in a TPM or the Secure Enclave. Keep the node CA keys in an HSM or a TPM.

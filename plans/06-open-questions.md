@@ -950,3 +950,9 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      with a warning in the confirmation; the revocation removes the role.
 289. ~~The switch and the idle limit~~ (41, ADR-0066): **Decision (2026-12-02, the owner):** a disconnected device is
      not idle (it renews and reports); the presence shows "disconnected by the user".
+290. Polkit and the groups (41, ADR-0069): do the groups `magrathea-users` and `magrathea-settings` stay as a second
+     way (a shipped polkit rule gives their members the actions in each session), or does polkit replace them?
+     Recommendation: they stay: servers and headless hosts have no active local session, and the update of an
+     existing host changes nothing for its users.
+291. Polkit for a remote or inactive session (41, ADR-0069): the password of an admin, or no? Recommendation: the
+     password of an admin (as NetworkManager); a member of `magrathea-users` needs none (question 290).

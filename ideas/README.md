@@ -12,7 +12,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0006](0006-kubernetes-network-integration.md) | Kubernetes network integration (CNI, Cilium, Multus) | New | ADR-0009, ADR-0014, ADR-0016, ADR-0027, ADR-0032 |
 | [IDEA-0007](0007-measured-boot-and-remote-attestation.md) | Measured boot and remote attestation | New | ADR-0002, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0013, ADR-0014, ADR-0024, ADR-0027, ADR-0032, ADR-0062 |
 | [IDEA-0008](0008-network-topology-view.md) | Network topology view in the TUI and the GUI | Promoted to plan 34 | ADR-0014, ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0025 |
-| [IDEA-0009](0009-webhook-notifications.md) | Webhook notifications | New | ADR-0002, ADR-0023, ADR-0024 |
+| [IDEA-0009](0009-webhook-notifications.md) | Webhook notifications | Promoted to ADR-0068 / plan 41 | ADR-0002, ADR-0023, ADR-0024, ADR-0068 |
 | [IDEA-0010](0010-run-cluster-with-mcp.md) | Devshell command run-cluster with MCP | New | ADR-0020, ADR-0032 |
 | [IDEA-0011](0011-guard-against-old-voters-after-a-recovery.md) | Guard against old voters after a recovery | Promoted to ADR-0063 | ADR-0063, ADR-0027 |
 | [IDEA-0012](0012-token-flow-for-unmanaged-clients.md) | A token flow for the public key of an unmanaged device | New | ADR-0036, ADR-0027 |
@@ -32,7 +32,9 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0026](0026-device-keys-in-a-tpm-on-linux.md) | The keys of a Linux device in a TPM or a systemd credential | Promoted to ADR-0062 | ADR-0062, ADR-0014, ADR-0049 |
 | [IDEA-0027](0027-android-renewal-while-the-vpn-is-off.md) | The renewal of the certificates on Android while the VPN is off | Rejected | ADR-0059 |
 | [IDEA-0028](0028-nebula-patches-for-direct-paths.md) | Nebula patches for direct paths: a later relay, and a relayed tunnel that becomes direct | New | ADR-0060, ADR-0040 |
-| [IDEA-0029](0029-minimal-agent.md) | Minimal builds: a small binary without the frontends, for servers and small devices | New | ADR-0004, ADR-0025, ADR-0061 |
+| [IDEA-0029](0029-minimal-agent.md) | Minimal builds: a small binary without the frontends, for servers and small devices | Promoted to ADR-0067 / plan 41 (the minimal client) | ADR-0004, ADR-0025, ADR-0061, ADR-0067 |
+| [IDEA-0030](0030-graphical-first-start.md) | A graphical first start that installs the service (pkexec) | New | ADR-0065, ADR-0069 |
+| [IDEA-0031](0031-userspace-mode-without-root.md) | A userspace mode without root (gvisor, a proxy and forwarded ports) | New | ADR-0004, ADR-0040 |
 
 ## Rules (ADR-0031)
 

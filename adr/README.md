@@ -72,3 +72,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0066](0066-user-switch-and-forget-network.md) | The user switch "connected / disconnected" and "Forget network" | Proposed |
 | [ADR-0067](0067-minimal-build-of-the-agent.md) | A minimal build of the agent | Proposed |
 | [ADR-0068](0068-webhook-notifications.md) | Webhook notifications | Proposed |
+| [ADR-0069](0069-polkit-for-the-agent-socket.md) | Polkit decides the calls of the agent socket | Proposed |

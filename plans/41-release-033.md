@@ -1,6 +1,7 @@
 # 41 – Release 0.33: the switch, "Forget network", webhooks, runbooks and a minimal agent (before Phase 8)
 
-The owner decided the scope and the details of this plan on 2026-12-02 (questions 281 to 289). Release 0.33 has:
+The owner decided the scope and the details of this plan on 2026-12-02 (questions 281 to 289); the owner added
+polkit for the agent socket on the same day (questions 290 and 291 are open). Release 0.33 has:
 
 - the user switch "connected / disconnected" in the CLI, the TUI, the web GUI and the tray (Android has it), with an
   admin setting that keeps a device always on (ADR-0066);
@@ -10,6 +11,8 @@ The owner decided the scope and the details of this plan on 2026-12-02 (question
 - runbooks and an incident procedure (E-05 of SR-2026-12-02b: incident response and operability did not go up);
 - a minimal build of the agent (IDEA-0029, ADR-0067);
 - the backlog of SR-2026-12-02b: the code part of S-64, and the info items E-03, E-04 and E-07 (plan 30).
+- polkit decides the calls of the agent socket, so that a desktop user needs no group and no new login after the
+  installation (ADR-0069).
 
 Phase 8 starts after this release.
 
@@ -135,10 +138,28 @@ Phase 8 starts after this release.
   `testdata/fuzz/<target>/` for the owner to commit; the five targets that run only their seeds in `check` then have
   a corpus. Fuzz targets for the parsers that have none (the reviewer list of E-07).
 
+### 2.7 Polkit for the agent socket (ADR-0069, questions 290 and 291)
+
+- **The check.** The socket of the installation gets the mode 0666. For each call, the agent takes the caller from
+  `SO_PEERCRED` and asks polkit through D-Bus (`CheckAuthorization`, the subject `unix-process` with the PID and its
+  start time) for the action of the call. A cache for each connection, PID and action keeps the calls small. Root
+  may always. Without D-Bus or polkit, the agent uses the groups as before.
+- **The actions and the defaults.** `org.magrathea.agent.use`, `.join`, `.switch` and `.forget`: yes for the user of
+  the active local session; `.settings`: the password of an admin. A remote or inactive session: the password of an
+  admin (question 291). The installation ships the policy file (`contrib/polkit/`, the NixOS module) and a rule that
+  keeps the groups `magrathea-users` and `magrathea-settings` (question 290).
+- **The frontends.** A refused call says what polkit decided; the tray and the web GUI show the polkit dialog of the
+  desktop when polkit asks for a password (`AllowUserInteraction`).
+- **The documentation.** `doc/installation.md` (no `usermod` for a desktop user), `doc/admin/devices.md` (who can
+  join a host), plan 39 (A4, A7a).
+- **Tests.** Unit tests of the mapping call to action, for each call of the service; a fake polkit on a test D-Bus
+  (the decisions yes, no, password); a VM test: a user of a local session (logind) joins without the group, a user
+  of an ssh session is refused, a member of the group joins over ssh.
+
 ## 3. Order
 
 1. The backlog (2.6), the runbooks (2.4), the measurement of 2.5.
-2. The switch (2.1), then "Forget network" (2.2), then the webhooks (2.3).
+2. Polkit for the agent socket (2.7), then the switch (2.1), then "Forget network" (2.2), then the webhooks (2.3).
 3. The minimal agent (2.5).
 4. A security round before the release (the skill `security-round`); the long tests (plan 14).
 
@@ -146,9 +167,9 @@ Phase 8 starts after this release.
 
 - The self-revocation and the webhook setting are new operations of the state machine: feature gates (plan 23).
 - The setting `connection.user_disconnect` is new: an older agent ignores it (it does not know the switch).
-- The units change (the condition of `magrathea-nebula`, the polkit rule): `magrathea install` writes them again at
-  the update.
+- The units change (the condition of `magrathea-nebula`, the polkit rules, the mode of the socket): `magrathea
+  install` writes them again at the update. The groups keep working (question 290).
 
 ## 5. Open questions
 
-None (questions 281 to 289 are decided).
+Questions 290 and 291 (plan 06).

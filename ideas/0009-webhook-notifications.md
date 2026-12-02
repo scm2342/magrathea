@@ -2,9 +2,9 @@
 
 - Status: Promoted to ADR-0068 / plan 41 (release 0.33)
 - Date: 2026-11-24
-- Related ADRs: ADR-0002 (an outgoing connection with metadata: a high-risk setting), ADR-0023 (monitoring
-  already gives the metric of pending devices), ADR-0024 (no public web presence is necessary; a webhook is an
-  outgoing connection only)
+- Related ADRs: ADR-0068 (promotes it), ADR-0002 (an outgoing connection with metadata: a high-risk setting), ADR-0023
+  (monitoring already gives the metric of pending devices), ADR-0024 (no public web presence is necessary; a webhook is
+  an outgoing connection only)
 
 ## Idea
 
