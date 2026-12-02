@@ -36,6 +36,9 @@ root, the line "Offline root: none" says to compare the fingerprint too. Type `y
 For the login at the IdP, the command opens the browser of this computer when it has a graphical session; without
 one, it shows a link for a browser on any device (with an edge of your organization) or a code for another device.
 For an access request, it shows the verification code: tell it to your admin through another channel.
+When a join stops while the request waits, the next join without an input shows the network and asks: "Continue the
+request" (the code again, then the decision) or "Start again" (the request ends on this device; the network ends it at
+its time). With the agent socket, only the user who made the request sees it (release 0.32).
 
 With the systemd or NixOS installation and a member of `magrathea-users` (release 0.31), `magrathea tui` on a host
 that did not join asks the same questions, without `sudo`: the agent runs before the join (the mode "not joined") and

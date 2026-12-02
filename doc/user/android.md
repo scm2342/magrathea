@@ -28,8 +28,8 @@ Android 13 (API 33) or later, and all server nodes on release 0.10 or later.
    - The login at the IdP (release 0.32): through the edge of your organization when it has one, else with a link
      back to the app on the phone (the IdP must accept it), else with a code for another device. The app opens the
      login page in the browser of the phone; after the login, go back to the app: it continues by itself.
-   - An access request continues when the app opens again (it lives 7 days): the app shows the code again and waits
-     for the decision; it does not make a second request.
+   - An access request continues when the app opens again (it lives 7 days): the app shows the network and asks
+     "Continue the request" (the code again, then the decision; no second request) or "Start again".
 3. "Continue", then "Connect" on the tab "Home": Android asks for the VPN permission once. The phone then has the
    overlay addresses, the routes of its policy and the names of the zone.
 

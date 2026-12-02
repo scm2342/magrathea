@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/scm2342/magrathea/internal/oidcflow"
+	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/onboard"
 )
 
@@ -56,9 +57,23 @@ func (a *Agent) OnboardEnv(platform string, readFile func(string) ([]byte, error
 			return onboard.Result{DeviceID: resp.GetDeviceId(), Name: e.Name, State: stateName(resp.GetState()),
 				VerificationCode: resp.GetVerificationCode()}, nil
 		},
-		Pending: func() (string, time.Time, bool) {
-			p, ok := a.Pending()
-			return p.Code, time.UnixMilli(p.ExpiresMs), ok
+		Pending: func() (onboard.PendingRequest, bool) {
+			p, ok := a.ownPending()
+			if !ok {
+				return onboard.PendingRequest{}, false
+			}
+			out := onboard.PendingRequest{Code: p.Code, Expires: time.UnixMilli(p.ExpiresMs)}
+			if sd, err := joindesc.Parse(p.Descriptor); err == nil {
+				if d, err := joindesc.Peek(sd); err == nil {
+					out.Network = d.GetNetworkName()
+				}
+			}
+			return out, true
+		},
+		Abandon: func() {
+			if _, ok := a.ownPending(); ok {
+				a.AbandonAccess()
+			}
 		},
 		Resume: func(ctx context.Context) (onboard.Result, error) {
 			p, _ := a.Pending()
@@ -70,6 +85,19 @@ func (a *Agent) OnboardEnv(platform string, readFile func(string) ([]byte, error
 				VerificationCode: resp.GetVerificationCode()}, nil
 		},
 	}
+}
+
+// ownPending is the access request that waits, when the user of the current onboarding made it (S-52: another user
+// of the host does not continue it, does not see its code, and does not end it).
+func (a *Agent) ownPending() (PendingAccess, bool) {
+	p, ok := a.Pending()
+	if !ok {
+		return p, false
+	}
+	if o := a.onboardOwner.Load(); o != nil && p.Owner != "" && p.Owner != *o {
+		return p, false
+	}
+	return p, true
 }
 
 func networkOf(e DiscoveryEntry) onboard.Network {

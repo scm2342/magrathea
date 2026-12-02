@@ -34,6 +34,7 @@ const (
 	StepClaimName  Step = "claim-name"  // the access request: the name of the user (not verified)
 	StepClaimEmail Step = "claim-email" // the access request: the e-mail address (not verified)
 	StepConfirm    Step = "confirm"     // the confirmation of the network
+	StepResume     Step = "resume"      // an access request of an earlier join: continue it or start again
 	StepWait       Step = "wait"        // a notice: the login at the IdP or the access request
 	StepResult     Step = "result"      // a notice: the result of the enrollment
 )
@@ -151,6 +152,13 @@ type Enrollment struct {
 	ClaimEmail string // MethodRequest
 }
 
+// PendingRequest is an access request of an earlier run that waits for an approver.
+type PendingRequest struct {
+	Code    string // the verification code
+	Network string // the name of the network
+	Expires time.Time
+}
+
 // Callbacks are the functions of the engine that Env.Enroll calls.
 type Callbacks struct {
 	// Confirm asks the user; false: no enrollment.
@@ -177,9 +185,10 @@ type Env struct {
 	// Enroll verifies the descriptor against the manifest chain, calls Confirm, makes the keys and enrolls.
 	Enroll func(ctx context.Context, e Enrollment, cb Callbacks) (Result, error)
 	// Pending reports an access request that waits from an earlier run (question 276; nil: none); Resume continues it
-	// until an approver decided.
-	Pending func() (code string, expires time.Time, ok bool)
+	// until an approver decided; Abandon removes it on this device (S-52; may be nil).
+	Pending func() (PendingRequest, bool)
 	Resume  func(ctx context.Context) (Result, error)
+	Abandon func()
 }
 
 // Options are the settings of a run.
@@ -251,11 +260,25 @@ type offer struct {
 // Run runs the guided onboarding to the end.
 func Run(ctx context.Context, ui UI, env Env, o Options) (Result, error) {
 	ui = cleanUI{ui} // S-54: the texts of a network reach a terminal
-	// Question 276: an access request of an earlier run continues (the app stopped while it waited).
+	// Question 276: an access request of an earlier run continues (the app stopped while it waited). S-52: the user
+	// sees the network and selects "continue" or "start again" (the request then ends on this device).
 	if env.Pending != nil && env.Resume != nil && o.Input == "" {
-		if code, expires, ok := env.Pending(); ok {
-			ui.Tell(Notice{Step: StepWait, Text: TextResume + " " + fmt.Sprintf(TextRequestCode,
-				expires.Local().Format("2006-01-02 15:04")), Code: code})
+		if p, ok := env.Pending(); ok {
+			a, err := ui.Ask(ctx, Question{Step: StepResume, Text: TextResume, Default: "continue",
+				Detail: []string{"Network:      " + p.Network, "Ends:         " + p.Expires.Local().Format("2006-01-02 15:04")},
+				Choices: []Choice{{Value: "continue", Label: "Continue the request"},
+					{Value: "again", Label: "Start again (this device stops the request)"}}})
+			if err != nil {
+				return Result{}, err
+			}
+			if a == "again" {
+				if env.Abandon != nil {
+					env.Abandon()
+				}
+				return runNew(ctx, ui, env, o)
+			}
+			ui.Tell(Notice{Step: StepWait, Text: fmt.Sprintf(TextRequestCode,
+				p.Expires.Local().Format("2006-01-02 15:04")), Code: p.Code})
 			r, err := env.Resume(ctx)
 			switch {
 			case err == nil:
@@ -268,6 +291,11 @@ func Run(ctx context.Context, ui UI, env Env, o Options) (Result, error) {
 			}
 		}
 	}
+	return runNew(ctx, ui, env, o)
+}
+
+// runNew is a guided onboarding from the input (no access request continues).
+func runNew(ctx context.Context, ui UI, env Env, o Options) (Result, error) {
 	var of *offer
 	input := o.Input
 	for of == nil {
@@ -608,7 +636,7 @@ const (
 	TextClaimEmail  = "Your e-mail address, for the administrator (not verified; can be empty)"
 	TextChain       = "Checking the network..."
 	TextConfirm     = "Join this network?"
-	TextResume      = "Your access request of an earlier join still waits."
+	TextResume      = "Your access request of an earlier join still waits. Continue it?"
 	TextResumeEnded = "The access request of an earlier join ended (%v). Start again."
 	TextLogin       = "Log in at the IdP in the browser."
 	TextDeviceCode  = "On a device with a browser, open %s and type the code. Compare the code with the code at the IdP."

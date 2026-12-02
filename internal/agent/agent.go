@@ -118,6 +118,9 @@ type Options struct {
 // Agent is an enrolled (or new) device.
 type Agent struct {
 	ownUID int             // the user of the agent (magrathea up: the user); it can change the settings
+	// onboardOwner is the user of the socket of the current guided onboarding (S-52: the owner of an access request);
+	// nil: no socket.
+	onboardOwner atomic.Pointer[string]
 	mu     sync.RWMutex    // the chain and the manifest version: the loop writes, the socket reads
 	clock  apiclient.Clock // clock of the node - local clock: the time of signed requests (plans/16)
 	opt    Options

@@ -731,9 +731,14 @@ type PendingAccess struct {
 	Name       string `json:"name"`
 	Code       string `json:"code"`
 	ExpiresMs  int64  `json:"expires_ms"`
+	// Owner is the user of the agent socket who made the request (S-52; empty: no socket, for example Android).
+	Owner string `json:"owner,omitempty"`
 }
 
 func (a *Agent) savePendingAccess(p PendingAccess) error {
+	if o := a.onboardOwner.Load(); o != nil {
+		p.Owner = *o
+	}
 	b, err := json.Marshal(p)
 	if err != nil {
 		return err
@@ -754,6 +759,10 @@ func (a *Agent) Pending() (PendingAccess, bool) {
 	}
 	return p, true
 }
+
+// AbandonAccess removes the access request that waits on this device (S-52: the user starts again). The network
+// ends the request at its time.
+func (a *Agent) AbandonAccess() { _ = os.Remove(a.path(pendingAccessFile)) }
 
 // ResumeAccess continues the access request that waits (plan 40 §3.4): the chain of its descriptor again, the signing
 // key of the device, the polls until an approver decided; after the approval, the state of the device.

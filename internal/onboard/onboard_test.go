@@ -387,26 +387,44 @@ func TestSessionAbandoned(t *testing.T) {
 	}
 }
 
-// TestResume (question 276): an access request of an earlier run continues: the code again, the result, no question;
-// an ended request: a notice, then the normal questions.
+// TestResume (question 276, S-52): an access request of an earlier run: the question with the network; "continue":
+// the code again, the result; "again": the request ends on this device and the normal questions come; an ended
+// request: a notice, then the normal questions.
 func TestResume(t *testing.T) {
 	env, _ := fakeEnv(nil, nil)
-	resumed := 0
-	env.Pending = func() (string, time.Time, bool) { return "4711", time.Now().Add(time.Hour), true }
+	resumed, abandoned := 0, 0
+	env.Pending = func() (PendingRequest, bool) {
+		return PendingRequest{Code: "4711", Network: "corp", Expires: time.Now().Add(time.Hour)}, true
+	}
 	env.Resume = func(context.Context) (Result, error) {
 		resumed++
 		return Result{Name: "phone", State: "active"}, nil
 	}
-	ui := &script{answers: map[Step][]string{}}
+	env.Abandon = func() { abandoned++ }
+	ui := &script{answers: map[Step][]string{StepResume: {"continue"}}}
 	r, err := Run(context.Background(), ui, env, Options{})
-	if err != nil || r.State != "active" || resumed != 1 || len(ui.questions) != 0 {
+	if err != nil || r.State != "active" || resumed != 1 || len(ui.questions) != 1 {
 		t.Fatalf("the resume: %+v %v %d %v", r, err, resumed, ui.questions)
 	}
-	if !strings.Contains(ui.notices[0].Text, "still waits") || ui.notices[0].Code != "4711" {
+	q := ui.asked(StepResume)
+	if q == nil || !slices.ContainsFunc(q.Detail, func(l string) bool { return strings.Contains(l, "corp") }) {
+		t.Errorf("the question does not show the network: %+v", q)
+	}
+	if ui.notices[0].Code != "4711" {
 		t.Errorf("the notice: %+v", ui.notices[0])
 	}
+	// "Start again": the request ends here, no resume, the questions of a new join.
+	ui = &script{answers: map[Step][]string{StepResume: {"again"}, StepInput: {descText(t, "tok", "")}, StepName: {"pc"},
+		StepConfirm: {"yes"}}}
+	if _, err := Run(context.Background(), ui, env, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if abandoned != 1 || resumed != 1 || ui.asked(StepInput) == nil {
+		t.Errorf("start again: abandoned %d, resumed %d, %v", abandoned, resumed, ui.questions)
+	}
 	env.Resume = func(context.Context) (Result, error) { return Result{}, errors.New("denied") }
-	ui = &script{answers: map[Step][]string{StepInput: {descText(t, "tok", "")}, StepName: {"pc"}, StepConfirm: {"yes"}}}
+	ui = &script{answers: map[Step][]string{StepResume: {"continue"}, StepInput: {descText(t, "tok", "")}, StepName: {"pc"},
+		StepConfirm: {"yes"}}}
 	if _, err := Run(context.Background(), ui, env, Options{}); err != nil {
 		t.Fatal(err)
 	}

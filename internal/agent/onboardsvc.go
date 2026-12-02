@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -198,6 +199,8 @@ func (s *notJoinedService) StartOnboard(ctx context.Context, req *connect.Reques
 	if len(o.Fingerprint) == 0 {
 		o.Fingerprint = nil
 	}
+	owner := strconv.FormatUint(uint64(uid), 10)
+	nj.a.onboardOwner.Store(&owner) // S-52: the access request of this session belongs to this user
 	nj.a.log.Info("guided onboarding started", "caller", ctx.Value(peerKey{}))
 	r := &onboardRun{id: hex.EncodeToString(b[:]), uid: uid}
 	r.s = onboard.Start(nj.a.OnboardEnv(runtime.GOOS, nil, nil), o, func(res onboard.Result, err error) {
