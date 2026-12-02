@@ -53,8 +53,11 @@ type guard struct {
 	mu      sync.Mutex
 }
 
+// clock is the clock of the signer (S-09); a test can fix it.
+var clock = time.Now
+
 func newGuard(dir string, nodePub func() []byte) *guard {
-	return &guard{dir: dir, now: time.Now, nodePub: nodePub}
+	return &guard{dir: dir, now: clock, nodePub: nodePub}
 }
 
 // fingerprint returns the network fingerprint of the directory; nil: none yet (no check).
