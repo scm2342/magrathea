@@ -602,7 +602,9 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
 - [x] S-34 (low, P-DOC; B-04): the client setting `punchy off` has no effect: the node always sends punch and respond.
   Fix: `Complete` sets them to false.
   Done (0.30): `Complete` sets `punch` and `respond` of the configuration of the node to false. The context of ADR-0060 ("Magrathea did not set hole punching") is not exact: the change of 0.28 was the delay 0 s.
-- [ ] S-36 (low, P-A; B-06): Android: a failed start does not close the TUN descriptor. Fix: close it on an error.
+- [x] S-36 (low, P-A; B-06): Android: a failed start does not close the TUN descriptor. Fix: close it on an error.
+  Done (0.30): the Go core closes the descriptor when `Start` fails before Nebula takes it, and in `Restart` without
+  a running core (the app detaches it; the core owns it).
 - [x] S-37 (low, P-AUTHZ; C-04): `debug service on` is permanent and for all scopes; the page does not say it. Fix
   in the round: `doc/admin/debug.md`. The scopes and a time of the consent: the backlog (question 261).
   Done (the round, the documentation): `doc/admin/debug.md`; the code part stays in the backlog.

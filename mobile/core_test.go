@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -327,4 +328,42 @@ func vpnMTU(t *testing.T, c *Core) int {
 		t.Fatal(err)
 	}
 	return v.MTU
+}
+
+// TestStartClosesTheTUN (S-36, SR-2026-12-02): when Start or Restart fails before Nebula takes the descriptor of the
+// TUN, the core closes it (before: the interface of the VpnService with its routes stayed up without a reader).
+func TestStartClosesTheTUN(t *testing.T) {
+	c := NewCore(t.TempDir(), newFakePlatform(t)) // not joined: Load fails
+	tun := func() int {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { r.Close(); w.Close() })
+		fd, err := syscall.Dup(int(r.Fd()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fd
+	}
+	closed := func(fd int) bool {
+		var st syscall.Stat_t
+		return syscall.Fstat(fd, &st) == syscall.EBADF
+	}
+	fd := tun()
+	if err := c.Start(fd); err == nil {
+		t.Fatal("Start of a core that has not joined")
+	}
+	if !closed(fd) {
+		t.Error("the failed Start did not close the TUN")
+		_ = syscall.Close(fd)
+	}
+	fd = tun()
+	if err := c.Restart(fd); err == nil {
+		t.Fatal("Restart of a core that does not run")
+	}
+	if !closed(fd) {
+		t.Error("the failed Restart did not close the TUN")
+		_ = syscall.Close(fd)
+	}
 }

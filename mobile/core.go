@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
@@ -130,9 +131,17 @@ const prepareTimeout = 15 * time.Second
 
 // Start runs the control loop of the agent and Nebula with the TUN of the VpnService. The app makes the TUN with
 // VPNConfig before.
-func (c *Core) Start(fd int) error {
+func (c *Core) Start(fd int) (err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	// S-36 (SR-2026-12-02): the core owns the descriptor; an error before Nebula takes it closes it (else the TUN of the
+	// VpnService, with its routes, stays up without a reader).
+	owned := true
+	defer func() {
+		if err != nil && owned {
+			_ = syscall.Close(fd)
+		}
+	}()
 	if c.a != nil {
 		return errors.New("mobile: the core runs already")
 	}
@@ -143,11 +152,12 @@ func (c *Core) Start(fd int) error {
 	// The control loop runs only while the VPN is on: after a longer time off, renew the certificate (or install the
 	// bootstrap certificate) before Nebula reads it (bug report of 2026-12-01).
 	pctx, pcancel := context.WithTimeout(context.Background(), prepareTimeout)
-	err := a.PrepareStart(pctx)
+	err = a.PrepareStart(pctx)
 	pcancel()
 	if err != nil {
 		return err
 	}
+	owned = false // Nebula has it from here
 	if err := c.startNebula(fd); err != nil {
 		return err
 	}
@@ -191,6 +201,7 @@ func (c *Core) Restart(fd int) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.a == nil {
+		_ = syscall.Close(fd) // S-36
 		return errors.New("mobile: the core does not run")
 	}
 	c.neb.stop()
