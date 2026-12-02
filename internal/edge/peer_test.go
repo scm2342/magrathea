@@ -85,7 +85,7 @@ func TestReplicas(t *testing.T) {
 		if w := b.get("/.well-known/magrathea"); w.Code == http.StatusOK && strings.Contains(w.Body.String(), "prod") {
 			break
 		}
-		if i > 50 {
+		if i > 150 { // the share at once, else the resync of the peers (each 10 s)
 			t.Fatal("the bundle did not reach B")
 		}
 		time.Sleep(100 * time.Millisecond)

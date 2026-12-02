@@ -235,9 +235,7 @@ func (m *onboardModel) View() string {
 		out = append(out, "", stOK.Render("Done."), stDim.Render("Enter: continue"))
 	case m.q != nil && m.q.GetId() != m.sent:
 		out = append(out, "")
-		for _, d := range m.q.GetDetail() {
-			out = append(out, d)
-		}
+		out = append(out, m.q.GetDetail()...)
 		out = append(out, stHeader.Render(m.q.GetText()))
 		if cs := m.q.GetChoices(); len(cs) > 0 {
 			for i, c := range cs {

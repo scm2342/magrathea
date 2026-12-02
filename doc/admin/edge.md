@@ -145,7 +145,8 @@ The edge keeps the waiting requests in memory, in the replica where the client w
 replica through the Ingress. From release 0.31 (ADR-0064), more replicas share the requests between them, without an
 external queue: a replica with a waiting request and no poll of a node tells the other replicas (its peers); a
 replica with a waiting poll takes a lease of the request from it and gives it to its node; the answer goes back the
-same way. A bundle that a node publishes to one replica goes to all replicas.
+same way. A bundle that a node publishes to one replica goes to all replicas (at once, and each 10 seconds again for
+a replica that started later; each replica checks the signature of the bundle and its manifest chain).
 
 ```sh
 helm upgrade edge contrib/helm/magrathea-edge --reuse-values --set replicaCount=2

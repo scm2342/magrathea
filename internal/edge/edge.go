@@ -184,8 +184,9 @@ func readBody(r *http.Request, limit int) ([]byte, error) {
 // manifest signed it and the request.
 func (e *Edge) putBundle(w http.ResponseWriter, r *http.Request) { e.storeBundle(w, r, true) }
 
-// storeBundle checks and keeps a bundle; share: also to the peers (a PUT of a node, not a bundle of a peer).
-func (e *Edge) storeBundle(w http.ResponseWriter, r *http.Request, share bool) {
+// storeBundle checks and keeps a bundle; fromNode: the signed request of a node (its signature is checked, and the
+// bundle goes to the peers); else a bundle of a peer (ADR-0064: the signature of the bundle and its chain only).
+func (e *Edge) storeBundle(w http.ResponseWriter, r *http.Request, fromNode bool) {
 	n := e.network(r.PathValue("host"), r.PathValue("network"))
 	if n == nil {
 		http.NotFound(w, r)
@@ -215,7 +216,7 @@ func (e *Edge) storeBundle(w http.ResponseWriter, r *http.Request, share bool) {
 		http.Error(w, "the manifest chain is not the chain of the fingerprint: "+err.Error(), http.StatusForbidden)
 		return
 	}
-	if !e.readSigned(w, r, n, chain, body) {
+	if fromNode && !e.readSigned(w, r, n, chain, body) {
 		return
 	}
 	var signer sign.PublicKey
@@ -239,10 +240,14 @@ func (e *Edge) storeBundle(w http.ResponseWriter, r *http.Request, share bool) {
 		http.Error(w, "an older manifest", http.StatusConflict)
 		return
 	}
+	if n.bundle != nil && !fromNode && b.GetRevision() == n.bundle.GetRevision() {
+		w.WriteHeader(http.StatusNoContent) // the same bundle again from a peer
+		return
+	}
 	n.bundle, n.signed, n.chain = b, signed, chain
 	w.WriteHeader(http.StatusNoContent)
-	if share {
-		e.shareBundle(n, r, body)
+	if fromNode {
+		e.shareBundle(n, body)
 	}
 }
 

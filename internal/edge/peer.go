@@ -108,14 +108,11 @@ func newPeers(cfg PeerConfig) (*peers, error) {
 		cert: tls.Certificate{Certificate: [][]byte{der}, PrivateKey: priv}, pin: priv.Public().(ed25519.PublicKey)}
 	p.client = &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{
 		MinVersion: tls.VersionTLS13, InsecureSkipVerify: true, // the pin is the check
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			if len(raw) == 0 {
+		VerifyConnection: func(cs tls.ConnectionState) error { // also for a resumed session (S-21)
+			if len(cs.PeerCertificates) == 0 {
 				return errors.New("no certificate")
 			}
-			c, err := x509.ParseCertificate(raw[0])
-			if err != nil {
-				return err
-			}
+			c := cs.PeerCertificates[0]
 			if k, ok := c.PublicKey.(ed25519.PublicKey); !ok || !bytes.Equal(k, p.pin) {
 				return errors.New("edge: the peer has another key")
 			}
@@ -214,8 +211,8 @@ type peerAnswer struct {
 }
 
 type peerBundle struct {
-	Host, Network, Path, Header string
-	Body                        []byte
+	Host, Network string
+	Body          []byte // the signed bundle (signv1.Signed)
 }
 
 // PeerHandler is the handler of the peer listener.
@@ -391,13 +388,12 @@ func (e *Edge) forwardAnswer(n *network, p *pending, a *edgev1.RelayAnswer) erro
 	return err
 }
 
-// shareBundle gives a bundle that a node published here to the peers (each checks it).
-func (e *Edge) shareBundle(n *network, r *http.Request, body []byte) {
+// shareBundle gives a bundle to the peers (each checks its signature and its chain).
+func (e *Edge) shareBundle(n *network, body []byte) {
 	if e.peers == nil {
 		return
 	}
-	m := peerBundle{Host: n.att.Host, Network: n.att.Network, Path: r.URL.Path, Header: r.Header.Get(sign.RequestHeaderName),
-		Body: body}
+	m := peerBundle{Host: n.att.Host, Network: n.att.Network, Body: body}
 	for _, addr := range e.peers.list() {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -415,12 +411,12 @@ func (e *Edge) peerBundle(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &m) {
 		return
 	}
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodPut, m.Path, bytes.NewReader(m.Body))
-	if err != nil || m.Path != RelayPrefix+m.Host+"/"+m.Network+"/bundle" { // the signed path names the network
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPut, RelayPrefix+m.Host+"/"+m.Network+"/bundle",
+		bytes.NewReader(m.Body))
+	if err != nil {
 		http.Error(w, "a malformed bundle", http.StatusBadRequest)
 		return
 	}
-	req.Header.Set(sign.RequestHeaderName, m.Header)
 	req.SetPathValue("host", m.Host)
 	req.SetPathValue("network", m.Network)
 	rec := &statusWriter{ResponseWriter: w}
@@ -443,6 +439,7 @@ func (e *Edge) ServePeers(ctx context.Context, l net.Listener) error {
 				return
 			case <-t.C:
 				e.peers.refresh(e.cfg.Peers)
+				e.resync()
 			}
 		}
 	}()
@@ -469,4 +466,28 @@ func (e *Edge) peerListen() string {
 		port = defaultPeerPort
 	}
 	return ":" + strconv.Itoa(port)
+}
+
+// resync sends the current bundles to the peers (a replica that started later, or missed a bundle, gets it; the
+// peers ignore a bundle that is not newer).
+func (e *Edge) resync() {
+	e.mu.Lock()
+	var out []struct {
+		n    *network
+		body []byte
+	}
+	for _, n := range e.nets {
+		if n.signed != nil {
+			if b, err := proto.Marshal(n.signed); err == nil {
+				out = append(out, struct {
+					n    *network
+					body []byte
+				}{n, b})
+			}
+		}
+	}
+	e.mu.Unlock()
+	for _, x := range out {
+		e.shareBundle(x.n, x.body)
+	}
 }
