@@ -8,6 +8,43 @@ devices (default one). You also need the **network fingerprint** from your admin
 When you join, the device makes its keys; they never leave the device. Each way below shows the network name and
 the fingerprint first: compare the fingerprint, then type `y`.
 
+## The guided way (release 0.31)
+
+Start the join without an argument in a terminal, and answer the questions:
+
+```sh
+sudo magrathea up                  # no installation (refer to the next section)
+sudo magrathea-join                # the systemd or NixOS installation
+```
+
+The command asks for what you got: the `MGJ1:` text, the join link, the name of the join file, or the domain of your
+organization (`acme.org`, or `acme.org/prod` for one network). It finds the way to join:
+
+- an invitation with a token: the join with the token;
+- an invitation without a token or a domain: the login at the identity provider (IdP) of your organization, or an
+  access request; when the network offers both, it asks which one (the login first);
+- a domain with more than one network: it asks for the network.
+
+Then it asks for the name of the device (default: the host name) and, for an access request, your name and your
+e-mail address for the admin (not verified; both can be empty). The confirmation shows the network, the domain, the
+**fingerprint**, and whether the fingerprint is verified: from your invitation (the network signed it), or **not
+verified** when it came from the web site of a domain (compare it with your admin then). Type `y` to join. With
+`-fingerprint <hex>`, the confirmation compares the fingerprint for you.
+
+For the login at the IdP, the command opens the browser of this computer when it has a graphical session; without
+one, it shows a link for a browser on any device (with an edge of your organization) or a code for another device.
+For an access request, it shows the verification code: tell it to your admin through another channel.
+
+With the systemd or NixOS installation and a member of `magrathea-users` (release 0.31), `magrathea tui` on a host
+that did not join asks the same questions, without `sudo`: the agent runs before the join (the mode "not joined") and
+makes the keys; the TUI sends your answers and reads a join file of your user. Only the user who started a join can
+answer or cancel it, and one join runs at a time. A user outside the group can not use the agent socket.
+
+With `sudo magrathea-join`, the join runs as the user `magrathea`: it can not read a join file in your home
+directory. Give the file as the argument (`sudo magrathea-join invite.mgjoin`, the next sections), or its `MGJ1:`
+text. Scripts use the flags of the next sections; the guided way starts only on a terminal, without an argument and
+without `-yes`, `-idp`, `-device`, `-web` or `-request`.
+
 ## With `magrathea up` (no installation)
 
 For one user on a laptop, or a test. It needs no systemd units:
@@ -48,8 +85,9 @@ caller, so a file in your home directory (mode 0600) operates; with release 0.16
 
 An argument of a command is visible to all users of the host (for example with `ps`), and the `MGJ1:` text has the
 token. From release 0.26, give it on stdin: `magrathea join` and `magrathea-join` without the invitation read it
-from stdin (one line; on a terminal they ask for it), and `sudo magrathea up -name laptop -` does the same. The
-confirmation reads the next line. A join file is not visible: its name is the argument, not its content.
+from stdin (one line), and `sudo magrathea up -name laptop -` does the same. The confirmation reads the next line. On
+a terminal, from release 0.31, they start the guided way (refer to above), which also asks for the text. A join file
+is not visible: its name is the argument, not its content.
 
 `-yes` confirms each network without a check, and `magrathea join` gives a warning for it. For automation, use
 `-fingerprint <hex>`: the join then confirms only the network with this fingerprint.

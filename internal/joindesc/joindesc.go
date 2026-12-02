@@ -118,6 +118,42 @@ func EncodeLink(host string, sd *signv1.SignedDescriptor) (string, error) {
 	return "https://" + host + linkPath + base64.RawURLEncoding.EncodeToString(b), nil
 }
 
+// Invitation returns the content of the QR code and of the link of an invitation (plan 40 §3.5, question 273). text is
+// the MGJ1 text of the descriptor; edge is the URL of the network at an edge (the public URL of the attachment, for
+// example https://join.example.org/n/prod; empty: no edge). With an edge: a descriptor with a token gives the join link
+// at the root of the edge (https://join.example.org/j#v1.…; the token stays in the fragment: the edge never sees it,
+// ADR-0019), a descriptor without a token the invitation link of the network (https://join.example.org/n/prod/j).
+// Without an edge: the MGJ1 text.
+func Invitation(text, edge string) (string, error) {
+	sd, err := Parse(text)
+	if err != nil {
+		return "", err
+	}
+	d, err := Peek(sd)
+	if err != nil {
+		return "", err
+	}
+	edge = strings.TrimRight(edge, "/")
+	if edge == "" {
+		return EncodeText(sd)
+	}
+	if !strings.HasPrefix(edge, "https://") {
+		return "", errors.New("joindesc: the URL of the edge is not https")
+	}
+	if sd.GetToken() == "" && d.GetToken() == "" {
+		return edge + "/j", nil
+	}
+	root := edge
+	if i := strings.LastIndex(edge, "/n/"); i > len("https://") {
+		root = edge[:i]
+	}
+	b, err := proto.Marshal(sd)
+	if err != nil {
+		return "", err
+	}
+	return root + linkPath + base64.RawURLEncoding.EncodeToString(b), nil
+}
+
 // Parse reads a descriptor from MGJ1 text (also the content of a join file) or from a join link. The result is
 // not verified.
 func Parse(s string) (*signv1.SignedDescriptor, error) {

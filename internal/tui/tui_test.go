@@ -96,6 +96,10 @@ func (f *fake) SetLocalDebug(_ context.Context, req *localv1.SetDebugRequest) (*
 // joinText is an MGJ1 text of a typical size (plans/13: about 400 bytes, 600 base45 characters).
 var joinText = "MGJ1:" + strings.Repeat("6BFOXN*TS0BI$ZD.", 38)[:600]
 
+func (f *fake) Invitation(context.Context) (string, error) {
+	return "https://join.acme.org/n/home/j", nil
+}
+
 func (f *fake) PrepareAddDevice(_ context.Context, valid time.Duration) (*apiv1.Effects, string, func(context.Context) (string, error), error) {
 	if err := f.auth("add device"); err != nil {
 		return nil, "", nil, err
@@ -309,7 +313,7 @@ func runCmd(cmd tea.Cmd) []tea.Msg {
 			}
 			return out
 		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg, editorDoneMsg, debugSetMsg, oidcBegunMsg,
-			tunnelClosedMsg:
+			tunnelClosedMsg, invitedMsg:
 			return []tea.Msg{msg}
 		}
 	case <-time.After(200 * time.Millisecond): // a timer (cursor blink)

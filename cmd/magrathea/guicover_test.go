@@ -43,6 +43,7 @@ var (
 		"idp show": "Advanced: Identity providers (the redirect URI)", "idp put": "Advanced: Add or change an identity provider",
 		"idp remove":     "Advanced: Identity providers, Remove",
 		"idp descriptor": "Advanced: Identity providers, Join descriptor",
+		"invite":         "People: Invitations",
 		"edge list":      "Advanced: The edge", "edge attach": "Advanced: The edge, Attach", "edge detach": "Advanced: The edge, Detach",
 		"access list": "Devices: Access requests", "access on": "Devices: Access requests, On",
 		"access off": "Devices: Access requests, Off", "access approve": "Devices: Access requests, Approve",

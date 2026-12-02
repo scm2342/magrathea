@@ -41,3 +41,8 @@ RuntimeDirectory=magrathea-agent
 RuntimeDirectoryMode=0755
 Restart=always
 RestartSec=5
+
+# Plan 40 (ADR-0065): the agent also runs before the join (the mode "not joined": the guided onboarding on its
+# socket for the members of magrathea-users); magrathea install enables it.
+[Install]
+WantedBy=multi-user.target

@@ -243,3 +243,18 @@ func TestRestrictedDevices(t *testing.T) {
 		t.Fatalf("promote: %v", e.f.lastOp())
 	}
 }
+
+// TestInvitationsPage (plan 40 step c): the invitation link of the edge and the join descriptor of each IdP, each with
+// a QR code and a text to copy.
+func TestInvitationsPage(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.idps = []*apiv1.Idp{{Name: "corp"}}
+	body := e.req("GET", "/invitations", nil, nil).Body.String()
+	for _, want := range []string{"Invitations", "https://join.acme.org/n/home/j", "Log in with corp", `<svg class="qr"`, "Not a secret"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page has no %q", want)
+		}
+	}
+}

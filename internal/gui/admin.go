@@ -30,6 +30,7 @@ var adminTabs = []tabLink{
 	{Name: "Routes", Path: "/routes", Group: "Network"}, {Name: "Exit nodes", Path: "/exits", Group: "Network"},
 	{Name: "Users", Path: "/users", Group: "People"}, {Name: "Groups", Path: "/groups", Group: "People"},
 	{Name: "Profiles and tokens", Path: "/profiles", Group: "People"},
+	{Name: "Invitations", Path: "/invitations", Group: "People"}, // release 0.31 (plan 40 §3.5)
 	{Name: "Changes", Path: "/changes", Group: "Security"}, {Name: "Certificates", Path: "/certificates", Group: "Security"},
 	{Name: "Audit", Path: "/audit", Group: "Security"},
 	{Name: "Settings", Path: "/settings", Group: "Advanced"}, {Name: "Advanced", Path: "/advanced", Group: "Advanced"},
@@ -41,6 +42,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /groups", s.listPage("groups", "Groups"))
 	mux.HandleFunc("GET /certificates", s.listPage("certificates", "Certificates"))
 	mux.HandleFunc("GET /audit", s.listPage("audit", "Audit"))
+	mux.HandleFunc("GET /invitations", s.invitationsPage)
 	mux.HandleFunc("POST /devices/{id}/{action}", s.deviceAction)
 	mux.HandleFunc("POST /users", s.userCreate)
 	mux.HandleFunc("POST /users/{id}/{action}", s.userAction)

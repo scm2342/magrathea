@@ -375,6 +375,9 @@ in
               # Only this capability: the stub resolver of the overlay DNS on the overlay addresses, port 53 (plans/21).
               serviceConfig.AmbientCapabilities = [ "CAP_NET_BIND_SERVICE" ];
               serviceConfig.CapabilityBoundingSet = [ "CAP_NET_BIND_SERVICE" ];
+              # Plan 40 (ADR-0065): the agent also runs before the join (the mode "not joined": the guided onboarding
+              # on its socket for the members of magrathea-users).
+              wantedBy = [ "multi-user.target" ];
             };
         systemd.paths.magrathea-agent = pathUnit "${cfg.agent.dataDir}/agent.json" "magrathea-agent.service";
         networking.firewall.trustedInterfaces = lib.mkIf cfg.agent.trustInterface [ cfg.agent.tunDev ];

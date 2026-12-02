@@ -24,6 +24,7 @@ import (
 	edgev1 "github.com/scm2342/magrathea/gen/magrathea/edge/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/manifest"
+	"github.com/scm2342/magrathea/internal/qrtext"
 	"github.com/scm2342/magrathea/internal/ratelimit"
 	"github.com/scm2342/magrathea/internal/sign"
 	"golang.org/x/crypto/acme"
@@ -554,7 +555,7 @@ func (e *Edge) PublicHandler() http.Handler {
 			path = rest
 		}
 		if path == "/j" {
-			landing(w, "")
+			landing(w, "", "") // the token is in the fragment: the edge does not know it, and shows no QR code
 			return
 		}
 		// SCIM 2.0 (release 0.23, plan 32 §13.1): all paths below the base, all methods, only with a known token.
@@ -585,7 +586,8 @@ func (e *Edge) PublicHandler() http.Handler {
 			case "discovery":
 				e.discovery(w, host, name)
 			case "landing":
-				landing(w, name)
+				// Plan 40 §3.5: the QR code of this page, for the phone (an invitation without a token).
+				landing(w, name, "https://"+host+hc.Prefix+"/n/"+name+"/j")
 			default:
 				e.relay(w, r, n, rt.kind)
 			}
@@ -719,17 +721,30 @@ var landingPage = template.Must(template.New("j").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Magrathea</title></head>
 <body style="font-family: sans-serif; max-width: 40em; margin: 2em auto; padding: 0 1em">
-<h1>Join a Magrathea network{{if .}}: {{.}}{{end}}</h1>
-<p>Open this link in the Magrathea app on this device, or copy the whole link (with the part after #) and use it with
-<code>magrathea join</code> on a computer.</p>
+<h1>Join a Magrathea network{{if .Network}}: {{.Network}}{{end}}</h1>
+{{if .QR}}<p>On a phone: scan this QR code with the Magrathea app (or the camera).</p>
+<div style="width: 16em; max-width: 100%">{{.QR}}</div>
+<p>On a computer: <code>magrathea join</code> (or <code>sudo magrathea up</code>), and give this address: <code>{{.URL}}</code></p>
+{{else}}<p>Open this link in the Magrathea app on this device, or copy the whole link (with the part after #) and use it with
+<code>magrathea join</code> on a computer.</p>{{end}}
 <p>Compare the network fingerprint with your administrator before you join.</p>
 </body></html>
 `))
 
-// landing is the static landing page of a join link (ADR-0019): the token stays in the fragment (no script).
-func landing(w http.ResponseWriter, network string) {
+// landing is the static landing page of a join link (ADR-0019): the token stays in the fragment (no script). With
+// self (an invitation without a token), the page shows the QR code of its own URL (plan 40 §3.5).
+func landing(w http.ResponseWriter, network, self string) {
+	data := struct {
+		Network, URL string
+		QR           template.HTML
+	}{Network: network, URL: self}
+	if self != "" {
+		if svg, err := qrtext.SVG(self); err == nil {
+			data.QR = template.HTML(svg) // #nosec: made from the modules, no input in the markup
+		}
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = landingPage.Execute(w, network)
+	_ = landingPage.Execute(w, data)
 }
 
 // ---- The listeners

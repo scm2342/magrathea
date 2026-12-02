@@ -3,6 +3,7 @@
 package qrtext
 
 import (
+	"fmt"
 	"strings"
 
 	"rsc.io/qr"
@@ -36,4 +37,27 @@ func Lines(text string) ([]string, error) {
 		out = append(out, b.String())
 	}
 	return out, nil
+}
+
+// SVG renders the text as a QR code in SVG: dark modules on light, with the quiet zone of 4 modules. The markup is
+// made here from the modules; the text is not in it (the web GUI and the landing page of the edge, plan 40 §3.5).
+func SVG(text string) (string, error) {
+	c, err := qr.Encode(text, qr.L)
+	if err != nil {
+		return "", err
+	}
+	const quiet = 4
+	n := c.Size + 2*quiet
+	var b strings.Builder
+	fmt.Fprintf(&b, `<svg class="qr" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" shape-rendering="crispEdges" role="img" aria-label="QR code">`, n, n)
+	fmt.Fprintf(&b, `<rect width="%d" height="%d" fill="#fff"/><path fill="#000" d="`, n, n)
+	for y := range c.Size {
+		for x := range c.Size {
+			if c.Black(x, y) {
+				fmt.Fprintf(&b, "M%d %dh1v1h-1z", x+quiet, y+quiet)
+			}
+		}
+	}
+	b.WriteString(`"/></svg>`)
+	return b.String(), nil
 }

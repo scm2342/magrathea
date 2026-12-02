@@ -1,0 +1,287 @@
+package tui
+
+// The guided onboarding in the TUI (plan 40 step b, ADR-0065): on a device that did not join, the TUI shows the
+// questions of the engine in the agent (the mode "not joined") and sends the answers. The TUI runs as the user: it
+// reads a join file of the user and sends its content (the agent never reads a file of the user).
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+)
+
+// OnboardBackend is the agent socket for the guided onboarding (admin.OnboardSocket).
+type OnboardBackend interface {
+	Start(ctx context.Context, req *localv1.StartOnboardRequest) (string, error)
+	Watch(ctx context.Context, session string, after uint64) (*localv1.WatchOnboardResponse, error)
+	Answer(ctx context.Context, session string, question uint64, answer string) error
+	Cancel(ctx context.Context, session string) error
+}
+
+// OnboardOptions configure the wizard.
+type OnboardOptions struct {
+	Name    string             // the default name of the device
+	Browser bool               // open the links of the IdP in the browser of the user
+	Open    func(string) error // opens a link (nil: none)
+	// ReadFile reads a join file of the user (nil: os.ReadFile with a limit of 64 KiB).
+	ReadFile func(string) ([]byte, error)
+}
+
+// RunOnboard runs the wizard until the device joined (the result) or the user stops it.
+func RunOnboard(ctx context.Context, b OnboardBackend, o OnboardOptions) (*localv1.WatchOnboardResponse, error) {
+	m := newOnboardModel(ctx, b, o)
+	if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx)).Run(); err != nil {
+		return nil, err
+	}
+	if m.result == nil {
+		return nil, errors.New("the join was stopped")
+	}
+	if m.result.GetError() != "" {
+		return m.result, errors.New(m.result.GetError())
+	}
+	return m.result, nil
+}
+
+type onboardModel struct {
+	ctx     context.Context
+	b       OnboardBackend
+	o       OnboardOptions
+	session string
+	seq     uint64
+	q       *localv1.OnboardQuestion
+	input   textinput.Model
+	choice  int
+	notices []*localv1.OnboardNotice
+	result  *localv1.WatchOnboardResponse
+	err     string
+	sent    uint64 // the question that was answered (wait for the next one)
+	w       int
+}
+
+type onboardStarted struct {
+	session string
+	err     error
+}
+type onboardWatched struct {
+	r   *localv1.WatchOnboardResponse
+	err error
+}
+type onboardAnswered struct{ err error }
+
+func newOnboardModel(ctx context.Context, b OnboardBackend, o OnboardOptions) *onboardModel {
+	in := textinput.New()
+	in.Prompt = "> "
+	in.CharLimit = 64 << 10
+	in.Focus()
+	if o.ReadFile == nil {
+		o.ReadFile = readJoinFile
+	}
+	return &onboardModel{ctx: ctx, b: b, o: o, input: in, w: 100}
+}
+
+func (m *onboardModel) Init() tea.Cmd {
+	b, ctx, o := m.b, m.ctx, m.o
+	return func() tea.Msg {
+		s, err := b.Start(ctx, &localv1.StartOnboardRequest{Name: o.Name, Browser: o.Browser})
+		return onboardStarted{s, err}
+	}
+}
+
+func (m *onboardModel) watch() tea.Cmd {
+	b, ctx, s, after := m.b, m.ctx, m.session, m.seq
+	return func() tea.Msg {
+		r, err := b.Watch(ctx, s, after)
+		return onboardWatched{r, err}
+	}
+}
+
+func (m *onboardModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.w = msg.Width
+	case onboardStarted:
+		if msg.err != nil {
+			m.err = msg.err.Error()
+			return m, tea.Quit
+		}
+		m.session = msg.session
+		return m, m.watch()
+	case onboardWatched:
+		if msg.err != nil {
+			if m.ctx.Err() != nil {
+				return m, tea.Quit
+			}
+			m.err = msg.err.Error()
+			return m, tea.Tick(time.Second, func(time.Time) tea.Msg { return onboardWatched{} })
+		}
+		if msg.r == nil { // after an error: watch again
+			return m, m.watch()
+		}
+		m.seq = msg.r.GetSeq()
+		m.err = ""
+		for _, n := range msg.r.GetNotices() {
+			m.notices = append(m.notices, n)
+			if n.GetUrl() != "" && n.GetCode() == "" && m.o.Browser && m.o.Open != nil {
+				_ = m.o.Open(n.GetUrl())
+			}
+		}
+		if msg.r.GetDone() {
+			m.result, m.q = msg.r, nil
+			return m, nil // the user reads the result and presses Enter
+		}
+		if q := msg.r.GetQuestion(); q != nil && q.GetId() != m.sent && (m.q == nil || q.GetId() != m.q.GetId()) {
+			m.q = q
+			m.input.SetValue("")
+			m.input.Placeholder = q.GetDefault()
+			m.choice = 0
+			for i, c := range q.GetChoices() {
+				if c.GetValue() == q.GetDefault() {
+					m.choice = i
+				}
+			}
+		}
+		return m, m.watch()
+	case onboardAnswered:
+		if msg.err != nil {
+			m.err = msg.err.Error()
+			m.sent = 0
+		}
+		return m, nil
+	case tea.KeyMsg:
+		return m.key(msg)
+	}
+	return m, nil
+}
+
+func (m *onboardModel) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch k.String() {
+	case "ctrl+c", "esc":
+		if m.session != "" && m.result == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			_ = m.b.Cancel(ctx, m.session)
+			cancel()
+		}
+		return m, tea.Quit
+	}
+	if m.result != nil {
+		if k.String() == "enter" || k.String() == "q" {
+			return m, tea.Quit
+		}
+		return m, nil
+	}
+	q := m.q
+	if q == nil || q.GetId() == m.sent {
+		return m, nil
+	}
+	if len(q.GetChoices()) > 0 {
+		switch k.String() {
+		case "up", "k", "left":
+			m.choice = (m.choice + len(q.GetChoices()) - 1) % len(q.GetChoices())
+		case "down", "j", "right", "tab":
+			m.choice = (m.choice + 1) % len(q.GetChoices())
+		case "enter":
+			return m, m.answer(q.GetChoices()[m.choice].GetValue())
+		}
+		return m, nil
+	}
+	if k.String() == "enter" {
+		a := strings.TrimSpace(m.input.Value())
+		if q.GetStep() == "input" && a != "" {
+			// A join file of the user: the TUI reads it (the agent can not read the files of the user).
+			if b, err := m.o.ReadFile(expandHome(a)); err == nil {
+				a = strings.TrimSpace(string(b))
+			} else if looksLikeFile(a) {
+				m.err = fmt.Sprintf("the join file: %v", err)
+				return m, nil
+			}
+		}
+		return m, m.answer(a)
+	}
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(k)
+	return m, cmd
+}
+
+func (m *onboardModel) answer(a string) tea.Cmd {
+	m.sent = m.q.GetId()
+	b, ctx, s, id := m.b, m.ctx, m.session, m.q.GetId()
+	return func() tea.Msg { return onboardAnswered{b.Answer(ctx, s, id, a)} }
+}
+
+func (m *onboardModel) View() string {
+	var out []string
+	out = append(out, stTitle.Render(" Join a network ")+"  "+stDim.Render("Esc cancels"), "")
+	for _, n := range m.notices {
+		line := n.GetText()
+		if n.GetUrl() != "" {
+			line += "\n  " + n.GetUrl()
+		}
+		if n.GetCode() != "" {
+			line += "\n  Code: " + stHeader.Render(n.GetCode())
+		}
+		out = append(out, line)
+	}
+	switch {
+	case m.result != nil && m.result.GetError() != "":
+		out = append(out, "", stErr.Render("The join stopped: "+m.result.GetError()), "", stDim.Render("Enter: close"))
+	case m.result != nil:
+		out = append(out, "", stOK.Render("Done."), stDim.Render("Enter: continue"))
+	case m.q != nil && m.q.GetId() != m.sent:
+		out = append(out, "")
+		for _, d := range m.q.GetDetail() {
+			out = append(out, d)
+		}
+		out = append(out, stHeader.Render(m.q.GetText()))
+		if cs := m.q.GetChoices(); len(cs) > 0 {
+			for i, c := range cs {
+				mark := "  "
+				if i == m.choice {
+					mark = "▸ "
+				}
+				out = append(out, mark+c.GetLabel())
+			}
+			out = append(out, stDim.Render("↑/↓ select, Enter confirms"))
+		} else {
+			out = append(out, m.input.View())
+		}
+	default:
+		out = append(out, "", stDim.Render("…"))
+	}
+	if m.err != "" {
+		out = append(out, "", stErr.Render(m.err))
+	}
+	return strings.Join(out, "\n")
+}
+
+// readJoinFile reads a join file of at most 64 KiB.
+func readJoinFile(name string) ([]byte, error) {
+	st, err := os.Stat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() || st.Size() > 64<<10 {
+		return nil, errors.New("not a join file")
+	}
+	return os.ReadFile(name)
+}
+
+func looksLikeFile(s string) bool {
+	return strings.HasPrefix(s, "/") || strings.HasPrefix(s, "./") || strings.HasPrefix(s, "~") ||
+		strings.HasSuffix(s, ".mgjoin")
+}
+
+func expandHome(s string) string {
+	if strings.HasPrefix(s, "~/") {
+		if h, err := os.UserHomeDir(); err == nil {
+			return h + s[1:]
+		}
+	}
+	return s
+}

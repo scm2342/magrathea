@@ -219,6 +219,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.stepUpDone(msg)
 	case editorDoneMsg:
 		return m.editorDone(msg)
+	case invitedMsg:
+		if msg.err != nil {
+			m.errLine = "invitation: " + msg.err.Error()
+			return m, nil
+		}
+		m.showAdded(result{joinText: msg.text})
+		m.add.invite = true
+		return m, nil
 	case tea.KeyMsg:
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
@@ -338,6 +346,8 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.active == tabDevice {
 			return m, m.closeTunnel("", true)
 		}
+	case "i": // plan 40 §3.5: the invitation without a token
+		return m, m.invite()
 	case "a":
 		if m.active == tabDevice {
 			return m, m.addDevice()
@@ -707,6 +717,7 @@ var helpLines = []string{
 	"  Users: d disable, e enable, R remove (the login is free again)",
 	"  Changes: a approve, x reject a proposal",
 	"  This device: a add device (a token for one new device of yours, as a QR code)",
+	"  i                       the invitation without a token (the link of the edge or of the IdP, as a QR code)",
 	"  This device: D debug mode on (4 hours, all scopes) or off: a debugger reads the state and the logs",
 	"  This device: t close the tunnel to a peer, T all tunnels (not to the server nodes); the next packet builds it again",
 	"  Policy: e edit in $VISUAL or $EDITOR (default vi), then the review",

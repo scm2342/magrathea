@@ -1,8 +1,8 @@
 # Release 0.22 (plan 32 §12, step e): the edge with the NixOS module and the TLS mode acme (Pebble as the ACME CA).
 # The owner turns on the access requests and attaches the network to the edge (with the pin of its TLS key); the
-# credential node publishes the bundle. A phone joins with the discovery by domain and an access request
-# (`magrathea join -request corp.test`); the owner compares the verification code and approves it for a new user;
-# then the join of the phone ends with an active device.
+# credential node publishes the bundle. A phone joins with the discovery by domain and an access request (the guided
+# onboarding of plan 40: `magrathea join` without an argument in a terminal); the owner compares the verification code
+# and approves it for a new user; then the join of the phone ends with an active device.
 { magratheaModule, magrathea }:
 let
   # The TLS certificate of the ACME API of Pebble (the host pebble), from a test CA.
@@ -195,15 +195,29 @@ in
             phone.wait_until_succeeds("curl -sf --cacert /tmp/root.pem https://corp.test/.well-known/magrathea "
                                       "| grep -q request", timeout=120)
             show("discovery", phone.succeed("curl -sf --cacert /tmp/root.pem https://corp.test/.well-known/magrathea"))
+            # Plan 40 step c: the invitation without a token (the link of the edge) and the QR code of the landing page.
+            invite = owner.succeed(as_user("alice", "magrathea admin invite -qr"))
+            show("invite", invite)
+            assert "https://corp.test/n/home/j" in invite and "█" in invite, invite
+            page = phone.succeed("curl -sf --cacert /tmp/root.pem https://corp.test/n/home/j")
+            assert '<svg class="qr"' in page and "https://corp.test/n/home/j" in page and "<script" not in page, page
 
         with subtest("the phone asks for access through the domain; the owner approves"):
+            # Plan 40 (step a): the guided onboarding of `magrathea join` without an argument in a terminal (script
+            # gives the terminal): the domain, the name, the claimed name and e-mail address, the confirmation. The
+            # network offers only access requests: no question of the method.
+            answers = "corp.test\\nphone\\nDana Smith\\ndana@example.com\\ny\\n"
+            # The answers come through a FIFO that stays open (the writer in the background: the shell does not wait for it).
+            phone.succeed("mkfifo /tmp/answers")
             phone.succeed("SSL_CERT_FILE=/tmp/bundle.pem setsid sh -c " + shlex.quote(
-                "magrathea join -yes -name phone -request -claim-name 'Dana Smith' -claim-email dana@example.com corp.test"
-                " > /tmp/join.jlog 2>&1; echo $? > /tmp/join.rc") + " < /dev/null > /dev/null 2>&1 &")
-            phone.wait_until_succeeds("grep -q 'Verification code' /tmp/join.jlog", timeout=60)
+                f"(printf '{answers}'; sleep 600) > /tmp/answers & "
+                "script -qfec 'magrathea join' /tmp/join.jlog < /tmp/answers > /dev/null 2>&1; echo $? > /tmp/join.rc")
+                + " < /dev/null > /dev/null 2>&1 &")
+            phone.wait_until_succeeds("grep -q 'Code:' /tmp/join.jlog", timeout=60)
             jlog = phone.succeed("cat /tmp/join.jlog")
             show("join", jlog)
-            found = re.search(r"Verification code: (\S+)", jlog)
+            assert "Verified:     no" in jlog and "Domain:       corp.test" in jlog, jlog
+            found = re.search(r"Code: (\S+)", jlog)
             assert found is not None, jlog
             code = found.group(1)
             requests = owner.succeed(as_user("alice", "magrathea admin access list"))
@@ -214,7 +228,7 @@ in
             jlog = phone.succeed("cat /tmp/join.jlog")
             show("join", jlog)
             assert phone.succeed("cat /tmp/join.rc").strip() == "0", jlog
-            assert re.search(r"Enrolled as phone .* State: active", jlog), jlog
+            assert "The device phone joined the network." in jlog, jlog
             devices = owner.succeed(as_user("alice", "magrathea admin device list"))
             show("devices", devices)
             assert re.search(r"phone\s+active", devices), devices

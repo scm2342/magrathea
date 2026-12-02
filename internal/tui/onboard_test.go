@@ -1,0 +1,114 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+)
+
+// fakeOnboard records the answers.
+type fakeOnboard struct{ answers []string }
+
+func (f *fakeOnboard) Start(context.Context, *localv1.StartOnboardRequest) (string, error) {
+	return "s1", nil
+}
+func (f *fakeOnboard) Watch(context.Context, string, uint64) (*localv1.WatchOnboardResponse, error) {
+	return nil, errors.New("not used")
+}
+func (f *fakeOnboard) Answer(_ context.Context, _ string, _ uint64, a string) error {
+	f.answers = append(f.answers, a)
+	return nil
+}
+func (f *fakeOnboard) Cancel(context.Context, string) error { return nil }
+
+// run executes the command of an update (the answers go to the fake backend).
+func obRun(t *testing.T, m *onboardModel, cmd tea.Cmd) {
+	t.Helper()
+	if cmd == nil {
+		return
+	}
+	if msg := cmd(); msg != nil {
+		if _, ok := msg.(onboardAnswered); ok {
+			m.Update(msg)
+		}
+	}
+}
+
+func obKeys(t *testing.T, m *onboardModel, s string) {
+	t.Helper()
+	for _, r := range s {
+		_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		obRun(t, m, cmd)
+	}
+}
+
+func obEnter(t *testing.T, m *onboardModel) {
+	t.Helper()
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	obRun(t, m, cmd)
+}
+
+// TestOnboardWizard (plan 40 step b): the questions of the agent, a join file of the user (the TUI reads it), a choice
+// with the arrow keys, the confirmation with the fingerprint, the notice with the code, the result.
+func TestOnboardWizard(t *testing.T) {
+	f := &fakeOnboard{}
+	m := newOnboardModel(context.Background(), f, OnboardOptions{ReadFile: func(name string) ([]byte, error) {
+		if name == "/home/u/x.mgjoin" {
+			return []byte("MGJ1:FILE\n"), nil
+		}
+		return nil, errors.New("no file")
+	}})
+	m.Update(onboardStarted{session: "s1"})
+	ask := func(q *localv1.OnboardQuestion, seq uint64) {
+		m.Update(onboardWatched{r: &localv1.WatchOnboardResponse{Seq: seq, Question: q}})
+	}
+	ask(&localv1.OnboardQuestion{Id: 1, Step: "input", Text: "What did you get?"}, 1)
+	obKeys(t, m, "/home/u/nofile.mgjoin")
+	obEnter(t, m)
+	if len(f.answers) != 0 || !strings.Contains(m.View(), "the join file") {
+		t.Fatalf("an unreadable file: %v\n%s", f.answers, m.View())
+	}
+	m.input.SetValue("")
+	obKeys(t, m, "/home/u/x.mgjoin")
+	obEnter(t, m)
+	ask(&localv1.OnboardQuestion{Id: 2, Step: "method", Text: "How?", Default: "oidc",
+		Choices: []*localv1.OnboardChoice{{Value: "oidc", Label: "Log in"}, {Value: "request", Label: "Ask"}}}, 2)
+	m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	obEnter(t, m)
+	ask(&localv1.OnboardQuestion{Id: 3, Step: "confirm", Text: "Join this network?", Detail: []string{"Fingerprint:  abcd"},
+		Default: "no", Choices: []*localv1.OnboardChoice{{Value: "yes", Label: "Join"}, {Value: "no", Label: "Cancel"}}}, 3)
+	if v := m.View(); !strings.Contains(v, "Fingerprint:  abcd") || !strings.Contains(v, "▸ Cancel") {
+		t.Errorf("the confirmation (the default is Cancel):\n%s", v)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	obEnter(t, m)
+	if want := []string{"MGJ1:FILE", "request", "yes"}; strings.Join(f.answers, "|") != strings.Join(want, "|") {
+		t.Errorf("the answers: %v, want %v", f.answers, want)
+	}
+	m.Update(onboardWatched{r: &localv1.WatchOnboardResponse{Seq: 5, Notices: []*localv1.OnboardNotice{{Seq: 4,
+		Text: "Tell the code.", Code: "1234"}}, Done: true, State: "requested"}})
+	if v := m.View(); !strings.Contains(v, "Code: ") || !strings.Contains(v, "1234") || !strings.Contains(v, "Done.") {
+		t.Errorf("the result:\n%s", v)
+	}
+}
+
+// TestInvitationKey (plan 40 §3.5): the key i shows the invitation without a token with its QR code; not a secret.
+func TestInvitationKey(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{UserId: "usr_carol", Login: "carol", HasCredentials: true},
+		password: "a long password", code: "123456"}
+	m := start(t, f)
+	keys(t, m, "i")
+	wantScreen(t, m, "The invitations need a login.")
+	keys(t, m, "a")
+	keys(t, m, f.password, "enter", f.code, "enter")
+	run(t, m, tea.WindowSizeMsg{Width: 120, Height: 60})
+	keys(t, m, "i")
+	wantScreen(t, m, "Invitation", "not a secret", "https://join.acme.org/n/home/j", "█")
+	keys(t, m, "esc")
+	dontWantScreen(t, m, "not a secret")
+}

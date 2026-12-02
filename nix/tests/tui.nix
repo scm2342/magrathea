@@ -35,7 +35,10 @@ in
       services.magrathea.server.enable = true;
     };
     laptop = frontend "alice";
-    desktop = frontend "bob";
+    desktop = {
+      imports = [ (frontend "bob") ];
+      users.users.eve.isNormalUser = true; # plan 40: not in magrathea-users: no right to join
+    };
     phone = {
       imports = [ magratheaModule ];
       services.magrathea.package = magrathea;
@@ -147,13 +150,32 @@ in
             tui_login(laptop, "alice", "Log in as alice")
             wait_screen(laptop, "alice", "alice (owner)", "session", "nothing waits", "8 Changes")
 
-        with subtest("Bob (no role) joins; his TUI shows only This device"):
+        with subtest("Bob (no role) joins in the TUI (plan 40: the guided onboarding); his TUI shows only This device"):
             # Bob is a user without a role: a medium change (the login of Alice is new: step-up valid).
             alice("admin user create -login bob -name Bob")
             alice("admin token create -user bob -out /tmp/bob.mgjoin")
             copy_join(laptop.succeed("cat /tmp/bob.mgjoin"), desktop, "/tmp/bob.mgjoin")
-            desktop.succeed("magrathea-join -yes -name desktop /tmp/bob.mgjoin")
+            desktop.succeed("chown bob /tmp/bob.mgjoin && chmod 0600 /tmp/bob.mgjoin")
+            # The agent runs before the join (the mode "not joined"); Eve is not in magrathea-users: no access.
             desktop.wait_for_file("/run/magrathea-agent/agent.sock")
+            out = desktop.fail(as_user("eve", "magrathea status 2>&1"))
+            show("eve", out)
+            assert "permission denied" in out, out
+            tui_start(desktop, "bob", 100, 50)
+            wait_screen(desktop, "bob", "Join a network", "Scan the QR code, or enter the invitation")
+            type_text(desktop, "bob", "/tmp/bob.mgjoin")
+            keys(desktop, "bob", "Enter")
+            wait_screen(desktop, "bob", "The name of this device")
+            type_text(desktop, "bob", "desktop")
+            keys(desktop, "bob", "Enter")
+            wait_screen(desktop, "bob", "Join this network?", "Fingerprint:", "from your invitation", "▸ Cancel")
+            keys(desktop, "bob", "Up")
+            keys(desktop, "bob", "Enter")
+            wait_screen(desktop, "bob", "joined the network", "Done.")
+            keys(desktop, "bob", "Enter")
+            # After the join the TUI continues with the joined agent; the test starts it again after the credentials.
+            wait_screen(desktop, "bob", "1 This device")
+            desktop.succeed(as_user("bob", "tmux kill-session -t tui"))
             credentials(desktop, "bob")
             tui_start(desktop, "bob", 100, 50)
             out = wait_screen(desktop, "bob", "bob (no role)", "1 This device", "desktop (dev_", "network home",

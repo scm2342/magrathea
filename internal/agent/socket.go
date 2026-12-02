@@ -65,6 +65,12 @@ func cmpOr(a, b string) string {
 // ServeSocket serves the agent socket (plans/13, ADR-0027) at path until ctx ends. The socket has mode 0660 and the
 // group group (only its members can use it). The agent learns the calling user from the kernel (SO_PEERCRED).
 func (a *Agent) ServeSocket(ctx context.Context, path, group string) error {
+	_, h := localv1connect.NewLocalAgentServiceHandler(&localService{a})
+	return a.serveHandler(ctx, path, group, h)
+}
+
+// serveHandler serves h on the socket at path (mode 0660, the group group) with the caller of each connection.
+func (a *Agent) serveHandler(ctx context.Context, path, group string, h http.Handler) error {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -88,7 +94,6 @@ func (a *Agent) ServeSocket(ctx context.Context, path, group string) error {
 			return fmt.Errorf("agent: socket group %s: %w", group, err)
 		}
 	}
-	_, h := localv1connect.NewLocalAgentServiceHandler(&localService{a})
 	srv := &http.Server{
 		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -107,7 +112,12 @@ func (a *Agent) ServeSocket(ctx context.Context, path, group string) error {
 	}
 	go func() {
 		<-ctx.Done()
-		srv.Close()
+		// The answers in progress first (for example the result of the guided onboarding), at most 2 s.
+		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if srv.Shutdown(sctx) != nil {
+			srv.Close()
+		}
 	}()
 	a.log.Info("agent socket", "path", path, "group", group)
 	if err := srv.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {

@@ -80,8 +80,12 @@ sudo usermod -a -G magrathea-users alice
 ```
 
 - `install`: the same, but with the units of a device (`magrathea-agent` and `magrathea-nebula`) and the command
-  `magrathea-join`. The units start when the device joined (refer to [Join a device](user/join.md)).
+  `magrathea-join`. From release 0.31, the agent also runs before the join, in the mode "not joined": its socket
+  offers only the guided onboarding (refer to [Join a device](user/join.md#the-guided-way-release-031)); Nebula
+  starts when the device joined.
 - `usermod …`: the group `magrathea-users` lets `alice` use `login`, `admin` and `change` through the agent socket.
+  From release 0.31, a member can also **join this host to a network** in the TUI (the guided onboarding, without
+  root): give the group only to users who may do this.
   Log out and in again. The changes of the settings of the host (`magrathea settings set`, `magrathea exit use`)
   need root (`sudo`) or the group `magrathea-settings` (`sudo usermod -a -G magrathea-settings alice`): the DNS and
   the routes are of the whole host.

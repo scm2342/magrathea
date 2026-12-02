@@ -9,6 +9,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"net/netip"
+	"os"
 	"runtime"
 	"slices"
 	"strconv"
@@ -35,12 +36,19 @@ const clockWarning = 30 * time.Second
 
 // Run runs the control loop (plans/18) until ctx ends.
 func (a *Agent) Run(ctx context.Context) error {
+	served := false
 	if a.state == nil {
-		if err := a.Load(); err != nil {
+		// Plan 40 (ADR-0065): a device that did not join: the mode "not joined" until the join (the socket stays).
+		if _, err := os.Stat(a.path("agent.json")); errors.Is(err, os.ErrNotExist) && a.opt.SocketPath != "" {
+			if err := a.awaitJoin(ctx); err != nil || ctx.Err() != nil {
+				return err
+			}
+			served = true
+		} else if err := a.Load(); err != nil {
 			return err
 		}
 	}
-	if a.opt.SocketPath != "" {
+	if a.opt.SocketPath != "" && !served {
 		go func() {
 			if err := a.ServeSocket(ctx, a.opt.SocketPath, a.opt.SocketGroup); err != nil {
 				a.log.Error("agent socket", "error", err)

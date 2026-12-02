@@ -405,6 +405,8 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   `internal/onboard`, the wizard of `magrathea join` and `magrathea up` without an argument, the agent mode "not
   joined" with the service `Onboard`, the TUI wizard, and the QR codes (CLI `-qr`, `magrathea admin invite`, the
   landing page of the edge, the page "Invitations").
+- Done (2026-12-02): S-35, S-37, the build hygiene, the fuzz targets, ADR-0063 (the guard and the agent rule), plan 40
+  steps a to c.
 
 ## Release 0.32 – The guided onboarding on Android, in the web GUI and in the tray (before Phase 8)
 - Plan 40 steps d and e, ADR-0065, questions 270 to 276: on Android the domain, OIDC (web through the edge, loopback,

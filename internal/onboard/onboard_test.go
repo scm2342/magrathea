@@ -1,0 +1,237 @@
+package onboard
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/joindesc"
+	"google.golang.org/protobuf/proto"
+)
+
+var fp = []byte{0xab, 0xcd, 0xef, 0x01, 0x23}
+
+// descText is the MGJ1 text of a descriptor (not signed: the engine only peeks; Env.Enroll verifies).
+func descText(t *testing.T, token, idp string) string {
+	t.Helper()
+	body, err := proto.Marshal(&signv1.Descriptor{Version: 1, NetworkName: "home", NetworkFingerprint: fp,
+		Endpoints: []string{"https://n1.example.org:4242"}, OidcDisplay: idp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := joindesc.EncodeText(&signv1.SignedDescriptor{Body: &signv1.Signed{Body: body}, Token: token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// script is a UI with the answers for each step, in order; it records the questions and the notices.
+type script struct {
+	answers   map[Step][]string
+	questions []Question
+	notices   []Notice
+}
+
+func (s *script) Ask(_ context.Context, q Question) (string, error) {
+	s.questions = append(s.questions, q)
+	a := s.answers[q.Step]
+	if len(a) == 0 {
+		return "", fmt.Errorf("no answer for %s (%q)", q.Step, q.Text)
+	}
+	s.answers[q.Step] = a[1:]
+	return a[0], nil
+}
+
+func (s *script) Tell(n Notice) { s.notices = append(s.notices, n) }
+
+func (s *script) asked(step Step) *Question {
+	for i := range s.questions {
+		if s.questions[i].Step == step {
+			return &s.questions[i]
+		}
+	}
+	return nil
+}
+
+// fakeEnv is an Env with the given networks of a domain; Enroll confirms, calls the callbacks of the method, and
+// records the enrollment.
+func fakeEnv(nets map[string][]Network, files map[string]string) (Env, *[]Enrollment) {
+	var got []Enrollment
+	return Env{
+		ReadFile: func(name string) ([]byte, error) {
+			if f, ok := files[name]; ok {
+				return []byte(f), nil
+			}
+			return nil, errors.New("no file")
+		},
+		Discover: func(_ context.Context, arg string) ([]Network, error) {
+			if n, ok := nets[arg]; ok {
+				return n, nil
+			}
+			return nil, fmt.Errorf("no domain %s", arg)
+		},
+		Enroll: func(_ context.Context, e Enrollment, cb Callbacks) (Result, error) {
+			got = append(got, e)
+			if !cb.Confirm(Confirm{NetworkName: "home", Fingerprint: fp, Idp: map[bool]string{true: "Corp"}[e.Method == MethodOidc],
+				Request: e.Method == MethodRequest}) {
+				return Result{}, errors.New("not confirmed")
+			}
+			switch {
+			case e.Method == MethodRequest:
+				cb.RequestCode("4711", "req_1", time.Now().Add(time.Hour))
+				return Result{DeviceID: "dev_1", State: "requested", VerificationCode: "4711"}, nil
+			case e.Device:
+				cb.DeviceCode("ABCD", "https://idp/device", "")
+			case e.Method == MethodOidc:
+				cb.Open("https://idp/auth")
+			}
+			return Result{DeviceID: "dev_1", State: "active"}, nil
+		},
+	}, &got
+}
+
+// TestToken: an MGJ1 text with a token: no question of the method; the confirmation with the fingerprint, "from your
+// invitation"; the enrollment with the token.
+func TestToken(t *testing.T) {
+	env, got := fakeEnv(nil, nil)
+	ui := &script{answers: map[Step][]string{StepInput: {descText(t, "tok", "")}, StepName: {""}, StepConfirm: {"yes"}}}
+	r, err := Run(context.Background(), ui, env, Options{Name: "laptop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Name != "laptop" || len(*got) != 1 || (*got)[0].Method != MethodToken || (*got)[0].Name != "laptop" {
+		t.Errorf("the enrollment: %+v %+v", r, *got)
+	}
+	if ui.asked(StepMethod) != nil {
+		t.Error("a question of the method for a token")
+	}
+	c := ui.asked(StepConfirm)
+	if c == nil || !slices.ContainsFunc(c.Detail, func(l string) bool { return strings.Contains(l, "abcd ef01 23") }) ||
+		!slices.ContainsFunc(c.Detail, func(l string) bool { return strings.Contains(l, "from your invitation") }) {
+		t.Errorf("the confirmation: %+v", c)
+	}
+	if last := ui.notices[len(ui.notices)-1]; last.Step != StepResult || !strings.Contains(last.Text, "joined") {
+		t.Errorf("the result: %+v", last)
+	}
+}
+
+// TestDomainRequest: a domain with two networks that offer OIDC and requests: the choice of the network and of the
+// method; the access request with the claimed name; the confirmation says "not verified".
+func TestDomainRequest(t *testing.T) {
+	nets := []Network{{Network: "prod", Display: "Production", Descriptor: descText(t, "", "Corp"), Methods: []string{"oidc", "request"}},
+		{Network: "lab", Descriptor: descText(t, "", ""), Methods: []string{"request"}}}
+	env, got := fakeEnv(map[string][]Network{"example.org": nets}, nil)
+	ui := &script{answers: map[Step][]string{StepInput: {"example.org"}, StepNetwork: {"prod"}, StepMethod: {"request"},
+		StepName: {"Bad Name!", "phone"}, StepClaimName: {"Alice"}, StepClaimEmail: {""}, StepConfirm: {"yes"}}}
+	r, err := Run(context.Background(), ui, env, Options{Name: "laptop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := (*got)[0]
+	if e.Method != MethodRequest || e.ClaimName != "Alice" || e.Name != "phone" || r.VerificationCode != "4711" {
+		t.Errorf("the request: %+v %+v", e, r)
+	}
+	if q := ui.asked(StepMethod); q == nil || q.Choices[0].Value != "oidc" || !strings.Contains(q.Choices[0].Label, "Corp") {
+		t.Errorf("the login first: %+v", q)
+	}
+	if c := ui.asked(StepConfirm); !slices.ContainsFunc(c.Detail, func(l string) bool { return strings.Contains(l, "Verified:     no") }) {
+		t.Errorf("a domain is not verified: %v", c.Detail)
+	}
+	if !slices.ContainsFunc(ui.notices, func(n Notice) bool { return n.Step == StepWait && n.Code == "4711" }) {
+		t.Error("no verification code of the request")
+	}
+}
+
+// TestOidcFlows (plan 40 §3.3): the browser of the device; else through the edge; else the device grant.
+func TestOidcFlows(t *testing.T) {
+	for _, c := range []struct {
+		browser    bool
+		edge       string
+		web, devic bool
+	}{{true, "https://edge.example.org", false, false}, {false, "https://edge.example.org", true, false}, {false, "", false, true}} {
+		nets := []Network{{Network: "prod", Descriptor: descText(t, "", "Corp"), Methods: []string{"oidc"}, Edge: c.edge}}
+		env, got := fakeEnv(map[string][]Network{"example.org/prod": nets}, nil)
+		ui := &script{answers: map[Step][]string{StepName: {"pc"}, StepConfirm: {"yes"}}}
+		if _, err := Run(context.Background(), ui, env, Options{Input: "example.org/prod", Browser: c.browser}); err != nil {
+			t.Fatal(err)
+		}
+		if e := (*got)[0]; e.Method != MethodOidc || e.Web != c.web || e.Device != c.devic {
+			t.Errorf("browser %v, edge %q: %+v", c.browser, c.edge, e)
+		}
+	}
+}
+
+// TestInviteLinkAndFile: the invitation link without a token asks the domain with the network; a join file is read.
+func TestInviteLinkAndFile(t *testing.T) {
+	nets := []Network{{Network: "corp", Descriptor: descText(t, "", ""), Methods: []string{"request"}}}
+	env, got := fakeEnv(map[string][]Network{"edge.example.org/corp": nets}, map[string]string{"/tmp/x.mgjoin": descText(t, "t", "")})
+	ui := &script{answers: map[Step][]string{StepName: {"pc", "pc"}, StepClaimName: {""}, StepClaimEmail: {""}, StepConfirm: {"yes", "yes"}}}
+	if _, err := Run(context.Background(), ui, env, Options{Input: "https://edge.example.org/n/corp/j"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(context.Background(), ui, env, Options{Input: "/tmp/x.mgjoin"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(*got) != 2 || (*got)[0].Method != MethodRequest || (*got)[1].Method != MethodToken {
+		t.Errorf("the enrollments: %+v", *got)
+	}
+}
+
+// TestRetryCancelFingerprint: a wrong input asks again; a "no" at the confirmation cancels; an expected fingerprint
+// that does not match stops.
+func TestRetryCancelFingerprint(t *testing.T) {
+	env, got := fakeEnv(nil, nil)
+	ui := &script{answers: map[Step][]string{StepInput: {"what?", descText(t, "tok", "")}, StepName: {"pc"}, StepConfirm: {"no"}}}
+	if _, err := Run(context.Background(), ui, env, Options{}); !errors.Is(err, ErrCancelled) {
+		t.Errorf("no at the confirmation: %v", err)
+	}
+	if !slices.ContainsFunc(ui.notices, func(n Notice) bool { return strings.Contains(n.Text, "not a valid invitation") }) {
+		t.Error("no notice of the wrong input")
+	}
+	ui = &script{answers: map[Step][]string{StepName: {"pc"}}}
+	if _, err := Run(context.Background(), ui, env, Options{Input: descText(t, "tok", ""), Fingerprint: []byte{1}}); err == nil ||
+		!strings.Contains(err.Error(), "not the expected") {
+		t.Errorf("a wrong fingerprint: %v", err)
+	}
+	if ui.asked(StepConfirm) != nil {
+		t.Error("asked for the confirmation of a wrong fingerprint")
+	}
+	// A file that the join can not read: the error of the file (the join runs as another user).
+	if _, err := Run(context.Background(), &script{}, env, Options{Input: "/home/alice/x.mgjoin"}); err == nil ||
+		!strings.Contains(err.Error(), "the join file /home/alice/x.mgjoin") {
+		t.Errorf("an unreadable file: %v", err)
+	}
+	// A wrong input of the command line: no second try.
+	if _, err := Run(context.Background(), &script{}, env, Options{Input: "what?"}); err == nil {
+		t.Error("a wrong input of the command line accepted")
+	}
+	_ = got
+}
+
+// TestNoMethod: a descriptor without a token and without an IdP, not from a domain: no way to join.
+func TestNoMethod(t *testing.T) {
+	env, _ := fakeEnv(nil, nil)
+	if _, err := Run(context.Background(), &script{}, env, Options{Input: descText(t, "", "")}); err == nil ||
+		!strings.Contains(err.Error(), "no way to join") {
+		t.Errorf("no method: %v", err)
+	}
+}
+
+func TestClassify(t *testing.T) {
+	file := func(s string) bool { return s == "/tmp/a.mgjoin" }
+	for in, want := range map[string]Kind{
+		"MGJ1:ABC": KindText, "https://join.example.org/j#v1.abc": KindLink, "https://edge.example.org/n/corp/j": KindInvite,
+		"example.org": KindDomain, "Example.org/prod": KindDomain, "/tmp/a.mgjoin": KindFile, "https://x.org/other": KindUnknown,
+		"no domain": KindUnknown, "": KindUnknown,
+	} {
+		if got := Classify(in, file); got != want {
+			t.Errorf("%q: %v, want %v", in, got, want)
+		}
+	}
+}

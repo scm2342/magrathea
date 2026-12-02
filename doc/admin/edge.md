@@ -195,7 +195,7 @@ magrathea admin edge detach https://join.acme.org/n/prod
 |------|---------|
 | `/.well-known/magrathea` | the discovery document of the host: the listed networks, each with its descriptor without a token and its manifest chain (signed by the network) |
 | `/n/<network>/.well-known/magrathea` | the entry of one network (also a network that is not listed) |
-| `/j`, `/n/<network>/j` | the static landing page of a join link (no script; the token stays in the fragment) |
+| `/j`, `/n/<network>/j` | the static landing page of a join link (no script; the token stays in the fragment); `/n/<network>/j` also shows the QR code of its own address (release 0.31: the invitation without a token, an inline SVG) |
 | `/.well-known/assetlinks.json` | Digital Asset Links of the Android app (from release 0.23; `[]` before) |
 | `/n/<network>/oidc/callback`, `…/oidc/backchannel-logout` | held until a server node of the network answers (the relay); HTTP 503 without an answer in 30 s |
 | `/n/<network>/scim/v2/…` | SCIM 2.0 (release 0.23): relayed only with a bearer token whose SHA-256 is in the bundle; else HTTP 401 at the edge ([SCIM](users.md#scim-release-023)). From release 0.23.1, the relay request has only the SHA-256 of the token |

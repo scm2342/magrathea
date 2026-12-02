@@ -18,7 +18,10 @@ arguments of its command. Shell completion: refer to [Installation](installation
 magrathea tui
 ```
 
-`magrathea tui` is a terminal frontend; it needs a terminal. It operates in a terminal with 80 columns: then the
+`magrathea tui` is a terminal frontend; it needs a terminal. On a host that did not join yet (release 0.31), it starts
+with the guided onboarding: the questions of [Join a device](user/join.md#the-guided-way-release-031), answered in
+the TUI (a join file of your user is read by the TUI); then it continues with the joined device. The key `i` shows the invitation without a token of the network (release 0.31,
+[Invitations](admin/devices.md#invitations-without-a-token-release-031)). It operates in a terminal with 80 columns: then the
 inactive tabs show only their numbers, and the tables cut the last columns. Without colors (for example with
 `NO_COLOR`), each risk class and each state also has a text and a sign.
 

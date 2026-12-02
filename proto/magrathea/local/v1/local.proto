@@ -37,6 +37,13 @@ service LocalAgentService {
   // with the device key), and its status with the queries of the debuggers.
   rpc SetDebug(SetDebugRequest) returns (SetDebugResponse);
   rpc GetDebug(GetDebugRequest) returns (GetDebugResponse);
+  // The guided onboarding (plan 40, ADR-0065): only while the device did not join (the agent in the mode "not joined").
+  // The members of the group of the socket can start a join; only the user who started it can watch, answer or
+  // cancel it. One join at a time.
+  rpc StartOnboard(StartOnboardRequest) returns (StartOnboardResponse);
+  rpc WatchOnboard(WatchOnboardRequest) returns (WatchOnboardResponse);
+  rpc AnswerOnboard(AnswerOnboardRequest) returns (AnswerOnboardResponse);
+  rpc CancelOnboard(CancelOnboardRequest) returns (CancelOnboardResponse);
 }
 
 message SetDebugRequest {
@@ -195,6 +202,8 @@ message GetStatusResponse {
   // Release 0.29 (plan 37): a configuration failed the dead-man check and was rolled back; the agent waits for another
   // one.
   bool config_failed = 18;
+  // Plan 40 (ADR-0065): the device did not join yet; the agent offers only the guided onboarding.
+  bool not_joined = 19;
 }
 
 message WatchStatusRequest {
@@ -266,3 +275,71 @@ message SignRequest {
 message SignResponse {
   magrathea.sign.v1.Signed signed = 1;
 }
+
+message StartOnboardRequest {
+  // The invitation (MGJ1 text, join link, the content of a join file) or the domain; empty: the engine asks for it.
+  // The agent never reads a file of the user: the frontend reads a join file and gives its content.
+  string input = 1;
+  string name = 2; // the default name of the device; empty: the host name
+  bytes fingerprint = 3; // the expected fingerprint; empty: none
+  bool browser = 4; // the frontend opens the links of the IdP in a browser of the user (OIDC loopback)
+}
+
+message StartOnboardResponse {
+  string session = 1;
+}
+
+message OnboardChoice {
+  string value = 1;
+  string label = 2;
+}
+
+// OnboardQuestion is the open question of the engine (internal/onboard).
+message OnboardQuestion {
+  uint64 id = 1; // the answer names it
+  string step = 2;
+  string text = 3;
+  repeated OnboardChoice choices = 4;
+  string default = 5;
+  repeated string detail = 6;
+  bool optional = 7;
+}
+
+message OnboardNotice {
+  uint64 seq = 1;
+  string step = 2;
+  string text = 3;
+  string url = 4; // a link of the IdP: the frontend opens it with the browser of the user
+  string code = 5;
+}
+
+message WatchOnboardRequest {
+  string session = 1;
+  uint64 after = 2; // the answer waits (at most 30 s) until a change after this sequence number
+}
+
+message WatchOnboardResponse {
+  uint64 seq = 1;
+  OnboardQuestion question = 2; // none: no open question
+  repeated OnboardNotice notices = 3; // the notices after `after`
+  bool done = 4;
+  string error = 5; // done with an error (also a cancel)
+  string device_id = 6;
+  string name = 7;
+  string state = 8;
+  string verification_code = 9;
+}
+
+message AnswerOnboardRequest {
+  string session = 1;
+  uint64 question = 2;
+  string answer = 3;
+}
+
+message AnswerOnboardResponse {}
+
+message CancelOnboardRequest {
+  string session = 1;
+}
+
+message CancelOnboardResponse {}

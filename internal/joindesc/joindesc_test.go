@@ -245,3 +245,31 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+// TestInvitation (plan 40 §3.5): a token with an edge gives the join link at the root of the edge (the descriptor in
+// the fragment, Parse reads it again), without a token the invitation link of the network, without an edge the MGJ1
+// text.
+func TestInvitation(t *testing.T) {
+	body, _ := proto.Marshal(&signv1.Descriptor{Version: 1, NetworkName: "home"})
+	withToken, _ := EncodeText(&signv1.SignedDescriptor{Body: &signv1.Signed{Body: body}, Token: "secret"})
+	noToken, _ := EncodeText(&signv1.SignedDescriptor{Body: &signv1.Signed{Body: body}})
+	link, err := Invitation(withToken, "https://join.example.org/n/home/")
+	if err != nil || !strings.HasPrefix(link, "https://join.example.org/j#v1.") {
+		t.Fatalf("the join link: %q %v", link, err)
+	}
+	if sd, err := Parse(link); err != nil || sd.GetToken() != "secret" {
+		t.Errorf("the join link does not parse: %v %v", sd, err)
+	}
+	if s, err := Invitation(withToken, "https://example.org/magrathea/n/home"); err != nil || !strings.HasPrefix(s, "https://example.org/magrathea/j#v1.") {
+		t.Errorf("the join link of an edge with a prefix: %q %v", s, err)
+	}
+	if s, err := Invitation(noToken, "https://example.org/magrathea/n/home"); err != nil || s != "https://example.org/magrathea/n/home/j" {
+		t.Errorf("the invitation link: %q %v", s, err)
+	}
+	if s, err := Invitation(withToken, ""); err != nil || !strings.HasPrefix(s, TextPrefix) {
+		t.Errorf("without an edge: %q %v", s, err)
+	}
+	if _, err := Invitation(noToken, "http://edge.example.org/n/home"); err == nil {
+		t.Error("an edge without https accepted")
+	}
+}

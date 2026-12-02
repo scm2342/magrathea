@@ -150,6 +150,9 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		for _, u := range units {
 			enable = append(enable, u+".path")
 		}
+		if !*server {
+			enable = append(enable, "magrathea-agent.service") // plan 40: the agent before the join (the mode "not joined")
+		}
 		if err := run("systemctl", enable...); err != nil {
 			return fail(err)
 		}

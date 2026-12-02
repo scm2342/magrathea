@@ -32,7 +32,23 @@ magrathea admin token create -user alice -out phone.mgjoin                   # a
   it), `approval` (the device is `pending` until you approve it).
 - `-uses N` (default 1), `-valid 24h`: the number of devices and the lifetime of the token.
 - `-out` writes the join file; the command also prints the `MGJ1:` text. The TUI and the GUI show a QR code
-  ("add device").
+  ("add device"). `-qr` (release 0.31) shows it in the terminal too, also with `magrathea admin token show -qr <ID>`:
+  when the network has an edge, the QR code has the join link `https://<edge>/j#v1.…` (the camera of a phone opens
+  it; the token stays in the part after `#`, which the edge never sees), else the `MGJ1:` text. The QR code of a token
+  is a secret: do not share your screen.
+
+## Invitations without a token (release 0.31)
+
+```sh
+magrathea admin invite -qr                 # the invitation link of the edge: https://join.acme.org/n/prod/j
+magrathea admin invite -qr -idp corp       # the join descriptor of the IdP corp (the link with an edge, else MGJ1)
+```
+
+An invitation without a token is not a secret: the device joins through the login at the IdP or an access request,
+as the network offers them, and the identity rules or an approver decide. The landing page of the edge
+(`https://<edge>/n/<network>/j`) shows the QR code of its own address, so a user who opens it on a computer can scan
+it with the phone. The web GUI has the page "Invitations" (People) with the link, the QR code and the text to copy;
+in the TUI, the key `i` shows it.
 - A token for a device of another user, and a profile token with the mode `auto` and more than one use, have the
   risk class high.
 - `-ip4 <address>` (from release 0.15): a fixed overlay address for the device, for example the address that a host
@@ -55,6 +71,15 @@ magrathea admin token create -user alice -out phone.mgjoin                   # a
 
 The new device joins with the token (refer to [Join a device](../user/join.md)). The output shows a
 **verification code**. In quarantine, the device can reach only the API of the server nodes.
+
+## Who can join a host (release 0.31)
+
+On a host with the systemd or NixOS installation, the agent runs before the join (the mode "not joined"). The members
+of the group `magrathea-users` of the host can then join it to a network through the agent socket, without root (the
+guided onboarding in `magrathea tui`, [Join a device](../user/join.md#the-guided-way-release-031); ADR-0065). With
+`magrathea up` (no installation), the `sudo` of the user is the right to join. The network still decides: the join
+needs an invitation, an account at the IdP, or an approved access request. Give the group only to users who may join
+the host; remove a user from the group to take this right away.
 
 ## Approve a device
 

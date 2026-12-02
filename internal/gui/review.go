@@ -13,7 +13,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/admin"
-	"rsc.io/qr"
+	"github.com/scm2342/magrathea/internal/qrtext"
 )
 
 // addDeviceValid is the validity of an "add device" token (plans/20).
@@ -300,26 +300,10 @@ func (s *Server) joinFile(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(done.joinText + "\n"))
 }
 
-// qrSVG renders the text as a QR code in SVG (dark modules on light, with the quiet zone of 4 modules).
+// qrSVG renders the text as a QR code in SVG (qrtext.SVG).
 func qrSVG(text string) (template.HTML, error) {
-	c, err := qr.Encode(text, qr.L)
-	if err != nil {
-		return "", err
-	}
-	const quiet = 4
-	n := c.Size + 2*quiet
-	var b strings.Builder
-	fmt.Fprintf(&b, `<svg class="qr" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" shape-rendering="crispEdges" role="img" aria-label="QR code">`, n, n)
-	fmt.Fprintf(&b, `<rect width="%d" height="%d" fill="#fff"/><path fill="#000" d="`, n, n)
-	for y := range c.Size {
-		for x := range c.Size {
-			if c.Black(x, y) {
-				fmt.Fprintf(&b, "M%d %dh1v1h-1z", x+quiet, y+quiet)
-			}
-		}
-	}
-	b.WriteString(`"/></svg>`)
-	return template.HTML(b.String()), nil // #nosec: made here from the modules, no input in the markup
+	svg, err := qrtext.SVG(text)
+	return template.HTML(svg), err // #nosec: made from the modules, no input in the markup
 }
 
 // resultFileDownload serves a file of a result (GET /review/{id}/file/{name}).

@@ -90,6 +90,14 @@ frontend:
 - The tray: when the agent is "not joined", the menu has "Join a network…"; it opens the page of the web GUI.
 - The web GUI: a page "Join a network" (the same steps) that operates without a joined agent.
 - The declarative join (`magrathea-agent-join.service`, the NixOS option `joinFile`) stays as it is.
+- Technical defaults (decided by the agent, 2026-12-02, step b): the agent unit starts at boot (also without
+  `agent.json`); the socket stays the same for the whole life of the process. After a join (the onboarding, or another
+  join such as the declarative join), the agent loads the state and switches the handler of the socket to the service
+  of the joined device, without a restart; a call that comes before the switch waits for it (at most 10 s), so a
+  client never sees "not joined" after a join. The onboarding calls always go to the onboarding service (the frontend
+  gets the result of its join); `StartOnboard` after the join is refused. The agent never reads a file of the user:
+  the frontend reads a join file and sends its content. One join at a time; only the user who started it (the uid of
+  the socket peer) can watch, answer or cancel it.
 
 **Without the installation (`magrathea up`):** there is no group `magrathea-users`. `up` runs as root through `sudo`,
 and the agent runs as the user who called `sudo` (`SUDO_USER`), with its socket in `~/.local/state/magrathea/run`
@@ -167,11 +175,15 @@ the VM test `getting-started`.
 
 | Step | Release | Content | Tests |
 |------|---------|---------|-------|
-| a | 0.31 | `internal/onboard`: the engine, the kinds of input, the selection of the method; the CLI wizard (`magrathea join` and `magrathea up` without an argument) | unit tests of the engine; the VM tests `edge`, `oidc` and `getting-started` with the wizard |
+| a | 0.31 | `internal/onboard`: the engine, the kinds of input, the selection of the method; the CLI wizard (`magrathea join` and `magrathea up` without an argument) | unit tests of the engine and of the terminal; the VM test `edge` with the wizard (the domain, the access request, the confirmation "not verified"); the OIDC flows that the wizard selects are the flows of the VM test `oidc` (the unit tests check the selection); `getting-started` keeps the flags (the tutorial for scripts) |
 | b | 0.31 | the agent mode "not joined", the service `Onboard` of the agent socket, the TUI wizard; the case of `up` (§3.2) | VM test `tui` (a host that did not join); a test of the right to join (a user outside `magrathea-users` is refused) |
 | c | 0.31 | QR codes: CLI `-qr`, `magrathea admin invite`, the landing page of the edge with a QR code, the page "Invitations" in the TUI and the GUI | unit tests (decode the QR code again); VM test `edge` |
 | d | 0.32 | Android: resolve, discovery, the access request, OIDC (web, loopback, device grant), the guided screens, the scanner of all QR contents; `assetlinks.json` in the bundle only (question 274) | the emulator test (`android-emulator`) with a mock IdP; a phone test with a real IdP (a row in plan 14) |
 | e | 0.32 | the web GUI wizard and the entries of the tray ("Join a network…", "Add a device…") | VM tests `gui` and `tray` |
+
+Done (2026-12-02): steps a to c (release 0.31). The VM tests `edge` (the wizard with the domain and an access
+request; `admin invite`; the QR code of the landing page), `tui` (the TUI wizard; a user outside `magrathea-users` is
+refused) and `cluster` (the agent before the join on all devices) pass.
 
 A feature gate (plan 23) is necessary only when the server nodes get a new API: the service `Onboard` is local, and
 the server API of OIDC and of the access requests exists. If a step needs a new server API, it gets the gate

@@ -99,6 +99,12 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		in := bufio.NewReader(stdin)
 		text := fs.Arg(0)
+		// Plan 40 (ADR-0065): without an argument on a terminal, and without a flag of a method, the guided
+		// onboarding; a script gives the text on stdin, or the flags.
+		if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) && fs.NArg() == 0 && *joinFD <= 2 && !*yes &&
+			*idp == "" && !*device && !*web && !*request {
+			return guidedJoin(in, stdout, stderr, *dir, *socket, *group, *tun, *dns, *name, *fingerprint, *noBrowser)
+		}
 		if *joinFD <= 2 && fs.NArg() == 0 {
 			// S-19 (release 0.26): the join text from stdin, not as an argument that other users of the host see in
 			// the list of the processes. The first line; the confirmation reads the next line.
@@ -272,9 +278,10 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		agent.Version = Version
 		reg := telemetry.NewRegistry()
-		a := agent.New(agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaGroup: *group, TunDev: *tun, Log: log,
+		opts := agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaGroup: *group, TunDev: *tun, Log: log,
 			SocketPath: *agentSocket, SocketGroup: *socketGroup, SettingsGroup: *settingsGroup, Registry: reg, DeadMan: *deadMan, NoDNS: !*dns,
-			ListenPort: *listenPort})
+			ListenPort: *listenPort}
+		a := agent.New(opts)
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		if *metrics != "" {

@@ -19,11 +19,12 @@ const addDeviceValid = 24 * time.Hour
 
 // added is the screen with the join text of a new token: the QR code and the MGJ1 text.
 type added struct {
-	text string
-	mode string
-	qr   []string
-	file string // the join file, after w
-	err  string
+	text   string
+	mode   string
+	invite bool // an invitation without a token (key i, plan 40 §3.5): not a secret
+	qr     []string
+	file   string // the join file, after w
+	err    string
 }
 
 // qrLines renders the text as a QR code (internal/qrtext).
@@ -59,6 +60,26 @@ func (m *model) addDevice() tea.Cmd {
 			text, err := create(ctx)
 			return result{joinText: text, mode: mode}, err
 		}}
+	}
+}
+
+type invitedMsg struct {
+	text string
+	err  error
+}
+
+// invite shows the invitation without a token (key i): the link of the edge or the join descriptor of an IdP.
+func (m *model) invite() tea.Cmd {
+	if !m.loggedIn() {
+		m.notice = "The invitations need a login."
+		return nil
+	}
+	b, ctx, timeout := m.b, m.ctx, m.o.Timeout
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		text, err := b.Invitation(ctx)
+		return invitedMsg{text, err}
 	}
 }
 
@@ -100,7 +121,11 @@ func (m *model) updateAdded(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m *model) addedView() string {
 	a := m.add
 	var out []string
-	out = append(out, stTitle.Render("Add a device")+stDim.Render(" · scan the code with the new device, or use the text"))
+	if a.invite {
+		out = append(out, stTitle.Render("Invitation")+stDim.Render(" · without a token: the login at the IdP or an access request; not a secret"))
+	} else {
+		out = append(out, stTitle.Render("Add a device")+stDim.Render(" · scan the code with the new device, or use the text"))
+	}
 	if a.qr != nil && len(a.qr)+7 <= m.h && lipgloss.Width(a.qr[0]) <= m.w {
 		out = append(out, a.qr...)
 	} else if a.qr != nil {
@@ -109,6 +134,8 @@ func (m *model) addedView() string {
 	}
 	out = append(out, "On the new device: sudo magrathea up '<text>', or magrathea-join with the join file (w).")
 	switch {
+	case a.invite:
+		out = append(out, "The device of a user joins with it through the login at the IdP or an access request.")
 	case a.mode == "approval":
 		out = append(out, stWarn.Render("The new device waits until an admin approves it."))
 	default:

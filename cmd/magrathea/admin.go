@@ -38,6 +38,11 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   token create -replace <device> [-mode …] [-valid 24h] [-out <file>]
                                       a device that replaces <device> (name or ID): its name, owner, groups and
                                       address; an active <device> is revoked in the same change set (high)
+                                      -qr (release 0.31): also the invitation as a QR code: the join link when
+                                      the network has an edge, else the MGJ1 text (a secret)
+  invite [-qr] [-idp <name> [-valid 8760h]]
+                                      the invitation without a token (release 0.31): the invitation link of the
+                                      edge, or the join descriptor of the IdP; not a secret
   node list                           the server nodes, their role, Raft membership and groups
   node groups <node> [<group> …]      the groups of a server node (the complete list; plan 26)
   node strict-outbound <node> on|off  outbound rules of the node only to the hosts that accept it (plan 26)
@@ -85,7 +90,7 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       the voter management, max_replica_staleness, the OTLP export (high)
   node recommendation [-root-key <file> | -root-detached] apply
                                       promote the non-voter of the recommendation (critical)
-  token show <token ID>               the join text of a token that an MCP session of this user proposed
+  token show [-qr] <token ID>         the join text of a token that an MCP session of this user proposed
   profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b] [-strict-outbound]
               [-key-rotation 8760h] [-debug-permitted]
                                       -debug-permitted: an admin can turn on the debug session of its devices
@@ -303,6 +308,7 @@ func adminLeaves() []adminLeaf {
 	return []adminLeaf{
 		{path: "token create", setup: noVerb(tokenCreate), values: map[string][]string{"mode": {"auto", "auto-restricted", "holding", "approval"}}},
 		{path: "token show", setup: adminTokenShow},
+		{path: "invite", setup: adminInvite},
 		{path: "profile put", setup: noVerb(profilePut), values: map[string][]string{"mode": {"auto", "auto-restricted", "holding", "approval"}}},
 		{path: "group create", setup: adminGroupCreate},
 		{path: "group list", setup: adminGroupList},
@@ -1067,6 +1073,7 @@ func adminBackupRecipients(noun, verb string) func(fs *flag.FlagSet, st *clientC
 // adminTokenShow is admin token show.
 func adminTokenShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		qr := fs.Bool("qr", false, "also show the invitation as a QR code")
 		return func() error {
 			ctx := st.ctx
 			c := st.c
@@ -1081,6 +1088,16 @@ func adminTokenShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 				return err
 			}
 			fmt.Fprintln(stdout, text)
+			if *qr {
+				content, err := joindesc.Invitation(text, edgeURL(ctx, c))
+				if err != nil {
+					return err
+				}
+				if content != text {
+					fmt.Fprintln(stdout, content)
+				}
+				return showInvitation(stdout, content, true, true)
+			}
 			return nil
 		}
 	}
@@ -1562,6 +1579,7 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	out := fs.String("out", "", "write the join file (MGJ1 text) to this `file`")
 	ip4 := fs.String("ip4", "", "a fixed overlay `address` for the device (the token must be single-use)")
 	replace := fs.String("replace", "", "the `device` (name or ID) that the new device replaces")
+	qr := fs.Bool("qr", false, "also show the invitation as a QR code (plan 40: the join link with an edge, else MGJ1)")
 	return func() error {
 		ctx := st.ctx
 		c := st.c
@@ -1637,6 +1655,16 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 			fmt.Fprintf(stdout, "Join file: %s\n", *out)
 		}
 		fmt.Fprintln(stdout, text)
+		if *qr {
+			content, err := joindesc.Invitation(text, edgeURL(ctx, c))
+			if err != nil {
+				return err
+			}
+			if content != text {
+				fmt.Fprintln(stdout, content)
+			}
+			return showInvitation(stdout, content, true, true)
+		}
 		return nil
 	}
 }

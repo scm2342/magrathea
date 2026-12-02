@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -32,6 +34,22 @@ func (b tuiBackend) Prepare(ctx context.Context, ops ...*raftv1.Operation) (*api
 	return p.Effects, p, nil
 }
 
+// Invitation is the invitation without a token (plan 40 §3.5): the invitation link of the edge, else the join
+// descriptor of the first IdP.
+func (b tuiBackend) Invitation(ctx context.Context) (string, error) {
+	if edge := edgeURL(ctx, b.Client); edge != "" {
+		return strings.TrimRight(edge, "/") + "/j", nil
+	}
+	idps, err := b.Client.ListIdps(ctx)
+	if err != nil {
+		return "", err
+	}
+	if len(idps) == 0 {
+		return "", errors.New("the network has no edge and no IdP: invite with a token (a)")
+	}
+	return b.Client.IdpDescriptor(ctx, idps[0].GetName(), 365*24*time.Hour)
+}
+
 func (b tuiBackend) PrepareAddDevice(ctx context.Context, valid time.Duration) (*apiv1.Effects, string, func(context.Context) (string, error), error) {
 	nd, err := b.Client.PrepareAddDevice(ctx, valid)
 	if err != nil {
@@ -54,13 +72,36 @@ func tuiMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintln(stderr, "magrathea tui: needs a terminal; use the CLI in scripts (magrathea admin -h)")
 			return 1
 		}
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+		defer stop()
+		// Plan 40 (ADR-0065): a device that did not join: the guided onboarding first, through the agent socket.
+		{
+			ob := admin.DialOnboard(frontendSocket(*socket))
+			sctx, scancel := context.WithTimeout(ctx, 5*time.Second)
+			nj, err := ob.NotJoined(sctx)
+			scancel()
+			if err == nil && nj {
+				browser := os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""
+				r, err := tui.RunOnboard(ctx, ob, tui.OnboardOptions{Browser: browser, Open: openBrowser})
+				if err != nil {
+					fmt.Fprintf(stderr, "magrathea tui: the join: %v\n", err)
+					return 1
+				}
+				fmt.Fprintf(x.stdout, "Joined as %s (state %s). The agent starts...\n", r.GetName(), r.GetState())
+				// The agent of the joined device starts again (systemd): wait for it.
+				for i := 0; i < 60; i++ {
+					if nj, err := ob.NotJoined(ctx); err == nil && !nj {
+						break
+					}
+					time.Sleep(time.Second)
+				}
+			}
+		}
 		c, err := openClient(*dir, *socket)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea tui: %v\n", err)
 			return 1
 		}
-		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
-		defer stop()
 		err = tui.Run(ctx, tuiBackend{c}, tui.Options{Interval: *interval, OnLogin: func() error { return saveSession(c) }})
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea tui: %v\n", err)

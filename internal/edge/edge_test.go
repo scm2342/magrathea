@@ -179,6 +179,15 @@ func TestBundleAndDiscovery(t *testing.T) {
 		strings.Contains(w.Body.String(), "<script") {
 		t.Errorf("landing: %d", w.Code)
 	}
+	// Plan 40 §3.5: the landing page of the network shows the QR code of its own URL (an inline SVG, no script); the
+	// page /j of a join link (the token in the fragment) shows none.
+	if b := f.get("/n/prod/j").Body.String(); !strings.Contains(b, "<svg class=\"qr\"") ||
+		!strings.Contains(b, "https://join.acme.org/n/prod/j") {
+		t.Errorf("landing without the QR code of its URL:\n%s", b)
+	}
+	if b := f.get("/j").Body.String(); strings.Contains(b, "<svg") {
+		t.Errorf("a QR code on the page of a join link:\n%s", b)
+	}
 	r := httptest.NewRequest(http.MethodGet, "/.well-known/magrathea", nil)
 	r.Host = "other.example.com"
 	w = httptest.NewRecorder()

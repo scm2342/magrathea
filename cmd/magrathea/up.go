@@ -25,6 +25,7 @@ import (
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/scm2342/magrathea/internal/resolved"
 	"github.com/scm2342/magrathea/internal/zone"
+	"golang.org/x/term"
 )
 
 // capNetAdmin is CAP_NET_ADMIN (linux/capability.h).
@@ -264,7 +265,24 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 				return fail(fmt.Errorf("join: %w", err))
 			}
 		} else if enrolled != nil {
-			return fail(errors.New("this device is not enrolled yet: sudo magrathea up <join file | MGJ1 text>"))
+			// Plan 40 (ADR-0065): without a state, on a terminal, the guided onboarding of the join of the user (the
+			// right to join is the sudo of this user); else the usage.
+			f, ok := stdin.(*os.File)
+			if !ok || !term.IsTerminal(int(f.Fd())) {
+				return fail(errors.New("this device is not enrolled yet: sudo magrathea up <join file | MGJ1 text | domain>"))
+			}
+			jargs := []string{"join", "-dir", p.dir, "-nebula-socket", p.nebulaSock, "-tun-dev", *tun}
+			if *name != "" {
+				jargs = append(jargs, "-name", *name)
+			}
+			if *noBrowser {
+				jargs = append(jargs, "-no-browser")
+			}
+			j := asUser(jargs...)
+			j.Stdin, j.Stdout, j.Stderr = stdin, stdout, stderr
+			if err := j.Run(); err != nil {
+				return fail(fmt.Errorf("join: %w", err))
+			}
 		}
 		if err := d.writePid(p.rel(p.upPid), os.Getpid()); err != nil {
 			return fail(err)

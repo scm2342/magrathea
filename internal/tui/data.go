@@ -52,6 +52,9 @@ type Backend interface {
 	// PrepareAddDevice prepares a single-use token for the own user (question 85): the review, the approval mode,
 	// and the function that creates the token and returns its join text.
 	PrepareAddDevice(ctx context.Context, valid time.Duration) (*apiv1.Effects, string, func(context.Context) (string, error), error)
+	// Invitation returns the invitation without a token (plan 40 §3.5): the invitation link of the edge, or the join
+	// descriptor of the first IdP.
+	Invitation(ctx context.Context) (string, error)
 	// JoinTexts returns the join texts of the tokens of the change set whose values are on this device (an MCP
 	// proposal of this user, plans/22).
 	JoinTexts(ctx context.Context, d *admin.Decoded) map[string]string

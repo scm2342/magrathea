@@ -1,0 +1,16 @@
+{{define "main"}}
+{{template "flash" .}}
+<h1>Invitations</h1>
+<p class="dim">The invitations without a token (release 0.31): a new device scans the QR code with the Magrathea app,
+or its user gives the text to <code>magrathea join</code>. A token for one device (a secret) is on the page "Profiles
+and tokens" ("Add a device").</p>
+{{range .Page}}<section class="panel">
+<h2>{{.Title}}</h2>
+<div class="qrbox">{{.QR}}</div>
+<p><input type="text" readonly value="{{.Text}}" class="wide" aria-label="{{.Title}}"></p>
+<p class="dim">{{.Note}}</p>
+</section>
+{{else}}<p>The network has no edge and no IdP: invite a device with a token ("Add a device"), or attach an edge
+(<a href="{{base}}/advanced">Advanced</a>) or add an IdP.</p>
+{{end}}
+{{end}}
