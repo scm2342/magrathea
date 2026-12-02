@@ -138,3 +138,16 @@ func TestSettingSince(t *testing.T) {
 	n.enableAll()
 	mustApply(t, n.apply(n.changeSet(n.owner, set, nil)))
 }
+
+// TestIdleMaximum (S-33, SR-2026-12-02): after the gate check/fixes-0.30 a limit value longer than IdleMaximum is
+// refused (it overflowed time.Duration and wrapped to a short limit or to off).
+func TestIdleMaximum(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetIdleLimit{SubjectId: n.owner.user, IdleMs: 18446744773710,
+		ConfirmMs: -1}), nil)), "longer than the maximum")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNetworkIdle{IdleUserMs: 18446744773710}), nil)),
+		"longer than the maximum")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetIdleLimit{SubjectId: n.owner.user,
+		IdleMs: statemodel.IdleMaximum.Milliseconds(), ConfirmMs: -1}), nil)))
+}

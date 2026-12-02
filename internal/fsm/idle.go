@@ -23,13 +23,16 @@ import (
 // featureIdle is the feature of the limits: the gate of operation 74 starts them (networks.idle_start_ms).
 var featureIdle = featureOp(74)
 
-// idleValue checks a value of a limit: -1 inherit (only under the network), 0 off, else at least the minimum.
-func idleValue(what string, ms int64, inherit bool) error {
+// idleValue checks a value of a limit: -1 inherit (only under the network), 0 off, else at least the minimum; with max
+// (the gate check/fixes-0.30, S-33) at most IdleMaximum (a longer value overflows time.Duration).
+func idleValue(what string, ms int64, inherit, capped bool) error {
 	switch {
 	case ms == -1 && inherit, ms == 0:
 		return nil
 	case ms < 0:
 		return reject("%s: %d ms (-1 inherit, 0 off, or a duration)", what, ms)
+	case capped && ms > statemodel.IdleMaximum.Milliseconds():
+		return reject("%s: %d ms is longer than the maximum of %s (0: off)", what, ms, statemodel.Days(statemodel.IdleMaximum))
 	case time.Duration(ms)*time.Millisecond < statemodel.IdleMinimum:
 		return reject("%s: %s is shorter than the minimum of %s", what, time.Duration(ms)*time.Millisecond,
 			statemodel.Days(statemodel.IdleMinimum))
@@ -60,8 +63,12 @@ func (c *changeSet) setNetworkIdle(ctx context.Context, o *raftv1.SetNetworkIdle
 	}{{"the idle limit of the user devices", o.GetIdleUserMs()}, {"the idle limit of the service devices",
 		o.GetIdleServiceMs()}, {"the confirmation limit of the user devices", o.GetConfirmUserMs()},
 		{"the confirmation limit of the service devices", o.GetConfirmServiceMs()}}
+	capped, err := fixes030(ctx, c.apply)
+	if err != nil {
+		return err
+	}
 	for _, v := range vals {
-		if err := idleValue("SetNetworkIdle: "+v.what, v.ms, false); err != nil {
+		if err := idleValue("SetNetworkIdle: "+v.what, v.ms, false, capped); err != nil {
 			return err
 		}
 	}
@@ -109,11 +116,15 @@ func (c *changeSet) setIdleLimit(ctx context.Context, o *raftv1.SetIdleLimit) er
 	if err := c.require(rolesAdmin, "SetIdleLimit"); err != nil {
 		return err
 	}
+	capped, err := fixes030(ctx, c.apply)
+	if err != nil {
+		return err
+	}
 	for _, v := range []struct {
 		what string
 		ms   int64
 	}{{"the idle limit", o.GetIdleMs()}, {"the confirmation limit", o.GetConfirmMs()}} {
-		if err := idleValue("SetIdleLimit: "+v.what, v.ms, true); err != nil {
+		if err := idleValue("SetIdleLimit: "+v.what, v.ms, true, capped); err != nil {
 			return err
 		}
 	}
@@ -124,7 +135,6 @@ func (c *changeSet) setIdleLimit(ctx context.Context, o *raftv1.SetIdleLimit) er
 	var table, name string
 	// The values of the layer above (the effective values for a device).
 	var parentIdle, parentConfirm int64
-	var err error
 	switch {
 	case strings.HasPrefix(id, "usr_"):
 		table = "users"

@@ -572,8 +572,10 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
 
 ### Release 0.30 (question 260)
 
-- [ ] S-25 (medium, P-AUTHZ; A-02): the end of an OIDC lapse sets `state_since_ms`, and the idle computation counts it
+- [x] S-25 (medium, P-AUTHZ; A-02): the end of an OIDC lapse sets `state_since_ms`, and the idle computation counts it
   as a confirmation: a login on another device confirms a lost device. Fix: the end of a lapse does not count.
+  Done (0.30, gate `check/fixes-0.30`): the approval writes `confirmed_ms`; the idle computation does not read
+  `state_since_ms` after the gate; at the gate the approvals of before move into `confirmed_ms` (not for lapsed devices).
 - [x] S-26 (medium, P-I; B-02): after a refused renewal (idle, confirmation, update) the agent stops reading the
   configuration, the manifests and the blocklist. Fix: `Step` continues with the long-poll after a refusal.
   Done (0.30): `Step` runs `configStep` after a refusal (FailedPrecondition) and returns the refusal after it.
@@ -592,8 +594,9 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
   Done (0.30): the logouts share the open places with the callbacks; SCIM keeps the reserved quarter. The pre-filter of logout tokens and the limit of JWKS fetches: not done (the backlog).
 - [ ] S-32 (medium, P-OPS; D-02): the Helm chart selects the image tag of its `appVersion` 0.22.0. Fix: the chart
   version follows `VERSION`, with a test.
-- [ ] S-33 (low, P-I; A-03): a limit value that overflows `time.Duration` wraps (to a short limit or to off). Fix:
+- [x] S-33 (low, P-I; A-03): a limit value that overflows `time.Duration` wraps (to a short limit or to off). Fix:
   a maximum (10 years; default by the agent) behind the gate `check/fixes-0.30`.
+  Done (0.30, the same gate): `idleValue` refuses a value above `statemodel.IdleMaximum` (10 years).
 - [x] S-34 (low, P-DOC; B-04): the client setting `punchy off` has no effect: the node always sends punch and respond.
   Fix: `Complete` sets them to false.
   Done (0.30): `Complete` sets `punch` and `respond` of the configuration of the node to false. The context of ADR-0060 ("Magrathea did not set hole punching") is not exact: the change of 0.28 was the delay 0 s.
