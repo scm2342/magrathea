@@ -200,6 +200,9 @@ magrathea admin device confirm-idle web1                         # an idle servi
   the idle limit of the same layer. A longer value than the layer above, or `off` under a duration, is high (the
   network default: critical), with a warning in the review; a shorter value is low (the network default: medium).
 - The limits start when all server nodes have release 0.28 (the gate): no device is idle at the update.
+- From release 0.30 (when all server nodes have it; S-25 and S-33 of plan 30): a value is at most 10 years (`off`
+  is the value for no limit); the approval of a device counts as a confirmation, but the end of a lapse or of a
+  suspension of its owner does not (before: a login on another device restarted the limits of a lost device).
 - `device list` marks `idle: …`, `confirmation due: …` and a confirmation that is due in 14 days; `-state waiting`
   includes the idle devices. The device itself shows a warning 14 days before its confirmation is due
   (`magrathea status`, the TUI, the web GUI, the Android app). The web GUI has the defaults on the page "Advanced"

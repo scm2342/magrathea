@@ -16,6 +16,8 @@ import (
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
 // The feature gate (plans/23, question 97). A feature is a command version ("cmd/<type>/<version>"), an
@@ -70,7 +72,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureTokenProof, featurePasskeyApproval,
 	featureRiskGroups, featureAuditChain, featureVoteKey, featureTokenAddress,
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
-	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251}
+	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030}
 
 const (
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
@@ -154,6 +156,21 @@ func fixes0251(ctx context.Context, a *apply) (bool, error) {
 	return gateOpen(ctx, a, featureFixes0251)
 }
 
+// featureFixes030: the checks of the security round SR-2026-12-02 (release 0.30): the approval of a device is a
+// confirmation, the end of a lapse is none (S-25), and a maximum of a limit value (S-33).
+const featureFixes030 = statemodel.FeatureFixes030
+
+// fixes030 reports whether the checks of release 0.30 apply.
+func fixes030(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx, a, featureFixes030) }
+
+// enabledFixes030 runs once when the gate of release 0.30 switches on: the approvals of before (in state_since_ms of
+// the devices that are not lapsed) become confirmations, because the idle computation stops to read state_since_ms.
+func enabledFixes030(ctx context.Context, a *apply) error {
+	_, err := a.tx.ExecContext(ctx, `UPDATE devices SET confirmed_ms = max(confirmed_ms, state_since_ms)
+		WHERE state IN ('active', 'pending', 'quarantined')`)
+	return err
+}
+
 // fixes0231 reports whether the checks of release 0.23.1 apply (all server nodes have the release).
 func fixes0231(ctx context.Context, a *apply) (bool, error) {
 	return gateOpen(ctx, a, featureFixes0231)
@@ -199,8 +216,14 @@ func featureLack(ctx context.Context, a *apply, f string) ([]string, error) {
 		return lack, err
 	}
 	// Enabled now: the ratchet keeps it enabled (F23; a base feature since release 0.15.0).
-	_, err = a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO enabled_features VALUES (?)`, f)
-	return nil, err
+	res, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO enabled_features VALUES (?)`, f)
+	if err != nil {
+		return nil, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 || f != featureFixes030 {
+		return nil, err
+	}
+	return nil, enabledFixes030(ctx, a)
 }
 
 // recorded reports whether the ratchet recorded the feature f.
@@ -248,6 +271,10 @@ func recordEnabled(ctx context.Context, a *apply) error {
 			return err
 		} else if n == 1 && f == featureIdle {
 			if err := startIdle(ctx, a); err != nil { // release 0.28: the limits start with the gate
+				return err
+			}
+		} else if n == 1 && f == featureFixes030 {
+			if err := enabledFixes030(ctx, a); err != nil {
 				return err
 			}
 		}

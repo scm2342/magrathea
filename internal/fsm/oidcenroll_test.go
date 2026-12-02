@@ -1,8 +1,10 @@
 package fsm
 
 import (
+	"context"
 	"slices"
 	"testing"
+	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -301,5 +303,55 @@ func TestOidcDeviceWithProfile(t *testing.T) {
 	groups, err := statemodel.Groups(ctx, n.db, id, prf.Id, user, "erin")
 	if err != nil || !slices.Contains(groups, "office") {
 		t.Errorf("the groups of the profile: %v %v", groups, err)
+	}
+}
+
+// TestLapseIsNoConfirmation (S-25, SR-2026-12-02): the end of a lapse (a refresh or a login on another device) does not
+// start the idle time and the confirmation time of the devices again (gate check/fixes-0.30).
+func TestLapseIsNoConfirmation(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	ctx := context.Background()
+	change := func(o ...any) []byte { return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true}) }
+	idp := newID(t, ids.Idp, n.f.now)
+	mustApply(t, n.apply(change(&raftv1.PutIdp{Id: idp, Name: "corp", Issuer: "https://idp.example.com", KeyClaim: "sub",
+		LoginClaim: "preferred_username", Coupling: "account",
+		Clients: []*raftv1.IdpClient{{Kind: "browser", ClientId: "mg", Auth: "none"}}})))
+	user := newID(t, ids.User, n.f.now)
+	mustApply(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "laptop", func(o *raftv1.EnrollOidcDevice) {
+		o.IdpId, o.IdpKey, o.UserId, o.NewUser, o.Login = idp, "sub-dave", user, true, "dave"
+		o.Proof = &raftv1.RecordIdpLogin{UserId: user, IdpId: idp, ClientKind: "browser", TimeMs: n.now}
+	}))))
+	var dev string
+	if err := n.db.QueryRow(`SELECT id FROM devices WHERE name = 'laptop'`).Scan(&dev); err != nil {
+		t.Fatal(err)
+	}
+	limits := func() *statemodel.Idle {
+		t.Helper()
+		d, err := statemodel.DeviceIdle(ctx, n.db, dev)
+		if err != nil || d == nil || d.ConfirmDueMs == 0 {
+			t.Fatalf("the limits: %+v %v", d, err)
+		}
+		return d
+	}
+	before := limits()
+	n.now += (10 * 24 * time.Hour).Milliseconds()
+	refresh := func(r *raftv1.IdpRefreshResult) []byte {
+		r.UserId, r.IdpId = user, idp
+		return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_IDP_REFRESH,
+			&raftv1.RecordIdpRefresh{TimeMs: n.now, Results: []*raftv1.IdpRefreshResult{r}})
+	}
+	mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_TAKE_REFRESHER_LEASE,
+		&raftv1.TakeRefresherLease{TimeMs: n.now, UntilMs: n.now + 300_000})))
+	mustApply(t, n.apply(refresh(&raftv1.IdpRefreshResult{Lapse: "unreachable"})))
+	mustApply(t, n.apply(refresh(&raftv1.IdpRefreshResult{Confirmed: true, Resume: true})))
+	var state string
+	if err := n.db.QueryRow(`SELECT state FROM devices WHERE id = ?`, dev).Scan(&state); err != nil || state != "active" {
+		t.Fatalf("after the lapse: %s %v", state, err)
+	}
+	if after := limits(); after.ConfirmDueMs != before.ConfirmDueMs || after.IdleAtMs != before.IdleAtMs {
+		t.Errorf("the end of the lapse moved the limits: confirmation %s → %s, idle %s → %s",
+			time.UnixMilli(before.ConfirmDueMs), time.UnixMilli(after.ConfirmDueMs),
+			time.UnixMilli(before.IdleAtMs), time.UnixMilli(after.IdleAtMs))
 	}
 }

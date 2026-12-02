@@ -13,6 +13,12 @@ import (
 	"time"
 )
 
+// FeatureFixes030 is the gate of the checks of release 0.30 (SR-2026-12-02: S-25, S-33); the state machine has it.
+const FeatureFixes030 = "check/fixes-0.30"
+
+// IdleMaximum is the longest value of a limit (S-33): a longer value overflows time.Duration.
+const IdleMaximum = 10 * 365 * 24 * time.Hour
+
 // IdleMinimum is the smallest limit (question 240); a limit is also at least two operational lifetimes of the device.
 const IdleMinimum = 7 * 24 * time.Hour
 
@@ -90,7 +96,17 @@ func DeviceIdle(ctx context.Context, q Querier, deviceID string) (*Idle, error) 
 		return d, nil
 	}
 	// The idle time starts at the last renewal, the last confirmation, the approval or the gate (the later one); the
-	// confirmation time at the last confirmation, the approval or the gate.
+	// confirmation time at the last confirmation, the approval or the gate. S-25 (SR-2026-12-02): after the gate of
+	// release 0.30 the approval is in confirmed_ms, and state_since_ms does not count (the end of a lapse or of a
+	// suspension set it: a login on another device confirmed a lost device).
+	var fixed int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM enabled_features WHERE feature = ?`, FeatureFixes030).
+		Scan(&fixed); err != nil {
+		return nil, err
+	}
+	if fixed > 0 {
+		since = 0
+	}
 	confirmedFrom := max(confirmed, created, since, start)
 	if d.Idle > 0 {
 		d.IdleAtMs = max(lastRenewal, confirmedFrom) + d.Idle.Milliseconds()

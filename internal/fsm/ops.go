@@ -695,6 +695,9 @@ func (c *changeSet) approveDevice(ctx context.Context, o *raftv1.ApproveDevice) 
 	}
 	if state == "active" && until > 0 && o.GetProfileId() == "" && len(o.GetGroupIds()) == 0 {
 		// The promotion of an auto-restricted device (plans/29): it gets the groups of its owner or profile.
+		if err := c.approvalConfirms(ctx, o.GetDeviceId()); err != nil {
+			return err
+		}
 		return c.exec(ctx, `UPDATE devices SET restricted_until_ms = NULL, state_since_ms = ? WHERE id = ?`, c.now,
 			o.GetDeviceId())
 	}
@@ -720,8 +723,20 @@ func (c *changeSet) approveDevice(ctx context.Context, o *raftv1.ApproveDevice) 
 			return err
 		}
 	}
+	if err := c.approvalConfirms(ctx, o.GetDeviceId()); err != nil {
+		return err
+	}
 	return c.exec(ctx, `UPDATE devices SET state = 'active', restricted_until_ms = NULL, state_since_ms = ? WHERE id = ?`,
 		c.now, o.GetDeviceId())
+}
+
+// approvalConfirms records the approval of a device by an admin as its confirmation (S-25, gate check/fixes-0.30: the
+// idle computation reads confirmed_ms, not state_since_ms).
+func (c *changeSet) approvalConfirms(ctx context.Context, id string) error {
+	if on, err := fixes030(ctx, c.apply); err != nil || !on {
+		return err
+	}
+	return c.exec(ctx, `UPDATE devices SET confirmed_ms = max(confirmed_ms, ?) WHERE id = ?`, c.now, id)
 }
 
 func (c *changeSet) setDeviceGroups(ctx context.Context, o *raftv1.SetDeviceGroups) error {
