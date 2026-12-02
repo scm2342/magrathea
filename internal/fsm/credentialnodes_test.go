@@ -1,6 +1,7 @@
 package fsm
 
 import (
+	"strings"
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -40,6 +41,15 @@ func TestCredentialNodes(t *testing.T) {
 	wantReject(t, n.apply(set(nil, flags())), "at least one")
 	wantReject(t, n.apply(set([]string{first}, flags())), "manifest")
 	wantReject(t, n.apply(set([]string{first, first}, flags(first))), "twice")
+	// The review names the node (a report of the owner, 2026-12-02: it showed the ID).
+	var firstName string
+	if err := n.db.QueryRow(`SELECT name FROM nodes WHERE id = ?`, first).Scan(&firstName); err != nil {
+		t.Fatal(err)
+	}
+	rv := n.preview(ops(&raftv1.SetCredentialNodes{NodeIds: []string{first}, Manifest: n.nextManifest(flags(first), n.f.root)}))
+	if w := strings.Join(rv.Warnings, "\n"); !strings.Contains(w, "the credential nodes are "+firstName+":") {
+		t.Errorf("the review: %v", rv.Warnings)
+	}
 	mustApply(t, n.apply(set([]string{first}, flags(first))))
 	m := n.currentManifest()
 	if !m.GetCredentialRoles() || !m.GetNodes()[0].GetCredential() {

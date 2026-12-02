@@ -374,9 +374,12 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 					"node can mint a certificate for each device, address and group (ADR-0052)")
 			}
 		case *raftv1.Operation_SetCredentialNodes:
+			var names []string
+			for _, id := range v.SetCredentialNodes.GetNodeIds() {
+				names = append(names, c.nodeName(ctx, id))
+			}
 			out = append(out, fmt.Sprintf("the credential nodes are %s: only they have the credential key, check the "+
-				"logins and talk to the edge; the voters sign the list in the manifest (ADR-0058)",
-				strings.Join(v.SetCredentialNodes.GetNodeIds(), " ")))
+				"logins and talk to the edge; the voters sign the list in the manifest (ADR-0058)", strings.Join(names, " ")))
 		case *raftv1.Operation_SetStepUpEachChange:
 			if v.SetStepUpEachChange.GetEnabled() {
 				out = append(out, "each change set needs a step-up for it (the password and TOTP, or a passkey); "+
