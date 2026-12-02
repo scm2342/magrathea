@@ -235,9 +235,9 @@ func TestImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, err := Import(from, store)
-	if err != nil || n != 4 { // node.key, vote.key, ca.key, ca.crt
-		t.Fatalf("import: %d %v", n, err)
+	n, ignored, err := Import(from, store)
+	if err != nil || n != 4 || len(ignored) != 0 { // node.key, vote.key, ca.key, ca.crt
+		t.Fatalf("import: %d %v %v", n, ignored, err)
 	}
 	for _, f := range []string{"node.key", "vote.key", "ca.key", "ca.crt"} {
 		if _, err := os.Stat(filepath.Join(from, f)); err == nil {
@@ -250,7 +250,7 @@ func TestImport(t *testing.T) {
 	if _, err := NewLocal(store, time.Now()); err != nil {
 		t.Fatalf("the imported keys: %v", err)
 	}
-	if n, err := Import(from, store); err != nil || n != 0 {
+	if n, _, err := Import(from, store); err != nil || n != 0 {
 		t.Errorf("a second import: %d %v", n, err)
 	}
 }
@@ -292,5 +292,47 @@ func TestSyncKeysInMemory(t *testing.T) {
 	_ = self
 	if err := tlspin.VerifyChain([][]byte{leaf, cross, prev}, [][]byte{oldPin}, time.Now()); err != nil {
 		t.Errorf("the old pin: %v", err)
+	}
+}
+
+// TestImportIntoSignerWithKeys (S-24, SR-2026-12-02): the import at the start of the signer does not take key files
+// of the server directory into a signer that has keys: a compromised server process can not plant the next keys.
+func TestImportIntoSignerWithKeys(t *testing.T) {
+	from := t.TempDir()
+	newKeysDir(t, from)
+	to := t.TempDir()
+	wrap := make([]byte, 32)
+	_, _ = rand.Read(wrap)
+	store, err := keystoreNew(to, wrap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Import(from, store); err != nil {
+		t.Fatal(err)
+	}
+	before, err := store.Read("node.key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	planted := t.TempDir()
+	newKeysDir(t, planted) // other keys
+	if err := os.Rename(filepath.Join(planted, "node.key"), filepath.Join(from, "node-next.key")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(planted, "vote.key"), filepath.Join(from, "node.key")); err != nil {
+		t.Fatal(err)
+	}
+	n, ignored, err := Import(from, store)
+	if err != nil || n != 0 || strings.Join(ignored, " ") != "node.key node-next.key" {
+		t.Fatalf("the import into a signer with keys: %d %v %v", n, ignored, err)
+	}
+	if store.Exists("node-next.key") {
+		t.Error("the planted node-next.key is in the signer")
+	}
+	if after, err := store.Read("node.key"); err != nil || string(after) != string(before) {
+		t.Errorf("node.key of the signer changed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(from, "node-next.key")); err != nil {
+		t.Errorf("the ignored file is gone: %v", err)
 	}
 }

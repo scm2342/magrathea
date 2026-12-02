@@ -256,8 +256,9 @@ fixed purposes of each key, makes the certificates itself, and writes each certi
 (`/var/lib/magrathea-signer/issued.log`). Its key files (`/var/lib/magrathea-signer/keys/`) are encrypted with a
 wrapping key in a systemd credential (`wrapping-key.cred`, sealed with the TPM when the host has one): a copy of
 the directory gives nothing on another host. At its start, the signer moves the key files of the node
-(`/var/lib/magrathea-server/keys/`: from `server init`, `server join` or an older installation) into itself. Back
-up nothing of the signer: a lost node is replaced (refer to [recovery](#recovery)).
+(`/var/lib/magrathea-server/keys/`: from `server init`, `server join` or an older installation) into itself, only
+when the signer has no keys yet (from release 0.29.1, S-24). Later key files in that directory stay there, and the
+signer logs a warning: the server process does not write them, so check the node. Back up nothing of the signer: a lost node is replaced (refer to [recovery](#recovery)).
 
 The state of a node is not encrypted at rest (I-1 of the assessment of 2026-12-01): `/var/lib/magrathea-server`
 has the replicated state (the users, the devices, the policy, the audit log) in plain SQLite files; the secrets in
