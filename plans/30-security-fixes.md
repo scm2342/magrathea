@@ -762,8 +762,11 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
 - [x] S-63 (low, P-DOC; C-06): `doc/user/join.md` names `-fingerprint` for `magrathea up`. Fix: the text.
   Done (0.31, 0.32): the text names `magrathea-join -fingerprint` and `magrathea join -fingerprint`, not `up`.
 - [ ] S-64 (low, P-C; D-05, B-09): `magrathea-join` writes the device keys as plain files first on a host with key
-  protection. Fix: the text of ADR-0062 consequences and of the docs (the keys are plain until the agent starts, for
-  seconds), and the agent removes them at once. Test: the VM test `device-keys` checks no plain file after the start.
+  protection; the agent encrypts them at its start, but the free blocks of the disk can keep them. Fix: the docs, and
+  the join of `magrathea-join` with the credentials. Test: the VM test `device-keys` (no plain file at the join).
+  The docs part is done (0.31, 0.32): `doc/admin/devices.md` says it, and that the join through the agent socket makes
+  encrypted keys at once. The code part (for example `systemd-run` with `LoadCredentialEncrypted` and the join file
+  on standard input) is not small: the backlog (classification §6, low).
 - [ ] S-65 (low, P-SUPPLY; D-06, E-01): the long-test rule of `release sign` accepts a failed run and one of the two
   tests. Fix: a row of each test with the result "passed". Test: a test of the rule (the check of the release tool).
 - [x] S-66 (low, P-DOC; D-07): the device list shows nothing for "not reported" and for `tpm`; the docs do not say
