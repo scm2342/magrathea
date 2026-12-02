@@ -178,23 +178,23 @@ file is removed. `q` stops the TUI. Go tests: the models of `internal/tui` with 
 
 ## Upgrade tests
 
-- `nix/tests/upgrade-v0.28.0.nix`: a server node, the owner's laptop and `web` start with the binary and the NixOS
-  module of the tag v0.28.0 (the flake input `magrathea-v0_28_0`, with its own lock) and switch to the current
+- `nix/tests/upgrade-v0.29.0.nix`: a server node, the owner's laptop and `web` start with the binary and the NixOS
+  module of the tag v0.29.0 (the flake input `magrathea-v0_29_0`, with its own lock) and switch to the current
   release (a specialisation that replaces the module and the package, as `nixos-rebuild switch`). The order of
   plan 23: the server node first. Then the old agent of `web` renews with the new node, and a change of the old CLI
-  reaches it. Then the devices switch: the new agent continues with the state of v0.28.0, and a policy change of
+  reaches it. Then the devices switch: the new agent continues with the state of v0.29.0, and a policy change of
   the new CLI reaches `web`. Then the steps of the new release on the old network, if it has some (from
   v0.25.1 to 0.26: `admin node credential-roles`, ADR-0058; a network of 0.26 or later has the credential nodes
   from its start). Thus the test covers the data formats (`internal/store`, `proto/`, the FSM) and the
   feature gate between two releases.
-- The flake input is the tag on the remote of the project (`git+ssh://…?ref=refs/tags/v0.28.0`); the `narHash` of
+- The flake input is the tag on the remote of the project (`git+ssh://…?ref=refs/tags/v0.29.0`); the `narHash` of
   the lock pins it, and Nix uses the store path without a fetch (an agent has no SSH key). To lock a new tag in the
-  sandbox: `nix flake lock --override-input magrathea-v0_28_0 'git+file://<checkout>?ref=refs/tags/v0.28.0'`, then
+  sandbox: `nix flake lock --override-input magrathea-v0_29_0 'git+file://<checkout>?ref=refs/tags/v0.29.0'`, then
   the URL of the remote in `flake.lock` (the same `rev` and `narHash`); else the user locks it.
 - At each release, the test of the last release replaces the test of the release before it (a step of
   `release/README.md`): a new flake input, a new file, and the old input and file go. The rotation stopped after
-  v0.17.0 and continued with v0.25.1 (a bug report of 2026-12-01), then v0.26.0, v0.27.0 and v0.28.0. A patch tag of a
-  release branch is the last release when it is newer than the last tag of `main`.
+  v0.17.0 and continued with v0.25.1 (a bug report of 2026-12-01), then v0.26.0, v0.27.0, v0.28.0 and v0.29.0. A
+  patch tag of a release branch is the last release when it is newer than the last tag of `main`.
 
 ## Resilience tests for one node (Phase 1 step 9h)
 

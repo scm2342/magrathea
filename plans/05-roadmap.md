@@ -371,14 +371,15 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - Fixes: a direct tunnel with a relay in Nebula stopped the live paths (bug report of 2026-12-02); the operations of
   a change set show the names of the IDs (a report of the owner, 2026-12-02).
 - Done (2026-12-02): all parts. The check passed on the branch `release-0.28` at 40b54d4 (the commit of the
-  release on main, 846d1a9, and the fix of the flaky test TestSocket of the signer); the tag v0.28.0 is for 40b54d4.
+  release on main, 846d1a9, and the fix of the flaky test TestSocket of the signer); released v0.28.0 (40b54d4).
 
 ## Release 0.29 – The desktop app for Linux (before Phase 8)
 - `magrathea tray`: a tray icon in pure Go (grey, in color, with a warning sign), notifications for the events of the
   device and of the admin work (each with a switch on the page "Desktop"), and the local web GUI as its window in the
   browser; the state through the new long-poll call `WatchStatus` of the agent socket; the autostart and a NixOS
   option. Plan 37, ADR-0061, questions 252 to 258; it promotes IDEA-0017 and changes question 35.
-- Done (2026-12-02): all parts (plan 37 §7a); ADR-0061 accepted.
+- Done (2026-12-02): all parts (plan 37 §7a); ADR-0061 accepted. Released v0.29.0 (0c79084). The upgrade test is from
+  v0.29.0; `VERSION` is 0.30.0.
 
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed
