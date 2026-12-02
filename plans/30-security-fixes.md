@@ -780,8 +780,9 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   Fix: `to` the DNS of the cluster (kube-system), a value to change it. Test: the chart test.
   Done (0.31, 0.32): `peers.dnsTo` (default: `k8s-app: kube-dns` in `kube-system`). Tests: the check `helm-lint`, the
   VM test `edge-k3s` (k3s enforces the NetworkPolicy).
-- [ ] S-68 (low, P-DOC; D-09, E-02): the README status does not describe 0.31 and 0.32 and says that the chart is not
+- [x] S-68 (low, P-DOC; D-09, E-02): the README status does not describe 0.31 and 0.32 and says that the chart is not
   tested in a cluster. Fix: the status with the releases.
+  Done (0.31, 0.32): the status names 0.30.1, 0.31 and 0.32, the Helm chart tested on k3s, and the rounds of 2026-12-02.
 - Info (no ID): B-10 (the old-voter rule covers only the long-poll), C-07 (remarks on the peers of the edge; the flag
   `magrathea edge -peers` of ADR-0064 does not exist: the text), D-10 (the start after `rejoin` of an old voter: the
   docs), D-11, E-03 (the pin of the vulnerability database has no date), E-04 (plan 39 has no entry for the backup,

@@ -56,7 +56,16 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Next release.** Release 0.31 (on `main`): Phase 8 is the next phase of the roadmap.
+- **Next releases.** The patch release 0.30.1 (one fix of the security round SR-2026-12-02b: a compromised server
+  node could confirm its own configuration of a device), and releases 0.31 and 0.32 together (`main` has 0.32).
+  0.31 is a hardening release ([plan 38](plans/38-hardening-031.md)): the keys of a Linux device are encrypted with
+  systemd credentials, sealed with the TPM when there is one (ADR-0062); an old server node that starts after a
+  recovery stops before it can make a second cluster (ADR-0063); more replicas of the edge share the requests
+  (ADR-0064; the Helm chart is tested on k3s with two replicas); the threat model ([plan 39](plans/39-threat-model.md));
+  and the guided onboarding on Linux: `magrathea join` without an argument, and the TUI on a host that did not join
+  ([Join a device](doc/user/join.md#the-guided-way-release-031), ADR-0065). 0.32 brings the guided onboarding to
+  the Android app, the web GUI (the page "Join a network") and the tray ([plan 40](plans/40-guided-onboarding.md)).
+  Both have the fixes of SR-2026-12-02b ([plan 30](plans/30-security-fixes.md)). Then Phase 8 (other platforms).
 - **Release.** The current release is 0.30.0: the medium and low fixes of the security round SR-2026-12-02
   ([plan 30](plans/30-security-fixes.md)). Release 0.29.1: the fixes of the two high findings of the security round
   SR-2026-12-02 (an idle device got its certificate through two other calls; the signer took key files of the
@@ -95,8 +104,8 @@ Read these facts before you decide:
   optional public component ([the edge](doc/admin/edge.md)): the discovery by domain (`magrathea join acme.org`),
   access requests without a token, the OIDC redirect through the edge, back-channel logout and ACME. This completes
   Phase 7 ([plan 32](plans/32-phase-7-oidc-edge-scim.md)). Tested in VM tests with Keycloak, with Pebble as the ACME
-  CA and with a SCIM client; not tested: a real Entra ID or Okta tenant, the OIDC redirect through the edge, and the
-  Helm chart in a cluster. Next: Phase 8 (other platforms). The roadmap is in [plan 05](plans/05-roadmap.md).
+  CA and with a SCIM client; not tested: a real Entra ID or Okta tenant, and the OIDC redirect through the edge. The
+  roadmap is in [plan 05](plans/05-roadmap.md).
   There is no promise of compatibility before release 1.0. Each release migrates the state of the server nodes
   automatically; an older binary refuses a newer state.
 - **Who makes it.** One maintainer, with an AI coding agent: most of the code, the tests and the documentation are
@@ -126,7 +135,9 @@ Read these facts before you decide:
   [Server nodes](doc/admin/server-nodes.md#entitlements-one-compromised-node-can-not-mint-certificates-release-018)).
   The entitlements protect only with two or more voters: with one voter, that node is the majority (`admin node
   list` warns from release 0.24). Two external AI-made assessments (2026-12-01, not an independent audit) found
-  more points; releases 0.23.1 and 0.24 fix the urgent ones, and plan 30 lists the rest.
+  more points; releases 0.23.1 and 0.24 fix the urgent ones, and plan 30 lists the rest. The security rounds of
+  2026-12-02 (internal, made by AI reviewers with a fixed standard; not an independent audit) found 5 high points in
+  total; 0.29.1, 0.30.1, 0.31 and 0.32 fix them.
   An attacker with root on a node still has the key of its CA. Report a vulnerability by email, not in a public
   issue: refer to [SECURITY.md](SECURITY.md).
 - **Nebula.** Magrathea embeds Nebula 1.12 with one patch (a firewall reload that removes a rule must also stop
