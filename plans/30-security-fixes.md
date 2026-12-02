@@ -603,8 +603,9 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
   Fix: `Complete` sets them to false.
   Done (0.30): `Complete` sets `punch` and `respond` of the configuration of the node to false. The context of ADR-0060 ("Magrathea did not set hole punching") is not exact: the change of 0.28 was the delay 0 s.
 - [ ] S-36 (low, P-A; B-06): Android: a failed start does not close the TUN descriptor. Fix: close it on an error.
-- [ ] S-37 (low, P-AUTHZ; C-04): `debug service on` is permanent and for all scopes; the page does not say it. Fix
+- [x] S-37 (low, P-AUTHZ; C-04): `debug service on` is permanent and for all scopes; the page does not say it. Fix
   in the round: `doc/admin/debug.md`. The scopes and a time of the consent: the backlog (question 261).
+  Done (the round, the documentation): `doc/admin/debug.md`; the code part stays in the backlog.
 - [x] S-38 (low, P-PRIV; C-05): notifications of the tray can show the names of peers (an error of "Reconnect") and
   of an exit node. Fix: fixed texts; the details in the log and the web GUI.
   Done (0.30): fixed texts for a failed exit change and a failed reconnect (the error in the log). The name of an

@@ -80,7 +80,9 @@ sudo magrathea debug service on      # on the service device; off: the device an
 ```
 
 With this consent, the device answers the queries of each scope that the session of the admin gives; the queries of
-an MCP session also need `magrathea debug mcp-always on`.
+an MCP session also need `magrathea debug mcp-always on`. The device itself does not check the scope or the time of
+the session of the admin (it has no proof of it; only the state machine checks them): the consent is permanent and
+for all scopes, also against a server node that is not honest. Turn it off after the case (S-37 of plan 30).
 
 A device of a user: only the user turns on its session, also when the device has a profile too (an OIDC device gets
 the profile of the identity rules; release 0.23.1 corrects this check). The network permits debug sessions by default;
