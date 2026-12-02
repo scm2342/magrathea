@@ -29,6 +29,18 @@ replicaCount: 1
 
 peers:
   port: 8444
+  # A Secret of the namespace with the shared key in `key` (32 or more bytes). Empty: the chart makes the Secret one
+  # time and keeps it at an upgrade (lookup). Set it with `helm template` or Argo CD: there, lookup finds nothing, and
+  # each render would make a new key (S-62).
+  existingSecret: ""
+  # The egress to DNS (for the headless Service of the peers): the CoreDNS of the cluster (S-67).
+  dnsTo:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
 
 service:
   type: ClusterIP
