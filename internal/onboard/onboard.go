@@ -83,7 +83,28 @@ func (c cleanUI) Ask(ctx context.Context, q Question) (string, error) {
 
 func (c cleanUI) Tell(n Notice) {
 	n.Text, n.URL, n.Code = textsafe.Clean(n.Text), textsafe.Clean(n.URL), textsafe.Clean(n.Code)
+	if n.URL != "" && !safeLink(n.URL) {
+		// S-59: a frontend opens the link (Android by itself): only a web page.
+		n.Text += " (the link of the network is not an https link: it is not shown)"
+		n.URL = ""
+	}
 	c.UI.Tell(n)
+}
+
+// safeLink reports whether a link of the network may open: https, or http to this host (the loopback callback).
+func safeLink(link string) bool {
+	u, err := url.Parse(link)
+	if err != nil || u.Host == "" || u.User != nil {
+		return false
+	}
+	switch u.Scheme {
+	case "https":
+		return true
+	case "http":
+		h := u.Hostname()
+		return h == "localhost" || h == "127.0.0.1" || h == "::1"
+	}
+	return false
 }
 
 // UI is the frontend: it asks the user and shows the notices.
