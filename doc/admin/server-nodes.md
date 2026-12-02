@@ -431,8 +431,9 @@ The limits:
 
 When old voters start together without the recovered cluster (for example during an outage of the network), two of
 them can elect a leader of the old cluster. When the network is open again, the recovered cluster ends it: its leader
-refuses the Raft connections of the old voters (they are non-voters in its manifest) and sends them its log, so they
-follow it as non-voters (tested in the VM test `cluster`). Until then, an agent does not use a node that is a
+refuses the Raft connections of the old voters (they are non-voters in its manifest) and sends them its log. The old
+voters refuse this log (it differs from their log), see the newer manifest, and stop with the file `stale-voter` and
+the exit code 78 (tested in the VM test `cluster`); run `magrathea server rejoin` on each of them. Until then, an agent does not use a node that is a
 non-voter in the newest manifest of the agent and serves an older manifest (ADR-0063); the changes that the old
 cluster accepted in this time are lost.
 
