@@ -534,3 +534,75 @@ points of M-7 (with the user), the pinned vulnerability database of L-6 (accepte
 - Accepted (no change): a password protocol without the password on the server (OPAQUE, M-5): passkeys are the
   answer for users with a role. The other process points of M-7 (an independent
   review, the Nebula patch upstream: question 130) stay with the user.
+
+## The security round of 2026-12-02 (SR-2026-12-02; questions 259 to 261)
+
+The first round with the skill `security-round` (`.claude/skills/security-round/`; the standard is its
+`classification.md`). Baseline: `dbcb7ac` (the tree of the second assessment of 2026-12-01); HEAD `a550ae8`. Five
+reviewers (Fable; areas A core trust, B devices, C frontends, D documentation and build, E maturity); the agent
+verified each finding. Verdict: **home lab** (no change). Maturity (0 to 4): tests 3, fuzzing 3, documentation 3,
+threat model 2, operability 3, release and supply chain 3, code health 3, dependency hygiene 3, incident response
+2, external review 2. Found: 2 high, 8 medium, 12 low (22 with an ID), 10 info, 1 rejected (C-09: the accepted risk
+of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in git).
+
+### Patch release 0.29.1 and release 0.30 (question 259)
+
+- [ ] S-23 (high, P-AUTHZ; A-01, B-01): the idle limit and the confirmation limit (ADR-0059) are only in `Renew`.
+  `GetEnrollmentStatus` and `RotateKeys` give an operational certificate to an idle device (the key of a lost device).
+  Fix: the check of `Renew` for each path that issues an operational certificate (in `issue`); also the staleness
+  and the device features in `GetEnrollmentStatus`. Tests: through the API, the three paths of an idle device.
+- [ ] S-24 (high, P-AUTHZ; D-01; the reviewer: medium): the signer unit imports the key files of the server
+  directory at each start, and `signer.Import` overwrites the keys of the signer. A compromised server process plants
+  `node-next.key` or `vote-next.key`; the next rotation (the recovery after a compromise) gives it the new keys.
+  Fix: the import only into a signer without keys (the migration, a new node); later files stay, with a warning.
+  Tests: `Import` into a signer with keys changes nothing.
+- [ ] S-31 (medium, P-DOC; D-03): the update of a systemd installation does not restart `magrathea-signer` (and
+  `magrathea-edge`): after a release of the signer the old signer runs. Fix: `doc/installation.md`.
+- [ ] S-42 (low, P-DOC; C-08, D-05, E-02): the status of the README names 0.27.0 as the current release.
+- [ ] S-43 (low, P-SUPPLY; D-06, E-01): the pinned vulnerability database is of release 0.17, and
+  `release/README.md` does not have the step `update-vulndb` (the condition of the accepted pin, S-07 of
+  2026-11-29). Fix: `update-vulndb`, and the step in the release procedure.
+
+### Release 0.30 (question 260)
+
+- [ ] S-25 (medium, P-AUTHZ; A-02): the end of an OIDC lapse sets `state_since_ms`, and the idle computation counts it
+  as a confirmation: a login on another device confirms a lost device. Fix: the end of a lapse does not count.
+- [ ] S-26 (medium, P-I; B-02): after a refused renewal (idle, confirmation, update) the agent stops reading the
+  configuration, the manifests and the blocklist. Fix: `Step` continues with the long-poll after a refusal.
+- [ ] S-27 (medium, P-AUTHZ; B-03): `magrathea debug off` keeps the local consent when the report to the node fails.
+  Fix: "off" is saved first; the report follows.
+- [ ] S-28 (medium, P-AUTHZ; C-03): the end of the debug consent uses the clock offset of a node (its `Date`
+  header, no bound); the local check uses the local clock. Fix: the local end with the local clock.
+- [ ] S-29 (medium, P-A; C-01): with an empty `relay_listen` (the default) the rate limit of S-14 also counts the
+  signed calls of the nodes; the node does not read the status of an answer. Fix: a signed relay call is not
+  counted; the node logs and retries a refused answer.
+- [ ] S-30 (medium, P-A; C-02): back-channel logout requests (no authentication at the edge) can take all places of
+  the queue, also the reserved quarter. Fix: a quota for the logouts too; the reserved places for SCIM.
+- [ ] S-32 (medium, P-OPS; D-02): the Helm chart selects the image tag of its `appVersion` 0.22.0. Fix: the chart
+  version follows `VERSION`, with a test.
+- [ ] S-33 (low, P-I; A-03): a limit value that overflows `time.Duration` wraps (to a short limit or to off). Fix:
+  a maximum (10 years; default by the agent) behind the gate `check/fixes-0.30`.
+- [ ] S-34 (low, P-DOC; B-04): the client setting `punchy off` has no effect: the node always sends punch and respond.
+  Fix: `Complete` sets them to false.
+- [ ] S-36 (low, P-A; B-06): Android: a failed start does not close the TUN descriptor. Fix: close it on an error.
+- [ ] S-37 (low, P-AUTHZ; C-04): `debug service on` is permanent and for all scopes; the page does not say it. Fix
+  in the round: `doc/admin/debug.md`. The scopes and a time of the consent: the backlog (question 261).
+- [ ] S-38 (low, P-PRIV; C-05): notifications of the tray can show the names of peers (an error of "Reconnect") and
+  of an exit node. Fix: fixed texts; the details in the log and the web GUI.
+- [ ] S-39 (low, P-OPS; C-06): the idle stop of the web GUI counts requests without the cookie. Fix: only requests
+  with a valid cookie or secret.
+- [ ] S-40 (low, P-OPS; C-07): the autostart entry of the tray: no quotes, the flags are lost, root, a store path.
+- [ ] S-41 (low, P-OPS; D-04): `agent.openFirewall` sets `extraCommands` also with the nftables firewall (the
+  evaluation fails). Fix: each backend its rules.
+- [ ] S-44 (low, P-DOC; E-03): "tested on a phone" in two pages without a row in the table of plan 14. Fix: the row,
+  and a test of `internal/userdocs`.
+
+### The backlog (question 261)
+
+- [ ] S-35 (low, P-A; B-05, plausible): a device path report with a device as the relay makes the node submit each
+  path as one entry. Fix: check the device paths before the batch, and limit them.
+- [ ] S-37 (the code part): scopes and a time for `debug service on`; refused on a user device.
+- Info (no ID): A-04 (the confirmation by an OIDC login without `prompt=login`), B-07 (a limit of `WatchStatus`),
+  D-07/E-06 (`go.mod` not tidy; a check), D-08 (the SBOM scope, `git verify-tag` in `release sign`, the tray unit in the
+  VM test), E-04 (fuzz targets of the join texts; a record of `fuzz-long`), E-05 (a threat model document), E-07
+  (tests of the Kotlin code), E-08 (time between a change and its release; an upgrade test of more steps).
