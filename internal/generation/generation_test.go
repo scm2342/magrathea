@@ -231,7 +231,13 @@ func TestCompletePunchy(t *testing.T) {
 		t.Fatalf("punchy is not on:\n%s", out)
 	}
 	l.NoPunchy = true
-	if out, err = Complete([]byte("listen:\n  host: '[::]'\n"), l); err != nil || strings.Contains(string(out), "punchy") {
+	if out, err = Complete([]byte("listen:\n  host: '[::]'\n"), l); err != nil || strings.Contains(string(out), "punch: true") {
 		t.Errorf("punchy off: %v\n%s", err, out)
+	}
+	// S-34 (SR-2026-12-02): the configuration of the node has punch and respond on; off turns them off.
+	server := []byte("listen:\n  host: '[::]'\npunchy:\n  punch: true\n  respond: true\n")
+	if out, err = Complete(server, l); err != nil || strings.Contains(string(out), "punch: true") ||
+		strings.Contains(string(out), "respond: true") {
+		t.Errorf("punchy off with the configuration of the node: %v\n%s", err, out)
 	}
 }

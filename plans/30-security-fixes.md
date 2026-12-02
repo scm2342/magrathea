@@ -583,17 +583,20 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
 - [x] S-28 (medium, P-AUTHZ; C-03): the end of the debug consent uses the clock offset of a node (its `Date`
   header, no bound); the local check uses the local clock. Fix: the local end with the local clock.
   Done (0.30): `debugTimes`: the signed session in the time of the node, the local end in the local clock.
-- [ ] S-29 (medium, P-A; C-01): with an empty `relay_listen` (the default) the rate limit of S-14 also counts the
+- [x] S-29 (medium, P-A; C-01): with an empty `relay_listen` (the default) the rate limit of S-14 also counts the
   signed calls of the nodes; the node does not read the status of an answer. Fix: a signed relay call is not
   counted; the node logs and retries a refused answer.
-- [ ] S-30 (medium, P-A; C-02): back-channel logout requests (no authentication at the edge) can take all places of
+  Done (0.30): the edge counts only the relay calls that fail the signature (401, 403); the node reads the status of an answer and tries 429 and 5xx two more times.
+- [x] S-30 (medium, P-A; C-02): back-channel logout requests (no authentication at the edge) can take all places of
   the queue, also the reserved quarter. Fix: a quota for the logouts too; the reserved places for SCIM.
+  Done (0.30): the logouts share the open places with the callbacks; SCIM keeps the reserved quarter. The pre-filter of logout tokens and the limit of JWKS fetches: not done (the backlog).
 - [ ] S-32 (medium, P-OPS; D-02): the Helm chart selects the image tag of its `appVersion` 0.22.0. Fix: the chart
   version follows `VERSION`, with a test.
 - [ ] S-33 (low, P-I; A-03): a limit value that overflows `time.Duration` wraps (to a short limit or to off). Fix:
   a maximum (10 years; default by the agent) behind the gate `check/fixes-0.30`.
-- [ ] S-34 (low, P-DOC; B-04): the client setting `punchy off` has no effect: the node always sends punch and respond.
+- [x] S-34 (low, P-DOC; B-04): the client setting `punchy off` has no effect: the node always sends punch and respond.
   Fix: `Complete` sets them to false.
+  Done (0.30): `Complete` sets `punch` and `respond` of the configuration of the node to false. The context of ADR-0060 ("Magrathea did not set hole punching") is not exact: the change of 0.28 was the delay 0 s.
 - [ ] S-36 (low, P-A; B-06): Android: a failed start does not close the TUN descriptor. Fix: close it on an error.
 - [ ] S-37 (low, P-AUTHZ; C-04): `debug service on` is permanent and for all scopes; the page does not say it. Fix
   in the round: `doc/admin/debug.md`. The scopes and a time of the consent: the backlog (question 261).

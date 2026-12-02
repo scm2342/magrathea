@@ -326,6 +326,9 @@ func Complete(serverYAML []byte, l Local) ([]byte, error) {
 	if !l.NoPunchy {
 		punchy := section("punchy")
 		punchy["punch"], punchy["respond"], punchy["delay"] = true, true, "0s"
+	} else if p, ok := cfg["punchy"].(map[string]any); ok {
+		// S-34 (SR-2026-12-02): the node sends punch and respond on for each host; the client setting turns them off.
+		p["punch"], p["respond"] = false, false
 	}
 	if l.NoRelays {
 		relay := section("relay")
