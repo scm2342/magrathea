@@ -132,14 +132,14 @@ func conditions(s Snapshot, now time.Time) []Condition {
 	if e := st.GetExit(); e.GetActive() == "" && e.GetSelection() != "" && e.GetSelection() != "off" {
 		out = append(out, Condition{"exit", "The exit node " + e.GetSelection() + " is not reachable", "device", true})
 	}
-	var relayed []string
+	relayed := 0 // the number, not the names: a notification has no names of other users (the lock screen)
 	for _, t := range st.GetTunnels() {
 		if t.GetPath() == "relay" {
-			relayed = append(relayed, t.GetName())
+			relayed++
 		}
 	}
-	if len(relayed) > 0 {
-		out = append(out, Condition{"relay", "Through a relay: " + strings.Join(relayed, ", "), "device", false})
+	if relayed > 0 {
+		out = append(out, Condition{"relay", plural(relayed, "tunnel goes", "tunnels go") + " through a relay", "device", false})
 	}
 	if s.Admin && (s.Waiting > 0 || s.Pending > 0) {
 		var parts []string

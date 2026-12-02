@@ -34,8 +34,8 @@ func TestView(t *testing.T) {
 		"proposals (no attention)": {Snapshot{Status: connected(), Admin: true, Waiting: 2}, "connected", "Connected"},
 	} {
 		var tr Tracker
-		v, _ := tr.Step(c.snap, Prefs{}, now.Add(2*lostGrace))
-		v, _ = tr.Step(c.snap, Prefs{}, now.Add(4*lostGrace)) // after the grace of the connection
+		tr.Step(c.snap, Prefs{}, now.Add(2*lostGrace))
+		v, _ := tr.Step(c.snap, Prefs{}, now.Add(4*lostGrace)) // after the grace of the connection
 		if v.IconName() != c.icon || !strings.HasPrefix(v.Title, c.title) {
 			t.Errorf("%s: %s %q", name, v.IconName(), v.Title)
 		}
