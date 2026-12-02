@@ -283,6 +283,17 @@ this table there is no record of the phones, the OS versions and the IdPs.
 |------|-----|----------|-----------------------|--------|
 | 2026-12-02 | v0.27.0 | An exit node on the Android app, with and without `dns.servers` for the group of the offer (the DNS mode `split`) | An Android phone of the owner (the model and the Android version are not recorded; the record is from the commit 043b99b, added in SR-2026-12-02, S-44) | Without `dns.servers`: the exit node operated (`http://1.1.1.1` answered), the names did not resolve; with `dns.servers 1.1.1.1,9.9.9.9`: they resolved |
 
+## Runs of the long tests (release 0.31, E-04 of SR-2026-12-02)
+
+The owner runs `fuzz-long` and `vm-test chaos` every few releases, and before a release that changes the state machine,
+the enrollment or the signer (`release/README.md`, step 1). Each run gets a row here, also a failed one. `release
+sign` refuses a tag when this table in the tag has no row for its release or for one of the two minor releases before
+it (for `v0.31.0`: `v0.29.*`, `v0.30.*` or `v0.31.*`). The column "Version" is the release that the tested commit
+becomes.
+
+| Date | Version | Commit | Test | Duration | Result |
+|------|---------|--------|------|----------|--------|
+
 ## Records
 
 - The commit message says which tests ran for the change (line `Tested: …`).

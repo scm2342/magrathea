@@ -20,13 +20,16 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
    accepted pin, plan 30, S-43), then a full `check` passes on the release commit (`AGENTS.md`). Every few
    releases, and before a release that changes the state machine, the enrollment or the signer, also the long tests
    that are not in `check` (plan 30, M-03 and M-04): `fuzz-long` (about 8 hours with the default of 1h for each
-   target) and `vm-test chaos`.
+   target) and `vm-test chaos`. Add a row for each run to the table "Runs of the long tests" of
+   `plans/14-testing.md` (release 0.31): `release sign` refuses a tag without a run for its release or for one of the
+   two minor releases before it.
 2. Set `VERSION` to the release version (if it is not; also `version` and `appVersion` of
    `contrib/helm/magrathea-edge/Chart.yaml`, the check `helm-version`), commit, and tag the commit `v<VERSION>`
    (`git tag -s`).
 3. `release sign <minisign secret key> <APK keystore> [tag]` (default `v<VERSION>`):
    - It checks first: the two key files (a swapped or wrong file stops with a message, before a build or a
      password prompt), the tag, `VERSION` of the tag, and `release/minisign.pub` of the tag.
+   - It checks the record of the long tests in `plans/14-testing.md` of the tag (step 1).
    - It verifies the signature of the tag with `git verify-tag` (release 0.31, D-08 of plan 30): an unsigned or
      lightweight tag, or a signature that is not valid, stops it. With gitsign (sigstore), `git verify-tag` checks
      the signature and the entry in the transparency log, but not who signed: check the identity in its output, or

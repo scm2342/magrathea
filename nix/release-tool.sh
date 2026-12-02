@@ -64,6 +64,21 @@ verify_tag() {
   fi
 }
 
+# long_tests_recorded: the table "Runs of the long tests" of plans/14-testing.md in the tag has a row (fuzz-long or
+# vm-test chaos) for the release or for one of the two minor releases before it (E-04, SR-2026-12-02).
+long_tests_recorded() {
+  local major minor newest
+  major=${2%%.*}
+  minor=${2#*.}
+  minor=${minor%%.*}
+  newest=$(git show "$1:plans/14-testing.md" |
+    sed -n '/^## Runs of the long tests/,/^## /p' |
+    grep -E '^\| [0-9]{4}-[0-9]{2}-[0-9]{2} \| v[0-9]+\.[0-9]+\.[0-9]+ \|.*(fuzz-long|chaos)' |
+    grep -oE "\| v$major\.[0-9]+" | grep -oE '[0-9]+$' | sort -n | tail -n 1 || true)
+  [ -n "$newest" ] && [ "$newest" -ge $((minor - 2)) ] ||
+    die "plans/14-testing.md in $1 has no run of fuzz-long or vm-test chaos for v$major.$((minor - 2)) or newer (run them, and add the rows: release/README.md step 1)"
+}
+
 cmd_apk_key() {
   [ $# -eq 1 ] || usage
   ks=$1
@@ -87,6 +102,7 @@ cmd_sign() {
   apk_keystore "$ks"
   git rev-parse -q --verify "refs/tags/$tag" >/dev/null || die "no tag $tag (git tag -s $tag <commit>)"
   verify_tag "$tag"
+  long_tests_recorded "$tag" "$v"
   [ "$(git show "$tag:VERSION")" = "$v" ] || die "VERSION in $tag is not $v"
   pub=$(mktemp)
   trap 'rm -f "$pub"' EXIT

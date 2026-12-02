@@ -98,8 +98,9 @@ release (the owner, 2026-12-02). Phase 8 starts after this release.
 
 - **The build hygiene:** a check `go-mod-tidy` (`go mod tidy -diff` gives no change); `release sign` runs `git
   verify-tag` before it signs; the VM test `tray` starts the unit of the tray; `plans/14-testing.md` gets a table of
-  the runs of `fuzz-long` and `vm-test chaos` (date, commit, result) that the owner fills in, and a check makes sure
-  that the last entry is for one of the last three releases.
+  the runs of `fuzz-long` and `vm-test chaos` (date, version, commit, result) that the owner fills in, and `release
+  sign` refuses a tag without a run for its release or one of the two minor releases before it (not a check of
+  `check`: an empty table would stop `check` on `main` before the first run).
 - **The threat model:** a new plan document (39) from the attackers A1 to A10 and the properties of the
   classification of the security round: for each attacker, the assets, the entry points, the controls (with the
   ADRs) and the accepted risks of plan 30. The security rounds use it as their base.
