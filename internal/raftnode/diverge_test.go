@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,30 +14,55 @@ import (
 	"github.com/scm2342/magrathea/internal/store"
 )
 
-// TestDivergeGuard: the deletion of applied entries at the end of the log halts the node; a compaction and the
-// deletion of entries that are not applied are permitted.
+// TestDivergeGuard: the deletion of applied entries at the end of the log is refused and reported, without a halt
+// (S-45); also a conflict at the first index (S-58). A compaction, the deletion of entries that are not applied, and
+// the removal of all entries after the restore of a snapshot are permitted.
 func TestDivergeGuard(t *testing.T) {
 	s := raft.NewInmemStore()
-	for i := uint64(1); i <= 10; i++ {
-		if err := s.StoreLog(&raft.Log{Index: i, Term: 1}); err != nil {
-			t.Fatal(err)
+	fill := func(from, to uint64) {
+		for i := from; i <= to; i++ {
+			if err := s.StoreLog(&raft.Log{Index: i, Term: 1}); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
-	var halted error
-	g := &divergeGuard{LogStore: s, halt: func(err error) { halted = err }}
+	fill(1, 10)
+	var restored atomic.Bool
+	g := &divergeGuard{LogStore: s, restored: &restored, diverged: make(chan error, 1)}
 	applied := func() uint64 { return 8 }
 	g.applied.Store(&applied)
-	if err := g.DeleteRange(9, 10); err != nil || halted != nil {
-		t.Fatalf("the entries that are not applied: %v %v", err, halted)
+	reported := func() error {
+		select {
+		case err := <-g.diverged:
+			return err
+		default:
+			return nil
+		}
 	}
-	if err := g.DeleteRange(1, 3); err != nil || halted != nil {
-		t.Fatalf("a compaction: %v %v", err, halted)
+	if err := g.DeleteRange(9, 10); err != nil || reported() != nil {
+		t.Fatalf("the entries that are not applied: %v", err)
 	}
-	if err := g.DeleteRange(6, 8); !errors.Is(err, ErrDiverged) || !errors.Is(halted, ErrDiverged) {
-		t.Fatalf("applied entries: %v %v", err, halted)
+	if err := g.DeleteRange(1, 3); err != nil || reported() != nil {
+		t.Fatalf("a compaction: %v", err)
+	}
+	if err := g.DeleteRange(6, 8); !errors.Is(err, ErrDiverged) || !errors.Is(reported(), ErrDiverged) {
+		t.Fatalf("applied entries: %v", err)
+	}
+	if err := g.DeleteRange(4, 8); !errors.Is(err, ErrDiverged) {
+		t.Fatalf("a conflict at the first index (S-58): %v", err)
+	}
+	if first, _ := s.FirstIndex(); first != 4 {
+		t.Fatalf("first index %d", first)
 	}
 	if last, _ := s.LastIndex(); last != 8 {
 		t.Errorf("last index %d, want 8 (nothing deleted)", last)
+	}
+	restored.Store(true)
+	if err := g.DeleteRange(4, 8); err != nil {
+		t.Fatalf("the removal after a restore: %v", err)
+	}
+	if restored.Load() {
+		t.Error("the permission of the restore stays")
 	}
 	if g.IsMonotonic() {
 		t.Error("the wrapper of InmemStore is monotonic")
@@ -54,8 +80,8 @@ func TestDivergeGuard(t *testing.T) {
 // TestOldClusterAfterRecovery (ADR-0063): after the recovery of nod_1, the old voters nod_2 and nod_3 start with
 // their old data without nod_1 and elect a leader of the old cluster, which applies a change. Then nod_1 (which
 // refuses their Raft connections, as non-voters) adds them as non-voters and sends them its log. Their logs differ
-// from the log of nod_1 in applied entries: both halt with ErrDiverged, and they do not take the entries of nod_1
-// on top of their own state.
+// from the log of nod_1 in applied entries: both refuse the log of nod_1 and report ErrDiverged (the guard of
+// servernode then asks for the manifest), and they do not take the entries of nod_1 on top of their own state.
 func TestOldClusterAfterRecovery(t *testing.T) {
 	p := &peers{pins: map[string][]byte{}, addrs: map[string]string{}}
 	dirs := map[string]string{"nod_1": t.TempDir(), "nod_2": t.TempDir(), "nod_3": t.TempDir()}
@@ -145,12 +171,18 @@ func TestOldClusterAfterRecovery(t *testing.T) {
 	}
 	for _, n := range []*clusterNode{o2, o3} {
 		select {
-		case <-n.n.Fatal():
+		case err := <-n.n.Diverged():
+			if !errors.Is(err, ErrDiverged) {
+				t.Errorf("%s: %v, want ErrDiverged", n.id, err)
+			}
 		case <-time.After(30 * time.Second):
-			t.Fatalf("%s: no halt; rejections %d (nod_1: %d)", n.id, rejections(t, n.db), rejections(t, r1.db))
+			t.Fatalf("%s: no refusal; rejections %d (nod_1: %d)", n.id, rejections(t, n.db), rejections(t, r1.db))
 		}
-		if !errors.Is(n.n.Err(), ErrDiverged) {
-			t.Errorf("%s: %v, want ErrDiverged", n.id, n.n.Err())
+		if n.n.Err() != nil {
+			t.Errorf("%s halted: %v", n.id, n.n.Err())
+		}
+		if got := rejections(t, n.db); got != 2 {
+			t.Errorf("%s: %d rejections, want 2 (its own state, not mixed with the log of nod_1)", n.id, got)
 		}
 	}
 }

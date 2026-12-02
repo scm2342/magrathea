@@ -829,14 +829,23 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	wg.Go(func() { rt.watchPaths(bctx) })
 	// The relay to the attached edges (release 0.22, plan 32 §4.3): only a credential node publishes and polls.
 	wg.Go(func() { rt.srv.RunEdges(bctx) })
-	// ADR-0063: each 5 minutes, a voter asks the other nodes for a newer manifest that makes it an old voter.
+	// ADR-0063: each 5 minutes, a voter asks the other nodes for a newer manifest that makes it an old voter; at once
+	// when a node sent a log that replaces applied entries (raftnode.ErrDiverged; S-45: only the manifest decides).
 	wg.Go(func() {
+		var last time.Time
 		for {
 			select {
 			case <-bctx.Done():
 				return
 			case <-time.After(cmp.Or(o.GuardEvery, guardEvery)):
+			case err := <-rt.raft.Diverged():
+				if time.Since(last) < divergedGuardEvery {
+					continue // the sender tries again with each heartbeat
+				}
+				log.Warn("a node sends a log that differs from the log of this node; refused, the node asks the other "+
+					"nodes for a newer manifest", "error", err)
 			}
+			last = time.Now()
 			m, err := rt.srv.CurrentManifest(bctx)
 			if err != nil {
 				continue
@@ -965,16 +974,7 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			return err
 		case <-rt.raft.Fatal():
 			hs.Close()
-			err := rt.raft.Err()
-			// ADR-0063: the log of this node differs from the log of the cluster: an old voter (rejoin).
-			if errors.Is(err, raftnode.ErrDiverged) {
-				log.Error("an old voter: the node stops its Raft (run magrathea server rejoin)", "reason", err)
-				if merr := markStale(dir, err.Error()); merr != nil {
-					log.Error("the marker of an old voter", "error", merr)
-				}
-				return fmt.Errorf("%w (%v)", ErrStaleVoter, err)
-			}
-			return err
+			return rt.raft.Err()
 		case <-changed:
 		case <-ticker.C:
 		}

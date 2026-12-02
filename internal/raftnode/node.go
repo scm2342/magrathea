@@ -73,6 +73,7 @@ type Node struct {
 	wal         *wal.WAL
 	adapter     *adapter
 	forward     func(ctx context.Context, leaderID string, entry []byte) (fsm.Result, error)
+	diverged    chan error
 }
 
 // Open starts the node.
@@ -157,7 +158,7 @@ func Open(ctx context.Context, cfg Config) (*Node, error) {
 	if err := restoreIfBehind(ctx, ad, snaps); err != nil {
 		return nil, err
 	}
-	guard := &divergeGuard{LogStore: w, halt: ad.halt}
+	guard := &divergeGuard{LogStore: w, restored: &ad.restored, diverged: make(chan error, 1)}
 	r, err := raft.NewRaft(rc, ad, guard, w, snaps, trans)
 	if err != nil {
 		return nil, err
@@ -165,7 +166,7 @@ func Open(ctx context.Context, cfg Config) (*Node, error) {
 	applied := r.AppliedIndex
 	guard.applied.Store(&applied)
 	ok = true
-	return &Node{raft: r, wal: w, adapter: ad, forward: cfg.Forward}, nil
+	return &Node{raft: r, wal: w, adapter: ad, forward: cfg.Forward, diverged: guard.diverged}, nil
 }
 
 // restoreIfBehind restores the newest snapshot if the state database is older than it.
@@ -306,6 +307,9 @@ func (n *Node) Servers() (map[string]bool, error) {
 	}
 	return out, nil
 }
+
+// Diverged gets an error when a node sends a log that replaces applied entries (ErrDiverged; the node refused it).
+func (n *Node) Diverged() <-chan error { return n.diverged }
 
 // Fatal is closed when the state machine stops (Err returns the reason). The node must then shut down.
 func (n *Node) Fatal() <-chan struct{} { return n.adapter.fatal }
