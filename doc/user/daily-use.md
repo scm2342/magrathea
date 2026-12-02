@@ -98,8 +98,9 @@ magrathea debug status                 # who read what
 sudo magrathea debug off
 ```
 
-The data never contains keys or traffic, and the debugger cannot change the device. Refer to
-[The debug mode](../admin/debug.md).
+The data never contains keys or traffic, and the debugger cannot change the device. The device ends the session by
+its own clock, and `debug off` ends it on the device at once, also when no server node answers (from release 0.30,
+S-27 and S-28). Refer to [The debug mode](../admin/debug.md).
 
 ## Add another device of yours
 

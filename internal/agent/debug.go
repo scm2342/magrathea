@@ -148,6 +148,17 @@ func (h *ringHandler) WithGroup(name string) slog.Handler {
 	return &ringHandler{next: h.next.WithGroup(name), ring: h.ring, text: h.text.WithGroup(name), buf: h.buf, mu: h.mu}
 }
 
+// debugTimes gives the times of a debug session of the duration d (0: off): the time and the end of the signed
+// session in the clock of the node (local time plus its offset, after the last signed time), and the local end of the
+// consent in the local clock (S-28: the offset comes from the Date header of a node, without a bound).
+func debugTimes(local time.Time, offset time.Duration, last int64, d time.Duration) (signed, signedUntil, localUntil int64) {
+	signed = max(local.Add(offset).UnixMilli(), last+1)
+	if d > 0 {
+		signedUntil, localUntil = signed+d.Milliseconds(), local.UnixMilli()+d.Milliseconds()
+	}
+	return signed, signedUntil, localUntil
+}
+
 // SetDebug turns the debug session of this device on (for a duration, with the scopes) or off, and reports it.
 // With mcp_always and not on, it changes only the permanent consent for MCP.
 func (a *Agent) SetDebug(ctx context.Context, m *localv1.SetDebugRequest) error {
@@ -183,10 +194,10 @@ func (a *Agent) SetDebug(ctx context.Context, m *localv1.SetDebugRequest) error 
 		return fmt.Errorf("mcp-always %q (on or off)", m.GetMcpAlways())
 	}
 	next := st
-	next.TimeMs = max(a.opt.Now().Add(a.clock.Offset()).UnixMilli(), st.TimeMs+1)
 	next.UntilMs, next.Scopes, next.MCP = 0, nil, false
+	var d time.Duration
 	if m.GetOn() {
-		d := time.Duration(m.GetForMs()) * time.Millisecond
+		d = time.Duration(m.GetForMs()) * time.Millisecond
 		if d == 0 {
 			d = debugDefault
 		}
@@ -202,21 +213,36 @@ func (a *Agent) SetDebug(ctx context.Context, m *localv1.SetDebugRequest) error 
 				return fmt.Errorf("scope %q (state, network, logs, metrics)", s)
 			}
 		}
-		next.UntilMs = next.TimeMs + d.Milliseconds()
 		next.Scopes = slices.Compact(slices.Sorted(slices.Values(scopes)))
 		next.MCP = m.GetMcp() || st.MCPAlways
 	}
-	session := &raftv1.DebugSession{DeviceId: a.state.DeviceID, UntilMs: next.UntilMs, Scopes: next.Scopes, Mcp: next.MCP,
+	// S-28: the signed session has the time of the node (its replay check); the local consent ends by the local clock.
+	var signedUntil int64
+	next.TimeMs, signedUntil, next.UntilMs = debugTimes(a.opt.Now(), a.clock.Offset(), st.TimeMs, d)
+	session := &raftv1.DebugSession{DeviceId: a.state.DeviceID, UntilMs: signedUntil, Scopes: next.Scopes, Mcp: next.MCP,
 		TimeMs: next.TimeMs}
 	signed, err := sign.SignMessage(sign.PurposeDebugSession, session, a.signer())
 	if err != nil {
 		return err
+	}
+	// S-27: the end of a session is local first: a node that does not take the report can not keep the consent.
+	if !m.GetOn() {
+		a.mu.Lock()
+		a.state.Debug.UntilMs, a.state.Debug.Scopes, a.state.Debug.MCP = 0, nil, false
+		a.mu.Unlock()
+		if err := a.saveState(); err != nil {
+			return err
+		}
 	}
 	c := a.newClient()
 	if err := c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
 		_, err := s.ReportDebug(ctx, connect.NewRequest(&apiv1.ReportDebugRequest{Session: signed}))
 		return err
 	}); err != nil {
+		if !m.GetOn() {
+			return fmt.Errorf("the session is off on this device; the report to the node failed (the node ends it at its "+
+				"time): %w", err)
+		}
 		return err
 	}
 	a.mu.Lock()

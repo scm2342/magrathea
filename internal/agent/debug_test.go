@@ -1,12 +1,14 @@
 package agent
 
 import (
+	"context"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/nebulactl"
 )
 
@@ -96,5 +98,51 @@ func TestLocalTunnels(t *testing.T) {
 	}
 	if out[1].GetPath() != "relay" || len(out[1].GetRelays()) != 1 || out[1].GetRelays()[0] != "n1" || out[1].GetUnderlayAddress() != "" {
 		t.Errorf("the device through the relay: %v", out[1])
+	}
+}
+
+// TestDebugOffWithoutNode (S-27, SR-2026-12-02): `debug off` ends the local consent also when the report to the
+// node fails.
+func TestDebugOffWithoutNode(t *testing.T) {
+	n := startNode(t)
+	dir := t.TempDir()
+	ctx := context.Background()
+	if _, err := newAgent(dir, nil).Join(ctx, n.joinText, "laptop", "linux", func(Confirmation) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	a := newAgent(dir, nil)
+	if err := a.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetDebug(ctx, &localv1.SetDebugRequest{On: true, ForMs: time.Hour.Milliseconds()}); err != nil {
+		t.Fatalf("debug on: %v", err)
+	}
+	n.stop()
+	n.stop = func() {}
+	err := a.SetDebug(ctx, &localv1.SetDebugRequest{On: false})
+	a.mu.RLock()
+	until := a.state.Debug.UntilMs
+	a.mu.RUnlock()
+	if until > time.Now().UnixMilli() {
+		t.Errorf("debug off without a node (%v): the local consent stays until %s", err, time.UnixMilli(until))
+	}
+	if b := New(Options{Dir: dir, Log: quiet, DeadMan: -1}); b.Load() != nil || b.state.Debug.UntilMs > time.Now().UnixMilli() {
+		t.Error("debug off is not in the saved state")
+	}
+}
+
+// TestDebugTimes (S-28, SR-2026-12-02): the signed session has the time of the node (its replay check), but the local
+// end of the consent uses the local clock: a node with a clock offset (its Date header) can not make it longer.
+func TestDebugTimes(t *testing.T) {
+	local := time.UnixMilli(1_800_000_000_000)
+	signed, signedUntil, localUntil := debugTimes(local, 365*24*time.Hour, 0, time.Hour)
+	if want := local.Add(365 * 24 * time.Hour).UnixMilli(); signed != want || signedUntil != want+time.Hour.Milliseconds() {
+		t.Errorf("the signed times: %d %d", signed, signedUntil)
+	}
+	if localUntil != local.Add(time.Hour).UnixMilli() {
+		t.Errorf("the local end: %s after the local time, want 1h", time.UnixMilli(localUntil).Sub(local))
+	}
+	if s, _, _ := debugTimes(local, 0, local.UnixMilli()+5000, time.Hour); s != local.UnixMilli()+5001 {
+		t.Errorf("the signed time is not after the last one: %d", s)
 	}
 }

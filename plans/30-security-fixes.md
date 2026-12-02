@@ -576,10 +576,12 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
   as a confirmation: a login on another device confirms a lost device. Fix: the end of a lapse does not count.
 - [ ] S-26 (medium, P-I; B-02): after a refused renewal (idle, confirmation, update) the agent stops reading the
   configuration, the manifests and the blocklist. Fix: `Step` continues with the long-poll after a refusal.
-- [ ] S-27 (medium, P-AUTHZ; B-03): `magrathea debug off` keeps the local consent when the report to the node fails.
+- [x] S-27 (medium, P-AUTHZ; B-03): `magrathea debug off` keeps the local consent when the report to the node fails.
   Fix: "off" is saved first; the report follows.
-- [ ] S-28 (medium, P-AUTHZ; C-03): the end of the debug consent uses the clock offset of a node (its `Date`
+  Done (0.30): the end is saved on the device before the report; an error says that the session is off on the device.
+- [x] S-28 (medium, P-AUTHZ; C-03): the end of the debug consent uses the clock offset of a node (its `Date`
   header, no bound); the local check uses the local clock. Fix: the local end with the local clock.
+  Done (0.30): `debugTimes`: the signed session in the time of the node, the local end in the local clock.
 - [ ] S-29 (medium, P-A; C-01): with an empty `relay_listen` (the default) the rate limit of S-14 also counts the
   signed calls of the nodes; the node does not read the status of an answer. Fix: a signed relay call is not
   counted; the node logs and retries a refused answer.
