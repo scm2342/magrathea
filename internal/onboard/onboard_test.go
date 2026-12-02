@@ -175,6 +175,13 @@ func TestInviteLinkAndFile(t *testing.T) {
 	if _, err := Run(context.Background(), ui, env, Options{Input: "https://edge.example.org/n/corp/j"}); err != nil {
 		t.Fatal(err)
 	}
+	// S-51: a public invitation (no token) is not verified, and without an offline root the line says it.
+	has := func(c *Question, text string) bool {
+		return c != nil && slices.ContainsFunc(c.Detail, func(l string) bool { return strings.Contains(l, text) })
+	}
+	if c := ui.asked(StepConfirm); !has(c, "Verified:     no") || !has(c, "Offline root: none") {
+		t.Errorf("the confirmation of a public invitation: %+v", c)
+	}
 	if _, err := Run(context.Background(), ui, env, Options{Input: "/tmp/x.mgjoin"}); err != nil {
 		t.Fatal(err)
 	}

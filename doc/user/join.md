@@ -27,8 +27,10 @@ organization (`acme.org`, or `acme.org/prod` for one network). It finds the way 
 
 Then it asks for the name of the device (default: the host name) and, for an access request, your name and your
 e-mail address for the admin (not verified; both can be empty). The confirmation shows the network, the domain, the
-**fingerprint**, and whether the fingerprint is verified: from your invitation (the network signed it), or **not
-verified** when it came from the web site of a domain (compare it with your admin then). Type `y` to join. With
+**fingerprint**, and whether the fingerprint is verified: from your invitation when the invitation has a secret of
+the network (a token), or **not verified** when it came from the web site of a domain or is an invitation without a
+token (anybody can make a public QR code or link; compare the fingerprint with your admin then). Without an offline
+root, the line "Offline root: none" says to compare the fingerprint too. Type `y` to join. With
 `-fingerprint <hex>`, the confirmation compares the fingerprint for you.
 
 For the login at the IdP, the command opens the browser of this computer when it has a graphical session; without

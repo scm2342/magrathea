@@ -467,11 +467,18 @@ func confirm(ctx context.Context, ui UI, of *offer, c Confirm, want []byte) (boo
 	case of.domain != "":
 		detail = append(detail, "Verified:     no: the invitation came from the web site of "+of.domain+
 			". Compare the fingerprint with your IT before you continue")
+	case of.token:
+		// The invitation has a secret of the network (a token): it came from the administrator (plan 40 §3.1).
+		detail = append(detail, "Verified:     from your invitation (it has a secret of the network)")
 	default:
-		detail = append(detail, "Verified:     from your invitation (the network signed it)")
+		// S-51: a public invitation without a token (a QR code, a link, a text) can come from anybody.
+		detail = append(detail, "Verified:     no (an invitation without a secret). Compare the fingerprint with "+
+			"your IT before you continue")
 	}
 	if c.RootKey != nil {
 		detail = append(detail, "Offline root: "+hex.EncodeToString(c.RootKey)+" (the root confirmed the node)")
+	} else {
+		detail = append(detail, "Offline root: none (compare the fingerprint with the administrator)")
 	}
 	switch {
 	case c.Request:
