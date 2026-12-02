@@ -196,6 +196,9 @@ func socketJoin(ctx context.Context, path string, in *bufio.Reader, stdout, stde
 				fmt.Fprintf(stderr, "magrathea join: %s\n", r.GetError())
 				return 1, true
 			}
+			// The line of the join without the agent: scripts read it.
+			fmt.Fprintf(stdout, "Enrolled as %s (%s). State: %s. Verification code: %s\n", r.GetName(),
+				r.GetDeviceId(), r.GetState(), r.GetVerificationCode())
 			return 0, true
 		}
 		q := r.GetQuestion()
