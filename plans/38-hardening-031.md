@@ -101,6 +101,10 @@ Linux (plan 40 steps a to c); release 0.32 has the rest of plan 40; Phase 8 star
   domain and an access request through the Ingress.
 - Server nodes in Kubernetes and an operator for many organizations stay in IDEA-0005 (question 262).
 
+- Done (2026-12-02, §2.4 and §2.6): the chart with cert-manager and the peers; internal/edge/peer.go; the bundle of
+  the peers by its signature, at once and each 10 s (a replica that started later gets it); the VM test `edge-k3s`
+  (two replicas, SCIM through the Ingress, a deleted pod).
+
 ### 2.5 The info items of SR-2026-12-02 (question 264)
 
 - **The build hygiene:** a check `go-mod-tidy` (`go mod tidy -diff` gives no change); `release sign` runs `git

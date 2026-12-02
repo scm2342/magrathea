@@ -168,8 +168,9 @@ has none of them, and the NetworkPolicy has no egress.
 - Outside Kubernetes: the section `peers` of the configuration, with a list of the other replicas and a key file
   (mode 0600) on each host.
 
-The chart is checked with `helm lint` and `helm template` (the check `helm-lint`); a deployment in a cluster is not
-tested.
+The chart is checked with `helm lint` and `helm template` (the check `helm-lint`), and from release 0.31 in a k3s
+cluster with two replicas behind the Traefik Ingress (the VM test `edge-k3s`). Other Ingress controllers and the
+Gateway API are not tested in a cluster.
 
 ### The update to release 0.23.1
 
