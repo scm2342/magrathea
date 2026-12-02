@@ -2,15 +2,24 @@ package servernode
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/tlspin"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -96,9 +105,9 @@ func manifestBody(t *testing.T, s *signv1.Signed) *signv1.Manifest {
 func TestStaleVoter(t *testing.T) {
 	fp, old, recovered, root := guardChain(t)
 	ctx := context.Background()
-	peers := []guardPeer{{"n1", []string{"a1"}}, {"n2", []string{"a2"}}, {"n3", []string{"a3"}}}
+	peers := []guardPeer{{"n1", []string{"a1"}, nil}, {"n2", []string{"a2"}, nil}, {"n3", []string{"a3"}, nil}}
 	answers := func(byAddr map[string][]*signv1.Signed) fetchChain {
-		return func(ctx context.Context, addr string) ([]*signv1.Signed, error) {
+		return func(ctx context.Context, addr string, _ []byte) ([]*signv1.Signed, error) {
 			if ms, ok := byAddr[addr]; ok {
 				return ms, nil
 			}
@@ -164,4 +173,55 @@ func TestStaleMarker(t *testing.T) {
 	if staleMarker(dir) != "the reason" {
 		t.Errorf("the marker: %q", staleMarker(dir))
 	}
+}
+
+// TestFetchNetworkManifests (S-46): the guard accepts the answer of a node only with the pin of the node and up to
+// guardMaxBytes.
+func TestFetchNetworkManifests(t *testing.T) {
+	_, _, recovered, _ := guardChain(t)
+	start := func(answer []*signv1.Signed) (addr string, pin []byte) {
+		t.Helper()
+		_, key, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cert, pin, err := tlspin.Certificate(key, "n1", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		mux := http.NewServeMux()
+		mux.Handle(apiv1connect.NewEnrollServiceHandler(manifestsHandler{answer: answer}))
+		srv := httptest.NewUnstartedServer(mux)
+		srv.TLS = tlspin.ServerConfig(cert)
+		srv.StartTLS()
+		t.Cleanup(srv.Close)
+		return strings.TrimPrefix(srv.URL, "https://"), pin
+	}
+	ctx := context.Background()
+	addr, pin := start(recovered)
+	if ms, err := fetchNetworkManifests(ctx, addr, pin); err != nil || len(ms) != len(recovered) {
+		t.Fatalf("the right pin: %d %v", len(ms), err)
+	}
+	_, other := start(recovered)
+	if _, err := fetchNetworkManifests(ctx, addr, other); err == nil {
+		t.Error("another key: accepted")
+	}
+	if _, err := fetchNetworkManifests(ctx, addr, nil); err == nil {
+		t.Error("no pin: accepted")
+	}
+	big := []*signv1.Signed{{Body: make([]byte, guardMaxBytes+1)}}
+	addr, pin = start(big)
+	if _, err := fetchNetworkManifests(ctx, addr, pin); err == nil {
+		t.Error("an answer larger than the limit: accepted")
+	}
+}
+
+type manifestsHandler struct {
+	apiv1connect.UnimplementedEnrollServiceHandler
+	answer []*signv1.Signed
+}
+
+func (h manifestsHandler) GetNetworkManifests(context.Context, *connect.Request[apiv1.GetNetworkManifestsRequest]) (
+	*connect.Response[apiv1.GetNetworkManifestsResponse], error) {
+	return connect.NewResponse(&apiv1.GetNetworkManifestsResponse{Manifests: h.answer}), nil
 }

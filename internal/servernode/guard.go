@@ -8,7 +8,6 @@ package servernode
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -26,6 +25,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/store"
+	"github.com/scm2342/magrathea/internal/tlspin"
 )
 
 // staleVoterFile is the marker of an old voter: the node does not start until `magrathea server rejoin`.
@@ -48,14 +48,18 @@ var ErrStaleVoter = errors.New("servernode: this node is an old voter (a newer m
 // ExitStaleVoter is the exit code of `magrathea server run` for ErrStaleVoter (RestartPreventExitStatus).
 const ExitStaleVoter = 78
 
-// guardPeer is another node of the manifest and the addresses of its API.
+// guardPeer is another node of the manifest, the addresses of its API, and the pin of its TLS key.
 type guardPeer struct {
 	id    string
 	addrs []string
+	pin   []byte
 }
 
-// fetchChain returns the manifest chain that a node gives at an address (host:port).
-type fetchChain func(ctx context.Context, addr string) ([]*signv1.Signed, error)
+// fetchChain returns the manifest chain that a node gives at an address (host:port), with the pin of its TLS key.
+type fetchChain func(ctx context.Context, addr string, pin []byte) ([]*signv1.Signed, error)
+
+// guardMaxBytes is the largest answer of a node to the guard (S-46).
+const guardMaxBytes = 4 << 20
 
 // staleVoter checks whether a newer manifest that one of the peers gives makes node a non-voter or removes it, while
 // local (the newest manifest of this node) has it as a voter. It verifies each chain against the fingerprint of the
@@ -77,7 +81,7 @@ func staleVoter(ctx context.Context, node string, local *signv1.Manifest, fp []b
 		}
 		for _, addr := range p.addrs {
 			wg.Go(func() {
-				ms, err := fetch(ctx, addr)
+				ms, err := fetch(ctx, addr, p.pin)
 				if err != nil || len(ms) == 0 {
 					return
 				}
@@ -124,13 +128,16 @@ func role(m *signv1.Manifest, node string) signv1.ManifestNode_Role {
 	return signv1.ManifestNode_ROLE_UNSPECIFIED
 }
 
-// fetchNetworkManifests asks a node for its chain with the public call GetNetworkManifests (as `server rejoin`). The
-// TLS key is not checked: the chain is checked against the fingerprint.
-func fetchNetworkManifests(ctx context.Context, addr string) ([]*signv1.Signed, error) {
-	hc := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13,
-		InsecureSkipVerify: true}}} // the chain is checked against the fingerprint
-	resp, err := apiv1connect.NewEnrollServiceClient(hc, "https://"+addr).GetNetworkManifests(ctx,
-		connect.NewRequest(&apiv1.GetNetworkManifestsRequest{}))
+// fetchNetworkManifests asks a node for its chain with the public call GetNetworkManifests (as `server rejoin`), with
+// the pin of the node in the manifest of this node (ADR-0063; also the cross-signed key after a rotation) and a limit
+// of the answer (S-46). The chain is also checked against the fingerprint.
+func fetchNetworkManifests(ctx context.Context, addr string, pin []byte) ([]*signv1.Signed, error) {
+	if len(pin) == 0 {
+		return nil, errors.New("servernode: the node has no pin in the manifest")
+	}
+	hc := &http.Client{Transport: &http.Transport{TLSClientConfig: tlspin.ClientConfig([][]byte{pin})}}
+	resp, err := apiv1connect.NewEnrollServiceClient(hc, "https://"+addr, connect.WithReadMaxBytes(guardMaxBytes)).
+		GetNetworkManifests(ctx, connect.NewRequest(&apiv1.GetNetworkManifestsRequest{}))
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +182,7 @@ func guardStart(ctx context.Context, dir string, cfg NodeConfig, log *slog.Logge
 func guardPeers(m *signv1.Manifest, addresses func(id string) []string) []guardPeer {
 	var out []guardPeer
 	for _, n := range m.GetNodes() {
-		out = append(out, guardPeer{id: n.GetId(), addrs: addresses(n.GetId())})
+		out = append(out, guardPeer{id: n.GetId(), addrs: addresses(n.GetId()), pin: n.GetTlsSpkiHash()})
 	}
 	return out
 }

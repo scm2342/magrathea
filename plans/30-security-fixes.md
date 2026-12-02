@@ -669,7 +669,7 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   of servernode runs at once (at most each 30 seconds) and stops the node only with a newer manifest of the root.
   Tests: TestDivergeGuard (no halt), TestOldClusterAfterRecovery (refused, the state of the old voter stays), the VM
   test `cluster` (the old voters stop by the manifest).
-- [ ] S-46 (high, P-A; A-02, plausible): the guard reads the answer of another node without a size limit and without
+- [x] S-46 (high, P-A; A-02, plausible): the guard reads the answer of another node without a size limit and without
   the pin of the node (ADR-0063 says "with the pins of its manifest"). A hostile peer or an on-path attacker exhausts
   the memory of each node at its start and each 5 minutes. Fix: the pin of the node from the manifest, and a limit of
   the answer. Tests: a peer with another key and a peer with a too large answer give no result.

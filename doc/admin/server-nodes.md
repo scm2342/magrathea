@@ -410,8 +410,8 @@ before the recovery changes anything. Only for a lab: `-root-on-node -root-key <
 
 Do not start an old node with its old data: it can make a second cluster with another old node. From release 0.31
 (ADR-0063), a voter protects itself against this mistake: before its Raft starts, and each 5 minutes while it runs,
-it asks the other nodes of its manifest for their manifest chain (at most 10 seconds) and checks the chain against
-the fingerprint. When a newer manifest makes it a non-voter or removes it, the node does not start (or stops) its
+it asks the other nodes of its manifest for their manifest chain (with the pin of each node in its manifest, at most
+10 seconds and 4 MiB) and checks the chain against the fingerprint. When a newer manifest makes it a non-voter or removes it, the node does not start (or stops) its
 Raft, logs "an old voter", writes the file `stale-voter` with the reason into its data directory, and stops with
 the exit code 78; systemd does not start it again while the file exists. A node that started alone and made an old
 cluster with another old node refuses the log of the recovered cluster when it differs from its own log in entries
