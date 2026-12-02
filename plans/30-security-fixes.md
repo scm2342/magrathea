@@ -619,8 +619,10 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
   evaluation fails). Fix: each backend its rules.
   Done (0.30): `extraCommands` only without nftables, `extraInputRules` only with it; the check `module-firewalls`
   evaluates both backends.
-- [ ] S-44 (low, P-DOC; E-03): "tested on a phone" in two pages without a row in the table of plan 14. Fix: the row,
+- [x] S-44 (low, P-DOC; E-03): "tested on a phone" in two pages without a row in the table of plan 14. Fix: the row,
   and a test of `internal/userdocs`.
+  Done (0.30): the row of 043b99b in plan 14 (the phone model is not recorded: the owner can add it); the check
+  `tested-records` (a Nix check: plan 14 is not in the source of the Go tests).
 
 ### The backlog (question 261)
 

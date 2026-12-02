@@ -57,6 +57,34 @@
           assert lib.assertMsg (lib.hasInfix "\nversion: ${version}\n" chart && lib.hasInfix "\nappVersion: \"${version}\"" chart)
             "contrib/helm/magrathea-edge/Chart.yaml: version and appVersion must be ${version} (VERSION)";
           pkgs.writeText "magrathea-helm-version" version;
+        # S-44 (SR-2026-12-02): a statement "tested on a phone" of the documentation has its row in the table "Tests
+        # outside check" of plans/14 (the release of the statement as the tag, and a phone).
+        tested-records =
+          let
+            files = lib.filter (f: lib.hasSuffix ".md" (toString f)) (lib.filesystem.listFilesRecursive ../doc) ++ [
+              ../README.md
+            ];
+            claims = lib.concatMap (
+              f:
+              lib.concatMap (
+                line:
+                let
+                  m = builtins.match ".*([Tt]ested on an Android phone [(]release|tested on a phone, release) ([0-9][0-9.]*[0-9]).*" line;
+                in
+                lib.optional (m != null) {
+                  file = baseNameOf (toString f);
+                  version = builtins.elemAt m 1;
+                }
+              ) (lib.splitString "\n" (builtins.readFile f))
+            ) files;
+            rows = lib.filter (l: lib.hasPrefix "| 20" l && lib.hasInfix "phone" l) (
+              lib.splitString "\n" (builtins.readFile ../plans/14-testing.md)
+            );
+            missing = lib.filter (c: !lib.any (r: lib.hasInfix "v${c.version}" r) rows) claims;
+          in
+          assert lib.assertMsg (missing == [ ])
+            "plans/14 (Tests outside check) has no row for: ${lib.concatMapStringsSep ", " (c: "${c.file} (release ${c.version})") missing}";
+          pkgs.writeText "magrathea-tested-records" (toString (lib.length claims));
         # All Go unit tests of the main module, with the vendored dependencies of the package build.
         go-test = config.packages.magrathea.overrideAttrs (old: {
           pname = "magrathea-go-test";
