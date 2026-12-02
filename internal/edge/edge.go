@@ -513,8 +513,21 @@ const maxBlocked = 10000
 // place reports whether a request of the kind gets a place in the queue of n (e.mu held). S-14 and S-30: the
 // requests without authentication at the edge (the callbacks of the OIDC redirect, the back-channel logouts) can not
 // use the last quarter of the places: they are for SCIM (a suppressed deactivation is a security effect).
+//
+// S-53 (SR-2026-12-02b): only the requests of this replica count; the requests of peers (leases, ADR-0064) have
+// their own limit (peerPlace).
 func (e *Edge) place(n *network, kind string) bool {
-	if len(n.waiting) >= e.cfg.Limits.Waiting {
+	own, open := 0, 0
+	for _, p := range n.waiting {
+		if p.origin != "" {
+			continue
+		}
+		own++
+		if p.req.GetKind() != "scim" {
+			open++
+		}
+	}
+	if own >= e.cfg.Limits.Waiting {
 		return false
 	}
 	// S-30 (SR-2026-12-02): the back-channel logouts have no authentication at the edge either: they share the open
@@ -522,13 +535,18 @@ func (e *Edge) place(n *network, kind string) bool {
 	if kind == "scim" {
 		return true
 	}
-	open := 0
+	return open < e.cfg.Limits.Waiting-max(1, e.cfg.Limits.Waiting/4)
+}
+
+// peerPlace reports whether a request of a peer gets a place here (e.mu held): at most Limits.Waiting of them (S-53).
+func (e *Edge) peerPlace(n *network) bool {
+	peers := 0
 	for _, p := range n.waiting {
-		if p.req.GetKind() != "scim" {
-			open++
+		if p.origin != "" {
+			peers++
 		}
 	}
-	return open < e.cfg.Limits.Waiting-max(1, e.cfg.Limits.Waiting/4)
+	return peers < e.cfg.Limits.Waiting
 }
 
 // writeAnswer sends the answer of a node: only some content types, a redirect only to HTTPS.

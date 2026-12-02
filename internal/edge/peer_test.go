@@ -2,10 +2,13 @@ package edge_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -20,6 +23,12 @@ import (
 
 // replicas returns two replicas of one edge (A and B) that are peers of each other (ADR-0064).
 func replicas(t *testing.T, keyB string) (a, b *fixture) {
+	t.Helper()
+	return replicasWith(t, keyB, nil, nil)
+}
+
+// replicasWith is replicas with a change of the configuration of A and of B (nil: none).
+func replicasWith(t *testing.T, keyB string, changeA, changeB func(*edge.Config)) (a, b *fixture) {
 	t.Helper()
 	dir := t.TempDir()
 	keyFile := filepath.Join(dir, "peer.key")
@@ -44,6 +53,9 @@ func replicas(t *testing.T, keyB string) (a, b *fixture) {
 	port := func(l net.Listener) int { return l.Addr().(*net.TCPAddr).Port }
 	a = newFixtureWith(t, func(c *edge.Config) {
 		c.Peers = edge.PeerConfig{Addresses: lb.Addr().String(), Port: port(la), KeyFile: keyFile}
+		if changeA != nil {
+			changeA(c)
+		}
 	})
 	cfgB, err := edge.ParseConfig([]byte(`
 tls:
@@ -61,6 +73,9 @@ networks:
 	}
 	cfgB.Limits.AnswerWait = 3 * time.Second
 	cfgB.Peers = edge.PeerConfig{Addresses: la.Addr().String(), Port: port(lb), KeyFile: keyFileB}
+	if changeB != nil {
+		changeB(cfgB)
+	}
 	eb, err := edge.New(cfgB, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -132,6 +147,62 @@ func TestReplicas(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("the client at A got no answer")
+	}
+}
+
+// TestReplicasScimPlaces (S-53): the requests of a peer (leases) do not take the places of this replica; a flood of
+// callbacks at replica A does not stop SCIM at replica B, which the node polls.
+func TestReplicasScimPlaces(t *testing.T) {
+	a, b := replicasWith(t, "",
+		func(c *edge.Config) { c.Limits.Rate, c.Limits.Burst, c.Limits.Waiting = 1000, 1000, 8 },
+		func(c *edge.Config) { c.Limits.Rate, c.Limits.Burst, c.Limits.Waiting = 1000, 1000, 4 })
+	sum := sha256.Sum256([]byte("mgscim_good"))
+	if w := a.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", a.bundle(1, func(bd *edgev1.Bundle) {
+		bd.ScimTokenHashes = [][]byte{sum[:]}
+	}), a.node, "prod"); w.Code != http.StatusNoContent {
+		t.Fatal(w.Code)
+	}
+	for i := 0; ; i++ {
+		if w := b.get("/.well-known/magrathea"); w.Code == http.StatusOK && strings.Contains(w.Body.String(), "prod") {
+			break
+		}
+		if i > 150 {
+			t.Fatal("the bundle did not reach B")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// The node polls B all the time.
+	go func() {
+		for ctx.Err() == nil {
+			b.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/poll", nil, b.node, "prod")
+		}
+	}()
+	time.Sleep(200 * time.Millisecond)
+	send := func(f *fixture, path, token string) chan int {
+		out := make(chan int, 1)
+		go func() {
+			r := httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil)
+			r.Host = "join.acme.org"
+			if token != "" {
+				r.Header.Set("Authorization", "Bearer "+token)
+			}
+			w := httptest.NewRecorder()
+			f.public.ServeHTTP(w, r)
+			out <- w.Code
+		}()
+		return out
+	}
+	for i := range 6 { // the open places of A (8 places, a quarter for SCIM)
+		send(a, fmt.Sprintf("/n/prod/oidc/callback?state=s%d&code=c", i), "")
+	}
+	time.Sleep(time.Second) // the notices; B takes leases
+	scim := send(b, "/n/prod/scim/v2/Users", "mgscim_good")
+	select {
+	case code := <-scim:
+		t.Fatalf("the SCIM request at B: %d (no place)", code)
+	case <-time.After(500 * time.Millisecond): // it waits for the node: it has a place
 	}
 }
 

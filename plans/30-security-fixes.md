@@ -699,14 +699,20 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   case.
   Done (0.31, 0.32): "from your invitation" only with a token; else "no … Compare the fingerprint"; the line "Offline
   root: none" again. Tests: TestToken, TestInviteLinkAndFile, TestDomainRequest.
-- [ ] S-52 (medium, P-AUTHZ; B-04): a pending access request continues without a question, also for another user of
+- [x] S-52 (medium, P-AUTHZ; B-04): a pending access request continues without a question, also for another user of
   the host, and can not be abandoned. Fix: the engine asks "continue or start again" and shows the network; "start
   again" removes the request; only the user who made it continues it (the agent keeps the UID). Test: the question
   and another user.
-- [ ] S-53 (medium, P-A; C-01): the requests of a peer of the edge (a lease) go around the queue quota (`place`), so
+  Done (0.32): the question `resume` with the network ("continue" or "start again"; `Env.Abandon`); the agent writes
+  the user of the socket into `access-request.json`, and another user does not see, continue or end it. Tests:
+  TestResume, TestPendingOwner, the VM test `edge` (the answer of the question).
+- [x] S-53 (medium, P-A; C-01): the requests of a peer of the edge (a lease) go around the queue quota (`place`), so
   that with two or more replicas a flood of unauthenticated requests takes the places that S-14 and S-30 keep for
   SCIM. Fix: `place` counts only the requests of this replica; the requests of peers have their own limit. Test: the
   proof of the reviewer.
+  Done (0.31, 0.32): `place` counts only the requests of this replica; `peerPlace` limits the requests of peers to
+  `limits.waiting` (checked before the lease and before the request goes into the queue). Test:
+  TestReplicasScimPlaces.
 - [x] S-54 (medium, P-AUTHN; C-02, B-06): the confirmation and the notices print the network name, the IdP name and
   the display name of a foreign network without `textsafe.Clean`: escape sequences can forge the fingerprint line in a
   terminal. Fix: clean each text of the network in the engine and in `agent.go`. Test: a name with an escape sequence
