@@ -727,9 +727,12 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   renames it (a link is replaced, not followed; also the signer credential); the unit has `ProtectSystem=full`,
   `ProtectHome`, `PrivateTmp`, `PrivateNetwork` and `NoNewPrivileges` (module and contrib). Tests: TestWriteNoFollow,
   the VM test `device-keys`.
-- [ ] S-56 (medium, P-RES; D-02, plausible): the device units of 0.31 need `systemd-creds` (systemd 250); the update
+- [x] S-56 (medium, P-RES; D-02, plausible): the device units of 0.31 need `systemd-creds` (systemd 250); the update
   stops the agent and Nebula on an older systemd. Fix: `magrathea install` checks `systemd-creds` and else installs
   the units without key protection, and says it; the requirements name the version. Test: the install decision.
+  Done (0.31, 0.32): `credsSupported` (`systemd-creds` and `systemctl --version` 250 or later); else the device units
+  without `LoadCredentialEncrypted` and without `magrathea-agent-key`, and a warning; the docs name the version. Test:
+  TestWithoutKeyProtection (the path on an old systemd is not tested in a VM).
 - [ ] S-57 (medium, P-DOC; D-03): the docs of the right to join do not say that the member of `magrathea-users`
   selects the network (its DNS, routes and exit node apply to the host). Fix: the text in `doc/admin/devices.md` and
   `doc/installation.md`; plan 39 A4.

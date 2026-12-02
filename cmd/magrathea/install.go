@@ -15,6 +15,8 @@ import (
 	"os/user"
 	"path"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/scm2342/magrathea/contrib"
@@ -93,6 +95,17 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return installEdge(stdout, fail, fix, unitDir, sysusersDir, confDir, *runtime)
 		}
 		units := roleUnits[*server]
+		oneshots := oneshotUnits[*server]
+		// S-56: the key protection of a device (ADR-0062) needs systemd-creds (systemd 250); without it, the units
+		// load no credentials, and the agent keeps plain key files (as `keyProtection = "off"` of the NixOS module).
+		if !*server {
+			if ok, why := credsSupported(); !ok {
+				fmt.Fprintf(stderr, "warning: %s: the device keys stay plain files (no key protection, ADR-0062)\n", why)
+				prev := fix
+				fix = func(b []byte) []byte { return withoutKeyProtection(prev(b)) }
+				oneshots = slices.DeleteFunc(slices.Clone(oneshots), func(u string) bool { return u == "magrathea-agent-key" })
+			}
+		}
 		stateDir := "/var/lib/magrathea"
 		if *server {
 			stateDir = "/var/lib/magrathea-server"
@@ -109,7 +122,7 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 				copies["systemd/"+u+ext] = filepath.Join(unitDir, u+ext)
 			}
 		}
-		for _, u := range oneshotUnits[*server] {
+		for _, u := range oneshots {
 			copies["systemd/"+u+".service"] = filepath.Join(unitDir, u+".service")
 		}
 		for src, dst := range copies {
@@ -228,6 +241,44 @@ var roleUnits = map[bool][]string{false: {"magrathea-nebula", "magrathea-agent"}
 
 // oneshotUnits are the units of a role without a path unit: the wrapping key of the signer (ADR-0049), the
 // declarative join of a device (plan 31, question 171), the wrapping keys of the device keys (ADR-0062).
+// credsSupported reports whether this host has systemd-creds of systemd 250 or later (S-56), else the reason.
+func credsSupported() (bool, string) {
+	if _, err := exec.LookPath("systemd-creds"); err != nil {
+		return false, "systemd-creds not found"
+	}
+	out, err := exec.Command("systemctl", "--version").Output()
+	if err != nil {
+		return false, "systemctl --version: " + err.Error()
+	}
+	if v := systemdVersion(string(out)); v < 250 {
+		return false, fmt.Sprintf("systemd %d is older than 250", v)
+	}
+	return true, ""
+}
+
+// systemdVersion returns the version of the first line of `systemctl --version` ("systemd 255 (255.4-1)"; 0: unknown).
+func systemdVersion(out string) int {
+	f := strings.Fields(out)
+	if len(f) < 2 || f[0] != "systemd" {
+		return 0
+	}
+	v, _ := strconv.Atoi(f[1])
+	return v
+}
+
+// withoutKeyProtection removes the lines of the key protection from a unit of a device (S-56).
+func withoutKeyProtection(b []byte) []byte {
+	var out [][]byte
+	for _, l := range bytes.SplitAfter(b, []byte("\n")) {
+		t := bytes.TrimSpace(l)
+		if bytes.HasPrefix(t, []byte("LoadCredentialEncrypted=")) || bytes.Contains(t, []byte("magrathea-agent-key.service")) {
+			continue
+		}
+		out = append(out, l)
+	}
+	return bytes.Join(out, nil)
+}
+
 var oneshotUnits = map[bool][]string{true: {"magrathea-signer-key"}, false: {"magrathea-agent-join", "magrathea-agent-key"}}
 
 // joinConfDirs are the directories of the declarative join: of install, and of install -runtime.

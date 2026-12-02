@@ -100,7 +100,8 @@ of the new agent, and removes the plain files after a test decryption.
   join again. With the host key only, a copy of the whole disk opens them.
 - A downgrade to a release before 0.31 can not read the encrypted keys: the device must join again.
 - The NixOS option `services.magrathea.agent.keyProtection = "off"` keeps plain files. `magrathea up` (no
-  installation) also keeps plain files.
+  installation) also keeps plain files. The protection needs `systemd-creds` of systemd 250 or later: on an older
+  systemd, `magrathea install` installs the units without it, says so, and the keys stay plain files (not tested).
 - A process of root on the running device can still read the keys: the protection is for the keys at rest.
 
 Tested in the VM test `device-keys` (a software TPM, and a device without a TPM).

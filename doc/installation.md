@@ -5,7 +5,9 @@ the installation, refer to [Getting started](getting-started.md) or [Server node
 
 ## Requirements
 
-- Linux. With systemd for the permanent installation; `magrathea up` operates without systemd. The tests run on
+- Linux. With systemd for the permanent installation; `magrathea up` operates without systemd. The encrypted device
+  keys (release 0.31, ADR-0062) need systemd 250 or later (`systemd-creds`); with an older systemd, `magrathea
+  install` installs the device units without them. The tests run on
   NixOS: with the NixOS module, with `magrathea install`, and with `magrathea up` (VM tests). Other distributions
   are not tested.
 - Binaries for amd64, arm64, 386, armv6, armv7, riscv64, ppc64le, mips, mipsle, mips64 and mips64le. On the mips
