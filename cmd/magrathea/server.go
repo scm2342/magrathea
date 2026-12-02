@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -215,6 +216,9 @@ func serverRun(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if err := servernode.RunWith(ctx, *dir, o); err != nil {
 			log.Error("server stopped", "error", err)
+			if errors.Is(err, servernode.ErrStaleVoter) {
+				return servernode.ExitStaleVoter // ADR-0063: systemd does not start it again (RestartPreventExitStatus)
+			}
 			return 1
 		}
 		return 0

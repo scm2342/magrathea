@@ -408,8 +408,22 @@ With an offline root, `-root-detached` writes the request of the root into the c
 `-root-request-dir <dir>`) and waits for the path of the signature file of `magrathea root sign`; the root signs
 before the recovery changes anything. Only for a lab: `-root-on-node -root-key <file>`.
 
-Do not start an old node with its old data: it can make a second cluster with another old node. Without an
-offline root, the cluster can not add nodes after a recovery until the old voters are back.
+Do not start an old node with its old data: it can make a second cluster with another old node. From release 0.31
+(ADR-0063), a voter protects itself against this mistake: before its Raft starts, and each 5 minutes while it runs,
+it asks the other nodes of its manifest for their manifest chain (at most 10 seconds) and checks the chain against
+the fingerprint. When a newer manifest makes it a non-voter or removes it, the node does not start (or stops) its
+Raft, logs "an old voter", writes the file `stale-voter` with the reason into its data directory, and stops with
+the exit code 78; systemd does not start it again. Run `magrathea server rejoin` on it (rejoin removes the file).
+The limits:
+
+- The guard needs an offline root: without it, the recovery does not change the manifest.
+- The node asks the nodes of its own (old) manifest. When none of them is in the recovered cluster (for example, all
+  nodes of the recovered cluster have new addresses), it sees no newer manifest.
+- When the node reaches no other node, it starts as before (else no node starts after a power failure of all nodes).
+  When it sees the recovered cluster later, it stops at the next check.
+- A voter that was demoted while it was stopped also stops at its start: run `magrathea server rejoin` on it too.
+
+Without an offline root, the cluster can not add nodes after a recovery until the old voters are back.
 
 More server nodes are the protection against the loss of a host; a backup (refer to [Backup](#backup)) is the
 protection against the loss of all of them.

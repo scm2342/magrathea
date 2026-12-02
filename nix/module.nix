@@ -536,6 +536,8 @@ in
               # Only this capability: the stub resolver of the overlay DNS on the overlay addresses, port 53 (plan 26).
               serviceConfig.AmbientCapabilities = [ "CAP_NET_BIND_SERVICE" ];
               serviceConfig.CapabilityBoundingSet = [ "CAP_NET_BIND_SERVICE" ];
+              # ADR-0063: an old voter after a recovery stops with 78 until `magrathea server rejoin`.
+              serviceConfig.RestartPreventExitStatus = [ 78 ];
               # The keys are in the signer process (ADR-0049).
               requires = [ "magrathea-signer.service" ];
               after = [

@@ -1,0 +1,167 @@
+package servernode
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/manifest"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
+)
+
+// guardChain is a network with an offline root and three voters n1, n2, n3: version 1, and the chain after a
+// recovery on n1 (version 2: n1 the only voter, ADR-0027).
+func guardChain(t *testing.T) (fp []byte, v1 []*signv1.Signed, recovered []*signv1.Signed, root sign.Signer) {
+	t.Helper()
+	root, _, err := sign.GenerateEd25519()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &signv1.Manifest{NetworkId: "net_1", RootPubkey: root.Public().Key}
+	for _, id := range []string{"n1", "n2", "n3"} {
+		s, _, err := sign.GenerateEd25519()
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.Nodes = append(m.Nodes, &signv1.ManifestNode{Id: id, Role: signv1.ManifestNode_ROLE_VOTER,
+			ApiPubkey: s.Public().Key, CaCertificate: []byte(id + "\n")})
+	}
+	body, err := manifest.First(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := sign.Sign(sign.PurposeManifest, body, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fp = manifest.Fingerprint(first)
+	chain, err := manifest.New(first, fp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := proto.Clone(chain.Current()).(*signv1.Manifest)
+	fsm.RecoveryManifest(next, "n1")
+	nb, err := chain.Next(next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := sign.Sign(sign.PurposeManifest, nb, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fp, []*signv1.Signed{first}, []*signv1.Signed{first, second}, root
+}
+
+// extend returns the chain with one more manifest: the current one changed by f, signed by the root.
+func extend(t *testing.T, fp []byte, ms []*signv1.Signed, root sign.Signer, f func(*signv1.Manifest)) []*signv1.Signed {
+	t.Helper()
+	chain, err := manifest.New(ms[0], fp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range ms[1:] {
+		if err := chain.Append(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next := proto.Clone(chain.Current()).(*signv1.Manifest)
+	f(next)
+	body, err := chain.Next(next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := sign.Sign(sign.PurposeManifest, body, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(append([]*signv1.Signed{}, ms...), s)
+}
+
+func manifestBody(t *testing.T, s *signv1.Signed) *signv1.Manifest {
+	t.Helper()
+	m := &signv1.Manifest{}
+	if err := proto.Unmarshal(s.GetBody(), m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// TestStaleVoter (ADR-0063): an old voter (n2, with version 1) sees the recovered chain of n1 and is stale; the
+// recovered node n1, an equal or an older chain, a chain with a wrong signature, and no answer are not.
+func TestStaleVoter(t *testing.T) {
+	fp, old, recovered, root := guardChain(t)
+	ctx := context.Background()
+	peers := []guardPeer{{"n1", []string{"a1"}}, {"n2", []string{"a2"}}, {"n3", []string{"a3"}}}
+	answers := func(byAddr map[string][]*signv1.Signed) fetchChain {
+		return func(ctx context.Context, addr string) ([]*signv1.Signed, error) {
+			if ms, ok := byAddr[addr]; ok {
+				return ms, nil
+			}
+			return nil, errors.New("no answer")
+		}
+	}
+	v1 := manifestBody(t, old[0])
+	v2 := manifestBody(t, recovered[1])
+	// n2 with version 1; n1 gives the recovered chain: stale.
+	if r := staleVoter(ctx, "n2", v1, fp, peers, answers(map[string][]*signv1.Signed{"a1": recovered, "a3": old})); !strings.Contains(r, "non-voter") {
+		t.Errorf("an old voter: %q", r)
+	}
+	// No answer: the node starts (the power failure of all nodes, ADR-0063).
+	if r := staleVoter(ctx, "n2", v1, fp, peers, answers(nil)); r != "" {
+		t.Errorf("no answer: %q", r)
+	}
+	// Only old voters answer: equal chains.
+	if r := staleVoter(ctx, "n2", v1, fp, peers, answers(map[string][]*signv1.Signed{"a3": old})); r != "" {
+		t.Errorf("an equal chain: %q", r)
+	}
+	// The recovered node itself is the voter of version 2.
+	if r := staleVoter(ctx, "n1", v2, fp, peers, answers(map[string][]*signv1.Signed{"a2": old, "a3": old})); r != "" {
+		t.Errorf("the recovered node: %q", r)
+	}
+	// A non-voter is never stale (it does not vote).
+	if r := staleVoter(ctx, "n2", v2, fp, peers, answers(map[string][]*signv1.Signed{"a1": recovered})); r != "" {
+		t.Errorf("a non-voter: %q", r)
+	}
+	// A newer manifest that another key signed: not accepted.
+	_, _, other, _ := guardChain(t)
+	forged := []*signv1.Signed{recovered[0], other[1]}
+	if r := staleVoter(ctx, "n2", v1, fp, peers, answers(map[string][]*signv1.Signed{"a1": forged})); r != "" {
+		t.Errorf("a forged manifest: %q", r)
+	}
+	// A chain of another network (another fingerprint): not accepted.
+	if r := staleVoter(ctx, "n2", v1, fp, peers, answers(map[string][]*signv1.Signed{"a1": other})); r != "" {
+		t.Errorf("another network: %q", r)
+	}
+	// Removed from the newer manifest (version 2 without n2).
+	removed := extend(t, fp, old, root, func(m *signv1.Manifest) {
+		m.Nodes = slices.DeleteFunc(m.Nodes, func(n *signv1.ManifestNode) bool { return n.GetId() == "n2" })
+	})
+	if r := staleVoter(ctx, "n2", v1, fp, peers, answers(map[string][]*signv1.Signed{"a3": removed})); !strings.Contains(r, "removes it") {
+		t.Errorf("a removed voter: %q", r)
+	}
+	// A newer manifest in which this node stays a voter (another change): not stale.
+	same := extend(t, fp, old, root, func(m *signv1.Manifest) { m.Nodes[2].Role = signv1.ManifestNode_ROLE_NONVOTER })
+	if r := staleVoter(ctx, "n2", v1, fp, peers, answers(map[string][]*signv1.Signed{"a1": same})); r != "" {
+		t.Errorf("a newer manifest with this node as a voter: %q", r)
+	}
+}
+
+// TestStaleMarker: the marker of an old voter stops the start without a question to the other nodes, and rejoin
+// removes it.
+func TestStaleMarker(t *testing.T) {
+	dir := t.TempDir()
+	if staleMarker(dir) != "" {
+		t.Fatal("a marker without a file")
+	}
+	if err := markStale(dir, "the reason"); err != nil {
+		t.Fatal(err)
+	}
+	if staleMarker(dir) != "the reason" {
+		t.Errorf("the marker: %q", staleMarker(dir))
+	}
+}

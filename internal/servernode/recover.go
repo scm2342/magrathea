@@ -222,7 +222,7 @@ func Rejoin(ctx context.Context, dir, address string) error {
 	if !found {
 		return errors.New("servernode: the cluster does not have this node (removed?)")
 	}
-	for _, p := range []string{"raft", "state.db", "state.db-wal", "state.db-shm", "fresh-at", recoveryFile} {
+	for _, p := range []string{"raft", "state.db", "state.db-wal", "state.db-shm", "fresh-at", recoveryFile, staleVoterFile} {
 		if err := os.RemoveAll(filepath.Join(dir, p)); err != nil {
 			return err
 		}

@@ -657,6 +657,14 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	if err != nil {
 		return err
 	}
+	// ADR-0063: an old voter does not start until `magrathea server rejoin`; before Raft starts, the node asks the
+	// other nodes for a newer manifest.
+	if r := staleMarker(dir); r != "" {
+		return fmt.Errorf("%w (%s)", ErrStaleVoter, r)
+	}
+	if err := guardStart(ctx, dir, cfg, o.Logger); err != nil {
+		return err
+	}
 	// The telemetry of plans/12: the ring buffers of the recent logs and spans (`magrathea monitor`), the spans,
 	// and the OTLP export (a network setting; the logs go to it too).
 	ring, spans := telemetry.NewRing(logRingSize), telemetry.NewSpanRing(spanRingSize)
@@ -818,6 +826,28 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	wg.Go(func() { rt.watchPaths(bctx) })
 	// The relay to the attached edges (release 0.22, plan 32 §4.3): only a credential node publishes and polls.
 	wg.Go(func() { rt.srv.RunEdges(bctx) })
+	// ADR-0063: each 5 minutes, a voter asks the other nodes for a newer manifest that makes it an old voter.
+	wg.Go(func() {
+		for {
+			select {
+			case <-bctx.Done():
+				return
+			case <-time.After(guardEvery):
+			}
+			m, err := rt.srv.CurrentManifest(bctx)
+			if err != nil {
+				continue
+			}
+			if r := staleVoter(bctx, cfg.NodeID, m, rt.fingerprint, guardPeers(m, peers.Addresses), fetchNetworkManifests); r != "" {
+				log.Error("an old voter: the node stops its Raft (run magrathea server rejoin)", "reason", r)
+				if err := markStale(dir, r); err != nil {
+					log.Error("the marker of an old voter", "error", err)
+				}
+				restart(fmt.Errorf("%w (%s)", ErrStaleVoter, r))
+				return
+			}
+		}
+	})
 	// The freshness of the state (plans/08 G3): max_replica_staleness.
 	wg.Go(func() { rt.trackFreshness(bctx) })
 	// The automatic voter management (questions 96, 98): the leader watches the voters.
@@ -923,6 +953,9 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			}
 			if errors.Is(context.Cause(ctx), errRestart) {
 				return errRestart
+			}
+			if errors.Is(context.Cause(ctx), ErrStaleVoter) {
+				return context.Cause(ctx)
 			}
 			return nil
 		case err := <-errc:

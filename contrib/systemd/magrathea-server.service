@@ -40,3 +40,5 @@ StateDirectory=magrathea-server
 StateDirectoryMode=0750
 Restart=always
 RestartSec=5
+# ADR-0063: an old voter after a recovery stops with 78 until `magrathea server rejoin`.
+RestartPreventExitStatus=78

@@ -65,9 +65,10 @@ release (the owner, 2026-12-02). Phase 8 starts after this release.
 - Before its Raft starts, a server node asks the other nodes of its manifest for their newest manifest (their API,
   with the pins of its manifest; a short timeout, 10 seconds). When a newer manifest that the offline root signed
   makes this node a non-voter or removes it, the node does not start Raft. It logs the reason and tells the admin to
-  run `magrathea server rejoin`; `magrathea server status` shows it.
+  run `magrathea server rejoin`; the node writes the marker `stale-voter` (the reason) into its data directory and
+  stops with the exit code 78 (`RestartPreventExitStatus`; there is no command `server status`).
 - **Also while the node runs:** each 5 minutes, the node asks again; when a newer manifest demotes it, the node stops
-  its Raft, logs the reason, and `magrathea server status` shows it (question 269).
+  its Raft, logs the reason, writes the marker, and stops with 78 (question 269).
 - The node checks each manifest against its chain to the offline root; it does not trust the node that sends it.
 - The node asks the nodes of its own (old) manifest: the guard works only when at least one of them is in the
   recovered cluster (usually the node where the recovery ran). `doc/admin/server-nodes.md` says this.
