@@ -44,6 +44,10 @@ func TestOnboard(t *testing.T) {
 			if !strings.Contains(strings.Join(q.Detail, "\n"), "Fingerprint:") || q.Default != "no" {
 				t.Errorf("the confirmation: %+v", q)
 			}
+			// The keys that JoinScreen.kt reads (a bug of 0.32: "Value" and "Label", the choices had no text).
+			if !strings.Contains(s, `{"value":"yes","label":"Join"}`) || !strings.Contains(s, `{"value":"no","label":"Cancel"}`) {
+				t.Errorf("the choices for the app: %s", s)
+			}
 			if err := c.OnboardAnswer(int64(q.ID)+7, "yes"); err == nil {
 				t.Error("an answer to another question")
 			}
