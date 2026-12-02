@@ -682,8 +682,9 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
 - [x] S-48 (medium, P-RES; A-03): `server recover` keeps the marker `stale-voter`; the recovered node does not start
   and the message says "rejoin". Fix: recover removes the marker. Test: recover on a node with the marker.
   Done (0.31, 0.32): `Recover` removes the marker after the recovery of Raft. Test: TestRecoverRemovesMarker.
-- [ ] S-49 (medium, P-DOC; A-04): `doc/admin/server-nodes.md` says that old voters follow the recovered cluster as
+- [x] S-49 (medium, P-DOC; A-04): `doc/admin/server-nodes.md` says that old voters follow the recovered cluster as
   non-voters; they stop (marker, 78). Fix: the text.
+  Done (0.31, 0.32): the text says that they refuse the log, see the manifest, and stop; rejoin.
 - [ ] S-50 (medium, P-A; B-02, C-03): a guided onboarding session of the agent has no end and no takeover: a closed
   tab of the web GUI, a stopped TUI or a member who does not answer blocks each later join of the host until root
   restarts the agent. Fix: a session without a watch for 2 minutes, or an open question for 15 minutes, ends; the
