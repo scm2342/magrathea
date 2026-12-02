@@ -38,7 +38,7 @@ func TestRunWithSigner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := signer.Import(filepath.Join(dir, "keys"), store); err != nil || n == 0 {
+	if n, _, err := signer.Import(filepath.Join(dir, "keys"), store); err != nil || n == 0 {
 		t.Fatalf("import: %d %v", n, err)
 	}
 	for _, f := range []string{"node.key", "vote.key", "ca.key"} {
