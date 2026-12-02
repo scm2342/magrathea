@@ -746,8 +746,10 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   `intent:` link.
   Done (0.31, 0.32): `cleanUI.Tell` gives a link only when it is https or http to the loopback (no user part); else
   the notice says that the link is not shown. Test: TestSafeLink.
-- [ ] S-60 (low, P-AUTHN; B-08): the first request to the loopback callback of the OIDC login uses the login up before
+- [x] S-60 (low, P-AUTHN; B-08): the first request to the loopback callback of the OIDC login uses the login up before
   `state` is checked. Fix: check `state` first. Test: a request with a wrong state, then the right one.
+  Done (0.31, 0.32): the handler compares `state` with the state of the authorization URL (constant time) before the
+  first use; another state gets 400. Test: TestLoopbackState.
 - [ ] S-61 (low, P-A; C-04): each view of the page "Invitations" makes a signed descriptor for one year and an audit
   record for each IdP. Fix: make them on a button. Test: a view makes no audit record.
 - [ ] S-62 (low, P-A; C-05, D-04, plausible): the Helm chart makes a new peer key at each render without a cluster
