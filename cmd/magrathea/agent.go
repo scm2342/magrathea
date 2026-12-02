@@ -24,7 +24,6 @@ import (
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"golang.org/x/term"
 	"os/user"
-	"path/filepath"
 	"strconv"
 )
 
@@ -318,7 +317,8 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 // makeAgentKeys makes the two credentials of the wrapping keys of the device (ADR-0062) when they do not exist, and the
 // file key-protection with their seal (tpm: the host has a TPM2; else host).
 func makeAgentKeys(dir string) error {
-	// The data directory of the agent (0750, the user magrathea) when it does not exist yet.
+	// The data directory of the agent (0750, the user magrathea) when it does not exist yet. The user magrathea owns it:
+	// root writes each file as a new file (writeNoFollow, S-55).
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			return err
@@ -345,5 +345,5 @@ func makeAgentKeys(dir string) error {
 			return err
 		}
 	}
-	return os.WriteFile(filepath.Join(dir, agent.ProtectionFile), []byte(seal+"\n"), 0o644)
+	return writeNoFollow(dir, agent.ProtectionFile, []byte(seal+"\n"), 0o644)
 }
