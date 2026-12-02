@@ -471,3 +471,84 @@ func TestCredentialNodesOnly(t *testing.T) {
 		}
 	}
 }
+
+// TestRelayLimitOnlyFailures (S-29, SR-2026-12-02): on the public listener (relay_listen empty) the rate limit counts
+// only the relay calls that fail the check of the signature; the signed calls of a node are not limited (before: a
+// SCIM sync of 45 requests got HTTP 429 for the answers of the node, and the answers were lost).
+func TestRelayLimitOnlyFailures(t *testing.T) {
+	g := newFixtureWith(t, func(c *edge.Config) { c.Limits.Rate, c.Limits.Burst = 1, 3 })
+	if w := g.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", g.bundle(1, nil), g.node, "prod"); w.Code != http.StatusNoContent {
+		t.Fatal(w.Code)
+	}
+	h := g.e.Handler()
+	ans, _ := proto.Marshal(&edgev1.RelayAnswer{Status: 200})
+	for i := range 20 {
+		path := edge.RelayPrefix + fmt.Sprintf("join.acme.org/prod/answer/unknown%d", i)
+		r := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(ans))
+		r.Host = "join.acme.org"
+		sig, err := sign.SignRequest(g.node, http.MethodPost, path, edge.RelayNode("join.acme.org", "prod"), "", ans, time.Now(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set(sign.RequestHeaderName, sig)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code == http.StatusTooManyRequests {
+			t.Fatalf("the signed answer %d of the node: HTTP 429", i)
+		}
+	}
+}
+
+// TestQueueLogoutQuota (S-30, SR-2026-12-02): back-channel logouts (no authentication at the edge) share the open
+// places with the callbacks; they can not take the places of SCIM.
+func TestQueueLogoutQuota(t *testing.T) {
+	f := newFixtureWith(t, func(c *edge.Config) { c.Limits.Waiting, c.Limits.Rate, c.Limits.Burst = 4, 1000, 1000 })
+	sum := sha256.Sum256([]byte("mgscim_good"))
+	if w := f.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", f.bundle(1, func(b *edgev1.Bundle) {
+		b.ScimTokenHashes = [][]byte{sum[:]}
+	}), f.node, "prod"); w.Code != http.StatusNoContent {
+		t.Fatal(w.Code)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	get := func(method, path, token string) chan int {
+		out := make(chan int, 1)
+		go func() {
+			r := httptest.NewRequestWithContext(ctx, method, path, strings.NewReader("logout_token=junk"))
+			r.Host = "join.acme.org"
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			if token != "" {
+				r.Header.Set("Authorization", "Bearer "+token)
+			}
+			w := httptest.NewRecorder()
+			f.public.ServeHTTP(w, r)
+			out <- w.Code
+		}()
+		return out
+	}
+	var logouts []chan int
+	for range 4 {
+		logouts = append(logouts, get(http.MethodPost, "/n/prod/oidc/backchannel-logout", ""))
+	}
+	time.Sleep(200 * time.Millisecond)
+	refused := 0
+	for _, c := range logouts {
+		select {
+		case code := <-c:
+			if code == http.StatusServiceUnavailable {
+				refused++
+			}
+		default:
+		}
+	}
+	if refused == 0 {
+		t.Error("four logouts took all four places of the queue")
+	}
+	scim := get(http.MethodGet, "/n/prod/scim/v2/Users", "mgscim_good")
+	time.Sleep(200 * time.Millisecond)
+	select {
+	case code := <-scim:
+		t.Errorf("the SCIM request did not wait for the node: %d", code)
+	default:
+	}
+}

@@ -46,10 +46,11 @@ paths:                   # optional, with {network}
   backchannel_logout: /n/{network}/oidc/backchannel-logout
   scim: /n/{network}/scim/v2   # the base: the edge relays all paths below it (release 0.23)
 limits:                  # for each network
-  waiting: 100           # waiting requests; the OIDC callbacks get at most 3/4 of them (release 0.23.1)
+  waiting: 100           # waiting requests; the OIDC callbacks and the back-channel logouts together get at
+                         # most 3/4 of them, the rest is for SCIM (release 0.23.1; the logouts from 0.30)
   body: 65536            # bytes
   rate: 20               # requests each second for each client address (burst 40); also before the relay API
-                         # when relay_listen is empty (release 0.23.1)
+                         # when relay_listen is empty: there only the calls without a valid signature (0.30)
   answer_wait: 30s       # the longest wait for a server node
 ```
 
@@ -218,5 +219,7 @@ magrathea admin edge detach https://join.acme.org/n/prod
   directory (the unit gives it only to the user `magrathea-edge`).
 - The waiting requests are only in memory: a restart of the edge loses them (the IdP and the browser try again).
 - Put `relay_listen` on an address that only the server nodes reach (for example a private network or a
-  firewall rule). On the public listener, the relay API has the rate limit of each client address (release
-  0.23.1), and each request needs the signature of a node of the manifest.
+  firewall rule). On the public listener, the relay API has the rate limit of each client address for the calls
+  that fail the check of the signature (release 0.23.1; from 0.30 not for the signed calls of the nodes, S-29), and
+  each request needs the signature of a node of the manifest. A node tries a refused answer two more times, and
+  logs a lost answer ("edge: the answer is lost").

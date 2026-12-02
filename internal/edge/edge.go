@@ -50,9 +50,11 @@ type Edge struct {
 	log   *slog.Logger
 	now   func() time.Time
 	limit *ratelimit.Bucket
-	mu    sync.Mutex
-	nets  map[string]*network // host/network
-	certs map[string]cachedCert
+	// blocked: the addresses whose relay calls failed too often, until when (S-29; e.mu).
+	blocked map[string]time.Time
+	mu      sync.Mutex
+	nets    map[string]*network // host/network
+	certs   map[string]cachedCert
 }
 
 type network struct {
@@ -79,7 +81,8 @@ func New(cfg *Config, log *slog.Logger) (*Edge, error) {
 		log = slog.New(slog.DiscardHandler)
 	}
 	e := &Edge{cfg: cfg, log: log, now: time.Now, nets: map[string]*network{}, certs: map[string]cachedCert{},
-		limit: &ratelimit.Bucket{Burst: cfg.Limits.Burst, Every: time.Duration(float64(time.Second) / cfg.Limits.Rate)}}
+		limit:   &ratelimit.Bucket{Burst: cfg.Limits.Burst, Every: time.Duration(float64(time.Second) / cfg.Limits.Rate)},
+		blocked: map[string]time.Time{}}
 	for i := range cfg.Networks {
 		a := &cfg.Networks[i]
 		v, err := sign.NewRequestVerifier(sign.RequestVerifierConfig{Node: RelayNode(a.Host, a.Network)})
@@ -377,19 +380,75 @@ func (e *Edge) relayWith(w http.ResponseWriter, r *http.Request, n *network, kin
 	}
 }
 
-// place reports whether a request of the kind gets a place in the queue of n (e.mu held). S-14: the callbacks of
-// the OIDC redirect (no authentication) can not use the last quarter of the places: they are for SCIM and
-// back-channel logout (a suppressed deactivation or logout is a security effect).
+// statusWriter records the status of an answer.
+type statusWriter struct {
+	http.ResponseWriter
+	code int
+}
+
+func (w *statusWriter) WriteHeader(code int) { w.code = code; w.ResponseWriter.WriteHeader(code) }
+
+// Flush passes a flush on (the long-poll).
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// relayFailed counts a failed relay call of the address in the rate limit; when the limit is reached, the address is
+// blocked for the wait (S-29).
+func (e *Edge) relayFailed(key string) {
+	now := e.now()
+	if wait := e.limit.Allow(key, now); wait > 0 {
+		e.mu.Lock()
+		if len(e.blocked) >= maxBlocked { // a bound of the memory: forget the old entries
+			for k, t := range e.blocked {
+				if !t.After(now) {
+					delete(e.blocked, k)
+				}
+			}
+			if len(e.blocked) >= maxBlocked {
+				clear(e.blocked)
+			}
+		}
+		e.blocked[key] = now.Add(wait)
+		e.mu.Unlock()
+	}
+}
+
+// relayBlocked returns the rest of the block of the address (0: not blocked).
+func (e *Edge) relayBlocked(key string) time.Duration {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	t, ok := e.blocked[key]
+	if !ok {
+		return 0
+	}
+	if d := t.Sub(e.now()); d > 0 {
+		return d
+	}
+	delete(e.blocked, key)
+	return 0
+}
+
+// maxBlocked is the most blocked addresses of the relay API in memory.
+const maxBlocked = 10000
+
+// place reports whether a request of the kind gets a place in the queue of n (e.mu held). S-14 and S-30: the
+// requests without authentication at the edge (the callbacks of the OIDC redirect, the back-channel logouts) can not
+// use the last quarter of the places: they are for SCIM (a suppressed deactivation is a security effect).
 func (e *Edge) place(n *network, kind string) bool {
 	if len(n.waiting) >= e.cfg.Limits.Waiting {
 		return false
 	}
-	if kind != "oidc-callback" {
+	// S-30 (SR-2026-12-02): the back-channel logouts have no authentication at the edge either: they share the open
+	// places with the callbacks; only SCIM (its token) has the reserved quarter.
+	if kind == "scim" {
 		return true
 	}
 	open := 0
 	for _, p := range n.waiting {
-		if p.req.GetKind() == "oidc-callback" {
+		if p.req.GetKind() != "scim" {
 			open++
 		}
 	}
@@ -685,12 +744,19 @@ func (e *Edge) Handler() http.Handler {
 	relay := e.RelayHandler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, RelayPrefix) {
-			if wait := e.limit.Allow(ratelimit.SourceKey(e.clientAddr(r)), e.now()); wait > 0 {
-				w.Header().Set("Retry-After", fmt.Sprint(int(wait.Seconds())+1))
+			// S-29 (SR-2026-12-02): only the calls that fail the check of the signature count; the signed calls of a
+			// node (a poll, an answer for each request) are not limited.
+			key := ratelimit.SourceKey(e.clientAddr(r))
+			if until := e.relayBlocked(key); until > 0 {
+				w.Header().Set("Retry-After", fmt.Sprint(int(until.Seconds())+1))
 				http.Error(w, "too many requests", http.StatusTooManyRequests)
 				return
 			}
-			relay.ServeHTTP(w, r)
+			sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
+			relay.ServeHTTP(sw, r)
+			if sw.code == http.StatusUnauthorized || sw.code == http.StatusForbidden {
+				e.relayFailed(key)
+			}
 			return
 		}
 		pub.ServeHTTP(w, r)

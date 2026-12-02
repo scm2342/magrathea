@@ -297,11 +297,27 @@ func (s *Server) pollEdge(ctx context.Context, a edgeAttachment) {
 		for _, r := range resp.GetRequests() {
 			ans := s.edgeRequest(ctx, a, r)
 			body, err := proto.Marshal(ans)
-			if err == nil {
-				_, _, err = s.edgeCall(ctx, c, a, http.MethodPost, "answer/"+r.GetId(), body)
+			// S-29 (SR-2026-12-02): the status of the answer call counts; a refusal of the edge (429, 5xx) gets two
+			// more tries, and a lost answer is in the log.
+			for try := 0; err == nil; try++ {
+				var out []byte
+				var code int
+				out, code, err = s.edgeCall(ctx, c, a, http.MethodPost, "answer/"+r.GetId(), body)
+				if err != nil || code < 300 {
+					break
+				}
+				err = fmt.Errorf("HTTP %d: %s", code, strings.TrimSpace(string(out)))
+				if try >= 2 || (code != http.StatusTooManyRequests && code < 500) {
+					break
+				}
+				select {
+				case <-ctx.Done():
+				case <-time.After(time.Second):
+					err = nil
+				}
 			}
 			if err != nil {
-				s.log.Info("edge: the answer failed", "edge", a.public, "request", r.GetId(), "error", err)
+				s.log.Warn("edge: the answer is lost", "edge", a.public, "request", r.GetId(), "error", err)
 			}
 		}
 	}
