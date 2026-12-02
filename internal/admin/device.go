@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"time"
 
 	"connectrpc.com/connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
@@ -177,6 +178,23 @@ func (s *Socket) SetExit(ctx context.Context, selection string) (*localv1.LocalE
 		return nil, err
 	}
 	return resp.Msg.GetExit(), nil
+}
+
+// ErrNoWatch: the agent is older than release 0.29 and has no WatchStatus; the caller polls Status.
+var ErrNoWatch = errors.New("the agent has no WatchStatus (older than release 0.29)")
+
+// WatchStatus is the status as a long-poll (release 0.29, plan 37): at once when known differs, else when the status
+// changes or after wait. An older agent gives ErrNoWatch.
+func (s *Socket) WatchStatus(ctx context.Context, known string, wait time.Duration) (*localv1.GetStatusResponse, string, error) {
+	resp, err := s.local.WatchStatus(ctx, connect.NewRequest(&localv1.WatchStatusRequest{KnownHash: known,
+		WaitMs: wait.Milliseconds()}))
+	if connect.CodeOf(err) == connect.CodeUnimplemented {
+		return nil, "", ErrNoWatch
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	return resp.Msg.GetStatus(), resp.Msg.GetHash(), nil
 }
 
 // CloseTunnel closes the tunnel of this device to peer, or all tunnels but the ones to the server nodes (release

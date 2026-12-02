@@ -48,6 +48,9 @@ const (
 	// LocalAgentServiceGetStatusProcedure is the fully-qualified name of the LocalAgentService's
 	// GetStatus RPC.
 	LocalAgentServiceGetStatusProcedure = "/magrathea.local.v1.LocalAgentService/GetStatus"
+	// LocalAgentServiceWatchStatusProcedure is the fully-qualified name of the LocalAgentService's
+	// WatchStatus RPC.
+	LocalAgentServiceWatchStatusProcedure = "/magrathea.local.v1.LocalAgentService/WatchStatus"
 	// LocalAgentServiceSetExitProcedure is the fully-qualified name of the LocalAgentService's SetExit
 	// RPC.
 	LocalAgentServiceSetExitProcedure = "/magrathea.local.v1.LocalAgentService/SetExit"
@@ -81,6 +84,10 @@ type LocalAgentServiceClient interface {
 	Sign(context.Context, *connect.Request[v1.SignRequest]) (*connect.Response[v1.SignResponse], error)
 	// The status of this device for the client view of the TUI (plans/20): as `magrathea status`, without sudo.
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
+	// The status as a long-poll (release 0.29, plan 37, question 256): the status at once when known_hash differs, else
+	// when it changes, or after wait_ms (default and at most 60 s). The hash leaves out nothing that changes each
+	// second; the tunnels are sorted.
+	WatchStatus(context.Context, *connect.Request[v1.WatchStatusRequest]) (*connect.Response[v1.WatchStatusResponse], error)
 	// Select the exit node of this device (plans/24: `magrathea exit use`), within the offer of the admin.
 	SetExit(context.Context, *connect.Request[v1.SetExitRequest]) (*connect.Response[v1.SetExitResponse], error)
 	// Close a tunnel of this device (release 0.28, plan 36): the next packet builds it again. The right of the local
@@ -131,6 +138,12 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			httpClient,
 			baseURL+LocalAgentServiceGetStatusProcedure,
 			connect.WithSchema(localAgentServiceMethods.ByName("GetStatus")),
+			connect.WithClientOptions(opts...),
+		),
+		watchStatus: connect.NewClient[v1.WatchStatusRequest, v1.WatchStatusResponse](
+			httpClient,
+			baseURL+LocalAgentServiceWatchStatusProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("WatchStatus")),
 			connect.WithClientOptions(opts...),
 		),
 		setExit: connect.NewClient[v1.SetExitRequest, v1.SetExitResponse](
@@ -184,6 +197,7 @@ type localAgentServiceClient struct {
 	signRequestHeader *connect.Client[v1.SignRequestHeaderRequest, v1.SignRequestHeaderResponse]
 	sign              *connect.Client[v1.SignRequest, v1.SignResponse]
 	getStatus         *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
+	watchStatus       *connect.Client[v1.WatchStatusRequest, v1.WatchStatusResponse]
 	setExit           *connect.Client[v1.SetExitRequest, v1.SetExitResponse]
 	closeTunnel       *connect.Client[v1.CloseTunnelRequest, v1.CloseTunnelResponse]
 	getSettings       *connect.Client[v1.GetSettingsRequest, v1.GetSettingsResponse]
@@ -211,6 +225,11 @@ func (c *localAgentServiceClient) Sign(ctx context.Context, req *connect.Request
 // GetStatus calls magrathea.local.v1.LocalAgentService.GetStatus.
 func (c *localAgentServiceClient) GetStatus(ctx context.Context, req *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error) {
 	return c.getStatus.CallUnary(ctx, req)
+}
+
+// WatchStatus calls magrathea.local.v1.LocalAgentService.WatchStatus.
+func (c *localAgentServiceClient) WatchStatus(ctx context.Context, req *connect.Request[v1.WatchStatusRequest]) (*connect.Response[v1.WatchStatusResponse], error) {
+	return c.watchStatus.CallUnary(ctx, req)
 }
 
 // SetExit calls magrathea.local.v1.LocalAgentService.SetExit.
@@ -259,6 +278,10 @@ type LocalAgentServiceHandler interface {
 	Sign(context.Context, *connect.Request[v1.SignRequest]) (*connect.Response[v1.SignResponse], error)
 	// The status of this device for the client view of the TUI (plans/20): as `magrathea status`, without sudo.
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
+	// The status as a long-poll (release 0.29, plan 37, question 256): the status at once when known_hash differs, else
+	// when it changes, or after wait_ms (default and at most 60 s). The hash leaves out nothing that changes each
+	// second; the tunnels are sorted.
+	WatchStatus(context.Context, *connect.Request[v1.WatchStatusRequest]) (*connect.Response[v1.WatchStatusResponse], error)
 	// Select the exit node of this device (plans/24: `magrathea exit use`), within the offer of the admin.
 	SetExit(context.Context, *connect.Request[v1.SetExitRequest]) (*connect.Response[v1.SetExitResponse], error)
 	// Close a tunnel of this device (release 0.28, plan 36): the next packet builds it again. The right of the local
@@ -305,6 +328,12 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		LocalAgentServiceGetStatusProcedure,
 		svc.GetStatus,
 		connect.WithSchema(localAgentServiceMethods.ByName("GetStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localAgentServiceWatchStatusHandler := connect.NewUnaryHandler(
+		LocalAgentServiceWatchStatusProcedure,
+		svc.WatchStatus,
+		connect.WithSchema(localAgentServiceMethods.ByName("WatchStatus")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localAgentServiceSetExitHandler := connect.NewUnaryHandler(
@@ -359,6 +388,8 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServiceSignHandler.ServeHTTP(w, r)
 		case LocalAgentServiceGetStatusProcedure:
 			localAgentServiceGetStatusHandler.ServeHTTP(w, r)
+		case LocalAgentServiceWatchStatusProcedure:
+			localAgentServiceWatchStatusHandler.ServeHTTP(w, r)
 		case LocalAgentServiceSetExitProcedure:
 			localAgentServiceSetExitHandler.ServeHTTP(w, r)
 		case LocalAgentServiceCloseTunnelProcedure:
@@ -396,6 +427,10 @@ func (UnimplementedLocalAgentServiceHandler) Sign(context.Context, *connect.Requ
 
 func (UnimplementedLocalAgentServiceHandler) GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.GetStatus is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) WatchStatus(context.Context, *connect.Request[v1.WatchStatusRequest]) (*connect.Response[v1.WatchStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.WatchStatus is not implemented"))
 }
 
 func (UnimplementedLocalAgentServiceHandler) SetExit(context.Context, *connect.Request[v1.SetExitRequest]) (*connect.Response[v1.SetExitResponse], error) {
