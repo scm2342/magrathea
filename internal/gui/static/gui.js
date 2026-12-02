@@ -7,7 +7,8 @@ const base = document.documentElement.dataset.base || "/";
 // The start: change the single-use secret of the URL fragment into the cookie (plans/13). The browser does not
 // send the fragment to the server; the secret leaves the address bar at once.
 async function start(el) {
-  const secret = location.hash.slice(1);
+  // The fragment: the secret, and after "|" the page after the start (release 0.29: a link of the tray).
+  const [secret, page] = location.hash.slice(1).split("|");
   history.replaceState(null, "", base);
   if (!secret) {
     el.textContent = "Open the link that magrathea gui printed (it is valid once and for 60 seconds).";
@@ -20,7 +21,8 @@ async function start(el) {
     credentials: "same-origin",
   });
   if (r.ok) {
-    location.replace(base + "start"); // the start page: the dashboard or "This device"
+    // The start page (the dashboard or "This device"), or the page of the link when it is a plain name.
+    location.replace(base + (page && /^[a-z][a-z/-]{0,40}$/.test(page) ? page : "start"));
     return;
   }
   el.textContent = await r.text();

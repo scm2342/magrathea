@@ -50,6 +50,7 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 	a.mu.RLock()
 	out.UpdateRefused = a.state.UpdateRefused
 	out.RenewalRefused, out.ConfirmDueMs, out.UserDevice = a.state.RenewalRefused, a.state.ConfirmDueMs, a.state.UserDevice
+	out.ConfigFailed = a.state.FailedConfigHash != "" // release 0.29
 	a.mu.RUnlock()
 	host, _ := os.ReadFile(a.path("current", "host.crt"))
 	for _, kind := range []string{"operational", "bootstrap"} {
@@ -146,7 +147,7 @@ func LocalTunnels(tunnels []nebulactl.Tunnel, nodes map[string]string) []*localv
 			name = nodes[name] // a server node: its name, not its ID
 		}
 		lt := &localv1.LocalTunnel{Name: name, OverlayAddresses: t.VpnAddrs, Path: t.Path(),
-			RelayedPeers: uint32(len(t.RelaysThroughMe))}
+			RelayedPeers: uint32(len(t.RelaysThroughMe)), ServerNode: nodes[t.Name()] != ""}
 		if t.Direct() {
 			ap, _ := netip.ParseAddrPort(t.CurrentRemote)
 			lt.UnderlayAddress = ap.String()

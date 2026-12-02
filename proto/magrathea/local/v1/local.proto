@@ -158,6 +158,7 @@ message LocalTunnel {
   string path = 4;
   repeated string relays = 5; // the names of the relays (else their overlay addresses)
   uint32 relayed_peers = 6; // the number of peers that use this host as a relay to this peer
+  bool server_node = 7; // release 0.29 (plan 37): the peer is a server node of the network
 }
 
 message GetStatusResponse {
@@ -185,6 +186,9 @@ message GetStatusResponse {
   string renewal_refused = 15;
   int64 confirm_due_ms = 16;
   bool user_device = 17;
+  // Release 0.29 (plan 37): a configuration failed the dead-man check and was rolled back; the agent waits for another
+  // one.
+  bool config_failed = 18;
 }
 
 message WatchStatusRequest {

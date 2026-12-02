@@ -22,6 +22,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -175,6 +176,21 @@ type Options struct {
 	// LoginOnly: `magrathea login -webauthn`: the start goes to the login, and Done is called after the login.
 	LoginOnly bool
 	Done      func()
+	// Desktop: the GUI runs inside magrathea tray (release 0.29, plan 37): the page "Desktop" with the switches of
+	// the notifications. nil: no such page.
+	Desktop *Desktop
+}
+
+// Desktop is the link to the preferences of the tray.
+type Desktop struct {
+	Get func() []DesktopEvent
+	Set func(on map[string]bool) error
+}
+
+// DesktopEvent is a notification of the tray and its switch.
+type DesktopEvent struct {
+	Key, Label string
+	On         bool
 }
 
 const (
@@ -256,6 +272,24 @@ func (s *Server) Listen() ([]net.Listener, error) {
 	s.secretEnd = s.o.Now().Add(secretValid)
 	return ls, nil
 }
+
+// NewLink makes a new single-use secret (60 s) and returns the address for the browser with it; page is the page
+// after the start (for example "account"; "" or an invalid name: the start page). The tray makes a new link for each
+// "Open" (release 0.29, plan 37 §3.5); an older secret that is used again is still a theft (F41).
+func (s *Server) NewLink(page string) string {
+	s.mu.Lock()
+	s.secret = randomToken()
+	s.secretEnd = s.o.Now().Add(secretValid)
+	s.mu.Unlock()
+	u := s.URL()
+	if pageRE.MatchString(page) {
+		u += "|" + page
+	}
+	return u
+}
+
+// pageRE is a page that a link can open.
+var pageRE = regexp.MustCompile(`^[a-z][a-z/-]{0,40}$`)
 
 // URL is the address for the browser, with the secret in the fragment (the browser does not send the fragment to
 // the server; the script of the start page changes it into the cookie). The host is localhost: the RP ID of the

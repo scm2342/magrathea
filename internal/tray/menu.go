@@ -1,0 +1,126 @@
+package tray
+
+// The menu of the icon (plan 37 §3.6) and the icons as pixmaps, without D-Bus: the D-Bus part (dbus.go) exports
+// them. The menu has only actions that the user can do with the CLI without a step-up (ADR-0061: the D-Bus menu has
+// no authentication).
+
+import (
+	"bytes"
+	"embed"
+	"image"
+	"image/png"
+	"slices"
+	"strconv"
+)
+
+// Action is what a menu item does.
+type Action struct {
+	Kind string // open (a page of the web GUI), exit (select the exit node), reconnect, quit
+	Arg  string // the page, or the exit node selection ("" default, off, a name)
+}
+
+// MenuItem is an item of the menu; ID 0 is the root.
+type MenuItem struct {
+	ID       int32
+	Label    string
+	Enabled  bool
+	Sep      bool  // a separator
+	Radio    *bool // a radio item, and whether it is selected
+	Children []MenuItem
+	Action   Action
+}
+
+// Menu builds the menu from the view.
+func Menu(v View, admin bool) MenuItem {
+	root := MenuItem{ID: 0}
+	add := func(m MenuItem) { root.Children = append(root.Children, m) }
+	add(MenuItem{ID: 1, Label: v.Title, Enabled: false})
+	for i, c := range append(slices.Clone(v.Attention), v.Info...) {
+		if i >= 8 {
+			break
+		}
+		add(MenuItem{ID: int32(2 + i), Label: c.Text, Enabled: true, Action: Action{"open", c.Page}})
+	}
+	add(MenuItem{ID: 20, Sep: true})
+	add(MenuItem{ID: 21, Label: "Open Magrathea", Enabled: true, Action: Action{"open", "start"}})
+	add(MenuItem{ID: 22, Label: "Notifications…", Enabled: true, Action: Action{"open", "desktop"}})
+	if len(v.ExitNodes) > 0 {
+		exit := MenuItem{ID: 30, Label: "Exit node", Enabled: true}
+		choices := append([]string{"", "off"}, v.ExitNodes...)
+		for i, ch := range choices {
+			label := ch
+			switch ch {
+			case "":
+				label = "The default of the network"
+			case "off":
+				label = "No exit node"
+			}
+			sel := v.ExitChoice == ch
+			exit.Children = append(exit.Children, MenuItem{ID: int32(300 + i), Label: label, Enabled: true, Radio: &sel,
+				Action: Action{"exit", ch}})
+		}
+		add(exit)
+	}
+	add(MenuItem{ID: 40, Label: "Reconnect all tunnels", Enabled: true, Action: Action{"reconnect", ""}})
+	add(MenuItem{ID: 41, Label: "Log in", Enabled: true, Action: Action{"open", "login"}})
+	if admin {
+		add(MenuItem{ID: 42, Label: "Changes", Enabled: true, Action: Action{"open", "changes"}})
+	}
+	add(MenuItem{ID: 98, Sep: true})
+	add(MenuItem{ID: 99, Label: "Quit the tray", Enabled: true, Action: Action{"quit", ""}})
+	return root
+}
+
+// Find returns the item with the ID.
+func (m MenuItem) Find(id int32) (MenuItem, bool) {
+	if m.ID == id {
+		return m, true
+	}
+	for _, c := range m.Children {
+		if f, ok := c.Find(id); ok {
+			return f, true
+		}
+	}
+	return MenuItem{}, false
+}
+
+//go:embed icons/*.png
+var iconFiles embed.FS
+
+// Pixmap is an icon of StatusNotifierItem: ARGB32 in the network byte order.
+type Pixmap struct {
+	W, H int32
+	Data []byte
+}
+
+// Pixmaps returns the icon of the name in all sizes.
+func Pixmaps(name string) ([]Pixmap, error) {
+	var out []Pixmap
+	for _, px := range []int{22, 32, 48, 64} {
+		b, err := iconFiles.ReadFile("icons/" + name + "-" + strconv.Itoa(px) + ".png")
+		if err != nil {
+			return nil, err
+		}
+		img, err := png.Decode(bytes.NewReader(b))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, argb(img))
+	}
+	return out, nil
+}
+
+func argb(img image.Image) Pixmap {
+	r := img.Bounds()
+	p := Pixmap{W: int32(r.Dx()), H: int32(r.Dy()), Data: make([]byte, 0, r.Dx()*r.Dy()*4)}
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			cr, cg, cb, ca := img.At(x, y).RGBA() // premultiplied, 16 bit
+			if ca > 0 {
+				cr, cg, cb = cr*0xffff/ca, cg*0xffff/ca, cb*0xffff/ca // straight alpha for the tray
+			}
+			p.Data = append(p.Data, byte(ca>>8), byte(cr>>8), byte(cg>>8), byte(cb>>8))
+		}
+	}
+	return p
+}

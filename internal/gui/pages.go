@@ -191,7 +191,8 @@ func (s *Server) routes() http.Handler {
 	s.adminRoutes(mux)
 	s.debugRoutes(mux)
 	s.topologyRoutes(mux)
-	s.idleRoutes(mux) // release 0.28 (plan 35)
+	s.idleRoutes(mux)    // release 0.28 (plan 35)
+	s.desktopRoutes(mux) // release 0.29 (plan 37)
 	s.passkeyRoutes(mux)
 	return mux
 }
@@ -227,6 +228,9 @@ func (s *Server) base(r *http.Request, tab, title string) *pageData {
 		}
 	}
 	d.Tabs = []tabLink{{Name: "This device", Path: "/device", Group: "My device"}}
+	if s.o.Desktop != nil { // release 0.29: the GUI inside the tray
+		d.Tabs = append(d.Tabs, tabLink{Name: "Desktop", Path: "/desktop", Group: "My device"})
+	}
 	if d.LoggedIn {
 		d.Tabs = append(d.Tabs, tabLink{Name: "Account", Path: "/account", Group: "My device"})
 	}

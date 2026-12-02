@@ -1,0 +1,11 @@
+{{define "main"}}
+{{template "flash" .}}
+<h1>Desktop</h1>
+<p class="dim">The notifications of the tray of this desktop (release 0.29). They are your preferences on this
+computer only (<code>~/.config/magrathea/tray.json</code>), not settings of the network. The "do not disturb" of your
+desktop also applies.</p>
+<form method="post" action="{{base}}/desktop" class="panel local">
+{{range .Page}}<label><input type="checkbox" name="{{.Key}}" value="on"{{if .On}} checked{{end}}> {{.Label}}</label>
+{{end}}<button type="submit">Save</button>
+</form>
+{{end}}

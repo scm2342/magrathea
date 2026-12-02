@@ -1,0 +1,73 @@
+package tray
+
+// The preferences of the tray (plan 37 §3.4): personal and local, in ~/.config/magrathea/tray.json (mode 0600), not
+// the client settings of the cluster (those are for all users of a device).
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+)
+
+// Prefs are the switches of the notifications; a missing key has the default of its event.
+type Prefs struct {
+	Notify map[string]bool `json:"notify,omitempty"`
+}
+
+// On reports whether the notification of the event is on.
+func (p Prefs) On(key string) bool {
+	if v, ok := p.Notify[key]; ok {
+		return v
+	}
+	for _, e := range Events {
+		if e.Key == key {
+			return e.Default
+		}
+	}
+	return false
+}
+
+// PrefsPath is ~/.config/magrathea/tray.json (XDG_CONFIG_HOME when it is set).
+func PrefsPath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "magrathea", "tray.json"), nil
+}
+
+// LoadPrefs reads the preferences; a missing file gives the defaults.
+func LoadPrefs(path string) (Prefs, error) {
+	var p Prefs
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return p, nil
+	}
+	if err != nil {
+		return p, err
+	}
+	return p, json.Unmarshal(b, &p)
+}
+
+// SavePrefs writes the preferences (mode 0600, the directory 0700), only the known events.
+func SavePrefs(path string, p Prefs) error {
+	clean := Prefs{Notify: map[string]bool{}}
+	for _, e := range Events {
+		if v, ok := p.Notify[e.Key]; ok {
+			clean.Notify[e.Key] = v
+		}
+	}
+	b, err := json.MarshalIndent(clean, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}

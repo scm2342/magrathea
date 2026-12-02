@@ -1,0 +1,72 @@
+package tray
+
+import (
+	"testing"
+)
+
+// TestMenu (release 0.29, plan 37 §3.6): the state in words first, the items that need attention with their page,
+// the exit node as radio items, and only actions without a step-up (ADR-0061).
+func TestMenu(t *testing.T) {
+	v := View{Title: "Needs attention: Log in on this device",
+		Attention:  []Condition{{"renewal", "Log in on this device", "account", true}},
+		ExitNodes:  []string{"gw1"},
+		ExitChoice: "gw1"}
+	m := Menu(v, true)
+	if m.Children[0].Label != v.Title || m.Children[0].Enabled {
+		t.Errorf("the first line: %+v", m.Children[0])
+	}
+	if a, ok := m.Find(2); !ok || a.Action != (Action{"open", "account"}) {
+		t.Errorf("the attention item: %+v", a)
+	}
+	exit, ok := m.Find(30)
+	if !ok || len(exit.Children) != 3 || *exit.Children[2].Radio != true || *exit.Children[0].Radio {
+		t.Fatalf("the exit node: %+v", exit)
+	}
+	if exit.Children[1].Action != (Action{"exit", "off"}) {
+		t.Errorf("no exit node: %+v", exit.Children[1])
+	}
+	kinds := map[string]bool{}
+	var walk func(MenuItem)
+	walk = func(i MenuItem) {
+		kinds[i.Action.Kind] = true
+		for _, c := range i.Children {
+			walk(c)
+		}
+	}
+	walk(m)
+	for k := range kinds {
+		switch k {
+		case "", "open", "exit", "reconnect", "quit":
+		default:
+			t.Errorf("an action %q in the menu: only actions without a step-up", k)
+		}
+	}
+	if _, ok := Menu(View{}, false).Find(42); ok {
+		t.Error("Changes without admin rights")
+	}
+	l := toLayout(m, -1)
+	if l.ID != 0 || len(l.Children) != len(m.Children) {
+		t.Errorf("the layout: %d children", len(l.Children))
+	}
+	if p := props(MenuItem{ID: 20, Sep: true}); p["type"].Value() != "separator" {
+		t.Errorf("a separator: %v", p)
+	}
+}
+
+// TestPixmaps: the four icons in four sizes, ARGB32, not transparent in the middle.
+func TestPixmaps(t *testing.T) {
+	for _, name := range []string{"connected", "disconnected", "connected-warn", "disconnected-warn"} {
+		ps, err := Pixmaps(name)
+		if err != nil || len(ps) != 4 {
+			t.Fatalf("%s: %v", name, err)
+		}
+		p := ps[3]
+		if p.W != 64 || p.H != 64 || len(p.Data) != 64*64*4 {
+			t.Fatalf("%s: %dx%d, %d bytes", name, p.W, p.H, len(p.Data))
+		}
+		mid := (32*64 + 32) * 4
+		if p.Data[mid] < 150 { // the grey icons have the opacity 0.75
+			t.Errorf("%s: the alpha in the middle is %d", name, p.Data[mid])
+		}
+	}
+}

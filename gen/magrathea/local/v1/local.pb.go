@@ -1154,6 +1154,7 @@ type LocalTunnel struct {
 	Path          string   `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
 	Relays        []string `protobuf:"bytes,5,rep,name=relays,proto3" json:"relays,omitempty"`                                  // the names of the relays (else their overlay addresses)
 	RelayedPeers  uint32   `protobuf:"varint,6,opt,name=relayed_peers,json=relayedPeers,proto3" json:"relayed_peers,omitempty"` // the number of peers that use this host as a relay to this peer
+	ServerNode    bool     `protobuf:"varint,7,opt,name=server_node,json=serverNode,proto3" json:"server_node,omitempty"`       // release 0.29 (plan 37): the peer is a server node of the network
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1230,6 +1231,13 @@ func (x *LocalTunnel) GetRelayedPeers() uint32 {
 	return 0
 }
 
+func (x *LocalTunnel) GetServerNode() bool {
+	if x != nil {
+		return x.ServerNode
+	}
+	return false
+}
+
 type GetStatusResponse struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	DeviceId       string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
@@ -1256,8 +1264,11 @@ type GetStatusResponse struct {
 	RenewalRefused string `protobuf:"bytes,15,opt,name=renewal_refused,json=renewalRefused,proto3" json:"renewal_refused,omitempty"`
 	ConfirmDueMs   int64  `protobuf:"varint,16,opt,name=confirm_due_ms,json=confirmDueMs,proto3" json:"confirm_due_ms,omitempty"`
 	UserDevice     bool   `protobuf:"varint,17,opt,name=user_device,json=userDevice,proto3" json:"user_device,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Release 0.29 (plan 37): a configuration failed the dead-man check and was rolled back; the agent waits for another
+	// one.
+	ConfigFailed  bool `protobuf:"varint,18,opt,name=config_failed,json=configFailed,proto3" json:"config_failed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetStatusResponse) Reset() {
@@ -1405,6 +1416,13 @@ func (x *GetStatusResponse) GetConfirmDueMs() int64 {
 func (x *GetStatusResponse) GetUserDevice() bool {
 	if x != nil {
 		return x.UserDevice
+	}
+	return false
+}
+
+func (x *GetStatusResponse) GetConfigFailed() bool {
+	if x != nil {
+		return x.ConfigFailed
 	}
 	return false
 }
@@ -2171,14 +2189,16 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\taddresses\x18\x02 \x03(\tR\taddresses\x12 \n" +
 	"\fnot_after_ms\x18\x03 \x01(\x03R\n" +
 	"notAfterMs\x12\x15\n" +
-	"\x06in_use\x18\x04 \x01(\bR\x05inUse\"\xca\x01\n" +
+	"\x06in_use\x18\x04 \x01(\bR\x05inUse\"\xeb\x01\n" +
 	"\vLocalTunnel\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12+\n" +
 	"\x11overlay_addresses\x18\x02 \x03(\tR\x10overlayAddresses\x12)\n" +
 	"\x10underlay_address\x18\x03 \x01(\tR\x0funderlayAddress\x12\x12\n" +
 	"\x04path\x18\x04 \x01(\tR\x04path\x12\x16\n" +
 	"\x06relays\x18\x05 \x03(\tR\x06relays\x12#\n" +
-	"\rrelayed_peers\x18\x06 \x01(\rR\frelayedPeers\"\xf8\x05\n" +
+	"\rrelayed_peers\x18\x06 \x01(\rR\frelayedPeers\x12\x1f\n" +
+	"\vserver_node\x18\a \x01(\bR\n" +
+	"serverNode\"\x9d\x06\n" +
 	"\x11GetStatusResponse\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
@@ -2199,7 +2219,8 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x0frenewal_refused\x18\x0f \x01(\tR\x0erenewalRefused\x12$\n" +
 	"\x0econfirm_due_ms\x18\x10 \x01(\x03R\fconfirmDueMs\x12\x1f\n" +
 	"\vuser_device\x18\x11 \x01(\bR\n" +
-	"userDevice\"L\n" +
+	"userDevice\x12#\n" +
+	"\rconfig_failed\x18\x12 \x01(\bR\fconfigFailed\"L\n" +
 	"\x12WatchStatusRequest\x12\x1d\n" +
 	"\n" +
 	"known_hash\x18\x01 \x01(\tR\tknownHash\x12\x17\n" +

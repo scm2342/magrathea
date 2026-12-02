@@ -168,10 +168,17 @@ type env struct {
 	now    time.Time
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return newEnvWith(t, nil) }
+
+// newEnvWith is newEnv with more options (for example Desktop, release 0.29).
+func newEnvWith(t *testing.T, edit func(*Options)) *env {
 	e := &env{t: t, now: time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)}
 	e.f = &fake{now: func() time.Time { return e.now }, risk: apiv1.RiskClass_RISK_CLASS_LOW}
-	s, err := New(e.f, Options{Now: func() time.Time { return e.now }})
+	o := Options{Now: func() time.Time { return e.now }}
+	if edit != nil {
+		edit(&o)
+	}
+	s, err := New(e.f, o)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,267 @@
+// Package tray is the desktop app for Linux (release 0.29, plan 37, ADR-0061): a tray icon, its menu and the
+// notifications through D-Bus, and the local web GUI as its window. This file is the part without D-Bus: the state
+// of the icon in words, and the events with their rules against repeated notifications.
+package tray
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/statemodel"
+)
+
+// Event is a kind of event of plan 37 §3.3 (question 254): its key in the preferences, its text for the page
+// "Desktop", and whether a notification is on by default.
+type Event struct {
+	Key, Label string
+	Default    bool
+}
+
+// Events are the events in the order of the page "Desktop".
+var Events = []Event{
+	{"connection", "The connection is lost, or it is back", true},
+	{"bootstrap", "Only the bootstrap certificate is in use", true},
+	{"renewal", "The server nodes refuse new certificates (log in on this device)", true},
+	{"confirm", "The confirmation of this device is due soon", true},
+	{"update", "An update of Magrathea is necessary", true},
+	{"config", "A new configuration was rolled back", true},
+	{"manifest", "The list of the server nodes is old (more than 7 days)", true},
+	{"exit", "The exit node changed, or it is not reachable", true},
+	{"relay", "A tunnel goes through a relay", false},
+	{"proposals", "Proposals or new devices wait for you (admins)", true},
+	{"session", "The session ends soon, or it ended", false},
+}
+
+// lostGrace: the connection is lost only after this time, so that a short change of the network gives no
+// notification.
+const lostGrace = 60 * time.Second
+
+// manifestOld is the age of the confirmation of the manifest that needs attention (ADR-0043).
+const manifestOld = 7 * 24 * time.Hour
+
+// sessionSoon: the session ends soon in this time.
+const sessionSoon = 30 * time.Minute
+
+// Snapshot is the input of one step: the status of the device, and the admin data (with a session).
+type Snapshot struct {
+	Status    *localv1.GetStatusResponse // nil: the agent socket does not answer
+	StatusErr string                     // why the agent socket does not answer
+	Admin     bool                       // the session can read the admin data
+	Waiting   int                        // the proposals that wait for this user
+	Pending   int                        // the devices that wait for an approval
+	SessionMs int64                      // the end of the session; 0: no session
+	Network   string                     // the name of the network
+}
+
+// Condition is an active item of an event: its text, whether it needs attention (the warning sign), and the page
+// of the web GUI for it.
+type Condition struct {
+	Key, Text, Page string
+	Attention       bool
+}
+
+// Connected reports whether the device is connected: Nebula runs, the operational certificate is in use, and a
+// tunnel to at least one server node exists.
+func Connected(st *localv1.GetStatusResponse) bool {
+	if st == nil || !st.GetNebulaRunning() {
+		return false
+	}
+	op := false
+	for _, c := range st.GetCertificates() {
+		if c.GetKind() == "operational" && c.GetInUse() {
+			op = true
+		}
+	}
+	if !op {
+		return false
+	}
+	for _, t := range st.GetTunnels() {
+		if t.GetServerNode() && t.GetPath() != "none" {
+			return true
+		}
+	}
+	return false
+}
+
+// conditions are the active items of a snapshot (without the time rules of the connection).
+func conditions(s Snapshot, now time.Time) []Condition {
+	var out []Condition
+	st := s.Status
+	if st == nil {
+		why := "the agent of this device does not answer"
+		if s.StatusErr != "" {
+			why += " (" + s.StatusErr + ")"
+		}
+		return []Condition{{"connection", "Not connected: " + why, "device", true}}
+	}
+	if !Connected(st) {
+		why := "no tunnel to a server node"
+		if !st.GetNebulaRunning() {
+			why = "Nebula does not run"
+		}
+		out = append(out, Condition{"connection", "Not connected: " + why, "device", true})
+	}
+	for _, c := range st.GetCertificates() {
+		if c.GetKind() == "bootstrap" && c.GetInUse() {
+			out = append(out, Condition{"bootstrap", "Only the bootstrap certificate is in use: the device reaches only the " +
+				"server nodes", "device", true})
+		}
+	}
+	if r := st.GetRenewalRefused(); r != "" {
+		text := "Log in on this device: the server nodes refuse new certificates"
+		if !st.GetUserDevice() {
+			text = "An admin must confirm this device: the server nodes refuse new certificates"
+		}
+		out = append(out, Condition{"renewal", text, "account", true})
+	} else if due := st.GetConfirmDueMs(); due > 0 && now.Add(statemodel.IdleWarning).UnixMilli() >= due {
+		out = append(out, Condition{"confirm", "Log in on this device before " +
+			time.UnixMilli(due).Local().Format("2006-01-02"), "account", true})
+	}
+	if len(st.GetUpdates()) > 0 || st.GetUpdateRefused() != "" {
+		out = append(out, Condition{"update", "Install the new release of Magrathea", "device", true})
+	}
+	if st.GetConfigFailed() {
+		out = append(out, Condition{"config", "A new configuration was rolled back; the device uses the last good one",
+			"device", true})
+	}
+	if ms := st.GetManifestConfirmedMs(); ms > 0 && now.Sub(time.UnixMilli(ms)) > manifestOld {
+		out = append(out, Condition{"manifest", "The list of the server nodes is old: tell your admin", "device", true})
+	}
+	if e := st.GetExit(); e.GetActive() == "" && e.GetSelection() != "" && e.GetSelection() != "off" {
+		out = append(out, Condition{"exit", "The exit node " + e.GetSelection() + " is not reachable", "device", true})
+	}
+	var relayed []string
+	for _, t := range st.GetTunnels() {
+		if t.GetPath() == "relay" {
+			relayed = append(relayed, t.GetName())
+		}
+	}
+	if len(relayed) > 0 {
+		out = append(out, Condition{"relay", "Through a relay: " + strings.Join(relayed, ", "), "device", false})
+	}
+	if s.Admin && (s.Waiting > 0 || s.Pending > 0) {
+		var parts []string
+		if s.Waiting > 0 {
+			parts = append(parts, plural(s.Waiting, "proposal waits", "proposals wait")+" for you")
+		}
+		if s.Pending > 0 {
+			parts = append(parts, plural(s.Pending, "device waits", "devices wait")+" for an approval")
+		}
+		out = append(out, Condition{"proposals", strings.Join(parts, "; "), "changes", false})
+	}
+	if s.SessionMs > 0 && time.UnixMilli(s.SessionMs).Sub(now) < sessionSoon {
+		text := "The session ends at " + time.UnixMilli(s.SessionMs).Local().Format("15:04")
+		if now.UnixMilli() >= s.SessionMs {
+			text = "The session ended: log in again for the admin functions"
+		}
+		out = append(out, Condition{"session", text, "login", false})
+	}
+	return out
+}
+
+func plural(n int, one, more string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, more)
+}
+
+// Notification is a notification of the desktop: no secrets and no names of other users (the lock screen can show
+// it); a click opens the page.
+type Notification struct {
+	Key, Title, Body, Page string
+}
+
+// View is the state for the icon, the tooltip and the menu.
+type View struct {
+	Connected  bool
+	Attention  []Condition // the items with the warning sign
+	Info       []Condition // the other items (a line in the menu)
+	Title      string      // the state in words: the tooltip and the first line of the menu
+	ExitActive string
+	ExitNodes  []string
+	ExitChoice string // the selection of the user ("" default, off, a name)
+}
+
+// IconName is the name of the icon files: connected or disconnected, with -warn when something needs attention.
+func (v View) IconName() string {
+	n := "disconnected"
+	if v.Connected {
+		n = "connected"
+	}
+	if len(v.Attention) > 0 {
+		n += "-warn"
+	}
+	return n
+}
+
+// Tracker remembers the conditions between the steps: it gives each notification once, until the condition ends,
+// and the confirmation again each day.
+type Tracker struct {
+	active    map[string]Condition
+	notified  map[string]time.Time
+	lostSince time.Time
+}
+
+// Step computes the view and the new notifications. prefs selects the notifications (the view has all items).
+func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notification) {
+	if t.active == nil {
+		t.active, t.notified = map[string]Condition{}, map[string]time.Time{}
+	}
+	conds := conditions(s, now)
+	v := View{Connected: Connected(s.Status)}
+	if e := s.Status.GetExit(); e != nil {
+		v.ExitActive, v.ExitNodes, v.ExitChoice = e.GetActive(), e.GetExitNodes(), e.GetSelection()
+	}
+	cur := map[string]Condition{}
+	for _, c := range conds {
+		cur[c.Key] = c
+		if c.Attention {
+			v.Attention = append(v.Attention, c)
+		} else {
+			v.Info = append(v.Info, c)
+		}
+	}
+	switch {
+	case v.Connected && s.Network != "":
+		v.Title = "Connected to " + s.Network
+	case v.Connected:
+		v.Title = "Connected"
+	default:
+		v.Title = "Not connected"
+	}
+	if v.ExitActive != "" {
+		v.Title += ", exit node " + v.ExitActive
+	}
+	if len(v.Attention) > 0 {
+		v.Title = "Needs attention: " + v.Attention[0].Text
+	}
+	// The connection: lost only after lostGrace; "connected again" only after a lost one was notified.
+	var out []Notification
+	if _, lost := cur["connection"]; lost {
+		if t.lostSince.IsZero() {
+			t.lostSince = now
+		}
+		if now.Sub(t.lostSince) < lostGrace {
+			delete(cur, "connection") // not yet
+		}
+	} else {
+		if _, was := t.active["connection"]; was && prefs.On("connection") {
+			out = append(out, Notification{"connection", "Magrathea: connected again", "The connection to the network is back.",
+				"device"})
+		}
+		t.lostSince = time.Time{}
+	}
+	for key, c := range cur {
+		old, was := t.active[key]
+		again := key == "confirm" && now.Sub(t.notified[key]) >= 24*time.Hour
+		if (!was || old.Text != c.Text || again) && prefs.On(key) {
+			out = append(out, Notification{key, "Magrathea", c.Text, c.Page})
+			t.notified[key] = now
+		}
+	}
+	t.active = cur
+	return v, out
+}

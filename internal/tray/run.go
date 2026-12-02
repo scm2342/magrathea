@@ -1,0 +1,157 @@
+package tray
+
+// The loop of the tray (plan 37 §3.1): the status of the device as a long-poll of the agent socket (WatchStatus;
+// polling only for an older agent), the admin data each minute with a session, the view and the notifications, and
+// the actions of the menu.
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+)
+
+// ErrNoWatch is the answer of an agent without WatchStatus (older than release 0.29): the loop polls.
+var ErrNoWatch = errors.New("tray: the agent has no WatchStatus")
+
+// Backend is the device and the network for the tray.
+type Backend interface {
+	// Watch is WatchStatus of the agent socket; ErrNoWatch for an older agent.
+	Watch(ctx context.Context, known string, wait time.Duration) (*localv1.GetStatusResponse, string, error)
+	Status(ctx context.Context) (*localv1.GetStatusResponse, error)
+	// Admin gives the admin data with a session (admin false: none), the end of the session and the network name.
+	Admin(ctx context.Context) (admin bool, waiting, pending int, sessionMs int64, network string)
+	SetExit(ctx context.Context, selection string) error
+	CloseAll(ctx context.Context) ([]string, error)
+}
+
+// UI is the display: the icon and the menu, and the notifications.
+type UI interface {
+	Show(v View, admin bool) error
+	Notify(n Notification) error
+}
+
+// Options are the options of Run.
+type Options struct {
+	Prefs     func() Prefs     // the preferences now (the page "Desktop" can change them)
+	Open      func(page string) // open a page of the web GUI
+	Log       *slog.Logger
+	Now       func() time.Time
+	Poll      time.Duration // the interval of the polling of an older agent; default 5 s
+	AdminPoll time.Duration // the interval of the admin data; default 60 s
+}
+
+// Run runs the tray until ctx ends or the user quits. actions are the actions of the menu, of the icon and of the
+// notifications.
+func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options) error {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Poll == 0 {
+		o.Poll = 5 * time.Second
+	}
+	if o.AdminPoll == 0 {
+		o.AdminPoll = time.Minute
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var mu sync.Mutex
+	var snap Snapshot
+	changed := make(chan struct{}, 1)
+	kick := func() {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	}
+	go func() { // the status of the device
+		known := ""
+		for ctx.Err() == nil {
+			st, h, err := b.Watch(ctx, known, 60*time.Second)
+			poll := errors.Is(err, ErrNoWatch)
+			if poll { // an older agent
+				st, err = b.Status(ctx)
+				h = ""
+			}
+			mu.Lock()
+			if err != nil {
+				snap.Status, snap.StatusErr = nil, err.Error()
+			} else {
+				snap.Status, snap.StatusErr = st, ""
+			}
+			mu.Unlock()
+			kick()
+			if err != nil || poll { // polling, or the agent does not answer: again after the interval
+				known = ""
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(o.Poll):
+				}
+				continue
+			}
+			known = h
+		}
+	}()
+	go func() { // the admin data
+		for {
+			admin, waiting, pending, sessionMs, network := b.Admin(ctx)
+			mu.Lock()
+			snap.Admin, snap.Waiting, snap.Pending, snap.SessionMs, snap.Network = admin, waiting, pending, sessionMs, network
+			mu.Unlock()
+			kick()
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(o.AdminPoll):
+			}
+		}
+	}()
+	var t Tracker
+	refresh := time.NewTicker(time.Minute) // the time rules (the grace of the connection, the confirmation)
+	defer refresh.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-changed:
+		case <-refresh.C:
+		case a := <-actions:
+			switch a.Kind {
+			case "quit":
+				return nil
+			case "open":
+				o.Open(a.Arg)
+			case "exit":
+				if err := b.SetExit(ctx, a.Arg); err != nil {
+					_ = ui.Notify(Notification{"exit", "Magrathea: the exit node", err.Error(), "device"})
+				}
+			case "reconnect":
+				closed, err := b.CloseAll(ctx)
+				text := "The tunnels are built again at the next packet."
+				if err != nil {
+					text = err.Error()
+				} else if len(closed) == 0 {
+					text = "No tunnel to close (the tunnels to the server nodes stay)."
+				}
+				_ = ui.Notify(Notification{"reconnect", "Magrathea: reconnect", text, "device"})
+			}
+			continue
+		}
+		mu.Lock()
+		s := snap
+		mu.Unlock()
+		v, ns := t.Step(s, o.Prefs(), o.Now())
+		if err := ui.Show(v, s.Admin); err != nil && o.Log != nil {
+			o.Log.Warn("tray: the icon", "error", err)
+		}
+		for _, n := range ns {
+			if err := ui.Notify(n); err != nil && o.Log != nil {
+				o.Log.Warn("tray: a notification", "error", err)
+			}
+		}
+	}
+}

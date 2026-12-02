@@ -1,0 +1,148 @@
+package tray
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+)
+
+type fakeBackend struct {
+	mu      sync.Mutex
+	st      *localv1.GetStatusResponse
+	watch   bool // the agent has WatchStatus
+	changed chan struct{}
+	exits   []string
+	closes  int
+}
+
+func (f *fakeBackend) Watch(ctx context.Context, known string, _ time.Duration) (*localv1.GetStatusResponse, string, error) {
+	if !f.watch {
+		return nil, "", ErrNoWatch
+	}
+	if known != "" {
+		select {
+		case <-f.changed:
+		case <-ctx.Done():
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.st, "h" + time.Now().String(), nil
+}
+
+func (f *fakeBackend) Status(context.Context) (*localv1.GetStatusResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.st == nil {
+		return nil, errors.New("no agent")
+	}
+	return f.st, nil
+}
+
+func (f *fakeBackend) Admin(context.Context) (bool, int, int, int64, string) { return true, 1, 0, 0, "home" }
+
+func (f *fakeBackend) SetExit(_ context.Context, sel string) error {
+	f.mu.Lock()
+	f.exits = append(f.exits, sel)
+	f.mu.Unlock()
+	return nil
+}
+
+func (f *fakeBackend) CloseAll(context.Context) ([]string, error) {
+	f.mu.Lock()
+	f.closes++
+	f.mu.Unlock()
+	return []string{"nas"}, nil
+}
+
+type fakeUI struct {
+	mu    sync.Mutex
+	views []View
+	notes []Notification
+}
+
+func (u *fakeUI) Show(v View, _ bool) error {
+	u.mu.Lock()
+	u.views = append(u.views, v)
+	u.mu.Unlock()
+	return nil
+}
+
+func (u *fakeUI) Notify(n Notification) error {
+	u.mu.Lock()
+	u.notes = append(u.notes, n)
+	u.mu.Unlock()
+	return nil
+}
+
+func (u *fakeUI) last() (View, []Notification) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if len(u.views) == 0 {
+		return View{}, nil
+	}
+	return u.views[len(u.views)-1], append([]Notification(nil), u.notes...)
+}
+
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatalf("no %s", what)
+}
+
+// TestRun (release 0.29, plan 37): the icon follows the status of the long-poll at once; the admin work is a
+// notification; the menu actions reach the agent; quit ends the loop; an older agent is polled.
+func TestRun(t *testing.T) {
+	for _, watch := range []bool{true, false} {
+		b := &fakeBackend{st: connected(), watch: watch, changed: make(chan struct{}, 1)}
+		ui := &fakeUI{}
+		actions := make(chan Action)
+		opened := make(chan string, 1)
+		done := make(chan error, 1)
+		go func() {
+			done <- Run(context.Background(), b, ui, actions, Options{Prefs: func() Prefs { return Prefs{} },
+				Open: func(p string) { opened <- p }, Poll: 20 * time.Millisecond})
+		}()
+		waitFor(t, "connected icon", func() bool { v, _ := ui.last(); return v.IconName() == "connected" })
+		waitFor(t, "admin notification", func() bool {
+			_, ns := ui.last()
+			for _, n := range ns {
+				if n.Key == "proposals" {
+					return true
+				}
+			}
+			return false
+		})
+		// The renewal is refused: the icon gets the warning at once (the long-poll), with a notification.
+		b.mu.Lock()
+		st := connected()
+		st.RenewalRefused, st.UserDevice = "idle", true
+		b.st = st
+		b.mu.Unlock()
+		b.changed <- struct{}{}
+		waitFor(t, "warning icon", func() bool { v, _ := ui.last(); return v.IconName() == "connected-warn" })
+		actions <- Action{"exit", "off"}
+		actions <- Action{"reconnect", ""}
+		actions <- Action{"open", "account"}
+		if p := <-opened; p != "account" {
+			t.Errorf("open: %s", p)
+		}
+		waitFor(t, "exit and reconnect", func() bool {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			return len(b.exits) == 1 && b.exits[0] == "off" && b.closes == 1
+		})
+		actions <- Action{"quit", ""}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
