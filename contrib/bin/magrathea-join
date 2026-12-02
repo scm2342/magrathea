@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Enroll this device as the user magrathea, with the paths of the systemd units (the same as on NixOS). A join file
 # as the last argument is opened here, as the caller, and given to the join as descriptor 3: the user magrathea can
-# not read a file in the home directory of the admin (0700). No copy of the token goes to a disk.
+# not read a file in the home directory of the admin (0700). No copy of the token goes to a disk. When the agent runs
+# in the mode "not joined", the join goes through its socket: the agent makes the keys, encrypted (S-64).
 set -e
 install -d -o magrathea -g magrathea -m 0750 /var/lib/magrathea
 args=("$@")
@@ -10,7 +11,9 @@ if [ ${#args[@]} -gt 0 ] && [ -f "${args[-1]}" ]; then
   unset 'args[-1]'
   exec 3<"$file"
   exec runuser -u magrathea -- /usr/local/bin/magrathea join -dir /var/lib/magrathea \
-    -nebula-socket /run/magrathea/nebula.sock -nebula-socket-group magrathea -tun-dev mg0 "${args[@]}" -join-fd 3
+    -nebula-socket /run/magrathea/nebula.sock -nebula-socket-group magrathea -tun-dev mg0 \
+    -agent-socket /run/magrathea-agent/agent.sock "${args[@]}" -join-fd 3
 fi
 exec runuser -u magrathea -- /usr/local/bin/magrathea join -dir /var/lib/magrathea \
-  -nebula-socket /run/magrathea/nebula.sock -nebula-socket-group magrathea -tun-dev mg0 "$@"
+  -nebula-socket /run/magrathea/nebula.sock -nebula-socket-group magrathea -tun-dev mg0 \
+  -agent-socket /run/magrathea-agent/agent.sock "$@"

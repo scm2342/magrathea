@@ -95,11 +95,12 @@ are encrypted (ADR-0062). The unit `magrathea-agent-key` makes two wrapping keys
 sealed with the TPM2 and the host key of systemd when the host has a TPM2, else with the host key only. The agent
 loads both and encrypts the keys (`keys/signing.key.enc`, `keys/nebula.key.enc`); Nebula loads only the wrapping key
 of its own key and decrypts it in memory. A device of an earlier release encrypts its plain keys at the first start
-of the new agent, and removes the plain files after a test decryption. A join with `sudo magrathea-join` (the
-declarative join of the unit `magrathea-agent-join` too) also writes the new keys as plain files first: the agent
-encrypts them at its start, seconds later, but the free blocks of the disk can keep the plain files. The join in the
-TUI, the web GUI or the tray (the agent socket, release 0.31) makes encrypted keys at once: use it on a device with a
-TPM.
+of the new agent, and removes the plain files after a test decryption. From release 0.33, `sudo magrathea-join`
+joins through the agent in the mode "not joined" (S-64), as the TUI, the web GUI and the tray do: the agent makes the
+keys encrypted at once, and no plain key file is written. The declarative join (the unit `magrathea-agent-join`)
+loads the credentials itself and also writes no plain key. Only when the agent does not run (for example after
+`systemctl stop magrathea-agent`) does `magrathea-join` write the keys as plain files first; the agent encrypts them
+at its start, but the free blocks of the disk can keep the plain files.
 
 - `magrathea admin device list` shows `keys: host key` (no TPM), `keys: plain files`, or `keys: not reported` (an agent
   before release 0.31) for a device with a weaker or an unknown protection; nothing for the TPM and for a phone (the

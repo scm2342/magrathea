@@ -84,6 +84,8 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 	request := fs.Bool("request", false, "without a token: an access request; an approver decides (release 0.22)")
 	claimName := fs.String("claim-name", "", "-request: your name for the approver (not verified)")
 	claimEmail := fs.String("claim-email", "", "-request: your e-mail address for the approver (not verified)")
+	agentSocket := fs.String("agent-socket", "", "join through this agent `socket` when the agent runs in the mode "+
+		"\"not joined\" (the agent makes the keys, encrypted with its credentials; magrathea-join uses it, S-64)")
 	return func() int {
 		if fs.NArg() > 1 || (*joinFD > 2 && fs.NArg() == 1) || (*request && (*idp != "" || *device || *web)) {
 			fmt.Fprintln(stderr, "usage: magrathea join [-name <device>] [-yes | -fingerprint <hex>] [-idp <name>] [-device] "+
@@ -102,6 +104,39 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 				"use -fingerprint <hex> (magrathea admin node list shows it)")
 		}
 		in := bufio.NewReader(stdin)
+		// S-64 (SR-2026-12-02b): the join of the agent in the mode "not joined": the agent makes the keys with its
+		// credentials, so that no plain key file is written. Without such an agent, the join below runs as before.
+		// The join file of the descriptor is read once: the socket and the join below use the same text.
+		fdText := ""
+		if *joinFD > 2 {
+			b, err := io.ReadAll(io.LimitReader(os.NewFile(uintptr(*joinFD), "join file"), 64<<10))
+			if err != nil {
+				fmt.Fprintf(stderr, "magrathea join: the join file (descriptor %d): %v\n", *joinFD, err)
+				return 1
+			}
+			fdText = strings.TrimSpace(string(b))
+		}
+		if *agentSocket != "" && *idp == "" && !*device && !*web && !*request {
+			input := strings.TrimSpace(fs.Arg(0))
+			if *joinFD > 2 {
+				input = fdText
+			} else if input != "" && !strings.HasPrefix(input, "MGJ1:") && !strings.HasPrefix(input, "https://") &&
+				!agent.IsDomain(input) {
+				b, err := agent.ReadJoinFile(input)
+				if err != nil {
+					fmt.Fprintf(stderr, "magrathea join: %v\n", err)
+					return 1
+				}
+				input = strings.TrimSpace(string(b))
+			}
+			f, isFile := stdin.(*os.File)
+			interactive := isFile && term.IsTerminal(int(f.Fd()))
+			if code, ok := socketJoin(context.Background(), *agentSocket, in, stdout, stderr, socketJoinOptions{
+				Input: input, Name: *name, Fingerprint: *fingerprint, Yes: *yes, Interactive: interactive,
+				Browser: !*noBrowser && (os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "")}); ok {
+				return code
+			}
+		}
 		text := fs.Arg(0)
 		// Plan 40 (ADR-0065): without an argument on a terminal, and without a flag of a method, the guided
 		// onboarding; a script gives the text on stdin, or the flags.
@@ -125,12 +160,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if *joinFD > 2 {
 			// The wrapper magrathea-join (a bug of release 0.16): it runs the join as the user magrathea, which can
 			// not read a file in the home directory of the admin; the wrapper opens the file and gives the descriptor.
-			b, err := io.ReadAll(io.LimitReader(os.NewFile(uintptr(*joinFD), "join file"), 64<<10))
-			if err != nil {
-				fmt.Fprintf(stderr, "magrathea join: the join file (descriptor %d): %v\n", *joinFD, err)
-				return 1
-			}
-			text = strings.TrimSpace(string(b))
+			text = fdText
 		}
 		if _, ferr := os.Stat(text); (*joinFD > 2 || ferr != nil) && agent.IsDomain(text) {
 			// The discovery by domain (release 0.22, plan 32 §5.1): acme.org or acme.org/<network>.

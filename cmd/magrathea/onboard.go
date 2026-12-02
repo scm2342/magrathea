@@ -16,7 +16,10 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/onboard"
 )
@@ -137,4 +140,97 @@ func guidedJoin(in *bufio.Reader, stdout, stderr io.Writer, dir, socket, group, 
 		return 1
 	}
 	return 0
+}
+
+// socketJoinOptions are the options of a join through the agent socket.
+type socketJoinOptions struct {
+	Input       string // the invitation (the content of a join file) or the domain; empty: the engine asks
+	Name        string // the answer to the question of the name (empty: ask, or the default)
+	Fingerprint string // the expected fingerprint (hex): the confirmation needs no answer of the user
+	Yes         bool   // confirm without a question
+	Interactive bool   // a terminal: the other questions go to the user
+	Browser     bool   // open the links of the IdP in a browser of this computer
+}
+
+// socketJoin runs the join as a session of the agent in the mode "not joined" (S-64 of SR-2026-12-02b, ADR-0065):
+// the agent makes the keys, encrypted with its credentials. ok is false when the socket has no such agent (the
+// caller then joins as before).
+func socketJoin(ctx context.Context, path string, in *bufio.Reader, stdout, stderr io.Writer,
+	o socketJoinOptions) (code int, ok bool) {
+	s := admin.DialOnboard(path)
+	if nj, err := s.NotJoined(ctx); err != nil || !nj {
+		return 0, false
+	}
+	var fp []byte
+	if o.Fingerprint != "" {
+		fp, _ = hex.DecodeString(normalHex(o.Fingerprint))
+	}
+	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	session, err := s.Start(ctx, &localv1.StartOnboardRequest{Input: o.Input, Name: o.Name, Fingerprint: fp,
+		Browser: o.Browser})
+	if err != nil {
+		fmt.Fprintf(stderr, "magrathea join: %v\n", err)
+		return 1, true
+	}
+	ui := &termUI{in: in, out: stdout, browser: o.Browser}
+	fail := func(err error) (int, bool) {
+		cctx, ccancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer ccancel()
+		_ = s.Cancel(cctx, session)
+		fmt.Fprintf(stderr, "magrathea join: %v\n", err)
+		return 1, true
+	}
+	var after uint64
+	for {
+		r, err := s.Watch(ctx, session, after)
+		if err != nil {
+			return fail(err)
+		}
+		after = r.GetSeq()
+		for _, n := range r.GetNotices() {
+			ui.Tell(onboard.Notice{Step: onboard.Step(n.GetStep()), Text: n.GetText(), URL: n.GetUrl(), Code: n.GetCode()})
+		}
+		if r.GetDone() {
+			if r.GetError() != "" {
+				fmt.Fprintf(stderr, "magrathea join: %s\n", r.GetError())
+				return 1, true
+			}
+			return 0, true
+		}
+		q := r.GetQuestion()
+		if q == nil {
+			continue
+		}
+		answer, err := socketAnswer(ctx, q, ui, o)
+		if err != nil {
+			return fail(err)
+		}
+		if err := s.Answer(ctx, session, q.GetId(), answer); err != nil {
+			return fail(err)
+		}
+	}
+}
+
+// socketAnswer answers a question of the engine: from the flags (the name, -yes, -fingerprint), else on the terminal.
+func socketAnswer(ctx context.Context, q *localv1.OnboardQuestion, ui *termUI, o socketJoinOptions) (string, error) {
+	step := onboard.Step(q.GetStep())
+	switch {
+	case step == onboard.StepName && o.Name != "":
+		return o.Name, nil
+	case step == onboard.StepConfirm && (o.Yes || o.Fingerprint != ""):
+		// The engine compared the fingerprint (-fingerprint) before it asks; the lines go to the log of the join.
+		for _, l := range q.GetDetail() {
+			fmt.Fprintln(ui.out, l)
+		}
+		return "yes", nil
+	case !o.Interactive:
+		return "", fmt.Errorf("the join needs an answer (%s): run it in a terminal, or give the flags", q.GetText())
+	}
+	oq := onboard.Question{Step: step, Text: q.GetText(), Default: q.GetDefault(), Detail: q.GetDetail(),
+		Optional: q.GetOptional()}
+	for _, c := range q.GetChoices() {
+		oq.Choices = append(oq.Choices, onboard.Choice{Value: c.GetValue(), Label: c.GetLabel()})
+	}
+	return ui.Ask(ctx, oq)
 }

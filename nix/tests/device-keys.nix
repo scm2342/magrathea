@@ -1,6 +1,8 @@
 # Release 0.31 (ADR-0062, plan 38 §2.2): the keys of a Linux device encrypted with wrapping keys in systemd
-# credentials. The laptop has a TPM2 (a software TPM): the seal tpm; the desktop has none: the seal host. Both join with
-# magrathea-join (plain keys, which the agent then encrypts: the migration). No plain key stays on the disk; Nebula
+# credentials. The laptop has a TPM2 (a software TPM): the seal tpm; the desktop has none: the seal host. The laptop
+# joins with magrathea-join through the agent in the mode "not joined" (S-64: the keys are encrypted at once, no plain
+# key file at any time); the desktop joins with its agent stopped (plain keys, which the agent then encrypts: the
+# migration). No plain key stays on the disk; Nebula
 # runs with the decrypted key in memory, also after a restart; the admin sees the weaker protection of the desktop.
 { magratheaModule, magrathea }:
 let
@@ -21,7 +23,10 @@ in
       { pkgs, ... }:
       {
       imports = [ common ];
-      environment.systemPackages = [ pkgs.oath-toolkit ];
+      environment.systemPackages = [
+        pkgs.oath-toolkit
+        pkgs.inotify-tools
+      ];
       virtualisation.tpm.enable = true;
       services.magrathea.agent.enable = true;
       services.magrathea.agent.users = [ "alice" ];
@@ -82,10 +87,21 @@ in
             server.wait_for_open_port(4242)
             data = server.succeed("base64 -w0 /var/lib/magrathea-server/owner.mgjoin").strip()
             laptop.succeed(f"echo {data} | base64 -d > /tmp/owner.mgjoin")
-            laptop.succeed("magrathea-join -yes -name laptop /tmp/owner.mgjoin")
+            # S-64: a watch of each new file in the data directory during the join.
+            laptop.succeed("setsid inotifywait -m -r -e create,moved_to --format '%w%f' /var/lib/magrathea "
+                           "> /tmp/created.log 2>/dev/null < /dev/null &")
+            laptop.wait_until_succeeds("pgrep -x inotifywait", timeout=30)
+            laptop.sleep(2)
+            out = laptop.succeed("magrathea-join -yes -name laptop /tmp/owner.mgjoin 2>&1")
+            show("join through the agent", out)
             laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=120)
-            laptop.wait_until_succeeds("journalctl -u magrathea-agent --no-pager | grep -q 'encrypted with the wrapping keys'",
-                                       timeout=60)
+            laptop.succeed("journalctl -u magrathea-agent --no-pager | grep -q 'guided onboarding: joined'")
+            laptop.succeed("pkill -x inotifywait || true")
+            created = laptop.succeed("cat /tmp/created.log")
+            show("files made at the join", created)
+            assert "keys/signing.key.enc" in created or "signing.key.enc" in created, created
+            for plain in ("keys/signing.key\n", "keys/nebula.key\n"):
+                assert plain not in created + "\n", f"a plain key file at the join: {plain}"
             no_plain_key(laptop)
 
         with subtest("up on a host with the installation that did not join: the agent before the join is no device"):
@@ -118,7 +134,10 @@ in
             laptop.succeed(as_alice("magrathea admin -yes token create -user alice -out /tmp/desktop.mgjoin"))
             data = laptop.succeed("base64 -w0 /tmp/desktop.mgjoin").strip()
             desktop.succeed(f"echo {data} | base64 -d > /tmp/desktop.mgjoin")
+            # The migration of ADR-0062: the join without the agent writes plain keys; the agent encrypts them.
+            desktop.succeed("systemctl stop magrathea-agent.service")
             desktop.succeed("magrathea-join -yes -name desktop /tmp/desktop.mgjoin")
+            desktop.succeed("systemctl start magrathea-agent.service")
             desktop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=120)
             desktop.wait_until_succeeds("journalctl -u magrathea-agent --no-pager | grep -q 'encrypted with the wrapping keys'",
                                         timeout=60)
