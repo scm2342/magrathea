@@ -360,6 +360,13 @@ in
             Type = "oneshot";
             RemainAfterExit = true;
             ExecStart = "${bin} agent -dir ${d} -make-wrapping-keys";
+            # S-55: root writes into the directory of the user magrathea (each file as a new file); the sandbox keeps
+            # /usr, /boot and /etc read-only (systemd-creds may make the host key in /var/lib/systemd).
+            ProtectSystem = "full";
+            ProtectHome = true;
+            PrivateTmp = true;
+            PrivateNetwork = true;
+            NoNewPrivileges = true;
           };
         };
         systemd.services.magrathea-agent = keyUnit // {

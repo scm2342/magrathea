@@ -27,8 +27,10 @@ the installation, refer to [Getting started](getting-started.md) or [Server node
 | **`magrathea up`** | one user on a laptop, a test; no installation, no systemd | no | `sudo magrathea up` |
 
 All three run the same two processes: Nebula and the Magrathea process (refer to [Concepts](concepts.md)). No
-process runs as root: Nebula has only `CAP_NET_ADMIN`, the agent and the node have only `CAP_NET_BIND_SERVICE` (the
-overlay DNS on port 53), and the signer of a node has no privileges. Use one way for each host. `magrathea up`
+daemon runs as root: Nebula has only `CAP_NET_ADMIN`, the agent and the node have only `CAP_NET_BIND_SERVICE` (the
+overlay DNS on port 53), and the signer of a node has no privileges. Only the one-time units that make the wrapping
+keys (`magrathea-agent-key`, `magrathea-signer-key`, ADR-0062) run as root, for `systemd-creds`; they write each file
+as a new file and have a sandbox too. Use one way for each host. `magrathea up`
 refuses to start when the systemd units run.
 
 ## Get the release

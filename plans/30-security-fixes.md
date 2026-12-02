@@ -719,10 +719,14 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   and a new line.
   Done (0.31, 0.32): the engine gives each frontend its texts through `cleanUI` (questions, details, labels, notices;
   the values of the answers stay); `magrathea join` with flags cleans the network and the IdP. Test: TestCleanTexts.
-- [ ] S-55 (medium, P-I; D-01, B-07): the root unit `magrathea-agent-key` writes into the data directory of the agent
+- [x] S-55 (medium, P-I; D-01, B-07): the root unit `magrathea-agent-key` writes into the data directory of the agent
   user (`os.WriteFile` follows a link): a compromised agent makes root overwrite any file at the next boot. Fix: write
   with `O_NOFOLLOW` into a new file and rename it; refuse links; a sandbox for the unit. Test: a link in place of
   `key-protection`.
+  Done (0.31, 0.32): `systemd-creds encrypt` writes to stdout, and `writeNoFollow` writes each file as a new file and
+  renames it (a link is replaced, not followed; also the signer credential); the unit has `ProtectSystem=full`,
+  `ProtectHome`, `PrivateTmp`, `PrivateNetwork` and `NoNewPrivileges` (module and contrib). Tests: TestWriteNoFollow,
+  the VM test `device-keys`.
 - [ ] S-56 (medium, P-RES; D-02, plausible): the device units of 0.31 need `systemd-creds` (systemd 250); the update
   stops the agent and Nebula on an older systemd. Fix: `magrathea install` checks `systemd-creds` and else installs
   the units without key protection, and says it; the requirements name the version. Test: the install decision.
