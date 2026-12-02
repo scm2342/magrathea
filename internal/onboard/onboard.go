@@ -12,11 +12,13 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
 // Step names a question or a notice of the engine.
@@ -59,6 +61,29 @@ type Notice struct {
 	Text string
 	URL  string // StepWait: the link to open (OIDC), or the page for the code (device grant)
 	Code string // StepWait: the code of the device grant or the verification code of an access request
+}
+
+// cleanUI gives the frontend only texts without control characters (S-54): the network name, the domain, the name
+// of the IdP and the display names come from the network or the web site, and an escape sequence or a new line in a
+// terminal could forge a line of the confirmation (the fingerprint). The values of the answers stay the same.
+type cleanUI struct{ UI }
+
+func (c cleanUI) Ask(ctx context.Context, q Question) (string, error) {
+	q.Text, q.Default = textsafe.Clean(q.Text), textsafe.Clean(q.Default)
+	q.Detail = slices.Clone(q.Detail)
+	for i := range q.Detail {
+		q.Detail[i] = textsafe.Clean(q.Detail[i])
+	}
+	q.Choices = slices.Clone(q.Choices)
+	for i := range q.Choices {
+		q.Choices[i].Label = textsafe.Clean(q.Choices[i].Label)
+	}
+	return c.UI.Ask(ctx, q)
+}
+
+func (c cleanUI) Tell(n Notice) {
+	n.Text, n.URL, n.Code = textsafe.Clean(n.Text), textsafe.Clean(n.URL), textsafe.Clean(n.Code)
+	c.UI.Tell(n)
 }
 
 // UI is the frontend: it asks the user and shows the notices.
@@ -197,6 +222,7 @@ type offer struct {
 
 // Run runs the guided onboarding to the end.
 func Run(ctx context.Context, ui UI, env Env, o Options) (Result, error) {
+	ui = cleanUI{ui} // S-54: the texts of a network reach a terminal
 	var of *offer
 	input := o.Input
 	for of == nil {

@@ -242,3 +242,29 @@ func TestClassify(t *testing.T) {
 		}
 	}
 }
+
+// TestCleanTexts (S-54): an escape sequence and a new line in the network name of a foreign network do not reach the
+// frontend; the value of a choice stays the same.
+func TestCleanTexts(t *testing.T) {
+	env, _ := fakeEnv(nil, nil)
+	env.Enroll = func(_ context.Context, _ Enrollment, cb Callbacks) (Result, error) {
+		if !cb.Confirm(Confirm{NetworkName: "evil\x1b[2K\rFingerprint:  0000\nVerified:     yes", Fingerprint: fp}) {
+			return Result{}, ErrCancelled
+		}
+		return Result{DeviceID: "dev_1", State: "active"}, nil
+	}
+	ui := &script{answers: map[Step][]string{StepInput: {descText(t, "tok", "")}, StepName: {""}, StepConfirm: {"yes", "yes"}}}
+	_, _ = Run(context.Background(), ui, env, Options{Name: "pc"})
+	c := ui.asked(StepConfirm)
+	if c == nil {
+		t.Fatal("no confirmation")
+	}
+	for _, l := range c.Detail {
+		if strings.ContainsAny(l, "\x1b\n\r") {
+			t.Errorf("a control character in %q", l)
+		}
+	}
+	if !slices.ContainsFunc(c.Detail, func(l string) bool { return strings.Contains(l, `evil\x1b[2K`) }) {
+		t.Errorf("the cleaned name: %q", c.Detail)
+	}
+}
