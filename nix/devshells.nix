@@ -143,7 +143,7 @@
           }
           {
             name = "update-vendor-hash";
-            help = "recompute vendorHash (nix/magrathea.nix) and the hash of the Android Go modules after a change of go.mod or go.sum";
+            help = "recompute vendorHash (nix/magrathea.nix), the hash of the Android Go modules and of the check go-mod-tidy after a change of go.mod or go.sum";
             command = ''
               f="$PRJ_ROOT/nix/magrathea.nix"
               sed -i 's|  vendorHash = "sha256-[^"]*";|  vendorHash = lib.fakeHash;|' "$f"
@@ -159,6 +159,13 @@
               if [ -z "$h" ]; then echo "no new hash of the Android Go modules found"; exit 1; fi
               sed -i "s|outputHash = lib.fakeHash; # mobile-gomodcache|outputHash = \"$h\"; # mobile-gomodcache|" "$a"
               echo "mobile-gomodcache = $h"
+              # The Go modules of the check go-mod-tidy (nix/checks.nix).
+              c="$PRJ_ROOT/nix/checks.nix"
+              sed -i 's|outputHash = "sha256-[^"]*"; # tidy-gomodcache|outputHash = lib.fakeHash; # tidy-gomodcache|' "$c"
+              h=$({ nix build "$PRJ_ROOT#checks.x86_64-linux.go-mod-tidy" --no-link 2>&1 || true; } | grep -oE 'got: +sha256-[A-Za-z0-9+/=]+' | head -1 | awk '{print $2}' || true)
+              if [ -z "$h" ]; then echo "no new hash of the Go modules of go-mod-tidy found"; exit 1; fi
+              sed -i "s|outputHash = lib.fakeHash; # tidy-gomodcache|outputHash = \"$h\"; # tidy-gomodcache|" "$c"
+              echo "tidy-gomodcache = $h"
             '';
           }
           {

@@ -48,6 +48,46 @@
               }).config.system.build.toplevel.drvPath
           ) [ false true ]
         );
+        # D-07 (SR-2026-12-02, plan 38): go.mod and go.sum are tidy (`go mod tidy -diff`). The Go modules of the whole
+        # module graph come from a fixed-output derivation (update-vendor-hash updates its hash); the check runs offline.
+        go-mod-tidy =
+          let
+            m = config.packages.magrathea;
+            env = ''
+              export HOME=$TMPDIR GOTOOLCHAIN=local GOFLAGS=-modcacherw
+              ${m.postPatch}
+            '';
+            modules = pkgs.stdenv.mkDerivation {
+              name = "magrathea-tidy-gomodcache";
+              inherit (m) src;
+              nativeBuildInputs = [
+                m.go
+                pkgs.cacert
+              ];
+              buildPhase = env + ''
+                export GOMODCACHE=$out
+                go mod tidy
+                rm -rf $out/cache/vcs
+              '';
+              dontInstall = true;
+              dontFixup = true;
+              outputHashMode = "recursive";
+              outputHashAlgo = "sha256";
+              # The devshell command update-vendor-hash updates this hash too (after a change of go.mod or go.sum).
+              outputHash = "sha256-A53LLCV8XkS2ZxySM+L0kc3NPk4t49X4r+Y7ZkRWsYY="; # tidy-gomodcache
+            };
+          in
+          pkgs.runCommand "magrathea-go-mod-tidy" { nativeBuildInputs = [ m.go ]; } (
+            ''
+              mkdir src && cp -r ${m.src}/. src && chmod -R u+w src && cd src # Go ignores a go.mod in $TMPDIR
+            ''
+            + env
+            + ''
+              export GOMODCACHE=${modules} GOPROXY=off GOFLAGS=-mod=mod
+              go mod tidy -diff || { echo "go.mod or go.sum is not tidy: run go mod tidy"; exit 1; }
+              touch $out
+            ''
+          );
         # S-32 (SR-2026-12-02): the Helm chart of the edge selects the image of this release (its appVersion is VERSION).
         helm-version =
           let

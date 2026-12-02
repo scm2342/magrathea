@@ -119,11 +119,11 @@ IDEA-0024.
   `vm-test chaos` every few releases; agents do not run them),
   `gen-proto`
   (code in `gen/` from `proto/`),
-  `update-vendor-hash` (`vendorHash` and the hash of the Go modules of the Android core; after each change of
-  `go.mod`/`go.sum`, and after the first import of a package from a module that is already a dependency, because
-  the vendor directory has only the imported packages; else Nix uses old dependencies), `update-vulndb` (a new
-  pinned copy of the Go vulnerability database for the check `govulncheck`; before a release), `install-hooks`
-  (pre-push hook that runs `check`),
+  `update-vendor-hash` (`vendorHash`, the hash of the Go modules of the Android core and of the check `go-mod-tidy`;
+  after each change of `go.mod`/`go.sum`, and after the first import of a package from a module that is already a
+  dependency, because the vendor directory has only the imported packages; else Nix uses old dependencies),
+  `update-vulndb` (a new pinned copy of the Go vulnerability database for the check `govulncheck`; before a release),
+  `install-hooks` (pre-push hook that runs `check`),
   `release sign <minisign key> <APK keystore>
   [tag]` and `release apk-key <file>` (the signed release of a tag, `release/README.md`).
 - Run the devshell commands through `nix develop -c <command>` (for example `nix develop -c check`) in a shell
