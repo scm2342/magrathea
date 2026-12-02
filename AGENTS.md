@@ -33,12 +33,14 @@ ADR-0058, and the new designs of the frontends); release 0.27 (the live paths as
 filter of the device tables; read-only on a device of another user; the Android connect after an expired
 certificate); on `main` for 0.28: the idle limit and the confirmation limit of devices (plan 35, ADR-0059), direct
 paths first and closing a tunnel (plan 36, ADR-0060); release 0.29: the desktop app for Linux, `magrathea tray`
-(plan 37, ADR-0061)**
+(plan 37, ADR-0061); release 0.30 (the fixes of SR-2026-12-02); release 0.31 on the branch `release-0.31` (hardening,
+plan 38: the device keys in systemd credentials, the guard against old voters, edge replicas, the threat model plan
+39; the guided onboarding on Linux, plan 40); release 0.32 (the guided onboarding on Android, in the web GUI and in
+the tray, plan 40); both with the fixes of SR-2026-12-02b (plan 30)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`). The exit tests
 of Phases 1 to 6 run on a real network and on phones.
-Next: release 0.31 (hardening, plan 38; the guided onboarding on Linux, plan 40) and release 0.32 (the guided
-onboarding on Android, in the web GUI and in the tray, plan 40), then Phase 8 (other platforms). The parts of Phase 7
-that moved out are IDEA-0022 to IDEA-0024.
+Next: release 0.33 (plan 41: the user switch, "Forget network", webhooks, runbooks, a minimal agent), then Phase 8
+(other platforms). The parts of Phase 7 that moved out are IDEA-0022 to IDEA-0024.
 
 ## Layout
 

@@ -56,17 +56,19 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Next releases.** Releases 0.31 and 0.32 together (`main` has 0.32).
-  0.31 is a hardening release ([plan 38](plans/38-hardening-031.md)): the keys of a Linux device are encrypted with
-  systemd credentials, sealed with the TPM when there is one (ADR-0062); an old server node that starts after a
-  recovery stops before it can make a second cluster (ADR-0063); more replicas of the edge share the requests
-  (ADR-0064; the Helm chart is tested on k3s with two replicas); the threat model ([plan 39](plans/39-threat-model.md));
-  and the guided onboarding on Linux: `magrathea join` without an argument, and the TUI on a host that did not join
-  ([Join a device](doc/user/join.md#the-guided-way-release-031), ADR-0065). 0.32 brings the guided onboarding to
-  the Android app, the web GUI (the page "Join a network") and the tray ([plan 40](plans/40-guided-onboarding.md)).
-  Both have the fixes of SR-2026-12-02b ([plan 30](plans/30-security-fixes.md)). Then Phase 8 (other platforms).
-- **Release.** The current release is 0.30.0: the medium and low fixes of the security round SR-2026-12-02
-  ([plan 30](plans/30-security-fixes.md)). Release 0.29.1: the fixes of the two high findings of the security round
+- **Next release.** Release 0.33 (on `main`, [plan 41](plans/41-release-033.md)): the switch "connected /
+  disconnected", "Forget network", webhooks, runbooks and a minimal agent.
+- **Release.** The current release is 0.32.0: the guided onboarding in the Android app, the web GUI (the page "Join a
+  network") and the tray ([plan 40](plans/40-guided-onboarding.md)). Release 0.31.0 (on the branch `release-0.31`) is
+  a hardening release ([plan 38](plans/38-hardening-031.md)): the keys of a Linux device are encrypted with systemd
+  credentials, sealed with the TPM when there is one (ADR-0062); an old server node that starts after a recovery
+  stops before it can make a second cluster (ADR-0063); more replicas of the edge share the requests (ADR-0064; the
+  Helm chart is tested on k3s with two replicas); the threat model ([plan 39](plans/39-threat-model.md)); and the
+  guided onboarding on Linux: `magrathea join` without an argument, and the TUI on a host that did not join
+  ([Join a device](doc/user/join.md#the-guided-way-release-031), ADR-0065). Both have the fixes of the security round
+  SR-2026-12-02b ([plan 30](plans/30-security-fixes.md)).
+  Release 0.30.0: the medium and low fixes of the security round SR-2026-12-02 ([plan 30](plans/30-security-fixes.md)).
+  Release 0.29.1: the fixes of the two high findings of the security round
   SR-2026-12-02 (an idle device got its certificate through two other calls; the signer took key files of the
   server process into a signer with keys), and two fixes of 2026-12-02 (under the passkey policy the CLI proposes a
   change, and you approve it in the web GUI; the review names the credential nodes). Release 0.29 is the desktop app
