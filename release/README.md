@@ -21,8 +21,8 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
    releases, and before a release that changes the state machine, the enrollment or the signer, also the long tests
    that are not in `check` (plan 30, M-03 and M-04): `fuzz-long` (about 8 hours with the default of 1h for each
    target) and `vm-test chaos`. Add a row for each run to the table "Runs of the long tests" of
-   `plans/14-testing.md` (release 0.31): `release sign` refuses a tag without a run for its release or for one of the
-   two minor releases before it.
+   `plans/14-testing.md` (release 0.31): `release sign` refuses a tag without a passed run of each of the two tests
+   (the column "Result" starts with `passed`) for its release or for one of the two minor releases before it.
 2. Set `VERSION` to the release version (if it is not; also `version` and `appVersion` of
    `contrib/helm/magrathea-edge/Chart.yaml`, the check `helm-version`), commit, and tag the commit `v<VERSION>`
    (`git tag -s`).

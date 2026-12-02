@@ -287,8 +287,9 @@ this table there is no record of the phones, the OS versions and the IdPs.
 
 The owner runs `fuzz-long` and `vm-test chaos` every few releases, and before a release that changes the state machine,
 the enrollment or the signer (`release/README.md`, step 1). Each run gets a row here, also a failed one. `release
-sign` refuses a tag when this table in the tag has no row for its release or for one of the two minor releases before
-it (for `v0.31.0`: `v0.29.*`, `v0.30.*` or `v0.31.*`). The column "Version" is the release that the tested commit
+sign` refuses a tag when this table in the tag has no passed run of `fuzz-long` and no passed run of `vm-test chaos`
+(the column "Result" starts with `passed`), each for its release or for one of the two minor releases before it (for
+`v0.31.0`: `v0.29.*`, `v0.30.*` or `v0.31.*`; S-65, the check `release-tool-rules`). The column "Version" is the release that the tested commit
 becomes.
 
 | Date | Version | Commit | Test | Duration | Result |

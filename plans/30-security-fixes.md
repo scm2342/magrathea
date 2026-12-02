@@ -767,8 +767,10 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   The docs part is done (0.31, 0.32): `doc/admin/devices.md` says it, and that the join through the agent socket makes
   encrypted keys at once. The code part (for example `systemd-run` with `LoadCredentialEncrypted` and the join file
   on standard input) is not small: the backlog (classification §6, low).
-- [ ] S-65 (low, P-SUPPLY; D-06, E-01): the long-test rule of `release sign` accepts a failed run and one of the two
+- [x] S-65 (low, P-SUPPLY; D-06, E-01): the long-test rule of `release sign` accepts a failed run and one of the two
   tests. Fix: a row of each test with the result "passed". Test: a test of the rule (the check of the release tool).
+  Done (0.31, 0.32): `long_tests_rule` needs a passed run of each test; `release check-long-tests` and the check
+  `release-tool-rules` test it with example tables.
 - [x] S-66 (low, P-DOC; D-07): the device list shows nothing for "not reported" and for `tpm`; the docs do not say
   that the device reports the value. Fix: the output and the docs.
   Done (0.31, 0.32): `admin.WeakKeyText` for the CLI and the web GUI ("not reported" for an agent before 0.31); the TUI

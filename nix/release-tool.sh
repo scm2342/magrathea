@@ -64,19 +64,30 @@ verify_tag() {
   fi
 }
 
-# long_tests_recorded: the table "Runs of the long tests" of plans/14-testing.md in the tag has a row (fuzz-long or
-# vm-test chaos) for the release or for one of the two minor releases before it (E-04, SR-2026-12-02).
+# long_tests_recorded: the table "Runs of the long tests" of plans/14-testing.md in the tag has a passed run of
+# fuzz-long and a passed run of vm-test chaos, each for the release or for one of the two minor releases before it
+# (E-04 of SR-2026-12-02; S-65 of SR-2026-12-02b: both tests, and only the result "passed").
 long_tests_recorded() {
-  local major minor newest
-  major=${2%%.*}
-  minor=${2#*.}
+  git show "$1:plans/14-testing.md" | long_tests_rule "$2" "plans/14-testing.md in $1"
+}
+
+# long_tests_rule: the rule on plans/14-testing.md from stdin; $1 the version (0.31.0), $2 the name for the message.
+long_tests_rule() {
+  local major minor table t newest
+  major=${1#v}
+  major=${major%%.*}
+  minor=${1#*.}
   minor=${minor%%.*}
-  newest=$(git show "$1:plans/14-testing.md" |
-    sed -n '/^## Runs of the long tests/,/^## /p' |
-    grep -E '^\| [0-9]{4}-[0-9]{2}-[0-9]{2} \| v[0-9]+\.[0-9]+\.[0-9]+ \|.*(fuzz-long|chaos)' |
-    grep -oE "\| v$major\.[0-9]+" | grep -oE '[0-9]+$' | sort -n | tail -n 1 || true)
-  [ -n "$newest" ] && [ "$newest" -ge $((minor - 2)) ] ||
-    die "plans/14-testing.md in $1 has no run of fuzz-long or vm-test chaos for v$major.$((minor - 2)) or newer (run them, and add the rows: release/README.md step 1)"
+  table=$(sed -n '/^## Runs of the long tests/,/^## [^R]/p')
+  for t in fuzz-long chaos; do
+    newest=$(printf '%s\n' "$table" | awk -F'|' -v t="$t" -v M="$major" '
+      $2 ~ /^ [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] *$/ && index($5, t) && tolower($7) ~ /^ *passed/ {
+        v = $3; gsub(/ /, "", v)
+        if (v ~ ("^v" M "[.][0-9]+[.][0-9]+$")) { split(substr(v, 2), p, "."); print p[2] }
+      }' | sort -n | tail -n 1)
+    [ -n "$newest" ] && [ "$newest" -ge $((minor - 2)) ] ||
+      die "$2 has no passed run of $t for v$major.$((minor - 2)) or newer (run fuzz-long and vm-test chaos, and add the rows: release/README.md step 1)"
+  done
 }
 
 cmd_apk_key() {
@@ -145,6 +156,12 @@ sub=$1
 shift
 case "$sub" in
 apk-key) cmd_apk_key "$@" ;;
+# The rule of the long tests on a file (the check release-tool-rules): check-long-tests <file> <version>.
+check-long-tests)
+  [ $# -eq 2 ] || usage
+  file=$1
+  long_tests_rule "$2" "the table of $file" <"$file"
+  ;;
 sign) cmd_sign "$@" ;;
 *) usage ;;
 esac

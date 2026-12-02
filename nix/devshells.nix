@@ -204,6 +204,8 @@
                 pkgs.git
                 pkgs.coreutils
                 pkgs.gnugrep
+                pkgs.gnused
+                pkgs.gawk
               ];
               text = builtins.readFile ./release-tool.sh;
             };
