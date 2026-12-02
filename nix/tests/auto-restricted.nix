@@ -133,8 +133,11 @@ in
             out = laptop.succeed(as_alice("magrathea admin device idle-defaults"))
             show("idle-defaults", out)
             assert "user devices: idle 30 days, confirmation 180 days" in out and "; started" in out, out
-            # The login of the owner on the laptop (setup) confirmed it: the audit log of the cluster has it.
-            laptop.wait_until_succeeds(as_alice("magrathea admin audit list") + " | grep -q device.confirmed", timeout=120)
+            # The laptop is confirmed: by the login of its owner (setup; the audit record device.confirmed), or, when the
+            # gate of release 0.30 opened before that login, by its approval (S-25: confirmed_ms = state_since_ms; a
+            # login within confirmEvery adds no confirmation). Which one comes first is a race of the gates, so the test
+            # checks the result (no "Confirm:" in the status, below); the unit tests of idle.go cover the login.
+            show("audit", laptop.succeed(as_alice("magrathea admin audit list")))
             laptop.succeed(as_alice("magrathea admin -yes profile idle kiosk -idle 14d"))  # shorter than off: low
             out = laptop.succeed(as_alice("magrathea admin device idle kiosk"))
             show("device idle kiosk", out)
