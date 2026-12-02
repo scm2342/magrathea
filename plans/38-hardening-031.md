@@ -24,12 +24,12 @@ release (the owner, 2026-12-02). Phase 8 starts after this release.
   most 100 paths. The fallback "each path alone" stays only for the paths of the nodes. Test (`paths_test.go`): a
   device report with a device as the relay and 500 equal paths gives at most one submission; the batch of the other
   hosts is one entry.
-- **S-37, the code part** (low, P-AUTHZ): `magrathea debug service on [-scopes a,b] [-for <duration>]`. Without
-  `-scopes`, the consent is for the scope `state` only (a change of the default: refer to §5); `-scopes all` gives all
-  scopes. With `-for`, the consent stops at that time (the local clock, as for the sessions, S-27). The agent refuses
-  `service on` on a device with a user owner (the status has `user_device`): such a device uses the session consent.
-  Tests: a consent with the scope `state` refuses a query of the scope `logs`; an expired consent refuses; `service
-  on` on a user device fails. Documentation: `doc/admin/debug.md`.
+- **S-37, the code part** (low, P-AUTHZ): `magrathea debug service on [-scope a,b|all] [-for <duration>]` (`-scope` as
+  in `magrathea debug on`). Without `-scope`, the consent is for the scope `state` only (a change of the default: refer
+  to §5); `-scope all` gives all scopes. With `-for`, the consent stops at that time (the local clock, as for the
+  sessions, S-27). The agent refuses `service on` on a device with a user owner (the status has `user_device`): such a
+  device uses the session consent. Tests: a consent with the scope `state` refuses a query of the scope `logs`; an
+  expired consent refuses; `service on` on a user device fails. Documentation: `doc/admin/debug.md`.
 
 ### 2.2 The device keys in systemd credentials (IDEA-0026, ADR-0062, questions 263 and 268)
 

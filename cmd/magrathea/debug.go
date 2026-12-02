@@ -16,7 +16,7 @@ import (
 )
 
 const debugUsage = `usage: magrathea debug [-socket <agent socket>] [on [-for 4h] [-scope state,network,logs,metrics] [-mcp] | off |
-       status | mcp-always on|off | service on|off]
+       status | mcp-always on|off | service on [-scope state|S|all] [-for D] | service off]
 
 The debug mode of this device (release 0.17): a user with the role debugger can read the data of the scopes until
 the end of the session. Never keys, tokens or traffic; no commands. Each query is in the audit log.
@@ -30,7 +30,10 @@ the end of the session. Never keys, tokens or traffic; no commands. Each query i
               the permanent consent for the queries of MCP sessions on this device
   service on|off
               the local consent for the debug sessions that an admin turns on (a service device of a profile
-              that permits debug sessions); without it, this device answers only in a session of its user
+              that permits debug sessions); without it, this device answers only in a session of its user.
+              Refused on a device of a user (its user turns on a session).
+    -scope S    the scopes of the consent, separated by commas, or all (default: state)
+    -for D      the end of the consent (default: no end; turn it off after the case)
 `
 
 // debugMain runs `magrathea debug` through the agent socket.
@@ -57,8 +60,18 @@ func debugMain(fs *flag.FlagSet, x cmdIO) func() int {
 		case len(args) == 1 && args[0] == "off":
 		case len(args) == 2 && args[0] == "mcp-always" && (args[1] == "on" || args[1] == "off"):
 			req.McpAlways = args[1]
-		case len(args) == 2 && args[0] == "service" && (args[1] == "on" || args[1] == "off"):
-			req.Service = args[1]
+		case len(args) == 2 && args[0] == "service" && args[1] == "off":
+			req.Service = "off"
+		case len(args) >= 2 && args[0] == "service" && args[1] == "on":
+			sub := flag.NewFlagSet("debug service on", flag.ContinueOnError)
+			sub.SetOutput(x.stderr)
+			d := sub.Duration("for", 0, "the end of the consent (0: no end)")
+			scope := sub.String("scope", "state", "the scopes, separated by commas, or all")
+			if err := sub.Parse(args[2:]); err != nil || sub.NArg() != 0 || *d < 0 {
+				fmt.Fprint(x.stderr, debugUsage)
+				return 2
+			}
+			req.Service, req.ForMs, req.Scopes = "on", d.Milliseconds(), splitList(*scope)
 		default:
 			fmt.Fprint(x.stderr, debugUsage)
 			return 2
@@ -107,7 +120,7 @@ func debugText(out io.Writer, st *localv1.GetDebugResponse, now time.Time) {
 		fmt.Fprintln(out, "MCP sessions: always permitted on this device (mcp-always on)")
 	}
 	if st.GetService() {
-		fmt.Fprintln(out, "Sessions of an admin: permitted on this device (service on)")
+		fmt.Fprintln(out, serviceText(st, now))
 	} else if st.GetServerUntilMs() > now.UnixMilli() && st.GetUntilMs() == 0 {
 		fmt.Fprintln(out, "Sessions of an admin: not permitted on this device; it answers no query (magrathea debug service on)")
 	}
@@ -128,6 +141,27 @@ func debugText(out io.Writer, st *localv1.GetDebugResponse, now time.Time) {
 			result = "refused: " + q.GetError()
 		}
 		fmt.Fprintf(out, "  %s  %-8s %s: %s\n", time.UnixMilli(q.GetTimeMs()).Local().Format(time.DateTime), q.GetScope(), who, result)
+	}
+}
+
+// serviceText describes the consent for the sessions of an admin (S-37).
+func serviceText(st *localv1.GetDebugResponse, now time.Time) string {
+	scopes := "all scopes"
+	if len(st.GetServiceScopes()) > 0 {
+		scopes = "scopes " + strings.Join(st.GetServiceScopes(), ", ")
+	}
+	switch until := st.GetServiceUntilMs(); {
+	case until == 0 && len(st.GetServiceScopes()) == 0:
+		return "Sessions of an admin: permitted on this device (service on), all scopes, no end; a consent of an earlier " +
+			"release: set it again with -scope and -for (magrathea debug service on -h)"
+	case until == 0:
+		return fmt.Sprintf("Sessions of an admin: permitted on this device (service on), %s, no end", scopes)
+	case until <= now.UnixMilli():
+		return fmt.Sprintf("Sessions of an admin: the consent ended at %s; this device answers no query of an admin session",
+			time.UnixMilli(until).Local().Format(time.DateTime))
+	default:
+		return fmt.Sprintf("Sessions of an admin: permitted on this device (service on), %s, until %s", scopes,
+			time.UnixMilli(until).Local().Format(time.DateTime))
 	}
 }
 

@@ -633,7 +633,10 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
   Done (0.31, plan 38 §2.1): the node drops a device path with an unknown peer, a relay that is not an active server
   node, or a second path to the same peer, before the batch; a report keeps at most 100 paths; after a refused batch,
   only the paths of the node go alone. Test: TestReportPathsDeviceRelay.
-- [ ] S-37 (the code part): scopes and a time for `debug service on`; refused on a user device.
+- [x] S-37 (the code part): scopes and a time for `debug service on`; refused on a user device.
+  Done (0.31, plan 38 §2.1, question 266): `debug service on [-scope S|all] [-for D]`, default the scope `state` and no
+  end; the agent checks the scopes and the end (the local clock); refused on a device of a user; a consent of an
+  earlier release stays (all scopes, no end) and the status says it. Tests: TestDebugServiceScopes, TestServiceText.
 - Both items go into release 0.31 (plan 38 §2.1, question 264).
 - Info (no ID): A-04 (the confirmation by an OIDC login without `prompt=login`), B-07 (a limit of `WatchStatus`),
   D-07/E-06 (`go.mod` not tidy; a check), D-08 (the SBOM scope, `git verify-tag` in `release sign`, the tray unit in the

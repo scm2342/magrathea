@@ -146,3 +146,52 @@ func TestDebugTimes(t *testing.T) {
 		t.Errorf("the signed time is not after the last one: %d", s)
 	}
 }
+
+// TestDebugServiceScopes (S-37, SR-2026-12-02): `debug service on` gives the scope state by default, other scopes and
+// an end only when the admin of the device names them, and is refused on a device of a user. A consent of an earlier
+// release (no scopes) stays as it was: all scopes, no end.
+func TestDebugServiceScopes(t *testing.T) {
+	now := time.UnixMilli(1_800_000_000_000)
+	a := newAgent(t.TempDir(), func() time.Time { return now })
+	a.state = &State{DeviceID: "dev_1"}
+	q := func(scope string) *apiv1.DebugQueryInfo { return &apiv1.DebugQueryInfo{Id: "dq_1", Scope: scope} }
+	ctx := t.Context()
+	if err := a.SetDebug(ctx, &localv1.SetDebugRequest{Service: "on"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.debugData(ctx, q("state")); err != nil {
+		t.Errorf("the default scope state: %v", err)
+	}
+	if _, err := a.debugData(ctx, q("logs")); err == nil {
+		t.Error("service on without scopes answers the scope logs")
+	}
+	if err := a.SetDebug(ctx, &localv1.SetDebugRequest{Service: "on", Scopes: []string{"all"}, ForMs: time.Hour.Milliseconds()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.debugData(ctx, q("logs")); err != nil {
+		t.Errorf("all scopes: %v", err)
+	}
+	if st := a.DebugStatus(); st.GetServiceUntilMs() != now.Add(time.Hour).UnixMilli() || len(st.GetServiceScopes()) != len(debugScopes) {
+		t.Errorf("the status: %v", st)
+	}
+	now = now.Add(2 * time.Hour)
+	if _, err := a.debugData(ctx, q("state")); err == nil {
+		t.Error("an expired consent answers")
+	}
+	if err := a.SetDebug(ctx, &localv1.SetDebugRequest{Service: "on", Scopes: []string{"keys"}}); err == nil {
+		t.Error("an unknown scope accepted")
+	}
+	// A consent of an earlier release: all scopes, no end.
+	a.state.Debug = DebugState{Service: true}
+	if _, err := a.debugData(ctx, q("logs")); err != nil {
+		t.Errorf("the consent of an earlier release: %v", err)
+	}
+	// A device of a user: refused (the user turns on a session).
+	a.state.Debug, a.state.UserDevice = DebugState{}, true
+	if err := a.SetDebug(ctx, &localv1.SetDebugRequest{Service: "on"}); err == nil {
+		t.Error("service on accepted on a device of a user")
+	}
+	if err := a.SetDebug(ctx, &localv1.SetDebugRequest{Service: "off"}); err != nil {
+		t.Errorf("service off on a device of a user: %v", err)
+	}
+}

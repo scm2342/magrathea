@@ -46,7 +46,9 @@ message SetDebugRequest {
   bool mcp = 4; // the queries of MCP sessions too (question 144)
   string mcp_always = 5; // "on" or "off": the permanent consent for MCP on this device; empty: no change
   // "on" or "off": the local consent for the debug sessions that an admin turns on (a service device of a profile
-  // with debug_permitted; S-01, release 0.23.1); empty: no change.
+  // with debug_permitted; S-01, release 0.23.1); empty: no change. With "on" (S-37, release 0.31): scopes are the
+  // scopes of the consent (empty: state; "all": all scopes) and for_ms its duration (0: no end). Refused on a device
+  // of a user.
   string service = 6;
 }
 
@@ -64,6 +66,10 @@ message GetDebugResponse {
   repeated LocalDebugQuery queries = 5; // the newest first
   int64 server_until_ms = 6; // the session in the state (from the last long-poll)
   bool service = 7; // the local consent for the sessions of an admin (S-01)
+  // The scopes of the consent for the sessions of an admin (S-37, release 0.31); empty with service: a consent of
+  // an earlier release, all scopes.
+  repeated string service_scopes = 8;
+  int64 service_until_ms = 9; // the end of the consent for the sessions of an admin (local clock); 0: no end
 }
 
 message LocalDebugQuery {

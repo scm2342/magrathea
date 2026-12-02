@@ -50,6 +50,10 @@ type DebugState struct {
 	// Service is the local consent for the sessions that an admin turns on (a service device; S-01, release 0.23.1).
 	// Without it, the agent answers only in a session that its user turned on.
 	Service bool `json:"service,omitempty"`
+	// ServiceScopes and ServiceUntilMs limit the consent for the sessions of an admin (S-37, release 0.31; the local
+	// clock; 0: no end). Empty scopes with Service: a consent of an earlier release, all scopes.
+	ServiceScopes  []string `json:"service_scopes,omitempty"`
+	ServiceUntilMs int64    `json:"service_until_ms,omitempty"`
 }
 
 // debugRun is the state of the debug mode in memory: the open and answered queries, the session in the state.
@@ -159,6 +163,41 @@ func debugTimes(local time.Time, offset time.Duration, last int64, d time.Durati
 	return signed, signedUntil, localUntil
 }
 
+// serviceConsent checks `debug service on` (S-37, SR-2026-12-02): not on a device of a user (its user turns on a
+// session); the scopes (default state; "all": all) and the end (the local clock; 0: no end: the admin of the device
+// decides).
+func (a *Agent) serviceConsent(m *localv1.SetDebugRequest) ([]string, int64, error) {
+	a.mu.RLock()
+	user := a.state.UserDevice
+	a.mu.RUnlock()
+	if user {
+		return nil, 0, errors.New("this is a device of a user: the user turns on a debug session (magrathea debug on); " +
+			"service on is for a service device")
+	}
+	scopes := m.GetScopes()
+	switch {
+	case len(scopes) == 0:
+		scopes = []string{"state"}
+	case len(scopes) == 1 && scopes[0] == "all":
+		scopes = slices.Clone(debugScopes)
+	}
+	for _, sc := range scopes {
+		if !slices.Contains(debugScopes, sc) {
+			return nil, 0, fmt.Errorf("scope %q (%s, or all)", sc, strings.Join(debugScopes, ", "))
+		}
+	}
+	slices.Sort(scopes)
+	scopes = slices.Compact(scopes)
+	if m.GetForMs() < 0 {
+		return nil, 0, errors.New("a negative duration")
+	}
+	var until int64
+	if m.GetForMs() > 0 {
+		until = a.opt.Now().UnixMilli() + m.GetForMs()
+	}
+	return scopes, until, nil
+}
+
 // SetDebug turns the debug session of this device on (for a duration, with the scopes) or off, and reports it.
 // With mcp_always and not on, it changes only the permanent consent for MCP.
 func (a *Agent) SetDebug(ctx context.Context, m *localv1.SetDebugRequest) error {
@@ -171,10 +210,20 @@ func (a *Agent) SetDebug(ctx context.Context, m *localv1.SetDebugRequest) error 
 		if m.GetOn() || m.GetMcpAlways() != "" {
 			return errors.New("service on|off is a separate change")
 		}
+		on := m.GetService() == "on"
+		var scopes []string
+		var until int64
+		if on {
+			var err error
+			if scopes, until, err = a.serviceConsent(m); err != nil {
+				return err
+			}
+		}
 		a.mu.Lock()
-		a.state.Debug.Service = m.GetService() == "on"
+		a.state.Debug.Service, a.state.Debug.ServiceScopes, a.state.Debug.ServiceUntilMs = on, scopes, until
 		a.mu.Unlock()
-		a.log.Info("debug: the local consent for the sessions of an admin (a service device)", "on", m.GetService() == "on")
+		a.log.Info("debug: the local consent for the sessions of an admin (a service device)", "on", on, "scopes", scopes,
+			"until_ms", until)
 		return a.saveState()
 	default:
 		return fmt.Errorf("service %q (on or off)", m.GetService())
@@ -257,7 +306,8 @@ func (a *Agent) DebugStatus() *localv1.GetDebugResponse {
 	a.mu.RLock()
 	st := a.state.Debug
 	a.mu.RUnlock()
-	out := &localv1.GetDebugResponse{McpAlways: st.MCPAlways, Service: st.Service}
+	out := &localv1.GetDebugResponse{McpAlways: st.MCPAlways, Service: st.Service, ServiceScopes: st.ServiceScopes,
+		ServiceUntilMs: st.ServiceUntilMs}
 	if st.UntilMs > a.opt.Now().UnixMilli() {
 		out.UntilMs, out.Scopes, out.Mcp = st.UntilMs, st.Scopes, st.MCP
 	}
@@ -423,6 +473,12 @@ func debugConsent(st DebugState, now int64, q *apiv1.DebugQueryInfo) error {
 		}
 		return nil
 	case st.Service:
+		if st.ServiceUntilMs > 0 && st.ServiceUntilMs <= now {
+			return errors.New("the consent for the sessions of an admin ended (magrathea debug service on)")
+		}
+		if len(st.ServiceScopes) > 0 && !slices.Contains(st.ServiceScopes, q.GetScope()) {
+			return fmt.Errorf("the consent for the sessions of an admin does not give the scope %s", q.GetScope())
+		}
 		if q.GetOrigin() != "" && !st.MCPAlways {
 			return fmt.Errorf("this device does not permit the queries of MCP sessions (mcp-always off)")
 		}

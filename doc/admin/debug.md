@@ -76,13 +76,21 @@ The agent of the service device answers only when the local admin of the device 
 (release 0.23.1; before, the session of the admin was sufficient):
 
 ```sh
-sudo magrathea debug service on      # on the service device; off: the device answers no query of an admin session
+sudo magrathea debug service on                          # the scope state, no end
+sudo magrathea debug service on -scope state,logs -for 2h # these scopes, for 2 hours
+sudo magrathea debug service on -scope all               # all scopes
+sudo magrathea debug service off                         # the device answers no query of an admin session
 ```
 
-With this consent, the device answers the queries of each scope that the session of the admin gives; the queries of
-an MCP session also need `magrathea debug mcp-always on`. The device itself does not check the scope or the time of
-the session of the admin (it has no proof of it; only the state machine checks them): the consent is permanent and
-for all scopes, also against a server node that is not honest. Turn it off after the case (S-37 of plan 30).
+The device answers a query of an admin session only for the scopes of this consent and before its end (release
+0.31, S-37 of plan 30): without `-scope`, only the scope `state`; without `-for`, the consent has no end. The device
+has no proof of the session of the admin (only the state machine checks its scope and its time), so this local consent
+is the limit against a server node that is not honest. Give the smallest scopes and an end, or turn it off after the
+case. The queries of an MCP session also need `magrathea debug mcp-always on`. The agent refuses `service on` on a
+device of a user (its user turns on a session).
+
+A consent of a release before 0.31 stays as it was: all scopes, no end. `magrathea debug status` shows it with the hint
+to set it again with `-scope` and `-for`.
 
 A device of a user: only the user turns on its session, also when the device has a profile too (an OIDC device gets
 the profile of the identity rules; release 0.23.1 corrects this check). The network permits debug sessions by default;

@@ -895,7 +895,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      threat model (plan 39), the fuzz targets of the join texts, and the tests of the Kotlin code.
 265. ~~IDEA-0010 (`run-cluster`) in release 0.31~~ (38): **Decision (2026-12-02):** no; the idea stays open.
 266. ~~The default scope of `debug service on`~~ (38, S-37): **Decision by the agent (2026-12-02, a small technical
-     default):** the scope `state` without `-scopes`; `-scopes all` for all; an existing consent stays.
+     default):** the scope `state` without `-scope`; `-scope all` for all; an existing consent stays.
 267. ~~More replicas of the edge in release 0.31~~ (38, ADR-0064): **Decision (2026-12-02):** yes; the replicas share
      the requests between them (a headless Service, TLS and a shared key); no external queue: NATS, Kafka and Redis
      go (ADR-0054 in part superseded, IDEA-0020 rejected). The default stays one replica, without the headless
