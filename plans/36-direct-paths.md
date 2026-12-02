@@ -49,6 +49,14 @@ the NixOS firewall of the three hosts.
   direct handshake succeed first in most cases.
 - **Upstream (question 249):** report the behavior of §2 (items 2 and 3) to Nebula with IDEA-0028.
 
+- **Done (2026-12-02; defaults by the agent):** `punchy.delay` is `0s`, not the default of Nebula (1 s): with the
+  delay, the relay answered first and the tunnel stayed relayed (the VM test `direct-paths` failed with punch and
+  respond alone); without it, the punch comes before the relay and the tunnel is direct. The client setting
+  `punchy` has `Since: op/74` (the state machine refuses a newer key until all nodes know it). The NixOS options use
+  the new agent flag `-listen-port` and rules for iptables and nftables. The hint needs the new field `same_lan` of
+  the live paths (state migration 55, after the gate). The relay data of a direct tunnel is not reported any more
+  (the bug report of 2026-12-02: a direct path with a relay stopped all live paths).
+
 ## 3a. Close a tunnel (question 251)
 
 A tunnel that started through a relay stays relayed (§2, item 3). The owner (2026-12-02): a local function of the

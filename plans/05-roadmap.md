@@ -367,6 +367,10 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - Direct paths first (plan 36, ADR-0060, questions 244 to 250): hole punching on for the managed devices (a client
   setting to turn it off), the NixOS options for a fixed Nebula port and its firewall, the hint "should be direct"
   in the live paths. The Nebula patches are IDEA-0028 (the owner, 2026-12-02).
+- Close a tunnel of this device in the frontends (plan 36 §3a, question 251).
+- Fixes: a direct tunnel with a relay in Nebula stopped the live paths (bug report of 2026-12-02); the operations of
+  a change set show the names of the IDs (a report of the owner, 2026-12-02).
+- Done (2026-12-02): all parts.
 
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed
