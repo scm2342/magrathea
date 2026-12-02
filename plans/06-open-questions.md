@@ -900,3 +900,9 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      the requests between them (a headless Service, TLS and a shared key); no external queue: NATS, Kafka and Redis
      go (ADR-0054 in part superseded, IDEA-0020 rejected). The default stays one replica, without the headless
      Service, the shared key and the peer rule of the NetworkPolicy (the owner). It changes question 185.
+268. ~~The method of ADR-0062~~ (38, ADR-0062): **Decision (2026-12-02):** the method of the signer (ADR-0049): root
+     makes two wrapping keys one time (`agent-key`, `nebula-key`), the agent encrypts the keys itself, `magrathea
+     nebula` decrypts the Nebula key in memory. A device without a TPM2 seals with the host key of systemd (changes
+     the "plain files" of question 263); plain files only without systemd or with `keyProtection = "off"`.
+269. ~~The guard of ADR-0063 while the node runs~~ (38, ADR-0063): **Decision (2026-12-02):** yes; each 5 minutes,
+     and the node stops its Raft when a newer manifest of the root demotes it.

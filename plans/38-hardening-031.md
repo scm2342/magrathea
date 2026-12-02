@@ -31,30 +31,34 @@ release (the owner, 2026-12-02). Phase 8 starts after this release.
   Tests: a consent with the scope `state` refuses a query of the scope `logs`; an expired consent refuses; `service
   on` on a user device fails. Documentation: `doc/admin/debug.md`.
 
-### 2.2 The device keys in a systemd credential (IDEA-0026, ADR-0062)
+### 2.2 The device keys in systemd credentials (IDEA-0026, ADR-0062, questions 263 and 268)
 
-- The default on Linux: when `systemd-creds has-tpm2` is true, the agent keeps `signing.key` and `nebula.key` as
-  credentials that are encrypted with the TPM2 and the host key (`systemd-creds encrypt --with-key=auto`), in
-  `<dir>/keys/*.cred`. There are no plain key files.
-- The units read them with `LoadCredentialEncrypted=`: `magrathea-agent` gets the signing key, `magrathea-nebula`
-  gets the Nebula key. systemd decrypts them into the credential directory of the unit (a ramfs that only the unit
-  can read; it does not go to the swap). The configuration of Nebula names the key in the credential directory.
-- The join and the key rotation (`internal/agent/rotate.go`) encrypt the new keys with `systemd-creds encrypt` and
-  never write them in plain text. After a rotation of the Nebula key, the agent restarts `magrathea-nebula` (systemd
-  loads a credential only at the start; a short interruption of the tunnels, as today at a rotation).
-- A device without a TPM2, without systemd, or in the mode `magrathea up`, keeps the plain files (mode 0600 and
-  0640, as today).
-- An existing device moves its plain keys into credentials at the first start of the new agent, when it has a TPM2,
-  and removes the plain files only after a successful test decryption. Option of the NixOS module and of
-  `magrathea install`: `keyProtection = "auto" | "off"` (default `auto`).
-- The posture report gets the field `keys_protected` (true, false). The web GUI, the TUI and the CLI show it on the
-  device page. The admin can see the devices with unprotected keys; it is not a condition of a posture check in this
-  release (question 263).
-- A credential is bound to the TPM of the device: a copy of the disk to other hardware can not decrypt it. The device
-  must join again. `doc/admin/devices.md` says this.
-- Tests: unit tests with a fake `systemd-creds` (the encrypt, the decrypt, the move of plain keys, the failure of the
-  test decryption keeps the plain files); a VM test with a software TPM (`virtualisation.tpm.enable`): the join, a
-  renewal, a key rotation, a restart of Nebula, and no plain key in `<dir>/keys/` or in the generations.
+- **The method of the signer (ADR-0049).** Root makes two wrapping keys one time, each in a systemd credential
+  (`LoadCredentialEncrypted=`): `agent-key` and `nebula-key`, in `<dir>/keys/*.cred`. `magrathea install`, the NixOS
+  module, or an `ExecStartPre=+` of the unit makes them when they are missing. The seal: the TPM2 and the host key
+  when the device has a TPM2 (`systemd-creds has-tpm2`); else the host key only.
+- The unit `magrathea-agent` loads both credentials; `magrathea-nebula` loads only `nebula-key`.
+- **The agent encrypts the keys itself** (AES-256-GCM, the file name in the additional data; the code of
+  `internal/signer` moves into a shared package): `signing.key.enc` with `agent-key`, `nebula.key.enc` with
+  `nebula-key`. The join and the key rotation (`internal/agent/rotate.go`) write only encrypted files. No root is
+  necessary after the install.
+- **Nebula.** `magrathea nebula` reads `nebula.key.enc`, decrypts it in memory, and puts the PEM into the
+  configuration in memory (`pki.key` inline) after each load and reload of the configuration. The configuration file
+  names no key. A rotation needs a reload, not a restart.
+- **Without systemd, in the mode `magrathea up`, or with `keyProtection = "off"`:** plain files (mode 0600 and 0640,
+  as today).
+- **Migration.** An existing device encrypts its plain keys at the first start of the new agent, and removes the
+  plain files only after a successful test decryption. An install of 0.31 on an existing device makes the two
+  credentials before the start of the agent.
+- **The posture report** gets the field `key_protection` (`tpm`, `host`, `none`). The web GUI, the TUI and the CLI
+  show it on the device page. It is not a condition of a posture check in this release (question 263).
+- **Limits.** With the TPM, a copy of the disk to other hardware can not use the keys: the device must join again. With
+  the host key only, a copy of the whole disk gives the keys. A downgrade to a release before 0.31 can not read the
+  keys: the device must join again. `doc/admin/devices.md` and the release notes say this.
+- **Tests:** unit tests of the encryption (the shared package), of the migration (the failure of the test decryption
+  keeps the plain files), and of the reload of `magrathea nebula` with an encrypted key; a VM test with a software TPM
+  (`virtualisation.tpm.enable`): the join, a renewal, a key rotation (a reload, no restart of Nebula), and no plain key
+  in `<dir>/keys/` or in the generations; a VM test without a TPM: the seal with the host key, `key_protection: host`.
 
 ### 2.3 The guard against old voters after a recovery (IDEA-0011, ADR-0063)
 
@@ -62,6 +66,11 @@ release (the owner, 2026-12-02). Phase 8 starts after this release.
   with the pins of its manifest; a short timeout, 10 seconds). When a newer manifest that the offline root signed
   makes this node a non-voter or removes it, the node does not start Raft. It logs the reason and tells the admin to
   run `magrathea server rejoin`; `magrathea server status` shows it.
+- **Also while the node runs:** each 5 minutes, the node asks again; when a newer manifest demotes it, the node stops
+  its Raft, logs the reason, and `magrathea server status` shows it (question 269).
+- The node checks each manifest against its chain to the offline root; it does not trust the node that sends it.
+- The node asks the nodes of its own (old) manifest: the guard works only when at least one of them is in the
+  recovered cluster (usually the node where the recovery ran). `doc/admin/server-nodes.md` says this.
 - When the node can reach no other node, it starts as today. Reason: after a power failure of all nodes, each node
   waits for the others; a node that refuses to start without the others never starts the cluster (resilience,
   ADR-0002). The guard reduces the risk; it does not remove it. The plan writes this conflict down here.
@@ -71,7 +80,8 @@ release (the owner, 2026-12-02). Phase 8 starts after this release.
   `doc/admin/server-nodes.md` says this.
 - Tests: unit tests of the decision (newer manifest, equal, older, no answer, a manifest with a wrong signature); a VM
   test that extends the test `restore` or `cluster`: a recovery, then an old voter starts with its old data and
-  stays out of Raft; an agent refuses its configuration.
+  stays out of Raft; a second old voter starts while the network to the recovered cluster is blocked, starts its
+  Raft, and stops it when the network is open again; an agent refuses the configuration of an old voter.
 
 ### 2.4 The edge on Kubernetes (IDEA-0005, the rest)
 
@@ -150,4 +160,5 @@ release (the owner, 2026-12-02). Phase 8 starts after this release.
 - S-37: the default of `debug service on` changes from all scopes to the scope `state`. An existing consent (all
   scopes, no end) stays as it is after the upgrade; `magrathea debug status` shows "all scopes, no end" and the hint
   to set it again.
-- ADR-0062 changes the storage of the keys of a Linux device (plan 07 and the file list in `internal/agent/agent.go`).
+- ADR-0062 changes the storage of the keys of a Linux device (plan 07 and the file list in `internal/agent/agent.go`),
+  and a downgrade to a release before 0.31 needs a new join.

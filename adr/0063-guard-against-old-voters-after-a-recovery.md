@@ -20,15 +20,25 @@ manifest (ADR-0027).
   (ADR-0002): a node that does not start without the others can not start a cluster after a power failure of all
   nodes. Resilience wins here, because the guard does not protect against a node that can not see the recovered
   cluster in any case.
+- **Also while the node runs:** each 5 minutes, the node asks the other nodes again. When a newer manifest that the
+  offline root signed makes it a non-voter or removes it, the node stops its Raft and tells the admin to run `magrathea
+  server rejoin`. Thus a node that started alone (for example during an outage of the network) leaves the old
+  cluster when it sees the recovered one.
+- The node checks each manifest against its chain to the offline root; it does not trust the node that sends it.
 - An agent refuses the configuration of a node that is a non-voter or removed in the newest manifest that the agent
   has, when that node serves an older manifest.
 
-Details: plan 38 §2.3.
+Details: plan 38 §2.3, question 269.
 
 ## Consequences
 
 - A mistake of the admin after a recovery does not make a second cluster, when the old node can reach the new one.
-- Without an offline root, the recovery does not change the manifest, and the guard does nothing.
+- Without an offline root, the recovery does not change the manifest, and the guard does nothing. The offline root is
+  the default (`-no-offline-root` turns it off).
+- The node asks the nodes of its own (old) manifest. The guard works only when at least one of them is in the
+  recovered cluster. This is usually true (the recovery runs on a node that was in the old cluster), but not always:
+  for example, when all nodes of the recovered cluster have new addresses.
+- An attacker who blocks the questions of the node gets the behavior of today, not a worse one.
 - The start of a server node waits for the answers of the other nodes (at most 10 seconds).
 
 ## Related ideas
