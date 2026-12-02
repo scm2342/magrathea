@@ -1,9 +1,9 @@
-# 39 – The threat model (release 0.31)
+# 39 – The threat model (release 0.31; updated for 0.33)
 
 This document is the threat model of Magrathea (E-05 of the security round SR-2026-12-02; plan 38 §2.5). It uses the
 attackers A1 to A10 and the properties of the classification of the security rounds
 (`.claude/skills/security-round/classification.md`). Each security round uses it as its base, and changes it when a
-release changes a control. It describes release 0.31.
+release changes a control. It describes release 0.32, and §4 adds functions that it did not cover (release 0.33).
 
 ## 1. The system and its trust boundaries
 
@@ -138,7 +138,20 @@ of plan 30, or the limits of the documentation).
   tag (D-08) and requires a recent run of the long tests (E-04); an SBOM.
 - **Stays:** one maintainer; no independent rebuild; the review of a new dependency is a manual step.
 
-## 4. The accepted risks (plan 30)
+## 4. Functions with their own risks (E-04 of SR-2026-12-02b)
+
+| Function | Attackers | Controls | Stays |
+|----------|-----------|----------|-------|
+| The backup and the restore (ADR-0046, ADR-0050) | A5 (an owner), a thief of a backup file or of a recipient key | The backup is encrypted with age to 1 to 8 recipients (the setting has the risk class critical); only an owner with a step-up makes it; it has no keys of the nodes; the restore needs the offline root, gives the new node new keys, and the root signs the new manifest | A holder of a recipient key and of a backup file reads the whole state, also the credentials; the recipient keys are outside Magrathea |
+| The overlay DNS (plans/21, plan 26) | A3, A6 | The zone and the views come in the configuration bundle (the agreement of a second node, ADR-0043); a device sees only the names of its view; the stub resolver answers only on the overlay addresses; the files of the device are checked strictly (`zone.Parse`, a fuzz target) | A device learns the names of its view; a compromised node and a second one can give false names in the agreement |
+| Subnet gateways and exit nodes (ADR-0038, plan 24) | A3 (the gateway or exit device), A2 | The policy decides which devices use a gateway or an exit node; Nebula enforces it on the peers; `routing.json` is checked strictly before the nft script (`gateway.Parse`, a fuzz target); the kill switch blocks the traffic outside the tunnel | The gateway or the exit node sees the traffic after the tunnel in the clear (as each router); `exit.mode` `required` is a compliance setting, not a security control (root on the device can turn it off) |
+| Relays (server nodes, plan 23; ADR-0056) | A6 (the relay node), A2 | Only the server nodes that an admin selects relay; Nebula encrypts end to end, the relay forwards only encrypted packets; the path reports are bounded and checked (S-35) | The relay sees which devices talk, when and how much |
+| The migration of a plain Nebula network (plan 31) | A10 (the old CA and its holders), A5 | The import has the risk classes of the changes; the hosts of the old network join with tokens; the old CA has no part in Magrathea after the migration | Until the admin destroys the old CA key, its holder can make certificates for the old network (the documentation says: keep it offline, then destroy it) |
+
+The functions of release 0.33 (the user switch, "Forget network", the webhooks, polkit for the agent socket, the
+minimal agent; ADR-0066 to ADR-0070) get their rows when they are implemented.
+
+## 5. The accepted risks (plan 30)
 
 - S-02 (the limit of unmanaged clients upstream, question 130), S-07 (the pinned vulnerability database), P-01 to
   P-03 (process risks).
@@ -147,13 +160,14 @@ of plan 30, or the limits of the documentation).
   actions of the CLI without a step-up).
 - The changes that an old cluster accepted during a partition after a recovery are lost (ADR-0063).
 
-## 5. Tests of the controls
+## 6. Tests of the controls
 
 The negative tests of ADR-0027 (plan 14), the VM tests of each control (`cluster`, `device-keys`, `edge`, `edge-k3s`,
 `tui`, `debug-mode`, `oidc`, `restore`), the fuzz targets (`check` runs them shortly, `fuzz-long` long), and the
 long test `vm-test chaos`. The table "Runs of the long tests" of plan 14 records the long runs.
 
-## 6. Maintenance
+## 7. Maintenance
 
 - A security round (the skill `security-round`) checks this document against the code and changes it.
-- A new ADR that changes a control names the attackers of this document that it changes.
+- A new ADR that changes a control names the attackers of this document that it changes (the line in
+  `adr/template.md`, E-04 of SR-2026-12-02b).

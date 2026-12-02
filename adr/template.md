@@ -13,7 +13,8 @@
 
 ## Consequences
 
-<the results: advantages, disadvantages, risks, follow-up tasks.>
+<the results: advantages, disadvantages, risks, follow-up tasks. When the decision adds or changes a control, name
+the attackers of plan 39 (A1 to A10) that it changes, and update plan 39.>
 
 ## Related ideas
 

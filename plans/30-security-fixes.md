@@ -799,3 +799,6 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   Nebula configuration of a server (no panic; a round trip keeps a valid file); the check `fuzz` runs each target
   (the five that ran only their seeds: 5 s each); `fuzz-long` copies the 50 smallest inputs of each corpus into
   `testdata/fuzz/<target>/` for the owner to commit. Tests: the check `fuzz`; the copy on a real corpus.
+- [x] E-04 (info, release 0.33, plan 41 §2.6): plan 39 §4 has the backup and the restore, the overlay DNS, the
+  gateways and the exit nodes, the relays and the migration; `adr/template.md` asks for the attackers of plan 39 that a
+  decision changes. The functions of 0.33 get their rows with their implementation.
