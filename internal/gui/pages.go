@@ -182,6 +182,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /login", s.loginPage)
 	mux.HandleFunc("POST /login", s.loginPost)
 	mux.HandleFunc("POST /exit", s.exitPost)
+	mux.HandleFunc("POST /device/tunnel", s.tunnelPost) // release 0.28 (plan 36)
 	mux.HandleFunc("POST /add-device", s.addDevicePost)
 	mux.HandleFunc("GET /review/{id}", s.reviewPage)
 	mux.HandleFunc("POST /review/{id}", s.reviewPost)
@@ -351,6 +352,21 @@ func (s *Server) exitPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirect(w, r, "/device", "Exit node: "+sel+".")
+}
+
+// tunnelPost closes a tunnel of this device, or all but the ones to the server nodes (as magrathea tunnel close).
+func (s *Server) tunnelPost(w http.ResponseWriter, r *http.Request) {
+	peer, all := r.PostFormValue("peer"), r.PostFormValue("all") == "on"
+	var closed []string
+	err := s.do(r, func(ctx context.Context) (err error) { closed, err = s.b.CloseTunnel(ctx, peer, all); return err })
+	switch {
+	case err != nil:
+		redirect(w, r, "/device", "Reconnect: "+err.Error())
+	case len(closed) == 0:
+		redirect(w, r, "/device", "No tunnel to close (the tunnels to the server nodes stay).")
+	default:
+		redirect(w, r, "/device", "Closed: "+strings.Join(closed, ", ")+". The tunnel is built again at the next packet.")
+	}
 }
 
 // ---- Login

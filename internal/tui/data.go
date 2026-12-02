@@ -22,6 +22,8 @@ type Backend interface {
 	LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, error)
 	// SetExit selects the exit node of this device (plans/24, question 104): a name, off, or default.
 	SetExit(ctx context.Context, selection string) (*localv1.LocalExit, error)
+	// CloseTunnel closes a tunnel of this device, or all but the ones to the server nodes (release 0.28, plan 36).
+	CloseTunnel(ctx context.Context, peer string, all bool) ([]string, error)
 	// LocalDebug and SetLocalDebug: the debug session of this device (release 0.17, plans/29).
 	LocalDebug(ctx context.Context) (*localv1.GetDebugResponse, error)
 	SetLocalDebug(ctx context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error)

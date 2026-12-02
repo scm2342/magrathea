@@ -308,7 +308,8 @@ func runCmd(cmd tea.Cmd) []tea.Msg {
 				out = append(out, runCmd(c)...)
 			}
 			return out
-		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg, editorDoneMsg, debugSetMsg, oidcBegunMsg:
+		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg, editorDoneMsg, debugSetMsg, oidcBegunMsg,
+			tunnelClosedMsg:
 			return []tea.Msg{msg}
 		}
 	case <-time.After(200 * time.Millisecond): // a timer (cursor blink)
@@ -1030,4 +1031,29 @@ func TestIdleServiceDevice(t *testing.T) {
 	}
 	keys(t, m, "n", "esc", "/", "laptop", "enter", "c")
 	wantScreen(t, m, "laptop is a user device: a login of its owner on the device confirms it.")
+}
+
+func (f *fake) CloseTunnel(_ context.Context, peer string, all bool) ([]string, error) {
+	f.calls = append(f.calls, fmt.Sprintf("close-tunnel %s %v", peer, all))
+	if all {
+		return []string{"laptop.bob", "nas.servers"}, nil
+	}
+	if peer != "laptop" {
+		return nil, fmt.Errorf("no tunnel to %q (magrathea status -peers shows the tunnels)", peer)
+	}
+	return []string{"laptop.bob"}, nil
+}
+
+// TestCloseTunnelTUI (release 0.28, plan 36): t asks for the peer and closes its tunnel; T closes all; an unknown peer
+// gives the error of the agent.
+func TestCloseTunnelTUI(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}}
+	m := start(t, f)
+	wantScreen(t, m, "t close a tunnel")
+	keys(t, m, "t", "laptop", "enter")
+	wantScreen(t, m, "Closed: laptop.bob. The tunnel is built again at the next packet.")
+	keys(t, m, "T")
+	wantScreen(t, m, "Closed: laptop.bob, nas.servers.")
+	keys(t, m, "t", "phone", "enter")
+	wantScreen(t, m, `no tunnel to "phone"`)
 }

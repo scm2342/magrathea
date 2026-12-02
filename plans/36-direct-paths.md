@@ -49,6 +49,25 @@ the NixOS firewall of the three hosts.
   direct handshake succeed first in most cases.
 - **Upstream (question 249):** report the behavior of §2 (items 2 and 3) to Nebula with IDEA-0028.
 
+## 3a. Close a tunnel (question 251)
+
+A tunnel that started through a relay stays relayed (§2, item 3). The owner (2026-12-02): a local function of the
+device closes a tunnel, so that the next packet builds it again (Nebula also tells the peer).
+
+- Linux: `magrathea tunnel close <peer>` (a device name, a server node, or an overlay address) and `magrathea
+  tunnel close -all` (all tunnels but the ones to the server nodes, as after a change of the networks of the
+  certificate; not a restart of Nebula); the TUI keys `t` and `T` in "This device"; the web GUI "Reconnect" for
+  each tunnel and "Reconnect all".
+- Android: only one tunnel ("Reconnect" in the tab Network); Disconnect and Connect close all.
+- Through the agent socket (`CloseTunnel`), with the right of the local settings (root, the user of the agent, the
+  settings group; as `magrathea exit`); no change set, no step-up; the log of the agent has each close. An older
+  agent answers "unimplemented": the frontends say "update it". No gate: the call stays on the device.
+- Defaults by the agent: the prompt of the TUI asks for the peer (the view "This device" has no cursor on the
+  tunnels); the forms of the web GUI are local (they stay on a device of another user, release 0.27).
+- Tests: the unit tests of the agent (the names, all without the server nodes, a peer without a tunnel, the right),
+  the TUI, the web GUI and the Android core; the VM test `direct-paths` (a blocked direct path gives a relayed
+  tunnel; after the block, `tunnel close` gives a direct tunnel; `-all` keeps the tunnel to n1).
+
 ## 4. Steps
 
 1. A VM test that shows the problem first (it fails today): two devices behind the default NixOS firewall in one

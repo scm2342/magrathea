@@ -48,14 +48,15 @@ type fake struct {
 	stepUpAuth    []string // the factors of the last step-up
 	methods       []string // auth.methods (default with webauthn)
 	recommend     bool
-	offlineRoot   bool   // the network has an offline root (Advanced)
-	unmanaged     bool   // Hosts has the unmanaged device router
-	restricted    bool   // the laptop is auto-restricted
-	revoked       bool   // Hosts has the revoked device old-tablet (release 0.27: the state filter)
-	readOnly      string // WhoAmI: the read-only reason (release 0.27: a login on a device of another user)
-	idleService   bool   // Hosts has the idle service device srv-1 (release 0.28)
-	halted        bool   // a staged rollout is halted
-	noCredentials bool   // WhoAmI: the user has no credentials yet
+	offlineRoot   bool     // the network has an offline root (Advanced)
+	unmanaged     bool     // Hosts has the unmanaged device router
+	restricted    bool     // the laptop is auto-restricted
+	revoked       bool     // Hosts has the revoked device old-tablet (release 0.27: the state filter)
+	readOnly      string   // WhoAmI: the read-only reason (release 0.27: a login on a device of another user)
+	idleService   bool     // Hosts has the idle service device srv-1 (release 0.28)
+	closedTunnels []string // CloseTunnel (release 0.28)
+	halted        bool     // a staged rollout is halted
+	noCredentials bool     // WhoAmI: the user has no credentials yet
 	creds         []admin.Credentials
 	idps          []*apiv1.Idp // release 0.21
 	olderServer   bool         // the server node is release 0.20: no OIDC, edge and access calls
@@ -1191,4 +1192,12 @@ func (f *fake) PutIdpOp(_ context.Context, spec admin.IdpSpec) (*raftv1.PutIdp, 
 
 func (f *fake) LinkUserIdpOp(_ context.Context, login, idp, key string) (*raftv1.SetUserIdp, error) {
 	return &raftv1.SetUserIdp{UserId: "usr_" + login, IdpId: idp, IdpKey: key}, nil
+}
+
+func (f *fake) CloseTunnel(_ context.Context, peer string, all bool) ([]string, error) {
+	f.closedTunnels = append(f.closedTunnels, fmt.Sprintf("%s %v", peer, all))
+	if all {
+		return []string{"phone.bob"}, nil
+	}
+	return []string{peer}, nil
 }

@@ -71,6 +71,7 @@ func commands() *command {
 		leaf("down", downMain),
 		leaf("status", statusMain),
 		exitCommand(),
+		tunnelCommand(),
 		settingsCommand(),
 		debugCommand(),
 		leaf("install", installMain),

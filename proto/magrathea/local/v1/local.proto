@@ -20,6 +20,9 @@ service LocalAgentService {
   rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
   // Select the exit node of this device (plans/24: `magrathea exit use`), within the offer of the admin.
   rpc SetExit(SetExitRequest) returns (SetExitResponse);
+  // Close a tunnel of this device (release 0.28, plan 36): the next packet builds it again. The right of the local
+  // settings (root, the user of the agent, the settings group).
+  rpc CloseTunnel(CloseTunnelRequest) returns (CloseTunnelResponse);
   // The client settings of this device with the overrides of the user (plans/24, ADR-0017).
   rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse);
   // Set or remove an override (an empty value removes it; reset_all removes all).
@@ -112,6 +115,15 @@ message SetExitRequest {
 
 message SetExitResponse {
   LocalExit exit = 1;
+}
+
+message CloseTunnelRequest {
+  string peer = 1; // a name (laptop, laptop.alice, a server node) or an overlay address
+  bool all = 2; // all tunnels but the ones to the server nodes
+}
+
+message CloseTunnelResponse {
+  repeated string closed = 1; // the names of the closed tunnels
 }
 
 // The exit node of this device (plans/24).

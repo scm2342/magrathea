@@ -47,6 +47,7 @@ type prompt struct {
 	input textinput.Model
 	done  func(string) []*raftv1.Operation
 	title func(string) string
+	local func(string) tea.Cmd // a local action of this device instead of a change set (release 0.28)
 }
 
 type preparedMsg struct {
@@ -284,6 +285,9 @@ func (m *model) updatePrompt(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.prm = nil
+			if p.local != nil {
+				return m, p.local(v)
+			}
 			ops := p.done(v)
 			if len(ops) == 0 { // done refused the input and set the notice
 				return m, nil
@@ -532,6 +536,33 @@ func (m *model) nextExit() tea.Cmd {
 		_, err := b.SetExit(ctx, next)
 		return exitSetMsg{next, err}
 	}
+}
+
+// tunnelClosedMsg is the result of closing tunnels (release 0.28, plan 36).
+type tunnelClosedMsg struct {
+	closed []string
+	err    error
+}
+
+// closeTunnel closes the tunnel to peer, or all tunnels but the ones to the server nodes: the next packet builds it
+// again, with a new choice of the path (release 0.28, plan 36 §6).
+func (m *model) closeTunnel(peer string, all bool) tea.Cmd {
+	b := m.b
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		closed, err := b.CloseTunnel(ctx, peer, all)
+		return tunnelClosedMsg{closed, err}
+	}
+}
+
+// promptTunnel asks for the peer of the tunnel to close (the key t in This device).
+func (m *model) promptTunnel() tea.Cmd {
+	t := textinput.New()
+	t.Prompt = ""
+	m.prm = &prompt{label: "Close the tunnel to (a device name or an overlay address)", input: t,
+		local: func(v string) tea.Cmd { return m.closeTunnel(strings.TrimSpace(v), false) }}
+	return m.prm.input.Focus()
 }
 
 // toggleDebug turns the debug session of this device on (4 hours, all scopes, without MCP) or off (release 0.17).

@@ -51,6 +51,9 @@ const (
 	// LocalAgentServiceSetExitProcedure is the fully-qualified name of the LocalAgentService's SetExit
 	// RPC.
 	LocalAgentServiceSetExitProcedure = "/magrathea.local.v1.LocalAgentService/SetExit"
+	// LocalAgentServiceCloseTunnelProcedure is the fully-qualified name of the LocalAgentService's
+	// CloseTunnel RPC.
+	LocalAgentServiceCloseTunnelProcedure = "/magrathea.local.v1.LocalAgentService/CloseTunnel"
 	// LocalAgentServiceGetSettingsProcedure is the fully-qualified name of the LocalAgentService's
 	// GetSettings RPC.
 	LocalAgentServiceGetSettingsProcedure = "/magrathea.local.v1.LocalAgentService/GetSettings"
@@ -80,6 +83,9 @@ type LocalAgentServiceClient interface {
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
 	// Select the exit node of this device (plans/24: `magrathea exit use`), within the offer of the admin.
 	SetExit(context.Context, *connect.Request[v1.SetExitRequest]) (*connect.Response[v1.SetExitResponse], error)
+	// Close a tunnel of this device (release 0.28, plan 36): the next packet builds it again. The right of the local
+	// settings (root, the user of the agent, the settings group).
+	CloseTunnel(context.Context, *connect.Request[v1.CloseTunnelRequest]) (*connect.Response[v1.CloseTunnelResponse], error)
 	// The client settings of this device with the overrides of the user (plans/24, ADR-0017).
 	GetSettings(context.Context, *connect.Request[v1.GetSettingsRequest]) (*connect.Response[v1.GetSettingsResponse], error)
 	// Set or remove an override (an empty value removes it; reset_all removes all).
@@ -133,6 +139,12 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("SetExit")),
 			connect.WithClientOptions(opts...),
 		),
+		closeTunnel: connect.NewClient[v1.CloseTunnelRequest, v1.CloseTunnelResponse](
+			httpClient,
+			baseURL+LocalAgentServiceCloseTunnelProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("CloseTunnel")),
+			connect.WithClientOptions(opts...),
+		),
 		getSettings: connect.NewClient[v1.GetSettingsRequest, v1.GetSettingsResponse](
 			httpClient,
 			baseURL+LocalAgentServiceGetSettingsProcedure,
@@ -173,6 +185,7 @@ type localAgentServiceClient struct {
 	sign              *connect.Client[v1.SignRequest, v1.SignResponse]
 	getStatus         *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
 	setExit           *connect.Client[v1.SetExitRequest, v1.SetExitResponse]
+	closeTunnel       *connect.Client[v1.CloseTunnelRequest, v1.CloseTunnelResponse]
 	getSettings       *connect.Client[v1.GetSettingsRequest, v1.GetSettingsResponse]
 	setOverride       *connect.Client[v1.SetOverrideRequest, v1.SetOverrideResponse]
 	setAdvanced       *connect.Client[v1.SetAdvancedRequest, v1.SetAdvancedResponse]
@@ -203,6 +216,11 @@ func (c *localAgentServiceClient) GetStatus(ctx context.Context, req *connect.Re
 // SetExit calls magrathea.local.v1.LocalAgentService.SetExit.
 func (c *localAgentServiceClient) SetExit(ctx context.Context, req *connect.Request[v1.SetExitRequest]) (*connect.Response[v1.SetExitResponse], error) {
 	return c.setExit.CallUnary(ctx, req)
+}
+
+// CloseTunnel calls magrathea.local.v1.LocalAgentService.CloseTunnel.
+func (c *localAgentServiceClient) CloseTunnel(ctx context.Context, req *connect.Request[v1.CloseTunnelRequest]) (*connect.Response[v1.CloseTunnelResponse], error) {
+	return c.closeTunnel.CallUnary(ctx, req)
 }
 
 // GetSettings calls magrathea.local.v1.LocalAgentService.GetSettings.
@@ -243,6 +261,9 @@ type LocalAgentServiceHandler interface {
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
 	// Select the exit node of this device (plans/24: `magrathea exit use`), within the offer of the admin.
 	SetExit(context.Context, *connect.Request[v1.SetExitRequest]) (*connect.Response[v1.SetExitResponse], error)
+	// Close a tunnel of this device (release 0.28, plan 36): the next packet builds it again. The right of the local
+	// settings (root, the user of the agent, the settings group).
+	CloseTunnel(context.Context, *connect.Request[v1.CloseTunnelRequest]) (*connect.Response[v1.CloseTunnelResponse], error)
 	// The client settings of this device with the overrides of the user (plans/24, ADR-0017).
 	GetSettings(context.Context, *connect.Request[v1.GetSettingsRequest]) (*connect.Response[v1.GetSettingsResponse], error)
 	// Set or remove an override (an empty value removes it; reset_all removes all).
@@ -292,6 +313,12 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("SetExit")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServiceCloseTunnelHandler := connect.NewUnaryHandler(
+		LocalAgentServiceCloseTunnelProcedure,
+		svc.CloseTunnel,
+		connect.WithSchema(localAgentServiceMethods.ByName("CloseTunnel")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localAgentServiceGetSettingsHandler := connect.NewUnaryHandler(
 		LocalAgentServiceGetSettingsProcedure,
 		svc.GetSettings,
@@ -334,6 +361,8 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServiceGetStatusHandler.ServeHTTP(w, r)
 		case LocalAgentServiceSetExitProcedure:
 			localAgentServiceSetExitHandler.ServeHTTP(w, r)
+		case LocalAgentServiceCloseTunnelProcedure:
+			localAgentServiceCloseTunnelHandler.ServeHTTP(w, r)
 		case LocalAgentServiceGetSettingsProcedure:
 			localAgentServiceGetSettingsHandler.ServeHTTP(w, r)
 		case LocalAgentServiceSetOverrideProcedure:
@@ -371,6 +400,10 @@ func (UnimplementedLocalAgentServiceHandler) GetStatus(context.Context, *connect
 
 func (UnimplementedLocalAgentServiceHandler) SetExit(context.Context, *connect.Request[v1.SetExitRequest]) (*connect.Response[v1.SetExitResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.SetExit is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) CloseTunnel(context.Context, *connect.Request[v1.CloseTunnelRequest]) (*connect.Response[v1.CloseTunnelResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.CloseTunnel is not implemented"))
 }
 
 func (UnimplementedLocalAgentServiceHandler) GetSettings(context.Context, *connect.Request[v1.GetSettingsRequest]) (*connect.Response[v1.GetSettingsResponse], error) {

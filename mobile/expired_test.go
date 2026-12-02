@@ -125,7 +125,14 @@ func TestStartWithExpiredCertificate(t *testing.T) {
 	if !c.neb.running() || !hostCertValid(t, dir) {
 		t.Fatal("Nebula does not run with a valid certificate after the renewal")
 	}
+	// Release 0.28 (plan 36): "Reconnect" of a peer without a tunnel gives a clear error.
+	if _, err := c.CloseTunnel("nobody"); err == nil || !strings.Contains(err.Error(), `no tunnel to "nobody"`) {
+		t.Errorf("CloseTunnel of an unknown peer: %v", err)
+	}
 	c.Stop()
+	if _, err := c.CloseTunnel("nobody"); err == nil || !strings.Contains(err.Error(), "does not run") {
+		t.Errorf("CloseTunnel without the core: %v", err)
+	}
 
 	// 2. No node answers: Start installs the bootstrap certificate (the same fallback as the control loop).
 	stop()

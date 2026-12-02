@@ -40,7 +40,9 @@ inactive tabs show only their numbers, and the tables cut the last columns. With
 - Keys: `1` … `9`, `0` or `tab` select a view, `j`/`k` move, `/` filters, `r` refreshes (else every 5 seconds),
   `?` shows the help, `q` stops. In Devices and Certificates, `s` changes the state filter: `current` (the default:
   without the revoked devices), `waiting`, `revoked` and `all` (release 0.27). The footer shows the number of the
-  hidden devices. In Devices, `c` confirms an idle service device (release 0.28; refer to
+  hidden devices. In This device, `t` closes the tunnel to a peer and `T` all tunnels but the ones to the server
+  nodes (release 0.28; refer to [Daily use](user/daily-use.md#close-a-tunnel-release-028)). In Devices, `c`
+  confirms an idle service device (release 0.28; refer to
   [Devices](admin/devices.md#the-idle-limit-and-the-confirmation-limit-release-028)).
 - Below each list, a box shows the most important fields of the selected row (for a pending device: the
   verification code; for a proposal: the risk class, the effects and the approvals). `enter` shows all fields; in

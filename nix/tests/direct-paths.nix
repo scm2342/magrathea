@@ -134,6 +134,47 @@ in
             show("status -peers", out)
             line = next((l for l in out.splitlines() if "clientb" in l), "")
             assert "direct" in line and "via n1" not in line, out
+
+        with subtest("magrathea tunnel close: a relayed tunnel becomes direct when the direct path opens"):
+            def ip_of(m):
+                found = re.search(r"inet (\S+)/", m.succeed("ip -4 -o addr show dev eth1"))
+                assert found is not None
+                return found.group(1)
+
+            def peer_line():
+                out = clienta.succeed("magrathea status -peers")
+                return next((l for l in out.splitlines() if "clientb" in l), "")
+
+            def ip6_of(m):
+                found = re.search(r"inet6 (\S+)/", m.succeed("ip -6 -o addr show dev eth1 scope global"))
+                assert found is not None
+                return found.group(1)
+
+            def block(m, peer4, peer6, op):
+                m.succeed(f"iptables {op} INPUT -s {peer4} -p udp -j DROP && iptables {op} OUTPUT -d {peer4} -p udp -j DROP && "
+                          f"ip6tables {op} INPUT -s {peer6} -p udp -j DROP && ip6tables {op} OUTPUT -d {peer6} -p udp -j DROP")
+
+            a_ip, b_ip_under, a_ip6, b_ip6 = ip_of(clienta), ip_of(clientb), ip6_of(clienta), ip6_of(clientb)
+            # Block the direct path in both directions (IPv4 and IPv6): the next tunnel goes through the relay n1.
+            block(clienta, b_ip_under, b_ip6, "-I")
+            block(clientb, a_ip, a_ip6, "-I")
+            out = clienta.succeed("magrathea tunnel close clientb")
+            show("tunnel close (blocked)", out)
+            assert "Closed: clientb.home.internal" in out and "built again at the next packet" in out, out
+            clienta.wait_until_succeeds(f"ping -c 1 -W 2 {b_ip}", timeout=120)
+            clienta.wait_until_succeeds("magrathea status -peers | grep clientb | grep -q 'via n1'", timeout=60)
+            show("relayed", peer_line())
+            # Open the direct path again: the relayed tunnel stays relayed until it is closed.
+            block(clienta, b_ip_under, b_ip6, "-D")
+            block(clientb, a_ip, a_ip6, "-D")
+            clienta.succeed("magrathea tunnel close clientb")
+            clienta.wait_until_succeeds(f"ping -c 1 -W 2 {b_ip}", timeout=120)
+            clienta.wait_until_succeeds("magrathea status -peers | grep clientb | grep -q direct", timeout=60)
+            show("direct again", peer_line())
+            # -all keeps the tunnel to the server node n1.
+            out = clienta.succeed("magrathea tunnel close -all")
+            show("tunnel close -all", out)
+            assert "n1" not in out, out
     except Exception:
         diagnose()
         raise

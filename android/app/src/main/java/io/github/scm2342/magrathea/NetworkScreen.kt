@@ -13,6 +13,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,7 +62,12 @@ fun NetworkTab(model: AppModel) {
         }
         tunnels.firstOrNull { it.optString("name") == selected && selected.isNotEmpty() }?.let { t ->
             PathCard(s?.optString("deviceName") ?: "this device", t)
+            // Release 0.28: close the tunnel, so that it is built again (for example to leave a relay).
+            OutlinedButton(onClick = { model.reconnect(t.list("overlayAddresses").firstOrNull() ?: t.optString("name")) }) {
+                Text("Reconnect")
+            }
         }
+        model.tunnelNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         SectionCard("Peers", Icons.Network) {
             val shown = tunnels.filter { filter == "all" || it.optString("path") == filter }
             when {

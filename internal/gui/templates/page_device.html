@@ -52,9 +52,11 @@
 <p>running, {{plural (len .Tunnels) "tunnel" "tunnels"}}</p>
 {{if .Tunnels}}
 <div class="tablewrap"><table>
-<thead><tr><th scope="col">Peer</th><th scope="col">Overlay</th><th scope="col">Underlay</th><th scope="col">Path</th></tr></thead>
-<tbody>{{range .Tunnels}}<tr><td>{{or .Name "-"}}</td><td>{{join .OverlayAddresses " "}}</td><td>{{or .UnderlayAddress "-"}}</td><td>{{or (pathText .) "-"}}</td></tr>{{end}}</tbody>
+<thead><tr><th scope="col">Peer</th><th scope="col">Overlay</th><th scope="col">Underlay</th><th scope="col">Path</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+<tbody>{{range .Tunnels}}<tr><td>{{or .Name "-"}}</td><td>{{join .OverlayAddresses " "}}</td><td>{{or .UnderlayAddress "-"}}</td><td>{{or (pathText .) "-"}}</td>
+<td class="actions">{{with .OverlayAddresses}}<form method="post" action="{{base}}/device/tunnel" class="inline local"><input type="hidden" name="peer" value="{{index . 0}}"><button type="submit" class="secondary" title="close the tunnel; the next packet builds it again (direct or through a relay)">Reconnect</button></form>{{end}}</td></tr>{{end}}</tbody>
 </table></div>
+<form method="post" action="{{base}}/device/tunnel" class="inline local"><input type="hidden" name="all" value="on"><button type="submit" class="secondary">Reconnect all</button> <span class="dim">(not the tunnels to the server nodes; the next packet builds each tunnel again)</span></form>
 {{end}}{{end}}
 {{end}}
 </section>

@@ -249,6 +249,23 @@ func IdleNotices(statusJSON string) string {
 	return strings.Join(admin.IdleNotices(st, time.Now()), "\n")
 }
 
+// CloseTunnel closes the tunnel to the peer (a name or an overlay address); the next packet builds it again, direct or
+// through a relay (release 0.28, plan 36). It returns the name of the closed tunnel.
+func (c *Core) CloseTunnel(peer string) (string, error) {
+	c.mu.Lock()
+	a := c.a
+	c.mu.Unlock()
+	if a == nil {
+		return "", errors.New("mobile: the core does not run")
+	}
+	closed, err := a.CloseTunnels(peer, false)
+	if err != nil {
+		return "", err
+	}
+	c.log.Info("tunnel closed by the user", "peer", peer, "closed", closed)
+	return strings.Join(closed, ", "), nil
+}
+
 // SetExit selects the exit node: a name, "off", or "" (the default of the offer). The result is JSON of
 // magrathea.local.v1.LocalExit; the VPN configuration changes (Changed).
 func (c *Core) SetExit(selection string) (string, error) {

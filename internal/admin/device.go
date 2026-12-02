@@ -29,6 +29,8 @@ type Device interface {
 	Status(ctx context.Context) (*localv1.GetStatusResponse, error)
 	// SetExit selects the exit node of this device in the running agent (plans/24).
 	SetExit(ctx context.Context, selection string) (*localv1.LocalExit, error)
+	// CloseTunnel closes a tunnel of this device, or all but the ones to the server nodes (release 0.28).
+	CloseTunnel(ctx context.Context, peer string, all bool) ([]string, error)
 	// Debug and SetDebug: the debug session of this device (release 0.17, plans/29).
 	Debug(ctx context.Context) (*localv1.GetDebugResponse, error)
 	SetDebug(ctx context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error)
@@ -56,6 +58,11 @@ func (d *Direct) Status(context.Context) (*localv1.GetStatusResponse, error) {
 // SetExit needs the running agent: the agent of Direct is a copy that does not run.
 func (d *Direct) SetExit(context.Context, string) (*localv1.LocalExit, error) {
 	return nil, errors.New("admin: the exit node selection needs the agent socket (magrathea exit, as a member of its group)")
+}
+
+// CloseTunnel needs the running agent, as SetExit.
+func (d *Direct) CloseTunnel(context.Context, string, bool) ([]string, error) {
+	return nil, errors.New("admin: closing a tunnel needs the agent socket (magrathea tunnel close, with the right of the settings)")
 }
 
 func (d *Direct) Debug(context.Context) (*localv1.GetDebugResponse, error) {
@@ -170,6 +177,19 @@ func (s *Socket) SetExit(ctx context.Context, selection string) (*localv1.LocalE
 		return nil, err
 	}
 	return resp.Msg.GetExit(), nil
+}
+
+// CloseTunnel closes the tunnel of this device to peer, or all tunnels but the ones to the server nodes (release
+// 0.28, plan 36): the next packet builds it again. It returns the names of the closed tunnels.
+func (s *Socket) CloseTunnel(ctx context.Context, peer string, all bool) ([]string, error) {
+	resp, err := s.local.CloseTunnel(ctx, connect.NewRequest(&localv1.CloseTunnelRequest{Peer: peer, All: all}))
+	if connect.CodeOf(err) == connect.CodeUnimplemented {
+		return nil, fmt.Errorf("the agent of this device is older than release 0.28: update it, or restart Nebula")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetClosed(), nil
 }
 
 // Settings returns the client settings of this device with the overrides (plans/24).

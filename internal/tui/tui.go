@@ -196,6 +196,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.errLine, m.notice = "", "Debug mode: "+msg.what
 		return m, m.refresh()
+	case tunnelClosedMsg: // release 0.28 (plan 36)
+		if msg.err != nil {
+			m.errLine = msg.err.Error()
+			return m, nil
+		}
+		m.errLine, m.notice = "", "No tunnel to close (the tunnels to the server nodes stay)."
+		if len(msg.closed) > 0 {
+			m.notice = "Closed: " + strings.Join(msg.closed, ", ") + ". The tunnel is built again at the next packet."
+		}
+		return m, m.refresh()
 	case exitSetMsg:
 		if msg.err != nil {
 			m.errLine = msg.err.Error()
@@ -319,6 +329,14 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "D":
 		if m.active == tabDevice {
 			return m, m.toggleDebug()
+		}
+	case "t": // release 0.28 (plan 36): close a tunnel of this device
+		if m.active == tabDevice {
+			return m, m.promptTunnel()
+		}
+	case "T":
+		if m.active == tabDevice {
+			return m, m.closeTunnel("", true)
 		}
 	case "a":
 		if m.active == tabDevice {
@@ -646,7 +664,8 @@ func (m *model) keyChips() []chip {
 		if e := m.data.status.GetExit(); e != nil && len(e.GetExitNodes()) > 0 {
 			cs = append(cs, chip{"x", "next exit node"})
 		}
-		cs = append(cs, chip{"a", "add device (QR code)"}, chip{"D", "debug mode on/off"}, chip{"j/k", "scroll"})
+		cs = append(cs, chip{"a", "add device (QR code)"}, chip{"D", "debug mode on/off"}, chip{"t", "close a tunnel"},
+			chip{"T", "close all tunnels"}, chip{"j/k", "scroll"})
 	case m.active == tabPolicy && m.loggedIn():
 		cs = append(cs, chip{"e", "edit in $EDITOR"}, chip{"j/k", "scroll"})
 	case m.isList():
@@ -689,6 +708,7 @@ var helpLines = []string{
 	"  Changes: a approve, x reject a proposal",
 	"  This device: a add device (a token for one new device of yours, as a QR code)",
 	"  This device: D debug mode on (4 hours, all scopes) or off: a debugger reads the state and the logs",
+	"  This device: t close the tunnel to a peer, T all tunnels (not to the server nodes); the next packet builds it again",
 	"  Policy: e edit in $VISUAL or $EDITOR (default vi), then the review",
 	"  Each change shows the review first (j/k scroll it); y applies it, n cancels.",
 	"  q, ctrl+c               stop",

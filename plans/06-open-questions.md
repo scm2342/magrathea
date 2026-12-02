@@ -859,3 +859,6 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 249. ~~Upstream~~ (36): **Decision (2026-12-02):** report the behavior and offer the patches of IDEA-0028 after they
      operate here.
 250. ~~The release~~ (36): **Decision (2026-12-02):** release 0.28, together with the idle limit (0.28 waits).
+251. ~~Close a tunnel in the frontends~~ (36 §3a): **Decision (2026-12-02):** yes, a local function of the device
+     through the agent socket with the right of the local settings: one tunnel and all (not the server nodes) on
+     Linux (CLI, TUI, web GUI), one tunnel on Android; release 0.28.

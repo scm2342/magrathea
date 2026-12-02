@@ -84,6 +84,12 @@ func (c *Client) SetExit(ctx context.Context, selection string) (*localv1.LocalE
 	return c.dev.SetExit(ctx, selection)
 }
 
+// CloseTunnel closes a tunnel of this device, or all but the ones to the server nodes (release 0.28, plan 36): the
+// next packet builds it again.
+func (c *Client) CloseTunnel(ctx context.Context, peer string, all bool) ([]string, error) {
+	return c.dev.CloseTunnel(ctx, peer, all)
+}
+
 // LocalDebug returns the debug session of this device and the queries (release 0.17).
 func (c *Client) LocalDebug(ctx context.Context) (*localv1.GetDebugResponse, error) {
 	return c.dev.Debug(ctx)

@@ -60,6 +60,23 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { load() }
     }
 
+    /** The result of the last "Reconnect" (release 0.28). */
+    var tunnelNotice by mutableStateOf<String?>(null)
+
+    /** Close the tunnel to the peer: the next packet builds it again, direct or through a relay (release 0.28). */
+    fun reconnect(peer: String) {
+        viewModelScope.launch {
+            tunnelNotice = withContext(Dispatchers.IO) {
+                try {
+                    "Closed: ${app.core.closeTunnel(peer)}. The tunnel is built again at the next packet."
+                } catch (e: Exception) {
+                    e.message
+                }
+            }
+            load()
+        }
+    }
+
     /** Read the user again (after the login or the logout). */
     fun refreshWho() {
         tick++
