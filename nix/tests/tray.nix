@@ -25,7 +25,7 @@ in
         services.magrathea.agent.enable = true;
         services.magrathea.agent.users = [ "alice" ];
         services.magrathea.agent.settingsUsers = [ "alice" ];
-        services.magrathea.tray.enable = true; # the user unit (not started: no graphical session in the test)
+        services.magrathea.tray.enable = true; # the user unit: the test starts it in the user manager of alice
         users.users.alice.isNormalUser = true;
         environment.systemPackages = [
           pkgs.dbus
@@ -51,9 +51,11 @@ in
         print(f"===== {title} =====\n{text}\n=====")
 
     def diagnose():
-        for unit in ("magrathea-agent", "magrathea-nebula", "tray", "tray-desktop"):
+        for unit in ("magrathea-agent", "magrathea-nebula", "tray-desktop"):
             _, out = laptop.execute(f"journalctl -u {unit} --no-pager | tail -n 40")
             show(f"laptop {unit}", out)
+        _, out = laptop.execute("journalctl _SYSTEMD_USER_UNIT=magrathea-tray.service --no-pager | tail -n 40")
+        show("laptop magrathea-tray (user unit)", out)
         _, out = laptop.execute("cat /tmp/tray.json")
         show("tray.json", out)
 
@@ -81,13 +83,19 @@ in
             laptop.succeed("magrathea-join -yes -name laptop /tmp/owner.mgjoin")
             laptop.wait_for_file("/run/magrathea-agent/agent.sock")
             laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=120)
-            laptop.succeed("systemctl cat --user -M alice@ magrathea-tray.service >/dev/null 2>&1 || "
-                           "test -e /etc/systemd/user/magrathea-tray.service")
             laptop.succeed(f"systemd-run {env} --unit tray-bus dbus-daemon --session --address=unix:path=/tmp/bus --nofork")
             laptop.wait_for_file("/tmp/bus")
             laptop.succeed(f"systemd-run {env} --unit tray-desktop python3 /etc/tray-desktop.py")
             laptop.wait_for_file("/tmp/tray.json")
-            laptop.succeed(f"systemd-run {env} --unit tray magrathea tray")
+            # D-08 (SR-2026-12-02, plan 38): the user unit of the NixOS module, in the user manager of alice (lingering:
+            # no login), with the session bus of the test; the test does not start the graphical session.
+            laptop.succeed("loginctl enable-linger alice")
+            uid = laptop.succeed("id -u alice").strip()
+            laptop.wait_for_unit(f"user@{uid}.service")
+            user = f"runuser -u alice -- env XDG_RUNTIME_DIR=/run/user/{uid} systemctl --user"
+            laptop.succeed(f"{user} set-environment DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/bus")
+            laptop.succeed(f"{user} start magrathea-tray.service")
+            show("the user unit", laptop.succeed(f"{user} status magrathea-tray.service --no-pager || true"))
             laptop.wait_until_succeeds("grep -q StatusNotifierItem /tmp/tray.json", timeout=60)
 
         with subtest("the icon: connected, the state in words, the pixmaps, the menu"):

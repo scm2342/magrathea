@@ -245,7 +245,7 @@ magrathea tray -install-autostart    # start it with each desktop session (~/.co
 - Security: the tray has no new rights (the agent socket and the session file of your user, as the CLI) and no
   listener of its own. Other programs of your user can call the menu through D-Bus (it has no authentication), so
   the menu has only actions that you can do with the CLI without a step-up.
-- Tested: the unit tests (the state, the events, the menu, the loop) and the VM test `tray` (a fake desktop on a
-  session bus: the registration of the icon, the properties, the menu, a notification after Nebula stops and after
-  it starts again, "Reconnect all tunnels", a click on a notification opens the web GUI). Not tested: the real trays
-  of the desktops.
+- Tested: the unit tests (the state, the events, the menu, the loop) and the VM test `tray` (the user unit of the NixOS
+  module in the user manager of the user, a fake desktop on a session bus: the registration of the icon, the properties,
+  the menu, a notification after Nebula stops and after it starts again, "Reconnect all tunnels", a click on a
+  notification opens the web GUI). Not tested: the real trays of the desktops.
