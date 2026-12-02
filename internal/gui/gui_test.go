@@ -25,6 +25,7 @@ import (
 )
 
 type fake struct {
+	descriptors int // the calls of IdpDescriptor (S-61)
 	dns      *localv1.LocalDNS // the DNS of LocalStatus
 	mu       sync.Mutex
 	now      func() time.Time
@@ -1141,6 +1142,7 @@ func (f *fake) IdentityRules(context.Context) (string, error) {
 }
 
 func (f *fake) IdpDescriptor(_ context.Context, idp string, _ time.Duration) (string, error) {
+	f.descriptors++
 	return "MGJ1:" + idp, nil
 }
 

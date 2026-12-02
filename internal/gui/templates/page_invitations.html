@@ -6,8 +6,10 @@ or its user gives the text to <code>magrathea join</code>. A token for one devic
 and tokens" ("Add a device").</p>
 {{range .Page}}<section class="panel">
 <h2>{{.Title}}</h2>
-<div class="qrbox">{{.QR}}</div>
+{{if .Text}}<div class="qrbox">{{.QR}}</div>
 <p><input type="text" readonly value="{{.Text}}" class="wide" aria-label="{{.Title}}"></p>
+{{else}}<form method="post" action="{{base}}/invitations"><input type="hidden" name="idp" value="{{.Idp}}"><button
+type="submit">Make the invitation</button></form>{{end}}
 <p class="dim">{{.Note}}</p>
 </section>
 {{else}}<p>The network has no edge and no IdP: invite a device with a token ("Add a device"), or attach an edge
