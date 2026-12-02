@@ -39,6 +39,14 @@ Browsers accept `http://127.0.0.1` and `http://localhost` as a secure context.
   protection of passkeys is weaker than with a real domain (refer to `plans/13-frontends-and-users.md`).
 - A web GUI needs a device that is in the network and has Magrathea. A browser on a different computer is not
   sufficient.
-- The library makes later desktop apps easy. For example, a Wails app can show the same SPA.
+- The library makes later desktop apps easy. For example, a Wails app can show the same SPA. (Note 2026-12-02: the
+  desktop app for Linux is a tray in pure Go that opens the local web GUI, not a Wails app; ADR-0061.)
 - Security does not depend on the frontend (ADR-0014). The server checks all permissions.
 - Refer to `plans/13-frontends-and-users.md`.
+
+## Related ideas
+
+(Added 2026-12-02; the ADR is older than ADR-0031.)
+
+- IDEA-0029 (minimal builds without the frontends): a second build of the same module with build tags; it does
+  not change this decision.

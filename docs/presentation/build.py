@@ -1565,7 +1565,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26 ✓. 0.19 ✓ presence; 0.25 ✓ topology.",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26 ✓. 0.19 ✓ presence; 0.25 ✓ topology; 0.28 idle limits, direct paths; 0.29 desktop app (Linux).",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -1632,6 +1632,7 @@ rows = [
     ["0058", "The credential nodes in the manifest", "Accepted"],
     ["0059", "The idle limit and the confirmation limit of devices", "Accepted"],
     ["0060", "Direct paths first: hole punching", "Accepted"],
+    ["0061", "The desktop app: a tray in pure Go", "Proposed"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1655,7 +1656,7 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Ideas",
     "26 ideas in ideas/ (ADR-0031)",
     "!Phases 5 to 7, security, topology",
-    "All answered (124–129, 131–250); ADR-0043 to 0060: plans 28–36.",
+    "All answered (124–129, 131–258); ADR-0043 to 0061: plans 28–37.",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
@@ -1689,6 +1690,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
     "Release 0.28: the idle limit and the confirmation limit (plan 35); direct paths first (plan 36).",
+    "Release 0.29: the desktop app for Linux, a tray in pure Go (plan 37, ADR-0061).",
     "Phase 8: other platforms (macOS first; then Windows, FreeBSD, OpenBSD, NetBSD).",
     "Exit tests of the phases on real networks and phones; records in plan 14.",
     "!Limits now",

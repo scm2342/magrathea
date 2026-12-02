@@ -372,6 +372,12 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   a change set show the names of the IDs (a report of the owner, 2026-12-02).
 - Done (2026-12-02): all parts.
 
+## Release 0.29 – The desktop app for Linux (before Phase 8)
+- `magrathea tray`: a tray icon in pure Go (grey, in color, with a warning sign), notifications for the events of the
+  device and of the admin work (each with a switch on the page "Desktop"), and the local web GUI as its window in the
+  browser; the state through the new long-poll call `WatchStatus` of the agent socket; the autostart and a NixOS
+  option. Plan 37, ADR-0061 (proposed), questions 252 to 258; it promotes IDEA-0017 and changes question 35.
+
 ## Phase 8 – Other platforms (stage 3)
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed
   until the purchase.

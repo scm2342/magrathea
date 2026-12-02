@@ -32,7 +32,8 @@ The GUI runs on `127.0.0.1` on the device of the user. The latency is very small
 - The GUI and the TUI share the actions; a new action of the client library is soon in both.
 - A strict Content Security Policy is simple.
 - The interaction is less rich than an SPA: forms and pages, with small updates in JavaScript. Accepted.
-- A later desktop app (Wails, plan 13) shows the same pages from the same local server.
+- A later desktop app (Wails, plan 13) shows the same pages from the same local server. (Note 2026-12-02: the desktop
+  app is `magrathea tray`, which opens these pages in the browser; ADR-0061, plan 37.)
 - The browser tests use Chromium through `chromedp` from Go (plan 29).
 
 ## Related ideas

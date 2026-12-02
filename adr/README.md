@@ -64,3 +64,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0058](0058-the-credential-nodes-in-the-manifest.md) | The credential nodes in the manifest | Accepted |
 | [ADR-0059](0059-the-idle-limit-of-devices.md) | The idle limit and the confirmation limit of devices | Accepted |
 | [ADR-0060](0060-direct-paths-first.md) | Direct paths first: hole punching on for the managed devices | Accepted |
+| [ADR-0061](0061-the-desktop-app-a-tray-in-pure-go.md) | The desktop app: a tray in pure Go, the local web GUI as its window | Proposed |

@@ -18,3 +18,10 @@ Use Go for the server, the agent, the TUI and the Go core of the mobile apps.
   the certificate formats. This is an advantage for security.
 - One binary for server, lighthouse and agent. One core for desktop and Android (gomobile).
 - We do not get the stronger type and memory safety of Rust.
+
+## Related ideas
+
+(Added 2026-12-02; the ADR is older than ADR-0031.)
+
+- IDEA-0029 (minimal builds without the frontends): a second build of the same module with build tags; it does
+  not change this decision.

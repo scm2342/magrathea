@@ -1,11 +1,11 @@
 # IDEA-0017: A desktop client app with a tray icon
 
-- Status: New
+- Status: Promoted to plan 37 / ADR-0061 (2026-12-02)
 - Date: 2026-11-28
 - Related ADRs: ADR-0014 (no control on the client: the app only shows data and asks the agent), ADR-0041 (the web
   GUI has the detailed pages; the app opens them), ADR-0026 (local users first; OIDC users in Phase 7 make the app
   more necessary), ADR-0004 (no cgo: the app must not need a C toolkit, or it is a separate binary), ADR-0011
-  (macOS and Windows come later)
+  (macOS and Windows come later), ADR-0061 (promotes it: a tray in pure Go, the web GUI as its window)
 
 ## Idea
 

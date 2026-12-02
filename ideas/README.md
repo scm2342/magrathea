@@ -20,7 +20,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0014](0014-gateways-and-exit-nodes-on-server-nodes.md) | Subnet gateways and exit nodes on server nodes | Promoted to ADR-0038 | ADR-0038, ADR-0037, ADR-0016, ADR-0027, ADR-0002 |
 | [IDEA-0015](0015-android-biometric-factor.md) | An Android-only factor: a Keystore key with the fingerprint or the PIN | New | ADR-0039, ADR-0026 |
 | [IDEA-0016](0016-router-support.md) | The agent on routers (OpenWrt) | New | ADR-0030, ADR-0016, ADR-0036 |
-| [IDEA-0017](0017-tray-icon.md) | A desktop client app with a tray icon | New | ADR-0014, ADR-0041, ADR-0026, ADR-0004, ADR-0011 |
+| [IDEA-0017](0017-tray-icon.md) | A desktop client app with a tray icon | Promoted to plan 37 / ADR-0061 | ADR-0014, ADR-0041, ADR-0026, ADR-0004, ADR-0011, ADR-0061 |
 | [IDEA-0018](0018-mcp-and-catalogs-on-the-public-web-presence.md) | MCP and the AI and API catalogs on the public web presence | New | ADR-0014, ADR-0020, ADR-0024, ADR-0026, ADR-0027, ADR-0053, ADR-0054 |
 | [IDEA-0019](0019-invitation-through-the-app-store-installation.md) | Keep the invitation through the installation from an app store | New | ADR-0011, ADR-0019, ADR-0024, ADR-0027, ADR-0039, ADR-0054 |
 | [IDEA-0020](0020-kafka-and-redis-as-the-queue-of-the-public-component.md) | Kafka and Redis as the shared queue of the public component | New | ADR-0004, ADR-0010, ADR-0024, ADR-0027, ADR-0054 |
@@ -32,6 +32,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0026](0026-device-keys-in-a-tpm-on-linux.md) | The keys of a Linux device in a TPM or a systemd credential | New | ADR-0014, ADR-0049 |
 | [IDEA-0027](0027-android-renewal-while-the-vpn-is-off.md) | The renewal of the certificates on Android while the VPN is off | Rejected | ADR-0059 |
 | [IDEA-0028](0028-nebula-patches-for-direct-paths.md) | Nebula patches for direct paths: a later relay, and a relayed tunnel that becomes direct | New | ADR-0060, ADR-0040 |
+| [IDEA-0029](0029-minimal-agent.md) | Minimal builds: a small binary without the frontends, for servers and small devices | New | ADR-0004, ADR-0025, ADR-0061 |
 
 ## Rules (ADR-0031)
 

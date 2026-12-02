@@ -43,7 +43,7 @@ internet, a LAN or a VPN.
  browser ──http://127.0.0.1:<port>#<secret>──► magrathea gui ─┐
  terminal ─────────────────────────────────► magrathea tui ─┤   Go client library
  Android UI (Kotlin) ──────────────────────► gomobile core ─┤   (API client, session, agent control, actions)
- desktop app (later, for example Wails) ───────────────────┘
+ desktop app (release 0.29: magrathea tray) ──────────────┘
                                                              │ Connect API through Nebula
                                                              ▼
                                                     Magrathea server nodes
@@ -75,8 +75,8 @@ internet, a LAN or a VPN.
 - **Web GUI on the server nodes**: optional. Only with a TLS certificate that the browsers trust. By default,
   only through Nebula.
 - **Android app**: the Kotlin UI uses the same library through gomobile.
-- **Desktop apps** (after Phase 8): a Wails tray app with the same pages and the same library. Native toolkits only
-  if Wails is not sufficient.
+- **Desktop apps** (release 0.29 for Linux, question 252, plan 37, ADR-0061): `magrathea tray`, a tray in pure Go in the
+  binary; its window is the local web GUI in the browser. Wails or a helper only for macOS in Phase 8.
 
 The local web server does not need the device to be an admin device. Each user can use it for their own status,
 settings and "add device".

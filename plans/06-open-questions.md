@@ -49,7 +49,9 @@
 33. ~~Security keys in the TUI and the CLI~~: **Decision:** password + TOTP in the TUI and the CLI. Passkeys and
     security keys through the local web GUI (refer to 13).
 34. ~~Passkeys with the RP ID `localhost`~~: **Decision:** permitted, with the mitigations in 13.
-35. ~~Desktop apps~~: **Decision:** Wails, after Phase 8 (refer to 13).
+35. ~~Desktop apps~~: **Decision:** Wails, after Phase 8 (refer to 13). Changed by question 252 (2026-12-02): a
+    tray in pure Go in the magrathea binary, Linux before Phase 8; Wails or a helper only for macOS (plan 37,
+    ADR-0061).
 36. ~~Push without Google~~: **Decision:** UnifiedPush next to FCM. Both optional, push carries no data.
 
 ## Questions from the concept review (2026-11-22)
@@ -862,3 +864,17 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 251. ~~Close a tunnel in the frontends~~ (36 §3a): **Decision (2026-12-02):** yes, a local function of the device
      through the agent socket with the right of the local settings: one tunnel and all (not the server nodes) on
      Linux (CLI, TUI, web GUI), one tunnel on Android; release 0.28.
+252. ~~Question 35 again: the desktop app~~ (37, ADR-0061): **Decision (2026-12-02):** a tray in pure Go in the
+     `magrathea` binary, Linux now, before Phase 8; Wails or a helper only for macOS in Phase 8. Question 35 changes
+     (plan 13).
+253. ~~The window of the desktop app~~ (37, ADR-0061): **Decision (2026-12-02):** the default browser, or a browser
+     in the app mode; no embedded web view.
+254. ~~The events and the defaults of the notifications~~ (37): **Decision (2026-12-02):** as in the table of plan 37
+     §3.3; each event has a switch on the page "Desktop".
+255. ~~Quiet hours~~ (37): **Decision (2026-12-02):** not in the first release (the desktop has its own "do not
+     disturb").
+256. ~~Polling or a new long-poll call~~ (37, ADR-0061): **Decision (2026-12-02):** the long-poll call `WatchStatus`
+     in the agent socket now, not polling; polling only as the fallback for an older agent.
+257. ~~"A new version is available"~~ (37): **Decision (2026-12-02):** no notification for this now (the feature gate
+     of question 174 already says when an update is necessary).
+258. ~~The release of the desktop app~~ (37): **Decision (2026-12-02):** after 0.28, before Phase 8: release 0.29.
