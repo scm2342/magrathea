@@ -642,3 +642,98 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
   D-07/E-06 (`go.mod` not tidy; a check), D-08 (the SBOM scope, `git verify-tag` in `release sign`, the tray unit in the
   VM test), E-04 (fuzz targets of the join texts; a record of `fuzz-long`), E-05 (a threat model document), E-07
   (tests of the Kotlin code), E-08 (time between a change and its release; an upgrade test of more steps).
+
+## The security round of 2026-12-02, second run (SR-2026-12-02b; questions 277 to 280)
+
+The second round with the skill `security-round`, before the joint release of 0.31 and 0.32. Baseline: `a550ae8` (the
+HEAD of SR-2026-12-02); HEAD `fb4f801`. Five reviewers (Fable; areas A to E); the agent verified each finding and
+merged the duplicates (B-02 = C-03, B-06 in C-02, B-07 in D-01, B-09 in D-05, C-05 = D-04, D-06 = E-01, E-02 in
+D-09). Verdict: **home lab** (no change). Maturity (0 to 4): tests 3, fuzzing 3, documentation 3, threat model 3 (was
+2: plan 39), operability 3, release and supply chain 3, code health 3, dependency hygiene 3, incident response 2,
+external review 2. Found: 3 high, 10 medium, 11 low (24 with an ID), 9 info, none rejected. The report stays in
+`.cache/security-round/SR-2026-12-02b/` (not in git). Long tests: the round changes the Raft node and the
+enrollment; the owner runs `fuzz-long` and `vm-test chaos` before the tags (plan 14).
+
+### Patch release 0.30.1, release 0.31 and release 0.32 (questions 277 to 279)
+
+Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); release 0.32 (`main`) gets all of them.
+
+- [ ] S-45 (high, P-A; A-01): the divergence check of `fb4f801` halts the node and writes the marker of an old voter
+  on each deletion of applied entries. Raft does not check that the sender of `AppendEntries` is the leader of the
+  configuration: one compromised voter (A6) stops each honest node with one request, and the advice `server rejoin`
+  removes its state. Fix: refuse the deletion without a halt (the node keeps its applied state and Raft goes on); the
+  refusal starts the guard at once; only a newer manifest of the root that demotes the node writes the marker. Tests:
+  a voter that sends a conflict does not stop the others; the old cluster of TestOldClusterAfterRecovery still stops
+  when the guard confirms it.
+- [ ] S-46 (high, P-A; A-02, plausible): the guard reads the answer of another node without a size limit and without
+  the pin of the node (ADR-0063 says "with the pins of its manifest"). A hostile peer or an on-path attacker exhausts
+  the memory of each node at its start and each 5 minutes. Fix: the pin of the node from the manifest, and a limit of
+  the answer. Tests: a peer with another key and a peer with a too large answer give no result.
+- [ ] S-47 (high, P-I; B-01): the agent reads the node of a configuration bundle from `lastNode` after the calls
+  `GetManifests` and `ReportDebug`. A compromised node X refuses `GetManifests`, the next call goes to node V, and the
+  agent asks X for the agreement with its own bundle (ADR-0043 does not hold). In 0.30 and later. Fix: the node of the
+  answer of `WatchConfig`, kept before the other calls. Test: the proof of the reviewer (X refuses `GetManifests`).
+- [ ] S-48 (medium, P-RES; A-03): `server recover` keeps the marker `stale-voter`; the recovered node does not start
+  and the message says "rejoin". Fix: recover removes the marker. Test: recover on a node with the marker.
+- [ ] S-49 (medium, P-DOC; A-04): `doc/admin/server-nodes.md` says that old voters follow the recovered cluster as
+  non-voters; they stop (marker, 78). Fix: the text.
+- [ ] S-50 (medium, P-A; B-02, C-03): a guided onboarding session of the agent has no end and no takeover: a closed
+  tab of the web GUI, a stopped TUI or a member who does not answer blocks each later join of the host until root
+  restarts the agent. Fix: a session without a watch for 2 minutes, or an open question for 15 minutes, ends; the
+  user who started it can start again (the old session ends). Test: the session ends without a watch.
+- [ ] S-51 (medium, P-OPS; B-03): the confirmation says "Verified: from your invitation (the network signed it)" for
+  each `MGJ1:` text and each join link, also a public one without a token, and drops the line "compare the
+  fingerprint" (plan 40 §3.1). Fix: the three cases of plan 40: a given fingerprint, a descriptor with a token, and
+  "not verified: compare the fingerprint with the admin" for the others; `doc/user/join.md`. Test: the lines of each
+  case.
+- [ ] S-52 (medium, P-AUTHZ; B-04): a pending access request continues without a question, also for another user of
+  the host, and can not be abandoned. Fix: the engine asks "continue or start again" and shows the network; "start
+  again" removes the request; only the user who made it continues it (the agent keeps the UID). Test: the question
+  and another user.
+- [ ] S-53 (medium, P-A; C-01): the requests of a peer of the edge (a lease) go around the queue quota (`place`), so
+  that with two or more replicas a flood of unauthenticated requests takes the places that S-14 and S-30 keep for
+  SCIM. Fix: `place` counts only the requests of this replica; the requests of peers have their own limit. Test: the
+  proof of the reviewer.
+- [ ] S-54 (medium, P-AUTHN; C-02, B-06): the confirmation and the notices print the network name, the IdP name and
+  the display name of a foreign network without `textsafe.Clean`: escape sequences can forge the fingerprint line in a
+  terminal. Fix: clean each text of the network in the engine and in `agent.go`. Test: a name with an escape sequence
+  and a new line.
+- [ ] S-55 (medium, P-I; D-01, B-07): the root unit `magrathea-agent-key` writes into the data directory of the agent
+  user (`os.WriteFile` follows a link): a compromised agent makes root overwrite any file at the next boot. Fix: write
+  with `O_NOFOLLOW` into a new file and rename it; refuse links; a sandbox for the unit. Test: a link in place of
+  `key-protection`.
+- [ ] S-56 (medium, P-RES; D-02, plausible): the device units of 0.31 need `systemd-creds` (systemd 250); the update
+  stops the agent and Nebula on an older systemd. Fix: `magrathea install` checks `systemd-creds` and else installs
+  the units without key protection, and says it; the requirements name the version. Test: the install decision.
+- [ ] S-57 (medium, P-DOC; D-03): the docs of the right to join do not say that the member of `magrathea-users`
+  selects the network (its DNS, routes and exit node apply to the host). Fix: the text in `doc/admin/devices.md` and
+  `doc/installation.md`; plan 39 A4.
+- [ ] S-58 (low, P-I; A-05, plausible): the divergence check permits a conflict that starts at the first index of the
+  log. Fix: compare the term of the entry with the term of the snapshot. Test: a conflict at the first index.
+- [ ] S-59 (low, P-AUTHN; B-05, plausible): the login link of a node opens without a check of the scheme (Android
+  opens it by itself). Fix: only `https` (and `http` to the loopback) in the engine. Test: a `javascript:` and an
+  `intent:` link.
+- [ ] S-60 (low, P-AUTHN; B-08): the first request to the loopback callback of the OIDC login uses the login up before
+  `state` is checked. Fix: check `state` first. Test: a request with a wrong state, then the right one.
+- [ ] S-61 (low, P-A; C-04): each view of the page "Invitations" makes a signed descriptor for one year and an audit
+  record for each IdP. Fix: make them on a button. Test: a view makes no audit record.
+- [ ] S-62 (low, P-A; C-05, D-04, plausible): the Helm chart makes a new peer key at each render without a cluster
+  (`helm template`, Argo CD). Fix: the key from a secret that the admin can give (`peers.existingSecret`), documented;
+  the generated key only with `lookup`. Test: the chart test with `existingSecret`.
+- [ ] S-63 (low, P-DOC; C-06): `doc/user/join.md` names `-fingerprint` for `magrathea up`. Fix: the text.
+- [ ] S-64 (low, P-C; D-05, B-09): `magrathea-join` writes the device keys as plain files first on a host with key
+  protection. Fix: the text of ADR-0062 consequences and of the docs (the keys are plain until the agent starts, for
+  seconds), and the agent removes them at once. Test: the VM test `device-keys` checks no plain file after the start.
+- [ ] S-65 (low, P-SUPPLY; D-06, E-01): the long-test rule of `release sign` accepts a failed run and one of the two
+  tests. Fix: a row of each test with the result "passed". Test: a test of the rule (the check of the release tool).
+- [ ] S-66 (low, P-DOC; D-07): the device list shows nothing for "not reported" and for `tpm`; the docs do not say
+  that the device reports the value. Fix: the output and the docs.
+- [ ] S-67 (low, P-C; D-08): with two or more replicas the NetworkPolicy permits egress to each address on port 53.
+  Fix: `to` the DNS of the cluster (kube-system), a value to change it. Test: the chart test.
+- [ ] S-68 (low, P-DOC; D-09, E-02): the README status does not describe 0.31 and 0.32 and says that the chart is not
+  tested in a cluster. Fix: the status with the releases.
+- Info (no ID): B-10 (the old-voter rule covers only the long-poll), C-07 (remarks on the peers of the edge; the flag
+  `magrathea edge -peers` of ADR-0064 does not exist: the text), D-10 (the start after `rejoin` of an old voter: the
+  docs), D-11, E-03 (the pin of the vulnerability database has no date), E-04 (plan 39 has no entry for the backup,
+  DNS, gateways, relays and the migration), E-05, E-06 (Kotlin tests: the owner action of the Gradle lock), E-07 (a
+  corpus of fuzz inputs).
