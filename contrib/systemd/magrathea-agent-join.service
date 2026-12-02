@@ -2,6 +2,8 @@
 Description=Magrathea: the join of this device (once, while it has no state)
 After=network-online.target
 Wants=network-online.target
+Requires=magrathea-agent-key.service
+After=magrathea-agent-key.service
 # The declarative join (plan 31, question 171); nix/module.nix has the same unit (services.magrathea.agent.joinFile).
 ConditionPathExists=!/var/lib/magrathea/agent.json
 ConditionPathExists=/etc/magrathea/join.mgjoin
@@ -12,6 +14,9 @@ Type=oneshot
 EnvironmentFile=/etc/magrathea/join.env
 # The join file is root-only; the credential gives it to the user magrathea for this unit.
 LoadCredential=join:/etc/magrathea/join.mgjoin
+# ADR-0062: the keys of the join are encrypted at once.
+LoadCredentialEncrypted=agent-key:/var/lib/magrathea/agent-key.cred
+LoadCredentialEncrypted=nebula-key:/var/lib/magrathea/nebula-key.cred
 ExecStart=/usr/local/bin/magrathea join -dir /var/lib/magrathea -nebula-socket /run/magrathea/nebula.sock -nebula-socket-group magrathea -tun-dev mg0 -name ${MAGRATHEA_JOIN_NAME} -fingerprint ${MAGRATHEA_JOIN_FINGERPRINT} %d/join
 User=magrathea
 Group=magrathea

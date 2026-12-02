@@ -1719,6 +1719,7 @@ type Device struct {
 	IdleAtMs       int64  `protobuf:"varint,26,opt,name=idle_at_ms,json=idleAtMs,proto3" json:"idle_at_ms,omitempty"`
 	ConfirmDueMs   int64  `protobuf:"varint,27,opt,name=confirm_due_ms,json=confirmDueMs,proto3" json:"confirm_due_ms,omitempty"`
 	IdleReason     string `protobuf:"bytes,28,opt,name=idle_reason,json=idleReason,proto3" json:"idle_reason,omitempty"`
+	KeyProtection  string `protobuf:"bytes,29,opt,name=key_protection,json=keyProtection,proto3" json:"key_protection,omitempty"` // ADR-0062: of the last posture report (tpm, host, none; empty: no report or before 0.31)
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -1945,6 +1946,13 @@ func (x *Device) GetConfirmDueMs() int64 {
 func (x *Device) GetIdleReason() string {
 	if x != nil {
 		return x.IdleReason
+	}
+	return ""
+}
+
+func (x *Device) GetKeyProtection() string {
+	if x != nil {
+		return x.KeyProtection
 	}
 	return ""
 }
@@ -6110,7 +6118,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x1aMakeJoinDescriptorResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
 	"\x04link\x18\x02 \x01(\tR\x04link\x12$\n" +
-	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xe6\a\n" +
+	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\x8d\b\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -6145,7 +6153,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"idle_at_ms\x18\x1a \x01(\x03R\bidleAtMs\x12$\n" +
 	"\x0econfirm_due_ms\x18\x1b \x01(\x03R\fconfirmDueMs\x12\x1f\n" +
 	"\vidle_reason\x18\x1c \x01(\tR\n" +
-	"idleReason\"\xc0\x01\n" +
+	"idleReason\x12%\n" +
+	"\x0ekey_protection\x18\x1d \x01(\tR\rkeyProtection\"\xc0\x01\n" +
 	"\x12ListDevicesRequest\x123\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1d.magrathea.api.v1.DeviceStateR\x05state\x12\x14\n" +
 	"\x05owner\x18\x02 \x01(\tR\x05owner\x12\x1d\n" +

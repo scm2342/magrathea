@@ -228,7 +228,7 @@ func (a *Agent) posture(version uint64) *apiv1.Posture {
 	b := a.currentBundle()
 	o := a.loadOverrides()
 	p := &apiv1.Posture{Advanced: o.Advanced, ConfigVersion: version, Platform: runtime.GOOS + "/" + runtime.GOARCH,
-		Features: devfeature.Report()}
+		Features: devfeature.Report(), KeyProtection: keyProtection(a.keys, a.opt.Dir)}
 	eff := effective(b, o)
 	for _, d := range settings.Catalogue {
 		e := eff[d.Key]

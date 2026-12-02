@@ -19,8 +19,12 @@ import (
 
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/oidcflow"
+	"github.com/scm2342/magrathea/internal/syscmd"
 	"github.com/scm2342/magrathea/internal/telemetry"
 	"golang.org/x/term"
+	"os/user"
+	"path/filepath"
+	"strconv"
 )
 
 // logFlags are the log options of the long-running commands (plans/12).
@@ -270,7 +274,16 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 	metrics := fs.String("metrics-listen", "127.0.0.1:9465", "address of /metrics, /healthz and /readyz (empty: none)")
 	deadMan := fs.Duration("dead-man", agent.DefaultDeadMan, "time in which a new configuration must reach a node through the overlay")
 	listenPort := fs.Int("listen-port", 0, "a fixed UDP port of Nebula on this device; it wins over the client setting listen.port (0: the setting decides; release 0.28)")
+	makeKeys := fs.Bool("make-wrapping-keys", false, "make the credentials of the wrapping keys of the device keys (dir/agent-key.cred, "+
+		"dir/nebula-key.cred, with systemd-creds; root; once; ADR-0062) and stop")
 	return func() int {
+		if *makeKeys {
+			if err := makeAgentKeys(*dir); err != nil {
+				fmt.Fprintf(stderr, "magrathea agent: %v\n", err)
+				return 1
+			}
+			return 0
+		}
 		log, err := logFlags.logger(stderr)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea agent: %v\n", err)
@@ -298,4 +311,37 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		return 0
 	}
+}
+
+// makeAgentKeys makes the two credentials of the wrapping keys of the device (ADR-0062) when they do not exist, and the
+// file key-protection with their seal (tpm: the host has a TPM2; else host).
+func makeAgentKeys(dir string) error {
+	// The data directory of the agent (0750, the user magrathea) when it does not exist yet.
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			return err
+		}
+		if u, err := user.Lookup("magrathea"); err == nil {
+			uid, _ := strconv.Atoi(u.Uid)
+			gid, _ := strconv.Atoi(u.Gid)
+			if err := os.Chown(dir, uid, gid); err != nil {
+				return err
+			}
+		}
+	}
+	// The seal is explicit, so that the file key-protection says what systemd-creds used: the TPM2 when its driver and
+	// the subsystem of the kernel are there (a VM without the firmware part is "partial", and can still seal).
+	seal, withKey := "host", "host"
+	if cmd, err := syscmd.Command(context.Background(), "systemd-creds", "has-tpm2"); err == nil {
+		out, _ := cmd.Output()
+		if s := string(out); strings.Contains(s, "+driver") && strings.Contains(s, "+subsystem") {
+			seal, withKey = "tpm", "host+tpm2"
+		}
+	}
+	for _, n := range []string{agent.CredAgentKey, agent.CredNebulaKey} {
+		if err := makeCredential(dir, n, n+".cred", withKey); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(filepath.Join(dir, agent.ProtectionFile), []byte(seal+"\n"), 0o644)
 }

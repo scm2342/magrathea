@@ -79,7 +79,9 @@ sudo ./magrathea install
 sudo usermod -a -G magrathea-users alice
 ```
 
-- `install`: the same, but with the units of a device (`magrathea-agent` and `magrathea-nebula`) and the command
+- `install`: the same, but with the units of a device (`magrathea-agent`, `magrathea-nebula`, and from release 0.31
+  `magrathea-agent-key`, which makes the wrapping keys of the device keys one time: [The keys of a
+  device](admin/devices.md#the-keys-of-a-device-release-031)) and the command
   `magrathea-join`. From release 0.31, the agent also runs before the join, in the mode "not joined": its socket
   offers only the guided onboarding (refer to [Join a device](user/join.md#the-guided-way-release-031)); Nebula
   starts when the device joined.

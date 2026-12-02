@@ -227,8 +227,8 @@ var roleUnits = map[bool][]string{false: {"magrathea-nebula", "magrathea-agent"}
 	true: {"magrathea-server-nebula", "magrathea-signer", "magrathea-server"}}
 
 // oneshotUnits are the units of a role without a path unit: the wrapping key of the signer (ADR-0049), the
-// declarative join of a device (plan 31, question 171).
-var oneshotUnits = map[bool][]string{true: {"magrathea-signer-key"}, false: {"magrathea-agent-join"}}
+// declarative join of a device (plan 31, question 171), the wrapping keys of the device keys (ADR-0062).
+var oneshotUnits = map[bool][]string{true: {"magrathea-signer-key"}, false: {"magrathea-agent-join", "magrathea-agent-key"}}
 
 // joinConfDirs are the directories of the declarative join: of install, and of install -runtime.
 var joinConfDirs = []string{"/etc/magrathea", "/run/magrathea-etc"}

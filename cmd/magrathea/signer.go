@@ -120,7 +120,13 @@ func signerMain(fs *flag.FlagSet, x cmdIO) func() int {
 // makeWrappingKey makes dir/wrapping-key.cred when it does not exist: 32 random bytes, encrypted by systemd-creds
 // (TPM2 and the host key when the host has a TPM, else the host key).
 func makeWrappingKey(dir string) error {
-	cred := filepath.Join(dir, "wrapping-key.cred")
+	return makeCredential(dir, "wrapping-key", "wrapping-key.cred", "")
+}
+
+// makeCredential makes dir/file when it does not exist: 32 random bytes, encrypted by systemd-creds with the name name
+// (TPM2 and the host key when the host has a TPM, else the host key).
+func makeCredential(dir, name, file, withKey string) error {
+	cred := filepath.Join(dir, file)
 	if _, err := os.Stat(cred); err == nil {
 		return nil
 	}
@@ -131,7 +137,11 @@ func makeWrappingKey(dir string) error {
 	if _, err := rand.Read(key); err != nil {
 		return err
 	}
-	cmd, err := syscmd.Command(context.Background(), "systemd-creds", "encrypt", "--name=wrapping-key", "-", cred)
+	args := []string{"encrypt", "--name=" + name}
+	if withKey != "" {
+		args = append(args, "--with-key="+withKey)
+	}
+	cmd, err := syscmd.Command(context.Background(), "systemd-creds", append(args, "-", cred)...)
 	if err != nil {
 		return err
 	}

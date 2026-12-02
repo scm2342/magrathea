@@ -81,6 +81,26 @@ guided onboarding in `magrathea tui`, [Join a device](../user/join.md#the-guided
 needs an invitation, an account at the IdP, or an approved access request. Give the group only to users who may join
 the host; remove a user from the group to take this right away.
 
+## The keys of a device (release 0.31)
+
+On Linux with systemd (the systemd installation and the NixOS module), the signing key and the Nebula key of a device
+are encrypted (ADR-0062). The unit `magrathea-agent-key` makes two wrapping keys one time, as systemd credentials:
+sealed with the TPM2 and the host key of systemd when the host has a TPM2, else with the host key only. The agent
+loads both and encrypts the keys (`keys/signing.key.enc`, `keys/nebula.key.enc`); Nebula loads only the wrapping key
+of its own key and decrypts it in memory. A device of an earlier release encrypts its plain keys at the first start
+of the new agent, and removes the plain files after a test decryption.
+
+- `magrathea admin device list` shows `keys: host key` (no TPM) or `keys: plain files` for a device with a weaker
+  protection; the TUI and the web GUI show it in the details of the device. It is information, not a condition.
+- With the TPM, a copy of the disk to other hardware, or a reset of the TPM, can not open the keys: the device must
+  join again. With the host key only, a copy of the whole disk opens them.
+- A downgrade to a release before 0.31 can not read the encrypted keys: the device must join again.
+- The NixOS option `services.magrathea.agent.keyProtection = "off"` keeps plain files. `magrathea up` (no
+  installation) also keeps plain files.
+- A process of root on the running device can still read the keys: the protection is for the keys at rest.
+
+Tested in the VM test `device-keys` (a software TPM, and a device without a TPM).
+
 ## Approve a device
 
 ```sh

@@ -123,6 +123,9 @@ message Posture {
   // The version of the agent (release 0.19, plan 33): the server node sets it from ReportStatusRequest.agent_version
   // (also for older agents, which send it there); informational only.
   string agent_version = 7;
+  // ADR-0062 (release 0.31): the protection of the keys of the device: tpm (the wrapping keys sealed with the TPM and
+  // the host key), host (the host key of systemd only), none (plain files); empty: an agent before 0.31.
+  string key_protection = 8;
 }
 
 message ReportStatusResponse {}

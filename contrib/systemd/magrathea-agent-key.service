@@ -1,0 +1,10 @@
+[Unit]
+Description=Make the wrapping keys of the Magrathea device keys (once; ADR-0062)
+ConditionPathExists=!/var/lib/magrathea/nebula-key.cred
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# The credentials are sealed with the TPM2 and the host key when the host has a TPM2, else with the host key of
+# systemd. The agent loads both (agent-key, nebula-key), Nebula only nebula-key; nix/module.nix has the same units.
+ExecStart=/usr/local/bin/magrathea agent -dir /var/lib/magrathea -make-wrapping-keys

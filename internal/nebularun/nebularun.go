@@ -11,10 +11,12 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/scm2342/magrathea/internal/gateway"
+	"github.com/scm2342/magrathea/internal/keystore"
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/scm2342/magrathea/internal/resolved"
 	"github.com/scm2342/magrathea/internal/zone"
@@ -68,6 +70,19 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved boo
 		fmt.Fprintf(os.Stderr, "magrathea nebula: load config: %v\n", err)
 		return 1
 	}
+	// ADR-0062: an encrypted Nebula key (nebula.key.enc): decrypted in memory with the credential nebula-key, after the
+	// load and after each reload (this callback runs before the callbacks of Nebula: they read the key from the
+	// settings).
+	if err := sealedKey(c); err != nil {
+		fmt.Fprintf(os.Stderr, "magrathea nebula: %v\n", err)
+		return 1
+	}
+	c.RegisterReloadCallback(func(c *config.C, r *config.Reload) {
+		if err := sealedKey(c); err != nil {
+			l.Error("the encrypted Nebula key", "error", err)
+			r.Failed()
+		}
+	})
 	if err := logging.ApplyConfig(l, c); err != nil {
 		fmt.Fprintf(os.Stderr, "magrathea nebula: logging config: %v\n", err)
 		return 1
@@ -176,4 +191,36 @@ func notifyReady() {
 	defer conn.Close()
 	_ = conn.SetWriteDeadline(time.Now().Add(time.Second))
 	_, _ = conn.Write([]byte("READY=1"))
+}
+
+// sealedKey replaces the path of an encrypted Nebula key (pki.key ends with .enc) with the decrypted PEM, with the
+// wrapping key of the credential nebula-key of the unit (ADR-0062). The key stays in memory; Nebula reads an inline
+// PEM.
+func sealedKey(c *config.C) error {
+	path := c.GetString("pki.key", "")
+	if !strings.HasSuffix(path, ".enc") {
+		return nil
+	}
+	dir := os.Getenv("CREDENTIALS_DIRECTORY")
+	if dir == "" {
+		return fmt.Errorf("pki.key %s is encrypted, and the unit has no credentials (LoadCredentialEncrypted=nebula-key)", path)
+	}
+	wrap, err := os.ReadFile(filepath.Join(dir, "nebula-key"))
+	if err != nil {
+		return fmt.Errorf("the credential nebula-key: %w", err)
+	}
+	ks, err := keystore.New(filepath.Dir(path), wrap)
+	if err != nil {
+		return err
+	}
+	key, err := ks.Read(filepath.Base(path))
+	if err != nil {
+		return err
+	}
+	pki, ok := c.Settings["pki"].(map[string]any)
+	if !ok {
+		return errors.New("the configuration has no section pki")
+	}
+	pki["key"] = string(key)
+	return nil
 }

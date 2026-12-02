@@ -2,6 +2,9 @@
 Description=Magrathea Nebula (data plane of this device)
 After=network-online.target
 Wants=network-online.target
+# ADR-0062: only the wrapping key of the Nebula key (not of the signing key).
+Requires=magrathea-agent-key.service
+After=magrathea-agent-key.service
 
 [Service]
 Type=notify
@@ -11,6 +14,7 @@ ExecStart=/usr/local/bin/magrathea nebula -config /var/lib/magrathea/current/neb
 # magrathea-nebula: the group of the files of v0.1.0 installations.
 User=magrathea-nebula
 Group=magrathea
+LoadCredentialEncrypted=nebula-key:/var/lib/magrathea/nebula-key.cred
 SupplementaryGroups=magrathea-nebula
 AmbientCapabilities=CAP_NET_ADMIN
 CapabilityBoundingSet=CAP_NET_ADMIN

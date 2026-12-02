@@ -34,9 +34,10 @@ Linux (plan 40 steps a to c); release 0.32 has the rest of plan 40; Phase 8 star
 ### 2.2 The device keys in systemd credentials (IDEA-0026, ADR-0062, questions 263 and 268)
 
 - **The method of the signer (ADR-0049).** Root makes two wrapping keys one time, each in a systemd credential
-  (`LoadCredentialEncrypted=`): `agent-key` and `nebula-key`, in `<dir>/keys/*.cred`. `magrathea install`, the NixOS
-  module, or an `ExecStartPre=+` of the unit makes them when they are missing. The seal: the TPM2 and the host key
-  when the device has a TPM2 (`systemd-creds has-tpm2`); else the host key only.
+  (`LoadCredentialEncrypted=`): `agent-key` and `nebula-key`, in `<dir>/*.cred` (the data directory; root must not make
+  `keys/`, which the agent writes), with the file `<dir>/key-protection` (tpm or host). `magrathea install`, the NixOS
+  module, or an `ExecStartPre=+` of the unit makes them when they are missing. The seal: the TPM2 and the host key when
+  the device has a TPM2 (`systemd-creds has-tpm2`); else the host key only.
 - The unit `magrathea-agent` loads both credentials; `magrathea-nebula` loads only `nebula-key`.
 - **The agent encrypts the keys itself** (AES-256-GCM, the file name in the additional data; the code of
   `internal/signer` moves into a shared package): `signing.key.enc` with `agent-key`, `nebula.key.enc` with
@@ -59,6 +60,11 @@ Linux (plan 40 steps a to c); release 0.32 has the rest of plan 40; Phase 8 star
   keeps the plain files), and of the reload of `magrathea nebula` with an encrypted key; a VM test with a software TPM
   (`virtualisation.tpm.enable`): the join, a renewal, a key rotation (a reload, no restart of Nebula), and no plain key
   in `<dir>/keys/` or in the generations; a VM test without a TPM: the seal with the host key, `key_protection: host`.
+
+- Done (2026-12-02): as above. The seal is explicit (`--with-key=host+tpm2` when `systemd-creds has-tpm2` shows the
+  driver and the subsystem; a VM without the firmware part is "partial" and still seals). Nebula reads an inline PEM;
+  its error text of a malformed inline key would contain the key, but the decrypted key is always valid PEM. VM test
+  `device-keys`.
 
 ### 2.3 The guard against old voters after a recovery (IDEA-0011, ADR-0063)
 

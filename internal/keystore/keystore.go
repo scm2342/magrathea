@@ -50,7 +50,11 @@ func checkName(name string) error {
 func (s *Store) aad(name string) []byte { return []byte("magrathea/v1/key-file\x00" + name) }
 
 // Write encrypts content into the file name (0600, atomic).
-func (s *Store) Write(name string, content []byte) error {
+func (s *Store) Write(name string, content []byte) error { return s.WriteMode(name, content, 0o600) }
+
+// WriteMode is Write with the mode of the file (for example 0640: the Nebula key of a device, which the process of
+// Nebula in the group reads; the content is encrypted).
+func (s *Store) WriteMode(name string, content []byte, mode os.FileMode) error {
 	if err := checkName(name); err != nil {
 		return err
 	}
@@ -60,7 +64,7 @@ func (s *Store) Write(name string, content []byte) error {
 	}
 	out := append([]byte(magic), nonce...)
 	out = s.aead.Seal(out, nonce, content, s.aad(name))
-	return generation.WriteFileAtomic(filepath.Join(s.dir, name), out, 0o600)
+	return generation.WriteFileAtomic(filepath.Join(s.dir, name), out, mode)
 }
 
 // Read decrypts the file name.

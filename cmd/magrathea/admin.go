@@ -817,6 +817,9 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 				if v := d.GetAgentVersion(); v != "" {
 					custom += "  (agent " + v + ")"
 				}
+				if k := d.GetKeyProtection(); k != "" && k != "tpm" { // ADR-0062: only the weaker protections
+					custom += "  (keys: " + map[string]string{"host": "host key", "none": "plain files"}[k] + ")"
+				}
 				if d.GetOidcUnconfirmed() { // S-16 (release 0.24)
 					custom += "  (OIDC device: the roles wait for device confirm-oidc)"
 				}

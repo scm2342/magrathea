@@ -518,6 +518,9 @@ func (m *model) devicePreview(d *apiv1.Device) func() []string {
 		if v := d.GetAgentVersion(); v != "" {
 			out = append(out, field("Agent", v))
 		}
+		if k := d.GetKeyProtection(); k != "" { // ADR-0062
+			out = append(out, field("Keys", keyProtectionText(k)))
+		}
 		seen := admin.PresenceText(d, now)
 		if seen == "" {
 			seen = "not seen"
@@ -769,4 +772,17 @@ func (m *model) loginOf(id string) string {
 		}
 	}
 	return id
+}
+
+// keyProtectionText describes the protection of the keys of a device (ADR-0062).
+func keyProtectionText(k string) string {
+	switch k {
+	case "tpm":
+		return "encrypted, sealed with the TPM"
+	case "host":
+		return "encrypted with the host key of systemd (no TPM)"
+	case "none":
+		return "plain files"
+	}
+	return k
 }

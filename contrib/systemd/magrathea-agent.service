@@ -2,11 +2,16 @@
 Description=Magrathea agent
 After=network-online.target
 Wants=network-online.target
+# ADR-0062: the wrapping keys of the device keys.
+Requires=magrathea-agent-key.service
+After=magrathea-agent-key.service
 
 [Service]
 ExecStart=/usr/local/bin/magrathea agent -dir /var/lib/magrathea -nebula-socket /run/magrathea/nebula.sock -nebula-socket-group magrathea -tun-dev mg0 -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -settings-group magrathea-settings -metrics-listen 127.0.0.1:9465
 User=magrathea
 Group=magrathea
+LoadCredentialEncrypted=agent-key:/var/lib/magrathea/agent-key.cred
+LoadCredentialEncrypted=nebula-key:/var/lib/magrathea/nebula-key.cred
 UMask=0027
 NoNewPrivileges=yes
 # The sandbox (F29 of the security review, ADR-0045); nix/module.nix has the same settings.

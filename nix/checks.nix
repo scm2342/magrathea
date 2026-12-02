@@ -405,6 +405,13 @@
           }
         );
         # Release 0.8 (plans/24): client settings (locked, advanced, the DNS mode full, the posture report).
+        # Release 0.31 (ADR-0062): the device keys encrypted with wrapping keys in systemd credentials (TPM and host).
+        device-keys = pkgs.testers.runNixOSTest (
+          import ./tests/device-keys.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         settings = pkgs.testers.runNixOSTest (
           import ./tests/settings.nix {
             magratheaModule = ./module.nix;

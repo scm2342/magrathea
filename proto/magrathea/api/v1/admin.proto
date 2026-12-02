@@ -270,6 +270,7 @@ message Device {
   int64 idle_at_ms = 26;
   int64 confirm_due_ms = 27;
   string idle_reason = 28;
+  string key_protection = 29; // ADR-0062: of the last posture report (tpm, host, none; empty: no report or before 0.31)
 }
 
 message ListDevicesRequest {

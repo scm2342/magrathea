@@ -188,6 +188,15 @@ in
         default = "127.0.0.1:9465";
         description = "Address of /metrics, /healthz and /readyz of the agent (plans/12); empty: none.";
       };
+      # ADR-0062 (release 0.31): the keys of the device encrypted with wrapping keys in systemd credentials.
+      keyProtection = lib.mkOption {
+        type = lib.types.enum [
+          "auto"
+          "off"
+        ];
+        default = "auto";
+        description = "auto: the signing key and the Nebula key of the device are encrypted with two wrapping keys in systemd credentials (sealed with the TPM2 and the host key when the host has a TPM2, else with the host key; ADR-0062); off: plain files (mode 0600 and 0640).";
+      };
       # The declarative join (plan 31, question 171).
       joinFile = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
@@ -328,6 +337,45 @@ in
         };
       };
     })
+    # ADR-0062 (release 0.31): root makes the two wrapping keys one time; the agent loads both, Nebula only nebula-key
+    # (contrib/systemd has the same units).
+    (lib.mkIf (cfg.agent.enable && cfg.agent.keyProtection == "auto") (
+      let
+        d = cfg.agent.dataDir;
+        both = [
+          "agent-key:${d}/agent-key.cred"
+          "nebula-key:${d}/nebula-key.cred"
+        ];
+        keyUnit = {
+          requires = [ "magrathea-agent-key.service" ];
+          after = [ "magrathea-agent-key.service" ];
+        };
+      in
+      {
+        systemd.services.magrathea-agent-key = {
+          description = "Make the wrapping keys of the Magrathea device keys (once; ADR-0062)";
+          unitConfig.ConditionPathExists = "!${d}/nebula-key.cred";
+          environment = helpers;
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = "${bin} agent -dir ${d} -make-wrapping-keys";
+          };
+        };
+        systemd.services.magrathea-agent = keyUnit // {
+          serviceConfig.LoadCredentialEncrypted = both;
+        };
+        systemd.services.magrathea-nebula = keyUnit // {
+          serviceConfig.LoadCredentialEncrypted = [ "nebula-key:${d}/nebula-key.cred" ];
+        };
+        systemd.services.magrathea-agent-join = lib.mkIf (cfg.agent.joinFile != null) (
+          keyUnit
+          // {
+            serviceConfig.LoadCredentialEncrypted = both;
+          }
+        );
+      }
+    ))
     (lib.mkIf (cfg.agent.enable || cfg.server.enable) (
     lib.mkMerge [
       {

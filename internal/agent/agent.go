@@ -1,7 +1,11 @@
 // Package agent is the agent of an enrolled device (plans/18): `magrathea join` and `magrathea agent`.
 //
-//	<dir>/keys/nebula.key        Nebula key (X25519), 0640 (Nebula reads it)
-//	<dir>/keys/signing.key       device signing key (Ed25519, PKCS#8 PEM), 0600
+//	<dir>/keys/nebula.key        Nebula key (X25519), 0640 (Nebula reads it); with the credentials (ADR-0062):
+//	<dir>/keys/nebula.key.enc    encrypted with the wrapping key nebula-key, 0640
+//	<dir>/keys/signing.key       device signing key (Ed25519, PKCS#8 PEM), 0600; with the credentials:
+//	<dir>/keys/signing.key.enc   encrypted with the wrapping key agent-key, 0600
+//	<dir>/agent-key.cred, nebula-key.cred, key-protection
+//	                             the wrapping keys (systemd credentials of root) and their seal (tpm or host)
 //	<dir>/trust/manifests/<v>.pb the verified manifest chain (plans/16); the fingerprint is in agent.json
 //	<dir>/agent.json             device ID, network, node, endpoints, pins, last state
 //	<dir>/generations/<n>/       nebula.yml host.crt bootstrap.crt operational.crt ca.crt bundle.pb
@@ -136,6 +140,7 @@ type Agent struct {
 	unsafeTry     time.Time               // the last renewal for the unsafe networks of a gateway (plans/24)
 	dnsCh         chan struct{}           // a new dns.json
 	lastNode      atomic.Value            // string: the server node of the last successful API call (plans/23)
+	keysErr       error                   // ADR-0062: the credentials of the unit can not be read
 	oldVoters     sync.Map                // node ID -> time.Time: a node that served an older manifest as an old voter (ADR-0063)
 	testTargets   func([]target) []target // tests: changes the targets
 	// rediscoveredAt: the last search for nodes with new keys (unix ms; rediscover).
@@ -177,8 +182,19 @@ func New(opt Options) *Agent {
 	if opt.DNSPort == 0 {
 		opt.DNSPort = 53
 	}
+	var keysErr error
 	if opt.Keys == nil {
-		opt.Keys = FileKeys{Dir: filepath.Join(opt.Dir, "keys")}
+		// ADR-0062: the wrapping keys of the credentials of the unit (systemd): the encrypted keys; else plain files.
+		signing, nebula, err := credentialKeys(os.Getenv("CREDENTIALS_DIRECTORY"))
+		switch {
+		case err != nil:
+			keysErr = err
+			opt.Keys = FileKeys{Dir: filepath.Join(opt.Dir, "keys")}
+		case signing != nil:
+			opt.Keys = SealedKeys{Dir: filepath.Join(opt.Dir, "keys"), Signing: signing, Nebula: nebula}
+		default:
+			opt.Keys = FileKeys{Dir: filepath.Join(opt.Dir, "keys")}
+		}
 	}
 	if opt.Nebula == nil {
 		opt.Nebula = ctlNebula{socket: opt.NebulaSocket}
@@ -186,9 +202,18 @@ func New(opt Options) *Agent {
 	ring := &logRing{}
 	a := &Agent{opt: opt, keys: opt.Keys, nebula: opt.Nebula, gens: generation.Store{Base: opt.Dir},
 		log: slog.New(newRingHandler(opt.Log.Handler(), ring)), stub: zone.NewStub(), dnsCh: make(chan struct{}, 1),
-		ownUID: os.Getuid(), logs: ring, debug: debugRun{known: map[string]bool{}}}
+		ownUID: os.Getuid(), logs: ring, debug: debugRun{known: map[string]bool{}}, keysErr: keysErr}
 	a.m = newMetrics(a, opt.Registry)
 	return a
+}
+
+// nebulaKeyPath is the key file in the configuration of Nebula: the encrypted file with the sealed keys (magrathea
+// nebula decrypts it, ADR-0062).
+func (a *Agent) nebulaKeyPath() string {
+	if _, ok := a.keys.(SealedKeys); ok {
+		return a.path("keys", SealedNebula)
+	}
+	return a.path("keys", "nebula.key")
 }
 
 func (a *Agent) path(p ...string) string { return filepath.Join(append([]string{a.opt.Dir}, p...)...) }
@@ -209,6 +234,24 @@ func (a *Agent) Load() error {
 	if err := json.Unmarshal(b, st); err != nil {
 		return fmt.Errorf("agent.json: %w", err)
 	}
+	if a.keysErr != nil {
+		return a.keysErr
+	}
+	// ADR-0062: the plain keys of an earlier release (or of a time before the credentials) are encrypted now; the
+	// configuration of Nebula then names the encrypted key.
+	migrated := false
+	if sk, ok := a.keys.(SealedKeys); ok {
+		for _, slot := range []string{SlotCurrent, SlotNext} {
+			m, err := sk.migrate(slot)
+			if err != nil {
+				return err
+			}
+			migrated = migrated || m
+		}
+		if migrated {
+			a.log.Info("the keys of the device are encrypted with the wrapping keys of the credentials (ADR-0062)")
+		}
+	}
 	signer, err := a.keys.Signer(SlotCurrent)
 	if err != nil {
 		return err
@@ -224,7 +267,13 @@ func (a *Agent) Load() error {
 	a.mu.Lock()
 	a.state, a.sign, a.chain = st, signer, chain
 	a.mu.Unlock()
-	return a.loadKeyState()
+	if err := a.loadKeyState(); err != nil {
+		return err
+	}
+	if migrated {
+		return a.rewrite(a.currentBundle())
+	}
+	return nil
 }
 
 // loadChain verifies the stored manifests from version 1 (plans/16: the agent refuses an older manifest).
@@ -356,7 +405,7 @@ func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
 	eff := a.settingValues(b)
 	exit, _ := exitChoice(b.GetExitOffer(), a.exitSelection(b))
 	local := generation.Local{
-		CA: a.gens.CurrentPath("ca.crt"), Cert: a.gens.CurrentPath("host.crt"), Key: a.path("keys", "nebula.key"),
+		CA: a.gens.CurrentPath("ca.crt"), Cert: a.gens.CurrentPath("host.crt"), Key: a.nebulaKeyPath(),
 		ControlSocket: a.opt.NebulaSocket, ControlGroup: a.opt.NebulaGroup, TunDev: a.opt.TunDev, LogLevel: a.opt.LogLevel}
 	if e := eff["log.level"]; e.Source != "default" {
 		local.LogLevel = settings.String(e.Value)
