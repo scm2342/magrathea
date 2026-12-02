@@ -31,7 +31,9 @@ e-mail address for the admin (not verified; both can be empty). The confirmation
 the network (a token), or **not verified** when it came from the web site of a domain or is an invitation without a
 token (anybody can make a public QR code or link; compare the fingerprint with your admin then). Without an offline
 root, the line "Offline root: none" says to compare the fingerprint too. Type `y` to join. With
-`-fingerprint <hex>`, the confirmation compares the fingerprint for you.
+`magrathea-join -fingerprint <hex>` (or `magrathea join -fingerprint <hex>`), the confirmation compares the fingerprint
+for you; `magrathea up` without an argument has no such flag (its `-fingerprint` is for a join file without a
+question).
 
 For the login at the IdP, the command opens the browser of this computer when it has a graphical session; without
 one, it shows a link for a browser on any device (with an edge of your organization) or a code for another device.
