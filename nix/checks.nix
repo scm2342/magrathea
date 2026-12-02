@@ -181,6 +181,11 @@
             go test -run XXX -parallel 2 -fuzz "^FuzzApply$" -fuzztime 30s ./internal/fsm
             go test -run XXX -parallel 2 -fuzz FuzzApplyEntry -fuzztime 15s ./internal/fsm
             go test -run XXX -parallel 2 -fuzz "^FuzzRestore$" -fuzztime 30s ./internal/raftnode
+            # E-04 (SR-2026-12-02): the parsers of the texts that another person gives (a join, a node request, a root
+            # request).
+            go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 10s ./internal/joindesc
+            go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 10s ./internal/nodejoin
+            go test -run XXX -parallel 2 -fuzz "^FuzzParseRequest$" -fuzztime 10s ./internal/rootsign
             runHook postCheck
           '';
           installPhase = "touch $out";

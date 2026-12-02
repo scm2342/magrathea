@@ -11,6 +11,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestBase45RFC9285(t *testing.T) {
@@ -209,4 +210,38 @@ func TestTokenOutsideSignature(t *testing.T) {
 	if !bytes.Equal(a, b) || bytes.Equal(a, TokenProofKey("mgj_other").Public().Key) {
 		t.Error("proof key")
 	}
+}
+
+// FuzzParse (E-04, SR-2026-12-02): the text of a join comes from a QR code, a file or a link of another person. Parse
+// must not panic or take much memory with any text; a descriptor that it reads gives the same descriptor again
+// through its text.
+func FuzzParse(f *testing.F) {
+	sd := &signv1.SignedDescriptor{Body: &signv1.Signed{Body: []byte("descriptor"), Signatures: []*signv1.Signature{{
+		KeyId: []byte("k"), Signature: []byte("s")}}}, Token: "t"}
+	text, err := EncodeText(sd)
+	if err != nil {
+		f.Fatal(err)
+	}
+	link, err := EncodeLink("join.example.org", sd)
+	if err != nil {
+		f.Fatal(err)
+	}
+	for _, s := range []string{text, link, " " + text + "\n", TextPrefix, TextPrefix + "%%%", "https://x" + linkPath + "!!",
+		"MGN1:AAAA", ""} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		got, err := Parse(s)
+		if err != nil {
+			return
+		}
+		again, err := EncodeText(got)
+		if err != nil {
+			return // a descriptor too large for the text: Parse of a link can read it
+		}
+		back, err := Parse(again)
+		if err != nil || !proto.Equal(back, got) {
+			t.Fatalf("the text of a parsed descriptor: %v, %v", back, err)
+		}
+	})
 }

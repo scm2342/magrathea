@@ -113,7 +113,8 @@
               failed=""
               for t in "internal/fsm FuzzApply" "internal/fsm FuzzApplyEntry" "internal/raftnode FuzzRestore" \
                 "internal/policy FuzzParse" "internal/manifest FuzzAppend" "internal/joindesc FuzzBase45" \
-                "internal/sign FuzzParseRequestHeader" "internal/sign FuzzVerify"; do
+                "internal/sign FuzzParseRequestHeader" "internal/sign FuzzVerify" "internal/joindesc FuzzParse" \
+                "internal/nodejoin FuzzParse" "internal/rootsign FuzzParseRequest"; do
                 set -- $t
                 echo "fuzz-long: $2 ($1) for $d" | tee -a "$log"
                 if ! go test -run XXX -fuzz "^$2\$" -fuzztime "$d" "./$1" 2>&1 | tee -a "$log"; then

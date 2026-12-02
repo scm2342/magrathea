@@ -160,3 +160,31 @@ func TestDetachedAsksAgain(t *testing.T) {
 		t.Error("no error at the end of the input")
 	}
 }
+
+// FuzzParseRequest (E-04, SR-2026-12-02): the owner pastes the request text into the tool of the offline root.
+// ParseRequest must not panic with any text, and a request that it accepts has 1 to 16 items with a purpose.
+func FuzzParseRequest(f *testing.F) {
+	pub, _, _ := ed25519.GenerateKey(nil)
+	req, err := NewRequest(pub, sign.Message(sign.PurposeBreakGlass, []byte("x")))
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(req)
+	f.Add(requestPrefix)
+	f.Add(requestPrefix + "AAAA")
+	f.Fuzz(func(t *testing.T, s string) {
+		r, err := ParseRequest(s)
+		if err != nil {
+			return
+		}
+		if len(r.GetItems()) == 0 || len(r.GetItems()) > 16 {
+			t.Fatalf("accepted with %d items", len(r.GetItems()))
+		}
+		for _, it := range r.GetItems() {
+			if it.GetPurpose() == "" {
+				t.Fatal("accepted an item without a purpose")
+			}
+		}
+		_ = Describe(r) // the tool shows each accepted request
+	})
+}
