@@ -35,6 +35,8 @@ const staleVoterFile = "stale-voter"
 const (
 	guardTimeout = 10 * time.Second
 	guardEvery   = 5 * time.Minute
+	// divergedGuardEvery is the shortest interval of the guard after the refusals of a log (raftnode.ErrDiverged).
+	divergedGuardEvery = 30 * time.Second
 )
 
 // ErrStaleVoter: a newer manifest of the network makes this node a non-voter or removes it (ADR-0063). The node must

@@ -658,13 +658,17 @@ enrollment; the owner runs `fuzz-long` and `vm-test chaos` before the tags (plan
 
 Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); release 0.32 (`main`) gets all of them.
 
-- [ ] S-45 (high, P-A; A-01): the divergence check of `fb4f801` halts the node and writes the marker of an old voter
+- [x] S-45 (high, P-A; A-01): the divergence check of `fb4f801` halts the node and writes the marker of an old voter
   on each deletion of applied entries. Raft does not check that the sender of `AppendEntries` is the leader of the
   configuration: one compromised voter (A6) stops each honest node with one request, and the advice `server rejoin`
   removes its state. Fix: refuse the deletion without a halt (the node keeps its applied state and Raft goes on); the
   refusal starts the guard at once; only a newer manifest of the root that demotes the node writes the marker. Tests:
   a voter that sends a conflict does not stop the others; the old cluster of TestOldClusterAfterRecovery still stops
   when the guard confirms it.
+  Done (0.31, 0.32): `divergeGuard` refuses the deletion and reports it (`Node.Diverged`), without a halt; the guard
+  of servernode runs at once (at most each 30 seconds) and stops the node only with a newer manifest of the root.
+  Tests: TestDivergeGuard (no halt), TestOldClusterAfterRecovery (refused, the state of the old voter stays), the VM
+  test `cluster` (the old voters stop by the manifest).
 - [ ] S-46 (high, P-A; A-02, plausible): the guard reads the answer of another node without a size limit and without
   the pin of the node (ADR-0063 says "with the pins of its manifest"). A hostile peer or an on-path attacker exhausts
   the memory of each node at its start and each 5 minutes. Fix: the pin of the node from the manifest, and a limit of
@@ -708,8 +712,10 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
 - [ ] S-57 (medium, P-DOC; D-03): the docs of the right to join do not say that the member of `magrathea-users`
   selects the network (its DNS, routes and exit node apply to the host). Fix: the text in `doc/admin/devices.md` and
   `doc/installation.md`; plan 39 A4.
-- [ ] S-58 (low, P-I; A-05, plausible): the divergence check permits a conflict that starts at the first index of the
+- [x] S-58 (low, P-I; A-05, plausible): the divergence check permits a conflict that starts at the first index of the
   log. Fix: compare the term of the entry with the term of the snapshot. Test: a conflict at the first index.
+  Done (0.31, 0.32; with S-45): the guard permits the removal of all entries only after the restore of a snapshot of
+  the leader, and no more the condition "after the first index". Test: TestDivergeGuard.
 - [ ] S-59 (low, P-AUTHN; B-05, plausible): the login link of a node opens without a check of the scheme (Android
   opens it by itself). Fix: only `https` (and `http` to the loopback) in the engine. Test: a `javascript:` and an
   `intent:` link.

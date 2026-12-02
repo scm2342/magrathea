@@ -79,8 +79,10 @@ Linux (plan 40 steps a to c); release 0.32 has the rest of plan 40; Phase 8 star
   started without the recovered cluster elect a leader and apply entries. When the recovered cluster sends them its
   log, Raft can not see the difference when both clusters used the same term at the same index (the log matching
   property), and the old voter skips entries of the leader: its state differs without an error. Thus the recovery
-  increases the Raft term by 2^32, and a node that must delete entries that it applied from the end of its log halts
-  (`raftnode.ErrDiverged`) and stops as an old voter (the marker, 78). The unit does not start while the marker
+  increases the Raft term by 2^32, and a node that must delete entries that it applied from the end of its log
+  refuses it (`raftnode.ErrDiverged`), keeps its state, and runs the guard at once (at most each 30 seconds); only a
+  newer manifest of the root makes it stop as an old voter (the marker, 78; S-45: a compromised voter can send such a
+  log, so the refusal alone does not stop the node). The unit does not start while the marker
   exists (`ConditionPathExists`; the path unit would start it again). Test: `raftnode` TestOldClusterAfterRecovery.
 - The node checks each manifest against its chain to the offline root; it does not trust the node that sends it.
 - The node asks the nodes of its own (old) manifest: the guard works only when at least one of them is in the

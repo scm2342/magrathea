@@ -43,6 +43,7 @@ type adapter struct {
 	changed chan struct{} // closed and replaced after each applied entry
 
 	beforeApply atomic.Pointer[func()] // tests: a slow state machine
+	restored    atomic.Bool            // a snapshot of the leader was restored; Raft removes the old entries next
 	log         hclog.Logger           // may be nil
 
 	checkpointDir string                                 // the copies of the last checkpoints (ADR-0042)
@@ -209,7 +210,13 @@ func (a *adapter) Snapshot() (raft.FSMSnapshot, error) {
 
 // Restore replaces the state with the snapshot of another node (InstallSnapshot), after the checks of ADR-0042.
 // The live *sql.DB stays the same for its other users.
-func (a *adapter) Restore(rc io.ReadCloser) error { return a.restore(rc, true) }
+func (a *adapter) Restore(rc io.ReadCloser) error {
+	err := a.restore(rc, true)
+	if err == nil {
+		a.restored.Store(true) // Raft removes the old entries next (divergeGuard)
+	}
+	return err
+}
 
 // copyTables replaces the content of each table of db with the content of the same table in the file at path.
 func copyTables(ctx context.Context, db *sql.DB, path string) (err error) {
