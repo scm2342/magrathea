@@ -56,8 +56,7 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Next releases.** The patch release 0.30.1 (one fix of the security round SR-2026-12-02b: a compromised server
-  node could confirm its own configuration of a device), and releases 0.31 and 0.32 together (`main` has 0.32).
+- **Next releases.** Releases 0.31 and 0.32 together (`main` has 0.32).
   0.31 is a hardening release ([plan 38](plans/38-hardening-031.md)): the keys of a Linux device are encrypted with
   systemd credentials, sealed with the TPM when there is one (ADR-0062); an old server node that starts after a
   recovery stops before it can make a second cluster (ADR-0063); more replicas of the edge share the requests
@@ -137,7 +136,7 @@ Read these facts before you decide:
   list` warns from release 0.24). Two external AI-made assessments (2026-12-01, not an independent audit) found
   more points; releases 0.23.1 and 0.24 fix the urgent ones, and plan 30 lists the rest. The security rounds of
   2026-12-02 (internal, made by AI reviewers with a fixed standard; not an independent audit) found 5 high points in
-  total; 0.29.1, 0.30.1, 0.31 and 0.32 fix them.
+  total; 0.29.1, 0.31 and 0.32 fix them.
   An attacker with root on a node still has the key of its CA. Report a vulnerability by email, not in a public
   issue: refer to [SECURITY.md](SECURITY.md).
 - **Nebula.** Magrathea embeds Nebula 1.12 with one patch (a firewall reload that removes a rule must also stop

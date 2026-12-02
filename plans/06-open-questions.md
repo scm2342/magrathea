@@ -922,8 +922,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      without an argument; no new command; the flags stay.
 276. ~~A pending access request on Android when the app stops~~ (40, O-7): **Decision (2026-12-02):** it continues when
      the app opens again (the request lives 7 days); no new request.
-277. ~~The patch release of S-47 (SR-2026-12-02b)~~ (30): **Decision by the agent (auto mode, SR-2026-12-02b):**
-     patch release 0.30.1 on the branch `release-0.30` (classification §6: high, in 0.30), with S-47 only.
+277. ~~The patch release of S-47 (SR-2026-12-02b)~~ (30): **Decision (2026-12-02, the owner):** no patch release
+     0.30.1; release 0.31 comes at once and has the fix (the agent first chose 0.30.1 by classification §6).
 278. ~~The fixes of SR-2026-12-02b in release 0.31~~ (30, 38): **Decision by the agent (auto mode, SR-2026-12-02b):**
      each fix whose code is in 0.31 goes into the branch `release-0.31` (S-45 to S-51, S-53 to S-68 where the code is
      in 0.31); 0.31 is not released yet, so it is the next minor release (classification §6: high and medium).
