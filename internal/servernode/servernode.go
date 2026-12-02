@@ -13,8 +13,8 @@
 package servernode
 
 import (
-	"cmp"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ecdh"
 	"crypto/tls"
