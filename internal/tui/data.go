@@ -150,6 +150,10 @@ func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
 	case tabUsers, tabChanges: // the changes show the logins of the authors
 		s.users, err = b.Users(ctx)
 		note("users", err)
+		if t == tabChanges { // release 0.28: the names of the groups in the operations
+			s.groups, err = b.Groups(ctx)
+			note("groups", err)
+		}
 	case tabGroups: // the users: for the key u (plan 26)
 		s.groups, err = b.Groups(ctx)
 		note("groups", err)

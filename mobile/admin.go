@@ -252,7 +252,7 @@ func (c *Core) ReviewDecision(id string, approve bool) (string, error) {
 			title = "Reject change set " + id
 		}
 		r = reviewJSON{Title: title, Risk: admin.RiskName(d.GetEffects()), Lines: admin.ReviewLines(d.GetEffects())[1:],
-			Note: fmt.Sprintf("%d operations: %s", len(d.CS.GetOperations()), strings.Join(opTexts(d.CS.GetOperations()), "; "))}
+			Note: fmt.Sprintf("%d operations: %s", len(d.CS.GetOperations()), strings.Join(opTexts(d.CS.GetOperations(), cl.Names(ctx)), "; "))}
 		// The author rejects the own proposal without a step-up; another rejection of risk medium or higher needs one
 		// (F17).
 		r.StepUp = needsStepUp(d.GetEffects(), who, cl.Now()) && (approve || d.CS.GetAuthorUserId() != who.GetUserId())
@@ -332,11 +332,12 @@ func (c *Core) Proposals() (string, error) {
 			return err
 		}
 		var wait, rest []proposalJSON
+		names := cl.Names(ctx) // release 0.28: the names of the IDs in the operations
 		for _, g := range cs {
 			d := admin.Decode(g)
 			p := proposalJSON{ID: d.CS.GetId(), Author: login[d.CS.GetAuthorUserId()], Origin: d.CS.GetOrigin(),
 				Risk: admin.RiskName(d.GetEffects()), Lines: admin.ReviewLines(d.GetEffects())[1:],
-				Operations: opTexts(d.CS.GetOperations()), Waits: d.WaitsFor(who.GetUserId()),
+				Operations: opTexts(d.CS.GetOperations(), names), Waits: d.WaitsFor(who.GetUserId()),
 				Own: d.CS.GetAuthorUserId() == who.GetUserId()}
 			if p.Author == "" {
 				p.Author = d.CS.GetAuthorUserId()
@@ -357,7 +358,7 @@ func (c *Core) Proposals() (string, error) {
 }
 
 // opTexts is a short text of each operation: its name and its first fields.
-func opTexts(ops []*raftv1.Operation) []string {
+func opTexts(ops []*raftv1.Operation, names ...admin.Names) []string {
 	out := []string{}
 	for _, op := range ops {
 		m := op.ProtoReflect()
@@ -375,7 +376,11 @@ func opTexts(ops []*raftv1.Operation) []string {
 			if !inner.Has(f) || f.Kind().String() == "bytes" || f.Kind().String() == "message" || f.IsList() || f.IsMap() {
 				continue
 			}
-			parts = append(parts, fmt.Sprintf("%s=%v", f.Name(), inner.Get(f).Interface()))
+			v := fmt.Sprint(inner.Get(f).Interface())
+			if len(names) > 0 && names[0][v] != "" { // release 0.28: the name of an ID
+				v = names[0][v] + " (" + v + ")"
+			}
+			parts = append(parts, fmt.Sprintf("%s=%v", f.Name(), v))
 		}
 		if len(parts) > 0 {
 			text += " (" + strings.Join(parts, ", ") + ")"

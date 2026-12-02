@@ -1,0 +1,79 @@
+package admin
+
+// The names in the operations of a change set (release 0.28; a report of the owner, 2026-12-02): the operations have
+// IDs (grp_…, dev_…), and a review of an MCP proposal showed only them. OpText shows "name (ID)" for each ID that
+// the network knows.
+
+import (
+	"context"
+	"regexp"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"google.golang.org/protobuf/encoding/protojson"
+)
+
+// Names are the names of the IDs of a network: users (login), groups, devices and server nodes, profiles, routes, exit
+// nodes and IdPs.
+type Names map[string]string
+
+// idRE is an ID in the JSON text of an operation (internal/ids: a prefix, "_", a ULID).
+var idRE = regexp.MustCompile(`"((?:usr|grp|dev|nod|prf|rte|exn|idp|tok|dns)_[0-9A-Z]{20,32})"`)
+
+// OpText is the operation as JSON, with "name (ID)" for each known ID.
+func OpText(op *raftv1.Operation, names Names) string {
+	b, err := protojson.Marshal(op)
+	if err != nil {
+		return err.Error()
+	}
+	return names.replace(string(b))
+}
+
+// OpTextIndent is OpText with indentation (the CLI).
+func OpTextIndent(op *raftv1.Operation, names Names) string {
+	return names.replace(protojson.Format(op))
+}
+
+func (n Names) replace(text string) string {
+	if len(n) == 0 {
+		return text
+	}
+	return idRE.ReplaceAllStringFunc(text, func(m string) string {
+		id := m[1 : len(m)-1]
+		if name, ok := n[id]; ok && name != "" {
+			return `"` + name + " (" + id + `)"`
+		}
+		return m
+	})
+}
+
+// Names reads the names of the network for OpText. A list that the roles of the user can not read is left out (the
+// IDs stay).
+func (c *Client) Names(ctx context.Context) Names {
+	n := Names{}
+	if us, err := c.Users(ctx); err == nil {
+		for _, u := range us {
+			n[u.GetId()] = u.GetLogin()
+		}
+	}
+	if gs, err := c.Groups(ctx); err == nil {
+		for _, g := range gs {
+			n[g.GetId()] = g.GetName()
+		}
+	}
+	if hs, err := c.Hosts(ctx); err == nil {
+		for _, h := range hs {
+			n[h.GetId()] = h.GetName()
+		}
+	}
+	if ps, err := c.Profiles(ctx); err == nil {
+		for _, p := range ps {
+			n[p.GetId()] = p.GetName()
+		}
+	}
+	if rs, err := c.Routes(ctx); err == nil {
+		for _, r := range rs {
+			n[r.GetId()] = r.GetName()
+		}
+	}
+	return n
+}

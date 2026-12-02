@@ -10,7 +10,6 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/textsafe"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // The review of a change (plans/19, plans/20) in sections: the risk class with what the approval needs, the effects,
@@ -107,21 +106,18 @@ func changeMeta(d *admin.Decoded, login func(string) string, now time.Time) []st
 }
 
 // operationLines is the section OPERATIONS: each operation as JSON, wrapped (nothing is cut).
-func operationLines(d *admin.Decoded, w int) []string {
+func operationLines(d *admin.Decoded, w int, names admin.Names) []string {
 	out := []string{section("OPERATIONS", fmt.Sprint(len(d.CS.GetOperations())))}
 	for _, op := range d.CS.GetOperations() {
-		out = append(out, opLines(op, w)...)
+		out = append(out, opLines(op, w, names)...)
 	}
 	return out
 }
 
-func opLines(op *raftv1.Operation, w int) []string {
-	b, err := protojson.Marshal(op)
-	if err != nil {
-		return []string{"  " + err.Error()}
-	}
+// opLines is the operation as JSON with "name (ID)" for the known IDs (release 0.28), wrapped.
+func opLines(op *raftv1.Operation, w int, names admin.Names) []string {
 	var out []string
-	for i, p := range wrap(textsafe.Clean(string(b)), w-4) {
+	for i, p := range wrap(textsafe.Clean(admin.OpText(op, names)), w-4) {
 		if i > 0 {
 			p = "  " + p
 		}
@@ -174,7 +170,7 @@ func (m *model) reviewParts() (content, bottom []string) {
 	content = append(content, effectSections(r.effects, w)...)
 	if r.cs != nil {
 		content = append(content, "")
-		content = append(content, operationLines(r.cs, w)...)
+		content = append(content, operationLines(r.cs, w, m.names())...)
 		content = append(content, "")
 		content = append(content, approvalLines(r.cs, m.loginOf)...)
 	}
@@ -241,4 +237,19 @@ func (m *model) reviewMaxScroll() int {
 	content, bottom := m.reviewParts()
 	avail := max(m.bodyHeight()-len(bottom)-1, 1)
 	return max(len(content)-avail, 0)
+}
+
+// names are the names of the IDs in the data of the TUI (users, groups, devices and server nodes) for the operations.
+func (m *model) names() admin.Names {
+	n := admin.Names{}
+	for _, u := range m.data.users {
+		n[u.GetId()] = u.GetLogin()
+	}
+	for _, g := range m.data.groups {
+		n[g.GetId()] = g.GetName()
+	}
+	for _, d := range m.data.devices {
+		n[d.GetId()] = d.GetName()
+	}
+	return n
 }

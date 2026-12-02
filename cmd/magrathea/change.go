@@ -20,7 +20,6 @@ import (
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/rootkey"
 	"golang.org/x/term"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -230,15 +229,16 @@ func changeShow(st *clientCtx, verb string, failTo func(io.Writer, error) int, u
 			if err != nil {
 				return fail(err)
 			}
+			names := c.Names(ctx) // release 0.28: "name (ID)" in the operations
 			fmt.Fprintf(stdout, "Revision %d by %s at %s, change set %s\nhash %x\nprev %x\nOperations:\n", r.GetNumber(),
 				r.GetAuthorLogin(), time.UnixMilli(r.GetAppliedMs()).UTC().Format(time.RFC3339), r.GetChangeSetId(), r.GetHash(), r.GetPrevHash())
 			for _, op := range r.GetOperations() {
-				fmt.Fprintf(stdout, "  %s\n", protojson.Format(op))
+				fmt.Fprintf(stdout, "  %s\n", admin.OpTextIndent(op, names))
 			}
 			if r.GetReversible() {
 				fmt.Fprintln(stdout, "Undo (magrathea change rollback):")
 				for _, op := range r.GetUndo() {
-					fmt.Fprintf(stdout, "  %s\n", protojson.Format(op))
+					fmt.Fprintf(stdout, "  %s\n", admin.OpTextIndent(op, names))
 				}
 			} else {
 				fmt.Fprintln(stdout, "Not reversible.")
@@ -266,8 +266,9 @@ func showChangeSet(ctx context.Context, c *admin.Client, id string, stdout io.Wr
 		fmt.Fprintf(stdout, "Origin: %q (set by the client, not verified)\n", o)
 	}
 	fmt.Fprintln(stdout, "Operations:")
+	names := c.Names(ctx) // release 0.28: "name (ID)" in the operations
 	for _, op := range cs.GetOperations() {
-		fmt.Fprintf(stdout, "  %s\n", protojson.Format(op))
+		fmt.Fprintf(stdout, "  %s\n", admin.OpTextIndent(op, names))
 	}
 	if g.GetEffects().GetRiskClass() != apiv1.RiskClass_RISK_CLASS_UNSPECIFIED {
 		for _, l := range admin.ReviewLines(g.GetEffects()) {

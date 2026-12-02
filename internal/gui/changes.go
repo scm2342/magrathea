@@ -12,7 +12,6 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func (s *Server) changeRoutes(mux *http.ServeMux) {
@@ -59,6 +58,7 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	login := loginOf(l.users)
+	names := s.names(r) // release 0.28: "name (ID)" in the operations
 	v := &changesView{}
 	now := s.o.Now()
 	for _, c := range l.changes {
@@ -71,8 +71,7 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		for _, op := range c.CS.GetOperations() {
-			b, _ := protojson.Marshal(op)
-			row.Ops = append(row.Ops, string(b))
+			row.Ops = append(row.Ops, admin.OpText(op, names))
 		}
 		for _, ap := range c.Approvals {
 			row.Approvals = append(row.Approvals, fmt.Sprintf("%s %s at %s", login(ap.GetUserId()),
@@ -107,8 +106,7 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 		row := changeRow{ID: c.CS.GetId(), Risk: admin.RiskName(c.GetEffects()), Author: login(c.CS.GetAuthorUserId()),
 			Origin: c.CS.GetOrigin(), Operations: len(c.CS.GetOperations())}
 		for _, op := range c.CS.GetOperations() {
-			b, _ := protojson.Marshal(op)
-			row.Ops = append(row.Ops, string(b))
+			row.Ops = append(row.Ops, admin.OpText(op, names))
 		}
 		v.Conflicts = append(v.Conflicts, row)
 	}
@@ -117,12 +115,10 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 		row := revisionRow{Number: rv.GetNumber(), Author: rv.GetAuthorLogin(), Change: rv.GetChangeSetId(),
 			Applied: time.UnixMilli(rv.GetAppliedMs()).Local().Format(time.DateTime), Reversible: rv.GetReversible() && rv.GetNumber() > 0}
 		for _, op := range rv.GetOperations() {
-			b, _ := protojson.Marshal(op)
-			row.Ops = append(row.Ops, string(b))
+			row.Ops = append(row.Ops, admin.OpText(op, names))
 		}
 		for _, op := range rv.GetUndo() {
-			b, _ := protojson.Marshal(op)
-			row.Undo = append(row.Undo, string(b))
+			row.Undo = append(row.Undo, admin.OpText(op, names))
 		}
 		v.Revisions = append(v.Revisions, row)
 	}
@@ -404,4 +400,39 @@ func (s *Server) rolloutContinue(w http.ResponseWriter, r *http.Request) {
 	}
 	s.change(w, r, back, fmt.Sprintf("Continue the rollout of revision %d to all hosts", ro.GetRevision()),
 		"The canaries stopped it: "+ro.GetReason(), admin.Op(&raftv1.ContinueRollout{StartIndex: ro.GetStartIndex()}))
+}
+
+// names are the names of the IDs of the network for the operations (admin.OpText); a list that the session can not
+// read is left out.
+func (s *Server) names(r *http.Request) admin.Names {
+	n := admin.Names{}
+	_ = s.do(r, func(ctx context.Context) error {
+		if us, err := s.b.Users(ctx); err == nil {
+			for _, u := range us {
+				n[u.GetId()] = u.GetLogin()
+			}
+		}
+		if gs, err := s.b.Groups(ctx); err == nil {
+			for _, g := range gs {
+				n[g.GetId()] = g.GetName()
+			}
+		}
+		if hs, err := s.b.Hosts(ctx); err == nil {
+			for _, h := range hs {
+				n[h.GetId()] = h.GetName()
+			}
+		}
+		if ps, err := s.b.Profiles(ctx); err == nil {
+			for _, p := range ps {
+				n[p.GetId()] = p.GetName()
+			}
+		}
+		if rs, err := s.b.Routes(ctx); err == nil {
+			for _, rt := range rs {
+				n[rt.GetId()] = rt.GetName()
+			}
+		}
+		return nil
+	})
+	return n
 }
