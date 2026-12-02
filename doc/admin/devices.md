@@ -97,8 +97,10 @@ loads both and encrypts the keys (`keys/signing.key.enc`, `keys/nebula.key.enc`)
 of its own key and decrypts it in memory. A device of an earlier release encrypts its plain keys at the first start
 of the new agent, and removes the plain files after a test decryption.
 
-- `magrathea admin device list` shows `keys: host key` (no TPM) or `keys: plain files` for a device with a weaker
-  protection; the TUI and the web GUI show it in the details of the device. It is information, not a condition.
+- `magrathea admin device list` shows `keys: host key` (no TPM), `keys: plain files`, or `keys: not reported` (an agent
+  before release 0.31) for a device with a weaker or an unknown protection; nothing for the TPM and for a phone (the
+  Android Keystore). The TUI and the web GUI show it in the details of the device. The device reports the value
+  itself: it is information, not a condition.
 - With the TPM, a copy of the disk to other hardware, or a reset of the TPM, can not open the keys: the device must
   join again. With the host key only, a copy of the whole disk opens them.
 - A downgrade to a release before 0.31 can not read the encrypted keys: the device must join again.

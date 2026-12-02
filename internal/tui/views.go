@@ -518,7 +518,7 @@ func (m *model) devicePreview(d *apiv1.Device) func() []string {
 		if v := d.GetAgentVersion(); v != "" {
 			out = append(out, field("Agent", v))
 		}
-		if k := d.GetKeyProtection(); k != "" { // ADR-0062
+		if k := d.GetKeyProtection(); k != "" || d.GetAgentVersion() != "" { // ADR-0062, S-66
 			out = append(out, field("Keys", keyProtectionText(k)))
 		}
 		seen := admin.PresenceText(d, now)
@@ -783,6 +783,10 @@ func keyProtectionText(k string) string {
 		return "encrypted with the host key of systemd (no TPM)"
 	case "none":
 		return "plain files"
+	case "keystore":
+		return "in the Android Keystore"
+	case "":
+		return "not reported (an agent before release 0.31)"
 	}
 	return k
 }
