@@ -624,7 +624,7 @@ func (m *model) changeDetails(d *admin.Decoded) func() []string {
 		out = append(out, stDim.Render(strings.Repeat("─", max(m.w-2, 10))))
 		out = append(out, effectSections(d.GetEffects(), m.w-4)...)
 		out = append(out, "")
-		out = append(out, operationLines(d, m.w-4)...)
+		out = append(out, operationLines(d, m.w-4, m.names())...)
 		out = append(out, "")
 		return append(out, approvalLines(d, m.loginOf)...)
 	}
