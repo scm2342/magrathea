@@ -1,8 +1,10 @@
 # IDEA-0020: Kafka and Redis as the shared queue of the public component
 
-- Status: New
+- Status: Rejected (the owner, 2026-12-02: the replicas of the edge share the requests between them, ADR-0064;
+  no external queue, also not NATS)
 - Date: 2026-11-29
-- Related ADRs: ADR-0024 (the public web presence is optional, and no external service is necessary: the queue
+- Related ADRs: ADR-0064 (rejects this idea),
+  ADR-0024 (the public web presence is optional, and no external service is necessary: the queue
   must stay an option), ADR-0004 (one Go module, one binary, no cgo: more difficult, each queue client is a
   dependency of the one binary, and the Go `plugin` package is not usable), ADR-0010 (the OCI image: a variant or
   a second image for a queue adapter), ADR-0027 (the queue sees the requests: a new trusted party)

@@ -397,7 +397,8 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 ## Release 0.31 – Hardening (before Phase 8)
 - Plan 38, questions 262 to 266, ADR-0062 and ADR-0063: S-35 and the code part of S-37 (plan 30); the device keys in
   a systemd credential sealed with the TPM (IDEA-0026); the guard against old voters after a recovery (IDEA-0011);
-  the edge chart with cert-manager and the VM test `edge-k3s` (IDEA-0005); the build hygiene, the threat model (plan
+  the edge chart with cert-manager and the VM test `edge-k3s` (IDEA-0005); more replicas of the edge without an
+  external queue (ADR-0064, question 267; the default stays one); the build hygiene, the threat model (plan
   39), the fuzz targets of the join texts and the tests of the Kotlin code (the info items of SR-2026-12-02); a
   security round before the release.
 

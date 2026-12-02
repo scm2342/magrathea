@@ -57,7 +57,7 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0051](0051-relays-on-selected-server-nodes.md) | Relays on the server nodes that the admin selects | Accepted |
 | [ADR-0052](0052-voter-signed-entitlements-for-the-signer.md) | The signer issues only certificates with an entitlement that the voters signed | Accepted |
 | [ADR-0053](0053-liveness-of-oidc-users.md) | The liveness of OIDC users: an IdP proof for each user, and a soft lapse | Accepted |
-| [ADR-0054](0054-the-edge-with-least-access.md) | The edge: an optional public component with least access and a pull relay | Accepted |
+| [ADR-0054](0054-the-edge-with-least-access.md) | The edge: an optional public component with least access and a pull relay | Accepted; in part superseded by ADR-0064 |
 | [ADR-0055](0055-identity-rules-with-cel.md) | Identity rules with CEL: attributes become groups at the issue of a certificate | Accepted |
 | [ADR-0056](0056-live-paths-of-the-devices.md) | The live paths between the devices: reports off by default | Accepted |
 | [ADR-0057](0057-the-signer-without-a-legacy-mode.md) | The signer without a legacy mode, its own clock, the lifetimes of the voters, and the roles of a new OIDC device | Accepted |
@@ -67,3 +67,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0061](0061-the-desktop-app-a-tray-in-pure-go.md) | The desktop app: a tray in pure Go, the local web GUI as its window | Accepted |
 | [ADR-0062](0062-device-keys-in-a-systemd-credential.md) | The keys of a Linux device in a systemd credential sealed with the TPM | Proposed |
 | [ADR-0063](0063-guard-against-old-voters-after-a-recovery.md) | A guard against old voters after a recovery | Proposed |
+| [ADR-0064](0064-edge-replicas-share-requests-between-them.md) | More replicas of the edge share the requests between them, without an external queue | Accepted |

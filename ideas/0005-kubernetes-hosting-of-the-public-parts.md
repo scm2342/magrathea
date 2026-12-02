@@ -7,7 +7,8 @@
   the landing page is static, and the admin can put it on a different web server), ADR-0027 (adds rules: the
   page must not load scripts from other hosts, and the operator of the page can read tokens), ADR-0006 (makes
   server nodes in Kubernetes more difficult: the CA key must not leave its node)
-- Also related: ADR-0054 (the edge: its Helm chart realizes a part of this idea; an operator for many
+- Also related: ADR-0064 (more replicas of the edge, without an external queue),
+  ADR-0054 (the edge: its Helm chart realizes a part of this idea; an operator for many
   organizations stays here)
 
 ## Idea

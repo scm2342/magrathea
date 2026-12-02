@@ -1,6 +1,7 @@
 # ADR-0054: The edge: an optional public component with least access and a pull relay
 
-- Status: Accepted
+- Status: Accepted; the part "more replicas with NATS later" is superseded by ADR-0064 (the replicas share the
+  requests between them, without an external queue)
 - Date: 2026-11-29
 
 ## Context
@@ -45,5 +46,5 @@ decided its form.
   operator for many organizations stays the idea.
 - IDEA-0018 (MCP and the catalogs on the public web presence): a public way to MCP; not part of Phase 7.
 - IDEA-0019 (the invitation through the installation from an app store).
-- IDEA-0020 (Kafka and Redis as the queue of more replicas; NATS is planned).
+- IDEA-0020 (Kafka and Redis as the queue of more replicas; NATS was planned): rejected by ADR-0064.
 - IDEA-0022 (Android App Links, "Continue in app" and passkeys through the edge; out of Phase 7, question 218).

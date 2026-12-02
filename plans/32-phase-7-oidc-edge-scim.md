@@ -771,11 +771,12 @@ High availability (question 185): a request must reach a replica that a node pol
 restart, an outage stops only new logins through the edge and delays SCIM (the IdP retries). This is acceptable for
 the first release. The edge keeps the waiting requests behind one internal interface.
 
-More replicas, a later release: the replicas share the requests through NATS. Its request and reply with a timeout is
-the model that the relay needs, and its Go client is small. The Helm chart can deploy NATS, or use a NATS that
-exists. NATS then sees each request (with the SCIM bearer tokens and the personal data): it is a trusted party as a
-proxy that ends TLS, it needs TLS and authentication, and it runs without persistence. Kafka and Redis as the queue
-are not planned: IDEA-0020.
+More replicas (**changed by ADR-0064, release 0.31:** the replicas share the requests between them, without an external
+queue; plan 38 §2.6; the rest of this paragraph is the earlier plan): the replicas share the requests through NATS. Its
+request and reply with a timeout is the model that the relay needs, and its Go client is small. The Helm chart can
+deploy NATS, or use a NATS that exists. NATS then sees each request (with the SCIM bearer tokens and the personal data):
+it is a trusted party as a proxy that ends TLS, it needs TLS and authentication, and it runs without persistence. Kafka
+and Redis as the queue are not planned: IDEA-0020.
 
 ADR-0024: we do not operate a central service. The edge is software that each organization runs (or a provider, with
 one instance for each organization). A hosted edge by the Magrathea project is not part of Phase 7.
@@ -804,7 +805,7 @@ one instance for each organization). A hosted edge by the Magrathea project is n
 | 0.22 | The edge: `magrathea edge`, the pull relay, the networks and the domains of one organization, `.well-known` with the signed chain, the discovery by domain, request access, the HTTPS redirect URI, back-channel logout, the Helm chart, the NixOS module. |
 | 0.23 | SCIM 2.0 through the edge (with the mass brake); the Helm parts of §8. The Android parts (App Links, "Continue in app", the invitation link without a token, passkeys) are IDEA-0022 (question 218). |
 | 0.24 | Not planned (questions 219 to 221): push is in IDEA-0022, the web GUI on the server nodes is IDEA-0023, MCP through Streamable HTTP is IDEA-0024. Phase 7 ends with release 0.23. |
-| later | More than one replica of the edge, with NATS as the shared queue (§8.1). Not necessary for the exit of Phase 7. |
+| 0.31 | More than one replica of the edge; the replicas share the requests between them (ADR-0064, plan 38; earlier: NATS, §8.1). Not necessary for the exit of Phase 7. |
 
 Each new function gets a feature gate (plan 23), because 0.15 and later run in a network that is in use.
 

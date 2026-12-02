@@ -8,7 +8,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0002](0002-shared-policy-compiler-in-wasm.md) | Shared policy compiler in WASM | Parked | ADR-0004, ADR-0025, ADR-0055 |
 | [IDEA-0003](0003-group-check-for-lighthouse-queries-upstream.md) | Group check for lighthouse queries (upstream Nebula) | Parked | ADR-0027 |
 | [IDEA-0004](0004-constrained-node-cas.md) | Constrained node CAs | Parked | ADR-0006, ADR-0027, ADR-0037 |
-| [IDEA-0005](0005-kubernetes-hosting-of-the-public-parts.md) | Kubernetes hosting of the public parts | New (the edge chart: plan 38) | ADR-0006, ADR-0019, ADR-0024, ADR-0027, ADR-0054 |
+| [IDEA-0005](0005-kubernetes-hosting-of-the-public-parts.md) | Kubernetes hosting of the public parts | New (the edge chart: plan 38) | ADR-0006, ADR-0019, ADR-0024, ADR-0027, ADR-0054, ADR-0064 |
 | [IDEA-0006](0006-kubernetes-network-integration.md) | Kubernetes network integration (CNI, Cilium, Multus) | New | ADR-0009, ADR-0014, ADR-0016, ADR-0027, ADR-0032 |
 | [IDEA-0007](0007-measured-boot-and-remote-attestation.md) | Measured boot and remote attestation | New | ADR-0002, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0013, ADR-0014, ADR-0024, ADR-0027, ADR-0032, ADR-0062 |
 | [IDEA-0008](0008-network-topology-view.md) | Network topology view in the TUI and the GUI | Promoted to plan 34 | ADR-0014, ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0025 |
@@ -23,7 +23,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0017](0017-tray-icon.md) | A desktop client app with a tray icon | Promoted to plan 37 / ADR-0061 | ADR-0014, ADR-0041, ADR-0026, ADR-0004, ADR-0011, ADR-0061 |
 | [IDEA-0018](0018-mcp-and-catalogs-on-the-public-web-presence.md) | MCP and the AI and API catalogs on the public web presence | New | ADR-0014, ADR-0020, ADR-0024, ADR-0026, ADR-0027, ADR-0053, ADR-0054 |
 | [IDEA-0019](0019-invitation-through-the-app-store-installation.md) | Keep the invitation through the installation from an app store | New | ADR-0011, ADR-0019, ADR-0024, ADR-0027, ADR-0039, ADR-0054 |
-| [IDEA-0020](0020-kafka-and-redis-as-the-queue-of-the-public-component.md) | Kafka and Redis as the shared queue of the public component | New | ADR-0004, ADR-0010, ADR-0024, ADR-0027, ADR-0054 |
+| [IDEA-0020](0020-kafka-and-redis-as-the-queue-of-the-public-component.md) | Kafka and Redis as the shared queue of the public component | Rejected (ADR-0064) | ADR-0064, ADR-0004, ADR-0010, ADR-0024, ADR-0027, ADR-0054 |
 | [IDEA-0021](0021-voter-signed-oidc-user-entitlements.md) | Voter-signed entitlements of OIDC users for the enrollment without quorum | New | ADR-0014, ADR-0052, ADR-0053, ADR-0055 |
 | [IDEA-0022](0022-android-app-links-continue-in-app-and-passkeys.md) | Android App Links, "Continue in app", the invitation link without a token, passkeys and push | Parked | ADR-0024, ADR-0026, ADR-0054 |
 | [IDEA-0023](0023-web-gui-on-the-server-nodes.md) | The web GUI on the server nodes | Parked | ADR-0024, ADR-0026, ADR-0054 |

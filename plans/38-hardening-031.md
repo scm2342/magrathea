@@ -3,7 +3,8 @@
 The owner decided the scope of this plan on 2026-12-02 (questions 262 to 266). Release 0.31 is a hardening release:
 the backlog of the security round SR-2026-12-02 (plan 30), the info items of that round, and three ideas: IDEA-0026
 (the device keys in a systemd credential, ADR-0062), IDEA-0011 (a guard against old voters after a recovery,
-ADR-0063) and IDEA-0005 (the rest of the Kubernetes hosting of the edge). IDEA-0010 (`run-cluster`) is not in the
+ADR-0063) and IDEA-0005 (the rest of the Kubernetes hosting of the edge), and more replicas of the edge (ADR-0064,
+question 267). IDEA-0010 (`run-cluster`) is not in the
 release (the owner, 2026-12-02). Phase 8 starts after this release.
 
 ## 1. Goals
@@ -98,6 +99,34 @@ release (the owner, 2026-12-02). Phase 8 starts after this release.
   screens) in the Nix build of the APK (`testReleaseUnitTest`). If the offline Gradle build can not run them, the plan
   records the reason, and the tests run with a small JVM harness.
 
+### 2.6 More replicas of the edge (ADR-0064, question 267)
+
+- **The default stays one replica.** With one replica, nothing changes: no peers, no headless Service, no shared key,
+  and the NetworkPolicy is as today. The chart makes these parts only when `replicas` is 2 or more.
+- **The peers.** `magrathea edge -peers <name>` (a DNS name with the addresses of all replicas, or a list) and
+  `-peer-listen` (the peer port, default 8444); in the configuration file: `peers`. A replica refreshes the addresses
+  every 10 seconds and ignores its own address.
+- **The replica of the request.** The request ID has the ID of the replica where the client waits (a random ID at
+  the start). The request, its lease and its time limit stay in that replica.
+- **The flow.** When a replica gets a request and no poll of a node waits in it, it sends a notice (the request ID,
+  the network) to its peers. A peer with a waiting poll for that network asks the replica of the request for a lease;
+  the first peer gets it, the others get "taken". The peer gives the request to its node. The node answers to the
+  peer (the answer call as today); the peer sends the answer to the replica of the request, which gives it to the
+  client. A lease that ends without an answer makes the request open again (as today).
+- **Other requests of a replica.** The public bundle (published by a node to one replica) goes to all peers. The
+  quotas and the rate limits stay in each replica (ADR-0064 says the effect).
+- **Security.** TLS between the peers with a certificate from the shared key, and each peer call has the key
+  (constant-time compare). The chart makes the Secret with the key one time and keeps it at an upgrade (`lookup`).
+  The NetworkPolicy permits the peer port only from the pods of the same release. Outside Kubernetes: a key file
+  (`-peer-key`), mode 0600.
+- **The chart.** With 2 or more replicas: the headless Service, the Secret, the peer rule of the NetworkPolicy, a
+  PodDisruptionBudget (`minAvailable: 1`) and a preferred anti-affinity across the nodes.
+- **Tests.** Go tests with two and three edges in one process: a request to replica A while only B has a poll; two
+  peers that want the same lease; a lost peer (the request becomes open again); a wrong key is refused. The VM test
+  `edge-k3s` runs with two replicas, deletes one pod during a login, and the login of a second device works. The
+  existing VM test `edge` (one replica) stays without changes.
+- **Documentation:** `doc/admin/edge.md` (more replicas, the peer settings, the limits in each replica).
+
 ## 3. Order
 
 1. S-35, S-37 (small, in the server and the agent).
@@ -105,7 +134,7 @@ release (the owner, 2026-12-02). Phase 8 starts after this release.
 3. ADR-0063, the guard.
 4. ADR-0062, the device keys (the largest part; a feature gate is not necessary: the state machine does not change;
    the posture field is a new optional field).
-5. The edge chart and the test `edge-k3s`.
+5. The edge chart, more replicas of the edge, and the test `edge-k3s`.
 6. The Kotlin tests.
 7. The threat model (plan 39), at the end, so that it describes the controls of 0.31.
 8. A security round on the release (the skill `security-round`), then the release.

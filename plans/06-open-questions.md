@@ -647,6 +647,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 185. ~~The high availability of the edge in the first release~~ (32, ADR-0054): **Decision (2026-11-29):** one
      replica in Phase 7, with an internal interface for the waiting requests. A later release: more replicas with
      NATS as the shared queue (the chart can deploy it). Kafka and Redis: IDEA-0020.
+     **Changed by question 267** (ADR-0064): no external queue.
 186. ~~The discovery order for a domain~~ (32): **Decision (2026-11-29):** `https://<domain>/.well-known/magrathea`,
      then `https://magrathea.<domain>/.well-known/magrathea`; no discovery through DNS alone.
 187. ~~Request access through `.well-known`: on or off by default~~ (32): **Decision (2026-11-29):** off; the admin
@@ -895,3 +896,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 265. ~~IDEA-0010 (`run-cluster`) in release 0.31~~ (38): **Decision (2026-12-02):** no; the idea stays open.
 266. ~~The default scope of `debug service on`~~ (38, S-37): **Decision by the agent (2026-12-02, a small technical
      default):** the scope `state` without `-scopes`; `-scopes all` for all; an existing consent stays.
+267. ~~More replicas of the edge in release 0.31~~ (38, ADR-0064): **Decision (2026-12-02):** yes; the replicas share
+     the requests between them (a headless Service, TLS and a shared key); no external queue: NATS, Kafka and Redis
+     go (ADR-0054 in part superseded, IDEA-0020 rejected). The default stays one replica, without the headless
+     Service, the shared key and the peer rule of the NetworkPolicy (the owner). It changes question 185.
