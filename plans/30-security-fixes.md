@@ -607,7 +607,8 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
 - [x] S-39 (low, P-OPS; C-06): the idle stop of the web GUI counts requests without the cookie. Fix: only requests
   with a valid cookie or secret.
   Done (0.30): the time of the last use only in `withCookie` and `auth`.
-- [ ] S-40 (low, P-OPS; C-07): the autostart entry of the tray: no quotes, the flags are lost, root, a store path.
+- [x] S-40 (low, P-OPS; C-07): the autostart entry of the tray: no quotes, the flags are lost, root, a store path.
+  Done (0.30): the quotes of the specification, the flags, no root, `magrathea` of the `PATH` when it is the same file.
 - [x] S-41 (low, P-OPS; D-04): `agent.openFirewall` sets `extraCommands` also with the nftables firewall (the
   evaluation fails). Fix: each backend its rules.
   Done (0.30): `extraCommands` only without nftables, `extraInputRules` only with it; the check `module-firewalls`

@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -48,18 +49,24 @@ func trayMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprint(stderr, trayUsage)
 			return 2
 		}
+		if os.Geteuid() == 0 {
+			fmt.Fprintln(stderr, "magrathea tray: run it as your user, not as root")
+			return 2
+		}
 		if *autostart {
-			path, err := installAutostart()
+			var args []string // S-40: the entry keeps the flags of this command line
+			fs.Visit(func(f *flag.Flag) {
+				if f.Name != "install-autostart" {
+					args = append(args, "-"+f.Name+"="+f.Value.String())
+				}
+			})
+			path, err := installAutostart(args)
 			if err != nil {
 				fmt.Fprintf(stderr, "magrathea tray: %v\n", err)
 				return 1
 			}
 			fmt.Fprintf(stdout, "The tray starts with the next desktop session (%s).\n", path)
 			return 0
-		}
-		if os.Geteuid() == 0 {
-			fmt.Fprintln(stderr, "magrathea tray: run it as your user, not as root")
-			return 2
 		}
 		log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 		t := &trayApp{dir: *dir, socket: frontendSocket(*socket), browser: *browser, log: log}
@@ -308,8 +315,8 @@ func (t *trayApp) openLink(link string) error {
 	return openBrowser(link)
 }
 
-// installAutostart writes the autostart entry of the desktop session (XDG autostart).
-func installAutostart() (string, error) {
+// installAutostart writes the autostart entry of the desktop session (XDG autostart) with the flags args.
+func installAutostart(args []string) (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return "", err
@@ -322,7 +329,49 @@ func installAutostart() (string, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", err
 	}
-	entry := "[Desktop Entry]\nType=Application\nName=Magrathea\nComment=The tray of Magrathea\nExec=" + exe +
-		" tray\nIcon=magrathea\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n"
-	return path, os.WriteFile(path, []byte(entry), 0o644)
+	return path, os.WriteFile(path, []byte(autostartEntry(trayCommandPath(exe), args)), 0o644)
+}
+
+// trayCommandPath is the program of the autostart entry: magrathea of the PATH when it is the same program (a Nix
+// profile: the executable is a store path of one version, and the session would start the old tray after an update).
+func trayCommandPath(exe string) string {
+	if p, err := exec.LookPath("magrathea"); err == nil {
+		a, errA := os.Stat(p)
+		b, errB := os.Stat(exe)
+		if errA == nil && errB == nil && os.SameFile(a, b) {
+			return p
+		}
+	}
+	return exe
+}
+
+// autostartEntry is the text of the desktop entry (S-40, SR-2026-12-02: the program and the arguments with the quotes
+// of the Desktop Entry Specification, for a path with a space).
+func autostartEntry(program string, args []string) string {
+	cmd := []string{desktopQuote(program), "tray"}
+	for _, a := range args {
+		cmd = append(cmd, desktopQuote(a))
+	}
+	return "[Desktop Entry]\nType=Application\nName=Magrathea\nComment=The tray of Magrathea\nExec=" +
+		strings.Join(cmd, " ") + "\nIcon=magrathea\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n"
+}
+
+// desktopQuote quotes an argument of Exec= (the Desktop Entry Specification): in double quotes when it has a reserved
+// character, with a backslash before ", `, $ and \; % is %% (a field code otherwise); then the escape of a string
+// value doubles each backslash.
+func desktopQuote(a string) string {
+	a = strings.ReplaceAll(a, "%", "%%")
+	if a != "" && !strings.ContainsAny(a, " \t\n\"'\\><~|&;$*?#()`=") {
+		return a
+	}
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range a {
+		if strings.ContainsRune("\"`$\\", r) {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	b.WriteByte('"')
+	return strings.ReplaceAll(b.String(), "\\", "\\\\")
 }

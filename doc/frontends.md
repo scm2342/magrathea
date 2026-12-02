@@ -211,6 +211,9 @@ magrathea tray                       # in the desktop session of your user (not 
 magrathea tray -install-autostart    # start it with each desktop session (~/.config/autostart)
 ```
 
+`-install-autostart` keeps the other flags of the same command line in the entry, and it uses `magrathea` of the
+`PATH` when that is the same program (a Nix profile: the entry stays valid after an update; release 0.30, S-40).
+
 `magrathea tray` shows the state of this device as an icon in the tray of the desktop (plan 37, ADR-0061):
 
 | Icon | State |
