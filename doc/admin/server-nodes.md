@@ -411,14 +411,15 @@ before the recovery changes anything. Only for a lab: `-root-on-node -root-key <
 Do not start an old node with its old data: it can make a second cluster with another old node. From release 0.31
 (ADR-0063), a voter protects itself against this mistake: before its Raft starts, and each 5 minutes while it runs,
 it asks the other nodes of its manifest for their manifest chain (with the pin of each node in its manifest, at most
-10 seconds and 4 MiB) and checks the chain against the fingerprint. When a newer manifest makes it a non-voter or removes it, the node does not start (or stops) its
-Raft, logs "an old voter", writes the file `stale-voter` with the reason into its data directory, and stops with
+10 seconds and 4 MiB) and checks the chain against the fingerprint. When a newer manifest makes it a non-voter or
+removes it, the node does not start (or stops) its Raft, logs "an old voter", writes the file `stale-voter` with the reason into its data directory, and stops with
 the exit code 78; systemd does not start it again while the file exists. A node that started alone and made an old
 cluster with another old node refuses the log of the recovered cluster when it differs from its own log in entries
 that it applied (the recovery increases the Raft term, so that the node sees the difference): the node keeps its
 state, logs "a node sends a log that differs", and asks the other nodes for their manifest at once (at most each 30
 seconds). It stops in the same way when a newer manifest demotes it. A log that differs alone does not stop a node:
-a compromised node could send one. Run `magrathea server rejoin` on it (rejoin removes the file).
+a compromised node could send one. Run `magrathea server rejoin` on it (rejoin removes the file). `magrathea server
+recover` also removes the file: the recovered node is the new cluster.
 The limits:
 
 - The guard needs an offline root: without it, the recovery does not change the manifest.

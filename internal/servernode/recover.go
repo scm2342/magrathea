@@ -158,6 +158,10 @@ func Recover(ctx context.Context, dir string, root sign.Signer) error {
 	if err := raftnode.Recover(raftnode.Config{NodeID: cfg.NodeID, DataDir: dir, FSM: f, DB: db, LogOutput: io.Discard}); err != nil {
 		return err
 	}
+	// S-48: the recovered node is the new cluster; a marker of an old voter (ADR-0063) does not apply any more.
+	if err := os.Remove(filepath.Join(dir, staleVoterFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	if root == nil {
 		return nil
 	}
