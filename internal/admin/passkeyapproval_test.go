@@ -3,9 +3,11 @@ package admin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 )
 
@@ -56,5 +58,37 @@ func TestPasskeyInApproval(t *testing.T) {
 	}
 	if _, err := q.Submit(ctx, key.assertion(t, q.Challenge())); err != nil {
 		t.Fatalf("a high change with the passkey: %v", err)
+	}
+}
+
+// TestPasskeyPropose (a report of the owner, 2026-12-02): under the policy webauthn-high, Client.Submit (the CLI, no
+// passkey) proposes a high change instead of a refused approval; the author approves it with the passkey (the GUI).
+func TestPasskeyPropose(t *testing.T) {
+	c := owner(t)
+	ctx := context.Background()
+	setupLogin(t, c, "alice")
+	_, bobID := invite(t, c, "bob")
+	key := newSoftKey(t)
+	if err := key.register(t, c, "key"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Submit(ctx, Op(&raftv1.SetStepUpCritical{Policy: "webauthn-high"})); err != nil {
+		t.Fatalf("the policy webauthn-high: %v", err)
+	}
+	_, err := c.Submit(ctx, Op(&raftv1.SetUserState{UserId: bobID, State: "disabled"}))
+	var pe *PasskeyProposedError
+	if !errors.As(err, &pe) || pe.Policy != "webauthn-high" || !strings.Contains(err.Error(), "magrathea gui") {
+		t.Fatalf("a high change without a passkey: %v", err)
+	}
+	d, err := c.PrepareDecision(ctx, pe.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Submit(ctx, key.assertion(t, d.Challenge())); err != nil {
+		t.Fatalf("the approval with the passkey: %v", err)
+	}
+	g, err := c.ChangeSet(ctx, pe.ID)
+	if err != nil || g.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
+		t.Fatalf("the change set: %v %v", g.GetState(), err)
 	}
 }
