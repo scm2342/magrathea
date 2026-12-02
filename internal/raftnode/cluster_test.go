@@ -65,8 +65,22 @@ type clusterNode struct {
 
 func startClusterNode(t *testing.T, p *peers, id string, bootstrap bool) *clusterNode {
 	t.Helper()
+	return startClusterNodeIn(t, p, nil, id, t.TempDir(), bootstrap, !bootstrap)
+}
+
+// refusing is the view of one node: it refuses the Raft connections of the nodes in no (non-voters, ADR-0042).
+type refusing struct {
+	*peers
+	no map[string]bool
+}
+
+func (r refusing) IsVoter(id string) bool { return !r.no[id] }
+
+// startClusterNodeIn starts a node with the data in dir (a restart when dir has a state); refuse (may be nil) are
+// the nodes whose Raft connections it refuses.
+func startClusterNodeIn(t *testing.T, p *peers, refuse map[string]bool, id, dir string, bootstrap, join bool) *clusterNode {
+	t.Helper()
 	ctx := context.Background()
-	dir := t.TempDir()
 	db, err := store.Open(ctx, filepath.Join(dir, "state.db"), store.KindState)
 	if err != nil {
 		t.Fatal(err)
@@ -88,11 +102,11 @@ func startClusterNode(t *testing.T, p *peers, id string, bootstrap bool) *cluste
 	p.pins[id], p.addrs[id] = pin, l.Addr().String()
 	p.mu.Unlock()
 	quietLog := slog.New(slog.NewTextHandler(io.Discard, nil))
-	mux := cluster.Listen(l, tlspin.ServerConfig(cert), p, quietLog)
+	mux := cluster.Listen(l, tlspin.ServerConfig(cert), refusing{p, refuse}, quietLog)
 	d := &cluster.Dialer{Cert: cert, Peers: p}
 	trans := raft.NewNetworkTransportWithConfig(&raft.NetworkTransportConfig{Stream: mux.StreamLayer(d), MaxPool: 3,
 		Timeout: 5 * time.Second, ServerAddressProvider: cluster.IDProvider{}})
-	n, err := Open(ctx, Config{NodeID: id, DataDir: dir, FSM: f, DB: db, Bootstrap: bootstrap, Join: !bootstrap,
+	n, err := Open(ctx, Config{NodeID: id, DataDir: dir, FSM: f, DB: db, Bootstrap: bootstrap, Join: join,
 		LogOutput: io.Discard, Transport: trans, Tune: fast,
 		Forward: func(ctx context.Context, leader string, entry []byte) (fsm.Result, error) {
 			r, err := d.Forward(ctx, leader, entry)

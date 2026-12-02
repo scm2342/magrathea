@@ -75,6 +75,13 @@ Linux (plan 40 steps a to c); release 0.32 has the rest of plan 40; Phase 8 star
   stops with the exit code 78 (`RestartPreventExitStatus`; there is no command `server status`).
 - **Also while the node runs:** each 5 minutes, the node asks again; when a newer manifest demotes it, the node stops
   its Raft, logs the reason, writes the marker, and stops with 78 (question 269).
+- **An old cluster that meets the recovered one** (found by the VM test `cluster` on 2026-12-02): two old voters that
+  started without the recovered cluster elect a leader and apply entries. When the recovered cluster sends them its
+  log, Raft can not see the difference when both clusters used the same term at the same index (the log matching
+  property), and the old voter skips entries of the leader: its state differs without an error. Thus the recovery
+  increases the Raft term by 2^32, and a node that must delete entries that it applied from the end of its log halts
+  (`raftnode.ErrDiverged`) and stops as an old voter (the marker, 78). The unit does not start while the marker
+  exists (`ConditionPathExists`; the path unit would start it again). Test: `raftnode` TestOldClusterAfterRecovery.
 - The node checks each manifest against its chain to the offline root; it does not trust the node that sends it.
 - The node asks the nodes of its own (old) manifest: the guard works only when at least one of them is in the
   recovered cluster (usually the node where the recovery ran). `doc/admin/server-nodes.md` says this.

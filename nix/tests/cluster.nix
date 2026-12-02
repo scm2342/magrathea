@@ -286,8 +286,10 @@ in
 
         with subtest("ADR-0063: two old voters without the recovered cluster; the network opens"):
             # n2 (without its marker) and n3 start with their old data and do not reach n1: two of three old voters
-            # make an old cluster (a leader with quorum). When the network opens, n1 refuses their Raft connections
-            # (non-voters, ADR-0042) and sends them its log: they follow the recovered cluster as non-voters.
+            # make an old cluster (a leader with quorum; its election applies an entry). When the network opens, n1
+            # refuses their Raft connections (non-voters, ADR-0042) and sends them its log. Their logs differ from the
+            # log of n1 in applied entries (the recovery increased the term of n1): each one stops as an old voter
+            # (the marker, exit 78), or the guard stops it first. It does not take the log of n1 on top of its state.
             n2.succeed("rm /var/lib/magrathea-server/stale-voter && systemctl reset-failed magrathea-server")
             for m in (n2, n3):
                 m.succeed(f"iptables -I INPUT -s {ips['n1']} -j DROP && iptables -I OUTPUT -d {ips['n1']} -j DROP")
@@ -299,18 +301,19 @@ in
             show("n3 (the old cluster)", n3.succeed("curl -sf http://127.0.0.1:9464/metrics | grep -E '^magrathea_raft_' || true"))
             for m in (n2, n3):
                 m.succeed("iptables -F INPUT && iptables -F OUTPUT")
-            rev = n1.succeed("curl -sf http://127.0.0.1:9464/metrics | sed -n 's/^magrathea_revision //p'").strip()
             laptop.wait_until_succeeds(as_alice("magrathea admin group create after-old-voters"), timeout=120)
             for m in (n2, n3):
-                m.wait_until_succeeds("journalctl -u magrathea-server --no-pager | grep -q 'entering follower state'", timeout=60)
-                m.succeed("test ! -e /var/lib/magrathea-server/stale-voter")
+                m.wait_until_succeeds("test -f /var/lib/magrathea-server/stale-voter", timeout=120)
+                m.wait_until_succeeds("systemctl show -p ExecMainStatus magrathea-server | grep -q '=78'", timeout=60)
+                show(f"{m.name} marker", m.succeed("cat /var/lib/magrathea-server/stale-voter"))
+            for m in (n2, n3):
+                m.sleep(15)
+                m.fail("systemctl is-active magrathea-server")
+                m.succeed("journalctl -u magrathea-server --no-pager | grep -q 'an old voter'")
             out = node_list()
             assert re.search(r"^n1 +voter", out, re.M) and re.search(r"^n2 +nonvoter", out, re.M) and \
                 re.search(r"^n3 +nonvoter", out, re.M), out
-            new = n1.succeed("curl -sf http://127.0.0.1:9464/metrics | sed -n 's/^magrathea_revision //p'").strip()
-            for m in (n2, n3):
-                m.wait_until_succeeds(f"curl -sf http://127.0.0.1:9464/metrics | grep -q '^magrathea_revision {new}$'", timeout=120)
-            assert new != rev, (rev, new)
+            laptop.wait_until_succeeds(as_alice("magrathea admin group create after-old-voters-stopped"), timeout=120)
     except Exception:
         diagnose()
         raise
