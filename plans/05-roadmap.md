@@ -370,7 +370,8 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - Close a tunnel of this device in the frontends (plan 36 §3a, question 251).
 - Fixes: a direct tunnel with a relay in Nebula stopped the live paths (bug report of 2026-12-02); the operations of
   a change set show the names of the IDs (a report of the owner, 2026-12-02).
-- Done (2026-12-02): all parts.
+- Done (2026-12-02): all parts. The check passed on the branch `release-0.28` at 40b54d4 (the commit of the
+  release on main, 846d1a9, and the fix of the flaky test TestSocket of the signer); the tag v0.28.0 is for 40b54d4.
 
 ## Release 0.29 – The desktop app for Linux (before Phase 8)
 - `magrathea tray`: a tray icon in pure Go (grey, in color, with a warning sign), notifications for the events of the
