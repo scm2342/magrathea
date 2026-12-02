@@ -125,15 +125,20 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 				return nil
 			case "open":
 				o.Open(a.Arg)
+			// S-38 (SR-2026-12-02): a notification has a fixed text; the error of the agent can name peers (the lock
+			// screen), so it goes to the log, and the page "This device" shows the state.
 			case "exit":
 				if err := b.SetExit(ctx, a.Arg); err != nil {
-					_ = ui.Notify(Notification{"exit", "Magrathea: the exit node", err.Error(), "device"})
+					logWarn(o.Log, "tray: the exit node", err)
+					_ = ui.Notify(Notification{"exit", "Magrathea: the exit node", "The exit node did not change. Open " +
+						"Magrathea for the details.", "device"})
 				}
 			case "reconnect":
 				closed, err := b.CloseAll(ctx)
 				text := "The tunnels are built again at the next packet."
 				if err != nil {
-					text = err.Error()
+					logWarn(o.Log, "tray: reconnect", err)
+					text = "Some tunnels were not closed. Open Magrathea for the details."
 				} else if len(closed) == 0 {
 					text = "No tunnel to close (the tunnels to the server nodes stay)."
 				}
@@ -153,5 +158,11 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 				o.Log.Warn("tray: a notification", "error", err)
 			}
 		}
+	}
+}
+
+func logWarn(l *slog.Logger, msg string, err error) {
+	if l != nil {
+		l.Warn(msg, "error", err)
 	}
 }

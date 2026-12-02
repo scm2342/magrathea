@@ -3,6 +3,7 @@ package tray
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ type fakeBackend struct {
 	changed chan struct{}
 	exits   []string
 	closes  int
+	fail    error // the error of SetExit and CloseAll
 }
 
 func (f *fakeBackend) Watch(ctx context.Context, known string, _ time.Duration) (*localv1.GetStatusResponse, string, error) {
@@ -51,13 +53,16 @@ func (f *fakeBackend) SetExit(_ context.Context, sel string) error {
 	f.mu.Lock()
 	f.exits = append(f.exits, sel)
 	f.mu.Unlock()
-	return nil
+	return f.fail
 }
 
 func (f *fakeBackend) CloseAll(context.Context) ([]string, error) {
 	f.mu.Lock()
 	f.closes++
 	f.mu.Unlock()
+	if f.fail != nil {
+		return nil, f.fail
+	}
 	return []string{"nas"}, nil
 }
 
@@ -147,4 +152,39 @@ func TestRun(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// TestRunErrorTexts (S-38, SR-2026-12-02): a notification of a failed action has a fixed text, not the error of the
+// agent (it names peers, for example "close the tunnel to phone.bob"; the lock screen can show a notification).
+func TestRunErrorTexts(t *testing.T) {
+	b := &fakeBackend{st: connected(), watch: true, changed: make(chan struct{}, 1),
+		fail: errors.New("close the tunnel to phone.bob: refused")}
+	ui := &fakeUI{}
+	actions := make(chan Action, 2)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, b, ui, actions, Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) {}})
+	}()
+	actions <- Action{"reconnect", ""}
+	actions <- Action{"exit", "eu-1"}
+	waitFor(t, "two notifications", func() bool {
+		_, ns := ui.last()
+		n := 0
+		for _, x := range ns {
+			if x.Key == "reconnect" || x.Key == "exit" {
+				n++
+			}
+		}
+		return n == 2
+	})
+	_, ns := ui.last()
+	for _, n := range ns {
+		if strings.Contains(n.Body, "phone.bob") {
+			t.Errorf("the notification %q names a peer: %q", n.Key, n.Body)
+		}
+	}
+	cancel()
+	<-done
 }

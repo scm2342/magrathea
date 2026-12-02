@@ -600,8 +600,10 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
 - [ ] S-36 (low, P-A; B-06): Android: a failed start does not close the TUN descriptor. Fix: close it on an error.
 - [ ] S-37 (low, P-AUTHZ; C-04): `debug service on` is permanent and for all scopes; the page does not say it. Fix
   in the round: `doc/admin/debug.md`. The scopes and a time of the consent: the backlog (question 261).
-- [ ] S-38 (low, P-PRIV; C-05): notifications of the tray can show the names of peers (an error of "Reconnect") and
+- [x] S-38 (low, P-PRIV; C-05): notifications of the tray can show the names of peers (an error of "Reconnect") and
   of an exit node. Fix: fixed texts; the details in the log and the web GUI.
+  Done (0.30): fixed texts for a failed exit change and a failed reconnect (the error in the log). The name of an
+  unreachable exit node stays (decision by the agent, auto mode: an exit node is a host of the admin, not a person).
 - [ ] S-39 (low, P-OPS; C-06): the idle stop of the web GUI counts requests without the cookie. Fix: only requests
   with a valid cookie or secret.
 - [ ] S-40 (low, P-OPS; C-07): the autostart entry of the tray: no quotes, the flags are lost, root, a store path.
