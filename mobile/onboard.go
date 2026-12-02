@@ -32,13 +32,13 @@ type resultJSON struct {
 }
 
 type questionJSON struct {
-	ID       uint64           `json:"id"`
-	Step     string           `json:"step"`
-	Text     string           `json:"text"`
-	Choices  []onboard.Choice `json:"choices,omitempty"`
-	Default  string           `json:"default,omitempty"`
-	Detail   []string         `json:"detail,omitempty"`
-	Optional bool             `json:"optional,omitempty"`
+	ID       uint64       `json:"id"`
+	Step     string       `json:"step"`
+	Text     string       `json:"text"`
+	Choices  []choiceJSON `json:"choices,omitempty"`
+	Default  string       `json:"default,omitempty"`
+	Detail   []string     `json:"detail,omitempty"`
+	Optional bool         `json:"optional,omitempty"`
 }
 
 type noticeJSON struct {
@@ -73,6 +73,13 @@ func (c *Core) OnboardStart(input, name string) error {
 	return nil
 }
 
+// choiceJSON is a choice of a question with the keys of JoinScreen.kt (the struct of the engine has no JSON tags:
+// in 0.32 the app got "Value" and "Label" and showed choices without a text).
+type choiceJSON struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
 // OnboardWait returns the state (JSON) after a change after the sequence number after, at most waitMs later.
 func (c *Core) OnboardWait(after, waitMs int64) (string, error) {
 	c.mu.Lock()
@@ -85,8 +92,11 @@ func (c *Core) OnboardWait(after, waitMs int64) (string, error) {
 	out := onboardJSON{Seq: snap.Seq, Done: snap.Done, Error: snap.Err, Result: resultJSON{DeviceID: snap.Result.DeviceID,
 		Name: snap.Result.Name, State: snap.Result.State, VerificationCode: snap.Result.VerificationCode}}
 	if q := snap.Question; q != nil {
-		out.Question = &questionJSON{ID: q.ID, Step: string(q.Step), Text: q.Text, Choices: q.Choices, Default: q.Default,
+		out.Question = &questionJSON{ID: q.ID, Step: string(q.Step), Text: q.Text, Default: q.Default,
 			Detail: q.Detail, Optional: q.Optional}
+		for _, c := range q.Choices {
+			out.Question.Choices = append(out.Question.Choices, choiceJSON{Value: c.Value, Label: c.Label})
+		}
 	}
 	for _, n := range snap.Notices {
 		out.Notices = append(out.Notices, noticeJSON{Seq: n.Seq, Step: string(n.Step), Text: n.Text, URL: n.URL, Code: n.Code})
