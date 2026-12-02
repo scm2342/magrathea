@@ -791,3 +791,7 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
 - [x] E-03 (info, release 0.33, plan 41 §2.6): `update-vulndb` writes the date of the database (`modified` of
   `index/db.json`) into `nix/vulndb.nix`; the check `govulncheck` prints it; `release sign` refuses a pin that is more
   than 30 days older than the tagged commit. Test: the check `release-tool-rules`.
+- [x] E-07 (info, release 0.33, plan 41 §2.6): fuzz targets for the identity rules, `dns.json`, `routing.json` and the
+  Nebula configuration of a server (no panic; a round trip keeps a valid file); the check `fuzz` runs each target
+  (the five that ran only their seeds: 5 s each); `fuzz-long` copies the 50 smallest inputs of each corpus into
+  `testdata/fuzz/<target>/` for the owner to commit. Tests: the check `fuzz`; the copy on a real corpus.

@@ -104,6 +104,8 @@
             help = "run each fuzz target for a long time (default 1h each; fuzz-long 4h): not in check, every few releases (M-03)";
             # Plan 30, M-03 (question 207): check runs only short fuzz runs. A crash input goes into testdata/fuzz of
             # its package: commit it with the fix (it is then a normal test case). The log is in .cache/fuzz/.
+            # E-07 (SR-2026-12-02b): after each target, the 50 smallest inputs of its corpus (the cache of go) go into
+            # testdata/fuzz/<target>/ of its package: commit them, so that go-test runs them as test cases.
             command = ''
               set -o pipefail # the result of go test, not of tee
               d=''${1:-1h}
@@ -114,11 +116,21 @@
               for t in "internal/fsm FuzzApply" "internal/fsm FuzzApplyEntry" "internal/raftnode FuzzRestore" \
                 "internal/policy FuzzParse" "internal/manifest FuzzAppend" "internal/joindesc FuzzBase45" \
                 "internal/sign FuzzParseRequestHeader" "internal/sign FuzzVerify" "internal/joindesc FuzzParse" \
-                "internal/nodejoin FuzzParse" "internal/rootsign FuzzParseRequest"; do
+                "internal/nodejoin FuzzParse" "internal/rootsign FuzzParseRequest" "internal/identity FuzzParse" \
+                "internal/zone FuzzParse" "internal/gateway FuzzParse" "internal/nebulacfg FuzzParse"; do
                 set -- $t
                 echo "fuzz-long: $2 ($1) for $d" | tee -a "$log"
                 if ! go test -run XXX -fuzz "^$2\$" -fuzztime "$d" "./$1" 2>&1 | tee -a "$log"; then
                   failed="$failed $2"
+                fi
+                corpus="$(go env GOCACHE)/fuzz/github.com/scm2342/magrathea/$1/$2"
+                if [ -d "$corpus" ]; then
+                  mkdir -p "$1/testdata/fuzz/$2"
+                  n=0
+                  for f in $(ls -S -r "$corpus" | head -n 50); do
+                    [ -e "$1/testdata/fuzz/$2/$f" ] || { cp "$corpus/$f" "$1/testdata/fuzz/$2/$f"; n=$((n + 1)); }
+                  done
+                  echo "fuzz-long: $2: $n new inputs in $1/testdata/fuzz/$2 (commit them)" | tee -a "$log"
                 fi
               done
               if [ -n "$failed" ]; then

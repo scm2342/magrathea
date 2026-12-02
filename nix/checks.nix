@@ -187,6 +187,16 @@
             go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 10s ./internal/joindesc
             go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 10s ./internal/nodejoin
             go test -run XXX -parallel 2 -fuzz "^FuzzParseRequest$" -fuzztime 10s ./internal/rootsign
+            # E-07 (SR-2026-12-02b): the targets that ran only their seeds, and the parsers of the identity rules and
+            # of the files of the device (dns.json, routing.json, the Nebula configuration of a server).
+            go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/policy
+            go test -run XXX -parallel 2 -fuzz "^FuzzAppend$" -fuzztime 5s ./internal/manifest
+            go test -run XXX -parallel 2 -fuzz "^FuzzBase45$" -fuzztime 5s ./internal/joindesc
+            go test -run XXX -parallel 2 -fuzz "^FuzzParseRequestHeader$" -fuzztime 5s ./internal/sign
+            go test -run XXX -parallel 2 -fuzz "^FuzzVerify$" -fuzztime 5s ./internal/sign
+            for p in identity zone gateway nebulacfg; do
+              go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/$p
+            done
             runHook postCheck
           '';
           installPhase = "touch $out";
