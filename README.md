@@ -56,9 +56,9 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Next release.** Release 0.30 (on `main`): the medium and low fixes of the security round SR-2026-12-02
-  ([plan 30](plans/30-security-fixes.md)).
-- **Release.** The current release is 0.29.1: the fixes of the two high findings of the security round
+- **Next release.** Release 0.31 (on `main`): Phase 8 is the next phase of the roadmap.
+- **Release.** The current release is 0.30.0: the medium and low fixes of the security round SR-2026-12-02
+  ([plan 30](plans/30-security-fixes.md)). Release 0.29.1: the fixes of the two high findings of the security round
   SR-2026-12-02 (an idle device got its certificate through two other calls; the signer took key files of the
   server process into a signer with keys), and two fixes of 2026-12-02 (under the passkey policy the CLI proposes a
   change, and you approve it in the web GUI; the review names the credential nodes). Release 0.29 is the desktop app
