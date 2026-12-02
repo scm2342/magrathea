@@ -247,7 +247,8 @@ func TestCredentialsAndSessions(t *testing.T) {
 	if err := r.Login(ctx, "alice", "another long password", "", codes[1]); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int{"device.enrolled": 1, "credential.set": 2, "login": 3, "login.failed": 6, "step_up": 1, "logout": 1}
+	want := map[string]int{"device.enrolled": 1, "credential.set": 2, "login": 3, "login.failed": 6, "step_up": 1, "logout": 1,
+		"device.confirmed": 1} // release 0.28: the first login of the owner on the device confirms it
 	var got map[string]int
 	for i := 0; i < 100; i++ {
 		events, err := r.AuditEvents(ctx, time.Now().Add(-time.Hour))
