@@ -168,9 +168,22 @@ func (s *notJoinedService) StartOnboard(ctx context.Context, req *connect.Reques
 	}
 	nj.mu.Lock()
 	defer nj.mu.Unlock()
-	if r := nj.run; r != nil {
-		if !r.s.Done() {
+	if r := nj.run; r != nil && !r.s.Done() {
+		// S-50: a session that no frontend watches (a closed tab, a stopped TUI) or that waits for an answer too long
+		// ends at the next start.
+		if !r.s.Abandoned() {
 			return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("a join of this device is in progress"))
+		}
+		nj.a.log.Info("guided onboarding: an abandoned session ends", "same_user", r.uid == uid)
+		r.s.Cancel()
+		select {
+		case <-r.s.Ended():
+		case <-time.After(10 * time.Second):
+			return nil, connect.NewError(connect.CodeAlreadyExists,
+				errors.New("a join of this device is in progress (it ends now; try again)"))
+		}
+		if _, err := os.Stat(nj.a.path("agent.json")); err == nil {
+			return nil, errJoined
 		}
 	}
 	var b [12]byte

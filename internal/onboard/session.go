@@ -47,7 +47,18 @@ type Session struct {
 	result   Result
 	changed  chan struct{} // closed at each change
 	cancel   context.CancelFunc
+	ended    chan struct{} // closed when the engine returned
+	watched  time.Time     // the last Watch (S-50)
+	asked    time.Time     // the time of the open question
+	now      func() time.Time
 }
+
+// Limits of an abandoned session (S-50): no Watch for watchIdle (a frontend watches each 30 s), or an open question
+// for questionIdle.
+const (
+	watchIdle    = 2 * time.Minute
+	questionIdle = 15 * time.Minute
+)
 
 type sessionAnswer struct {
 	id   uint64
@@ -57,8 +68,11 @@ type sessionAnswer struct {
 // Start runs the engine with env and o until it ends; onDone (may be nil) gets the result.
 func Start(env Env, o Options, onDone func(Result, error)) *Session {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Session{answers: make(chan sessionAnswer, 1), changed: make(chan struct{}), cancel: cancel}
+	s := &Session{answers: make(chan sessionAnswer, 1), changed: make(chan struct{}), cancel: cancel,
+		ended: make(chan struct{}), now: time.Now}
+	s.watched = s.now()
 	go func() {
+		defer close(s.ended)
 		r, err := Run(ctx, s, env, o)
 		s.mu.Lock()
 		s.done, s.result, s.question = true, r, nil
@@ -88,6 +102,7 @@ func (s *Session) Ask(ctx context.Context, q Question) (string, error) {
 	s.bump()
 	id := s.seq
 	s.question = &OpenQuestion{ID: id, Question: q}
+	s.asked = s.now()
 	s.mu.Unlock()
 	for {
 		select {
@@ -117,6 +132,7 @@ func (s *Session) Tell(n Notice) {
 // Watch waits (at most wait) for a change after the sequence number after, and returns the state.
 func (s *Session) Watch(ctx context.Context, after uint64, wait time.Duration) Snapshot {
 	s.mu.Lock()
+	s.watched = s.now()
 	if s.seq <= after && !s.done && wait > 0 {
 		ch := s.changed
 		s.mu.Unlock()
@@ -128,6 +144,7 @@ func (s *Session) Watch(ctx context.Context, after uint64, wait time.Duration) S
 		s.mu.Lock()
 	}
 	defer s.mu.Unlock()
+	s.watched = s.now()
 	out := Snapshot{Seq: s.seq, Question: s.question, Done: s.done, Err: s.err, Result: s.result}
 	for _, n := range s.notices {
 		if n.Seq > after {
@@ -155,6 +172,21 @@ func (s *Session) Answer(id uint64, text string) error {
 
 // Cancel stops the session.
 func (s *Session) Cancel() { s.cancel() }
+
+// Ended is closed when the engine of the session returned (after Cancel: when it stopped).
+func (s *Session) Ended() <-chan struct{} { return s.ended }
+
+// Abandoned reports whether no frontend watched the session for watchIdle, or its question is open for
+// questionIdle (S-50: another start can then end it).
+func (s *Session) Abandoned() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.done {
+		return false
+	}
+	now := s.now()
+	return now.Sub(s.watched) > watchIdle || (s.question != nil && now.Sub(s.asked) > questionIdle)
+}
 
 // Done reports whether the session ended.
 func (s *Session) Done() bool {

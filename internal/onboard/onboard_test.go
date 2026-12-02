@@ -294,6 +294,48 @@ func TestSession(t *testing.T) {
 	}
 }
 
+// TestSessionAbandoned (S-50): a session without a Watch for 2 minutes, or with a question open for 15 minutes, is
+// abandoned; a watched session with a recent question is not; Ended is closed after a cancel.
+func TestSessionAbandoned(t *testing.T) {
+	env, _ := fakeEnv(nil, nil)
+	s := Start(env, Options{Name: "pc"}, nil)
+	defer s.Cancel()
+	ctx := context.Background()
+	for i := 0; i < 50 && s.Watch(ctx, 0, 100*time.Millisecond).Question == nil; i++ {
+	}
+	now := time.Now()
+	set := func(d time.Duration) {
+		s.mu.Lock()
+		s.now = func() time.Time { return now.Add(d) }
+		s.mu.Unlock()
+	}
+	if s.Abandoned() {
+		t.Fatal("a new session is abandoned")
+	}
+	set(3 * time.Minute)
+	if !s.Abandoned() {
+		t.Error("no Watch for 3 minutes: not abandoned")
+	}
+	s.Watch(ctx, 0, 0) // at +3 min
+	if s.Abandoned() {
+		t.Error("watched: abandoned")
+	}
+	set(16 * time.Minute)
+	s.Watch(ctx, 0, 0)
+	if !s.Abandoned() {
+		t.Error("a question open for 16 minutes: not abandoned")
+	}
+	s.Cancel()
+	select {
+	case <-s.Ended():
+	case <-time.After(5 * time.Second):
+		t.Fatal("not ended after the cancel")
+	}
+	if s.Abandoned() {
+		t.Error("an ended session is abandoned")
+	}
+}
+
 // TestResume (question 276): an access request of an earlier run continues: the code again, the result, no question;
 // an ended request: a notice, then the normal questions.
 func TestResume(t *testing.T) {
