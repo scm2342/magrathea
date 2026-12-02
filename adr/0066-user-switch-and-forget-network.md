@@ -23,8 +23,10 @@ the local state stays.
   own key (a new operation of the state machine, with the reason "left by the device" in the audit log), then deletes
   its local state and goes into the mode "not joined". When the revocation fails, a second confirmation deletes the
   local state only. Android also asks for the lock of the phone. No step-up of the user: "forget" must work without
-  the network. Not for server nodes.
-- The admin sees "disconnected by the user" and "left by the device".
+  the network. Not for server nodes. On a gateway or an exit node, the confirmation warns that the routes of the other
+  devices stop; the revocation removes the role (question 288).
+- The admin sees "disconnected by the user" and "left by the device". A disconnected device is not idle (ADR-0059):
+  it renews and reports (question 289).
 
 ## Consequences
 

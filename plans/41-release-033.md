@@ -1,6 +1,6 @@
 # 41 – Release 0.33: the switch, "Forget network", webhooks, runbooks and a minimal agent (before Phase 8)
 
-The owner decided the scope of this plan on 2026-12-02 (questions 281 to 284). Release 0.33 has:
+The owner decided the scope and the details of this plan on 2026-12-02 (questions 281 to 289). Release 0.33 has:
 
 - the user switch "connected / disconnected" in the CLI, the TUI, the web GUI and the tray (Android has it), with an
   admin setting that keeps a device always on (ADR-0066);
@@ -11,7 +11,7 @@ The owner decided the scope of this plan on 2026-12-02 (questions 281 to 284). R
 - a minimal build of the agent (IDEA-0029, ADR-0067);
 - the backlog of SR-2026-12-02b: the code part of S-64, and the info items E-03, E-04 and E-07 (plan 30).
 
-The open questions of this plan are 285 to 289 (plan 06). Phase 8 starts after this release.
+Phase 8 starts after this release.
 
 ## 1. Goals
 
@@ -47,7 +47,7 @@ The open questions of this plan are 285 to 289 (plan 06). Phase 8 starts after t
   security control (ADR-0014): root on the device can always stop Nebula. The documentation says so.
 - **The report.** The posture report has the state (`connected`, `disconnected` with the time); the admin sees
   "disconnected by the user" in the device list, the TUI and the web GUI, and the presence counts such a device as
-  "disconnected", not as "offline".
+  "disconnected", not as "offline". A disconnected device is not idle (ADR-0059): it renews and reports (question 289).
 - **Tests.** Unit tests of the agent (the state, the setting `deny`, the restart); a VM test: disconnect from the CLI
   of a member of `magrathea-users`, a reboot, the device stays disconnected, connect; the admin locks `deny`, and the
   agent connects again.
@@ -68,6 +68,8 @@ The open questions of this plan are 285 to 289 (plan 06). Phase 8 starts after t
 - **The guard.** The typed network name; on Linux, the members of `magrathea-users` and root; on Android, also the
   lock of the phone (PIN, pattern or biometric, `BiometricPrompt` with the device credential). Not a step-up of the
   user (question 284): "forget" must also work when the network is not reachable.
+- **A gateway or an exit node (question 288).** "Forget" is permitted; the confirmation warns that the routes of the
+  other devices through this device stop. The revocation removes the role.
 - **Not for server nodes.** A server node uses `magrathea install -uninstall` (it has the checks of the last node).
 - **The self-revocation of a stolen device.** The request needs the key of the device: a thief who has the device
   can revoke it, which is not a risk (the device is lost). The revocation does not need a user session.
@@ -149,4 +151,4 @@ The open questions of this plan are 285 to 289 (plan 06). Phase 8 starts after t
 
 ## 5. Open questions
 
-Questions 285 to 289 (plan 06).
+None (questions 281 to 289 are decided).

@@ -940,17 +940,13 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      `magrathea-users` and root; the setting `connection.user_disconnect` (default `allow`) lets an admin forbid it.
 284. ~~The guard of "Forget network"~~ (41, ADR-0066): **Decision (2026-12-02, the owner):** the user types the network
      name; Android also asks for the lock of the phone; no step-up of the user.
-285. The names in a webhook body (41, ADR-0068): IDs only, or IDs and names (devices, users, groups)?
-     Recommendation: IDs and names: a message in a chat with IDs only is not useful; the setting has the risk class
-     high, and the documentation lists the fields.
-286. The format of a webhook body (41, ADR-0068): one JSON format with a field `text`, or special formats for each
-     chat product (Slack, Teams, Matrix)? Recommendation: one JSON format with `text` (Slack and Mattermost show
-     `text` of an incoming webhook); other products through a small relay of the admin.
-287. The minimal agent (41, ADR-0067): only a minimal client, the name `magrathea-agent`, the tarballs in the release
-     and an option of the NixOS module? Recommendation: yes; no minimal server node now.
-288. "Forget network" on a device that is a gateway or an exit node of the network (41, ADR-0066): permit it, or
-     refuse it until an admin moves the role? Recommendation: permit it with a warning in the confirmation (the
-     routes of the other devices then stop); the state machine removes the role with the revocation.
-289. The switch and the presence (41, ADR-0066): does a disconnected device count as "online" for the idle limit
-     (ADR-0059)? Recommendation: yes for the idle limit (the agent still renews and reports), and the presence shows
-     "disconnected by the user".
+285. ~~The names in a webhook body~~ (41, ADR-0068): **Decision (2026-12-02, the owner):** IDs and names; the
+     documentation lists each field.
+286. ~~The format of a webhook body~~ (41, ADR-0068): **Decision (2026-12-02, the owner):** one JSON format with a
+     field `text`; other chat products through a relay of the admin.
+287. ~~The minimal agent~~ (41, ADR-0067): **Decision (2026-12-02, the owner):** a minimal client only,
+     `magrathea-agent`, with tarballs in the release and an option of the NixOS module; no minimal server node.
+288. ~~"Forget network" on a gateway or an exit node~~ (41, ADR-0066): **Decision (2026-12-02, the owner):** permitted,
+     with a warning in the confirmation; the revocation removes the role.
+289. ~~The switch and the idle limit~~ (41, ADR-0066): **Decision (2026-12-02, the owner):** a disconnected device is
+     not idle (it renews and reports); the presence shows "disconnected by the user".

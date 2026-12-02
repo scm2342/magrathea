@@ -14,7 +14,7 @@ and each part is more code on the host (ADR-0002). IDEA-0029 proposes a second b
 - A second build of the same Go module, `magrathea-agent`, with build tags: the agent, Nebula (in-process or
   separate), `magrathea status` and the local commands of the device. Without the server, the edge, the web GUI, the
   TUI, the tray, MCP and the admin commands.
-- No minimal build of the server node now (IDEA-0029: a node probably does not need a small binary).
+- No minimal build of the server node (question 287; IDEA-0029 keeps that part).
 - The full binary stays the default; the release adds the tarballs of `magrathea-agent`. The NixOS module and
   `magrathea install` accept it.
 - The device features of the gate (plan 23) are the same in both builds; a check tests it.

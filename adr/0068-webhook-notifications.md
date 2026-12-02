@@ -15,7 +15,9 @@ no Prometheus does not learn of them. IDEA-0009 proposes webhooks.
   the risk class high: the receiver gets metadata (ADR-0002).
 - The leader sends each event after the commit, at least once; each event has an ID. A new leader sends the events of
   the last 15 minutes that have no record of their delivery. Retries with a backoff for 1 hour.
-- Each body has an HMAC-SHA-256 of the secret in a header. The body is JSON with a field `text` for a chat.
+- Each body has an HMAC-SHA-256 of the secret in a header. The body is one JSON format: the event, its ID, the time,
+  the network, the objects with their IDs and names (question 285), and a field `text` with one line for a chat
+  (question 286; other chat products through a relay of the admin).
 - The webhook is an outgoing connection of the server nodes only; it adds no listener.
 
 ## Consequences
