@@ -507,3 +507,21 @@ accepts only server nodes of the network as relays. The client setting `relay.us
 use on one device: the device does not use the relays, and the other devices do not reach it through them
 ([Client settings](client-settings.md)). The VM test `relay` tests two clients behind NAT routers that block a
 direct tunnel.
+
+### Direct paths first (release 0.28)
+
+A relay is the fallback: the devices use a direct tunnel when it is possible (plan 36, ADR-0060). Each managed
+device (Linux and Android) has hole punching on (`punchy.punch` and `punchy.respond` of Nebula, without a delay):
+when a host starts a handshake, the lighthouse tells the peer, and the peer sends a packet back at once. This packet
+opens the stateful firewall of the peer (for example the firewall of NixOS) and a simple NAT, so that the direct
+handshake gets through before the relay answers. Before release 0.28, two hosts in one LAN with the firewall of
+NixOS used the relay.
+
+- The client setting `punchy off` (rule `advanced`) turns it off on a device, for a network that does not permit
+  the punch packets. The punch packets are not authenticated and open nothing in Magrathea.
+- A tunnel that started through a relay stays on the relay until its next handshake (Nebula does not change it to
+  direct). IDEA-0028 has two patches of Nebula for this; they are not in this release.
+- When the hosts are behind a NAT that changes the port for each destination (a symmetric NAT, for example many
+  carrier NATs), no direct path is possible, and the relay carries the tunnel.
+- Tested: the VM test `direct-paths` (two clients in one LAN, each behind the firewall of NixOS, with a random
+  port, and the relay n1: the tunnel between them is direct).

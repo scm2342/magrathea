@@ -218,3 +218,20 @@ func TestCompleteListen(t *testing.T) {
 		t.Errorf("without the settings:\n%s", out)
 	}
 }
+
+// TestCompletePunchy (release 0.28, plan 36, ADR-0060): punch and respond are on by default, so that a direct path
+// opens through the stateful firewall of the peer; the client setting punchy off removes them.
+func TestCompletePunchy(t *testing.T) {
+	l := Local{CA: "/c", Cert: "/h", Key: "/k", ControlSocket: "/s"}
+	out, err := Complete([]byte("listen:\n  host: '[::]'\n"), l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "punchy:\n    delay: 0s\n    punch: true\n    respond: true\n") {
+		t.Fatalf("punchy is not on:\n%s", out)
+	}
+	l.NoPunchy = true
+	if out, err = Complete([]byte("listen:\n  host: '[::]'\n"), l); err != nil || strings.Contains(string(out), "punchy") {
+		t.Errorf("punchy off: %v\n%s", err, out)
+	}
+}

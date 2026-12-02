@@ -22,6 +22,13 @@ func (c *changeSet) setSetting(ctx context.Context, o *raftv1.SetSetting) error 
 	if d == nil {
 		return reject("unknown setting %q", o.GetKey())
 	}
+	if d.Since != "" { // a newer key (release 0.28): only when all server nodes know it
+		if open, err := gateOpen(ctx, c.apply, d.Since); err != nil {
+			return err
+		} else if !open {
+			return reject("the setting %q needs a newer Magrathea on all server nodes", o.GetKey())
+		}
+	}
 	value := o.GetValue()
 	if value != "" {
 		var err error

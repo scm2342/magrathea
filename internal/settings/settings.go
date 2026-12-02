@@ -38,6 +38,9 @@ type Def struct {
 	AdminOnly bool
 	check     func(string) (string, error) // canonical JSON
 	Doc       string
+	// Since: the feature of the node gate (plan 23) that this key needs; the state machine refuses the key until all
+	// server nodes know it (release 0.28: the first key after the gate). Empty: a base key.
+	Since string
 }
 
 var (
@@ -181,6 +184,8 @@ var Catalogue = []Def{
 	{Key: "listen.port", Default: `0`, Rule: Locked, AdminOnly: true, check: port,
 		Doc: "the UDP port of Nebula on this device; 0: random (the admin; a port forward needs a fixed one)"},
 	{Key: "log.level", Default: `"info"`, Rule: Simple, check: oneOf("error", "warning", "info", "debug"), Doc: "the log level of Nebula"},
+	{Key: "punchy", Default: `"on"`, Rule: Advanced, check: oneOf("on", "off"), Since: "op/74",
+		Doc: "off: Nebula does not punch holes for direct paths (release 0.28, ADR-0060; on: punch and respond)"},
 	{Key: "relay.use", Default: `"on"`, Rule: Advanced, check: oneOf("on", "off"),
 		Doc: "off: this device does not use the relays of the network, and others do not reach it through them"},
 	{Key: "routes.additional", Default: `[]`, Rule: Advanced, check: list(16, true, cidrItem),

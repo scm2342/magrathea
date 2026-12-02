@@ -359,6 +359,7 @@ func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
 		local.MTU, _ = strconv.Atoi(e.Value)
 	}
 	local.NoRelays = settings.String(eff["relay.use"].Value) == "off"
+	local.NoPunchy = settings.String(eff["punchy"].Value) == "off"
 	local.ListenPort, _ = strconv.Atoi(eff["listen.port"].Value)
 	local.Advertise = settings.Strings(eff["listen.advertise"].Value)
 	unused := settings.Strings(eff["routes.unused"].Value)

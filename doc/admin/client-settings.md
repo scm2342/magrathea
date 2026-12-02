@@ -17,7 +17,9 @@ magrathea admin setting clear -group remote tun.mtu
   refer to [Routing](routing.md#exit-nodes)), `relay.use` (`off`: the device does not use the
   relays, refer to [server nodes](server-nodes.md#relays)), `routes.forced` (routes through the overlay also on
   a local network with the same prefix, refer to [Routing](routing.md#subnet-gateways)), and `listen.port` and
-  `listen.advertise` (refer to the next item).
+  `listen.advertise` (refer to the next item); from release 0.28 `punchy` (`off`: the device does not punch holes
+  for direct tunnels; refer to [Server nodes](server-nodes.md#direct-paths-first-release-028); the setting needs
+  release 0.28 on all server nodes).
 - `listen.port` and `listen.advertise` (from release 0.15; only the admin; risk medium, locked: high): a device
   behind a port forward of its router (for example a home server). `listen.port` is the UDP port of Nebula on the
   device (default `0`: random); `listen.advertise` is the public address with the port of the forward (a list of

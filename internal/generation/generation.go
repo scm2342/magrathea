@@ -258,6 +258,8 @@ type Local struct {
 	Additional   []Route
 	// NoRelays: the client setting relay.use off (ADR-0051): no relays of the server, and use_relays false.
 	NoRelays bool
+	// NoPunchy: the client setting punchy off (release 0.28, ADR-0060); else punchy.punch and punchy.respond are on.
+	NoPunchy bool
 	// ListenPort and Advertise: the client settings listen.port and listen.advertise (plan 31, question 167): a
 	// fixed UDP port behind a port forward, and its public addresses for the lighthouses. 0, nil: none.
 	ListenPort int
@@ -318,6 +320,12 @@ func Complete(serverYAML []byte, l Local) ([]byte, error) {
 	}
 	if len(l.Advertise) > 0 {
 		section("lighthouse")["advertise_addrs"] = l.Advertise
+	}
+	// Release 0.28 (plan 36, ADR-0060): the peer sends a packet back through its firewall or NAT at once (delay 0: the
+	// punch must come before the relay answers, else the tunnel starts on the relay and stays there).
+	if !l.NoPunchy {
+		punchy := section("punchy")
+		punchy["punch"], punchy["respond"], punchy["delay"] = true, true, "0s"
 	}
 	if l.NoRelays {
 		relay := section("relay")

@@ -129,3 +129,12 @@ func TestIdleLimits(t *testing.T) {
 		t.Errorf("the confirmation time after the login: %+v", d)
 	}
 }
+
+// TestSettingSince (release 0.28, plan 36): a newer setting key (punchy) only when all server nodes know it.
+func TestSettingSince(t *testing.T) {
+	n := newAdminNet(t)
+	set := ops(&raftv1.SetSetting{Key: "punchy", Value: `"off"`, Layer: "network", Rule: "advanced"})
+	wantReject(t, n.apply(n.changeSet(n.owner, set, nil)), "needs a newer Magrathea")
+	n.enableAll()
+	mustApply(t, n.apply(n.changeSet(n.owner, set, nil)))
+}
