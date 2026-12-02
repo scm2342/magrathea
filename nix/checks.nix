@@ -420,6 +420,15 @@
           }
         );
         # Release 0.8 (plans/24): client settings (locked, advanced, the DNS mode full, the posture report).
+        # Release 0.31 (plan 38 §2.4, §2.6, ADR-0064): the Helm chart of the edge on k3s with two replicas.
+        edge-k3s = pkgs.testers.runNixOSTest (
+          import ./tests/edge-k3s.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+            edgeImage = config.packages.edge-image;
+            chart = ../contrib/helm/magrathea-edge;
+          }
+        );
         # Release 0.31 (ADR-0062): the device keys encrypted with wrapping keys in systemd credentials (TPM and host).
         device-keys = pkgs.testers.runNixOSTest (
           import ./tests/device-keys.nix {
