@@ -56,22 +56,23 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Next releases.** Release 0.29 (on `main`): the desktop app for Linux, `magrathea tray`: a tray icon that shows
-  whether the device is connected or needs your attention, notifications, and the web GUI as its window
-  ([Frontends](doc/frontends.md#the-tray-release-029), ADR-0061). Release 0.28 (the branch `release-0.28`): a device
-  that was not used for a long time (the idle limit, by default 30 days), and each user device at the latest every 180
-  days (the confirmation limit), needs a login of its owner on the device, or for a service device the confirmation of
-  an admin; then it continues without a new join (ADR-0059,
-  [Devices](doc/admin/devices.md#the-idle-limit-and-the-confirmation-limit-release-028)). Direct paths first: hole
-  punching on, so that two hosts in one LAN or behind a simple NAT use a direct tunnel and the relay only as the
-  fallback; NixOS options for a fixed Nebula port; the hint "should be direct" in the live paths; close a tunnel to
-  build it again (ADR-0060, plan 36). Also: a clearer graph of the relayed live paths, and fixes of the live paths and
-  of the names in the reviews.
-- **Release.** The current release is 0.27.0: the live paths as a graph on the web GUI page "Topology" (with
-  filters by host and group), `magrathea admin paths -dot` for Graphviz and the TUI view "Paths"; the device tables
-  hide the revoked devices by default (a state filter); a login on a device of another user shows the admin pages
-  read-only; the Android app connects again after its certificate expired while the VPN was off (it renews the
-  certificate first). Release 0.26.0 has the last security backlog of
+- **Next release.** Release 0.30 (on `main`): the medium and low fixes of the security round SR-2026-12-02
+  ([plan 30](plans/30-security-fixes.md)).
+- **Release.** The current release is 0.29.1: the fixes of the two high findings of the security round
+  SR-2026-12-02 (an idle device got its certificate through two other calls; the signer took key files of the
+  server process into a signer with keys), and two fixes of 2026-12-02 (under the passkey policy the CLI proposes a
+  change, and you approve it in the web GUI; the review names the credential nodes). Release 0.29 is the desktop app
+  for Linux, `magrathea tray`: a tray icon that shows whether the device is connected or needs your attention,
+  notifications, and the web GUI as its window ([Frontends](doc/frontends.md#the-tray-release-029), ADR-0061).
+  Release 0.28: a device that was not used for a long time (the idle limit, by default 30 days), and each user
+  device at the latest every 180 days (the confirmation limit), needs a login of its owner on the device, or for a
+  service device the confirmation of an admin (ADR-0059,
+  [Devices](doc/admin/devices.md#the-idle-limit-and-the-confirmation-limit-release-028)); direct paths first (hole
+  punching on, NixOS options for a fixed Nebula port, the hint "should be direct"), and close a tunnel to build it
+  again (ADR-0060, plan 36). Release 0.27: the live paths as a graph on the web GUI page "Topology",
+  `magrathea admin paths -dot` and the TUI view "Paths"; the device tables hide the revoked devices by default; a
+  login on a device of another user shows the admin pages read-only; the Android app connects again after its
+  certificate expired while the VPN was off. Release 0.26.0 has the last security backlog of
   [plan 30](plans/30-security-fixes.md) (the edge trusts only the credential nodes that the voters signed, ADR-0058;
   after the update of all nodes from 0.25, run `magrathea admin node credential-roles` one time) and new designs
   of the frontends: the web GUI with a grouped navigation, a header with the waiting work and a dashboard; the TUI
