@@ -754,10 +754,13 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   record for each IdP. Fix: make them on a button. Test: a view makes no audit record.
   Done (0.31, 0.32): the page shows a button "Make the invitation" for each IdP (`POST /invitations`); only the button
   makes the descriptor. Test: TestInvitationsPage.
-- [ ] S-62 (low, P-A; C-05, D-04, plausible): the Helm chart makes a new peer key at each render without a cluster
+- [x] S-62 (low, P-A; C-05, D-04, plausible): the Helm chart makes a new peer key at each render without a cluster
   (`helm template`, Argo CD). Fix: the key from a secret that the admin can give (`peers.existingSecret`), documented;
   the generated key only with `lookup`. Test: the chart test with `existingSecret`.
-- [ ] S-63 (low, P-DOC; C-06): `doc/user/join.md` names `-fingerprint` for `magrathea up`. Fix: the text.
+  Done (0.31, 0.32): `peers.existingSecret` (no Secret of the chart then), documented for `helm template` and Argo CD.
+  Tests: the check `helm-lint`, the VM test `edge-k3s`.
+- [x] S-63 (low, P-DOC; C-06): `doc/user/join.md` names `-fingerprint` for `magrathea up`. Fix: the text.
+  Done (0.31, 0.32): the text names `magrathea-join -fingerprint` and `magrathea join -fingerprint`, not `up`.
 - [ ] S-64 (low, P-C; D-05, B-09): `magrathea-join` writes the device keys as plain files first on a host with key
   protection. Fix: the text of ADR-0062 consequences and of the docs (the keys are plain until the agent starts, for
   seconds), and the agent removes them at once. Test: the VM test `device-keys` checks no plain file after the start.
@@ -765,8 +768,10 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   tests. Fix: a row of each test with the result "passed". Test: a test of the rule (the check of the release tool).
 - [ ] S-66 (low, P-DOC; D-07): the device list shows nothing for "not reported" and for `tpm`; the docs do not say
   that the device reports the value. Fix: the output and the docs.
-- [ ] S-67 (low, P-C; D-08): with two or more replicas the NetworkPolicy permits egress to each address on port 53.
+- [x] S-67 (low, P-C; D-08): with two or more replicas the NetworkPolicy permits egress to each address on port 53.
   Fix: `to` the DNS of the cluster (kube-system), a value to change it. Test: the chart test.
+  Done (0.31, 0.32): `peers.dnsTo` (default: `k8s-app: kube-dns` in `kube-system`). Tests: the check `helm-lint`, the
+  VM test `edge-k3s` (k3s enforces the NetworkPolicy).
 - [ ] S-68 (low, P-DOC; D-09, E-02): the README status does not describe 0.31 and 0.32 and says that the chart is not
   tested in a cluster. Fix: the status with the releases.
 - Info (no ID): B-10 (the old-voter rule covers only the long-poll), C-07 (remarks on the peers of the edge; the flag
