@@ -18,6 +18,7 @@ let
       systemd.services.magrathea-server.environment = {
         MAGRATHEA_TEST_CA_ROTATE_BEFORE = "26280h";
         MAGRATHEA_TEST_CA_OVERLAP = "2m";
+        MAGRATHEA_TEST_GUARD_EVERY = "30s"; # ADR-0063: the guard against old voters while the node runs
       };
     };
 in
@@ -272,6 +273,44 @@ in
             assert re.search(r"^n2 +nonvoter", out, re.M) and re.search(r"^n3 +nonvoter", out, re.M), out
             before = cert_of(web)
             web.wait_until_succeeds(f"test $(sha256sum /var/lib/magrathea/current/operational.crt | cut -d' ' -f1) != {before}", timeout=240)
+
+        with subtest("ADR-0063: an old voter that sees the recovered cluster does not start its Raft"):
+            # n2 starts with its old data and reaches n1: it sees the manifest of the recovery (exit 78, no restart).
+            n2.succeed("systemctl start magrathea-server-nebula.path magrathea-server.path")
+            n2.wait_until_succeeds("test -f /var/lib/magrathea-server/stale-voter", timeout=60)
+            n2.wait_until_succeeds("systemctl show -p ExecMainStatus magrathea-server | grep -q '=78'", timeout=60)
+            show("n2 marker", n2.succeed("cat /var/lib/magrathea-server/stale-voter"))
+            n2.sleep(15)
+            n2.fail("systemctl is-active magrathea-server")
+            n2.succeed("journalctl -u magrathea-server --no-pager | grep -q 'an old voter'")
+
+        with subtest("ADR-0063: two old voters without the recovered cluster; the network opens"):
+            # n2 (without its marker) and n3 start with their old data and do not reach n1: two of three old voters
+            # make an old cluster (a leader with quorum). When the network opens, n1 refuses their Raft connections
+            # (non-voters, ADR-0042) and sends them its log: they follow the recovered cluster as non-voters.
+            n2.succeed("rm /var/lib/magrathea-server/stale-voter && systemctl reset-failed magrathea-server")
+            for m in (n2, n3):
+                m.succeed(f"iptables -I INPUT -s {ips['n1']} -j DROP && iptables -I OUTPUT -d {ips['n1']} -j DROP")
+            for m in (n2, n3):
+                m.succeed("systemctl start magrathea-server-nebula.path magrathea-server.path")
+            for m in (n2, n3):
+                m.wait_for_open_port(4242)
+            n3.wait_until_succeeds("curl -sf http://127.0.0.1:9464/metrics | grep -q '^magrathea_raft_quorum 1'", timeout=120)
+            show("n3 (the old cluster)", n3.succeed("curl -sf http://127.0.0.1:9464/metrics | grep -E '^magrathea_raft_' || true"))
+            for m in (n2, n3):
+                m.succeed("iptables -F INPUT && iptables -F OUTPUT")
+            rev = n1.succeed("curl -sf http://127.0.0.1:9464/metrics | sed -n 's/^magrathea_revision //p'").strip()
+            laptop.wait_until_succeeds(as_alice("magrathea admin group create after-old-voters"), timeout=120)
+            for m in (n2, n3):
+                m.wait_until_succeeds("journalctl -u magrathea-server --no-pager | grep -q 'entering follower state'", timeout=60)
+                m.succeed("test ! -e /var/lib/magrathea-server/stale-voter")
+            out = node_list()
+            assert re.search(r"^n1 +voter", out, re.M) and re.search(r"^n2 +nonvoter", out, re.M) and \
+                re.search(r"^n3 +nonvoter", out, re.M), out
+            new = n1.succeed("curl -sf http://127.0.0.1:9464/metrics | sed -n 's/^magrathea_revision //p'").strip()
+            for m in (n2, n3):
+                m.wait_until_succeeds(f"curl -sf http://127.0.0.1:9464/metrics | grep -q '^magrathea_revision {new}$'", timeout=120)
+            assert new != rev, (rev, new)
     except Exception:
         diagnose()
         raise

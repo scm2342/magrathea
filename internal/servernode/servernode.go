@@ -13,6 +13,7 @@
 package servernode
 
 import (
+	"cmp"
 	"bytes"
 	"context"
 	"crypto/ecdh"
@@ -620,6 +621,8 @@ type RunOptions struct {
 	// before the end of its newest CA (0: 180 days), the lifetime of a new CA (0: 2 years) and L (0: the largest
 	// lifetime of a certificate).
 	CARotateBefore, CALifetime, CAOverlap time.Duration
+	// GuardEvery is the interval of the guard against old voters while the node runs (ADR-0063; 0: 5 minutes; tests).
+	GuardEvery time.Duration
 }
 
 // logRingSize: the recent log records that a node keeps in memory (plans/12).
@@ -832,7 +835,7 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			select {
 			case <-bctx.Done():
 				return
-			case <-time.After(guardEvery):
+			case <-time.After(cmp.Or(o.GuardEvery, guardEvery)):
 			}
 			m, err := rt.srv.CurrentManifest(bctx)
 			if err != nil {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"maps"
 	"math/rand/v2"
 	"net/netip"
@@ -145,6 +146,18 @@ func (a *Agent) configStep(ctx context.Context, c *client, wait time.Duration) e
 			return nil // the long-poll ended without an answer
 		}
 		return err
+	}
+	// ADR-0063: a node that is a non-voter (or removed) in the newest manifest of this agent and serves an older
+	// manifest is an old voter after a recovery (a second cluster with an old state): not its answer.
+	if from, _ := a.lastNode.Load().(string); from != "" && resp.Msg.GetLatestManifestVersion() < a.state.ManifestVersion &&
+		a.oldVoter(from) {
+		a.oldVoters.Store(from, a.opt.Now())
+		a.log.Warn("a server node serves an older manifest and is not a voter of the newest one: the agent does not "+
+			"use it (an old voter after a recovery?)", "node", from, "its_manifest", resp.Msg.GetLatestManifestVersion(),
+			"manifest", a.state.ManifestVersion)
+		a.lastNode.Store("")
+		return fmt.Errorf("agent: node %s is an old voter (manifest %d, this agent has %d)", from,
+			resp.Msg.GetLatestManifestVersion(), a.state.ManifestVersion)
 	}
 	a.checkClock(resp.Msg.GetServerTimeMs())
 	a.pathReports.Store(resp.Msg.GetPathReports())

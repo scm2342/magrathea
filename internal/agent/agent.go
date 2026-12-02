@@ -136,6 +136,7 @@ type Agent struct {
 	unsafeTry     time.Time               // the last renewal for the unsafe networks of a gateway (plans/24)
 	dnsCh         chan struct{}           // a new dns.json
 	lastNode      atomic.Value            // string: the server node of the last successful API call (plans/23)
+	oldVoters     sync.Map                // node ID -> time.Time: a node that served an older manifest as an old voter (ADR-0063)
 	testTargets   func([]target) []target // tests: changes the targets
 	// rediscoveredAt: the last search for nodes with new keys (unix ms; rediscover).
 	rediscoveredAt atomic.Int64

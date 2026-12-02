@@ -381,7 +381,18 @@ func (a *Agent) targets() []target {
 			add(target{base: e, node: a.state.NodeID, pins: a.state.Pins})
 		}
 	}
-	if last, _ := a.lastNode.Load().(string); last != "" {
+	// ADR-0063: the old voters of the last 10 minutes last.
+	slices.SortStableFunc(out, func(x, y target) int {
+		ox, oy := a.recentOldVoter(x.node), a.recentOldVoter(y.node)
+		switch {
+		case ox && !oy:
+			return 1
+		case oy && !ox:
+			return -1
+		}
+		return 0
+	})
+	if last, _ := a.lastNode.Load().(string); last != "" && !a.recentOldVoter(last) {
 		slices.SortStableFunc(out, func(x, y target) int {
 			switch {
 			case x.node == last && y.node != last:
@@ -396,6 +407,27 @@ func (a *Agent) targets() []target {
 		out = a.testTargets(out)
 	}
 	return out
+}
+
+// oldVoter reports whether the node is a non-voter or not a node in the newest manifest of this agent (ADR-0063).
+func (a *Agent) oldVoter(node string) bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if a.chain == nil {
+		return false
+	}
+	for _, n := range a.chain.Current().GetNodes() {
+		if n.GetId() == node {
+			return n.GetRole() != signv1.ManifestNode_ROLE_VOTER
+		}
+	}
+	return true
+}
+
+// recentOldVoter reports whether the node served an older manifest as an old voter in the last 10 minutes.
+func (a *Agent) recentOldVoter(node string) bool {
+	v, ok := a.oldVoters.Load(node)
+	return ok && a.opt.Now().Sub(v.(time.Time)) < 10*time.Minute
 }
 
 // descriptorEndpoint reports whether the endpoint e of the join descriptor of node id is still valid under the

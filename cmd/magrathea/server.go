@@ -168,7 +168,7 @@ func hostNetworks() []netip.Prefix {
 // can make the devices refuse the certificates of the new CA.
 func testCAOptions(o *servernode.RunOptions) error {
 	for name, dst := range map[string]*time.Duration{"MAGRATHEA_TEST_CA_ROTATE_BEFORE": &o.CARotateBefore,
-		"MAGRATHEA_TEST_CA_OVERLAP": &o.CAOverlap} {
+		"MAGRATHEA_TEST_CA_OVERLAP": &o.CAOverlap, "MAGRATHEA_TEST_GUARD_EVERY": &o.GuardEvery} {
 		if v := os.Getenv(name); v != "" {
 			d, err := time.ParseDuration(v)
 			if err != nil {

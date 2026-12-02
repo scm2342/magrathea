@@ -423,6 +423,13 @@ The limits:
   When it sees the recovered cluster later, it stops at the next check.
 - A voter that was demoted while it was stopped also stops at its start: run `magrathea server rejoin` on it too.
 
+When old voters start together without the recovered cluster (for example during an outage of the network), two of
+them can elect a leader of the old cluster. When the network is open again, the recovered cluster ends it: its leader
+refuses the Raft connections of the old voters (they are non-voters in its manifest) and sends them its log, so they
+follow it as non-voters (tested in the VM test `cluster`). Until then, an agent does not use a node that is a
+non-voter in the newest manifest of the agent and serves an older manifest (ADR-0063); the changes that the old
+cluster accepted in this time are lost.
+
 Without an offline root, the cluster can not add nodes after a recovery until the old voters are back.
 
 More server nodes are the protection against the loss of a host; a backup (refer to [Backup](#backup)) is the
