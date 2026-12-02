@@ -162,7 +162,9 @@ has none of them, and the NetworkPolicy has no egress.
   a value from the shared key. A replica of another key gets nothing. A peer is not more trusted than its replica: the
   cluster checks each request and each answer as before.
 - The rate limits and the quotas (`limits`) apply in each replica: with N replicas, a client gets N times the limit.
-  The limits of the server nodes and the mass brake of SCIM do not change.
+  The limits of the server nodes and the mass brake of SCIM do not change. The requests of peers that a replica holds
+  do not use its places (`limits.waiting`): they have their own limit of the same size, so that the places for SCIM
+  stay free when the other replicas get many requests without authentication.
 - The loss of a replica loses only the requests that wait in it; the clients try again (a login again; the IdP sends
   SCIM again).
 - Outside Kubernetes: the section `peers` of the configuration, with a list of the other replicas and a key file

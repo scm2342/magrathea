@@ -288,6 +288,12 @@ func (e *Edge) peerNotice(w http.ResponseWriter, r *http.Request) {
 
 // takeLease asks the replica of the request for a lease and gives the request to the polls here.
 func (e *Edge) takeLease(n *network, origin, id string) {
+	e.mu.Lock()
+	full := !e.peerPlace(n)
+	e.mu.Unlock()
+	if full {
+		return // S-53: no lease that this replica can not keep
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var out peerLeased
@@ -303,7 +309,7 @@ func (e *Edge) takeLease(n *network, origin, id string) {
 	now := e.now()
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if n.waiting[id] != nil {
+	if n.waiting[id] != nil || !e.peerPlace(n) {
 		return
 	}
 	// A request of a peer: open for the polls here until the lease at the replica of the request ends.
