@@ -48,6 +48,15 @@
               }).config.system.build.toplevel.drvPath
           ) [ false true ]
         );
+        # S-32 (SR-2026-12-02): the Helm chart of the edge selects the image of this release (its appVersion is VERSION).
+        helm-version =
+          let
+            version = lib.fileContents ../VERSION;
+            chart = builtins.readFile ../contrib/helm/magrathea-edge/Chart.yaml;
+          in
+          assert lib.assertMsg (lib.hasInfix "\nversion: ${version}\n" chart && lib.hasInfix "\nappVersion: \"${version}\"" chart)
+            "contrib/helm/magrathea-edge/Chart.yaml: version and appVersion must be ${version} (VERSION)";
+          pkgs.writeText "magrathea-helm-version" version;
         # All Go unit tests of the main module, with the vendored dependencies of the package build.
         go-test = config.packages.magrathea.overrideAttrs (old: {
           pname = "magrathea-go-test";

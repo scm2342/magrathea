@@ -21,7 +21,9 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
    releases, and before a release that changes the state machine, the enrollment or the signer, also the long tests
    that are not in `check` (plan 30, M-03 and M-04): `fuzz-long` (about 8 hours with the default of 1h for each
    target) and `vm-test chaos`.
-2. Set `VERSION` to the release version (if it is not), commit, and tag the commit `v<VERSION>` (`git tag -s`).
+2. Set `VERSION` to the release version (if it is not; also `version` and `appVersion` of
+   `contrib/helm/magrathea-edge/Chart.yaml`, the check `helm-version`), commit, and tag the commit `v<VERSION>`
+   (`git tag -s`).
 3. `release sign <minisign secret key> <APK keystore> [tag]` (default `v<VERSION>`):
    - It checks first: the two key files (a swapped or wrong file stops with a message, before a build or a
      password prompt), the tag, `VERSION` of the tag, and `release/minisign.pub` of the tag.
@@ -33,8 +35,8 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
      and the file name), and verifies each signature with `minisign.pub` of the tag and all checksums.
    - The result is in `dist/<tag>/`: the tarballs, the SBOM (`magrathea-<VERSION>.cdx.json`), the image of the edge,
      `magrathea-<VERSION>.apk`, `SHA256SUMS`, and a `.minisig` for each file.
-4. Push `main` and the tag. Set `VERSION` to the next version on `main` (the next minor version: `main` gets new
-   functions).
+4. Push `main` and the tag. Set `VERSION` (and the Helm chart) to the next version on `main` (the next minor version:
+   `main` gets new functions).
    Rotate the upgrade test to the new tag (plans/14): the flake input `magrathea-v<x>_<y>_<z>` with the URL of the
    remote, the file `nix/tests/upgrade-v<x>.<y>.<z>.nix` and the check in `nix/checks.nix`; the old input, file and
    check go. Then `nix flake lock` (the user; the sandbox has no SSH key: refer to plans/14).

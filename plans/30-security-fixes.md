@@ -592,8 +592,10 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
 - [x] S-30 (medium, P-A; C-02): back-channel logout requests (no authentication at the edge) can take all places of
   the queue, also the reserved quarter. Fix: a quota for the logouts too; the reserved places for SCIM.
   Done (0.30): the logouts share the open places with the callbacks; SCIM keeps the reserved quarter. The pre-filter of logout tokens and the limit of JWKS fetches: not done (the backlog).
-- [ ] S-32 (medium, P-OPS; D-02): the Helm chart selects the image tag of its `appVersion` 0.22.0. Fix: the chart
+- [x] S-32 (medium, P-OPS; D-02): the Helm chart selects the image tag of its `appVersion` 0.22.0. Fix: the chart
   version follows `VERSION`, with a test.
+  Done (0.30): the chart 0.30.0; the check `helm-version` compares it with `VERSION`; steps 2 and 4 of
+  `release/README.md`.
 - [x] S-33 (low, P-I; A-03): a limit value that overflows `time.Duration` wraps (to a short limit or to off). Fix:
   a maximum (10 years; default by the agent) behind the gate `check/fixes-0.30`.
   Done (0.30, the same gate): `idleValue` refuses a value above `statemodel.IdleMaximum` (10 years).
