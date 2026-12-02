@@ -303,7 +303,7 @@ magrathea admin auth step-up-each-change on            # or: off (default); crit
 
 - `step-up-critical webauthn`: the critical changes need a step-up with a passkey. From release 0.14, the passkey
   is in the approval itself (a server node can not make it): the GUI shows "Approve with a passkey" on the review
-  page; the CLI and the TUI send you to the GUI. From release 0.30, an admin command of the CLI makes such a change a
+  page; the CLI and the TUI send you to the GUI. From release 0.29.1, an admin command of the CLI makes such a change a
   proposal and prints its ID: approve it in the GUI (page Changes). `webauthn-high` also includes the high changes. Set it only when
   each owner and admin has a passkey. A passkey of 0.12 or 0.13 must be registered again for it (its public key
   goes into the state), and the policy works so only when all nodes have 0.14.
