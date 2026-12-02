@@ -224,8 +224,16 @@ func (k SealedKeys) migrate(slot string) (bool, error) {
 	return true, nil
 }
 
-// keyProtection returns the protection of the keys for the posture report: tpm, host or none.
+// KeyProtector is a key store that says its protection itself (S-66: the Android Keystore reports "keystore").
+type KeyProtector interface {
+	KeyProtection() string
+}
+
+// keyProtection returns the protection of the keys for the posture report: tpm, host, keystore or none.
 func keyProtection(keys Keys, dataDir string) string {
+	if p, ok := keys.(KeyProtector); ok {
+		return p.KeyProtection()
+	}
 	if _, ok := keys.(SealedKeys); !ok {
 		return "none"
 	}

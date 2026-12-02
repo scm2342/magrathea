@@ -766,8 +766,11 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   seconds), and the agent removes them at once. Test: the VM test `device-keys` checks no plain file after the start.
 - [ ] S-65 (low, P-SUPPLY; D-06, E-01): the long-test rule of `release sign` accepts a failed run and one of the two
   tests. Fix: a row of each test with the result "passed". Test: a test of the rule (the check of the release tool).
-- [ ] S-66 (low, P-DOC; D-07): the device list shows nothing for "not reported" and for `tpm`; the docs do not say
+- [x] S-66 (low, P-DOC; D-07): the device list shows nothing for "not reported" and for `tpm`; the docs do not say
   that the device reports the value. Fix: the output and the docs.
+  Done (0.31, 0.32): `admin.WeakKeyText` for the CLI and the web GUI ("not reported" for an agent before 0.31); the TUI
+  says it too; also found: Android reported "none" (plain files): a key store can say its protection
+  (`agent.KeyProtector`), and the Android core reports `keystore`. Tests: TestWeakKeyText, TestKeyProtectionOfKeyStore.
 - [x] S-67 (low, P-C; D-08): with two or more replicas the NetworkPolicy permits egress to each address on port 53.
   Fix: `to` the DNS of the cluster (kube-system), a value to change it. Test: the chart test.
   Done (0.31, 0.32): `peers.dnsTo` (default: `k8s-app: kube-dns` in `kube-system`). Tests: the check `helm-lint`, the

@@ -40,6 +40,10 @@ type keyFile struct {
 
 var _ agent.Keys = (*keystoreKeys)(nil)
 
+// KeyProtection reports the keys of the phone (ADR-0039): the signing key in the Android Keystore, the Nebula key
+// sealed by it (S-66: not "plain files").
+func (k *keystoreKeys) KeyProtection() string { return "keystore" }
+
 func newKeystoreKeys(p Platform, dir string) *keystoreKeys {
 	return &keystoreKeys{p: p, path: filepath.Join(dir, "keys.json")}
 }

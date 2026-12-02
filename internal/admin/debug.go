@@ -127,3 +127,20 @@ func VersionsText(what string, vs []*apiv1.VersionCount) string {
 	}
 	return what + ": " + strings.Join(parts, ", ")
 }
+
+// WeakKeyText is the short text of a weaker protection of the keys of a device for the device lists (ADR-0062, S-66):
+// "host key", "plain files", or "not reported" (an agent before release 0.31). Empty: the TPM, the Android Keystore,
+// or a device without an agent (an unmanaged client). The device reports it itself.
+func WeakKeyText(d *apiv1.Device) string {
+	switch d.GetKeyProtection() {
+	case "host":
+		return "host key"
+	case "none":
+		return "plain files"
+	case "":
+		if d.GetAgentVersion() != "" {
+			return "not reported"
+		}
+	}
+	return ""
+}

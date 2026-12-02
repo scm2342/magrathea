@@ -272,8 +272,8 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			if ms := d.GetRestrictedUntilMs(); ms > 0 {
 				state += ", restricted until " + time.UnixMilli(ms).Local().Format(time.DateTime)
 			}
-			if k := d.GetKeyProtection(); k == "host" || k == "none" { // ADR-0062: only the weaker protections
-				state += ", keys: " + map[string]string{"host": "host key", "none": "plain files"}[k]
+			if k := admin.WeakKeyText(d); k != "" { // ADR-0062, S-66: only the weaker protections
+				state += ", keys: " + k
 			}
 			idle := admin.IdleText(d, now) // release 0.28 (plan 35)
 			if idle != "" {
