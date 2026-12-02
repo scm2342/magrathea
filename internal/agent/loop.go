@@ -155,9 +155,12 @@ func (a *Agent) configStep(ctx context.Context, c *client, wait time.Duration) e
 		}
 		return err
 	}
+	// S-47: the node of this answer, before other calls (GetManifests, the debug answers) go to other nodes and change
+	// lastNode; the agreement of ADR-0043 needs another node than this one.
+	from, _ := a.lastNode.Load().(string)
 	// ADR-0063: a node that is a non-voter (or removed) in the newest manifest of this agent and serves an older
 	// manifest is an old voter after a recovery (a second cluster with an old state): not its answer.
-	if from, _ := a.lastNode.Load().(string); from != "" && resp.Msg.GetLatestManifestVersion() < a.state.ManifestVersion &&
+	if from != "" && resp.Msg.GetLatestManifestVersion() < a.state.ManifestVersion &&
 		a.oldVoter(from) {
 		a.oldVoters.Store(from, a.opt.Now())
 		a.log.Warn("a server node serves an older manifest and is not a voter of the newest one: the agent does not "+
@@ -188,7 +191,6 @@ func (a *Agent) configStep(ctx context.Context, c *client, wait time.Duration) e
 	}
 	if b := resp.Msg.GetConfig(); b != nil {
 		if old := a.currentBundle(); old == nil || !bytes.Equal(old.GetConfigHash(), b.GetConfigHash()) {
-			from, _ := a.lastNode.Load().(string)
 			return a.consider(ctx, c, b, from)
 		}
 		a.pending, a.refusedHash = nil, nil // the node has the current configuration again

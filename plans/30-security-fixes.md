@@ -673,10 +673,12 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   the pin of the node (ADR-0063 says "with the pins of its manifest"). A hostile peer or an on-path attacker exhausts
   the memory of each node at its start and each 5 minutes. Fix: the pin of the node from the manifest, and a limit of
   the answer. Tests: a peer with another key and a peer with a too large answer give no result.
-- [ ] S-47 (high, P-I; B-01): the agent reads the node of a configuration bundle from `lastNode` after the calls
+- [x] S-47 (high, P-I; B-01): the agent reads the node of a configuration bundle from `lastNode` after the calls
   `GetManifests` and `ReportDebug`. A compromised node X refuses `GetManifests`, the next call goes to node V, and the
   agent asks X for the agreement with its own bundle (ADR-0043 does not hold). In 0.30 and later. Fix: the node of the
   answer of `WatchConfig`, kept before the other calls. Test: the proof of the reviewer (X refuses `GetManifests`).
+  Done (0.30.1, 0.31, 0.32): `configStep` keeps the node of the answer of `WatchConfig` before the other calls; the
+  rule of ADR-0063 uses it too. Test: TestAgreementOriginOfBundle.
 - [ ] S-48 (medium, P-RES; A-03): `server recover` keeps the marker `stale-voter`; the recovered node does not start
   and the message says "rejoin". Fix: recover removes the marker. Test: recover on a node with the marker.
 - [ ] S-49 (medium, P-DOC; A-04): `doc/admin/server-nodes.md` says that old voters follow the recovered cluster as
