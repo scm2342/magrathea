@@ -1,7 +1,8 @@
 # Frontends
 
-Magrathea has three frontends on a Linux device: the command line, the TUI and the web GUI. All three use the
-agent socket of the device and the same session: a login in one is a login in all. Each change shows the same
+Magrathea has three frontends on a Linux device: the command line, the TUI and the web GUI, and from release 0.29
+the tray of the desktop (it opens the web GUI as its window). All use the agent socket of the device and the same
+session: a login in one is a login in all. Each change shows the same
 review in each frontend, and the server nodes check each change again. On Android, the app is the frontend
 (refer to [Android](user/android.md)).
 
@@ -202,3 +203,46 @@ narrow window, the approval and the rename of a pending device, the policy edit,
 admin pages, from release 0.16 a change on each daily admin page and a join token for a profile, a passkey with the
 virtual authenticator of Chromium, a used link). Not tested: other browsers; a real
 security key.
+
+## The tray (release 0.29)
+
+```sh
+magrathea tray                       # in the desktop session of your user (not as root)
+magrathea tray -install-autostart    # start it with each desktop session (~/.config/autostart)
+```
+
+`magrathea tray` shows the state of this device as an icon in the tray of the desktop (plan 37, ADR-0061):
+
+| Icon | State |
+|------|-------|
+| The app icon, grey | not connected: Nebula does not run, the agent does not answer, or no tunnel to a server node |
+| The app icon, in color | connected: the operational certificate is in use, and a tunnel to a server node |
+| With an amber "!" | something needs your attention (for example "log in on this device"; the menu says what) |
+
+- The tooltip and the first line of the menu say the state in words. The menu has the items that need attention
+  (a click opens their page), "Open Magrathea" (the web GUI), "Notifications…", the exit node (as `magrathea exit
+  use`; it needs the settings group), "Reconnect all tunnels" (as `magrathea tunnel close -all`), "Log in", for
+  admins "Changes", and "Quit the tray" (only the tray stops, not the agent).
+- Notifications: the connection is lost (after 60 seconds) or back; only the bootstrap certificate is in use; the
+  server nodes refuse new certificates; the confirmation of the device is due in 14 days; an update is necessary;
+  a configuration was rolled back; the list of the server nodes is old; the exit node is not reachable; proposals
+  or new devices wait (admins, with a session). Off by default: a tunnel through a relay; the end of the session.
+  Each notification comes once, until its condition ends. A click opens the page. The page "Desktop" of the web GUI
+  (only from the tray) has a switch for each one; the switches are in `~/.config/magrathea/tray.json` of your user.
+  The "do not disturb" of the desktop applies too.
+- The window: the tray runs the web GUI in its own process when you open it (and stops it after 30 minutes without
+  use), with the protections of `magrathea gui`; each "Open" makes a new single-use link, through a file of mode
+  0600. `-browser auto` (the default) uses a browser in the app mode when one is installed (Chromium, Chrome, Brave,
+  Edge: a window without tabs), else the default browser; `-browser default` always the default browser.
+- The state comes from the agent socket as a long-poll (`WatchStatus`): the icon changes at once. With an agent
+  older than release 0.29, the tray asks each 5 seconds.
+- Desktops: KDE Plasma, Xfce, Cinnamon, sway with waybar, and others with StatusNotifierItem. GNOME shows the icon
+  only with the AppIndicator extension; without it, the notifications still operate. NixOS:
+  `services.magrathea.tray.enable` starts it in the graphical session of each user in `services.magrathea.agent.users`.
+- Security: the tray has no new rights (the agent socket and the session file of your user, as the CLI) and no
+  listener of its own. Other programs of your user can call the menu through D-Bus (it has no authentication), so
+  the menu has only actions that you can do with the CLI without a step-up.
+- Tested: the unit tests (the state, the events, the menu, the loop) and the VM test `tray` (a fake desktop on a
+  session bus: the registration of the icon, the properties, the menu, a notification after Nebula stops and after
+  it starts again, "Reconnect all tunnels", a click on a notification opens the web GUI). Not tested: the real trays
+  of the desktops.

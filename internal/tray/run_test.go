@@ -43,7 +43,9 @@ func (f *fakeBackend) Status(context.Context) (*localv1.GetStatusResponse, error
 	return f.st, nil
 }
 
-func (f *fakeBackend) Admin(context.Context) (bool, int, int, int64, string) { return true, 1, 0, 0, "home" }
+func (f *fakeBackend) Admin(context.Context) (bool, int, int, int64, string) {
+	return true, 1, 0, 0, "home"
+}
 
 func (f *fakeBackend) SetExit(_ context.Context, sel string) error {
 	f.mu.Lock()

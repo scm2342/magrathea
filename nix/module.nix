@@ -207,6 +207,9 @@ in
         description = "The fingerprint of the network (hex, magrathea status of the server or the output of server init); necessary with joinFile: the join refuses a join file of another network.";
       };
     };
+    tray = {
+      enable = lib.mkEnableOption "the desktop app (release 0.29, plan 37): magrathea tray in the graphical session of each user in services.magrathea.agent.users (a systemd user unit; GNOME needs the AppIndicator extension for the icon)";
+    };
     server = {
       enable = lib.mkEnableOption "a Magrathea server node and its Nebula (lighthouse)";
       dataDir = lib.mkOption {
@@ -375,6 +378,19 @@ in
             };
         systemd.paths.magrathea-agent = pathUnit "${cfg.agent.dataDir}/agent.json" "magrathea-agent.service";
         networking.firewall.trustedInterfaces = lib.mkIf cfg.agent.trustInterface [ cfg.agent.tunDev ];
+        # Release 0.29 (plan 37): the tray in the graphical session; only for the users of the agent socket.
+        systemd.user.services.magrathea-tray = lib.mkIf cfg.tray.enable {
+          description = "Magrathea tray";
+          wantedBy = [ "graphical-session.target" ];
+          partOf = [ "graphical-session.target" ];
+          after = [ "graphical-session.target" ];
+          unitConfig.ConditionGroup = "magrathea-users";
+          serviceConfig = {
+            ExecStart = "${bin} tray";
+            Restart = "on-failure";
+            RestartSec = 10;
+          };
+        };
         # Release 0.28 (plan 36): the fixed Nebula port from the listed source networks (both firewall backends).
         networking.firewall.extraCommands = lib.mkIf (cfg.agent.openFirewall != [ ] && cfg.agent.nebulaPort != null) (
           lib.concatMapStringsSep "\n" (

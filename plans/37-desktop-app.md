@@ -169,6 +169,31 @@ notification. The events and their defaults (question 254):
    when Nebula stops; a notification for "renewal refused"; a click opens the GUI link). The documentation
    (`doc/frontends.md`, `doc/user/`), and the screenshots.
 
+## 7a. Done (2026-12-02; defaults by the agent)
+
+- `WatchStatus` compares a hash of the status each second (the tunnels sorted); at most 60 s; the socket client
+  gives `ErrNoWatch` for an older agent, and the tray then polls each 5 s.
+- The icons: `docs/logo/build.py` writes `internal/tray/icons/*.png` (22, 32, 48 and 64 px; a larger planet than
+  the launcher icon, readable at 22 px; grey with the opacity 0.75; an amber badge with "!").
+- `internal/tray`: the state and the events (pure Go, tested), the preferences, the menu, and the D-Bus part with
+  the introspection data (the hosts of the trays read it). A StatusNotifierWatcher that starts later gets the icon
+  again (NameOwnerChanged). Without a watcher, only the notifications operate.
+- The status has two new fields: `server_node` of a tunnel (for "connected") and `config_failed` (the event of a
+  rolled-back configuration).
+- The window: the web GUI in the process of the tray, from the first "Open" until 30 minutes without use; `NewLink`
+  makes a new single-use link (60 s) for each "Open", with the page after `|` in the fragment; the page "Desktop"
+  only inside the tray. `-browser auto|app|default`: a browser in the app mode (Chromium, Chrome, Brave, Edge) when
+  one is installed.
+- The menu has no "N proposals wait for you" line with a number; the proposals are an item of the menu (its text has
+  the numbers) and the item "Changes".
+- The NixOS option `services.magrathea.tray.enable`: a systemd user unit in `graphical-session.target` with
+  `ConditionGroup=magrathea-users`. `-install-autostart` writes `~/.config/autostart/magrathea-tray.desktop`.
+- The dependency `github.com/godbus/dbus/v5` v5.1.0: it was already in the module graph (indirect); BSD-2-Clause;
+  no cgo.
+- Tests: the unit tests of `internal/tray`, the web GUI (the page "Desktop", `NewLink`) and the agent
+  (`WatchStatus`); the VM test `tray` with a fake desktop (a StatusNotifierWatcher and a notification server in
+  Python on a session bus).
+
 ## 8. Related
 
 - ADR-0061; IDEA-0017 (promoted by this plan), plan 13 (the frontends), plan 29 (the local web GUI), plan 35 (idle

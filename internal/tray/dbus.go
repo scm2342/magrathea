@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/godbus/dbus/v5"
+	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
 )
 
@@ -89,12 +90,33 @@ func NewBus(onAction func(Action)) (*Bus, error) {
 		conn.Close()
 		return nil, err
 	}
-	if _, err := prop.Export(conn, menuPath, prop.Map{menuIface: {
+	menuProps, err := prop.Export(conn, menuPath, prop.Map{menuIface: {
 		"Version":       {Value: uint32(3)},
 		"TextDirection": {Value: "ltr"},
 		"Status":        {Value: "normal"},
 		"IconThemePath": {Value: []string{}},
-	}}); err != nil {
+	}})
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	// The introspection data: the hosts of the trays read the interfaces (for example KDE Plasma).
+	sniSignals := []introspect.Signal{{Name: "NewIcon"}, {Name: "NewAttentionIcon"}, {Name: "NewToolTip"},
+		{Name: "NewTitle"}, {Name: "NewStatus", Args: []introspect.Arg{{Name: "status", Type: "s"}}}}
+	if err := conn.Export(introspect.NewIntrospectable(&introspect.Node{Name: string(sniPath),
+		Interfaces: []introspect.Interface{prop.IntrospectData, {Name: sniIface, Methods: introspect.Methods((*sni)(b)),
+			Properties: b.props.Introspection(sniIface), Signals: sniSignals}}}), sniPath,
+		"org.freedesktop.DBus.Introspectable"); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	menuSignals := []introspect.Signal{{Name: "LayoutUpdated", Args: []introspect.Arg{{Name: "revision", Type: "u"},
+		{Name: "parent", Type: "i"}}}, {Name: "ItemsPropertiesUpdated", Args: []introspect.Arg{{Name: "updatedProps",
+		Type: "a(ia{sv})"}, {Name: "removedProps", Type: "a(ias)"}}}}
+	if err := conn.Export(introspect.NewIntrospectable(&introspect.Node{Name: string(menuPath),
+		Interfaces: []introspect.Interface{prop.IntrospectData, {Name: menuIface, Methods: introspect.Methods((*dbusMenu)(b)),
+			Properties: menuProps.Introspection(menuIface), Signals: menuSignals}}}), menuPath,
+		"org.freedesktop.DBus.Introspectable"); err != nil {
 		conn.Close()
 		return nil, err
 	}
@@ -102,12 +124,13 @@ func NewBus(onAction func(Action)) (*Bus, error) {
 		conn.Close()
 		return nil, err
 	}
-	// The clicks of the notifications.
-	if err := conn.AddMatchSignal(dbus.WithMatchInterface(notifyName), dbus.WithMatchMember("ActionInvoked")); err == nil {
-		ch := make(chan *dbus.Signal, 8)
-		conn.Signal(ch)
-		go b.signals(ch)
-	}
+	// The clicks of the notifications, and a StatusNotifierWatcher that starts later (register again).
+	_ = conn.AddMatchSignal(dbus.WithMatchInterface(notifyName), dbus.WithMatchMember("ActionInvoked"))
+	_ = conn.AddMatchSignal(dbus.WithMatchInterface("org.freedesktop.DBus"), dbus.WithMatchMember("NameOwnerChanged"),
+		dbus.WithMatchArg(0, "org.kde.StatusNotifierWatcher"))
+	ch := make(chan *dbus.Signal, 8)
+	conn.Signal(ch)
+	go b.signals(ch)
 	return b, b.Register()
 }
 
@@ -123,6 +146,12 @@ func (b *Bus) Close() error { return b.conn.Close() }
 
 func (b *Bus) signals(ch chan *dbus.Signal) {
 	for s := range ch {
+		if s.Name == "org.freedesktop.DBus.NameOwnerChanged" && len(s.Body) == 3 {
+			if owner, _ := s.Body[2].(string); owner != "" {
+				_ = b.Register()
+			}
+			continue
+		}
 		if s.Name != notifyName+".ActionInvoked" || len(s.Body) != 2 {
 			continue
 		}

@@ -1,0 +1,131 @@
+# Release 0.29 (plan 37, ADR-0061): magrathea tray. A fake desktop (tray-desktop.py: a StatusNotifierWatcher and a
+# notification server on a session bus of alice) records the registration of the icon and the notifications; the
+# test reads the properties and the menu of the icon through D-Bus (tray-query.py). The icon follows the status of
+# the device (WatchStatus): Nebula stops, the icon needs attention, a notification after the grace of 60 s; a menu
+# item reconnects the tunnels; a click on a notification opens the web GUI in the process of the tray.
+{ magratheaModule, magrathea }:
+let
+  common = {
+    imports = [ magratheaModule ];
+    services.magrathea.package = magrathea;
+  };
+in
+{
+  name = "tray";
+
+  nodes = {
+    n1 = {
+      imports = [ common ];
+      services.magrathea.server.enable = true;
+    };
+    laptop =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.agent.enable = true;
+        services.magrathea.agent.users = [ "alice" ];
+        services.magrathea.agent.settingsUsers = [ "alice" ];
+        services.magrathea.tray.enable = true; # the user unit (not started: no graphical session in the test)
+        users.users.alice.isNormalUser = true;
+        environment.systemPackages = [
+          pkgs.dbus
+          (pkgs.python3.withPackages (ps: [
+            ps.dbus-python
+            ps.pygobject3
+          ]))
+        ];
+        environment.etc."tray-desktop.py".source = ./tray-desktop.py;
+        environment.etc."tray-query.py".source = ./tray-query.py;
+      };
+  };
+
+  testScript = ''
+    import json
+    import re
+
+    start_all()
+    for m in (n1, laptop):
+        m.wait_for_unit("multi-user.target")
+
+    def show(title, text):
+        print(f"===== {title} =====\n{text}\n=====")
+
+    def diagnose():
+        for unit in ("magrathea-agent", "magrathea-nebula", "tray", "tray-desktop"):
+            _, out = laptop.execute(f"journalctl -u {unit} --no-pager | tail -n 40")
+            show(f"laptop {unit}", out)
+        _, out = laptop.execute("cat /tmp/tray.json")
+        show("tray.json", out)
+
+    env = "--uid=alice -p Environment=HOME=/home/alice -p Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/bus"
+
+    def query(*args):
+        return laptop.succeed("runuser -u alice -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/bus python3 /etc/tray-query.py "
+                              + " ".join(args))
+
+    def notes():
+        return json.loads(laptop.succeed("cat /tmp/tray.json"))["notes"]
+
+    found = re.search(r"inet (\S+)/", n1.succeed("ip -4 -o addr show dev eth1"))
+    assert found is not None
+    n1_ip = found.group(1)
+
+    try:
+        with subtest("setup: n1, the laptop of alice, a session bus with the fake desktop, the tray"):
+            n1.succeed("magrathea-server-init -network home -owner alice -node-name n1 "
+                       f"-endpoint {n1_ip} -cidr4 10.87.0.0/16 -no-offline-root")
+            n1.wait_for_unit("magrathea-server.service")
+            n1.wait_for_open_port(4242)
+            data = n1.succeed("base64 -w0 /var/lib/magrathea-server/owner.mgjoin").strip()
+            laptop.succeed(f"echo {data} | base64 -d > /tmp/owner.mgjoin")
+            laptop.succeed("magrathea-join -yes -name laptop /tmp/owner.mgjoin")
+            laptop.wait_for_file("/run/magrathea-agent/agent.sock")
+            laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=120)
+            laptop.succeed("systemctl cat --user -M alice@ magrathea-tray.service >/dev/null 2>&1 || "
+                           "test -e /etc/systemd/user/magrathea-tray.service")
+            laptop.succeed(f"systemd-run {env} --unit tray-bus dbus-daemon --session --address=unix:path=/tmp/bus --nofork")
+            laptop.wait_for_file("/tmp/bus")
+            laptop.succeed(f"systemd-run {env} --unit tray-desktop python3 /etc/tray-desktop.py")
+            laptop.wait_for_file("/tmp/tray.json")
+            laptop.succeed(f"systemd-run {env} --unit tray magrathea tray")
+            laptop.wait_until_succeeds("grep -q StatusNotifierItem /tmp/tray.json", timeout=60)
+
+        with subtest("the icon: connected, the state in words, the pixmaps, the menu"):
+            laptop.wait_until_succeeds("runuser -u alice -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/bus "
+                                       "python3 /etc/tray-query.py props | grep -q 'Magrathea: Connected'", timeout=120)
+            props = json.loads(query("props"))
+            show("props", json.dumps(props, indent=2))
+            assert props["status"] == "Active", props
+            assert [p[0] for p in props["pixmaps"]] == [22, 32, 48, 64], props
+            menu = json.loads(query("menu"))
+            show("menu", json.dumps(menu, indent=2))
+            labels = [i["label"] for i in menu]
+            assert "Open Magrathea" in labels and "Reconnect all tunnels" in labels and "Quit the tray" in labels, labels
+
+        with subtest("a menu item: reconnect all tunnels gives a notification"):
+            item = next(i for i in json.loads(query("menu")) if i["label"] == "Reconnect all tunnels")
+            query("click", str(item["id"]))
+            laptop.wait_until_succeeds("grep -q 'Magrathea: reconnect' /tmp/tray.json", timeout=30)
+            show("notes", json.dumps(notes(), indent=2))
+
+        with subtest("Nebula stops: the icon needs attention at once, the notification after the grace of 60 s"):
+            laptop.succeed("systemctl stop magrathea-nebula.path magrathea-nebula.service")
+            laptop.wait_until_succeeds("runuser -u alice -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/bus "
+                                       "python3 /etc/tray-query.py props | grep -q NeedsAttention", timeout=30)
+            show("props (stopped)", query("props"))
+            laptop.wait_until_succeeds("grep -q 'Not connected' /tmp/tray.json", timeout=150)
+            laptop.succeed("systemctl start magrathea-nebula.service magrathea-nebula.path")
+            laptop.wait_until_succeeds("grep -q 'connected again' /tmp/tray.json", timeout=180)
+            show("notes", json.dumps(notes(), indent=2))
+
+        with subtest("a click on a notification opens the web GUI in the process of the tray"):
+            nid = notes()[-1]["id"]
+            query("notify-click", str(nid))
+            laptop.wait_until_succeeds("ss -ltnp | grep 127.0.0.1 | grep -q magrathea", timeout=30)
+            show("listeners", laptop.succeed("ss -ltnp"))
+            assert "Open" in notes()[-1]["actions"], notes()
+    except Exception:
+        diagnose()
+        raise
+  '';
+}

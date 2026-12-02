@@ -263,6 +263,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.29 (plan 37, ADR-0061): magrathea tray with a fake desktop on the session bus.
+        tray = pkgs.testers.runNixOSTest (
+          import ./tests/tray.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.28 (plan 36, ADR-0060): direct paths first; two clients behind their firewall in one LAN.
         direct-paths = pkgs.testers.runNixOSTest (
           import ./tests/direct-paths.nix {

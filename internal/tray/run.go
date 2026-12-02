@@ -36,7 +36,7 @@ type UI interface {
 
 // Options are the options of Run.
 type Options struct {
-	Prefs     func() Prefs     // the preferences now (the page "Desktop" can change them)
+	Prefs     func() Prefs      // the preferences now (the page "Desktop" can change them)
 	Open      func(page string) // open a page of the web GUI
 	Log       *slog.Logger
 	Now       func() time.Time

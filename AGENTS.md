@@ -32,7 +32,8 @@ topology and the live paths; plan 34, ADR-0056); the security release 0.25.1; re
 ADR-0058, and the new designs of the frontends); release 0.27 (the live paths as a graph, plan 34 level 4; the state
 filter of the device tables; read-only on a device of another user; the Android connect after an expired
 certificate); on `main` for 0.28: the idle limit and the confirmation limit of devices (plan 35, ADR-0059), direct
-paths first and closing a tunnel (plan 36, ADR-0060)**
+paths first and closing a tunnel (plan 36, ADR-0060); release 0.29: the desktop app for Linux, `magrathea tray`
+(plan 37, ADR-0061)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`). The exit tests
 of Phases 1 to 6 run on a real network and on phones.
 Next: Phase 8 (other platforms). The parts of Phase 7 that moved out are IDEA-0022 to

@@ -1,0 +1,328 @@
+package main
+
+// magrathea tray (release 0.29, plan 37, ADR-0061): the desktop app for Linux. A tray icon with a menu, notifications,
+// and the local web GUI as its window. It runs in the session of the user (not as root) and uses the agent socket
+// and the session file of the user, as the CLI.
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/gui"
+	"github.com/scm2342/magrathea/internal/tray"
+)
+
+const trayUsage = `usage: magrathea tray [-socket <agent socket>] [-dir <dir>] [-browser auto|app|default] [-install-autostart]
+
+The desktop app (release 0.29): a tray icon (grey: not connected; in color: connected; a warning sign: something
+needs your attention), its menu, notifications, and the web GUI as its window (in the browser). The menu
+"Notifications…" selects the notifications. GNOME shows the icon only with the AppIndicator extension.
+  -install-autostart  start the tray with the desktop session (~/.config/autostart/magrathea-tray.desktop), and stop
+`
+
+// appBrowsers are browsers with an app mode (a window without tabs and address bar).
+var appBrowsers = []string{"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave", "microsoft-edge"}
+
+func trayMain(fs *flag.FlagSet, x cmdIO) func() int {
+	stdout, stderr := x.stdout, x.stderr
+	dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent of this device")
+	socket := fs.String("socket", "", "agent socket `file` (default: the agent of magrathea up, else "+defaultSocket+")")
+	browser := fs.String("browser", "auto", "the window: app (a browser in the app mode), default (the default browser), auto (app when one is installed)")
+	autostart := fs.Bool("install-autostart", false, "start the tray with the desktop session, and stop")
+	return func() int {
+		if fs.NArg() != 0 {
+			fmt.Fprint(stderr, trayUsage)
+			return 2
+		}
+		if *autostart {
+			path, err := installAutostart()
+			if err != nil {
+				fmt.Fprintf(stderr, "magrathea tray: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "The tray starts with the next desktop session (%s).\n", path)
+			return 0
+		}
+		if os.Geteuid() == 0 {
+			fmt.Fprintln(stderr, "magrathea tray: run it as your user, not as root")
+			return 2
+		}
+		log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+		t := &trayApp{dir: *dir, socket: frontendSocket(*socket), browser: *browser, log: log}
+		if err := t.run(); err != nil {
+			fmt.Fprintf(stderr, "magrathea tray: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+}
+
+func trayCommand() *command {
+	return &command{name: "tray", setup: trayMain, usage: trayUsage}
+}
+
+// trayApp is the tray of this user: the backend of the loop, the preferences, and the web GUI of the window.
+type trayApp struct {
+	dir, socket, browser string
+	log                  *slog.Logger
+
+	mu        sync.Mutex
+	prefs     tray.Prefs
+	prefsPath string
+	gui       *gui.Server
+	guiStop   context.CancelFunc
+}
+
+func (t *trayApp) run() error {
+	path, err := tray.PrefsPath()
+	if err != nil {
+		return err
+	}
+	t.prefsPath = path
+	if t.prefs, err = tray.LoadPrefs(path); err != nil {
+		t.log.Warn("the preferences of the tray (the defaults apply)", "file", path, "error", err)
+	}
+	actions := make(chan tray.Action, 8)
+	bus, err := tray.NewBus(func(a tray.Action) { actions <- a })
+	if err != nil && bus == nil {
+		return err
+	}
+	if err != nil { // no StatusNotifierWatcher: only the notifications
+		t.log.Warn("no tray of the desktop (GNOME: the AppIndicator extension); only the notifications operate", "error", err)
+	}
+	defer bus.Close()
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	defer func() {
+		t.mu.Lock()
+		if t.guiStop != nil {
+			t.guiStop()
+		}
+		t.mu.Unlock()
+	}()
+	return tray.Run(ctx, t, bus, actions, tray.Options{Log: t.log, Open: t.open,
+		Prefs: func() tray.Prefs { t.mu.Lock(); defer t.mu.Unlock(); return t.prefs }})
+}
+
+func (t *trayApp) dial(ctx context.Context) (*admin.Socket, error) {
+	return admin.DialSocket(ctx, t.socket)
+}
+
+// Watch is WatchStatus of the agent socket.
+func (t *trayApp) Watch(ctx context.Context, known string, wait time.Duration) (*localv1.GetStatusResponse, string, error) {
+	s, err := t.dial(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	ctx, cancel := context.WithTimeout(ctx, wait+15*time.Second)
+	defer cancel()
+	st, h, err := s.WatchStatus(ctx, known, wait)
+	if errors.Is(err, admin.ErrNoWatch) {
+		return nil, "", tray.ErrNoWatch
+	}
+	return st, h, err
+}
+
+func (t *trayApp) Status(ctx context.Context) (*localv1.GetStatusResponse, error) {
+	s, err := t.dial(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.Status(ctx)
+}
+
+// Admin reads the admin data with the session of the user (the session file, as the CLI).
+func (t *trayApp) Admin(ctx context.Context) (bool, int, int, int64, string) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	c, err := openClient(t.dir, t.socket)
+	if err != nil {
+		return false, 0, 0, 0, ""
+	}
+	who, err := c.WhoAmI(ctx)
+	if err != nil {
+		return false, 0, 0, 0, ""
+	}
+	sessionMs := who.GetSession().GetExpiresMs()
+	if who.GetSession() == nil || !readRoles(who.GetRoles()) {
+		return false, 0, 0, sessionMs, who.GetNetworkName()
+	}
+	waiting, pending := 0, 0
+	if cs, err := c.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED); err == nil {
+		for _, g := range cs {
+			if admin.Decode(g).WaitsFor(who.GetUserId()) {
+				waiting++
+			}
+		}
+	}
+	if hs, err := c.Hosts(ctx); err == nil {
+		for _, h := range hs {
+			if h.GetState() == apiv1.DeviceState_DEVICE_STATE_PENDING {
+				pending++
+			}
+		}
+	}
+	return true, waiting, pending, sessionMs, who.GetNetworkName()
+}
+
+func readRoles(roles []string) bool {
+	for _, r := range roles {
+		switch r {
+		case "owner", "admin", "approver", "viewer":
+			return true
+		}
+	}
+	return false
+}
+
+func (t *trayApp) SetExit(ctx context.Context, selection string) error {
+	s, err := t.dial(ctx)
+	if err != nil {
+		return err
+	}
+	if selection == "" {
+		selection = "default"
+	}
+	_, err = s.SetExit(ctx, selection)
+	return err
+}
+
+func (t *trayApp) CloseAll(ctx context.Context) ([]string, error) {
+	s, err := t.dial(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.CloseTunnel(ctx, "", true)
+}
+
+// open opens a page of the web GUI: the server runs in this process while the window is used (30 minutes after the
+// last request it stops); each "Open" makes a new single-use link (plan 37 §3.5).
+func (t *trayApp) open(page string) {
+	s, err := t.guiServer()
+	if err != nil {
+		t.log.Warn("the web GUI", "error", err)
+		return
+	}
+	link := s.NewLink(page)
+	if err := t.openLink(link); err != nil {
+		t.log.Warn("open the browser", "error", err)
+	}
+}
+
+func (t *trayApp) guiServer() (*gui.Server, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.gui != nil {
+		return t.gui, nil
+	}
+	c, err := openClient(t.dir, t.socket)
+	if err != nil {
+		return nil, err
+	}
+	s, err := gui.New(guiBackend{c}, gui.Options{OnLogin: func() error { return saveSession(c) }, IdleStop: 30 * time.Minute,
+		Log: t.log, Desktop: &gui.Desktop{Get: t.desktopEvents, Set: t.setDesktop}})
+	if err != nil {
+		return nil, err
+	}
+	ls, err := s.Listen()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.gui, t.guiStop = s, cancel
+	go func() {
+		if err := s.Serve(ctx, ls); err != nil {
+			t.log.Warn("the web GUI stopped", "error", err)
+		}
+		t.mu.Lock()
+		if t.gui == s {
+			t.gui, t.guiStop = nil, nil
+		}
+		t.mu.Unlock()
+		cancel()
+	}()
+	return s, nil
+}
+
+func (t *trayApp) desktopEvents() []gui.DesktopEvent {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var out []gui.DesktopEvent
+	for _, e := range tray.Events {
+		out = append(out, gui.DesktopEvent{Key: e.Key, Label: e.Label, On: t.prefs.On(e.Key)})
+	}
+	return out
+}
+
+func (t *trayApp) setDesktop(on map[string]bool) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	p := tray.Prefs{Notify: on}
+	if err := tray.SavePrefs(t.prefsPath, p); err != nil {
+		return err
+	}
+	t.prefs = p
+	return nil
+}
+
+// openLink opens the link through a file of mode 0600 (F41): in a browser in the app mode when one is installed
+// (-browser auto or app), else in the default browser.
+func (t *trayApp) openLink(link string) error {
+	if t.browser != "default" {
+		for _, b := range appBrowsers {
+			path, err := exec.LookPath(b)
+			if err != nil {
+				continue
+			}
+			file, err := linkFile(link)
+			if err != nil {
+				return err
+			}
+			time.AfterFunc(70*time.Second, func() { _ = os.RemoveAll(filepath.Dir(file)) })
+			cmd := exec.Command(path, "--app=file://"+file)
+			cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
+			if err := cmd.Start(); err != nil {
+				return err
+			}
+			go func() { _ = cmd.Wait() }()
+			return nil
+		}
+		if t.browser == "app" {
+			return errors.New("no browser with an app mode (chromium, google-chrome, brave, microsoft-edge)")
+		}
+	}
+	return openBrowser(link)
+}
+
+// installAutostart writes the autostart entry of the desktop session (XDG autostart).
+func installAutostart() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, "autostart", "magrathea-tray.desktop")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return "", err
+	}
+	entry := "[Desktop Entry]\nType=Application\nName=Magrathea\nComment=The tray of Magrathea\nExec=" + exe +
+		" tray\nIcon=magrathea\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n"
+	return path, os.WriteFile(path, []byte(entry), 0o644)
+}

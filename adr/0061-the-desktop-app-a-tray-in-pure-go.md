@@ -1,6 +1,6 @@
 # ADR-0061: The desktop app: a tray in pure Go, the local web GUI as its window
 
-- Status: Proposed
+- Status: Accepted (implemented in release 0.29)
 - Date: 2026-12-02
 
 ## Context
