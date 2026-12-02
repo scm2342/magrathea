@@ -18,7 +18,8 @@ spec:
       port: {{ .Values.peers.port }}
       targetPort: peers
 ---
-# The shared key of the peers: made one time, kept at an upgrade (lookup).
+# The shared key of the peers: made one time, kept at an upgrade (lookup); or a Secret of the admin (S-62).
+{{- if not .Values.peers.existingSecret }}
 {{- $name := printf "%s-peer" (include "magrathea-edge.name" .) }}
 {{- $old := lookup "v1" "Secret" .Release.Namespace $name }}
 apiVersion: v1
@@ -34,6 +35,7 @@ data:
   {{- else }}
   key: {{ randAlphaNum 48 | b64enc }}
   {{- end }}
+{{- end }}
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget

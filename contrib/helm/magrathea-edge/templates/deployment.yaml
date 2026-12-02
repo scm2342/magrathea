@@ -79,7 +79,7 @@ spec:
         {{- if gt (int .Values.replicaCount) 1 }}
         - name: peer-key
           secret:
-            secretName: {{ include "magrathea-edge.name" . }}-peer
+            secretName: {{ .Values.peers.existingSecret | default (printf "%s-peer" (include "magrathea-edge.name" .)) }}
             defaultMode: 0444
         {{- end }}
       {{- with .Values.nodeSelector }}

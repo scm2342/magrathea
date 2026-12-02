@@ -155,7 +155,11 @@ helm upgrade edge contrib/helm/magrathea-edge --reuse-values --set replicaCount=
 With `replicaCount` 2 or more, the chart adds a headless Service of the peers (`<release>-peers`), a Secret with the
 shared peer key (made one time and kept at an upgrade), a PodDisruptionBudget (`minAvailable: 1`), a preferred
 anti-affinity across the nodes, and the peer rules of the NetworkPolicy: ingress and egress on the peer port only
-between the replicas of the release, and egress to DNS (port 53) for the headless Service. With one replica, the chart
+between the replicas of the release, and egress to DNS (port 53) of the cluster for the headless Service
+(`peers.dnsTo`, default: the pods `k8s-app: kube-dns` in `kube-system`; change it for another DNS of the cluster).
+The chart keeps the key with `lookup`, which finds nothing with `helm template` or Argo CD: there, each render makes a
+new key, and the replicas stop sharing requests until all of them restarted. With these tools, make a Secret with the
+key in `key` (32 or more random bytes) and set `peers.existingSecret` to its name. With one replica, the chart
 has none of them, and the NetworkPolicy has no egress.
 
 - The peers use TLS with a key that all replicas derive from the shared key (each replica pins it), and each call has

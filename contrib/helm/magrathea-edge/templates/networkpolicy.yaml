@@ -48,6 +48,11 @@ spec:
           protocol: UDP
         - port: 53
           protocol: TCP
+      {{- with .Values.peers.dnsTo }}
+      # S-67: only to the DNS of the cluster.
+      to:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
   {{- else }}
   egress: []
   {{- end }}
