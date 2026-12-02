@@ -4,6 +4,8 @@ After=network-online.target magrathea-signer.service
 Wants=network-online.target
 # The keys are in the signer process (ADR-0049).
 Requires=magrathea-signer.service
+# ADR-0063: an old voter (the marker of the stale voter) does not start until `magrathea server rejoin`.
+ConditionPathExists=!/var/lib/magrathea-server/stale-voter
 
 [Service]
 ExecStart=/usr/local/bin/magrathea server run -dir /var/lib/magrathea-server -metrics-listen 127.0.0.1:9464 -signer-socket /run/magrathea-signer/signer.sock

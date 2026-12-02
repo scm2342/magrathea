@@ -157,10 +157,13 @@ func Open(ctx context.Context, cfg Config) (*Node, error) {
 	if err := restoreIfBehind(ctx, ad, snaps); err != nil {
 		return nil, err
 	}
-	r, err := raft.NewRaft(rc, ad, w, w, snaps, trans)
+	guard := &divergeGuard{LogStore: w, halt: ad.halt}
+	r, err := raft.NewRaft(rc, ad, guard, w, snaps, trans)
 	if err != nil {
 		return nil, err
 	}
+	applied := r.AppliedIndex
+	guard.applied.Store(&applied)
 	ok = true
 	return &Node{raft: r, wal: w, adapter: ad, forward: cfg.Forward}, nil
 }
@@ -343,7 +346,8 @@ func (n *Node) CheckFresh() bool {
 
 // Recover makes this node the only voter of its Raft configuration (plans/08 G8: `magrathea server recover
 // --from-local`, after the permanent loss of the quorum). The node must be stopped. Raft applies the stored log to
-// the FSM (entries that the state has are skipped) and writes a snapshot with the new configuration.
+// the FSM (entries that the state has are skipped) and writes a snapshot with the new configuration. The term goes up
+// by recoveryTermGap (ADR-0063).
 func Recover(cfg Config) error {
 	if cfg.NodeID == "" || cfg.FSM == nil || cfg.DB == nil {
 		return errors.New("raftnode: NodeID, FSM and DB are necessary")
@@ -380,6 +384,10 @@ func Recover(cfg Config) error {
 	conf := raft.Configuration{Servers: []raft.Server{{Suffrage: raft.Voter, ID: rc.LocalID, Address: addr}}}
 	if err := raft.RecoverCluster(rc, ad, w, w, snaps, trans, conf); err != nil {
 		return fmt.Errorf("raftnode: recover: %w", err)
+	}
+	// ADR-0063: the entries of the recovered cluster get a higher term than the entries of an old cluster.
+	if err := raiseTerm(w); err != nil {
+		return fmt.Errorf("raftnode: recover: the term: %w", err)
 	}
 	return nil
 }

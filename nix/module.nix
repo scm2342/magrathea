@@ -589,6 +589,8 @@ in
               serviceConfig.CapabilityBoundingSet = [ "CAP_NET_BIND_SERVICE" ];
               # ADR-0063: an old voter after a recovery stops with 78 until `magrathea server rejoin`.
               serviceConfig.RestartPreventExitStatus = [ 78 ];
+              # The path unit does not start it again while the marker exists.
+              unitConfig.ConditionPathExists = "!${cfg.server.dataDir}/stale-voter";
               # The keys are in the signer process (ADR-0049).
               requires = [ "magrathea-signer.service" ];
               after = [

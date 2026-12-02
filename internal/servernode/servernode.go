@@ -965,7 +965,16 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			return err
 		case <-rt.raft.Fatal():
 			hs.Close()
-			return rt.raft.Err()
+			err := rt.raft.Err()
+			// ADR-0063: the log of this node differs from the log of the cluster: an old voter (rejoin).
+			if errors.Is(err, raftnode.ErrDiverged) {
+				log.Error("an old voter: the node stops its Raft (run magrathea server rejoin)", "reason", err)
+				if merr := markStale(dir, err.Error()); merr != nil {
+					log.Error("the marker of an old voter", "error", merr)
+				}
+				return fmt.Errorf("%w (%v)", ErrStaleVoter, err)
+			}
+			return err
 		case <-changed:
 		case <-ticker.C:
 		}
