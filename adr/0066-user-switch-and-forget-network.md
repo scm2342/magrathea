@@ -1,6 +1,6 @@
 # ADR-0066: The user switch "connected / disconnected" and "Forget network"
 
-- Status: Accepted
+- Status: Accepted (amended by ADR-0070)
 - Date: 2026-12-02
 
 ## Context

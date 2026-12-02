@@ -1,6 +1,6 @@
 # ADR-0067: A minimal build of the agent
 
-- Status: Accepted
+- Status: Accepted (amended by ADR-0070)
 - Date: 2026-12-02
 
 ## Context

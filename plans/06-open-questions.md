@@ -960,3 +960,12 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      connect; the device can get idle; this changes question 289), and the webhook receiver must not be a loopback
      or link-local address (private ranges are permitted). ADR-0068 also says that a node sends the alerts that only
      it sees.
+293. ~~Who may forget a host and switch it (P-02 of the review of plan 41)~~ (41, ADR-0070): **Decision (2026-12-02,
+     the owner):** the user who joined the host, root and `magrathea-users`; "forget" asks that user for their own
+     password; another user of an active session needs the password of an admin.
+294. ~~"Always on" with a required exit node (P-09)~~ (41, ADR-0070): **Decision (2026-12-02, the owner):** with
+     `exit.mode` `required` or the kill switch on, the default of `connection.user_disconnect` is `deny`.
+295. ~~The webhook secret (P-06)~~ (41, ADR-0070): **Decision (2026-12-02, the owner):** only the credential nodes
+     can read it and send; a node-local alert goes through a credential node.
+296. ~~The record of the amendments (the review of plan 41)~~ (41): **Decision (2026-12-02, the owner):** ADR-0070
+     amends ADR-0066 to ADR-0069 with all fixes of the review (P-01 to P-15).

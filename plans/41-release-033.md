@@ -1,8 +1,8 @@
 # 41 – Release 0.33: the switch, "Forget network", webhooks, runbooks and a minimal agent (before Phase 8)
 
 The owner decided the scope and the details of this plan on 2026-12-02 (questions 281 to 289); the owner added
-polkit for the agent socket on the same day (questions 290 and 291), and reviewed the ADRs (question 292). Release
-0.33 has:
+polkit for the agent socket on the same day (questions 290 and 291), reviewed the ADRs (question 292), and decided
+the fixes of a security review of this plan (questions 293 to 296, ADR-0070, §2.8). Release 0.33 has:
 
 - the user switch "connected / disconnected" in the CLI, the TUI, the web GUI and the tray (Android has it), silent
   (no contact with the nodes while disconnected), with an admin setting that keeps a device always on (ADR-0066);
@@ -28,7 +28,7 @@ Phase 8 starts after this release.
 
 ## 2. The parts
 
-### 2.1 The switch "connected / disconnected" (ADR-0066, questions 282, 283 and 292)
+### 2.1 The switch "connected / disconnected" (ADR-0066, questions 282, 283 and 292; amended: 2.8)
 
 - **The meaning.** "Disconnect" stops Nebula of the device: no tunnels, no overlay DNS, no routes, no exit node. It
   is silent (question 292): the agent sends one last report "disconnected by the user", then it does not contact the
@@ -61,7 +61,7 @@ Phase 8 starts after this release.
   restart); a VM test: disconnect from the CLI of a user, a reboot, the device stays disconnected and sends nothing
   to the nodes, connect (the renewal); the admin locks `deny`, and the agent connects again at its next connect.
 
-### 2.2 "Forget network" (ADR-0066, question 284)
+### 2.2 "Forget network" (ADR-0066, question 284; amended: 2.8)
 
 - **The flow.** The user selects "Forget network" (CLI `magrathea forget`, a key in the TUI, a button in the web GUI
   and in the tray menu, a button in the Android app). The frontend shows the network name and the effects, and the
@@ -86,7 +86,7 @@ Phase 8 starts after this release.
   two paths, the deletion of all files, the mode "not joined" after it); a VM test: forget with a reachable node, and
   forget without a node (the second confirmation).
 
-### 2.3 Webhook notifications (IDEA-0009, ADR-0068, questions 285 and 286)
+### 2.3 Webhook notifications (IDEA-0009, ADR-0068, questions 285 and 286; amended: 2.8)
 
 - **The setting.** An owner sets a webhook for the network: an HTTPS URL, the events, and a secret. It is a change
   set of the risk class high (the receiver gets metadata, ADR-0002). The secret is in the state (encrypted like the
@@ -118,7 +118,7 @@ Phase 8 starts after this release.
   classification of the security rounds, the patch release, the advisory, the time limits).
 - A tabletop test: the steps of three runbooks run in a VM test (a lost device, a compromised node, an old voter).
 
-### 2.5 A minimal build of the agent (IDEA-0029, ADR-0067, question 287)
+### 2.5 A minimal build of the agent (IDEA-0029, ADR-0067, question 287; amended: 2.8)
 
 - First, measure the size of the binary with and without each part (the server, the frontends, the edge, MCP) and
   write the result into this plan.
@@ -147,7 +147,7 @@ Phase 8 starts after this release.
   `testdata/fuzz/<target>/` for the owner to commit; the five targets that run only their seeds in `check` then have
   a corpus. Fuzz targets for the parsers that have none (the reviewer list of E-07).
 
-### 2.7 Polkit for the agent socket (ADR-0069, questions 290 and 291)
+### 2.7 Polkit for the agent socket (ADR-0069, questions 290 and 291; amended: 2.8)
 
 - **The check.** The socket of the installation gets the mode 0666. For each call, the agent takes the caller from
   `SO_PEERCRED` and asks polkit through D-Bus (`CheckAuthorization`, the subject `unix-process` with the PID and its
@@ -165,6 +165,60 @@ Phase 8 starts after this release.
   (the decisions yes, no, password); a VM test: a user of a local session (logind) joins without the group, a user
   of an ssh session is refused, a member of the group joins over ssh.
 
+### 2.8 The amendments of the security review (ADR-0070, questions 293 to 296)
+
+A security review of this plan (2026-12-02, P-01 to P-15) changed these points. Where they differ from 2.1 to 2.7,
+this section applies.
+
+- **2.2, the proof (P-01).** The self-revocation is a body `DeviceSelfRevocation{version, network_id, device_id,
+  time_ms, os_user}`, signed by the signing key of the device with its own purpose and verified by the state machine
+  against the key of the device; the agent signs it only in the socket call `Forget`, and `Sign` and
+  `SignRequestHeader` refuse its purpose and path. Refused for a server node and an unmanaged client; a repeated body
+  changes nothing. Tests: an entry of a node without the signature of the device; the body of device A for device B;
+  `SignRequestHeader` with the path.
+- **2.1, 2.2 and 2.7, who (P-02, question 293).** The agent records the user who joined the host. That user, root and
+  the members of `magrathea-users` may switch and forget; "forget" asks that user for their own password (polkit
+  `auth_self`). Another user of an active session needs the password of an admin (`org.magrathea.agent.forget-other`
+  and the same for the switch). `doc/admin/devices.md` and plan 39 (A4, A7a) say it, with an example rule for a host
+  of many users.
+- **2.2, without a node (P-12).** The agent signs the body first; the frontend offers it as a text or a QR code, and
+  each node accepts it later from any sender. The body and the audit record carry the OS user. The documentation says
+  that the admin must revoke the device after a local "forget" that was not sent.
+- **2.2, the declarative join (P-07).** "Forget" writes a marker `forgotten`; the unit `magrathea-agent-join` (and the
+  NixOS module) has the condition that it does not exist; the result names the join file for root to delete. The VM
+  test runs "forget" on a host with a join file and reboots it.
+- **2.1, a required exit (P-09, question 294).** When `exit.mode` is `required` or the kill switch is on, the default
+  of `connection.user_disconnect` is `deny`, unless an admin sets it (the release notes and `doc/admin/routing.md`).
+  Disconnect: stop Nebula, check that it stopped, write the state, send the report; an error leaves the device
+  connected. Connect: renew and get the configuration with the agreement of a second node (ADR-0043) before the start.
+  Without polkit, a switch of another user is refused with a clear text.
+- **2.1, the path unit (P-13).** The VM test checks after the reboot that the path unit is not failed and does not
+  loop; else the agent keeps the state itself (the path unit also gets the condition).
+- **2.3, the secret (P-06, question 295).** The secret has its own key, readable only by the credential nodes (as the
+  refresh tokens, plan 32). A credential node sends the events of the state, with a lease of the leader. A node-local
+  alert of another node goes to a credential node, which signs and sends it.
+- **2.3, the text (P-05).** `text` has fixed words and IDs; a name in it is cleaned (`textsafe`), the markup of chats
+  is escaped, at most 64 characters, and no text of a requester is a link. The names are in `objects`, marked as not
+  verified. Events of one kind in a short time are one post with a count. Test: a hostile claimed name.
+- **2.3, the receiver (P-10).** No redirects, no proxy; the dialer refuses loopback, link-local, unspecified and
+  multicast addresses (after `Unmap`) and the addresses of the node; a timeout of 10 s; at most 4 KiB of the answer
+  are read and never shown; only the web PKI. A table test or a fuzz target of the address rule.
+- **2.5, the build (P-14).** Build tags only in `cmd/magrathea`; a check refuses them below `internal/`; the linter,
+  `govulncheck` and the unit tests also run with the tag; each tarball of `magrathea-agent` has its minisign signature
+  and its SBOM, and `release sign` refuses a release without them; the version text and the device list name the
+  variant.
+- **2.7, the table (P-03).** A table maps each call of the socket to an action; a call without an entry is refused
+  (a test for each call). The debug consent maps to `settings` (root or `magrathea-settings`), not to `use`.
+- **2.7, the groups first (P-08).** The agent decides root, its own UID and the members of the two groups itself, as
+  today, without D-Bus; polkit only for the other callers. Each error of polkit or D-Bus is a refusal. The policy file
+  has the owner annotation; the NixOS module turns polkit on for the agent.
+- **2.7, the caller (P-04).** The agent takes the caller at the accept: `SO_PEERPIDFD` (Linux 6.5) and the polkit
+  subject `pidfd` (polkit 124 or later) when they exist; else the PID, the UID and the start time at the accept, and
+  a refusal when the process changed or the UID of `/proc/<pid>` differs. A unit test with a reused PID.
+- **2.7, the cache and the load (P-15).** Only a "yes" without a password is kept, at most 5 minutes, and it ends at
+  the polkit signal `Changed`. At most 4 checks at once for one UID; a timeout of 60 s with a password dialog, 5 s
+  without; `AllowUserInteraction` only when the frontend asks for it.
+
 ## 3. Order
 
 1. The backlog (2.6), the runbooks (2.4), the measurement of 2.5.
@@ -174,11 +228,13 @@ Phase 8 starts after this release.
 
 ## 4. Compatibility
 
-- The self-revocation and the webhook setting are new operations of the state machine: feature gates (plan 23).
+- Feature gates (plan 23, P-11): the self-revocation, the webhook setting and the records of its deliveries, and the
+  new key `connection.user_disconnect` of the catalogue (`Since`, else a voter of 0.32 refuses a change set that a
+  voter of 0.33 accepts during a rolling update). The test of the gate covers them.
 - The setting `connection.user_disconnect` is new: an older agent ignores it (it does not know the switch).
 - The units change (the condition of `magrathea-nebula`, the polkit rules, the mode of the socket): `magrathea
   install` writes them again at the update. The groups keep working (question 290).
 
 ## 5. Open questions
 
-None (questions 281 to 292 are decided).
+None (questions 281 to 296 are decided).

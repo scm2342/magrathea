@@ -1,6 +1,6 @@
 # ADR-0068: Webhook notifications
 
-- Status: Accepted
+- Status: Accepted (amended by ADR-0070)
 - Date: 2026-12-02
 
 ## Context
