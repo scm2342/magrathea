@@ -608,8 +608,10 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
   with a valid cookie or secret.
   Done (0.30): the time of the last use only in `withCookie` and `auth`.
 - [ ] S-40 (low, P-OPS; C-07): the autostart entry of the tray: no quotes, the flags are lost, root, a store path.
-- [ ] S-41 (low, P-OPS; D-04): `agent.openFirewall` sets `extraCommands` also with the nftables firewall (the
+- [x] S-41 (low, P-OPS; D-04): `agent.openFirewall` sets `extraCommands` also with the nftables firewall (the
   evaluation fails). Fix: each backend its rules.
+  Done (0.30): `extraCommands` only without nftables, `extraInputRules` only with it; the check `module-firewalls`
+  evaluates both backends.
 - [ ] S-44 (low, P-DOC; E-03): "tested on a phone" in two pages without a row in the table of plan 14. Fix: the row,
   and a test of `internal/userdocs`.
 

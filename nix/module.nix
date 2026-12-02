@@ -392,13 +392,14 @@ in
           };
         };
         # Release 0.28 (plan 36): the fixed Nebula port from the listed source networks (both firewall backends).
-        networking.firewall.extraCommands = lib.mkIf (cfg.agent.openFirewall != [ ] && cfg.agent.nebulaPort != null) (
+        # S-41 (SR-2026-12-02): each backend its rules (the nftables firewall refuses extraCommands).
+        networking.firewall.extraCommands = lib.mkIf (cfg.agent.openFirewall != [ ] && cfg.agent.nebulaPort != null && !config.networking.nftables.enable) (
           lib.concatMapStringsSep "\n" (
             src:
             "${if lib.hasInfix ":" src then "ip6tables" else "iptables"} -A nixos-fw -p udp --dport ${toString cfg.agent.nebulaPort} -s ${src} -j nixos-fw-accept"
           ) cfg.agent.openFirewall
         );
-        networking.firewall.extraInputRules = lib.mkIf (cfg.agent.openFirewall != [ ] && cfg.agent.nebulaPort != null) (
+        networking.firewall.extraInputRules = lib.mkIf (cfg.agent.openFirewall != [ ] && cfg.agent.nebulaPort != null && config.networking.nftables.enable) (
           lib.concatMapStringsSep "\n" (
             src:
             "${if lib.hasInfix ":" src then "ip6" else "ip"} saddr ${src} udp dport ${toString cfg.agent.nebulaPort} accept"

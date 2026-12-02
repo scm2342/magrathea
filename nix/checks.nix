@@ -24,6 +24,30 @@
       };
       # VM tests need Linux and KVM. The Nix daemon runs them (ADR-0032).
       checks = {
+        # S-41 (SR-2026-12-02): the module evaluates with both firewall backends when the agent opens the Nebula
+        # port (the nftables firewall refuses extraCommands). An evaluation only: the paths of the systems.
+        module-firewalls = pkgs.writeText "magrathea-module-firewalls" (
+          lib.concatMapStringsSep "\n" (
+            nft:
+            builtins.unsafeDiscardStringContext
+              (inputs.nixpkgs.lib.nixosSystem {
+                inherit (pkgs.stdenv.hostPlatform) system;
+                modules = [
+                  ./module.nix
+                  {
+                    services.magrathea.package = config.packages.magrathea;
+                    services.magrathea.agent.enable = true;
+                    services.magrathea.agent.nebulaPort = 4243;
+                    services.magrathea.agent.openFirewall = [ "192.168.1.0/24" ];
+                    networking.nftables.enable = nft;
+                    boot.loader.grub.enable = false;
+                    fileSystems."/" = { device = "/dev/null"; fsType = "ext4"; };
+                    system.stateVersion = "25.11";
+                  }
+                ];
+              }).config.system.build.toplevel.drvPath
+          ) [ false true ]
+        );
         # All Go unit tests of the main module, with the vendored dependencies of the package build.
         go-test = config.packages.magrathea.overrideAttrs (old: {
           pname = "magrathea-go-test";
