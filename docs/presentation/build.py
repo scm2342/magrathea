@@ -1632,7 +1632,7 @@ rows = [
     ["0058", "The credential nodes in the manifest", "Accepted"],
     ["0059", "The idle limit and the confirmation limit of devices", "Accepted"],
     ["0060", "Direct paths first: hole punching", "Accepted"],
-    ["0061", "The desktop app: a tray in pure Go", "Proposed"],
+    ["0061", "The desktop app: a tray in pure Go", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
