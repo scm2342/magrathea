@@ -106,7 +106,7 @@ networks:
     network: home
     fingerprint: ` + fp + `
 limits:
-  answer_wait: 10s
+  answer_wait: 30s # the full check runs under load (12 s once)
 `))
 }
 
