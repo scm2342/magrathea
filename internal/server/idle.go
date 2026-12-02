@@ -6,7 +6,10 @@ package server
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
+
+	"connectrpc.com/connect"
 
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -18,6 +21,23 @@ import (
 // confirmEvery: a login confirms its device at most once in this time (a command in the log for each login is
 // not necessary; the limits are days).
 const confirmEvery = time.Hour
+
+// checkIdle refuses an operational certificate to an active device that is idle or whose confirmation is due
+// (ADR-0059). Each path that issues one calls it: Renew, GetEnrollmentStatus and RotateKeys (S-23, SR-2026-12-02: the
+// other two paths gave the certificate of an idle device). It returns the limits for the answer of Renew.
+func (s *Server) checkIdle(ctx context.Context, q statemodel.Querier, d *deviceInfo) (*statemodel.Idle, error) {
+	idle, err := statemodel.DeviceIdle(ctx, q, d.id)
+	if err != nil {
+		return nil, err
+	}
+	if d.state == "active" {
+		if why := idle.Refusal(s.cfg.Now()); why != "" {
+			s.idleRefused(ctx, d.id, why)
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(why))
+		}
+	}
+	return idle, nil
+}
 
 // idleRefused writes a refused renewal into the audit log, once a day for each device.
 func (s *Server) idleRefused(ctx context.Context, deviceID, why string) {

@@ -270,6 +270,13 @@ func (e *enrollService) GetEnrollmentStatus(ctx context.Context, req *connect.Re
 	}
 	resp.VerificationCode = e.s.verificationCode(ctx, d.nebulaPub, signing)
 	if d.state == "active" {
+		// S-23: the checks of Renew for an operational certificate (the outage budget and the idle limit).
+		if err := s.checkStaleness(ctx, d.outageBudget); err != nil {
+			return nil, err
+		}
+		if _, err := s.checkIdle(ctx, view, d); err != nil {
+			return nil, err
+		}
 		if resp.Certs, err = s.issue(ctx, n, d, false, true); err != nil {
 			return nil, err
 		}
