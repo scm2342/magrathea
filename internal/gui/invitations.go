@@ -17,9 +17,19 @@ import (
 type invitation struct {
 	Title, Text, Note string
 	QR                template.HTML
+	Idp               string // an IdP whose descriptor is made only on a button (S-61)
 }
 
-func (s *Server) invitationsPage(w http.ResponseWriter, r *http.Request) {
+func (s *Server) invitationsPage(w http.ResponseWriter, r *http.Request) { s.invitations(w, r, "") }
+
+// invitationMake makes the join descriptor of one IdP (S-61: a signed descriptor for one year and an audit record
+// only on a button, not at each view of the page).
+func (s *Server) invitationMake(w http.ResponseWriter, r *http.Request) {
+	s.invitations(w, r, strings.TrimSpace(r.PostFormValue("idp")))
+}
+
+// invitations shows the page; made is the IdP of the button ("": none).
+func (s *Server) invitations(w http.ResponseWriter, r *http.Request, made string) {
 	d := s.base(r, "invitations", "Invitations")
 	if !d.LoggedIn {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -42,31 +52,33 @@ func (s *Server) invitationsPage(w http.ResponseWriter, r *http.Request) {
 		edge = edges[0].GetPublicUrl()
 	}
 	var list []invitation
-	add := func(title, text, note string) {
-		inv := invitation{Title: title, Text: text, Note: note}
-		if qr, err := qrSVG(text); err == nil {
-			inv.QR = qr
+	add := func(inv invitation) {
+		if inv.Text != "" {
+			if qr, err := qrSVG(inv.Text); err == nil {
+				inv.QR = qr
+			}
 		}
 		list = append(list, inv)
 	}
 	if edge != "" {
-		add("The invitation link of the edge", strings.TrimRight(edge, "/")+"/j",
-			"For the login at an IdP or an access request, as the network offers them. Not a secret.")
+		add(invitation{Title: "The invitation link of the edge", Text: strings.TrimRight(edge, "/") + "/j",
+			Note: "For the login at an IdP or an access request, as the network offers them. Not a secret."})
 	}
 	for _, idp := range idps {
-		var text string
-		err := s.do(r, func(ctx context.Context) (err error) {
-			text, err = s.b.IdpDescriptor(ctx, idp.GetName(), 365*24*time.Hour)
-			return err
-		})
-		if err != nil {
-			d.Error = err.Error()
-			continue
+		inv := invitation{Title: "Log in with " + idp.GetName(), Idp: idp.GetName(),
+			Note: "The enrollment with an account of the IdP (valid for one year). Not a secret."}
+		if idp.GetName() == made {
+			err := s.do(r, func(ctx context.Context) (err error) {
+				inv.Text, err = s.b.IdpDescriptor(ctx, idp.GetName(), 365*24*time.Hour)
+				return err
+			})
+			if err != nil {
+				d.Error = err.Error()
+			} else if content, err := joindesc.Invitation(inv.Text, edge); err == nil {
+				inv.Text = content
+			}
 		}
-		if content, err := joindesc.Invitation(text, edge); err == nil {
-			text = content
-		}
-		add("Log in with "+idp.GetName(), text, "The enrollment with an account of the IdP (valid for one year). Not a secret.")
+		add(inv)
 	}
 	d.Page = list
 	s.withBadge(r, d)

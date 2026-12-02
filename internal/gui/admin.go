@@ -43,6 +43,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /certificates", s.listPage("certificates", "Certificates"))
 	mux.HandleFunc("GET /audit", s.listPage("audit", "Audit"))
 	mux.HandleFunc("GET /invitations", s.invitationsPage)
+	mux.HandleFunc("POST /invitations", s.invitationMake)
 	mux.HandleFunc("POST /devices/{id}/{action}", s.deviceAction)
 	mux.HandleFunc("POST /users", s.userCreate)
 	mux.HandleFunc("POST /users/{id}/{action}", s.userAction)

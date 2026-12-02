@@ -750,8 +750,10 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   `state` is checked. Fix: check `state` first. Test: a request with a wrong state, then the right one.
   Done (0.31, 0.32): the handler compares `state` with the state of the authorization URL (constant time) before the
   first use; another state gets 400. Test: TestLoopbackState.
-- [ ] S-61 (low, P-A; C-04): each view of the page "Invitations" makes a signed descriptor for one year and an audit
+- [x] S-61 (low, P-A; C-04): each view of the page "Invitations" makes a signed descriptor for one year and an audit
   record for each IdP. Fix: make them on a button. Test: a view makes no audit record.
+  Done (0.31, 0.32): the page shows a button "Make the invitation" for each IdP (`POST /invitations`); only the button
+  makes the descriptor. Test: TestInvitationsPage.
 - [ ] S-62 (low, P-A; C-05, D-04, plausible): the Helm chart makes a new peer key at each render without a cluster
   (`helm template`, Argo CD). Fix: the key from a secret that the admin can give (`peers.existingSecret`), documented;
   the generated key only with `lookup`. Test: the chart test with `existingSecret`.

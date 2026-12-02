@@ -244,17 +244,26 @@ func TestRestrictedDevices(t *testing.T) {
 	}
 }
 
-// TestInvitationsPage (plan 40 step c): the invitation link of the edge and the join descriptor of each IdP, each with
-// a QR code and a text to copy.
+// TestInvitationsPage (plan 40 step c, S-61): the invitation link of the edge and the join descriptor of each IdP (on
+// a button), each with a QR code and a text to copy.
 func TestInvitationsPage(t *testing.T) {
 	e := newEnv(t)
 	e.login()
 	e.f.session = true
 	e.f.idps = []*apiv1.Idp{{Name: "corp"}}
 	body := e.req("GET", "/invitations", nil, nil).Body.String()
-	for _, want := range []string{"Invitations", "https://join.acme.org/n/home/j", "Log in with corp", `<svg class="qr"`, "Not a secret"} {
+	for _, want := range []string{"Invitations", "https://join.acme.org/n/home/j", "Log in with corp", `<svg class="qr"`, "Not a secret",
+		"Make the invitation"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page has no %q", want)
 		}
+	}
+	// S-61: a view makes no signed descriptor (and no audit record); the button makes it.
+	if e.f.descriptors != 0 {
+		t.Errorf("a view made %d descriptors", e.f.descriptors)
+	}
+	body = e.req("POST", "/invitations", url.Values{"idp": {"corp"}}, nil).Body.String()
+	if e.f.descriptors != 1 || !strings.Contains(body, "MGJ1:corp") {
+		t.Errorf("the button: %d descriptors\n%s", e.f.descriptors, body)
 	}
 }
