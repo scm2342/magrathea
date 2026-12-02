@@ -878,3 +878,11 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 257. ~~"A new version is available"~~ (37): **Decision (2026-12-02):** no notification for this now (the feature gate
      of question 174 already says when an update is necessary).
 258. ~~The release of the desktop app~~ (37): **Decision (2026-12-02):** after 0.28, before Phase 8: release 0.29.
+259. ~~The release of the high findings of SR-2026-12-02~~ (30): **Decision by the agent (auto mode, SR-2026-12-02):**
+     S-23 and S-24 (high) in the patch release 0.29.1 (with the two fixes of 2026-12-02 already on the branch) and on
+     `main`; the documentation findings S-31, S-42 and S-43 also on the branch (classification.md §6).
+260. ~~The release of the medium and low findings of SR-2026-12-02~~ (30): **Decision by the agent (auto mode,
+     SR-2026-12-02):** release 0.30 on `main`: S-25 to S-30, S-32 to S-34, S-36, S-38 to S-41 and S-44; S-37 the
+     documentation in the round (classification.md §6: medium in the next minor; low when small and safe).
+261. ~~The backlog of SR-2026-12-02~~ (30): **Decision by the agent (auto mode, SR-2026-12-02):** S-35 and the code part
+     of S-37 go to the backlog of plan 30 (they need a design; low).
