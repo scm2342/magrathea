@@ -309,11 +309,50 @@
             grep -q "$k" two.yaml || { echo "two replicas without $k"; exit 1; }
           done
           if grep -q 'egress: \[\]' two.yaml; then echo "two replicas without egress to the peers"; exit 1; fi
+          # S-67: DNS only to the CoreDNS of the cluster; S-62: a Secret of the admin, and then no Secret of the chart.
+          grep -q 'k8s-app: kube-dns' two.yaml || { echo "two replicas: DNS egress to each address"; exit 1; }
+          helm template test -f values.yaml --set replicaCount=2 --set peers.existingSecret=my-peer-key chart > own.yaml
+          grep -q 'secretName: my-peer-key' own.yaml || { echo "existingSecret is not used"; exit 1; }
+          if grep -q 'kind: Secret' own.yaml; then echo "a Secret of the chart with existingSecret"; exit 1; fi
           # cert-manager (release 0.31): the annotation of the issuer on the Ingress.
           helm template test -f values.yaml --set certManager.issuer=letsencrypt chart | grep -q 'cert-manager.io/cluster-issuer: "letsencrypt"'
           helm template test -f values.yaml --set certManager.issuer=le --set certManager.kind=Issuer chart | grep -q 'cert-manager.io/issuer: "le"'
           touch $out
         '';
+        # S-65 (SR-2026-12-02b): the rule of the long tests of `release sign` (both tests, only "passed", the last two
+        # minor releases).
+        release-tool-rules =
+          let
+            tool = pkgs.writeShellApplication {
+              name = "release";
+              runtimeInputs = [
+                pkgs.coreutils
+                pkgs.gnugrep
+                pkgs.gnused
+                pkgs.gawk
+              ];
+              text = builtins.readFile ./release-tool.sh;
+            };
+          in
+          pkgs.runCommand "release-tool-rules" { } ''
+            table() {
+              printf '## Runs of the long tests\n\n| Date | Version | Commit | Test | Duration | Result |\n|---|---|---|---|---|---|\n'
+              printf '%s\n' "$@"
+              printf '\n## Records\n'
+            }
+            ok() { table "$@" > t.md; ${tool}/bin/release check-long-tests t.md 0.31.0 || { echo "refused: $*"; exit 1; }; }
+            no() { table "$@" > t.md; if ${tool}/bin/release check-long-tests t.md 0.31.0 2>/dev/null; then echo "accepted: $*"; exit 1; fi; }
+            f='| 2026-12-03 | v0.31.0 | abc1234 | fuzz-long | 1h | passed |'
+            c='| 2026-12-03 | v0.31.0 | abc1234 | vm-test chaos | 40 min | passed |'
+            ok "$f" "$c"
+            ok '| 2026-11-30 | v0.29.0 | abc1234 | fuzz-long | 1h | passed |' "$c"
+            no "$f"
+            no "$c"
+            no '| 2026-12-03 | v0.31.0 | abc1234 | fuzz-long | 2 s | failed: FuzzParse |' "$c"
+            no '| 2026-11-30 | v0.28.0 | abc1234 | fuzz-long | 1h | passed |' "$c"
+            no
+            touch $out
+          '';
         buf-lint = pkgs.runCommand "buf-lint" { nativeBuildInputs = [ pkgs.buf ]; } ''
           cp -r ${../proto} proto && chmod -R u+w proto && cd proto
           HOME=$TMPDIR buf lint
