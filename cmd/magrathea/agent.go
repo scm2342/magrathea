@@ -21,6 +21,7 @@ import (
 	"github.com/scm2342/magrathea/internal/oidcflow"
 	"github.com/scm2342/magrathea/internal/syscmd"
 	"github.com/scm2342/magrathea/internal/telemetry"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"golang.org/x/term"
 	"os/user"
 	"path/filepath"
@@ -162,9 +163,10 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 		a := agent.New(agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaGroup: *group, TunDev: *tun, NoDNS: !*dns,
 			Log: slog.New(slog.NewTextHandler(stderr, nil))})
 		confirm := func(c agent.Confirmation) bool {
-			fmt.Fprintf(stdout, "Network:      %s\nFingerprint:  %x\n", c.NetworkName, c.Fingerprint)
+			// S-54: the names come from the network; no control characters in the terminal.
+			fmt.Fprintf(stdout, "Network:      %s\nFingerprint:  %x\n", textsafe.Clean(c.NetworkName), c.Fingerprint)
 			if c.Idp != "" {
-				fmt.Fprintf(stdout, "Login:        at the IdP %s (the enrollment with your account)\n", c.Idp)
+				fmt.Fprintf(stdout, "Login:        at the IdP %s (the enrollment with your account)\n", textsafe.Clean(c.Idp))
 			}
 			if c.Request {
 				fmt.Fprintln(stdout, "Access:       a request; an administrator of the network decides")

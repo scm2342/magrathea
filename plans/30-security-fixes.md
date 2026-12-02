@@ -707,10 +707,12 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   that with two or more replicas a flood of unauthenticated requests takes the places that S-14 and S-30 keep for
   SCIM. Fix: `place` counts only the requests of this replica; the requests of peers have their own limit. Test: the
   proof of the reviewer.
-- [ ] S-54 (medium, P-AUTHN; C-02, B-06): the confirmation and the notices print the network name, the IdP name and
+- [x] S-54 (medium, P-AUTHN; C-02, B-06): the confirmation and the notices print the network name, the IdP name and
   the display name of a foreign network without `textsafe.Clean`: escape sequences can forge the fingerprint line in a
   terminal. Fix: clean each text of the network in the engine and in `agent.go`. Test: a name with an escape sequence
   and a new line.
+  Done (0.31, 0.32): the engine gives each frontend its texts through `cleanUI` (questions, details, labels, notices;
+  the values of the answers stay); `magrathea join` with flags cleans the network and the IdP. Test: TestCleanTexts.
 - [ ] S-55 (medium, P-I; D-01, B-07): the root unit `magrathea-agent-key` writes into the data directory of the agent
   user (`os.WriteFile` follows a link): a compromised agent makes root overwrite any file at the next boot. Fix: write
   with `O_NOFOLLOW` into a new file and rename it; refuse links; a sandbox for the unit. Test: a link in place of
