@@ -221,7 +221,7 @@ type Server struct {
 	pendingCreds map[string]*pendingCredentials // new TOTP secrets that wait for the code (release 0.16.1)
 	ceremonies   map[string]*ceremony           // the passkey ceremonies between begin and finish
 	oidc         *oidcPending                   // the OIDC login between the begin and the redirect (release 0.21)
-	lastAccess   atomic.Int64                   // unix ms of the last request
+	lastAccess   atomic.Int64                   // unix ms of the last request with the cookie or the secret (S-39)
 
 	pages *pageSet
 }
@@ -408,7 +408,6 @@ func (s *Server) url(path string) string { return s.prefix + strings.TrimPrefix(
 // checks: the Host header, the security headers of each answer, and the Origin of each POST.
 func (s *Server) checks(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.lastAccess.Store(s.o.Now().UnixMilli())
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "+
 			"connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
@@ -472,7 +471,8 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 			http.StatusForbidden)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: c, Path: s.prefix, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	s.lastAccess.Store(s.o.Now().UnixMilli())
+		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: c, Path: s.prefix, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -485,6 +485,7 @@ func (s *Server) withCookie(next http.Handler) http.Handler {
 			ok := s.cookies[c.Value]
 			s.mu.Unlock()
 			if ok {
+				s.lastAccess.Store(s.o.Now().UnixMilli()) // S-39: only a request with the cookie is a use
 				next.ServeHTTP(w, r)
 				return
 			}

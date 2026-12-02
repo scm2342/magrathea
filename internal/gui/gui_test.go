@@ -1208,3 +1208,33 @@ func (f *fake) CloseTunnel(_ context.Context, peer string, all bool) ([]string, 
 	}
 	return []string{peer}, nil
 }
+
+// TestIdleStopWithoutCookie (S-39, SR-2026-12-02): requests without the cookie (another local user, a script of a web
+// page) do not keep the GUI open; only a request with a valid cookie or secret is a use.
+func TestIdleStopWithoutCookie(t *testing.T) {
+	s, err := New(&fake{now: time.Now}, Options{IdleStop: 400 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ls, err := s.Listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ctx, ls) }()
+	go func() {
+		for ctx.Err() == nil {
+			if resp, err := http.Get(s.URL() + "device"); err == nil {
+				resp.Body.Close()
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("requests without the cookie kept the GUI open")
+	}
+}

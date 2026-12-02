@@ -604,8 +604,9 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
   of an exit node. Fix: fixed texts; the details in the log and the web GUI.
   Done (0.30): fixed texts for a failed exit change and a failed reconnect (the error in the log). The name of an
   unreachable exit node stays (decision by the agent, auto mode: an exit node is a host of the admin, not a person).
-- [ ] S-39 (low, P-OPS; C-06): the idle stop of the web GUI counts requests without the cookie. Fix: only requests
+- [x] S-39 (low, P-OPS; C-06): the idle stop of the web GUI counts requests without the cookie. Fix: only requests
   with a valid cookie or secret.
+  Done (0.30): the time of the last use only in `withCookie` and `auth`.
 - [ ] S-40 (low, P-OPS; C-07): the autostart entry of the tray: no quotes, the flags are lost, root, a store path.
 - [ ] S-41 (low, P-OPS; D-04): `agent.openFirewall` sets `extraCommands` also with the nftables firewall (the
   evaluation fails). Fix: each backend its rules.
