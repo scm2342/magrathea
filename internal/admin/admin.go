@@ -200,7 +200,46 @@ func (c *Client) Submit(ctx context.Context, ops ...*raftv1.Operation) (uint64, 
 			return 0, err
 		}
 	}
+	if policy, err := c.passkeyPolicy(ctx, p.Effects); err != nil {
+		return 0, err
+	} else if policy != "" {
+		// The policy needs a passkey in the approval, and this client has none (the CLI, no cgo): the change set waits
+		// as proposed, and the author approves it in the web GUI (a report of the owner, 2026-12-02: the CLI was
+		// refused, and nothing waited for the GUI).
+		id, err := p.Propose(ctx, "")
+		if err != nil {
+			return 0, err
+		}
+		return 0, &PasskeyProposedError{ID: id, Policy: policy}
+	}
 	return p.Submit(ctx)
+}
+
+// passkeyPolicy returns the step-up policy (auth.step_up.critical) when it needs a passkey in the approval of a change
+// of this risk class (F21, question 150), else "".
+func (c *Client) passkeyPolicy(ctx context.Context, e *apiv1.Effects) (string, error) {
+	risk := e.GetRiskClass()
+	if risk < apiv1.RiskClass_RISK_CLASS_HIGH {
+		return "", nil
+	}
+	who, err := c.WhoAmI(ctx)
+	if err != nil {
+		return "", err
+	}
+	switch policy := who.GetStepUpCritical(); {
+	case policy == "webauthn" && risk >= apiv1.RiskClass_RISK_CLASS_CRITICAL, policy == "webauthn-high":
+		return policy, nil
+	}
+	return "", nil
+}
+
+// PasskeyProposedError: the change set waits as proposed for the approval of its author with a passkey (in the web
+// GUI).
+type PasskeyProposedError struct{ ID, Policy string }
+
+func (e *PasskeyProposedError) Error() string {
+	return "change set " + e.ID + " is proposed: its approval needs a passkey (auth.step_up.critical " + e.Policy +
+		"): approve it in magrathea gui (page Changes)"
 }
 
 // Prepared is a change set before the signature: the operations with the review of the node (plans/19).
