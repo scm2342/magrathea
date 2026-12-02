@@ -26,6 +26,10 @@ in
         users.users.alice.isNormalUser = true;
         environment.systemPackages = [ pkgs.oath-toolkit ];
         networking.firewall.enable = true; # the default of NixOS, explicit: the point of the test
+        # The NixOS options of release 0.28: a fixed port, open for the LAN. Client b stays closed (random port), so
+        # the handshake from a to b still needs the punch of b.
+        services.magrathea.agent.nebulaPort = 4243;
+        services.magrathea.agent.openFirewall = [ "192.168.1.0/24" ];
       };
     clientb =
       { pkgs, ... }:
@@ -117,6 +121,12 @@ in
             for m in (clienta, clientb):
                 m.wait_until_succeeds("grep -q 'use_relays: true' /var/lib/magrathea/current/nebula.yml", timeout=120)
                 m.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=120)
+
+        with subtest("the NixOS options: client a listens on the fixed port 4243, open for the LAN"):
+            clienta.wait_until_succeeds("grep -q 'port: 4243' /var/lib/magrathea/current/nebula.yml", timeout=60)
+            rules = clienta.succeed("iptables -S nixos-fw 2>/dev/null || nft list ruleset")
+            show("client a firewall", rules)
+            assert "4243" in rules and "192.168.1.0/24" in rules, rules
 
         with subtest("the tunnel between the two clients is direct, not through the relay"):
             clienta.wait_until_succeeds(f"ping -c 1 -W 2 {b_ip}", timeout=180)

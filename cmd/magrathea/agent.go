@@ -263,6 +263,7 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 	logFlags := addLogFlags(fs)
 	metrics := fs.String("metrics-listen", "127.0.0.1:9465", "address of /metrics, /healthz and /readyz (empty: none)")
 	deadMan := fs.Duration("dead-man", agent.DefaultDeadMan, "time in which a new configuration must reach a node through the overlay")
+	listenPort := fs.Int("listen-port", 0, "a fixed UDP port of Nebula on this device; it wins over the client setting listen.port (0: the setting decides; release 0.28)")
 	return func() int {
 		log, err := logFlags.logger(stderr)
 		if err != nil {
@@ -272,7 +273,8 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 		agent.Version = Version
 		reg := telemetry.NewRegistry()
 		a := agent.New(agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaGroup: *group, TunDev: *tun, Log: log,
-			SocketPath: *agentSocket, SocketGroup: *socketGroup, SettingsGroup: *settingsGroup, Registry: reg, DeadMan: *deadMan, NoDNS: !*dns})
+			SocketPath: *agentSocket, SocketGroup: *socketGroup, SettingsGroup: *settingsGroup, Registry: reg, DeadMan: *deadMan, NoDNS: !*dns,
+			ListenPort: *listenPort})
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		if *metrics != "" {

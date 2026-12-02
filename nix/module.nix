@@ -162,6 +162,17 @@ in
         default = [ ];
         description = "Users that can change the settings of this host through the agent socket (magrathea settings, magrathea exit; F26 of plan 30). They get the group magrathea-settings. Root can always.";
       };
+      nebulaPort = lib.mkOption {
+        type = lib.types.nullOr lib.types.port;
+        default = null;
+        description = "A fixed UDP port of Nebula on this device (release 0.28, plan 36); null: the client setting listen.port decides (default random). This local value wins over the client setting.";
+      };
+      openFirewall = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        example = [ "192.168.178.0/24" ];
+        description = "Source networks (CIDR) that can reach nebulaPort through the NixOS firewall (release 0.28, plan 36), for example the home LAN: a direct tunnel without hole punching. Empty: none (hole punching opens the firewall for a peer).";
+      };
       trustInterface = lib.mkOption {
         type = lib.types.bool;
         default = true;
@@ -352,7 +363,8 @@ in
         systemd.services.magrathea-agent =
           lib.recursiveUpdate
             (magratheaUnit "Magrathea agent"
-              "${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -settings-group magrathea-settings -metrics-listen '${cfg.agent.metricsListen}'"
+              ("${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -settings-group magrathea-settings -metrics-listen '${cfg.agent.metricsListen}'"
+                + lib.optionalString (cfg.agent.nebulaPort != null) " -listen-port ${toString cfg.agent.nebulaPort}")
               "magrathea-agent"
               cfg.agent.dataDir
             )
@@ -363,6 +375,19 @@ in
             };
         systemd.paths.magrathea-agent = pathUnit "${cfg.agent.dataDir}/agent.json" "magrathea-agent.service";
         networking.firewall.trustedInterfaces = lib.mkIf cfg.agent.trustInterface [ cfg.agent.tunDev ];
+        # Release 0.28 (plan 36): the fixed Nebula port from the listed source networks (both firewall backends).
+        networking.firewall.extraCommands = lib.mkIf (cfg.agent.openFirewall != [ ] && cfg.agent.nebulaPort != null) (
+          lib.concatMapStringsSep "\n" (
+            src:
+            "${if lib.hasInfix ":" src then "ip6tables" else "iptables"} -A nixos-fw -p udp --dport ${toString cfg.agent.nebulaPort} -s ${src} -j nixos-fw-accept"
+          ) cfg.agent.openFirewall
+        );
+        networking.firewall.extraInputRules = lib.mkIf (cfg.agent.openFirewall != [ ] && cfg.agent.nebulaPort != null) (
+          lib.concatMapStringsSep "\n" (
+            src:
+            "${if lib.hasInfix ":" src then "ip6" else "ip"} saddr ${src} udp dport ${toString cfg.agent.nebulaPort} accept"
+          ) cfg.agent.openFirewall
+        );
         # dhcpcd does not manage the Nebula interface: through resolvconf, it removed the link DNS (VM test dns).
         networking.dhcpcd.denyInterfaces = [ cfg.agent.tunDev ];
         # The overlay DNS (plans/21, question 86): the same rule as contrib/polkit (magrathea install).
@@ -389,6 +414,11 @@ in
           {
             assertion = cfg.agent.joinFile == null || cfg.agent.networkFingerprint != "";
             message = "services.magrathea.agent.joinFile needs services.magrathea.agent.networkFingerprint";
+          }
+          {
+            # Release 0.28 (plan 36).
+            assertion = cfg.agent.openFirewall == [ ] || cfg.agent.nebulaPort != null;
+            message = "services.magrathea.agent.openFirewall needs services.magrathea.agent.nebulaPort";
           }
         ];
         systemd.services.magrathea-agent-join = lib.mkIf (cfg.agent.joinFile != null) {

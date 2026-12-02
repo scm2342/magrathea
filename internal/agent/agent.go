@@ -95,8 +95,11 @@ type Options struct {
 	Now           func() time.Time
 	Registry      prometheus.Registerer // metrics (plans/12); nil: not exported
 	DeadMan       time.Duration         // dead-man check of a new configuration (plans/18); 0: 60 s; < 0: off
-	NoDNS         bool                  // the device turns the overlay DNS off (plans/21)
-	DNSPort       int                   // port of the stub resolver; 0: 53
+	// ListenPort: a fixed UDP port of Nebula from the local installation (release 0.28, plan 36: the NixOS option
+	// nebulaPort); it wins over the client setting listen.port. 0: the setting decides.
+	ListenPort int
+	NoDNS      bool // the device turns the overlay DNS off (plans/21)
+	DNSPort    int  // port of the stub resolver; 0: 53
 	// The platform (plan 28). Nil: the files in <dir>/keys and magrathea-nebula through NebulaSocket.
 	Keys   Keys
 	Nebula Nebula
@@ -361,6 +364,9 @@ func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
 	local.NoRelays = settings.String(eff["relay.use"].Value) == "off"
 	local.NoPunchy = settings.String(eff["punchy"].Value) == "off"
 	local.ListenPort, _ = strconv.Atoi(eff["listen.port"].Value)
+	if a.opt.ListenPort > 0 {
+		local.ListenPort = a.opt.ListenPort // the local installation (release 0.28)
+	}
 	local.Advertise = settings.Strings(eff["listen.advertise"].Value)
 	unused := settings.Strings(eff["routes.unused"].Value)
 	forced := settings.Strings(eff["routes.forced"].Value)

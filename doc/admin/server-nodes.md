@@ -519,6 +519,10 @@ NixOS used the relay.
 
 - The client setting `punchy off` (rule `advanced`) turns it off on a device, for a network that does not permit
   the punch packets. The punch packets are not authenticated and open nothing in Magrathea.
+- NixOS: `services.magrathea.agent.nebulaPort` (a fixed port) and `services.magrathea.agent.openFirewall` (the
+  source networks, for example `[ "192.168.178.0/24" ]`) open the port of a device for its LAN: a direct tunnel
+  without hole punching ([Installation](../installation.md)). Other systems: the client setting `listen.port` and
+  a rule of the local firewall.
 - A tunnel that started through a relay stays on the relay until its next handshake (Nebula does not change it to
   direct). IDEA-0028 has two patches of Nebula for this; they are not in this release.
 - When the hosts are behind a NAT that changes the port for each destination (a symmetric NAT, for example many
