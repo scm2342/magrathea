@@ -27,6 +27,11 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
 3. `release sign <minisign secret key> <APK keystore> [tag]` (default `v<VERSION>`):
    - It checks first: the two key files (a swapped or wrong file stops with a message, before a build or a
      password prompt), the tag, `VERSION` of the tag, and `release/minisign.pub` of the tag.
+   - It verifies the signature of the tag with `git verify-tag` (release 0.31, D-08 of plan 30): an unsigned or
+     lightweight tag, or a signature that is not valid, stops it. With gitsign (sigstore), `git verify-tag` checks
+     the signature and the entry in the transparency log, but not who signed: check the identity in its output, or
+     set `RELEASE_TAG_IDENTITY` (the identity of the certificate, for example your e-mail address) and
+     `RELEASE_TAG_ISSUER` (the OIDC issuer) and the tool also runs `gitsign verify-tag` with them.
    - It builds the Linux tarballs, the image of the edge (from release 0.23.1, question 232) and the release APK
      from the tree of the tag (not the working tree).
    - It signs the APK with the APK key (the password of the keystore), and adds it to `SHA256SUMS`.

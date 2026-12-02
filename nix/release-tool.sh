@@ -45,6 +45,25 @@ apk_keystore() {
   esac
 }
 
+# verify_tag: the tag must be signed, and its signature valid (D-08, SR-2026-12-02): git verify-tag with the signing
+# method of the git configuration (gpg, ssh, or x509 with gitsign). gitsign checks the signature and the entry in the
+# transparency log, but not who signed: with RELEASE_TAG_IDENTITY and RELEASE_TAG_ISSUER, `gitsign verify-tag` also
+# checks the identity and the OIDC issuer of the certificate.
+verify_tag() {
+  [ "$(git cat-file -t "refs/tags/$1")" = tag ] || die "$1 is not an annotated tag (git tag -s $1 <commit>)"
+  git verify-tag "$1" || die "the signature of the tag $1 is missing or not valid (git tag -s; git verify-tag $1)"
+  if [ -n "${RELEASE_TAG_IDENTITY:-}" ] || [ -n "${RELEASE_TAG_ISSUER:-}" ]; then
+    [ -n "${RELEASE_TAG_IDENTITY:-}" ] && [ -n "${RELEASE_TAG_ISSUER:-}" ] ||
+      die "set both RELEASE_TAG_IDENTITY and RELEASE_TAG_ISSUER, or none"
+    command -v gitsign >/dev/null || die "RELEASE_TAG_IDENTITY needs gitsign in the PATH"
+    gitsign verify-tag --certificate-identity="$RELEASE_TAG_IDENTITY" \
+      --certificate-oidc-issuer="$RELEASE_TAG_ISSUER" "$1" ||
+      die "the tag $1 is not signed by $RELEASE_TAG_IDENTITY ($RELEASE_TAG_ISSUER)"
+  else
+    echo "release: the signer of the tag is above; check it (or set RELEASE_TAG_IDENTITY and RELEASE_TAG_ISSUER)" >&2
+  fi
+}
+
 cmd_apk_key() {
   [ $# -eq 1 ] || usage
   ks=$1
@@ -67,6 +86,7 @@ cmd_sign() {
   minisign_key "$key"
   apk_keystore "$ks"
   git rev-parse -q --verify "refs/tags/$tag" >/dev/null || die "no tag $tag (git tag -s $tag <commit>)"
+  verify_tag "$tag"
   [ "$(git show "$tag:VERSION")" = "$v" ] || die "VERSION in $tag is not $v"
   pub=$(mktemp)
   trap 'rm -f "$pub"' EXIT
