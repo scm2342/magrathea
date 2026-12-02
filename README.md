@@ -64,17 +64,15 @@ Read these facts before you decide:
   share the requests (ADR-0064; the Helm chart is tested on k3s with two replicas); the threat model ([plan
   39](plans/39-threat-model.md)); the guided onboarding on Linux: `magrathea join` without an argument, and the TUI on a
   host that did not join ([Join a device](doc/user/join.md#the-guided-way-release-031), ADR-0065); and the fixes of the
-  security round SR-2026-12-02b ([plan 30](plans/30-security-fixes.md)). Release 0.30.1: the fix of the high finding
-  S-47 of that round (a compromised server node could confirm its own configuration of a device). Release 0.30: the
-  medium and low fixes of the security round SR-2026-12-02. Release 0.29.1: the fixes of the two high findings of the
-  security round SR-2026-12-02 (an idle device got its certificate through two other calls; the signer took key files of
-  the server process into a signer with keys), and two fixes of 2026-12-02 (under the passkey policy the CLI proposes a
-  change, and you approve it in the web GUI; the review names the credential nodes). Release 0.29 is the desktop app for
-  Linux, `magrathea tray`: a tray icon that shows whether the device is connected or needs your attention,
-  notifications, and the web GUI as its window ([Frontends](doc/frontends.md#the-tray-release-029), ADR-0061). Release
-  0.28: a device that was not used for a long time (the idle limit, by default 30 days), and each user device at the
-  latest every 180 days (the confirmation limit), needs a login of its owner on the device, or for a service device the
-  confirmation of an admin (ADR-0059,
+  security round SR-2026-12-02b ([plan 30](plans/30-security-fixes.md)). Release 0.30: the medium and low fixes of the
+  security round SR-2026-12-02. Release 0.29.1: the fixes of the two high findings of the security round SR-2026-12-02
+  (an idle device got its certificate through two other calls; the signer took key files of the server process into a
+  signer with keys), and two fixes of 2026-12-02 (under the passkey policy the CLI proposes a change, and you approve it
+  in the web GUI; the review names the credential nodes). Release 0.29 is the desktop app for Linux, `magrathea tray`: a
+  tray icon that shows whether the device is connected or needs your attention, notifications, and the web GUI as its
+  window ([Frontends](doc/frontends.md#the-tray-release-029), ADR-0061). Release 0.28: a device that was not used for a
+  long time (the idle limit, by default 30 days), and each user device at the latest every 180 days (the confirmation
+  limit), needs a login of its owner on the device, or for a service device the confirmation of an admin (ADR-0059,
   [Devices](doc/admin/devices.md#the-idle-limit-and-the-confirmation-limit-release-028)); direct paths first (hole
   punching on, NixOS options for a fixed Nebula port, the hint "should be direct"), and close a tunnel to build it again
   (ADR-0060, plan 36). Release 0.27: the live paths as a graph on the web GUI page "Topology", `magrathea admin paths
@@ -134,7 +132,7 @@ Read these facts before you decide:
   list` warns from release 0.24). Two external AI-made assessments (2026-12-01, not an independent audit) found
   more points; releases 0.23.1 and 0.24 fix the urgent ones, and plan 30 lists the rest. The security rounds of
   2026-12-02 (internal, made by AI reviewers with a fixed standard; not an independent audit) found 5 high points in
-  total; 0.29.1, 0.30.1 and 0.31 fix them.
+  total; 0.29.1 and 0.31 fix them.
   An attacker with root on a node still has the key of its CA. Report a vulnerability by email, not in a public
   issue: refer to [SECURITY.md](SECURITY.md).
 - **Nebula.** Magrathea embeds Nebula 1.12 with one patch (a firewall reload that removes a rule must also stop

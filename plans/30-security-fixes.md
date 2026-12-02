@@ -654,7 +654,7 @@ external review 2. Found: 3 high, 10 medium, 11 low (24 with an ID), 9 info, non
 `.cache/security-round/SR-2026-12-02b/` (not in git). Long tests: the round changes the Raft node and the
 enrollment; the owner runs `fuzz-long` and `vm-test chaos` before the tags (plan 14).
 
-### Patch release 0.30.1, release 0.31 and release 0.32 (questions 277 to 279)
+### Release 0.31 and release 0.32 (questions 277 to 279)
 
 Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); release 0.32 (`main`) gets all of them.
 
@@ -677,8 +677,8 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
   `GetManifests` and `ReportDebug`. A compromised node X refuses `GetManifests`, the next call goes to node V, and the
   agent asks X for the agreement with its own bundle (ADR-0043 does not hold). In 0.30 and later. Fix: the node of the
   answer of `WatchConfig`, kept before the other calls. Test: the proof of the reviewer (X refuses `GetManifests`).
-  Done (0.30.1, 0.31, 0.32): `configStep` keeps the node of the answer of `WatchConfig` before the other calls; the
-  rule of ADR-0063 uses it too. Test: TestAgreementOriginOfBundle.
+  Done (0.31, 0.32; no 0.30.1, question 277): `configStep` keeps the node of the answer of `WatchConfig` before the
+  other calls; the rule of ADR-0063 uses it too. Test: TestAgreementOriginOfBundle.
 - [x] S-48 (medium, P-RES; A-03): `server recover` keeps the marker `stale-voter`; the recovered node does not start
   and the message says "rejoin". Fix: recover removes the marker. Test: recover on a node with the marker.
   Done (0.31, 0.32): `Recover` removes the marker after the recovery of Raft. Test: TestRecoverRemovesMarker.
