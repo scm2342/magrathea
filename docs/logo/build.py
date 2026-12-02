@@ -13,6 +13,7 @@ One geometry gives all outputs:
                                 the adaptive icon (foreground, background, monochrome)
   fastlane/metadata/android/en-US/images/icon.png
                                 the F-Droid icon (512 px; needs inkscape)
+  internal/tray/icons/*.png     the icons of magrathea tray (release 0.29; needs rsvg-convert)
 
 Run: python3 docs/logo/build.py
 """
@@ -443,6 +444,49 @@ def write(path, text):
     print("wrote", os.path.relpath(path, ROOT))
 
 
+TRAY = os.path.join(ROOT, "internal", "tray", "icons")
+TRAY_SIZES = (22, 32, 48, 64)
+
+# The warning badge of the tray icon (release 0.29, plan 37): an amber disc with "!" in the lower right.
+BADGE = (
+    '<circle cx="80" cy="80" r="27" fill="#F59F00" stroke="#FFFFFF" stroke-width="5"/>'
+    '<rect x="75" y="62" width="10" height="23" rx="4" fill="#1B2230"/>'
+    '<circle cx="80" cy="95" r="5.5" fill="#1B2230"/>'
+)
+
+
+def tray_variant(base, grey, warn):
+    """A tray icon from the SVG of the icon: grey (not connected) and/or with the warning badge."""
+    head, rest = base.split("\n", 1)
+    body = rest.rsplit("</svg>", 1)[0]
+    if grey:
+        body = ('<defs><filter id="grey"><feColorMatrix type="saturate" values="0"/></filter></defs>'
+                '<g filter="url(#grey)" opacity="0.75">' + body + "</g>")
+    if warn:
+        body += BADGE
+    return head + "\n" + body + "</svg>\n"
+
+
+def tray_icons(icon):
+    """The icons of magrathea tray (plan 37): connected, not connected, and both with the warning badge, as PNG in the
+    sizes of the trays (needs rsvg-convert)."""
+    rsvg = shutil.which("rsvg-convert")
+    if not rsvg:
+        print("rsvg-convert not found: did not write the tray icons")
+        return
+    os.makedirs(TRAY, exist_ok=True)
+    base = svg(icon, 108, 28.0, background=True)  # a larger planet than the launcher icon: readable at 22 px
+    for name, grey, warn in (("connected", False, False), ("disconnected", True, False),
+                             ("connected-warn", False, True), ("disconnected-warn", True, True)):
+        src = os.path.join(TRAY, name + ".svg")
+        write(src, tray_variant(base, grey, warn))
+        for px in TRAY_SIZES:
+            out = os.path.join(TRAY, "%s-%d.png" % (name, px))
+            subprocess.run([rsvg, "-w", str(px), "-h", str(px), "-o", out, src], check=True)
+        os.remove(src)
+        print("wrote", os.path.relpath(TRAY, ROOT), name, TRAY_SIZES)
+
+
 def main():
     color = geometry()
     icon = geometry(bold=True)
@@ -458,6 +502,7 @@ def main():
     write(os.path.join(RES, "drawable", "ic_launcher_background.xml"), background_vector())
     write(os.path.join(RES, "mipmap-anydpi", "ic_launcher.xml"), ADAPTIVE)
     write(os.path.join(RES, "mipmap-anydpi", "ic_launcher_round.xml"), ADAPTIVE)
+    tray_icons(icon)
     inkscape = shutil.which("inkscape")
     if inkscape:
         os.makedirs(os.path.dirname(FDROID_ICON), exist_ok=True)
