@@ -25,6 +25,9 @@ const featurePaths = "cmd/48/1"
 // pathResend is the time after which a node reports an unchanged path again (less than fsm.PathStale).
 const pathResend = 4 * time.Minute
 
+// maxDevicePaths is the most paths of one device report (S-35, SR-2026-12-02).
+const maxDevicePaths = 100
+
 // pathBuffer keeps the newest report of each device until the next report of the node, and the paths that the node
 // reported last.
 type pathBuffer struct {
@@ -44,13 +47,13 @@ type sentPath struct {
 	at          time.Time
 }
 
-// keepDevicePaths keeps the paths that a device reported with its long-poll (at most 500).
+// keepDevicePaths keeps the paths that a device reported with its long-poll (at most maxDevicePaths).
 func (s *Server) keepDevicePaths(device string, paths []*apiv1.LocalPath) {
 	if len(paths) == 0 {
 		return
 	}
-	if len(paths) > 500 {
-		paths = paths[:500]
+	if len(paths) > maxDevicePaths {
+		paths = paths[:maxDevicePaths]
 	}
 	s.paths.mu.Lock()
 	defer s.paths.mu.Unlock()
@@ -87,6 +90,23 @@ func (s *Server) hostID(ctx context.Context, addr string) string {
 		return ""
 	}
 	return id
+}
+
+// relayNodeID returns the active server node of the first address of the list that has one (S-35: the state machine
+// accepts only a server node as the relay).
+func (s *Server) relayNodeID(ctx context.Context, addrs []string) string {
+	for _, addr := range addrs {
+		a, err := netip.ParseAddr(addr)
+		if err != nil {
+			continue
+		}
+		var id string
+		if s.cfg.State.QueryRowContext(ctx, `SELECT id FROM nodes WHERE (ip4 = ? OR ip6 = ?) AND state = 'active'`,
+			a.Unmap().String(), a.String()).Scan(&id) == nil {
+			return id
+		}
+	}
+	return ""
 }
 
 // firstID returns the host of the first address of the list that has one.
@@ -155,12 +175,27 @@ func (s *Server) ReportPaths(ctx context.Context, tunnels []nebulactl.Tunnel) (i
 			if now.Sub(r.at) > fsm.PathStale {
 				continue
 			}
+			// S-35 (SR-2026-12-02): the rules of the state machine before the batch: a known peer, a server node as
+			// the relay, one path for each peer. A path that breaks them is dropped here, so that it does not make
+			// the node submit each path of the batch alone.
+			peers := map[string]bool{}
+			dropped := 0
 			for _, p := range r.paths {
 				kind := p.GetKind()
-				if kind != "direct" && kind != "relay" {
+				peer := s.hostID(ctx, p.GetPeer())
+				relay := ""
+				if kind == "relay" {
+					relay = s.relayNodeID(ctx, p.GetRelays())
+				}
+				if (kind != "direct" && kind != "relay") || peer == "" || peers[peer] || (kind == "relay" && relay == "") {
+					dropped++
 					continue
 				}
-				add(dev, s.hostID(ctx, p.GetPeer()), kind, s.firstID(ctx, p.GetRelays()), "device", r.at)
+				peers[peer] = true
+				add(dev, peer, kind, relay, "device", r.at)
+			}
+			if dropped > 0 {
+				s.log.Warn("device path dropped", "device", dev, "paths", dropped)
 			}
 		}
 	}
@@ -192,11 +227,16 @@ func (s *Server) ReportPaths(ctx context.Context, tunnels []nebulactl.Tunnel) (i
 			if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 				return sent, err
 			}
-			// One refused path must not stop the paths of all hosts (bug report of 2026-12-02): each path alone; a
-			// refused one is dropped (and sent again only after pathResend).
-			s.log.Warn("paths report refused: each path alone", "error", err)
+			// One refused path must not stop the paths of all hosts (bug report of 2026-12-02): each path of the node
+			// alone; a refused one is dropped (and sent again only after pathResend). The paths of the devices of the
+			// part are dropped, not sent alone (S-35: a device must not make the node write many entries).
+			s.log.Warn("paths report refused: each path of the node alone", "error", err)
 			var kept []*raftv1.HostPath
 			for _, p := range part {
+				if p.GetSource() != "node" {
+					s.log.Warn("path dropped", "from", p.GetFromId(), "to", p.GetToId(), "source", p.GetSource())
+					continue
+				}
 				if err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_REPORT_PATHS,
 					&raftv1.ReportPaths{Paths: []*raftv1.HostPath{p}}); err != nil {
 					if connect.CodeOf(err) != connect.CodeFailedPrecondition {

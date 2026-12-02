@@ -628,8 +628,11 @@ of ADR-0061). The report stays in `.cache/security-round/SR-2026-12-02/` (not in
 
 ### The backlog (question 261)
 
-- [ ] S-35 (low, P-A; B-05, plausible): a device path report with a device as the relay makes the node submit each
+- [x] S-35 (low, P-A; B-05, plausible): a device path report with a device as the relay makes the node submit each
   path as one entry. Fix: check the device paths before the batch, and limit them.
+  Done (0.31, plan 38 §2.1): the node drops a device path with an unknown peer, a relay that is not an active server
+  node, or a second path to the same peer, before the batch; a report keeps at most 100 paths; after a refused batch,
+  only the paths of the node go alone. Test: TestReportPathsDeviceRelay.
 - [ ] S-37 (the code part): scopes and a time for `debug service on`; refused on a user device.
 - Both items go into release 0.31 (plan 38 §2.1, question 264).
 - Info (no ID): A-04 (the confirmation by an OIDC login without `prompt=login`), B-07 (a limit of `WatchStatus`),

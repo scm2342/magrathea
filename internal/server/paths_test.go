@@ -3,12 +3,15 @@ package server
 import (
 	"context"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/nebulactl"
+	"google.golang.org/protobuf/proto"
 )
 
 // TestReportPaths (release 0.25, plan 34, ADR-0056): the node reports the path of its tunnel to a device; an unchanged
@@ -195,5 +198,77 @@ func TestReportPathsSameLAN(t *testing.T) {
 	if err := e.state.QueryRow(`SELECT kind, same_lan FROM host_paths WHERE from_id = ? AND to_id = ?`, owner.id, phone.id).
 		Scan(&kind, &sameLAN); err != nil || kind != "relay" || !sameLAN {
 		t.Errorf("the relayed pair in one LAN: %s %v %v", kind, sameLAN, err)
+	}
+}
+
+// countPaths is a Raft that counts the entries ReportPaths.
+type countPaths struct {
+	Raft
+	n *int
+}
+
+func (r countPaths) Apply(ctx context.Context, entry []byte) (fsm.Result, error) {
+	env := &raftv1.Envelope{}
+	if proto.Unmarshal(entry, env) == nil && env.GetType() == raftv1.CommandType_COMMAND_TYPE_REPORT_PATHS {
+		*r.n++
+	}
+	return r.Raft.Apply(ctx, entry)
+}
+
+// TestReportPathsDeviceRelay (S-35, SR-2026-12-02): a device report with a device as the relay, 500 times the same
+// path, does not make the node submit each path alone: the node drops the path before the batch, the other paths go
+// as one entry, and a report keeps at most maxDevicePaths paths.
+func TestReportPathsDeviceRelay(t *testing.T) {
+	e := newEnv(t, 300*time.Millisecond)
+	owner := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, owner.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	phone := e.enroll(e.makeUserToken(owner, user, "auto"), "phone")
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	var laptopIP, phoneIP, nodeIP string
+	for _, q := range []struct {
+		sql string
+		id  string
+		dst *string
+	}{{`SELECT ip4 FROM devices WHERE id = ?`, owner.id, &laptopIP}, {`SELECT ip4 FROM devices WHERE id = ?`, phone.id, &phoneIP},
+		{`SELECT ip4 FROM nodes WHERE id = ?`, e.net.NodeID, &nodeIP}} {
+		if err := e.state.QueryRow(q.sql, q.id).Scan(q.dst); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if res := e.changeSet(owner, op(&raftv1.SetPathReports{On: true})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	var paths []*apiv1.LocalPath
+	for range 500 { // the phone as the relay: the state machine accepts only a server node
+		paths = append(paths, &apiv1.LocalPath{Peer: nodeIP, Kind: "relay", Relays: []string{phoneIP}})
+	}
+	paths = append(paths, &apiv1.LocalPath{Peer: phoneIP, Kind: "direct"})
+	e.srv.keepDevicePaths(owner.id, paths)
+	e.srv.paths.mu.Lock()
+	kept := len(e.srv.paths.devices[owner.id].paths)
+	e.srv.paths.mu.Unlock()
+	if kept > maxDevicePaths {
+		t.Errorf("%d paths of one report kept", kept)
+	}
+	// The kept report: the first maxDevicePaths paths (all with the phone as the relay) and one direct path.
+	e.srv.keepDevicePaths(owner.id, append(paths[:3:3], &apiv1.LocalPath{Peer: phoneIP, Kind: "direct"}))
+	var n int
+	e.srv.cfg.Raft = countPaths{e.srv.cfg.Raft, &n}
+	tunnels := []nebulactl.Tunnel{{VpnAddrs: []string{laptopIP}, LocalIndex: 1, CurrentRemote: "192.0.2.9:4242"}}
+	sent, err := e.srv.ReportPaths(ctx, tunnels)
+	if err != nil || sent != 2 {
+		t.Errorf("the report: %d paths, %v; want the path of the node and the direct path of the laptop", sent, err)
+	}
+	if n != 1 {
+		t.Errorf("%d entries ReportPaths, want 1", n)
+	}
+	if !strings.Contains(e.logBuf.String(), "device path dropped") {
+		t.Error("no log line of the dropped path")
 	}
 }
