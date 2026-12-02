@@ -30,6 +30,7 @@ in
     desktop = {
       imports = [ common ];
       services.magrathea.agent.enable = true;
+      users.users.dana.isNormalUser = true;
     };
   };
 
@@ -86,6 +87,14 @@ in
             laptop.wait_until_succeeds("journalctl -u magrathea-agent --no-pager | grep -q 'encrypted with the wrapping keys'",
                                        timeout=60)
             no_plain_key(laptop)
+
+        with subtest("up on a host with the installation that did not join: the agent before the join is no device"):
+            # Plan 40: the agent unit runs before the join (the mode "not joined"); up does not count it as the
+            # device of the installation (doc/user/join.md: up also operates there).
+            desktop.succeed("systemctl is-active magrathea-agent")
+            out = desktop.fail("SUDO_USER=dana magrathea up < /dev/null 2>&1")
+            show("up", out)
+            assert "not enrolled yet" in out and "systemd units" not in out, out
 
         with subtest("the desktop joins without a TPM (seal: host)"):
             # A token needs a login of alice: her credentials (password and TOTP), then the login.

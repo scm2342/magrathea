@@ -133,13 +133,22 @@ func systemdActive() bool {
 	if _, err := exec.LookPath("systemctl"); err != nil {
 		return false
 	}
-	for _, u := range []string{"magrathea-nebula.service", "magrathea-agent.service"} {
-		if exec.Command("systemctl", "is-active", "--quiet", u).Run() == nil {
+	if exec.Command("systemctl", "is-active", "--quiet", "magrathea-nebula.service").Run() == nil {
+		return true
+	}
+	// Plan 40 (ADR-0065): the agent unit also runs before the join (the mode "not joined"); only an agent with the
+	// state of a join is a device of the installation.
+	if exec.Command("systemctl", "is-active", "--quiet", "magrathea-agent.service").Run() == nil {
+		if _, err := os.Stat(systemdAgentState); err == nil {
 			return true
 		}
 	}
 	return false
 }
+
+// systemdAgentState is the state of a join of the systemd installation (contrib/systemd, the default of the NixOS
+// module).
+const systemdAgentState = "/var/lib/magrathea/agent.json"
 
 // upMain runs the end-user mode (questions 74–76): join if necessary, Nebula as a child process with only
 // CAP_NET_ADMIN, the agent in the foreground, both as the calling user. Ctrl-C, SIGTERM and `magrathea down` stop
