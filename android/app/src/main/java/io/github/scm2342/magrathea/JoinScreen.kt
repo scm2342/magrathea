@@ -178,7 +178,8 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
         Text("Scan the QR code of your administrator, open the join file, or enter the invitation or the domain of " +
             "your organization.")
         if (scanning) {
-            QrScanner(onResult = { text = it; scanning = false; start(it) }, onCancel = { scanning = false })
+            QrScanner(accept = { app.core.scanAccepted(it) }, onResult = { text = it; scanning = false; start(it) },
+                onCancel = { scanning = false })
             return@Column
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

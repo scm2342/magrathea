@@ -17,19 +17,20 @@ Android 13 (API 33) or later, and all server nodes on release 0.10 or later.
 
 1. Get an invitation: on another device of yours, in the TUI ("This device", key `a`) or the GUI ("Add a
    device"); or from your admin (`magrathea admin token create -user alice -out phone.mgjoin`).
-2. In the app: "Scan QR code", "Open join file" (for example from a share of the file), or enter the `MGJ1:` text,
-   a join link, or the domain of your organization (`acme.org`, or `acme.org/prod`; release 0.32), then
+2. In the app: "Scan QR code" (the QR code of an invitation: the `MGJ1:` text, a join link, or the invitation of the web
+   site of your organization, `https://<edge>/n/<network>/j`; from release 0.33.1, before only the `MGJ1:` text; the app
+   says when a code is not an invitation), "Open join file" (for example from a share of the file), or enter the `MGJ1:`
+   text, a join link, or the domain of your organization (`acme.org`, or `acme.org/prod`; release 0.32), then
    "Continue". The app asks the questions of the guided way ([Join a device](join.md#the-guided-way-release-031)): the
-   network of a domain, the way to join (the login at the identity provider of your organization, or an access
-   request), the name of the device, and the confirmation with the network fingerprint and whether it is verified
-   (compare it with your admin; "not verified" when it came from the web site of a domain). The app shows the
-   verification code; with the approval mode `approval`, or for an access request, an admin compares it and
-   approves.
-   - The login at the IdP (release 0.32): through the edge of your organization when it has one, else with a link
-     back to the app on the phone (the IdP must accept it), else with a code for another device. The app opens the
-     login page in the browser of the phone; after the login, go back to the app: it continues by itself.
-   - An access request continues when the app opens again (it lives 7 days): the app shows the network and asks
-     "Continue the request" (the code again, then the decision; no second request) or "Start again".
+   network of a domain, the way to join (the login at the identity provider of your organization, or an access request),
+   the name of the device, and the confirmation with the network fingerprint and whether it is verified (compare it with
+   your admin; "not verified" when it came from the web site of a domain). The app shows the verification code; with the
+   approval mode `approval`, or for an access request, an admin compares it and approves. - The login at the IdP
+   (release 0.32): through the edge of your organization when it has one, else with a link back to the app on the phone
+   (the IdP must accept it), else with a code for another device. The app opens the login page in the browser of the
+   phone; after the login, go back to the app: it continues by itself. - An access request continues when the app opens
+   again (it lives 7 days): the app shows the network and asks "Continue the request" (the code again, then the
+   decision; no second request) or "Start again".
 3. "Continue", then "Connect" on the tab "Home": Android asks for the VPN permission once. The phone then has the
    overlay addresses, the routes of its policy and the names of the zone.
 

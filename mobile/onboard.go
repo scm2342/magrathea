@@ -56,6 +56,17 @@ func (c *Core) OnboardPending() bool {
 	return ok
 }
 
+// ScanAccepted reports whether the text of a scanned QR code is an invitation that OnboardStart takes (plan 40
+// section 3.5): the join text MGJ1:, a join link (https://<edge>/j#v1.<descriptor>) or an invitation without a token
+// (https://<edge>/n/<network>/j). The scanner of the app continues to scan after other codes, with a hint.
+func (c *Core) ScanAccepted(text string) bool {
+	switch onboard.Classify(text, nil) {
+	case onboard.KindText, onboard.KindLink, onboard.KindInvite:
+		return true
+	}
+	return false
+}
+
 // OnboardStart starts the guided onboarding: input is a scanned QR code, a pasted text, the content of a join file,
 // a link or a domain (empty: the engine asks for it); name is the default name of the device.
 func (c *Core) OnboardStart(input, name string) error {

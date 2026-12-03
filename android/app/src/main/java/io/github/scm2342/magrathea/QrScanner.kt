@@ -39,9 +39,13 @@ import com.google.zxing.qrcode.QRCodeReader
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Scans the QR code of a join text (MGJ1:, ADR-0039) with the back camera: CameraX and ZXing (Apache 2.0). */
+/**
+ * Scans the QR code of an invitation with the back camera: CameraX and ZXing (Apache 2.0). accept (the Go core,
+ * Core.scanAccepted) decides which codes are invitations (plan 40 §3.5: the MGJ1: text, a join link, an invitation
+ * without a token); after another code the scanner shows a hint and continues.
+ */
 @Composable
-fun QrScanner(onResult: (String) -> Unit, onCancel: () -> Unit) {
+fun QrScanner(accept: (String) -> Boolean, onResult: (String) -> Unit, onCancel: () -> Unit) {
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -52,20 +56,22 @@ fun QrScanner(onResult: (String) -> Unit, onCancel: () -> Unit) {
         if (!granted) {
             Text("The app needs the camera to scan the QR code. You can also open the join file or paste the text.")
         } else {
-            Text("Point the camera at the QR code of the join text.")
+            Text("Point the camera at the QR code of the invitation.")
+            var other by remember { mutableStateOf(false) }
             val provider = remember { mutableStateOf<ProcessCameraProvider?>(null) }
             AndroidView(
-                factory = { ctx -> PreviewView(ctx).also { bind(ctx, it, provider, onResult) } },
+                factory = { ctx -> PreviewView(ctx).also { bind(ctx, it, provider, accept, onResult) { other = true } } },
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f),
             )
             DisposableEffect(Unit) { onDispose { provider.value?.unbindAll() } }
+            if (other) ErrorText("This QR code is not an invitation of Magrathea.")
         }
         OutlinedButton(onClick = onCancel) { Text("Cancel") }
     }
 }
 
 private fun bind(ctx: Context, view: PreviewView, holder: androidx.compose.runtime.MutableState<ProcessCameraProvider?>,
-                 onResult: (String) -> Unit) {
+                 accept: (String) -> Boolean, onResult: (String) -> Unit, onOther: () -> Unit) {
     val future = ProcessCameraProvider.getInstance(ctx)
     future.addListener({
         val provider = future.get()
@@ -75,8 +81,11 @@ private fun bind(ctx: Context, view: PreviewView, holder: androidx.compose.runti
         val reader = QRCodeReader()
         val done = AtomicBoolean(false)
         analysis.setAnalyzer(Executors.newSingleThreadExecutor()) { image ->
-            val text = decode(reader, image)
-            if (text != null && text.startsWith("MGJ1:") && done.compareAndSet(false, true)) {
+            val text = decode(reader, image)?.trim()
+            if (text.isNullOrEmpty() || done.get()) return@setAnalyzer
+            if (!accept(text)) {
+                ContextCompat.getMainExecutor(ctx).execute { onOther() }
+            } else if (done.compareAndSet(false, true)) {
                 ContextCompat.getMainExecutor(ctx).execute { onResult(text) }
             }
         }
