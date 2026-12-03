@@ -81,8 +81,11 @@ guided onboarding in `magrathea tui`, [Join a device](../user/join.md#the-guided
 `magrathea up` (no installation), the `sudo` of the user is the right to join. The member selects the network: also a
 network of its own, whose policy then sets the DNS, the routes and an exit node of the host (more than the group
 `magrathea-settings` gives). The network decides only whether it accepts the device: the join needs an invitation, an
-account at the IdP, or an approved access request. Give the group only to users who may join the host to any network;
-remove a user from the group to take this right away.
+account at the IdP, or an approved access request. Give the group only to users who may join the host to any network.
+Without polkit, the removal of a user from the group takes this right away. With polkit (below, the default from
+release 0.33), the user of the active local session has `use` and `join` without the group: on a host of more persons,
+set the rule below or turn polkit off (`services.magrathea.agent.polkit = false`; the systemd installation: remove
+`-polkit` from the unit of the agent).
 
 **Polkit (release 0.33, ADR-0069).** With the systemd installation and the NixOS module
 (`services.magrathea.agent.polkit`, default on), the agent socket has the mode 0666, and polkit decides the calls of the

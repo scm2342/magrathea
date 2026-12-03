@@ -167,7 +167,8 @@ The module makes the same users, units and command as the systemd installation. 
 | `services.magrathea.server.auditSyslog` | `""` | the syslog target of the audit events of the node (refer to [monitoring](admin/monitoring.md#export-of-the-audit-log)) |
 | `services.magrathea.server.networkFingerprint` | `null` | the network fingerprint for the check of the signer (release 0.18; null: from `node.json` at the first start; refer to [entitlements](admin/server-nodes.md#entitlements-one-compromised-node-can-not-mint-certificates-release-018)) |
 | `services.magrathea.agent.enable` | `false` | the agent and Nebula of a device |
-| `services.magrathea.agent.users` | `[ ]` | users that can use `login`, `admin` and `change` |
+| `services.magrathea.agent.users` | `[ ]` | users that can use `login`, `admin` and `change` (the group `magrathea-users`) |
+| `services.magrathea.agent.polkit` | `true` | from release 0.33: polkit decides the agent socket calls of the users outside the groups; the user of the active local session gets `use` and `join` without a password ([Devices](admin/devices.md#who-can-join-a-host-release-031)); `false`: only root and the groups |
 | `services.magrathea.agent.settingsUsers` | `[ ]` | users that can change the settings of the host (`magrathea settings`, `magrathea exit`); root can always |
 | `services.magrathea.agent.metricsListen` | `127.0.0.1:9465` | metrics and health of the agent |
 | `services.magrathea.agent.trustInterface` | `true` | trust `mg0` in the NixOS firewall (Nebula filters) |
@@ -210,7 +211,9 @@ magrathea completion fish | source             # fish: or save it as ~/.config/f
 | `magrathea up` | `magrathea down`, then `sudo ./magrathea up` with the new binary. Not tested. |
 
 `install` writes the new binary, units and files (for example the polkit rule of the overlay DNS), but it does not
-restart the running services. The restart of Nebula stops the tunnels for some seconds. The server node migrates
+restart the running services. The update to release 0.33 opens the agent socket to the user of the active local
+session through polkit (`use` and `join`; refer to [Devices](admin/devices.md#who-can-join-a-host-release-031)); turn
+polkit off on a host of more persons where only the group may use it. The restart of Nebula stops the tunnels for some seconds. The server node migrates
 its state database at the start. Upgrade the server nodes first, one after the other (refer to
 [Server nodes](admin/server-nodes.md#upgrade)).
 

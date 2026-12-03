@@ -855,10 +855,12 @@ Each finding of the round goes into release 0.33 (a security release; no patch r
   (migration 56 has the column; webhooks were not released before); the sender checks that the opened URL has the
   origin of the state. Docs: `doc/admin/webhooks.md`. Tests: TestWebhook, TestWebhookAddrRule, TestWebhookSender, the
   VM test `webhook` (show has no path).
-- [ ] S-73 (medium, P-DOC; D-01): `doc/user/security.md`, `doc/user/daily-use.md`, `doc/admin/devices.md` and
+- [x] S-73 (medium, P-DOC; D-01): `doc/user/security.md`, `doc/user/daily-use.md`, `doc/admin/devices.md` and
   `doc/installation.md` say that the group `magrathea-users` limits the agent socket; with polkit (the default of
   0.33) each user of an active local session has `use` and `join`. The option `agent.polkit` has no row in the table.
   Fix: the statements and the table row, with the effect of `use` (after S-70 and S-71).
+  Done (0.33): the four statements name polkit and the active local session; the option table of
+  `doc/installation.md` has `agent.polkit`; "Update Magrathea" says that 0.33 opens the socket to that session.
 - [x] S-74 (medium, P-RES; E-02, plausible; older than the baseline): a new credential key seals only the table
   `credentials` again. The OIDC refresh tokens, the client secrets of the IdPs and the webhook secret stay sealed to
   the old key: the refresher lapses the users as `refused` (only the mass brake limits it), the logins with a

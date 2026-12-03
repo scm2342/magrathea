@@ -133,7 +133,8 @@ mode), `locked` (no change). In the advanced mode, a wrong value can stop the ne
 
 A change of the settings (`settings set`, `settings advanced`, `settings reset`, `exit use`) changes the whole host:
 it needs root (`sudo`), the group `magrathea-settings` (NixOS: `services.magrathea.agent.settingsUsers`), or
-`magrathea up` (the user of `up`). Reading them needs the group `magrathea-users`.
+`magrathea up` (the user of `up`). Reading them needs the group `magrathea-users`, or (from release 0.33, with polkit)
+an active local session at the screen of the host.
 
 ## Debug mode
 

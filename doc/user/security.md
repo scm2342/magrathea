@@ -68,5 +68,10 @@ with your internet traffic, do not join it on a device that you use for other th
   [Your account](account.md)).
 - Keep the clock of your device correct (NTP). A wrong clock can stop the renewal of the certificates.
 - On a computer with more persons: the members of the group `magrathea-users` can use the device for Magrathea
-  (for example log in as themselves). Ask the admin of the computer who is in the group.
+  (for example log in as themselves). From release 0.33, with polkit (the default of the installation), also each
+  person who is logged in at the screen of the computer (the active local session) can: read the status, log in as
+  themselves, use the admin commands with their own login, and join the computer to a network while it has none. A
+  person who is not in the group can not sign the calls of the device, set the first password of your user, connect,
+  disconnect or forget the network without the password of an admin. Ask the admin of the computer who is in the
+  group and whether polkit is on ([Devices](../admin/devices.md#who-can-join-a-host-release-031)).
 - `magrathea status` shows the state of your device, its certificates, and the exit node and DNS settings in use.
