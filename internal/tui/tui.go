@@ -206,6 +206,17 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.notice = "Closed: " + strings.Join(msg.closed, ", ") + ". The tunnel is built again at the next packet."
 		}
 		return m, m.refresh()
+	case connectedMsg: // release 0.33 (ADR-0066)
+		if msg.err != nil {
+			m.errLine = msg.err.Error()
+			return m, nil
+		}
+		m.errLine, m.notice = "", "Disconnected: Nebula stopped; the agent does not contact the network until you connect "+
+			"again (also after a reboot)."
+		if msg.on {
+			m.notice = "Connected: the agent renews and gets the configuration, then Nebula starts."
+		}
+		return m, m.refresh()
 	case exitSetMsg:
 		if msg.err != nil {
 			m.errLine = msg.err.Error()
@@ -345,6 +356,10 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "T":
 		if m.active == tabDevice {
 			return m, m.closeTunnel("", true)
+		}
+	case "C": // release 0.33 (ADR-0066): connect or disconnect this device
+		if m.active == tabDevice {
+			return m, m.toggleConnected()
 		}
 	case "i": // plan 40 §3.5: the invitation without a token
 		return m, m.invite()
@@ -675,7 +690,13 @@ func (m *model) keyChips() []chip {
 			cs = append(cs, chip{"x", "next exit node"})
 		}
 		cs = append(cs, chip{"a", "add device (QR code)"}, chip{"D", "debug mode on/off"}, chip{"t", "close a tunnel"},
-			chip{"T", "close all tunnels"}, chip{"j/k", "scroll"})
+			chip{"T", "close all tunnels"})
+		if st := m.data.status; st.GetDisconnectedMs() > 0 {
+			cs = append(cs, chip{"C", "connect"})
+		} else if st.GetDisconnectPermitted() {
+			cs = append(cs, chip{"C", "disconnect"})
+		}
+		cs = append(cs, chip{"j/k", "scroll"})
 	case m.active == tabPolicy && m.loggedIn():
 		cs = append(cs, chip{"e", "edit in $EDITOR"}, chip{"j/k", "scroll"})
 	case m.isList():

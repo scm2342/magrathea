@@ -54,6 +54,8 @@ type fake struct {
 	debug     *localv1.GetDebugResponse
 	polls     int    // CompleteOidc calls (release 0.21)
 	onPoll    func() // runs at each CompleteOidc
+	permitted bool   // DisconnectPermitted of LocalStatus (release 0.33)
+	offSince  int64  // DisconnectedMs of LocalStatus; SetConnected changes it
 }
 
 func (f *fake) BeginOidc(_ context.Context, req *apiv1.BeginOidcLoginRequest) (*apiv1.BeginOidcLoginResponse, error) {
@@ -211,7 +213,8 @@ func (f *fake) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) 
 			NotAfterMs: now.Add(30 * time.Hour).UnixMilli(), InUse: true}},
 		Tunnels: []*localv1.LocalTunnel{{Name: "lighthouse", OverlayAddresses: []string{"10.87.0.1"},
 			UnderlayAddress: "192.0.2.1:4242"}},
-		Dns: f.dnsOrSplit(), Exit: f.exit}, nil
+		Dns: f.dnsOrSplit(), Exit: f.exit, DisconnectPermitted: f.permitted, DisconnectedMs: f.offSince,
+		DisconnectedBy: "alice", NebulaError: "connection refused"}, nil
 }
 
 func (f *fake) dnsOrSplit() *localv1.LocalDNS {
@@ -313,7 +316,7 @@ func runCmd(cmd tea.Cmd) []tea.Msg {
 			}
 			return out
 		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg, editorDoneMsg, debugSetMsg, oidcBegunMsg,
-			tunnelClosedMsg, invitedMsg:
+			tunnelClosedMsg, invitedMsg, connectedMsg:
 			return []tea.Msg{msg}
 		}
 	case <-time.After(200 * time.Millisecond): // a timer (cursor blink)
@@ -1060,4 +1063,38 @@ func TestCloseTunnelTUI(t *testing.T) {
 	wantScreen(t, m, "Closed: laptop.bob, nas.servers.")
 	keys(t, m, "t", "phone", "enter")
 	wantScreen(t, m, `no tunnel to "phone"`)
+}
+
+func (f *fake) SetConnected(_ context.Context, on bool) error {
+	f.calls = append(f.calls, fmt.Sprintf("set-connected %v", on))
+	if on {
+		f.offSince = 0
+	} else {
+		f.offSince = now.UnixMilli()
+	}
+	return nil
+}
+
+// TestConnectTUI (release 0.33, ADR-0066): C disconnects when the setting permits it, and connects a disconnected
+// device; an always-on device refuses without a call.
+func TestConnectTUI(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}}
+	m := start(t, f)
+	keys(t, m, "C")
+	wantScreen(t, m, "This device is always on")
+	if slices.Contains(f.calls, "set-connected false") {
+		t.Fatalf("a call on an always-on device: %v", f.calls)
+	}
+	f.permitted = true
+	keys(t, m, "r")
+	wantScreen(t, m, "C disconnect")
+	keys(t, m, "C")
+	wantScreen(t, m, "Disconnected: Nebula stopped")
+	wantScreen(t, m, "disconnected by alice")
+	wantScreen(t, m, "C connect")
+	keys(t, m, "C")
+	wantScreen(t, m, "Connected: the agent renews")
+	if !slices.Contains(f.calls, "set-connected false") || !slices.Contains(f.calls, "set-connected true") {
+		t.Errorf("calls: %v", f.calls)
+	}
 }

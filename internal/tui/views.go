@@ -185,9 +185,12 @@ func (m *model) deviceView() []string {
 		}
 	}
 	out = append(out, "")
-	if !st.GetNebulaRunning() {
+	switch {
+	case st.GetDisconnectedMs() > 0: // release 0.33 (ADR-0066)
+		out = append(out, section("NEBULA", stWarn.Render("○ "+admin.ConnectionText(st))+" (C: connect)"))
+	case !st.GetNebulaRunning():
 		out = append(out, section("NEBULA", stErr.Render("✗ not reachable: "+st.GetNebulaError())))
-	} else {
+	default:
 		summary := "running, " + plural(len(st.GetTunnels()), "tunnel", "tunnels")
 		if len(st.GetTunnels()) > 0 {
 			direct, relay, none := admin.PathCounts(st.GetTunnels())

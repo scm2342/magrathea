@@ -538,6 +538,29 @@ func (m *model) nextExit() tea.Cmd {
 	}
 }
 
+// connectedMsg is the result of a connect or a disconnect (release 0.33, ADR-0066).
+type connectedMsg struct {
+	on  bool
+	err error
+}
+
+// toggleConnected disconnects this device when it is connected and the setting permits it, else it connects it
+// (release 0.33, ADR-0066). The agent decides again; the key only does what the status shows.
+func (m *model) toggleConnected() tea.Cmd {
+	st := m.data.status
+	on := st.GetDisconnectedMs() > 0
+	if !on && !st.GetDisconnectPermitted() {
+		m.errLine = "This device is always on (the setting connection.user_disconnect of your admin)."
+		return nil
+	}
+	b := m.b
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		return connectedMsg{on, b.SetConnected(ctx, on)}
+	}
+}
+
 // tunnelClosedMsg is the result of closing tunnels (release 0.28, plan 36).
 type tunnelClosedMsg struct {
 	closed []string
