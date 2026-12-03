@@ -818,12 +818,15 @@ enrollment; the agent runs `fuzz-long` and `vm-test chaos` before the tag (the d
 
 Each finding of the round goes into release 0.33 (a security release; no patch release of 0.32).
 
-- [ ] S-69 (high, P-RES; A-01): `WebhookStep` (0.33) and `TakeRefresherLease` (0.21) accept a time far in the future:
+- [x] S-69 (high, P-RES; A-01): `WebhookStep` (0.33) and `TakeRefresherLease` (0.21) accept a time far in the future:
   `fresh` is only a lower bound. One compromised credential node (A6) takes a lease for years; it stays after the
   removal of the node, and the OIDC refresher (the lapses, the identity rules) and the webhook sender stop. Fix: the
   time of the command at most the tolerance after the time of the seal of the node (`submitted_ms`); a lease of a node
   that is not an active credential node is free (a gate). Tests: through `Apply`: a lease with a time 10 years ahead is
   refused; after the removal of the holder, another credential node takes the lease.
+  Done (0.33): `notAhead` (the time at most 10 minutes after `submitted_ms`) and `activeCredentialNode` (the lease of
+  another node is free) in `WebhookStep` and, behind the gate `check/fixes-0.33`, in `TakeRefresherLease`. Tests:
+  TestLeaseTime, TestWebhook.
 - [ ] S-70 (medium, P-AUTHZ; B-01): `SignRequestHeader` signs the calls of the `AgentService` (`ReportStatus`, `Renew`,
   `WatchConfig`) for each caller of `use`; with polkit, each user of an active local session (A7a) can report a false
   rollback (an alert; a halted rollout when the device is a canary), a false posture, read the bundle, and use up the

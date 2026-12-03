@@ -96,6 +96,24 @@ func (a *apply) fresh(now int64) error {
 	return nil
 }
 
+// notAhead refuses a time of a command that is more than the tolerance after the time of the seal of its node (S-69):
+// fresh is only a lower bound, and a lease with a time years ahead would never end.
+func (a *apply) notAhead(ms int64) error {
+	if a.sealed && ms > a.env.GetSubmittedMs()+timeToleranceMs {
+		return reject("the time of the command (%d) is more than the tolerance after the time of the seal (%d)", ms,
+			a.env.GetSubmittedMs())
+	}
+	return nil
+}
+
+// activeCredentialNode reports whether the node is an active credential node (a lease of another node is free, S-69).
+func activeCredentialNode(ctx context.Context, a *apply, node string) (bool, error) {
+	var ok bool
+	err := a.tx.QueryRowContext(ctx, `SELECT count(*) > 0 FROM nodes WHERE id = ? AND state = 'active' AND credentials = 1`,
+		node).Scan(&ok)
+	return ok, err
+}
+
 // sealedBy checks that a node command comes from its own node (F08): the signer is the submitter.
 func (a *apply) sealedBy() error {
 	if a.sealed && a.env.GetSigner() != a.env.GetSubmitter() {

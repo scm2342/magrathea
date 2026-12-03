@@ -442,6 +442,15 @@ func applyTakeRefresherLease(ctx context.Context, a *apply) error {
 	if err := a.fresh(r.GetTimeMs()); err != nil {
 		return err
 	}
+	fix033, err := fixes033(ctx, a)
+	if err != nil {
+		return err
+	}
+	if fix033 {
+		if err := a.notAhead(r.GetTimeMs()); err != nil { // S-69
+			return err
+		}
+	}
 	if r.GetUntilMs() <= r.GetTimeMs() || r.GetUntilMs() > r.GetTimeMs()+RefresherLease.Milliseconds() {
 		return reject("TakeRefresherLease: until 0 to 5 minutes after the time")
 	}
@@ -450,7 +459,15 @@ func applyTakeRefresherLease(ctx context.Context, a *apply) error {
 		return err
 	}
 	if holder != "" && holder != a.env.GetSigner() && until >= r.GetTimeMs() {
-		return reject("the refresher lease is of the node %s until %d", holder, until)
+		active := true
+		if fix033 { // S-69: the lease of a node that is not an active credential node is free
+			if active, err = activeCredentialNode(ctx, a, holder); err != nil {
+				return err
+			}
+		}
+		if active {
+			return reject("the refresher lease is of the node %s until %d", holder, until)
+		}
 	}
 	_, err = a.tx.ExecContext(ctx, `INSERT INTO refresher_lease VALUES (?, ?, ?) ON CONFLICT (network_id) DO UPDATE
 		SET node_id = excluded.node_id, until_ms = excluded.until_ms`, net.id, a.env.GetSigner(), r.GetUntilMs())

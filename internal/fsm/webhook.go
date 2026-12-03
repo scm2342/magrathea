@@ -218,6 +218,9 @@ func applyWebhookStep(ctx context.Context, a *apply) error {
 	if err := a.fresh(now); err != nil {
 		return err
 	}
+	if err := a.notAhead(now); err != nil { // S-69
+		return err
+	}
 	var cred bool
 	if err := a.tx.QueryRowContext(ctx, `SELECT credentials = 1 FROM nodes WHERE id = ?`, a.env.GetSigner()).Scan(&cred); err != nil || !cred {
 		return reject("WebhookStep: %s is not a credential node", a.env.GetSigner())
@@ -227,7 +230,12 @@ func applyWebhookStep(ctx context.Context, a *apply) error {
 		return err
 	}
 	if holder != "" && holder != a.env.GetSigner() && until >= now {
-		return reject("WebhookStep: node %s has the lease until %d", holder, until)
+		// S-69: the lease of a node that is not an active credential node (removed, or without the role) is free.
+		if active, err := activeCredentialNode(ctx, a, holder); err != nil {
+			return err
+		} else if active {
+			return reject("WebhookStep: node %s has the lease until %d", holder, until)
+		}
 	}
 	if _, err := a.tx.ExecContext(ctx, `INSERT INTO webhook_lease VALUES (?, ?, ?) ON CONFLICT (network_id) DO UPDATE
 		SET node_id = excluded.node_id, until_ms = excluded.until_ms`, net.id, a.env.GetSigner(), p.GetUntilMs()); err != nil {

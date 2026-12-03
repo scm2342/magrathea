@@ -110,9 +110,9 @@ func TestWebhook(t *testing.T) {
 	if state != "delivered" {
 		t.Errorf("the state of the delivered event: %q", state)
 	}
-	// Another node while the lease runs: refused.
+	// A lease of a node that is not an active credential node is free (S-69; TestLeaseTime has the removed node).
 	n.exec(`UPDATE webhook_lease SET node_id = 'nod_other'`)
-	wantReject(t, n.apply(step(n.now+60_000)), "has the lease")
+	mustApply(t, n.apply(step(n.now+60_000)))
 	// Remove: the waiting events go.
 	mustApply(t, n.apply(change(n.owner, &raftv1.SetWebhook{Remove: true})))
 	if w, ok, _ := LoadWebhook(ctx, n.db, n.f.payload.GetNetworkId()); ok || w != nil {

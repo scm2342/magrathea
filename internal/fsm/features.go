@@ -72,7 +72,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureTokenProof, featurePasskeyApproval,
 	featureRiskGroups, featureAuditChain, featureVoteKey, featureTokenAddress,
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
-	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030, featureUserDisconnect}
+	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030, featureUserDisconnect, featureFixes033}
 
 const (
 	// featureUserDisconnect: the key connection.user_disconnect of the settings (release 0.33, ADR-0066, P-11).
@@ -161,6 +161,14 @@ func fixes0251(ctx context.Context, a *apply) (bool, error) {
 // featureFixes030: the checks of the security round SR-2026-12-02 (release 0.30): the approval of a device is a
 // confirmation, the end of a lapse is none (S-25), and a maximum of a limit value (S-33).
 const featureFixes030 = statemodel.FeatureFixes030
+
+// featureFixes033: the checks of the security round SR-2026-12-03 (release 0.33): the time of a lease of the OIDC
+// refresher is at most the tolerance after the seal of its node, and a lease of a node that is not an active
+// credential node is free (S-69).
+const featureFixes033 = "check/fixes-0.33"
+
+// fixes033 reports whether the checks of release 0.33 apply.
+func fixes033(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx, a, featureFixes033) }
 
 // fixes030 reports whether the checks of release 0.30 apply.
 func fixes030(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx, a, featureFixes030) }
