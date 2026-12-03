@@ -101,7 +101,8 @@ no commands. Each query is in the audit log.</p>
 {{with .Forget}}
 <p class="error">The revocation was not sent: {{.Error}}</p>
 <p>Delete the network on this device only? The device stays in the network until an admin revokes it. Give this
-text to an admin of the network (Devices: the self-revocation of a device, or <code>magrathea admin device left</code>):</p>
+text to an admin of the network (Devices: the self-revocation of a device, or <code>magrathea admin device left</code>).
+The text stays valid: whoever sends it revokes this device, also later. Keep it private while you keep the device.</p>
 <pre class="wrap">{{.Statement}}</pre>
 <form method="post" action="{{base}}/device/forget" class="inline local"><input type="hidden" name="network" value="{{.Network}}"><input type="hidden" name="local" value="on"><button type="submit" class="danger">Delete on this device only</button></form>
 {{end}}

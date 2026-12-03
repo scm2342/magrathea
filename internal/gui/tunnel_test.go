@@ -2,6 +2,7 @@ package gui
 
 import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -80,15 +81,14 @@ func TestForgetNetwork(t *testing.T) {
 	if loc := w.Header().Get("Location"); !strings.Contains(loc, "does+not+match") && !strings.Contains(loc, "does%20not%20match") {
 		t.Errorf("a wrong name: %q", loc)
 	}
+	// S-84 (SR-2026-12-03): the offer is the answer of the POST, not a URL (the signed text must not go into the
+	// history of the browser); the page does not refresh itself, and it warns that the text stays valid.
 	w = e.req("POST", "/device/forget", url.Values{"network": {"home"}}, nil)
-	loc := w.Header().Get("Location")
-	if w.Code != 303 || !strings.Contains(loc, "forget=offer") {
-		t.Fatalf("without a node: %d %q", w.Code, loc)
-	}
-	body = e.req("GET", loc, nil, nil).Body.String()
-	if !strings.Contains(body, "no node answers") || !strings.Contains(body, "MGL1:abc") ||
-		!strings.Contains(body, `<input type="hidden" name="local" value="on">`) {
-		t.Fatalf("the offer: %s", body)
+	body = w.Body.String()
+	if w.Code != http.StatusOK || w.Header().Get("Location") != "" || !strings.Contains(body, "no node answers") ||
+		!strings.Contains(body, "MGL1:abc") || !strings.Contains(body, `<input type="hidden" name="local" value="on">`) ||
+		!strings.Contains(body, "stays valid") || strings.Contains(body, `data-refresh=`) {
+		t.Fatalf("the offer: %d %q %s", w.Code, w.Header().Get("Location"), body)
 	}
 	w = e.req("POST", "/device/forget", url.Values{"network": {"home"}, "local": {"on"}}, nil)
 	if loc := w.Header().Get("Location"); !strings.Contains(loc, "Deleted") || strings.Contains(loc, "Revoked") ||

@@ -911,9 +911,11 @@ Each finding of the round goes into release 0.33 (a security release; no patch r
   the other steps. Fix: its own goroutine (as the edges).
   Done (0.33): the posts of the kinds of a step run at the same time (one timeout of 10 s for the step, not one for
   each kind). Test: TestWebhookParallel.
-- [ ] S-84 (low, P-AUTHZ; C-02, plausible): the web GUI puts the signed self-revocation into the URL of the page (the
+- [x] S-84 (low, P-AUTHZ; C-02, plausible): the web GUI puts the signed self-revocation into the URL of the page (the
   browser history); the text has no end, and no frontend warns that it stays valid while the device is kept. Fix: the
   page gets the text by a POST, not in the URL; the frontends warn.
+  Done (0.33): the web GUI renders the offer in the answer of the POST (no URL, no refresh); the web GUI, the CLI,
+  the TUI and the Android app say that the text stays valid. Test: TestForgetNetwork.
 - [x] S-85 (low, P-A; C-03, D-06): `/readyz` of the edge is ready with the bundle of one network of several. Fix:
   ready when each attached network has a bundle (or the peers had the time).
   Done (0.33): `readyz` needs a bundle of each attached network (or 20 seconds). Docs: `doc/admin/edge.md`. Test:

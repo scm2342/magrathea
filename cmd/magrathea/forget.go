@@ -105,6 +105,7 @@ func printStatement(x cmdIO, statement string) {
 		return
 	}
 	fmt.Fprintln(x.stdout, "Give this text to an admin of the network; it revokes the device "+
-		"(magrathea admin device left <text>):")
+		"(magrathea admin device left <text>). The text stays valid: whoever sends it revokes this device, also "+
+		"later; keep it private while you keep the device:")
 	fmt.Fprintln(x.stdout, statement)
 }

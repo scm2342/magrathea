@@ -9,7 +9,6 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -332,8 +331,14 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login?next=/done", http.StatusSeeOther)
 		return
 	}
+	s.renderDevice(w, r, nil)
+}
+
+// renderDevice renders the page "This device"; forget: the offer to delete the state on this device only (S-84: in
+// the answer of the POST, not in a URL; the page does not refresh itself then).
+func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *forgetView) {
 	d := s.base(r, "device", "This device")
-	d.Refresh = true
+	d.Refresh = forget == nil
 	var st *localv1.GetStatusResponse
 	if err := s.do(r, func(ctx context.Context) (err error) { st, err = s.b.LocalStatus(ctx); return err }); err != nil {
 		d.Error = joinErr(d.Error, "status: "+err.Error())
@@ -362,9 +367,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 		p.Exit = v
 	}
 	p.ForgetAsk = r.URL.Query().Get("forget") == "ask"
-	if q := r.URL.Query(); q.Get("forget") == "offer" {
-		p.Forget = &forgetView{Network: q.Get("network"), Error: q.Get("error"), Statement: q.Get("statement")}
-	}
+	p.Forget = forget
 	if dbg, err := s.localDebug(r); err != nil {
 		d.Error = joinErr(d.Error, "debug mode: "+err.Error())
 	} else {
@@ -411,8 +414,7 @@ func (s *Server) forgetPost(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		redirect(w, r, "/device", "Forget network: "+err.Error())
 	case !res.GetDeleted():
-		q := url.Values{"forget": {"offer"}, "network": {network}, "error": {res.GetError()}, "statement": {res.GetStatement()}}
-		http.Redirect(w, r, "/device?"+q.Encode(), http.StatusSeeOther)
+		s.renderDevice(w, r, &forgetView{Network: network, Error: res.GetError(), Statement: res.GetStatement()})
 	default:
 		msg := "Deleted: the state of the network on this device. The agent starts again in the mode \"not joined\"."
 		if res.GetRevoked() {

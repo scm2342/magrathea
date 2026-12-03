@@ -82,7 +82,8 @@ fun ForgetScreen(app: MagratheaApp, model: AppModel, onBack: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(res.optString("error"))
                     Text("Delete the network on this phone only? The device stays in the network until an admin " +
-                        "revokes it. Give this text to an admin of the network:")
+                        "revokes it. Give this text to an admin of the network. It stays valid: whoever sends it " +
+                        "revokes this phone, also later; keep it private while you keep the phone.")
                     SelectionContainer {
                         Text(res.optString("statement"), fontFamily = FontFamily.Monospace,
                             style = MaterialTheme.typography.bodySmall)

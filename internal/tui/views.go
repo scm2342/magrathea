@@ -96,7 +96,8 @@ func (m *model) deviceView() []string {
 	now := m.o.Now()
 	var out []string
 	if m.leaveText != "" { // "Forget network" without a node (P-12): the text for an admin
-		out = append(out, section("SELF-REVOCATION (magrathea admin device left <text>)"))
+		out = append(out, section("SELF-REVOCATION (magrathea admin device left <text>)"),
+			stWarn.Render("  The text stays valid: whoever sends it revokes this device, also later. Keep it private."))
 		for t := m.leaveText; t != ""; {
 			n := min(len(t), max(m.w-4, 40))
 			out = append(out, "  "+t[:n])
