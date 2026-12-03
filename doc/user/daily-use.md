@@ -74,8 +74,9 @@ magrathea forget -network home      # for a script: the name as the confirmation
 ```
 
 The device signs a self-revocation, and a server node revokes the device (your admin sees it in the audit log). Then
-the agent stops Nebula and deletes its state on the device: the keys, the certificates, the configuration and the
-sessions. The agent starts again in the mode "not joined": `magrathea join` or the guided onboarding joins a network
+the agent stops Nebula and deletes its state on the device: the keys, the certificates and the configuration; the
+frontend deletes your session file. The session files of other users of the computer stay, but they are bound to the
+deleted key of the device and can not be used. The agent starts again in the mode "not joined": `magrathea join` or the guided onboarding joins a network
 again. If this device is a subnet gateway or an exit node, the routes of the other devices through it stop.
 
 When no server node answers, nothing is deleted, and `magrathea forget` asks again: "Delete the network on this host

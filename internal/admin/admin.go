@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"net/http"
+	"os"
 	"path"
 	"strings"
 	"time"
@@ -36,7 +37,9 @@ type Client struct {
 	userID    string
 	OSUser    string         // operating-system user of this frontend (plans/13)
 	Session   *signv1.Signed // the session, after Login (or loaded by the caller)
-	Now       func() time.Time
+	// SessionFile is the file of the session of this OS user ("" none): Forget deletes it (S-76).
+	SessionFile string
+	Now         func() time.Time
 	// Confirm, if set, gets the review of each change set before the signature (plans/19: effects, risk class).
 	// An error stops the change set.
 	Confirm func(*apiv1.Effects) error
@@ -93,7 +96,15 @@ func (c *Client) CloseTunnel(ctx context.Context, peer string, all bool) ([]stri
 
 // Forget is "Forget network" of this device (release 0.33, plan 41 §2.2).
 func (c *Client) Forget(ctx context.Context, network string, localOnly bool) (*localv1.ForgetResponse, error) {
-	return c.dev.Forget(ctx, network, localOnly)
+	res, err := c.dev.Forget(ctx, network, localOnly)
+	if err == nil && res.GetDeleted() {
+		// S-76 (SR-2026-12-03): the session of this user belongs to the deleted device: drop it and its file.
+		c.Session = nil
+		if c.SessionFile != "" {
+			_ = os.Remove(c.SessionFile)
+		}
+	}
+	return res, err
 }
 
 // SendLeave sends the signed self-revocation of a device (the text of `magrathea forget` that no node took, P-12)

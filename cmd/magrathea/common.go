@@ -165,3 +165,17 @@ const (
 	argFile
 	argDir
 )
+
+// sessionFile is the file of the session of this operating-system user (plans/13): $MAGRATHEA_SESSION_FILE, else
+// <user cache directory>/magrathea/session.pb. The session is bound to the device and the user; another local
+// user can not use it.
+func sessionFile() (string, error) {
+	if f := os.Getenv("MAGRATHEA_SESSION_FILE"); f != "" {
+		return f, nil
+	}
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return "", fmt.Errorf("no session file: %w (set MAGRATHEA_SESSION_FILE)", err)
+	}
+	return filepath.Join(dir, "magrathea", "session.pb"), nil
+}

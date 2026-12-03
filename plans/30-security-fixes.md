@@ -878,9 +878,11 @@ Each finding of the round goes into release 0.33 (a security release; no patch r
   Done (0.33): "A compromised server node": the role to a clean node first, then the removal (it makes the new key;
   no "off"), then the list of the secrets to change; "A device revoked by mistake": `magrathea forget` deletes the old
   state.
-- [ ] S-76 (low, P-DOC; B-03, D-04): `doc/user/daily-use.md` says that "forget" deletes the sessions; the session
+- [x] S-76 (low, P-DOC; B-03, D-04): `doc/user/daily-use.md` says that "forget" deletes the sessions; the session
   files of the users stay (bound to the deleted device key, so not usable). Fix: the frontends delete the session file
   of the caller after "forget", and the page says what stays.
+  Done (0.33): `admin.Client.Forget` drops the session and deletes its file (`SessionFile`, set by the CLI); the CLI
+  deletes the session file of its user; the page says what stays. Test: TestForgetSession.
 - [x] S-77 (low, P-OPS; D-02, plausible): without the polkit rule of the units, "forget" sends the self-revocation and
   then fails at the stop of Nebula: the device is revoked, its keys stay. Fix: after a sent self-revocation, a failed
   stop does not keep the state (it is deleted; Nebula ends with its revoked certificates); the requirements name

@@ -86,6 +86,9 @@ func forgetMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 			printStatement(x, res.GetStatement())
 		}
+		if f, err := sessionFile(); err == nil { // S-76: the session of this user belongs to the deleted device
+			_ = os.Remove(f)
+		}
 		if res.GetRevoked() {
 			fmt.Fprintln(x.stdout, "Revoked: the device left the network.")
 		}
