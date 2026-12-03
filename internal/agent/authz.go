@@ -46,6 +46,7 @@ var callActions = map[string]string{
 	"/magrathea.local.v1.LocalAgentService/SetAdvanced":       actionSettings,
 	"/magrathea.local.v1.LocalAgentService/SetDebug":          actionSettings,
 	"/magrathea.local.v1.LocalAgentService/SetConnected":      actionSwitch, // the handler asks switch-other
+	"/magrathea.local.v1.LocalAgentService/Forget":            actionForget, // the handler asks forget-other
 	"/magrathea.local.v1.LocalAgentService/StartOnboard":      actionJoin,
 	"/magrathea.local.v1.LocalAgentService/WatchOnboard":      actionJoin,
 	"/magrathea.local.v1.LocalAgentService/AnswerOnboard":     actionJoin,

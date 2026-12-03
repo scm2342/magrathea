@@ -53,6 +53,10 @@ type Backend interface {
 	CloseTunnel(ctx context.Context, peer string, all bool) ([]string, error)
 	// SetConnected connects or disconnects this device (release 0.33, ADR-0066).
 	SetConnected(ctx context.Context, connected bool) error
+	// Forget is "Forget network" of this device (release 0.33, plan 41 §2.2).
+	Forget(ctx context.Context, network string, localOnly bool) (*localv1.ForgetResponse, error)
+	// SendLeave sends the self-revocation text of a device (P-12); alreadyRevoked: nothing changed.
+	SendLeave(ctx context.Context, text string) (alreadyRevoked bool, err error)
 	// The debug mode (release 0.17): the session of this device, and the queries of a debugger.
 	LocalDebug(ctx context.Context) (*localv1.GetDebugResponse, error)
 	SetLocalDebug(ctx context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error)

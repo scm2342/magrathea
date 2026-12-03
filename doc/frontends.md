@@ -48,7 +48,8 @@ then the inactive tabs show only their numbers, and the tables cut the last colu
   hidden devices. In This device, `t` closes the tunnel to a peer and `T` all tunnels but the ones to the server
   nodes (release 0.28; refer to [Daily use](user/daily-use.md#close-a-tunnel-release-028)); `C` connects or
   disconnects the device, when the setting permits it (release 0.33; refer to
-  [Daily use](user/daily-use.md#connect-and-disconnect-release-033)). In Devices, `c`
+  [Daily use](user/daily-use.md#connect-and-disconnect-release-033)); `F` forgets the network (it asks for its name;
+  [Daily use](user/daily-use.md#forget-network-release-033)). In Devices, `c`
   confirms an idle service device (release 0.28; refer to
   [Devices](admin/devices.md#the-idle-limit-and-the-confirmation-limit-release-028)).
 - Below each list, a box shows the most important fields of the selected row (for a pending device: the
@@ -113,8 +114,8 @@ The pages:
 
 - **This device**: the device, its certificates, DNS, the exit node (with the selection), the debug mode (on with
   the duration, the scopes and MCP; off; the queries; release 0.17) and the Nebula tunnels with their path (direct
-  or through a relay; release 0.25), and the card "Connection" with "Connect" or "Disconnect" (release 0.33). The
-  page updates every 5
+  or through a relay; release 0.25), the card "Connection" with "Connect" or "Disconnect", and the card "Forget
+  network" (release 0.33). The page updates every 5
   seconds.
 - **Log in** with the password and the TOTP code, a recovery code, or a passkey.
 - **Add a device**: the review, then the token as a QR code, as a join file to download, and as `MGJ1:` text (as in

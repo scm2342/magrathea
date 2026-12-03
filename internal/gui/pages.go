@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -186,8 +187,13 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /login", s.loginPage)
 	mux.HandleFunc("POST /login", s.loginPost)
 	mux.HandleFunc("POST /exit", s.exitPost)
-	mux.HandleFunc("POST /device/tunnel", s.tunnelPost) // release 0.28 (plan 36)
-	mux.HandleFunc("POST /device/connection", s.connectionPost) // release 0.33 (ADR-0066)
+	mux.HandleFunc("POST /device/tunnel", s.tunnelPost)                                 // release 0.28 (plan 36)
+	mux.HandleFunc("POST /device/connection", s.connectionPost)                         // release 0.33 (ADR-0066)
+	mux.HandleFunc("POST /device/forget", s.forgetPost)                                 // release 0.33 (plan 41 §2.2)
+	mux.HandleFunc("GET /device/forget", func(w http.ResponseWriter, r *http.Request) { // the tray: the card, open
+		http.Redirect(w, r, "/device?forget=ask#h-forget", http.StatusSeeOther)
+	})
+	mux.HandleFunc("POST /devices/left", s.deviceLeft) // release 0.33 (plan 41 §2.2, P-12)
 	mux.HandleFunc("POST /add-device", s.addDevicePost)
 	mux.HandleFunc("GET /review/{id}", s.reviewPage)
 	mux.HandleFunc("POST /review/{id}", s.reviewPost)
@@ -204,9 +210,14 @@ func (s *Server) routes() http.Handler {
 
 // do runs one call of the backend, with the timeout, one at a time.
 func (s *Server) do(r *http.Request, f func(ctx context.Context) error) error {
+	return s.doFor(r, s.o.Timeout, f)
+}
+
+// doFor is do with another timeout (a call that can wait for a node and a password dialog of polkit).
+func (s *Server) doFor(r *http.Request, d time.Duration, f func(ctx context.Context) error) error {
 	s.call.Lock()
 	defer s.call.Unlock()
-	ctx, cancel := context.WithTimeout(r.Context(), s.o.Timeout)
+	ctx, cancel := context.WithTimeout(r.Context(), d)
 	defer cancel()
 	return f(ctx)
 }
@@ -290,11 +301,18 @@ func urlQuery(s string) string { return template.URLQueryEscaper(s) }
 // ---- This device
 
 type devicePage struct {
-	Status  *localv1.GetStatusResponse
-	Updates []string // the device features that this agent lacks (question 174)
-	Certs   []certRow
-	Exit    *exitView
-	Debug   *debugLocal // the debug mode (release 0.17)
+	Forget    *forgetView // release 0.33: the second confirmation of "Forget network"
+	ForgetAsk bool        // the form of "Forget network" is open (the tray)
+	Status    *localv1.GetStatusResponse
+	Updates   []string // the device features that this agent lacks (question 174)
+	Certs     []certRow
+	Exit      *exitView
+	Debug     *debugLocal // the debug mode (release 0.17)
+}
+
+// forgetView is the offer to delete the state on this device only, after a self-revocation that no node took.
+type forgetView struct {
+	Network, Error, Statement string
 }
 
 type certRow struct {
@@ -343,6 +361,10 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Exit = v
 	}
+	p.ForgetAsk = r.URL.Query().Get("forget") == "ask"
+	if q := r.URL.Query(); q.Get("forget") == "offer" {
+		p.Forget = &forgetView{Network: q.Get("network"), Error: q.Get("error"), Statement: q.Get("statement")}
+	}
 	if dbg, err := s.localDebug(r); err != nil {
 		d.Error = joinErr(d.Error, "debug mode: "+err.Error())
 	} else {
@@ -375,6 +397,48 @@ func (s *Server) tunnelPost(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, "/device", "No tunnel to close (the tunnels to the server nodes stay).")
 	default:
 		redirect(w, r, "/device", "Closed: "+strings.Join(closed, ", ")+". The tunnel is built again at the next packet.")
+	}
+}
+
+// forgetPost is "Forget network" (release 0.33, plan 41 §2.2): the typed name; when no node took the self-revocation,
+// the device page offers the deletion on this device only (a second confirmation) and shows the text for an admin.
+func (s *Server) forgetPost(w http.ResponseWriter, r *http.Request) {
+	network := strings.TrimSpace(r.PostFormValue("network"))
+	local := r.PostFormValue("local") == "on"
+	var res *localv1.ForgetResponse
+	err := s.doFor(r, 2*time.Minute, func(ctx context.Context) (err error) { res, err = s.b.Forget(ctx, network, local); return err })
+	switch {
+	case err != nil:
+		redirect(w, r, "/device", "Forget network: "+err.Error())
+	case !res.GetDeleted():
+		q := url.Values{"forget": {"offer"}, "network": {network}, "error": {res.GetError()}, "statement": {res.GetStatement()}}
+		http.Redirect(w, r, "/device?"+q.Encode(), http.StatusSeeOther)
+	default:
+		msg := "Deleted: the state of the network on this device. The agent starts again in the mode \"not joined\"."
+		if res.GetRevoked() {
+			msg = "Revoked: the device left the network. " + msg
+		}
+		if j := res.GetJoinFile(); j != "" {
+			msg += " Root must delete the join file " + j + "."
+		}
+		redirect(w, r, "/device", msg)
+	}
+}
+
+// deviceLeft sends the self-revocation text of a device that forgot its network without a node (P-12).
+func (s *Server) deviceLeft(w http.ResponseWriter, r *http.Request) {
+	var already bool
+	err := s.do(r, func(ctx context.Context) (err error) {
+		already, err = s.b.SendLeave(ctx, r.PostFormValue("text"))
+		return err
+	})
+	switch {
+	case err != nil:
+		redirect(w, r, "/devices", "The self-revocation: "+err.Error())
+	case already:
+		redirect(w, r, "/devices", "The device was revoked before: nothing changed.")
+	default:
+		redirect(w, r, "/devices", "Revoked: the device left the network.")
 	}
 }
 

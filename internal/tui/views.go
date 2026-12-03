@@ -94,14 +94,24 @@ func (m *model) deviceView() []string {
 		return []string{stDim.Render("loading …")}
 	}
 	now := m.o.Now()
-	out := []string{
+	var out []string
+	if m.leaveText != "" { // "Forget network" without a node (P-12): the text for an admin
+		out = append(out, section("SELF-REVOCATION (magrathea admin device left <text>)"))
+		for t := m.leaveText; t != ""; {
+			n := min(len(t), max(m.w-4, 40))
+			out = append(out, "  "+t[:n])
+			t = t[n:]
+		}
+		out = append(out, "")
+	}
+	out = append(out,
 		section("THIS DEVICE"),
 		fmt.Sprintf("  Device:   %s (%s)", st.GetDeviceName(), st.GetDeviceId()),
 		fmt.Sprintf("  Network:  %s", st.GetNetworkName()),
 		fmt.Sprintf("  State:    %s", st.GetDeviceState()),
-		"  Settings: " + map[bool]string{true: "custom (the advanced mode or your values; magrathea settings)",
+		"  Settings: "+map[bool]string{true: "custom (the advanced mode or your values; magrathea settings)",
 			false: "as the admin set them"}[st.GetCustomSettings()],
-	}
+	)
 	for _, l := range append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()), admin.IdleNotices(st, m.o.Now())...) {
 		out = append(out, stWarn.Render("  "+l))
 	}

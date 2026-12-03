@@ -75,6 +75,9 @@ const (
 	// LocalAgentServiceSetConnectedProcedure is the fully-qualified name of the LocalAgentService's
 	// SetConnected RPC.
 	LocalAgentServiceSetConnectedProcedure = "/magrathea.local.v1.LocalAgentService/SetConnected"
+	// LocalAgentServiceForgetProcedure is the fully-qualified name of the LocalAgentService's Forget
+	// RPC.
+	LocalAgentServiceForgetProcedure = "/magrathea.local.v1.LocalAgentService/Forget"
 	// LocalAgentServiceStartOnboardProcedure is the fully-qualified name of the LocalAgentService's
 	// StartOnboard RPC.
 	LocalAgentServiceStartOnboardProcedure = "/magrathea.local.v1.LocalAgentService/StartOnboard"
@@ -121,6 +124,10 @@ type LocalAgentServiceClient interface {
 	// Release 0.33 (ADR-0066, ADR-0070, plan 41 §2.1): the user connects or disconnects this device. Disconnect stops
 	// Nebula, and the agent does not contact the server nodes until the connect (it sends one last report first).
 	SetConnected(context.Context, *connect.Request[v1.SetConnectedRequest]) (*connect.Response[v1.SetConnectedResponse], error)
+	// Release 0.33 (plan 41 §2.2, ADR-0070 P-01, P-02, P-07, P-12): "Forget network". The caller typed the network
+	// name. The agent signs the self-revocation and sends it to a node; then it deletes its state. When no node took
+	// it, the answer has the reason and the signed text, and only a second call with local_only deletes the state.
+	Forget(context.Context, *connect.Request[v1.ForgetRequest]) (*connect.Response[v1.ForgetResponse], error)
 	// The guided onboarding (plan 40, ADR-0065): only while the device did not join (the agent in the mode "not joined").
 	// The members of the group of the socket can start a join; only the user who started it can watch, answer or
 	// cancel it. One join at a time.
@@ -219,6 +226,12 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("SetConnected")),
 			connect.WithClientOptions(opts...),
 		),
+		forget: connect.NewClient[v1.ForgetRequest, v1.ForgetResponse](
+			httpClient,
+			baseURL+LocalAgentServiceForgetProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("Forget")),
+			connect.WithClientOptions(opts...),
+		),
 		startOnboard: connect.NewClient[v1.StartOnboardRequest, v1.StartOnboardResponse](
 			httpClient,
 			baseURL+LocalAgentServiceStartOnboardProcedure,
@@ -261,6 +274,7 @@ type localAgentServiceClient struct {
 	setDebug          *connect.Client[v1.SetDebugRequest, v1.SetDebugResponse]
 	getDebug          *connect.Client[v1.GetDebugRequest, v1.GetDebugResponse]
 	setConnected      *connect.Client[v1.SetConnectedRequest, v1.SetConnectedResponse]
+	forget            *connect.Client[v1.ForgetRequest, v1.ForgetResponse]
 	startOnboard      *connect.Client[v1.StartOnboardRequest, v1.StartOnboardResponse]
 	watchOnboard      *connect.Client[v1.WatchOnboardRequest, v1.WatchOnboardResponse]
 	answerOnboard     *connect.Client[v1.AnswerOnboardRequest, v1.AnswerOnboardResponse]
@@ -332,6 +346,11 @@ func (c *localAgentServiceClient) SetConnected(ctx context.Context, req *connect
 	return c.setConnected.CallUnary(ctx, req)
 }
 
+// Forget calls magrathea.local.v1.LocalAgentService.Forget.
+func (c *localAgentServiceClient) Forget(ctx context.Context, req *connect.Request[v1.ForgetRequest]) (*connect.Response[v1.ForgetResponse], error) {
+	return c.forget.CallUnary(ctx, req)
+}
+
 // StartOnboard calls magrathea.local.v1.LocalAgentService.StartOnboard.
 func (c *localAgentServiceClient) StartOnboard(ctx context.Context, req *connect.Request[v1.StartOnboardRequest]) (*connect.Response[v1.StartOnboardResponse], error) {
 	return c.startOnboard.CallUnary(ctx, req)
@@ -385,6 +404,10 @@ type LocalAgentServiceHandler interface {
 	// Release 0.33 (ADR-0066, ADR-0070, plan 41 §2.1): the user connects or disconnects this device. Disconnect stops
 	// Nebula, and the agent does not contact the server nodes until the connect (it sends one last report first).
 	SetConnected(context.Context, *connect.Request[v1.SetConnectedRequest]) (*connect.Response[v1.SetConnectedResponse], error)
+	// Release 0.33 (plan 41 §2.2, ADR-0070 P-01, P-02, P-07, P-12): "Forget network". The caller typed the network
+	// name. The agent signs the self-revocation and sends it to a node; then it deletes its state. When no node took
+	// it, the answer has the reason and the signed text, and only a second call with local_only deletes the state.
+	Forget(context.Context, *connect.Request[v1.ForgetRequest]) (*connect.Response[v1.ForgetResponse], error)
 	// The guided onboarding (plan 40, ADR-0065): only while the device did not join (the agent in the mode "not joined").
 	// The members of the group of the socket can start a join; only the user who started it can watch, answer or
 	// cancel it. One join at a time.
@@ -479,6 +502,12 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("SetConnected")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServiceForgetHandler := connect.NewUnaryHandler(
+		LocalAgentServiceForgetProcedure,
+		svc.Forget,
+		connect.WithSchema(localAgentServiceMethods.ByName("Forget")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localAgentServiceStartOnboardHandler := connect.NewUnaryHandler(
 		LocalAgentServiceStartOnboardProcedure,
 		svc.StartOnboard,
@@ -531,6 +560,8 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServiceGetDebugHandler.ServeHTTP(w, r)
 		case LocalAgentServiceSetConnectedProcedure:
 			localAgentServiceSetConnectedHandler.ServeHTTP(w, r)
+		case LocalAgentServiceForgetProcedure:
+			localAgentServiceForgetHandler.ServeHTTP(w, r)
 		case LocalAgentServiceStartOnboardProcedure:
 			localAgentServiceStartOnboardHandler.ServeHTTP(w, r)
 		case LocalAgentServiceWatchOnboardProcedure:
@@ -598,6 +629,10 @@ func (UnimplementedLocalAgentServiceHandler) GetDebug(context.Context, *connect.
 
 func (UnimplementedLocalAgentServiceHandler) SetConnected(context.Context, *connect.Request[v1.SetConnectedRequest]) (*connect.Response[v1.SetConnectedResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.SetConnected is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) Forget(context.Context, *connect.Request[v1.ForgetRequest]) (*connect.Response[v1.ForgetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.Forget is not implemented"))
 }
 
 func (UnimplementedLocalAgentServiceHandler) StartOnboard(context.Context, *connect.Request[v1.StartOnboardRequest]) (*connect.Response[v1.StartOnboardResponse], error) {

@@ -21,6 +21,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -88,6 +89,29 @@ func (c *Client) SetExit(ctx context.Context, selection string) (*localv1.LocalE
 // next packet builds it again.
 func (c *Client) CloseTunnel(ctx context.Context, peer string, all bool) ([]string, error) {
 	return c.dev.CloseTunnel(ctx, peer, all)
+}
+
+// Forget is "Forget network" of this device (release 0.33, plan 41 §2.2).
+func (c *Client) Forget(ctx context.Context, network string, localOnly bool) (*localv1.ForgetResponse, error) {
+	return c.dev.Forget(ctx, network, localOnly)
+}
+
+// SendLeave sends the signed self-revocation of a device (the text of `magrathea forget` that no node took, P-12)
+// to a server node. It needs no session: the signature of the device is the proof. alreadyRevoked: nothing changed.
+func (c *Client) SendLeave(ctx context.Context, text string) (alreadyRevoked bool, err error) {
+	signed, err := agent.ParseLeaveStatement(text)
+	if err != nil {
+		return false, err
+	}
+	err = c.call(ctx, func(h *http.Client, base string) error {
+		resp, err := apiv1connect.NewEnrollServiceClient(h, base, serverOpts).LeaveNetwork(ctx,
+			connect.NewRequest(&apiv1.LeaveNetworkRequest{Revocation: signed}))
+		if err == nil {
+			alreadyRevoked = resp.Msg.GetAlreadyRevoked()
+		}
+		return err
+	})
+	return alreadyRevoked, err
 }
 
 // SetConnected connects or disconnects this device (release 0.33, ADR-0066).

@@ -101,6 +101,9 @@ type Options struct {
 	SettingsGroup string
 	// Switcher stops and starts Nebula for the switch of the user (ADR-0066); nil: this mode has no switch.
 	Switcher Switcher
+	// JoinFile is the join file of the declarative join (magrathea-agent-join); "Forget network" names it, so that
+	// root can delete it (P-07). Empty: none.
+	JoinFile string
 	// Polkit: polkit decides the calls of the users that are not root, the user of the agent or a member of the
 	// groups; the socket then has the mode 0666 (ADR-0069). False: the groups only (mode 0660).
 	Polkit   bool
@@ -138,18 +141,21 @@ type Agent struct {
 	startPending atomic.Bool
 	stepCancel   atomic.Pointer[context.CancelFunc]
 	lastReportFn func(context.Context) // tests: the last report before a disconnect
-	mu           sync.RWMutex          // the chain and the manifest version: the loop writes, the socket reads
-	clock        apiclient.Clock       // clock of the node - local clock: the time of signed requests (plans/16)
-	opt          Options
-	gens         generation.Store
-	state        *State
-	sign         sign.Signer
-	keys         Keys
-	nebula       Nebula
-	chain        *manifest.Chain
-	log          *slog.Logger
-	m            *metrics
-	probe        func(context.Context, *client) error // dead-man probe (tests); nil: overlayProbe
+	// "Forget network" (plan 41 §2.2): forgetting stops the loop before the deletion; runStop ends Run after it.
+	forgetting atomic.Bool
+	runStop    atomic.Pointer[context.CancelFunc]
+	mu         sync.RWMutex    // the chain and the manifest version: the loop writes, the socket reads
+	clock      apiclient.Clock // clock of the node - local clock: the time of signed requests (plans/16)
+	opt        Options
+	gens       generation.Store
+	state      *State
+	sign       sign.Signer
+	keys       Keys
+	nebula     Nebula
+	chain      *manifest.Chain
+	log        *slog.Logger
+	m          *metrics
+	probe      func(context.Context, *client) error // dead-man probe (tests); nil: overlayProbe
 	// renewFn is the renewal of Step (tests: a refusal, S-26); nil: renew.
 	renewFn func(context.Context, *client) error
 	stub    *zone.Stub // the stub resolver of the overlay zone (plans/21)

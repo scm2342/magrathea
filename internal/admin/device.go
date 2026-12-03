@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/local/v1/localv1connect"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -36,6 +37,8 @@ type Device interface {
 	CloseTunnel(ctx context.Context, peer string, all bool) ([]string, error)
 	// SetConnected connects or disconnects this device (release 0.33, ADR-0066).
 	SetConnected(ctx context.Context, connected bool) error
+	// Forget is "Forget network" (release 0.33, plan 41 §2.2): the self-revocation, then the deletion of the state.
+	Forget(ctx context.Context, network string, localOnly bool) (*localv1.ForgetResponse, error)
 	// Debug and SetDebug: the debug session of this device (release 0.17, plans/29).
 	Debug(ctx context.Context) (*localv1.GetDebugResponse, error)
 	SetDebug(ctx context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error)
@@ -73,6 +76,11 @@ func (d *Direct) CloseTunnel(context.Context, string, bool) ([]string, error) {
 // SetConnected needs the running agent, as SetExit.
 func (d *Direct) SetConnected(context.Context, bool) error {
 	return errors.New("admin: the switch needs the agent socket (magrathea connect, magrathea disconnect)")
+}
+
+// Forget needs the running agent.
+func (d *Direct) Forget(context.Context, string, bool) (*localv1.ForgetResponse, error) {
+	return nil, errors.New("admin: \"Forget network\" needs the agent socket (magrathea forget)")
 }
 
 func (d *Direct) Debug(context.Context) (*localv1.GetDebugResponse, error) {
@@ -163,6 +171,11 @@ func (s *Socket) Identity(context.Context) (string, string, string, error) {
 func (s *Socket) Call(ctx context.Context, session string, fn func(h *http.Client, base string) error) error {
 	header := func(node string) func(method, path string, hash [32]byte) (string, error) {
 		return func(method, path string, hash [32]byte) (string, error) {
+			// The self-revocation needs no signed request (its body is signed by the device that leaves), and the
+			// agent does not sign requests for its path (P-01): an admin sends the text of another device.
+			if path == apiv1connect.EnrollServiceLeaveNetworkProcedure {
+				return "", nil
+			}
 			resp, err := s.local.SignRequestHeader(ctx, connect.NewRequest(&localv1.SignRequestHeaderRequest{Method: method,
 				Path: path, BodySha256: hash[:], NodeId: node}))
 			if err != nil {
@@ -279,6 +292,15 @@ func (s *Socket) SetAdvanced(ctx context.Context, on, confirmed bool) (*localv1.
 func (s *Socket) SetConnected(ctx context.Context, connected bool) error {
 	_, err := s.local.SetConnected(ctx, connect.NewRequest(&localv1.SetConnectedRequest{Connected: connected}))
 	return err
+}
+
+// Forget is "Forget network" (release 0.33, plan 41 §2.2). The call can ask polkit for the password of the user.
+func (s *Socket) Forget(ctx context.Context, network string, localOnly bool) (*localv1.ForgetResponse, error) {
+	resp, err := s.local.Forget(ctx, connect.NewRequest(&localv1.ForgetRequest{NetworkName: network, LocalOnly: localOnly}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
 }
 
 // ConnectionText describes the switch of the user in the status (ADR-0066): empty when connected.

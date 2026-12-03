@@ -330,6 +330,18 @@ func TestCore(t *testing.T) {
 	if err := c.Restart(45); err == nil {
 		t.Fatal("restart after Stop")
 	}
+	// "Forget network" (release 0.33, plan 41 §2.2): the typed name; the node revokes the device; the state and the
+	// Keystore keys go.
+	if _, err := c.Forget("other", false); err == nil {
+		t.Fatal("forget with another name")
+	}
+	fj, err := c.Forget("home", false)
+	if err != nil || !strings.Contains(fj, `"revoked":true`) || !strings.Contains(fj, `"deleted":true`) {
+		t.Fatalf("forget: %s %v", fj, err)
+	}
+	if c.Enrolled() || p.aliases() != 0 {
+		t.Fatalf("after the forget: enrolled %v, %d Keystore keys", c.Enrolled(), p.aliases())
+	}
 }
 
 func contains(list []string, s string) bool {

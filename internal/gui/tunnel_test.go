@@ -58,3 +58,61 @@ func TestConnectionSwitch(t *testing.T) {
 		t.Errorf("Connect: %v", e.f.connected)
 	}
 }
+
+// TestForgetNetwork (release 0.33, plan 41 §2.2): the card with the typed name; a wrong name gives the error of the
+// agent; without a node the page offers the deletion on this device only and shows the text for an admin; the second
+// confirmation deletes; with a node: revoked. Devices: the self-revocation text of another device (P-12).
+func TestForgetNetwork(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	body := e.req("GET", "/device", nil, nil).Body.String()
+	if !strings.Contains(body, `action="/device/forget"`) || !strings.Contains(body, "Forget the network home") ||
+		strings.Contains(body, "Delete on this device only") {
+		t.Fatalf("the card: %s", body)
+	}
+	if w := e.req("GET", "/device/forget", nil, nil); w.Header().Get("Location") != "/device?forget=ask#h-forget" {
+		t.Errorf("the link of the tray: %q", w.Header().Get("Location"))
+	}
+	if body := e.req("GET", "/device?forget=ask", nil, nil).Body.String(); !strings.Contains(body, "<details open><summary>Forget the network") {
+		t.Errorf("the form is not open: %s", body)
+	}
+	w := e.req("POST", "/device/forget", url.Values{"network": {"other"}}, nil)
+	if loc := w.Header().Get("Location"); !strings.Contains(loc, "does+not+match") && !strings.Contains(loc, "does%20not%20match") {
+		t.Errorf("a wrong name: %q", loc)
+	}
+	w = e.req("POST", "/device/forget", url.Values{"network": {"home"}}, nil)
+	loc := w.Header().Get("Location")
+	if w.Code != 303 || !strings.Contains(loc, "forget=offer") {
+		t.Fatalf("without a node: %d %q", w.Code, loc)
+	}
+	body = e.req("GET", loc, nil, nil).Body.String()
+	if !strings.Contains(body, "no node answers") || !strings.Contains(body, "MGL1:abc") ||
+		!strings.Contains(body, `<input type="hidden" name="local" value="on">`) {
+		t.Fatalf("the offer: %s", body)
+	}
+	w = e.req("POST", "/device/forget", url.Values{"network": {"home"}, "local": {"on"}}, nil)
+	if loc := w.Header().Get("Location"); !strings.Contains(loc, "Deleted") || strings.Contains(loc, "Revoked") ||
+		!strings.Contains(loc, "join.mgjoin") {
+		t.Errorf("the second confirmation: %q", loc)
+	}
+	e.f.forgetOK = true
+	w = e.req("POST", "/device/forget", url.Values{"network": {"home"}}, nil)
+	if loc := w.Header().Get("Location"); !strings.Contains(loc, "Revoked") {
+		t.Errorf("with a node: %q", loc)
+	}
+	if !e.f.called("forget home false") || !e.f.called("forget home true") {
+		t.Errorf("calls: %v", e.f.calls)
+	}
+	e.f.session = true
+	if body := e.req("GET", "/devices", nil, nil).Body.String(); !strings.Contains(body, `action="/devices/left"`) {
+		t.Fatalf("Devices without the self-revocation form: %s", body)
+	}
+	w = e.req("POST", "/devices/left", url.Values{"text": {"MGL1:new"}}, nil)
+	if loc := w.Header().Get("Location"); !strings.Contains(loc, "Revoked") || !e.f.called("left MGL1:new") {
+		t.Errorf("device left: %q", loc)
+	}
+	w = e.req("POST", "/devices/left", url.Values{"text": {"MGL1:old"}}, nil)
+	if loc := w.Header().Get("Location"); !strings.Contains(loc, "revoked+before") && !strings.Contains(loc, "revoked%20before") {
+		t.Errorf("device left again: %q", loc)
+	}
+}

@@ -93,6 +93,10 @@ users that are not root and not in the groups:
 | `org.magrathea.agent.use` (the status, login, admin, change) | yes | the password of an admin |
 | `org.magrathea.agent.join` | yes | the password of an admin |
 | `org.magrathea.agent.settings` (the settings, the exit node, the debug consent) | the password of an admin | the password of an admin |
+| `org.magrathea.agent.switch` (connect, disconnect; the user who joined the host) | yes | the password of an admin |
+| `org.magrathea.agent.switch-other` (connect, disconnect of a host that another user joined) | the password of an admin | the password of an admin |
+| `org.magrathea.agent.forget` ("Forget network"; the user who joined the host) | the password of the user | the password of an admin |
+| `org.magrathea.agent.forget-other` ("Forget network" of a host that another user joined) | the password of an admin | the password of an admin |
 
 The members of `magrathea-users` (all but the settings) and of `magrathea-settings` (the settings) get these
 actions in each session without polkit. On a host with more than one person (a shared workstation), give the actions
@@ -228,6 +232,22 @@ magrathea admin device suspend db1                    # the certificates go on t
 magrathea admin device activate db1
 magrathea admin device revoke db1
 ```
+
+**A device that leaves (release 0.33).** The user of a device can remove it from the network: `magrathea forget`
+(and the frontends, [Daily use](../user/daily-use.md#forget-network-release-033)). The device signs a
+self-revocation with its key, and a server node revokes it; the audit log has the event `device.left` with the
+operating-system user of the device (not verified). When no server node answered, the user can delete the network on
+the device only: the device then stays in the network until you revoke it. The user gets a text that starts with
+`MGL1:`; send it from any device of the network, without a login, or revoke the device as above:
+
+```sh
+magrathea admin device left MGL1:CgQ…        # or: magrathea admin device left - (the text on stdin)
+# Revoked: the device left the network (the audit log has "device.left").
+```
+
+The web GUI has the same function (Devices: "The self-revocation of a device"). The signature of the device is the
+proof: a node refuses a text of another device or of another network. The function needs release 0.33 on each
+server node (the feature gate). Tested in the VM test `forget`.
 
 A revoked device loses its tunnels when each host has the new blocklist: its certificates go on the blocklist, and
 each host gets it with its next configuration (in some seconds when the host is online; a host that is offline gets

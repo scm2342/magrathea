@@ -36,6 +36,7 @@ fun SettingsTab(app: MagratheaApp, model: AppModel) {
         "debug" -> return DebugScreen(app, model, back)
         "settings" -> return SettingsScreen(app, back)
         "add" -> return AdminScreen(app, addOnly = true, onBack = back)
+        "forget" -> return ForgetScreen(app, model, back) // release 0.33 (plan 41 §2.2)
     }
     val context = LocalContext.current
     val who = model.who
@@ -62,6 +63,9 @@ fun SettingsTab(app: MagratheaApp, model: AppModel) {
         val custom = model.status?.optBoolean("customSettings") == true
         NavRow(Icons.Tune, "Network settings", if (custom) "Your changes are in use" else "The values of the network") {
             sub = "settings"
+        }
+        NavRow(Icons.Warning, "Forget network", "Leave the network: the device revokes itself, the app deletes its state") {
+            sub = "forget"
         }
         Group("About")
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"

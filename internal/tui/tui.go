@@ -38,25 +38,27 @@ type model struct {
 	o    Options
 	w, h int
 
-	data     snapshot // the merged data of all refreshes
-	errLine  string
-	noAuth   bool // the server refused the session: the admin views need a login
-	loading  bool
-	active   tab
-	cursor   [numTabs]int
-	scroll   [numTabs]int
-	details  bool // the details of the selected row
-	help     bool
-	filter   textinput.Model
-	filterOn bool
-	state    int // the state filter of Devices and Certificates (release 0.27): an index of stateCycle
-	login    *loginForm
-	skipped  bool    // the user closed the login form: no automatic login form again
-	rev      *review // the review screen of a change
-	prm      *prompt // a question for one line (rename)
-	notice   string  // the result of the last action
-	pol      *policyEdit
-	add      *added // the join text of a new token
+	data    snapshot // the merged data of all refreshes
+	errLine string
+	// leaveText is the signed self-revocation that no node took ("Forget network", P-12): for an admin.
+	leaveText string
+	noAuth    bool // the server refused the session: the admin views need a login
+	loading   bool
+	active    tab
+	cursor    [numTabs]int
+	scroll    [numTabs]int
+	details   bool // the details of the selected row
+	help      bool
+	filter    textinput.Model
+	filterOn  bool
+	state     int // the state filter of Devices and Certificates (release 0.27): an index of stateCycle
+	login     *loginForm
+	skipped   bool    // the user closed the login form: no automatic login form again
+	rev       *review // the review screen of a change
+	prm       *prompt // a question for one line (rename)
+	notice    string  // the result of the last action
+	pol       *policyEdit
+	add       *added // the join text of a new token
 }
 
 type refreshMsg struct{ s *snapshot }
@@ -206,6 +208,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.notice = "Closed: " + strings.Join(msg.closed, ", ") + ". The tunnel is built again at the next packet."
 		}
 		return m, m.refresh()
+	case forgotMsg: // release 0.33 (plan 41 §2.2)
+		return m.forgot(msg)
 	case connectedMsg: // release 0.33 (ADR-0066)
 		if msg.err != nil {
 			m.errLine = msg.err.Error()
@@ -356,6 +360,10 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "T":
 		if m.active == tabDevice {
 			return m, m.closeTunnel("", true)
+		}
+	case "F": // release 0.33 (plan 41 §2.2): "Forget network"
+		if m.active == tabDevice {
+			return m, m.promptForget()
 		}
 	case "C": // release 0.33 (ADR-0066): connect or disconnect this device
 		if m.active == tabDevice {
@@ -696,7 +704,7 @@ func (m *model) keyChips() []chip {
 		} else if st.GetDisconnectPermitted() {
 			cs = append(cs, chip{"C", "disconnect"})
 		}
-		cs = append(cs, chip{"j/k", "scroll"})
+		cs = append(cs, chip{"F", "forget network"}, chip{"j/k", "scroll"})
 	case m.active == tabPolicy && m.loggedIn():
 		cs = append(cs, chip{"e", "edit in $EDITOR"}, chip{"j/k", "scroll"})
 	case m.isList():

@@ -811,6 +811,11 @@ func (c *changeSet) setDeviceState(ctx context.Context, o *raftv1.SetDeviceState
 	if err := c.require(rolesAdmin, "SetDeviceState"); err != nil {
 		return err
 	}
+	return c.changeDeviceState(ctx, o)
+}
+
+// changeDeviceState is SetDeviceState without the check of the roles (the caller checked the right).
+func (c *changeSet) changeDeviceState(ctx context.Context, o *raftv1.SetDeviceState) error {
 	state, err := c.deviceState(ctx, o.GetDeviceId())
 	if err != nil {
 		return err

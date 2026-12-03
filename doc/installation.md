@@ -156,7 +156,7 @@ The module makes the same users, units and command as the systemd installation. 
 | `services.magrathea.tray.enable` | `false` | release 0.29: `magrathea tray` in the graphical session of the users of the agent socket (a systemd user unit; refer to [Frontends](frontends.md#the-tray-release-029)) |
 | `services.magrathea.agent.openFirewall` | `[ ]` | release 0.28: source networks (CIDR) that can reach `nebulaPort`, for example the home LAN (it needs `nebulaPort`; refer to [Server nodes](admin/server-nodes.md#direct-paths-first-release-028)) |
 | `services.magrathea.agent.dns` | `true` | the overlay DNS: the stub resolver of the agent and the polkit rule for systemd-resolved |
-| `services.magrathea.agent.joinFile` | `null` | from release 0.15: a join file (a path in a string, for example a sops secret; not a Nix path: the token must not go into the store); the unit `magrathea-agent-join` joins once while the device has no state |
+| `services.magrathea.agent.joinFile` | `null` | from release 0.15: a join file (a path in a string, for example a sops secret; not a Nix path: the token must not go into the store); the unit `magrathea-agent-join` joins once while the device has no state; after "Forget network" (release 0.33) it does not join again until a new join (the marker `forgotten`) |
 | `services.magrathea.agent.joinName` | the host name | the name of the device of the join |
 | `services.magrathea.agent.networkFingerprint` | `""` | necessary with `joinFile`: the join refuses a join file of another network (VM test `declarative-join`) |
 

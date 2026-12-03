@@ -26,6 +26,7 @@ import (
 
 type fake struct {
 	connected   []bool                           // the calls of SetConnected (release 0.33)
+	forgetOK    bool                             // Forget: a node takes the self-revocation (release 0.33)
 	descriptors int                              // the calls of IdpDescriptor (S-61)
 	dns         *localv1.LocalDNS                // the DNS of LocalStatus
 	status      func(*localv1.GetStatusResponse) // changes the result of LocalStatus (release 0.33)
@@ -1212,6 +1213,26 @@ func (f *fake) LinkUserIdpOp(_ context.Context, login, idp, key string) (*raftv1
 func (f *fake) SetConnected(_ context.Context, connected bool) error {
 	f.connected = append(f.connected, connected)
 	return nil
+}
+
+// Forget fails without a node unless localOnly; f.forgetOK lets the node take it (release 0.33).
+func (f *fake) Forget(_ context.Context, network string, localOnly bool) (*localv1.ForgetResponse, error) {
+	f.record(fmt.Sprintf("forget %s %v", network, localOnly))
+	if network != "home" {
+		return nil, errors.New("agent: the name does not match the network of this device")
+	}
+	switch {
+	case f.forgetOK:
+		return &localv1.ForgetResponse{Revoked: true, Deleted: true}, nil
+	case localOnly:
+		return &localv1.ForgetResponse{Deleted: true, Statement: "MGL1:abc", JoinFile: "/etc/magrathea/join.mgjoin"}, nil
+	}
+	return &localv1.ForgetResponse{Error: "no node answers", Statement: "MGL1:abc"}, nil
+}
+
+func (f *fake) SendLeave(_ context.Context, text string) (bool, error) {
+	f.record("left " + text)
+	return text == "MGL1:old", nil
 }
 
 func (f *fake) CloseTunnel(_ context.Context, peer string, all bool) ([]string, error) {

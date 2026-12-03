@@ -77,6 +77,19 @@ func (k *keystoreKeys) save(f *keyFile) error {
 	return generation.WriteFileAtomic(k.path, b, 0o600)
 }
 
+// aliases are the Keystore aliases of all slots ("Forget network": the app deletes them after the state).
+func (k *keystoreKeys) aliases() []string {
+	f, err := k.load()
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, s := range f.Slots {
+		out = append(out, s.Alias)
+	}
+	return out
+}
+
 func (k *keystoreKeys) slot(name string) (*keySlot, error) {
 	f, err := k.load()
 	if err != nil {

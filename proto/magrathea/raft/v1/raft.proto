@@ -73,6 +73,7 @@ enum CommandType {
   COMMAND_TYPE_APPLY_SCIM = 47; // release 0.23 (plan 32 §13.1): a change of SCIM (a credential node)
   COMMAND_TYPE_REPORT_PATHS = 48; // release 0.25 (plan 34, ADR-0056): the live paths between the hosts
   COMMAND_TYPE_CONFIRM_DEVICE_LOGIN = 49; // release 0.28 (plan 35, ADR-0059): a login of the owner confirms the device
+  COMMAND_TYPE_REVOKE_DEVICE_SELF = 50; // release 0.33 (plan 41 §2.2, ADR-0070 P-01): a device leaves its network
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -1157,6 +1158,13 @@ message LocalRevocation {
 // revocation only removes access.
 message RevokeDeviceLocal {
   magrathea.sign.v1.Signed revocation = 1; // LocalRevocation
+}
+
+// "Forget network" (release 0.33, plan 41 §2.2): node-signed (envelope), with the body that the device signed. The
+// FSM checks the signature against the key of the device and revokes it; a revoked device stays revoked.
+message RevokeDeviceSelf {
+  magrathea.sign.v1.Signed revocation = 1; // magrathea.sign.v1.DeviceSelfRevocation (purpose "device-leave")
+  int64 time_ms = 2; // the time of the node
 }
 
 // The manifest of a recovered cluster (plans/08 G8: `magrathea server recover`): the signing node is the only

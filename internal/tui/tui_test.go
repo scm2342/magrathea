@@ -316,7 +316,7 @@ func runCmd(cmd tea.Cmd) []tea.Msg {
 			}
 			return out
 		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg, editorDoneMsg, debugSetMsg, oidcBegunMsg,
-			tunnelClosedMsg, invitedMsg, connectedMsg:
+			tunnelClosedMsg, invitedMsg, connectedMsg, forgotMsg:
 			return []tea.Msg{msg}
 		}
 	case <-time.After(200 * time.Millisecond): // a timer (cursor blink)
@@ -1095,6 +1095,37 @@ func TestConnectTUI(t *testing.T) {
 	keys(t, m, "C")
 	wantScreen(t, m, "Connected: the agent renews")
 	if !slices.Contains(f.calls, "set-connected false") || !slices.Contains(f.calls, "set-connected true") {
+		t.Errorf("calls: %v", f.calls)
+	}
+}
+
+func (f *fake) Forget(_ context.Context, network string, localOnly bool) (*localv1.ForgetResponse, error) {
+	f.calls = append(f.calls, fmt.Sprintf("forget %s %v", network, localOnly))
+	if network != "home" {
+		return nil, fmt.Errorf("agent: the name does not match the network of this device")
+	}
+	if localOnly {
+		return &localv1.ForgetResponse{Deleted: true, Statement: "MGL1:abc"}, nil
+	}
+	return &localv1.ForgetResponse{Error: "no node answers", Statement: "MGL1:abc"}, nil
+}
+
+// TestForgetTUI (release 0.33, plan 41 §2.2): F asks for the name; a wrong name gives the error of the agent;
+// without a node the TUI shows the text for an admin and asks again; "yes" deletes the state on this device only.
+func TestForgetTUI(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}}
+	m := start(t, f)
+	wantScreen(t, m, "F forget network")
+	keys(t, m, "F", "other", "enter")
+	wantScreen(t, m, "does not match")
+	// "home" is also the name of the key Home: the name of the network in two parts.
+	keys(t, m, "F", "h", "ome", "enter")
+	wantScreen(t, m, "Delete the network on this device only?")
+	keys(t, m, "esc")
+	wantScreen(t, m, "SELF-REVOCATION", "MGL1:abc", "The revocation was not sent: no node answers")
+	keys(t, m, "F", "h", "ome", "enter", "yes", "enter")
+	wantScreen(t, m, "Deleted: the state of the network on this device")
+	if !slices.Contains(f.calls, "forget home true") {
 		t.Errorf("calls: %v", f.calls)
 	}
 }

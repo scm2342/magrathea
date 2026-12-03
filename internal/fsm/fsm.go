@@ -111,6 +111,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_RECORD_TOTP_STEPS:     {1: applyRecordTOTPSteps},
 	raftv1.CommandType_COMMAND_TYPE_RECORD_ISSUED_CERTS:   {1: applyRecordIssuedCerts},
 	raftv1.CommandType_COMMAND_TYPE_ROTATE_DEVICE_KEYS:    {1: applyRotateDeviceKeys},
+	raftv1.CommandType_COMMAND_TYPE_REVOKE_DEVICE_SELF:    {1: applyRevokeDeviceSelf},
 	raftv1.CommandType_COMMAND_TYPE_RECORD_AUDIT_EVENTS:   {1: applyRecordAuditEvents},
 	raftv1.CommandType_COMMAND_TYPE_REPORT_NODE_VERSION:   {1: applyReportNodeVersion},
 	raftv1.CommandType_COMMAND_TYPE_SIGN_MANIFEST:         {1: applySignManifest},

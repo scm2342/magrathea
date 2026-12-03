@@ -44,6 +44,9 @@ func TestMenu(t *testing.T) {
 			t.Errorf("an action %q in the menu: only actions without a step-up", k)
 		}
 	}
+	if f, ok := m.Find(25); !ok || f.Action != (Action{"open", "device/forget"}) { // release 0.33
+		t.Errorf("Forget network: %+v", f)
+	}
 	if _, ok := Menu(View{}, false).Find(42); ok {
 		t.Error("Changes without admin rights")
 	}

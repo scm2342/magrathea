@@ -72,6 +72,7 @@ func commands() *command {
 		leaf("status", statusMain),
 		leaf("connect", switchMain(true)),
 		leaf("disconnect", switchMain(false)),
+		leaf("forget", forgetMain),
 		exitCommand(),
 		tunnelCommand(),
 		trayCommand(),
@@ -112,6 +113,7 @@ Commands for a device without systemd units (end-user mode):
   status    the state of this device (both modes)
   connect   connect this device again after a disconnect (needs the agent socket; release 0.33)
   disconnect stop Nebula of this device until magrathea connect; the agent stays silent (release 0.33)
+  forget    leave the network: the device revokes itself, then the agent deletes its state (release 0.33)
   exit      the exit node of this device: exit, exit use <name>|off|default (needs the agent socket)
   settings  the client settings of this device: settings, settings set|reset|advanced (needs the agent socket)
   debug     the debug mode of this device: debug on|off|status (needs the agent socket; release 0.17)

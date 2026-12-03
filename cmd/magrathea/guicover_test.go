@@ -59,6 +59,7 @@ var (
 		"device confirm-oidc":  "Devices: Confirm the OIDC device",
 		"device idle-defaults": "Advanced: Idle devices", "device idle": "Devices: Set the limits",
 		"device confirm-idle": "Devices: Confirm the idle device", "user idle": "Users: Set the limits",
+		"device left":           "Devices: The self-revocation of a device",
 		"profile idle":          "Profiles and tokens: Set the limits",
 		"idp scim-hold approve": "Advanced: Groups of the IdP, Apply them", "idp scim-hold reject": "Advanced: Groups of the IdP, Keep the users active",
 	}

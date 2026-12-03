@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/local/v1/localv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -192,6 +193,10 @@ func (l *localService) SignRequestHeader(ctx context.Context, req *connect.Reque
 	m := req.Msg
 	if !strings.HasPrefix(m.GetPath(), "/magrathea.api.v1.") || len(m.GetBodySha256()) != sha256.Size {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("only Magrathea API requests"))
+	}
+	// P-01 (ADR-0070): the self-revocation only through the call Forget.
+	if m.GetPath() == apiv1connect.EnrollServiceLeaveNetworkProcedure {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the self-revocation only through magrathea forget"))
 	}
 	var hash [32]byte
 	copy(hash[:], m.GetBodySha256())

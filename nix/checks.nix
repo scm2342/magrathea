@@ -493,6 +493,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.33 (plan 41 §2.2): "Forget network": the self-revocation, the deletion, the declarative join.
+        forget = pkgs.testers.runNixOSTest (
+          import ./tests/forget.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.33 (ADR-0069): polkit decides the agent socket calls of the users outside the groups.
         polkit = pkgs.testers.runNixOSTest (
           import ./tests/polkit.nix {

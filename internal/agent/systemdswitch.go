@@ -39,6 +39,12 @@ func (s SystemdSwitcher) StartNebula(ctx context.Context) error {
 	return s.call(ctx, s.pathUnit(), "StartUnit", "active")
 }
 
+// StartWatch starts only the path unit: it starts the service when a new join writes the configuration ("Forget
+// network": the state is deleted, plan 41 §2.2).
+func (s SystemdSwitcher) StartWatch(ctx context.Context) error {
+	return s.call(ctx, s.pathUnit(), "StartUnit", "active")
+}
+
 func (s SystemdSwitcher) call(ctx context.Context, unitName, method string, want ...string) error {
 	conn, err := dbus.ConnectSystemBus(dbus.WithContext(ctx))
 	if err != nil {

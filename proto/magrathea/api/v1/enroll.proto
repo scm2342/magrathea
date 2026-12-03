@@ -27,6 +27,17 @@ service EnrollService {
   // the result with a poll signed by its signing key; after the approval the answer has the enrollment.
   rpc RequestAccess(RequestAccessRequest) returns (RequestAccessResponse);
   rpc GetAccessRequest(GetAccessRequestRequest) returns (GetAccessRequestResponse);
+  // "Forget network" (release 0.33, plan 41 §2.2, ADR-0070 P-01 and P-12): a device leaves its network with a body
+  // that it signed. Any sender, also later (the text of `magrathea forget` without a node).
+  rpc LeaveNetwork(LeaveNetworkRequest) returns (LeaveNetworkResponse);
+}
+
+message LeaveNetworkRequest {
+  magrathea.sign.v1.Signed revocation = 1; // DeviceSelfRevocation (purpose "device-leave")
+}
+
+message LeaveNetworkResponse {
+  bool already_revoked = 1; // the device was revoked before (nothing changed)
 }
 
 message RequestAccessRequest {

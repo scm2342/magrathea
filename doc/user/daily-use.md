@@ -64,6 +64,34 @@ device is disconnected. With `magrathea up`, the switch is the same: `up` does n
 disconnected (it checks every 5 seconds, so a connect can take some seconds). Tested in the VM tests `switch` (the
 systemd installation) and `up-mode`; the TUI, the tray and the web GUI: unit tests.
 
+## Forget network (release 0.33)
+
+"Forget network" removes this device from its network, for example before you give the computer to another person:
+
+```sh
+magrathea forget                    # shows the network, then asks for its name
+magrathea forget -network home      # for a script: the name as the confirmation
+```
+
+The device signs a self-revocation, and a server node revokes the device (your admin sees it in the audit log). Then
+the agent stops Nebula and deletes its state on the device: the keys, the certificates, the configuration and the
+sessions. The agent starts again in the mode "not joined": `magrathea join` or the guided onboarding joins a network
+again. If this device is a subnet gateway or an exit node, the routes of the other devices through it stop.
+
+When no server node answers, nothing is deleted, and `magrathea forget` asks again: "Delete the network on this host
+only?". After "y" (or with `-local`), the agent deletes the state on this device, but the device stays in the network
+until an admin revokes it. Give the text that starts with `MGL1:` to an admin: `magrathea admin device left <text>`
+revokes the device ([Devices](../admin/devices.md#groups-names-states)).
+
+Who may forget: the user who joined the device (polkit asks for your password), root and the members of
+`magrathea-users`; another user needs the password of an admin. With a declarative join (a join file, for example
+`services.magrathea.agent.joinFile`), the agent writes the marker `forgotten`, so that the join file does not join the
+device again after a reboot; `magrathea forget` names the join file, and root must delete it. A new join removes the
+marker. With `magrathea up`, `up` stops after the forget, as after `magrathea down`.
+
+The TUI has the key `F` in "This device", the web GUI has the card "Forget network" on "This device", and the tray has
+"Forget network…" (it opens this card). Tested in the VM test `forget`; the TUI, the web GUI and the tray: unit tests.
+
 ## Your devices
 
 `magrathea admin device list` (after `magrathea login`) shows your devices, also without a role: the state, the

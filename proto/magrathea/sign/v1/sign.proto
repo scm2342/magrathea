@@ -224,6 +224,17 @@ message Session {
   bytes step_up_change_set = 12;
 }
 
+// "Forget network" (release 0.33, plan 41 §2.2, ADR-0070 P-01): the device leaves its network. Signed by the signing
+// key of the device (purpose "device-leave"); the agent signs it only in the socket call Forget. A node accepts it
+// from any sender, also later (P-12); the state machine checks the signature against the key of the device.
+message DeviceSelfRevocation {
+  uint32 version = 1;
+  string network_id = 2;
+  string device_id = 3;
+  int64 time_ms = 4;
+  string os_user = 5; // the user who asked for it (for the audit log; not verified)
+}
+
 // Key rotation (plans/16). Signed by the old and the new signing key (purpose "rotate").
 message RotateDeviceKeys {
   uint32 version = 1;

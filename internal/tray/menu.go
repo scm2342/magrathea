@@ -50,6 +50,8 @@ func Menu(v View, admin bool) MenuItem {
 	add(MenuItem{ID: 21, Label: "Open Magrathea", Enabled: true, Action: Action{"open", "start"}})
 	add(MenuItem{ID: 22, Label: "Notifications…", Enabled: true, Action: Action{"open", "desktop"}})
 	add(MenuItem{ID: 23, Label: "Add a device…", Enabled: true, Action: Action{"open", "device"}}) // plan 40 step e
+	// Release 0.33 (plan 41 §2.2): the card of the web GUI, where the user types the name of the network.
+	add(MenuItem{ID: 25, Label: "Forget network…", Enabled: true, Action: Action{"open", "device/forget"}})
 	if v.SwitchPermitted { // release 0.33 (ADR-0066)
 		if v.UserDisconnected {
 			add(MenuItem{ID: 24, Label: "Connect", Enabled: true, Action: Action{"connect", ""}})

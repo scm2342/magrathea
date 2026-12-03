@@ -40,6 +40,10 @@ service LocalAgentService {
   // Release 0.33 (ADR-0066, ADR-0070, plan 41 §2.1): the user connects or disconnects this device. Disconnect stops
   // Nebula, and the agent does not contact the server nodes until the connect (it sends one last report first).
   rpc SetConnected(SetConnectedRequest) returns (SetConnectedResponse);
+  // Release 0.33 (plan 41 §2.2, ADR-0070 P-01, P-02, P-07, P-12): "Forget network". The caller typed the network
+  // name. The agent signs the self-revocation and sends it to a node; then it deletes its state. When no node took
+  // it, the answer has the reason and the signed text, and only a second call with local_only deletes the state.
+  rpc Forget(ForgetRequest) returns (ForgetResponse);
   // The guided onboarding (plan 40, ADR-0065): only while the device did not join (the agent in the mode "not joined").
   // The members of the group of the socket can start a join; only the user who started it can watch, answer or
   // cancel it. One join at a time.
@@ -219,6 +223,19 @@ message SetConnectedRequest {
 }
 
 message SetConnectedResponse {}
+
+message ForgetRequest {
+  string network_name = 1; // as the user typed it: must be the name of the network
+  bool local_only = 2; // the second confirmation: delete the state also when the revocation was not sent
+}
+
+message ForgetResponse {
+  bool revoked = 1; // a node revoked the device (or it was revoked before)
+  bool deleted = 2; // the agent deleted its state (the mode "not joined")
+  string error = 3; // why the revocation was not sent (when revoked is false)
+  string statement = 4; // the signed self-revocation as text (MGL1:...): an admin can send it later
+  string join_file = 5; // a join file of the declarative join that root must delete (P-07)
+}
 
 message WatchStatusRequest {
   string known_hash = 1; // the hash of the last answer; empty: the status at once

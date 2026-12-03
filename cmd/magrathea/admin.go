@@ -177,6 +177,8 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       the current values; release 0.17)
   device suspend|activate|revoke <name>
   device revoke -local <name>         revoke on the node that answers, also without quorum (step-up)
+  device left <MGL1 text | ->         send the self-revocation of a device that forgot its network without a node
+                                      (the text of magrathea forget; no session necessary; release 0.33)
   policy set [-now] <file>            -now: without the canary phase (a change of more than 20 hosts)
   rollout status|continue             the staged rollout; continue a halted one
   policy show
@@ -353,6 +355,7 @@ func adminLeaves() []adminLeaf {
 		{path: "device activate", setup: adminDeviceApprove},
 		{path: "device groups", setup: adminDeviceApprove},
 		{path: "device revoke", setup: adminDeviceRevoke},
+		{path: "device left", setup: adminDeviceLeft},
 		{path: "device rename", setup: adminDeviceRename},
 		{path: "device settings", setup: adminDeviceSettings},
 		{path: "device idle-defaults", setup: adminIdleDefaults},
@@ -454,6 +457,36 @@ func appliedTo(stdout io.Writer) func(rev uint64, err error) error {
 			fmt.Fprintf(stdout, "Applied: revision %d\n", rev)
 		}
 		return err
+	}
+}
+
+// adminDeviceLeft is admin device left <text | ->: the self-revocation of a device that forgot its network when no
+// node answered (release 0.33, plan 41 §2.2, P-12). The signature of the device is the proof.
+func adminDeviceLeft(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			if fs.NArg() != 1 {
+				return errUsage
+			}
+			text := fs.Arg(0)
+			if text == "-" {
+				b, err := io.ReadAll(io.LimitReader(x.stdin, 64<<10))
+				if err != nil {
+					return err
+				}
+				text = string(b)
+			}
+			already, err := st.c.SendLeave(st.ctx, text)
+			if err != nil {
+				return err
+			}
+			if already {
+				fmt.Fprintln(x.stdout, "The device was revoked before: nothing changed.")
+			} else {
+				fmt.Fprintln(x.stdout, "Revoked: the device left the network (the audit log has \"device.left\").")
+			}
+			return nil
+		}
 	}
 }
 

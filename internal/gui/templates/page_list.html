@@ -237,6 +237,13 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
 </div>
 </details>
 {{end}}
+<details class="create"><summary>The self-revocation of a device (release 0.33)</summary>
+<div class="panel">
+<p>A device that forgot its network while no server node answered gives a text that starts with <code>MGL1:</code>
+(<code>magrathea forget</code>). The signature of the device is the proof: the server node revokes the device.</p>
+<form method="post" action="{{base}}/devices/left" class="inline"><label>Text <input name="text" required autocomplete="off"></label><button type="submit" class="danger">Revoke the device</button></form>
+</div>
+</details>
 <datalist id="owners">{{range .Users}}<option value="{{.}}">{{end}}{{range .Profiles}}<option value="{{.}}">{{end}}</datalist>
 {{else if eq .Page "audit"}}
 <form method="post" action="{{base}}/audit/retention" class="inline">

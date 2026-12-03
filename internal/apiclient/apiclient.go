@@ -88,7 +88,9 @@ func (t *SigningTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	r := req.Clone(req.Context())
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	r.ContentLength = int64(len(body))
-	r.Header.Set(sign.RequestHeaderName, h)
+	if h != "" { // a Header func returns "" for a call without a signature (LeaveNetwork, plan 41 §2.2)
+		r.Header.Set(sign.RequestHeaderName, h)
+	}
 	if t.Session != "" {
 		r.Header.Set(sessionHeader, t.Session)
 	}

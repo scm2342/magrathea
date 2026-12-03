@@ -6,6 +6,8 @@ Requires=magrathea-agent-key.service
 After=magrathea-agent-key.service
 # The declarative join (plan 31, question 171); nix/module.nix has the same unit (services.magrathea.agent.joinFile).
 ConditionPathExists=!/var/lib/magrathea/agent.json
+# "Forget network" (plan 41 §2.2, P-07): no new join of the same file after a forget.
+ConditionPathExists=!/var/lib/magrathea/forgotten
 ConditionPathExists=/etc/magrathea/join.mgjoin
 
 [Service]

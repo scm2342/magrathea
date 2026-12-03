@@ -95,5 +95,23 @@ no commands. Each query is in the audit log.</p>
 <p>A single-use token for one new device of your user, valid 24 hours: the QR code for the phone, or the join file.</p>
 <form method="post" action="{{base}}/add-device" class="inline"><button type="submit">Add a device …</button></form>
 </section>
+{{if .Status.GetDeviceId}}
+<section class="card" aria-labelledby="h-forget">
+<h2 id="h-forget">Forget network</h2>
+{{with .Forget}}
+<p class="error">The revocation was not sent: {{.Error}}</p>
+<p>Delete the network on this device only? The device stays in the network until an admin revokes it. Give this
+text to an admin of the network (Devices: the self-revocation of a device, or <code>magrathea admin device left</code>):</p>
+<pre class="wrap">{{.Statement}}</pre>
+<form method="post" action="{{base}}/device/forget" class="inline local"><input type="hidden" name="network" value="{{.Network}}"><input type="hidden" name="local" value="on"><button type="submit" class="danger">Delete on this device only</button></form>
+{{end}}
+<details{{if .ForgetAsk}} open{{end}}><summary>Forget the network {{.Status.GetNetworkName}} (release 0.33)</summary>
+<p>The device is revoked in the network, and the agent deletes its keys, certificates and configuration. If this host
+is a subnet gateway or an exit node, the routes of the other devices through it stop. A new join is necessary to use
+a network again.</p>
+<form method="post" action="{{base}}/device/forget" class="inline local"><label>Type the name of the network to confirm <input name="network" required autocomplete="off"></label><button type="submit" class="danger">Forget network</button></form>
+</details>
+</section>
+{{end}}
 {{end}}
 {{end}}

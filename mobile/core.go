@@ -248,6 +248,35 @@ func (c *Core) Disconnect() error {
 	return a.Disconnect(ctx, "the app")
 }
 
+// Forget is "Forget network" (release 0.33, plan 41 section 2.2): the app asked for the typed name of the network and for
+// the lock of the phone (BiometricPrompt with the device credential) before. The agent sends the self-revocation and
+// deletes its state; then the core deletes the Keystore keys and stops. When no node took the self-revocation (the
+// answer has deleted false), only a second call with localOnly deletes the state. The result is the JSON of
+// magrathea.local.v1.ForgetResponse; after deleted, the app stops the VPN and shows the join.
+func (c *Core) Forget(network string, localOnly bool) (string, error) {
+	a, err := c.agent()
+	if err != nil {
+		return "", err
+	}
+	aliases := c.keys.aliases()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	res, err := a.Forget(ctx, network, localOnly, "the app")
+	if err != nil {
+		return "", err
+	}
+	if res.GetDeleted() {
+		c.Stop()
+		for _, alias := range aliases {
+			if err := c.p.DeleteKey(alias); err != nil {
+				c.log.Warn("forget: a Keystore key stays", "alias", alias, "error", err)
+			}
+		}
+	}
+	b, err := protojson.Marshal(res)
+	return string(b), err
+}
+
 // coreSwitch stops Nebula for the switch of the user; the start is the start of the VPN by the app (Start).
 type coreSwitch Core
 

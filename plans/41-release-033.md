@@ -103,6 +103,21 @@ Phase 8 starts after this release.
 - **Tests.** The state machine (a device revokes itself; it can not revoke another device; the gate); the agent (the
   two paths, the deletion of all files, the mode "not joined" after it); a VM test: forget with a reachable node, and
   forget without a node (the second confirmation).
+- **Done (2026-12-03), with these small defaults:** the body `DeviceSelfRevocation` (purpose `device-leave`); the
+  command `REVOKE_DEVICE_SELF` (50; the gate `cmd/50/1`): a node submits it, the state machine checks the key of the
+  device, the time of the node counts (an old text of P-12 is valid), a revoked device stays revoked, not for an
+  unmanaged client; the call `LeaveNetwork` of the `EnrollService` (no session, the rate limit of the enrollment, the
+  audit event `device.left` with the reason and the OS user); the socket call `Forget` (the action `forget`, the
+  handler asks `forget-other`; `SignRequestHeader` refuses the path of `LeaveNetwork`). The deletion: the agent stops
+  Nebula, writes the marker `forgotten`, deletes all files of its directory but the wrapping credentials of the host
+  (`*.cred`, `key-protection`, ADR-0062), starts the path unit of Nebula again, and ends; systemd starts it in the
+  mode "not joined" (`Restart=always`). `magrathea up` stops after it. A new join removes the marker. The text of
+  P-12 starts with `MGL1:`; `magrathea admin device left <text>` and the web GUI (Devices) send it. The confirmation
+  always warns about the routes through the host (the agent does not know whether the host routes for others). The
+  frontends: `magrathea forget [-network] [-local]`, the TUI key `F`, the card of the web GUI (`GET /device/forget`
+  opens it for the tray), the tray item, Android (Settings; `BiometricPrompt` with the device credential; a phone
+  without a screen lock: only the name). Tests: TestRevokeDeviceSelf, TestForget (agent, with a node),
+  TestForgetNetwork (GUI), TestForgetTUI, TestMenuSwitch (tray), TestCore (mobile), the VM test `forget`.
 
 ### 2.3 Webhook notifications (IDEA-0009, ADR-0068, questions 285 and 286; amended: 2.8)
 

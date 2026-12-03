@@ -51,7 +51,12 @@ The app has a bar with tabs at the bottom (release 0.26):
 - **Admin**: only for a user with the role `owner`, `admin` or `approver` (the server nodes check the roles of each
   change; the tab is not a control). Refer to "Admin" below.
 - **Settings**: the account, the debug mode, "Add a device" (for a user without the Admin tab), the network
-  settings, and the versions of the app and the core.
+  settings, "Forget network" (release 0.33), and the versions of the app and the core. "Forget network" asks for the
+  name of the network and for the lock of the phone (PIN, pattern or biometric; a phone without a screen lock: only
+  the name), then works as `magrathea forget` ([Daily use](daily-use.md#forget-network-release-033)): the phone
+  revokes itself, and the app deletes its state and its Keystore keys and shows the join. Without a server node, the
+  app asks again and shows the text for an admin (with "Copy the text"). Not tested on a phone yet (the Go core:
+  unit tests).
 
 The app uses the colors of the wallpaper (Android 12 and later; else a teal scheme), light or dark as the system.
 Each status has an icon and a text, not only a color. Each control has a touch area of 48dp or more; TalkBack reads

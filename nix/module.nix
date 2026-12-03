@@ -434,7 +434,9 @@ in
           lib.recursiveUpdate
             (magratheaUnit "Magrathea agent"
               ("${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -settings-group magrathea-settings -nebula-unit magrathea-nebula.service${lib.optionalString cfg.agent.polkit " -polkit"} -metrics-listen '${cfg.agent.metricsListen}'"
-                + lib.optionalString (cfg.agent.nebulaPort != null) " -listen-port ${toString cfg.agent.nebulaPort}")
+                + lib.optionalString (cfg.agent.nebulaPort != null) " -listen-port ${toString cfg.agent.nebulaPort}"
+                # "Forget network" names the join file, so that the admin removes it (plan 41 §2.2, P-07).
+                + lib.optionalString (cfg.agent.joinFile != null) " -join-file ${lib.escapeShellArg (toString cfg.agent.joinFile)}")
               "magrathea-agent"
               cfg.agent.dataDir
             )
@@ -522,6 +524,8 @@ in
           wants = [ "network-online.target" ];
           unitConfig.ConditionPathExists = [
             "!${cfg.agent.dataDir}/agent.json"
+            # "Forget network" (plan 41 §2.2, P-07): no new join of the same file after a forget.
+            "!${cfg.agent.dataDir}/forgotten"
             cfg.agent.joinFile
           ];
           environment = helpers // {

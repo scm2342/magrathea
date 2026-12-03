@@ -178,17 +178,17 @@ type Notification struct {
 
 // View is the state for the icon, the tooltip and the menu.
 type View struct {
-	NotJoined  bool // plan 40 step e: the device did not join a network: the menu offers the join
-	Connected  bool
+	NotJoined bool // plan 40 step e: the device did not join a network: the menu offers the join
+	Connected bool
 	// Release 0.33 (ADR-0066): the user disconnected the device; SwitchPermitted: the menu offers the switch.
 	UserDisconnected bool
 	SwitchPermitted  bool
-	Attention  []Condition // the items with the warning sign
-	Info       []Condition // the other items (a line in the menu)
-	Title      string      // the state in words: the tooltip and the first line of the menu
-	ExitActive string
-	ExitNodes  []string
-	ExitChoice string // the selection of the user ("" default, off, a name)
+	Attention        []Condition // the items with the warning sign
+	Info             []Condition // the other items (a line in the menu)
+	Title            string      // the state in words: the tooltip and the first line of the menu
+	ExitActive       string
+	ExitNodes        []string
+	ExitChoice       string // the selection of the user ("" default, off, a name)
 }
 
 // IconName is the name of the icon files: connected or disconnected, with -warn when something needs attention.

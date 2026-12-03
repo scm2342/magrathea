@@ -249,6 +249,10 @@ func (a *Agent) joined(r *apiv1.EnrollResponse, d *signv1.Descriptor, chain *man
 		operational: r.GetCerts().GetOperationalCert()}); err != nil {
 		return nil, err
 	}
+	// A new join ends a "forget" (plan 41 §2.2, P-07): the marker of the declarative join goes.
+	if err := os.Remove(a.path(forgottenFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
 	// The state comes last: the path unit of the agent starts the agent when agent.json exists (plans/18).
 	if err := a.saveState(); err != nil {
 		return nil, err

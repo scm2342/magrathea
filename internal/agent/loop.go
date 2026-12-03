@@ -36,6 +36,9 @@ const clockWarning = 30 * time.Second
 
 // Run runs the control loop (plans/18) until ctx ends.
 func (a *Agent) Run(ctx context.Context) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	a.runStop.Store(&stop)
 	served := false
 	if a.state == nil {
 		// Plan 40 (ADR-0065): a device that did not join: the mode "not joined" until the join (the socket stays).
@@ -68,6 +71,11 @@ func (a *Agent) Run(ctx context.Context) error {
 	c := a.newClient()
 	backoff := time.Second
 	for ctx.Err() == nil {
+		// "Forget network" (plan 41 §2.2): the agent deletes its state and stops; no more steps.
+		if a.forgetting.Load() {
+			<-ctx.Done()
+			continue
+		}
 		// ADR-0066: disconnected by the user: no contact with the server nodes until the connect.
 		if _, off := a.disconnected(); off {
 			select {

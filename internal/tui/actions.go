@@ -538,6 +538,67 @@ func (m *model) nextExit() tea.Cmd {
 	}
 }
 
+// forgotMsg is the result of "Forget network" (release 0.33, plan 41 §2.2).
+type forgotMsg struct {
+	network string
+	res     *localv1.ForgetResponse
+	err     error
+}
+
+// promptForget asks for the name of the network (the key F in This device).
+func (m *model) promptForget() tea.Cmd {
+	t := textinput.New()
+	t.Prompt = ""
+	m.prm = &prompt{label: "Forget the network " + m.data.status.GetNetworkName() + ": the device is revoked, and the " +
+		"agent deletes its state; routes through this host stop. Type the name of the network", input: t,
+		local: func(v string) tea.Cmd { return m.forget(strings.TrimSpace(v), false) }}
+	return m.prm.input.Focus()
+}
+
+// forget calls the agent (it can wait for a node and for a password dialog of polkit).
+func (m *model) forget(network string, localOnly bool) tea.Cmd {
+	b := m.b
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		res, err := b.Forget(ctx, network, localOnly)
+		return forgotMsg{network, res, err}
+	}
+}
+
+// forgot shows the result; when no node took the self-revocation, it asks the second question.
+func (m *model) forgot(msg forgotMsg) (tea.Model, tea.Cmd) {
+	if msg.err != nil {
+		m.errLine = msg.err.Error()
+		return m, nil
+	}
+	res := msg.res
+	if !res.GetDeleted() {
+		m.errLine, m.leaveText = "The revocation was not sent: "+res.GetError(), res.GetStatement()
+		t := textinput.New()
+		t.Prompt = ""
+		m.prm = &prompt{label: "Delete the network on this device only? The device stays in the network until an admin " +
+			"revokes it (give the text below to an admin). Type yes", input: t,
+			local: func(v string) tea.Cmd {
+				if strings.TrimSpace(v) != "yes" {
+					m.notice = "Nothing deleted."
+					return nil
+				}
+				return m.forget(msg.network, true)
+			}}
+		return m, m.prm.input.Focus()
+	}
+	m.errLine = ""
+	m.notice = "Deleted: the state of the network on this device; the agent starts again in the mode \"not joined\"."
+	if res.GetRevoked() {
+		m.notice, m.leaveText = "Revoked: the device left the network. "+m.notice, ""
+	}
+	if j := res.GetJoinFile(); j != "" {
+		m.notice += " Root must delete the join file " + j + "."
+	}
+	return m, m.refresh()
+}
+
 // connectedMsg is the result of a connect or a disconnect (release 0.33, ADR-0066).
 type connectedMsg struct {
 	on  bool
