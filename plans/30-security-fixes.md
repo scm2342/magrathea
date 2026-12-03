@@ -802,3 +802,100 @@ Release 0.31 gets each fix whose code is in 0.31 (the branch `release-0.31`); re
 - [x] E-04 (info, release 0.33, plan 41 §2.6): plan 39 §4 has the backup and the restore, the overlay DNS, the
   gateways and the exit nodes, the relays and the migration; `adr/template.md` asks for the attackers of plan 39 that a
   decision changes. The functions of 0.33 get their rows with their implementation.
+
+## The security round of 2026-12-03 (SR-2026-12-03; questions 298 to 300)
+
+The third round with the skill `security-round`, before release 0.33 (plan 41). Baseline: `fb4f801` (the HEAD of
+SR-2026-12-02b); HEAD `2374b48`. Five reviewers (Fable; areas A to E); the agent verified each finding and merged the
+duplicates (B-03 = D-04, C-03 = D-06, D-03 into E-01, D-07 with E-05, D-08 = E-04). Verdict: **home lab** (no change).
+Maturity (0 to 4): tests 3, fuzzing 3, documentation 3, threat model 3, operability 3, release and supply chain 3,
+code health 3, dependency hygiene 3, incident response 3 (was 2: `SECURITY.md` and the runbooks, three of them in VM
+tests), external review 2. Found: 1 high, 6 medium, 16 low (23 with an ID), 8 info, none rejected. The report stays
+in `.cache/security-round/SR-2026-12-03/` (not in git). Long tests: release 0.33 changes the state machine and the
+enrollment; the agent runs `fuzz-long` and `vm-test chaos` before the tag (the decision of the owner of 2026-12-03).
+
+### Release 0.33 (questions 298 to 300)
+
+Each finding of the round goes into release 0.33 (a security release; no patch release of 0.32).
+
+- [ ] S-69 (high, P-RES; A-01): `WebhookStep` (0.33) and `TakeRefresherLease` (0.21) accept a time far in the future:
+  `fresh` is only a lower bound. One compromised credential node (A6) takes a lease for years; it stays after the
+  removal of the node, and the OIDC refresher (the lapses, the identity rules) and the webhook sender stop. Fix: the
+  time of the command at most the tolerance after the time of the seal of the node (`submitted_ms`); a lease of a node
+  that is not an active credential node is free (a gate). Tests: through `Apply`: a lease with a time 10 years ahead is
+  refused; after the removal of the holder, another credential node takes the lease.
+- [ ] S-70 (medium, P-AUTHZ; B-01): `SignRequestHeader` signs the calls of the `AgentService` (`ReportStatus`, `Renew`,
+  `WatchConfig`) for each caller of `use`; with polkit, each user of an active local session (A7a) can report a false
+  rollback (an alert; a halted rollout when the device is a canary), a false posture, read the bundle, and use up the
+  renewal bucket. Fix: the node refuses an `AgentService` call with an OS user in the request signature; the agent
+  signs only the paths of the services of the frontends (an allow-list). Tests: `SignRequestHeader` with the path of
+  `ReportStatus` is refused; `ReportStatus` with an OS user is refused by the node.
+- [ ] S-71 (medium, P-AUTHN; B-02, plausible): `Sign` with the purpose `credential` and no session needs only `use`;
+  the state machine accepts the first credentials of a user with the signature of the device. Plan 13 accepted it for
+  the group; polkit gives `use` to each user of an active local session. Fix: without a session, only root, the user
+  of the agent, the members of the socket group and the user who joined the host; another caller needs a polkit action
+  with the password of an admin. Docs: plan 39 (A7a), `doc/admin/devices.md`. Test: a caller with only polkit `use`
+  can not sign the first credentials.
+- [ ] S-72 (medium, P-C; C-01, plausible): the webhook URL is plain text in the state, in the change set and in
+  backups; each read role and each node can read it. For a chat receiver the URL is the credential (anyone with it
+  posts false alerts). Fix: the frontend seals the URL with the secret to the credential key; the state keeps the
+  host (for the address rule and the display) and the sealed URL; the sender opens both. Docs: `doc/admin/webhooks.md`.
+  Test: `GetWebhook`, `GetChangeSet` and the state have no path or query of the URL.
+- [ ] S-73 (medium, P-DOC; D-01): `doc/user/security.md`, `doc/user/daily-use.md`, `doc/admin/devices.md` and
+  `doc/installation.md` say that the group `magrathea-users` limits the agent socket; with polkit (the default of
+  0.33) each user of an active local session has `use` and `join`. The option `agent.polkit` has no row in the table.
+  Fix: the statements and the table row, with the effect of `use` (after S-70 and S-71).
+- [ ] S-74 (medium, P-RES; E-02, plausible; older than the baseline): a new credential key seals only the table
+  `credentials` again. The OIDC refresh tokens, the client secrets of the IdPs and the webhook secret stay sealed to
+  the old key: the refresher lapses the users as `refused` (only the mass brake limits it), the logins with a
+  confidential client fail, the webhook stops. Fix: the rotation seals all of them again (one command, a gate), and the
+  sender raises an alert when the secret does not open. Test: a rotation; then a refresh, an OIDC login and a webhook
+  post work.
+- [ ] S-75 (medium, P-DOC; E-01, D-03): `doc/admin/runbooks.md`: "A compromised server node" has the step `node
+  credentials <name> off` after `node remove` (refused), and does not name the secrets that such a node could read (the
+  client secrets of the IdPs, the refresh tokens, the SCIM token, the webhook secret); "A device revoked by mistake"
+  has no step to delete the old state. Fix: the steps in the right order, the list of the secrets, the deletion.
+- [ ] S-76 (low, P-DOC; B-03, D-04): `doc/user/daily-use.md` says that "forget" deletes the sessions; the session
+  files of the users stay (bound to the deleted device key, so not usable). Fix: the frontends delete the session file
+  of the caller after "forget", and the page says what stays.
+- [ ] S-77 (low, P-OPS; D-02, plausible): without the polkit rule of the units, "forget" sends the self-revocation and
+  then fails at the stop of Nebula: the device is revoked, its keys stay. Fix: after a sent self-revocation, a failed
+  stop does not keep the state (it is deleted; Nebula ends with its revoked certificates); the requirements name
+  polkit.
+- [ ] S-78 (low, P-RES; B-04, plausible): a disconnect whose caller goes away (Ctrl-C, a closed tab) can leave Nebula
+  stopped while the agent says "connected". Fix: the switch does not use the context of the caller for the stop and
+  the start. Test: a cancelled call ends in a consistent state.
+- [ ] S-79 (low, P-RES; B-05): "forget" does not complete after an interruption, and without a Switcher it deletes the
+  files while Nebula runs. Fix: the marker `forgotten` first; the agent completes the deletion at its start; without
+  a Switcher, "forget" is refused with a text.
+- [ ] S-80 (low, P-A; B-06, plausible): the 0666 socket has no limit of connections for each UID and no rate limit
+  for refused callers. Fix: a limit for each UID; refused callers count.
+- [ ] S-81 (low, P-RES; A-02): `alert.unlogged_certificate` gets `first_seen` as its time: the sender gives up after
+  less than an hour. Fix: the time of the state; `first_seen` in the objects.
+- [ ] S-82 (low, P-ACC; A-03): a long `os_user` of a self-revocation makes the audit details of `device.left`
+  "truncated". Fix: `LeaveNetwork` clips the OS user (64 bytes).
+- [ ] S-83 (low, P-A; A-04, plausible): the webhook sender runs in the main loop of the node; a slow receiver delays
+  the other steps. Fix: its own goroutine (as the edges).
+- [ ] S-84 (low, P-AUTHZ; C-02, plausible): the web GUI puts the signed self-revocation into the URL of the page (the
+  browser history); the text has no end, and no frontend warns that it stays valid while the device is kept. Fix: the
+  page gets the text by a POST, not in the URL; the frontends warn.
+- [ ] S-85 (low, P-A; C-03, D-06): `/readyz` of the edge is ready with the bundle of one network of several. Fix:
+  ready when each attached network has a bundle (or the peers had the time).
+- [ ] S-86 (low, P-DOC; C-04): the minimal build has no `magrathea debug`; `doc/admin/debug.md` sends service devices
+  to it. Fix: the page names the full build for it.
+- [ ] S-87 (low, P-RES; C-05): `magrathea connect` reports success for a `disconnected` file that the agent can not
+  read, while the units keep Nebula stopped. Fix: the agent treats a damaged file as "disconnected" and the connect
+  removes it.
+- [ ] S-88 (low, P-DOC; C-06): the example of `doc/admin/webhooks.md` writes the secret with the umask mode. Fix:
+  `umask 077`.
+- [ ] S-89 (low, P-DOC; D-05): `doc/admin/webhooks.md` does not say which bytes are the HMAC secret (the file without
+  its line end). Fix: the sentence and the example.
+- [ ] S-90 (low, P-DOC; D-07, E-05): the usage of the minimal build offers `install [-server]`; no usage lists
+  `tunnel`; three `admin node` lines have their descriptions in reverse order. Fix: the usage texts.
+- [ ] S-91 (low, P-DOC; E-03): `doc/admin/webhooks.md` says that the runbooks have the steps for each alert; four
+  alerts have none, and one runbook quotes a log text that does not exist. Fix: the runbooks or the sentence.
+
+Info (no ID): A-05 (the accepted time denial of service of plan 16 is not in plan 39 and has no runbook), A-06, B-07
+(ADR-0070 states the old order of the disconnect and the subject `pidfd`; the cache of polkit lengthens
+`auth_admin_keep`), C-07, D-08 and E-04 (no run of the long tests recorded; plan 39 still names them as a control of
+`release sign`), D-09, E-06, E-07.

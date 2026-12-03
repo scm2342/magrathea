@@ -972,3 +972,10 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 297. ~~Do the long tests guard `release sign`?~~ (14, 30; E-04, S-65): **Decision (2026-12-03, the owner):** not before
      release 1.0. The owner records each run of `fuzz-long` and `vm-test chaos` in plan 14; before 1.0 a missing run is
      a warning of `release sign`; from 1.0.0 on, `release sign` refuses a tag without them (the rule of S-65).
+298. ~~The release of S-69 (high; SR-2026-12-03)~~ (30): **Decision (2026-12-03, the owner):** only release 0.33,
+     marked as a security release; no patch release 0.32.2 (the recommendation was 0.32.2 for the lease of the
+     refresher, and 0.33).
+299. ~~The release of the medium findings S-70 to S-75 (SR-2026-12-03)~~ (30): **Decision (2026-12-03, the owner):**
+     all in release 0.33 (the recommendation).
+300. ~~The release of the low findings S-76 to S-91 (SR-2026-12-03)~~ (30): **Decision (2026-12-03, the owner):** all
+     in release 0.33 (the recommendation).
