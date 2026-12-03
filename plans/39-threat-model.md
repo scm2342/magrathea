@@ -154,8 +154,11 @@ of plan 30, or the limits of the documentation).
 | Relays (server nodes, plan 23; ADR-0056) | A6 (the relay node), A2 | Only the server nodes that an admin selects relay; Nebula encrypts end to end, the relay forwards only encrypted packets; the path reports are bounded and checked (S-35) | The relay sees which devices talk, when and how much |
 | The migration of a plain Nebula network (plan 31) | A10 (the old CA and its holders), A5 | The import has the risk classes of the changes; the hosts of the old network join with tokens; the old CA has no part in Magrathea after the migration | Until the admin destroys the old CA key, its holder can make certificates for the old network (the documentation says: keep it offline, then destroy it) |
 
-The functions of release 0.33 (the user switch, "Forget network", the webhooks, polkit for the agent socket, the
-minimal agent; ADR-0066 to ADR-0070) get their rows when they are implemented.
+| The user switch "connected / disconnected" (release 0.33, ADR-0066, ADR-0070) | A7a (another OS user), A4 | The socket call `SetConnected`: the user who joined the device, root, the user of the agent and the members of the socket group; another user needs the polkit action `switch-other` (the password of an admin); the setting `connection.user_disconnect` (default deny with a required exit node or the kill switch); the systemd installation: a polkit rule permits the user `magrathea` only the start and the stop of the two units of Nebula; `magrathea up`: the agent signals only processes of its own user, root (`up`) reads the state below the directory of the user without links | The switch is not a security control (ADR-0014): root on the device, or the settings of Android, can always stop Nebula; a disconnected device does not renew, so it can become idle (ADR-0059) |
+| Polkit for the agent socket (release 0.33, ADR-0069) | A7a, A4 | With polkit the socket has the mode 0666, so polkit decides each call of a user outside the groups: the groups are checked first without D-Bus; a call without an action in the table is refused; the subject is the process (pid, start time, uid), not only the uid; the actions of `org.magrathea.agent.policy` have the owner `magrathea`; a probe at the start falls back to the groups when polkit is not there | The rules of polkit on the host decide (an admin of the host can give the actions to all users); the user of the active local session gets `use` without a password |
+
+The other functions of release 0.33 ("Forget network", the webhooks, the minimal agent; ADR-0066 to ADR-0070) get
+their rows when they are implemented.
 
 ## 5. The accepted risks (plan 30)
 
