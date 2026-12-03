@@ -65,3 +65,25 @@ func TestOnboard(t *testing.T) {
 		t.Error("a second onboarding after the join")
 	}
 }
+
+// TestScanAccepted: the QR scanner of the app takes each content of plan 40 section 3.5 (the join text, a join link,
+// an invitation without a token) and drops other codes (BUG of 2026-12-03: it took only MGJ1: text).
+func TestScanAccepted(t *testing.T) {
+	c := &Core{}
+	for text, want := range map[string]bool{
+		"MGJ1:6BFJ$VGK":                            true,
+		"https://magrathea.example.org/n/home/j":   true,
+		"https://magrathea.example.org/n/home/j/":  true,
+		"https://magrathea.example.org/j#v1.AAAA":  true,
+		" https://magrathea.example.org/n/home/j ": true,
+		"https://example.org/":                     false,
+		"http://magrathea.example.org/n/home/j":    false,
+		"example.org":                              false,
+		"WIFI:S:home;T:WPA;P:secret;;":             false,
+		"":                                         false,
+	} {
+		if got := c.ScanAccepted(text); got != want {
+			t.Errorf("ScanAccepted(%q) = %v, want %v", text, got, want)
+		}
+	}
+}
