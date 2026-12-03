@@ -296,6 +296,10 @@ func (l *localService) Sign(ctx context.Context, req *connect.Request[localv1.Si
 			if err != nil || sess.GetUserId() != c.GetUserId() {
 				return nil, deny("credential change: %v", orMismatch(err))
 			}
+		} else if err := a.joinerRight(ctx, req.Header().Get(InteractiveHeader) == "1", actionCredentialOther); err != nil {
+			// S-71 (SR-2026-12-03): the first credentials (no session) only for the user who joined the host, root
+			// and the group; with polkit each user of an active local session reaches Sign.
+			return nil, deny("the first credentials of a user: %v", err)
 		}
 	default:
 		return nil, deny("the agent does not sign for the purpose %q", purpose)

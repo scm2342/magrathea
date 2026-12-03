@@ -96,17 +96,7 @@ func (l *localService) Forget(ctx context.Context, req *connect.Request[localv1.
 // the agent and the members of the socket group (the check of the call gave the action forget, with the password of
 // the user through polkit); another user needs forget-other (the password of an admin).
 func (a *Agent) forgetRight(ctx context.Context, interactive bool) error {
-	c, ok := ctx.Value(callerKey{}).(caller)
-	if !ok {
-		return errors.New("agent: unknown caller")
-	}
-	if c.uid == 0 || int(c.uid) == a.ownUID || inGroup(c.uid, a.opt.SocketGroup) {
-		return nil
-	}
-	if a.state != nil && a.state.JoinedBy != "" && a.state.JoinedBy == strconv.FormatUint(uint64(c.uid), 10) {
-		return nil
-	}
-	return a.authorize(ctx, actionForgetOther, interactive)
+	return a.joinerRight(ctx, interactive, actionForgetOther)
 }
 
 // Forget sends the self-revocation (unless localOnly) and, when a node took it or localOnly is set, deletes the

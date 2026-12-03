@@ -97,6 +97,7 @@ users that are not root and not in the groups:
 | `org.magrathea.agent.switch-other` (connect, disconnect of a host that another user joined) | the password of an admin | the password of an admin |
 | `org.magrathea.agent.forget` ("Forget network"; the user who joined the host) | the password of the user | the password of an admin |
 | `org.magrathea.agent.forget-other` ("Forget network" of a host that another user joined) | the password of an admin | the password of an admin |
+| `org.magrathea.agent.credential-other` (the first password and TOTP of a user, `magrathea credential setup`, on a host that another user joined; release 0.33, S-71) | the password of an admin | the password of an admin |
 
 The members of `magrathea-users` (all but the settings) and of `magrathea-settings` (the settings) get these
 actions in each session without polkit. On a host with more than one person (a shared workstation), give the actions

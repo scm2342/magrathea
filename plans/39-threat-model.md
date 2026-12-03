@@ -111,7 +111,10 @@ of plan 30, or the limits of the documentation).
 - **A7a (another OS user):** the socket has mode 0660 and the group (with polkit, release 0.33: mode 0666, and polkit
   decides each call of a user outside the groups: an inactive or remote session needs the password of an admin); the
   files of the agent are 0640/0600; the web GUI needs a cookie from a one-time link (S-39); the tray notifications have
-  no names of peers (S-38).
+  no names of peers (S-38). The user of the active local session gets `use` and `join` without a password: the status,
+  the login, the admin calls with the own session. It can not sign the calls of the device (the node refuses an
+  `AgentService` call with an OS user, S-70), and the first credentials of the user of the device need the user who
+  joined the host, the group or the password of an admin (S-71, SR-2026-12-03).
 - **A7b (malware in the account of the user):** it can use the agent socket as the user, but a change of a role needs
   the step-up of the user (password and TOTP or a passkey) and, for high changes, four-eyes.
 - **Controls of the keys at rest:** ADR-0062: the keys of a Linux device are encrypted with wrapping keys in systemd

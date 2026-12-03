@@ -29,7 +29,9 @@ const (
 	actionSwitchOther = "org.magrathea.agent.switch-other"
 	actionForget      = "org.magrathea.agent.forget"
 	actionForgetOther = "org.magrathea.agent.forget-other"
-	actionSettings    = "org.magrathea.agent.settings"
+	// actionCredentialOther: the first credentials of a user signed for a user who did not join the host (S-71).
+	actionCredentialOther = "org.magrathea.agent.credential-other"
+	actionSettings        = "org.magrathea.agent.settings"
 )
 
 // callActions is the action of each call of the socket (P-03: the debug consent needs the settings right).
@@ -140,7 +142,7 @@ func (a *Agent) authorize(ctx context.Context, action string, interactive bool) 
 	if action == actionSettings {
 		group = a.opt.SettingsGroup
 	}
-	if action != actionSwitchOther && action != actionForgetOther && inGroup(c.uid, group) {
+	if action != actionSwitchOther && action != actionForgetOther && action != actionCredentialOther && inGroup(c.uid, group) {
 		return nil
 	}
 	z := &a.authz

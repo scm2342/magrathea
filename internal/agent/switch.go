@@ -65,6 +65,12 @@ func permitsDisconnect(eff map[string]settings.Effective) bool {
 // switchRight checks that the caller may switch: the user who joined the host, root, the user of the agent and the
 // members of the socket group (the check of the call gave the action switch); another user needs switch-other.
 func (a *Agent) switchRight(ctx context.Context, interactive bool) error {
+	return a.joinerRight(ctx, interactive, actionSwitchOther)
+}
+
+// joinerRight is the rule of switchRight, forgetRight and the first credentials (S-71): root, the user of the agent,
+// the members of the socket group and the user who joined the host; another caller needs the polkit action other.
+func (a *Agent) joinerRight(ctx context.Context, interactive bool, other string) error {
 	c, ok := ctx.Value(callerKey{}).(caller)
 	if !ok {
 		return errors.New("agent: unknown caller")
@@ -75,7 +81,7 @@ func (a *Agent) switchRight(ctx context.Context, interactive bool) error {
 	if a.state != nil && a.state.JoinedBy != "" && a.state.JoinedBy == strconv.FormatUint(uint64(c.uid), 10) {
 		return nil
 	}
-	return a.authorize(ctx, actionSwitchOther, interactive)
+	return a.authorize(ctx, other, interactive)
 }
 
 // SetConnected connects or disconnects this device.

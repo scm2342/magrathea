@@ -836,12 +836,15 @@ Each finding of the round goes into release 0.33 (a security release; no patch r
   Done (0.33): `agentOnly` in front of the `AgentService` of the node (403 with an OS user); `SignRequestHeader` signs
   only the Auth, Admin, Change, Monitor and Enroll services (not `LeaveNetwork`). Tests: TestAgentServiceWithoutOSUser,
   TestSignRequestHeaderServices.
-- [ ] S-71 (medium, P-AUTHN; B-02, plausible): `Sign` with the purpose `credential` and no session needs only `use`;
+- [x] S-71 (medium, P-AUTHN; B-02, plausible): `Sign` with the purpose `credential` and no session needs only `use`;
   the state machine accepts the first credentials of a user with the signature of the device. Plan 13 accepted it for
   the group; polkit gives `use` to each user of an active local session. Fix: without a session, only root, the user
   of the agent, the members of the socket group and the user who joined the host; another caller needs a polkit action
   with the password of an admin. Docs: plan 39 (A7a), `doc/admin/devices.md`. Test: a caller with only polkit `use`
   can not sign the first credentials.
+  Done (0.33): `joinerRight` (the rule of the switch and of "forget") also for `Sign` of a credential change without
+  a session; another caller needs the new polkit action `org.magrathea.agent.credential-other` (`auth_admin`). Docs:
+  `doc/admin/devices.md`. Test: TestSignFirstCredentials.
 - [ ] S-72 (medium, P-C; C-01, plausible): the webhook URL is plain text in the state, in the change set and in
   backups; each read role and each node can read it. For a chat receiver the URL is the credential (anyone with it
   posts false alerts). Fix: the frontend seals the URL with the secret to the credential key; the state keeps the

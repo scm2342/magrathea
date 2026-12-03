@@ -12,8 +12,12 @@ import (
 	"strings"
 	"testing"
 
+	"connectrpc.com/connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/polkit"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
 )
 
 // fakePolkit answers with res and counts the questions.
@@ -194,5 +198,31 @@ func TestAuthorizeCallsMessage(t *testing.T) {
 	if w.Code != http.StatusForbidden || !strings.Contains(body, `"code":"permission_denied"`) ||
 		!strings.Contains(body, "magrathea-settings") {
 		t.Errorf("the refusal: %d %s", w.Code, body)
+	}
+}
+
+// TestSignFirstCredentials (S-71, SR-2026-12-03): the first credentials of a user (a credential change without a
+// session) are signed only for root, the user of the agent, the members of the socket group and the user who joined
+// the host; another caller (with polkit: each user of an active local session) is refused without polkit's
+// credential-other.
+func TestSignFirstCredentials(t *testing.T) {
+	a := testAuthz(t, nil)
+	a.state = &State{DeviceID: "dev_1"}
+	a.sign, _, _ = sign.GenerateEd25519()
+	body, _ := proto.Marshal(&raftv1.CredentialChange{Version: 1, DeviceId: "dev_1", UserId: "usr_alice"})
+	call := func(ctx context.Context) error {
+		_, err := (&localService{a}).Sign(ctx, connect.NewRequest(&localv1.SignRequest{Purpose: string(sign.PurposeCredential),
+			Body: body}))
+		return err
+	}
+	if err := call(stranger(4242, 100, 77)); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("another user of the host: %v", err)
+	}
+	a.state.JoinedBy = "4242"
+	if err := call(stranger(4242, 100, 77)); err != nil {
+		t.Errorf("the user who joined the host: %v", err)
+	}
+	if err := call(stranger(0, 100, 77)); err != nil {
+		t.Errorf("root: %v", err)
 	}
 }
