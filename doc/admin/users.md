@@ -33,7 +33,9 @@ magrathea admin user list -removed                    # also the removed users
   (`user list -removed` shows it, with its ID): old change sets and audit events refer to it; a change set of a
   removed author shows the user ID. Magrathea refuses the removal while the policy names `user:<login>` (else a new
   user with the same login would get its access): change the policy first. You can not remove your own user, and
-  there is no undo.
+  there is no undo. The revoked devices of a removed user stay in `device list -state revoked` (and `all`), with the
+  owner `<login> (removed)`. Before release 0.33.2, the device list failed for all users after the removal of a user
+  with a device (the error `pki: invalid certificate request: login "usr_…"`); update the server nodes to fix it.
 
 ## Groups of users
 

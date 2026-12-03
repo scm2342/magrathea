@@ -258,7 +258,11 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 		if err != nil {
 			return nil, err
 		}
-		groups, err := statemodel.Groups(ctx, c.tx, id, profile, user, d.login)
+		removed, err := fixes0332(ctx, c.apply)
+		if err != nil {
+			return nil, err
+		}
+		groups, err := statemodel.Groups(ctx, c.tx, id, profile, user, d.login, removed)
 		if err != nil {
 			return nil, err
 		}

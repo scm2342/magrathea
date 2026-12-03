@@ -519,7 +519,7 @@ func (s *Server) unmanagedBlocked(ctx context.Context, now int64) ([][]byte, err
 			LEFT JOIN users u ON u.id = d.owner_user_id WHERE d.id = ?`, device).Scan(&user, &profile, &login); err != nil {
 			return nil, err
 		}
-		want, err := statemodel.Groups(ctx, s.cfg.State, device, profile.String, user.String, login.String)
+		want, err := statemodel.Groups(ctx, s.cfg.State, device, profile.String, user.String, login.String, true)
 		if err != nil {
 			return nil, err
 		}

@@ -150,7 +150,11 @@ func recordAnomaly(ctx context.Context, a *apply, networkID string, c *raftv1.Is
 	if c.GetKind() == "bootstrap" {
 		want, limit = pki.BootstrapGroups(), bootLife
 	} else {
-		groups, err := statemodel.Groups(ctx, a.tx, c.GetDeviceId(), profile.String, user.String, login.String)
+		removed, err := fixes0332(ctx, a)
+		if err != nil {
+			return err
+		}
+		groups, err := statemodel.Groups(ctx, a.tx, c.GetDeviceId(), profile.String, user.String, login.String, removed)
 		if err != nil {
 			return err
 		}

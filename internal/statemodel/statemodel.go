@@ -44,8 +44,20 @@ func list(ctx context.Context, q Querier, query string, args ...any) ([]string, 
 }
 
 // Groups returns the groups of the operational certificate of a device (plans/02): the groups of its profile, of
-// the device, and of its owner, with the reserved groups (pki.OperationalGroups).
-func Groups(ctx context.Context, q Querier, deviceID, profileID, ownerUserID, ownerLogin string) ([]string, error) {
+// the device, and of its owner, with the reserved groups (pki.OperationalGroups). With removedOwner (release 0.33.2;
+// in the state machine behind the gate check/fixes-0.33.2), a removed owner has no per-user group: its login is its
+// ID after the removal (release 0.17), which is not a valid login, and its devices are revoked.
+func Groups(ctx context.Context, q Querier, deviceID, profileID, ownerUserID, ownerLogin string, removedOwner bool) ([]string, error) {
+	if removedOwner && ownerUserID != "" {
+		var removed bool
+		if err := q.QueryRowContext(ctx, `SELECT deleted_ms IS NOT NULL FROM users WHERE id = ?`, ownerUserID).
+			Scan(&removed); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		if removed {
+			ownerLogin = ""
+		}
+	}
 	// An auto-restricted device (release 0.17, plans/29): only mg:new-device until its promotion.
 	var restricted bool
 	if err := q.QueryRowContext(ctx, `SELECT restricted_until_ms IS NOT NULL FROM devices WHERE id = ?`, deviceID).
@@ -179,7 +191,7 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 		if h.Operational {
 			h.UnsafeNetworks = SortPrefixes(unsafe[d.id])
 			h.CertName = CertName(d.name, d.login, zone)
-			if h.Groups, err = Groups(ctx, q, d.id, d.profile, d.user, d.login); err != nil {
+			if h.Groups, err = Groups(ctx, q, d.id, d.profile, d.user, d.login, false); err != nil {
 				return nil, err
 			}
 			if slices.Equal(h.Groups, []string{policy.GroupNewDevice}) {

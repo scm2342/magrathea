@@ -300,7 +300,7 @@ func TestOidcDeviceWithProfile(t *testing.T) {
 		Scan(&id, &owner, &profile); err != nil || owner != user || profile != prf.Id {
 		t.Fatalf("the owners: %s %s %v", owner, profile, err)
 	}
-	groups, err := statemodel.Groups(ctx, n.db, id, prf.Id, user, "erin")
+	groups, err := statemodel.Groups(ctx, n.db, id, prf.Id, user, "erin", true)
 	if err != nil || !slices.Contains(groups, "office") {
 		t.Errorf("the groups of the profile: %v %v", groups, err)
 	}

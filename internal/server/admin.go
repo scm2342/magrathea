@@ -76,9 +76,20 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 	if err != nil {
 		return nil, err
 	}
-	// Devices that wait for an approval first (plans/19, question 80), then by name.
-	ids, err := column(ctx, s.cfg.State, `SELECT id FROM devices
-		ORDER BY CASE state WHEN 'pending' THEN 0 WHEN 'quarantined' THEN 1 ELSE 2 END, name, id`)
+	// Devices that wait for an approval first (plans/19, question 80), then by name. The filter of the state comes
+	// before loadDevice (release 0.33.2): a device that the filter does not show is not loaded.
+	filter, args := "", []any{}
+	if want := req.Msg.GetState(); want != apiv1.DeviceState_DEVICE_STATE_UNSPECIFIED {
+		filter = ` WHERE state IN ('')`
+		for name, st := range stateOf {
+			if st == want {
+				filter = ` WHERE state = ?`
+				args = append(args, name)
+			}
+		}
+	}
+	ids, err := column(ctx, s.cfg.State, `SELECT id FROM devices`+filter+`
+		ORDER BY CASE state WHEN 'pending' THEN 0 WHEN 'quarantined' THEN 1 ELSE 2 END, name, id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +108,10 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 			continue
 		}
 		owner := d.ownerLogin
-		if owner == "" {
+		switch {
+		case d.ownerRemoved != "":
+			owner = d.ownerRemoved + " (removed)" // the login of a removed user is its ID (release 0.33.2)
+		case owner == "":
 			owner = "profile:" + d.profile
 		}
 		var signing []byte

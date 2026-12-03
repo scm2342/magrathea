@@ -123,7 +123,7 @@ func Entitlement(ctx context.Context, q Querier, deviceID string) (*raftv1.Entit
 		return e, nil // the bootstrap certificate: the device ID, only mg:bootstrap
 	}
 	e.Name = CertName(name, login.String, zone)
-	if e.Groups, err = Groups(ctx, q, deviceID, profile.String, user.String, login.String); err != nil {
+	if e.Groups, err = Groups(ctx, q, deviceID, profile.String, user.String, login.String, false); err != nil {
 		return nil, err
 	}
 	slices.Sort(e.Groups)
@@ -199,7 +199,7 @@ func tokenEntitlement(ctx context.Context, q Querier, tokenID string) (*raftv1.E
 	}
 	switch mode {
 	case "auto":
-		if e.Groups, err = Groups(ctx, q, "", profile.String, "", ""); err != nil {
+		if e.Groups, err = Groups(ctx, q, "", profile.String, "", "", false); err != nil {
 			return nil, err
 		}
 		slices.Sort(e.Groups)

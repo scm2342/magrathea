@@ -93,7 +93,7 @@ func TestUnmanagedDevices(t *testing.T) {
 	if err := n.db.QueryRow(`SELECT login FROM users WHERE id = ?`, n.owner.user).Scan(&login); err != nil {
 		t.Fatal(err)
 	}
-	groups, err := statemodel.Groups(ctx, n.db, simon.DeviceId, "", n.owner.user, login)
+	groups, err := statemodel.Groups(ctx, n.db, simon.DeviceId, "", n.owner.user, login, true)
 	if err != nil {
 		t.Fatal(err)
 	}
