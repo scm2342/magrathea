@@ -39,6 +39,9 @@ func (a *Agent) Run(ctx context.Context) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	a.runStop.Store(&stop)
+	if err := a.completeForget(); err != nil { // S-79
+		return err
+	}
 	served := false
 	if a.state == nil {
 		// Plan 40 (ADR-0065): a device that did not join: the mode "not joined" until the join (the socket stays).

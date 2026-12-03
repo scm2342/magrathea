@@ -107,6 +107,10 @@ func (a *Agent) Forget(ctx context.Context, network string, localOnly bool, osUs
 	if a.state == nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("agent: this device has not joined a network"))
 	}
+	if a.opt.Switcher == nil { // S-79: the agent can not stop Nebula in this mode
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("agent: this mode can not stop Nebula "+
+			"(no -nebula-unit or -nebula-pid): stop Nebula and the agent, then delete the data directory"))
+	}
 	if strings.TrimSpace(network) != a.state.NetworkName {
 		return nil, connect.NewError(connect.CodeInvalidArgument,
 			errors.New("agent: the name does not match the network of this device (magrathea status shows it)"))
@@ -136,7 +140,7 @@ func (a *Agent) Forget(ctx context.Context, network string, localOnly bool, osUs
 		res.Revoked = true
 		a.log.Info("forget: the device left its network", "device", a.state.DeviceID, "by", osUser)
 	}
-	if err := a.deleteNetwork(ctx); err != nil {
+	if err := a.deleteNetwork(ctx, res.GetRevoked()); err != nil {
 		return nil, err
 	}
 	res.Deleted = true
@@ -150,24 +154,46 @@ func (a *Agent) Forget(ctx context.Context, network string, localOnly bool, osUs
 	return res, nil
 }
 
-// deleteNetwork stops the loop and Nebula, writes the marker and deletes the files of the network.
-func (a *Agent) deleteNetwork(ctx context.Context) error {
+// deleteNetwork stops the loop and Nebula, writes the marker and deletes the files of the network. revoked: a node
+// took the self-revocation; then a failed stop of Nebula does not keep the state (S-77: the device is revoked, and
+// its certificates are on the blocklist); else the state stays when Nebula does not stop.
+func (a *Agent) deleteNetwork(ctx context.Context, revoked bool) error {
 	a.forgetting.Store(true)
 	a.silence()
+	// S-79: the marker first: an interrupted forget completes at the next start of the agent (completeForget).
+	if err := generation.WriteFileAtomic(a.path(forgottenFile),
+		[]byte(strconv.FormatInt(a.opt.Now().UnixMilli(), 10)+"\n"), 0o640); err != nil {
+		a.forgetting.Store(false)
+		return err
+	}
 	if sw := a.opt.Switcher; sw != nil {
-		sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		err := sw.StopNebula(sctx)
 		cancel()
-		if err != nil {
+		switch {
+		case err != nil && !revoked:
+			_ = os.Remove(a.path(forgottenFile))
 			a.forgetting.Store(false)
 			a.wake()
 			return connect.NewError(connect.CodeUnavailable, fmt.Errorf("agent: Nebula did not stop: %w", err))
+		case err != nil:
+			a.log.Warn("forget: Nebula did not stop; the state is deleted anyway (the device is revoked)", "error", err)
 		}
 	}
-	if err := generation.WriteFileAtomic(a.path(forgottenFile),
-		[]byte(strconv.FormatInt(a.opt.Now().UnixMilli(), 10)+"\n"), 0o640); err != nil {
+	if err := a.removeNetworkFiles(); err != nil {
 		return err
 	}
+	// The systemd installation: the path unit of Nebula waits again for the configuration of a new join.
+	if w, ok := a.opt.Switcher.(interface{ StartWatch(context.Context) error }); ok {
+		if err := w.StartWatch(context.WithoutCancel(ctx)); err != nil {
+			a.log.Warn("forget: the path unit of Nebula did not start", "error", err)
+		}
+	}
+	return nil
+}
+
+// removeNetworkFiles deletes the files of the data directory but the wrapping credentials and the marker.
+func (a *Agent) removeNetworkFiles() error {
 	entries, err := os.ReadDir(a.opt.Dir)
 	if err != nil {
 		return err
@@ -181,13 +207,20 @@ func (a *Agent) deleteNetwork(ctx context.Context) error {
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("agent: the deletion of the state: %w", err)
 	}
-	// The systemd installation: the path unit of Nebula waits again for the configuration of a new join.
-	if w, ok := a.opt.Switcher.(interface{ StartWatch(context.Context) error }); ok {
-		if err := w.StartWatch(ctx); err != nil {
-			a.log.Warn("forget: the path unit of Nebula did not start", "error", err)
-		}
-	}
 	return nil
+}
+
+// completeForget completes a forget that stopped (S-79): the marker and a state at the start of the agent. A new join
+// removes the marker, so a state with the marker is the rest of an interrupted forget.
+func (a *Agent) completeForget() error {
+	if _, err := os.Stat(a.path(forgottenFile)); err != nil {
+		return nil
+	}
+	if _, err := os.Stat(a.path("agent.json")); err != nil {
+		return nil
+	}
+	a.log.Warn("forget: an interrupted forget; the state of the network is deleted now")
+	return a.removeNetworkFiles()
 }
 
 // leave sends the self-revocation to the server nodes, one after the other, until one answers.

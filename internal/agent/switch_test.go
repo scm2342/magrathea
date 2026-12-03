@@ -170,3 +170,50 @@ func TestSwitchCallerGone(t *testing.T) {
 		t.Errorf("after the disconnect: disconnected %v, cancelled %v, stops %d", off, sw.cancelled, sw.stops)
 	}
 }
+
+// TestForgetStopFails (S-77, SR-2026-12-03): after a sent self-revocation a failed stop of Nebula does not keep the
+// state (the device is revoked); a forget on this host only keeps the state when Nebula does not stop.
+func TestForgetStopFails(t *testing.T) {
+	sw := &fakeSwitcher{err: errors.New("no polkit rule")}
+	a := switchAgent(t, sw)
+	if err := os.WriteFile(a.path("agent.json"), []byte("{}"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.deleteNetwork(context.Background(), false); err == nil {
+		t.Error("a local forget with a failed stop deleted the state")
+	}
+	if _, err := os.Stat(a.path("agent.json")); err != nil {
+		t.Fatalf("the state after a failed local forget: %v", err)
+	}
+	if err := a.deleteNetwork(context.Background(), true); err != nil {
+		t.Fatalf("a revoked device with a failed stop: %v", err)
+	}
+	if _, err := os.Stat(a.path("agent.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the state of a revoked device after the forget: %v", err)
+	}
+}
+
+// TestForgetInterrupted (S-79, SR-2026-12-03): without a Switcher, forget is refused (Nebula would keep running); an
+// agent that starts with the marker forgotten and a state completes the deletion.
+func TestForgetInterrupted(t *testing.T) {
+	a := switchAgent(t, nil)
+	a.state.NetworkName = "home"
+	if _, err := a.Forget(context.Background(), "home", true, "me"); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("forget without a Switcher: %v", err)
+	}
+	b := switchAgent(t, &fakeSwitcher{})
+	for _, f := range []string{"agent.json", forgottenFile, "agent-key.cred"} {
+		if err := os.WriteFile(b.path(f), []byte("{}"), 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := b.completeForget(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(b.path("agent.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the state after the completion: %v", err)
+	}
+	if _, err := os.Stat(b.path("agent-key.cred")); err != nil {
+		t.Errorf("the credentials of the host: %v", err)
+	}
+}

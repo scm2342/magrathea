@@ -881,18 +881,23 @@ Each finding of the round goes into release 0.33 (a security release; no patch r
 - [ ] S-76 (low, P-DOC; B-03, D-04): `doc/user/daily-use.md` says that "forget" deletes the sessions; the session
   files of the users stay (bound to the deleted device key, so not usable). Fix: the frontends delete the session file
   of the caller after "forget", and the page says what stays.
-- [ ] S-77 (low, P-OPS; D-02, plausible): without the polkit rule of the units, "forget" sends the self-revocation and
+- [x] S-77 (low, P-OPS; D-02, plausible): without the polkit rule of the units, "forget" sends the self-revocation and
   then fails at the stop of Nebula: the device is revoked, its keys stay. Fix: after a sent self-revocation, a failed
   stop does not keep the state (it is deleted; Nebula ends with its revoked certificates); the requirements name
   polkit.
+  Done (0.33): `deleteNetwork(revoked)`: after a sent self-revocation a failed stop is a warning, and the state is
+  deleted; a forget on this host only keeps the state when Nebula does not stop. Docs: `doc/user/daily-use.md`. Test:
+  TestForgetStopFails. (The requirements: the polkit rule comes with the installation; not changed.)
 - [x] S-78 (low, P-RES; B-04, plausible): a disconnect whose caller goes away (Ctrl-C, a closed tab) can leave Nebula
   stopped while the agent says "connected". Fix: the switch does not use the context of the caller for the stop and
   the start. Test: a cancelled call ends in a consistent state.
   Done (0.33): the disconnect runs with `context.WithoutCancel` (its own timeouts); the connect does not use the
   context of the caller (the loop starts Nebula). Test: TestSwitchCallerGone.
-- [ ] S-79 (low, P-RES; B-05): "forget" does not complete after an interruption, and without a Switcher it deletes the
+- [x] S-79 (low, P-RES; B-05): "forget" does not complete after an interruption, and without a Switcher it deletes the
   files while Nebula runs. Fix: the marker `forgotten` first; the agent completes the deletion at its start; without
   a Switcher, "forget" is refused with a text.
+  Done (0.33): the marker is written before the stop; `completeForget` at the start of `Run`; `Forget` without a
+  Switcher is refused. Docs: `doc/user/daily-use.md`. Test: TestForgetInterrupted.
 - [ ] S-80 (low, P-A; B-06, plausible): the 0666 socket has no limit of connections for each UID and no rate limit
   for refused callers. Fix: a limit for each UID; refused callers count.
 - [x] S-81 (low, P-RES; A-02): `alert.unlogged_certificate` gets `first_seen` as its time: the sender gives up after

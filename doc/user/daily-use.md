@@ -87,7 +87,10 @@ Who may forget: the user who joined the device (polkit asks for your password), 
 `magrathea-users`; another user needs the password of an admin. With a declarative join (a join file, for example
 `services.magrathea.agent.joinFile`), the agent writes the marker `forgotten`, so that the join file does not join the
 device again after a reboot; `magrathea forget` names the join file, and root must delete it. A new join removes the
-marker. With `magrathea up`, `up` stops after the forget, as after `magrathea down`.
+marker. With `magrathea up`, `up` stops after the forget, as after `magrathea down`. An agent that you started by hand
+(without a unit or `up`) can not stop Nebula: it refuses "forget". When a server node took the self-revocation, the
+state is deleted also when Nebula does not stop (its certificates are revoked); an interrupted "forget" completes at
+the next start of the agent.
 
 The TUI has the key `F` in "This device", the web GUI has the card "Forget network" on "This device", and the tray has
 "Forget network…" (it opens this card). Tested in the VM test `forget`; the TUI, the web GUI and the tray: unit tests.
