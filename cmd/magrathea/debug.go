@@ -1,3 +1,5 @@
+//go:build !magrathea_agent
+
 package main
 
 // The debug mode (release 0.17, plans/29): `magrathea debug` on the device, `magrathea admin debug` for the

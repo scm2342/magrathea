@@ -41,6 +41,11 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 				"       magrathea install -join-file <file> -fingerprint <hex> [-join-name <name>] [-bin-dir …] [-runtime]")
 			return 2
 		}
+		if Variant == "agent" && (*server || *edgeRole) { // release 0.33 (plan 41 §2.5)
+			fmt.Fprintln(stderr, "magrathea install: the minimal build magrathea-agent has no server and no edge; "+
+				"install the full build for them")
+			return 2
+		}
 		if *fingerprint != "" {
 			if _, err := hex.DecodeString(normalHex(*fingerprint)); err != nil {
 				fmt.Fprintf(stderr, "magrathea install: -fingerprint %q is not hex\n", *fingerprint)

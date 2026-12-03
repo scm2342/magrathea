@@ -141,7 +141,7 @@ in
   options.services.magrathea = {
     package = lib.mkOption {
       type = lib.types.package;
-      description = "The magrathea package.";
+      description = "The magrathea package: the full build, or the minimal build magrathea-agent for a device without the server, the edge and the tray (release 0.33).";
     };
     agent = {
       enable = lib.mkEnableOption "the Magrathea agent and its Nebula";
@@ -307,6 +307,17 @@ in
   };
 
   config = lib.mkMerge [
+    {
+      # Release 0.33 (plan 41 §2.5, ADR-0067): the minimal build magrathea-agent is a package for a device only.
+      assertions = [
+        {
+          assertion =
+            (cfg.package.pname or "") != "magrathea-agent"
+            || !(cfg.server.enable || cfg.edge.enable || cfg.tray.enable);
+          message = "services.magrathea.package is the minimal build magrathea-agent: it has no server, edge or tray; use the full package magrathea for them";
+        }
+      ];
+    }
     (lib.mkIf cfg.edge.enable {
       users.groups.magrathea-edge = { };
       users.users.magrathea-edge = {

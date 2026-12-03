@@ -39,22 +39,6 @@ func (l logFlags) logger(w io.Writer) (*slog.Logger, error) {
 	return telemetry.NewLogger(w, *l.format, *l.level)
 }
 
-// readToken reads a secret token from a file (empty name: no token).
-func readToken(file string) (string, error) {
-	if file == "" {
-		return "", nil
-	}
-	b, err := os.ReadFile(file)
-	if err != nil {
-		return "", err
-	}
-	t := strings.TrimSpace(string(b))
-	if t == "" {
-		return "", fmt.Errorf("%s is empty", file)
-	}
-	return t, nil
-}
-
 const defaultAgentDir = "/var/lib/magrathea"
 
 // agentFlags are the flags of join and agent: the NixOS module gives both the same flags (magrathea-join).
@@ -327,7 +311,7 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintf(stderr, "magrathea agent: %v\n", err)
 			return 2
 		}
-		agent.Version = Version
+		agent.Version = Version + versionSuffix
 		reg := telemetry.NewRegistry()
 		opts := agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaGroup: *group, TunDev: *tun, Log: log,
 			SocketPath: *agentSocket, SocketGroup: *socketGroup, SettingsGroup: *settingsGroup, Polkit: *usePolkit,

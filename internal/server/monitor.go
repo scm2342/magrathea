@@ -11,6 +11,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/telemetry"
+	"github.com/scm2342/magrathea/internal/tracing"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
@@ -113,7 +114,7 @@ func (m *monitorService) StreamLogs(ctx context.Context, req *connect.Request[ap
 }
 
 // SetTelemetry gives the monitoring API the metrics and the log ring buffer of the node (plans/12).
-func (s *Server) SetTelemetry(g prometheus.Gatherer, ring *telemetry.Ring, spans *telemetry.SpanRing, tp trace.TracerProvider) {
+func (s *Server) SetTelemetry(g prometheus.Gatherer, ring *telemetry.Ring, spans *tracing.SpanRing, tp trace.TracerProvider) {
 	s.cfg.Gatherer, s.cfg.Ring, s.cfg.Spans = g, ring, spans
 	if tp != nil {
 		s.tracer = tp.Tracer("magrathea/server")
@@ -142,7 +143,7 @@ func (s *Server) raftApply(ctx context.Context, entry []byte) (fsm.Result, error
 	case err != nil:
 		span.SetStatus(codes.Error, err.Error())
 	case res.Rejected():
-		span.SetAttributes(telemetry.Attr("rejected", res.Reason))
+		span.SetAttributes(tracing.Attr("rejected", res.Reason))
 	}
 	return res, err
 }

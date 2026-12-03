@@ -7,8 +7,8 @@ import (
 	"flag"
 	"fmt"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
-	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/devclient"
 	"io"
 	"maps"
 	"net"
@@ -136,7 +136,7 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 		for _, l := range devfeature.Notices(devfeature.Lacking(bundle), st.UpdateRefused) {
 			fmt.Fprintf(stdout, "Update:      %s\n", strings.TrimPrefix(l, "Update "))
 		}
-		for _, l := range admin.IdleNotices(&localv1.GetStatusResponse{RenewalRefused: st.RenewalRefused,
+		for _, l := range devclient.IdleNotices(&localv1.GetStatusResponse{RenewalRefused: st.RenewalRefused,
 			ConfirmDueMs: st.ConfirmDueMs, UserDevice: st.UserDevice}, now) {
 			fmt.Fprintf(stdout, "Confirm:     %s\n", l)
 		}
@@ -169,7 +169,7 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 			if _, err = ctl.Version(); err == nil {
 				tunnels, _ := ctl.Hostmap()
 				local := agent.LocalTunnels(tunnels, nodeNames(*dir, st.ManifestVersion))
-				direct, relay, none := admin.PathCounts(local)
+				direct, relay, none := devclient.PathCounts(local)
 				fmt.Fprintf(stdout, "Nebula:      running, %d tunnels (%d direct, %d through a relay, %d without a path yet)\n",
 					len(tunnels), direct, relay, none)
 				if *peers {
@@ -231,7 +231,7 @@ func connectionLine(dir string) string {
 	if json.Unmarshal(b, &st) != nil || st.SinceMs == 0 {
 		return ""
 	}
-	return admin.ConnectionText(&localv1.GetStatusResponse{DisconnectedMs: st.SinceMs, DisconnectedBy: st.By})
+	return devclient.ConnectionText(&localv1.GetStatusResponse{DisconnectedMs: st.SinceMs, DisconnectedBy: st.By})
 }
 
 // statusFromSocket prints the status that the agent socket gives (a user who can not read the files of the agent;
@@ -239,7 +239,7 @@ func connectionLine(dir string) string {
 func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	s, err := admin.DialSocket(ctx, path)
+	s, err := devclient.DialSocket(ctx, path)
 	if err != nil {
 		return 0, false
 	}
@@ -254,11 +254,11 @@ func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 	fmt.Fprintf(stdout, "Device:      %s (%s), network %s, state %s\n", st.GetDeviceName(), st.GetDeviceId(),
 		st.GetNetworkName(), st.GetDeviceState())
 	fmt.Fprintf(stdout, "Agent:       the socket %s\n", path)
-	if c := admin.ConnectionText(st); c != "" {
+	if c := devclient.ConnectionText(st); c != "" {
 		fmt.Fprintf(stdout, "Connection:  %s\n", c)
 	}
 	now := time.Now()
-	for _, l := range admin.IdleNotices(st, now) {
+	for _, l := range devclient.IdleNotices(st, now) {
 		fmt.Fprintf(stdout, "Confirm:     %s\n", l)
 	}
 	for _, c := range st.GetCertificates() {
@@ -268,7 +268,7 @@ func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 			until.Local().Format(time.DateTime), until.Sub(now).Round(time.Minute))
 	}
 	if st.GetNebulaRunning() {
-		direct, relay, none := admin.PathCounts(st.GetTunnels())
+		direct, relay, none := devclient.PathCounts(st.GetTunnels())
 		fmt.Fprintf(stdout, "Nebula:      running, %d tunnels (%d direct, %d through a relay, %d without a path yet)\n",
 			len(st.GetTunnels()), direct, relay, none)
 		if peers {
@@ -450,7 +450,7 @@ func nodeNames(dir string, version uint64) map[string]string {
 func peerTable(out io.Writer, ts []*localv1.LocalTunnel) {
 	slices.SortFunc(ts, func(a, b *localv1.LocalTunnel) int { return strings.Compare(a.GetName(), b.GetName()) })
 	for _, t := range ts {
-		path := admin.PathText(t)
+		path := devclient.PathText(t)
 		if t.GetUnderlayAddress() != "" {
 			path += " (" + t.GetUnderlayAddress() + ")"
 		}

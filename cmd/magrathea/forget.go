@@ -11,13 +11,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/scm2342/magrathea/internal/devclient"
 	"os"
 	"strings"
 	"time"
 
 	"golang.org/x/term"
-
-	"github.com/scm2342/magrathea/internal/admin"
 )
 
 func forgetMain(fs *flag.FlagSet, x cmdIO) func() int {
@@ -44,7 +43,7 @@ func forgetMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()
-		s, err := admin.DialSocket(ctx, frontendSocket(*socket))
+		s, err := devclient.DialSocket(ctx, frontendSocket(*socket))
 		if err != nil {
 			return fail(err)
 		}

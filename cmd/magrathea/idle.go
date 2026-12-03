@@ -1,3 +1,5 @@
+//go:build !magrathea_agent
+
 package main
 
 // The idle limit and the confirmation limit of devices (release 0.28, plan 35, ADR-0059): admin device

@@ -1,0 +1,110 @@
+//go:build !magrathea_agent
+
+package main
+
+import "os"
+
+import "strings"
+
+import "io"
+
+import "fmt"
+
+import "errors"
+
+import "flag"
+
+import "context"
+
+import "github.com/scm2342/magrathea/internal/admin"
+
+// The client of the admin commands (the full build only; plan 41 §2.5).
+
+// clientCtx is the client and the context of the commands through the agent (admin, change, monitor): the
+// function of the parent command opens them, its subcommands use them.
+type clientCtx struct {
+	c      *admin.Client
+	ctx    context.Context
+	cancel context.CancelFunc
+}
+
+func (st *clientCtx) done() {
+	if st.cancel != nil {
+		st.cancel()
+	}
+}
+
+// clientLeaf is a subcommand that uses the client of st. errUsage prints the usage (exit code 2), another error
+// is printed with the prefix (exit code 1).
+func clientLeaf(name, prefix, usage string, st *clientCtx,
+	setup func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error) *command {
+	var c *command
+	c = leaf(name, func(fs *flag.FlagSet, x cmdIO) func() int {
+		run := setup(fs, st, x)
+		return func() int {
+			// The word of a subcommand (admin backup recipients): the subcommand runs, not the work of c.
+			if a := fs.Args(); len(a) > 0 {
+				if sub := c.sub(a[0]); sub != nil && sub.runs() {
+					return next
+				}
+			}
+			err := run()
+			if errors.Is(err, errUsage) {
+				fmt.Fprint(x.stderr, usage)
+				return 2
+			}
+			if err != nil {
+				fmt.Fprintf(x.stderr, "%s: %v\n", prefix, err)
+				return 1
+			}
+			return 0
+		}
+	})
+	return c
+}
+
+// describe returns the flags of c (for the completion and its test): a FlagSet that is not parsed.
+func (c *command) describe() *flag.FlagSet {
+	fs := flag.NewFlagSet(c.name, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	if c.setup != nil {
+		c.setup(fs, cmdIO{stdin: strings.NewReader(""), stdout: io.Discard, stderr: io.Discard})
+	}
+	return fs
+}
+
+// flagKind is the completion of the value of a flag: the name of the value in its usage (`file`, `dir`).
+func flagKind(f *flag.Flag) argKind {
+	name, _ := flag.UnquoteUsage(f)
+	switch {
+	case name == "dir" || strings.HasSuffix(name, " dir"):
+		return argDir
+	case name == "file" || strings.HasSuffix(name, " file"):
+		return argFile
+	}
+	return argNone
+}
+
+// isBool reports whether a flag needs no value.
+func isBool(f *flag.Flag) bool {
+	b, ok := f.Value.(interface{ IsBoolFlag() bool })
+	return ok && b.IsBoolFlag()
+}
+
+// readToken reads a secret token from a file (empty name: no token).
+func readToken(file string) (string, error) {
+	if file == "" {
+		return "", nil
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return "", err
+	}
+	t := strings.TrimSpace(string(b))
+	if t == "" {
+		return "", fmt.Errorf("%s is empty", file)
+	}
+	return t, nil
+}
+
+var errUsage = errors.New("usage")

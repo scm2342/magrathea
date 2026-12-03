@@ -1,0 +1,167 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"fmt"
+	"github.com/scm2342/magrathea/internal/syscmd"
+	"html"
+	"os"
+	"os/exec"
+	"os/user"
+	"path/filepath"
+	"runtime"
+	"time"
+)
+
+// The helpers of the commands of both builds (the full build and magrathea-agent; plan 41 §2.5).
+
+func osUserName() string {
+	if u, err := user.Current(); err == nil {
+		return u.Username
+	}
+	return ""
+}
+
+// defaultSocket is the agent socket for local frontends (plans/13).
+const defaultSocket = "/run/magrathea-agent/agent.sock"
+
+// openClient returns a client for the device: through the agent socket, or (if this user can read the device key,
+// that is the agent user) directly with the key in dir. It loads the session of this operating-system user.
+// upSocket returns the agent socket of a running `magrathea up` with the state directory dir, or "".
+func upSocket(dir string) string {
+	if _, ok := alive(filepath.Join(dir, "run", "up.pid")); !ok {
+		return ""
+	}
+	p := filepath.Join(dir, "run", "agent.sock")
+	if _, err := os.Stat(p); err != nil {
+		return ""
+	}
+	return p
+}
+
+// frontendSocket is the agent socket of a frontend that needs the running agent (exit, settings): the flag, else
+// the agent of `magrathea up` of this user, else the agent of the systemd installation.
+func frontendSocket(flagValue string) string {
+	if flagValue != "" {
+		return flagValue
+	}
+	if s := upSocket(clientDefaultDir()); s != "" {
+		return s
+	}
+	return defaultSocket
+}
+
+// openBrowser opens the link in the browser of the user. The link (with the secret) is not in the arguments of a
+// process, where other local users can read it (F41 of the security review): the browser opens a file of mode 0600
+// in a new directory of mode 0700, and the file sends the browser to the link. The file goes after 60 seconds (the
+// validity of the secret).
+func openBrowser(u string) error {
+	file, err := linkFile(u)
+	if err != nil {
+		return err
+	}
+	time.AfterFunc(70*time.Second, func() { _ = os.RemoveAll(filepath.Dir(file)) })
+	name := "xdg-open"
+	if runtime.GOOS == "darwin" {
+		name = "open"
+	}
+	cmd := exec.Command(name, file)
+	cmd.Stdout, cmd.Stderr = nil, nil
+	if err := cmd.Start(); err != nil {
+		_ = os.RemoveAll(filepath.Dir(file))
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
+}
+
+// linkFile writes the page that sends the browser to u: in $XDG_RUNTIME_DIR if it is set (a directory of the user),
+// else in the temporary directory.
+func linkFile(u string) (string, error) {
+	dir, err := os.MkdirTemp(os.Getenv("XDG_RUNTIME_DIR"), "magrathea-gui-")
+	if err != nil {
+		return "", err
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return "", err
+	}
+	e := html.EscapeString(u)
+	page := `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=` + e +
+		`"><title>Magrathea</title><a href="` + e + `">Open the Magrathea GUI</a>` + "\n"
+	file := filepath.Join(dir, "gui.html")
+	if err := os.WriteFile(file, []byte(page), 0o600); err != nil {
+		_ = os.RemoveAll(dir)
+		return "", err
+	}
+	return file, nil
+}
+
+// makeCredential makes dir/file when it does not exist: 32 random bytes, encrypted by systemd-creds with the name name
+// (TPM2 and the host key when the host has a TPM, else the host key).
+func makeCredential(dir, name, file, withKey string) error {
+	cred := filepath.Join(dir, file)
+	if fi, err := os.Lstat(cred); err == nil && fi.Mode().IsRegular() {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return err
+	}
+	args := []string{"encrypt", "--name=" + name}
+	if withKey != "" {
+		args = append(args, "--with-key="+withKey)
+	}
+	cmd, err := syscmd.Command(context.Background(), "systemd-creds", append(args, "-", "-")...)
+	if err != nil {
+		return err
+	}
+	cmd.Stdin = bytes.NewReader(key)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("systemd-creds encrypt: %w: %s", err, bytes.TrimSpace(stderr.Bytes()))
+	}
+	return writeNoFollow(dir, file, out, 0o600)
+}
+
+// writeNoFollow writes the file name in dir as a new file and renames it into place (S-55): root writes into the
+// data directory of a service user, and a link at the name must not make it write to the target of the link.
+func writeNoFollow(dir, name string, data []byte, mode os.FileMode) error {
+	f, err := os.CreateTemp(dir, "."+name+".*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp)
+	if err := f.Chmod(mode); err != nil {
+		f.Close()
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, name))
+}
+
+// argKind is the completion of a value or a positional argument.
+type argKind int
+
+const (
+	argNone argKind = iota
+	argFile
+	argDir
+)

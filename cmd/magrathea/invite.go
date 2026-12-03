@@ -1,3 +1,5 @@
+//go:build !magrathea_agent
+
 package main
 
 // Invitations as QR codes (plan 40 step c, §3.5): `admin token create -qr`, `admin token show -qr`, `admin invite`.

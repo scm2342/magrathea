@@ -1,9 +1,9 @@
+//go:build !magrathea_agent
+
 package main
 
 import (
-	"bytes"
 	"context"
-	"crypto/rand"
 	"errors"
 	"flag"
 	"fmt"
@@ -19,7 +19,6 @@ import (
 
 	"github.com/scm2342/magrathea/internal/keystore"
 	"github.com/scm2342/magrathea/internal/signer"
-	"github.com/scm2342/magrathea/internal/syscmd"
 )
 
 // signerMain is magrathea signer (F12 of the security review, ADR-0049): the keys of a server node in their own
@@ -121,65 +120,6 @@ func signerMain(fs *flag.FlagSet, x cmdIO) func() int {
 // (TPM2 and the host key when the host has a TPM, else the host key).
 func makeWrappingKey(dir string) error {
 	return makeCredential(dir, "wrapping-key", "wrapping-key.cred", "")
-}
-
-// makeCredential makes dir/file when it does not exist: 32 random bytes, encrypted by systemd-creds with the name name
-// (TPM2 and the host key when the host has a TPM, else the host key).
-func makeCredential(dir, name, file, withKey string) error {
-	cred := filepath.Join(dir, file)
-	if fi, err := os.Lstat(cred); err == nil && fi.Mode().IsRegular() {
-		return nil
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	key := make([]byte, 32)
-	if _, err := rand.Read(key); err != nil {
-		return err
-	}
-	args := []string{"encrypt", "--name=" + name}
-	if withKey != "" {
-		args = append(args, "--with-key="+withKey)
-	}
-	cmd, err := syscmd.Command(context.Background(), "systemd-creds", append(args, "-", "-")...)
-	if err != nil {
-		return err
-	}
-	cmd.Stdin = bytes.NewReader(key)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return fmt.Errorf("systemd-creds encrypt: %w: %s", err, bytes.TrimSpace(stderr.Bytes()))
-	}
-	return writeNoFollow(dir, file, out, 0o600)
-}
-
-// writeNoFollow writes the file name in dir as a new file and renames it into place (S-55): root writes into the
-// data directory of a service user, and a link at the name must not make it write to the target of the link.
-func writeNoFollow(dir, name string, data []byte, mode os.FileMode) error {
-	f, err := os.CreateTemp(dir, "."+name+".*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer os.Remove(tmp)
-	if err := f.Chmod(mode); err != nil {
-		f.Close()
-		return err
-	}
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(dir, name))
 }
 
 // chownTree gives the directory dir and its content to the user name and its primary group.

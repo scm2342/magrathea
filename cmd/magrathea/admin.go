@@ -1,3 +1,5 @@
+//go:build !magrathea_agent
+
 package main
 
 import (
@@ -713,8 +715,6 @@ func adminNodeRecommendation(noun, verb string) func(fs *flag.FlagSet, st *clien
 		}
 	}
 }
-
-var errUsage = fmt.Errorf("usage")
 
 // adminGroupCreate is admin group create.
 func adminGroupCreate(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {

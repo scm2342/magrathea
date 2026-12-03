@@ -1,3 +1,5 @@
+//go:build !magrathea_agent
+
 package main
 
 // magrathea admin idp … and admin user idp (release 0.21, plan 32 §11.1).

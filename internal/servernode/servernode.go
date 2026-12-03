@@ -61,6 +61,7 @@ import (
 	"github.com/scm2342/magrathea/internal/store"
 	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/scm2342/magrathea/internal/tlspin"
+	"github.com/scm2342/magrathea/internal/tracing"
 	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula/cert"
 	"golang.org/x/crypto/curve25519"
@@ -273,7 +274,7 @@ type runtime struct {
 	// The members of Raft (plans/23): since when a node is a non-voter, and whether the leader reaches a node.
 	nonvoterSince map[string]time.Time
 	reachable     func(nodeID string) bool
-	export        *telemetry.Export // the OTLP export (plans/12)
+	export        *tracing.Export // the OTLP export (plans/12)
 	// The export of the audit events of this node (F22): syslog (a flag of the node) and the OTLP endpoint.
 	auditSyslog *auditexport.Syslog
 	auditOTLP   *auditexport.OTLP
@@ -670,10 +671,10 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	}
 	// The telemetry of plans/12: the ring buffers of the recent logs and spans (`magrathea monitor`), the spans,
 	// and the OTLP export (a network setting; the logs go to it too).
-	ring, spans := telemetry.NewRing(logRingSize), telemetry.NewSpanRing(spanRingSize)
-	tp := telemetry.NewTracerProvider("magrathea-server", cfg.NodeID, server.Version, spans)
+	ring, spans := telemetry.NewRing(logRingSize), tracing.NewSpanRing(spanRingSize)
+	tp := tracing.NewTracerProvider("magrathea-server", cfg.NodeID, server.Version, spans)
 	defer func() { _ = tp.Shutdown(context.Background()) }()
-	export := telemetry.NewExport(tp, "magrathea-server", cfg.NodeID, o.Logger)
+	export := tracing.NewExport(tp, "magrathea-server", cfg.NodeID, o.Logger)
 	defer func() { _ = export.Set(context.Background(), "") }()
 	log := slog.New(ring.Handler(export.Handler(o.Logger.Handler())))
 	reg := telemetry.NewRegistry()

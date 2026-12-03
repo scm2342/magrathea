@@ -7,9 +7,8 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"github.com/scm2342/magrathea/internal/devclient"
 	"time"
-
-	"github.com/scm2342/magrathea/internal/admin"
 )
 
 // switchMain is magrathea connect (on true) or magrathea disconnect.
@@ -25,7 +24,7 @@ func switchMain(on bool) func(fs *flag.FlagSet, x cmdIO) func() int {
 			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 			defer cancel()
 			*socket = frontendSocket(*socket)
-			s, err := admin.DialSocket(ctx, *socket)
+			s, err := devclient.DialSocket(ctx, *socket)
 			if err != nil {
 				fmt.Fprintf(x.stderr, "magrathea %s: %v\n", name, err)
 				return 1

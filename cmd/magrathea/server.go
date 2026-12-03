@@ -1,4 +1,4 @@
-//go:build !(mips || mipsle || mips64 || mips64le || (netbsd && arm64))
+//go:build !magrathea_agent && !(mips || mipsle || mips64 || mips64le || (netbsd && arm64))
 
 package main
 

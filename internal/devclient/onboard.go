@@ -1,4 +1,4 @@
-package admin
+package devclient
 
 // The client of the guided onboarding of the agent socket (plan 40, ADR-0065): it needs no identity of the device
 // (the agent is in the mode "not joined").

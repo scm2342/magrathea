@@ -33,6 +33,7 @@ import (
 	"github.com/scm2342/magrathea/internal/signer"
 	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/scm2342/magrathea/internal/tlspin"
+	"github.com/scm2342/magrathea/internal/tracing"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 )
@@ -84,7 +85,7 @@ type Config struct {
 	// The telemetry of the node for the monitoring API (plans/12): its metrics and its log ring buffer.
 	Gatherer prometheus.Gatherer
 	Ring     *telemetry.Ring
-	Spans    *telemetry.SpanRing
+	Spans    *tracing.SpanRing
 	// Recheck checks the freshness now (raftnode.CheckFresh) before a stale node refuses a renewal: after the
 	// start, the periodic check has not run yet.
 	Recheck func() bool

@@ -7,10 +7,9 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"github.com/scm2342/magrathea/internal/devclient"
 	"strings"
 	"time"
-
-	"github.com/scm2342/magrathea/internal/admin"
 )
 
 const tunnelUsage = `usage: magrathea tunnel close [-socket <agent socket>] <peer> | -all
@@ -48,7 +47,7 @@ func tunnelMain(fs *flag.FlagSet, x cmdIO) func() int {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		*socket = frontendSocket(*socket)
-		s, err := admin.DialSocket(ctx, *socket)
+		s, err := devclient.DialSocket(ctx, *socket)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea tunnel: agent socket %s: %v (is the agent running, and are you in its group?)\n", *socket, err)
 			return 1

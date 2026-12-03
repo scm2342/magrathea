@@ -15,6 +15,8 @@
         inherit (config.packages) nebula;
         version = "${pkgs.lib.fileContents ../VERSION}-dev";
       };
+      # The minimal build (release 0.33, plan 41 §2.5): the agent and the local commands of a device.
+      packages.magrathea-agent = config.packages.magrathea.override { minimal = true; };
       packages.release = pkgs.callPackage ./release.nix {
         inherit (config.packages) magrathea;
         version = pkgs.lib.fileContents ../VERSION;

@@ -1,3 +1,5 @@
+//go:build !magrathea_agent
+
 package main
 
 // magrathea root: the offline root key on the machine of the admin (ADR-0044, F10 of the security review): it

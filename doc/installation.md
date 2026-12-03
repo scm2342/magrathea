@@ -53,6 +53,25 @@ cd magrathea-0.25.0-linux-amd64
 - The tarball has the binary `magrathea`, the README, this documentation (`doc/`), the licenses and `contrib/`
   (the installation files for package builders; `magrathea install` contains the same files).
 
+## The minimal build for devices (release 0.33)
+
+The release also has the tarballs `magrathea-agent-<version>-linux-<arch>.tar.gz` (with their SBOM
+`magrathea-agent-<version>.cdx.json` and the minisign signatures). The binary in them is also called `magrathea`, but
+it has only the commands of a device: `agent`, `nebula`, `join`, `up`, `down`, `status`, `connect`, `disconnect`,
+`forget`, `exit`, `tunnel`, `settings`, `install`, `uninstall` and `version`. It has no server, edge, admin commands,
+login, TUI, web GUI, tray and MCP, and it is about a third of the size (21 MB instead of 60 MB on amd64). Use it on a
+device that no person administers from, for example a server in a data center or a small appliance; use the full
+build on a computer of a person.
+
+- `magrathea version` says "(the minimal build magrathea-agent)", and the device list of the admins shows the agent
+  version with `+minimal`.
+- `magrathea install` installs the units of a device with it (not `-server` and not `-edge`).
+- The NixOS module: `services.magrathea.package = magrathea-agent` (the package `magrathea-agent` of the flake) on a
+  host without `server.enable`, `edge.enable` and `tray.enable` (an assertion refuses them).
+
+The device features of the feature gate are the same in both builds. Tested in the VM test `agent-minimal` (the
+NixOS module; the join, the operational certificate, the overlay, the switch).
+
 ## The systemd installation
 
 On a server node:

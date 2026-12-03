@@ -1,3 +1,5 @@
+//go:build !magrathea_agent
+
 package main
 
 // magrathea tray (release 0.29, plan 37, ADR-0061): the desktop app for Linux. A tray icon with a menu, notifications,

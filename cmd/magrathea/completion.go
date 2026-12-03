@@ -1,3 +1,5 @@
+//go:build !magrathea_agent
+
 package main
 
 // Shell completion (plans/13): `magrathea completion bash|zsh|fish` prints a script for the shell; the script calls
@@ -10,15 +12,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-)
-
-// argKind is the completion of a value or a positional argument.
-type argKind int
-
-const (
-	argNone argKind = iota
-	argFile
-	argDir
 )
 
 type compFlag struct {

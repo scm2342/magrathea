@@ -161,8 +161,7 @@ of plan 30, or the limits of the documentation).
 
 | Webhooks (release 0.33, plan 41 §2.3, ADR-0068, ADR-0070 P-05, P-06, P-10) | A8 (the operator of the receiver), A6, A1 (a requester with a hostile name), A2 | Only an owner sets it (high); the secret is sealed to the credential key, so only the credential nodes read it; one credential node sends (a lease in the state); the receiver address is checked at each connection (no loopback, link-local, unspecified, multicast or own address; no redirect, no proxy, the web PKI); the text has fixed words, and the names of requesters are only in the objects, cleaned and marked as not verified | The receiver sees the metadata of the events; a compromised credential node can send false events or read the secret; after a new credential key the owner must set the webhook again |
 
-The other function of release 0.33 (the minimal agent; ADR-0067, ADR-0070 P-14) gets its row when it is
-implemented.
+| The minimal build magrathea-agent (release 0.33, plan 41 §2.5, ADR-0067, ADR-0070 P-14) | A10 (the supply chain), A7 | A smaller binary on a device (no server, admin client, TUI, GUI or MCP: less code that an attacker on the device can use); build tags only in `cmd/magrathea` (a test refuses them below `internal/`); vet, the unit tests, the linter and `govulncheck` also run with the tag; each tarball has its minisign signature and the build its SBOM, and `release sign` stops without them; the version names the build | Two builds of one source: a fix must reach both (the same release builds both); the device features of the gate are the same (one list) |
 
 ## 5. The accepted risks (plan 30)
 

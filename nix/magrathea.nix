@@ -6,9 +6,13 @@
   installShellFiles,
   nebula,
   version ? "dev",
+  # The minimal build magrathea-agent (release 0.33, plan 41 §2.5, ADR-0067): the build tag magrathea_agent. The
+  # binary keeps the name magrathea (the units and magrathea install call it so).
+  minimal ? false,
 }:
 buildGoModule {
-  pname = "magrathea";
+  pname = if minimal then "magrathea-agent" else "magrathea";
+  tags = lib.optional minimal "magrathea_agent";
   inherit version;
   src = lib.fileset.toSource {
     root = ../.;
@@ -40,7 +44,7 @@ buildGoModule {
   ];
   # Shell completion (plans/13): the scripts from the binary; not in a cross build (the binary does not run here).
   nativeBuildInputs = [ installShellFiles ];
-  postInstall = lib.optionalString (stdenv.buildPlatform.canExecute stdenv.hostPlatform) ''
+  postInstall = lib.optionalString (!minimal && stdenv.buildPlatform.canExecute stdenv.hostPlatform) ''
     installShellCompletion --cmd magrathea \
       --bash <($out/bin/magrathea completion bash) \
       --zsh <($out/bin/magrathea completion zsh) \

@@ -1,3 +1,5 @@
+//go:build !magrathea_agent
+
 package main
 
 import (

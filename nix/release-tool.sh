@@ -146,6 +146,15 @@ cmd_sign() {
   out="dist/$tag"
   rm -rf "$out" && mkdir -p "$out"
   cp "$rel"/* "$out/" && chmod u+w "$out"/*
+  # P-14 (plan 41 §2.5): each tarball of the full build has its tarball of the minimal build magrathea-agent, and
+  # both builds have their SBOM; all of them get a minisign signature below.
+  for f in "$out"/magrathea-"$v"-linux-*.tar.gz; do
+    a="$out/magrathea-agent-$v-${f##*/magrathea-"$v"-}"
+    [ -f "$a" ] || die "the release has no ${a##*/} (the minimal build magrathea-agent)"
+  done
+  for b in magrathea magrathea-agent; do
+    [ -f "$out/$b-$v.cdx.json" ] || die "the release has no SBOM $b-$v.cdx.json"
+  done
 
   echo "release: sign the APK with the APK key (the password of the keystore)"
   "$bt/apksigner" sign --ks "$ks" --out "$out/magrathea-$v.apk" "$apk/magrathea-$v-unsigned.apk"

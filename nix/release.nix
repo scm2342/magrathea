@@ -24,10 +24,15 @@ let
     { name = "mips64le"; goarch = "mips64le"; gomips = "softfloat"; }
   ];
   base = magrathea.override { inherit version; };
-  build =
-    t:
-    base.overrideAttrs (old: {
-      pname = "magrathea-linux-${t.name}";
+  # The minimal build magrathea-agent (release 0.33, plan 41 §2.5, ADR-0067, P-14): its own tarballs and SBOM.
+  baseAgent = magrathea.override {
+    inherit version;
+    minimal = true;
+  };
+  buildWith =
+    b: prefix: t:
+    b.overrideAttrs (old: {
+      pname = "${prefix}-linux-${t.name}";
       env =
         old.env
         // {
@@ -42,15 +47,17 @@ let
       # No shell completion: the binary of another architecture does not run here (the tarball has no share/).
       postInstall = "";
     });
+  build = buildWith base "magrathea";
+  buildAgent = buildWith baseAgent "magrathea-agent";
   name = t: "magrathea-${version}-linux-${t.name}";
-in
-runCommand "magrathea-release-${version}" { nativeBuildInputs = [ go jq ]; } ''
-  mkdir -p $out work
-  ${lib.concatMapStrings (t: ''
-    d=work/${name t}
+  nameAgent = t: "magrathea-agent-${version}-linux-${t.name}";
+  # The tarball of a build: the binary (always named magrathea: the units and magrathea install call it so), the
+  # README, the documentation, the installation files and the licenses.
+  tarball = n: drv: ''
+    d=work/${n}
     mkdir -p $d
     # A cross build puts the binary into bin/linux_<arch>/.
-    install -m 0755 $(find ${build t}/bin -type f -name magrathea) $d/magrathea
+    install -m 0755 $(find ${drv}/bin -type f -name magrathea) $d/magrathea
     cp ${../README.md} $d/README.md
     cp -r ${../doc} $d/doc
     chmod -R u+w $d/doc
@@ -61,32 +68,43 @@ runCommand "magrathea-release-${version}" { nativeBuildInputs = [ go jq ]; } ''
     chmod 0644 $d/LICENSE-* $d/README.md
     find $d/doc -type d -exec chmod 0755 {} + -o -type f -exec chmod 0644 {} +
     # Reproducible: sorted names, fixed times and owners, gzip without a name and time.
-    tar -C work --sort=name --mtime=@1 --owner=0 --group=0 --numeric-owner -cf - ${name t} | gzip -9n > $out/${name t}.tar.gz
-  '') targets}
-  # The amd64 binary reports the release version.
+    tar -C work --sort=name --mtime=@1 --owner=0 --group=0 --numeric-owner -cf - ${n} | gzip -9n > $out/${n}.tar.gz
+  '';
+  # The SBOM (plan 30, M-05): the Go modules of a binary (its build information), as CycloneDX JSON; the same for
+  # all targets. Reproducible: no time, no random serial number.
+  sbom = component: bin: ''
+    go version -m ${bin} > buildinfo.txt
+    goversion=$(head -n 1 buildinfo.txt | awk '{print $2}')
+    # A line "=>" replaces the module of the line before it (the patched Nebula in third_party/, ADR-0040).
+    awk -F'\t' '$2 == "dep" { if (row) print row; row = $3 "\t" $4 "\t" $5 "\t" } $2 == "=>" { row = row $3 }
+      END { if (row) print row }' buildinfo.txt |
+      jq -R -s --arg v "${version}" --arg go "$goversion" --arg name "${component}" '
+        [split("\n")[] | select(length > 0) | split("\t")] as $rows
+        | {bomFormat: "CycloneDX", specVersion: "1.5", version: 1,
+           metadata: {component: {type: "application", name: $name, version: $v,
+             purl: ("pkg:golang/github.com/scm2342/magrathea@v" + $v)},
+             tools: {components: [{type: "application", name: "go", version: $go}]}},
+           components: [ $rows[] | {type: "library", name: .[0], version: .[1],
+             purl: ("pkg:golang/" + .[0] + "@" + .[1]),
+             properties: ((if (.[2] // "") != "" then [{name: "go:sum", value: .[2]}] else [] end)
+               + (if (.[3] // "") != "" then [{name: "go:replace", value: ("replaced by " + .[3])}] else [] end))}
+             | if (.properties | length) == 0 then del(.properties) else . end ]}
+      ' > $out/${component}-${version}.cdx.json
+    jq -e '.components | length > 10' $out/${component}-${version}.cdx.json > /dev/null
+  '';
+in
+runCommand "magrathea-release-${version}" { nativeBuildInputs = [ go jq ]; } ''
+  mkdir -p $out work
+  ${lib.concatMapStrings (t: tarball (name t) (build t) + tarball (nameAgent t) (buildAgent t)) targets}
+  # The amd64 binaries report the release version; the minimal build names itself.
   v=$(work/${name (builtins.head targets)}/magrathea version)
   echo "$v"
   case "$v" in "magrathea ${version} "*) ;; *) echo "wrong version: $v"; exit 1 ;; esac
-  # The SBOM (plan 30, M-05): the Go modules of the binary (its build information), as CycloneDX JSON; the same for
-  # all targets. Reproducible: no time, no random serial number.
+  v=$(work/${nameAgent (builtins.head targets)}/magrathea version)
+  echo "$v"
+  case "$v" in "magrathea ${version} "*"magrathea-agent"*) ;; *) echo "wrong version of the minimal build: $v"; exit 1 ;; esac
   export HOME=$TMPDIR
-  go version -m work/${name (builtins.head targets)}/magrathea > buildinfo.txt
-  goversion=$(head -n 1 buildinfo.txt | awk '{print $2}')
-  # A line "=>" replaces the module of the line before it (the patched Nebula in third_party/, ADR-0040).
-  awk -F'\t' '$2 == "dep" { if (row) print row; row = $3 "\t" $4 "\t" $5 "\t" } $2 == "=>" { row = row $3 }
-    END { if (row) print row }' buildinfo.txt |
-    jq -R -s --arg v "${version}" --arg go "$goversion" '
-      [split("\n")[] | select(length > 0) | split("\t")] as $rows
-      | {bomFormat: "CycloneDX", specVersion: "1.5", version: 1,
-         metadata: {component: {type: "application", name: "magrathea", version: $v,
-           purl: ("pkg:golang/github.com/scm2342/magrathea@v" + $v)},
-           tools: {components: [{type: "application", name: "go", version: $go}]}},
-         components: [ $rows[] | {type: "library", name: .[0], version: .[1],
-           purl: ("pkg:golang/" + .[0] + "@" + .[1]),
-           properties: ((if (.[2] // "") != "" then [{name: "go:sum", value: .[2]}] else [] end)
-             + (if (.[3] // "") != "" then [{name: "go:replace", value: ("replaced by " + .[3])}] else [] end))}
-           | if (.properties | length) == 0 then del(.properties) else . end ]}
-    ' > $out/magrathea-${version}.cdx.json
-  jq -e '.components | length > 10' $out/magrathea-${version}.cdx.json > /dev/null
+  ${sbom "magrathea" "work/${name (builtins.head targets)}/magrathea"}
+  ${sbom "magrathea-agent" "work/${nameAgent (builtins.head targets)}/magrathea"}
   (cd $out && sha256sum *.tar.gz *.cdx.json > SHA256SUMS)
 ''

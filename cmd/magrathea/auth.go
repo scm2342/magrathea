@@ -1,3 +1,5 @@
+//go:build !magrathea_agent
+
 package main
 
 import (
@@ -12,7 +14,6 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
-	"os/user"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -40,42 +41,6 @@ func sessionFile() (string, error) {
 		return "", fmt.Errorf("no session file: %w (set MAGRATHEA_SESSION_FILE)", err)
 	}
 	return filepath.Join(dir, "magrathea", "session.pb"), nil
-}
-
-func osUserName() string {
-	if u, err := user.Current(); err == nil {
-		return u.Username
-	}
-	return ""
-}
-
-// defaultSocket is the agent socket for local frontends (plans/13).
-const defaultSocket = "/run/magrathea-agent/agent.sock"
-
-// openClient returns a client for the device: through the agent socket, or (if this user can read the device key,
-// that is the agent user) directly with the key in dir. It loads the session of this operating-system user.
-// upSocket returns the agent socket of a running `magrathea up` with the state directory dir, or "".
-func upSocket(dir string) string {
-	if _, ok := alive(filepath.Join(dir, "run", "up.pid")); !ok {
-		return ""
-	}
-	p := filepath.Join(dir, "run", "agent.sock")
-	if _, err := os.Stat(p); err != nil {
-		return ""
-	}
-	return p
-}
-
-// frontendSocket is the agent socket of a frontend that needs the running agent (exit, settings): the flag, else
-// the agent of `magrathea up` of this user, else the agent of the systemd installation.
-func frontendSocket(flagValue string) string {
-	if flagValue != "" {
-		return flagValue
-	}
-	if s := upSocket(clientDefaultDir()); s != "" {
-		return s
-	}
-	return defaultSocket
 }
 
 func openClient(dir, socket string) (*admin.Client, error) {

@@ -1,3 +1,5 @@
+//go:build !magrathea_agent
+
 package main
 
 // admin topology and admin path (release 0.25, plan 34, level 2).

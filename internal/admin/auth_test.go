@@ -338,7 +338,7 @@ func TestAgentSocket(t *testing.T) {
 		}
 	}
 	h := sha256.Sum256(nil)
-	if _, err := sock.local.SignRequestHeader(ctx, connect.NewRequest(&localv1.SignRequestHeaderRequest{Method: "POST",
+	if _, err := sock.Local().SignRequestHeader(ctx, connect.NewRequest(&localv1.SignRequestHeaderRequest{Method: "POST",
 		Path: "/other.Service/Call", BodySha256: h[:]})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("request outside the API: %v", err)
 	}

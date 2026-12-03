@@ -56,17 +56,8 @@ func commands() *command {
 	root.usage = b.String()
 	root.subs = []*command{
 		leaf("nebula", func(fs *flag.FlagSet, _ cmdIO) func() int { return nebularun.Setup(fs, nebulaVersion) }),
-		serverCommand(),
-		leaf("signer", signerMain),
-		{name: "edge", setup: edgeMain, values: logValues},
 		{name: "join", setup: joinMain, args: argFile},
 		{name: "agent", setup: agentMain, values: logValues},
-		adminCommand(),
-		leaf("tui", tuiMain),
-		leaf("gui", guiMain),
-		{name: "mcp", setup: mcpMain, values: map[string][]string{"show": {"names"}}},
-		monitorCommand(),
-		changeCommand(),
 		{name: "up", setup: upMain, args: argFile},
 		leaf("down", downMain),
 		leaf("status", statusMain),
@@ -75,29 +66,21 @@ func commands() *command {
 		leaf("forget", forgetMain),
 		exitCommand(),
 		tunnelCommand(),
-		trayCommand(),
 		settingsCommand(),
-		debugCommand(),
 		leaf("install", installMain),
 		leaf("uninstall", uninstallMain),
-		authCommand("login"),
-		authCommand("logout"),
-		authCommand("whoami"),
-		authCommand("credential", "setup", "password", "totp", "recovery"),
 		leaf("version", func(_ *flag.FlagSet, x cmdIO) func() int {
 			return func() int {
-				fmt.Fprintf(x.stdout, "magrathea %s (nebula %s)\n", Version, nebulaVersion)
+				fmt.Fprintf(x.stdout, "magrathea %s (nebula %s)%s\n", Version, nebulaVersion, variantText)
 				return 0
 			}
 		}),
 		leaf("help", func(_ *flag.FlagSet, x cmdIO) func() int {
 			return func() int { usage(x.stdout); return 0 }
 		}),
-		rootCommand(),
-		leaf("docs", docsMain),
-		completionCommand(),
-		{name: "__complete", hidden: true, raw: true, setup: completeMain},
 	}
+	// The commands that the minimal build magrathea-agent does not have (release 0.33, plan 41 §2.5, ADR-0067).
+	root.subs = append(root.subs, fullCommands()...)
 	return root
 }
 
@@ -105,6 +88,41 @@ func commands() *command {
 var logValues = map[string][]string{"log-format": {"json", "text"}, "log-level": {"debug", "info", "warn", "error"}}
 
 func usage(w io.Writer) {
+	if Variant == "agent" { // the minimal build: only its commands (plan 41 §2.5)
+		var b strings.Builder
+		fullUsage(&b)
+		fmt.Fprint(w, agentUsage(b.String()))
+		return
+	}
+	fullUsage(w)
+}
+
+// agentUsage keeps the lines of the commands of the minimal build (and their continuation lines).
+func agentUsage(text string) string {
+	keep := map[string]bool{}
+	for _, n := range []string{"nebula", "join", "agent", "up", "down", "status", "connect", "disconnect", "forget", "exit",
+		"tunnel", "settings", "install", "uninstall", "version", "help"} {
+		keep[n] = true
+	}
+	var out []string
+	drop := false
+	for _, l := range strings.Split(text, "\n") {
+		f := strings.Fields(l)
+		switch {
+		case strings.HasPrefix(l, "  ") && !strings.HasPrefix(l, "   ") && len(f) > 0:
+			drop = !keep[f[0]]
+		case !strings.HasPrefix(l, "   "):
+			drop = false
+		}
+		if !drop {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, "\n") + "\nThis is the minimal build magrathea-agent: the full build has the server, the admin commands, " +
+		"the TUI, the web GUI, the tray and MCP.\n"
+}
+
+func fullUsage(w io.Writer) {
 	fmt.Fprint(w, `Usage: magrathea <command> [flags]
 
 Commands for a device without systemd units (end-user mode):

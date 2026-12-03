@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"github.com/scm2342/magrathea/internal/devclient"
 	"io"
 	"log/slog"
 	"os"
@@ -19,7 +20,6 @@ import (
 	"time"
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
-	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/onboard"
 )
@@ -157,7 +157,7 @@ type socketJoinOptions struct {
 // caller then joins as before).
 func socketJoin(ctx context.Context, path string, in *bufio.Reader, stdout, stderr io.Writer,
 	o socketJoinOptions) (code int, ok bool) {
-	s := admin.DialOnboard(path)
+	s := devclient.DialOnboard(path)
 	if nj, err := s.NotJoined(ctx); err != nil || !nj {
 		return 0, false
 	}

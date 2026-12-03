@@ -1,3 +1,5 @@
+//go:build !magrathea_agent
+
 package main
 
 // magrathea docs: the user documentation that is in the binary (plans/22), for a user without the repository.

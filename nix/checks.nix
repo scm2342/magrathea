@@ -132,6 +132,9 @@
           checkPhase = ''
             runHook preCheck
             go vet ./...
+            # The minimal build magrathea-agent (plan 41 §2.5, P-14): the tag only changes cmd/magrathea.
+            go vet -tags magrathea_agent ./cmd/magrathea
+            go test -tags magrathea_agent ./cmd/magrathea
             # internal/admin runs about 6 minutes alone; the VM tests of check run at the same time.
             go test -timeout 30m ./...
             runHook postCheck
@@ -148,6 +151,7 @@
             cp ${../.golangci.yml} .golangci.yml
             export HOME=$TMPDIR GOLANGCI_LINT_CACHE=$TMPDIR/golangci-lint
             golangci-lint run ./...
+            golangci-lint run --build-tags magrathea_agent ./cmd/magrathea # the minimal build (P-14)
             runHook postCheck
           '';
           installPhase = "touch $out";
@@ -168,6 +172,7 @@
             echo "the vulnerability database of: $(cat $TMPDIR/vulndb/index/db.json)" # E-03
             export HOME=$TMPDIR
             govulncheck -db file://$TMPDIR/vulndb ./...
+            govulncheck -db file://$TMPDIR/vulndb -tags magrathea_agent ./cmd/magrathea # the minimal build (P-14)
             runHook postCheck
           '';
           installPhase = "touch $out";
@@ -491,6 +496,14 @@
           import ./tests/switch.nix {
             magratheaModule = ./module.nix;
             magrathea = config.packages.magrathea;
+          }
+        );
+        # Release 0.33 (plan 41 §2.5, ADR-0067): the minimal build magrathea-agent on a device.
+        agent-minimal = pkgs.testers.runNixOSTest (
+          import ./tests/agent-minimal.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+            magratheaAgent = config.packages.magrathea-agent;
           }
         );
         # Release 0.33 (plan 41 §2.3, ADR-0068): the webhook of the network to an HTTPS receiver.

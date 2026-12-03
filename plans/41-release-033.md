@@ -182,6 +182,17 @@ Phase 8 starts after this release.
   the agent; `magrathea install` works with it.
 - A check: the build tags leave no dead references, and the device features of the gate are the same as in the full
   binary (plan 23). A VM test: a device with `magrathea-agent` joins, renews, and runs the switch.
+- **Done (2026-12-03):** the build tag `magrathea_agent`, only in `cmd/magrathea`: `variant_full.go` adds the
+  commands of the full build; the files of those commands and their tests have `//go:build !magrathea_agent`; the
+  shared helpers are in `common.go`. Two package splits keep the minimal build small (no build tags): the client of
+  the agent socket and the status helpers in `internal/devclient` (`internal/admin` keeps aliases), and the
+  OpenTelemetry export in `internal/tracing`. The result: 20.8 MB against 60.3 MB (linux/amd64, `-s -w`); no admin
+  client, SQLite, TUI, GUI, MCP or OpenTelemetry SDK. `magrathea version` names the build; the agent reports its
+  version with `+minimal` (the device list); `install -server` and `-edge` are refused; the usage lists only its
+  commands. Nix: the package `magrathea-agent`; the checks `go-test`, `golangci-lint` and `govulncheck` also run
+  `cmd/magrathea` with the tag; the release has its tarballs and its SBOM, and `release sign` stops without them;
+  the NixOS module accepts it as `services.magrathea.package` (an assertion refuses the server, the edge and the
+  tray). Tests: TestVariant and TestNoBuildTagsInInternal (in both builds), the VM test `agent-minimal`.
 
 ### 2.6 The backlog of SR-2026-12-02b (plan 30)
 

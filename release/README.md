@@ -42,8 +42,12 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
    - It adds the image of the edge as `magrathea-edge-image-<VERSION>.tar.gz` to `SHA256SUMS`.
    - It signs all files with minisign in one call (one password prompt; the default trusted comment has the time
      and the file name), and verifies each signature with `minisign.pub` of the tag and all checksums.
-   - The result is in `dist/<tag>/`: the tarballs, the SBOM (`magrathea-<VERSION>.cdx.json`), the image of the edge,
-     `magrathea-<VERSION>.apk`, `SHA256SUMS`, and a `.minisig` for each file.
+   - From release 0.33 (plan 41 §2.5, P-14) the release also has the tarballs of the minimal build
+     (`magrathea-agent-<VERSION>-linux-<arch>.tar.gz`, the binary `magrathea` with only the agent and the local
+     commands) and its SBOM (`magrathea-agent-<VERSION>.cdx.json`); the tool stops when one of them is missing.
+   - The result is in `dist/<tag>/`: the tarballs, the SBOMs (`magrathea-<VERSION>.cdx.json`,
+     `magrathea-agent-<VERSION>.cdx.json`), the image of the edge, `magrathea-<VERSION>.apk`, `SHA256SUMS`, and a
+     `.minisig` for each file.
 4. Push `main` and the tag. Set `VERSION` (and the Helm chart) to the next version on `main` (the next minor version:
    `main` gets new functions).
    Rotate the upgrade test to the new tag (plans/14): the flake input `magrathea-v<x>_<y>_<z>` with the URL of the
